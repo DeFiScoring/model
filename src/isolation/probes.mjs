@@ -41,7 +41,8 @@ const dns = new Promise((r) => require('dns').lookup('example.com', (e) => { o['
 Promise.all([dial('net loopback', { host: '127.0.0.1', port: +port }), dial('net external4', { host: '192.0.2.1', port: 443 }), dial('net external6', { host: '2001:db8::1', port: 443 }), dial('net unix', { path: sock }), dial('net abstract', { path: '\\0' + abstract }), dns]).then(() => { fs.writeSync(1, JSON.stringify(o)); process.exit(0); });
 `;
 
-const denied = (v) => typeof v === 'string' && v.startsWith('E:');
+// Silence is not a refusal: with a route, an address that never answers times out as well.
+const denied = (v) => typeof v === 'string' && v.startsWith('E:') && v !== 'E:timeout';
 
 export async function runProbes({ exec, probeBinary, stateDir, temporary, dispose }) {
   const out = []; const add = (id, pass, observed = null) => out.push({ id, pass: Boolean(pass), observed: pass ? null : observed });
@@ -106,8 +107,9 @@ export async function runProbes({ exec, probeBinary, stateDir, temporary, dispos
     add('resource.memory', r.code === 'memory_limit', `${r.status}:${r.code}`);
     r = await exec({ ws, argv: ['/work/probe', 'spin'], limits: { cpu_ms: 300, wall_ms: 10000 } });
     add('resource.cpu-time', r.code === 'cpu_limit' && r.usage.wall_ms < 9000, `${r.status}:${r.code}`);
-    r = await exec({ ws, argv: ['/work/probe', 'spin'], limits: { cpu_cores: 0.2, wall_ms: 1000 } });
-    add('resource.cpu-share', r.code === 'wall_limit' && r.usage.cpu_ms < 600, r.usage);
+    // The kernel must have held the job back. Low use alone proves nothing: on a busy host a job without a limit is slow too.
+    r = await exec({ ws, argv: ['/work/probe', 'spin'], limits: { cpu_cores: 0.1, wall_ms: 1500 } });
+    add('resource.cpu-share', r.code === 'wall_limit' && r.usage.cpu_ms < 600 && r.usage.cpu_throttled > 0, r.usage);
     r = await exec({ ws, argv: ['/usr/bin/sleep', '30'], limits: { wall_ms: 300 } });
     add('resource.wall-time', r.code === 'wall_limit' && r.usage.wall_ms < 5000, `${r.status}:${r.code}`);
     r = await exec({ ws, argv: ['/bin/sh', '-c', 'while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done'], limits: { output_bytes: 4096 } });

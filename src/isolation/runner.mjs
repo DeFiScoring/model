@@ -281,7 +281,7 @@ export class Runner {
         else if (!ended) verdict = { status: 'refused', code: 'no_exit_report' };
         else verdict = { status: 'completed', code: null, exit_code: ended[1] === 'code' ? Number(ended[2]) : null, exit_signal: ended[1] === 'signal' ? Number(ended[2]) : null };
         done({ ...verdict, stdout: Buffer.concat(out.stdout).toString('utf8'), stderr: Buffer.concat(out.stderr).toString('utf8'),
-          usage: { wall_ms: ms(), cpu_ms: Math.round(Math.max(cpuPeak, usage.cpu_ms ?? 0)), memory_peak_bytes: usage.memory_peak, output_bytes: size.stdout + size.stderr }, limits });
+          usage: { wall_ms: ms(), cpu_ms: Math.round(Math.max(cpuPeak, usage.cpu_ms ?? 0)), cpu_throttled: usage.cpu_throttled, memory_peak_bytes: usage.memory_peak, output_bytes: size.stdout + size.stderr }, limits });
       });
     });
   }

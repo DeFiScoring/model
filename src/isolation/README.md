@@ -37,7 +37,7 @@ A qualification lasts 24 hours, for this boot and these exact files. Each run co
 | Credentials | Empty environment except five fixed variables; none are mounted |
 | Crash | Jobs die with the supervisor; a journal lets the next start remove the rest |
 
-`test/isolation/probes.test.mjs` removes controls one at a time and checks that a probe notices.
+`test/isolation/probes.test.mjs` removes controls one at a time and checks that a probe notices. One test repeats this on a busy host. Until 24 December 2026 a busy host could hide a missing CPU limit: the probe measured slowness instead of the limit.
 
 ## Tests
 

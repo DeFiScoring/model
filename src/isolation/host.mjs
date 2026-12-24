@@ -75,10 +75,10 @@ export function cgroupUsage(id) {
   const field = (file, key) => n(read(file)?.split('\n').find((l) => l.startsWith(`${key} `))?.split(' ')[1] ?? null);
   if (v === 2) {
     const us = field(`${dirs[0]}/cpu.stat`, 'usage_usec');
-    return { cpu_ms: us === null ? null : us / 1000, memory_peak: n(read(`${dirs[0]}/memory.peak`)), oom_kills: field(`${dirs[0]}/memory.events`, 'oom_kill') };
+    return { cpu_ms: us === null ? null : us / 1000, cpu_throttled: field(`${dirs[0]}/cpu.stat`, 'nr_throttled'), memory_peak: n(read(`${dirs[0]}/memory.peak`)), oom_kills: field(`${dirs[0]}/memory.events`, 'oom_kill') };
   }
   const ns = n(read(`${dirs[3]}/cpuacct.usage`));
-  return { cpu_ms: ns === null ? null : ns / 1e6, memory_peak: n(read(`${dirs[0]}/memory.max_usage_in_bytes`)), oom_kills: field(`${dirs[0]}/memory.oom_control`, 'oom_kill') };
+  return { cpu_ms: ns === null ? null : ns / 1e6, cpu_throttled: field(`${dirs[2]}/cpu.stat`, 'nr_throttled'), memory_peak: n(read(`${dirs[0]}/memory.max_usage_in_bytes`)), oom_kills: field(`${dirs[0]}/memory.oom_control`, 'oom_kill') };
 }
 
 const members = (id) => [...new Set(cgroupDirs(id).flatMap((d) => (read(`${d}/cgroup.procs`) ?? '').split('\n').filter(Boolean)))].map(Number);
