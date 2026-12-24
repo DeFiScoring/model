@@ -13,6 +13,9 @@ sudo node ops/runbooks/dsi-ops.mjs stop --authority DIR --anchor DIR --by YOU --
 | Exit 0, `"halted": true` | Every session, grant and lease has ended. Every job is dead |
 | Exit 1, `"halted": false` | Jobs are dead, but the halt was not recorded. New work could start |
 | Exit 1, `survived` not empty | A job is still running |
+| Exit 1, `switches_thrown` too low | A service switch could not be set |
+
+Add `--switch FILE` for each service with its own stop file, such as the local model gateway of #11. The file must then read `stopped` or be missing.
 
 If it exits 1, shut the virtual machine down. That is always safe.
 

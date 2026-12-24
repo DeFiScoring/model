@@ -28,11 +28,11 @@ const COMMANDS = {
   init: (o) => { need(o, 'authority', 'anchor'); createAuthority({ dir: o.authority, anchorDir: o.anchor }).close(); return ['ok', { created: true }]; },
   status: (o) => withAuthority(o, (a) => { const s = status(a); return [s.audit.ok ? 'ok' : 'drift', s]; }),
   async stop(o) {
-    need(o, 'by', 'reason'); let r;
-    try { r = await withAuthority(o, (a) => emergencyStop({ broker: adminBroker(a), by: o.by, reason: o.reason })); } catch (e) {
+    need(o, 'by', 'reason'); let r; const what = { by: o.by, reason: o.reason, switches: o.switch ?? [] };
+    try { r = await withAuthority(o, (a) => emergencyStop({ broker: adminBroker(a), ...what })); } catch (e) {
       // No usable authority: still end the jobs, and say that nothing was recorded.
       if (e.kind === 'usage') throw e;
-      r = { ...await emergencyStop({ by: o.by, reason: o.reason }), authority: e.code ?? 'unusable' };
+      r = { ...await emergencyStop(what), authority: e.code ?? 'unusable' };
     }
     return [r.ok ? 'ok' : 'failed', r];
   },
@@ -70,7 +70,7 @@ const COMMANDS = {
   },
 };
 const S = { type: 'string' }; const M = { type: 'string', multiple: true };
-const OPTIONS = { authority: S, anchor: S, by: S, reason: S, kind: S, id: S, principals: S, decision: S, out: S, revision: S, store: M, rebuild: M, floor: M, backup: S, to: S, runner: S, 'disposable-vm': S, only: S };
+const OPTIONS = { authority: S, anchor: S, by: S, reason: S, kind: S, id: S, principals: S, decision: S, out: S, revision: S, store: M, rebuild: M, floor: M, switch: M, backup: S, to: S, runner: S, 'disposable-vm': S, only: S };
 
 export async function main(argv, out = (s) => process.stdout.write(s)) {
   const [name, ...rest] = argv; const print = (v) => out(`${JSON.stringify(v, null, 2)}\n`);

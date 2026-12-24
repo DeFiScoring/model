@@ -82,6 +82,8 @@ After an interruption, run the same command again. It removes its own partial di
 
 Stores with their own watermark (knowledge releases #8, memory #27) also need their current signed notice before they serve. This tool has not been tested with them.
 
+The task store of #16 has no watermark. A restored copy brings back old leases and cancelled tasks. Cancel every task that was open at the time of the backup before you resume. The broker refuses output from the old leases in any case.
+
 ## Resume
 
 1. `node ops/runbooks/dsi-ops.mjs resume-request --authority DIR --anchor DIR` prints what to sign.

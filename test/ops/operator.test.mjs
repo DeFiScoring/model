@@ -7,6 +7,7 @@ import { signDecision } from '../../policy/capabilities/approval.mjs';
 import { createBackup, removePartials } from '../../ops/runbooks/backup.mjs';
 import { main } from '../../ops/runbooks/dsi-ops.mjs';
 import { partition, putEvidence, readEvidence } from '../../ops/runbooks/evidence-store.mjs';
+import { emergencyStop } from '../../ops/runbooks/emergency.mjs';
 import { evidence, people, utc } from '../../ops/runbooks/synthetic.mjs';
 
 const REV = 'a'.repeat(40);
@@ -67,6 +68,14 @@ test('a backup never takes the anchor, a key store, a link or itself', async (t)
   symlinkSync('/etc/passwd', at('files/l')); refused({ stores: files() }, 'backup_special_file'); rmSync(at('files/l'));
   linkSync(at('files/a'), at('files/h')); refused({ stores: files() }, 'backup_special_file'); rmSync(at('files/h'));
   writeFileSync(at('files/.env'), 'x'); refused({ stores: files() }, 'backup_path_refused');
+});
+
+test('the stop throws service switches and reports one that stays enabled', async (t) => {
+  const { at } = place(t); const broker = { halt: () => ({ audit_id: 'a' }) }; const stop = (...switches) => emergencyStop({ broker, by: 'owner', reason: 'x', switches, stateDir: at('none') });
+  writeFileSync(at('gateway'), 'enabled\n');
+  assert.deepEqual((({ ok, switches_thrown }) => ({ ok, switches_thrown }))(await stop(at('gateway'), at('missing'))), { ok: true, switches_thrown: 2 });
+  assert.equal(readFileSync(at('gateway'), 'utf8'), 'stopped\n'); assert.equal(existsSync(at('missing')), false);
+  mkdirSync(at('odd')); const r = await stop(at('odd')); assert.deepEqual([r.ok, r.switches_thrown], [false, 0]);
 });
 
 test('partial directories are removed by exact name only', (t) => {
