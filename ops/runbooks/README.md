@@ -82,7 +82,7 @@ After an interruption, run the same command again. It removes its own partial di
 
 Stores with their own watermark (knowledge releases #8, memory #27) also need their current signed notice before they serve. This tool has not been tested with them.
 
-The task store of #16 has no watermark. A restored copy brings back old leases and cancelled tasks. Cancel every task that was open at the time of the backup before you resume. The broker refuses output from the old leases in any case.
+The task store of #16 has its own anchor file. A copy older than that file is refused until a person adopts it, which sends all open tasks to a person. The file must not be in the backup. Backup refuses a store that contains a file named like an anchor or watermark (`floor_inside_store`): move that file next to `$ANCHOR` first. If its default place is among the receipts, the receipts cannot be backed up until it is moved.
 
 ## Resume
 

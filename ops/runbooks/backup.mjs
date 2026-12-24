@@ -17,6 +17,8 @@ import { partition, readEvidence } from './evidence-store.mjs';
 
 const REGISTRY = 'backups.jsonl';
 const NEVER = /anchor|watermark|blind|holdout|heldout|secret|keys?$/i;
+// Another store's anchor can lie in a folder that looks harmless. Restored together with its state, it proves nothing.
+const FLOOR_FILE = /anchor|watermark/i;
 const fail = (kind, code, detail) => { throw new DsiError(kind, code, detail); };
 const inside = (child, parent) => { const r = relative(resolve(parent), resolve(child)); return r === '' || (!r.startsWith('..') && !isAbsolute(r)); };
 const sync = (path) => { const fd = openSync(path, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } };
@@ -51,6 +53,7 @@ export function createBackup({ stores, derived = [], out, anchorDir, floors = []
   for (const s of stores) {
     if (!/^[a-z][a-z0-9-]{0,31}$/.test(s.name) || NEVER.test(s.name)) fail('refused', 'store_must_not_be_backed_up');
     if ([anchorDir, ...floors].some((f) => inside(f, s.dir))) fail('refused', 'floor_inside_store');
+    if (s.kind !== 'authority' && listFiles(s.dir).some((f) => FLOOR_FILE.test(f.path))) fail('refused', 'floor_inside_store');
     if (inside(out, s.dir)) fail('refused', 'backup_inside_store');
   }
   if ([anchorDir, ...floors].some((f) => inside(out, f))) fail('refused', 'backup_beside_anchor');

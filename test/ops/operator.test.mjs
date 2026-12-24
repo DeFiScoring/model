@@ -63,6 +63,8 @@ test('a backup never takes the anchor, a key store, a link or itself', async (t)
   const files = (over = {}) => [{ name: 'files', kind: 'files', dir: at('files'), ...over }];
   refused({ stores: files({ dir: at('') }) }, 'floor_inside_store');
   refused({ stores: files(), floors: [at('files/watermark.json')] }, 'floor_inside_store');
+  // The task store of #16 keeps its anchor among the receipts. No --floor option is needed to notice it.
+  for (const n of ['tasks.anchor.json', 'watermark.json']) { mkdirSync(at('files/sub'), { recursive: true }); writeFileSync(at('files/sub', n), '{}'); refused({ stores: files() }, 'floor_inside_store'); rmSync(at('files/sub'), { recursive: true }); }
   for (const name of ['anchor', 'release-keys', 'blind', 'watermarks', 'secrets-1']) refused({ stores: files({ name }) }, 'store_must_not_be_backed_up');
   refused({ stores: files(), out: at('anchor/b') }, 'backup_beside_anchor'); refused({ stores: files(), revision: 'main' }, 'revision_not_pinned');
   symlinkSync('/etc/passwd', at('files/l')); refused({ stores: files() }, 'backup_special_file'); rmSync(at('files/l'));
