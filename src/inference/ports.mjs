@@ -6,6 +6,11 @@
 export const RUNTIME_CONTRACT = "dsi.runtime-port.v1";
 const RISKS = ["low", "medium", "high"];
 const posInt = (n) => Number.isSafeInteger(n) && n > 0;
+/** Unlike AbortSignal.timeout(), this keeps the process alive, so a hung call ends as a timeout and not as a silent exit. */
+export function deadlineIn(ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  return { signal: c.signal, clear: () => clearTimeout(t) };
+}
 const aborted = (signal) => new Promise((resolve) => {
   if (signal.aborted) resolve(); else signal.addEventListener("abort", resolve, { once: true });
 });
@@ -39,15 +44,15 @@ export function createRuntime({ providers, authorizeModel = () => false }) {
     if (input.response_format === "json" && !m.features.includes("json-output")) return no("capability-unsupported");
     if (input.max_output_tokens > m.max_output_tokens || input.context_tokens + input.max_output_tokens > m.context_tokens) return no("context-exceeded");
 
-    const deadline = AbortSignal.timeout(input.deadline_ms);
-    const both = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    const deadline = deadlineIn(input.deadline_ms);
+    const both = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
     const { provider: _p, deadline_ms: _d, context_tokens: _c, ...call } = input;
     const work = Promise.resolve().then(() => p.generate(call, { signal: both }));
     work.catch(() => {});                            // may settle after the caller has left
     let r;
-    try { r = await Promise.race([work, aborted(both).then(() => null)]); } catch { r = undefined; }
+    try { r = await Promise.race([work, aborted(both).then(() => null)]); } catch { r = undefined; } finally { deadline.clear(); }
     if (signal?.aborted) return no("cancelled");
-    if (deadline.aborted) return no("timeout");
+    if (deadline.signal.aborted) return no("timeout");
     if (r === undefined) return no("provider-error");
     const u = r?.usage;
     if (typeof r?.text !== "string" || !["stop", "length"].includes(r.finish_reason) || !Number.isSafeInteger(u?.prompt_tokens) || u.prompt_tokens < 0
@@ -61,12 +66,13 @@ export function createRuntime({ providers, authorizeModel = () => false }) {
 
 /**
  * Picks the smallest model that is qualified, unrevoked and large enough for the task.
+ * A task that names a model gets that model or a refusal.
  * registry: [{ model_id, digest, licence_qualified, revoked, capabilities: { kind: { qualified, evidence_ref } }, risk_ceiling, max_context_tokens, memory_mb }]
  */
 export function route(task, { registry, hardware }) {
   if (!Number.isFinite(hardware?.memory_mb_available)) return { ok: false, code: "hardware_unknown" };
   const total = task.context_tokens + task.max_output_tokens;
-  const qualified = registry.filter((m) => m.licence_qualified === true && m.revoked === false && typeof m.digest === "string"
+  const qualified = registry.filter((m) => (task.model_id === undefined || m.model_id === task.model_id) && m.licence_qualified === true && m.revoked === false && typeof m.digest === "string"
     && Object.hasOwn(m.capabilities, task.kind) && m.capabilities[task.kind].qualified === true && m.capabilities[task.kind].evidence_ref
     && RISKS.includes(m.risk_ceiling) && RISKS.indexOf(task.risk) <= RISKS.indexOf(m.risk_ceiling));
   if (!qualified.length) return { ok: false, code: "no_qualified_model" };
@@ -102,8 +108,8 @@ export function createScheduler({ registry, hardware, runtime, limits }) {
     base.model_id = r.model_id;
 
     const halt = new AbortController();
-    const deadline = AbortSignal.timeout(task.timeout_ms);
-    const all = AbortSignal.any([halt.signal, deadline, ...(signal ? [signal] : [])]);
+    const deadline = deadlineIn(task.timeout_ms);
+    const all = AbortSignal.any([halt.signal, deadline.signal, ...(signal ? [signal] : [])]);
     const why = () => (halt.signal.aborted ? "halted" : signal?.aborted ? "cancelled" : "timeout");
     const entry = { halt };
     if (running.size >= limits.max_concurrent) {
@@ -111,14 +117,14 @@ export function createScheduler({ registry, hardware, runtime, limits }) {
       queue.push(entry);
       const go = await Promise.race([started, aborted(all).then(() => false)]);
       base.queued_ms = performance.now() - t0;
-      if (!go && queue.includes(entry)) { queue.splice(queue.indexOf(entry), 1); pump(); return stop(why()); }
+      if (!go && queue.includes(entry)) { queue.splice(queue.indexOf(entry), 1); deadline.clear(); pump(); return stop(why()); }
     } else running.set(task.task_id, entry);
 
     const t1 = performance.now();
     const work = Promise.resolve().then(() => runtime.generate({ model_id: r.model_id, prompt, max_tokens: task.max_output_tokens, signal: all }));
     work.catch(() => {}).finally(() => { running.delete(task.task_id); pump(); });
     let out, code = null;
-    try { out = await Promise.race([work, aborted(all).then(() => null)]); } catch (e) { code = e?.message ?? "error"; }
+    try { out = await Promise.race([work, aborted(all).then(() => null)]); } catch (e) { code = e?.message ?? "error"; } finally { deadline.clear(); }
     base.run_ms = performance.now() - t1;
     if (all.aborted) return stop(why());
     if (code !== null) return stop("runtime_error", "adapter_failed");

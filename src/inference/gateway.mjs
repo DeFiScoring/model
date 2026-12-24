@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import { decisionAllows, assertContract } from "../contracts/index.mjs";
 import { digest, sha256 } from "../lib/canonical.mjs";
 import { InferenceError, failure, FROM_RUNTIME, fromScheduler } from "./errors.mjs";
+import { deadlineIn } from "./ports.mjs";
 import { newScope, runInScope, scoped } from "./scope.mjs";
 import { schemaProblems, validateAgainst } from "./structured.mjs";
 import { readSwitch, watchSwitch } from "../telemetry/kill-switch.mjs";
@@ -66,6 +67,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     job.model_id = model_id; job.binding = b;
     const stop = (code, detail) => { job.failure ??= failure(code, detail); throw new Error(code); };
     if (!b) stop("model_not_approved", "no binding");
+    if (job.task.model_id !== undefined && job.task.model_id !== model_id) stop("no_qualified_route", "another model was chosen");
     if (switch_file && readSwitch(switch_file) !== "enabled") stop("halted", "kill_switch");
     /* A grant can lapse while the job waits in the queue. */
     const again = await authorize(job.task, job.need, model_id);
@@ -127,7 +129,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     return v.ok ? null : failure("policy_denied", v.reason);
   }
 
-  /* task: { task_id, attempt, kind, risk, actor (contract actor), classification, approval_digest? } */
+  /* task: { task_id, attempt, kind, risk, actor (contract actor), classification, approval_digest?, model_id? } */
   async function submit(task, request, { signal } = {}) {
     const t0 = now();
     const bad = checkRequest(request) ?? (TASK_ID.test(task?.task_id ?? "") && task.task_id.length <= 100 && Number.isSafeInteger(task.attempt) && task.attempt >= 0 ? null : failure("invalid_request", "task"));
@@ -160,7 +162,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     jobs.set(handle, job);
     let s;
     try {
-      s = await scheduler.submit({ task_id: `${task.task_id}:${task.attempt}`, kind: task.kind, risk: task.risk, context_tokens, max_output_tokens: request.max_output_tokens, timeout_ms }, { prompt: handle, signal });
+      s = await scheduler.submit({ task_id: `${task.task_id}:${task.attempt}`, kind: task.kind, risk: task.risk, ...(task.model_id !== undefined ? { model_id: task.model_id } : {}), context_tokens, max_output_tokens: request.max_output_tokens, timeout_ms }, { prompt: handle, signal });
     } finally { jobs.delete(handle); }
 
     let error = null, json;
@@ -226,10 +228,10 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     if (!ok) return { ok: false, error: failure("model_not_approved") };
     const r = meter.reserve({ task_id: task.task_id, attempt: task.attempt, model_id, backend: b.provider, context_tokens: tokens, tokens, wall_ms: timeout_ms, shared_bytes: b.shared_bytes, own_bytes: 0 });
     if (!r.ok) return { ok: false, error: failure(r.code, r.reason) };
-    const t0 = now(), timer = AbortSignal.timeout(timeout_ms);
+    const t0 = now(), { signal: timer, clear } = deadlineIn(timeout_ms);
     let out = null, error = null;
     try { out = await p.embed({ texts, signal: signal ? AbortSignal.any([signal, timer]) : timer }); }
-    catch (e) { error = failure(timer.aborted ? "timeout" : e?.code ?? "backend_error"); }
+    catch (e) { error = failure(timer.aborted ? "timeout" : e?.code ?? "backend_error"); } finally { clear(); }
     try { meter.settle(r.reservation_id, { outcome: error ? (["timeout", "cancelled"].includes(error.code) ? error.code : "failed") : "completed", error_code: error?.code ?? null, tokens_in: out?.tokens_in ?? null, tokens_out: out ? 0 : null, wall_ms: now() - t0 }); }
     catch { error = failure("meter_unavailable"); }
     return error ? { ok: false, error } : { ok: true, model_id, ...out };
