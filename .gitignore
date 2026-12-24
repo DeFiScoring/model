@@ -1,0 +1,10 @@
+node_modules/
+coverage/
+*.log
+.DS_Store
+# Private or restricted data never belongs in Git. See AGENTS.md.
+.dsi/
+private/
+holdout/
+*.private.json
+.env*
