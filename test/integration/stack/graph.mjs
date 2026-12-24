@@ -75,6 +75,8 @@ export function buildManifest({ repo, root, pulls, tips, isAncestor, only = null
   const by = new Map(nodes.map((n) => [n.number, n]));
   for (const n of nodes) {
     n.contains_base_tip = isAncestor(n.base_tip, n.tip);
+    // Without the commits the graph would be a guess.
+    if (n.contains_base_tip === null) fail("unavailable", "commit_not_fetched", `#${n.number}`);
     // Commits of another pull request that this one carries without declaring it as its base.
     n.undeclared = nodes.filter((o) => o !== n && !below(nodes, n.number).has(o.number) && isAncestor(o.tip, n.tip)).map((o) => o.number).sort((a, b) => a - b);
   }
@@ -90,9 +92,9 @@ export function manifestProblem(m) {
 
 /**
  * Why a manifest no longer describes the repository, or an empty list. Any reason makes a report on it invalid.
- * @param isAncestor null when the new commits are not available. A moved tip is then not called rewritten.
+ * @param isAncestor returns null for a commit that was not fetched. The tip is then called moved, not rewritten.
  */
-export function staleReasons(manifest, { pulls, tips, isAncestor = null }) {
+export function staleReasons(manifest, { pulls, tips, isAncestor }) {
   const problem = manifestProblem(manifest);
   if (problem) return [problem];
   const out = [];
@@ -104,7 +106,7 @@ export function staleReasons(manifest, { pulls, tips, isAncestor = null }) {
     if (p.base !== n.base) out.push(`base_changed:#${n.number}`);
     const tip = tips.get(n.head);
     if (tip === undefined) out.push(`branch_deleted:#${n.number}`);
-    else if (tip !== n.tip) out.push(`${isAncestor && !isAncestor(n.tip, tip) ? "tip_rewritten" : "tip_moved"}:#${n.number}`);
+    else if (tip !== n.tip) out.push(`${isAncestor(n.tip, tip) === false ? "tip_rewritten" : "tip_moved"}:#${n.number}`);
   }
   if (manifest.scope === "all_open") for (const n of now.keys()) if (!manifest.order.includes(n)) out.push(`new_pull_request:#${n}`);
   return out.sort(compare);

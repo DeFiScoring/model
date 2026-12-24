@@ -66,6 +66,8 @@ test("a report on an older state names what changed", (t) => {
   const later = s.r.commit({ "c.txt": "c2\n" });
   assert.deepEqual(now({ tips: new Map([...s.tips, ["c", later]]) }), ["tip_moved:#3"]);
   assert.deepEqual(now({ tips: new Map([...s.tips, ["c", s.tips.get("a")]]) }), ["tip_rewritten:#3"]);
+  assert.deepEqual(now({ tips: new Map([...s.tips, ["c", "9".repeat(40)]]) }), ["tip_moved:#3"], "a commit that was not fetched is not called rewritten");
+  throws(() => s.make({ tips: new Map([...s.tips, ["c", "9".repeat(40)]]), pulls: pulls(3, { tip: "9".repeat(40) }) }), "unavailable", "commit_not_fetched");
   assert.deepEqual(now({ tips: new Map([...s.tips, ["main", later]]) }), ["root_moved"]);
   assert.deepEqual(now({ tips: new Map([...s.tips].filter(([k]) => k !== "c")) }), ["branch_deleted:#3"]);
   assert.deepEqual(now({ pulls: pulls(2, { base: "main" }) }), ["base_changed:#2"]);

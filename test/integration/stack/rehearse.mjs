@@ -16,7 +16,8 @@ const GIT_ENV = {
 const gitIn = (dir) => (...args) => execFileSync("git", ["-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { env: GIT_ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 const lines = (s) => s.split("\n").filter(Boolean);
 
-export const ancestry = (repo) => (older, newer) => { try { gitIn(repo)("merge-base", "--is-ancestor", older, newer); return true; } catch { return false; } };
+/** (older, newer) → true, false, or null when this clone does not have one of the commits. Git answers no with exit code 1. */
+export const ancestry = (repo) => (older, newer) => { try { gitIn(repo)("merge-base", "--is-ancestor", older, newer); return true; } catch (e) { return e.status === 1 ? false : null; } };
 
 /** Paths that a pull request changes compared with its own base. */
 function ownPaths(git, node) { return lines(git("diff", "--name-only", "--no-renames", `${git("merge-base", node.base_tip, node.tip)}..${node.tip}`)); }
