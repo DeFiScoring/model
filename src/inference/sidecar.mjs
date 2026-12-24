@@ -2,6 +2,7 @@
  * The caller supplies a binary and weights already on disk; nothing here
  * downloads anything. */
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { InferenceError } from "./errors.mjs";
 import { checkHealth, parseEndpoint } from "./providers/loopback.mjs";
@@ -37,7 +38,9 @@ export async function startSidecar({ dialect, binary, binary_sha256, model_root,
   const endpoint = socket ? `unix:${socket}` : `http://127.0.0.1:${port}`;
   parseEndpoint(endpoint);
   /* Another process already answering here would be mistaken for ours. */
-  if (await checkHealth(endpoint).then(() => true, (e) => e.code !== "backend_unavailable")) throw new InferenceError("backend_error", "port in use");
+  if (await checkHealth(endpoint).then(() => true, (e) => e.code !== "backend_unavailable")) throw new InferenceError("backend_error", "endpoint in use");
+  /* A stopped server leaves its socket file behind and the next one cannot bind to it. */
+  if (socket && fs.lstatSync(socket, { throwIfNoEntry: false })?.isSocket()) fs.unlinkSync(socket);
   const t0 = performance.now();
   const child = spawn(binary, sidecarArgs({ dialect, model_path, port, socket, alias, context_tokens, parallel, extra }), { env: sidecarEnv(), stdio: ["ignore", "pipe", "pipe"] });
   let exited = null;

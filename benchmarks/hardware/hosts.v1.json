@@ -1,0 +1,273 @@
+{
+ "schema": "dsi.hardware-hosts.v1",
+ "as_of": "2026-12-24",
+ "note": "Nothing here was measured. usable_fraction is a planning assumption for the share a model may use.",
+ "sources": {
+  "hf-qwen38-gguf": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF",
+  "morph-qwen38": "https://www.morphllm.com/qwen-3-8",
+  "morph-ds4": "https://www.morphllm.com/deepseek-v4",
+  "hf-devstral-gguf": "https://huggingface.co/bartowski/mistralai_Devstral-Small-2-24B-Instruct-2512-GGUF",
+  "quant-qwen36": "https://quantized.uk/quant-hub/qwen3-6-35b-a3b",
+  "macworld-mini": "https://www.macworld.com/article/2964754",
+  "petapixel-studio": "https://petapixel.com/2026/08/25/apples-new-mac-studio-supports-up-to-512gb-of-unified-memory",
+  "tf-defaults": "transformers 5.27.1 wheel, model configuration defaults",
+  "lcp-src": "llama.cpp source vendored in llama-cpp-python 0.3.38",
+  "mlx-src": "mlx-lm 0.32.2 wheel source",
+  "web": "web search summary, page not opened"
+ },
+ "hosts": [
+  {
+   "id": "existing-workstation",
+   "machine": "machine.existing-workstation",
+   "kind": "unknown",
+   "memory_bytes": {
+    "v": null,
+    "state": "unknown"
+   },
+   "usable_fraction": {
+    "v": 0.7,
+    "state": "estimated",
+    "how": "assumption"
+   },
+   "bandwidth_bytes_per_s": {
+    "v": null,
+    "state": "unknown"
+   },
+   "price_usd": {
+    "v": null,
+    "state": "unknown"
+   },
+   "active_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "idle_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "note": "Not inspected. Nobody has recorded its specification."
+  },
+  {
+   "id": "mac-mini-m5-pro-64",
+   "machine": "machine.mac-mini-m5-pro-64",
+   "kind": "unified",
+   "memory_bytes": {
+    "v": 68719476736,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "macworld-mini"
+   },
+   "usable_fraction": {
+    "v": 0.7,
+    "state": "estimated",
+    "how": "assumption"
+   },
+   "bandwidth_bytes_per_s": {
+    "v": 307000000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "macworld-mini"
+   },
+   "price_usd": {
+    "v": 2699,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "macworld-mini"
+   },
+   "active_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "idle_watts": {
+    "v": null,
+    "state": "unknown"
+   }
+  },
+  {
+   "id": "mac-studio-m5-max-128",
+   "machine": "machine.mac-studio-m5-max-128",
+   "kind": "unified",
+   "memory_bytes": {
+    "v": 137438953472,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "petapixel-studio"
+   },
+   "usable_fraction": {
+    "v": 0.75,
+    "state": "estimated",
+    "how": "assumption"
+   },
+   "bandwidth_bytes_per_s": {
+    "v": 614000000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "petapixel-studio"
+   },
+   "price_usd": {
+    "v": null,
+    "state": "unknown"
+   },
+   "active_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "idle_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "note": "The base price is $2,499. The price with 128 GB was not found."
+  },
+  {
+   "id": "mac-studio-m5-ultra-512",
+   "machine": "machine.mac-studio-m5-ultra-512",
+   "kind": "unified",
+   "memory_bytes": {
+    "v": 549755813888,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "petapixel-studio"
+   },
+   "usable_fraction": {
+    "v": 0.8,
+    "state": "estimated",
+    "how": "assumption"
+   },
+   "bandwidth_bytes_per_s": {
+    "v": 1200000000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "petapixel-studio"
+   },
+   "price_usd": {
+    "v": 22299,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "petapixel-studio"
+   },
+   "active_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "idle_watts": {
+    "v": null,
+    "state": "unknown"
+   }
+  },
+  {
+   "id": "rtx-pro-6000-96",
+   "machine": "machine.rtx-pro-6000-96",
+   "kind": "discrete",
+   "memory_bytes": {
+    "v": 103079215104,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "usable_fraction": {
+    "v": 0.92,
+    "state": "estimated",
+    "how": "assumption"
+   },
+   "bandwidth_bytes_per_s": {
+    "v": 1792000000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "price_usd": {
+    "v": 16000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "active_watts": {
+    "v": 600,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "idle_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "note": "GPU only: price and power exclude the workstation. Street prices of 16,300 to 20,000 were seen."
+  },
+  {
+   "id": "rtx-5090-32",
+   "machine": "machine.rtx-5090-32",
+   "kind": "discrete",
+   "memory_bytes": {
+    "v": 34359738368,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "usable_fraction": {
+    "v": 0.92,
+    "state": "estimated",
+    "how": "assumption"
+   },
+   "bandwidth_bytes_per_s": {
+    "v": null,
+    "state": "unknown"
+   },
+   "price_usd": {
+    "v": 7300,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "active_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "idle_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "note": "GPU only. Bandwidth and power were not confirmed."
+  },
+  {
+   "id": "dedicated-gpu-96",
+   "machine": "machine.dedicated-gpu-96",
+   "kind": "hosted",
+   "memory_bytes": {
+    "v": 103079215104,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "usable_fraction": {
+    "v": 0.92,
+    "state": "estimated",
+    "how": "assumption"
+   },
+   "bandwidth_bytes_per_s": {
+    "v": 1792000000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "price_usd": {
+    "v": null,
+    "state": "unknown"
+   },
+   "active_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "idle_watts": {
+    "v": null,
+    "state": "unknown"
+   },
+   "price_usd_per_hour": {
+    "v": 3.5,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "note": "Middle of a 1.56 to 5.50 range. Not rented. Any transfer to it needs a person's approval."
+  }
+ ]
+}

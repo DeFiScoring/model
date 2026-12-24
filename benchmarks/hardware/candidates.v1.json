@@ -1,0 +1,436 @@
+{
+ "schema": "dsi.hardware-candidates.v1",
+ "as_of": "2026-12-24",
+ "note": "No model file or model card was opened: the hosts were unreachable. Every number is an estimate from a secondary source or derived from one. runtimes: 'source' means the architecture is present in the pinned runtime source, not that it ran.",
+ "sources": {
+  "hf-qwen38-gguf": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF",
+  "morph-qwen38": "https://www.morphllm.com/qwen-3-8",
+  "morph-ds4": "https://www.morphllm.com/deepseek-v4",
+  "hf-devstral-gguf": "https://huggingface.co/bartowski/mistralai_Devstral-Small-2-24B-Instruct-2512-GGUF",
+  "quant-qwen36": "https://quantized.uk/quant-hub/qwen3-6-35b-a3b",
+  "macworld-mini": "https://www.macworld.com/article/2964754",
+  "petapixel-studio": "https://petapixel.com/2026/08/25/apples-new-mac-studio-supports-up-to-512gb-of-unified-memory",
+  "tf-defaults": "transformers 5.27.1 wheel, model configuration defaults",
+  "lcp-src": "llama.cpp source vendored in llama-cpp-python 0.3.38",
+  "mlx-src": "mlx-lm 0.32.2 wheel source",
+  "web": "web search summary, page not opened"
+ },
+ "candidates": [
+  {
+   "id": "qwen3.5-9b-q4km",
+   "role": "triage",
+   "feasibility_only": false,
+   "upstream": {
+    "repo": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+   },
+   "quantizer": "unselected: uploaders publish 5.3 to 6.2 GB for the same label",
+   "files": [],
+   "tokenizer_sha256": null,
+   "template_sha256": null,
+   "licence": {
+    "spdx": "Apache-2.0",
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web",
+    "reviewed": false,
+    "obligations": "Keep the licence and notices, state changes, note the patent clause. Not confirmed against the model card."
+   },
+   "architecture": {
+    "kind": "dense",
+    "full_attention_layers": 8,
+    "linear_attention_layers": 24
+   },
+   "parameters": {
+    "total": {
+     "v": 9000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "web"
+    },
+    "active": {
+     "v": 9000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "web"
+    }
+   },
+   "quant": {
+    "label": "Q4_K_M",
+    "nominal_bits": 4
+   },
+   "weights_bytes": {
+    "v": 6170000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "kv_bytes_per_token": {
+    "v": 32768,
+    "state": "estimated",
+    "how": "derived",
+    "src": "tf-defaults"
+   },
+   "max_context_tokens": {
+    "v": 262144,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "runtimes": {
+    "llama.cpp": "source",
+    "mlx-lm": "source",
+    "transformers": "source",
+    "vllm": "unknown"
+   },
+   "tool_calling": {
+    "v": null,
+    "state": "unknown"
+   }
+  },
+  {
+   "id": "qwen3.8-27b-q4",
+   "role": "code_and_reasoning",
+   "feasibility_only": false,
+   "upstream": {
+    "repo": "Qwen/Qwen3.8-27B",
+    "revision": null
+   },
+   "quantizer": "unsloth",
+   "files": [],
+   "tokenizer_sha256": null,
+   "template_sha256": null,
+   "licence": {
+    "spdx": "Apache-2.0",
+    "state": "estimated",
+    "how": "secondary",
+    "src": "morph-qwen38",
+    "reviewed": false,
+    "obligations": "Keep the licence and notices, state changes, note the patent clause. Not confirmed against the model card."
+   },
+   "architecture": {
+    "kind": "dense"
+   },
+   "parameters": {
+    "total": {
+     "v": 27000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "morph-qwen38"
+    },
+    "active": {
+     "v": 27000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "morph-qwen38"
+    }
+   },
+   "quant": {
+    "label": "UD-Q4_K_M",
+    "nominal_bits": 4
+   },
+   "weights_bytes": {
+    "v": 16564259744,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "hf-qwen38-gguf"
+   },
+   "kv_bytes_per_token": {
+    "v": 65536,
+    "state": "estimated",
+    "how": "derived",
+    "src": "web"
+   },
+   "max_context_tokens": {
+    "v": 262144,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "morph-qwen38"
+   },
+   "runtimes": {
+    "llama.cpp": "source",
+    "mlx-lm": "source",
+    "transformers": "source",
+    "vllm": "unknown"
+   },
+   "tool_calling": {
+    "v": null,
+    "state": "unknown"
+   }
+  },
+  {
+   "id": "qwen3.6-35b-a3b-q4km",
+   "role": "code_and_reasoning",
+   "feasibility_only": false,
+   "upstream": {
+    "repo": "Qwen/Qwen3.6-35B-A3B",
+    "revision": null
+   },
+   "quantizer": "unselected",
+   "files": [],
+   "tokenizer_sha256": null,
+   "template_sha256": null,
+   "licence": {
+    "spdx": "Apache-2.0",
+    "state": "estimated",
+    "how": "secondary",
+    "src": "quant-qwen36",
+    "reviewed": false,
+    "obligations": "Keep the licence and notices, state changes, note the patent clause. Not confirmed against the model card."
+   },
+   "architecture": {
+    "kind": "moe",
+    "experts": 256,
+    "experts_active": 8
+   },
+   "parameters": {
+    "total": {
+     "v": 35000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "quant-qwen36"
+    },
+    "active": {
+     "v": 3000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "quant-qwen36"
+    }
+   },
+   "quant": {
+    "label": "Q4_K_M",
+    "nominal_bits": 4
+   },
+   "weights_bytes": {
+    "v": 22290000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "quant-qwen36"
+   },
+   "kv_bytes_per_token": {
+    "v": 20480,
+    "state": "estimated",
+    "how": "derived",
+    "src": "tf-defaults"
+   },
+   "max_context_tokens": {
+    "v": 262144,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "web"
+   },
+   "runtimes": {
+    "llama.cpp": "source",
+    "mlx-lm": "source",
+    "transformers": "source",
+    "vllm": "unknown"
+   },
+   "tool_calling": {
+    "v": null,
+    "state": "unknown"
+   }
+  },
+  {
+   "id": "devstral-small-2-24b-q4km",
+   "role": "independent_challenger",
+   "feasibility_only": false,
+   "upstream": {
+    "repo": "mistralai/Devstral-Small-2-24B-Instruct-2512",
+    "revision": null
+   },
+   "quantizer": "bartowski",
+   "files": [],
+   "tokenizer_sha256": null,
+   "template_sha256": null,
+   "licence": {
+    "spdx": "Apache-2.0",
+    "state": "estimated",
+    "how": "secondary",
+    "src": "hf-devstral-gguf",
+    "reviewed": false,
+    "obligations": "Keep the licence and notices, state changes, note the patent clause. Not confirmed against the model card."
+   },
+   "architecture": {
+    "kind": "dense",
+    "layers": 40
+   },
+   "parameters": {
+    "total": {
+     "v": 24000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "hf-devstral-gguf"
+    },
+    "active": {
+     "v": 24000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "hf-devstral-gguf"
+    }
+   },
+   "quant": {
+    "label": "Q4_K_M",
+    "nominal_bits": 4
+   },
+   "weights_bytes": {
+    "v": 14330000000,
+    "state": "estimated",
+    "how": "secondary",
+    "src": "hf-devstral-gguf"
+   },
+   "kv_bytes_per_token": {
+    "v": 163840,
+    "state": "estimated",
+    "how": "derived",
+    "src": "tf-defaults"
+   },
+   "max_context_tokens": {
+    "v": null,
+    "state": "unknown"
+   },
+   "runtimes": {
+    "llama.cpp": "source",
+    "mlx-lm": "source",
+    "transformers": "source",
+    "vllm": "unknown"
+   },
+   "tool_calling": {
+    "v": null,
+    "state": "unknown"
+   },
+   "notes": "Sources disagree on the context limit: 262,144 or 393,216."
+  },
+  {
+   "id": "deepseek-v4-flash-q4",
+   "role": "feasibility",
+   "feasibility_only": true,
+   "upstream": {
+    "repo": "deepseek-ai/DeepSeek-V4-Flash",
+    "revision": null
+   },
+   "quantizer": null,
+   "files": [],
+   "tokenizer_sha256": null,
+   "template_sha256": null,
+   "licence": {
+    "spdx": "MIT",
+    "state": "estimated",
+    "how": "secondary",
+    "src": "morph-ds4",
+    "reviewed": false,
+    "obligations": "Keep the licence notice. Not confirmed."
+   },
+   "architecture": {
+    "kind": "moe"
+   },
+   "parameters": {
+    "total": {
+     "v": 284000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "morph-ds4"
+    },
+    "active": {
+     "v": 13000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "morph-ds4"
+    }
+   },
+   "quant": {
+    "label": "4-bit floor",
+    "nominal_bits": 4
+   },
+   "weights_bytes": {
+    "v": 142000000000,
+    "state": "estimated",
+    "how": "derived",
+    "src": "morph-ds4"
+   },
+   "kv_bytes_per_token": {
+    "v": null,
+    "state": "unknown"
+   },
+   "max_context_tokens": {
+    "v": null,
+    "state": "unknown"
+   },
+   "runtimes": {
+    "llama.cpp": "source",
+    "mlx-lm": "absent",
+    "transformers": "source",
+    "vllm": "unknown"
+   },
+   "tool_calling": {
+    "v": null,
+    "state": "unknown"
+   }
+  },
+  {
+   "id": "deepseek-v4-pro-q4",
+   "role": "feasibility",
+   "feasibility_only": true,
+   "upstream": {
+    "repo": "deepseek-ai/DeepSeek-V4-Pro",
+    "revision": null
+   },
+   "quantizer": null,
+   "files": [],
+   "tokenizer_sha256": null,
+   "template_sha256": null,
+   "licence": {
+    "spdx": "MIT",
+    "state": "estimated",
+    "how": "secondary",
+    "src": "morph-ds4",
+    "reviewed": false,
+    "obligations": "Keep the licence notice. Not confirmed."
+   },
+   "architecture": {
+    "kind": "moe"
+   },
+   "parameters": {
+    "total": {
+     "v": 1600000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "morph-ds4"
+    },
+    "active": {
+     "v": 49000000000,
+     "state": "estimated",
+     "how": "secondary",
+     "src": "morph-ds4"
+    }
+   },
+   "quant": {
+    "label": "4-bit floor",
+    "nominal_bits": 4
+   },
+   "weights_bytes": {
+    "v": 800000000000,
+    "state": "estimated",
+    "how": "derived",
+    "src": "morph-ds4"
+   },
+   "kv_bytes_per_token": {
+    "v": null,
+    "state": "unknown"
+   },
+   "max_context_tokens": {
+    "v": null,
+    "state": "unknown"
+   },
+   "runtimes": {
+    "llama.cpp": "source",
+    "mlx-lm": "absent",
+    "transformers": "source",
+    "vllm": "unknown"
+   },
+   "tool_calling": {
+    "v": null,
+    "state": "unknown"
+   }
+  }
+ ]
+}
