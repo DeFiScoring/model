@@ -1,0 +1,82 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CONTRACTS, assertContract, decisionAllows, inScope, problems } from "../../src/contracts/index.mjs";
+import { digest } from "../../src/lib/canonical.mjs";
+import { samples } from "../support/samples.mjs";
+
+const with_ = (name, patch) => ({ ...structuredClone(samples[name]), ...patch });
+const has = (name, value, code) => assert.ok(problems(name, value).some((p) => p.includes(code)), `${name}: expected ${code}, got ${problems(name, value)}`);
+
+test("every contract has a valid sample and refuses unknown and missing fields", () => {
+  for (const name of CONTRACTS) {
+    assert.deepEqual(problems(name, samples[name]), [], name);
+    has(name, with_(name, { surprise: 1 }), name === "citation" ? "oneOf" : "additionalProperties");
+    const { schema: _s, ...rest } = samples[name];
+    assert.notDeepEqual(problems(name, rest), [], name);
+    assert.notDeepEqual(problems(name, null), [], name);
+  }
+  assert.throws(() => problems("nope", {}), { code: "unknown_contract" });
+  assert.throws(() => assertContract("task", {}), { code: "invalid_task", kind: "usage" });
+});
+
+test("paths and scopes cannot escape the repository", () => {
+  for (const path of ["/etc/passwd", "../x", "a/../b", "a/./b", "a//b", "a\\b", "a\0b", "a/", ""]) assert.notDeepEqual(problems("citation", with_("citation", { path })), [], JSON.stringify(path));
+  for (const path of [".github/ci.yml", "a..b/c.js", "src/[id].ts"]) assert.deepEqual(problems("citation", with_("citation", { path })), [], path);
+  const task = structuredClone(samples.task);
+  task.scope.read = ["src/**"];
+  has("task", task, "pattern");
+  assert.equal(inScope("src/a.mjs", ["src/"]), true);
+  assert.equal(inScope("src-other/a.mjs", ["src/"]), false);
+  assert.equal(inScope("src/a.mjs.bak", ["src/a.mjs"]), false);
+});
+
+test("impossible dates and reversed ranges are refused", () => {
+  has("decision", with_("decision", { decided_at: "2026-02-30T00:00:00Z" }), "impossible_date");
+  has("decision", with_("decision", { expires_at: "2025-01-01T00:00:00Z" }), "time_range_reversed");
+  has("citation", with_("citation", { start_line: 9, end_line: 2 }), "line_range_reversed");
+  has("citation", with_("citation", { start_byte: 9, end_byte: 9 }), "byte_range_empty");
+});
+
+test("a model cannot vouch for itself, approve or grant", () => {
+  const model = { id: "actor.model", role: "repository-analyst", kind: "model" };
+  has("evidence", with_("evidence", { produced_by: model, trust: "reviewed" }), "model_cannot_vouch_for_itself");
+  has("evidence", with_("evidence", { kind: "model-output", trust: "deterministic" }), "model_output_cannot_be_trusted");
+  has("decision", with_("decision", { decided_by: model }), "approval_not_by_human");
+  has("decision", with_("decision", { kind: "permission", decided_by: model }), "permission_decided_by_model");
+  has("evidence", with_("evidence", { admission: "admitted", citations: [], parents: [] }), "admitted_without_provenance");
+});
+
+test("task state, mode and lease stay consistent", () => {
+  has("task", with_("task", { mode: "read-only" }), "read_only_task_has_write_scope");
+  has("task", with_("task", { state: "running" }), "writer_without_lease");
+  has("task", with_("task", { state: "expired" }), "terminal_reason_mismatch");
+  has("task", with_("task", { terminal_reason: "cancelled" }), "terminal_reason_mismatch");
+  has("task", with_("task", { depends_on: [samples.task.id] }), "task_depends_on_itself");
+});
+
+test("a receipt cannot claim more than its checks show", () => {
+  const skip = structuredClone(samples.receipt);
+  skip.checks.push({ id: "check.browser", argv: null, required: true, outcome: "skipped", exit_code: null, output_digest: null });
+  skip.counts.skipped = 1;
+  has("receipt", skip, "result_does_not_follow_from_checks");
+  assert.deepEqual(problems("receipt", { ...skip, result: "incomplete" }), []);
+  has("receipt", with_("receipt", { counts: { passed: 9, failed: 0, skipped: 0, not_run: 0 } }), "counts_do_not_match_checks");
+  has("receipt", with_("receipt", { verifier: samples.receipt.author }), "verifier_is_author");
+  const bad = structuredClone(samples.receipt);
+  bad.checks[0].exit_code = 1;
+  has("receipt", bad, "passed_check_with_nonzero_exit");
+});
+
+test("a decision allows only its exact subject, kind and time", () => {
+  const subject = { a: 1 };
+  const d = with_("decision", { subject: { kind: "patch", digest: digest(subject) } });
+  const ask = { kind: "human-approval", subjectKind: "patch", subject, at: "2026-01-02T00:00:00Z" };
+  assert.deepEqual(decisionAllows(d, ask), { ok: true, reason: "allowed" });
+  assert.equal(decisionAllows(d, { ...ask, subject: { a: 2 } }).reason, "subject_changed");
+  assert.equal(decisionAllows(d, { ...ask, kind: "review" }).reason, "wrong_decision_kind");
+  assert.equal(decisionAllows(d, { ...ask, at: d.expires_at }).reason, "decision_expired");
+  assert.equal(decisionAllows(d, { ...ask, at: "2025-12-31T00:00:00Z" }).reason, "not_yet_valid");
+  assert.equal(decisionAllows(d, { ...ask, at: "soon" }).reason, "invalid_time");
+  assert.equal(decisionAllows({ ...d, outcome: "abstain" }, ask).reason, "not_allowed");
+  assert.equal(decisionAllows(null, ask).reason, "invalid_decision");
+});

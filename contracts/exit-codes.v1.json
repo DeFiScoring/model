@@ -1,0 +1,13 @@
+{
+  "schema": "dsi.exit-codes.v1",
+  "codes": {
+    "ok": { "exit": 0, "meaning": "The command did what was asked." },
+    "failed": { "exit": 1, "meaning": "A check ran and its result is negative." },
+    "usage": { "exit": 2, "meaning": "The command line or an input file is malformed." },
+    "refused": { "exit": 3, "meaning": "Policy, scope or a missing approval refused the operation." },
+    "drift": { "exit": 4, "meaning": "A pinned revision, digest or lease no longer matches." },
+    "abstained": { "exit": 5, "meaning": "Evidence is insufficient. No answer or patch was produced." },
+    "unavailable": { "exit": 6, "meaning": "A required local dependency or isolation feature is absent." },
+    "internal": { "exit": 70, "meaning": "Unexpected error. Treat as a bug and never as a pass." }
+  }
+}
