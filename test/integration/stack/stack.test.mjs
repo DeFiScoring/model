@@ -195,11 +195,11 @@ test("the audit finds faults between areas that no single branch shows", (t) => 
 test("an open joint is named with its issue, and an absent area is unknown, not connected", (t) => {
   const state = (files) => Object.fromEntries(joints(tree(t, files)).map((j) => [j.id, j.state]));
   assert.ok(Object.values(state({})).every((s) => s === "unknown"));
-  const policy = (clearance, enabled) => JSON.stringify({ roles: { analyst: { operations: ["model_infer"], clearance }, "human-owner": { operations: [], clearance: "restricted" } }, destinations: { "github-draft-pr": { enabled } } });
-  const open = state({ "policy/capabilities/policy.v1.json": policy("internal", false), "policy/capabilities/broker.mjs": "export const by = 1;\n", "src/assistant/command.mjs": 'fail("unavailable", "release_store_not_connected");\n' });
-  assert.deepEqual([open["research-clearance"], open["live-draft-submission"], open["ask-release"], open["service-roles"]], ["open", "disabled", "open", "open"]);
-  const closed = state({ "policy/capabilities/policy.v1.json": policy("restricted", true), "src/assistant/command.mjs": "export const ok = 1;\n" });
-  assert.deepEqual([closed["research-clearance"], closed["live-draft-submission"], closed["ask-release"]], ["connected", "connected", "connected"]);
+  const policy = (enabled) => JSON.stringify({ destinations: { "github-draft-pr": { enabled } } });
+  const open = state({ "policy/capabilities/policy.v1.json": policy(false), "policy/capabilities/broker.mjs": "export const by = 1;\n", "src/retrieval/retriever.mjs": "export const r = 1;\n", "src/assistant/retrieval.mjs": "const c = p.access_class;\n", "src/assistant/command.mjs": 'fail("unavailable", "release_store_not_connected");\n' });
+  assert.deepEqual([open["research-class"], open["live-draft-submission"], open["ask-release"], open["service-roles"]], ["open", "disabled", "open", "open"]);
+  const closed = state({ "policy/capabilities/policy.v1.json": policy(true), "src/assistant/command.mjs": "export const ok = 1;\n", "src/retrieval/retriever.mjs": "const c = p.access_class;\n", "src/assistant/retrieval.mjs": "const c = p.access_class;\n" });
+  assert.deepEqual([closed["research-class"], closed["live-draft-submission"], closed["ask-release"]], ["connected", "connected", "connected"]);
 });
 
 test("the Node floor satisfies every branch, or there is none", () => {

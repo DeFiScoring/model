@@ -71,7 +71,7 @@ function knowledge(t, members = [{ path: "note.md", data: NOTE }]) {
 
 /**
  * The shipped policy with one change: this role may see restricted material. The shipped one clears no role that can
- * call a model for released research, and only the owner of #3 can decide that. The seam `research-clearance` tracks it.
+ * call a model for that, and only a person can decide it. The joint `research-class` tracks ordinary research.
  */
 function clearedPolicy(role) {
   const p = structuredClone(loadPolicy().policy);
@@ -96,12 +96,14 @@ function model(t, h, { role, actor = "agent-a", respond, task_id = "task.ask", p
   const gateway = createGateway({ ...base, broker: sessionBroker(broker, s.session) });
   t.after(() => gateway.close());
   const denials = [];
+  const classes = [];
   const infer = async ({ messages, schema, classification }) => {
+    classes.push(classification);
     const r = await gateway.submit({ task_id, attempt: 0, kind: "triage", risk: "low", purpose, actor: { id: actor, role, kind: "model" }, classification }, { messages, schema, max_output_tokens: 800, timeout_ms: 10_000 });
     if (!r.ok) denials.push(r.error.detail);
     return r;
   };
-  return { broker, infer, ledger, denials };
+  return { broker, infer, ledger, denials, classes };
 }
 /** Quotes the first evidence block that has the wanted words. */
 const quoting = (claims) => (call) => {
@@ -126,22 +128,28 @@ test("1-3: approved research and indexed code answer one question with verified 
   assert.equal(m.ledger.events().filter((e) => e.kind === "settle" && e.outcome === "completed").length, 1);
 });
 
-test("3: a role without clearance for research gets no model answer from it", async (t) => {
-  const k = knowledge(t);
+test("3: restricted research reaches no model under the shipped policy", async (t) => {
+  const k = knowledge(t, [{ path: "note.md", data: NOTE, access_class: "restricted" }]);
   const h = reviewHarness(t, { start: T0 });
-  const m = model(t, h, { role: "repository-analyst", respond: () => assert.fail("the model must not be called") });
-  const a = await ask(question(k), { source: k.source(), infer: m.infer, ctx: context(k) });
-  assert.deepEqual([a.status, a.abstention_reason, a.claims], ["abstained", "inference_policy_denied", []]);
-  assert.deepEqual(m.denials, ["data_class_exceeds_clearance"]);
+  for (const role of ["repository-analyst", "defi-researcher"]) {
+    const m = model(t, h, { role, policy: loadPolicy(), respond: () => assert.fail("the model must not be called") });
+    const a = await ask(question(k), { source: k.source(), infer: m.infer, ctx: context(k) });
+    assert.deepEqual([a.status, a.abstention_reason, a.claims], ["abstained", "inference_policy_denied", []]);
+    assert.deepEqual([m.classes, m.denials], [["restricted"], ["data_class_exceeds_clearance"]]);
+  }
 });
 
-test("3: under the shipped policy, the clearance of the role decides, and a refusal is a clean abstention", async (t) => {
+test("3: for ordinary research, its label and the clearance of the role decide, and a refusal is a clean abstention", async (t) => {
   const k = knowledge(t);
   const h = reviewHarness(t, { start: T0 });
   const role = "defi-researcher";
   const m = model(t, h, { role, policy: loadPolicy(), respond: quoting([{ text: "The provenance names the model.", quote: "names the model that wrote it" }]) });
   const a = await ask(question(k), { source: k.source(), infer: m.infer, ctx: context(k) });
-  if (h.policy.roles[role].clearance === "restricted") assert.equal(a.status, "answered");
+  // While retrieval does not pass on the access class, the label is `restricted` and the answer is refused.
+  const rank = (c) => h.policy.data_classes.indexOf(c);
+  assert.equal(m.classes.length, 1);
+  assert.notEqual(m.classes[0], "public", "programme research is never labelled public");
+  if (rank(m.classes[0]) <= rank(h.policy.roles[role].clearance)) assert.equal(a.status, "answered");
   else assert.deepEqual([a.status, a.abstention_reason, a.claims, m.denials], ["abstained", "inference_policy_denied", [], ["data_class_exceeds_clearance"]]);
 });
 

@@ -16,15 +16,16 @@ Each step keeps the checks green with everything above it. The rehearsal runs ev
 | 6 | 35 Tree-sitter dependency | #2 | The only new runtime dependency |
 | 7 | 36 Code index | #9 | Needs 35 |
 | 8 | 38 GitHub evidence | #15 | Independent |
-| 9 | 40 Broker, runner, review and authority | #3, #14, #18, #31, #47 | Largest security surface. Review it alone |
-| 10 | 53 Isolation job | #2, #14 | Needs 40. From here the jail tests run in CI |
-| 11 | 44 Intake, releases, retrieval, dossiers, memory and anomalies | #5, #7, #8, #12, #19, #27, #30, #50 | Needs nothing unmerged at this point |
-| 12 | 37 Local inference, assistant and routing | #6, #10, #11, #13, #29, #32 | Joins the broker of 40 and the retrieval of 44 |
-| 13 | 52 Assurance, chains, replay, lending and risk | #20 to #24 | Independent |
-| 14 | 42 Evaluation and validation | #4, #25, #26, #28, #33 | Reads the roles that 43 changes |
-| 15 | 39 Orchestration | #16 | Needs 36 |
-| 16 | 41 Engineering repair | #17 | Needs 39 |
-| 17 | 56 Stack rehearsal | #48 | From here the scenarios run in every pull request, because all parts are present |
+| 9 | 57 Planning engine | #49 | Needs 38 |
+| 10 | 40 Broker, runner, review and authority | #3, #14, #18, #31, #47 | Largest security surface. Review it alone |
+| 11 | 53 Isolation job | #2, #14 | Needs 40. From here the jail tests run in CI |
+| 12 | 44 Intake, releases, retrieval, dossiers, memory and anomalies | #5, #7, #8, #12, #19, #27, #30, #50 | Needs nothing unmerged at this point |
+| 13 | 37 Local inference, assistant and routing | #6, #10, #11, #13, #29, #32 | Joins the broker of 40 and the retrieval of 44 |
+| 14 | 52 Assurance, chains, replay, lending and risk | #20 to #24 | Independent |
+| 15 | 42 Evaluation and validation | #4, #25, #26, #28, #33 | Reads the roles that 43 changes |
+| 16 | 39 Orchestration | #16 | Needs 36 |
+| 17 | 41 Engineering repair | #17 | Needs 39 |
+| 18 | 56 Stack rehearsal | #48 | From here the scenarios run in every pull request, because all parts are present |
 
 An issue that is not listed as delivered here is not claimed. Check it against its own pull request.
 
@@ -44,7 +45,8 @@ The first group blocks merging. The second does not, but a path stays unusable u
 |---|---|---|
 | No pull request has a human review | #1 | A person, for each pull request |
 | An independent person has not repeated the rehearsal | #48 | A person who did not write it |
-| No role that may call a model may see released research, so each answer from research is refused | #13, #3 | `src/assistant/retrieval.mjs` labels every passage `restricted`, although each record has its own access class. The owner of #3 proposes to map that class: public, internal, and restricted for the rest. The owner of #13 has to change it. Whether a role may send restricted research to a local model stays a decision for a person |
+| Released research reaches the assistant as `restricted`, so the shipped policy refuses each answer from it | #12 | Owner of #12: return `access_class` from `search()`. #13 already maps it |
+| No role may send restricted research to a local model | #3 | A person decides. Refusal is the safe state and can stay |
 | `dsi ask` takes no research release | #13, #12 | Owner of #13. The adapter exists |
 | `dsi ask` uses its own fixed policy and no broker session | #13, #3 | Owner of #13 |
 | The service roles are defined and not used yet | #3, #18 | Owner of #3 and #18. It changes who signs, so it needs review |
@@ -68,14 +70,14 @@ Revert the merge commit with `git revert -m 1`, newest first. Never rewrite `mai
 | To take out | First take out | What is left behind |
 |---|---|---|
 | 56 | nothing | nothing |
-| 41 | 56 | nothing |
+| 19 | 56 | nothing |
 | 39 | 56, 41 | task databases under `DSI_HOME/tasks` |
 | 42, 52 | 56 | nothing |
-| 37 | 56 | usage ledgers under `DSI_HOME` |
-| 44 | 56 | knowledge stores under `DSI_HOME`. Publish a revocation notice first if a release was used |
+| 20 | 56 | usage ledgers under `DSI_HOME` |
+| 21 | 56 | knowledge stores under `DSI_HOME`. Publish a revocation notice first if a release was used |
 | 53 | nothing. The jail tests then no longer run in CI | nothing |
 | 40 | 56, 53 | authority and anchor files. Halt the authority first |
-| 38 | 56 | nothing |
+| 22 | 56 | nothing |
 | 36 | 56, 41, 39 | nothing |
 | 35 | 56, 41, 39, 36 | nothing |
 | 43 | the users of the service roles, if any exist by then | nothing |

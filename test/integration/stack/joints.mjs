@@ -6,8 +6,8 @@ import path from "node:path";
 /** `needs` lists the files a probe reads. `connected` gets their text in that order. */
 const JOINTS = [
   {
-    id: "research-clearance", issues: [3, 13], needs: ["policy/capabilities/policy.v1.json"], what: "Released research is labelled restricted, and no role that may call a model has that clearance, so every answer from research is refused.",
-    connected: (p) => Object.values(JSON.parse(p).roles).some((r) => r.operations.includes("model_infer") && r.clearance === "restricted"),
+    id: "research-class", issues: [12, 13], needs: ["src/retrieval/retriever.mjs", "src/assistant/retrieval.mjs"], what: "Released research reaches the assistant as restricted, because its access class is lost on the way. The shipped policy then refuses every answer from research.",
+    connected: (r, a) => r.includes("access_class") && a.includes("access_class"),
   },
   { id: "ask-release", issues: [13, 12], needs: ["src/assistant/command.mjs"], what: "`dsi ask` accepts only `--release none`. The retrieval adapter is reachable from code, not from the command.", connected: (s) => !s.includes("release_store_not_connected") },
   { id: "ask-broker", issues: [13, 3], needs: ["src/assistant/backend.mjs"], what: "`dsi ask` uses its own fixed policy for public text and no session of the capability broker.", connected: (s) => s.includes("sessionBroker") },
