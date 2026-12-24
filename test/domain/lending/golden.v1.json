@@ -716,7 +716,7 @@
    "case_id": "dsi-s06/lending/009",
    "split": "development",
    "title": "Accrued debt moves a boundary position below one",
-   "derivation": "Debt 80 grows by index 1.05 to 84. 80/84 = 20/21 = 0.952380..",
+   "derivation": "Debt 80 grows by index 1.05 to 84. 80/84 = 20/21 = 0.952380.. 20/21 = 0.952380952380952380|952.. : half-up at 18 places gives ..381 (v3.4); from v3.5 the ratio is rounded at a finer scale and then floored, giving ..380.",
    "snapshot": {
     "schema": "dsi-lending-snapshot/1",
     "as_of": "2026-01-01T00:00:00Z",
@@ -781,7 +781,7 @@
        "total_debt_base": "8400000000",
        "avg_liquidation_threshold_bps": "8000",
        "avg_ltv_bps": "7500",
-       "health_factor_wad": "952380952380952380",
+       "health_factor_wad": "952380952380952381",
        "available_borrows_base": "0"
       },
       "aave-v3.5": {
@@ -1553,6 +1553,15 @@
      "liquidation_eligible": false
     }
    }
+  }
+ ],
+ "errata": [
+  {
+   "case_id": "dsi-s06/lending/009",
+   "field": "fixed.aave-v3.4.health_factor_wad",
+   "was": "952380952380952380",
+   "now": "952380952380952381",
+   "reason": "The first hand derivation applied the v3.5 rounding order to v3.4. Corrected from the decimal expansion of 20/21 and confirmed by the separate Python reference."
   }
  ]
 }
