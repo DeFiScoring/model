@@ -85,15 +85,18 @@ test("what a passed test, a warning or an assertion says is not the cause", () =
   const failed = (name, message) => look(ci("failed"), LOGS.unit.text.replace("subtracts two amounts", name).replace("3 !== 4", message)).kind;
   assert.equal(failed("retries on ECONNRESET", "3 !== 4"), "unit_test"); assert.equal(failed("answers", "Expected status 503 but got 500"), "unit_test"); assert.equal(failed("answers", "connect ECONNREFUSED"), "environment");
   assert.equal(firstFailure("curl: (22) The requested URL returned error: 503").kind, "environment");
+  // A cross alone does not make a line a test.
+  for (const [l, kind] of [["✖ getaddrinfo ENOTFOUND registry.example", "environment"], ["✖ Could not resolve \"./gone.mjs\"", "build"], ["✖ adds two numbers (1.5ms)", "unit_test"], ["✖ adds two numbers", "unit_test"], ["✖ retries on ECONNRESET (2ms)", "unit_test"]]) assert.equal(firstFailure(l).kind, kind, l);
+  assert.equal(failed("writes", "x\n  - ENOSPC: no space left on device"), "environment"); assert.equal(failed("writes", "x\n  - 'ENOSPC'"), "unit_test");
 });
 
 test("a secret in a test name does not leave", () => {
-  for (const s of ["password=hunter2!", "pw: Tr0ub4dor&3", "API_KEY = abc123", "Authorization: Bearer abc.def", "bearer abc", "split ghp_abcdefghijk\u200blmnopqrstuvwxyz0123"]) assert.doesNotMatch(scrub(s), /hunter2|Tr0ub|abc|lmnop/, s);
+  for (const s of ["password=hunter2!", "pw: Tr0ub4dor&3", "API_KEY = abc123", "Authorization: Bearer abc.def", "bearer abc", "--password abc", "password is abc!", "db pass 'abc&3'", "session=abc.def", "password=\"my abc battery\"", "split ghp_abcdefghijk\u200blmnopqrstuvwxyz0123"]) assert.doesNotMatch(scrub(s), /hunter2|Tr0ub|abc|lmnop/, s);
   assert.equal(scrub("token expires after one hour"), "token expires after one hour");
 });
 
 test("a long hostile log is read in bounded time", () => {
   const at = performance.now();
-  for (const s of [("/a/x.mjs\n" + `  1:1 error${" ".repeat(1900)}!\n`.repeat(2_000)), ("password".repeat(200) + "\n").repeat(1_000), "not ok 1 - " + "a ".repeat(400_000), ("a/".repeat(900) + "\n").repeat(2_000), "at (".repeat(500_000), ("location: '" + "/a".repeat(900) + "\n").repeat(1_000), "[FAIL: " + "] ".repeat(400_000)]) firstFailure(s, { tree: TREE });
+  for (const s of [("/a/x.mjs\n" + `  1:1 error${" ".repeat(1900)}!\n`.repeat(2_000)), ("password".repeat(200) + "\n").repeat(1_000), ("not ok 1 - " + "key ".repeat(490) + "\n").repeat(1_000), "not ok 1 - " + "key-".repeat(490), "not ok 1 - " + "a-".repeat(990), "not ok 1 - " + "a ".repeat(400_000), ("a/".repeat(900) + "\n").repeat(2_000), "at (".repeat(500_000), ("location: '" + "/a".repeat(900) + "\n").repeat(1_000), "[FAIL: " + "] ".repeat(400_000)]) firstFailure(s, { tree: TREE });
   assert.ok(performance.now() - at < 8_000, `${performance.now() - at} ms`);
 });

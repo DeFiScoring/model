@@ -1,7 +1,7 @@
 // Each of these was a defect that an independent review found. The first line says what went wrong.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { audit } from "../../src/operations/audit.mjs";
 import { Executor } from "../../src/operations/executor.mjs";
@@ -57,21 +57,27 @@ test("resuming a restored ledger leaves one draft release", async (t) => {
   assert.equal(w.github.releases().length, 1); assert.deepEqual(v.live.filter((x) => x.kind === "create_draft_release").map((x) => x.target), [`release:${w.github.releases()[0].id}`]);
 });
 
-for (const kind of ["create_branch", "create_comment"]) test(`a worker that slept through its lease does not send ${kind}`, async (t) => {
-  const k = setup(t, { tests: ["passed", "passed"], reviews: [{ "security-reviewer": "changes" }] }); const { world: w } = k; const [a, b] = [k.ledger(), k.ledger()];
-  let wake; let asleep; const sleeping = new Promise((r) => { asleep = r; });
-  const slow = k.engine(a, { holder: "slow" }); k.start(slow);
-  // The process stops after its announcement. Its request is not on the way, so no timeout covers it.
-  const perform = slow.exec.perform.bind(slow.exec);
-  slow.exec.perform = async (wf, fence, what, args) => { if (what === kind && !wake) { const p = new Promise((r) => { wake = r; }); const real = a.refusal.bind(a); let first = true; const held = perform; a.refusal = (...x) => { if (first) { first = false; throw new Error("slept"); } return real(...x); }; try { return await held(wf, fence, what, args); } catch (e) { if (e.message !== "slept") throw e; asleep(); await p; const o = a.view(wf).ops; const op = Object.values(o).find((y) => y.kind === kind); const why = real(wf, fence, op.key, 1, w.clock.now()); assert.ok(["lease_lost", "attempt_replaced"].includes(why), why); throw new Error("refused", { cause: e }); } } return perform(wf, fence, what, args); };
-  const run = (async () => { for (let i = 0; i < 60; i++) { const v = a.view(k.wf); if (v.state === "review_requested") w.review(v); await slow.step(k.wf); } })();
-  const over = assert.rejects(run, /refused/);
-  await sleeping; w.clock.advance(31 * MIN);
-  const fresh = k.engine(b, { holder: "fresh" }); let r; for (let i = 0; i < 4; i++) { r = await fresh.step(k.wf); if (r.status === "stopped") break; }
-  if (r.status === "stopped") await fresh.resolve(k.wf, "resume", w.resolution(await fresh.inspect(k.wf), "resume"));
-  for (let i = 0; i < 2; i++) await fresh.step(k.wf);
-  const before = w.github.effects.filter((x) => x.kind === kind).length; wake(); await over;
-  assert.equal(before, 1); assert.equal(w.github.effects.filter((x) => x.kind === kind).length, 1); clean(look(k, b));
+for (const kind of ["create_branch", "create_comment"]) for (const [how, meanwhile] of Object.entries({
+  "its lease ran out": () => {},
+  "another worker has the lease": ({ b, k, now }) => b.acquire(k.wf, "fresh", 60 * MIN, now),
+  "another worker replaced the attempt": ({ b, k, now, op }) => { const f = b.acquire(k.wf, "fresh", 60 * MIN, now); b.settle(k.wf, op.key, { state: "absent", via: "lookup", ambiguous: true }, now); b.intend(k.wf, f, op, now); },
+})) test(`a worker that slept before ${kind} sends nothing: ${how}`, async (t) => {
+  const k = setup(t, { reviews: [{ "security-reviewer": "changes" }] }); const { world: w } = k; const [a, b] = [k.ledger(), k.ledger()]; const slow = k.engine(a, { holder: "slow" }); k.start(slow);
+  const count = () => w.github.effects.filter((x) => x.kind === kind).length; const ask = a.refusal.bind(a); let slept = false;
+  // Everything between the announcement and the last question takes 31 minutes. The answer is the real one.
+  a.refusal = (wf, fence, key, attempt, now) => { const op = a.view(wf).ops[key]; if (op.kind === kind && !slept) { slept = true; w.clock.advance(31 * MIN); now = w.clock.now(); meanwhile({ b, k, now, op }); } return ask(wf, fence, key, attempt, now); };
+  await assert.rejects((async () => { for (let i = 0; i < 60; i++) { const v = a.view(k.wf); if (v.state === "review_requested") w.review(v); await slow.step(k.wf); } })(), { code: "lease_lost" });
+  assert.deepEqual([slept, count()], [true, 0]);
+  // The next worker finishes the job, once.
+  w.clock.advance(61 * MIN); const next = k.engine(b, { holder: "next" });
+  for (let i = 0; i < 60; i++) { const v = b.view(k.wf); if (v.state === "escalated") { await next.resolve(k.wf, "resume", w.resolution(await next.inspect(k.wf), "resume")); continue; } if (v.state === "decision_pending") break; if (v.state === "review_requested") w.review(v); if (v.state === "ci_pending") w.ci(v); await next.step(k.wf); }
+  assert.equal(b.view(k.wf).state, "decision_pending"); assert.equal(count(), 1); clean(look(k, b));
+});
+
+test("a worker that lost its lease while it looked says nothing about the operation", async (t) => {
+  const k = setup(t); const { world: w } = k; const [a, b] = [k.ledger(), k.ledger()]; const slow = k.engine(a, { holder: "slow" }); k.start(slow); await k.until(slow, "dependency_ready"); w.github.world.fault("create_branch", "timeout_lost");
+  const sleep = w.clock.sleep.bind(w.clock); let once = true; w.clock.sleep = async (ms) => { await sleep(ms); if (once) { once = false; w.clock.advance(31 * MIN); b.acquire(k.wf, "fresh", 60 * MIN, w.clock.now()); } };
+  await assert.rejects(slow.step(k.wf), { code: "lease_lost" }); assert.equal(Object.values(b.view(k.wf).ops)[0].state, "pending");
 });
 
 test("an old worker's late reply corrects a record, but cannot close a newer attempt", (t) => {
@@ -89,10 +95,14 @@ test("a workflow is closed only by a person and only when nothing can arrive any
   let v = await k.until(e, "escalated"); assert.equal(v.reason, "attempts_exhausted");
   assert.throws(() => l.transition(k.wf, v.lease.fence, "abort", { reason: "x", remote_left: 0 }, w.clock.now()), { code: "transition_not_allowed" });
   await assert.rejects(e.resolve(k.wf, "close"), { code: /approval_malformed/ });
-  await assert.rejects(e.resolve(k.wf, "close", w.resolution(v, "close")), { code: /outcomes_are_certain|no_effect_left/ });
+  await assert.rejects(e.resolve(k.wf, "close", w.resolution(v, "close")), { code: "outcomes_are_certain" });
   v = await e.inspect(k.wf); assert.equal(v.live.length, 1, "the late branch was found");
   await assert.rejects(e.resolve(k.wf, "close", w.resolution(v, "close")), { code: "no_effect_left" });
   assert.equal((await e.resolve(k.wf, "rollback", w.resolution(v, "rollback"))).state, "rolled_back"); clean(look(k, l));
+  // The branch is not there yet when somebody wants to close, and it comes afterwards.
+  const h = setup(t, {}, 2); const n = h.ledger(); const c = h.engine(n); h.start(c); h.world.github.world.fault("create_branch", "timeout_late"); h.world.github.world.fault("create_branch", "forbidden");
+  const x = await h.until(c, "escalated"); assert.equal(h.world.github.branchHead("dsi/kit-2/work"), null);
+  await assert.rejects(c.resolve(h.wf, "close", h.world.resolution(x, "close")), { code: "outcomes_are_certain" }); h.world.clock.advance(5 * MIN); assert.notEqual(h.world.github.branchHead("dsi/kit-2/work"), null);
   // Without any effect it can be closed, but not before the time for a late request is over.
   const j = setup(t, {}, 1); const m = j.ledger(); const g = j.engine(m); j.start(g); j.world.github.world.fault("create_branch", "timeout_lost"); j.world.github.world.fault("create_branch", "forbidden");
   await j.until(g, "escalated"); assert.throws(() => m.looked(j.wf, j.world.clock.now()), { code: "outcome_not_settled" });
@@ -107,6 +117,8 @@ test("an objection is not lost by order, notation or time", async (t) => {
   const [no, abstain] = [s("reviewer.cyn", deny), s("reviewer.cyn", { outcome: "abstain", reason: "x" })];
   assert.deepEqual([at([a, no, abstain]), at([a, abstain, no]), at([a, c, no]), at([a, no, c])], ["rejected", "rejected", "rejected", "rejected"]);
   const old = s("reviewer.cyn", { ...deny, back: 120 * MIN, life: 10 * MIN });
+  const kept = s("reviewer.cyn", { back: 60 * MIN, life: 10 * MIN });
+  assert.equal(at([a, old, kept]), "pending", "an approval that ran out does not bring back the objection it replaced"); assert.equal(at([a, no, c], 2), "rejected"); assert.equal(at([a, old, c], 2), "pending", "nor does a new generation");
   assert.equal(at([a, old]), "rejected", "time does not end an objection"); assert.equal(at([a, old, c]), "approved", "its author can");
   assert.equal(at([old], 2), "rejected", "a new generation does not end it"); assert.equal(at([a, c], 2), "pending", "but it ends approvals");
   assert.equal(at([a, s("reviewer.cyn", { ...deny, back: -10 * MIN }), c]), "approved", "one from the future does not count yet");
@@ -134,6 +146,19 @@ test("a branch that was already there is not adopted and not deleted", async (t)
   assert.equal((await e.resolve(k.wf, "rollback", w.resolution(await e.inspect(k.wf), "rollback"))).state, "rolled_back"); assert.equal(w.github.branchHead("dsi/kit-0/work"), w.base);
 });
 
+test("a branch that somebody makes at the same moment is not ours", async (t) => {
+  const k = setup(t); const l = k.ledger(); const { world: w } = k; const e = k.engine(l, { crash: (p, kind) => { if (p === "after_intent" && kind === "create_branch") w.github.world.move("dsi/kit-0/work", w.base); } }); k.start(e);
+  assert.equal((await k.until(e, "escalated")).reason, "create_branch_reference_exists");
+  assert.equal((await e.resolve(k.wf, "rollback", w.resolution(await e.inspect(k.wf), "rollback"))).state, "rolled_back"); assert.equal(w.github.branchHead("dsi/kit-0/work"), w.base);
+});
+
+test("an adoption does not make later workflows trust a branch they did not make", async (t) => {
+  const k = setup(t); let l = k.ledger(); const { world: w } = k; const copy = path.join(k.root, "copy"); l.halt({ by: "x", reason: "x" }, w.clock.now()); l.resumeAll(w.approve("task", stopSubject(l)), w.clock.now()); l.close(); copyFileSync(file(k), copy);
+  l = k.ledger(); l.halt({ by: "x", reason: "x" }, w.clock.now()); l.close(); copyFileSync(copy, file(k)); l = k.ledger(); l.adopt(w.approve("task", adoptionSubject(l)), w.clock.now()); w.generation = 2; l.resumeAll(w.approve("task", stopSubject(l)), w.clock.now());
+  const e = k.engine(l); k.start(e); w.github.world.move("dsi/kit-0/work", w.base); assert.equal((await k.until(e, "escalated")).reason, "create_branch_conflict");
+  await e.resolve(k.wf, "rollback", w.resolution(await e.inspect(k.wf), "rollback")); assert.equal(w.github.branchHead("dsi/kit-0/work"), w.base);
+});
+
 test("a decision looks at the ground once more and leaves the approval unused", async (t) => {
   for (const [change, reason] of [[(g) => g.setIssue(7, { state: "closed" }), "issue_not_open"], [(g) => g.setDependency(3, "open"), "dependency_disappeared"], [(g) => g.move("main", "f".repeat(40)), "base_moved"], [(g, v) => g.move(v.branch, "e".repeat(40)), "branch_head_moved"]]) {
     const k = setup(t); const l = k.ledger(); const e = k.engine(l); k.start(e); const v = await k.until(e, "decision_pending"); change(k.world.github.world, v);
@@ -147,11 +172,11 @@ test("the author's own person cannot approve the release", async (t) => {
 });
 
 test("evidence must fit the facts, and notes cannot remove a limitation", async (t) => {
-  const k = setup(t); const l = k.ledger(); const e = k.engine(l, { notes: { limitations: ["One more."], rollback: [] } }); k.start(e); let v = await k.until(e, "commit_prepared"); const push = Object.values(v.ops).find((o) => o.kind === "push_commit");
+  const k = setup(t); const l = k.ledger(); const e = k.engine(l, { notes: { limitations: ["One more."], rollback: [], candidate: 77, supersedes: "made up", ci: null } }); k.start(e); let v = await k.until(e, "commit_prepared"); const push = Object.values(v.ops).find((o) => o.kind === "push_commit");
   await k.until(e, "tests_passed"); v = await k.until(e, "draft_pr_prepared"); const { check } = await import("../../src/operations/states.mjs");
   const again = { operation: push.key, head: "9".repeat(40), patch_digest: "8".repeat(64), files: push.args.files, answers: [] };
   assert.equal(check({ ...v, state: "tests_failed" }, "revise", again).reason, "commit_confirmed", "the push of an earlier candidate proves nothing for this one");
-  v = await k.until(e, "decision_pending"); assert.ok(v.release.limitations.some((x) => /#47/.test(x)) && v.release.limitations.includes("One more.")); assert.ok(v.release.rollback.length >= 4);
+  v = await k.until(e, "decision_pending"); assert.ok(v.release.limitations.some((x) => /#47/.test(x)) && v.release.limitations.includes("One more.")); assert.ok(v.release.rollback.length >= 4); assert.deepEqual(v.release.version, { candidate: 1, supersedes: null });
   const edited = { ...v.release, limitations: [] }; const op = Object.values(v.ops).find((o) => o.kind === "create_draft_release").key;
   assert.equal(check({ ...v, state: "ci_accepted" }, "prepare_release", { operation: op, release: edited, verdict: v.verdict, ci: { accepted: true, sha: v.head } }).reason, "release_ready");
 });
@@ -165,5 +190,7 @@ test("a class that only looks like the simulator is refused", (t) => {
 
 test("a crash during the very first start can be repaired by starting again", (t) => {
   const k = setup(t); k.ledger().close(); const j = setup(t); const l = j.ledger(); l.close();
-  writeFileSync(file(j), ""); writeFileSync(path.join(j.at.anchorDir, "operations-anchor.sqlite"), ""); assert.equal(j.ledger().verify().events, 0);
+  const anchor = path.join(j.at.anchorDir, "operations-anchor.sqlite");
+  writeFileSync(file(j), ""); rmSync(anchor); assert.equal(j.ledger().verify().events, 0);
+  writeFileSync(file(j), ""); writeFileSync(anchor, ""); assert.equal(j.ledger().verify().events, 0);
 });

@@ -44,13 +44,15 @@ export class Executor {
     const sent = this.#sentArgs(wf, key, kind, args);
     for (let sends = 0; ; sends++) {
       if (sends > LIMITS.attempts) throw new Escalation("attempts_exhausted");
-      const o = ledger.view(wf).ops[key];
+      if (!ledger.holds(wf, fence, clock.now())) fail("drift", "lease_lost");
+      const { ops: { [key]: o }, history_lost } = ledger.view(wf);
       if (o?.state === "confirmed") return { ...o.result, operation: key };
       if (o?.state === "unknown") throw new Escalation("operation_outcome_unknown");
-      if (o?.state === "pending") { const r = await this.#clear(wf, key, kind, args); if (r) return r; continue; }
+      if (o?.state === "pending") { const r = await this.#clear(wf, fence, key, kind, args); if (r) return r; continue; }
       const there = this.look(wf, key, kind, args);
-      // Nobody can tell who made a branch. One that was there before this workflow announced it is not its own.
-      if (kind === "create_branch" && there && !o && ledger.status().generation === 1) throw new Escalation(`${kind}_conflict`);
+      // Nobody can tell who made a branch. It is this workflow's own only if an earlier
+      // request was unclear or the record of it was lost.
+      if (kind === "create_branch" && there && !o?.ambiguous && !history_lost) throw new Escalation(`${kind}_conflict`);
       if (there === "taken") throw new Escalation(`${kind}_conflict`);
       const attempt = (o?.attempts ?? 0) + 1;
       // An effect without a ledger entry: a restored history, or something that has already been undone.
@@ -69,11 +71,11 @@ export class Executor {
         result = await t.send({ kind, args: sent, by: this.actor.id, key, workflow: wf });
       } catch (e) {
         if (!(e instanceof TransportError)) throw e;
-        if (!e.definite) { const r = await this.#clear(wf, key, kind, args, e.code); if (r) return r; continue; }
+        if (!e.definite) { const r = await this.#clear(wf, fence, key, kind, args, e.code); if (r) return r; continue; }
         ledger.settle(wf, key, { state: "rejected", code: e.code, via: "reply", attempt }, clock.now());
         if (!e.retry) {
           // "Already exists" after an earlier timeout can be our own late request.
-          const mine = spec.repeat === "refused" ? this.look(wf, key, kind, args) : null;
+          const mine = spec.repeat === "refused" && (kind !== "create_branch" || o?.ambiguous) ? this.look(wf, key, kind, args) : null;
           if (mine && mine !== "taken") continue;
           throw new Escalation(`${kind}_${e.code}`);
         }
@@ -91,7 +93,7 @@ export class Executor {
   #sentArgs(wf, key, kind, args) { return typeof args.body === "string" ? { ...args, body: `${args.body}\n\n${marker(wf, key)}` } : args; }
 
   /** An announced operation without a clear outcome. Looks a few times. Returns the result, null to send again, or escalates. */
-  async #clear(wf, key, kind, args, code = "interrupted") {
+  async #clear(wf, fence, key, kind, args, code = "interrupted") {
     const { ledger, clock } = this;
     for (const wait of [0, ...LOOKS]) {
       if (wait) await clock.sleep(wait);
@@ -99,6 +101,8 @@ export class Executor {
       if (r === "taken") { ledger.settle(wf, key, { state: "unknown", code, via: "lookup", ambiguous: true }, clock.now()); throw new Escalation(`${kind}_conflict`); }
       if (r) { ledger.settle(wf, key, { state: "confirmed", result: r, code, via: "lookup", ambiguous: true }, clock.now()); return { ...r, operation: key }; }
     }
+    // Only the worker that still holds the workflow may say that nothing is there.
+    if (!ledger.holds(wf, fence, clock.now())) fail("drift", "lease_lost");
     const again = OPERATIONS[kind].repeat !== "adds";
     ledger.settle(wf, key, { state: again ? "absent" : "unknown", code, via: "lookup", ambiguous: true }, clock.now());
     if (!again) throw new Escalation("operation_outcome_unknown");

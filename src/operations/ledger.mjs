@@ -27,7 +27,7 @@ const hashOf = (e) => sha256(canonical({ seq: e.seq, wf: e.wf, type: e.type, ref
 function apply(v, { seq, type, at, body: b }) {
   v.seq = seq; v.updated_at = at;
   if (type === "created") Object.assign(v, b, { state: "task_proposed", entered_at: at, created_at: at });
-  else if (type === "lease") v.lease = b;
+  else if (type === "lease") { v.lease = b; v.history_lost ||= b.holder === "@adoption"; }
   else if (type === "intent") {
     const o = v.ops[b.key] ??= { key: b.key, kind: b.kind, args: b.args, attempts: 0, tries: 0, ambiguous: false, result: null };
     Object.assign(o, { state: "pending", attempts: o.attempts + 1, tries: o.tries + 1, grant: b.grant, announced_at: at, certain: false });
@@ -67,7 +67,7 @@ function apply(v, { seq, type, at, body: b }) {
   }
   return v;
 }
-const blank = (id) => ({ id, seq: 0, state: null, ops: {}, live: [], residue: [], observed: [], candidates: [], round: 0, reruns: 0, reopened: 0, releases: 0, escalations: 0, reviewers: [], lease: null, rolling_back: null, escalated_from: null, escalated_seq: null, reason: null, failure: null, analysis: null, branch: null, head: null, patch_digest: null, files: [], pull: null, receipt: null, verdict: null, release: null, release_digest: null, asked_at: null });
+const blank = (id) => ({ id, seq: 0, state: null, ops: {}, live: [], residue: [], observed: [], candidates: [], round: 0, reruns: 0, reopened: 0, releases: 0, escalations: 0, reviewers: [], lease: null, history_lost: false, rolling_back: null, escalated_from: null, escalated_seq: null, reason: null, failure: null, analysis: null, branch: null, head: null, patch_digest: null, files: [], pull: null, receipt: null, verdict: null, release: null, release_digest: null, asked_at: null });
 
 export class Ledger {
   #db; #views = new Map(); #seen = new Map(); #authority;
@@ -209,12 +209,14 @@ export class Ledger {
       return attempt;
     });
   }
+  /** Is this worker still the one? */
+  holds(wf, fence, now) { const { lease: l } = this.#view(wf); return l?.fence === fence && now < l.expires_at; }
   /** Asked right before sending: may this worker still send this attempt? Null, or the reason why not. */
   refusal(wf, fence, key, attempt, now) {
     if (this.restored()) return "history_was_restored";
     if (this.status().halted) return "emergency_stop";
-    const v = this.#view(wf); const o = v.ops[key];
-    if (v.lease?.fence !== fence || now >= v.lease.expires_at) return "lease_lost";
+    if (!this.holds(wf, fence, now)) return "lease_lost";
+    const o = this.#view(wf).ops[key];
     return o?.state === "pending" && o.attempts === attempt ? null : "attempt_replaced";
   }
   /**

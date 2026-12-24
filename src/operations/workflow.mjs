@@ -73,11 +73,11 @@ export class Engine {
     return fail("internal", "workflow_does_not_settle");
   }
 
-  /** What this workflow left on the service. Branches count only if it announced them, or if a restore lost that record. */
+  /** What this workflow left on the service. A branch counts only if it was or may have been made here, or if a restore lost that record. */
   #left(v) {
     const x = this.transport.traces(v.id, prefixOf(v.id), this.actor.id);
-    const announced = new Set(Object.values(v.ops).filter((o) => o.kind === "create_branch").map((o) => o.args.branch));
-    const branches = x.branches.filter((b) => announced.has(b) || this.ledger.status().generation > 1);
+    const announced = new Set(Object.values(v.ops).filter((o) => o.kind === "create_branch" && (o.ambiguous || o.state !== "rejected")).map((o) => o.args.branch));
+    const branches = x.branches.filter((b) => announced.has(b) || v.history_lost);
     return { releases: x.releases, pulls: x.pulls, branches, n: x.releases.length + x.pulls.length + branches.length };
   }
   #abort(v, reason) { return this.#go(v.id, "abort", { reason, remote_left: this.#left(v).n }); }
@@ -226,7 +226,7 @@ export class Engine {
     if (!ci.accepted) throw new Escalation("ci_changed_after_acceptance");
     const release = buildRelease({
       view: v, receipt: v.receipt, ci, verdict: s.verdict, candidate: v.releases + 1, supersedes: v.release?.release_digest ?? null,
-      ...this.notes,
+      ...Object.fromEntries(["dependency_notes", "migration_plan", "compatibility"].filter((k) => this.notes[k] !== undefined).map((k) => [k, this.notes[k]])),
       limitations: ["Simulated GitHub, CI, reviewers and approvals. No real service was used.", "The authorization contract of #47 is not connected.", ...(this.notes.limitations ?? [])],
       rollback: ["Delete the draft release.", "Close the draft pull request.", `Delete the branch at ${v.head}.`, "Comments and reviewer requests stay visible.", ...(this.notes.rollback ?? [])],
     });

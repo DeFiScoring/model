@@ -39,21 +39,23 @@ export function judge({ view, envelopes, threads, authority, epoch, now }) {
   const latest = new Map();
   for (const e of envelopes) {
     const ask = (at, gen) => authority.verify(e, { kind: "review", subject_kind: "patch", subject, exclude: { id: view.author.id, person: view.author_person }, epoch: gen, now: at });
-    let code = ask(now, epoch);
-    const objection = e?.decision?.outcome === "deny" && ["expired", "from_an_earlier_epoch"].includes(code) && e.epoch <= epoch && utcMillis(e.decision.decided_at) <= now;
-    if (objection) code = ask(utcMillis(e.decision.decided_at), e.epoch);
+    const code = ask(now, epoch);
+    // First which decision of a reviewer is the newest, and only then whether it still holds. Otherwise an approval that
+    // ran out would bring back the objection that it had replaced.
+    const over = ["expired", "from_an_earlier_epoch"].includes(code) && e.epoch <= epoch && utcMillis(e.decision.decided_at) <= now && ask(utcMillis(e.decision.decided_at), e.epoch) === null;
     const by = e?.decision?.decided_by?.id ?? null;
-    if (code) { refused.push({ by: typeof by === "string" ? by.slice(0, 128) : null, code }); continue; }
-    const d = e.decision; const old = latest.get(d.decided_by.id); const newer = old ? utcMillis(d.decided_at) - utcMillis(old.decided_at) : 1;
+    if (code && !(over && e.decision.outcome === "deny")) refused.push({ by: typeof by === "string" ? by.slice(0, 128) : null, code });
+    if (code && !over) continue;
+    const d = e.decision; const old = latest.get(d.decided_by.id)?.d; const newer = old ? utcMillis(d.decided_at) - utcMillis(old.decided_at) : 1;
     // A later review replaces an earlier one. At the same moment the stricter one counts.
-    if (newer > 0 || (newer === 0 && STRICT[d.outcome] > STRICT[old.outcome])) latest.set(d.decided_by.id, d);
+    if (newer > 0 || (newer === 0 && STRICT[d.outcome] > STRICT[old.outcome])) latest.set(d.decided_by.id, { d, holds: code === null || d.outcome === "deny" });
   }
-  const all = [...latest.values()].sort((a, b) => compare(a.decided_by.id, b.decided_by.id));
+  const all = [...latest.values()].filter((x) => x.holds).map((x) => x.d).sort((a, b) => compare(a.decided_by.id, b.decided_by.id));
   const open = threads.filter((t) => !t.resolved).map((t) => t.id).sort(compare);
   const accepted = [];
   const waiting = [];
   for (const r of view.reviewers) {
-    const d = latest.get(r.id);
+    const d = all.find((x) => x.decided_by.id === r.id);
     if (d?.outcome === "allow" && d.decided_by.role === r.role) accepted.push({ by: r.id, role: r.role, decision: d.id, digest: digest(d), expires_at: d.expires_at }); else waiting.push({ by: r.id, role: r.role, abstained: d?.outcome === "abstain" });
   }
   // An objection by any valid reviewer counts, also when somebody else was assigned.

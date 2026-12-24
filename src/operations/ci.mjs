@@ -38,7 +38,7 @@ const at = (m, file, line, test = null) => ({ path: m[file] ?? null, line: line 
 const RULES = [
   // First, because the name of a test can contain any word, also the message of another rule.
   ["test", "tap", /^\s*not ok \d+ - (.+?)\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
-  ["test", "spec", /^\s*✖ (.+?)(?: \([\d.]+ms\))?\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
+  ["test", "spec", /^\s*✖ (.+?) \([\d.]+ms\)\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
   ["timeout", "job_time_limit", /has exceeded the maximum execution time|The (?:job|operation) (?:was canceled because it )?exceeded the (?:time|execution) limit/i],
   ["environment", "runner_lost", /The runner has received a shutdown signal|lost communication with the server|The hosted runner .* (?:lost|encountered)/i],
   ["environment", "disk_or_memory", /\bENOSPC\b|No space left on device|\bENOMEM\b|JavaScript heap out of memory|Killed process \d+|oom-kill/i],
@@ -51,6 +51,8 @@ const RULES = [
   ["build", "bundler", /✘ \[ERROR\]|^(?:Module not found|ERROR in )|Could not resolve ["'][^"']+["']|Rollup failed to resolve/i],
   ["build", "syntax", /^(?:Uncaught )?SyntaxError\b|error: (?:cannot find symbol|expected)|Compiler run failed/],
   ["build", "missing_module", /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package) '/],
+  // Without a duration it may be a test or the error of a tool, so the rules above come first.
+  ["test", "spec", /^\s*✖ (.+?)\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
   ["test", "pytest", new RegExp(`^FAILED ${P}::([^\\s]+)`), (m) => at(m, 1, null, m[2])],
   ["test", "runner_file", new RegExp(`^\\s*(?:FAIL|❯)\\s+${P}(?: > (.+))?`), (m) => at(m, 1, null, m[2] ?? null)],
   ["test", "forge", /^\[FAIL[.:](?:.*?)\] (\w+)\(/, (m) => ({ path: null, line: null, test: m[1] })],
@@ -63,8 +65,12 @@ const ESLINT_ROW = /^\s+(\d+):\d+\s+error\s+\S/; const ESLINT_RULE = /\s{2}[\w@/
 const LOCATION = new RegExp(`(?:location: '|\\bat (?:.*\\()?|file://)(?:/[^\\s'():]*?/)?((?:src|test|tests|lib|app|functions|packages|scripts|evaluation|policy|ops|benchmarks)/[\\w@./+-]+\\.[a-z]{1,5}):(\\d+)`);
 const INTEGRATION = /(?:^|[/_.-])(?:integration|e2e|end-to-end|contract-tests?)(?:[/_.-]|$)/i;
 
+const NAMED = String.raw`(?:pass(?:word|wd|phrase|code)?|pwd?|secret|token|credential|key|auth(?:orization)?|session|cookie)s?`;
+const VALUE = String.raw`(?:(?:bearer|basic|token)\s+)?(?:"[^"]*"?|'[^']*'?|\S+)`;
+/** name=value, name: value, name is value, name "value", --name value, bearer value */
+const SECRET = new RegExp(String.raw`[\w-]*${NAMED}["']?(?:\s*[:=]\s*|\s+is\s+|\s+(?=["']))${VALUE}|--[\w-]*${NAMED}\s+${VALUE}|\bbearer\s+\S+`, "gi");
 /** Whoever wrote the test wrote its name. What looks like a secret, link or address is cut. A secret without any sign of being one stays. */
-export const scrub = (s) => [...String(s).normalize("NFC").replace(/\p{Cf}/gu, "").replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, " ").replace(/\b[\w-]*(?:pass(?:word|wd|phrase)?|pwd?|secret|token|credential|key|auth(?:orization)?|bearer)s?["']?\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?\S+|\bbearer\s+\S+/gi, "[cut]").replace(/\S*(?::\/\/|@)\S*/g, "[cut]").replace(/[A-Za-z0-9_+/=-]{20,}/g, "[cut]").replace(/\s+/g, " ").trim()].slice(0, 160).join("");
+export const scrub = (s) => [...String(s).normalize("NFC").replace(/\p{Cf}/gu, "").replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, " ").replace(SECRET, "[cut]").replace(/\S*(?::\/\/|@)\S*/g, "[cut]").replace(/[A-Za-z0-9_+/=-]{20,}/g, "[cut]").replace(/\s+/g, " ").trim()].slice(0, 160).join("");
 const normal = (s) => s.replace(/0x[0-9a-f]+|\d+/gi, "#").trim().slice(0, 300);
 
 /** Finds the earliest line that means something. `tree` limits the paths that may be reported. */
@@ -100,7 +106,7 @@ export function firstFailure(text, { tree = [], check = "" } = {}) {
   const loc = top.path ? null : block.map((l) => LOCATION.exec(l)).find((m) => m && path(m[1]));
   const where = path(top.path) ?? (loc ? path(loc[1]) : null);
   // An error inside the block of a failed test can show that the machine, not the code, was at fault.
-  const inside = top.group === "test" ? MACHINE.find(([, , re]) => block.slice(1).some((l) => !NOISE.test(l) && !/^\s*(?:expected|actual|[+-]) ?/.test(l) && !COMPARED.test(l) && re.test(l)))?.[0] ?? null : null;
+  const inside = top.group === "test" ? MACHINE.find(([, , re]) => block.slice(1).some((l) => !NOISE.test(l) && !/^\s*(?:expected|actual)\s*:|^\s*[+-]\s+['"\d{[]/.test(l) && !COMPARED.test(l) && re.test(l)))?.[0] ?? null : null;
   const messages = found.filter((x) => x.group === "test").map((x) => { const b = lines.slice(x.i, x.i + 12).find((l) => /^\s*(?:error|message): /.test(l)); return b ? normal(b) : null; }).filter(Boolean);
   const same = messages.length >= 3 && new Set(messages).size === 1;
   const group = top.group === "test" ? (INTEGRATION.test(where ?? "") || INTEGRATION.test(check) ? "integration_test" : "unit_test") : top.group;
