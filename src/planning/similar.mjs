@@ -2,19 +2,21 @@
 import { compare, sha256 } from "../lib/canonical.mjs";
 import { words } from "./text.mjs";
 
-const textOf = (x) => `${x.title.replace(/\[[^\]]{1,12}\]/g, " ")}\n${x.parsed?.objective ? x.body.slice(x.parsed.objective.start, x.parsed.objective.end) : x.body.slice(0, 3000)}`;
-/** Equal after case, spacing, punctuation and tracking tags are ignored. */
-export const exactKey = (x) => sha256(`${x.title.replace(/\[[^\]]{1,12}\]/g, " ")}\n${x.body}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim());
+/** Tracking tags such as [ABC-12]. A tag such as [iOS] is part of the subject. */
+const untag = (t) => t.replace(/\[(?:[A-Z]{1,10}-\d{1,6}|[MP]\d{1,2})\]/g, " ");
+const textOf = (x) => `${untag(x.title)}\n${x.parsed?.objective ? x.body.slice(x.parsed.objective.start, x.parsed.objective.end) : x.body.slice(0, 3000)}`;
+/** Equal after case, spacing, punctuation and tracking tags are ignored. Comparison signs change the meaning, so they stay. */
+export const exactKey = (x) => sha256(`${untag(x.title)}\n${x.body}`.toLowerCase().replace(/[^\p{L}\p{N}<>=]+/gu, " ").trim());
 
 /** Terms that differ make two items about different things, even when every other word is equal. */
 const distinct = (x) => new Set([...(x.parsed?.symbols ?? []).map((s) => s.name), ...(x.parsed?.mentions ?? []).map((m) => m.path), ...(x.parsed?.owned_paths ?? []).map((m) => m.path)]);
 /** Whole sentences of the problem text. The same sentence about the same files is a strong sign. */
 const sentences = (x) => new Set(textOf(x).split("\n").slice(1).join("\n").split(/[.!?]\s|\n/).filter((s) => !/\b(?:own(?:s|ed|ership)?|depends|blocked)\b/i.test(s)).map((s) => words(s.replace(/\([^)]*\)/g, " ")).join(" ")).filter((s) => s.split(" ").length >= 5));
-const subjects = (title) => new Set(words(title.replace(/\[[^\]]{1,12}\]/g, " ")));
+const subjects = (title) => new Set(words(untag(title)));
 
 export function vectors(items) {
   const df = new Map(), docs = items.map((x) => {
-    const tf = new Map(), title = words(x.title.replace(/\[[^\]]{1,12}\]/g, " "));
+    const tf = new Map(), title = words(untag(x.title));
     for (const w of [...title, ...title, ...words(textOf(x))]) tf.set(w, (tf.get(w) ?? 0) + 1);
     for (const w of tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
     return tf;

@@ -5,7 +5,7 @@ import { compare, digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { contentDigest, locate, sourceProblem } from "./records.mjs";
 import { schedule } from "./schedule.mjs";
-import { isPath, words } from "./text.mjs";
+import { code, isPath, words } from "./text.mjs";
 
 const doc = JSON.parse(readFileSync(new URL("./workflows.v1.json", import.meta.url), "utf8"));
 export const WORKFLOWS = Object.freeze(doc.kinds);
@@ -19,6 +19,8 @@ export const READ_ONLY = Object.freeze(["defiscoring/website"]);
 const cited = (text, sources) => { const s = sources.filter(Boolean); return s.length ? { text, basis: "cited", sources: s } : { text: `${text} The source could not be cited.`, basis: "unknown", sources: [] }; };
 const rule = (text) => ({ text, basis: "rule", sources: [] });
 const unknown = (text) => ({ text, basis: "unknown", sources: [] });
+
+const workflow = (kind) => (Object.hasOwn(WORKFLOWS, kind) ? WORKFLOWS[kind] : fail("abstained", "unsupported_workflow"));
 
 /** The workflows that fit, best first. Paths count more than words, because anyone can write any word. One word alone is no evidence. */
 export function classify({ targets = [], text = "" }) {
@@ -49,7 +51,7 @@ export function reach(facts, targets, { depth = 4, min = 0.3 } = {}) {
 
 /** Work items for one workflow. A scope that evidence does not give stays null, so no writer can take it. */
 export function decompose(kind, { targets = [], tests = [], docs = [], prefix = kind }) {
-  const k = WORKFLOWS[kind] ?? fail("abstained", "unsupported_workflow"), id = (s) => `${prefix}.${s}`, files = [...new Set(targets.map((t) => t.split("#")[0]))].sort(compare);
+  const k = workflow(kind), id = (s) => `${prefix}.${s}`, files = [...new Set(targets.map((t) => t.split("#")[0]))].sort(compare);
   const migrations = files.filter((f) => /(?:^|\/)migrations\//.test(f)), some = (l) => (l.length ? l : null);
   return k.steps.map((s) => ({
     id: id(s.id), title: s.title, work: s.work, deps: s.after.map(id), risk: k.risk, hours: s.hours,
@@ -72,26 +74,27 @@ export function toTask(item, { repo, base_sha, read, budget, profileFor, at, pre
  * @param ctx { snapshot, facts, report? } Both snapshot and facts are pinned, so the same request gives the same bytes.
  */
 export function buildSpec(request, { snapshot = null, facts = null, report = null }) {
+  if (report && (!snapshot || report.inputs.backlog !== contentDigest(snapshot))) fail("drift", "report_of_another_backlog");
   const issue = request.issue === undefined ? null : snapshot?.issues.find((x) => x.number === request.issue) ?? fail("unavailable", "issue_not_in_snapshot");
   const targets = [...new Set(request.targets ?? [])].sort(compare);
   if (targets.some((t) => !isPath(t.split("#")[0]))) fail("usage", "bad_target");
   const text = `${request.title ?? issue?.title ?? ""}\n${issue?.body.slice(0, 2000) ?? ""}`, fits = classify({ targets, text });
   const kind = request.kind ?? (fits.length && (fits.length === 1 || fits[0].paths > fits[1].paths || fits[0].words > fits[1].words) ? fits[0].kind : fail("abstained", fits.length ? "several_workflows_fit" : "no_workflow_fits", fits.slice(0, 4).map((f) => f.kind).join(", ")));
-  const k = WORKFLOWS[kind] ?? fail("abstained", "unsupported_workflow");
+  const k = workflow(kind);
   const files = [...new Set(targets.map((t) => t.split("#")[0]))], present = facts ? files.filter((f) => facts.under(f).length) : [], near = facts ? reach(facts, present.flatMap((f) => facts.under(f))) : null;
   const S = Object.fromEntries(SECTIONS.map((s) => [s, []])), put = (s, ...x) => S[s].push(...x);
   const from = (span, field) => (issue ? locate(snapshot, "issue", issue, span, field) : null), quote = (span) => issue.body.slice(span.start, span.end).replace(/\s+/g, " ").trim().slice(0, 600);
-  const cite = (path, span) => facts.cite(path, span), first = (list, n) => list.slice(0, n);
+  const cite = (path, span) => facts.cite(path, span), citeRoute = (r) => facts.citeBytes(r.source, r.span), first = (list, n) => list.slice(0, n);
   const more = (s, list, n, what) => { if (list.length > n) put(s, unknown(`${list.length - n} more ${what} are in reach and are not listed here..`)); };
 
   put("business_objective", unknown("Nobody has recorded which user or business result this change must reach, or how to measure it."));
   if (issue?.parsed.objective && quote(issue.parsed.objective)) put("technical_objective", { ...cited(quote(issue.parsed.objective), [from(issue.parsed.objective)]), quoted: true });
   else if (issue) put("technical_objective", { ...cited(issue.title, [from({ start: 0, end: issue.title.length }, "title")]), quoted: true });
-  else put("technical_objective", unknown(`The request states only a title: ${request.title ?? "none"}.`));
+  else put("technical_objective", unknown(`The request states only a title: "${(request.title ?? "none").replaceAll("`", "'")}".`));
 
   if (!facts) put("evidence_and_limits", unknown("No repository revision was supplied, so nothing here was compared with code."));
-  for (const f of files) { if (!facts) continue; const c = facts.under(f); put("evidence_and_limits", c.length ? cited(`\`${f}\` exists at the pinned revision.`, [cite(c[0])]) : unknown(`\`${f}\` does not exist at the pinned revision${facts.renamed(f) ? `. It is now \`${facts.renamed(f)}\`` : ". It may be new, or the name may be wrong"}.`)); }
-  if (facts) for (const d of facts.data.debt.filter((x) => present.some((f) => facts.under(f).includes(x.path))).slice(0, 10)) put("evidence_and_limits", cited(`\`${d.path}\` has a ${d.kind.replace("_", " ")} mark.`, [cite(d.path, d.span)]));
+  for (const f of files) { if (!facts) continue; const c = facts.under(f); put("evidence_and_limits", c.length ? cited(`${code(f)} exists at the pinned revision.`, [cite(c[0])]) : unknown(`${code(f)} does not exist at the pinned revision${facts.renamed(f) ? `. It is now ${code(facts.renamed(f))}` : ". It may be new, or the name may be wrong"}.`)); }
+  if (facts) for (const d of facts.data.debt.filter((x) => present.some((f) => facts.under(f).includes(x.path))).slice(0, 10)) put("evidence_and_limits", cited(`${code(d.path)} has a ${d.kind.replace("_", " ")} mark.`, [cite(d.path, d.span)]));
   if (facts?.data.edges === null) put("evidence_and_limits", unknown("No code index was supplied, so callers, routes, tables and tests are not known."));
   for (const g of snapshot?.gaps ?? []) put("evidence_and_limits", unknown(`The backlog snapshot has a gap: ${g.replaceAll("_", " ")}.`));
 
@@ -100,29 +103,29 @@ export function buildSpec(request, { snapshot = null, facts = null, report = nul
   const tables = (facts?.data.tables ?? []).filter((t) => t.migrations.some((m) => changed.has(m)));
   const queries = facts?.data.edges ? near : null;
   const name = (r) => `${r.route.method ?? ""} ${r.route.path}`.trim();
-  if (routes.length) put("affected_users", ...first(routes, 10).map((r) => cited(`Clients of \`${name(r)}\` can see a change.`, [cite(r.source, null)])));
+  if (routes.length) put("affected_users", ...first(routes, 10).map((r) => cited(`Clients of ${code(name(r))} can see a change.`, [citeRoute(r)])));
   put("affected_users", unknown("The number of affected users is not known. No usage data was read."));
   put("alternatives", ...k.alternatives.map((a) => rule(`${a.option}. Choose this when: ${a.when.charAt(0).toLowerCase()}${a.when.slice(1)}.`)), rule("Do nothing. Choose this when the evidence does not show a problem."));
 
   if (facts?.data.symbols) {
     const want = new Set(words(text)), own = changed;
     const found = facts.data.symbols.filter((s) => !own.has(s.path) && facts.data.files[s.path].role === "source").map((s) => ({ s, n: new Set(words(s.name)).intersection(want).size })).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n || compare(a.s.path + a.s.name, b.s.path + b.s.name));
-    for (const { s } of first(found, 5)) put("reusable_components", cited(`\`${s.name}\` in \`${s.path}\` has a similar name. Whether it fits was not checked.`, [cite(s.path, null)]));
+    for (const { s } of first(found, 5)) put("reusable_components", cited(`${code(s.name)} in ${code(s.path)} has a similar name. Whether it fits was not checked.`, [facts.citeBytes(s.path, s.span)]));
   }
   if (!S.reusable_components.length) put("reusable_components", unknown(facts?.data.symbols ? "No symbol with a similar name was found. That does not prove there is none." : "Existing components were not searched, because no code index was supplied."));
 
-  for (const t of targets) { const [path, symbol] = t.split("#"); if (!facts || !facts.under(path).length) { put("files_and_symbols", unknown(`\`${t}\` was requested and not found.`)); continue; } const s = symbol ? facts.symbol(symbol).find((x) => x.path === path) : null; put("files_and_symbols", symbol && !s ? unknown(`\`${symbol}\` was not found in \`${path}\`.`) : cited(`Change \`${t}\`.`, [cite(facts.under(path)[0])])); }
-  if (near) for (const x of first(near.sources, 15)) put("files_and_symbols", cited(`Check \`${x.path}\`. It depends on the change, with index confidence ${x.confidence}.`, [cite(x.path)]));
+  for (const t of targets) { const [path, symbol] = t.split("#"); if (!facts || !facts.under(path).length) { put("files_and_symbols", unknown(`${code(t)} was requested and not found.`)); continue; } const s = symbol ? facts.symbol(symbol).find((x) => x.path === path) : null; put("files_and_symbols", symbol && !s ? unknown(`${code(symbol)} was not found in ${code(path)}.`) : cited(`Change ${code(t)}.`, [s ? facts.citeBytes(path, s.span) : cite(facts.under(path)[0])])); }
+  if (near) for (const x of first(near.sources, 15)) put("files_and_symbols", cited(`Check ${code(x.path)}. It depends on the change, with index confidence ${x.confidence}.`, [cite(x.path)]));
   if (near) more("files_and_symbols", near.sources, 15, "source files");
   if (!targets.length) put("files_and_symbols", unknown("The request names no file."));
 
-  put("database_impact", ...(tables.length ? tables.map((t) => cited(`The change touches a migration of table \`${t.name}\`.`, t.migrations.filter((m) => changed.has(m)).slice(0, 3).map((m) => cite(m)))) : [queries && !k.impact.includes("database") ? unknown("The changed files define no table. Queries inside them were not compared.") : unknown("The affected tables, rows and readers are not known.")]));
-  put("api_impact", ...(routes.length ? first(routes, 15).map((r) => cited(`\`${name(r)}\` is served by \`${r.handler.path}\`.`, [cite(r.source)])) : [unknown(queries ? "No route was found in reach of the change. The index can miss a computed route." : "The affected routes are not known.")]));
+  put("database_impact", ...(tables.length ? tables.map((t) => cited(`The change touches a migration of table ${code(t.name)}.`, t.migrations.filter((m) => changed.has(m)).slice(0, 3).map((m) => cite(m)))) : [queries && !k.impact.includes("database") ? unknown("The changed files define no table. Queries inside them were not compared.") : unknown("The affected tables, rows and readers are not known.")]));
+  put("api_impact", ...(routes.length ? first(routes, 15).map((r) => cited(`${code(name(r))} is served by ${code(r.handler.path)}.`, [citeRoute(r)])) : [unknown(queries ? "No route was found in reach of the change. The index can miss a computed route." : "The affected routes are not known.")]));
 
   more("api_impact", routes, 15, "routes");
 
   if (issue) { for (const d of issue.parsed.depends_on) { const t = snapshot.issues.find((x) => x.number === d.number) ?? snapshot.pulls.find((x) => x.number === d.number); put("dependencies", t ? cited(`Depends on item ${d.number}, which is ${t.state}.`, [from(d)]) : cited(`Depends on item ${d.number}, which is not in the snapshot.`, [from(d)])); } if (!issue.parsed.dependencies_stated) put("dependencies", unknown("The issue does not state its dependencies.")); }
-  if (kind === "dependency_upgrade" && facts) for (const d of facts.data.dependencies.filter((x) => words(x.name).every((w) => words(text).includes(w)))) put("dependencies", cited(`\`${d.name}\` is at \`${d.range}\` in \`${d.path}\`.`, [cite(d.path)]));
+  if (kind === "dependency_upgrade" && facts) for (const d of facts.data.dependencies.filter((x) => words(x.name).every((w) => words(text).includes(w)))) put("dependencies", cited(`${code(d.name)} is at ${code(d.range)} in ${code(d.path)}.`, [d.span && cite(d.path, d.span)]));
   if (!S.dependencies.length) put("dependencies", unknown("No dependency was stated or found."));
 
   const tests = near ? near.tests.map((x) => x.path) : [], docs = facts ? facts.data.documents.filter((d) => d.paths.some((p) => files.includes(p.path))).map((d) => d.path) : [];
@@ -131,7 +134,7 @@ export function buildSpec(request, { snapshot = null, facts = null, report = nul
   put("sequence", ...items.map((x) => rule(`${x.id}: ${x.title}.${x.deps.length ? ` After ${x.deps.join(", ")}.` : ""}${x.write === null ? " Its files are not known yet." : ""}`)));
   put("effort", rule(`${h.work_low} to ${h.work_high} hours, most likely ${h.work_likely}. These are starting values from a rule table, not measurements.`), unknown(`No finished task of this kind was compared. ${near ? `The change reaches ${near.sources.length} source files and ${near.tests.length} tests.` : "The reach of the change is not known, so the high value can be too low."}`));
   put("security", ...k.security.map(rule)); put("performance", ...k.performance.map(rule), unknown("No current measurement was supplied."));
-  put("tests", ...k.tests.map(rule), ...first(near?.tests ?? [], 15).map((x) => cited(`Run \`${x.path}\`.`, [cite(x.path)])));
+  put("tests", ...k.tests.map(rule), ...first(near?.tests ?? [], 15).map((x) => cited(`Run ${code(x.path)}.`, [cite(x.path)])));
   if (near) more("tests", near.tests, 15, "tests");
   if (!near?.tests.length) put("tests", unknown(near ? "The index links no test to the changed files." : "The tests that cover the change are not known."));
   put("regression_tests", ...k.regression.map(rule));
@@ -140,22 +143,30 @@ export function buildSpec(request, { snapshot = null, facts = null, report = nul
   if (!issue?.parsed.criteria.length) put("acceptance_criteria", unknown("No acceptance criteria are recorded. A person must write them before work starts."));
   put("acceptance_criteria", rule("The new test fails on the base revision and passes on the change."), rule("A person who is not the author reviews the change."));
   put("rollback", ...k.rollback.map(rule));
-  put("documentation", ...k.documentation.map(rule), ...first(docs, 10).map((p) => cited(`Check \`${p}\`, which names a changed file.`, [cite(p)])));
+  put("documentation", ...k.documentation.map(rule), ...first(docs, 10).map((p) => cited(`Check ${code(p)}, which names a changed file.`, [cite(p)])));
   put("decisions", ...k.decisions.map((d) => unknown(d)));
-  if (facts) for (const d of facts.data.documents.filter((x) => facts.data.decisions.includes(x.path) && x.paths.some((p) => files.includes(p.path)))) put("decisions", cited(`\`${d.path}\` is a decision about these files${d.superseded_by ? " and it is superseded" : ""}. Confirm that it still applies.`, [cite(d.path)]));
+  if (facts) for (const d of facts.data.documents.filter((x) => facts.data.decisions.includes(x.path) && x.paths.some((p) => files.includes(p.path)))) put("decisions", cited(`${code(d.path)} is a decision about these files${d.superseded_by ? " and it is superseded" : ""}. Confirm that it still applies.`, [cite(d.path)]));
 
   const mine = (report?.findings ?? []).filter((f) => issue && f.subjects.some((s) => s.type === "issue" && s.number === issue.number));
-  // The first subject is the blocked issue. The others are what it waits for.
-  const about = (f) => f.kind !== "blocked_issue" || f.subjects[0].number === issue.number;
-  const STOP = new Set(["circular_dependency", "blocked_issue", "existing_pull_request", "multiple_writers", "conflicting_ownership", "duplicate_issue", "already_implemented", "missing_acceptance_criteria", "missing_ownership"]);
+  // These concern every subject. In the other findings the first subject has the problem, and the rest explain it.
+  const MUTUAL = new Set(["duplicate_issue", "circular_dependency", "multiple_writers", "conflicting_ownership"]), about = (f) => MUTUAL.has(f.kind) || (f.subjects[0].type === "issue" && f.subjects[0].number === issue.number);
+  const STOP = new Set(["circular_dependency", "blocked_issue", "existing_pull_request", "multiple_writers", "conflicting_ownership", "duplicate_issue", "already_implemented", "missing_acceptance_criteria", "missing_ownership", "stale_plan", "missing_dependency", "missing_dependency_information", "reopened_regression", "partially_implemented", "overlapping_implementation", "milestone_order"]);
   const blockers = mine.filter((f) => STOP.has(f.kind) && about(f)).map((f) => ({ finding: f.id, kind: f.kind, status: f.status, reason: f.reason }));
+  if (issue?.state === "closed") blockers.push({ finding: null, kind: "closed_issue", status: "verified", reason: "issue_is_closed" });
+  const target = facts?.repo ?? snapshot?.repo ?? null;
   const spec = {
     schema: SPEC, title: request.title ?? issue?.title ?? fail("usage", "title_required"), kind, workflow: k.label, risk: k.risk, request: { ...request, targets }, issue: issue?.number ?? null,
     repository: facts ? { repo: facts.repo, commit: facts.commit } : null, inputs: { backlog: snapshot ? contentDigest(snapshot) : null, repository: facts?.digest ?? null, report: report ? digest(report) : null, rules: RULES_DIGEST },
-    status: report === null || !issue ? "not_reconciled" : blockers.length ? "needs_review_first" : "ready_for_review", blockers, writable: !(facts && READ_ONLY.includes(facts.repo.toLowerCase())),
+    status: report === null || !issue ? "not_reconciled" : blockers.length ? "needs_review_first" : "ready_for_review", blockers, writable: target !== null && !READ_ONLY.includes(target.toLowerCase()),
     sections: S, plan, unknowns: SECTIONS.reduce((n, s) => n + S[s].filter((x) => x.basis === "unknown").length, 0),
   };
   return { spec, digest: digest(spec) };
+}
+
+/** Whether a quoted statement is the text at its source. */
+function quotes(text, ref, snapshot) {
+  const x = (ref.type === "issue" ? snapshot.issues : snapshot.pulls).find((y) => y.number === ref.number), flat = (s) => s.replace(/\s+/g, " ").trim().slice(0, 600);
+  return flat((ref.field === "title" ? x.title : x.body).slice(ref.start, ref.end)) === flat(text);
 }
 
 /** Every section is filled, and every cited statement resolves. An empty list means the specification can be read, not that it is right. */
@@ -167,7 +178,7 @@ export function specProblems(spec, { snapshot = null, facts = null, references =
     for (const [i, x] of spec.sections[s].entries()) {
       if (!BASIS.includes(x.basis) || typeof x.text !== "string" || !x.text) out.push(`${s}.${i}:bad_statement`);
       else if ((x.basis === "cited") !== x.sources.length > 0) out.push(`${s}.${i}:${x.basis === "cited" ? "no_source" : "unexpected_source"}`);
-      else for (const r of x.sources) { const p = sourceProblem(r, { snapshot: snapshot ?? { issues: [], pulls: [] }, cite: (c) => (repos.has(c.repo) ? repos.get(c.repo).check(c) : "repository_not_available") }); if (p) out.push(`${s}.${i}:${p}`); }
+      else for (const r of x.sources) { const p = sourceProblem(r, { snapshot: snapshot ?? { issues: [], pulls: [] }, cite: (c) => (repos.has(c.repo) ? repos.get(c.repo).check(c) : "repository_not_available") }); if (p) out.push(`${s}.${i}:${p}`); else if (x.quoted && !quotes(x.text, r, snapshot)) out.push(`${s}.${i}:quote_differs_from_source`); }
     }
   }
   return out.sort(compare);

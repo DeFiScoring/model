@@ -1,7 +1,8 @@
 // Dependency graph functions shared by reconciliation and scheduling. Nodes are { id, deps: [id] }.
 import { compare } from "../lib/canonical.mjs";
 
-const order = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : compare(String(a), String(b)));
+/** Issue numbers sort as numbers, also when they are strings. */
+export const order = (a, b) => (/^\d{1,15}$/.test(a) && /^\d{1,15}$/.test(b) ? Number(a) - Number(b) : compare(String(a), String(b)));
 
 /** Groups of nodes that depend on each other, and nodes that depend on themselves. Iterative Tarjan. */
 export function cycles(nodes) {

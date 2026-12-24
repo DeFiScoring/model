@@ -98,7 +98,7 @@ export function generate({ seed = 1, issues = 1000, pulls = 640, split = "test" 
     const body = [lead, x.hostile, x.deps.size ? `**Depends on** · ${truth.dependencies[x.n].map((d) => `#${d}`).join(", ")}` : x.states ? "Depends on none." : null, x.owner ? `Owned paths · \`${x.c.path}\`` : null,
       x.criteria ? `## Acceptance criteria\n\n- [${box}] The ${x.c.a} ${x.c.p} has a test for this case.\n- [${box}] Old inputs give the same result.` : null].filter(Boolean).join("\n\n");
     const created = T0 + (x.n / issues) * 90 * DAY;
-    return { number: x.n, title: `[EX-${x.n}] ${title}`, body, state: x.closed ? "closed" : "open", state_reason: x.closed ? "completed" : x.reopened ? "reopened" : null, assignees: [], labels: [{ name: "synthetic" }], milestone: null, created_at: iso(created), updated_at: iso(created + DAY), closed_at: x.closed ? iso(created + DAY) : null };
+    return { number: x.n, title: `[EX-${x.n}] ${title}`, body, state: x.closed ? "closed" : "open", state_reason: x.closed ? "completed" : x.reopened ? "reopened" : null, assignees: [], labels: [{ name: "synthetic" }], milestone: null, created_at: iso(created), updated_at: iso(x.reopened ? now - DAY : created + DAY), closed_at: x.closed ? iso(created + DAY) : null };
   });
   const input = (shas) => ({ repo: REPO, observed_at: iso(now), issues: { items: issuesOut, complete: true }, pulls: { complete: true, items: pulled.map((p) => ({
     number: p.number, title: `Repair the ${p.x.c.a} ${p.x.c.p}`, body: `${["refs"].includes(p.mode) ? "Refs" : "Closes"} #${p.x.n}`, state: p.mode === "open" ? "open" : "closed", draft: false, merged_at: p.merged ? iso(p.at) : null, merge_commit_sha: p.merged ? shas?.[p.number] ?? null : null,

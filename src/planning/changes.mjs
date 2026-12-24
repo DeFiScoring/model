@@ -21,11 +21,14 @@ export function proposeChanges(snapshot, report) {
   for (const x of snapshot.issues.filter((i) => by.has(i.number))) {
     const findings = by.get(x.number), after = structuredClone({ milestone: x.milestone, labels: x.labels, body: x.body }), extra = [];
     for (const f of findings) if (f.status === "verified" && ADD[f.kind]) extra.push(...(ADD[f.kind](f) ?? []));
-    after.body = extra.length ? `${x.body.replace(/\n+$/, "")}\n${extra.join("\n")}` : x.body;
+    // The text here is not the text on GitHub when something was removed from it. A diff of it would not apply.
+    const exact = !x.altered && !x.truncated;
+    after.body = extra.length && exact ? `${x.body.replace(/\n+$/, "")}\n${extra.join("\n")}` : x.body;
     after.labels = [...new Set([...x.labels, REVIEW])].sort(compare);
     changes.push({
-      issue: x.number, before_digest: digest({ milestone: x.milestone, labels: x.labels, body_sha256: x.body_sha256 }), state: { before: x.state, after: x.state }, assigned: "unchanged",
-      rationale: findings.map((f) => ({ finding: f.id, kind: f.kind, status: f.status, reason: f.reason, subjects: f.subjects, evidence: f.evidence })), diff: unified(`issue-${x.number}`, face(x), face({ ...x, ...after })),
+      issue: x.number, before_digest: digest({ milestone: x.milestone, labels: x.labels, source_sha256: x.source_sha256 }), state: { before: x.state, after: x.state }, assigned: "unchanged",
+      rationale: findings.map((f) => ({ finding: f.id, kind: f.kind, status: f.status, reason: f.reason, subjects: f.subjects, evidence: f.evidence })), diff: exact ? unified(`issue-${x.number}`, face(x), face({ ...x, ...after })) : unified(`issue-${x.number}`, face({ ...x, body: "" }), face({ ...x, ...after, body: "" })),
+      body: exact ? "in_diff" : "not_exact_so_append_only", append: exact ? [] : extra,
       question: f0(findings),
     });
   }

@@ -18,7 +18,11 @@ export function renderSpec({ spec, digest }) {
   ].join("\n");
 }
 /* Our own sentences use code marks around names. Those names can come from a repository, so everything else is still made safe. */
-const plain = (s) => s.split(/(`[^`\n]*`)/).map((p, i) => (i % 2 ? p : safe(p) && p.replace(/[<>[\]*]/g, "\\$&").replace(/@(?=\w)/g, "@\u2060").replace(/#(?=\d)/g, "#\u2060"))).join("").replace(/\s+/g, " ");
+const plain = (s) => {
+  const parts = s.replace(/\s+/g, " ").split("`");
+  if (parts.length % 2 === 0) return safe(s);   // a mark without its partner would shift all others
+  return parts.map((p, i) => (i % 2 ? `\`${p}\`` : `${/^\s/.test(p) && i ? " " : ""}${safe(p)}${/\S\s$/.test(p) && i < parts.length - 1 ? " " : ""}`)).join("");
+};
 
 export function renderReport({ report, digest }) {
   const out = [`# Backlog report for ${safe(report.repo)}`, "", `${report.findings.length} findings. A person decides on each one. Nothing was closed, assigned or changed.`, ""];
@@ -38,7 +42,7 @@ export function renderPlan({ plan, digest }) {
   ].join("\n");
 }
 export const renderChanges = ({ changes, digest }) => [`# Proposed backlog changes for ${safe(changes.repo)}`, "", "Not published and not approved. No issue is closed or assigned.", "",
-  ...changes.changes.flatMap((c) => [`## Issue ${c.issue}`, "", ...c.rationale.map((r) => `- ${title(r.kind)} (${r.status}), ${r.reason.replaceAll("_", " ")}: ${r.subjects.map(subject).join(", ")}. ${r.evidence.length ? `Source: ${r.evidence.slice(0, 2).map(where).join("; ")}` : "Source: unknown"}`), ...c.question.map((q) => `- Question: ${q}`), "", ...fence(c.diff), ""]),
+  ...changes.changes.flatMap((c) => [`## Issue ${c.issue}`, "", ...c.rationale.map((r) => `- ${title(r.kind)} (${r.status}), ${r.reason.replaceAll("_", " ")}: ${r.subjects.map(subject).join(", ")}. ${r.evidence.length ? `Source: ${r.evidence.slice(0, 2).map(where).join("; ")}` : "Source: unknown"}`), ...c.question.map((q) => `- Question: ${q}`), "", ...fence(c.diff), "", ...(c.append.length ? ["The issue text was changed when it was read, so only an addition is proposed:", "", ...fence(c.append.join("\n"), ""), ""] : [])]),
   ...(changes.milestones.length ? ["## Milestones", "", ...changes.milestones.map((m) => `- ${m.proposal}`), ""] : []), `Digest: ${digest}`, ""].join("\n");
 /** A fence longer than any run of backticks inside it. */
-const fence = (s) => { const n = "`".repeat(Math.max(3, ...[...s.matchAll(/`+/g)].map((m) => m[0].length + 1))); return [`${n}diff`, s.trimEnd(), n]; };
+const fence = (s, kind = "diff") => { const n = "`".repeat(Math.max(3, ...[...s.matchAll(/`+/g)].map((m) => m[0].length + 1))); return [`${n}${kind}`, s.replace(/\n$/, ""), n]; };

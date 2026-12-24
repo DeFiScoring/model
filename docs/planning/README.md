@@ -39,11 +39,13 @@ Real backlogs contain text that other people wrote. Keep them out of this reposi
 - A name that exists in the code does not prove that a requirement works.
 - "Already implemented" is verified only when a merged pull request closes the issue, its merge is in the revision, nobody reverted it, and every criterion is checked.
 - Each statement in a specification is cited, a rule from `workflows.v1.json`, or unknown. The command fails if a citation does not resolve.
+- A statement that the rules cannot read is unknown, and its issue is held in the schedule.
+- Files under names such as `vendor/`, `evaluation/` or `holdout/` are not read. A report does not say whether they exist.
 - Hours are starting values written by hand. No finished task has tested them.
 
 ## Measurements
 
-All records are synthetic. Each run has 1,000 issues and 640 pull requests. The duplicate limit was chosen on other data with other words. Seeds 11, 12 and 13 were not used before the limit was fixed.
+All records are synthetic. Each run has 1,000 issues and 640 pull requests. The duplicate limit was chosen on other data with other words. Seeds 11, 12 and 13 were not used before the limit was fixed. They were run again after later repairs, and the duplicate results stayed the same.
 
 | Measure | Seed 11 | Seed 12 | Seed 13 |
 |---|---|---|---|
@@ -55,7 +57,7 @@ All records are synthetic. Each run has 1,000 issues and 640 pull requests. The 
 | Verified as implemented: wrong / reported | 0 / 56 | 0 / 59 | 0 / 66 |
 | Same, if every merged link counted | 116 / 174 | 77 / 142 | 89 / 162 |
 | Dependency edges: precision and recall | 1.00 | 1.00 | 1.00 |
-| Citations that did not resolve | 0 of 2,873 | 0 of 2,680 | 0 of 2,935 |
+| Citations that did not resolve | 0 of 2,878 | 0 of 2,686 | 0 of 2,945 |
 | Altered citations that were accepted | 0 | 0 | 0 |
 | Findings per open issue | 2.7 | 2.6 | 2.7 |
 
@@ -71,8 +73,8 @@ Word weights use the same limit here. A limit chosen for them alone gave 0.59 pr
 
 | Records | Normalize | Reconcile | Schedule | Peak memory |
 |---|---|---|---|---|
-| 1,640 | 115 ms | 1,194 ms | 108 ms | 127 MiB |
-| 6,560 | 372 ms | 7,814 ms | 1,923 ms | 206 MiB |
+| 1,640 | 191 ms | 1,480 ms | 242 ms | 134 MiB |
+| 6,560 | 796 ms | 10,426 ms | 2,998 ms | 196 MiB |
 
 These are single runs in one cloud container. Time grows faster than the number of records, because issues are compared in pairs.
 
@@ -83,6 +85,7 @@ These are single runs in one cloud container. Time grows faster than the number 
 - Reworded duplicates are mostly missed. This is the case where a model could help. Compare it on these seeds first.
 - The synthetic backlog uses the issue form of this repository. Dependencies written as free text are not found, so the perfect dependency score does not carry over.
 - Reviewer effort is the number of findings and pairs to read. Nobody measured the time of a person.
+- "Closes #1, #2" counts as closing both, as in the GitHub connector (#15).
 - A cited value with a unit is not compared with code.
 - Defect classes come from words in commit subjects.
 - Verified engineering memory (#27) is not connected.
