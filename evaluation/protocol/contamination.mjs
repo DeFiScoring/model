@@ -147,13 +147,16 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
   findings.sort((x, y) => compare(key(x), key(y)));
   const ofSplit = (s) => good.filter((c) => c.split === s);
   return seal({
-    schema: "dsi.contamination-scan/2", clean: findings.length === 0, findings, scanned_by,
+    schema: "dsi.contamination-scan/3", clean: findings.length === 0, findings, scanned_by,
     checked: {
       case_count: good.length, protected_ids: ofSplit(P.protected_split).map((c) => c.id).sort(compare), protected_digest: setDigest(ofSplit(P.protected_split)), development_digest: setDigest(ofSplit("development")),
+      protected_families: new Set(ofSplit(P.protected_split).map((c) => c.family)).size, development_texts: ofSplit("development").map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])), answer_ids: [...new Set(goodAnswers.map((a) => a.id))].sort(compare),
       corpora: docs.map((c) => [String(c?.id), digest(String(c?.text))]).sort((a, b) => compare(a[0], b[0])), corpus_count: docs.length, answer_count: new Set(goodAnswers.map((a) => a.id)).size, answers_not_searchable_as_text: goodAnswers.filter((a) => !searchable(a)).length,
     },
     parameters: { ...PARAMETERS },
   });
 }
+/** True when the scan looked for the answer of every one of these cases. A count alone could hide which were left out. */
+export const answersCovered = (scan, ids) => Array.isArray(scan?.checked?.answer_ids) && ids.every((id) => scan.checked.answer_ids.includes(id));
 /** Identifies a set of case records by content. */
 export const setDigest = (records) => digest(records.map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])));

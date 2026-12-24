@@ -43,6 +43,6 @@ export function simulateRollback(log, { metrics, by, at }) {
   if (logProblems(log).length) throw new TypeError("log");
   const last = log.at(-1), triggers = rollbackTriggers(metrics);
   if (!triggers.length) return append(log, { event: "kept", active: last.active, previous: last.previous, at });
-  if (last.previous === null) return append(log, { event: "rollback_impossible", active: null, previous: null, triggers, at }); // stop rather than run a known-bad version
+  if (last.previous === null) return append(log, { event: "rollback_impossible", active: null, previous: null, withdrawn: last.active, triggers, at }); // stop rather than run a known-bad version
   return append(log, { event: "rollback_simulated", active: last.previous, previous: null, withdrawn: last.active, triggers, by: isIdentity(by) ? by : null, at });
 }

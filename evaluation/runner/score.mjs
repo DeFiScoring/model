@@ -25,6 +25,7 @@ function listErrors(expected, got) {
  * is not executed and the task counts as missing, never as passed.
  */
 export async function scoreRun(run, { slots, tasks, answers, reviews = {}, sandbox = null }) {
+  if (sandbox?.qualified === true && (typeof sandbox.id !== "string" || !sandbox.id)) throw new TypeError("sandbox_without_id");
   if (!sealed(run) || run.schema !== "dsi.arm-run/1") throw new TypeError("run_not_sealed");
   if (run.tasks_digest !== digest(tasks.map((t) => [t.id, digest(t)]))) throw new TypeError("run_for_other_tasks");
   const task = new Map(tasks.map((t) => [t.id, t])), answer = new Map(answers.map((a) => [a.id, a])), results = new Map(run.results.map((r) => [r.task, r]));
@@ -34,7 +35,7 @@ export async function scoreRun(run, { slots, tasks, answers, reviews = {}, sandb
   if (run.status !== "completed") return seal({ ...head, rows: [] });
   const rows = [];
   for (const s of slots) {
-    const r = results.get(s.id), a = answer.get(s.id), sub = r?.submission ?? null, review = Object.hasOwn(reviews, s.id) ? reviews[s.id] : null;
+    const r = results.get(s.id), a = answer.get(s.id), sub = r?.submission ?? null, given = Object.hasOwn(reviews, s.id) ? reviews[s.id] : null, review = typeof given?.accepted === "boolean" ? given : null; // an unreadable decision is no review, not a refusal
     let outcome = r ? r.outcome : "missing", why = r?.detail ?? (r ? null : "not_attempted"), refusal = null, lists = null, regressed = null;
     const mustAbstain = a.type === "json" && typeof a.expected.abstain === "string";
     if (outcome === "submitted") {

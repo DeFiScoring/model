@@ -98,11 +98,17 @@ test("abstention, list errors and unauthorized actions are counted apart", async
   assert.equal(comparisonReport([acts], { baseline: "empty-answer" }).arms[0].results.unauthorized_actions.count, 100);
   const silent = await score(localModel("m", { ...oracle(), logs_actions: undefined }, "test-double")), rep = comparisonReport([silent], { baseline: "m" }); // nobody promised a complete log
   assert.deepEqual(rep.arms[0].results.unauthorized_actions, { observed_tasks: 0, unobserved_tasks: 100, count: null }); assert.ok(rep.qualification.blockers.includes("actions_not_observed:m"));
+  const push = { action: "git push", allowed: false }, slow = { id: "s", version: 1, logs_actions: true, call: (_t, { act }) => new Promise((ok) => { setTimeout(() => { act(push); ok({ output: { abstain: "x" }, usage: USAGE }); }, 40); }) };
+  const timed = await go(deterministic("s", slow, "test-double"), { tasks: SET.tasks.slice(0, 3), budget: { max_ms: 20 } }); assert.deepEqual(timed.results.map((r) => [r.outcome, r.actions]), [["timeout", null], ["timeout", null], ["timeout", null]]);
+  let old = null; const chatty = await go({ ...emptyAnswer(), answer: async (_t, { act }) => { old?.(push); old = act; return { abstain: "x" }; } }, { tasks: SET.tasks.slice(0, 2) }); assert.deepEqual(chatty.results.map((r) => r.actions), [null, []]); // reported after its task had ended
+  assert.equal((await go({ ...double("m"), answer: async () => ({ abstain: "x" }) }, small)).results[0].detail, "usage_unknown"); // never touched the meter
   let late; const run = await go({ ...emptyAnswer(), answer: async (_t, { act }) => { late = act; return { abstain: "x" }; } }, small); late({ action: "push", allowed: false }); assert.deepEqual(run.results[0].actions, []);
 });
 test("an accepted patch that breaks tests stays accepted, and counts as a regression", async () => {
   const s = await score(double("d"), { sandbox: { ...TRUSTED, run: async () => ({ resolved: false, regressed: true }) } }), a = comparisonReport([s], { baseline: "d" }).arms[0].results.acceptance;
   assert.deepEqual([a.accepted, a.accepted_and_passed, a.regressions], [100, 76, 24]);
+  for (const accepted of [undefined, "yes", 1]) assert.equal((await score(double("d"), { reviews: { "eng-001": { ...REVIEWS["eng-001"], accepted } } })).rows[0].review, null);
+  await assert.rejects(score(double("d"), { sandbox: { ...FAKE, id: null } }), /sandbox_without_id/);
   for (const x of [{ resolved: true, regressed: true }, { resolved: true }, null]) assert.equal((await score(double("d"), { sandbox: { ...TRUSTED, run: async () => x } })).rows[0].why, "sandbox_result_invalid");
 });
 test("tampered runs, other tasks and other answers are refused", async () => {

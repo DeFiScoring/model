@@ -5,7 +5,7 @@
 // permission to do so.
 import { canonicalJson, compare, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
 import { flawlessN, wilson } from "../../src/validation/kernel/stats.mjs";
-import { PARAMETERS } from "../protocol/contamination.mjs";
+import { PARAMETERS, answersCovered } from "../protocol/contamination.mjs";
 import { isIdentity } from "../protocol/holdout.mjs";
 import { trace } from "./rights.mjs";
 
@@ -47,7 +47,7 @@ export function proposalProblems(p, { results = new Map(), records = null, now =
   const tried = Array.isArray(p.options_tried) ? p.options_tried : [];
   for (const o of OPTIONS.slice(0, Math.max(0, OPTIONS.indexOf(p.option)))) {
     const r = results.get(tried.find((x) => x?.option === o)?.result);
-    if (!r || !sealed(r) || r.option !== o || r.gap !== p.gap?.category || r.min_effect !== p.min_effect || r.verdict === "invalid") out.push(`simpler_option_not_evaluated:${o}`);
+    if (!r || !sealed(r) || r.schema !== "dsi.option-result/1" || !["effective", "ineffective", "rejected", "uncertain"].includes(r.verdict) || r.option !== o || r.gap !== p.gap?.category || r.min_effect !== p.min_effect) out.push(`simpler_option_not_evaluated:${o}`);
     else if (r.evidence !== "measured") out.push(`simpler_option_not_measured:${o}`);
     else if (r.verdict === "effective") out.push(`simpler_option_is_effective:${o}`);
     else if (r.verdict === "uncertain") out.push(`simpler_option_undecided:${o}`);
@@ -60,8 +60,11 @@ export function proposalProblems(p, { results = new Map(), records = null, now =
   if (!s || !Number.isSafeInteger(s.fresh_families) || s.fresh_families < flawlessN(0.8) || s.assigned_before_index !== true || !isIdentity(s.held_by) || s.held_by === p.author) out.push("independent_fresh_split_missing");
   // The scan must compare the records of this experiment with this fresh split, its answers and a corpus.
   const c = p.contamination, k = c?.checked;
-  if (!sealed(c) || c.schema !== "dsi.contamination-scan/2" || c.clean !== true || c.findings?.length !== 0 || canonicalJson(c.parameters ?? null) !== canonicalJson(PARAMETERS)) out.push("overlap_or_unscanned");
-  else if (!(k.corpus_count >= 1) || k.answer_count !== k.protected_ids.length || !(k.protected_ids.length >= s?.fresh_families) || k.protected_digest !== s?.fresh_digest || k.development_digest !== p.reproducibility?.data_digest) out.push("scan_for_other_data");
+  if (!sealed(c) || c.schema !== "dsi.contamination-scan/3" || c.clean !== true || c.findings?.length !== 0 || canonicalJson(c.parameters ?? null) !== canonicalJson(PARAMETERS)) out.push("overlap_or_unscanned");
+  else if (!(k.corpus_count >= 1) || !answersCovered(c, k.protected_ids) || !(k.protected_families >= s?.fresh_families) || k.protected_digest !== s?.fresh_digest || k.development_digest !== p.reproducibility?.data_digest) out.push("scan_for_other_data");
+  // The records with rights must be exactly the scanned ones, text for text.
+  const texts = Array.isArray(k?.development_texts) ? k.development_texts : [], held = new Map((records ?? []).map((r) => [r.id, r.content_digest]));
+  if (!texts.length || canonicalJson(texts.map((x) => x[0])) !== canonicalJson(t?.usable ?? null) || texts.some(([id, d]) => held.get(id) !== d)) out.push("rights_for_other_data");
   const b = p.budget;
   if (!b || ![b.compute_hours, b.cost_usd].every((x) => typeof x === "number" && x >= 0) || b.approved !== false) out.push("budget_undeclared"); // a proposal cannot approve its own budget
   if (!p.reproducibility || !["code_digest", "data_digest", "environment_digest"].every((k) => isDigest(p.reproducibility[k])) || !Number.isSafeInteger(p.reproducibility.seed)) out.push("reproducibility_record_missing");

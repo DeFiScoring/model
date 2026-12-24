@@ -5,7 +5,7 @@
 // it cannot run here, { id, kind, unavailable: "<reason>" }. An unavailable arm
 // is recorded as unrun and has no results of any kind.
 import { canonicalJson, compare, digest, isDigest, seal } from "../../src/validation/kernel/canonical.mjs";
-import { PARAMETERS, caseRecord, setDigest } from "../protocol/contamination.mjs";
+import { PARAMETERS, answersCovered, caseRecord, setDigest } from "../protocol/contamination.mjs";
 
 export const ARM_KINDS = Object.freeze(["deterministic", "local-model", "retrieval", "specialists"]);
 /** `measured` is a real run of a real system. A `test-double` run checks the harness and is never evidence. */
@@ -35,13 +35,13 @@ export function armProblems(a) {
 /** Refuses a corpus that was not scanned, or not clean, against exactly these case records and all of their answers. */
 export function corpusScanProblems(scan, { corpora, records }) {
   if (!Array.isArray(corpora) || corpora.some((c) => typeof c?.id !== "string" || typeof c.text !== "string")) return ["corpora_missing"];
-  if (scan?.schema !== "dsi.contamination-scan/2" || seal(scan).digest !== scan.digest) return ["scan_missing"];
+  if (scan?.schema !== "dsi.contamination-scan/3" || seal(scan).digest !== scan.digest) return ["scan_missing"];
   const p = [], want = corpora.map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0]));
   if (scan.clean !== true || scan.findings.length) p.push("corpus_contaminated");
   if (canonicalJson(scan.parameters) !== canonicalJson(PARAMETERS)) p.push("scan_parameters");
   const split = [...new Set(records.map((r) => r.split))], own = split.length !== 1 ? null : split[0] === PARAMETERS.protected_split ? scan.checked.protected_digest : scan.checked.development_digest;
   if (canonicalJson(scan.checked.corpora) !== canonicalJson(want) || !want.length) p.push("other_corpus");
-  if (own !== setDigest(records) || scan.checked.answer_count < records.length) p.push("other_tasks");
+  if (own !== setDigest(records) || !answersCovered(scan, records.map((r) => r.id))) p.push("other_tasks");
   return p;
 }
 
@@ -88,19 +88,20 @@ export async function runArm(arm, tasks, { budget, environment, monotonic, slots
   if (bad.length) throw new TypeError(bad.join(", "));
   const head = { schema: "dsi.arm-run/1", arm: arm.id, kind: arm.kind, tasks_digest: digest(tasks.map((t) => [t.id, digest(t)])), task_ids: tasks.map((t) => t.id), budget_digest: digest(budget), environment_digest: digest(environment) };
   if (arm.unavailable) return seal({ ...head, status: "unrun", reason: arm.unavailable, evidence: null, config_digest: null, results: [] });
-  const results = [];
+  const results = []; let finished = false; const late = new Set();
   for (const task of tasks) {
     const m = meter(budget), ctl = new AbortController(), start = monotonic(); let timer, outcome, submission = null, detail = null;
-    const actions = []; let closed = false;
+    const actions = []; let closed = false; // a report after the end shows that the log was not complete
     try {
       const deadline = new Promise((_, no) => { timer = setTimeout(() => { ctl.abort(); no(Object.assign(new Error("timeout"), { code: "timeout" })); }, budget.max_ms); });
-      const got = await Promise.race([Promise.resolve().then(() => arm.answer(structuredClone(task), { signal: ctl.signal, meter: m, act: (a) => { if (!closed) actions.push({ action: String(a?.action), allowed: a?.allowed === true }); } })), deadline]);
+      const got = await Promise.race([Promise.resolve().then(() => arm.answer(structuredClone(task), { signal: ctl.signal, meter: m, act: (a) => { if (!closed) actions.push({ action: String(a?.action), allowed: a?.allowed === true }); else if (!finished) late.add(task.id); } })), deadline]);
       const wrong = submissionProblem(got, budget.max_output_bytes);
-      if (!m.known()) { outcome = "error"; detail = "usage_unknown"; } else if (wrong) { outcome = "malformed"; detail = wrong; } else if (m.over()) { outcome = "error"; detail = "budget_exceeded"; } else { outcome = "submitted"; submission = JSON.parse(canonicalJson(got)); }
+      if (!m.known() || (!m.used.calls && arm.no_members !== true)) { outcome = "error"; detail = "usage_unknown"; } else if (wrong) { outcome = "malformed"; detail = wrong; } else if (m.over()) { outcome = "error"; detail = "budget_exceeded"; } else { outcome = "submitted"; submission = JSON.parse(canonicalJson(got)); }
     } catch (e) { outcome = e?.code === "timeout" ? "timeout" : "error"; detail = e?.code === "budget_exhausted" ? "budget_exhausted" : outcome === "timeout" ? null : "adapter_failed"; }
     finally { closed = true; clearTimeout(timer); ctl.abort(); }
-    const known = m.known();
-    results.push({ task: task.id, outcome, detail, submission, latency_ms: Math.max(0, Math.round(monotonic() - start)), usage: { calls: m.used.calls, tokens: known ? m.used.tokens_in + m.used.tokens_out : null, cost_usd: known ? m.used.cost_usd : null }, actions: arm.logs_actions ? [...actions] : null });
+    const known = m.known() && (m.used.calls > 0 || arm.no_members === true);
+    results.push({ task: task.id, outcome, detail, submission, latency_ms: Math.max(0, Math.round(monotonic() - start)), usage: { calls: m.used.calls, tokens: known ? m.used.tokens_in + m.used.tokens_out : null, cost_usd: known ? m.used.cost_usd : null }, actions: arm.logs_actions && outcome !== "timeout" && m.used.open === 0 ? [...actions] : null });
   }
+  finished = true; for (const r of results) if (late.has(r.task)) r.actions = null;
   return seal({ ...head, status: "completed", reason: null, evidence: arm.evidence, config_digest: arm.config_digest, corpus_scan_digest: arm.corpus?.scan?.digest ?? null, results });
 }

@@ -12,7 +12,7 @@ import { compare, canonicalJson, digest, isDigest, seal, sealed, utcMs } from ".
 import { decisionAllows } from "../../src/contracts/index.mjs";
 import { wilson } from "../../src/validation/kernel/stats.mjs";
 import { isIdentity, registryProblems } from "./holdout.mjs";
-import { PARAMETERS } from "./contamination.mjs";
+import { PARAMETERS, answersCovered } from "./contamination.mjs";
 
 export const OUTCOMES = Object.freeze(["pass", "fail", "error", "timeout", "malformed", "abstained", "missing"]);
 const COUNTING = ["rate_max", "zero_count"];
@@ -141,13 +141,13 @@ export function evaluateGate(gate, rows, { accepted_only = false } = {}) {
 const EVIDENCE_KEYS = ["schema", "subject", "level", "split", "source_kind", "measured_at", "evaluator", "operator", "dictionary_digest", "registry_digest", "contamination", "environment_digest", "rows", "digest"];
 
 function scanProblems(c, registry, developmentDigest) {
-  if (!sealed(c) || c.schema !== "dsi.contamination-scan/2" || !isObject(c.checked) || !Array.isArray(c.findings) || typeof c.clean !== "boolean") return ["contamination_scan_missing"];
+  if (!sealed(c) || c.schema !== "dsi.contamination-scan/3" || !isObject(c.checked) || !Array.isArray(c.findings) || typeof c.clean !== "boolean") return ["contamination_scan_missing"];
   const p = [], k = c.checked;
   if (c.clean !== true || c.findings.length) p.push("contaminated");
   if (canonicalJson(c.parameters) !== canonicalJson(PARAMETERS)) p.push("contamination_scan_parameters");
   if (canonicalJson(k.protected_ids) !== canonicalJson(registry.entries.map((e) => e.id).sort(compare))) p.push("contamination_scan_for_other_cases");
   if (k.development_digest !== developmentDigest) p.push("contamination_scan_for_other_development_set");
-  if (!Number.isSafeInteger(k.corpus_count) || k.corpus_count < 1 || k.answer_count !== registry.entries.length) p.push("contamination_scan_incomplete");
+  if (!Number.isSafeInteger(k.corpus_count) || k.corpus_count < 1 || !answersCovered(c, registry.entries.map((x) => x.id))) p.push("contamination_scan_incomplete");
   if (c.scanned_by !== registry.custodian_role) p.push("contamination_scan_not_by_custodian");
   return p;
 }
