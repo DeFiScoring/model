@@ -19,7 +19,7 @@ test("the authority at its exact limits", () => {
   assert.equal(ask(s({ back: HOUR, life: HOUR })), "expired", "not valid at its last moment"); assert.equal(ask(s({ back: HOUR, life: HOUR + 1 })), null);
   assert.equal(ask(s({ back: -1 })), "not_yet_valid"); assert.equal(ask(s({ life: MAX_APPROVAL_MS })), null); assert.equal(ask(s({ life: MAX_APPROVAL_MS + 1 })), "bad_lifetime");
   assert.equal(ask(s({ life: 0 })), "bad_lifetime");
-  assert.equal(ask(s({ kind: "human-approval" })), "wrong_kind");
+  assert.equal(ask(s({ kind: "human-approval" })), "malformed", "the shared contract already refuses an approval by a model"); assert.equal(ask(w.approve("patch", subject)), "wrong_kind");
   const e = s(); const change = (d) => signDecision({ ...e.decision, ...d }, 1, w.privateKey("reviewer.ada"));
   assert.equal(ask(change({ decided_by: { ...e.decision.decided_by, role: "security-reviewer" } })), "not_registered"); assert.equal(ask(change({ decided_by: { ...e.decision.decided_by, kind: "tool" } })), "not_registered");
   assert.equal(ask({ ...e, epoch: 1.5 }), "malformed"); assert.equal(ask({ ...e, epoch: "1" }), "malformed"); assert.equal(ask({ ...e, signature: 7 }), "malformed"); assert.equal(ask({ ...e, schema: "x" }), "malformed"); assert.equal(ask({ ...e, signature: "" }), "bad_signature");
@@ -29,7 +29,7 @@ test("the authority at its exact limits", () => {
   assert.equal(human("resume"), null); assert.equal(human("merge"), "not_allowed_to_approve");
   // A model that is registered with a right to approve still is no person.
   const odd = new MockAuthority({ principals: [{ id: "reviewer.ada", person: "ada", kind: "model", role: "independent-code-reviewer", public_key: w.publicKey("reviewer.ada"), approves: ["resume"] }], policy: {} });
-  assert.equal(odd.verify(s({ kind: "human-approval" }), { kind: "human-approval", subject_kind: "patch", subject, action: "resume", epoch: 1, now }), "not_allowed_to_approve");
+  assert.equal(odd.verify(s({ kind: "human-approval" }), { kind: "human-approval", subject_kind: "patch", subject, action: "resume", epoch: 1, now }), "malformed");
 });
 
 test("a CI result that is no result is neither accepted nor pending", () => {
