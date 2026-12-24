@@ -1,0 +1,40 @@
+# Read-only GitHub evidence
+
+`src/connectors/github/` turns public GitHub metadata into an immutable, read-only task packet for one issue. Issue: [#15](https://github.com/DeFiScoring/model/issues/15).
+
+```bash
+dsi github record --request request.json --allow-network
+dsi github packet --request request.json --recording FILE
+dsi github check  --request request.json --recording NEWER_FILE --packet packet.json
+```
+
+`record` is the only step that uses the network. It reads `api.github.com` with GET and stores the answers in `$DSI_HOME/github`. `packet` and `check` work offline from a recording.
+
+## Request
+
+A `dsi.github-request.v1` file has `repo`, `issue`, `scope` (`read`, `write`, `exclude`), `profile`, `budget` and `max_age_ms`. Optional fields:
+
+- `pull`: the plan's own pull request. CI then binds to its head and to `pull_request` runs. Without it, CI binds to the default branch and `push` runs.
+- `required`: checks as `{ "name", "workflow" }`. A job name alone is not enough, because any workflow can use it.
+- `artifacts`: artifact names whose digest may be recorded. Content is never downloaded.
+- `ownership`: a path to an ownership file.
+
+## Rules
+
+- **Read only.** The client builds GET requests to ten kinds of metadata endpoint. Logs, contents, comments and downloads are not among them, and a page link cannot leave the repository.
+- **Unknown is not empty.** A missing page, loop, repeated item, short total or page limit marks a list incomplete. When the list of open pull requests or their files is incomplete, there is no plan.
+- **A rate limit stops the snapshot.** The client does not wait or retry.
+- **Only success passes.** Missing, canceled, skipped, pending, stale and unknown checks give `incomplete`.
+- **Checks bind to commit, event, run and attempt.** The newest run and its latest attempt decide. A job that passed earlier carries over only when the whole rerun succeeded. A `merge_group` result never counts for a pull request.
+- **Mixed outcomes are kept.** `mixed_outcomes` names a check that both failed and passed on one commit. #17 uses it as evidence of a flaky failure.
+- **Text is data.** Titles and bodies lose secrets, private links, email addresses, control and hidden characters, and HTML comments. Issue evidence is `untrusted`. Branch names and user names are not kept.
+
+A plan is blocked by an open pull request for the same issue or paths, a path owned by another issue, an active task on the same paths, a closed issue, an old snapshot or a branch that moved during the read. `check` reports why an older packet is invalid. A packet is replaced, never patched.
+
+## Limits
+
+- The packet and request formats are provisional until #2 and #16 review them.
+- Issue links come from the pull request title and body. Links made in the GitHub sidebar are not seen.
+- Required checks come from the request. This client does not read branch protection.
+- Sanitizing matches known secret formats. It cannot find every secret, so recordings stay private.
+- `--allow-network` stands in for the capability broker of #3.
