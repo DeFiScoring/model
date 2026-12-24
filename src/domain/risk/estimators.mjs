@@ -98,15 +98,16 @@ export function normalQuantile(p) { if (!(p > 0 && p < 1)) throw new RangeError(
 
 /** P(X <= x) for a gamma variable with this shape and rate 1. */
 export function gammaCdf(shape, x) {
+  if (!(shape > 0 && shape <= 1e9)) throw new RangeError("shape_out_of_range");
   if (x <= 0) return 0;
   const c = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
   const lg = (z) => { let s = 0.99999999999980993; c.forEach((v, i) => { s += v / (z + i + 1); }); const t = z + 7.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(s) - Math.log(z); };
   const front = Math.exp(shape * Math.log(x) - x - lg(shape));
-  if (x < shape + 1) { let t = 1 / shape, s = t; for (let k = 1; k < 10_000 && t > s * 1e-17; k++) { t *= x / (shape + k); s += t; } return Math.min(1, front * s); }
-  let b = x + 1 - shape, c0 = 1e300, d = 1 / b, h = d; for (let i = 1; i < 10_000; i++) { const a = -i * (i - shape); b += 2; d = 1 / (a * d + b); c0 = b + a / c0; const step = d * c0; h *= step; if (Math.abs(step - 1) < 1e-15) break; }
+  if (x < shape + 1) { let t = 1 / shape, s = t; for (let k = 1; k < 1e7 && t > s * 1e-17; k++) { t *= x / (shape + k); s += t; } return Math.min(1, front * s); }
+  let b = x + 1 - shape, c0 = 1e300, d = 1 / b, h = d; for (let i = 1; i < 1e7; i++) { const a = -i * (i - shape); b += 2; d = 1 / (a * d + b); c0 = b + a / c0; const step = d * c0; h *= step; if (Math.abs(step - 1) < 1e-15) break; }
   return 1 - front * h;
 }
-export function gammaQuantile(p, shape) { let lo = 0, hi = shape + 10; while (gammaCdf(shape, hi) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (gammaCdf(shape, m) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+export function gammaQuantile(p, shape) { let lo = 0, hi = shape + 10; while (gammaCdf(shape, hi) < p) hi *= 2; for (let i = 0; i < 1100 && hi - lo > 1e-15 * hi; i++) { const m = (lo + hi) / 2; if (gammaCdf(shape, m) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
 
 /** Pearson correlation of paired returns. Unknown dependence is returned as the full range, never as zero. */
 export function correlation(xs, ys, { minPairs, confidence = 0.95 }) {

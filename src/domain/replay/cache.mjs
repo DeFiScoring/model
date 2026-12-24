@@ -17,6 +17,7 @@ export async function cachePut(store, id, reading, { now, freshSeconds, failureS
   if (!failure) { let v; try { v = parse(reading.value); } catch { return { ok: false, reason: "bad_value" }; } if ((v.n === 0n) !== (reading.status === "observed_zero")) return { ok: false, reason: "zero_status_mismatch" }; }
   if (!isInstant(reading.known_at)) return { ok: false, reason: "known_at_required" };
   if (!failure && !isInstant(reading.observed_at)) return { ok: false, reason: "observed_at_required" };
+  if (instant(reading.known_at) > instant(now) || (reading.observed_at !== undefined && instant(reading.observed_at) > instant(reading.known_at))) return { ok: false, reason: "time_order" };
   // A value ages from when it was observed. Caching it again does not renew it.
   const fresh = failure ? instant(now) + 1000 * Math.min(freshSeconds, failureSeconds) : instant(reading.observed_at) + 1000 * freshSeconds;
   const entry = { v: 1, id: canonical(id), reading, fresh_until: fresh };

@@ -148,8 +148,9 @@ export function createLedger({ maxAgeSeconds, allowedLicences }) {
     const now = instant(asOf), known = state.runs.filter((r) => instant(r.known_at) <= now);
     // The newest data wins, not the newest publication: a backfill of an old period never takes over.
     const done = known.filter((r) => r.complete).reduce((a, r) => (a && instant(a.as_of) > instant(r.as_of) ? a : r), null);
-    const failed = known.filter((r) => !r.complete && (!done || (instant(r.as_of) >= instant(done.as_of) && known.indexOf(r) > known.indexOf(done))));
-    return deepFreeze({ cohort: done && structuredClone(done), age_seconds: done ? Math.floor((now - instant(done.as_of)) / 1000) : null, newer_incomplete: failed.map((r) => ({ run_id: r.run_id, problems: [...r.problems] })) });
+    const failed = known.filter((r) => !r.complete && (!done || instant(r.as_of) > instant(done.as_of) || (instant(r.as_of) === instant(done.as_of) && known.indexOf(r) > known.indexOf(done))));
+    const gone = goneAt(now), members = new Set(done?.members), retracted = state.rows.filter((r) => members.has(r.fact_digest) && r.fact.chain_ref && gone.has(canonical(r.fact.chain_ref))).length;
+    return deepFreeze({ cohort: done && structuredClone(done), age_seconds: done ? Math.floor((now - instant(done.as_of)) / 1000) : null, retracted_members: retracted, newer_incomplete: failed.map((r) => ({ run_id: r.run_id, problems: [...r.problems] })) });
   }
 
   return {

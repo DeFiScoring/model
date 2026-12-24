@@ -106,3 +106,14 @@ test("review 18, 19: unrelated changes do not hide a proposal; two different upg
 });
 test("review 20: a refused record leaves nothing behind", () => { const r = reg(); assert.throws(() => r.add(change({ note: undefined }))); assert.equal(r.history("chg").length, 0); assert.equal(ask(r, 20).state, "applies"); });
 test("an internal review is never shown as verified", () => assert.deepEqual(causes(ask(reg(claim({ revision: 2, known_at: D(6), claim_type: "internal_review" })), 20)), ["not_independent"]));
+// ---- second review ----------------------------------------------------------
+test("late news covers dependency code, later revisions and dependencies of dependencies", () => {
+  const late = (o) => change({ subject_id: "oracle", surface: "implementation", effective_at: D(3), known_at: D(12), ...o }); assert.deepEqual(causes(ask(reg(late()), 20)), ["change_disclosed_after_review"]); assert.equal(ask(reg(late({ known_at: D(4) })), 20).state, "applies");
+  assert.deepEqual(causes(ask(reg(late({ surface: "oracle", stage: "proposed", known_at: D(3) }), late({ surface: "oracle", revision: 2 })), 20)), ["change_disclosed_after_review"]);
+  const old = (o) => incident({ effective_at: D(3), known_at: D(4), ...o }); assert.deepEqual(causes(ask(reg(old({ subject_ids: ["elsewhere"] }), old({ revision: 2, known_at: D(12), subject_ids: ["pool"] })), 20)), ["incident_disclosed_after_review"]); assert.deepEqual(causes(ask(reg(old({ confidence: "retracted" }), old({ revision: 2, known_at: D(12) })), 20)), ["incident_disclosed_after_review"]);
+  assert.deepEqual(causes(ask(reg(dep({ id: "oracle", revision: 2, known_at: D(12), depends_on: ["signer"] })), 20)), ["dependency_record_changed"]);
+});
+test("one instant with two spellings is one instant; a return to reviewed code before the review needs nothing", () => {
+  assert.deepEqual(causes(ask(reg(change({ id: "c1", new_code_hash: H("b") }), change({ id: "c2", new_code_hash: H("a"), effective_at: D(10).replace("Z", ".000Z") })), 20)), ["change_history_inconsistent"]);
+  const at = (d, h) => change({ id: `c${d}`, effective_at: D(d), known_at: D(d), new_code_hash: H(h) }); assert.equal(ask(reg(at(2, "b"), at(3, "a")), 20).state, "applies"); assert.equal(ask(reg(at(7, "b"), at(8, "a")), 20).state, "review_required");
+});

@@ -167,3 +167,27 @@ test("contiguity is checked in both arrival orders, and a refused header leaves 
   const b = (hash, position, parent, work) => ({ network: BTC, op: "header", hash, position, parent, work }), r = createReplay({ network: BTC, start: START, maxRewind: 5 }); assert.throws(() => r.apply(b("b1", 101, "g100")), (e) => e.code === "work_required"); r.apply(b("b1", 101, "g100", 5)); r.apply(b("b2", 102, "b1", 5)); assert.equal(r.canonicalAt(102), "b2");
   const s = run([{ ...L("g100", ["acct", 7]) }, ...line("a", 101, 1, "g100"), HEAD("a101")]); assert.equal(s.status().state, "ok"); assert.equal(s.projection().balances.acct, "1");
 });
+// ---- second review: finality marks against heads ---------------------------
+test("property: numbered heads and finality marks in any order end at the same place", () => {
+  const seen = { extends: 0, ruledOut: 0 };
+  forAll({ seed: 24, runs: 1500, gen: (r) => {
+    const by = new Map([[START.hash, { ...START, parent: null }]]), msgs = []; for (let i = 0; i < r.int(3, 14); i++) { const p = r.bool(0.7) ? [...by.values()].at(-1) : r.pick([...by.values()]), b = { hash: `h${i}`, position: p.position + 1, parent: p.hash }; by.set(b.hash, b); msgs.push(H(b.hash, b.position, p.hash), L(b.hash, ["x", r.int(-5, 5)])); }
+    const real = [...by.values()].slice(1), final = r.pick(real), up = (h) => { const o = []; for (let x = by.get(h); x; x = by.get(x.parent)) o.push(x.hash); return o; }, marks = up(final.hash).slice(0, -1).filter(() => r.bool()).map((h) => FIN(by.get(h).position, h));
+    const heads = [0, 1].map((seq) => ({ ...HEAD(r.pick(real).hash), seq })), last = heads[1].hash, on = up(last).includes(final.hash);
+    const clash = heads.some((h) => !up(h.hash).includes(final.hash) && !up(final.hash).includes(h.hash));
+    return { clash, tape: r.shuffle([...msgs, FIN(final.position, final.hash), ...marks, ...heads, r.pick(heads), r.pick(msgs)]), last, final: final.hash, on };
+  }, prop: ({ tape, last, final, on, clash }) => {
+    const r = run(tape), st = r.status(); if (st.state === "halted") return (clash && st.reason === "finalized_conflict") || "a consistent tape halted"; // only a head that contradicts finality may halt it
+    assert.equal(st.state, "ok"); seen[on ? "extends" : "ruledOut"]++; const end = on ? last : final; assert.equal(r.projection().tip.hash, end); assert.deepEqual(r.projection().balances, oracle(tape, end));
+  } });
+  assert.ok(seen.extends > 200 && seen.ruledOut > 100, JSON.stringify(seen));
+});
+test("a finality mark keeps a newer head that is still unresolved", () => { const r = run([...line("a", 101, 3, "g100"), { ...HEAD("a105"), seq: 1 }, FIN(103, "a103")]); assert.equal(r.status().state, "gap"); line("a", 104, 2, "a103").forEach(r.apply); assert.equal(r.status().state, "ok"); assert.equal(r.projection().tip.position, 105); });
+test("an unresolved head does not hide disputed blocks", () => {
+  const r = run([...line("b", 101, 2, "g100", 10), HEAD("b102"), FIN(102, "a102")]); assert.equal(r.projection().tip.position, 100); r.apply(HEAD("c105")); assert.equal(r.projection().tip.position, 100); assert.deepEqual(r.projection().balances, {}); assert.equal(r.status().served_to, 100);
+  const above = run([...line("a", 101, 1, "g100"), HEAD("a101"), FIN(103, "x103")]); assert.equal(above.supports("a101").reason, "finality_unresolved");
+});
+test("a repeated head that finality ruled out is ignored even before its header arrives; a new one halts", () => {
+  const b = line("b", 101, 2, "g100"), a = line("a", 101, 2, "g100"); assert.equal(run([...a, HEAD("b102"), HEAD("a102"), FIN(102, "a102"), HEAD("b102"), ...b]).status().state, "ok"); assert.equal(run([...a, HEAD("a102"), FIN(102, "a102"), HEAD("b102"), ...b]).status().reason, "finalized_conflict");
+  assert.throws(() => run([...a, { ...HEAD("a101"), seq: 3 }, { ...HEAD("a102"), seq: 3 }]), (e) => e.code === "head_seq_conflict");
+});

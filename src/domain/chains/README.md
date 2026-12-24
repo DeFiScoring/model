@@ -21,7 +21,7 @@ Nine networks, each with its own finality rule, ordering and event identity. All
 
 A batch must carry the hash of its last L2 block, and that hash must match the held chain.
 
-Messages can repeat. Headers, logs and finality marks can arrive in any order. Heads need an order: give each a `seq`, or the last one to arrive wins. While the announced head or a finality mark is unresolved, blocks above finality support no claim.
+Messages can repeat. Headers, logs and finality marks can arrive in any order. Heads need an order: give each a `seq`, or the last one to arrive wins. A head older than a finality mark yields to it. A head first announced after the mark that contradicts it halts the projection. While the announced head or a finality mark is unresolved, blocks above finality support no claim.
 
 A gap is reported and is never filled. A conflict with finalized history halts the projection, and there is no automatic way out.
 

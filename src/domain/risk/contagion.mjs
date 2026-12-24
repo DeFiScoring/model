@@ -30,13 +30,19 @@ function solve(A, b) { // Gauss-Jordan over rationals
   }
   return M.map((r) => r[n]);
 }
-/** True when every obligor can reach some outside asset, which rules out self-supporting rings. */
-function unique(g) {
-  return g.due.every((d, i) => { if (d.n === 0n) return true; const seen = new Set([i]), q = [i]; while (q.length) { const x = q.pop(); if (g.e[x].n > 0n) return true; g.L[x].forEach((v, j) => { if (v.n > 0n && !seen.has(j)) { seen.add(j); q.push(j); } }); } return false; });
+/**
+ * Every solution gives the same equity (Eisenberg and Noe, theorem 1), so two
+ * solutions can differ only inside a closed ring: nodes with no equity that
+ * owe only each other. Remove nodes until such a ring, or nothing, is left.
+ */
+function unique(g, p) {
+  const ring = new Set(p.map((_, i) => i).filter((i) => p[i].n > 0n && R.eq(R.add(g.e[i], inflow(g, p, i)), p[i])));
+  for (let again = true; again;) { again = false; for (const i of ring) if (g.L[i].some((v, j) => v.n > 0n && !ring.has(j))) { ring.delete(i); again = true; } }
+  return ring.size === 0;
 }
 function report(input, g, p, extra) {
   const name = input.nodes, str = R.toString, wave = extra.wave ?? new Map(), bare = name.map((_, i) => R.lt(R.add(g.e[i], R.sum(g.L.map((r) => r[i]))), g.due[i]));
-  return deepFreeze({ schema: "dsi-clearing/1", evidence_class: "deterministic_calculation", input_digest: digest(input), state: "cleared", unique: unique(g), payments: Object.fromEntries(name.map((x, i) => [x, str(p[i])])), equity: Object.fromEntries(name.map((x, i) => [x, str(R.sub(R.add(g.e[i], inflow(g, p, i)), p[i]))])),
+  return deepFreeze({ schema: "dsi-clearing/1", evidence_class: "deterministic_calculation", input_digest: digest(input), state: "cleared", unique: unique(g, p), payments: Object.fromEntries(name.map((x, i) => [x, str(p[i])])), equity: Object.fromEntries(name.map((x, i) => [x, str(R.sub(R.add(g.e[i], inflow(g, p, i)), p[i]))])),
     defaults: name.filter((_, i) => R.lt(p[i], g.due[i])).map((x) => { const i = name.indexOf(x); return { node: x, unpaid: str(R.sub(g.due[i], p[i])), cause: bare[i] ? "own_position" : "contagion", wave: wave.get(i) }; }), assumptions: ["no default costs", "creditors share in proportion to what they are owed", "one clearing date"] });
 }
 
