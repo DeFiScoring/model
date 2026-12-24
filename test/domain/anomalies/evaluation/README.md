@@ -10,8 +10,8 @@
 
 ## Use
 
-- `node test/domain/anomalies/evaluation/freeze.mjs` rebuilds the manifests of both sets and fails if a byte changed.
-- `--write` writes the manifest of the second set only. Do this only for a deliberate new version, and give the reason in the pull request.
+- `node test/domain/anomalies/evaluation/freeze.mjs` rebuilds the manifests of all sets and fails if a byte changed.
+- `--write` writes the manifest of the third set only. Do this only for a deliberate new version, and give the reason in the pull request.
 
 ## How to read a label
 
@@ -118,3 +118,65 @@ Judgement calls:
 - `slow_market_jump`: the definitions count readings and say "about 6 ticks". This label counts readings.
 - `creeping_mirrors`: a verdict may come later than the label starts, because the calibrated threshold can be above 1,500 ppm.
 - `short_calibration`: calm ticks are labelled too, because without a threshold nothing shows that they are usual.
+
+# Third set
+
+30 families, 4 seeds each, 120 tapes, in `third.mjs` and `third.v1.json`. Scenarios start between 2026-10-02 and 2026-12-20, and no two tapes share a time. Each tape has 110 ticks after its start. Written on 2026-12-24.
+
+**Why it exists.** The results on the first two sets have been seen and used. They no longer say anything independent about the classifier. This set was written after that, to give one more reading on cases that the author of the classifier did not choose.
+
+**Who wrote it.** A separate Claude agent, not the author of the classifier. It read `DEFINITIONS.md`, `observation.mjs`, `world()` with the helpers around it in `synthetic.mjs`, the first two sets, this file and `freeze.mjs`. It did not open or run the classifier, its settings, its tests or any result, and it did not read the Git history. It did see that `DEFINITIONS.md` has a section written after the second set was scored, so it knows which rules changed.
+
+**This is not a blind test.** The tapes and labels are public in this repository. The set loses its independence once its results have been used to change the classifier.
+
+**Which definitions.** The labels follow `DEFINITIONS.md` with the section "Added after the second set was scored". Three families test that section: `error_equal_to_new_model`, `error_near_zero` and `quiet_slow_blocks`.
+
+**Without the incident.** `thirdScenario({ family, seed, incident: false })` builds the same tape without its incident and without labels. Use it to see what an incident changes. A quiet family has no incident, so both tapes are the same.
+
+| Family | Label | Why |
+|---|---|---|
+| `long_absence_two_returns` | `provider_incident` | One provider is away for 34 to 40 ticks while the market moves. On one subject it returns healthy and the label ends. On the other it first serves its old value for 6 to 12 ticks |
+| `small_error_among_five` | `provider_incident` | One of five independent sources is wrong by 3,500 to 5,500 ppm |
+| `zero_instead_of_error` | `provider_incident` | One provider reports an affirmed zero on about 7 of 10 ticks. Three others report the usual level |
+| `one_lagging_replica` | `provider_incident` | Every second reading of one provider is 7 to 11 ticks old |
+| `two_answers_for_one_time` | `provider_incident` | One provider gives two values for the same time. One of them is right |
+| `five_minute_rough_feeds` | `provider_incident` | All sources report every fifth tick with noise of up to 1,800 ppm. One is wrong by 4.5 to 7 percent |
+| `late_correction_shows_move` | `provider_incident`, corrected to `legitimate_change` for 6 ticks, then to `none` | One provider is wrong during a real move. Its corrections arrive 20 to 30 ticks after the last wrong value |
+| `failure_spreads_and_shrinks` | `provider_incident`, `shared_upstream_failure`, `provider_incident` | One of three mirrors fails, then all three, then another one stays down |
+| `two_subjects_two_causes` | `shared_upstream_failure` on one subject, `provider_incident` on the other | Two mirrors are wrong by 6,000 to 12,000 ppm. An unrelated provider is incomplete on the other subject. The two incidents overlap |
+| `halt_then_mirrors_stay_down` | `chain_incident`, then `shared_upstream_failure` | The network halts. When it continues, both mirrors of one upstream stay down |
+| `stall_here_outage_there` | `chain_incident` on the first network, `provider_incident` on the second | Finality stalls on one network. During that time one provider fails on the other |
+| `reorg_leaves_one_behind` | `chain_incident` for 10 ticks, then `provider_incident` | Two nodes report a reorganization of blocks that were read. One provider keeps reading the abandoned branch, with wrong values |
+| `half_on_new_model` | `model_revision` | Two of four sources move to a new model and shift by 5,000 to 9,000 ppm. They roll back on one subject and stay on the other |
+| `error_equal_to_new_model` | `model_revision`, `provider_incident`, `model_revision` | One provider has a new model. Another is wrong by the same amount. The first has no vote, and two others can decide |
+| `error_near_zero` | `provider_incident` | A level crosses zero all the time, also in calibration. One provider is off by many times the usual size |
+| `staircase_move` | `legitimate_change` for 14 ticks | All sources rise in three steps, 4 ticks apart. The label ends 6 ticks after the last step |
+| `reopens_at_new_level` | `legitimate_change` for 6 ticks | A market is idle for 14 to 22 ticks and opens 2.5 to 4.5 percent higher |
+| `true_here_false_there` | `legitimate_change` on the first network, `provider_incident` on the second | The same move of 4,000 to 6,500 ppm is seen by all sources on one network and by a single one on the other |
+| `heads_stop_feeds_go_on` | `unknown` | Both node sources stop while all feeds show newer blocks |
+| `two_against_two` | `unknown` | Two independent sources move and two do not |
+| `dark_then_mirrors_stay_down` | `unknown`, then `shared_upstream_failure` | All feeds are silent while the chain advances. Then all return except both mirrors of one upstream |
+| `spike_between_slow_readings` | `insufficient_evidence` | One source shows a spike that is over before the two slower sources report again |
+| `second_source_just_joined` | `insufficient_evidence` on one subject, on the whole tape | The second source of that subject has 8 readings in calibration, so no spread between the two is known |
+| `rumour_then_confirmed` | `insufficient_evidence`, then `chain_incident` | One node reports a reorganization of blocks that were read. The second node reports the same blocks 4 ticks later |
+| `quiet_constant_offset` | none | One provider is always 8,000 ppm higher, also in calibration |
+| `quiet_slow_blocks` | none | A block appears every fourth tick, also in calibration. Requests in between repeat the last answer |
+| `quiet_uneven_schedule` | none | Sources read up to 27 seconds apart, and one delivers up to 20 seconds late, also in calibration |
+| `quiet_routine_corrections` | none | One source restates every reading 20 ticks later by at most 300 ppm, also in calibration |
+| `quiet_node_behind` | none | One node source is always 3 to 6 blocks behind |
+| `quiet_regular_cycle` | none | The level swings 6,000 ppm each way every 48 ticks, also in calibration |
+
+Two families accept a second category:
+
+- `spike_between_slow_readings`, last tick: `insufficient_evidence` or `none`. The return is also a move that nobody confirms, but the level is the usual one again.
+- `rumour_then_confirmed`, ticks 10 to 13 after the first report: `chain_incident` or `none`. The definitions do not say whether the 10 ticks count from the reorganization or from its confirmation.
+
+Judgement calls:
+
+- `half_on_new_model`: the label ends with the rollback, because the old model has a calibration. The two sources that never changed show that the level is the usual one. While the new model runs, two sources agree on a new value, but the model explains it.
+- `two_against_two`: each side has two independent sources that agree. That is a conflict, and a conflict comes before a real change.
+- `failure_spreads_and_shrinks`: the shared label needs every mirror, so one failing mirror is a provider fault.
+- `one_lagging_replica` and `zero_instead_of_error`: healthy ticks inside the episode carry the same label, as in the first set.
+- `reopens_at_new_level`: idle ticks are `none`. The label counts 6 readings from the opening.
+- `heads_stop_feeds_go_on`: the label starts at the first head that does not grow. A verdict may need longer to see it. The same holds for the halt in `halt_then_mirrors_stay_down`.
+- `reorg_leaves_one_behind`: the wrong provider is a further finding during the 10 ticks of the reorganization, because the chain has precedence.
