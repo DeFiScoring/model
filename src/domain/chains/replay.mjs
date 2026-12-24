@@ -9,7 +9,7 @@
 // from the trusted start, and every block has a complete log set. Logs alone
 // never prove canonical history. A conflict with finalized history halts the
 // projection. There is no automatic way out of a halt.
-import { canonical, digest } from "../lib/canonical.mjs";
+import { canonical, digest } from "../replay/lib/canonical.mjs";
 import { network } from "./profiles.mjs";
 
 export class ReplayError extends Error { constructor(code, detail) { super(code); this.code = code; this.detail = detail ?? null; } }

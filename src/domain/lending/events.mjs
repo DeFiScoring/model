@@ -1,7 +1,7 @@
 // Rebuild scaled balances from an event tape. Order comes from
 // (block, transaction index, log index), never from arrival. A repeated event
 // is applied once. The same identity with different content is refused.
-import { canonical } from "../lib/canonical.mjs";
+import { canonical } from "../replay/lib/canonical.mjs";
 import { RAY, mulDiv } from "./fixed.mjs";
 import { profile as getProfile } from "./profiles.mjs";
 

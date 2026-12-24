@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createReplay, classifySlots, ReplayError } from "../../../src/domain/chains/replay.mjs";
-import { forAll } from "../../../src/domain/lib/prng.mjs";
+import { forAll } from "../../../src/domain/replay/lib/prng.mjs";
 
 const ETH = "eip155:1", BTC = "bip122:000000000019d6689c085ae165831e93", SOL = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const START = { position: 100, hash: "g100" };
@@ -137,4 +137,9 @@ test("property: any arrival order of headers and logs gives the balances of the 
 test("property: dropping any one needed message never yields a complete projection", () => {
   const tape = [...line("a", 101, 8, "g100"), HEAD("a108")];
   for (let i = 0; i < tape.length - 1; i++) { const r = run(tape.filter((_, k) => k !== i)); assert.equal(r.status().state, "gap", `message ${i}`); assert.equal(r.projection().complete, false); }
+});
+test("a replacement at the same height is a reorg, and a conflict once that block is final", () => {
+  const net = "eip155:1", mk = () => { const e = createReplay({ network: net, start: { position: 100, hash: "a100" }, maxRewind: 10 }), h = (position, hash, parent) => e.apply({ op: "header", network: net, position, hash, parent }); h(101, "a101", "a100"); h(102, "a102", "a101"); h(102, "b102", "a101"); e.apply({ op: "head", network: net, hash: "a102" }); return e; };
+  const a = mk(); a.apply({ op: "head", network: net, hash: "b102" }); assert.equal(a.canonicalAt(102)?.hash ?? a.canonicalAt(102), "b102"); assert.notEqual(a.status().state, "halted");
+  const b = mk(); b.apply({ op: "finalized", network: net, position: 102, hash: "a102" }); b.apply({ op: "head", network: net, hash: "b102" }); assert.equal(b.status().reason, "finalized_conflict");
 });

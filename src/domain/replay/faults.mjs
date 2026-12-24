@@ -1,7 +1,7 @@
 // Deterministic fault rehearsal. `crawl` drives a paged source into a ledger
 // through a seeded plan of faults, committing each page together with its
 // checkpoint. `smallestFailure` reduces a failing plan to a minimal one.
-import { shrinkList } from "../lib/prng.mjs";
+import { shrinkList } from "./lib/prng.mjs";
 
 export const FAULTS = Object.freeze(["timeout", "duplicate_page", "crash_before_commit", "lost_ack", "reordered_items"]);
 

@@ -13,9 +13,9 @@
 //     different states;
 //   * liquidation_eligible describes a threshold crossing. It does not say a
 //     liquidation happened.
-import * as R from "../lib/rational.mjs";
-import { instant } from "../lib/evidence.mjs";
-import { digest } from "../lib/canonical.mjs";
+import * as R from "../replay/lib/rational.mjs";
+import { instant } from "../replay/lib/evidence.mjs";
+import { digest } from "../replay/lib/canonical.mjs";
 import { WAD, RAY, BPS, mulDiv, u256 } from "./fixed.mjs";
 import { profile as getProfile } from "./profiles.mjs";
 

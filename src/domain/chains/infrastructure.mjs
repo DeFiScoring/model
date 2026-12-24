@@ -4,8 +4,8 @@
 // class, given the interfaces it exposes. Cost, quota, licence and restore
 // time depend on a vendor quote or a measurement. They stay `unknown` until a
 // dated input is supplied, and a total with an unknown part is unknown.
-import * as R from "../lib/rational.mjs";
-import { instant } from "../lib/evidence.mjs";
+import * as R from "../replay/lib/rational.mjs";
+import { instant } from "../replay/lib/evidence.mjs";
 
 export const CRITERIA = Object.freeze(["archive_state", "self_verifiable", "log_completeness_proof", "reorg_visibility", "backfill", "independent_of_vendor", "operator_burden"]);
 const c = (value, basis) => Object.freeze({ value, basis, evidence_class: "expert_judgment" });

@@ -2,8 +2,8 @@
 // hit, stale, miss, error and not_yet_known. An error is never a miss, and
 // neither becomes a value. The key carries the as-of identity, so two answers
 // for different times cannot collide.
-import { canonical, digest } from "../lib/canonical.mjs";
-import { instant } from "../lib/evidence.mjs";
+import { canonical, digest } from "./lib/canonical.mjs";
+import { instant } from "./lib/evidence.mjs";
 
 const VALUED = new Set(["observed", "observed_zero"]);
 export const cacheKey = ({ subject_id, cohort, policy }) => digest({ subject_id, cohort, policy });

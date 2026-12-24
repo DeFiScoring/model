@@ -8,9 +8,9 @@
 //
 // Nothing is overwritten. Corrections, retractions and late rows are new
 // facts with their own known_at, so an as-of read can never see them early.
-import { canonical, digest, deepFreeze } from "../lib/canonical.mjs";
-import { instant, independence } from "../lib/evidence.mjs";
-import * as R from "../lib/rational.mjs";
+import { canonical, digest, deepFreeze } from "./lib/canonical.mjs";
+import { instant, independence } from "./lib/evidence.mjs";
+import * as R from "./lib/rational.mjs";
 
 export const STATUSES = Object.freeze(["observed", "observed_zero", "unavailable", "missing", "disputed", "withheld"]);
 const VALUED = new Set(["observed", "observed_zero"]);
@@ -23,7 +23,7 @@ export function itemProblem(i) {
   try { instant(i.observed_at); } catch { return "bad_observed_at"; }
   if (!Number.isSafeInteger(i.source_revision) || i.source_revision < 1) return "bad_source_revision";
   if (!STATUSES.includes(i.status)) return "bad_status";
-  if (typeof i.raw_digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(i.raw_digest)) return "missing_raw_digest";
+  if (typeof i.raw_digest !== "string" || !/^[0-9a-f]{64}$/.test(i.raw_digest)) return "missing_raw_digest";
   if (VALUED.has(i.status)) {
     let v; try { v = R.parse(i.value); } catch { return "bad_value"; }
     if ((v.n === 0n) !== (i.status === "observed_zero")) return "zero_status_mismatch";

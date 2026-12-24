@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { createLedger, corroborate, traceLineage, itemProblem } from "../../../src/domain/replay/ledger.mjs";
 import { cachePut, cacheGet } from "../../../src/domain/replay/cache.mjs";
 import { crawl, smallestFailure, FAULTS } from "../../../src/domain/replay/faults.mjs";
-import { digest } from "../../../src/domain/lib/canonical.mjs";
-import { forAll, prng } from "../../../src/domain/lib/prng.mjs";
+import { digest } from "../../../src/domain/replay/lib/canonical.mjs";
+import { forAll, prng } from "../../../src/domain/replay/lib/prng.mjs";
 
 const T = (min, s = 0) => new Date(Date.UTC(2026, 0, 1, 0, min, s)).toISOString().replace(".000", "");
 const raw = (x) => digest({ raw: x });
