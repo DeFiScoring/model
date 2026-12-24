@@ -57,6 +57,9 @@
         "security-reviewer",
         "independent-code-reviewer",
         "documentation-evidence-editor",
+        "capability-broker",
+        "verification-runner",
+        "pr-submitter",
         "human-owner"
       ]
     },
@@ -81,6 +84,23 @@
             "model",
             "tool"
           ]
+        }
+      },
+      "if": {
+        "properties": {
+          "role": {
+            "enum": [
+              "capability-broker",
+              "verification-runner"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "tool"
+          }
         }
       }
     },

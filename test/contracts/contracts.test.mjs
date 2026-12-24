@@ -42,7 +42,7 @@ test("a model cannot vouch for itself, approve or grant", () => {
   has("evidence", with_("evidence", { produced_by: model, trust: "reviewed" }), "model_cannot_vouch_for_itself");
   has("evidence", with_("evidence", { kind: "model-output", trust: "deterministic" }), "model_output_cannot_be_trusted");
   has("decision", with_("decision", { decided_by: model }), "approval_not_by_human");
-  has("decision", with_("decision", { kind: "permission", decided_by: model }), "permission_decided_by_model");
+  has("decision", with_("decision", { kind: "permission", policy_digest: "a".repeat(64), decided_by: model }), "permission_decided_by_model");
   has("evidence", with_("evidence", { admission: "admitted", citations: [], parents: [] }), "admitted_without_provenance");
 });
 
@@ -79,4 +79,13 @@ test("a decision allows only its exact subject, kind and time", () => {
   assert.equal(decisionAllows(d, { ...ask, at: "soon" }).reason, "invalid_time");
   assert.equal(decisionAllows({ ...d, outcome: "abstain" }, ask).reason, "not_allowed");
   assert.equal(decisionAllows(null, ask).reason, "invalid_decision");
+});
+
+test("only a tool acts as the broker or the verification runner, and none of them is a person", () => {
+  for (const role of ["capability-broker", "verification-runner", "pr-submitter"]) {
+    const by = (kind, over = {}) => problems("decision", with_("decision", { kind: "permission", policy_digest: "a".repeat(64), decided_by: { id: "actor.x", role, kind }, ...over }));
+    assert.deepEqual(by("tool"), [], role);
+    assert.ok(by("tool", { kind: "human-approval" }).includes("rule:approval_not_by_human"), role);
+    if (role !== "pr-submitter") for (const kind of ["human", "model"]) assert.notDeepEqual(by(kind), [], `${role} ${kind}`);
+  }
 });
