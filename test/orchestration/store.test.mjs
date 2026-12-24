@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { promisify } from "node:util";
 import { tempDir } from "../support/repo.mjs";
+import { digest } from "../../src/lib/canonical.mjs";
+import { DsiError } from "../../src/lib/errors.mjs";
 import { TaskStore } from "../../src/orchestration/store.mjs";
 import { PROFILES, profileFor } from "../../src/orchestration/profiles.mjs";
 import { analyst, at, decision, human, lead, readTask, receipt, secure, security, task, verifier, verify, writer, writer2 } from "./kit.mjs";
@@ -13,9 +16,10 @@ const D = "d".repeat(64);
 const code = (c) => ({ code: c });
 function open(t, limits) {
   const file = path.join(tempDir(t), "tasks.sqlite");
+  limits = { anchor: path.join(tempDir(t), "anchor.json"), ...limits };
   let store = new TaskStore(file, limits);
   t.after(() => store.close());
-  return { file, get s() { return store; }, restart() { store.close(); store = new TaskStore(file, limits); return store; } };
+  return { file, anchor: limits.anchor, get s() { return store; }, restart() { store.close(); store = new TaskStore(file, limits); return store; } };
 }
 const add = (s, x) => { s.propose(x, lead, at()); return s.accept(x.id, lead, at()); };
 /** Takes a write task to a sealed candidate. */
@@ -53,7 +57,7 @@ test("many processes race for one worktree and one wins", async (t) => {
   const o = open(t);
   for (let i = 0; i < 8; i++) add(o.s, task(`r${i}`));
   const script = fileURLToPath(new URL("./race.mjs", import.meta.url));
-  const go = (id, wt, n) => promisify(execFile)(process.execPath, [script, o.file, id, wt, String(n)]).then((r) => r.stdout.trim());
+  const go = (id, wt, n) => promisify(execFile)(process.execPath, [script, o.file, o.anchor, id, wt, String(n)]).then((r) => r.stdout.trim());
   const shared = await Promise.all(Array.from({ length: 8 }, (_, i) => go(`task.r${i}`, "wt.shared", i)));
   assert.equal(shared.filter((x) => x === "token 1").length, 1);
   assert.equal(shared.filter((x) => x === "worktree_is_leased").length, 7);
@@ -322,4 +326,92 @@ test("a clock that moves back and a malformed time are refused", (t) => {
   assert.throws(() => s.accept("task.a", lead, "2025-12-31T00:00:00Z"), code("clock_moved_back"));
   assert.throws(() => s.accept("task.a", lead, "2026-02-30T00:00:00Z"), code("invalid_time"));
   assert.equal(s.get("task.a").state, "proposed");
+});
+
+test("a restored backup cannot bring back dead work, and a person can adopt it", (t) => {
+  const o = open(t);
+  add(o.s, task("a"));
+  const old = o.s.lease("task.a", { worktree: "wt.1", actor: writer, ttlMs: 5000 }, at(1)).fencing_token;
+  o.s.start("task.a", writer, at(1), old);
+  const backup = `${o.file}.bak`;
+  copyFileSync(o.file, backup);
+  o.s.lease("task.a", { worktree: "wt.1", actor: writer2, ttlMs: 60000 }, at(10));
+  o.s.cancel("task.a", lead, at(11));
+  copyFileSync(backup, o.file);
+  const s = o.restart();
+  assert.equal(s.get("task.a").state, "running");
+  assert.throws(() => s.submit("task.a", writer, old, { patch: 1 }, at(2)), { kind: "drift", code: "store_rolled_back" });
+  assert.throws(() => s.lease("task.a", { worktree: "wt.1", actor: writer, ttlMs: 1 }, at(20)), code("store_rolled_back"));
+  assert.throws(() => s.adoptRestored(human({ wrong: 1 }, "allow", "evidence"), at(21)), code("subject_changed"));
+  s.adoptRestored(human(s.rollback(), "allow", "evidence"), at(21));
+  assert.equal(s.rollback(), null);
+  assert.equal(s.get("task.a").state, "awaiting_human");
+  assert.throws(() => s.adoptRestored(human({}, "allow", "evidence"), at(22)), code("nothing_was_restored"));
+  s.resolve("task.a", human(s.get("task.a"), "allow", "task"), at(22));
+  // Tokens 1 and 2 were given out before the restore. Neither is given out again, also for a new worktree.
+  assert.ok(s.lease("task.a", { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(23)).fencing_token > 2);
+  add(s, task("b"));
+  assert.ok(s.lease("task.b", { worktree: "wt.new", actor: writer, ttlMs: 60000 }, at(24)).fencing_token > 2);
+});
+
+test("a deleted database, a lost or damaged anchor and a second store are refused", (t) => {
+  const o = open(t);
+  add(o.s, task("a"));
+  const good = readFileSync(o.anchor);
+  rmSync(o.anchor);
+  assert.throws(() => add(o.s, task("b")), code("anchor_missing"));
+  writeFileSync(o.anchor, "{");
+  assert.throws(() => add(o.s, task("b")), code("anchor_damaged"));
+  writeFileSync(o.anchor, good);
+  add(o.s, task("b"));
+  const other = new TaskStore(path.join(tempDir(t), "other.sqlite"), { anchor: o.anchor });
+  t.after(() => other.close());
+  assert.throws(() => add(other, task("c")), code("store_rolled_back"));
+  assert.throws(() => new TaskStore(o.file), code("anchor_required"));
+  assert.throws(() => new TaskStore(o.file, { anchor: o.file }), code("anchor_required"));
+});
+
+test("the sealed digest covers the candidate only, or what the verifier uses to name it", (t) => {
+  const a = open(t).s;
+  add(a, task("a"));
+  const k = a.lease("task.a", { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(1)).fencing_token;
+  a.start("task.a", writer, at(1), k);
+  assert.equal(a.submit("task.a", writer, k, { patch: 1 }, at(2), { facts: ["x"] }), digest({ patch: 1 }));
+  assert.deepEqual(a.candidate("task.a").context, { facts: ["x"] });
+  const b = open(t, { digestOf: () => D }).s;
+  const x = task("b");
+  const c = seal(b, x);
+  assert.equal(c, D);
+  b.review(x.id, "verification", verify(x, c), at(3));
+  assert.equal(b.review(x.id, "security", secure(c, "deny"), at(3)).state, "awaiting_human");
+  assert.equal(b.resolve(x.id, human(c), at(4)).state, "verified");
+});
+
+test("records are checked by the authenticator, and marked when there is none", (t) => {
+  const x = task("a");
+  const signed = (v) => ({ signed: v });
+  const authenticate = (e, { purpose }) => { if (!e.signed) throw new DsiError("refused", "not_signed", purpose); return e.signed; };
+  const { s } = open(t, { authenticate });
+  const c = seal(s, x);
+  const v = verify(x, c);
+  assert.throws(() => s.review(x.id, "verification", v, at(3)), code("not_signed"));
+  assert.throws(() => s.review(x.id, "verification", { ...v, decision: signed(v.decision) }, at(3)), code("not_signed"));
+  s.review(x.id, "verification", { decision: signed(v.decision), receipt: signed(v.receipt) }, at(3));
+  s.review(x.id, "security", { decision: signed(secure(c, "deny").decision) }, at(3));
+  assert.throws(() => s.resolve(x.id, human(c), at(4)), code("not_signed"));
+  assert.equal(s.resolve(x.id, signed(human(c)), at(4)).state, "verified");
+  assert.deepEqual(s.reviews(x.id).map((r) => [r.authenticated, r.decision.signed !== undefined]), [[true, true], [true, true]]);
+  const plain = open(t).s;
+  const d = seal(plain, x);
+  plain.review(x.id, "security", secure(d), at(3));
+  assert.equal(plain.reviews(x.id)[0].authenticated, false);
+});
+
+test("losing only the last change is noticed too", (t) => {
+  const o = open(t);
+  add(o.s, task("a"));
+  copyFileSync(o.file, `${o.file}.bak`);
+  o.s.cancel("task.a", lead, at(1));
+  copyFileSync(`${o.file}.bak`, o.file);
+  assert.throws(() => o.restart().lease("task.a", { worktree: "wt.1", actor: writer, ttlMs: 1 }, at(2)), code("store_rolled_back"));
 });

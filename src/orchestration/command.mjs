@@ -20,7 +20,7 @@ export async function run(argv, io) {
   }
   // Loaded here because node:sqlite prints a notice, which other commands should not show.
   const { TaskStore } = await import("./store.mjs");
-  const store = new TaskStore(path.join(storeDir("tasks"), "tasks.sqlite"));
+  const store = new TaskStore(path.join(storeDir("tasks"), "tasks.sqlite"), { anchor: path.join(storeDir("receipts"), "tasks.anchor.json") });
   try {
     if (action === "list") io.out(pretty(store.list().map((t) => ({ id: t.id, state: t.state, profile: t.profile, reason: t.terminal_reason }))));
     else if (action === "show") io.out(pretty({ task: store.get(id), candidate: store.candidate(id)?.digest ?? null, reviews: store.reviews(id), events: store.events(id) }));
