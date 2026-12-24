@@ -38,7 +38,7 @@ export const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s +
 
 /** Term statistics of one pool. Rebuilt whenever the eligible set changes. */
 export function buildIndex(docs, { dim = 1024 } = {}) {
-  const texts = docs.map(searchable), bags = texts.map((t) => { const m = new Map(); let n = 0; for (const w of words(t)) { m.set(w, (m.get(w) ?? 0) + 1); n++; } return { m, n }; });
+  const texts = docs.map(searchable), bags = texts.map((t) => { const m = new Map(); let n = 0; const list = words(t); for (const w of list) { m.set(w, (m.get(w) ?? 0) + 1); n++; } return { m, n, list }; });
   const df = new Map();
   for (const b of bags) for (const w of b.m.keys()) df.set(w, (df.get(w) ?? 0) + 1);
   const mean = bags.reduce((s, b) => s + b.n, 0) / (bags.length || 1) || 1;
@@ -59,8 +59,8 @@ export function buildIndex(docs, { dim = 1024 } = {}) {
       const names = new Set(literals(q).flatMap(words)), rest = names.size ? [...new Set(words(q))].filter((w) => !names.has(w) && !LOOKUP.has(w)) : [];
       return rest.length ? this.coverage(rest.join(" "), i) : 1;
     },
-    /** True when the passage uses every part of a named identifier, in full or as the start of a word: "ray" and "multiplication" for rayMul. */
-    related: (q, i) => literals(q).some((l) => { const parts = words(l).slice(1); return parts.length > 1 && parts.every((w) => bags[i].m.has(w) || (w.length > 2 && [...bags[i].m.keys()].some((k) => k.startsWith(w)))); }),
+    /** True when the passage uses every part of a named identifier, side by side and in order, in full or as the start of a word: "ray multiplication" for rayMul. */
+    related: (q, i) => literals(q).some((l) => { const parts = words(l).slice(1); return parts.length > 1 && bags[i].list.some((_, at, list) => parts.every((w, n) => list[at + n] === w || (w.length > 2 && list[at + n]?.startsWith(w)))); }),
   };
 }
 

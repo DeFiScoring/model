@@ -9,7 +9,9 @@ import { byPriority } from "./gaps.mjs";
 /** What a reviewer signs to close a gap: this revision, answered by these released records. */
 export const closureSubject = (gap, record_ids) => ({ schema: "dsi.gap-closure.v1", gap_id: gap.id, revision: gap.revision, record_ids: [...record_ids].sort() });
 
-/** withdrawn: () => IDs of revoked sources and records. released: (record_id) => is it in the active release? */
+/** withdrawn: () => IDs of revoked sources and records. released: (record_id) => does the
+ * release store serve it now, so is it in the passages of view()? A record that a notice revoked is still in the
+ * active release, but it is not served. */
 export function openQueue({ dir, watermark, withdrawn, released = () => false }) {
   if (typeof withdrawn !== "function") fail("revocation_state_missing");
   const log = openJournal({ dir, watermark });
@@ -23,11 +25,11 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false })
     return new Set([...remembered().filter((x) => released(x) !== true), ...now]);
   }
   const remembered = () => log.entries().filter((e) => e.type === "withdrawn").flatMap((e) => e.ids);
-  /** The same, and writes down what is new. */
-  function remember(at) {
+  /** The same, and writes down what is new. A reader does not wait for another writer: the next call writes it down. */
+  function remember(at, { reading = false } = {}) {
     if (!isUtc(at)) fail("as_of_required");
     const gone = withdrawnNow(), had = new Set(remembered()), fresh = [...gone].filter((x) => !had.has(x)).sort();
-    if (fresh.length) log.append({ type: "withdrawn", ids: fresh, at });
+    if (fresh.length) try { log.append({ type: "withdrawn", ids: fresh, at }); } catch (e) { if (!reading || e.code !== "store_locked") throw e; }
     return gone;
   }
   function load(gone) {
@@ -72,7 +74,7 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false })
     withdrawn: () => [...withdrawnNow()].sort(),
     /** Open gaps, most urgent first. A gap that rests on withdrawn material is left out from the moment of the withdrawal. */
     list({ at, status = "open" }) {
-      const gone = remember(at);
+      const gone = remember(at, { reading: true });
       return [...load(gone).values()].filter((i) => i.status === status && !uses(i.gap, gone)).map((i) => ({ ...i, overdue: utcMs(i.gap.proposed_expiry) <= utcMs(at) })).sort((a, b) => byPriority(a.gap, b.gap));
     },
     /** Closing needs released evidence and a human reviewer. The gap's own finding cannot close it. */

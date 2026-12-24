@@ -189,3 +189,8 @@ test("a replay shows nothing that was derived from the answer, at any distance",
   m.admit(submission(repair("exp.by-attempt", other, { failed_attempts: ["attempt.leak"] }))); m.admit(submission(repair("exp.by-id", { ...other, parents: ["exp.answer"] }))); m.admit(submission(repair("exp.free", other)));
   const replay = { task_id: "task.limiter", base_sha: hex("elsewhere", 40) }; assert.deepEqual(ask(m, { replay }).hits.map((h) => h.id), ["exp.free"]); assert.deepEqual(m.attempts({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z", replay }), []); assert.equal(m.attempts({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z" }).length, 1);
 });
+test("a replay follows the receipts and the patch of the answer", (t) => {
+  const { m } = setup(t), a = repair("exp.answer"), other = { task_id: "task.other" }; m.admit(submission(a)); const [receipt_] = ask(m).hits[0].receipt_digests;
+  m.admit(submission(repair("exp.by-receipt", { ...other, parents: [receipt_] }))); m.admit(submission(repair("exp.by-patch", { ...other, parents: [a.body.patch_digest] }))); m.recordAttempt(attempt("attempt.same-patch", { ...other, patch_digest: a.body.patch_digest }));
+  const replay = { task_id: "task.limiter", base_sha: hex("elsewhere", 40) }; assert.deepEqual(ask(m, { replay }).hits, []); assert.deepEqual(m.attempts({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z", replay }), []);
+});

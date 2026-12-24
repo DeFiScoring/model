@@ -49,10 +49,12 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
   function answerOf(state, { task_id, base_sha }) {
     if (typeof task_id !== "string" || !task_id || !/^[0-9a-f]{40}$/.test(base_sha)) fail("usage", "replay_task_malformed", "task_id and base_sha");
     const all = [
-      ...[...state.entries.values()].map(({ experience: x }) => ({ id: x.id, own: x.task_id === task_id || x.body.pre_fix_sha === base_sha, from: [x.supersedes, ...x.parents, ...(x.body.failed_attempts ?? [])] })),
-      ...tried.entries().map(({ attempt: a }) => ({ id: a.id, own: a.task_id === task_id || a.pre_fix_sha === base_sha, from: a.parents })),
-    ], out = new Set(all.filter((x) => x.own).map((x) => nodeOf(x.id)));
-    for (let grew = true; grew;) { grew = false; for (const x of all) if (!out.has(nodeOf(x.id)) && x.from.some((p) => p && out.has(nodeOf(p)))) { out.add(nodeOf(x.id)); grew = true; } }
+      ...[...state.entries.values()].map(({ experience: x, receipt_digests, decision_digest }) => ({ id: x.id, own: x.task_id === task_id || x.body.pre_fix_sha === base_sha, from: [x.supersedes, ...x.parents, ...(x.body.failed_attempts ?? [])], gives: [...receipt_digests, decision_digest, x.body.patch_digest, x.body.fixture_digest, x.body.post_fix_sha] })),
+      ...tried.entries().map(({ attempt: a }) => ({ id: a.id, own: a.task_id === task_id || a.pre_fix_sha === base_sha, from: [...a.parents, a.receipt_digest, a.patch_digest], gives: [a.receipt_digest, a.patch_digest] })),
+    ], out = new Set([`task:${task_id}`]), take = (x) => { for (const id of [x.id, ...x.gives]) if (id) out.add(nodeOf(id)); };
+    all.filter((x) => x.own).forEach(take);
+    // A receipt or a patch of the answer leads to it as well as its ID does.
+    for (let grew = true; grew;) { grew = false; for (const x of all) if (!out.has(nodeOf(x.id)) && x.from.some((p) => p && out.has(nodeOf(p)))) { take(x); grew = true; } }
     return out;
   }
 

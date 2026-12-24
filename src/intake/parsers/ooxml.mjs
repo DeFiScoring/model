@@ -1,7 +1,7 @@
 // DOCX and XLSX to inert text. Formulas are captured as text and never
 // evaluated. Macros and embedded objects refuse the file; external links are
 // counted and never followed.
-import { fail, secretKind } from "../kit.mjs";
+import { fail, secretInPart } from "../kit.mjs";
 import { readZip } from "../zip.mjs";
 import { readXml } from "../xml.mjs";
 
@@ -12,7 +12,7 @@ function pkg(bytes, limits) {
   const names = [...members.keys()];
   if (names.some((n) => /vbaProject|\/activeX\/|\/embeddings\/|\.bin$/i.test(n) && !/printerSettings\d*\.bin$/i.test(n))) fail("ooxml_active_content");
   // Comments, notes and hidden parts are not imported, but the stored original has them.
-  for (const m of members.values()) { const raw = Buffer.from(m.bytes()).toString("latin1"); if (secretKind(raw) || secretKind(raw.replace(/<[^>]*>/g, ""))) fail("secret_like_value"); } // a value can be split over several runs
+  for (const m of members.values()) if (secretInPart(Buffer.from(m.bytes()).toString("latin1"))) fail("secret_like_value");
   let external = 0;
   const read = (n) => { const m = members.get(n); if (!m) return null; try { return dec.decode(m.bytes()); } catch (e) { if (e.code) throw e; fail("ooxml_malformed", "part is not UTF-8"); } };
   for (const n of names.filter((x) => x.endsWith(".rels"))) readXml(read(n), { open(t, a) { if (t === "Relationship" && a.TargetMode === "External") external++; } });

@@ -20,10 +20,10 @@ Every member ends as `candidate`, `withheld`, `held`, `unsupported`, `corrupt` o
 
 - An export that is older than the last one for a source changes nothing for that source. It is counted as `older_export`. When two exports have the same time, only stricter labels count. An export that is dated after its import is refused.
 - One revision has one content. Other bytes under the same revision are refused as `revision_content_conflict`. If they come with a stricter label, the old text stops being served as well.
-- Several revisions of one source in one export need different `modified_at` dates. The latest one is current.
-- What was made from a withheld source is withheld with it.
+- Several revisions of one source in one export need different `modified_at` dates. Otherwise none of them is imported. The latest one is current, and an older one that turns up in a later export is refused as `older_revision`.
+- What was made from a withheld source is withheld with it. A parent that is only held, or that has a stricter access class, does not change its children.
 - A workbook tab is imported only if a second person approved it in the manifest. The public tab policy can still hold it, and a hidden tab needs `hidden_reviewed`.
-- A credential in any part of a file refuses the file, because the original is stored. The search looks into nested archives, up to three levels.
+- A credential in any part of a file refuses the file, because the original is stored. The search looks into nested archives, up to three levels, but not into other formats such as `.gz`, nor into an archive that it cannot read.
 - `lineage` lists every source above a passage. An archive member and a document made from another one both inherit it.
 
 ## Citations
@@ -32,7 +32,7 @@ Each document has one normalized text. A passage is a character range of it, so 
 
 ## Limitations
 
-- The store lock uses the SQLite module of Node 22. Node calls that module experimental and prints a warning. The lock needs a local file system.
+- The store lock uses the SQLite module of Node 22. Node calls that module experimental and prints a warning. It needs Node 22.13 or later and a local file system. Do not copy a store from inside the process that is writing to it.
 - The manifest is not signed. The names of exporter and reviewer are claims by whoever wrote it.
 - The child process cannot write files, start processes or read outside the parser code. Node 22 cannot block its network access. It is containment, not a qualified sandbox, so PDF and third-party parsers wait for #14.
 - Original IDs and states come from the source. `verified` in a source is a claim by that source, not an admission.

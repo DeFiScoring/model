@@ -16,7 +16,7 @@ A dossier holds the evidence about one deployment: its contracts, implementation
 - A claim has a block range (`effective`) and a date when it became known (`known_at`). A question needs both a block and a date.
 - Anything learned after that date is not mentioned at all. A change that was known but not yet in force is listed under `scheduled`.
 - Claims are not edited. A correction is a new claim that names the old one in `replaces`.
-- Independent support counts upstream groups, not sources. A mirror adds nothing. A conclusion counts as many groups as its weakest premise. Claims that rest only on each other are dropped.
+- Independent support counts upstream groups, not sources. A mirror adds nothing. A conclusion counts as many groups as its weakest premise. Claims in a circle are dropped, with everything derived from them. This also applies to one that has a source of its own: record what the source says as a separate claim without premises.
 - A conclusion is also only as good as its weakest premise (`weakest_class`). A calculation on a hypothesis stays a hypothesis.
 - Two current claims for one fact are both kept as a conflict. The deployment lookup then abstains.
 - A conclusion ends when a premise ends, for example at an upgrade, or passes its review date.

@@ -3,7 +3,7 @@
 // Every parsed document has one normalized text. A segment is a character range
 // of that text, so a citation can be resolved and re-hashed. Spreadsheet rows
 // also carry their native tab and range.
-import { fail, injectionSuspect, normalizeText, present, secretKind, sha256 } from "../kit.mjs";
+import { fail, injectionSuspect, normalizeText, present, secretInPart, sha256 } from "../kit.mjs";
 import { DsiError } from "../../lib/errors.mjs";
 import { readZip } from "../zip.mjs";
 import { parseDocx, parseXlsx, colName } from "./ooxml.mjs";
@@ -17,13 +17,25 @@ export const mediaOf = (name) => {
   const e = extOf(name);
   return e === "docx" || e === "xlsx" || e === "csv" || e === "pdf" || e === "zip" ? e : TEXT_EXT.has(e) ? "text" : null;
 };
-/** A credential in the bytes, in a part of an Office file, or in an archive inside the archive. */
-function secretInside(data, limits, depth = 0) {
-  const raw = Buffer.from(data).toString("latin1");
-  if (secretKind(raw) || (raw.trimStart().startsWith("<") && secretKind(raw.replace(/<[^>]*>/g, "")))) return true;
-  if (!startsZip(data)) return false;
-  if (depth === 3) fail("archive_nested_too_deep");
-  return readZip(data, limits).some((m) => !m.name.endsWith("/") && secretInside(m.bytes(), limits, depth + 1));
+const NESTED = Object.freeze({ depth: 3, archives: 50, bytes: 64 * 1024 * 1024 });
+const isArchive = (b) => startsZip(b) && ((b[2] === 3 && b[3] === 4) || (b[2] === 5 && b[3] === 6));
+/** A credential in the bytes, in a part of an Office file, or in an archive inside the archive. All nested archives share one budget. */
+function secretInside(data, limits, left, depth = 0) {
+  if (secretInPart(Buffer.from(data).toString("latin1"))) return true;
+  if (!isArchive(data)) return false;
+  if (depth === NESTED.depth || --left.archives < 0) fail("archive_nested_too_deep");
+  try {
+    return readZip(data, limits).some((m) => {
+      if (m.name.endsWith("/")) return false;
+      const b = m.bytes();
+      if ((left.bytes -= b.length) < 0) fail("archive_expansion_total");
+      return secretInside(b, limits, left, depth + 1);
+    });
+  } catch (e) {
+    // A nested archive that cannot be read is skipped like any other container.
+    if (e instanceof DsiError && e.code === "archive_malformed") return false;
+    throw e;
+  }
 }
 const startsZip = (b) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b;
 const decode = (bytes) => { let t; try { t = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { fail("text_not_utf8"); } if (t.includes("\u0000")) fail("text_binary"); return t; };
@@ -102,7 +114,7 @@ export function parseMember({ name, bytes, limits }) {
   const documents = [];
   const add = (doc, member = null, data = bytes) => documents.push({ member, sha256: sha256(data), ...doc });
   // The original is stored too, so a credential in a part that is not imported still refuses the file.
-  const noSecret = (data) => { if (secretInside(data, limits)) fail("secret_like_value"); };
+  const left = { archives: NESTED.archives, bytes: NESTED.bytes }, noSecret = (data) => { if (secretInside(data, limits, left)) fail("secret_like_value"); };
   let tabs, notes = {};
   if (media === "text") add(lines(decode(bytes)));
   else if (media === "csv") {

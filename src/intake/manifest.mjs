@@ -52,10 +52,6 @@ export function checkManifest(bytes) {
     if (versions.has(v)) fail("member_duplicate_source", "one source revision listed twice");
     versions.add(v);
   }
-  // With two revisions of one source, only their dates tell which one is current.
-  const dated = new Map();
-  for (const x of m.members) dated.set(x.source_key, [...(dated.get(x.source_key) ?? []), x.modified_at === null ? null : Date.parse(x.modified_at)]);
-  if ([...dated.values()].some((d) => d.length > 1 && (d.includes(null) || new Set(d).size !== d.length))) fail("revision_order_unknown");
   walk(m.members.map(({ path, original_ids, aliases }) => ({ path, original_ids, aliases })), (s) => { if (PRIVATE_LOCATION.test(s)) fail("manifest_private_location"); });
   return m;
 }

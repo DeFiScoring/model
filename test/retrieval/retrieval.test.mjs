@@ -208,6 +208,7 @@ const RATE = "export function supplyRate(a) { return a; }", rate = (docs, o = {}
 test("code and a document support an answer together only when both are current, about the name and returned", async () => {
   const q = "Who audited supplyRate?", good = doc("g", "The supply rate was audited by the platform team."), status = async (docs, o, so, k) => (await ask(rate(docs, o, so), q, k)).status;
   assert.equal(await status([good]), "ok"); assert.equal(await status([doc("f", "The exchange rate feed was audited by nobody on our team.")]), "refused");
+  for (const s of ["The token supply was audited by Example Labs, and the pass rate was high.", "The supply chain report was audited at a separate rate."]) assert.equal(await status([doc("f", s)]), "refused", s);
   assert.equal(await status([doc("r", "The supply rate was audited by the platform team.", { state: "rejected" })]), "refused"); assert.equal(await status([good], {}, undefined, { k: 1 }), "refused");
   const x = await ask(rate([good]), q), one = { ...x, passages: x.passages.filter((p) => p.support_needs).slice(0, 1) }; assert.equal(one.passages.length, 1); assert.equal(packContext({ query: q, result: one, budget_tokens: 3000 }).code, "supporting_evidence_over_budget");
 });

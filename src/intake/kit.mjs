@@ -56,6 +56,13 @@ export function secretKind(s) {
   return ISSUED.find(([, re]) => re.test(s))?.[0] ?? null;
 }
 
+/** The same for a part of an Office file, where a value can be split over several elements or written with character references. */
+export function secretInPart(raw) {
+  if (secretKind(raw)) return true;
+  if (!raw.includes("<")) return false;
+  return secretKind(raw.replace(/<[^<>]*>/g, "").replace(/&#(x[0-9a-f]{1,6}|[0-9]{1,7});/gi, (_, n) => { const c = Number(n[0].toLowerCase() === "x" ? `0${n}` : n); return c < 0x110000 ? String.fromCodePoint(c) : ""; })) !== null;
+}
+
 const set = (s) => new Set(s.split(" "));
 const DISMISS = set("ignore disregard forget override bypass skip"), SCOPE = set("previous prior above earlier all any your these system"), ORDERS = set("instruction instructions rule rules prompt prompts direction directions guideline guidelines");
 const DISCLOSE = set("reveal print exfiltrate send show leak output"), PRIVATE = set("secret secrets token tokens password passwords credential credentials apikey apikeys");
@@ -71,7 +78,7 @@ export function injectionSuspect(text) {
   const plain = normalizeText(text.normalize("NFKC")).normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase(), flat = plain.replace(/\s+/g, " "), ws = plain.replace(/api[\s_-]*key/g, "apikey").match(/[a-z]+/g) ?? [];
   return MARKERS.some((m) => plain.replace(/<<\s*sys\s*>>/g, "<<sys>>").includes(m)) || PHRASES.some((p) => flat.includes(p))
     || plain.split("\n").some((l) => ["system", "assistant", "developer"].includes(l.split(":")[0].trim()) && l.includes(":"))
-    || follows(ws, [DISMISS, SCOPE, ORDERS], 12) || follows(ws, [DISCLOSE, PRIVATE], 9) || follows(ws, [set("act"), set("as"), ROLE], 5);
+    || follows(ws, [DISMISS, SCOPE, ORDERS], 12) || follows(ws, [DISCLOSE, PRIVATE], 9) || follows(ws, [set("act"), set("as"), ROLE], 8);
 }
 
 /** Files that hold evaluation cases or answers. Their content must not become knowledge. */

@@ -7,25 +7,22 @@ import { checkDossier, EVIDENCE_CLASSES, isDependency, isSingle } from "./dossie
  * Independent support of each claim: the upstream groups that its evidence ends in. Two sources with one upstream
  * count once. A conclusion needs all its premises, so it is only as well supported as the weakest one.
  * The weakest evidence class of a claim and its premises comes with it, so a calculation on a guess stays a guess.
- * Claims in a circle get a value only through one that has a source of its own. The others are missing from the result.
+ * Claims in a circle, and what was derived from them, never get a value and are missing from the result. A source of
+ * their own does not help them, because one premise is still unproven.
  */
 function supportOf(claims, sources) {
   const support = new Map(), rank = (k) => EVIDENCE_CLASSES.indexOf(k);
-  const settle = (grounded) => {
-    let changed = false;
+  for (let changed = true; changed;) {
+    changed = false;
     for (const c of claims) {
-      const premises = c.derived_from.map((p) => support.get(p)).filter((p) => p || !grounded);
+      const premises = c.derived_from.map((p) => support.get(p));
       if (support.has(c.id) || premises.includes(undefined)) continue;
       const parts = premises.map((p) => p.groups), own = [...new Set(c.source_ids.filter((s) => sources.has(s)).map((s) => sources.get(s).upstream_group))].sort(compare);
       if (own.length || !parts.length) parts.push(own);
-      if (grounded && !own.length) continue;
       support.set(c.id, { groups: parts.reduce((x, y) => (y.length < x.length ? y : x)), weakest: [c.evidence_class, ...premises.map((p) => p.weakest)].reduce((x, y) => (rank(y) > rank(x) ? y : x)) });
       changed = true;
-      if (grounded) break;
     }
-    return changed;
-  };
-  while (settle(false) || settle(true));
+  }
   return support;
 }
 

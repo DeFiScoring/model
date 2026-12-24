@@ -281,6 +281,7 @@ test("a revocation can be applied after the old key was revoked, after damage an
 test("a running writer keeps its lock, against this process and another one", (t) => {
   const lock = path.join(channel(t).base, "x.lockdb"), other = () => spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `import { withLock } from ${JSON.stringify(LOCK)}; try { withLock(${JSON.stringify(lock)}, () => console.log("in")); } catch (e) { console.log(e.code); }`], { encoding: "utf8" }).stdout.trim();
   withLock(lock, () => { assert.equal(code(() => withLock(lock, () => {})), "store_locked"); assert.equal(other(), "store_locked"); }); assert.equal(other(), "in"); assert.equal(withLock(lock, () => 7), 7); assert.throws(() => withLock(lock, () => { throw new Error("x"); }), /x/); assert.equal(withLock(lock, () => 8), 8);
+  fs.writeFileSync(lock, "not a lock ".repeat(200)); assert.equal(code(() => withLock(lock, () => {})), "store_lock_damaged");
 });
 test("many writers never overlap", async (t) => {
   const dir = channel(t).base, script = `import fs from "node:fs"; import { withLock } from ${JSON.stringify(LOCK)}; const [d] = process.argv.slice(1), end = Date.now() + 700; let n = 0; while (Date.now() < end) { try { withLock(d + "/x.lockdb", () => { fs.writeFileSync(d + "/inside", "", { flag: "wx" }); fs.rmSync(d + "/inside"); n++; }); } catch (e) { if (e.code !== "store_locked") { console.log("OVERLAP " + e.code); process.exit(1); } } } console.log(n);`;
@@ -306,4 +307,9 @@ test("an expired notice and a damaged object are repaired by the same signed fil
 test("revoking an unknown source is refused, and a repeated parent registers twice without a change", (t) => {
   const { records } = channel(t).ready(three); assert.throws(() => buildNotice({ channel: "synthetic", issued_at: iso(T0), expires_at: iso(T0 + 3_600_000), records, add: { sources: [{ source_id: key("nowhere"), reason_code: "other" }] } }), { code: "revocation_matches_nothing" });
   const m = createImpactMap(); for (let i = 0; i < 2; i++) m.register({ id: "x", kind: "answer", parents: ["p", "p"] }); assert.equal(m.isLive("x"), true);
+});
+test("the signed files of any earlier generation repair it, and change nothing else", (t) => {
+  const ch = channel(t), { store, records } = ch.ready(three), first = ch.release(records, { generation: 1, previous: null }), dir = path.join(ch.base, "release", "generations"), [old] = fs.readdirSync(dir);
+  revoke(ch, store, { records: [{ record_id: records[0].record_id, reason_code: "incorrect" }] }); store.activate(ch.release(records.slice(1), { generation: 2 })); const before = store.status(); ch.time += 1; fs.rmSync(path.join(dir, old), { recursive: true });
+  assert.equal(store.activate(first).repaired, true); assert.deepEqual(store.status(), before); assert.deepEqual(store.revoked(), [records[0].record_id]); assert.equal(code(() => store.activate(first)), "release_rollback");
 });

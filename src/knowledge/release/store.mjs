@@ -92,6 +92,28 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
     return true;
   }
 
+  /** Restores the damaged or lost files of any generation that was active once. It changes nothing else. Returns the generation, or null. */
+  function repairGeneration(m, { envelope, objects }) {
+    const pinned = (b, g) => { try { return readPinned(b, { type: TYPES.manifest, sha256: g.manifest_sha256 }); } catch { return null; } };
+    const g = m.released.find((x) => pinned(envelope, x)), manifest = g && pinned(envelope, g);
+    if (!g) return null;
+    const load = (get) => manifest.objects.forEach((o) => checkObject(o, get(o.digest.slice(7))));
+    try { if (pinned(fs.readFileSync(path.join(genDir(g), "envelope.json")), g)) { load((hex) => fs.readFileSync(path.join(genDir(g), "objects", hex))); return null; } } catch { /* damaged or lost */ }
+    if (objects.size !== manifest.objects.length) fail("object_unlisted");
+    load((hex) => objects.get(hex));
+    place(g, { envelope, objects });
+    return { ...g, records: objects.size, repaired: true };
+  }
+  function place(g, { envelope, objects }) {
+    const tmp = at("staging", randomBytes(8).toString("hex"));
+    fs.mkdirSync(path.join(tmp, "objects"), { recursive: true, mode: 0o700 });
+    flush(path.join(tmp, "envelope.json"), envelope);
+    for (const [hex, b] of objects) flush(path.join(tmp, "objects", hex), b);
+    faults("staged");
+    if (fs.existsSync(genDir(g))) fs.renameSync(genDir(g), `${tmp}-damaged`);
+    fs.renameSync(tmp, genDir(g));
+  }
+
   return {
     /** Applies a signed notice. It takes effect at once, before any release work. */
     applyNotice(bytes) {
@@ -124,7 +146,9 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
     /** Verifies a release completely in staging, then switches to it with one rename. */
     activate({ envelope, objects }) {
       return locked(() => {
-        const m = loadMark(), { notice } = loadNotice(m), v = openEnvelope(envelope, { keyring, type: TYPES.manifest, at: now() });
+        const m = loadMark(), repaired = repairGeneration(m, { envelope, objects });
+        if (repaired) return repaired;
+        const { notice } = loadNotice(m), v = openEnvelope(envelope, { keyring, type: TYPES.manifest, at: now() });
         const manifest = checkManifest(v.payload, { channel, at: now() }), g = { generation: manifest.generation, manifest_sha256: v.sha256 };
         if (m.high && g.generation < m.high.generation) fail("release_rollback");
         if (m.high && g.generation === m.high.generation && !same(g, m.high)) fail("release_equivocation");
@@ -140,15 +164,7 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
         for (const f of fs.readdirSync(at("staging"))) fs.rmSync(at("staging", f), { recursive: true, force: true });
         // Files of this release that were damaged are replaced as a whole.
         const whole = () => { try { loadGeneration(g); return true; } catch { return false; } };
-        if (!whole()) {
-          const tmp = at("staging", randomBytes(8).toString("hex"));
-          fs.mkdirSync(path.join(tmp, "objects"), { recursive: true, mode: 0o700 });
-          flush(path.join(tmp, "envelope.json"), envelope);
-          for (const [hex, b] of objects) flush(path.join(tmp, "objects", hex), b);
-          faults("staged");
-          if (fs.existsSync(genDir(g))) fs.renameSync(genDir(g), `${tmp}-damaged`);
-          fs.renameSync(tmp, genDir(g));
-        }
+        if (!whole()) place(g, { envelope, objects });
         faults("promoted");
         saveMark({ ...m, active: g, high: g, released: [...m.released.filter((x) => !same(x, g)), g] });
         return { ...g, records: items.length };

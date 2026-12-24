@@ -132,7 +132,8 @@ test("a calculation on a guess or an opinion is not evidence for an implementati
     assert.equal(createRegistry([x]).deployment(KEY, "pool", at300).code, want); if (weak === "hypothesis") assert.ok(!asOf(x, at300).edges.some((e) => e.claim_id === "claim.calc"));
   }
 });
-test("two claims that rest on each other stay when one has a source, and go when none has", () => {
-  const pair = (sourced) => asOf(edit((o, c) => { const mk = (id, on, source_ids) => claim(c, "threshold", { id, object: { name: id, value: 1 }, evidence_class: "expert_judgment", known_at: day(16), derived_from: [on], source_ids }); o.claims.push(mk("claim.p1", "claim.p2", sourced ? ["src-chain-a"] : []), mk("claim.p2", "claim.p1", [])); }), at300);
-  assert.deepEqual(ids(pair(true)).filter((x) => /claim\.p\d/.test(x)), ["claim.p1", "claim.p2"]); assert.deepEqual(ids(pair(false)).filter((x) => /claim\.p\d/.test(x)), []);
+test("a circle proves nothing, in any order, also when one of its claims has a source", () => {
+  const go = (specs) => asOf(edit((o, c) => { o.claims = o.claims.filter((x) => x.id !== "claim.impl-2" && !x.derived_from.includes("claim.impl-2")); for (const [id, evidence_class, derived_from, source_ids] of specs) o.claims.push(claim(c, "threshold", { id: `claim.${id}`, object: { name: id, value: 1 }, evidence_class, known_at: day(16), derived_from: derived_from.map((x) => `claim.${x}`), source_ids })); }), at300);
+  const calc = ["calc", "deterministic_calculation", ["hyp"], ["src-docs"]], hyp = ["hyp", "hypothesis", ["calc"], []], p = ["p", "expert_judgment", ["q"], []], q = ["q", "expert_judgment", ["p"], []];
+  for (const set of [[calc, hyp], [hyp, calc], [["calc", "deterministic_calculation", ["p"], ["src-docs"]], p, q]]) { const v = go(set); assert.ok(!ids(v).some((x) => /calc|hyp|claim\.[pq]$/.test(x))); assert.equal(v.excluded.filter((e) => /calc|hyp|claim\.[pq]$/.test(e.claim_id)).length, set.length); }
 });

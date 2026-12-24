@@ -27,11 +27,11 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 - A revoked record removes everything that depends on it. Other records stay.
 - Revoking a source reaches every record below it, through `lineage`. `buildNotice()` needs all records that were ever released for that.
 - `revoked()` reads every generation on disk, so a descendant stays withdrawn after a later release without it. Keep old generations: when one is lost, `revoked()` refuses until it is restored.
-- `outdated()` lists released records whose source was corrected or withheld, or has other labels or parents now. For new labels, only that version of the record is revoked, so it can be admitted again. Nothing revokes them automatically: put them in the next notice.
+- `outdated()` lists released records whose source was corrected or withheld, or has other labels or parents now. For new labels, only that version of the record is revoked, so it can be admitted again. Give `revoked()` to the impact map before you activate the new version, because the list no longer has the ID after that. Nothing revokes them automatically: put them in the next notice.
 - `admit()` compares the candidate with the source store as it is now.
 - After a revoked key, apply the next notice and a new release with the new key. Text stays blocked in between.
 - Callers run `recheck()` after they compute an answer and before they show it.
-- The watermark file is stored outside the release directory and names the active generation. A restored release store cannot serve an older release. It refuses until the current notice and generation are there again. The same signed files repair a damaged notice, also after it expired, and a damaged generation while its manifest is valid. Back up the two separately.
+- The watermark file is stored outside the release directory and names the active generation. A restored release store cannot serve an older release. It refuses until the current notice and generation are there again. The same signed files repair a damaged notice, also after it expired, and a damaged or lost generation of any age. Back up the two separately.
 - A source that says `verified`, `rejected` or `superseded` keeps that label in `source_state`. Admission does not change it.
 
 ## Limitations

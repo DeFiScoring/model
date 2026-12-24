@@ -11,6 +11,7 @@ import { findGaps, GAP_TYPES } from "../../src/research/gaps.mjs";
 import { closureSubject, openQueue } from "../../src/research/queue.mjs";
 import { QUESTIONS } from "../../src/research/questions.mjs";
 import { checkSnapshot, diffSnapshots } from "../../src/research/snapshot.mjs";
+import { withLock } from "../../src/intake/lock.mjs";
 import { samples } from "../support/samples.mjs";
 import { tempDir } from "../support/repo.mjs";
 
@@ -137,4 +138,8 @@ test("a claim that still has one source keeps its review gap, and only withdrawn
 test("a list call also writes withdrawals down, and a released record comes back", (t) => {
   const base = tempDir(t), gone = ["doc.a"], g = gapsOf([src("a")], [v2("a")]); const a = queue(t, { base, gone }); a.q.list({ at: AT }); gone.length = 0;
   const no = queue(t, { base, released: () => false }).q; assert.equal(no.submit(g, { at: AT }).excluded, 1); assert.equal(queue(t, { base, released: () => true }).q.submit(g, { at: AT }).excluded, 0);
+});
+test("a reader is not stopped by a writer, and a withdrawal stays until the record is served again", (t) => {
+  const base = tempDir(t), gone = ["doc.a"], a = queue(t, { base, gone, released: () => false }); a.q.submit(gapsOf([src("a")], [v2("a")]), { at: AT }); a.gone.push("doc.z");
+  withLock(path.join(base, "queue", "writer.lockdb"), () => assert.deepEqual(a.q.list({ at: AT }), [])); a.q.list({ at: AT }); gone.length = 0; assert.equal(a.q.submit(gapsOf([src("a")], [v2("a")]), { at: AT }).excluded, 1);
 });

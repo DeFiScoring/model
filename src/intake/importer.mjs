@@ -97,9 +97,11 @@ function keep(d, test) {
 }
 
 const ACCESS_ORDER = ["public", "programme-internal", "restricted", "withheld"], STATE_ORDER = ["verified", "proposed", "unclassified", "superseded", "rejected"], SKEW_MS = 300_000;
-const closed = (m) => m.access_class === "withheld" || m.disposition === "hold" || m.eval_holdout === true;
+/** Withheld or held: no text is read, so this always wins over an earlier label. */
+const shut = (m) => m.access_class === "withheld" || m.disposition === "hold";
+const openTabs = (m) => Object.entries(m.tabs ?? {}).filter(([, t]) => t.disposition === "import").map(([title]) => title);
 /** Two exports with the same time contradict each other. Then only the stricter labels count. */
-const looser = (last, m, eval_holdout) => ACCESS_ORDER.indexOf(m.access_class) < ACCESS_ORDER.indexOf(last.access_class) || STATE_ORDER.indexOf(m.source_state) < STATE_ORDER.indexOf(last.source_state) || (last.outcome === "held" && m.disposition !== "hold") || (last.eval_holdout === true && !eval_holdout);
+const looser = (last, m, eval_holdout) => ACCESS_ORDER.indexOf(m.access_class) < ACCESS_ORDER.indexOf(last.access_class) || STATE_ORDER.indexOf(m.source_state) < STATE_ORDER.indexOf(last.source_state) || (last.outcome === "held" && m.disposition !== "hold") || (last.eval_holdout === true && !eval_holdout) || (last.outcome === "candidate" && last.open_tabs !== undefined && openTabs(m).some((t) => !last.open_tabs.includes(t)));
 
 /** An archive member is a source of its own, below the archive it came from. */
 export const memberKey = (sourceKey, member) => (member === null ? sourceKey : `src_${sha256(`${sourceKey}\0${member}`).slice(0, 32)}`);
@@ -116,8 +118,11 @@ export function importExport({ store, manifestBytes, files, parse = parseRestric
     if (done) return { status: "already_imported", snapshot_id, added: 0, counts: done.counts };
     const counts = Object.fromEntries(OUTCOMES.map((o) => [o, 0])); const reasons = {}; const lines = []; const written = [];
     let added = 0, corrected = 0, unchanged = 0;
-    // Several revisions of one source go in by date, so that the newest one is current. checkManifest() made sure that the dates differ.
+    // Several revisions of one source go in by date, so that the newest one is current. Without different dates nobody can tell which one that is.
     const members = [...manifest.members].sort((a, b) => compare(a.source_key, b.source_key) || utcMs(a.modified_at ?? "1970-01-01T00:00:00Z") - utcMs(b.modified_at ?? "1970-01-01T00:00:00Z"));
+    const dates = new Map();
+    for (const m of members) dates.set(m.source_key, [...(dates.get(m.source_key) ?? []), m.modified_at]);
+    const unordered = (key) => { const d = dates.get(key); return d.length > 1 && (d.includes(null) || new Set(d.map(utcMs)).size !== d.length); };
     for (const [i, m] of members.entries()) {
       const bytes = files.get(m.path);
       // One logical record per source; its versions are append-only.
@@ -135,20 +140,23 @@ export function importExport({ store, manifestBytes, files, parse = parseRestric
         if (utcMs(manifest.exported_at) > utcMs(seen)) index.records[candidate_id].last_exported_at = manifest.exported_at;
         unchanged++; counts[last.outcome]++; lines.push({ candidate_id, object_digest: m.sha256, outcome: last.outcome, reason: last.reason, unchanged: true }); continue;
       }
+      if (!shut(m) && unordered(m.source_key)) { refuse("revision_order_unknown"); continue; }
       // An older export must not undo a newer one.
       const age = last && last.snapshot_id !== snapshot_id ? utcMs(manifest.exported_at) - utcMs(seen) : 1;
       if (age < 0) { refuse("older_export"); continue; }
+      // An older revision that turns up later must not become the current one.
+      if (last && !shut(m) && m.revision !== last.revision && m.modified_at !== null && last.modified_at !== null && utcMs(m.modified_at) < utcMs(last.modified_at)) { refuse("older_revision"); continue; }
       // One revision has one content. The new bytes are refused, but a stricter label still ends the old text.
       const conflict = versions.some((v) => v.revision === m.revision && v.object_digest !== m.sha256 && !["withheld", "held"].includes(v.outcome));
-      if (conflict && !closed(m)) { refuse("revision_content_conflict"); continue; }
-      if (age === 0 && looser(last, m, eval_holdout)) { refuse("older_export"); continue; }
-      const p = conflict && m.access_class !== "withheld" && m.disposition !== "hold" ? { outcome: "refused", reason: "revision_content_conflict" } : parseMemberRecord(m, bytes, parse, isolatedPdf);
+      if (conflict && !shut(m) && m.eval_holdout !== true) { refuse("revision_content_conflict"); continue; }
+      if (age === 0 && !shut(m) && looser(last, m, eval_holdout)) { refuse("older_export"); continue; }
+      const p = conflict && !shut(m) ? { outcome: "refused", reason: "revision_content_conflict" } : parseMemberRecord(m, bytes, parse, isolatedPdf);
       counts[p.outcome]++; if (p.reason) reasons[p.reason] = (reasons[p.reason] ?? 0) + 1;
       const v = {
         version: versions.length + 1, revision: m.revision, object_digest: m.sha256, class_key: classKey, outcome: p.outcome, reason: p.reason,
         source_key: m.source_key, parent_key: m.parent_key, modified_at: m.modified_at, access_class: m.access_class, source_state: m.source_state,
         original_ids: m.original_ids ?? [], supersedes_ids: m.supersedes ?? [], aliases: m.aliases ?? [], snapshot_id, imported_at, exported_at: manifest.exported_at, exported_by: manifest.exported_by,
-        parser: PARSER_VERSION, normalization: NORMALIZATION_VERSION, ...(m.family ? { family: m.family } : {}), ...(eval_holdout ? { eval_holdout: true } : {}),
+        parser: PARSER_VERSION, normalization: NORMALIZATION_VERSION, ...(m.family ? { family: m.family } : {}), ...(eval_holdout ? { eval_holdout: true } : {}), ...(m.tabs ? { open_tabs: openTabs(m) } : {}),
       };
       if (p.outcome === "candidate") {
         written.push(m.path); store.putObject(bytes);
