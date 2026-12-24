@@ -1,0 +1,40 @@
+# Engineering memory (#27)
+
+Keeps what was tried and what was proven, in two separate stores.
+
+| | Attempts | Verified experience |
+|---|---|---|
+| Who writes | Anyone, including a model | Only through `admit()` |
+| Content | Hypothesis, outcome and reason | Repair, decision or review finding |
+| Trust | Always `unverified` | Reproduced and approved by a person |
+| Read with | `attempts()` | `lookup()` |
+
+## Admission of a repair
+
+1. The test fails on the commit before the fix.
+2. The patch passes on the same commit, run by an independent verifier that is not a model.
+3. The regression fixture passes, with its negative example.
+4. A person who is neither the proposer nor the author of a receipt approves the exact entry and its receipts.
+
+A decision or a review finding needs a citation and the same approval.
+
+## Reading
+
+- `hits` are current. `history` holds superseded, reverted and expired entries. Do not apply those.
+- One symptom can have several causes. Then `ambiguous` is true, and every cause is returned.
+- Entries that were added after the question's date are not mentioned. A replay also leaves out the entry that solved the task.
+- Revocations are read again on every call. Revoking an input hides every entry derived from it and reports the plans that became stale.
+- `replay.mjs` compares diagnoses with and without memory. One visible answer makes the whole run invalid.
+
+## Storage
+
+Each store is an append-only log in which every entry contains the digest of the one before it. Its length is also written to a watermark file outside the store, so a restored backup is refused. After a deliberate restore, a person has to repair the watermark.
+
+Blind prompts, expected answers, reviewer notes, transcripts and credentials are refused.
+
+## Limitations
+
+- Admission trusts the contents of a receipt. Producing and signing receipts belongs to #17 and #18, which are not available yet.
+- The secret and evaluation filters recognise known names and formats only.
+- The replay has run on synthetic tasks only. It shows that the measurement works, and not that memory helps.
+- The watermark protects against an old copy. It does not protect against someone who can write to both places.
