@@ -26,6 +26,7 @@
     "compat:verify": "node src/cli/dsi.mjs compat verify"
   },
   "dependencies": {
+    "@vscode/tree-sitter-wasm": "0.3.1",
     "ajv": "8.20.0"
   },
   "devDependencies": {
