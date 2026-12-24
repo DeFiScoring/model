@@ -2,7 +2,7 @@
 // libraries they load, identified by one digest. Nothing else from the host
 // (no /usr tree, /etc, package manager or setuid program) is visible inside.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { digest } from '../lib/canonical.mjs';
@@ -40,7 +40,8 @@ export function buildImage(out, { programs = DEFAULT_PROGRAMS } = {}) {
   for (const [to, [from, mode]] of files) {
     const dst = join(out, to);
     mkdirSync(dirname(dst), { recursive: true, mode: 0o755 });
-    copyFileSync(from, dst); chmodSync(dst, mode);
+    // Written, not copied: a copy keeps the owner of the source, who could then change the image.
+    writeFileSync(dst, readFileSync(from), { flag: 'wx', mode: 0o600 }); chmodSync(dst, mode);
   }
   return imageManifest(out);
 }
