@@ -22,7 +22,7 @@ These rules apply to every session in this repository. The programme is [#1](htt
 
 ## Commands
 
-Use Node 22. Run `npm ci` once, then:
+Use Node 22.16 or later in the 22 line. Run `npm ci` once, then:
 
 | Command | Purpose |
 |---|---|
