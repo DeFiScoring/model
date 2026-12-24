@@ -20,3 +20,12 @@ The last two are abstentions.
 - **Low activity** is affirmed by the provider with the status `no_activity`. Silence is not low activity.
 - **Precedence** when several things happen at once: chain, shared upstream, provider, model, conflict, real change. The others are listed as further findings.
 - **Corrections** do not rewrite the verdict that was given. They add a restatement, which recomputes the old decision with corrected contents. Delivery faults are not undone by a later backfill.
+- **Format changes.** An unknown schema or a coarser rounding is a fault only when independent sources do not confirm the value, or when one rounding step is as large as a disagreement. A provider with an unknown schema never confirms anything.
+- **Reorganizations** explain a subject only when one of its readings used a removed block. The explanation holds for 10 ticks. A single report without linked headers is `insufficient_evidence` for such a subject. Subjects whose readings used other blocks stay `none`.
+- **All providers silent.** With the chain seen to advance, the verdict is `unknown`: every provider, a shared cause or our own collection may have failed. Without any chain source it is `insufficient_evidence`.
+- **One provider with a new model** is `model_revision`, not a provider fault, for as long as that model has no calibration.
+- **A move that reaches providers at different ticks** makes one of them disagree at first. One reading apart is not reported. Two are.
+- **One against one** between independent sources is `unknown`.
+- **One lineage, nothing unusual** is `none`. The same lineage reporting an unusual change is `insufficient_evidence`.
+- **A node source that fails alone** is not a fault of any subject.
+- **History.** A threshold needs 30 calibration samples after the first 12 readings. A new level counts as unusual until it is the middle of the last 12 readings, about 6 ticks.

@@ -101,3 +101,9 @@ test("without calibration for a subject there is no attribution", () => {
   assert.ok(r.verdicts.filter((v) => v.subject.includes("market.new")).every((v) => v.category === "insufficient_evidence" && v.cause === "no_calibration"));
   assert.equal(atTick(0), x.start);
 });
+test("an unknown schema is harmless only while independent sources confirm the value", () => {
+  const swap = (providers, n = 1n) => custom({ providers, reading: (o, x) => (x.provider === "feed.b" && x.i >= 20 ? { ...o, schema_revision: "schema.v2", value: n === 1n ? o.value : `${o.value.split(".")[0]}000.00000000` } : o) });
+  assert.ok(kinds(run(swap(undefined))).every((k) => k === "none/null"));
+  assert.ok(kinds(run(swap(undefined, 1000n))).includes("provider_incident/schema_change"));
+  assert.ok(kinds(run(swap({ "feed.b": "up.two", "feed.c": "up.three" }))).includes("provider_incident/schema_change"), "one other source is not confirmation");
+});

@@ -50,6 +50,10 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config }) 
   // 2. Values: which independent groups agree now, and did the same split exist one reading earlier?
   const usable = views.filter((v) => v.usable && !v.faults.length);
   const now = agreement(usable, 0, cal.divergence_ppm), before = agreement(usable, 1, cal.divergence_ppm);
+  // An unknown format is harmless while independent sources confirm the value. It never confirms anything itself.
+  for (const v of views) if (v.format.length) {
+    if (now.center !== null && v.raw !== null && Math.abs(ppm(v.raw, now.center)) <= cal.divergence_ppm) v.features.format = "confirmed_by_others"; else v.faults.push(...v.format);
+  }
   if (now.center !== null) for (const v of now.apart) {
     if (!before.apart.some((x) => x.p === v.p)) continue; // one reading apart may only be a different read time
     const model = v.modelChanged;
@@ -60,7 +64,7 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config }) 
 
   // 3. Faults, unless the chain itself stopped: then silence and lag are expected.
   const faulty = chain.stalled ? [] : views.filter((v) => v.faults.length);
-  const well = views.filter((v) => !v.faults.length && (v.usable || v.quiet)), wellGroups = uniq(well.map((v) => v.group).filter(Boolean));
+  const well = views.filter((v) => !v.faults.length && (v.usable || v.quiet || v.format.length)), wellGroups = uniq(well.map((v) => v.group).filter(Boolean));
   if (faulty.length) findings.push(...blame(faulty, views, wellGroups, chain));
 
   // 4. Model revisions and real changes.
@@ -139,7 +143,7 @@ function readChain(net, cal, lineage, { T, K, hold }) {
 }
 
 function readProvider(p, P, cal, net, chain, { T, K, hold, config, group }) {
-  const c = cal.providers[p], v = { p, group, faults: [], orphaned: [], usable: false, sufficient: c.sufficient, moved: 0, modelChanged: false, overlap: false, modelEvidence: [], prior: [], frozen: false, features: {} };
+  const c = cal.providers[p], v = { p, group, faults: [], format: [], orphaned: [], usable: false, sufficient: c.sufficient, moved: 0, modelChanged: false, overlap: false, modelEvidence: [], prior: [], frozen: false, features: {} };
   const fault = (cause, evidence) => v.faults.push({ cause, evidence });
   const slots = [];
   if (P) { // Newest first. Times without a value do not use up the window, so a quiet spell keeps its earlier level.
@@ -161,7 +165,7 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, group }) {
   if (late.length) fault("timestamp_error", late.slice(-4).map((x) => cite(x, "impossible_time")));
   const b = top.c.block;
   if (b && c.block_skew_ms !== null && Math.abs(top.s.eff - b.time) > c.block_skew_ms) fault("timestamp_error", [cite(top.c, "time_disagrees_with_block")]);
-  if (c.schemas.length && !c.schemas.includes(top.c.schema)) fault("schema_change", [cite(top.c, "unknown_schema"), ...slots.filter((x) => c.schemas.includes(x.c.schema)).slice(0, 1).map((x) => cite(x.c, "known_schema"))]);
+  if (c.schemas.length && !c.schemas.includes(top.c.schema)) v.format.push({ cause: "schema_change", evidence: [cite(top.c, "unknown_schema"), ...slots.filter((x) => c.schemas.includes(x.c.schema)).slice(0, 1).map((x) => cite(x.c, "known_schema"))] });
   if (top.c.unit !== cal.unit) fault("unit_change", [cite(top.c, "other_unit")]);
   if (top.c.protocol === null) fault("missing_metadata", [cite(top.c, "protocol_missing")]);
   else if (cal.protocol !== null && top.c.protocol !== cal.protocol) fault("identity_conflict", [cite(top.c, "other_protocol")]);
@@ -175,7 +179,8 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, group }) {
   }
   for (const x of P.conflicts.filter(recent).slice(-2)) fault("conflicting_revision", [{ ...x.a, role: "first_answer" }, { ...x.b, role: "second_answer" }]);
   if (top.c.complete_ppm !== null && c.complete_ppm !== null && top.c.complete_ppm < c.complete_ppm) fault("incomplete", [cite(top.c, "partial_reading")]);
-  if (c.decimals !== null && top.c.value !== null && top.c.decimals !== c.decimals) fault("precision_change", [cite(top.c, "other_precision")]);
+  // Coarser rounding matters only when one rounding step could look like a disagreement.
+  if (c.decimals !== null && top.c.n !== null && top.c.decimals < c.decimals && 2 * Math.abs(ppm(top.c.n + 10n ** BigInt(18 - top.c.decimals), top.c.n)) > (cal.divergence_ppm ?? 0)) fault("precision_change", [cite(top.c, "other_precision")]);
   const repeats = P.repeats.filter(recent);
   if (repeats.length >= config.repeat_limit) fault("duplicate_delivery", repeats.slice(-4).map((x) => cite(x, "repeat")));
 
@@ -207,6 +212,7 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, group }) {
     v.frozen = valued.length >= config.frozen && valued.slice(0, config.frozen).every((x) => x.c.n === lead.c.n);
   }
   if (top.first.status === "no_activity") v.quiet = true;
+  if (v.format.length) { v.usable = false; v.newest = top.c; v.raw = top.c.unit === cal.unit ? top.c.n : null; }
   Object.assign(v.features, { age_ms: T - top.s.eff, since_delivery_ms: T - arrived, block_lag: lag, source_delay_ms: source, index_delay_ms: index, complete_ppm: top.c.complete_ppm, revision: top.c.rev, schema: top.c.schema, repeats: repeats.length, readings: valued.length, limit_ppm: c.move_ppm });
   return v;
 }

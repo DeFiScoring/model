@@ -26,7 +26,7 @@ export function world({ seed, start, ticks = 80, calibration = 90, subjects = ["
   const base = 18_000_000 + between(seed, 0, 100_000, "height"), blockAt = (t, fork = "main") => { const n = base + Math.floor((t - t0) / BLOCK); return { number: n, hash: hash(seed, network, n, fork), time: iso(t0 + (n - base) * BLOCK) }; };
   const push = (r, x, fn) => { const out = fn ? fn(r, x) : r; for (const y of Array.isArray(out) ? out : [out]) if (y) records.push(y); };
   for (const [si, subject] of subjects.entries()) {
-    let drift = 0; const start_level = BigInt(between(seed, 900, 4_000, "level", subject)) * E8;
+    let drift = 0; const start_level = BigInt(between(seed, ...(plan.levels ?? [900, 4_000]), "level", subject)) * E8;
     for (let i = 0; i < total; i++) {
       const t = t0 + i * TICK, live = i - calibration;
       drift = quiet ? 0 : Math.trunc((drift * 9) / 10) + between(seed, -150, 150, "path", subject, i);
@@ -92,7 +92,7 @@ export const FAMILIES = Object.freeze({
   unconfirmed_reorganization: ({ s }) => forked(s, "reported", "insufficient_evidence", ["unconfirmed_reorganization"]),
   finality_stall: ({ s, e }) => ({ finals: (f, x) => (x.i >= s && x.i < e + 12 ? { ...f, block: x.blockAt(x.tickTime(s) - 80 * BLOCK), effective_at: x.blockAt(x.tickTime(s) - 80 * BLOCK).time } : f), labels: both(s, e + 12, "chain_incident", ["finality_stall"]) }),
   chain_halt: ({ s, e }) => { const at = (x) => x.blockAt(x.tickTime(s)); return { reading: (o, x) => (x.i > s && x.i < e ? null : o), heads: (h, x) => (x.i >= s && x.i < e ? { ...h, block: at(x), effective_at: at(x).time } : h), finals: (f, x) => (x.i >= s && x.i < e ? null : f), labels: both(s, e, "chain_incident", ["chain_halt"]) }; },
-  schema_migration: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.i >= s && x.i < e ? { ...o, schema_revision: "schema.v2" } : o), labels: both(s, e, "provider_incident", ["schema_change"]) }),
+  schema_migration: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.i >= s && x.i < e ? { ...o, schema_revision: "schema.v2", value: text(x.n * 1_000n) } : o), labels: both(s, e, "provider_incident", ["schema_change"]) }),
   late_correction: ({ s }) => ({ reading: (o, x) => (x.provider === "feed.c" && x.si === 0 && x.i >= s - 5 && x.i < s - 2 ? [o, fix(o, shifted(x.n, 12_000), (s - x.i) * TICK)] : o), labels: one(s, s + 9, "provider_incident", ["historical_correction"]) }),
   corrected_jump: ({ s }) => ({ // every source reports a jump and later restates it away
     reading: (o, x) => (x.si === 0 && x.i >= s && x.i < s + 4 ? [{ ...o, value: text(shifted(x.n, 30_000)) }, fix(o, x.n, (s + 7 - x.i) * TICK)] : o),
@@ -106,7 +106,8 @@ export const FAMILIES = Object.freeze({
     }, labels: one(s, 80, "model_revision", ["model_revision"]),
   }),
   timestamp_error: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.si === 0 && x.i >= s && x.i < e ? { ...o, effective_at: plus(o.effective_at, 3_600_000) } : o), labels: one(s, e, "provider_incident", ["timestamp_error"]) }),
-  precision_change: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.c" && x.si === 0 && x.i >= s && x.i < e ? { ...o, decimals: 2, value: text(x.n / 1_000_000n, 2) } : o), labels: one(s, e, "provider_incident", ["precision_change"]) }),
+  precision_change: ({ s, e }) => ({ levels: [20, 90], reading: (o, x) => (x.provider === "feed.c" && x.si === 0 && x.i >= s && x.i < e ? { ...o, decimals: 0, value: text(x.n / E8, 0) } : o), labels: one(s, e, "provider_incident", ["precision_change"]) }),
+  harmless_format_change: ({ s }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.i >= s ? { ...o, schema_revision: "schema.v2" } : x.provider === "feed.c" && x.i >= s + 5 ? { ...o, decimals: 4, value: text(x.n / 10_000n, 4) } : o) }),
   unit_change: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.c" && x.si === 0 && x.i >= s && x.i < e ? { ...o, unit: "unit.other" } : o), labels: one(s, e, "provider_incident", ["unit_change"]) }),
   missing_metadata: ({ s, e }) => ({ reading: (o, x) => (x.si === 0 && x.i >= s && x.i < e ? { ...o, protocol: null } : o), labels: one(s, e, "insufficient_evidence", ["missing_metadata"]) }),
   recovery: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.i >= s && x.i < e ? { ...o, collected_at: iso(x.tickTime(e) + 2_000), first_known_at: iso(x.tickTime(e) + 3_000) } : o), labels: both(s, e, "provider_incident", ["outage", "source_delay"]) }),
