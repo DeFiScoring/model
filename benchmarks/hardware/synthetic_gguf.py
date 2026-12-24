@@ -8,7 +8,7 @@ import sys
 import gguf
 import numpy as np
 
-EMBD, HEADS, LAYERS, FF, CTX = 64, 4, 2, 128, 4096
+EMBD, HEADS, LAYERS, FF, CTX = 64, 4, 2, 128, 32768
 TEMPLATE = "{% for m in messages %}<{{ m.role }}>{{ m.content }}\n{% endfor %}<assistant>"
 
 
