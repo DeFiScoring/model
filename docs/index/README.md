@@ -17,7 +17,7 @@ dsi index impact --repo DIR --name OWNER/REPO --rev REV src/store.js#latest
 - **Edges**: `imports`, `calls`, `reads-table`, `writes-table`, `migrates`, `implements-route`, `references-route`, `cites`, `runs` and `tested-by`. Each has a basis, a fixed confidence and a `source` file that holds its span. Confidence is a rank, not a measured probability.
 - **Unresolved**: every reference that was seen but not resolved, with a reason. Nothing is guessed.
 
-`policy.v1.json` excludes symlinks, submodules, secrets, holdouts, dependencies, generated files and files over 1 MiB. Metadata alone decides.
+`policy.v1.json` excludes symlinks, submodules, secrets, holdouts, dependencies, generated files and files over 1 MiB. Metadata alone decides. The evaluation tasks and their tests, `evaluation/` and `test/evaluation/`, are excluded too, so that an answer cannot reach a model through the index. A change there is therefore not in an impact answer.
 
 ## Updates
 
