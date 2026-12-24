@@ -31,7 +31,7 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 ## Evidence
 
 - Clearing agrees with a Python program that tries every default set, on 400 random networks.
-- Estimators agree with the Python standard library on 40 random series.
+- Estimators agree with the Python standard library on 40 random series. Quantile interval ranks, backtests, correlation intervals and change points agree on 12 more, and event-rate intervals agree with a numerical integral.
 - Conservation of collateral, debt and bids holds on 400 random cascades.
 - The level-change test keeps its false-positive rate at or below 10% at a nominal 5%, over 200 null series.
 
@@ -42,6 +42,7 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 - `governance.capture` has no calculator: no defensible population or outcome exists.
 - A reserve that is not marked as one cannot be recognised and is counted again.
 - The anomaly level is approximate, and needs at least 100 reference points.
+- The replay contract of #25 expects a `score` and a `grade`. These modules produce neither, so they are not registered there.
 - Nothing was calibrated on real data. Issue #25 owns validation.
 
 Rollback: remove this directory and `test/domain/risk/`.

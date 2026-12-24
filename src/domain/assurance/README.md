@@ -21,7 +21,7 @@ The first state with a reason wins: `not_yet_effective`, `withdrawn`, `invalidat
 
 ## Interface for dossiers (#19)
 
-`invalidations` returns `{ claim_id, cause, state, record_id, effective_at, known_at, affected_dossier_ids }`. The dossier schema belongs to #19 and is not defined here. This shape is a proposal until its owner accepts it.
+`invalidations` returns `{ claim_id, cause, state, record_id, effective_at, known_at, affected_dossier_ids }`. The dossier schema belongs to #19 (open pull request #44) and is not defined here. Its events use the same `claim_id`, `cause`, dates and `affected_dossier_ids`, and add `source_ids`. The two are not wired together yet, because that interface can still change.
 
 ## Research gaps
 

@@ -33,6 +33,7 @@ It edits temporary copies only. MUTATION_RESULT
 ## Limits
 
 - A source must supply its own revision number. Without one, arrival order is all there is (see the website comparison in the lending README).
+- The website comparison needs a clone of the website, so it cannot run inside the isolated runner of #14 (open pull request #40). There it is not run, which is not a pass.
 - The in-memory store cannot show how D1, R2 or KV behave under real concurrency or consistency limits.
 
 Rollback: the other domain modules import `lib/`, so remove them together.

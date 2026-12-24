@@ -82,17 +82,16 @@ const exactValue = (leg, baseUnit) => // tokens x price, in whole base currency
   R.rat(leg.scaled * leg.index * BigInt(leg.price.value), RAY * leg.unit * baseUnit);
 
 function exactAccount(priced, baseUnit) {
-  let collateral = R.ZERO, adjusted = R.ZERO, borrowPower = R.ZERO, debt = R.ZERO;
+  let collateral = R.ZERO, adjusted = R.ZERO, debt = R.ZERO;
   for (const l of priced) {
     const v = exactValue(l, baseUnit);
     if (l.side === "debt") debt = R.add(debt, v);
     else {
       collateral = R.add(collateral, v);
       adjusted = R.add(adjusted, R.mul(v, R.rat(l.lt, BPS)));
-      borrowPower = R.add(borrowPower, R.mul(v, R.rat(l.ltv, BPS)));
     }
   }
-  return { collateral, adjusted, borrowPower, debt };
+  return { collateral, adjusted, debt };
 }
 
 // ---- integer side ----------------------------------------------------------

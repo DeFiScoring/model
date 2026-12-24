@@ -222,3 +222,15 @@ test("exact thresholds: abstentions, spread, alpha split, sensitivity order and 
   assert.deepEqual(lookThrough([{ holder: "h", asset: "x", value: "0" }], {}).total, "0"); assert.throws(() => lookThrough([{ holder: "h", asset: "w", value: "1" }], { w: [{ underlying: "a", share: "-0.1" }] }), /negative_share/); assert.equal(reuse([{ claimant: "x", pool: "P", value: "100" }], { P: "100" })[0].state === "over_claimed", false); assert.equal(reuse([{ claimant: "x", pool: "P", value: "1" }], { P: "0" })[0].state === "backed", false);
   for (const x of [{ max_rounds: 0 }, { max_rounds: 1.5 }, { liquidations_paused: undefined }, { min_repay: "0" }, { close_factor: "0" }, { bonus: "-0.1" }]) assert.throws(() => cascade(base(x)), Error, JSON.stringify(x)); assert.doesNotThrow(() => cascade(base({ bonus: "0" }))); assert.equal(cascade(base({ accounts: [{ id: "a", collateral: { X: { quantity: "0", threshold: "0.8" } }, debt: "0" }] })).debt.eligible_at_any_time, "0");
 });
+test("reserves of nested wrappers net the same in any listing order", () => {
+  const wraps = { wA: [{ underlying: "A", share: "1" }], lp: [{ underlying: "wA", share: "1" }], top: [{ underlying: "A", share: "0" }, { underlying: "lp", share: "1" }] }, hs = [["user", "top", "100"], ["t", "lp", "130", "top"], ["p", "wA", "150", "lp"], ["w", "A", "160", "wA"]].map(([holder, asset, value, backs]) => ({ holder, asset, value, ...(backs ? { backs } : {}) }));
+  for (let s = 0; s < 24; s++) assert.equal(lookThrough(prng(s).shuffle(hs), wraps).total, "160");
+});
+test("p-values count the observed order once, and a declaration at the first data point is in time", () => {
+  const step = Array.from({ length: 40 }, (_, i) => (i < 20 ? 0 : 100) + i / 1000), L = { hypothesis: H("level_change"), dataFrom: after, seed: 1, block: 1, minEach: 5 }, x = levelChange(step, { ...L, permutations: 199 }); assert.equal(x.p_value, 1 / 200); assert.equal(x.candidate_index, 20); assert.equal(x.rejects_no_change, true); assert.equal(levelChange(step, { ...L, dataFrom: H("level_change").declared_at, permutations: 199 }).state, "estimated"); assert.throws(() => levelChange(step, { ...L, permutations: Math.round(1 / x.level) - 2 }), /too_few_permutations/); assert.doesNotThrow(() => levelChange(step, { ...L, permutations: Math.round(1 / x.level) }));
+  const even = anomalies(Array.from({ length: 100 }, (_, i) => (i * 37) % 100), [49.5], { hypothesis: H("anomaly"), dataFrom: after, minReference: 100 }); assert.equal(even.points[0].robust_z, 0);
+});
+test("bootstrap: exact ranks, whole consecutive blocks, and the sample length kept", () => {
+  let k = 101; const xs = Array.from({ length: 42 }, (_, i) => i), b = blockBootstrap(xs, () => --k, { seed: 1, block: 5, draws: 100 }); assert.deepEqual([b.lower, b.upper], [3, 98]);
+  const starts = new Set(); blockBootstrap(xs, (s) => { assert.equal(s.length, 42); for (let i = 0; i < 42; i++) if (i % 5) assert.equal(s[i], (s[i - 1] + 1) % 42); else starts.add(s[i]); return 0; }, { seed: 1, block: 5, draws: 300 }); assert.equal(starts.size, 42, "every start is possible");
+});
