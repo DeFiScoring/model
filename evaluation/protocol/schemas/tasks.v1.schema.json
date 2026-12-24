@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dsi.benchmark-tasks/1",
+  "title": "What a subject may see. Answer material is not representable here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "suite", "version", "split", "synthetic", "may_train", "may_index", "may_retrieve", "qualification_eligible", "tasks"],
+  "properties": {
+    "schema": { "const": "dsi.benchmark-tasks/1" }, "suite": { "type": "string" }, "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "split": { "const": "development" }, "synthetic": { "const": true }, "may_train": { "const": false }, "may_index": { "const": false }, "may_retrieve": { "const": false }, "qualification_eligible": { "const": false },
+    "tasks": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "category", "kind", "prompt", "input", "response"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^(eng|pro|qnt|chn)-\\d{3}$" },
+          "category": { "enum": ["engineering", "protocol", "quant", "chain"] },
+          "kind": { "enum": ["routine-bug", "multi-file-feature", "comprehension", "security", "protocol-research", "domain-calculation", "chain-reconstruction"] },
+          "prompt": { "type": "string", "minLength": 40 }, "input": { "type": "object" },
+          "response": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

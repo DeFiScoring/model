@@ -1,0 +1,9 @@
+{
+  "schema": "dsi.holdout-registry/2",
+  "status": "awaiting_custodian",
+  "implementation_role": "session-03-validation",
+  "custodian_role": null,
+  "notice": "No private holdout exists yet. The owner must name a custodian who did not build the evaluated system. Until then every qualification attempt is refused.",
+  "entries": [],
+  "closed_at": null
+}
