@@ -29,6 +29,32 @@ jobs:
       - run: npm ci
       - run: npm run check
 
+  # The jail needs root, so the Check job skips these tests. This job runs them, and a skipped test fails it.
+  # It has no secret, a read-only token that is not stored, and no cache that root could write to.
+  isolation:
+    name: Isolation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: Run the isolation, review and recovery tests as root
+        shell: bash
+        run: |
+          sudo env -i "PATH=$PATH" HOME=/root DSI_REQUIRE_ISOLATION=1 \
+            node --import ./test/support/no-network.mjs --test --test-reporter=tap \
+            "test/isolation/*.test.mjs" "test/review/*.test.mjs" "test/ops/*.test.mjs" | tee "$RUNNER_TEMP/isolation.tap"
+          grep -qE '^# pass [1-9]' "$RUNNER_TEMP/isolation.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/isolation.tap"
+
   compatibility:
     name: Website lock
     runs-on: ubuntu-24.04
