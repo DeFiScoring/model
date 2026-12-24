@@ -1,0 +1,76 @@
+// Frozen calibration. It reads only records known by the end of its window,
+// and the engine refuses to decide inside that window.
+//
+// Provider lineage is fixed here. A record that later claims another upstream
+// does not make its provider independent.
+import { digest, compare } from "../../lib/canonical.mjs";
+import { DsiError } from "../../lib/errors.mjs";
+import { fixed, ppm, time } from "./observation.mjs";
+import { center, median, mode, spread } from "./robust.mjs";
+
+const gaps = (xs) => xs.slice(1).map((x, i) => x - xs[i]);
+/** Usual value plus an allowance for the usual spread, at least `floor` above it. */
+const limit = (xs, k, floor) => { if (!xs.length) return null; const m = median(xs); return Math.ceil(m + Math.max(k * spread(xs.map((x) => x - m), "mad"), floor)); };
+
+export function calibrate(records, { from, to, config }) {
+  const a = time(from), b = time(to);
+  if (!(a < b)) throw new DsiError("usage", "bad_calibration_window");
+  const inside = records.map((r) => ({ r, k: time(r.first_known_at) })).filter(({ r, k }) => k <= b && k >= a && time(r.effective_at) >= a).sort((x, y) => x.k - y.k || compare(x.r.id, y.r.id)).map(({ r }) => r);
+  const upstreams = {}, heads = {}, finals = {}, series = {};
+  const claim = (net, name, up) => { const k = `${net}|${name}`; if (!Object.hasOwn(upstreams, k)) upstreams[k] = up; else if (upstreams[k] !== up) upstreams[k] = null; };
+  for (const r of inside) {
+    claim(r.network, r.type === "chain" ? `source:${r.source}` : `provider:${r.provider}`, r.upstream);
+    if (r.type === "chain") { if (r.event === "head") (heads[r.network] ??= []).push(r); else if (r.event === "finalized") (finals[r.network] ??= []).push(r); }
+    else ((series[`${r.network}|${r.subject}|${r.metric}`] ??= {})[r.provider] ??= []).push(r);
+  }
+  // Highest head known at t. `inside` is in known order, so a running maximum and a binary search are enough.
+  const tops = Object.fromEntries(Object.entries(heads).map(([net, hs]) => { let top = -1; return [net, hs.map((h) => [time(h.first_known_at), top = Math.max(top, h.block.number)])]; }));
+  const headAt = (net, t) => { const xs = tops[net] ?? []; let lo = 0, hi = xs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m][0] <= t) lo = m + 1; else hi = m; } return lo ? xs[lo - 1][1] : null; };
+  const networks = {};
+  for (const net of Object.keys(heads).sort(compare)) {
+    const firsts = new Map(); // head number to the first time it was known, over all sources
+    for (const h of heads[net]) if (!firsts.has(h.block.number)) firsts.set(h.block.number, time(h.first_known_at));
+    const step = gaps([...firsts.values()].sort((x, y) => x - y));
+    const lags = (finals[net] ?? []).map((f) => headAt(net, time(f.first_known_at))).map((h, i) => (h === null ? null : h - finals[net][i].block.number)).filter((x) => x !== null);
+    networks[net] = {
+      head_interval_ms: step.length >= config.min_history ? median(step) : null,
+      stall_ms: step.length >= config.min_history ? limit(step, config.k, config.stall_floor_ms) : null,
+      finality_lag: lags.length >= config.min_history ? limit(lags, config.k, config.finality_floor_blocks) : null,
+    };
+  }
+  const subjects = {};
+  for (const key of Object.keys(series).sort(compare)) {
+    const S = { providers: {}, protocol: null, unit: null, divergence_ppm: null }, latest = {}, protocols = new Set(), units = new Set();
+    for (const p of Object.keys(series[key]).sort(compare)) {
+      // Each effective time once, at the newest revision known by the end of the window.
+      const best = new Map();
+      for (const r of series[key][p]) { const e = time(r.effective_at); if (e > time(r.collected_at) + config.skew_ms) continue; const o = best.get(e); if (!o || r.revision > o.revision) best.set(e, r); }
+      const rows = [...best.entries()].sort((x, y) => x[0] - y[0]), valued = rows.filter(([, r]) => r.value !== null);
+      const ns = valued.map(([, r]) => fixed(r.value)), devs = [];
+      for (let i = config.window; i < ns.length; i++) devs.push(ppm(ns[i], center(ns.slice(i - config.window, i), config.estimator)));
+      valued.forEach(([e, r]) => { protocols.add(r.protocol); units.add(r.unit); (latest[e] ??= []).push(fixed(r.value)); });
+      const enough = devs.length >= config.min_history, col = (f) => rows.map(([, r]) => f(r)).filter((x) => x !== null);
+      const lag = col((r) => { const h = r.block && headAt(r.network, time(r.collected_at)); return h === null || r.block === null ? null : Math.max(0, h - r.block.number); });
+      const full = col((r) => (r.completeness ? (r.completeness.received * 1e6) / r.completeness.expected : null));
+      S.providers[p] = {
+        readings: rows.length, sufficient: enough,
+        cadence_ms: rows.length > config.window ? median(gaps(rows.map(([e]) => e))) : null,
+        silence_ms: rows.length > config.window ? limit(gaps([...new Set(series[key][p].map((r) => time(r.first_known_at)))]), config.k, config.silence_cadences * median(gaps(rows.map(([e]) => e)))) : null,
+        source_delay_ms: enough ? limit(col((r) => time(r.collected_at) - time(r.effective_at)), config.k, config.delay_floor_ms) : null,
+        index_delay_ms: enough ? limit(col((r) => time(r.first_known_at) - time(r.collected_at)), config.k, config.delay_floor_ms) : null,
+        block_lag: lag.length >= config.min_history ? limit(lag, config.k, config.lag_floor_blocks) : null,
+        block_skew_ms: enough ? limit(col((r) => (r.block ? Math.abs(time(r.effective_at) - time(r.block.time)) : null)), config.k, config.skew_ms) : null,
+        complete_ppm: full.length ? Math.floor(Math.min(median(full), 1e6) - config.complete_slack_ppm) : null,
+        move_ppm: enough ? (config.estimator === "fixed" ? config.fixed_ppm : Math.ceil(Math.max(config.k * spread(devs, config.estimator), config.move_floor_ppm))) : null,
+        decimals: mode(col((r) => (r.value === null ? null : r.decimals))), schemas: [...new Set(col((r) => r.schema_revision))].sort(compare),
+        models: [...new Set(col((r) => r.model_revision))].sort(compare),
+      };
+    }
+    const apart = Object.values(latest).filter((x) => x.length > 1).flatMap((x) => { const m = median(x); return x.map((v) => Math.abs(ppm(v, m))); });
+    S.divergence_ppm = apart.length >= config.min_history ? Math.ceil(Math.max(config.k * spread(apart, "mad"), config.divergence_floor_ppm)) : null;
+    S.protocol = protocols.size === 1 ? [...protocols][0] : null; S.unit = units.size === 1 ? [...units][0] : null;
+    subjects[key] = S;
+  }
+  const body = { schema: "dsi.anomaly-calibration/1", from, to, records: inside.length, records_digest: digest(inside.map((r) => digest(r))), config_digest: digest(config), upstreams, networks, subjects };
+  return Object.freeze({ ...body, digest: digest(body) });
+}
