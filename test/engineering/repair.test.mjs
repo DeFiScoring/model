@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDir } from "../support/repo.mjs";
 import { repair } from "../../src/engineering/repair.mjs";
@@ -131,7 +131,8 @@ test("history finds an earlier failure, ignores damaged lines and honors a revoc
 test("the CLI prints a report and returns the exit code of its status", async (t) => {
   const { args } = seeded(t);
   const home = process.env.DSI_HOME;
-  process.env.DSI_HOME = tempDir(t);
+  process.env.DSI_HOME = path.join(tempDir(t), "home");
+  mkdirSync(process.env.DSI_HOME);
   t.after(() => { if (home === undefined) delete process.env.DSI_HOME; else process.env.DSI_HOME = home; });
   const file = path.join(process.env.DSI_HOME, "narrative.test.mjs");
   writeFileSync(file, REGRESSION);
