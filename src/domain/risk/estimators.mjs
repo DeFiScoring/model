@@ -30,6 +30,7 @@ export function volatility(points, { stepSeconds, minReturns }) {
   if (!Number.isSafeInteger(minReturns) || minReturns < 2) throw new TypeError("min_returns_required");
   if (g.pairs.length < minReturns) return abstain("too_few_returns", cov);
   const xs = g.pairs.map(([a, b]) => Math.log(R.toNumber(R.div(b.price, a.price))));
+  if (g.pairs.every(([a, b]) => R.eq(a.price, b.price)) && g.held.some((p) => !R.eq(p.price, g.held[0].price))) return abstain("movement_only_across_gaps", cov);
   if (g.pairs.every(([a, b]) => R.eq(a.price, b.price))) return { state: "degenerate", reason: "constant_price", value: 0, ...cov, note: "No movement was recorded. A frozen feed looks the same." };
   const sd = Math.sqrt(variance(xs)), n = xs.length;
   return { state: "estimated", unit: `standard deviation of log return per ${stepSeconds} s`, value: sig(sd), standard_error: sig(sd / Math.sqrt(2 * (n - 1))), standard_error_assumes: "independent normal returns", baseline: { name: "mean absolute return, scaled for a normal", value: sig(mean(xs.map(Math.abs)) * Math.sqrt(Math.PI / 2)) }, ...cov };
@@ -72,7 +73,7 @@ export function historicalTail(losses, { level, minTail, confidence = 0.95 }) {
   for (let i = 1; i <= n; i++) if (binomialCdf(i - 1, n, p) <= miss) lo = i;
   for (let i = n; i >= 1; i--) if (1 - binomialCdf(i - 1, n, p) <= miss) hi = i;
   return { state: "estimated", unit: "fraction of starting value lost", level, observations: n, tail_observations: R.toString(mass), value_at_risk: R.toString(xs[at - 1]), expected_shortfall: R.toString(R.div(tail, mass)),
-    interval: { confidence, lower: lo ? R.toString(xs[lo - 1]) : null, upper: hi <= n ? R.toString(xs[hi - 1]) : null, assumes: "independent, identically distributed losses", open_ended: !lo || hi > n } };
+    value_at_risk_interval: { confidence, lower: lo ? R.toString(xs[lo - 1]) : null, upper: hi <= n ? R.toString(xs[hi - 1]) : null, assumes: "independent, identically distributed losses", open_ended: !lo || hi > n }, expected_shortfall_interval: null };
 }
 
 /** Rolling one-step check of the historical quantile against a normal baseline. */
@@ -95,6 +96,18 @@ export function normalCdf(x) {
 }
 export function normalQuantile(p) { if (!(p > 0 && p < 1)) throw new RangeError("probability"); let lo = -40, hi = 40; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (normalCdf(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
 
+/** P(X <= x) for a gamma variable with this shape and rate 1. */
+export function gammaCdf(shape, x) {
+  if (x <= 0) return 0;
+  const c = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  const lg = (z) => { let s = 0.99999999999980993; c.forEach((v, i) => { s += v / (z + i + 1); }); const t = z + 7.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(s) - Math.log(z); };
+  const front = Math.exp(shape * Math.log(x) - x - lg(shape));
+  if (x < shape + 1) { let t = 1 / shape, s = t; for (let k = 1; k < 10_000 && t > s * 1e-17; k++) { t *= x / (shape + k); s += t; } return Math.min(1, front * s); }
+  let b = x + 1 - shape, c0 = 1e300, d = 1 / b, h = d; for (let i = 1; i < 10_000; i++) { const a = -i * (i - shape); b += 2; d = 1 / (a * d + b); c0 = b + a / c0; const step = d * c0; h *= step; if (Math.abs(step - 1) < 1e-15) break; }
+  return 1 - front * h;
+}
+export function gammaQuantile(p, shape) { let lo = 0, hi = shape + 10; while (gammaCdf(shape, hi) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (gammaCdf(shape, m) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+
 /** Pearson correlation of paired returns. Unknown dependence is returned as the full range, never as zero. */
 export function correlation(xs, ys, { minPairs, confidence = 0.95 }) {
   if (xs.length !== ys.length) throw new RangeError("length_mismatch");
@@ -104,6 +117,7 @@ export function correlation(xs, ys, { minPairs, confidence = 0.95 }) {
   const a = pairs.map((p) => p[0]), b = pairs.map((p) => p[1]);
   if (a.every((x) => x === a[0]) || b.every((y) => y === b[0])) return abstain("constant_series", unknown);
   const ma = mean(a), mb = mean(b), r = Math.max(-1, Math.min(1, a.reduce((s, x, i) => s + (x - ma) * (b[i] - mb), 0) / Math.sqrt(a.reduce((s, x) => s + (x - ma) ** 2, 0) * b.reduce((s, y) => s + (y - mb) ** 2, 0))));
+  if (Math.abs(r) > 1 - 1e-12) return abstain("collinear_sample", unknown); // the interval formula would claim certainty
   const h = normalQuantile(0.5 + confidence / 2) / Math.sqrt(pairs.length - 3), f = Math.atanh(r);
   return { state: "estimated", unit: "correlation of returns", value: sig(r), interval: { confidence, lower: sig(Math.tanh(f - h)), upper: sig(Math.tanh(f + h)), assumes: "independent pairs, joint normality" }, pairs: pairs.length, dropped, caution: "Calm-period correlation does not bound correlation under stress." };
 }
@@ -119,6 +133,7 @@ export function jointBounds(probabilities) {
 export function blockBootstrap(xs, statistic, { seed, block, draws, confidence = 0.95 }) {
   if (!Number.isSafeInteger(seed) || !(block >= 1 && block <= xs.length) || !(draws >= 100)) throw new TypeError("seed_block_and_draws_required");
   const r = prng(seed), n = xs.length, out = [];
+  if (!Number.isSafeInteger(block) || Math.floor(n / block) < 8) throw new RangeError("at_least_eight_blocks_required");
   for (let d = 0; d < draws; d++) { const s = []; while (s.length < n) { const at = r.int(0, n - 1); for (let i = 0; i < block && s.length < n; i++) s.push(xs[(at + i) % n]); } out.push(statistic(s)); }
   out.sort((a, b) => a - b); const q = (p) => sig(out[Math.min(draws - 1, Math.max(0, Math.ceil(p * draws) - 1))]);
   return { seed, block, draws, confidence, lower: q((1 - confidence) / 2), upper: q((1 + confidence) / 2) };

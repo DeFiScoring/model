@@ -46,6 +46,7 @@ def stats(j):
             "corr": statistics.correlation(r, y), "shortfall": str(total / mass),
             "var": str(min(v for v in losses if F(sum(1 for w in losses if w <= v), n) >= level)),
             "cdf": [statistics.NormalDist().cdf(z / 4) for z in range(-28, 29)],
+            "poisson": [math.exp(-3.7) * sum(3.7 ** i / math.factorial(i) for i in range(k + 1)) for k in range(12)],
             "binom": [sum(math.comb(40, i) * 0.07 ** i * 0.93 ** (40 - i) for i in range(k + 1)) for k in range(41)]}
 
 for line in sys.stdin:

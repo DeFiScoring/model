@@ -48,7 +48,9 @@ function check(r) {
     const s = r.scope; if (!s || typeof s !== "object") bad("scope_required");
     for (const k of ["source_revision", "code_hash", "compiler", "components"]) if (!(k in s)) bad(`scope_missing_${k}`);
     if (s.code_hash !== null && !HEX.test(s.code_hash)) bad("bad_code_hash");
-    if (s.compiler !== null && SETTINGS.some((k) => !(k in s.compiler))) bad("compiler_settings_incomplete");
+    if (s.source_revision === "" || !(s.source_revision === null || typeof s.source_revision === "string")) bad("bad_source_revision");
+    if (!Array.isArray(s.components) || !s.components.length || s.components.some((c) => typeof c !== "string" || !c)) bad("components_required");
+    if (s.compiler !== null && SETTINGS.some((k) => s.compiler[k] === undefined || s.compiler[k] === "")) bad("compiler_settings_incomplete");
     for (const f of r.findings ?? bad("findings_required")) one(E.finding, f.status, "bad_finding");
     if (!Array.isArray(r.assumes)) bad("assumes_required");
     for (const a of r.assumes) { one(E.surface, a.surface, "bad_surface"); if (typeof a.subject_id !== "string") bad("bad_subject"); }
@@ -68,8 +70,11 @@ export function createRegister() {
       if (dup) { if (canonical(dup) !== canonical(record)) throw new RecordError("revision_conflict", record.id); return digest(record); }
       if (same.some((r) => r.kind !== record.kind)) throw new RecordError("kind_changed", record.id);
       for (const r of same) if ((r.revision < record.revision) !== (instant(r.known_at) <= instant(record.known_at))) throw new RecordError("revision_order_conflicts_with_known_at", record.id);
+      // A deployment revision corrects the record. Something that happened later is a change record.
+      if (record.kind === "deployment" && same.some((r) => instant(r.effective_at) < instant(record.effective_at))) throw new RecordError("record_a_change_instead", record.id);
+      const id = digest(record); // before storing, so that a value it refuses is never kept
       rows.push(deepFreeze(structuredClone(record)));
-      return digest(record);
+      return id;
     },
     /** Latest revision of each record that was known at `knownAt`. */
     asKnown(knownAt) {

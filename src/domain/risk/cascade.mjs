@@ -54,7 +54,7 @@ export function cascade(s) {
       for (const a of [...now].sort((x, y) => R.cmp(health.get(x), health.get(y)) || compare(x.id, y.id))) {
         let budget = R.mul(a.debt, close); if (R.lt(budget, dust)) budget = a.debt; // close what is left once it is small
         for (const [k, c] of [...a.coll].sort(([i, x], [j, y]) => R.cmp(R.mul(y.q, assets.get(j).oracle), R.mul(x.q, assets.get(i).oracle)) || compare(i, j))) {
-          const m = assets.get(k); if (budget.n <= 0n || c.q.n <= 0n) continue;
+          const m = assets.get(k); if (budget.n <= 0n || c.q.n <= 0n || m.oracle.n <= 0n) continue;
           const perUnit = R.div(m.oracle, R.add(R.ONE, bonus)), want = R.min(c.q, R.div(budget, perUnit)), t = takeBids(m.bids, want, perUnit);
           const pay = R.mul(t.filled, perUnit); if (t.filled.n === 0n) continue;
           m.bids = t.rest; m.sold = R.add(m.sold, t.filled); c.q = R.sub(c.q, t.filled); a.debt = R.sub(a.debt, pay); a.repaid = R.add(a.repaid, pay); budget = R.sub(budget, pay); paid = R.add(paid, pay);
@@ -67,18 +67,19 @@ export function cascade(s) {
     if (paid.n === 0n && !moved) { settled = true; break; }
   }
 
-  // Backing is what the shared bids would pay if every under-backed account sold together.
+  // The mark is the best remaining bid. Without a bid there is no mark, and the shortfall is a range.
   const remaining = R.sum(accounts.map((a) => a.debt)), mark = (a) => R.sum([...a.coll].map(([k, c]) => R.mul(c.q, assets.get(k).market)));
   const short = accounts.filter((a) => R.lt(mark(a), a.debt)), gap = R.sum(short.map((a) => R.sub(a.debt, mark(a))));
-  const left = open(), stuckColl = new Map(); for (const a of left) for (const [k, c] of a.coll) stuckColl.set(k, R.add(stuckColl.get(k) ?? R.ZERO, c.q));
+  const unmarked = [...assets].filter(([k, m]) => !m.bids.length && accounts.some((a) => a.debt.n > 0n && a.coll.get(k)?.q.n > 0n)).map(([k]) => k).sort(compare);
+  const left = open(), stuckColl = new Map(); for (const a of left) a.was_eligible = true; for (const a of left) for (const [k, c] of a.coll) stuckColl.set(k, R.add(stuckColl.get(k) ?? R.ZERO, c.q));
   const sale = R.sum([...stuckColl].map(([k, q]) => takeBids(assets.get(k).bids, q).proceeds)), leftDebt = R.sum(left.map((a) => a.debt)), str = R.toString;
   return deepFreeze({
     schema: "dsi-cascade/1", evidence_class: "deterministic_calculation", input_digest: digest(s), state: settled ? "settled" : "not_converged", rounds,
     debt: { at_start: str(start_debt), eligible_at_shock: str(initially), eligible_at_any_time: str(R.sum(accounts.filter((a) => a.was_eligible).map((a) => R.add(a.debt, a.repaid)))), repaid: str(R.sum(accounts.map((a) => a.repaid))), still_eligible: str(leftDebt), remaining: str(remaining) },
     // Before the cascade settles the final shortfall is only known to lie in this range.
-    shortfall: settled ? { value: str(gap), basis: "market mark" } : { value: null, bounds: { lower: "0", upper: str(remaining) } },
+    shortfall: settled && !unmarked.length ? { value: str(gap), basis: "market mark" } : { value: null, reason: settled ? `no_bid:${unmarked.join(",")}` : "not_converged", bounds: { lower: "0", upper: str(remaining) } },
     stuck: { accounts: left.map((a) => a.id).sort(compare), joint_sale_proceeds: str(sale), joint_sale_shortfall: str(R.max(R.ZERO, R.sub(leftDebt, sale))) },
-    assets: Object.fromEntries([...assets].sort(([a], [b]) => compare(a, b)).map(([k, m]) => [k, { market_price: str(m.market), oracle_price: str(m.oracle), sold: str(m.sold), depth_left: str(R.sum(m.bids.map((l) => l.size))) }])),
+    assets: Object.fromEntries([...assets].sort(([a], [b]) => compare(a, b)).map(([k, m]) => [k, { market_price: m.bids.length ? str(m.market) : null, last_price: str(m.market), oracle_price: str(m.oracle), sold: str(m.sold), depth_left: str(R.sum(m.bids.map((l) => l.size))) }])),
     accounts: accounts.map((a) => ({ id: a.id, eligible_at_any_time: a.was_eligible, repaid: str(a.repaid), debt: str(a.debt) })),
     assumptions: ["bids are not refilled", "liquidators sell at break-even or better and hold no inventory", "no new collateral, repayment or borrowing", "liquidated collateral is sold in the same asset's recorded bids"],
   });

@@ -14,8 +14,8 @@ const CAUSE = {
   report_not_yet_effective: "not_yet_effective", report_withdrawn: "withdrawn",
   implementation_changed: "invalidated", assumption_changed: "invalidated", expired: "invalidated",
   change_disputed: "disputed", incident_disputed: "disputed", finding_disputed: "disputed", execution_after_cancellation: "disputed",
-  deployment_unknown: "unverified", proxy_unresolved: "unverified", code_hash_unknown: "unverified", scope_code_unknown: "unverified", compiler_settings_unknown: "unverified", source_revision_unknown: "unverified", scope_mismatch: "unverified", expiry_unknown: "unverified",
-  incident_after_review: "review_required", finding_open: "review_required", remediation_not_reviewed: "review_required", reverted_to_reviewed_code: "review_required", undeclared_dependency_changed: "review_required",
+  deployment_unknown: "unverified", proxy_unresolved: "unverified", code_hash_unknown: "unverified", scope_code_unknown: "unverified", compiler_settings_unknown: "unverified", source_revision_unknown: "unverified", scope_mismatch: "unverified", expiry_unknown: "unverified", change_history_inconsistent: "unverified",
+  incident_after_review: "review_required", finding_open: "review_required", remediation_not_reviewed: "review_required", reverted_to_reviewed_code: "review_required", undeclared_dependency_changed: "review_required", dependency_record_changed: "review_required", change_disclosed_after_review: "review_required", incident_disclosed_after_review: "review_required", not_independent: "review_required",
 };
 export const CAUSES = Object.freeze({ ...CAUSE });
 
@@ -27,18 +27,22 @@ export function codeIntervals(recs, deploymentId, cut, seen = new Set()) {
   const d = recs.find((r) => r.kind === "deployment" && r.id === deploymentId);
   if (!d || instant(d.effective_at) > cut) return { problem: "deployment_unknown", intervals: [] };
   if (d.proxy === "unknown") return { problem: "proxy_unresolved", intervals: [] };
+  const own = executed(recs, cut).filter((c) => c.surface === "implementation" && c.subject_id === deploymentId);
+  if (own.some((c, i) => instant(c.effective_at) < instant(d.effective_at) || (i && c.effective_at === own[i - 1].effective_at && c.new_code_hash !== own[i - 1].new_code_hash))) return { problem: "change_history_inconsistent", intervals: [] };
   if (d.proxy === "beacon") {
+    if (own.length) return { problem: "proxy_unresolved", intervals: [] }; // the proxy itself moved, so the recorded beacon no longer explains its code
     if (seen.has(deploymentId)) return { problem: "proxy_unresolved", intervals: [] };
     return codeIntervals(recs, d.beacon_id, cut, new Set([...seen, deploymentId]));
   }
   const out = [{ from: d.effective_at, code_hash: d.code_hash, by: d.id }];
-  for (const c of executed(recs, cut)) if (c.surface === "implementation" && c.subject_id === deploymentId) out.push({ from: c.effective_at, code_hash: c.new_code_hash, by: c.id });
+  for (const c of own) out.push({ from: c.effective_at, code_hash: c.new_code_hash, by: c.id });
   return { problem: null, intervals: out };
 }
 
-/** Everything a deployment depends on, directly or not. Cycles end the walk. */
-export function dependencyClosure(recs, deploymentId) {
+/** Everything a deployment, or anything a claim assumes, depends on, directly or not. Cycles end the walk. */
+export function dependencyClosure(recs, deploymentId, assumed = []) {
   const by = new Map(recs.filter((r) => r.kind === "deployment").map((d) => [d.id, d])), found = new Map(), queue = [[deploymentId, []]];
+  for (const a of assumed) if (a !== deploymentId && !found.has(a)) { found.set(a, []); queue.push([a, []]); }
   while (queue.length) {
     const [id, path] = queue.shift(), d = by.get(id);
     for (const next of d ? [...d.depends_on, ...(d.beacon_id ? [d.beacon_id] : [])] : []) if (next !== deploymentId && !found.has(next)) { found.set(next, [...path, id]); queue.push([next, [...path, id]]); }
@@ -82,13 +86,14 @@ export function evaluate(register, { claim_id, effectiveAt, knownAt = effectiveA
   }
 
   // Changes to what the claim assumes, and to dependencies it never mentioned.
-  const reach = dependencyClosure(recs, claim.deployment_id), assumed = new Set(claim.assumes.map((a) => `${a.subject_id}|${a.surface}`));
-  const relevant = (c) => c.subject_id === claim.deployment_id || reach.has(c.subject_id) || claim.assumes.some((a) => a.subject_id === c.subject_id);
+  const reach = dependencyClosure(recs, claim.deployment_id, claim.assumes.map((a) => a.subject_id)), assumed = new Set(claim.assumes.map((a) => `${a.subject_id}|${a.surface}`));
+  const relevant = (c) => c.subject_id === claim.deployment_id || reach.has(c.subject_id);
+  const lateNews = (r) => instant(register.history(r.id)[0].known_at) > start; // the reviewer could not have read it
   const beacons = new Set(); for (let d = recs.find((r) => r.id === claim.deployment_id); d?.beacon_id && !beacons.has(d.beacon_id); d = recs.find((r) => r.id === d.beacon_id)) beacons.add(d.beacon_id);
   for (const c of executed(recs, cut)) {
     if (!relevant(c)) continue;
     if (c.confidence === "disputed") { add("change_disputed", c, { surface: c.surface }); continue; }
-    if (instant(c.effective_at) <= start) continue; // already in force when the review was published
+    if (instant(c.effective_at) < start) { if (lateNews(c) && c.surface !== "implementation") add("change_disclosed_after_review", c, { surface: c.surface }); continue; }
     if (assumed.has(`${c.subject_id}|${c.surface}`)) add("assumption_changed", c, { surface: c.surface });
     else if (c.surface === "implementation" && (c.subject_id === claim.deployment_id || beacons.has(c.subject_id))) continue; // judged by code hash above
     else add("undeclared_dependency_changed", c, { surface: c.surface, via: reach.get(c.subject_id) ?? [] });
@@ -101,11 +106,16 @@ export function evaluate(register, { claim_id, effectiveAt, knownAt = effectiveA
   for (const i of recs) if (i.kind === "incident" && i.confidence !== "retracted" && instant(i.effective_at) <= cut && i.subject_ids.some((s) => s === claim.deployment_id || reach.has(s))) {
     if (i.confidence === "disputed") add("incident_disputed", i);
     else if (instant(i.effective_at) >= start) add("incident_after_review", i);
+    else if (lateNews(i)) add("incident_disclosed_after_review", i);
   }
+  const nowDep = recs.find((r) => r.kind === "deployment" && r.id === claim.deployment_id), thenDep = register.asKnown(register.history(claim_id)[0].known_at).find((r) => r.id === claim.deployment_id);
+  const deps = (d) => [...d.depends_on, d.beacon_id ?? ""].sort(compare).join("|");
+  if (nowDep && thenDep && deps(nowDep) !== deps(thenDep)) add("dependency_record_changed", nowDep);
+  if (claim.claim_type === "internal_review") add("not_independent", claim);
 
   const state = STATES.find((s) => reasons.some((r) => r.state === s)) ?? "applies";
   // Proposals change nothing until executed. They are listed so a reader sees them.
-  const settled = new Set(mine.filter((c) => ["executed", "cancelled"].includes(c.stage) && instant(c.effective_at) <= cut).map((c) => c.proposal_id));
+  const settled = new Set(mine.filter((c) => ["executed", "cancelled"].includes(c.stage) && instant(c.effective_at) <= cut).map((c) => c.proposal_id).filter(Boolean));
   const pending = mine.filter((c) => ["proposed", "queued"].includes(c.stage) && instant(c.effective_at) <= cut && !settled.has(c.proposal_id)).map((c) => ({ record_id: c.id, stage: c.stage, surface: c.surface, subject_id: c.subject_id }));
   const pauses = mine.filter((c) => ["paused", "unpaused"].includes(c.stage) && c.subject_id === claim.deployment_id && instant(c.effective_at) <= cut).sort((a, b) => instant(a.effective_at) - instant(b.effective_at));
   const last = pauses.at(-1);
@@ -121,15 +131,16 @@ export function timeline(register, { proposal_id, knownAt }) {
 }
 
 /**
- * Claims that stopped applying between two knowledge times, for dossier
- * owners. `dossiers` maps a claim id to the dossiers that cite it.
+ * Every new reason against a claim between two knowledge times, for dossier
+ * owners. It covers claims published in between and claims that were already
+ * blocked for another reason. `dossiers` maps a claim id to its dossiers.
  */
 export function invalidations(register, { from, to, dossiers = {} }) {
   const out = [], claims = register.asKnown(to).filter((r) => r.kind === "claim").map((r) => r.id);
   for (const claim_id of claims) {
     const before = evaluate(register, { claim_id, effectiveAt: from }), after = evaluate(register, { claim_id, effectiveAt: to });
-    if (!before.may_show_as_verified || after.may_show_as_verified) continue;
-    for (const r of after.reasons) out.push({ claim_id, cause: r.cause, state: after.state, record_id: r.record_id, effective_at: r.effective_at, known_at: r.known_at, affected_dossier_ids: [...(dossiers[claim_id] ?? [])].sort(compare) });
+    const key = (r) => `${r.cause}|${r.record_id}|${r.finding ?? ""}`, had = new Set(before.reasons.map(key));
+    for (const r of after.reasons) if (!had.has(key(r)) && r.cause !== "report_not_yet_effective") out.push({ claim_id, cause: r.cause, state: after.state, record_id: r.record_id, effective_at: r.effective_at, known_at: r.known_at, affected_dossier_ids: [...(dossiers[claim_id] ?? [])].sort(compare) });
   }
   return deepFreeze(out);
 }
