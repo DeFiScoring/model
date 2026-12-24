@@ -39,7 +39,7 @@ const ANCHOR_DDL = `
 CREATE TABLE anchor.floor (id INTEGER PRIMARY KEY CHECK (id = 1), generation INTEGER NOT NULL, epoch INTEGER NOT NULL, fence INTEGER NOT NULL, audit_seq INTEGER NOT NULL, audit_hash TEXT NOT NULL, last_seen_ms INTEGER NOT NULL);
 CREATE TABLE anchor.revoked (kind TEXT NOT NULL, id TEXT NOT NULL, reason TEXT NOT NULL, revoked_at INTEGER NOT NULL, PRIMARY KEY (kind, id));
 `;
-export const REVOCABLE = Object.freeze(['actor', 'tool-digest', 'approval', 'record', 'record-digest']);
+export const REVOCABLE = Object.freeze(['actor', 'signing-key', 'tool-digest', 'approval', 'record', 'record-digest']);
 
 function attach(dir, anchorDir) {
   const db = new DatabaseSync(join(dir, DB_FILE));
