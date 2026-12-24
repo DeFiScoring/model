@@ -27,6 +27,7 @@ The replay uses the same task times on every machine, because no speed has been 
 
 | Row | Status |
 |---|---|
+| Candidate models: file size, architecture | Read from the publishers' repositories. Not run |
 | Candidate hosts: memory, bandwidth, price | Estimated from secondary sources. No vendor page was opened |
 | Power of every Mac, dedicated and existing machine | Unavailable. The scenario assumes 100 W active and 10 W idle |
 | Electricity, storage and review prices | Assumed or not supplied. A cost with a gap is reported as unknown |

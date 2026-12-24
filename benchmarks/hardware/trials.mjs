@@ -26,6 +26,9 @@ export function refusals(c, host, workload, { runtime, telemetry = [], accept_un
   if (!/^[0-9a-f]{40}$/.test(c.upstream.revision ?? "")) out.push("revision_unknown");
   if (!c.files.length || c.files.some((f) => !HEX64.test(f.sha256 ?? "") || !Number.isSafeInteger(f.size_bytes))) out.push("weights_digest_unknown");
   if (![c.tokenizer_sha256, c.template_sha256].every((d) => HEX64.test(d ?? ""))) out.push("template_or_tokenizer_unknown");
+  // Only llama.cpp loads GGUF here. The runner checks one weight file, so a split model would be only partly verified.
+  if (runtime !== "llama.cpp" && c.files.some((f) => f.path.endsWith(".gguf"))) out.push("weights_format_mismatch");
+  if (c.files.length > 1) out.push("split_weights_not_supported");
   if (c.runtimes[runtime] !== "source") out.push("runtime_support_unknown");
   if (host.kind === "hosted") out.push("hosted_transfer_not_approved");
   const f = fit(c, host, workload);

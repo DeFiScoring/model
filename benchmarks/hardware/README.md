@@ -1,30 +1,40 @@
 # Model and hardware qualification (#6)
 
-**No candidate has been run. No candidate is qualified.** The numbers in `candidates.v1.json` and `hosts.v1.json` are estimates from secondary sources or derived from them. Each one names its basis. Model cards and vendor pages were unreachable, so licence terms, revisions and file digests are still open.
+**No candidate has been run. No candidate is qualified.** Revisions, file sizes, digests, licence tags and configurations come from the publishers' repositories on Hugging Face, read on 2026-12-24. No weight file was downloaded. Host figures still come from secondary sources, because vendor pages were unreachable. Nobody has reviewed the licences, so every trial of a real model is refused.
 
 ## Shortlist
 
 | Role | Candidate | Weights, GB | 32K x 2 requests, GB | Before a trial |
 |---|---|---|---|---|
-| Triage | Qwen3.5-9B Q4 | 6.2 | 9.6 | Pick one uploader. Files with the same label differ by 0.9 GB |
-| Code and reasoning | Qwen3.8-27B Q4 | 16.6 | 22.7 | Confirm the revision and the cache size |
-| Code and reasoning | Qwen3.6-35B-A3B Q4 | 22.3 | 25.7 | All 35B parameters are resident, not the 3B that are active. No Qwen3.8 model of this size was found |
-| Independent challenger | Devstral Small 2 24B Q4 | 14.3 | 26.8 | Sources disagree on the context limit |
+| Triage | Qwen3.5-9B Q4 | 5.6 | 9.1 | Review the licence |
+| Code and reasoning | Qwen3.8-27B Q4 | 16.6 | 22.7 | Review the licence. The uploader edited the chat template |
+| Code and reasoning | Qwen3.6-35B-A3B Q4 | 22.1 | 25.6 | Review the licence. All 36B parameters are resident, not the 3B that are active |
+| Code and reasoning | Qwen4-35B-A3B Q4 | 35.2 | 39.6 | Confirm runtime support. Support split weight files in the runner |
+| Independent challenger | Devstral Small 2 24B Q4 | 14.3 | 26.8 | Review the licence. The repository has a licence tag but no licence file |
+| Independent challenger | Gemma 4 31B QAT Q4 | 17.7 | 26.6 | Review the licence page that the card links to. The publisher made this file |
 
-All four fit a 64 GB Mac mini, a 96 GB GPU and a 32 GB GPU one at a time, by estimate. Running two of them together is a separate question for #32.
+By estimate, all six fit a 64 GB Mac mini and a 96 GB GPU, one at a time. On a 32 GB GPU all fit except Qwen4-35B-A3B. Running several together is a separate question for #32.
 
-DeepSeek V4-Flash needs more than 142 GB for its weights at 4 bits, and V4-Pro more than 800 GB. Neither fits a 64 GB, 96 GB or 128 GB machine. A 512 GB machine might hold V4-Flash; its cache size is unknown. Their active parameter counts, 13B and 49B, do not change this.
+**Total and active parameters.** Qwen4-35B-A3B activates about 3B parameters for each token, but its files hold 57B: 35B in the model, a 20B n-gram embedding and a 2B draft module. Memory follows the total.
+
+**DeepSeek is out of reach of the desktop hosts.** The published files are 167 GB (V4-Flash), 510 GB (V4.1-Flash) and 893 GB (V4-Pro). Only a 512 GB machine might hold V4-Flash; its cache size is unknown.
+
+Not screened: GLM, Kimi, Nemotron, Mistral Small 4 119B and Mistral's newer preview models. The list is kept short because each entry needs a licence review and a full trial.
 
 ## Runtimes
 
-| Runtime | Version read | Qwen3.5 and MoE | Devstral | DeepSeek V4 | Ran here |
-|---|---|---|---|---|---|
-| llama.cpp | source in llama-cpp-python 0.3.38 | yes | yes | yes | yes, with random weights |
-| MLX-LM | 0.32.2 | yes | yes | V4 file absent | no, needs Apple silicon |
-| Transformers | 5.27.1 | yes | yes | yes | no |
-| vLLM | 0.35.0 | not checked | not checked | not checked | no, needs a GPU |
+| Runtime | Version read | Qwen3.5 to 3.8 | Qwen4-35B-A3B | Devstral, Gemma 4 | DeepSeek V4, V4.1 | Ran here |
+|---|---|---|---|---|---|---|
+| llama.cpp | source in llama-cpp-python 0.3.38 | yes | unconfirmed | yes | yes, yes | yes, with random weights |
+| MLX-LM | 0.32.2 | yes | no | yes | no, yes | no, needs Apple silicon |
+| Transformers | 5.27.1 | yes | yes | yes | yes, no | no |
+| vLLM | 0.35.0 | yes | no | yes | yes, yes | no, needs a GPU |
 
-"Yes" means that the architecture is in the source. Tool calling is unknown for every candidate until it is tested.
+"Yes" means that the architecture is in the source. For Qwen4, llama.cpp and vLLM 0.35.0 name an earlier experimental architecture, and the llama.cpp source is older than the model. mlx-vlm 0.8.6 does have the Qwen4 architecture; it is not one of the planned runtimes.
+
+The listed files are GGUF, which only the llama.cpp path loads. MLX-LM and vLLM trials need their own files in the manifest and are refused until then.
+
+Tool calling is claimed by every shortlisted model's card or template. It has not been tested.
 
 ## Commands
 
@@ -40,7 +50,7 @@ node benchmarks/hardware/cli.mjs plan
 
 ## How memory is counted
 
-Needs = all weights + cache per token x context x requests + 1 GB + 5% of weights. The last two terms are an assumption until a trial measures them. A file smaller than the total parameter count allows is rejected as sized from active parameters. Memory of separate machines is never added together.
+Needs = all weights + (cache per token x context + fixed cache) x requests + 1 GB + 5% of weights. The fixed cache applies to sliding-window layers. The last two terms are an assumption until a trial measures them. A file smaller than the total parameter count allows is rejected as sized from active parameters. Memory of separate machines is never added together.
 
 ## Harness check
 

@@ -25,6 +25,7 @@ export function checkQuantity(q, at) {
 export function checkCandidate(c) {
   const out = [];
   for (const k of RESOURCES) out.push(...checkQuantity(c[k], `${c.id}.${k}`));
+  if (c.kv_fixed_bytes_per_request) out.push(...checkQuantity(c.kv_fixed_bytes_per_request, `${c.id}.kv_fixed_bytes_per_request`));
   for (const k of ["total", "active"]) out.push(...checkQuantity(c.parameters?.[k], `${c.id}.parameters.${k}`));
   if (!pos(c.quant?.nominal_bits)) out.push(`${c.id}.quant`);
   if (typeof c.licence?.reviewed !== "boolean") out.push(`${c.id}.licence`);
@@ -52,7 +53,7 @@ export function footprint(c, { context_tokens, requests }) {
   const bad = checkCandidate(c);
   if (bad.length) return { ok: false, reason: bad.some((b) => b.endsWith("weights_smaller_than_total_parameters")) ? "sized_from_active_parameters" : "invalid_candidate" };
   if (!pos(c.weights_bytes.v)) return { ok: false, reason: "weights_unknown" };
-  const kv = pos(c.kv_bytes_per_token.v) ? c.kv_bytes_per_token.v * context_tokens * requests : null;
+  const kv = pos(c.kv_bytes_per_token.v) ? (c.kv_bytes_per_token.v * context_tokens + (c.kv_fixed_bytes_per_request?.v ?? 0)) * requests : null;
   const overhead = Math.ceil(RUNTIME_OVERHEAD.fixed_bytes + c.weights_bytes.v * RUNTIME_OVERHEAD.share_of_weights);
   const known = c.weights_bytes.v + overhead + (kv ?? 0);
   return { ok: true, weights_bytes: c.weights_bytes.v, kv_bytes: kv, overhead_bytes: overhead, total_bytes: kv === null ? null : known, at_least_bytes: known, state: "estimated" };

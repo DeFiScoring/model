@@ -104,3 +104,24 @@ test("a failed load, wrong weights, a missing energy meter and zero accepted tas
   assert.equal(withReviews({ ...row, energy_wh: 5 }, 2).energy_per_accepted_wh, 2.5);
   assert.equal(withReviews(row, 2).energy_per_accepted_wh, null);
 });
+
+test("GGUF files are planned for llama.cpp only, and split files are refused", () => {
+  const gguf = (n) => model({ files: Array.from({ length: n }, (_, i) => ({ path: `m-${i}.gguf`, size_bytes: 1, sha256: H })), runtimes: { "llama.cpp": "source", vllm: "source" } });
+  const why = (c, runtime) => refusals(c, host(EXACT), { context_tokens: 8192, requests: 1 }, { runtime, telemetry: ["peak_memory", "swap", "energy"] });
+  assert.deepEqual(why(gguf(1), "llama.cpp"), []);
+  assert.deepEqual(why(gguf(1), "vllm"), ["weights_format_mismatch"]);
+  assert.deepEqual(why(gguf(2), "llama.cpp"), ["split_weights_not_supported"]);
+});
+
+test("a sliding-window cache is a fixed cost for each request", () => {
+  const w = { context_tokens: 1000, requests: 2 }, plain = footprint(model(), w), sliding = footprint(model({ kv_fixed_bytes_per_request: est(5e6) }), w);
+  assert.equal(sliding.kv_bytes - plain.kv_bytes, 1e7);
+});
+
+test("every shortlisted file has a pinned digest and a size that adds up, and none is approved", () => {
+  for (const c of loadCandidates().candidates.filter((x) => !x.feasibility_only)) {
+    assert.equal(c.files.reduce((n, f) => n + f.size_bytes, 0), c.weights_bytes.v, c.id);
+    assert.ok(c.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256) && /^[0-9a-f]{40}$/.test(f.revision)), c.id);
+    assert.equal(c.licence.reviewed, false);
+  }
+});
