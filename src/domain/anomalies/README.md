@@ -89,12 +89,12 @@ On 4 cores, one thread, with `--expose-gc`. `measurements.v1.json` has the exact
 
 | Run | Records | Records per second | Time | Memory in use, peak |
 |---|---|---|---|---|
-| Default | 100,016 | 8,400 | 12 s | 3 MB |
-| Double | 200,042 | 8,200 | 24 s | 3 MB |
-| Ten crashes | 100,016 | 8,900 | 11 s | 12 MB |
-| Simple monitor, same tape | 111,185 | 160,000 | 1 s | not measured, it holds the whole tape |
+| Default | 100,016 | 9,000 | 11 s | 3 MB |
+| Double | 200,042 | 8,500 | 23 s | 3 MB |
+| Ten crashes | 100,016 | 8,600 | 12 s | 12 MB |
+| Simple monitor, same tape | 111,185 | 180,000 | 1 s | not measured, it holds the whole tape |
 
-Peak process memory was 236 to 357 MB. At most 10,240 readings were stored, and at most 258 records waited in the buffer.
+Peak process memory was 233 to 372 MB. At most 10,240 readings were stored, and at most 258 records waited in the buffer.
 
 Doubling the events doubles the time and leaves the memory in use the same. Ten simulated crashes, each restored from a snapshot, give the same output digest as an uninterrupted run. The larger memory there is the snapshot text itself, about 8 MB, and the engine that it replaces.
 
