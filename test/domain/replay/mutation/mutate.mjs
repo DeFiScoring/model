@@ -1,0 +1,42 @@
+// Mutation check: do the tests fail when the code is wrong?
+//
+//   node test/domain/replay/mutation/mutate.mjs [--per-file N] [--seed N] [area ...]
+//
+// Copies the checkout's src, test and contracts folders to temporary
+// directories, applies one small change at a time there and runs that area's
+// tests. The checkout is never edited. Survivors are printed, not hidden: each
+// is either a missing test or an equivalent change, and a person decides.
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { availableParallelism, tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { prng } from "../../../../src/domain/replay/lib/prng.mjs";
+
+const root = fileURLToPath(new URL("../../../../", import.meta.url));
+const RULES = [[/ < /g, " <= "], [/ <= /g, " < "], [/ > /g, " >= "], [/ >= /g, " > "], [/ === /g, " !== "], [/ !== /g, " === "], [/ && /g, " || "], [/ \|\| /g, " && "], [/ \+ /g, " - "], [/ - /g, " + "],
+  [/\bR\.min\b/g, "R.max"], [/\bR\.max\b/g, "R.min"], [/\bR\.add\b/g, "R.sub"], [/\bR\.sub\b/g, "R.add"], [/\bR\.floor\b/g, "R.ceil"], [/\bR\.ceil\b/g, "R.floor"], [/\bMath\.min\b/g, "Math.max"], [/\bMath\.max\b/g, "Math.min"], [/"half_up"/g, '"floor"'], [/"floor"/g, '"ceil"'], [/"ceil"/g, '"floor"'], [/\btrue\b/g, "false"], [/\bfalse\b/g, "true"], [/\bcontinue;/g, ";"]];
+const blank = (s) => s.replace(/[^\n]/g, " ");
+/** Text with comments and strings blanked, so a change never lands in prose. Offsets are kept. */
+const codeOnly = (s) => s.replace(/\/\*[\s\S]*?\*\/|(?<![:"'`])\/\/[^\n]*/g, blank).replace(/`(?:[^`\\]|\\.)*`/g, blank);
+export function mutants(text) {
+  const code = codeOnly(text), out = [];
+  for (const [re, to] of RULES) for (const m of code.matchAll(re)) out.push({ at: m.index, from: m[0], to, line: text.slice(0, m.index).split("\n").length });
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : Number(args.splice(i, 2)[1]); }, per = opt("--per-file", 12), seed = opt("--seed", 1), areas = args.length ? args : ["assurance", "chains", "lending", "replay", "risk"], jobs = [];
+  for (const a of areas) for (const f of readdirSync(join(root, "src/domain", a), { recursive: true }).filter((x) => x.endsWith(".mjs")).sort()) { const path = join("src/domain", a, f), all = mutants(readFileSync(join(root, path), "utf8")); for (const m of prng(seed).shuffle(all).slice(0, per)) jobs.push({ area: a, path, ...m }); }
+  const run = (cwd, area) => new Promise((done) => { const dir = join(cwd, "test/domain", area), files = readdirSync(dir).filter((x) => x.endsWith(".test.mjs") && x !== "purity.test.mjs").map((x) => join(dir, x)); const p = spawn(process.execPath, ["--test", "--test-concurrency=1", ...files], { cwd, stdio: "ignore", env: { PATH: process.env.PATH } }), t = setTimeout(() => p.kill("SIGKILL"), 60_000); p.on("exit", (c) => { clearTimeout(t); done(c); }); });
+  const survivors = [], started = jobs.length; let killed = 0, broken = false;
+  await Promise.all(Array.from({ length: availableParallelism() }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dsi-mutate-"));
+    try {
+      for (const d of ["src", "test", "contracts", "package.json"]) cpSync(join(root, d), join(dir, d), { recursive: true }); if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
+      for (let j; !broken && (j = jobs.shift());) { const p = join(dir, j.path), text = readFileSync(p, "utf8"); writeFileSync(p, text.slice(0, j.at) + j.to + text.slice(j.at + j.from.length)); if ((await run(dir, j.area)) === 0) survivors.push(`${j.path}:${j.line} ${j.from.trim()} -> ${j.to.trim()}`); else killed++; writeFileSync(p, text); }
+      for (const a of areas) if ((await run(dir, a)) !== 0) broken = true; // unchanged code must pass, or every kill is meaningless
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }));
+  console.log(JSON.stringify({ seed, per_file: per, mutants: started, killed, survived: survivors.length, baseline_passes: !broken, survivors: survivors.sort() }, null, 1)); process.exitCode = broken ? 2 : 0;
+}
