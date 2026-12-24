@@ -49,7 +49,9 @@ jobs:
       - name: Run the isolation, review and recovery tests as root
         shell: bash
         run: |
-          sudo env -i "PATH=$PATH" HOME=/root DSI_REQUIRE_ISOLATION=1 \
+          # The runner account can overwrite its own Node, so root uses a copy that only root can change.
+          sudo install -D -o root -g root -m 755 "$(command -v node)" /opt/dsi-ci/bin/node
+          sudo env -i PATH=/opt/dsi-ci/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DSI_REQUIRE_ISOLATION=1 \
             node --import ./test/support/no-network.mjs --test --test-reporter=tap \
             "test/isolation/*.test.mjs" "test/review/*.test.mjs" "test/ops/*.test.mjs" | tee "$RUNNER_TEMP/isolation.tap"
           grep -qE '^# pass [1-9]' "$RUNNER_TEMP/isolation.tap"
