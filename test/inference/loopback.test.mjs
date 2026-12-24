@@ -103,6 +103,10 @@ test("embeddings keep input order and must have one shape", async (t) => {
   await assert.rejects(e.embed(["a", "b"]), { code: "malformed_output" });
   rows = [{ index: 0, embedding: [1, 2, 3] }];
   await assert.rejects(e.embed(["a"]), { code: "embedding_dimension_changed" });
+  assert.equal(createEmbedder({ gateway, task: task(), model_id: "tiny", version: "1", model_digest: "1".repeat(64), dim: 2, query_prefix: "Query: " }).query_prefix, "Query: ");
+  const before = s.seen.length;
+  await assert.rejects(e.embed(["a"], { signal: AbortSignal.abort() }));
+  assert.equal(s.seen.length, before, "a cancelled call sends nothing");
   assert.throws(() => createEmbedder({ gateway, model_id: "tiny" }), { code: "embedder_digest_required" });
   assert.equal((await rig({ provider: provider(s.endpoint) }).gateway.embed(task(), { model_id: "tiny", texts: ["a"] })).error.code, "capability_unsupported");
 });

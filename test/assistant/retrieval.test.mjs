@@ -86,3 +86,12 @@ test("disputed research is marked, and a research proposal is not a product fact
   assert.equal(p.conflicting_proposals.length, 1);
   assert.ok(p.claims.every((c) => c.basis === "proposal"));
 });
+
+test("one side of a dispute is never shown alone", async (t) => {
+  const side = (id, o) => doc(id, "The limit is 300 seconds.", { claim: "c", stance: "supports", disputed: true, ...o });
+  for (const passages of [[side("a", { other_side: "not_available" })], [side("a"), side("b", { stance: "disputes", state: "superseded" })]]) {
+    const a = await setup(t, passages).go([claim("E1", "limit is 300 seconds")]);
+    assert.deepEqual([a.status, a.evidence.length], ["abstained", 0]);
+    assert.ok(a.gaps.includes("disputed_finding_left_out"));
+  }
+});

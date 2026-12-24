@@ -42,8 +42,14 @@ export function createRetrievalEvidence({ retriever, clone, now, limit = 6 }) {
         // The model cannot be trusted to treat an old finding as history, so it never sees one.
         if (HISTORY.includes(p.state)) gaps.add(`${p.state}_finding_left_out`);
         else if (p.injection_suspect) gaps.add("suspicious_passage_left_out");
+        // Shown alone, one side of a dispute would look settled.
+        else if (p.disputed && p.other_side === "not_available") gaps.add("disputed_finding_left_out");
         else kept.push({ p, id: `evidence.${digest(p.source).slice(0, 16)}` });
       }
+      // The same holds when the other side was left out above.
+      const alone = (p) => p.disputed && !kept.some((x) => x.p.claim === p.claim && x.p.stance !== p.stance);
+      const drop = kept.filter(({ p }) => alone(p));
+      for (const x of drop) { kept.splice(kept.indexOf(x), 1); gaps.add("disputed_finding_left_out"); }
       if (!kept.some(({ p }) => p.supported)) return none("retrieval_insufficient_evidence");
       const items = kept.map(({ p, id }) => {
         const code = p.source.kind === "git";
