@@ -54,11 +54,11 @@ export const BROKEN = {
   "src/format.mjs": GOOD["src/format.mjs"].replace("export function title", "/** Upper case for headings. */\nexport function title"),
 };
 
-export function seeded(t, broken = BROKEN, extra = {}) {
+export function seeded(t, broken = BROKEN, extra = {}, options = {}) {
   const r = syntheticRepo(t);
   const good = r.commit({ ...GOOD, ...extra }, "good");
   const base = r.commit(broken, "break provenance");
-  const store = new TaskStore(path.join(tempDir(t), "t.sqlite"), { anchor: path.join(tempDir(t), "anchor.json") });
+  const store = new TaskStore(path.join(tempDir(t), "t.sqlite"), { anchor: path.join(tempDir(t), "anchor.json"), ...options });
   t.after(() => store.close());
   let n = 0;
   return {

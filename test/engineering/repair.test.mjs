@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync, sign as edSign, verify as edVerify } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDir } from "../support/repo.mjs";
@@ -8,6 +9,7 @@ import { repair } from "../../src/engineering/repair.mjs";
 import { patchDigest } from "../../src/engineering/patch.mjs";
 import { runTestFile } from "../../src/engineering/replica.mjs";
 import { recall, remember, similar } from "../../src/engineering/history.mjs";
+import { canonical } from "../../src/lib/canonical.mjs";
 import { problems } from "../../src/contracts/index.mjs";
 import { main } from "../../src/cli/dsi.mjs";
 import { BROKEN, GOOD, REGRESSION, ci, seeded } from "./fixture.mjs";
@@ -164,4 +166,29 @@ test("a repair may turn other red tests green, and says so", async (t) => {
   assert.equal(rep.patch.files[0].after, CLAMP);
   assert.equal(rep.other_failures.length, 1);
   assert.ok(rep.residual_risks.some((r) => /1 other failing tests pass/.test(r)));
+});
+
+test("reviews are signed by a port, so a store that checks signatures accepts a repair and refuses an unsigned one", async (t) => {
+  const keys = { verifier: generateKeyPairSync("ed25519"), security: generateKeyPairSync("ed25519") };
+  const by = (value) => (value.schema === "dsi.receipt.v1" ? value.verifier : value.decided_by).id;
+  const bytes = (v) => Buffer.from(canonical(v));
+  const authenticate = (e) => {
+    const { publicKey } = keys[e?.value && (e.value.schema === "dsi.receipt.v1" || by(e.value) === "actor.verifier" ? "verifier" : "security")] ?? {};
+    if (!publicKey || !edVerify(null, bytes(e.value), publicKey, Buffer.from(e.signature, "base64"))) throw new Error("bad_signature");
+    return e.value;
+  };
+  const signed = (pick) => (value, { purpose, actor }) => { asked.push([purpose, actor.role]); return { value, signature: edSign(null, bytes(value), pick(actor).privateKey).toString("base64") }; };
+  const own = (actor) => keys[actor.id === "actor.verifier" ? "verifier" : "security"];
+  const asked = [];
+  const one = seeded(t, BROKEN, {}, { authenticate });
+  const rep = await repair({ ...one.args, sign: signed(own) });
+  assert.equal(rep.status, "verified");
+  assert.deepEqual(asked, [["review", "test-simulation-engineer"], ["receipt", "test-simulation-engineer"], ["review", "security-reviewer"]]);
+  assert.ok(one.store.reviews(rep.task_id).every((r) => r.authenticated));
+  assert.deepEqual(problems("receipt", rep.receipt), [], "the report keeps the plain receipt");
+
+  const two = seeded(t, BROKEN, {}, { authenticate });
+  await assert.rejects(repair(two.args), /bad_signature/);
+  const three = seeded(t, BROKEN, {}, { authenticate });
+  await assert.rejects(repair({ ...three.args, sign: signed(() => keys.security) }), /bad_signature/);
 });

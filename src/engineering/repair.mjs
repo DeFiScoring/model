@@ -45,9 +45,12 @@ function hypotheses(suspects, hints) {
 
 /**
  * @param actors { lead, writer, verifier, security }
+ * @param sign (value, { purpose, actor }) → the envelope that the store's `authenticate` understands. `purpose` is
+ *   review or receipt. The host holds the keys of the reviewers. Without it, reviews are stored as given, and a store that checks
+ *   signatures refuses them.
  * @returns a `dsi.repair-report.v1`. `status` is stopped, abstained, or the final task state.
  */
-export async function repair({ repo, name, base, good = null, testFile, testName = null, regression = null, ci = null, workflow = ".github/workflows/ci.yml", scope, budget, store, actors, historyDir = null, clock, run, taskId = null }) {
+export async function repair({ repo, name, base, good = null, testFile, testName = null, regression = null, ci = null, workflow = ".github/workflows/ci.yml", scope, budget, store, actors, historyDir = null, clock, run, taskId = null, sign = (value) => value }) {
   const d = diagnose({ repo, name, base, good, testFile, regression, ci, run });
   const { tree } = d;
   const report = {
@@ -95,8 +98,11 @@ export async function repair({ repo, name, base, good = null, testFile, testName
           const changes = new Map([...method.changes, ...(regression === null ? [] : [[testFile, regression]])]);
           return { facts: { found: true, method: method.method, runs: method.runs }, resolved: makePatch({ repo: name, base: tree.commit, tree, changes }) };
         } }],
-        verify: async ({ task: t, candidate, digest: sealed }) => { verification = verifyPatch({ repo, task: t, patch: candidate, sealed, index, target, author: actors.writer, verifier: actors.verifier, clock }); return { decision: verification.decision, receipt: verification.receipt }; },
-        security: async ({ task: t, candidate, digest: sealed }) => { const s = securityReview({ repo, task: t, patch: candidate, sealed, reviewer: actors.security, clock }); report.security_findings = s.findings; return { decision: s.decision }; },
+        verify: async ({ task: t, candidate, digest: sealed }) => {
+          verification = verifyPatch({ repo, task: t, patch: candidate, sealed, index, target, author: actors.writer, verifier: actors.verifier, clock });
+          return { decision: await sign(verification.decision, { purpose: "review", actor: actors.verifier }), receipt: await sign(verification.receipt, { purpose: "receipt", actor: actors.verifier }) };
+        },
+        security: async ({ task: t, candidate, digest: sealed }) => { const s = securityReview({ repo, task: t, patch: candidate, sealed, reviewer: actors.security, clock }); report.security_findings = s.findings; return { decision: await sign(s.decision, { purpose: "review", actor: actors.security }) }; },
       },
     });
     report.status = task.state;
