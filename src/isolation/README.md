@@ -47,7 +47,7 @@ Without root on a Linux VM, the tests that need the jail are reported as skipped
 
 ## Not qualified
 
-- **cgroup v2.** The code path exists. It has never run: the development host has v1.
+- **cgroup v2.** All probes and tests passed with v2 on one kind of machine: GitHub's Ubuntu 24.04 runner. The development host has v1. No other v2 host was tried.
 - **Kernel exploits.** All jobs share the kernel of the VM. There is no VM per job.
 - **Seccomp** is a deny list. A new system call is allowed until someone adds it.
 - **Disk throughput** has no limit. Space and file counts do.
