@@ -109,11 +109,11 @@ export function readTap(text) {
 }
 export const testOutcome = (r, tap) => (r.timed_out || !tap || r.exit_code !== 0 || tap.counts.failed || tap.counts.cancelled ? "failed" : "passed");
 
-/** One digest over names, link targets and bytes of an installed tree. */
+/** One digest over names, link targets and bytes of an installed tree. An install without dependencies makes no directory. */
 export function treeDigest(dir) {
   const rows = [];
   let bytes = 0;
-  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+  for (const e of existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []) {
     const file = path.join(e.parentPath, e.name);
     const rel = path.relative(dir, file);
     if (e.isSymbolicLink()) rows.push([rel, "link", readlinkSync(file)]);

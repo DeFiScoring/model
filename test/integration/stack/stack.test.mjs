@@ -240,7 +240,7 @@ test("a rehearsal with relative paths stays in its own directory, cleans up, and
   const r = await go();
   assert.equal(reportProblem(r), null);
   assert.deepEqual([r.result, r.merges.map((m) => m.outcome), r.order_independent], ["failed", ["merged", "merged", "merged"], true]);
-  assert.ok(r.blockers.includes("check_missing:tests"));
+  assert.ok(r.blockers.includes("check_not_run:tests"), r.blockers.join());
   assert.ok(!JSON.stringify(r).includes(path.basename(work)), "no local path in the report");
   assert.deepEqual(readdirSync(work), []);
   assert.equal((await go()).digest, r.digest);
