@@ -1,0 +1,55 @@
+# Disposable Linux runner
+
+Issue [#14](https://github.com/DeFiScoring/model/issues/14). Status: **provisional, not qualified**. It has automated tests and no independent review.
+
+It runs untrusted commands on a copy of one pinned commit and gives back a screened text diff. It refuses to run when a control is missing.
+
+## Requirements
+
+- Linux x86-64 in a virtual machine that you are willing to throw away
+- Root in that machine, `gcc` with static libc, Node 22
+- cgroup v1 or v2. With v1, swap must be off
+
+`hostRefusals()` lists what is missing. You attest that the VM is disposable; the code records that as unverified.
+
+## Use
+
+| Call | Result |
+|---|---|
+| `prepareRunner({ stateDir, disposable })` | Sweeps old jobs, builds the image and jail, runs every probe. Throws if one fails |
+| `createWorkspace({ repo, sha })` | Read-only `/base` and a 256 MB writable `/work` from Git objects. Credential files are masked |
+| `run(ws, argv, { limits, check })` | Status, exit code, output and usage. No process of the job is left |
+| `harvest(ws)` | Changed text files. Refuses links, special files, binaries and too much output |
+| `destroy(ws)` | Removes processes, mounts and files |
+| `openLeasedWorktree(...)` | The same for an agent: broker grant, lease and fencing token on every step |
+
+A qualification lasts 24 hours, for this boot and these exact files. Each run compares the files again.
+
+## Controls
+
+| Control | Mechanism |
+|---|---|
+| Network | Own network namespace without a route; IP sockets are refused by seccomp |
+| Files | `pivot_root` to a minimal image, read-only except `/work` and `/tmp` |
+| Identity | Unprivileged user, no capabilities, `no_new_privs`, own PID and IPC namespaces |
+| Memory, processes, CPU | cgroup limits, plus a CPU-time limit |
+| Time and output | Supervisor kills the whole cgroup |
+| Credentials | Empty environment except five fixed variables; none are mounted |
+| Crash | Jobs die with the supervisor; a journal lets the next start remove the rest |
+
+`test/isolation/probes.test.mjs` removes controls one at a time and checks that a probe notices.
+
+## Tests
+
+`node --import ./test/support/no-network.mjs --test test/isolation/*.test.mjs`
+
+Without root on a Linux VM, the tests that need the jail are reported as skipped. That is not a pass. Set `DSI_REQUIRE_ISOLATION=1` to make it a failure.
+
+## Not qualified
+
+- **cgroup v2.** The code path exists. It has never run: the development host has v1.
+- **Kernel exploits.** All jobs share the kernel of the VM. There is no VM per job.
+- **Seccomp** is a deny list. A new system call is allowed until someone adds it.
+- **Disk throughput** has no limit. Space and file counts do.
+- **arm64 and macOS** are refused.
+- **Side channels** between jobs that run at the same time.
