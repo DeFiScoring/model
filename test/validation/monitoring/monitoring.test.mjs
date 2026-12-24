@@ -63,6 +63,9 @@ test("a revised start keeps the incident and its clear; a reinstated breach reop
   assert.deepEqual(two.map((i) => [i.opened_at, i.status]), [[T(10), "cleared"], [T(2), "cleared"]]);
   const again = [rd(0, "1.1"), rd(0, "1.5", { known_at: T(1), revision: 1 }), rd(0, "1.1", { known_at: T(2), revision: 2 })];
   assert.deepEqual(incidents(now, again).map((i) => [i.status, i.entries.length]), [["open", 3]]); assert.equal(incidents(now, [...again, rd(0, "1.5", { known_at: T(3), revision: 3 })])[0].status, "retracted");
+  const split = incidents(now, [rd(0, "1.5"), rd(5, "1.5"), rd(10, "1.1"), rd(5, "1.1", { known_at: T(20), revision: 1 }), rd(7, "1.5", { known_at: T(30) })]);
+  assert.deepEqual(split.map((i) => [i.opened_at, i.status]), [[T(5), "cleared"], [T(10), "open"]]); assert.equal(new Set(split.map((i) => i.id)).size, 2);
+  assert.ok(split.every((i) => i.entries.some((e) => e.event === i.opened_by) && (!i.cleared_by || i.entries.some((e) => e.event === i.cleared_by))));
   assert.equal(incidents({ ...now, id: "hf:cleared:x" }, [rd(0, "1.1")])[0].status, "open");
   assert.equal(ledger(now, [rd(0, "1.5"), rd(10, "1.5"), rd(5, "1.1", { known_at: T(20) })])[0].late, true); assert.equal(ledger(now, [rd(0, "1.1", { known_at: T(2) })])[0].late, false); // arrival delay alone is not late
 });
@@ -78,6 +81,8 @@ test("a lost acknowledgement stays unresolved, retries keep the key, and nothing
   [box] = run(["lost_ack", "reject"]); assert.deepEqual([deliverySummary(box).unresolved, deliverySummary(box).rejected], [1, 0]);
   const flip = ledger({ ...RULE, dwell: { breach: { ticks: 1, secs: 0 }, clear: { ticks: 1, secs: 0 } } }, ["1.1", "1.5", "1.1", "1.5"].map((v, i) => rd(0, v, { known_at: T(i), revision: i }))), s4 = inertSink(); deliver(RULE, flip, s4);
   assert.deepEqual(s4.received().map((x) => x.kind), ["alert", "correction", "alert", "correction"]);
+  const slow = inertSink(["drop", "drop", "drop", "ack"]), pair = flip.slice(0, 2), later = deliver(RULE, pair, slow); deliver(RULE, pair, slow, { outbox: later, max_attempts: 6 });
+  assert.deepEqual(slow.received().map((x) => x.kind), ["correction"]); assert.equal(deliverySummary(later).complete, false); // the overtaken alert is not sent after its correction
   const all = inertSink(), ob = deliver(RULE, entries, all); deliver(RULE, [...entries, ...entries], all, { outbox: ob });
   assert.equal(all.received().length, entries.length); assert.equal(all.received().filter((n) => n.kind === "correction").length, 2);
   assert.notEqual(noticeKey(RULE, entries[0]), noticeKey({ ...RULE, tenant: "t2" }, entries[0]));
@@ -145,8 +150,11 @@ const hf = "The health factor is about 1.19", BAD = {
 };
 test("a difference that rounding hides is not stated, and labels are unique", () => {
   const near = (r) => { r.fields.hf.value = "1.1999"; };
-  assert.ok(ex(draft({ ...REL, text: "The health factor of about 1.20 is below the alert level of 1.20." }), near).status === "accepted"); // "about" shows that it was rounded
-  const both = (r) => { near(r); r.fields.trigger.value = "1.2001"; }; assert.ok(ex(draft(REL), both).reasons.includes("0:rounding_hides_difference"));
+  assert.ok(ex(draft({ ...REL, text: "The health factor of about 1.20 is below the alert level of 1.20." }), near).reasons.includes("0:rounding_hides_difference"));
+  const mixed = (r) => { Object.assign(r.fields.hf, { value: "1.6", decimals: 0 }); Object.assign(r.fields.trigger, { value: "1.8", decimals: 1 }); Object.assign(r.fields.before, { value: "1.8", decimals: 1 }); };
+  for (const c of [REL, CHG]) assert.ok(ex(draft(c), mixed).reasons.includes("0:rounding_hides_difference")); // 1.6 shown as "about 2"
+  assert.deepEqual(ex(draft(REL), (r) => { for (const f of ["hf", "before"]) r.fields[f].series.name = "alert level"; }).reasons, ["label_not_unique"]);
+  assert.equal(explain({ ...record(), extra: undefined }, null, CTX).status, "withheld");
   assert.deepEqual(ex(draft(REL), (r) => { r.fields.trigger.label = "health factor"; }).reasons, ["label_not_unique"]);
   assert.equal(ex(draft(V("hf", `${hf} and it is safe.`)), (r) => { r.subject_name = "Safe"; }).status, "fallback");
 });

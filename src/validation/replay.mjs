@@ -4,7 +4,7 @@
 // manifest and artifacts alone. It has no clock, network or registry access.
 import { compare as order, digest, isDigest, seal, sealed, sha256Hex, utcMs } from "./kernel/canonical.mjs";
 import { fieldRuleProblems, reconstruct } from "./point-in-time.mjs";
-import { modelProblems } from "./table-model.mjs";
+import { modelFields, modelProblems } from "./table-model.mjs";
 import { compareAll, metricRuleProblems } from "./compare.mjs";
 
 const MANIFEST_KEYS = ["schema", "model", "artifacts", "cohort_rule", "as_of", "known_by", "fields", "metrics", "rounding", "overrides", "assumptions", "digest"];
@@ -31,10 +31,14 @@ export function manifestProblems(m) {
   if (!Object.keys(m.fields ?? {}).length || Object.values(m.fields).some((f) => !f?.unit)) p.push("units_undeclared"); else p.push(...fieldRuleProblems(m.fields));
   p.push(...metricRuleProblems(m.metrics));
   if (!m.rounding) p.push("rounding_undeclared");
-  if (!Array.isArray(m.overrides) || m.overrides.some((o) => !o?.entity || !o.metric || !o.reason || !o.authority || !("value" in o))) p.push("override_unexplained");
+  if (!Array.isArray(m.overrides) || m.overrides.some((o) => !o?.entity || !o.metric || !o.reason || !o.authority || !("value" in o))) p.push("override_unexplained"); else p.push(...m.overrides.filter((o) => !Object.hasOwn(m.metrics ?? {}, o.metric)).map((o) => `override_for_unknown_metric:${o.metric}`));
   if (!Array.isArray(m.assumptions) || !m.assumptions.length) p.push("assumptions_undeclared");
   return p;
 }
+
+const RATED = ["rated", "scored"], UNRATED = ["withheld", "unscored"];
+/** A score and grade exist exactly when the state says so. */
+const resultValid = (r) => (r?.score === null) === (r?.grade === null) && (r.score === null ? UNRATED : RATED).includes(r.state);
 
 /**
  * artifacts: { code, model, observations, cohort }. `code` is the source text
@@ -54,7 +58,10 @@ export function replay(manifest, artifacts, { run, reference }) {
   if (artifacts?.model) {
     if (artifacts.model.id !== manifest.model.id) blocked.push("artifact_for_other_model");
     if (artifacts.model.rounding !== manifest.rounding) blocked.push("rounding_differs_from_model");
-    if (artifacts.model.pillars) blocked.push(...modelProblems(artifacts.model).map((x) => `model_invalid:${x}`));
+    if (artifacts.model.pillars) {
+      const bad = modelProblems(artifacts.model); blocked.push(...bad.map((x) => `model_invalid:${x}`));
+      if (!bad.length) blocked.push(...[...new Set(modelFields(artifacts.model))].filter((f) => !Object.hasOwn(manifest.fields, f)).map((f) => `model_field_undeclared:${f}`));
+    }
   }
   if (typeof run !== "function" || typeof reference !== "function") blocked.push("reference_missing");
   else if (run === reference) blocked.push("reference_not_independent");
@@ -70,13 +77,14 @@ export function replay(manifest, artifacts, { run, reference }) {
     results[e] = run(structuredClone(artifacts.model), frozen()); references[e] = reference(structuredClone(artifacts.model), frozen());
     if (results[e]?.model !== manifest.model.id) wrongModel.push(`result_from_other_model:${e}`);
     if (references[e]?.model !== manifest.model.id) wrongModel.push(`reference_from_other_model:${e}`);
+    if (!resultValid(results[e])) wrongModel.push(`result_invalid:${e}`);
   }
   const { compared, mismatches } = compareAll(manifest.metrics, results, references);
   // Overrides are shown beside the calculated value. They never replace it, and never hide a mismatch.
   const overrides = manifest.overrides.map((o) => ({ ...o, calculated: results[o.entity]?.[o.metric] ?? null }));
   blocked.push(...wrongModel, ...mismatches.map((m) => `mismatch:${m.entity}:${m.metric}:${m.why}`), ...overrides.filter((o) => !Object.hasOwn(results, o.entity)).map((o) => `override_for_unknown_entity:${o.entity}`));
   return done({
-    blocked: blocked.sort(order), counts: { entities: names.length, compared, mismatches: mismatches.length, withheld: names.filter((e) => results[e]?.state === "withheld").length, with_gaps: names.filter((e) => Object.keys(snap.entities[e].gaps).length).length },
+    blocked: blocked.sort(order), counts: { entities: names.length, compared, mismatches: mismatches.length, withheld: names.filter((e) => (results[e]?.score ?? null) === null).length, with_unchecked: names.filter((e) => results[e]?.unchecked?.length).length, with_gaps: names.filter((e) => Object.keys(snap.entities[e].gaps).length).length },
     results, provenance: Object.fromEntries(names.map((e) => [e, snap.entities[e].provenance])), gaps: Object.fromEntries(names.filter((e) => Object.keys(snap.entities[e].gaps).length).map((e) => [e, snap.entities[e].gaps])),
     mismatches, overrides, assumptions: manifest.assumptions,
   });

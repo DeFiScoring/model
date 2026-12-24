@@ -15,6 +15,8 @@ export function metricRuleProblems(metrics) {
   for (const [name, r] of Object.entries(metrics ?? {})) {
     if (![...EXACT_KINDS, "ratio"].includes(r?.kind)) { p.push(`kind:${name}`); continue; }
     if (EXACT_KINDS.includes(r.kind) && ("abs" in r || "rel" in r)) p.push(`tolerance_on_exact_metric:${name}`);
+    // Only a dimensionless number may have a tolerance, and the rule has to say that it is one.
+    if (r.kind === "ratio" && !["ratio", "percent"].includes(r.unit)) p.push(`tolerance_needs_dimensionless_unit:${name}`);
     if (r.kind === "ratio" && !(isExact(r.abs) && isExact(r.rel) && q(r.abs).gte(0) && q(r.rel).gte(0))) p.push(`tolerance_undeclared:${name}`);
   }
   if (!Object.keys(metrics ?? {}).length) p.push("no_metrics");

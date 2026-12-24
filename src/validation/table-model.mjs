@@ -5,6 +5,11 @@ import { Q, q, isExact, sum } from "./kernel/rational.mjs";
 
 const OPS = { lt: (a, b) => a.lt(b), lte: (a, b) => a.lte(b), gt: (a, b) => a.gt(b), gte: (a, b) => a.gte(b) };
 
+/** Every input field a model reads. */
+export const modelFields = (m) => [...m.pillars, ...(m.adjustments ?? [])].map((x) => x.field);
+/** Steps are tried in order, so each must be able to match something the earlier ones did not. */
+const reachable = (steps) => steps.every((s, i) => { if (!i) return true; const p = steps[i - 1], low = s.op.startsWith("l"); if (low !== p.op.startsWith("l")) return false; const c = q(s.at).cmp(p.at) * (low ? 1 : -1); return c > 0 || (c === 0 && p.op.length === 2 && s.op.length === 3); });
+
 export function modelProblems(m) {
   const p = [];
   if (!/^[a-z0-9-]+@[0-9A-Za-z.-]+$/.test(m?.id ?? "")) return ["id"];
@@ -20,13 +25,16 @@ export function modelProblems(m) {
   for (const x of m.pillars) {
     known(x, ["id", "field", "weight", "steps", "otherwise", "on_gap"], x.id);
     for (const s of x.steps) if (!Object.hasOwn(OPS, s.op) || !isExact(s.at) || !pillar(s.value)) p.push(`step:${x.id}`);
+    for (const s of x.steps) known(s, ["op", "at", "value"], `${x.id}.steps`);
+    if (!p.includes(`step:${x.id}`) && !reachable(x.steps)) p.push(`step_unreachable:${x.id}`);
     if (!pillar(x.otherwise)) p.push(`otherwise:${x.id}`);
     if (!["neutral", "withhold"].includes(x.on_gap?.action) || (x.on_gap.action === "neutral" && !pillar(x.on_gap.value))) p.push(`on_gap:${x.id}`);
   }
   // An adjustment says what a missing input means: skip it and report that, or withhold the score.
   for (const a of m.adjustments ?? []) { known(a, ["id", "field", "op", "at", "delta", "on_gap"], a.id); if (!named(a) || !Object.hasOwn(OPS, a.op) || !isExact(a.at) || !isExact(a.delta) || !["skip", "withhold"].includes(a.on_gap)) p.push(`adjustment:${a.id}`); }
+  for (const b of m.bands ?? []) known(b, ["key", "floor"], "bands");
   const f = (m.bands ?? []).map((b) => b.floor);
-  if (!f.length || f.some((v) => !isExact(v)) || f.some((v, i) => i && !q(f[i - 1]).gt(v)) || !isExact(m.scale?.min) || !q(f.at(-1)).eq(m.scale.min) || new Set(m.bands.map((b) => b.key)).size !== f.length || m.bands.some((b) => typeof b.key !== "string" || !b.key)) p.push("bands");
+  if (!f.length || f.some((v) => !isExact(v)) || f.some((v, i) => i && !q(f[i - 1]).gt(v)) || !isExact(m.scale?.min) || !isExact(m.scale?.max) || q(f[0]).gt(m.scale.max) || !q(f.at(-1)).eq(m.scale.min) || new Set(m.bands.map((b) => b.key)).size !== f.length || m.bands.some((b) => typeof b.key !== "string" || !b.key)) p.push("bands");
   return p;
 }
 

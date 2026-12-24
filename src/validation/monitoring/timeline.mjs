@@ -123,12 +123,14 @@ export function incidents(rule, readings) {
   for (const known_at of [...new Set(readings.map((r) => r.known_at))].sort(compare)) {
     const now = spans(knownTimeline(rule, readings, known_at).events), before = out.map((i) => i.span), taken = new Map();
     for (const same of [(i, s) => (i.span ?? i.last).breach === s.breach, (i, s) => i.span && s.from < i.span.to && i.span.from < s.to]) for (const s of now) if (!taken.has(s)) { const i = out.find((x) => ![...taken.values()].includes(x) && same(x, s)); if (i) taken.set(s, i); }
-    for (const s of now) if (!taken.has(s)) { const i = { id: `incident:${s.breach}`, entries: [], span: null, last: s }; out.push(i); taken.set(s, i); }
+    for (const s of now) if (!taken.has(s)) { const base = `incident:${s.breach}`, again = out.filter((x) => x.id === base || x.id.startsWith(`${base}#`)).length, i = { id: again ? `${base}#${again + 1}` : base, entries: [], span: null, last: s }; out.push(i); taken.set(s, i); }
     for (const i of out) { const s = [...taken].find(([, x]) => x === i)?.[0] ?? null; if (s) i.last = s; i.span = s; }
     for (const e of L.filter((x) => x.known_at === known_at)) {
       const at = utcMs(e.at), about = (s) => s && (s.breach === e.event || s.clear === e.event || (e.type.startsWith("coverage") && at >= s.from && at <= s.to));
       const i = out.find((x) => about(x.span)) ?? out.find((_, n) => about(before[n])); if (i) i.entries.push(e);
     }
   }
+  // A span split by a late reading can end with a clear that was first recorded for its neighbour.
+  for (const i of out) if (i.span) for (const ev of [i.span.breach, i.span.clear]) { const e = ev && L.findLast((x) => x.event === ev && x.entry !== "retracted"); if (e && !i.entries.includes(e)) { i.entries.push(e); i.entries.sort((a, b) => a.seq - b.seq); } }
   return out.map(({ id, entries, span, last }) => ({ id, status: !span ? "retracted" : span.clear ? "cleared" : "open", opened_at: iso((span ?? last).from), opened_by: (span ?? last).breach, cleared_by: span?.clear ?? null, entries }));
 }

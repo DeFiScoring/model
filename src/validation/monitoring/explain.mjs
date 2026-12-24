@@ -20,6 +20,9 @@ export function renderValue(f) {
   return `${q(fixed).eq(f.value) ? "" : "about "}${w.startsWith("-") ? "-" : ""}${f.unit === "USD" ? "$" : ""}${body}${f.unit === "percent" ? "%" : ""}`;
 }
 
+/** The number a reader sees. A comparison must also hold for it. */
+const shown = (f) => q(q(f.value).toFixed(f.decimals, "half_away"));
+
 /** Why a record cannot support any explanation. */
 export function recordProblems(r, { tenant, now }) {
   if (r?.schema !== "dsi.fact-record/1" || !r.fields || !r.evidence || !Object.keys(r.fields).length) return ["record_invalid"];
@@ -33,6 +36,7 @@ export function recordProblems(r, { tenant, now }) {
     if (!LABEL.test(f.label ?? "") || !["ratio", "USD", "percent", "points"].includes(f.unit) || !Number.isSafeInteger(f.decimals) || f.decimals < 0) p.add("field_invalid");
     // `series` marks readings of one quantity at different times. Only those can rise or fall.
     if (f.series !== undefined && (!LABEL.test(f.series?.name ?? "") || utcMs(f.series.at) === null || utcMs(f.series.at) > utcMs(r.as_of))) p.add("field_invalid");
+    if (f.series && fields.some((g) => g.label === f.series.name && g.series?.name !== f.series.name)) p.add("label_not_unique");
     if (f.value === null) continue;
     if (!isExact(f.value)) { p.add("field_invalid"); continue; }
     const e = Object.hasOwn(r.evidence, f.evidence) ? r.evidence[f.evidence] : null;
@@ -63,14 +67,14 @@ export function sentences(c, r) {
     if (!Object.hasOwn(RELATION, c.op)) return no("claim_invalid");
     const [phrase, holds] = RELATION[c.op];
     if (!holds(q(a.value), q(b.value))) return no("relation_false");
-    if (c.op !== "equal" && x === y) return no("rounding_hides_difference");
+    if (!holds(shown(a), shown(b))) return no("rounding_hides_difference");
     return { sentences: [`The ${a.label} of ${x} ${phrase} the ${b.label} of ${y}.`, `The ${a.label} (${x}) ${phrase} the ${b.label} (${y}).`] };
   }
   if (!Object.hasOwn(CHANGE, c.direction)) return no("claim_invalid");
   if (!a.series || !b.series || a.series.name !== b.series.name || utcMs(a.series.at) >= utcMs(b.series.at)) return no("not_one_series_in_order");
   if (q(b.value).cmp(q(a.value)) !== CHANGE[c.direction]) return no("change_false");
   if (c.direction === "unchanged") return { sentences: [`The ${a.series.name} was unchanged at ${x} between ${a.series.at} and ${b.series.at}.`] };
-  if (x === y) return no("rounding_hides_difference");
+  if (shown(b).cmp(shown(a)) !== CHANGE[c.direction]) return no("rounding_hides_difference");
   return { sentences: [`The ${a.series.name} ${c.direction} from ${x} to ${y}.`, `The ${a.series.name} ${c.direction} from ${x} at ${a.series.at} to ${y} at ${b.series.at}.`] };
 }
 const numbers = (s) => (s.match(/[$-]*\p{N}[\p{N}.,:TZ-]*%?/gu) ?? []).map((x) => x.replace(/[.,]+$/, "")).join(" ");
@@ -94,7 +98,7 @@ const compose = (r, claims) => [`${r.subject_name}, as of ${r.as_of}.`, ...claim
  */
 export function explain(record, draft, { tenant, now }) {
   const done = (status, reasons, text) => seal({ schema: "dsi.explanation/1", status, reasons, text, record_digest: status === "withheld" ? null : digest(record) });
-  let bad; try { bad = recordProblems(record, { tenant, now }); } catch { bad = ["record_invalid"]; }
+  let bad; try { digest(record); bad = recordProblems(record, { tenant, now }); } catch { bad = ["record_invalid"]; }
   if (bad.length) return done("withheld", bad, "An explanation is not available for this result.");
   let reasons = [];
   if (draft?.record_digest !== digest(record)) reasons.push("draft_for_other_record");

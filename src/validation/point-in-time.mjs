@@ -36,17 +36,21 @@ export function cohortProblems(cohort) {
   if (!Array.isArray(cohort?.members)) return ["cohort_invalid"];
   return cohort.members.flatMap((m, i) => {
     const from = utcMs(m?.eligible_from), to = m?.delisted_at === null ? Infinity : utcMs(m?.delisted_at);
+    if (utcMs(m?.listing_known_at) === null || (m.delisted_at === null ? m.delisting_known_at !== null : utcMs(m.delisting_known_at) === null)) return [`cohort_known_at_invalid:${m?.entity ?? i}`];
     return !NAME.test(m?.entity ?? "") ? [`cohort_member_invalid:${i}`] : from === null || to === null || to <= from ? [`cohort_interval_invalid:${m.entity}`] : [];
   });
 }
 /** What a manifest declares about one field. Values are exact numbers unless it says `type: "text"`. */
 export const fieldRuleProblems = (fields) => Object.entries(fields ?? {}).flatMap(([k, f]) => (!NAME.test(k) || !f?.unit || (f.type !== undefined && !["number", "text"].includes(f.type)) || (f.max_age_s !== undefined && !(Number.isSafeInteger(f.max_age_s) && f.max_age_s >= 0)) ? [`field_rule_invalid:${k}`] : []));
 
-/** Members listed at `as_of`, including those delisted later. */
-export function eligibleAt(cohort, as_of) {
-  const t = utcMs(as_of), bad = cohortProblems(cohort);
-  if (t === null || bad.length) throw new TypeError(`cohort: ${bad.join(", ") || "time"}`);
-  return [...new Set(cohort.members.filter((m) => utcMs(m.eligible_from) <= t && (m.delisted_at === null || utcMs(m.delisted_at) > t)).map((m) => m.entity))].sort(compare);
+/**
+ * Members listed at `as_of` as far as was known at `known_by`: later delistings,
+ * and delistings recorded later, do not remove a member from the past.
+ */
+export function eligibleAt(cohort, as_of, known_by = as_of) {
+  const t = utcMs(as_of), k = utcMs(known_by), bad = cohortProblems(cohort);
+  if (t === null || k === null || bad.length) throw new TypeError(`cohort: ${bad.join(", ") || "time"}`);
+  return [...new Set(cohort.members.filter((m) => utcMs(m.eligible_from) <= t && utcMs(m.listing_known_at) <= k && !(m.delisted_at !== null && utcMs(m.delisted_at) <= t && utcMs(m.delisting_known_at) <= k)).map((m) => m.entity))].sort(compare);
 }
 
 /**
@@ -60,7 +64,7 @@ export function reconstruct({ observations, cohort, fields, as_of, known_by }) {
   invalid.push(...cohortProblems(cohort), ...fieldRuleProblems(fields));
   if (invalid.length) return { ok: false, problems: invalid.sort(compare), entities: null };
   const entities = {};
-  for (const entity of eligibleAt(cohort, as_of)) {
+  for (const entity of eligibleAt(cohort, as_of, known_by)) {
     const inputs = {}, provenance = {}, gaps = {};
     for (const [field, rule] of Object.entries(fields)) {
       const o = asKnown(observations, { entity, field, as_of, known_by });

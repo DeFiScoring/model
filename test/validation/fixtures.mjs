@@ -14,7 +14,7 @@ export const MODEL = Object.freeze({
 export const CODE = "synthetic source text of the scoring function";
 export const UNITS = { health_factor: "0.0001", value_usd: "0.01", top_share: "0.001" };
 export const FIELDS = { health_factor: { unit: "ratio", max_age_s: 86400 }, value_usd: { unit: "USD" }, top_share: { unit: "ratio" } };
-export const METRICS = { score: { kind: "score" }, grade: { kind: "grade" }, state: { kind: "state" }, coverage: { kind: "ratio", abs: "0", rel: "0" } };
+export const METRICS = { score: { kind: "score" }, grade: { kind: "grade" }, state: { kind: "state" }, coverage: { kind: "ratio", unit: "ratio", abs: "0", rel: "0" } };
 
 /** A second calculation in integers, written without the table engine. */
 export function reference(_m, { inputs }) {
@@ -34,8 +34,8 @@ export function reference(_m, { inputs }) {
 let n = 0;
 export const obs = (entity, field, value, over = {}) => ({ id: `o${++n}`, entity, field, value, unit: FIELDS[field].unit, as_of: "2026-03-01T00:00:00Z", known_at: "2026-03-01T00:05:00Z", source: "synthetic", revision: 0, ...over });
 export const COHORT = { members: [
-  { entity: "alpha", eligible_from: "2025-01-01T00:00:00Z", delisted_at: null }, { entity: "beta", eligible_from: "2025-01-01T00:00:00Z", delisted_at: "2026-03-10T00:00:00Z" },
-  { entity: "gone", eligible_from: "2025-01-01T00:00:00Z", delisted_at: "2026-02-01T00:00:00Z" }, { entity: "later", eligible_from: "2026-04-01T00:00:00Z", delisted_at: null },
+  { entity: "alpha", eligible_from: "2025-01-01T00:00:00Z", listing_known_at: "2025-01-01T00:00:00Z", delisted_at: null, delisting_known_at: null }, { entity: "beta", eligible_from: "2025-01-01T00:00:00Z", listing_known_at: "2025-01-01T00:00:00Z", delisted_at: "2026-03-10T00:00:00Z", delisting_known_at: "2026-03-10T00:00:00Z" },
+  { entity: "gone", eligible_from: "2025-01-01T00:00:00Z", listing_known_at: "2025-01-01T00:00:00Z", delisted_at: "2026-02-01T00:00:00Z", delisting_known_at: "2026-02-01T00:00:00Z" }, { entity: "later", eligible_from: "2026-04-01T00:00:00Z", listing_known_at: "2026-04-01T00:00:00Z", delisted_at: null, delisting_known_at: null },
 ] };
 export function setup({ observations, manifest = {} } = {}) {
   observations ??= [obs("alpha", "health_factor", "2.1"), obs("alpha", "value_usd", "12000.50"), obs("alpha", "top_share", "0.8"), obs("beta", "health_factor", "1.2"), obs("beta", "value_usd", "249.99")];

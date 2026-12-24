@@ -27,11 +27,13 @@ export const noticeKey = (rule, entry) => digest([rule.tenant, rule.subject, rul
 /** Sends each entry once. Returns the outbox: key -> { notice, state, attempts }. */
 export function deliver(rule, entries, sink, { outbox = new Map(), max_attempts = 3 } = {}) {
   if (!INERT.has(sink)) throw new TypeError("only an inert sink is allowed");
-  for (const e of entries) {
+  entries.forEach((e, n) => {
     const key = noticeKey(rule, e), row = outbox.get(key) ?? { notice: { key, kind: { recorded: "alert", amended: "update", retracted: "correction" }[e.entry], event: e.event, rule: rule.id, tenant: rule.tenant }, state: "pending", attempts: 0 };
     outbox.set(key, row);
-    while (["pending", "unresolved"].includes(row.state) && row.attempts < max_attempts) { row.attempts++; const a = sink.receive(key, row.notice); if (a === "ack") row.state = "delivered"; else if (a === "reject" && row.state === "pending") row.state = "rejected"; else row.state = "unresolved"; } // a later refusal does not undo an unanswered attempt
-  }
+    // Once something newer about this event was sent, an old notice would arrive out of order. It stays as it is.
+    const overtaken = entries.slice(n + 1).some((x) => x.event === e.event && x.known_at !== e.known_at && (outbox.get(noticeKey(rule, x))?.attempts ?? 0) > 0);
+    while (!overtaken && ["pending", "unresolved"].includes(row.state) && row.attempts < max_attempts) { row.attempts++; const a = sink.receive(key, row.notice); if (a === "ack") row.state = "delivered"; else if (a === "reject" && row.state === "pending") row.state = "rejected"; else row.state = "unresolved"; } // a later refusal does not undo an unanswered attempt
+  });
   return outbox;
 }
 export function deliverySummary(outbox) {

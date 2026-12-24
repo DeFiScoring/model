@@ -1,6 +1,7 @@
 // Boundary, perturbation, mutation and version-stability tests.
 import { compare as order, digest, isDigest, seal } from "./kernel/canonical.mjs";
 import { Q, q, isExact } from "./kernel/rational.mjs";
+import { modelFields } from "./table-model.mjs";
 
 /** Values just below, at and just above every step and adjustment threshold of one field. */
 export function boundaryValues(model, field, unit) {
@@ -25,12 +26,13 @@ export function gridCases(levels) {
   return rows.map((inputs, i) => ({ id: `grid-${i}`, inputs, gaps: {} }));
 }
 
+const unitsFor = (model, units) => { for (const f of modelFields(model)) if (!isExact(units?.[f]) || q(units[f]).lte(0)) throw new TypeError(`unit:${f}`); };
 /** Which model a report is about. */
 export const subjectOf = (model) => ({ model: model.id, params_digest: digest(model) });
 
 /** One-constant and one-comparison changes to a table model. `units` gives the smallest step of every field. */
 export function mutants(model, units) {
-  for (const x of [...model.pillars, ...(model.adjustments ?? [])]) if (!isExact(units?.[x.field]) || q(units[x.field]).lte(0)) throw new TypeError(`unit:${x.field}`);
+  unitsFor(model, units);
   const out = [], put = (id, change) => { const m = structuredClone(model); change(m); if (digest(m) !== digest(model)) out.push({ id, model: m }); };
   const FLIP = { lt: "lte", lte: "lt", gt: "gte", gte: "gt" }, up = (v, d) => q(v).add(d).toString();
   model.pillars.forEach((p, i) => {
@@ -55,7 +57,7 @@ export function mutants(model, units) {
   });
   model.bands.slice(0, -1).forEach((b, i) => { for (const d of [-1, 1]) put(`band.${b.key}${d > 0 ? "+" : ""}${d}`, (m) => { m.bands[i].floor = up(b.floor, d); }); });
   put("scale.max", (m) => { m.scale.max = up(model.scale.max, -50); });
-  put("rounding", (m) => { m.rounding = "down"; });
+  put("rounding", (m) => { m.rounding = model.rounding === "down" ? "half_up" : "down"; });
   return out;
 }
 /** Which mutants the cases tell apart from the original. `equivalent` lists ids with a written reason. */
@@ -68,6 +70,8 @@ export function mutationReport(model, evaluate, cases, { units, equivalent = {} 
 
 /** Effect of one-unit moves, coarser precision and lost fields on each case. */
 export function sensitivity(model, evaluate, cases, { units, directions = {} }) {
+  unitsFor(model, units);
+  for (const [f, d] of Object.entries(directions)) if (!Object.hasOwn(units, f) || !["increasing", "decreasing"].includes(d)) throw new TypeError(`direction:${f}`);
   const flips = [], monotonicity = []; let largest = { delta: "0" }, trials = 0;
   const score = (r) => (r.score === null ? null : q(r.score));
   for (const c of cases) {
@@ -102,6 +106,8 @@ export function versionStability(a, b, limits, { from, to } = {}) {
   if (!subjectOk(from) || !subjectOk(to)) problems.push("versions_not_named"); else if (from.model === to.model || from.params_digest === to.params_digest) problems.push("same_version");
   const ea = Object.keys(a).sort(order), eb = Object.keys(b).sort(order);
   if (digest(ea) !== digest(eb)) problems.push("different_populations");
+  // Each side must really come from the version it is named after.
+  if (subjectOk(from) && subjectOk(to) && (ea.some((e) => a[e]?.model !== from.model) || eb.some((e) => b[e]?.model !== to.model))) problems.push("results_from_other_version");
   if (problems.length) return seal({ schema: "dsi.version-stability/1", status: "blocked", problems });
   const migration = {}; let grade = 0, state = 0, max = q(0), who = null;
   for (const e of ea) {
@@ -113,6 +119,6 @@ export function versionStability(a, b, limits, { from, to } = {}) {
   if (n && new Q(BigInt(grade), BigInt(n)).gt(limits.max_grade_changes_share)) exceeded.push("grade_changes");
   if (n && new Q(BigInt(state), BigInt(n)).gt(limits.max_state_changes_share)) exceeded.push("state_changes");
   if (max.gt(limits.max_abs_score_change)) exceeded.push("score_change");
-  const status = n < limits.min_entities ? "insufficient_population" : exceeded.length ? "outside_limits" : "within_limits";
-  return seal({ schema: "dsi.version-stability/1", status, problems: [], from, to, entities: n, grade_changes: grade, state_changes: state, max_abs_score_change: max.toString(), max_change_entity: who, migration, exceeded, limits });
+  const rated = ea.filter((e) => a[e].score !== null && b[e].score !== null).length, status = rated < limits.min_entities ? "insufficient_population" : exceeded.length ? "outside_limits" : "within_limits";
+  return seal({ schema: "dsi.version-stability/1", status, problems: [], from, to, entities: n, rated_in_both: rated, grade_changes: grade, state_changes: state, max_abs_score_change: max.toString(), max_change_entity: who, migration, exceeded, limits });
 }

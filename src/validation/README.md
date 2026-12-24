@@ -46,6 +46,8 @@ The sample aims at thresholds on purpose, so these counts are not a rate for rea
 - Digests detect a change. They do not show who made a report, so a person can still forge a whole report set.
 - `replay()` checks the source text against its pin. It cannot prove that the function it was given came from that text.
 - `packet.mjs` lists withheld entities, gaps and overrides as disclosures. Only a replay that rated nobody blocks the packet.
+- A packet shows the walk-forward results, good or bad. A candidate that is worse than its baseline is listed but does not block: the policy owner has to set that rule.
+- A skipped adjustment is listed in `unchecked`. It does not lower the coverage number, which counts pillars only.
 - The reference and the comparison were written by one session from the same source, so a shared misreading is possible.
 - Only the first file of the served model is digest-checked. Its imports are read from the same checkout, so use a clean checkout of the pinned commit.
 - Walk-forward tests use invented labels. There is no outcome data, and no claim about predicting real events.

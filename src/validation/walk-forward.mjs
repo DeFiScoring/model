@@ -9,10 +9,13 @@ import { cohortProblems, eligibleAt } from "./point-in-time.mjs";
  * rows: [{ entity, as_of, features_known_at, label_known_at, label: 0|1|null, features, window? }]
  * evaluated_at is when the study is run. label_known_at is when a label is due:
  * a label that is due but absent is an error, since the missing ones may not be random.
+ * No label may be due later than label_horizon_s after its row, so an absent one
+ * cannot be postponed.
  */
-export function rowProblems(rows, evaluated_at) {
+export function rowProblems(rows, evaluated_at, label_horizon_s) {
   const p = [], seen = new Set(), now = utcMs(evaluated_at);
   if (now === null) p.push("evaluated_at_undeclared");
+  if (!(Number.isSafeInteger(label_horizon_s) && label_horizon_s > 0)) p.push("label_horizon_undeclared");
   for (const r of rows) {
     const id = `${r?.entity}@${r?.as_of}`, a = utcMs(r?.as_of), f = utcMs(r?.features_known_at), l = utcMs(r?.label_known_at);
     if (seen.has(id)) p.push(`duplicate_row:${id}`); seen.add(id);
@@ -20,6 +23,7 @@ export function rowProblems(rows, evaluated_at) {
     if (f > a) p.push(`future_feature:${id}`);
     if (r.label !== null && ![0, 1].includes(r.label)) p.push(`label_invalid:${id}`);
     if (l === null || l <= a) p.push(`label_time_invalid:${id}`);
+    else if (l > a + label_horizon_s * 1000) p.push(`label_after_horizon:${id}`);
     else if (r.label === null && l <= now) p.push(`label_overdue:${id}`);
     else if (r.label !== null && l > now) p.push(`label_from_the_future:${id}`);
     if (r.features === null || typeof r.features !== "object") p.push(`features_missing:${id}`);
@@ -76,12 +80,12 @@ export function auc(pairs) {
  * predictors: { name: (trainRows, testRow) => probability string }. A test row
  * holds the entity, the date and the features declared in plan.features, and
  * nothing else: even the time a label becomes known can give the label away.
- * plan: { dates, features, evaluated_at, test_starts, test_length_s, embargo_s }.
+ * plan: { dates, features, evaluated_at, label_horizon_s, test_starts, test_length_s, embargo_s }.
  * subject names the candidate model, from subjectOf(). Always scored beside `naive`, the training event rate. Quiet and stress windows are
  * reported apart. Too few events, or a missing class, gives no number.
  */
 export function walkForward({ rows, cohort, plan, predictors, min_events, subject = null }) {
-  const problems = [...rowProblems(rows, plan?.evaluated_at), ...survivorshipGaps(rows, cohort, plan?.dates).map((x) => `survivorship:${x}`)];
+  const problems = [...rowProblems(rows, plan?.evaluated_at, plan?.label_horizon_s), ...survivorshipGaps(rows, cohort, plan?.dates).map((x) => `survivorship:${x}`)];
   if (!Array.isArray(plan?.features) || !plan.features.length) problems.push("features_undeclared"); else for (const f of plan.features) if (rows.some((x) => x?.features && !Object.hasOwn(x.features, f))) problems.push(`feature_missing:${f}`);
   if (Object.hasOwn(predictors, "naive")) problems.push("reserved_predictor_name:naive");
   if (!Number.isSafeInteger(min_events) || min_events < 1) problems.push("min_events_undeclared");

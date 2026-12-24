@@ -47,6 +47,12 @@ export function provenanceProblems(report, observations, manifest) {
   return p;
 }
 
+/** The study's results as they are, good or bad. Whether a poor one blocks is the policy owner's decision. */
+function outcomes(w) {
+  const m = w.overall.metrics, c = m?.candidate;
+  return { overall: w.overall, windows: w.windows, unusable_folds: w.folds.filter((f) => !f.usable).length, unlabelled_rows: w.folds.reduce((a, f) => a + f.unlabelled, 0), candidate_not_better_than: c ? Object.keys(m).filter((k) => k !== "candidate" && !q(c.brier).lt(m[k].brier)) : null };
+}
+
 export function governancePacket({ manifest, replay, observations, mutation = null, sensitivity = null, stability = null, walkForward = null, conclusions = [], author_role }) {
   const findings = [];
   if (!sealed(manifest)) findings.push("manifest_digest_mismatch");
@@ -63,10 +69,10 @@ export function governancePacket({ manifest, replay, observations, mutation = nu
   if (good.sensitivity?.monotonicity_violations.length) findings.push(`monotonicity_violations:${sensitivity.monotonicity_violations.length}`);
   if (good.walkForward && (walkForward.status !== "completed" || walkForward.overall.status !== "measured")) findings.push(`walkForward:${walkForward.overall.status}`);
   // Gaps are allowed, but the validator sees them; a replay that rated nobody shows nothing.
-  const n = replay?.counts, disclosures = n ? { entities: n.entities, withheld: n.withheld, with_gaps: n.with_gaps, overrides: replay.overrides.length, sampled_cases: good.mutation?.cases ?? null } : null;
+  const n = replay?.counts, disclosures = n ? { entities: n.entities, withheld: n.withheld, with_gaps: n.with_gaps, with_unchecked_adjustments: n.with_unchecked, overrides: replay.overrides.length, sampled_cases: good.mutation?.cases ?? null, walk_forward: good.walkForward ? outcomes(good.walkForward) : null } : null;
   if (n && n.withheld === n.entities) findings.push("no_entity_rated");
   // Only known fields are kept: free text beside a true claim would borrow its support.
-  const evidence = { replay, mutation: good.mutation, stability: good.stability }, checked = conclusions.map((c) => {
+  const evidence = { replay: replay ?? {}, mutation: good.mutation, stability: good.stability }, checked = conclusions.map((c) => {
     const keys = own(CLAIM_KEYS, c?.claim), exact = keys !== undefined && Object.keys(c).filter((k) => k !== "claim").sort().join() === [...keys].sort().join();
     return exact ? { ...c, supported: CLAIMS[c.claim](evidence, c) === true } : { claim: String(c?.claim), supported: false };
   });
