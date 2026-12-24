@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { cpSync, rmSync } from "node:fs";
 import path from "node:path";
 import { tempDir } from "../support/repo.mjs";
 import { TaskStore } from "../../src/orchestration/store.mjs";
 import { runTask } from "../../src/orchestration/run.mjs";
+import { anchorFile } from "../../src/orchestration/anchor.mjs";
 import { main } from "../../src/cli/dsi.mjs";
 import { at, lead, secure, task, verify, writer } from "./kit.mjs";
 
@@ -69,16 +71,39 @@ test("missing reviewers, one function in two roles and an empty candidate are re
 
 test("the CLI lists and cancels tasks and abstains on unknown work", async (t) => {
   const home = process.env.DSI_HOME;
-  process.env.DSI_HOME = tempDir(t);
+  process.env.DSI_HOME = path.join(tempDir(t), "home");
   t.after(() => { if (home === undefined) delete process.env.DSI_HOME; else process.env.DSI_HOME = home; });
   const cli = async (...a) => { let out = ""; return { code: await main(["tasks", ...a], { out: (s) => { out += s; }, err: () => {} }), out: () => JSON.parse(out) }; };
-  assert.deepEqual((await cli("list")).out(), []);
-  const s = new TaskStore(path.join(process.env.DSI_HOME, "tasks", "tasks.sqlite"), { anchor: path.join(process.env.DSI_HOME, "receipts", "tasks.anchor.json") });
+  assert.deepEqual((await cli("list")).out(), { rolled_back: null, tasks: [] });
+  const s = new TaskStore(path.join(process.env.DSI_HOME, "tasks", "tasks.sqlite"), { anchor: anchorFile("tasks") });
   s.propose(task("a"), lead, at());
   s.close();
   assert.equal((await cli("cancel", "task.a")).code, 2);
   assert.equal((await cli("cancel", "task.a", "--actor", "actor.owner")).out().terminal_reason, "cancelled");
   assert.equal((await cli("show", "task.a")).out().events.length, 2);
+  assert.equal((await cli("show", "task.a")).out().rolled_back, null);
   assert.equal((await cli("profile", "code-analysis")).code, 0);
   assert.equal((await cli("profile", "astrology")).code, 5);
+});
+
+test("a backup of every store does not hold the anchor, and the CLI shows the rollback", async (t) => {
+  const dir = tempDir(t);
+  const env = { DSI_HOME: path.join(dir, "home") };
+  for (const bad of [env.DSI_HOME, path.join(env.DSI_HOME, "receipts"), dir]) assert.throws(() => anchorFile("tasks", { ...env, DSI_ANCHOR_DIR: bad }), { code: "anchor_inside_private_state" });
+  const old = process.env.DSI_HOME;
+  process.env.DSI_HOME = env.DSI_HOME;
+  t.after(() => { if (old === undefined) delete process.env.DSI_HOME; else process.env.DSI_HOME = old; });
+  const cli = async (...a) => { let out = ""; await main(["tasks", ...a], { out: (s) => { out += s; }, err: () => {} }); return out && JSON.parse(out); };
+  await cli("list");
+  const s = new TaskStore(path.join(env.DSI_HOME, "tasks", "tasks.sqlite"), { anchor: anchorFile("tasks") });
+  s.propose(task("a"), lead, at());
+  s.close();
+  cpSync(env.DSI_HOME, path.join(dir, "backup"), { recursive: true });
+  await cli("cancel", "task.a", "--actor", "actor.owner");
+  rmSync(env.DSI_HOME, { recursive: true });
+  cpSync(path.join(dir, "backup"), env.DSI_HOME, { recursive: true });
+  const list = await cli("list");
+  assert.equal(list.tasks[0].state, "proposed");
+  assert.ok(list.rolled_back.anchor.generation > list.rolled_back.restored.generation);
+  assert.equal(await cli("cancel", "task.a", "--actor", "actor.owner"), "");
 });
