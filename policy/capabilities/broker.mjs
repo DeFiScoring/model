@@ -62,12 +62,15 @@ function wellFormed(r) {
 const costOf = (p) => ({ calls: p.budget.max_steps, bytes: p.max_bytes, tokens: p.budget.max_tokens, wall_ms: p.budget.max_wall_ms });
 
 export class Broker {
-  #a; #p; #principals; #tools; #listeners = new Set();
+  #a; #p; #principals; #tools; #approvals; #listeners = new Set();
   /**
    * principals: { [actor]: { kind: 'model'|'tool'|'human', roles: [], approves?: [], public_key? } }
    * tools:      { [name]: { version, digest } }  pinned by the host
+   * approvals:  optional { problem(approval, context), decision(approval) }. The authority module (#47) gives one, and
+   *             then its envelope is the only accepted approval. Without it, dsi.signed-decision.v1 is used.
    */
-  constructor({ authority, principals, tools, policy = loadPolicy() }) {
+  constructor({ authority, principals, tools, policy = loadPolicy(), approvals = null }) {
+    this.#approvals = approvals ?? { decision: (a) => a.decision, problem: (a, { expected, epoch, now }) => approvalProblem(a, { principals: this.#principals, expected, epoch, now, maxAgeMs: this.#p.approval.max_age_ms, policyDigest: this.policyDigest }) };
     this.#a = authority; this.#p = policy.policy; this.policyDigest = policy.digest;
     this.#principals = structuredClone(principals); this.#tools = structuredClone(tools);
     for (const p of Object.values(this.#principals)) {
@@ -232,13 +235,10 @@ export class Broker {
       const binding = requestBinding(p);
       let approvalEnds = Infinity;
       if (needsApproval) {
-        const why = approvalProblem(r.approval, {
-          principals: this.#principals, epoch: meta.epoch, now, maxAgeMs: P.approval.max_age_ms, policyDigest: this.policyDigest,
-          expected: { actor: r.actor, operation: r.operation, subject_kind: 'permission', binding },
-        });
+        const why = this.#approvals.problem(r.approval, { epoch: meta.epoch, now, permission: p, expected: { actor: r.actor, operation: r.operation, subject_kind: 'permission', binding } });
         if (why) deny(why);
         if (p.approval_digest !== approvalDigest(r.approval)) deny('approval_mismatch');
-        const { id, decided_by, expires_at } = r.approval.decision;
+        const { id, decided_by, expires_at } = this.#approvals.decision(r.approval);
         if (this.#a.isRevoked('actor', decided_by.id)) deny('approver_not_authorized');
         if (this.#a.isRevoked('approval', id)) deny('approval_revoked');
         if (this.#a.get('SELECT 1 x FROM approvals_used WHERE approval_id = ?', id)) deny('approval_reused');
@@ -381,9 +381,9 @@ export class Broker {
   resume(approval) {
     return this.#decide('resume', {}, (now, meta) => {
       const e = this.resumeBinding();
-      const why = approvalProblem(approval, { principals: this.#principals, epoch: meta.epoch, now, maxAgeMs: this.#p.approval.max_age_ms, policyDigest: this.policyDigest, expected: { actor: null, operation: 'authority_resume', subject_kind: 'permission', binding: e.subject.digest } });
+      const why = this.#approvals.problem(approval, { epoch: meta.epoch, now, expected: { actor: null, operation: 'authority_resume', subject_kind: 'permission', binding: e.subject.digest } });
       if (why) deny(why);
-      const { id, decided_by } = approval.decision;
+      const { id, decided_by } = this.#approvals.decision(approval);
       if (this.#a.isRevoked('actor', decided_by.id)) deny('approver_not_authorized');
       if (!meta.halted || this.#a.get('SELECT 1 x FROM approvals_used WHERE approval_id = ?', id)) deny('approval_reused');
       this.#a.run('INSERT INTO approvals_used VALUES (?, ?, ?)', id, e.subject.digest, now);

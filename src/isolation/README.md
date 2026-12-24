@@ -53,3 +53,15 @@ Without root on a Linux VM, the tests that need the jail are reported as skipped
 - **Disk throughput** has no limit. Space and file counts do.
 - **arm64 and macOS** are refused.
 - **Side channels** between jobs that run at the same time.
+
+## Before anyone calls it qualified
+
+Evidence so far: 82 probes and all tests in `test/isolation`, `test/review` and `test/ops` passed on two kinds of host. They are the development host with cgroup v1 and GitHub's Ubuntu 24.04 runner with cgroup v2 (#53). The author of the runner wrote the probes and started the runs. Still missing:
+
+1. **An independent reviewer** reads the C jail and the probe list, repeats the run and adds probes of their own.
+2. **A named backend.** The owner chooses the host image and kernel. A result counts only for that pair.
+3. **Kept evidence.** The CI log holds one summary line and GitHub deletes it after a time. Keep the list of probes with the kernel, image digest and revision.
+4. **A protected check.** The job in #53 is not required, and a pull request can change the tests that it runs.
+5. **Kernel attacks.** The jail shares the host's kernel. No probe covers a kernel exploit. Hostile code needs a virtual machine that is thrown away.
+6. **A separate system user** for the broker, so that a job's host process cannot edit the authority (threat D12).
+7. **Failure of the host:** loss of power, a full disk during teardown and a host that runs for weeks were not tried.
