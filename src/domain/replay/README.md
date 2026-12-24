@@ -28,7 +28,17 @@ An independent model of what correct ingestion must leave behind, and a seeded w
 node test/domain/replay/mutation/mutate.mjs --per-file 999
 ```
 
-It edits temporary copies only. MUTATION_RESULT
+It edits temporary copies only. Result with all mutants, seed 1:
+
+| Area | Mutants | Killed | Timed out | Survived |
+|---|---|---|---|---|
+| assurance | 225 | 209 | 0 | 16 |
+| chains | 239 | 228 | 2 | 9 |
+| lending | 177 | 166 | 0 | 11 |
+| replay | 214 | 176 | 4 | 34 |
+| risk | 547 | 436 | 10 | 101 |
+
+The runner prints every survivor. Many are equivalent, such as `<` against `<=` when sorting distinct keys. They were not classified one by one, so some may still be missing tests, most likely in `risk/cascade.mjs`, `risk/hypotheses.mjs` and `risk/estimators.mjs`.
 
 ## Limits
 
