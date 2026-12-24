@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hostFacts } from '../../src/isolation/host.mjs';
+import { prepareRunner } from '../../src/isolation/runner.mjs';
 import { DISPOSABLE, skip, temporaryDir } from './fixtures/jail-harness.mjs';
 
 // Each entry removes one control from a copy of the source. The probes must
@@ -29,20 +32,37 @@ const WEAKENED = {
   'host environment': ['runner.mjs', 'const e = Object.entries({ ...env,', 'const e = Object.entries({ ...env, ...process.env,', 'secret.environment'],
   'inherited group list': ['native/jail.c', 'MUST("groups", setgroups(0, NULL));', 'gid_t zero = 0; MUST("groups", setgroups(1, &zero));', 'identity.unprivileged'],
 };
+const root = fileURLToPath(new URL('../../', import.meta.url));
+async function weakened(t, [file, from, to]) {
+  const copy = temporaryDir(t);
+  for (const d of ['src/isolation', 'src/lib', 'contracts', 'policy']) cpSync(join(root, d), join(copy, d), { recursive: true });
+  const f = join(copy, 'src/isolation', file); const text = readFileSync(f, 'utf8');
+  const changed = text.replace(from, to);
+  assert.notEqual(changed, text, `the source still contains: ${from}`);
+  writeFileSync(f, changed);
+  const weak = await import(pathToFileURL(join(copy, 'src/isolation/runner.mjs')).href);
+  return () => weak.prepareRunner({ stateDir: join(copy, 'state'), disposable: DISPOSABLE });
+}
+const names = (probe) => (e) => {
+  assert.ok(['probe_failed', 'process_cleanup_failed'].includes(e.code), `${e.code} ${e.detail}`);
+  assert.ok(e.detail.split(',').includes(probe), `${probe} not in ${e.detail}`);
+  return true;
+};
+
 test('the probes detect a weakened jail', { skip, timeout: 120_000, concurrency: 2 }, async (t) => {
-  const version = hostFacts().cgroup; const root = fileURLToPath(new URL('../../', import.meta.url));
-  await Promise.all(Object.entries(WEAKENED).filter(([, w]) => !w[4] || w[4] === version).map(([name, [file, from, to, probe]]) => t.test(name, async (tt) => {
-      const copy = temporaryDir(tt);
-      for (const d of ['src/isolation', 'src/lib', 'contracts', 'policy']) cpSync(join(root, d), join(copy, d), { recursive: true });
-      const f = join(copy, 'src/isolation', file); const text = readFileSync(f, 'utf8');
-      const changed = text.replace(from, to);
-      assert.notEqual(changed, text, `the source still contains: ${from}`);
-      writeFileSync(f, changed);
-      const weak = await import(pathToFileURL(join(copy, 'src/isolation/runner.mjs')).href);
-      await assert.rejects(weak.prepareRunner({ stateDir: join(copy, 'state'), disposable: DISPOSABLE }), (e) => {
-        assert.ok(['probe_failed', 'process_cleanup_failed'].includes(e.code), `${e.code} ${e.detail}`);
-        if (probe) assert.ok(e.detail.split(',').includes(probe), `${probe} not in ${e.detail}`);
-        return true;
-      });
-    })));
+  const version = hostFacts().cgroup;
+  await Promise.all(Object.entries(WEAKENED).filter(([, w]) => !w[4] || w[4] === version).map(([name, w]) => t.test(name, async (tt) => {
+    await assert.rejects(await weakened(tt, w), names(w[3]));
+  })));
+});
+
+// A busy host once hid a missing CPU limit: the job was slow anyway.
+test('a busy host does not hide a missing CPU limit, and a sound jail still passes', { skip, timeout: 120_000 }, async (t) => {
+  // Each loop gets its own session, so that the scheduler gives each a full share.
+  const loops = Array.from({ length: 2 * availableParallelism() }, () => spawn('/bin/sh', ['-c', 'while :; do :; done'], { detached: true, stdio: 'ignore' }));
+  t.after(() => { for (const p of loops) p.kill('SIGKILL'); });
+  const w = WEAKENED[hostFacts().cgroup === 2 ? 'no cpu share, v2' : 'no cpu share'];
+  await assert.rejects(await weakened(t, w), names('resource.cpu-share'));
+  const good = await prepareRunner({ stateDir: join(temporaryDir(t), 'state'), disposable: DISPOSABLE });
+  good.close();
 });
