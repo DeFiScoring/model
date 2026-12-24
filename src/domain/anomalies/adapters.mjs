@@ -6,7 +6,7 @@
 //   #22 src/domain/replay          ingestion ledger
 //   #21 src/domain/chains          canonical replay, reorganizations
 import { assertContract } from "../../contracts/index.mjs";
-import { compare } from "../../lib/canonical.mjs";
+import { compare, digest } from "../../lib/canonical.mjs";
 import { DsiError } from "../../lib/errors.mjs";
 import { ABSTAINED, CATEGORIES } from "./classify.mjs";
 import { assertRecord, iso, recordDigest, subjectKey, time } from "./observation.mjs";
@@ -71,8 +71,8 @@ export function toLedgerItem(o, { licence, owner }) {
  */
 export function chainRecords(replay, { network, source, upstream, known_at, block }) {
   const found = replay.snapshot().incidents.filter((i) => i.kind === "reorg");
-  return found.map((i, n) => assertRecord({
-    type: "chain", id: `chain.replay.reorg.${n}`, network, event: "reorg", source, upstream, basis: "linked", block: block(i.replaced_by.at(-1)), ancestor: i.ancestor, orphaned: [...i.orphaned],
+  return found.map((i) => assertRecord({
+    type: "chain", id: `chain.replay.reorg.${digest([network, i.ancestor, i.orphaned, i.replaced_by]).slice(0, 24)}`, network, event: "reorg", source, upstream, basis: "linked", block: block(i.replaced_by.at(-1)), ancestor: i.ancestor, orphaned: [...i.orphaned],
     effective_at: known_at(i), collected_at: known_at(i), first_known_at: known_at(i),
   }));
 }

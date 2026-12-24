@@ -22,7 +22,8 @@ const DECIMAL = /^-?(?:0|[1-9]\d{0,38})(?:\.\d{1,18})?$/;
 const OBSERVATION = ["type", "id", "network", "protocol", "subject", "metric", "provider", "upstream", "block", "effective_at", "collected_at", "first_known_at", "revision", "correction_of", "correction_reason", "status", "value", "unit", "decimals", "missing_reason", "completeness", "schema_revision", "model_revision", "finality"];
 const CHAIN = ["type", "id", "network", "event", "source", "upstream", "basis", "block", "ancestor", "orphaned", "effective_at", "collected_at", "first_known_at"];
 
-const id = (v) => typeof v === "string" && v.length <= 128 && ID.test(v);
+/** Names that every object already has, such as `constructor`, are refused: names are used as keys. */
+const id = (v) => typeof v === "string" && v.length <= 128 && ID.test(v) && !(v in Object.prototype);
 const nat = (v) => Number.isSafeInteger(v) && v >= 0;
 /**
  * Milliseconds, or NaN. Accepts exactly what the shared `utcMillis` accepts, but

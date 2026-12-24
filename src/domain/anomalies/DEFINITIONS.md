@@ -15,7 +15,7 @@ One verdict per subject (network, subject, metric) per tick. A verdict at time T
 
 The last two are abstentions.
 
-- **Independent** means a different known upstream. Providers with one upstream count once. A provider whose upstream is unknown never adds independence. Lineage is taken from the calibration window, not from later claims.
+- **Independent** means a different known upstream. Providers with one upstream count once. A provider whose upstream is unknown never adds independence. Lineage is taken from the calibration window. A later claim can only reduce independence: a provider that names another one's upstream counts as part of it.
 - **Unusual** is measured against the spread in the calibration window, which ends before the first decision. Changes under 1,500 parts per million never count.
 - **Low activity** is affirmed by the provider with the status `no_activity`. Silence is not low activity.
 - **Precedence** when several things happen at once: chain, shared upstream, provider, model, conflict, real change. The others are listed as further findings.
@@ -29,3 +29,14 @@ The last two are abstentions.
 - **One lineage, nothing unusual** is `none`. The same lineage reporting an unusual change is `insufficient_evidence`.
 - **A node source that fails alone** is not a fault of any subject.
 - **History.** A threshold needs 30 calibration samples after the first 12 readings. A new level counts as unusual until it is the middle of the last 12 readings, about 6 ticks.
+
+## Added after the adversarial review, before the second set was scored
+
+- **Same time.** Values are compared at a common effective time, within half a tick. A slower source is not blamed for what happened since its last reading. A move that no other current source can confirm is `insufficient_evidence`.
+- **No known spread between sources** is `insufficient_evidence` for a subject with two or more, because a wrong one could not be noticed. The same holds when the calibration names no single protocol or unit.
+- **A constant offset** in the calibration window is normal for that provider. The classifier cannot tell that a source was always wrong.
+- **Chain sources** need calibration. The one exception is the replay of our own headers (`replay_source`). One height counts only when a second independent source is near it.
+- **A halt** is measured from the last time the height grew. Feeds that show newer blocks make it `unknown`.
+- **Removed blocks** are confirmed one by one. Two reports confirm a block only when both name it. A block that became canonical again stays excluded.
+- **History no longer stored** gives a restatement without a new outcome, never a different one.
+- **The clock** follows calibrated sources. One record more than 10 ticks ahead waits for a second independent source.

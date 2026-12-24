@@ -92,11 +92,11 @@ test("hostile input: bounded buffer, time jumps, reused IDs and subject floods",
   const x = dev("quiet"), rows = live(x), s = started(x, { over: { max_buffer: 50, max_subjects: 3 } }), o = rows.find((r) => r.type === "observation");
   assert.deepEqual(s.engine.push({ ...o, first_known_at: "2027-01-01T00:00:00Z" }), { ok: false, reason: "time_too_far_ahead" });
   assert.equal(s.engine.push(null).reason, "malformed:malformed");
-  assert.equal(s.engine.push(o).ok, true); assert.equal(s.engine.push(o).repeat, true); assert.equal(s.engine.push({ ...o, value: "7.00000000" }).reason, "id_reused");
+  assert.equal(s.engine.push(o).ok, true); assert.equal(s.engine.push(o).repeat, true); assert.equal(s.engine.push({ ...o, value: "7.00000000" }).ok, true, "which of the two counts is decided at the tick, not by arrival");
   for (let i = 0; i < 100; i++) s.engine.push({ ...o, id: `flood.${i}`, subject: `market.f${i}` });
-  assert.equal(s.engine.size().buffer, 50); assert.equal(s.engine.stats().refused.buffer_full, 51);
+  assert.equal(s.engine.size().buffer, 50); assert.equal(s.engine.stats().refused.buffer_full, 52);
   s.engine.advance(atTick(2));
-  assert.equal(s.engine.size().subjects, 3); assert.equal(s.engine.stats().refused.too_many_subjects, 48);
+  assert.equal(s.engine.size().subjects, 3); assert.equal(s.engine.stats().refused.id_reused, 1); assert.equal(s.engine.stats().refused.too_many_subjects, 47);
   throws(() => s.engine.prime([]), "already_started");
 });
 test("revisions of one reading are capped, and the cap is reported", () => {

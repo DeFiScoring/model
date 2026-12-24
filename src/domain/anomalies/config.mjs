@@ -18,13 +18,15 @@ export const DEFAULTS = Object.freeze({
   repeat_limit: 3,                 // repeats of one reading inside `hold_ticks` before it counts as a fault
   frozen: 4,                       // equal values in a row that make a diverging feed a stale one
   hold_ticks: 10,                  // how long a dated event (reorg, correction, bad clock) stays the explanation
+  jump_ticks: 10,                  // a record further ahead than this moves the clock only when a second source confirms it
+  replay_source: "replay.local",   // our own header replay: the one source of linked reorganizations that needs no calibration
   retain_verdicts: 40,             // verdicts per subject that a correction can still recompute
 });
 export function configure(over = {}) {
   const c = { ...DEFAULTS, ...over };
   for (const [k, v] of Object.entries(c)) {
     if (!Object.hasOwn(DEFAULTS, k)) throw new DsiError("usage", "unknown_setting", k);
-    if (k === "estimator" ? !ESTIMATORS.includes(v) : !Number.isSafeInteger(v) || v < (["lateness_ms", "skew_ms", "complete_slack_ppm"].includes(k) ? 0 : 1)) throw new DsiError("usage", "bad_setting", k);
+    if (k === "estimator" ? !ESTIMATORS.includes(v) : k === "replay_source" ? typeof v !== "string" || !/^[a-z][a-z0-9.-]{2,63}$/.test(v) : !Number.isSafeInteger(v) || v < (["lateness_ms", "skew_ms", "complete_slack_ppm"].includes(k) ? 0 : 1)) throw new DsiError("usage", "bad_setting", k);
   }
   // What one read may scan plus the retained verdicts must fit in the stored history,
   // or a recomputed verdict could rest on less than the first one.
