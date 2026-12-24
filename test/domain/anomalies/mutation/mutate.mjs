@@ -22,27 +22,29 @@ const jobs = v.files.split(",").flatMap((file) => {
   return all.map((m) => [digest([v.seed, m.p, m.at, m.to]), m]).sort((a, b) => compare(a[0], b[0])).slice(0, Number(v["per-file"])).map(([, m]) => m);
 });
 const files = (dir) => readdirSync(path.join(dir, TESTS)).filter((f) => f.endsWith(".test.mjs")).map((f) => `${TESTS}/${f}`);
-const run = (dir) => new Promise((done) => {
+const run = (dir, together = 1) => new Promise((done) => {
   // The first failing file is enough. A mutant that loops for ever is stopped with its whole process group.
-  const p = spawn(process.execPath, ["--test", "--test-concurrency=1", "--test-reporter=tap", ...files(dir)], { cwd: dir, stdio: ["ignore", "pipe", "ignore"], detached: true, env: { PATH: process.env.PATH } });
+  const p = spawn(process.execPath, ["--test", `--test-concurrency=${together}`, "--test-reporter=tap", ...files(dir)], { cwd: dir, stdio: ["ignore", "pipe", "ignore"], detached: true, env: { PATH: process.env.PATH } });
   let late = false; const stop = () => { try { process.kill(-p.pid, "SIGKILL"); } catch { /* already gone */ } }, timer = setTimeout(() => { late = true; stop(); }, 120_000);
   p.stdout.on("data", (d) => { if (/^\s*not ok /m.test(String(d))) stop(); });
   p.on("exit", (c) => { clearTimeout(timer); done(late ? "timeout" : c === 0 ? "passed" : "failed"); });
 });
-const total = jobs.length, survivors = [], timeouts = []; let killed = 0, healthy = true;
+const survivors = [], timeouts = []; let killed = 0, healthy = false, baseline = null;
 await Promise.all(Array.from({ length: Number(v.jobs) }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "dsi-mutate-"));
   try {
-    for (const d of ["src", "test", "contracts", "package.json"]) cpSync(path.join(root, d), path.join(dir, d), { recursive: true });
+    for (const d of ["src", "test", "contracts", "intake", "compat", "package.json"]) cpSync(path.join(root, d), path.join(dir, d), { recursive: true });
     symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"));
-    for (let j; (j = jobs.shift());) {
+    // Unchanged code has to pass first, or no kill means anything. One copy is checked for all of them.
+    baseline ??= run(dir, Number(v.jobs)).then((x) => { healthy = x === "passed"; });
+    await baseline;
+    for (let j; healthy && (j = jobs.shift());) {
       const f = path.join(dir, j.p), text = readFileSync(f, "utf8"), name = `${j.p}:${j.line}${j.from}->${j.to}`;
       writeFileSync(f, text.slice(0, j.at) + j.to + text.slice(j.at + j.from.length));
       const r = await run(dir); writeFileSync(f, text);
       if (r === "passed") survivors.push(name); else if (r === "timeout") timeouts.push(name); else killed++;
     }
-    if ((await run(dir)) !== "passed") healthy = false; // unchanged code has to pass, or no kill means anything
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }));
-process.stdout.write(`${JSON.stringify({ schema: "dsi.anomaly-mutation/1", seed: v.seed, per_file: Number(v["per-file"]), mutants: total, killed, timeouts: timeouts.sort(compare), survivors: survivors.sort(compare), unchanged_code_passes: healthy }, null, 1)}\n`);
+process.stdout.write(`${JSON.stringify({ schema: "dsi.anomaly-mutation/1", seed: v.seed, per_file: Number(v["per-file"]), mutants: killed + survivors.length + timeouts.length, not_run: jobs.length, killed, timeouts: timeouts.sort(compare), survivors: survivors.sort(compare), unchanged_code_passes: healthy }, null, 1)}\n`);
 process.exitCode = healthy ? 0 : 2;
