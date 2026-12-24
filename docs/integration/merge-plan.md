@@ -69,14 +69,15 @@ Revert the merge commit with `git revert -m 1`, newest first. Never rewrite `mai
 | To take out | First take out | What is left behind |
 |---|---|---|
 | 56 | nothing | nothing |
-| 19 | 56 | nothing |
+| 41 | 56 | nothing |
 | 39 | 56, 41 | task databases under `DSI_HOME/tasks` |
 | 42, 52 | 56 | nothing |
-| 20 | 56 | usage ledgers under `DSI_HOME` |
-| 21 | 56 | knowledge stores under `DSI_HOME`. Publish a revocation notice first if a release was used |
+| 37 | 56 | usage ledgers under `DSI_HOME` |
+| 44 | 56 | knowledge stores under `DSI_HOME`. Publish a revocation notice first if a release was used |
 | 53 | nothing. The jail tests then no longer run in CI | nothing |
 | 40 | 56, 53 | authority and anchor files. Halt the authority first |
-| 22 | 56 | nothing |
+| 57 | 56 | nothing |
+| 38 | 56, 57 | nothing |
 | 36 | 56, 41, 39 | nothing |
 | 35 | 56, 41, 39, 36 | nothing |
 | 43 | the users of the service roles, if any exist by then | nothing |
