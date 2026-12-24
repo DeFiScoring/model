@@ -43,6 +43,10 @@ test("documents that contradict code, cite moved files or use a superseded decis
   const list = report.findings.map((f) => `${f.kind}:${f.status}:${f.reason}:${f.subjects.map((s) => s.path).join(",")}`);
   assert.deepEqual(list.sort(), ["contradictory_documentation:verified:document_and_code_state_different_values:docs/a.md,src/a.mjs", "stale_document:verified:cited_file_was_renamed:docs/a.md,src/old.mjs", "superseded_decision:verified:document_cites_a_superseded_decision:docs/a.md,docs/decisions/1-one.md", "superseded_decision:verified:status_does_not_say_superseded:docs/decisions/1-one.md"]);
 });
+test("a missing link is probable, and a missing path in code marks is unknown", (t) => {
+  const r = repository(t, { "docs/a.md": "# A\n\nSee [x](gone.md) and `docs/other-repository.md`.\n" });
+  assert.deepEqual(kinds(reconcile(backlog([]), read(r)).report, "stale_document").map((f) => [f.status, f.subjects[1].path]).sort(), [["probable", "docs/gone.md"], ["unknown", "docs/other-repository.md"]]);
+});
 test("two documents without a definition in code are only a place to look", (t) => {
   const r = repository(t, { "docs/a.md": "# A\n\n`MAX_ROWS` is 5. | `loan_age` | 0.1 |\n", "docs/b.md": "# B\n\n`MAX_ROWS` is 6. | `loan_age` | 0.2 |\n" });
   assert.deepEqual(kinds(reconcile(backlog([]), read(r)).report, "contradictory_documentation").map((f) => [f.status, f.detail.name]), [["unknown", "MAX_ROWS"]]);

@@ -182,7 +182,9 @@ export function documentFindings(facts) {
       if (seen.has(r.path) || facts.under(r.path.replace(/\/$/, "")).length || !(r.link || root.has(r.path.split("/")[0]) && r.path.includes("/"))) continue;
       seen.add(r.path);
       const to = facts.renamed(r.path);
-      add("stale_document", to || Object.hasOwn(facts.data.renames, r.path) || facts.data.commits.some((c) => c.files.some((f) => f.status === "D" && f.path === r.path)) ? "verified" : "probable", to ? "cited_file_was_renamed" : "cited_file_does_not_exist", [D(d.path), D(r.path)], [facts.cite(d.path, r.span)], to ? { renamed_to: to } : {});
+      // A name in code marks that history never had can belong to another repository or to a plan. A relative link cannot.
+      const was = to || Object.hasOwn(facts.data.renames, r.path) || facts.data.commits.some((c) => c.files.some((f) => f.status === "D" && f.path === r.path));
+      add("stale_document", was ? "verified" : r.link ? "probable" : "unknown", to ? "cited_file_was_renamed" : was ? "cited_file_was_removed" : r.link ? "linked_file_does_not_exist" : "named_path_is_not_in_this_repository", [D(d.path), D(r.path)], [facts.cite(d.path, r.span)], to ? { renamed_to: to } : {});
     }
   }
   const defined = Map.groupBy(constants, (c) => c.name), said = Map.groupBy(documents.flatMap((d) => (files[d.path].role === "decision" ? [] : d.values.map((v) => ({ path: d.path, ...v })))), (v) => v.name);

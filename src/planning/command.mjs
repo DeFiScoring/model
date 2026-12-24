@@ -18,7 +18,7 @@ import { buildSpec, reach, specProblems } from "./spec.mjs";
 import { buildRepository, generate, REPO } from "./synthetic.mjs";
 
 export const name = "plan";
-export const summary = "Offline planning: plan records|report|spec|schedule|changes|impact|history|bench [--backlog FILE] [--repo DIR --name OWNER/REPO --rev REV [--index FILE]] [--ownership FILE] [--issue N] [--kind K] [--at UTC] [--writers N] [--markdown] [TARGET...]";
+export const summary = "Offline planning: plan records|report|spec|schedule|changes|impact|history|bench [--backlog FILE] [--repo DIR --name OWNER/REPO --rev REV [--index FILE]] [--ownership FILE] [--reference OWNER/REPO=DIR@REV] [--issue N] [--kind K] [--at UTC] [--writers N] [--markdown] [TARGET...]";
 const ACTIONS = ["records", "report", "spec", "schedule", "changes", "impact", "history", "bench"];
 
 const json = (p) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return fail("usage", "unreadable_input"); } };
@@ -36,7 +36,7 @@ function readIndex(file) {
 /** Reads files and Git objects, and prints. It has no way to publish. */
 export function run(argv, io) {
   const s = { type: "string" };
-  const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { backlog: s, repo: s, name: s, rev: s, index: s, ownership: s, issue: s, kind: s, at: s, writers: s, seed: s, records: s, title: s, markdown: { type: "boolean" } } });
+  const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { backlog: s, repo: s, name: s, rev: s, index: s, ownership: s, issue: s, kind: s, at: s, writers: s, seed: s, records: s, title: s, reference: { type: "string", multiple: true }, markdown: { type: "boolean" } } });
   const [action, ...targets] = positionals;
   if (!ACTIONS.includes(action)) fail("usage", "unknown_action", ACTIONS.join(", "));
   if (action === "bench") return bench(v, io);
@@ -53,7 +53,8 @@ export function run(argv, io) {
   }
   if (action === "spec" && !snapshot && !v.title) fail("usage", "backlog_or_title_required");
   if (action !== "spec" && !snapshot) fail("usage", "backlog_required");
-  const reconciled = snapshot ? reconcile(snapshot, facts, { ownership: v.ownership ? checkOwnership(json(v.ownership)) : null, ...(v.at ? { at: v.at } : {}) }) : null;
+  const references = (v.reference ?? []).map((x) => { const m = /^([\w.-]+\/[\w.-]+)=(.+)@([^@]+)$/.exec(x) ?? fail("usage", "bad_reference"); return readRepository({ name: m[1], clone: m[2], rev: m[3] }); });
+  const reconciled = snapshot ? reconcile(snapshot, facts, { references, ownership: v.ownership ? checkOwnership(json(v.ownership)) : null, ...(v.at ? { at: v.at } : {}) }) : null;
   if (action === "records") return show(Object.fromEntries(Object.entries(catalog(snapshot, facts)).map(([k, c]) => [k, { known: c.known, reason: c.reason, count: c.known ? c.records.length : null, ...(targets.includes(k) ? { records: c.records } : {}) }])));
   if (action === "report") return show(reconciled, renderReport);
   if (action === "changes") return show(proposeChanges(snapshot, reconciled.report), renderChanges);
