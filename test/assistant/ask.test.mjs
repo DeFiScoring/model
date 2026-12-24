@@ -147,7 +147,7 @@ test("a failed inference is an abstention with its cause", async (t) => {
 });
 
 test("the read-only policy allows public local inference and nothing else", () => {
-  const p = { ...samples.permission, operation: "local_inference", paths: [], inputs: [{ digest: "0".repeat(64), classification: "public", bytes: 1 }], budget: { ...samples.permission.budget, max_files: 0, max_changed_lines: 0 } };
+  const p = { ...samples.permission, operation: "model_infer", host: "local-model", paths: [], inputs: [{ digest: "0".repeat(64), classification: "public", bytes: 1 }], budget: { ...samples.permission.budget, max_files: 0, max_changed_lines: 0 } };
   const o = (x) => readOnlyBroker.authorize({ ...p, ...x }).outcome;
   assert.deepEqual([o({}), o({ operation: "write_file" }), o({ host: "example.com" }), o({ paths: ["src/"] }), o({ inputs: [{ ...p.inputs[0], classification: "internal" }] }), o({ budget: { ...p.budget, max_files: 1 } })], ["allow", "deny", "deny", "deny", "deny", "deny"]);
   assert.equal(createBackend({ ...DEMO_BACKEND, allow_unqualified: false }, {}), null);

@@ -13,9 +13,10 @@
 //   metered is returned as a failure.
 // No call moves to another model, provider or host after a failure.
 import crypto from "node:crypto";
-import { decisionAllows, assertContract } from "../contracts/index.mjs";
-import { digest, sha256 } from "../lib/canonical.mjs";
+import { assertContract } from "../contracts/index.mjs";
+import { compare, digest, sha256 } from "../lib/canonical.mjs";
 import { InferenceError, failure, FROM_RUNTIME, fromScheduler } from "./errors.mjs";
+import { OPERATION, requestGrant } from "./grants.mjs";
 import { deadlineIn } from "./ports.mjs";
 import { newScope, runInScope, scoped } from "./scope.mjs";
 import { schemaProblems, validateAgainst } from "./structured.mjs";
@@ -51,11 +52,13 @@ const unfence = (t) => { const m = /^```(?:json)?\n([\s\S]*)\n```$/.exec(t.trim(
 
 /* models: [{ model_id, provider, digest, synthetic?, shared_bytes, own_bytes_per_token, template_sha256?, tokenizer_sha256? }]
  * registry: website routing entries for the same model ids. */
-export function createGateway({ upstream, providers, models, registry, hardware, limits, policy, broker = DENY_BROKER, meter, authorizeModel = () => false, switch_file, now = () => performance.now(), clock = Date.now }) {
+export function createGateway({ upstream, providers, models, registry, hardware, limits, policy, broker = DENY_BROKER, meter, authorizeModel = () => false, switch_file, grant_poll_ms = 250, now = () => performance.now(), clock = Date.now }) {
   if (!meter) throw new Error("a meter is required");
   if (providers.some((p) => !["loopback", "in-process"].includes(p.locality))) throw new InferenceError("remote_denied");
   const bindings = new Map(models.map((m) => [m.model_id, Object.freeze({ ...m })]));
   const byProvider = new Map(providers.map((p) => [p.id, p]));
+  /** Pin this digest in the capability policy. It changes when any model binding changes. */
+  const tool = Object.freeze({ name: OPERATION.tool, version: "1", digest: digest([...bindings.values()].sort((a, b) => compare(a.model_id, b.model_id))) });
   const runtime = upstream.runtime.createRuntime({ providers: providers.map(scoped), authorizeModel });
   const jobs = new Map();
 
@@ -69,24 +72,31 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     if (!b) stop("model_not_approved", "no binding");
     if (job.task.model_id !== undefined && job.task.model_id !== model_id) stop("no_qualified_route", "another model was chosen");
     if (switch_file && readSwitch(switch_file) !== "enabled") stop("halted", "kill_switch");
-    /* A grant can lapse while the job waits in the queue. */
-    const again = await authorize(job.task, job.need, model_id);
-    if (again) { job.failure = again; throw new Error(again.code); }
-    const r = job.reserve(b);
-    if (!r.ok) stop(r.code, r.reason);
-    job.reservation = r.reservation_id;
-    if (signal.aborted) { job.finished = true; meter.releaseMemory(job.reservation); throw new Error("cancelled"); }
-
-    const native = job.request.schema && providerHas(b.provider, "json-output");
-    job.structured_mode = !job.request.schema ? null : native ? "backend-constrained" : "checked-after";
-    const scope = job.scope = newScope({ schema: native ? job.request.schema : undefined });
+    /* Asked again here: a permission can lapse while the job waits, and only now is the model known. */
+    const { error: denied, grant } = await authorize(job.task, job.need, model_id);
+    if (denied) { job.failure = denied; throw new Error(denied.code); }
+    const lost = new AbortController();
+    let unwatch = () => {}, dispatched = false, t0 = 0;
     try {
+      const r = job.reserve(b);
+      if (!r.ok) stop(r.code, r.reason);
+      job.reservation = r.reservation_id;
+      if (signal.aborted) throw new Error("cancelled");
+      const refused = await grant.start();
+      if (refused) stop(refused.code, refused.detail);
+      unwatch = grant.watch((f) => { job.failure ??= f; lost.abort(); });
+
+      const native = job.request.schema && providerHas(b.provider, "json-output");
+      job.structured_mode = !job.request.schema ? null : native ? "backend-constrained" : "checked-after";
+      const scope = job.scope = newScope({ schema: native ? job.request.schema : undefined });
+      dispatched = true; t0 = now();
       const out = await runInScope(scope, () => runtime.generate({
         provider: b.provider, model: model_id, messages: job.request.messages, max_output_tokens: max_tokens, context_tokens: job.context_tokens,
         temperature: job.request.temperature ?? 0, response_format: native ? "json" : "text", deadline_ms: job.timeout_ms,
         ...(job.request.seed !== undefined ? { seed: job.request.seed } : {}), ...(job.request.stop ? { stop: job.request.stop } : {}),
-      }, { signal }));
+      }, { signal: AbortSignal.any([signal, lost.signal]) }));
       await scope.work;
+      if (lost.signal.aborted) stop("policy_denied");
       if (!out.ok) {
         if (scope.error && !["cancelled", "timeout"].includes(out.error.code)) stop(scope.error.code, scope.error.detail);
         /* JSON cut off by the token cap reads as malformed; name the real cause. */
@@ -96,7 +106,12 @@ export function createGateway({ upstream, providers, models, registry, hardware,
       job.result = out.result;
       return { text: out.result.text, tokens_in: out.result.usage.prompt_tokens, tokens_out: out.result.usage.output_tokens };
     } finally {
+      unwatch();
+      const ev = job.scope?.evidence ?? {};
+      const used = job.result ? job.result.usage.prompt_tokens + job.result.usage.output_tokens : Number.isSafeInteger(ev.tokens_in) && Number.isSafeInteger(ev.tokens_out) ? ev.tokens_in + ev.tokens_out : job.need.max_tokens;
+      await grant.settle(dispatched ? { calls: 1, bytes: job.need.bytes, tokens: used, wall_ms: Math.ceil(now() - t0) } : undefined);
       job.finished = true;
+      /* Before settlement the meter still needs the memory held; settle() releases it. */
       if (job.settled) meter.releaseMemory(job.reservation);
     }
   }
@@ -109,27 +124,23 @@ export function createGateway({ upstream, providers, models, registry, hardware,
   const offHalt = meter.onHalt(halt);
   const offSwitch = switch_file ? watchSwitch(switch_file, (r) => meter.halt(r)) : () => {};
 
-  /* The request names the exact model binding and input digest, so a decision cannot cover another. */
+  /* The input digest covers the messages and, once chosen, the exact model binding, so a decision cannot cover another. */
   async function authorize(task, { bytes, input_digest, max_tokens, timeout_ms }, model_id) {
     const at = clock();
     let permission;
     try {
       permission = assertContract("permission", {
         schema: "dsi.permission.v1", id: `permission.inference.${crypto.randomUUID()}`, actor: task.actor, task_id: task.task_id,
-        purpose: task.kind, operation: "local_inference",
-        tool: { name: "tool.inference", version: "1", digest: digest(model_id ? bindings.get(model_id) : [...bindings.values()]) },
-        inputs: [{ digest: input_digest, classification: task.classification, bytes }], paths: [], host: null, max_bytes: bytes,
+        purpose: task.purpose ?? task.kind, operation: OPERATION.operation, tool,
+        inputs: [{ digest: digest({ input: input_digest, model: model_id ? bindings.get(model_id) : null }), classification: task.classification, bytes }], paths: [], host: OPERATION.host, max_bytes: bytes,
         budget: { max_steps: 1, max_wall_ms: timeout_ms, max_tokens, max_files: 0, max_changed_lines: 0 },
         approval_digest: task.approval_digest ?? null, requested_at: new Date(at).toISOString(), expires_at: new Date(at + timeout_ms + 1000).toISOString(),
       });
-    } catch { return failure("invalid_request", "task"); }
-    let decision;
-    try { decision = await broker.authorize(permission); } catch { return failure("policy_denied", "broker_error"); }
-    const v = decisionAllows(decision, { kind: "permission", subjectKind: "permission", subject: permission, at: new Date(clock()).toISOString() });
-    return v.ok ? null : failure("policy_denied", v.reason);
+    } catch { return { error: failure("invalid_request", "task") }; }
+    return requestGrant(broker, permission, { clock, poll_ms: grant_poll_ms });
   }
 
-  /* task: { task_id, attempt, kind, risk, actor (contract actor), classification, approval_digest?, model_id? } */
+  /* task: { task_id, attempt, kind, risk, actor (contract actor), classification, purpose?, approval_digest?, model_id? } */
   async function submit(task, request, { signal } = {}) {
     const t0 = now();
     const bad = checkRequest(request) ?? (TASK_ID.test(task?.task_id ?? "") && task.task_id.length <= 100 && Number.isSafeInteger(task.attempt) && task.attempt >= 0 ? null : failure("invalid_request", "task"));
@@ -143,8 +154,10 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     const context_tokens = estimateContext(messages), timeout_ms = request.timeout_ms ?? 120_000;
     if (!Number.isSafeInteger(timeout_ms) || timeout_ms < 1) return done(failure("invalid_request", "timeout_ms"));
     const need = { bytes, input_digest: digest(req.messages), max_tokens: context_tokens + request.max_output_tokens, timeout_ms };
-    const denied = await authorize(task, need);
-    if (denied) return done(denied);
+    /* A first check, so that work which policy forbids never waits in the queue. Its grant goes back unused. */
+    const first = await authorize(task, need);
+    if (first.error) return done(first.error);
+    await first.grant.settle();
     for (const p of byProvider.values()) if (!features.has(p.id)) {   // an unreachable backend is asked again next time
       const c = await runtime.capabilities(p.id);
       if (c.ok) features.set(p.id, [...new Set(c.models.flatMap((m) => m.features))]);
@@ -221,24 +234,40 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     if (stopped || (switch_file && readSwitch(switch_file) !== "enabled")) return { ok: false, error: failure("halted") };
     const bytes = texts.reduce((n, t) => n + Buffer.byteLength(t), 0);
     const tokens = Math.ceil(bytes / 3) + 8 * texts.length;
-    const denied = await authorize({ ...task, kind: "embedding" }, { bytes, input_digest: digest(texts), max_tokens: tokens, timeout_ms }, model_id);
+    const { error: denied, grant } = await authorize({ ...task, kind: "embedding" }, { bytes, input_digest: digest(texts), max_tokens: tokens, timeout_ms }, model_id);
     if (denied) return { ok: false, error: denied };
-    let ok = false;
-    try { ok = await authorizeModel(b.provider, model_id) === true; } catch { /* denied */ }
-    if (!ok) return { ok: false, error: failure("model_not_approved") };
-    const r = meter.reserve({ task_id: task.task_id, attempt: task.attempt, model_id, backend: b.provider, context_tokens: tokens, tokens, wall_ms: timeout_ms, shared_bytes: b.shared_bytes, own_bytes: 0 });
-    if (!r.ok) return { ok: false, error: failure(r.code, r.reason) };
-    const t0 = now(), { signal: timer, clear } = deadlineIn(timeout_ms);
-    let out = null, error = null;
-    try { out = await p.embed({ texts, signal: signal ? AbortSignal.any([signal, timer]) : timer }); }
-    catch (e) { error = failure(timer.aborted ? "timeout" : e?.code ?? "backend_error"); } finally { clear(); }
-    try { meter.settle(r.reservation_id, { outcome: error ? (["timeout", "cancelled"].includes(error.code) ? error.code : "failed") : "completed", error_code: error?.code ?? null, tokens_in: out?.tokens_in ?? null, tokens_out: out ? 0 : null, wall_ms: now() - t0 }); }
-    catch { error = failure("meter_unavailable"); }
+    let out = null, error = null, t0 = null;
+    const lost = new AbortController();
+    let unwatch = () => {};
+    try {
+      let ok = false;
+      try { ok = await authorizeModel(b.provider, model_id) === true; } catch { /* denied */ }
+      if (!ok) return { ok: false, error: failure("model_not_approved") };
+      const r = meter.reserve({ task_id: task.task_id, attempt: task.attempt, model_id, backend: b.provider, context_tokens: tokens, tokens, wall_ms: timeout_ms, shared_bytes: b.shared_bytes, own_bytes: 0 });
+      if (!r.ok) return { ok: false, error: failure(r.code, r.reason) };
+      const refused = await grant.start();
+      const { signal: timer, clear } = deadlineIn(timeout_ms), start = now();
+      if (refused) error = refused;
+      else {
+        let gone = null;
+        unwatch = grant.watch((f) => { gone = f; lost.abort(); });
+        t0 = start;
+        try { out = await p.embed({ texts, signal: AbortSignal.any([timer, lost.signal, ...(signal ? [signal] : [])]) }); }
+        catch (e) { error = gone ?? failure(timer.aborted ? "timeout" : e?.code ?? "backend_error"); }
+        if (gone) { error = gone; out = null; }
+      }
+      clear();
+      try { meter.settle(r.reservation_id, { outcome: error ? (["timeout", "cancelled"].includes(error.code) ? error.code : "failed") : "completed", error_code: error?.code ?? null, tokens_in: out?.tokens_in ?? null, tokens_out: out ? 0 : null, dispatched: !refused, wall_ms: now() - start }); }
+      catch { error = failure("meter_unavailable"); }
+    } finally {
+      unwatch();
+      await grant.settle(t0 === null ? undefined : { calls: 1, bytes, tokens: out?.tokens_in ?? tokens, wall_ms: Math.ceil(now() - t0) });
+    }
     return error ? { ok: false, error } : { ok: true, model_id, ...out };
   }
 
   return Object.freeze({
-    submit, embed, snapshot: () => ({ stopped, scheduler: scheduler.snapshot(), meter: meter.snapshot() }),
+    tool, submit, embed, snapshot: () => ({ stopped, scheduler: scheduler.snapshot(), meter: meter.snapshot() }),
     halt: (reason = "operator") => meter.halt(reason), idle: () => scheduler.idle(),
     close: () => { offHalt(); offSwitch(); scheduler.halt(); },
   });

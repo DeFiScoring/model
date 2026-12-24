@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { createGateway, estimateContext } from "../inference/gateway.mjs";
+import { OPERATION } from "../inference/grants.mjs";
 import { PORTS } from "../inference/ports.mjs";
 import { createLoopbackProvider } from "../inference/providers/loopback.mjs";
 import { digest } from "../lib/canonical.mjs";
@@ -9,11 +10,11 @@ import { fail } from "../lib/errors.mjs";
 import { openLedger } from "../telemetry/ledger.mjs";
 import { createMeter } from "../telemetry/meter.mjs";
 
-const POLICY = Object.freeze({ schema: "dsi.ask-policy.v1", operation: "local_inference", host: null, paths: 0, classification: "public", max_tokens: 32768 });
-/** Allows exactly one thing: local inference over public text with no network, file or write scope. */
+const POLICY = Object.freeze({ schema: "dsi.ask-policy.v1", operation: OPERATION.operation, host: OPERATION.host, paths: 0, classification: "public", max_tokens: 32768 });
+/** Allows exactly one thing: local inference over public text with no other host, file or write scope. */
 export const readOnlyBroker = Object.freeze({
   authorize(p) {
-    const ok = p.operation === POLICY.operation && p.host === null && p.paths.length === 0 && p.inputs.every((i) => i.classification === "public")
+    const ok = p.operation === POLICY.operation && p.host === POLICY.host && p.paths.length === 0 && p.inputs.every((i) => i.classification === "public")
       && p.budget.max_files === 0 && p.budget.max_changed_lines === 0 && p.budget.max_tokens <= POLICY.max_tokens;
     return {
       schema: "dsi.decision.v1", id: `decision.${crypto.randomUUID()}`, kind: "permission", subject: { kind: "permission", digest: digest(p) }, outcome: ok ? "allow" : "deny", reason: ok ? "read_only_local_inference" : "outside_ask_policy",
@@ -44,7 +45,7 @@ export function createBackend(config, { switch_file, state_dir, provider, timeou
     async infer({ messages, schema }) {
       const max_output_tokens = Math.min(config.max_output_tokens, config.context_tokens - estimateContext(messages));
       if (max_output_tokens < 64) return { ok: false, error: { code: "context_exceeded" } };
-      return gateway.submit({ task_id: `task.ask.${run_id}`, attempt: 0, kind: "unqualified_ask", risk: "low", actor: { id: "model.local", role: "repository-analyst", kind: "model" }, classification: "public" }, { messages, schema, max_output_tokens, timeout_ms, temperature: 0 });
+      return gateway.submit({ task_id: `task.ask.${run_id}`, attempt: 0, kind: "unqualified_ask", purpose: "answer", risk: "low", actor: { id: "model.local", role: "repository-analyst", kind: "model" }, classification: "public" }, { messages, schema, max_output_tokens, timeout_ms, temperature: 0 });
     },
     close: () => { gateway.close(); ledger.close(); },
   };

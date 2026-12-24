@@ -5,6 +5,7 @@
 | File | Job |
 |---|---|
 | `gateway.mjs` | Checks, authorizes, reserves, dispatches, validates and settles each request |
+| `grants.mjs` | Asks the broker, redeems the grant before the work, watches it and settles it |
 | `ports.mjs` | DSI's own scheduler and runtime |
 | `upstream.mjs` | Loads the website scheduler and runtime instead, if the import gate allows every file |
 | `providers/loopback.mjs` | llama.cpp `llama-server`, `mlx_lm.server` and vLLM over a Unix socket or loopback address |
@@ -16,6 +17,8 @@
 ## Rules it enforces
 
 - A broker must allow the exact request, both on arrival and again at dispatch. Without a broker, every request is denied.
+- Requests use the names of the capability policy (#3): operation `model_infer`, tool `model-gateway`, host `local-model`. The policy must pin `gateway.tool.digest`, which changes with any model binding.
+- `sessionBroker(broker, session)` connects the capability broker. A withdrawn grant, a halt or a silent broker stops running work at the next check, every 250 ms by default. If settling fails, the broker keeps the full reservation charged.
 - A success without token counts or a ledger entry is returned as a failure.
 - A cancelled request keeps its memory reserved until the backend has stopped.
 - Tool calls from a model are returned as data with `executable: false`. Nothing runs them.
@@ -23,6 +26,7 @@
 
 ## Known gaps
 
+- The capability broker (#3) is not merged. The gateway ran against its branch by hand: a normal run, a wrong purpose, another task and a halt during work gave the expected results. The committed tests use a stand-in.
 - The website modules have not run here. The import gate refuses them until a person records a licence review, so conformance with INT-049 and INT-053 is untested.
 - MLX-LM and vLLM adapters are tested against a stand-in server only. They report no build, template or context size, so their preflight is `incomplete`.
 - The real `llama-server` check used random weights. See `benchmarks/hardware`.
