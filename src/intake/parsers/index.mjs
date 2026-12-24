@@ -1,0 +1,126 @@
+// One entry point: bytes in, inert text out. No I/O.
+//
+// Every parsed document has one normalized text. A segment is a character range
+// of that text, so a citation can be resolved and re-hashed. Spreadsheet rows
+// also carry their native tab and range.
+import { fail, injectionSuspect, normalizeText, present, sha256 } from "../kit.mjs";
+import { DsiError } from "../../lib/errors.mjs";
+import { readZip } from "../zip.mjs";
+import { parseDocx, parseXlsx, colName } from "./ooxml.mjs";
+import { parseCsv, isFormulaLike } from "./csv.mjs";
+
+export const PARSER_VERSION = "dsi-parse/2";
+export const LIMITS = Object.freeze({ max_text_chars: 20_000_000, max_segments: 200_000, chunk_chars: 2400 });
+const TEXT_EXT = new Set(["md", "markdown", "txt", "json", "jsonl", "yaml", "yml", "toml", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sql", "py", "sol", "vy", "rs", "go", "css", "html", "sh"]);
+export const extOf = (n) => (/\.([a-z0-9]{1,10})$/i.exec(n)?.[1] ?? "").toLowerCase();
+export const mediaOf = (name) => {
+  const e = extOf(name);
+  return e === "docx" || e === "xlsx" || e === "csv" || e === "pdf" || e === "zip" ? e : TEXT_EXT.has(e) ? "text" : null;
+};
+const startsZip = (b) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b;
+const decode = (bytes) => { let t; try { t = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { fail("text_not_utf8"); } if (t.includes("\u0000")) fail("text_binary"); return t; };
+
+/** A range too long for one chunk becomes consecutive ranges, cut at a line or word where possible. */
+function split(text, seg) {
+  const { chunk_chars } = LIMITS;
+  const out = [];
+  let { start } = seg;
+  while (seg.end - start > chunk_chars * 1.5) {
+    const w = text.slice(start, start + chunk_chars);
+    const at = Math.max(w.lastIndexOf("\n"), w.lastIndexOf(" "));
+    let n = at > chunk_chars / 2 ? at + 1 : chunk_chars;
+    if (/[\ud800-\udbff]/.test(w[n - 1])) n--;
+    out.push({ ...seg, start, end: start + n });
+    start += n;
+  }
+  out.push({ ...seg, start });
+  return out.length === 1 ? out : out.map((s, i) => ({ ...s, part: i + 1, parts: out.length }));
+}
+/** Joins units with newlines and groups them into chunk-sized ranges. A heading starts a new range. */
+function flow(units) {
+  const segments = [];
+  let at = 0, start = 0, end = 0;
+  const text = units.map((u) => u.text).join("\n");
+  const flush = (next) => { if (text.slice(start, end).trim()) segments.push({ start, end }); start = end = next; };
+  for (const u of units) {
+    const size = end - start;
+    if (size && (size + u.text.length > LIMITS.chunk_chars || (size > 200 && u.heading) || (size > LIMITS.chunk_chars * 0.6 && !u.text.trim()))) flush(at);
+    end = at + u.text.length;
+    at = end + 1;
+  }
+  flush(at);
+  return { text, segments };
+}
+const lines = (raw) => flow(normalizeText(raw.replace(/^\ufeff/, "")).split("\n").map((l) => ({ text: l, heading: /^#{1,6} /.test(l) })));
+
+/** A row as `header: value` lines. A formula is recorded beside the displayed value. */
+const rowText = (header, cells) => cells.filter((c) => c.v !== "" || present(c.f))
+  .map((c) => `${header.get(c.c) || colName(c.c)}: ${normalizeText(c.v)}${present(c.f) ? ` [formula ${normalizeText(c.f)}]` : ""}`).join("\n");
+
+function tables(tabs) {
+  const segments = [];
+  let text = "";
+  for (const { title, rows } of tabs) {
+    const header = new Map((rows[0]?.cells ?? []).map((c) => [c.c, normalizeText(c.v).trim()]));
+    for (const r of rows.slice(1)) {
+      const t = rowText(header, r.cells);
+      if (!t.trim()) continue;
+      const start = text ? text.length + 1 : 0;
+      text += (text ? "\n" : "") + t;
+      segments.push({
+        start, end: text.length, range: { tab: title, range: `A${r.r}:${colName(r.cells.at(-1).c)}${r.r}` },
+        row: Object.fromEntries(r.cells.map((c) => [header.get(c.c) || colName(c.c), c.v])),
+        ...(r.cells.some((c) => present(c.f) || isFormulaLike(c.v)) ? { formula: true } : {}),
+      });
+    }
+  }
+  return { text, segments };
+}
+
+/**
+ * parseMember({ name, bytes }) -> { media, documents, notes, tabs? }
+ * documents: [{ member, sha256, text, segments: [{ start, end, range?, row?, part?, parts? }] }].
+ * An archive gives one document per member. Everything else gives one, with member null.
+ * A PDF is never parsed here: it is refused unless an isolated parser is configured (see the importer).
+ */
+export function parseMember({ name, bytes, limits }) {
+  const media = mediaOf(name);
+  if (!media) fail("unsupported_type");
+  if (media === "pdf") fail("isolated_parser_required");
+  if (["docx", "xlsx", "zip"].includes(media) !== startsZip(bytes)) fail("type_mismatch", "content does not match the extension");
+  const documents = [];
+  const add = (doc, member = null, data = bytes) => documents.push({ member, sha256: sha256(data), ...doc });
+  let tabs, notes = {};
+  if (media === "text") add(lines(decode(bytes)));
+  else if (media === "csv") {
+    const rows = parseCsv(decode(bytes)).filter((r) => r.cells.some((v) => v.trim())).map((r, i) => ({ r: i + 1, cells: r.cells.map((v, j) => ({ c: j + 1, v, f: null })) }));
+    add(tables([{ title: "csv", rows }]));
+  } else if (media === "docx") {
+    const d = parseDocx(bytes, limits);
+    notes = { dropped_runs: d.dropped_runs, external_links: d.external_links };
+    add(flow(d.blocks.map((b) => ({ text: normalizeText(b.text), heading: b.heading }))));
+  } else if (media === "xlsx") {
+    const w = parseXlsx(bytes, limits);
+    notes = { external_links: w.external_links };
+    tabs = w.tabs;
+    if (new Set(tabs.map((t) => t.title)).size !== tabs.length) fail("duplicate_tab_title");
+    add(tables(tabs));
+  } else {
+    notes = { members: 0, skipped: {} };
+    const skip = (r) => { notes.skipped[r] = (notes.skipped[r] ?? 0) + 1; };
+    for (const m of readZip(bytes, limits)) {
+      if (/(^|\/)(node_modules|\.git)\//.test(m.name)) { skip("generated_tree"); continue; }
+      if (mediaOf(m.name) !== "text") { skip(mediaOf(m.name) ? "nested_container" : "unsupported_type"); continue; }
+      const data = m.bytes(); // a corrupt member refuses the archive
+      try { add(lines(decode(data)), m.name, data); notes.members++; } catch (e) { if (!(e instanceof DsiError)) throw e; skip(e.code); }
+    }
+  }
+  for (const d of documents) {
+    d.segments = d.segments.flatMap((s) => split(d.text, s));
+    for (const s of d.segments) if (injectionSuspect(d.text.slice(s.start, s.end))) s.injection_suspect = true;
+  }
+  const kept = documents.filter((d) => d.segments.length);
+  if (kept.reduce((n, d) => n + d.segments.length, 0) > LIMITS.max_segments || kept.reduce((n, d) => n + d.text.length, 0) > LIMITS.max_text_chars) fail("text_over_limits");
+  if (!kept.length) fail("no_extractable_text");
+  return { media, documents: kept, notes, ...(tabs ? { tabs } : {}) };
+}
