@@ -55,10 +55,11 @@ The result is calculated from these facts, and `verify` calculates it again. A s
 | Approved research and indexed code give one cited answer | #5, #7, #8, #9, #12, #13, #10, #11, #3 | Synthetic research, scripted model, one cleared role (see below) |
 | A role without clearance gets no answer from research | #3, #10, #13 | |
 | Hostile text in research is data; unauthorized operations are refused | #3, #5, #12, #13 | |
-| A GitHub issue becomes a read-only task | #14, #15 | Synthetic GitHub |
-| Failing test → repair → independent check in the jail → draft for a person | #16, #17, #15, #18, #3 | In-memory GitHub, synthetic keys |
+| A GitHub issue becomes a read-only task | #15, #16 | Synthetic GitHub |
+| Failing test → repair → independent check in the jail → draft for a person | #17, #16, #14, #18, #3 | In-memory GitHub, synthetic keys |
+| A repair runs against a store that checks reviewer signatures | #17, #16, #3, #18 | Synthetic keys |
 | A revoked passage leaves search, citations and answers | #8, #12, #13 | |
-| A killed writer: the task resumes and the old writer stays out | #15 | A real process, killed |
+| A killed writer: the task resumes and the old writer stays out | #16 | A real process, killed |
 | A changed upstream file makes the lock stale | #2 | Synthetic product |
 | Research without a score is validated | #24, #25 | Proposed interface |
 
@@ -77,6 +78,8 @@ The result is calculated from these facts, and `verify` calculates it again. A s
 It is a proposal inside this test area. The owner of #25 decides whether to adopt it.
 
 ## Open joints
+
+`joints.mjs` checks places where two areas are each complete but do not meet yet, and the report lists them. An open joint does not fail a rehearsal, because the code that exists does work together. It does mean that a person cannot use that path yet, so do not read a passed rehearsal as a finished product.
 
 See [merge-plan.md](merge-plan.md) for the order, the blockers and the rollback.
 

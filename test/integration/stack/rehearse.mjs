@@ -131,17 +131,20 @@ export function testGroups(dir) {
 }
 
 const major = (v) => v.replace(/^v/, "").split(".").map(Number);
-/** Understands the two forms this repository uses: ">=A.B.C" and "<N", joined by spaces. Anything else is not satisfied. */
+const VERSION = /^(>=|<=|>|<|\^)?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/;
+/** The forms of a Node range that package files here use. A form that it does not know is not satisfied. */
 export function satisfies(version, range) {
   const v = major(version);
-  const parts = String(range).trim().split(/\s+/);
-  return parts.length > 0 && parts.every((p) => {
-    const m = /^(>=|<)(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(p);
+  const one = (p) => {
+    if (p === "*") return true;
+    const m = VERSION.exec(p);
     if (!m) return false;
     const w = [Number(m[2]), Number(m[3] ?? 0), Number(m[4] ?? 0)];
     const d = v[0] - w[0] || v[1] - w[1] || v[2] - w[2];
-    return m[1] === ">=" ? d >= 0 : d < 0;
-  });
+    if (m[1] === undefined) return v[0] === w[0] && (m[3] === undefined || v[1] === w[1]) && (m[4] === undefined || v[2] === w[2]);
+    return { ">=": d >= 0, "<=": d <= 0, ">": d > 0, "<": d < 0, "^": d >= 0 && v[0] === w[0] }[m[1]];
+  };
+  return String(range).split("||").some((alt) => { const parts = alt.trim().replace(/([<>]=?)\s+/g, "$1").split(/\s+/); return parts.every(one); });
 }
 /** The strictest lower bound of a set of ranges, and whether one version can satisfy them all. */
 export function floorOf(ranges) {

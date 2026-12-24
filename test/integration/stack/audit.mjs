@@ -2,6 +2,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { compare, sha256 } from "../../../src/lib/canonical.mjs";
+import { floorOf, satisfies } from "./rehearse.mjs";
 
 const ROOTS = "{src,policy,evaluation,intake,benchmarks,ops}/**/*.mjs";
 const posix = (p) => p.split(path.sep).join("/");
@@ -123,6 +124,9 @@ export function audit(dir) {
 
   const lock = json("package-lock.json");
   if (lock.packages?.[""]?.engines?.node !== pkg.engines?.node) add("lock_engines_differ", "package-lock.json");
+  // A clean install fails at the declared minimum when a locked package needs a newer Node. The newest Node hides that.
+  const { floor } = floorOf([pkg.engines?.node ?? ""]);
+  if (floor) for (const [k, p] of Object.entries(lock.packages ?? {})) if (k && p.engines?.node && !satisfies(floor, p.engines.node)) add("package_needs_another_node", `${k.replace(/^.*node_modules\//, "")} ${p.engines.node}, declared minimum ${floor}`);
   for (const [k, v] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) if (!/^\d+\.\d+\.\d+$/.test(v)) add("dependency_not_pinned", k);
 
   return {

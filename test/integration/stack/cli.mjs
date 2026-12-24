@@ -45,7 +45,7 @@ async function main(argv) {
     if (manifestProblem(m)) fail("drift", manifestProblem(m));
     const r = await rehearse({ source: o.git, manifest: m, website: o.website, node: o.node, workRoot: o.work });
     writeFileSync(o.out, pretty(r));
-    console.log([r.digest, r.result, ...r.blockers].join("\n"));
+    console.log([r.digest, r.result, ...r.blockers, ...r.joints.filter((j) => j.state !== "connected").map((j) => `joint ${j.state}: ${j.id} (${j.issues.map((i) => `#${i}`).join(", ")})`)].join("\n"));
     return r.result === "rehearsal_passed" ? EXIT.ok : r.result === "failed" ? EXIT.failed : EXIT.abstained;
   }
   if (action === "verify") {

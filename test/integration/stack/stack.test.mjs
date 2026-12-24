@@ -9,6 +9,7 @@ import { audit, cycles } from "./audit.mjs";
 import { regressions, rehearse, runChecks } from "./checks.mjs";
 import { buildManifest, fromGitHub, manifestProblem, staleReasons, topological } from "./graph.mjs";
 import { ancestry, combine, floorOf, overlaps, readTap, run, satisfies, testGroups, testOutcome } from "./rehearse.mjs";
+import { joints } from "./joints.mjs";
 import { blockers, REQUIRED_CHECKS, reportProblem, seal } from "./report.mjs";
 
 const REPO = "example/stack";
@@ -182,14 +183,26 @@ test("the audit finds faults between areas that no single branch shows", (t) => 
   assert.deepEqual(codes(tree(t, { "src/x/command.mjs": 'export const name = "go";\n', "src/y/command.mjs": 'export const name = "go";\n' })), ["duplicate_command"]);
   assert.deepEqual(codes(tree(t, { "src/x/one.schema.json": '{ "$id": "s" }', "src/y/two.schema.json": '{ "$id": "s" }' })), ["duplicate_schema_id"]);
   assert.deepEqual(codes(tree(t, { "package-lock.json": '{ "packages": { "": { "engines": { "node": ">=20" } } } }' })), ["lock_engines_differ"]);
+  assert.deepEqual(audit(tree(t, { "package-lock.json": '{ "packages": { "": { "engines": { "node": ">=22" } }, "node_modules/a/node_modules/b": { "engines": { "node": ">=22.18" } }, "node_modules/c": { "engines": { "node": ">= 18" } } } }' })).problems, [{ code: "package_needs_another_node", detail: "b >=22.18, declared minimum 22.0.0" }]);
   assert.deepEqual(codes(tree(t, { "package.json": '{ "engines": { "node": ">=22" }, "dependencies": { "ajv": "^8.0.0" } }' })), ["dependency_not_pinned"]);
   assert.deepEqual(cycles({ a: ["b"], b: ["c"], c: ["a"], d: ["a"], e: ["e"] }), [["a", "b", "c"], ["e"]]);
+});
+
+test("an open joint is named with its issue, and an absent area is unknown, not connected", (t) => {
+  const state = (files) => Object.fromEntries(joints(tree(t, files)).map((j) => [j.id, j.state]));
+  assert.ok(Object.values(state({})).every((s) => s === "unknown"));
+  const policy = (clearance, enabled) => JSON.stringify({ roles: { analyst: { operations: ["model_infer"], clearance }, "human-owner": { operations: [], clearance: "restricted" } }, destinations: { "github-draft-pr": { enabled } } });
+  const open = state({ "policy/capabilities/policy.v1.json": policy("internal", false), "policy/capabilities/broker.mjs": "export const by = 1;\n", "src/assistant/command.mjs": 'fail("unavailable", "release_store_not_connected");\n' });
+  assert.deepEqual([open["research-clearance"], open["live-draft-submission"], open["ask-release"], open["service-roles"]], ["open", "disabled", "open", "open"]);
+  const closed = state({ "policy/capabilities/policy.v1.json": policy("restricted", true), "src/assistant/command.mjs": "export const ok = 1;\n" });
+  assert.deepEqual([closed["research-clearance"], closed["live-draft-submission"], closed["ask-release"]], ["connected", "connected", "connected"]);
 });
 
 test("the Node floor satisfies every branch, or there is none", () => {
   assert.deepEqual(floorOf([">=22", ">=22.16 <23", ">=22.5"]), { floor: "22.16.0", compatible: true });
   assert.deepEqual(floorOf([">=24", ">=22.16 <23"]), { floor: "24.0.0", compatible: false });
-  assert.deepEqual([satisfies("v22.15.1", ">=22.16 <23"), satisfies("v22.16.0", ">=22.16 <23"), satisfies("v23.0.0", ">=22.16 <23"), satisfies("v22.1.0", "^22"), satisfies("v22.1.0", "")], [false, true, false, false, false]);
+  assert.deepEqual([satisfies("v22.15.1", ">=22.16 <23"), satisfies("v22.16.0", ">=22.16 <23"), satisfies("v23.0.0", ">=22.16 <23"), satisfies("v22.1.0", "~22"), satisfies("v22.1.0", "")], [false, true, false, false, false]);
+  assert.deepEqual(["^20.19.0 || ^22.13.0 || >=24", "18 || 20 || >=22", ">= 18", "*", ">=22.18", "^20"].map((r) => satisfies("v22.16.0", r)), [true, true, true, true, false, false]);
 });
 
 test("every test file runs in exactly one group", () => {

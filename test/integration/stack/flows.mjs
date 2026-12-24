@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +34,7 @@ import { createRetriever } from "../../../src/retrieval/retriever.mjs";
 import { buildBundle } from "../../../src/review/bundle.mjs";
 import { candidateDigest, makeCandidate } from "../../../src/review/candidate.mjs";
 import { MockGitHub } from "../../../src/review/mock-github.mjs";
-import { receiptProblem } from "../../../src/review/receipt.mjs";
+import { receiptProblem, signReceipt } from "../../../src/review/receipt.mjs";
 import { submissionPermission, submitDraft } from "../../../src/review/submit.mjs";
 import { openLedger } from "../../../src/telemetry/ledger.mjs";
 import { metricRuleProblems } from "../../../src/validation/compare.mjs";
@@ -43,6 +44,7 @@ import { GOOD, seeded } from "../../engineering/fixture.mjs";
 import { entry, meterWith } from "../../inference/support.mjs";
 import { realRunner, skip } from "../../isolation/fixtures/jail-harness.mjs";
 import { channel, iso, T0, USE } from "../../knowledge/support/release.mjs";
+import { security, verifier } from "../../orchestration/kit.mjs";
 import { reviewHarness } from "../../review/fixtures/review-harness.mjs";
 import { syntheticRepo, tempDir } from "../../support/repo.mjs";
 import { CALCULATION_SCHEMA, inputsDigest, replayCalculation } from "./calculation.mjs";
@@ -168,6 +170,13 @@ test("5: instructions inside research are data, and an unauthorized operation is
   assert.equal(lease.decision, "deny");
 });
 
+/** What a task store asks before it believes a review: the signature functions of #3 and #18. */
+const checking = (keys) => (e, { purpose }) => {
+  if (purpose === "receipt") { const why = receiptProblem(e, keys); if (why) throw new Error(why); return e.receipt; }
+  if (!isSignedDecision(e) || !decisionSignatureValid(e, keys[e.decision.decided_by.id].public_key)) throw new Error("review_signature");
+  return e.decision;
+};
+
 const CANARY = "synthetic-holdout-stack-7c2e";
 const driver = (body) => `// ${CANARY}\n${body}\n`;
 /** The verifier's own cases. The writer never sees them. */
@@ -194,11 +203,7 @@ test("4, 6-9: a failing test becomes a repair, an independent receipt and a draf
   const h = reviewHarness(t, { runner: await realRunner(t), start: Date.now() });
   const now = () => h.utc(h.clock.t);
   const keys = { ...h.verifiers, ...h.reviewers };
-  const authenticate = (e, { purpose }) => {
-    if (purpose === "receipt") { const why = receiptProblem(e, h.verifiers); if (why) throw new Error(why); return e.receipt; }
-    if (!isSignedDecision(e) || !decisionSignatureValid(e, keys[e.decision.decided_by.id].public_key)) throw new Error("review_signature");
-    return e.decision;
-  };
+  const authenticate = checking(keys);
   const store = new TaskStore(path.join(tempDir(t), "t.sqlite"), { anchor: path.join(tempDir(t), "a.json"), authenticate, digestOf: (p) => candidateDigest(candidateOf(p)) });
   t.after(() => store.close());
   const lead = { id: "lead", role: "lead-orchestrator", kind: "tool" };
@@ -249,6 +254,18 @@ test("4, 6-9: a failing test becomes a repair, an independent receipt and a draf
   assert.deepEqual(await go(signed.permission, approval), { status: "already_submitted", number: 1 });
   assert.deepEqual([transport.pulls.length, transport.pulls[0].draft], [1, true]);
   assert.equal(r.git("rev-parse", "HEAD"), args.base, "the product repository is unchanged");
+});
+
+test("7-8: a repair runs against a store that checks the signatures of its reviewers", async (t) => {
+  const pairs = Object.fromEntries([verifier, security].map((a) => [a.id, { actor: a, ...generateKeyPairSync("ed25519") }]));
+  const keys = Object.fromEntries(Object.entries(pairs).map(([id, p]) => [id, { role: p.actor.role, kind: p.actor.kind, public_key: p.publicKey.export({ type: "spki", format: "pem" }) }]));
+  const sign = (v, { purpose, actor }) => (purpose === "receipt" ? signReceipt : (x, k) => signDecision(x, 0, k))(v, pairs[actor.id].privateKey);
+  const one = seeded(t, undefined, {}, { authenticate: checking(keys) });
+  const report = await repair({ ...one.args, sign });
+  assert.equal(report.status, "verified");
+  assert.ok(one.store.reviews(report.task_id).every((r) => r.authenticated));
+  const two = seeded(t, undefined, {}, { authenticate: checking(keys) });
+  await assert.rejects(repair(two.args), /review_signature/);
 });
 
 test("10: a revoked passage leaves search, citations and answers, also after an earlier hit", async (t) => {
