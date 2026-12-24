@@ -48,7 +48,9 @@ export function createRetrievalEvidence({ retriever, clone, now, limit = 6 }) {
       const alone = (p) => p.disputed && !kept.some((x) => x.p.claim === p.claim && x.p.stance !== p.stance);
       const drop = kept.filter(({ p }) => alone(p));
       for (const x of drop) { kept.splice(kept.indexOf(x), 1); gaps.add("disputed_finding_left_out"); }
-      if (!kept.some(({ p }) => p.supported)) return none("retrieval_insufficient_evidence");
+      // Some passages support an answer only together with another one, which may have been left out above.
+      const supports = (p) => p.supported && (!p.support_needs || kept.some((x) => p.support_needs.includes(x.p.id)));
+      if (!kept.some(({ p }) => supports(p))) return none("retrieval_insufficient_evidence");
       const items = kept.map(({ p, id }) => {
         const code = p.source.kind === "git";
         return {

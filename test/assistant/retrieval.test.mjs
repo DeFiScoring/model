@@ -104,3 +104,11 @@ test("two questions at once are each checked at their own time", async (t) => {
   await Promise.all([["A", "2026-06-01T00:00:00Z"], ["B", "2026-12-01T00:00:00Z"]].map(([question, as_of]) => f.go([], { question, as_of })));
   assert.deepEqual(seen, ["2026-12-01T00:00:00Z", "2026-06-01T00:00:00Z"]);
 });
+
+test("support that two passages give together ends when one is left out", async (t) => {
+  const half = (id, needs, o) => doc(id, `The reviewed limit is 300 seconds, part ${id}.`, { support_needs: [needs], ...o });
+  const go = (o) => setup(t, [half("d1", "d2"), half("d2", "d1", o)]).go([claim("E1", "limit is 300 seconds")]);
+  assert.equal((await go({})).status, "answered");
+  const a = await go({ injection_suspect: true });
+  assert.deepEqual([a.status, a.gaps, a.evidence], ["abstained", ["retrieval_insufficient_evidence", "suspicious_passage_left_out"], []]);
+});
