@@ -1,5 +1,5 @@
 // An invented scoring model and invented observations. Not a DeFi Scoring model.
-import { digest } from "../../src/validation/kernel/canonical.mjs";
+import { digest, sha256Hex } from "../../src/validation/kernel/canonical.mjs";
 import { buildManifest } from "../../src/validation/replay.mjs";
 
 export const MODEL = Object.freeze({
@@ -8,9 +8,10 @@ export const MODEL = Object.freeze({
     { id: "collateral", field: "health_factor", weight: "0.6", steps: [{ op: "lt", at: "1", value: "0" }, { op: "lt", at: "1.5", value: "45" }], otherwise: "95", on_gap: { action: "withhold" } },
     { id: "size", field: "value_usd", weight: "0.4", steps: [{ op: "gte", at: "10000", value: "90" }, { op: "gte", at: "250", value: "55" }], otherwise: "15", on_gap: { action: "neutral", value: "50" } },
   ],
-  adjustments: [{ id: "very_safe", field: "health_factor", op: "gt", at: "2", delta: "50" }, { id: "concentrated", field: "top_share", op: "gt", at: "0.8", delta: "-40" }],
+  adjustments: [{ id: "very_safe", field: "health_factor", op: "gt", at: "2", delta: "50", on_gap: "skip" }, { id: "concentrated", field: "top_share", op: "gt", at: "0.8", delta: "-40", on_gap: "skip" }],
   bands: [{ key: "A", floor: "735" }, { key: "B", floor: "647" }, { key: "C", floor: "300" }],
 });
+export const CODE = "synthetic source text of the scoring function";
 export const UNITS = { health_factor: "0.0001", value_usd: "0.01", top_share: "0.001" };
 export const FIELDS = { health_factor: { unit: "ratio", max_age_s: 86400 }, value_usd: { unit: "USD" }, top_share: { unit: "ratio" } };
 export const METRICS = { score: { kind: "score" }, grade: { kind: "grade" }, state: { kind: "state" }, coverage: { kind: "ratio", abs: "0", rel: "0" } };
@@ -38,7 +39,7 @@ export const COHORT = { members: [
 ] };
 export function setup({ observations, manifest = {} } = {}) {
   observations ??= [obs("alpha", "health_factor", "2.1"), obs("alpha", "value_usd", "12000.50"), obs("alpha", "top_share", "0.8"), obs("beta", "health_factor", "1.2"), obs("beta", "value_usd", "249.99")];
-  const artifacts = { model: structuredClone(MODEL), observations, cohort: structuredClone(COHORT) };
-  const m = buildManifest({ model: { id: MODEL.id, code_digest: digest("code"), params_digest: digest(artifacts.model), effective_from: "2026-01-01T00:00:00Z", effective_to: null }, artifacts: { observations: digest(observations), cohort: digest(artifacts.cohort) }, cohort_rule: "listed at the cutoff", as_of: "2026-03-01T12:00:00Z", known_by: "2026-03-01T12:00:00Z", fields: FIELDS, metrics: METRICS, rounding: "half_up", overrides: [], assumptions: ["synthetic data"], ...manifest });
+  const artifacts = { code: CODE, model: structuredClone(MODEL), observations, cohort: structuredClone(COHORT) };
+  const m = buildManifest({ model: { id: MODEL.id, code_digest: sha256Hex(CODE), params_digest: digest(artifacts.model), effective_from: "2026-01-01T00:00:00Z", effective_to: null }, artifacts: { observations: digest(observations), cohort: digest(artifacts.cohort) }, cohort_rule: "listed at the cutoff", as_of: "2026-03-01T12:00:00Z", known_by: "2026-03-01T12:00:00Z", fields: FIELDS, metrics: METRICS, rounding: "half_up", overrides: [], assumptions: ["synthetic data"], ...manifest });
   return { manifest: m, artifacts };
 }

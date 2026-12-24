@@ -5,7 +5,7 @@
 //
 // facts = {
 //   lending: null | { lowest_health_factor: decimal|null, has_debt: boolean },
-//   portfolio: null | { total_usd, top_position_usd, active_chains },
+//   portfolio: null | { total_usd, top_position_usd: decimal|null, active_chains, tokens },   // tokens found, priced or not
 //   liquidity: null | { positions, chains, value_usd: decimal|null },
 //   votes: null | integer,
 //   age: null | { days: integer|null, remembered: boolean },   // days null: chains answered, no transaction
@@ -27,8 +27,10 @@ export function referenceScore(facts) {
     account_age: age === null ? null : age.days === null ? 20 : below(age.days, [[30, 25], [180, 50], [365, 70], [1095, 85]], 100),
   };
   let concentrated = false, chains = 0;
-  if (portfolio !== null) {
-    const total = q(portfolio.total_usd), share = q(portfolio.top_position_usd).div(total); chains = portfolio.active_chains;
+  // A portfolio without any priced value is not observed, but its tokens still show that the wallet is used.
+  const priced = portfolio !== null && q(portfolio.total_usd).gt(0);
+  if (priced) {
+    const total = q(portfolio.total_usd), share = portfolio.top_position_usd === null ? q(1) : q(portfolio.top_position_usd).div(total); chains = portfolio.active_chains;
     const spread = above(share, [["0.95", 20], ["0.8", 45], ["0.6", 65], ["0.4", 80]], 95), size = below(total, [[50, 10], [250, 35], [1000, 60], [10000, 80]], 95);
     const v = new Q(BigInt(spread + size), 2n).add(chains >= 3 ? 10 : chains >= 2 ? 5 : 0).round("half_up");
     P.portfolio_health = v > 100n ? 100 : Number(v);
@@ -43,7 +45,7 @@ export function referenceScore(facts) {
   const observed = Object.keys(weight).filter((k) => P[k] !== null);
   const coverage = new Q(observed.reduce((s, k) => s + weight[k], 0n), 100n).toString();
   const live = observed.some((k) => k !== "account_age") || (age !== null && !age.remembered);
-  const footprint = portfolio !== null || lending !== null || liquidity !== null || (votes ?? 0) > 0 || (age !== null && age.days !== null);
+  const footprint = priced || (portfolio?.tokens ?? 0) > 0 || lending !== null || liquidity !== null || (votes ?? 0) > 0 || (age !== null && age.days !== null);
   if (!live || !footprint) return { model: REFERENCE_MODEL, state: "unscored", score: null, grade: null, coverage, pillars: P, adjustments: [] };
   const weighted = Object.entries(weight).reduce((s, [k, w]) => s + w * BigInt(P[k] ?? NEUTRAL), 0n); // hundredths of a pillar point
   let score = new Q(3_000_000n + weighted * 550n, 10_000n).round("half_up");

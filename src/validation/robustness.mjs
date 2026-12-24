@@ -1,5 +1,5 @@
 // Boundary, perturbation, mutation and version-stability tests.
-import { compare as order, digest, seal } from "./kernel/canonical.mjs";
+import { compare as order, digest, isDigest, seal } from "./kernel/canonical.mjs";
 import { Q, q, isExact } from "./kernel/rational.mjs";
 
 /** Values just below, at and just above every step and adjustment threshold of one field. */
@@ -25,14 +25,19 @@ export function gridCases(levels) {
   return rows.map((inputs, i) => ({ id: `grid-${i}`, inputs, gaps: {} }));
 }
 
-/** One-constant and one-comparison changes to a table model. */
-export function mutants(model) {
+/** Which model a report is about. */
+export const subjectOf = (model) => ({ model: model.id, params_digest: digest(model) });
+
+/** One-constant and one-comparison changes to a table model. `units` gives the smallest step of every field. */
+export function mutants(model, units) {
+  for (const x of [...model.pillars, ...(model.adjustments ?? [])]) if (!isExact(units?.[x.field]) || q(units[x.field]).lte(0)) throw new TypeError(`unit:${x.field}`);
   const out = [], put = (id, change) => { const m = structuredClone(model); change(m); if (digest(m) !== digest(model)) out.push({ id, model: m }); };
   const FLIP = { lt: "lte", lte: "lt", gt: "gte", gte: "gt" }, up = (v, d) => q(v).add(d).toString();
   model.pillars.forEach((p, i) => {
     p.steps.forEach((s, j) => {
       put(`${p.id}.steps[${j}].op`, (m) => { m.pillars[i].steps[j].op = FLIP[s.op]; });
       put(`${p.id}.steps[${j}].value+5`, (m) => { m.pillars[i].steps[j].value = up(s.value, 5); });
+      for (const d of [-1, 1]) put(`${p.id}.steps[${j}].at${d > 0 ? "+" : "-"}unit`, (m) => { m.pillars[i].steps[j].at = up(s.at, q(units[p.field]).mul(d)); });
       put(`${p.id}.steps[${j}].removed`, (m) => { m.pillars[i].steps.splice(j, 1); });
     });
     put(`${p.id}.otherwise-5`, (m) => { m.pillars[i].otherwise = up(p.otherwise, -5); });
@@ -44,6 +49,8 @@ export function mutants(model) {
   (model.adjustments ?? []).forEach((a, i) => {
     put(`${a.id}.op`, (m) => { m.adjustments[i].op = FLIP[a.op]; });
     put(`${a.id}.sign`, (m) => { m.adjustments[i].delta = q(a.delta).neg().toString(); });
+    for (const d of [-1, 1]) put(`${a.id}.at${d > 0 ? "+" : "-"}unit`, (m) => { m.adjustments[i].at = up(a.at, q(units[a.field]).mul(d)); });
+    put(`${a.id}.on_gap`, (m) => { m.adjustments[i].on_gap = a.on_gap === "skip" ? "withhold" : "skip"; });
     put(`${a.id}.removed`, (m) => { m.adjustments.splice(i, 1); });
   });
   model.bands.slice(0, -1).forEach((b, i) => { for (const d of [-1, 1]) put(`band.${b.key}${d > 0 ? "+" : ""}${d}`, (m) => { m.bands[i].floor = up(b.floor, d); }); });
@@ -52,11 +59,11 @@ export function mutants(model) {
   return out;
 }
 /** Which mutants the cases tell apart from the original. `equivalent` lists ids with a written reason. */
-export function mutationReport(model, evaluate, cases, equivalent = {}) {
+export function mutationReport(model, evaluate, cases, { units, equivalent = {} }) {
   const sig = (m) => digest(cases.map((c) => { const r = evaluate(m, c); return [r.state, r.score, r.grade]; }));
-  const base = sig(model), all = mutants(model), survived = all.filter((m) => sig(m.model) === base).map((m) => m.id);
+  const base = sig(model), all = mutants(model, units), survived = all.filter((m) => sig(m.model) === base).map((m) => m.id);
   const unexplained = survived.filter((id) => !equivalent[id]), stale = Object.keys(equivalent).filter((id) => !survived.includes(id));
-  return { mutants: all.length, killed: all.length - survived.length, survived, unexplained, stale_exemptions: stale, ok: all.length > 0 && !unexplained.length && !stale.length };
+  return seal({ schema: "dsi.mutation-report/1", subject: subjectOf(model), cases: cases.length, mutants: all.length, killed: all.length - survived.length, survived, unexplained, stale_exemptions: stale, ok: cases.length > 0 && all.length > 0 && !unexplained.length && !stale.length });
 }
 
 /** Effect of one-unit moves, coarser precision and lost fields on each case. */
@@ -83,13 +90,16 @@ export function sensitivity(model, evaluate, cases, { units, directions = {} }) 
       const { [f]: _drop, ...rest } = c.inputs; look("field_lost", f, rest, { [f]: "missing" });
     }
   }
-  return { cases: cases.length, trials, grade_flips: flips, largest_change: largest, monotonicity_violations: monotonicity };
+  return seal({ schema: "dsi.sensitivity-report/1", subject: subjectOf(model), cases: cases.length, trials, fields: Object.keys(units).sort(order), directions, grade_flips: flips, largest_change: largest, monotonicity_violations: monotonicity });
 }
 
-/** Same entities under two versions. Limits are declared beforehand; there is no notion of promotion here. */
-export function versionStability(a, b, limits) {
+const SHARE = (v) => isExact(v) && q(v).gte(0) && q(v).lte(1), subjectOk = (s) => typeof s?.model === "string" && isDigest(s.params_digest);
+/** Same entities under two versions, named by subjectOf(). Limits are declared beforehand; there is no notion of promotion here. */
+export function versionStability(a, b, limits, { from, to } = {}) {
   const problems = [], need = ["max_grade_changes_share", "max_abs_score_change", "max_state_changes_share", "min_entities"];
   for (const k of need) if (limits?.[k] === undefined) problems.push(`limit_undeclared:${k}`);
+  if (!problems.length && !(SHARE(limits.max_grade_changes_share) && SHARE(limits.max_state_changes_share) && isExact(limits.max_abs_score_change) && q(limits.max_abs_score_change).gte(0) && Number.isSafeInteger(limits.min_entities) && limits.min_entities >= 1)) problems.push("limit_invalid");
+  if (!subjectOk(from) || !subjectOk(to)) problems.push("versions_not_named"); else if (from.model === to.model || from.params_digest === to.params_digest) problems.push("same_version");
   const ea = Object.keys(a).sort(order), eb = Object.keys(b).sort(order);
   if (digest(ea) !== digest(eb)) problems.push("different_populations");
   if (problems.length) return seal({ schema: "dsi.version-stability/1", status: "blocked", problems });
@@ -104,5 +114,5 @@ export function versionStability(a, b, limits) {
   if (n && new Q(BigInt(state), BigInt(n)).gt(limits.max_state_changes_share)) exceeded.push("state_changes");
   if (max.gt(limits.max_abs_score_change)) exceeded.push("score_change");
   const status = n < limits.min_entities ? "insufficient_population" : exceeded.length ? "outside_limits" : "within_limits";
-  return seal({ schema: "dsi.version-stability/1", status, problems: [], entities: n, grade_changes: grade, state_changes: state, max_abs_score_change: max.toString(), max_change_entity: who, migration, exceeded, limits });
+  return seal({ schema: "dsi.version-stability/1", status, problems: [], from, to, entities: n, grade_changes: grade, state_changes: state, max_abs_score_change: max.toString(), max_change_entity: who, migration, exceeded, limits });
 }

@@ -2,6 +2,7 @@
 // and the time it became available (`known_at`). A replay at cutoff T may use
 // only what was known at T, so a late revision cannot reach back in time.
 import { compare, digest, utcMs } from "./kernel/canonical.mjs";
+import { isExact } from "./kernel/rational.mjs";
 
 const FIELDS = ["id", "entity", "field", "value", "unit", "as_of", "known_at", "source", "revision"];
 
@@ -24,14 +25,28 @@ export function asKnown(observations, { entity, field, as_of, known_by }) {
   if (a === null || k === null) throw new TypeError("cutoffs must be UTC timestamps");
   const c = observations.filter((o) => o.entity === entity && o.field === field && utcMs(o.as_of) <= a && utcMs(o.known_at) <= k);
   c.sort((x, y) => utcMs(y.as_of) - utcMs(x.as_of) || y.revision - x.revision || compare(x.id, y.id));
-  if (c.length > 1 && c[0].as_of === c[1].as_of && c[0].revision === c[1].revision && digest([c[0].value, c[0].unit]) !== digest([c[1].value, c[1].unit])) return { conflict: [c[0].id, c[1].id] };
+  const top = c.filter((o) => o.as_of === c[0].as_of && o.revision === c[0].revision);
+  if (new Set(top.map((o) => digest([o.value, o.unit]))).size > 1) return { conflict: top.map((o) => o.id) };
   return c[0] ?? null;
 }
 
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._:@/-]*$/;
+/** An unreadable date would silently drop a member, so it stops everything. */
+export function cohortProblems(cohort) {
+  if (!Array.isArray(cohort?.members)) return ["cohort_invalid"];
+  return cohort.members.flatMap((m, i) => {
+    const from = utcMs(m?.eligible_from), to = m?.delisted_at === null ? Infinity : utcMs(m?.delisted_at);
+    return !NAME.test(m?.entity ?? "") ? [`cohort_member_invalid:${i}`] : from === null || to === null || to <= from ? [`cohort_interval_invalid:${m.entity}`] : [];
+  });
+}
+/** What a manifest declares about one field. Values are exact numbers unless it says `type: "text"`. */
+export const fieldRuleProblems = (fields) => Object.entries(fields ?? {}).flatMap(([k, f]) => (!NAME.test(k) || !f?.unit || (f.type !== undefined && !["number", "text"].includes(f.type)) || (f.max_age_s !== undefined && !(Number.isSafeInteger(f.max_age_s) && f.max_age_s >= 0)) ? [`field_rule_invalid:${k}`] : []));
+
 /** Members listed at `as_of`, including those delisted later. */
 export function eligibleAt(cohort, as_of) {
-  const t = utcMs(as_of);
-  return cohort.members.filter((m) => utcMs(m.eligible_from) <= t && (m.delisted_at === null || utcMs(m.delisted_at) > t)).map((m) => m.entity).sort(compare);
+  const t = utcMs(as_of), bad = cohortProblems(cohort);
+  if (t === null || bad.length) throw new TypeError(`cohort: ${bad.join(", ") || "time"}`);
+  return [...new Set(cohort.members.filter((m) => utcMs(m.eligible_from) <= t && (m.delisted_at === null || utcMs(m.delisted_at) > t)).map((m) => m.entity))].sort(compare);
 }
 
 /**
@@ -42,6 +57,7 @@ export function eligibleAt(cohort, as_of) {
 export function reconstruct({ observations, cohort, fields, as_of, known_by }) {
   const invalid = observations.flatMap((o) => observationProblems(o).map((p) => `${o?.id ?? "?"}:${p}`));
   if (new Set(observations.map((o) => o?.id)).size !== observations.length) invalid.push("duplicate_observation_id");
+  invalid.push(...cohortProblems(cohort), ...fieldRuleProblems(fields));
   if (invalid.length) return { ok: false, problems: invalid.sort(compare), entities: null };
   const entities = {};
   for (const entity of eligibleAt(cohort, as_of)) {
@@ -52,6 +68,7 @@ export function reconstruct({ observations, cohort, fields, as_of, known_by }) {
       else if (o.conflict) gaps[field] = "conflicting";
       else if (o.value === null) gaps[field] = "withdrawn";
       else if (o.unit !== rule.unit) gaps[field] = "wrong_unit";
+      else if (rule.type === "text" ? typeof o.value !== "string" : !isExact(o.value)) gaps[field] = "unusable";
       else if (rule.max_age_s !== undefined && utcMs(as_of) - utcMs(o.as_of) > rule.max_age_s * 1000) gaps[field] = "stale";
       else { inputs[field] = o.value; provenance[field] = { observation: o.id, digest: observationDigest(o), as_of: o.as_of, known_at: o.known_at }; }
     }

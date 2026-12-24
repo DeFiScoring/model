@@ -6,8 +6,12 @@ import { q, isExact, fromDouble, maxQ } from "./kernel/rational.mjs";
 
 export const EXACT_KINDS = Object.freeze(["grade", "money", "score", "state", "count"]);
 
+/** Every replay compares these three, each with its one permitted rule. */
+const REQUIRED = Object.freeze({ score: "score", grade: "grade", state: "state" });
+
 export function metricRuleProblems(metrics) {
   const p = [];
+  for (const [name, kind] of Object.entries(REQUIRED)) if (metrics?.[name]?.kind !== kind) p.push(`required_metric:${name}`);
   for (const [name, r] of Object.entries(metrics ?? {})) {
     if (![...EXACT_KINDS, "ratio"].includes(r?.kind)) { p.push(`kind:${name}`); continue; }
     if (EXACT_KINDS.includes(r.kind) && ("abs" in r || "rel" in r)) p.push(`tolerance_on_exact_metric:${name}`);
@@ -31,12 +35,13 @@ export function compareMetric(rule, actual, expected) {
   return d.lte(limit) ? null : { why: "outside_tolerance", actual: String(actual), expected: String(expected), difference: d.toString(), limit: limit.toString() };
 }
 
+const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined);
 /** results and references: { entity: { metric: value } }. Entities on one side only are mismatches. */
 export function compareAll(metrics, results, references) {
   const mismatches = []; let compared = 0;
   for (const entity of [...new Set([...Object.keys(results), ...Object.keys(references)])].sort(order)) {
     if (!Object.hasOwn(results, entity) || !Object.hasOwn(references, entity)) { mismatches.push({ entity, metric: null, why: Object.hasOwn(results, entity) ? "not_in_reference" : "not_in_results" }); continue; }
-    for (const [metric, rule] of Object.entries(metrics)) { compared++; const m = compareMetric(rule, results[entity][metric], references[entity][metric]); if (m) mismatches.push({ entity, metric, ...m }); }
+    for (const [metric, rule] of Object.entries(metrics)) { compared++; const m = compareMetric(rule, own(results[entity], metric), own(references[entity], metric)); if (m) mismatches.push({ entity, metric, ...m }); }
   }
   return { compared, mismatches };
 }

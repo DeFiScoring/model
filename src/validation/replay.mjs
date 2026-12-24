@@ -2,8 +2,9 @@
 // depends on; replay() refuses when any pinned artifact is absent or different,
 // and otherwise yields a sealed report whose digest is a function of the
 // manifest and artifacts alone. It has no clock, network or registry access.
-import { compare as order, digest, isDigest, seal, sealed, utcMs } from "./kernel/canonical.mjs";
-import { reconstruct } from "./point-in-time.mjs";
+import { compare as order, digest, isDigest, seal, sealed, sha256Hex, utcMs } from "./kernel/canonical.mjs";
+import { fieldRuleProblems, reconstruct } from "./point-in-time.mjs";
+import { modelProblems } from "./table-model.mjs";
 import { compareAll, metricRuleProblems } from "./compare.mjs";
 
 const MANIFEST_KEYS = ["schema", "model", "artifacts", "cohort_rule", "as_of", "known_by", "fields", "metrics", "rounding", "overrides", "assumptions", "digest"];
@@ -27,7 +28,7 @@ export function manifestProblems(m) {
     // A version cannot have produced a result outside its own interval.
     if (utcMs(m.model?.effective_from) > a || (m.model?.effective_to && utcMs(m.model.effective_to) <= a)) p.push("model_version_not_in_force");
   }
-  if (!Object.keys(m.fields ?? {}).length || Object.values(m.fields).some((f) => !f?.unit)) p.push("units_undeclared");
+  if (!Object.keys(m.fields ?? {}).length || Object.values(m.fields).some((f) => !f?.unit)) p.push("units_undeclared"); else p.push(...fieldRuleProblems(m.fields));
   p.push(...metricRuleProblems(m.metrics));
   if (!m.rounding) p.push("rounding_undeclared");
   if (!Array.isArray(m.overrides) || m.overrides.some((o) => !o?.entity || !o.metric || !o.reason || !o.authority || !("value" in o))) p.push("override_unexplained");
@@ -36,8 +37,11 @@ export function manifestProblems(m) {
 }
 
 /**
- * artifacts: { model, observations, cohort }; run(model, entity) is the system
- * under test and reference(model, entity) the independent calculation.
+ * artifacts: { code, model, observations, cohort }. `code` is the source text
+ * that `run` was loaded from; its bytes must match the pin, but a function
+ * cannot prove where it came from, so loading it from that text is the caller's
+ * duty. run(model, entity) is the system under test and reference(model, entity)
+ * the independent calculation.
  */
 export function replay(manifest, artifacts, { run, reference }) {
   const blocked = manifestProblems(manifest), done = (extra) => seal({ schema: "dsi.replay-report/1", manifest_digest: manifest?.digest ?? null, model: manifest?.model?.id ?? null, status: extra.blocked?.length ? "blocked" : "reproduced", blocked: [], ...extra });
@@ -45,6 +49,12 @@ export function replay(manifest, artifacts, { run, reference }) {
   for (const [k, want] of [["observations", manifest.artifacts.observations], ["cohort", manifest.artifacts.cohort], ["model", manifest.model.params_digest]]) {
     if (artifacts?.[k] === undefined) blocked.push(`artifact_missing:${k}`);
     else if (digest(artifacts[k]) !== want) blocked.push(`artifact_changed:${k}`);
+  }
+  if (typeof artifacts?.code !== "string") blocked.push("artifact_missing:code"); else if (sha256Hex(artifacts.code) !== manifest.model.code_digest) blocked.push("artifact_changed:code");
+  if (artifacts?.model) {
+    if (artifacts.model.id !== manifest.model.id) blocked.push("artifact_for_other_model");
+    if (artifacts.model.rounding !== manifest.rounding) blocked.push("rounding_differs_from_model");
+    if (artifacts.model.pillars) blocked.push(...modelProblems(artifacts.model).map((x) => `model_invalid:${x}`));
   }
   if (typeof run !== "function" || typeof reference !== "function") blocked.push("reference_missing");
   else if (run === reference) blocked.push("reference_not_independent");
@@ -58,12 +68,13 @@ export function replay(manifest, artifacts, { run, reference }) {
   for (const e of names) {
     const frozen = () => structuredClone({ inputs: snap.entities[e].inputs, gaps: snap.entities[e].gaps });
     results[e] = run(structuredClone(artifacts.model), frozen()); references[e] = reference(structuredClone(artifacts.model), frozen());
-    if (results[e]?.model !== manifest.model.id) wrongModel.push(e);
+    if (results[e]?.model !== manifest.model.id) wrongModel.push(`result_from_other_model:${e}`);
+    if (references[e]?.model !== manifest.model.id) wrongModel.push(`reference_from_other_model:${e}`);
   }
   const { compared, mismatches } = compareAll(manifest.metrics, results, references);
   // Overrides are shown beside the calculated value. They never replace it, and never hide a mismatch.
   const overrides = manifest.overrides.map((o) => ({ ...o, calculated: results[o.entity]?.[o.metric] ?? null }));
-  blocked.push(...wrongModel.map((e) => `result_from_other_model:${e}`), ...mismatches.map((m) => `mismatch:${m.entity}:${m.metric}:${m.why}`), ...overrides.filter((o) => !Object.hasOwn(results, o.entity)).map((o) => `override_for_unknown_entity:${o.entity}`));
+  blocked.push(...wrongModel, ...mismatches.map((m) => `mismatch:${m.entity}:${m.metric}:${m.why}`), ...overrides.filter((o) => !Object.hasOwn(results, o.entity)).map((o) => `override_for_unknown_entity:${o.entity}`));
   return done({
     blocked: blocked.sort(order), counts: { entities: names.length, compared, mismatches: mismatches.length, withheld: names.filter((e) => results[e]?.state === "withheld").length, with_gaps: names.filter((e) => Object.keys(snap.entities[e].gaps).length).length },
     results, provenance: Object.fromEntries(names.map((e) => [e, snap.entities[e].provenance])), gaps: Object.fromEntries(names.filter((e) => Object.keys(snap.entities[e].gaps).length).map((e) => [e, snap.entities[e].gaps])),

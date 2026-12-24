@@ -1,38 +1,38 @@
 // Checks a generated explanation against a deterministic fact record.
 //
-// A draft is a list of typed claims with text. The checker recomputes what each
-// claim says and compares it with the text. Text may use only the words listed
-// here, field labels and the subject's name, so a statement that the checker
-// cannot verify (advice, certainty, causes, other names, spelled-out numbers,
-// an instruction copied from evidence) is refused without a list of bad words.
-// A refused draft is replaced by the template; an unusable record has no
-// explanation at all.
+// A draft is a list of typed claims with text. For each claim the checker
+// recomputes the fact and builds every sentence that may state it; the text
+// must be one of them, letter for letter. A writer can choose facts, order and
+// phrasing, and nothing else, so advice, certainty, causes, other names and
+// instructions copied from evidence have no way in. A refused draft is replaced
+// by the template; an unusable record has no explanation at all.
 import { digest, seal, utcMs } from "../kernel/canonical.mjs";
 import { q, isExact } from "../kernel/rational.mjs";
 
-const WORDS = new Set("a an and as at by from in is it its of on the this to was were with value reading recorded current utc for".split(" "));
 const RELATION = { below: ["is below", (a, b) => a.lt(b)], above: ["is above", (a, b) => a.gt(b)], equal: ["is equal to", (a, b) => a.eq(b)] };
 const CHANGE = { rose: 1, fell: -1, unchanged: 0 };
-const GAP = "is not available";
+const LABEL = /^[a-z]+( [a-z]+)*$/, NAME = /^\p{Lu}[\p{L}]*( \p{Lu}[\p{L}]*)*$/u;
 
 const group = (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-/** The one accepted rendering of a field: its declared decimals, rounded half away from zero, with its unit. */
+/** The one accepted rendering: the declared decimals, rounded half away from zero, with the unit, and "about" when rounding changed the value. */
 export function renderValue(f) {
-  const [w, d] = q(f.value).toFixed(f.decimals, "half_away").split("."), neg = w.startsWith("-"), body = `${group(w.replace("-", ""))}${d ? `.${d}` : ""}`;
-  return `${neg ? "-" : ""}${f.unit === "USD" ? "$" : ""}${body}${f.unit === "percent" ? "%" : ""}`;
+  const fixed = q(f.value).toFixed(f.decimals, "half_away"), [w, d] = fixed.split("."), body = `${group(w.replace("-", ""))}${d ? `.${d}` : ""}`;
+  return `${q(fixed).eq(f.value) ? "" : "about "}${w.startsWith("-") ? "-" : ""}${f.unit === "USD" ? "$" : ""}${body}${f.unit === "percent" ? "%" : ""}`;
 }
-const words = (s) => s.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
 
 /** Why a record cannot support any explanation. */
 export function recordProblems(r, { tenant, now }) {
   if (r?.schema !== "dsi.fact-record/1" || !r.fields || !r.evidence || !Object.keys(r.fields).length) return ["record_invalid"];
-  const p = new Set(), t = utcMs(now);
+  const p = new Set(), t = utcMs(now), fields = Object.values(r.fields);
   if (r.tenant !== tenant) p.add("other_tenant");
   if (r.status !== "current") p.add(r.status === "withdrawn" ? "withdrawn" : "record_invalid");
   if (t === null || utcMs(r.as_of) === null || utcMs(r.as_of) > t) p.add("time_invalid");
-  if (typeof r.subject_name !== "string" || !/^[\p{L}][\p{L} ]*$/u.test(r.subject_name)) p.add("record_invalid");
-  for (const f of Object.values(r.fields)) {
-    if (!/^[a-z][a-z ]*$/.test(f.label ?? "") || !["ratio", "USD", "percent", "points"].includes(f.unit) || !Number.isSafeInteger(f.decimals) || f.decimals < 0) p.add("field_invalid");
+  if (typeof r.subject_name !== "string" || !NAME.test(r.subject_name)) p.add("record_invalid");
+  if (new Set(fields.map((f) => f.label)).size !== fields.length) p.add("label_not_unique");
+  for (const f of fields) {
+    if (!LABEL.test(f.label ?? "") || !["ratio", "USD", "percent", "points"].includes(f.unit) || !Number.isSafeInteger(f.decimals) || f.decimals < 0) p.add("field_invalid");
+    // `series` marks readings of one quantity at different times. Only those can rise or fall.
+    if (f.series !== undefined && (!LABEL.test(f.series?.name ?? "") || utcMs(f.series.at) === null || utcMs(f.series.at) > utcMs(r.as_of))) p.add("field_invalid");
     if (f.value === null) continue;
     if (!isExact(f.value)) { p.add("field_invalid"); continue; }
     const e = Object.hasOwn(r.evidence, f.evidence) ? r.evidence[f.evidence] : null;
@@ -46,48 +46,45 @@ export function recordProblems(r, { tenant, now }) {
   return [...p].sort();
 }
 
-function claimProblems(c, r) {
-  const get = (n) => (typeof n === "string" && Object.hasOwn(r.fields, n) ? r.fields[n] : null);
-  const names = { value: ["field"], gap: ["field"], relation: ["left", "right"], change: ["from", "to"] }[c?.type];
-  if (!names || typeof c.text !== "string" || !c.text.trim()) return ["claim_invalid"];
-  const fields = names.map((n) => get(c[n]));
-  if (fields.some((f) => f === null)) return ["unknown_field"];
-  const p = [], text = c.text.normalize("NFKC"), low = ` ${text.toLowerCase().replace(/[.,;:]+(?=\s|$)/g, "")} `;
-  if (text !== c.text || /\p{Cf}|\p{Cc}/u.test(text)) p.push("unusual_characters");
-  for (const f of fields) if (!low.includes(` ${f.label} `)) p.push("attribution_missing");
-  const other = Object.values(r.fields).filter((f) => !fields.includes(f) && !fields.some((x) => x.label.includes(f.label)) && low.includes(` ${f.label} `));
-  if (other.length) p.push("attribution_ambiguous");
-  let phrase = "";
-  if (c.type === "gap") { if (fields[0].value !== null) p.push("field_is_available"); phrase = GAP; }
-  else if (fields.some((f) => f.value === null)) return [...p, "field_withheld"];
-  else if (c.type === "relation") {
-    const op = Object.hasOwn(RELATION, c.op) ? RELATION[c.op] : null;
-    if (!op) return [...p, "claim_invalid"];
-    if (fields[0].unit !== fields[1].unit) p.push("units_differ"); else if (!op[1](q(fields[0].value), q(fields[1].value))) p.push("relation_false");
-    phrase = op[0];
-    if (low.indexOf(fields[0].label) > low.indexOf(phrase) || low.lastIndexOf(fields[1].label) < low.indexOf(phrase)) p.push("relation_reversed");
-  } else if (c.type === "change") {
-    if (!Object.hasOwn(CHANGE, c.direction)) return [...p, "claim_invalid"];
-    if (fields[0].unit !== fields[1].unit) p.push("units_differ"); else if (q(fields[1].value).cmp(q(fields[0].value)) !== CHANGE[c.direction]) p.push("change_false");
-    phrase = c.direction;
-    if (low.indexOf(` ${fields[0].label} `) > low.indexOf(` ${fields[1].label} `)) p.push("change_reversed");
+const FIELDS_OF = { value: ["field"], gap: ["field"], relation: ["left", "right"], change: ["from", "to"] };
+/** The facts of a claim: { problems } or { sentences }, every sentence that may state it. */
+export function sentences(c, r) {
+  const no = (...problems) => ({ problems }), names = typeof c?.type === "string" && Object.hasOwn(FIELDS_OF, c.type) ? FIELDS_OF[c.type] : null;
+  if (!names) return no("claim_invalid");
+  const F = names.map((n) => (typeof c[n] === "string" && Object.hasOwn(r.fields, c[n]) ? r.fields[c[n]] : null)), [a, b] = F;
+  if (F.includes(null)) return no("unknown_field");
+  if (c.type === "gap") return a.value === null ? { sentences: [`The ${a.label} is not available.`] } : no("field_is_available");
+  if (F.some((f) => f.value === null)) return no("field_withheld");
+  const [x, y] = F.map(renderValue);
+  if (c.type === "value") return { sentences: [`The ${a.label} is ${x}.`, `The ${a.label} of ${r.subject_name} is ${x}.`, `${r.subject_name} has a ${a.label} of ${x}.`] };
+  if (a === b) return no("claim_invalid");
+  if (a.unit !== b.unit) return no("units_differ");
+  if (c.type === "relation") {
+    if (!Object.hasOwn(RELATION, c.op)) return no("claim_invalid");
+    const [phrase, holds] = RELATION[c.op];
+    if (!holds(q(a.value), q(b.value))) return no("relation_false");
+    if (c.op !== "equal" && x === y) return no("rounding_hides_difference");
+    return { sentences: [`The ${a.label} of ${x} ${phrase} the ${b.label} of ${y}.`, `The ${a.label} (${x}) ${phrase} the ${b.label} (${y}).`] };
   }
-  if (phrase && low.split(` ${phrase} `).length !== 2) p.push("wording_missing");
-  // Numbers: exactly the renderings of the fields of this claim, in order, and nothing else with a digit in it.
-  const shown = text.split(/\s+/).map((t) => t.replace(/[.,;:]+$/, "")).filter((t) => /\p{N}/u.test(t)), want = c.type === "gap" ? [] : fields.map(renderValue);
-  if (shown.length !== want.length || shown.some((t, i) => t !== want[i])) p.push("unsupported_number");
-  if (/[^\p{L}\p{M}\p{N}\s.,$%-]/u.test(text)) p.push("unusual_characters");
-  const allowed = new Set([...WORDS, ...words(phrase), ...words(r.subject_name), ...fields.flatMap((f) => words(f.label))]);
-  if (words(text.replace(/\S*\p{N}\S*/gu, " ")).some((w) => !allowed.has(w))) p.push("unsupported_words");
-  return p;
+  if (!Object.hasOwn(CHANGE, c.direction)) return no("claim_invalid");
+  if (!a.series || !b.series || a.series.name !== b.series.name || utcMs(a.series.at) >= utcMs(b.series.at)) return no("not_one_series_in_order");
+  if (q(b.value).cmp(q(a.value)) !== CHANGE[c.direction]) return no("change_false");
+  if (c.direction === "unchanged") return { sentences: [`The ${a.series.name} was unchanged at ${x} between ${a.series.at} and ${b.series.at}.`] };
+  if (x === y) return no("rounding_hides_difference");
+  return { sentences: [`The ${a.series.name} ${c.direction} from ${x} to ${y}.`, `The ${a.series.name} ${c.direction} from ${x} at ${a.series.at} to ${y} at ${b.series.at}.`] };
+}
+const numbers = (s) => (s.match(/[$-]*\p{N}[\p{N}.,:TZ-]*%?/gu) ?? []).map((x) => x.replace(/[.,]+$/, "")).join(" ");
+function claimProblems(c, r) {
+  const s = sentences(c, r);
+  if (s.problems) return s.problems;
+  if (typeof c.text !== "string") return ["claim_invalid"];
+  if (s.sentences.includes(c.text)) return [];
+  return [s.sentences.some((x) => numbers(x) === numbers(c.text)) ? "unsupported_wording" : "unsupported_number"];
 }
 
-const TITLE = (r) => ({ type: "header", text: `${r.subject_name}, as of ${r.as_of}.` });
 /** The deterministic explanation: every field, in record order, with every gap stated. */
-export function template(r) {
-  return Object.entries(r.fields).map(([field, f]) => (f.value === null ? { type: "gap", field, text: `The ${f.label} ${GAP}.` } : { type: "value", field, text: `The ${f.label} is ${renderValue(f)}.` }));
-}
-const compose = (r, claims) => [TITLE(r), ...claims].map((c) => c.text).join(" ");
+export const template = (r) => Object.entries(r.fields).map(([field, f]) => { const c = { type: f.value === null ? "gap" : "value", field }; return { ...c, text: sentences(c, r).sentences[0] }; });
+const compose = (r, claims) => [`${r.subject_name}, as of ${r.as_of}.`, ...claims.map((c) => c.text)].join(" ");
 
 /**
  * draft: { record_digest, claims }. Result status:
@@ -103,7 +100,7 @@ export function explain(record, draft, { tenant, now }) {
   if (draft?.record_digest !== digest(record)) reasons.push("draft_for_other_record");
   if (!Array.isArray(draft?.claims) || !draft.claims.length) reasons.push("draft_empty");
   else {
-    draft.claims.forEach((c, i) => { let p; try { p = claimProblems(c, record); } catch { p = ["claim_invalid"]; } reasons.push(...p.map((x) => `${i}:${x}`)); });
+    draft.claims.forEach((c, i) => { reasons.push(...claimProblems(c, record).map((x) => `${i}:${x}`)); });
     // Leaving out a missing input would make the result look complete.
     for (const [n, f] of Object.entries(record.fields)) if (f.value === null && !draft.claims.some((c) => c?.type === "gap" && c.field === n)) reasons.push(`gap_not_disclosed:${n}`);
   }

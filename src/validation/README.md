@@ -23,7 +23,7 @@ run(model, { inputs, gaps }) // -> { model: id, state, score, grade, coverage, .
 reference(model, { inputs, gaps })
 ```
 
-`inputs` are exact decimal strings. A field that could not be used is absent and named in `gaps`. A model must withhold or use its documented neutral value; it must not invent one.
+`inputs` are exact decimal strings. A field that could not be used is absent and named in `gaps`. The manifest pins the source text of `run`, the parameters, the observations and the cohort. Every manifest compares `score`, `grade` and `state` exactly. A model must withhold or use its documented neutral value; it must not invent one.
 
 ## Finding: the served wallet model at exact share thresholds
 
@@ -35,14 +35,17 @@ node src/validation/upstream.mjs /path/to/website 20000
 
 At website commit `a76ae67c`, model 2026.11, 20,000 synthetic wallets (seed `wallet-credit-upstream`):
 
-- 19,947 agree in every pillar, adjustment, score and grade.
-- 53 differ. In each one, the largest position is **exactly** 40, 60, 80, 80.05 or 95% of the portfolio. The model divides binary floating-point numbers before it compares, so the same exact share can fall on either side of the threshold.
-- The largest difference is 50 points, and 24 of the 53 change the grade.
+- 19,927 agree in every pillar, adjustment, coverage, score and grade, including unpriced tokens, missing history and withheld scores.
+- 73 differ. In each one, the largest position is **exactly** 40, 60, 80, 80.05 or 95% of the portfolio. The model divides binary floating-point numbers before it compares, so the same exact share can fall on either side of the threshold.
+- The largest difference is 50 points, and 33 of the 73 change the grade.
 
 The sample aims at thresholds on purpose, so these counts are not a rate for real wallets. Nothing is changed here. The website's owner decides whether an exact tie should be defined.
 
 ## Limits
 
+- Digests detect a change. They do not show who made a report, so a person can still forge a whole report set.
+- `replay()` checks the source text against its pin. It cannot prove that the function it was given came from that text.
+- `packet.mjs` lists withheld entities, gaps and overrides as disclosures. Only a replay that rated nobody blocks the packet.
 - The reference and the comparison were written by one session from the same source, so a shared misreading is possible.
 - Only the first file of the served model is digest-checked. Its imports are read from the same checkout, so use a clean checkout of the pinned commit.
 - Walk-forward tests use invented labels. There is no outcome data, and no claim about predicting real events.

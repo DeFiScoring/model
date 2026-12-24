@@ -95,27 +95,40 @@ export function knownTimeline(rule, readings, known_by) {
  * never deleted; a wrong alert gets a `retracted` entry that names it.
  */
 export function ledger(rule, readings) {
-  const entries = [], standing = new Map();
+  const entries = [], standing = new Map(); let covered = null; // newest reading time seen before this arrival
   for (const known_at of [...new Set(readings.map((r) => r.known_at))].sort(compare)) {
     const now = new Map(knownTimeline(rule, readings, known_at).events.map((e) => [e.id, e]));
     const corrected = readings.some((r) => r.known_at === known_at && r.revision > 0);
-    for (const [id, e] of standing) if (!now.has(id)) { entries.push({ entry: "retracted", known_at, event: id, of: digest(e), cause: corrected ? "revised_reading" : "late_reading" }); standing.delete(id); }
-    for (const [id, e] of now) if (!standing.has(id) || digest(standing.get(id)) !== digest(e)) { entries.push({ entry: standing.has(id) ? "amended" : "recorded", known_at, event: id, detail: e, late: utcMs(e.at) < utcMs(known_at) && corrected }); standing.set(id, e); }
+    for (const [id, e] of standing) if (!now.has(id)) { entries.push({ entry: "retracted", known_at, event: id, type: e.type, at: e.at, of: digest(e), cause: corrected ? "revised_reading" : "late_reading" }); standing.delete(id); }
+    for (const [id, e] of now) if (!standing.has(id) || digest(standing.get(id)) !== digest(e)) { entries.push({ entry: standing.has(id) ? "amended" : "recorded", known_at, event: id, type: e.type, at: e.at, detail: e, late: covered !== null && utcMs(e.at) <= covered }); standing.set(id, e); }
+    covered = Math.max(covered ?? -Infinity, ...readings.filter((r) => r.known_at === known_at).map((r) => utcMs(r.at)));
   }
   return entries.map((e, i) => ({ seq: i, ...e }));
 }
 
-/** Groups standing and retracted events into incidents. Each has one id from its breach and lists every entry about it. */
-export function incidents(rule, readings) {
-  const out = [], byEvent = new Map();
-  for (const e of ledger(rule, readings)) {
-    if (e.entry === "recorded" && e.detail.type === "breached" && !byEvent.has(e.event)) { const inc = { id: `incident:${e.event}`, opened_by: e.event, opened_at: e.detail.at, entries: [] }; out.push(inc); byEvent.set(e.event, inc); }
-    const at = e.detail?.at ?? e.event.slice(-20), inc = byEvent.get(e.event) ?? out.filter((i) => compare(i.opened_at, at) <= 0).at(-1);
-    if (inc) { inc.entries.push(e); byEvent.set(e.event, inc); }
-  }
-  for (const i of out) {
-    const standing = new Set(); for (const e of i.entries) if (e.entry === "retracted") standing.delete(e.event); else standing.add(e.event);
-    i.status = !standing.has(i.opened_by) ? "retracted" : [...standing].some((id) => id.includes(":cleared:")) ? "cleared" : "open";
-  }
+/** Breach-to-clear spans of one timeline. */
+function spans(events) {
+  const out = [];
+  for (const e of events) if (e.type === "breached") out.push({ breach: e.id, from: utcMs(e.at), clear: null, to: Infinity }); else if (e.type === "cleared") Object.assign(out.at(-1), { clear: e.id, to: utcMs(e.at) });
   return out;
+}
+/**
+ * Logical incidents over the whole life of the readings. At each arrival the
+ * spans are rebuilt from the timeline known then, and matched to the incidents
+ * known before: first by the same breach, then by overlap, so that a revised
+ * start time keeps its incident. An incident without a span is retracted.
+ */
+export function incidents(rule, readings) {
+  const out = [], L = ledger(rule, readings);
+  for (const known_at of [...new Set(readings.map((r) => r.known_at))].sort(compare)) {
+    const now = spans(knownTimeline(rule, readings, known_at).events), before = out.map((i) => i.span), taken = new Map();
+    for (const same of [(i, s) => (i.span ?? i.last).breach === s.breach, (i, s) => i.span && s.from < i.span.to && i.span.from < s.to]) for (const s of now) if (!taken.has(s)) { const i = out.find((x) => ![...taken.values()].includes(x) && same(x, s)); if (i) taken.set(s, i); }
+    for (const s of now) if (!taken.has(s)) { const i = { id: `incident:${s.breach}`, entries: [], span: null, last: s }; out.push(i); taken.set(s, i); }
+    for (const i of out) { const s = [...taken].find(([, x]) => x === i)?.[0] ?? null; if (s) i.last = s; i.span = s; }
+    for (const e of L.filter((x) => x.known_at === known_at)) {
+      const at = utcMs(e.at), about = (s) => s && (s.breach === e.event || s.clear === e.event || (e.type.startsWith("coverage") && at >= s.from && at <= s.to));
+      const i = out.find((x) => about(x.span)) ?? out.find((_, n) => about(before[n])); if (i) i.entries.push(e);
+    }
+  }
+  return out.map(({ id, entries, span, last }) => ({ id, status: !span ? "retracted" : span.clear ? "cleared" : "open", opened_at: iso((span ?? last).from), opened_by: (span ?? last).breach, cleared_by: span?.clear ?? null, entries }));
 }
