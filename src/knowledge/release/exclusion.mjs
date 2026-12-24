@@ -1,7 +1,7 @@
 // Evaluation material must never be stored as knowledge or served. #4 owns the list. This is the port to it.
 import { digest } from "../../lib/canonical.mjs";
 
-const PATHS = [/(^|\/)(heldout|held-out|holdout|eval-answers)\//i, /(^|\/)answer-keys?\.[^/]+$/i, /^tools\/intel\/(bench|replay\/data)\//];
+const PATHS = [/(^|\/)(heldout|held-out|holdout|eval-answers|blind)\//i, /(^|\/)answer-key[^/]*$/i, /^tools\/intel\/(bench|replay\/data)\//];
 
 /** True when the record must not be used. Without a port, or when the port fails, everything is excluded. */
 export function excluded(port, record) {

@@ -9,6 +9,7 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - `retriever.mjs`: `search()` and `resolve()`
 - `rank.mjs`: exact, lexical (BM25) and hashed n-gram arms, and rank fusion
 - `vectors.mjs`: vector index for a learned embedder from `src/inference`
+- `code-pool.mjs`: cuts the files of a code index (#9) into passages with byte-exact citations
 - `pack.mjs`: bounded quoted context with native citations
 - `bench/`: synthetic development set and scoring
 
@@ -46,4 +47,4 @@ What this shows:
 - **Qwen3-Embedding-0.6B and a reranker have not been run.** Their code paths are tested with a stand-in that knows four concepts. No benefit is claimed, and neither is on by default.
 - The support thresholds and the word endings were chosen on these same questions. The scores are therefore optimistic, and they say nothing about real research.
 - The set is public and small. It can never serve as a holdout.
-- The code pool is a port for the index in #9. It has been tested with synthetic chunks only.
+- The code pool was tried by hand on the website at its pinned commit, with the unmerged index from #9: 6,013 files became 38,962 passages, and all of about 40 sampled citations resolved to the same bytes. The first query took 4.8 s and later ones up to 0.2 s. Answer quality on real code has not been measured, and the committed tests use synthetic files.
