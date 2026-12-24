@@ -1,0 +1,115 @@
+// Carries out one operation at most once: announce it in the ledger, send it, record the outcome.
+// When the outcome is unclear it looks before it does anything else. See OPERATIONS for what may be sent again.
+import { fail } from "../lib/errors.mjs";
+import { GitHubSimulator, LATE_MS, TransportError } from "./simulator.mjs";
+import { marker, operationKey, OPERATIONS } from "./operations.mjs";
+import { LIMITS } from "./states.mjs";
+
+/** After this time a request that timed out can no longer arrive. An assumption about the service, stated in the guide. */
+export const SETTLED_MS = LATE_MS + 60_000;
+const LOOKS = [2_000, 8_000, 30_000];
+/** The workflow cannot go on by itself. */
+export class Escalation extends Error { constructor(reason) { super(reason); this.name = "Escalation"; this.reason = reason; } }
+
+/** Looks for the effect of an operation. Returns its result, or null when it is not there. "taken" means that something else is. */
+export function lookup(t, workflow, key, kind, a) {
+  const mark = marker(workflow, key);
+  const list = {
+    create_branch: () => { const h = t.branchHead(a.branch); return h === null ? null : h === a.sha ? { target: `branch:${a.branch}` } : "taken"; },
+    push_commit: () => { const h = t.branchHead(a.branch); return h === a.sha ? { target: `commit:${a.sha}` } : h === a.expected_head ? null : "taken"; },
+    create_draft_pull: () => { const p = t.pullsByBranch(a.branch).filter((x) => x.state === "open"); return !p.length ? null : p.length === 1 && p[0].body.includes(mark) ? { target: `pull:${p[0].number}`, number: p[0].number } : "taken"; },
+    request_reviewers: () => { const p = t.pull(a.pull); return p && a.reviewers.every((r) => p.reviewers.includes(r)) ? { target: `reviewers:${a.pull}` } : null; },
+    create_comment: () => { const c = t.pull(a.pull)?.comments.find((x) => x.body.includes(mark)); return c ? { target: `comment:${c.id}` } : null; },
+    // Somebody else can start a rerun as well. One newer attempt is all that the workflow needs, so either serves.
+    rerun_checks: () => { const n = t.attempts(a.sha); return n > a.after_attempt ? { target: `rerun:${a.sha}:${n}`, attempt: n } : null; },
+    create_draft_release: () => { const r = t.releases().find((x) => x.body.includes(mark)); return r ? { target: `release:${r.id}`, id: r.id } : null; },
+    delete_draft_release: () => (t.releases().some((r) => r.id === a.release) ? null : { target: `release:${a.release}` }),
+    close_pull: () => (t.pull(a.pull)?.state === "open" ? null : { target: `pull:${a.pull}` }),
+    delete_branch: () => { const h = t.branchHead(a.branch); return h === null ? { target: `branch:${a.branch}` } : h === a.expected_head ? null : "taken"; },
+  };
+  return list[kind]();
+}
+
+export class Executor {
+  /** crash(point, kind) may throw to imitate a process that dies. It is null outside tests. */
+  constructor({ ledger, transport, authority, clock, actor, crash = null }) {
+    if (!(transport instanceof GitHubSimulator) || transport.kind !== "simulation") fail("refused", "live_transport_disabled");
+    if (authority?.kind !== "mock") fail("refused", "authority_integration_pending");
+    Object.assign(this, { ledger, transport, authority, clock, actor, crash: crash ?? (() => {}) });
+  }
+
+  /** `text` fields of args get the marker added by the caller through withMarker(). Returns the confirmed result. */
+  async perform(wf, fence, kind, args) {
+    const { ledger, transport: t, clock } = this;
+    const key = operationKey(wf, kind, args); const spec = OPERATIONS[kind];
+    const sent = this.#sentArgs(wf, key, kind, args);
+    for (let sends = 0; ; sends++) {
+      if (sends > LIMITS.attempts) throw new Escalation("attempts_exhausted");
+      const o = ledger.view(wf).ops[key];
+      if (o?.state === "confirmed") return { ...o.result, operation: key };
+      if (o?.state === "unknown") throw new Escalation("operation_outcome_unknown");
+      if (o?.state === "pending") { const r = await this.#clear(wf, key, kind, args); if (r) return r; continue; }
+      const there = lookup(t, wf, key, kind, args);
+      if (there === "taken") throw new Escalation(`${kind}_conflict`);
+      const attempt = (o?.attempts ?? 0) + 1;
+      // An effect without a ledger entry: a restored history, or something that has already been undone.
+      const grant = this.authority.authorize({ actor: this.actor.id, operation: kind, workflow: wf, key, attempt }, clock.now());
+      if (grant.decision !== "allow") throw new Escalation(grant.code);
+      this.crash("before_intent", kind);
+      try { ledger.intend(wf, fence, { key, kind, args, grant: grant.id }, clock.now()); } catch (e) { if (["attempts_exhausted", "operation_budget_exhausted"].includes(e.code)) throw new Escalation(e.code); throw e; }
+      if (there) { ledger.settle(wf, key, { state: "confirmed", result: there, via: "already_there" }, clock.now()); return { ...there, operation: key }; }
+      this.crash("after_intent", kind);
+      let result;
+      try {
+        // The last look at the emergency stop is as close to the effect as it can be.
+        if (ledger.status().halted) { ledger.settle(wf, key, { state: "rejected", code: "emergency_stop", via: "not_sent" }, clock.now()); fail("refused", "emergency_stop"); }
+        result = await t.send({ kind, args: sent, by: this.actor.id, key, workflow: wf });
+      } catch (e) {
+        if (!(e instanceof TransportError)) throw e;
+        if (!e.definite) { const r = await this.#clear(wf, key, kind, args, e.code); if (r) return r; continue; }
+        ledger.settle(wf, key, { state: "rejected", code: e.code, via: "reply" }, clock.now());
+        if (!e.retry) {
+          // "Already exists" after an earlier timeout can be our own late request.
+          const mine = spec.repeat === "refused" ? lookup(t, wf, key, kind, args) : null;
+          if (mine && mine !== "taken") continue;
+          throw new Escalation(`${kind}_${e.code}`);
+        }
+        await clock.sleep(1_000 * 4 ** attempt);
+        continue;
+      }
+      this.crash("after_effect", kind);
+      ledger.settle(wf, key, { state: "confirmed", result, via: "reply" }, clock.now());
+      this.crash("after_outcome", kind);
+      return { ...result, operation: key };
+    }
+  }
+
+  /** The visible marker goes into the text, so it is part of what is sent but not of the key. */
+  #sentArgs(wf, key, kind, args) { return typeof args.body === "string" ? { ...args, body: `${args.body}\n\n${marker(wf, key)}` } : args; }
+
+  /** An announced operation without a clear outcome. Looks a few times. Returns the result, null to send again, or escalates. */
+  async #clear(wf, key, kind, args, code = "interrupted") {
+    const { ledger, transport: t, clock } = this;
+    for (const wait of [0, ...LOOKS]) {
+      if (wait) await clock.sleep(wait);
+      const r = lookup(t, wf, key, kind, args);
+      if (r === "taken") { ledger.settle(wf, key, { state: "unknown", code, via: "lookup", ambiguous: true }, clock.now()); throw new Escalation(`${kind}_conflict`); }
+      if (r) { ledger.settle(wf, key, { state: "confirmed", result: r, code, via: "lookup", ambiguous: true }, clock.now()); return { ...r, operation: key }; }
+    }
+    const again = OPERATIONS[kind].repeat !== "adds";
+    ledger.settle(wf, key, { state: again ? "absent" : "unknown", code, via: "lookup", ambiguous: true }, clock.now());
+    if (!again) throw new Escalation("operation_outcome_unknown");
+    return null;
+  }
+
+  /** For a stopped workflow: a last look at every unclear operation, once no late request can arrive any more. */
+  async finalLook(wf) {
+    const { ledger, transport: t, clock } = this;
+    const open = Object.values(ledger.view(wf).ops).filter((o) => o.state === "unknown" || o.state === "pending");
+    if (open.length || Object.values(ledger.view(wf).ops).some((o) => o.ambiguous)) await clock.sleep(SETTLED_MS);
+    for (const o of open) {
+      const r = lookup(t, wf, o.key, o.kind, o.args);
+      ledger.settle(wf, o.key, r && r !== "taken" ? { state: "confirmed", result: r, via: "final_look", ambiguous: true } : { state: "absent", code: r === "taken" ? "taken" : "not_there", via: "final_look", ambiguous: true }, clock.now());
+    }
+  }
+}
