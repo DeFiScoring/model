@@ -71,10 +71,11 @@ The result is calculated from these facts, and `verify` calculates it again. A s
 
 `calculation.mjs` proposes a separate interface, `dsi.calculation-replay/1`:
 
-- the manifest pins method, evidence class, time, evidence, input, units and assumptions;
+- the manifest pins method, evidence class, time, evidence, input, units and assumptions. Only `deterministic_calculation` is accepted, because there are no fields yet for the uncertainty of an estimate or the seed of a simulation;
 - a value is an exact decimal or fraction string. A JavaScript number is refused;
 - `abstained` with a reason is a result, and it has to match the reference too;
-- a field named like a score, grade, rating or recommendation is refused at any depth;
+- a metric named like a score, grade, rating or recommendation is refused, and a result has no room for any other field;
+- a calculation that throws is recorded by its case, without the message;
 - the report claims no score and no qualification.
 
 It is a proposal inside this test area. The owner of #25 decides whether to adopt it.

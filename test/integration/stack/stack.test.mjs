@@ -219,11 +219,11 @@ test("every test file runs in exactly one group", () => {
 test("a failure reaches the report by name and never with its message", async (t) => {
   const dir = tempDir(t);
   const file = path.join(dir, "x.test.mjs");
-  writeFileSync(file, 'import test from "node:test";\ntest("adds", () => { console.log("canary-7f3a"); throw new Error("canary-7f3a"); });\ntest("later", { skip: "canary-7f3a" }, () => {});\ntest("fine", () => {});\n');
+  writeFileSync(file, 'import test from "node:test";\ntest("adds", () => { console.log("canary-7f3a"); throw new Error("canary-7f3a"); });\ntest("later", { skip: "canary-7f3a" }, () => {});\ntest("fine", () => {});\ntest("outer", async (t) => { await t.test("good", () => {}); await t.test("bad", () => { throw new Error("canary-7f3a"); }); });\n');
   const r = await run([process.execPath, "--test", "--test-reporter=tap", file], { cwd: dir, env: { PATH: process.env.PATH } });
   assert.ok(r.stdout.includes("canary-7f3a"));
   const tap = readTap(r.stdout);
-  assert.deepEqual([tap.counts.passed, tap.counts.failed, tap.counts.skipped, tap.failed, tap.skipped], [1, 1, 1, ["adds"], ["later"]]);
+  assert.deepEqual([tap.counts.passed, tap.counts.failed, tap.counts.skipped, tap.failed, tap.skipped], [2, 3, 1, ["adds", "outer > bad"], ["later"]]);
   assert.equal(testOutcome(r, tap), "failed");
   assert.equal(readTap("no result"), null);
   assert.equal(testOutcome({ exit_code: 0, timed_out: false }, null), "failed");

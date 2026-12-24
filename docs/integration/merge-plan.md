@@ -9,16 +9,16 @@ Each step keeps the checks green with everything above it. The rehearsal runs ev
 | Step | Pull request | Issue | Why here |
 |---|---|---|---|
 | 1 | 34 Foundation | #2 | Everything is stacked on it |
-| 2 | 54 Owners for #46 to #51 | #2 | New work fails the ownership check without it |
-| 3 | 45 Node minimum | #2 | Later areas need `node:sqlite`, and a locked package needs 22.18 |
+| 2 | 45 Node minimum | #2 | The locked packages of 34 need 22.18, so its own declared minimum is wrong until this is in |
+| 3 | 54 Owners for #46 to #51 | #2 | 40 and 44 already contain it |
 | 4 | 55 Website lock | #2 | Clears the stale lock before anyone builds on it |
 | 5 | 43 Service roles and stores | #2 | Changes the shared contract, so it goes in before its users |
 | 6 | 35 Tree-sitter dependency | #2 | The only new runtime dependency |
 | 7 | 36 Code index | #9 | Needs 35 |
 | 8 | 38 GitHub evidence | #15 | Independent |
-| 9 | 40 Broker, runner, review | #3, #14, #18, #31 | Largest security surface. Review it alone |
+| 9 | 40 Broker, runner, review and authority | #3, #14, #18, #31, #47 | Largest security surface. Review it alone |
 | 10 | 53 Isolation job | #2, #14 | Needs 40. From here the jail tests run in CI |
-| 11 | 44 Intake, releases, retrieval, dossiers and memory | #5, #7, #8, #12, #19, #27, #30 | Needs nothing unmerged at this point |
+| 11 | 44 Intake, releases, retrieval, dossiers, memory and anomalies | #5, #7, #8, #12, #19, #27, #30, #50 | Needs nothing unmerged at this point |
 | 12 | 37 Local inference, assistant and routing | #6, #10, #11, #13, #29, #32 | Joins the broker of 40 and the retrieval of 44 |
 | 13 | 52 Assurance, chains, replay, lending and risk | #20 to #24 | Independent |
 | 14 | 42 Evaluation and validation | #4, #25, #26, #28, #33 | Reads the roles that 43 changes |
@@ -44,7 +44,7 @@ The first group blocks merging. The second does not, but a path stays unusable u
 |---|---|---|
 | No pull request has a human review | #1 | A person, for each pull request |
 | An independent person has not repeated the rehearsal | #48 | A person who did not write it |
-| No role that may call a model may see released research, so each answer from research is refused | #3, #13 | The owner decides: raise the clearance of a role, or label some releases `internal`. The policy file and the retrieval adapter disagree today |
+| No role that may call a model may see released research, so each answer from research is refused | #13, #3 | `src/assistant/retrieval.mjs` labels every passage `restricted`, although each record has its own access class. The owner of #3 proposes to map that class: public, internal, and restricted for the rest. The owner of #13 has to change it. Whether a role may send restricted research to a local model stays a decision for a person |
 | `dsi ask` takes no research release | #13, #12 | Owner of #13. The adapter exists |
 | `dsi ask` uses its own fixed policy and no broker session | #13, #3 | Owner of #13 |
 | The service roles are defined and not used yet | #3, #18 | Owner of #3 and #18. It changes who signs, so it needs review |
@@ -58,7 +58,7 @@ The first group blocks merging. The second does not, but a path stays unusable u
 Nothing has been released, so no stored data has to be converted.
 
 - Private stores live under `DSI_HOME`. 43 adds the stores `authority` and `runner` and changes none of the others. Data that a branch made while it was under review has no migration path, so start with an empty `DSI_HOME`.
-- Update Node to 22.18 or later before step 3, then run `npm ci`.
+- Update Node to 22.18 or later before step 2, then run `npm ci`.
 - The website lock moves in step 4. Fixtures in other areas keep their own older pins on purpose.
 
 ## Rollback

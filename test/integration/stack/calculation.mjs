@@ -8,13 +8,14 @@ import { compare, digest } from "../../../src/lib/canonical.mjs";
 
 export const CALCULATION_SCHEMA = "dsi.calculation-replay/1";
 const KEYS = ["schema", "id", "method", "evidence_class", "as_of", "evidence", "inputs_digest", "metrics", "assumptions"];
-const CLASSES = ["deterministic_calculation", "statistical_estimate", "simulation"];
-const HEX = /^[0-9a-f]{64}$/;
+// An estimate or a simulation also needs an uncertainty and a seed. There are no fields for those yet, so they are refused.
+const CLASSES = ["deterministic_calculation"];
+const isDigest = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const sameKeys = (o, keys) => o !== null && typeof o === "object" && !Array.isArray(o) && digest(Object.keys(o).sort(compare)) === digest([...keys].sort(compare));
 const REASON = /^[a-z][a-z0-9_]{0,79}$/;
 // Words that would make a calculation look like a product verdict. The boundary of the programme keeps those out.
-const VERDICT = /(?:^|_)(?:score|grade|rating|pd|probability_of_default|recommendation)(?:_|$)/i;
-/** Forbidden names at any depth, so a verdict cannot travel inside another field. */
-const verdicts = (v) => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(!Array.isArray(v) && VERDICT.test(k) ? [k] : []), ...verdicts(x)]) : []);
+const VERDICTS = ["score", "scores", "grade", "grades", "rating", "ratings", "pd", "recommendation"];
+const isVerdict = (name) => { const words = name.replace(/([a-z\d])([A-Z])/g, "$1_$2").replace(/([A-Z])([A-Z][a-z])/g, "$1_$2").toLowerCase().split(/[^a-z]+/); return words.some((w) => VERDICTS.includes(w)) || words.join("_").includes("probability_of_default"); };
 const parts = (v) => { const m = /^(-?\d+)(?:\.(\d+)|\/([1-9]\d*))?$/.exec(typeof v === "string" ? v : ""); return m && (m[2] === undefined ? [BigInt(m[1]), BigInt(m[3] ?? 1)] : [BigInt(m[1] + m[2]), 10n ** BigInt(m[2].length)]); };
 /** Decimal or fraction strings, compared exactly. A JavaScript number is refused, because its value depends on rounding. */
 const same = (a, b) => { const [x, y] = [parts(a), parts(b)]; return x && y ? x[0] * y[1] === y[0] * x[1] : null; };
@@ -22,28 +23,27 @@ const same = (a, b) => { const [x, y] = [parts(a), parts(b)]; return x && y ? x[
 export const inputsDigest = (inputs) => digest(inputs);
 export function manifestProblems(m) {
   const out = [];
-  if (!m || typeof m !== "object" || digest(Object.keys(m).sort(compare)) !== digest([...KEYS].sort(compare)) || m.schema !== CALCULATION_SCHEMA) return ["manifest_shape"];
+  if (!m || !sameKeys(m, KEYS) || m.schema !== CALCULATION_SCHEMA) return ["manifest_shape"];
   if (!m.id || !m.method) out.push("method_not_named");
   if (!CLASSES.includes(m.evidence_class)) out.push("evidence_class");
   if (!Number.isFinite(utcMillis(m.as_of))) out.push("as_of");
-  if (!Array.isArray(m.evidence) || !m.evidence.length || !m.evidence.every((e) => HEX.test(e))) out.push("evidence_not_pinned");
-  if (!HEX.test(m.inputs_digest)) out.push("inputs_not_pinned");
+  if (!Array.isArray(m.evidence) || !m.evidence.length || !m.evidence.every(isDigest)) out.push("evidence_not_pinned");
+  if (!isDigest(m.inputs_digest)) out.push("inputs_not_pinned");
   if (!Array.isArray(m.assumptions) || !m.assumptions.length) out.push("assumptions_undeclared");
   if (!Object.keys(m.metrics ?? {}).length) out.push("no_metrics");
   for (const [k, r] of Object.entries(m.metrics ?? {})) {
-    if (VERDICT.test(k)) out.push(`verdict_not_allowed:${k}`);
+    if (isVerdict(k)) out.push(`verdict_not_allowed:${k}`);
     if (typeof r?.unit !== "string" || !r.unit) out.push(`unit_undeclared:${k}`);
   }
   return out.sort(compare);
 }
 
-/** A result is { state: "calculated", values } or { state: "abstained", reason }. */
+/** A result is exactly { state: "calculated", values } or { state: "abstained", reason }. No other field can carry a verdict. */
 function resultProblem(r, metrics) {
-  const [bad] = verdicts(r);
-  if (bad) return `verdict_not_allowed:${bad}`;
-  if (r?.state === "abstained") return REASON.test(r.reason ?? "") && !("values" in r) ? null : "abstention_without_reason";
+  if (r?.state === "abstained") return typeof r.reason !== "string" || !REASON.test(r.reason) ? "abstention_without_reason" : sameKeys(r, ["state", "reason"]) ? null : "result_shape";
   if (r?.state !== "calculated") return "state";
-  if (digest(Object.keys(r.values ?? {}).sort(compare)) !== digest(Object.keys(metrics).sort(compare))) return "metrics_differ_from_manifest";
+  if (!sameKeys(r, ["state", "values"])) return "result_shape";
+  if (!sameKeys(r.values, Object.keys(metrics))) return "metrics_differ_from_manifest";
   return Object.values(r.values).every((v) => parts(v)) ? null : "value_not_exact";
 }
 
@@ -64,12 +64,14 @@ export function replayCalculation(manifest, inputs, { run, reference }) {
   const blocked = [];
   const results = {};
   for (const c of cases) {
-    const a = run(structuredClone(inputs[c]));
-    const e = reference(structuredClone(inputs[c]));
+    let a, e, again;
+    // The message of a failure can hold data, so only the case is named.
+    try { a = run(structuredClone(inputs[c])); again = run(structuredClone(inputs[c])); } catch { blocked.push(`run_failed:${c}`); continue; }
+    try { e = reference(structuredClone(inputs[c])); } catch { blocked.push(`reference_failed:${c}`); continue; }
     const why = resultProblem(a, manifest.metrics) ?? (resultProblem(e, manifest.metrics) && "reference_invalid");
     if (why) { blocked.push(`result_invalid:${c}:${why}`); continue; }
     results[c] = a;
-    if (digest(run(structuredClone(inputs[c]))) !== digest(a)) blocked.push(`not_deterministic:${c}`);
+    if (resultProblem(again, manifest.metrics) || digest(again) !== digest(a)) blocked.push(`not_deterministic:${c}`);
     if (a.state !== e.state) blocked.push(`mismatch:${c}:state`);
     else if (a.state === "abstained") { if (a.reason !== e.reason) blocked.push(`mismatch:${c}:reason`); } else for (const k of Object.keys(manifest.metrics).sort(compare)) if (!same(a.values[k], e.values[k])) blocked.push(`mismatch:${c}:${k}`);
   }

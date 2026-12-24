@@ -103,9 +103,20 @@ export function readTap(text) {
   const n = (k) => Number(new RegExp(`^# ${k} (\\d+)$`, "m").exec(text)?.[1] ?? NaN);
   const counts = { passed: n("pass"), failed: n("fail"), skipped: n("skipped"), todo: n("todo"), cancelled: n("cancelled") };
   if (Object.values(counts).some(Number.isNaN)) return null;
-  const name = (l) => l.replace(/^\s*(?:not )?ok \d+ - /, "").replace(/ # (?:SKIP|TODO).*$/, "").replace(/[^\x20-\x7e]/g, "?").slice(0, 160);
-  const top = text.split("\n").filter((l) => /^(?:not )?ok \d+ - /.test(l));
-  return { counts, failed: top.filter((l) => l.startsWith("not ok") && !/ # TODO/.test(l)).map(name).sort(compare), skipped: top.filter((l) => / # SKIP/.test(l)).map(name).sort(compare) };
+  const at = [];
+  const failed = [];
+  const skipped = [];
+  for (const line of text.split("\n")) {
+    const open = /^( *)# Subtest: (.*)$/.exec(line);
+    if (open) { at.length = open[1].length / 4; at.push(open[2]); continue; }
+    const end = /^( *)(not )?ok \d+ - (.*?)(?: # (SKIP|TODO).*)?$/.exec(line);
+    if (!end) continue;
+    const name = [...at.slice(0, end[1].length / 4), end[3]].join(" > ").replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+    if (end[4] === "SKIP") skipped.push(name);
+    // A test also fails when a part of it does. Only the part is named.
+    else if (end[2] && end[4] !== "TODO" && !failed.some((f) => f.startsWith(`${name} > `))) failed.push(name);
+  }
+  return { counts, failed: failed.sort(compare), skipped: skipped.sort(compare) };
 }
 export const testOutcome = (r, tap) => (r.timed_out || !tap || r.exit_code !== 0 || tap.counts.failed || tap.counts.cancelled ? "failed" : "passed");
 

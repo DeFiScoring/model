@@ -14,10 +14,10 @@ test("a calculation without a score is reproduced, and an abstention counts as a
   assert.equal(go().digest, r.digest);
 });
 
-test("a score, a grade or a rating is refused in the manifest and at any depth of a result", () => {
-  for (const k of ["score", "credit_grade", "rating", "pd"]) assert.deepEqual(manifestProblems(manifest({ metrics: { [k]: { unit: "x" } } })), [`verdict_not_allowed:${k}`]);
-  const sneaky = (i) => ({ ...run(i), detail: { nested: [{ grade: "A" }] } });
-  assert.ok(go({ run: sneaky }).blocked.includes("result_invalid:a:verdict_not_allowed:grade"));
+test("a score, a grade or a rating is refused as a metric, and a result has no room for another field", () => {
+  for (const k of ["score", "credit_grade", "rating", "pd", "creditScore", "PDEstimate", "riskScore2", "probabilityOfDefault"]) assert.deepEqual(manifestProblems(manifest({ metrics: { [k]: { unit: "x" } } })), [`verdict_not_allowed:${k}`]);
+  assert.deepEqual(manifestProblems(manifest({ metrics: { upgrade_cost: { unit: "USD" }, underscored: { unit: "ratio" } } })), []);
+  for (const extra of [{ detail: { grade: "A" } }, { riskScore: "900" }, { note: "grade A" }]) assert.deepEqual(go({ run: (i) => ({ ...run(i), ...extra }) }).blocked, ["result_invalid:a:result_shape", "result_invalid:b:result_shape"]);
 });
 
 test("wrong values, invented values and changed input block the report", () => {
@@ -32,7 +32,17 @@ test("wrong values, invented values and changed input block the report", () => {
   assert.deepEqual(replayCalculation(manifest(), { a: INPUTS.a }, { run, reference }).blocked, ["inputs_changed"]);
 });
 
+test("a calculation that throws is recorded by its case and without its message", () => {
+  const boom = (i) => { if (i.y === "0") throw new Error("canary-7f3a"); return run(i); };
+  const r = go({ run: boom });
+  assert.deepEqual([r.status, r.blocked], ["blocked", ["run_failed:b"]]);
+  assert.ok(!JSON.stringify(r).includes("canary"));
+  assert.deepEqual(go({ reference: boom }).blocked, ["reference_failed:b"]);
+});
+
 test("a manifest without unit, evidence or evidence class is refused", () => {
   assert.deepEqual(manifestProblems(manifest({ metrics: { ratio: {} }, evidence: [], evidence_class: "proven" })), ["evidence_class", "evidence_not_pinned", "unit_undeclared:ratio"]);
+  assert.deepEqual(manifestProblems(manifest({ evidence: [["1".repeat(64)]], inputs_digest: ["1".repeat(64)] })), ["evidence_not_pinned", "inputs_not_pinned"]);
+  for (const c of ["statistical_estimate", "simulation"]) assert.deepEqual(manifestProblems(manifest({ evidence_class: c })), ["evidence_class"]);
   assert.deepEqual(manifestProblems({ ...manifest(), score: 1 }), ["manifest_shape"]);
 });
