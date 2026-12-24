@@ -139,18 +139,12 @@ test("3: restricted research reaches no model under the shipped policy", async (
   }
 });
 
-test("3: for ordinary research, its label and the clearance of the role decide, and a refusal is a clean abstention", async (t) => {
+test("3: ordinary research is labelled internal and is answered under the shipped policy", async (t) => {
   const k = knowledge(t);
   const h = reviewHarness(t, { start: T0 });
-  const role = "defi-researcher";
-  const m = model(t, h, { role, policy: loadPolicy(), respond: quoting([{ text: "The provenance names the model.", quote: "names the model that wrote it" }]) });
+  const m = model(t, h, { role: "defi-researcher", policy: loadPolicy(), respond: quoting([{ text: "The provenance names the model.", quote: "names the model that wrote it" }]) });
   const a = await ask(question(k), { source: k.source(), infer: m.infer, ctx: context(k) });
-  // While retrieval does not pass on the access class, the label is `restricted` and the answer is refused.
-  const rank = (c) => h.policy.data_classes.indexOf(c);
-  assert.equal(m.classes.length, 1);
-  assert.notEqual(m.classes[0], "public", "programme research is never labelled public");
-  if (rank(m.classes[0]) <= rank(h.policy.roles[role].clearance)) assert.equal(a.status, "answered");
-  else assert.deepEqual([a.status, a.abstention_reason, a.claims, m.denials], ["abstained", "inference_policy_denied", [], ["data_class_exceeds_clearance"]]);
+  assert.deepEqual([a.status, m.classes, m.denials], ["answered", ["internal"], []]);
 });
 
 test("5: instructions inside research are data, and an unauthorized operation is refused", async (t) => {

@@ -75,7 +75,8 @@ export async function runChecks(dir, { work, website = null, node = process.exec
     return did(id, testOutcome(r, tap), r, { files: groups[id].length, counts: tap?.counts ?? null, failed: tap?.failed ?? [], skipped: tap?.skipped ?? [] });
   };
   // The jail tests take machine-wide locks, so they never run beside the scenarios, which use the jail too.
-  await Promise.all([suite("tests"), suite("isolation").then(() => suite("flows"))]);
+  // One group at a time. The jail tests have real time limits, so another suite beside them makes a sound jail look broken.
+  for (const id of ["tests", "isolation", "flows"]) await suite(id);
   return { version, checks, measures, install, found, lock };
 }
 

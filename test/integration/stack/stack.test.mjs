@@ -181,6 +181,8 @@ test("the audit finds faults between areas that no single branch shows", (t) => 
   assert.deepEqual([ok.problems, ok.area_dependencies, ok.roles.unused_services], [[], { 7: [8] }, ["runner"]]);
   assert.deepEqual(codes(tree(t, { "src/y/b.mjs": 'import "../x/a.mjs";\n' })), ["import_cycle"]);
   assert.deepEqual(codes(tree(t, { "src/y/b.mjs": 'import "./gone.mjs";\n' })), ["missing_module"]);
+  assert.deepEqual(codes(tree(t, { "src/y/b.mjs": 'export const keys = ["event", "from", "to"];\n' })), [], "the word from in a list is not an import");
+  assert.deepEqual(codes(tree(t, { "src/y/b.mjs": 'import {\n  x,\n} from "left-pad";\nexport default x;\n' })), ["undeclared_dependency"]);
   assert.deepEqual(codes(tree(t, { "src/y/b.mjs": 'import x from "left-pad";\nexport default x;\n' })), ["undeclared_dependency"]);
   assert.deepEqual(codes(tree(t, { "src/y/b.mjs": 'export const who = { id: "a", role: "wizard", kind: "tool" };\n' })), ["unknown_role"]);
   assert.deepEqual(codes(tree(t, { "policy/capabilities/policy.v1.json": '{ "roles": { "wizard": {} } }' })), ["unknown_role"]);

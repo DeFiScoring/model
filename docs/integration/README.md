@@ -55,7 +55,7 @@ The result is calculated from these facts, and `verify` calculates it again. A s
 | Scenario | Areas joined | What is a stand-in |
 |---|---|---|
 | Approved research and indexed code give one cited answer | #5, #7, #8, #9, #12, #13, #10, #11, #3 | Synthetic research, scripted model, one cleared role (see below) |
-| Restricted research reaches no model; ordinary research follows its label | #3, #8, #10, #12, #13 | |
+| Restricted research reaches no model; ordinary research is answered | #3, #8, #10, #12, #13 | |
 | Hostile text in research is data; unauthorized operations are refused | #3, #5, #12, #13 | |
 | A GitHub issue becomes a read-only task | #15, #16 | Synthetic GitHub |
 | Failing test → repair → independent check in the jail → draft for a person | #17, #16, #14, #18, #3 | In-memory GitHub, synthetic keys |

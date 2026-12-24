@@ -45,7 +45,6 @@ The first group blocks merging. The second does not, but a path stays unusable u
 |---|---|---|
 | No pull request has a human review | #1 | A person, for each pull request |
 | An independent person has not repeated the rehearsal | #48 | A person who did not write it |
-| Released research reaches the assistant as `restricted`, so the shipped policy refuses each answer from it | #12 | Owner of #12: return `access_class` from `search()`. #13 already maps it |
 | No role may send restricted research to a local model | #3 | A person decides. Refusal is the safe state and can stay |
 | `dsi ask` takes no research release | #13, #12 | Owner of #13. The adapter exists |
 | `dsi ask` uses its own fixed policy and no broker session | #13, #3 | Owner of #13 |

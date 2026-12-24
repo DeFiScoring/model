@@ -6,7 +6,7 @@ import { floorOf, satisfies } from "./rehearse.mjs";
 
 const ROOTS = "{src,policy,evaluation,intake,benchmarks,ops}/**/*.mjs";
 const posix = (p) => p.split(path.sep).join("/");
-const STATIC = /(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*["']([^"']+)["']|(?:^|\n)\s*import\s*["']([^"']+)["']/g;
+const STATIC = /(?:^|\n)\s*(?:import|export)\s[\w$\s{},*]*?from\s*["']([^"']+)["']|(?:^|\n)\s*import\s*["']([^"']+)["']/g;
 const DYNAMIC = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
 
 /** The strongly connected groups of a graph { node: [node] } with more than one member, or a member that needs itself. */
