@@ -237,3 +237,23 @@ test("events: mixed chains and amounts that are not plain integers are refused",
   assert.throws(() => scaledBalances([ev(1, 0, 0, "supply", 100), ev(1, 0, 0, "withdraw", 60, { chain: "synthetic:2", block_hash: "z" })], "aave-v3.7"), (e) => e instanceof TapeError && e.code === "mixed_chains");
   for (const amount of ["", "0x10", "-1", "01", 5, null]) assert.throws(() => scaledBalances([ev(1, 0, 0, "supply", 1, { amount })], "aave-v3.7"), (e) => e.code === "expected_uint_string"); assert.throws(() => scaledBalances([ev(1, 0, 0, "supply", 1, { index_ray: "0" })], "aave-v3.7"), (e) => e.code === "index_below_one");
 });
+// ---- gaps found by the mutation run -----------------------------------------
+test("events: a withdrawal needs an earlier supply by block, transaction and log position", () => {
+  const ok = (a, b) => scaledBalances([{ ...ev(...b, "withdraw", 5) }, ev(...a, "supply", 5)], "aave-v3.7"), no = (a, b) => assert.throws(() => ok(a, b), (e) => e.code === "negative_scaled_balance");
+  for (const [a, b] of [[[1, 9, 9], [2, 0, 0]], [[1, 1, 9], [1, 2, 0]], [[1, 1, 1], [1, 1, 2]]]) { assert.deepEqual(ok(a, b).balances[0].scaled_balance, "0"); no(b, a); }
+  const two = scaledBalances([ev(1, 0, 0, "supply", 1, { account_id: "b" }), ev(1, 0, 1, "supply", 1, { account_id: "a" }), ev(1, 0, 2, "borrow", 1, { account_id: "a" })], "aave-v3.7"); assert.deepEqual(two.balances.map((b) => b.account_id + b.side), ["acollateral", "adebt", "bcollateral"]);
+});
+const plain = (side, units, x = {}) => ({ leg_id: side, asset: `synthetic:${side}`, side, decimals: 0, scaled_balance: String(units), index_ray: RAY.toString(), price: price(1), ...(side === "collateral" ? { liquidation_threshold_bps: 8000, ltv_bps: 5000, enabled_as_collateral: true } : {}), ...x });
+const single = (...legs) => ({ ...snap(prng(1), 1), accounts: [{ account_id: "a", legs }] });
+test("the uniform price drop to the threshold is exact, and absent once past it", () => {
+  const drop = (debt) => reconstruct(single(plain("collateral", 1000), ...(debt ? [plain("debt", debt)] : [])), "aave-v3.7").accounts[0]; const found = (a) => JSON.stringify(a).match(/"uniform_price_drop_to_threshold":("[^"]*"|null)/)[1];
+  assert.equal(found(drop(600)), '"1/4"'); assert.equal(found(drop(800)), '"0"'); assert.equal(found(drop(801)), "null"); assert.equal(found(drop(0)), "null"); assert.equal(drop(400).fixed.available_borrows_base, "100"); assert.equal(drop(500).fixed.available_borrows_base, "0"); assert.equal(drop(600).fixed.available_borrows_base, "0");
+});
+test("snapshot limits are inclusive, and wrong types are refused", () => {
+  const good = (f) => { const s = single(plain("collateral", 1)); f(s, s.accounts[0].legs[0]); assert.doesNotThrow(() => validateSnapshot(s)); }, bad = (f, code) => { const s = single(plain("collateral", 1)); f(s, s.accounts[0].legs[0]); assert.throws(() => validateSnapshot(s), (e) => e instanceof SnapshotError && e.code === code, code); };
+  good((s, l) => { l.decimals = 36; }); good((s, l) => { l.liquidation_threshold_bps = 10000; }); good((s) => { s.max_price_age_seconds = 0; }); good((s) => { s.base_currency.decimals = 0; }); good((s) => { s.base_currency.decimals = 36; });
+  bad((s, l) => { l.decimals = 37; }, "bad_decimals"); bad((s, l) => { l.decimals = 1.5; }, "bad_decimals"); bad((s, l) => { l.ltv_bps = 0.5; }, "expected_bps"); bad((s, l) => { l.ltv_bps = -1; }, "expected_bps"); bad((s) => { s.max_price_age_seconds = 1.5; }, "bad_max_price_age"); for (const d of [-1, 37, 1.5]) bad((s) => { s.base_currency.decimals = d; }, "bad_base_currency");
+  bad((s) => { s.accounts[0].account_id = ""; }, "bad_account_id"); bad((s) => { s.accounts[0].account_id = 5; }, "bad_account_id"); bad((s, l) => { l.leg_id = ""; }, "duplicate_or_missing_leg"); bad((s, l) => { l.leg_id = 5; }, "duplicate_or_missing_leg");
+  assert.equal(priceProblem("x", AS_OF, 1), "missing"); assert.equal(priceProblem({ status: "unavailable", reason: "timeout" }, AS_OF, 1), "timeout"); assert.equal(priceProblem({ status: "disputed" }, AS_OF, 1), "disputed"); assert.equal(priceProblem({}, AS_OF, 1), "missing");
+});
+test("the worst known health factor is the lowest one, and accounts are listed by id", () => { const s = single(plain("collateral", 1000), plain("debt", 100)); s.accounts = [{ account_id: "z", legs: s.accounts[0].legs }, { account_id: "b", legs: [plain("collateral", 1000), plain("debt", 400)] }]; const out = reconstruct(s, "aave-v3.7"); assert.deepEqual(out.accounts.map((a) => a.account_id), ["b", "z"]); assert.equal(out.portfolio.worst_known_health_factor, "2"); assert.equal(out.portfolio.worst_health_factor, "2"); });

@@ -49,5 +49,26 @@ def stats(j):
             "poisson": [math.exp(-3.7) * sum(3.7 ** i / math.factorial(i) for i in range(k + 1)) for k in range(12)],
             "binom": [sum(math.comb(40, i) * 0.07 ** i * 0.93 ** (40 - i) for i in range(k + 1)) for k in range(41)]}
 
+def binom_cdf(k, n, p):
+    """Exact, over rationals."""
+    return sum((math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k + 1)), F(0))
+
+def extra(j):
+    """Interval ranks, a backtest, a correlation interval, one change point and gamma tail areas."""
+    nd = statistics.NormalDist(); xs = [F(x) for x in j["losses"]]; n = len(xs); level = F(j["level"]); half = F(1, 40); order = sorted(xs)
+    lo = max((i for i in range(1, n + 1) if binom_cdf(i - 1, n, level) <= half), default=None); hi = min((i for i in range(1, n + 1) if 1 - binom_cdf(i - 1, n, level) <= half), default=None)
+    w = j["window"]; hist = base = 0; fx = [float(x) for x in xs]
+    for i in range(w, n):
+        past = xs[i - w:i]; hist += xs[i] > sorted(past)[math.ceil(w * level) - 1]; base += fx[i] > statistics.mean(fx[i - w:i]) + nd.inv_cdf(float(level)) * statistics.stdev(fx[i - w:i])
+    t = n - w; two = lambda k: float(min(F(1), 2 * min(binom_cdf(k, t, 1 - level), 1 - binom_cdf(k - 1, t, 1 - level))))
+    a, b = j["x"], j["y"]; r = statistics.correlation(a, b); h = nd.inv_cdf(0.975) / math.sqrt(len(a) - 3)
+    best = max(range(j["min_each"], len(a) - j["min_each"] + 1), key=lambda k: abs(statistics.mean(a[:k]) - statistics.mean(a)) * k / math.sqrt(k * (len(a) - k) / len(a)))
+    def tail(shape, q, steps=200000):  # Simpson over the gamma density, smooth for shape >= 2
+        d = q / steps; f = lambda u: u ** (shape - 1) * math.exp(-u - math.lgamma(shape)) if u else 0.0
+        return d / 3 * (f(0) + f(q) + 4 * sum(f((2 * i + 1) * d) for i in range(steps // 2)) + 2 * sum(f(2 * i * d) for i in range(1, steps // 2)))
+    return {"lower": lo and str(order[lo - 1]), "upper": hi and str(order[hi - 1]), "historical": [hist, two(hist)], "baseline": [base, two(base)], "expected": float(t * (1 - level)),
+            "corr": [r, math.tanh(math.atanh(r) - h), math.tanh(math.atanh(r) + h)], "change": [best, statistics.mean(a[best:]) - statistics.mean(a[:best])], "areas": [tail(s, q) for s, q in j["gamma"]]}
+
+KINDS = {"clearing": clearing, "stats": stats, "extra": extra}
 for line in sys.stdin:
-    j = json.loads(line); print(json.dumps(clearing(j["input"]) if j["kind"] == "clearing" else stats(j["input"])))
+    j = json.loads(line); print(json.dumps(KINDS.get(j["kind"], stats)(j["input"])))
