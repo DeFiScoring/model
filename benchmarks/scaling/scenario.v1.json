@@ -1,0 +1,15 @@
+{
+ "schema": "dsi.scaling-scenario.v1",
+ "note": "Every number here is a planning assumption, not a measurement. Ranges drive the sensitivity table.",
+ "cost": { "residual_share": 0.25, "years": 3, "active_watts": 100, "idle_watts": 10, "kwh_price": 0.17, "hourly": 3.5, "speed_ratio": 2 },
+ "cost_ranges": { "residual_share": [0, 0.5], "years": [2, 5], "active_watts": [50, 200], "idle_watts": [5, 30], "kwh_price": [0.1, 0.35], "hourly": [1.56, 5.5], "speed_ratio": [1, 5.8] },
+ "mix": { "seed": "scaling-v1", "hours": 8, "per_hour": 60, "shapes": [
+  { "name": "triage", "queue": "inference", "share": 0.4, "service_ms": 8000, "model": "qwen3.5-9b-q4km" },
+  { "name": "code", "queue": "inference", "share": 0.2, "service_ms": 90000, "model": "qwen3.8-27b-q4" },
+  { "name": "review", "queue": "inference", "share": 0.1, "service_ms": 60000, "model": "devstral-small-2-24b-q4km" },
+  { "name": "stress", "queue": "simulation", "share": 0.1, "service_ms": 60000 },
+  { "name": "chain-read", "queue": "node_io", "share": 0.2, "service_ms": 1500 } ] },
+ "machine": { "storage_bytes_per_s": 3000000000, "workers": { "inference": 1, "simulation": 4, "node_io": 4 }, "max_queue": 50, "context_tokens": 32768 },
+ "levels": [0.25, 0.5, 1, 2, 4], "max_wait_p95_ms": 120000,
+ "stress": { "params": { "drift": 0, "vol": 0.8, "years": 0.25, "barrier": 0.6 }, "seed": "stress-v1", "tolerance": 0.005 }
+}

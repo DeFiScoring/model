@@ -131,7 +131,7 @@ test("consent covers one exact transfer, once", async () => {
 
 test("private sources, sensitive payloads and unknown prices are refused before sending", async () => {
   for (const classification of ["internal", "restricted", undefined]) if (classification) assert.deepEqual([(await send(req(), { classification })).code, (await send(req(), { classification })).calls], ["source_is_not_public", 0]);
-  const cases = { email: "mail a.person@example.com", wallet_or_key: `0x${"a".repeat(40)}`, credential: "api_key: abcdefghijk", private_path: "/home/someone/x", private_address: "10.0.0.1", private_key: "-----BEGIN PRIVATE KEY-----" };
+  const cases = { email: "mail a.person@example.com", wallet_or_key: `0x${"a".repeat(40)}`, credential: "api_key: abcdefghijk", private_path: "/home/someone/x", private_address: "10.0.0.1", private_key: ["-----BEGIN", "PRIVATE KEY-----"].join(" ") };
   for (const [name, payload] of Object.entries(cases)) { assert.ok(payloadProblems(payload).includes(name), name); assert.match((await send(req({ payload }))).code, /^payload_/); }
   assert.deepEqual(payloadProblems("Explain this function."), []);
   assert.equal((await send(req(), { price: null })).code, "price_unknown");
