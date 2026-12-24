@@ -80,7 +80,7 @@ export function applyRecord(state, r, { skew_ms, max_subjects, tick_ms }, digest
     if (same.fact !== c.fact) { P.conflicts.push({ known, eff, rev: c.rev, a: ref(same, same.digest), b: ref(r, digest) }); drop(P, "conflicts", LIMITS.side, "known"); return { ...out, result: "conflict" }; }
     const f = c.finality[0];
     if (finalityAt(same, Infinity) !== f[1]) { same.finality.push(f); cap(same.finality, 4); return { ...out, result: "finality" }; }
-    P.repeats.push({ ...ref(r, digest), known, eff }); drop(P, "repeats", LIMITS.side, "known");
+    P.repeats.push({ ...ref(r, digest), known, eff, first: same.known, height: r.block?.number ?? null }); drop(P, "repeats", LIMITS.side, "known");
     return { ...out, result: "repeat" };
   }
   if (at.revs.length >= LIMITS.revisions) return { ...out, result: "refused", reason: "too_many_revisions" };

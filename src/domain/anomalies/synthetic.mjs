@@ -60,6 +60,7 @@ export function world({ seed, start, ticks = 80, calibration = 90, subjects = ["
 
 const plus = (t, ms) => iso(time(t) + ms);
 const move = (o, ms) => ({ ...o, collected_at: plus(o.collected_at, ms), first_known_at: plus(o.first_known_at, ms) });
+const signed = (n) => (n < 0n ? `-${text(-n)}` : text(n));
 const blank = (o, status, missing_reason) => ({ ...o, status, value: null, missing_reason });
 const shifted = (n, ppm) => (n * BigInt(1_000_000 + ppm)) / 1_000_000n;
 const fix = (o, n, later_ms, extra = {}) => ({ ...o, id: `${o.id}.r${o.revision + 1}`, revision: o.revision + 1, correction_of: o.id, correction_reason: "reason.restated", value: text(n), first_known_at: plus(o.first_known_at, later_ms), collected_at: plus(o.collected_at, later_ms), ...extra });
@@ -92,6 +93,17 @@ export const FAMILIES = Object.freeze({
   unconfirmed_reorganization: ({ s }) => forked(s, "reported", "insufficient_evidence", ["unconfirmed_reorganization"]),
   finality_stall: ({ s, e }) => ({ finals: (f, x) => (x.i >= s && x.i < e + 12 ? { ...f, block: x.blockAt(x.tickTime(s) - 80 * BLOCK), effective_at: x.blockAt(x.tickTime(s) - 80 * BLOCK).time } : f), labels: both(s, e + 12, "chain_incident", ["finality_stall"]) }),
   chain_halt: ({ s, e }) => { const at = (x) => x.blockAt(x.tickTime(s)); return { reading: (o, x) => (x.i > s && x.i < e ? null : o), heads: (h, x) => (x.i >= s && x.i < e ? { ...h, block: at(x), effective_at: at(x).time } : h), finals: (f, x) => (x.i >= s && x.i < e ? null : f), labels: both(s, e, "chain_incident", ["chain_halt"]) }; },
+  halt_with_repeats: ({ s, e }) => { // feeds keep giving the last block's answer while the chain stands still
+    const last = {}, stop = (h, x) => (x.i > s && x.i < e ? { ...h, block: x.blockAt(x.tickTime(s)), effective_at: x.blockAt(x.tickTime(s)).time } : h);
+    return { heads: stop, finals: (f, x) => (x.i > s && x.i < e ? null : f), labels: both(s, e, "chain_incident", ["chain_halt"]),
+      reading: (o, x) => { const k = `${x.si}|${x.provider}`; if (x.i === s) last[k] = o; return x.i > s && x.i < e ? { ...last[k], id: o.id, collected_at: o.collected_at, first_known_at: o.first_known_at } : o; } };
+  },
+  new_model_beside_outlier: ({ s, e }) => ({ // a provider with a new model has no vote on who else is wrong
+    providers: { "feed.a": "up.one", "feed.b": "up.two", "feed.c": "up.three", "feed.e": "up.four" },
+    reading: (o, x) => { const m = { ...o, model_revision: x.provider === "feed.c" && x.i >= -20 ? "model.v2" : "model.v1" }; if (x.si !== 0 || x.i < 0) return m; return x.provider === "feed.c" ? { ...m, model_revision: "model.v3", value: text(shifted(x.n, 21_000)) } : x.provider === "feed.b" && x.i >= s && x.i < e ? { ...m, value: text(shifted(x.n, -40_000)) } : m; },
+    labels: [...one(0, s, "model_revision", ["model_revision"]), ...one(s, e, "provider_incident", ["diverging"]), ...one(e, 80, "model_revision", ["model_revision"])],
+  }),
+  near_zero: () => ({ reading: (o, x) => (x.si === 0 ? { ...o, value: signed(x.n - x.level), status: x.n === x.level ? "observed_zero" : "observed" } : o) }),
   schema_migration: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.i >= s && x.i < e ? { ...o, schema_revision: "schema.v2", value: text(x.n * 1_000n) } : o), labels: both(s, e, "provider_incident", ["schema_change"]) }),
   late_correction: ({ s }) => ({ reading: (o, x) => (x.provider === "feed.c" && x.si === 0 && x.i >= s - 5 && x.i < s - 2 ? [o, fix(o, shifted(x.n, 12_000), (s - x.i) * TICK)] : o), labels: one(s, s + 9, "provider_incident", ["historical_correction"]) }),
   corrected_jump: ({ s }) => ({ // every source reports a jump and later restates it away

@@ -41,14 +41,18 @@ export function calibrate(records, { from, to, config }) {
   }
   const subjects = {};
   for (const key of Object.keys(series).sort(compare)) {
-    const S = { providers: {}, protocol: null, unit: null, divergence_ppm: null }, values = {}, protocols = new Set(), units = new Set();
+    const S = { providers: {}, protocol: null, unit: null, divergence_ppm: null }, values = {}, sizes = [], protocols = new Set(), units = new Set();
+    // A level that passes near zero has no useful ratio to itself. Its usual size is the base instead.
+    for (const r of Object.values(series[key]).flat()) if (r.value !== null) { const n = fixed(r.value); sizes.push(n < 0n ? -n : n); }
+    const usual = median(sizes) ?? 0n, least = sizes.some((n) => n * 4n < usual) ? usual : 0n;
+    S.least_base = least.toString();
     for (const p of Object.keys(series[key]).sort(compare)) {
       // Each effective time once, at the newest revision known by the end of the window.
       const best = new Map();
       for (const r of series[key][p]) { const e = time(r.effective_at); if (e > time(r.collected_at) + config.skew_ms) continue; const o = best.get(e); if (!o || r.revision > o.revision) best.set(e, r); }
       const rows = [...best.entries()].sort((x, y) => x[0] - y[0]), valued = rows.filter(([, r]) => r.value !== null);
       const ns = valued.map(([, r]) => fixed(r.value)), devs = [];
-      for (let i = config.window; i < ns.length; i++) devs.push(ppm(ns[i], center(ns.slice(i - config.window, i), config.estimator)));
+      for (let i = config.window; i < ns.length; i++) devs.push(ppm(ns[i], center(ns.slice(i - config.window, i), config.estimator), least));
       valued.forEach(([, r]) => { if (r.protocol !== null) protocols.add(r.protocol); units.add(r.unit); });
       values[p] = valued.map(([e, r]) => ({ e, n: fixed(r.value) }));
       const enough = devs.length >= config.min_history, col = (f) => rows.map(([, r]) => f(r)).filter((x) => x !== null);
@@ -68,7 +72,7 @@ export function calibrate(records, { from, to, config }) {
         models: [...new Set(col((r) => r.model_revision))].sort(compare),
       };
     }
-    const { divergence_ppm, offsets } = divergence(values, (p) => upstreams[`${key.split("|")[0]}|provider:${p}`] ?? null, config);
+    const { divergence_ppm, offsets } = divergence(values, (p) => upstreams[`${key.split("|")[0]}|provider:${p}`] ?? null, config, least);
     S.divergence_ppm = divergence_ppm;
     for (const p of Object.keys(S.providers)) S.providers[p].offset_ppm = offsets[p] ?? 0;
     S.protocol = protocols.size === 1 ? [...protocols][0] : null; S.unit = units.size === 1 ? [...units][0] : null;
@@ -84,7 +88,7 @@ export function calibrate(records, { from, to, config }) {
  * counts once: a mirror repeats its upstream and would make the spread too small.
  * A provider that is always off by the same share gets that share as its offset.
  */
-function divergence(values, upstreamOf, config) {
+function divergence(values, upstreamOf, config, least) {
   const names = Object.keys(values).filter((p) => values[p].length).sort(compare), lead = names.reduce((a, p) => (a === null || values[p].length > values[a].length ? p : a), null), at = {}, devs = {}, rows = [];
   for (const { e } of lead === null ? [] : values[lead]) {
     const found = names.map((p) => {
@@ -96,14 +100,15 @@ function divergence(values, upstreamOf, config) {
     const seen = new Set(), reps = found.filter(({ p }) => { const g = upstreamOf(p) ?? `alone:${p}`; return seen.has(g) ? false : seen.add(g); });
     if (reps.length < 2) continue;
     const m = median(reps.map((x) => x.n));
-    for (const { p, n } of found) (devs[p] ??= []).push(ppm(n, m));
-    rows.push(reps.map(({ p, n }) => [p, ppm(n, m)]));
+    for (const { p, n } of found) (devs[p] ??= []).push(ppm(n, m, least));
+    rows.push(reps.map(({ p, n }) => [p, ppm(n, m, least)]));
   }
   const offsets = {};
   for (const [p, xs] of Object.entries(devs)) {
     const usual = Math.round(median(xs)), rest = spread(xs.map((x) => x - usual), "mad");
     offsets[p] = xs.length >= config.min_history && Math.abs(usual) > Math.max(config.k * rest, 1) && Math.abs(usual) < 500_000 ? usual : 0;
   }
-  const apart = rows.flatMap((r) => r.map(([p, d]) => Math.abs(d - offsets[p])));
+  // Pairs, as in the comparison itself. Against the middle source, that source is always at zero and hides the spread.
+  const apart = rows.flatMap((r) => r.flatMap(([p, d], i) => r.slice(i + 1).map(([q, e]) => Math.abs(d - offsets[p] - (e - offsets[q])))));
   return { offsets, divergence_ppm: apart.length >= config.min_history ? Math.ceil(Math.max(config.k * spread(apart, "mad"), config.divergence_floor_ppm)) : null };
 }

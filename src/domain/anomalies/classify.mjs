@@ -54,14 +54,14 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config, ga
 
   // 2. Values. Readings are compared at one common time, so a source that reads
   // less often is not blamed for what happened since its last reading.
-  const usable = views.filter((v) => v.usable && !v.faults.length), half = config.tick_ms / 2, known = new Map();
+  const least = BigInt(cal.least_base), usable = views.filter((v) => v.usable && !v.faults.length), half = config.tick_ms / 2, known = new Map();
   const at = (t) => known.get(t) ?? known.set(t, agreement(usable, t, half, cal)).get(t);
   const times = [...new Set(usable.flatMap((v) => v.readings.map((x) => x.eff)))].sort((a, b) => b - a), shared = times.find((t) => at(t).groups >= 2);
   const now = at(shared ?? times[0] ?? 0), before = at((shared === undefined ? undefined : times.find((t) => t < shared - half && at(t).groups >= 2)) ?? -1), current = shared !== undefined && times[0] - shared <= half;
   // An unknown format is harmless while independent sources confirm the value. It never confirms anything itself.
   for (const v of views) if (v.format.length) {
     const there = at(v.eff);
-    if (v.raw !== null && there.center !== null && Math.abs(ppm(level(v.raw, cal.providers[v.p]), there.center)) <= cal.divergence_ppm) v.features.format = "confirmed_by_others"; else v.faults.push(...v.format);
+    if (v.raw !== null && there.center !== null && Math.abs(ppm(level(v.raw, cal.providers[v.p]), there.center, least)) <= cal.divergence_ppm) v.features.format = "confirmed_by_others"; else v.faults.push(...v.format);
   }
   for (const v of usable) {
     const [a, b] = v.readings, there = at(a.eff);
@@ -174,7 +174,7 @@ function readChain(net, cal, lineage, heights, { T, K, hold, floor, gaps }) {
 }
 
 function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }) {
-  const c = cal.providers[p], v = { p, group, faults: [], format: [], orphaned: [], usable: false, sufficient: c.sufficient, moved: 0, modelChanged: false, overlap: false, explained: false, readings: [], claim: null, modelEvidence: [], prior: [], frozen: false, features: {} };
+  const c = cal.providers[p], least = BigInt(cal.least_base), v = { p, group, faults: [], format: [], orphaned: [], usable: false, sufficient: c.sufficient, moved: 0, modelChanged: false, overlap: false, explained: false, readings: [], claim: null, modelEvidence: [], prior: [], frozen: false, features: {} };
   const fault = (cause, evidence) => v.faults.push({ cause, evidence });
   const slots = [], valuedNow = (x) => x.n !== null && x.unit === cal.unit && (!c.schemas.length || c.schemas.includes(x.schema)) && !(x.block && chain.gone.has(x.block.hash)), overlaps = [];
   if (P) { // Newest first. Times without a usable value do not use up the window, so the earlier level survives a quiet spell or a fault.
@@ -208,14 +208,15 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }
   const seen = chain.headAt(arrived), lag = b && seen ? Math.max(0, seen.number - b.number) : null, source = top.first.collected - top.s.eff, index = top.first.known - top.first.collected;
   if (!silent) {
     if (lag !== null && c.block_lag !== null && lag > c.block_lag && index <= (c.index_delay_ms ?? Infinity)) fault("block_lag", [cite(top.c, "behind_head"), seen.evidence]);
-    if (c.source_delay_ms !== null && source > c.source_delay_ms && !v.faults.some((f) => f.cause === "timestamp_error")) fault("source_delay", [cite(top.first, "old_when_read")]);
+    if (c.source_delay_ms !== null && source > c.source_delay_ms && lag !== 0 && !v.faults.some((f) => f.cause === "timestamp_error")) fault("source_delay", [cite(top.first, "old_when_read")]);
     if (c.index_delay_ms !== null && index > c.index_delay_ms) fault("delayed_indexing", [cite(top.first, "late_after_collection")]);
   }
   for (const x of P.conflicts.filter(recent).slice(-2)) fault("conflicting_revision", [{ ...x.a, role: "first_answer" }, { ...x.b, role: "second_answer" }]);
   if (top.c.complete_ppm !== null && c.complete_ppm !== null && top.c.complete_ppm < c.complete_ppm) fault("incomplete", [cite(top.c, "partial_reading")]);
   // Coarser rounding matters only when one rounding step could look like a disagreement.
-  if (c.decimals !== null && top.c.n !== null && top.c.decimals < c.decimals && 2 * Math.abs(ppm(top.c.n + 10n ** BigInt(18 - top.c.decimals), top.c.n)) > (cal.divergence_ppm ?? 0)) fault("precision_change", [cite(top.c, "other_precision")]);
-  const repeats = P.repeats.filter(recent);
+  if (c.decimals !== null && top.c.n !== null && top.c.decimals < c.decimals && 2 * Math.abs(ppm(top.c.n + 10n ** BigInt(18 - top.c.decimals), top.c.n, least)) > (cal.divergence_ppm ?? 0)) fault("precision_change", [cite(top.c, "other_precision")]);
+  // Asked again while the chain had no newer block, a provider can only repeat itself. That is not a duplicate.
+  const repeats = P.repeats.filter((x) => recent(x) && !(x.height !== null && x.known - x.first >= config.tick_ms && chain.headAt(x.known)?.number <= x.height));
   if (repeats.length >= config.repeat_limit) fault("duplicate_delivery", repeats.slice(-4).map((x) => cite(x, "repeat")));
 
   // Corrections known by T, and what they changed.
@@ -224,9 +225,9 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }
     for (let i = 1; i < revs.length; i++) {
       const [old, neu] = [revs[i - 1], revs[i]];
       if (old.n === null || neu.n === null || (old.block && chain.gone.has(old.block.hash)) || neu.known <= old.known || neu.known < T - hold) continue; // an older revision that arrives late corrects nothing
-      const size = Math.abs(ppm(neu.n, old.n)), pair = [cite(old, "first_value"), cite(neu, "corrected_value")];
+      const size = Math.abs(ppm(neu.n, old.n, least)), pair = [cite(old, "first_value"), cite(neu, "corrected_value")];
       if (c.move_ppm === null || size <= c.move_ppm) continue;
-      if (old.model !== neu.model) { v.overlap = true; overlaps.push(ppm(neu.n, old.n)); v.modelEvidence.push(cite(old, "same_time_old_model"), cite(neu, "same_time_new_model")); } else fault("historical_correction", pair);
+      if (old.model !== neu.model) { v.overlap = true; overlaps.push(ppm(neu.n, old.n, least)); v.modelEvidence.push(cite(old, "same_time_old_model"), cite(neu, "same_time_new_model")); } else fault("historical_correction", pair);
     }
     for (const r of s.revs) if (r.known <= K && r.block && chain.reorgs.some((x) => x.orphaned.includes(r.block.hash))) v.orphaned.push(r);
   }
@@ -243,10 +244,10 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }
     v.modelChanged = named && (change > 0 || slots.some((x) => x.s.revs.some((r) => r.known <= K && r.model !== null && r.model !== models[0])));
     v.modelChanged ||= named && c.models.length > 0 && !c.models.includes(lead.c.model); // no calibration for this model yet
     if (change > 0) v.modelEvidence.unshift(cite(valued[change].c, "last_old_model"));
-    if (v.prior.length >= config.window && c.move_ppm !== null) { const d = ppm(lead.c.n, center(v.prior.map((x) => x.n), config.estimator)); v.features.deviation_ppm = d; v.moved = Math.abs(d) > c.move_ppm ? Math.sign(d) : 0; }
+    if (v.prior.length >= config.window && c.move_ppm !== null) { const d = ppm(lead.c.n, center(v.prior.map((x) => x.n), config.estimator), least); v.features.deviation_ppm = d; v.moved = Math.abs(d) > c.move_ppm ? Math.sign(d) : 0; }
     else v.sufficient = false;
     // The step from the old model's readings to the new one's has to be the step that both models show for one time.
-    const step = change > 0 ? ppm(center(v.readings.slice(0, change).map((x) => x.n), "mad"), center(v.readings.slice(change).map((x) => x.n), "mad")) : 0;
+    const step = change > 0 ? ppm(center(v.readings.slice(0, change).map((x) => x.n), "mad"), center(v.readings.slice(change).map((x) => x.n), "mad"), least) : 0;
     v.explained = v.overlap && (change > 0 ? overlaps.some((o) => Math.abs(step - o) <= c.move_ppm) : v.moved === 0);
     v.frozen = valued.length >= config.frozen && valued.slice(0, config.frozen).every((x) => x.c.n === lead.c.n);
   }
@@ -259,14 +260,16 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }
 /**
  * The largest agreeing set of independent groups around time t. It needs two
  * groups and more than half of those that read near t. Only providers with
- * enough calibration count as a group.
+ * enough calibration count as a group. A provider with a new model measures
+ * something else, so it has no vote where two others can decide.
  */
 function agreement(vs, t, half, cal) {
   const rows = [], used = new Map();
   for (const v of vs) { const x = v.readings.reduce((a, y) => (Math.abs(y.eff - t) <= half && (a === null || Math.abs(y.eff - t) < Math.abs(a.eff - t)) ? y : a), null); if (x) { rows.push({ v, n: level(x.n, cal.providers[v.p]) }); used.set(v, x); } }
-  const groupsIn = (rs) => new Set(rs.filter((r) => cal.providers[r.v.p].sufficient).map((r) => r.v.group).filter(Boolean)).size, groups = groupsIn(rows), tol = cal.divergence_ppm, none = { center: null, with: [], apart: [], split: false, used, groups };
+  const count = (rs) => new Set(rs.filter((r) => cal.providers[r.v.p].sufficient).map((r) => r.v.group).filter(Boolean)).size, voters = rows.filter((r) => !r.v.modelChanged), voting = count(voters) >= 2 ? new Set(voters) : new Set(rows);
+  const groupsIn = (rs) => count(rs.filter((r) => voting.has(r))), groups = groupsIn(rows), tol = cal.divergence_ppm, none = { center: null, with: [], apart: [], split: false, used, groups };
   if (tol === null || !rows.length) return none;
-  const near = (a, b) => Math.abs(ppm(a, b)) <= tol;
+  const near = (a, b) => Math.abs(ppm(a, b, BigInt(cal.least_base))) <= tol;
   let best = none, size = 0, rival = false;
   for (const c of [...rows].sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : compare(a.v.p, b.v.p)))) {
     const inside = rows.filter((r) => near(r.n, c.n)), n = groupsIn(inside);
