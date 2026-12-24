@@ -1,14 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { listCandidates, resolveCitation } from "../../src/intake/importer.mjs";
+import { currentCandidate, importExport, listCandidates, resolveCitation } from "../../src/intake/importer.mjs";
 import { digest, sha256 } from "../../src/lib/canonical.mjs";
 import { openEnvelope, sealEnvelope, TYPES } from "../../src/knowledge/release/envelope.mjs";
 import { exclusionList } from "../../src/knowledge/release/exclusion.mjs";
 import { createImpactMap } from "../../src/knowledge/release/impact.mjs";
 import { admissionSubject, admit } from "../../src/knowledge/release/record.mjs";
-import { buildRelease } from "../../src/knowledge/release/wire.mjs";
+import { buildNotice, buildRelease, outdated } from "../../src/knowledge/release/wire.mjs";
+import { makeZip } from "../intake/support/zip.mjs";
+import { key, makeExport } from "../intake/support/export.mjs";
+import { parseMember } from "../../src/intake/parsers/index.mjs";
+import { withLock } from "../../src/intake/lock.mjs";
 import { admitAll, channel, decisionFor, framingFor, grantFor, iso, USE } from "./support/release.mjs";
 
 const HOUR = 3_600_000;
@@ -60,7 +66,7 @@ test("unknown, revoked, expired, wrongly used and weak keys are refused", (t) =>
 test("a changed byte in any stored file stops all text", (t) => {
   const ch = channel(t), { store } = ch.ready(three);
   const files = fs.readdirSync(path.join(ch.base, "release"), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
-  assert.equal(files.length, 6);
+  assert.equal(files.length, 5);
   for (const f of files) {
     const good = fs.readFileSync(f), bad = Buffer.from(good); bad[Math.floor(bad.length / 2)] ^= 1;
     fs.writeFileSync(f, bad); assert.throws(() => store.view(USE), `${path.basename(f)} was accepted`);
@@ -70,9 +76,9 @@ test("a changed byte in any stored file stops all text", (t) => {
 test("admission needs a licence, a grant for this source and an independent reviewer", (t) => {
   const ch = channel(t); admitAll(ch.intake, three.slice(0, 1));
   const [c] = listCandidates(ch.intake);
-  const go = ({ grant = {}, framing = {}, decision = {}, candidate = c, subject, exclusion = exclusionList({ version: "none" }), resolve = (x) => resolveCitation(ch.intake, x) } = {}) => code(() => {
+  const go = ({ grant = {}, framing = {}, decision = {}, candidate = c, subject, exclusion = exclusionList({ version: "none" }), resolve = (x) => resolveCitation(ch.intake, x), current = (x) => currentCandidate(ch.intake, x) } = {}) => code(() => {
     const g = grantFor(c.citation.source_id, grant), f = framingFor(framing);
-    admit({ candidate, grant: g, framing: f, decision: decisionFor(subject ?? admissionSubject({ candidate, grant: g, framing: f }), decision), decision_id: 1, exclusion, resolve, at: "2026-02-01T00:00:00Z" });
+    admit({ candidate, grant: g, framing: f, decision: decisionFor(subject ?? admissionSubject({ candidate, grant: g, framing: f }), decision), decision_id: 1, exclusion, resolve, current, at: "2026-02-01T00:00:00Z" });
   });
   assert.equal(go(), null);
   for (const licence of [null, "", "unknown"]) assert.equal(go({ grant: { licence } }), "licence_missing");
@@ -88,9 +94,10 @@ test("object, text and passage digests are not interchangeable", (t) => {
   const ch = channel(t); admitAll(ch.intake, [{ path: "a.md", data: "\ufeffLine one\r\nLine two" }]);
   const [c] = listCandidates(ch.intake), { object_digest, text_digest } = c.citation;
   assert.notEqual(object_digest, text_digest);
-  const go = (candidate) => { const grant = grantFor(c.citation.source_id), framing = framingFor(); return code(() => admit({ candidate, grant, framing, decision: decisionFor(admissionSubject({ candidate, grant, framing })), decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), at: "2026-02-01T00:00:00Z" })); };
+  const go = (candidate, current = (x) => x) => { const grant = grantFor(c.citation.source_id), framing = framingFor(); return code(() => admit({ candidate, grant, framing, decision: decisionFor(admissionSubject({ candidate, grant, framing })), decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current, at: "2026-02-01T00:00:00Z" })); };
   assert.equal(go({ ...c, passage_digest: object_digest }), "passage_digest_mismatch");
   assert.equal(go({ ...c, citation: { ...c.citation, object_digest: text_digest, text_digest: object_digest } }), "citation_does_not_resolve");
+  assert.equal(go({ ...c, source_state: "verified" }, (x) => currentCandidate(ch.intake, x)), "candidate_not_current");
 });
 test("revoking a parent removes every descendant and nothing else", (t) => {
   const ch = channel(t), { records, a } = family(ch), store = ch.open();
@@ -222,4 +229,57 @@ test("the same records always give the same release bytes", (t) => {
   const ch = channel(t), records = admitAll(ch.intake, three);
   const go = (rs) => { const { manifest, objects } = buildRelease({ channel: "synthetic", generation: 1, records: rs, created_at: iso(ch.time), expires_at: iso(ch.time + HOUR), release_id: "rel_same" }); return digest(manifest) + sha256([...objects.keys()].sort().join()); };
   assert.equal(go(records), go([...records].reverse()));
+});
+
+// Cases from the independent review of this module.
+const revoke = (ch, store, add, o) => { ch.time += HOUR; return store.applyNotice(ch.notice(add, o)); };
+const parse = (m) => ({ ok: true, result: parseMember(m) });
+test("revoking an archive or a parent document reaches what came from it", (t) => {
+  const zip = makeZip([{ name: "one.md", data: "Zip one." }, { name: "two.md", data: "Zip two." }]);
+  const ch = channel(t), { store, records } = ch.ready([{ path: "z.zip", data: zip }, { path: "parent.md", data: "Parent." }, { path: "kid.md", data: "Kid.", parent_key: key("parent.md") }, { path: "other.md", data: "Other." }]);
+  revoke(ch, store, { sources: [{ source_id: key("z.zip"), reason_code: "rights-withdrawn" }] }, { records }); assert.deepEqual(texts(store), ["Kid.", "Other.", "Parent."]);
+  revoke(ch, store, { sources: [{ source_id: key("parent.md"), reason_code: "incorrect" }] }, { records }); assert.deepEqual(texts(store), ["Other."]);
+  assert.equal(code(() => buildNotice({ channel: "synthetic", issued_at: iso(ch.time), expires_at: iso(ch.time + HOUR), add: { sources: [{ source_id: key("x"), reason_code: "other" }] } })), "revocation_needs_records");
+});
+test("a revoked generation withdraws its records, and descendants stay withdrawn after a clean release", (t) => {
+  const ch = channel(t), { records, a, b, c } = family(ch), store = ch.open(); store.applyNotice(ch.notice()); store.activate(ch.release(records));
+  revoke(ch, store, { records: [{ record_id: a.record_id, reason_code: "incorrect" }] }); store.activate(ch.release([c]));
+  assert.deepEqual(store.revoked(), [a.record_id, b.record_id].sort());
+  revoke(ch, store, { generations: [{ generation: 2, reason_code: "poisoned" }] }); assert.deepEqual(store.revoked(), records.map((r) => r.record_id).sort());
+  store.activate(ch.release([c])); assert.deepEqual(store.revoked(), [a.record_id, b.record_id].sort());
+});
+test("the impact map marks a grandchild that was registered before its parent", () => {
+  const m = createImpactMap(); m.withdraw(["doc.a"]); m.register({ id: "answer", kind: "answer", parents: ["memory"] }); assert.equal(m.isLive("answer"), true);
+  m.register({ id: "memory", kind: "memory", parents: ["doc.a"] }); assert.equal(m.isLive("answer"), false);
+  m.reinstate(["doc.a"]); assert.equal(m.isLive("memory"), false); m.register({ id: "new", kind: "answer", parents: ["doc.a"] }); assert.equal(m.isLive("new"), true);
+});
+test("an exclusion of a candidate or an archive holds at admission and at every view", (t) => {
+  const zip = makeZip([{ name: "one.md", data: "Zip one." }]), ch = channel(t), { records } = ch.ready([{ path: "z.zip", data: zip }, { path: "other.md", data: "Other." }]), id = records.find((r) => r.data.text === "Zip one.").provenance.candidate_id;
+  for (const x of [id, key("z.zip")]) assert.deepEqual(texts(ch.open({ exclusion: exclusionList({ version: "1", ids: [x] }) })), ["Other."]);
+  assert.throws(() => admitAll(channel(t).intake, [{ path: "z.zip", data: zip }], { exclusion: exclusionList({ version: "1", ids: [key("z.zip")] }) }), { code: "evaluation_material" });
+  assert.throws(() => admitAll(channel(t).intake, [{ path: "holdout/answers.md", data: "THE ANSWER" }]), { code: "evaluation_material" });
+});
+test("restoring only the store never brings back an older release", (t) => {
+  const ch = channel(t), { store, records } = ch.ready(three), dir = path.join(ch.base, "release"), backup = path.join(ch.base, "backup"); fs.cpSync(dir, backup, { recursive: true });
+  store.activate(ch.release(records.slice(0, 1))); fs.rmSync(dir, { recursive: true }); fs.cpSync(backup, dir, { recursive: true }); assert.equal(code(() => ch.open().view(USE)), "generation_missing");
+});
+test("a passage that was withheld or corrected after listing is refused, and its record is reported", (t) => {
+  const ch = channel(t), [record] = admitAll(ch.intake, [{ path: "a.md", data: "Now withheld." }]), [c] = listCandidates(ch.intake); assert.deepEqual(outdated([record], listCandidates(ch.intake)), []); assert.equal(record.data.access_class, "programme-internal");
+  importExport({ store: ch.intake, parse, ...makeExport([{ path: "a.md", data: "Now withheld.", access_class: "withheld" }], { id: "syn-2", at: "2026-01-12T00:00:00Z" }) });
+  const grant = grantFor(c.citation.source_id), framing = framingFor(); assert.equal(code(() => admit({ candidate: c, grant, framing, decision: decisionFor(admissionSubject({ candidate: c, grant, framing })), decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current: (x) => currentCandidate(ch.intake, x), at: iso(ch.time) })), "candidate_not_current");
+  assert.deepEqual(outdated([record], listCandidates(ch.intake)).map((x) => x.record_id), [record.record_id]);
+});
+test("a revocation can be applied after the old key was revoked, after damage and after a kill", (t) => {
+  const ch = channel(t), { store, records } = ch.ready(three), pair = generateKeyPairSync("ed25519"), good = sealEnvelope({ type: TYPES.notice, payload: ch.lastNotice.notice, ...ch.signer });
+  const file = path.join(ch.base, "release", "notices", `${ch.lastNotice.sha256}.json`); fs.writeFileSync(file, "damaged"); assert.throws(() => store.view(USE)); store.applyNotice(good); assert.equal(texts(store).length, 3);
+  const lock = path.join(ch.base, "release", "writer.lock"), dead = spawnSync(process.execPath, ["-e", ""]).pid; fs.writeFileSync(lock, String(dead));
+  ch.keyring["test-key"].status = "revoked"; ch.keyring["new-key"] = { ...ch.keyring["test-key"], status: "active", public_key: pair.publicKey.export({ format: "jwk" }).x }; ch.signer.key_id = "new-key"; ch.signer.sign = (m) => sign(null, m, pair.privateKey);
+  revoke(ch, store, { records: [{ record_id: records[0].record_id, reason_code: "compromised-key" }] }); assert.deepEqual(store.revoked(), [records[0].record_id]); assert.throws(() => store.view(USE), { code: "key_not_usable" });
+  store.activate(ch.release(records.slice(1))); assert.equal(texts(store).length, 2); assert.ok(!fs.existsSync(lock));
+});
+test("a running writer keeps its lock", (t) => {
+  const ch = channel(t), lock = path.join(ch.base, "x.lock"); withLock(lock, () => assert.equal(code(() => withLock(lock, () => {})), "store_locked")); fs.writeFileSync(lock, String(process.ppid)); assert.equal(code(() => withLock(lock, () => {})), "store_locked");
+});
+test("an emoji at the cut and source code about surrogates do not break a release", (t) => {
+  const data = [`${"a".repeat(199)}\u{1f600} tail`, 'if (x === "\\ud83d") return;'], { store } = channel(t).ready(data.map((d, i) => ({ path: `${i}.md`, data: d }))); assert.deepEqual(texts(store), [...data].sort());
 });

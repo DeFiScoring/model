@@ -1,7 +1,8 @@
 // Release manifest and revocation notice: build, check and succession. Pure.
 // Wire-compatible with intel.release-manifest v1 and intel.revocation-notice v1.
 import { canonical, compare, fail, hasExactly, sha256, utcMs } from "../../intake/kit.mjs";
-import { checkRecord, RECORD_ID } from "./record.mjs";
+import { parseCanonical } from "./envelope.mjs";
+import { checkRecord, RECORD_ID, recordId } from "./record.mjs";
 
 const DAY = 86_400_000;
 export const LIMITS = Object.freeze({ manifest_validity_ms: 30 * DAY, notice_validity_ms: 2 * DAY, skew_ms: 300_000, objects: 5000, object_bytes: 256 * 1024, total_bytes: 64 * 1024 * 1024, entries: 10_000 });
@@ -18,7 +19,9 @@ export function buildRelease({ channel, generation, previous = null, records, cr
   for (const r of records) {
     checkRecord(r);
     if (r.depends_on.some((d) => !ids.has(d))) fail("release_dangling_dependency");
-    const bytes = new TextEncoder().encode(canonical(r)), hex = sha256(bytes);
+    const bytes = new TextEncoder().encode(canonical(r));
+    parseCanonical(bytes, "record_malformed"); // found here, and not after the generation number is used
+    const hex = sha256(bytes);
     objects.set(hex, bytes);
     entries.push({ admission: { ...r.provenance }, class: r.class, digest: `sha256:${hex}`, record_id: r.record_id, size: bytes.length });
   }
@@ -80,13 +83,26 @@ export function checkSuccession(prev, next) {
   return false;
 }
 
-/** The next notice, for the offline signing ceremony. add: { records: [{ record_id, reason_code }], sources, generations }. */
+/**
+ * Records whose passage is no longer current in the source store: corrected, withheld, held or removed.
+ * candidates: listCandidates(store). Pass the result to buildNotice() as add.records.
+ */
+export function outdated(records, candidates) {
+  const now = new Set(candidates.filter((c) => c.access_class !== "withheld").map(recordId));
+  return records.filter((r) => !now.has(r.record_id)).map((r) => ({ record_id: r.record_id, reason_code: "superseded" }));
+}
+
+/**
+ * The next notice, for the offline signing ceremony. add: { records: [{ record_id, reason_code }], sources, generations }.
+ * A source reaches every record below it. For that, records has to contain every record that was ever released.
+ */
 export function buildNotice({ previous = null, channel, issued_at, expires_at, add = {}, min_generation = 1, rollback_to = null, records = [] }) {
   const p = previous?.notice;
   const recs = new Map((p?.revoked_records ?? []).map((r) => [recordKey(r), r])), gens = new Map((p?.revoked_generations ?? []).map((g) => [g.generation, g]));
   const revoke = (record_id, reason_code) => { const e = { digest: null, reason_code, record_id }; if (!recs.has(recordKey(e))) recs.set(recordKey(e), e); };
   for (const r of add.records ?? []) revoke(r.record_id, r.reason_code);
-  for (const s of add.sources ?? []) for (const r of records) if (JSON.parse(r.data.citation).source_id === s.source_id || JSON.parse(r.data.grant).source_id === s.source_id) revoke(r.record_id, s.reason_code);
+  if (add.sources?.length && !records.length) fail("revocation_needs_records", "a source cannot be found without the records");
+  for (const s of add.sources ?? []) for (const r of records) if (JSON.parse(r.data.lineage).includes(s.source_id)) revoke(r.record_id, s.reason_code);
   for (const g of add.generations ?? []) if (!gens.has(g.generation)) gens.set(g.generation, { generation: g.generation, reason_code: g.reason_code });
   const n = {
     schema: "intel.revocation-notice", version: 1, channel, sequence: (p?.sequence ?? 0) + 1, previous_notice_sha256: previous?.sha256 ?? null, issued_at, expires_at,

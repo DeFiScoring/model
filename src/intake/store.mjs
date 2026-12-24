@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { stateRoot } from "../lib/state-dir.mjs";
+import { withLock } from "./lock.mjs";
 import { canonical, DIGEST, fail, sha256 } from "./kit.mjs";
 
 /** root is storeDir("research") in use. Symlinks are resolved first, and a path inside a checkout is refused. */
@@ -49,18 +50,7 @@ export function openStore(dir, { faults = () => {} } = {}) {
     saveSnapshot(id, body) { faults("snapshot"); writeAtomic(path.join(root, "snapshots", `${id}.json`), canonical(body)); },
     readSnapshot: (id) => JSON.parse(fs.readFileSync(path.join(root, "snapshots", `${id}.json`), "utf8")),
     commitIndex(body) { faults("commit"); writeAtomic(path.join(root, "index.json"), canonical({ ...body, digest: sha256(canonical(body)) })); },
-    /** One writer. A lock whose process is gone is taken over. */
-    withLock(fn) {
-      const lock = path.join(root, "writer.lock");
-      try { fs.writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 }); } catch (e) {
-        if (e.code !== "EEXIST") throw e;
-        const pid = Number(fs.readFileSync(lock, "utf8")); let alive = pid !== process.pid && pid > 0;
-        if (alive) try { process.kill(pid, 0); } catch (x) { alive = x.code === "EPERM"; }
-        if (alive || pid === process.pid) fail("store_locked");
-        fs.writeFileSync(lock, String(process.pid));
-      }
-      try { return fn(); } finally { fs.rmSync(lock, { force: true }); }
-    },
+    withLock: (fn) => withLock(path.join(root, "writer.lock"), fn),
     sweep() { for (const f of fs.readdirSync(path.join(root, "staging"))) fs.rmSync(path.join(root, "staging", f), { force: true }); },
   };
 }

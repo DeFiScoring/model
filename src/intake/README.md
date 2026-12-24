@@ -11,10 +11,17 @@ Every member ends as `candidate`, `withheld`, `held`, `unsupported`, `corrupt` o
 | Type | Support |
 |---|---|
 | Markdown, text, JSON, YAML, source code | Yes |
-| CSV, XLSX | Yes. Formulas are kept as text and never evaluated. A workbook tab needs a reviewed disposition |
-| DOCX | Yes. Deleted and hidden text is dropped and counted |
+| CSV, XLSX | Yes. Formulas are kept as text and never evaluated. Date cells become ISO dates. Hidden rows and columns are left out and counted |
+| DOCX | Yes. Deleted and hidden text is dropped and counted, also when a style hides it. Notes and comments are counted and not read |
 | ZIP | Text members only. Nested containers are skipped and counted |
 | PDF and everything else | Refused as `unsupported` |
+
+## Rules
+
+- An export that is older than the last one for a source changes nothing for that source. It is counted as `older_export`.
+- A workbook tab is imported only if a second person approved it in the manifest. The public tab policy can still hold it, and a hidden tab needs `hidden_reviewed`.
+- A credential in any part of a file refuses the file, because the original is stored. The search does not look inside nested archives.
+- `lineage` lists every source above a passage. An archive member and a document made from another one both inherit it.
 
 ## Citations
 
@@ -22,6 +29,7 @@ Each document has one normalized text. A passage is a character range of it, so 
 
 ## Limitations
 
+- The manifest is not signed. The names of exporter and reviewer are claims by whoever wrote it.
 - The child process cannot write files, start processes or read outside the parser code. Node 22 cannot block its network access. It is containment, not a qualified sandbox, so PDF and third-party parsers wait for #14.
 - Original IDs and states come from the source. `verified` in a source is a claim by that source, not an admission.
 - Rollback: delete the research store and import again. Nothing outside it changes.

@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { captureFolder, captureWorkbook, describeTab, sourceKey, xlsxPort } from "../../intake/catalog/snapshot.mjs";
 import { applyOverlay, reconcileTabs, redactedSummary } from "../../intake/catalog/reconcile.mjs";
 import { createCatalog, decideAlias, historyOf, recordCapture, resolveKey } from "../../intake/catalog/catalog.mjs";
 import { syntheticPort, syntheticRegister } from "../../intake/catalog/synthetic.mjs";
 import { toUpstreamBundle } from "../../intake/catalog/upstream-bundle.mjs";
+import * as command from "../../src/intake/command.mjs";
+import { tempDir } from "../support/repo.mjs";
 import { parseRestricted } from "../../src/intake/restricted.mjs";
 import { sha256 } from "../../src/intake/kit.mjs";
 import { makeXlsx } from "../intake/support/zip.mjs";
@@ -128,4 +131,27 @@ test("the synthetic export passes the website's own importer", { skip: !process.
   const plan = up.planImport(await up.loadExport(b, contract), contract);
   assert.equal(plan.refused, false); assert.deepEqual(plan.deviations.filter((d) => d.severity === "blocking"), []);
   assert.equal(plan.sheets.reduce((n, s) => n + s.accepted.length, 0), 24);
+});
+
+// Cases from the independent review of this module.
+test("register exits with 1 until every tab is reviewed and the snapshot is accepted, and a reviewed rename clears", async (t) => {
+  const dir = tempDir(t), home = path.join(dir, "home"), research = path.join(home, "research"), names = Object.keys(policy.tabs), who = { reviewer: "second-person", reviewed_at: "2026-01-05T00:00:00Z" };
+  const before = process.env.DSI_HOME; process.env.DSI_HOME = home; t.after(() => { if (before === undefined) delete process.env.DSI_HOME; else process.env.DSI_HOME = before; });
+  const rows = (n) => [policy.required_headers[n] ? [...new Set([policy.tabs[n].id_column, ...policy.required_headers[n]])] : ["X"], ["a", "b", "c"]];
+  const go = async (titles, overlay = {}) => { fs.mkdirSync(research, { recursive: true }); fs.writeFileSync(path.join(research, "tab-overlay.json"), JSON.stringify({ schema: "dsi.tab-overlay.v1", exported_by: "owner", tabs: {}, ...overlay })); const f = path.join(dir, "r.xlsx"), out = []; fs.writeFileSync(f, makeXlsx(titles.map((n) => ({ title: n, rows: rows(n) })))); const exit = await command.run(["register", f], { out: (s) => out.push(s) }); return { exit, ...JSON.parse(out.join("")) }; };
+  const own = (n) => ({ tabs: { [n]: { disposition: "hold", reason: "private", ...who } } });
+  const first = await go([...names, "Mine"], own("Mine")); assert.equal(first.exit, 1); assert.equal(first.baseline_reconciles, false); assert.equal(first.accepted_baseline, false);
+  const accept = (r) => ({ accepts: { content_digest: r.content_digest, ...who } });
+  assert.equal((await go([...names, "Mine"], { ...own("Mine"), ...accept(first) })).exit, 0);
+  const renamed = await go([...names, "Yours"], own("Yours")); assert.equal(renamed.exit, 1); assert.equal(renamed.reasons.renamed_tab, 1); assert.equal((await go([...names, "Yours"], own("Yours"))).exit, 1);
+  await assert.rejects(go([...names, "Yours"], { ...own("Yours"), accepts: { ...accept(renamed).accepts, reviewer: " Owner" } }), { code: "overlay_self_review" });
+  assert.equal((await go([...names, "Yours"], { ...own("Yours"), ...accept(renamed) })).exit, 0); assert.equal((await go(names, own("Yours"))).totals.missing, 1);
+});
+test("a reclassified source, a withdrawn alias and new formulas are all seen", () => {
+  const c = createCatalog(), rec = (k, o = {}) => recordCapture(c, { source_key: k, name: k, revision: "1", digest: "d1", captured_at: "2026-01-01T00:00:00Z", access_class: "programme-internal", ...o }).status;
+  rec("a"); rec("b"); assert.equal(rec("a", { access_class: "withheld" }), "reclassified"); assert.equal(rec("a", { access_class: "withheld" }), "duplicate");
+  const d = { source_key: "a", others: ["b"], reviewer: "owner", at: "2026-01-02T00:00:00Z" }; decideAlias(c, { ...d, decision: "same" }); assert.deepEqual(resolveKey(c, "a").keys, ["a", "b"]); decideAlias(c, { ...d, decision: "distinct" }); assert.deepEqual(resolveKey(c, "a").keys, ["a"]);
+  assert.throws(() => decideAlias(c, { ...d, decision: "same", proposer: " Owner" }), { code: "alias_self_review" });
+  const tab = (f) => describeTab({ title: "Evidence Log", index: 0 }, [{ r: 1, cells: policy.required_headers["Evidence Log"].map((v, i) => ({ c: i + 1, v, f: null, t: "text" })) }, { r: 2, cells: [{ c: 1, v: "1", f, t: "text" }] }]);
+  assert.ok(line(reconcileTabs({ policy, observed: [tab("A2")], previous: [tab(null)] }), "Evidence Log").reasons.includes("formulas_changed"));
 });

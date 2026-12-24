@@ -35,12 +35,17 @@ export function createImpactMap(state) {
       if (old) return old.status;
       const a = { id, kind, parents: [...new Set(parents)].sort(compare), status: "live" };
       artifacts.set(id, a); attach(a);
-      if (a.parents.some((p) => withdrawn.has(p) || (artifacts.has(p) && artifacts.get(p).status !== "live"))) mark([id]);
+      if (a.parents.some((p) => withdrawn.has(p) || (artifacts.has(p) && artifacts.get(p).status !== "live"))) mark([id, ...reach([id])]);
       return a.status;
     },
     /** Everything that would change. Nothing is marked. */
     affected: (ids) => reach(ids),
     withdraw(ids) { for (const id of ids) withdrawn.add(id); return mark(reach(ids)); },
+    /**
+     * Lets new artifacts use these IDs again, for example after a clean release contains the record that a
+     * revoked generation also had. What was withdrawn before stays withdrawn.
+     */
+    reinstate(ids) { for (const id of ids) withdrawn.delete(id); },
     /** Only a registered artifact with no withdrawn ancestor is live. */
     isLive: (id) => artifacts.get(id)?.status === "live",
     withdrawn: () => [...withdrawn].sort(compare),

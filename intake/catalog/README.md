@@ -20,7 +20,7 @@ The owner downloads the register as `.xlsx`. This module has no credential and m
 npm run dsi -- intake register /path/outside/git/register.xlsx
 ```
 
-The command prints counts and reason codes. The full reconciliation stays in the research store. It exits with 1 while any tab needs review.
+The command prints counts and reason codes. The full reconciliation stays in the research store. It exits with 1 while a tab needs review or the number of tabs differs from the baseline.
 
 To review the held tabs, put `tab-overlay.json` in the research store:
 
@@ -28,4 +28,16 @@ To review the held tabs, put `tab-overlay.json` in the research store:
 {"schema": "dsi.tab-overlay.v1", "exported_by": "NAME", "tabs": {"TAB": {"disposition": "import", "reason": "WHY", "id_column": "ID", "reviewer": "OTHER NAME", "reviewed_at": "2026-01-05T00:00:00Z"}}}
 ```
 
-The reviewer must not be the exporter. The overlay cannot change a disposition from the public policy.
+To accept a snapshot as the new baseline, for example after a reviewed rename, add its `content_digest` from the command output:
+
+```json
+{"accepts": {"content_digest": "DIGEST", "reviewer": "OTHER NAME", "reviewed_at": "2026-01-05T00:00:00Z"}}
+```
+
+Until then every run compares with the last accepted snapshot, or with the published count of 95.
+
+A hidden tab stays held unless its entry has `"hidden_reviewed": true`. The reviewer must not be the exporter. The overlay cannot change a disposition from the public policy.
+
+## Not connected yet
+
+`captureFolder()`, `decideAlias()` and `toUpstreamBundle()` are tested functions without a command. They need a separately approved read-only exporter.

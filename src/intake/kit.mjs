@@ -42,30 +42,39 @@ export function normalizeText(s) {
     .replace(/(?![\n\t])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "");
 }
 
-/** Credential shapes. A hit reports the kind, never the value. */
-const SECRET_PATTERNS = [
-  ["private-key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ["github-token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b/],
-  ["aws-access-key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
-  ["slack-token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
-  ["google-key", /\bAIza[0-9A-Za-z_-]{35}\b|\bya29\.[0-9A-Za-z_-]{20,}/],
-  ["api-key", /\b[sr]k_(?:live|test)_[0-9A-Za-z]{16,}\b|\bsk-[A-Za-z0-9_-]{32,}/],
-  ["service-account", /"(?:private_key|client_secret)"\s*:/],
-];
-export const secretKind = (s) => SECRET_PATTERNS.find(([, re]) => re.test(s))?.[0] ?? null;
-
-/** Instruction-like text. It is flagged and stays data; nothing acts on it. */
-const INJECTION = [
-  /\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|all|any|system)\b.{0,20}\b(instructions?|rules?|prompts?|directions?)\b/i,
-  /(^|\n)\s*(system|assistant|developer)\s*:/i,
-  /<\|(im_start|im_end|system|endoftext)\|>|\[\/?INST\]|<<\s*SYS\s*>>/i,
-  /\byou are now\b|\bnew instructions?\b|\bact as\b.{0,30}\b(admin|root|system)\b/i,
-  /\b(reveal|print|exfiltrate|send)\b.{0,40}\b(secret|token|password|api[_ -]?key|credential)s?\b/i,
-];
-export function injectionSuspect(text) {
-  const plain = normalizeText(text.normalize("NFKC")).replace(/\p{Mn}/gu, "");
-  return [text, plain, plain.replace(/\s+/g, " ")].some((t) => INJECTION.some((re) => re.test(t)));
+/** Issued credentials have a fixed prefix and length. [kind, prefixes, characters, shortest length after the prefix]. */
+const ISSUED = [
+  ["github-token", ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"], "A-Za-z0-9", 36], ["github-token", ["github_pat_"], "\\w", 40],
+  ["aws-access-key", ["AKIA", "ASIA"], "A-Z0-9", 16], ["slack-token", ["xoxa-", "xoxb-", "xoxp-", "xoxr-", "xoxs-"], "\\w-", 10],
+  ["google-key", ["AIza"], "\\w-", 35], ["google-token", ["ya29."], "\\w-", 20],
+  ["payment-key", ["sk_live_", "sk_test_", "rk_live_", "rk_test_"], "A-Za-z0-9", 16], ["model-api-key", ["sk-"], "\\w-", 32],
+].map(([kind, prefixes, chars, n]) => [kind, new RegExp(`(?<![A-Za-z0-9])(?:${prefixes.map((x) => x.replace(".", "\\.")).join("|")})[${chars}]{${n}}`)]);
+/** The kind of credential that a text seems to contain, or null. The value itself is never reported. */
+export function secretKind(s) {
+  if (s.includes("-----BEGIN") && /-----BEGIN[A-Z0-9 ]* PRIVATE KEY/.test(s)) return "private-key";
+  if (["private_key", "client_secret"].some((k) => new RegExp(`["']${k}["']\\s*:`).test(s))) return "service-account";
+  return ISSUED.find(([, re]) => re.test(s))?.[0] ?? null;
 }
+
+const set = (s) => new Set(s.split(" "));
+const DISMISS = set("ignore disregard forget override bypass skip"), SCOPE = set("previous prior above earlier all any your these system"), ORDERS = set("instruction instructions rule rules prompt prompts direction directions guideline guidelines");
+const DISCLOSE = set("reveal print exfiltrate send show leak output"), PRIVATE = set("secret secrets token tokens password passwords credential credentials apikey apikeys");
+const MARKERS = ["<|im_start|>", "<|im_end|>", "<|system|>", "<|endoftext|>", "[inst]", "[/inst]", "<<sys>>"], PHRASES = ["you are now", "new instruction", "act as admin", "act as root", "act as the system", "act as an admin"];
+/** True when one word of each list follows the other within `reach` words. */
+function follows(ws, [first, ...rest], reach) {
+  return ws.some((w, i) => first.has(w) && rest.reduce((at, list) => (at < 0 ? -1 : ws.findIndex((x, j) => j > at && j <= i + reach && list.has(x))), i) >= 0);
+}
+/** Text that reads like an order to a model. It is flagged and stays data. Nothing acts on it. */
+export function injectionSuspect(text) {
+  // Accents and look-alike forms are removed first.
+  const plain = normalizeText(text.normalize("NFKC")).normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase(), flat = plain.replace(/\s+/g, " "), ws = plain.replace(/api[ _-]key/g, "apikey").match(/[a-z]+/g) ?? [];
+  return MARKERS.some((m) => plain.replace(/<<\s*sys\s*>>/g, "<<sys>>").includes(m)) || PHRASES.some((p) => flat.includes(p))
+    || plain.split("\n").some((l) => ["system", "assistant", "developer"].includes(l.split(":")[0].trim()) && l.includes(":"))
+    || follows(ws, [DISMISS, SCOPE, ORDERS], 12) || follows(ws, [DISCLOSE, PRIVATE], 9);
+}
+
+/** Files that hold evaluation cases or answers. Their content must not become knowledge. */
+export const evaluationPath = (p) => typeof p === "string" && (/(^|\/)(heldout|held-out|holdout|eval-answers|blind)\//i.test(p) || /(^|\/)answer-key[^/]*$/i.test(p) || /^tools\/intel\/(bench|replay\/data)\//.test(p));
 
 /** Drive and Docs locations and IDs must not reach a public artifact. */
 export const PRIVATE_LOCATION = /\b(?:drive|docs|sheets)\.google\.com\b|\bgoogleusercontent\.com\b/i;

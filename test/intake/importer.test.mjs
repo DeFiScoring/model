@@ -6,6 +6,7 @@ import { importExport, listCandidates, resolveCitation, resolveOriginalId } from
 import * as command from "../../src/intake/command.mjs";
 import { openStore } from "../../src/intake/store.mjs";
 import { sourceState } from "../../src/intake/manifest.mjs";
+import { isFormulaLike, parseCsv } from "../../src/intake/parsers/csv.mjs";
 import { parseMember } from "../../src/intake/parsers/index.mjs";
 import { bytes, makeExport, tmpStore } from "./support/export.mjs";
 import { makeDocx, makeXlsx, makeZip } from "./support/zip.mjs";
@@ -182,4 +183,42 @@ test("the command imports an export and registers a workbook, and prints no priv
   assert.equal(await command.run(["import", path.join(dir, "export")], io), 0);
   assert.equal(await command.run(["register", path.join(dir, "r.xlsx")], io), 1);
   assert.ok(!out.join("").includes("PRIVATE")); assert.match(out[1], /"unreviewed_tab": 1/);
+});
+
+// Cases from the independent review of this module.
+const texts = (store) => listCandidates(store).map((c) => c.text).sort();
+test("an older export neither releases a withheld source nor undoes a correction", (t) => {
+  const store = openStore(tmpStore(t)), a = (o, n, at) => run(store, one("a.md", o.data ?? "SECRET-PLAN", o), { id: `syn-${n}`, at: `2026-01-${at}T00:00:00Z` });
+  a({ access_class: "withheld" }, 1, 20); const r = a({}, 2, "05"); assert.equal(r.reasons.older_export, 1); assert.deepEqual(texts(store), []); assert.equal(a({}, 3, 20).reasons.older_export, 1);
+  a({ data: "right" }, 4, 25); a({ data: "right" }, 5, 28); assert.equal(a({ data: "old wrong" }, 6, 27).reasons.older_export, 1); assert.deepEqual(texts(store), ["right"]);
+});
+test("a repeated export adds no version, also after a reclassification", (t) => {
+  const store = openStore(tmpStore(t)); let n = 0; const go = (o = {}) => run(store, one("a.md", "text", o), { id: `syn-${++n}`, at: `2026-01-1${n}T00:00:00Z` }); go(); go({ access_class: "withheld" }); go();
+  assert.deepEqual([go(), go()].map((r) => [r.corrected, r.unchanged]), [[0, 1], [0, 1]]); assert.equal(Object.values(store.loadIndex().records)[0].versions.length, 3);
+});
+test("a tab needs a second person, the public policy wins and hidden content is held or counted", (t) => {
+  const imp = { disposition: "import" }, tabs = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { ...imp, ...v }])), row = (v) => [["A"], [v]];
+  assert.throws(() => run(openStore(tmpStore(t)), one("r.xlsx", makeXlsx([{ title: "T", rows: row("x") }]), { tabs: tabs({ T: { reviewer: " Synthetic-Exporter" } }) })), { code: "self_review" });
+  const store = openStore(tmpStore(t)); run(store, one("r.xlsx", makeXlsx([{ title: "Coverage Intelligence", rows: row("policy") }, { title: "H", hidden: true, rows: row("hidden") }, { title: "R", hidden: true, rows: row("reviewed") }]), { tabs: tabs({ "Coverage Intelligence": {}, H: {}, R: { hidden_reviewed: true } }) })); assert.deepEqual(texts(store), ["A: reviewed"]);
+  const sheet = '<worksheet><cols><col min="2" max="2" hidden="1"/></cols><sheetData><row r="1"><c r="A1" t="str"><v>K</v></c><c r="B1" t="str"><v>S</v></c></row><row r="2"><c r="A2" t="str"><v>shown</v></c><c r="B2" t="str"><v>COLUMN</v></c></row><row r="3" hidden="1"><c r="A3" t="str"><v>ROW</v></c></row></sheetData></worksheet>';
+  const p = parseMember({ name: "x.xlsx", bytes: makeXlsx([{ title: "T", rows: [] }], { "xl/worksheets/sheet1.xml": sheet }) }); assert.equal(p.documents[0].text, "K: shown"); assert.equal(p.notes.hidden_cells, 3);
+});
+test("a CSV row is cited by its place in the file, and a described CSV follows its description", (t) => {
+  const store = openStore(tmpStore(t)); run(store, one("a.csv", "ID,V\n\n\nX1,2\n")); assert.deepEqual(listCandidates(store)[0].citation.locator, { tab: "csv", range: "A4:B4" });
+  const held = openStore(tmpStore(t)); run(held, one("a.csv", "ID,V\nX1,2\n", { tabs: { csv: { disposition: "hold" } } })); assert.deepEqual(texts(held), []);
+  assert.equal(run(held, one("b.csv", "ID,V\nX1,2\n", { tabs: { csv: { disposition: "import", id_column: "Nope" } } }), { id: "syn-2" }).reasons.tab_schema_mismatch, 1);
+});
+test("empty shared cells, phonetic text and dates give what the sheet shows", () => {
+  const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy\\-mm"/><numFmt numFmtId="165" formatCode="0 &quot;days&quot;"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>';
+  const cells = ['<c r="A2" t="s"/>', '<c r="B2" t="inlineStr"><is><t>BASE</t><rPh><t>PHONETIC</t></rPh></is></c>', '<c r="C2" s="1"><v>46024</v></c>', '<c r="D2" s="2"><v>46024.5</v></c>', '<c r="E2" s="3"><v>7</v></c>'].join(""), sheet = `<worksheet><sheetData><row r="1">${[..."ABCDE"].map((c) => `<c r="${c}1" t="str"><v>${c.toLowerCase()}</v></c>`).join("")}</row><row r="2">${cells}</row></sheetData></worksheet>`;
+  const p = parseMember({ name: "x.xlsx", bytes: makeXlsx([{ title: "T", rows: [] }], { "xl/worksheets/sheet1.xml": sheet, "xl/styles.xml": styles, "xl/sharedStrings.xml": "<sst><si><t>Verified</t></si></sst>" }) }); assert.equal(p.documents[0].text, "b: BASE\nc: 2026-01-02\nd: 2026-01-02T12:00:00\ne: 7");
+});
+test("text hidden by a style is dropped, notes are counted and a key in any stored part refuses the file", () => {
+  const styles = '<w:styles xmlns:w="w"><w:style w:styleId="Base"><w:rPr><w:vanish/></w:rPr></w:style><w:style w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>', doc = '<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>vis</w:t></w:r><w:r><w:rPr><w:rStyle w:val="Child"/></w:rPr><w:t>HIDDEN</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Base"/></w:pPr><w:r><w:t>HIDDEN</w:t></w:r></w:p></w:body></w:document>';
+  const ct = { name: "[Content_Types].xml", data: "<Types/>" }, p = parseMember({ name: "a.docx", bytes: makeZip([ct, { name: "word/document.xml", data: doc }, { name: "word/styles.xml", data: styles }]) }); assert.equal(p.documents[0].text, "vis"); assert.deepEqual([p.notes.dropped_runs, p.notes.unread_notes], [2, 1]);
+  const key = `${"AKIA"}${"Z".repeat(16)}`; assert.throws(() => parseMember({ name: "a.zip", bytes: makeZip([{ name: "a.md", data: "ok" }, { name: "node_modules/x.js", data: key }]) }), { code: "secret_like_value" }); assert.throws(() => parseMember({ name: "a.docx", bytes: makeDocx(["x"], [{ name: "word/comments.xml", data: `<c>${key}</c>` }]) }), { code: "secret_like_value" });
+});
+test("CSV records follow RFC 4180, and malformed quoting is refused", () => {
+  assert.deepEqual(parseCsv('\ufeffa,"b ""q"", c"\r\n"x\ny",\r\n,\n'), [["a", 'b "q", c'], ["x\ny", ""], ["", ""]]); assert.deepEqual(parseCsv(""), []); for (const bad of ['a"b', '"a"b', '"open']) assert.throws(() => parseCsv(bad), { code: "csv_malformed" });
+  assert.deepEqual(["=1+1", "+cmd", "-5", "+1.5", "@x", "-", "1", ""].map(isFormulaLike), [true, true, false, false, true, true, false, false]);
 });

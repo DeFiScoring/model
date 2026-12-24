@@ -3,7 +3,7 @@
 import { fail, isObj, present, isUtc, sameIdentity } from "../../src/intake/kit.mjs";
 
 export const DISPOSITIONS = Object.freeze(["import", "hold", "out-of-scope"]);
-const REVIEW = new Set(["unreviewed_tab", "new_tab", "renamed_tab", "missing_tab", "duplicate_title", "conflicting_tab_id", "header_changed", "missing_required_header", "duplicate_header", "hidden_tab"]);
+const REVIEW = new Set(["unreviewed_tab", "new_tab", "renamed_tab", "missing_tab", "duplicate_title", "conflicting_tab_id", "header_changed", "formulas_changed", "missing_required_header", "duplicate_header", "hidden_tab"]);
 const norm = (s) => s.normalize("NFC").trim();
 
 /** Private reviewed dispositions for tabs whose names are not public. The reviewer must not be the exporter. */
@@ -20,9 +20,22 @@ export function applyOverlay(policy, overlay) {
   }
   return { ...policy, tabs };
 }
+/**
+ * True when a reviewer accepted exactly this snapshot as the new baseline. Until then every comparison is made
+ * with the last accepted one, so a change stays visible however often the command runs.
+ */
+export function acceptedBy(overlay, snapshot) {
+  const a = overlay?.accepts;
+  if (a === undefined || a === null) return false;
+  if (!isObj(a) || typeof a.content_digest !== "string" || typeof a.reviewer !== "string" || !a.reviewer || !isUtc(a.reviewed_at)) fail("overlay_malformed", "accepts needs content_digest, reviewer and reviewed_at");
+  if (sameIdentity(a.reviewer, overlay.exported_by)) fail("overlay_self_review");
+  return a.content_digest === snapshot.content_digest;
+}
 
 /** previous: the tabs of the last accepted snapshot, or null for the first one. */
 export function reconcileTabs({ policy, observed, previous = null }) {
+  // The published count is the baseline until a reviewer has accepted a snapshot.
+  const baseline = previous ? previous.length : policy.baseline.tab_count;
   const count = (key) => { const m = new Map(); for (const t of observed) { const k = key(t); if (present(k)) m.set(k, (m.get(k) ?? 0) + 1); } return m; };
   const titles = count((t) => norm(t.title)), ids = count((t) => t.tab_id);
   const prev = previous ?? [];
@@ -43,7 +56,8 @@ export function reconcileTabs({ policy, observed, previous = null }) {
     if (present(t.tab_id) && ids.get(t.tab_id) > 1) reasons.push("conflicting_tab_id");
     if (m && norm(m.p.title) !== title) reasons.push("renamed_tab");
     if (m && m.p.header_digest !== t.header_digest) reasons.push("header_changed");
-    if (t.hidden) reasons.push("hidden_tab");
+    if (t.hidden && entry?.hidden_reviewed !== true) reasons.push("hidden_tab");
+    if (m && entry?.disposition === "import" && m.p.header_types_digest !== t.header_types_digest && !reasons.includes("header_changed")) reasons.push("formulas_changed");
     const names = t.header.map((h) => h.name);
     if (entry?.disposition === "import") {
       const need = policy.required_headers[title] ?? [entry.id_column];
@@ -66,11 +80,11 @@ export function reconcileTabs({ policy, observed, previous = null }) {
     const review_required = l.reasons.some((r) => REVIEW.has(r));
     return { ...l, disposition: review_required ? "hold" : l.proposed, review_required };
   });
-  const totals = { observed: observed.length, baseline: policy.baseline.tab_count, lines: all.length, missing: missing.length + absent.length, review_required: all.filter((l) => l.review_required).length };
+  const totals = { observed: observed.length, baseline, lines: all.length, missing: missing.length + absent.length, review_required: all.filter((l) => l.review_required).length };
   for (const d of DISPOSITIONS) totals[d] = all.filter((l) => l.disposition === d).length;
   return {
     schema: "dsi.tab-reconciliation.v1", policy_version: policy.version, lines: all, totals,
-    baseline_reconciles: observed.length === policy.baseline.tab_count && totals.missing === 0,
+    baseline_reconciles: observed.length === baseline && totals.missing === 0,
     no_silent_omissions: lines.length === observed.length && matched.size + missing.length === prev.length,
   };
 }

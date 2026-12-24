@@ -3,16 +3,17 @@
 //
 //   generations/g<N>-<sha>/{envelope.json,objects/<sha>}   staged elsewhere, then renamed
 //   notices/<sha>.json                                     signed revocation notices
-//   active.json                                            the switch, replaced by one rename
-//   <watermark>                                            highest generation and notice ever accepted
+//   <watermark>                                            the active generation, and the highest generation
+//                                                          and notice ever accepted. One rename switches all three
 //
-// The watermark lives outside this directory. A store restored from an old backup is then behind it and refuses.
+// The watermark lives outside this directory. A store restored from an old backup cannot bring back an old release.
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { stateRoot } from "../../lib/state-dir.mjs";
 import { canonical, fail, hasExactly, sha256, utcMs } from "../../intake/kit.mjs";
-import { openEnvelope, parseCanonical, TYPES } from "./envelope.mjs";
+import { withLock } from "../../intake/lock.mjs";
+import { openEnvelope, parseCanonical, readPinned, TYPES } from "./envelope.mjs";
 import { checkManifest, checkNotice, checkSuccession, deadRecords, generationRevoked, LIMITS } from "./wire.mjs";
 import { checkRecord, grantAllows, passageOf } from "./record.mjs";
 import { excluded } from "./exclusion.mjs";
@@ -33,23 +34,28 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
   const genDir = (g) => at("generations", `g${g.generation}-${g.manifest_sha256}`);
   const isGen = (g) => hasExactly(g, ["generation", "manifest_sha256"]) && Number.isSafeInteger(g.generation) && /^[0-9a-f]{64}$/.test(g.manifest_sha256);
 
-  const EMPTY = { high: null, notice: null };
+  const EMPTY = { active: null, high: null, notice: null };
   function loadMark() {
     if (!fs.existsSync(mark)) {
-      if (fs.existsSync(at("active.json")) || fs.readdirSync(at("notices")).length || fs.readdirSync(at("generations")).length) fail("watermark_missing", "cannot prove that this store is current");
+      if (fs.readdirSync(at("notices")).length || fs.readdirSync(at("generations")).length) fail("watermark_missing", "cannot prove that this store is current");
       return EMPTY;
     }
     const m = parseCanonical(read(mark, "watermark_missing"), "watermark_corrupt");
-    if (!hasExactly(m, ["high", "notice"]) || (m.high !== null && !isGen(m.high)) || (m.notice !== null && !(hasExactly(m.notice, ["sequence", "sha256"]) && /^[0-9a-f]{64}$/.test(m.notice.sha256)))) fail("watermark_corrupt");
+    if (!hasExactly(m, ["active", "high", "notice"]) || [m.active, m.high].some((g) => g !== null && !isGen(g)) || (m.notice !== null && !(hasExactly(m.notice, ["sequence", "sha256"]) && /^[0-9a-f]{64}$/.test(m.notice.sha256)))) fail("watermark_corrupt");
     return m;
   }
   const saveMark = (m) => replace(mark, canonical(m));
 
-  function loadNotice(m, { allowExpired = false } = {}) {
+  /** The applied notice. history: only to compare with it or to list what it revoked, so its age and key do not matter. */
+  function loadNotice(m, { history = false } = {}) {
     if (!m.notice) fail("notice_missing");
+    if (history) {
+      const payload = readPinned(read(at("notices", `${m.notice.sha256}.json`), "stale_revocation_state"), { type: TYPES.notice, sha256: m.notice.sha256 });
+      return { notice: checkNotice(payload, { channel, at: utcMs(payload.issued_at) }), sha256: m.notice.sha256 };
+    }
     const v = openEnvelope(read(at("notices", `${m.notice.sha256}.json`), "stale_revocation_state"), { keyring, type: TYPES.notice, at: now() });
     if (v.sha256 !== m.notice.sha256 || v.payload.sequence !== m.notice.sequence) fail("stale_revocation_state");
-    return { notice: checkNotice(v.payload, { channel, at: allowExpired ? utcMs(v.payload.issued_at) : now() }), sha256: v.sha256 };
+    return { notice: checkNotice(v.payload, { channel, at: now() }), sha256: v.sha256 };
   }
 
   /** Re-reads and re-verifies a whole generation. */
@@ -65,18 +71,15 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
     if (record.record_id !== entry.record_id || canonical(record.provenance) !== canonical(entry.admission)) fail("record_mismatch");
     return { record, digest: entry.digest };
   }
-  const active = () => {
-    if (!fs.existsSync(at("active.json"))) return null;
-    const a = parseCanonical(read(at("active.json"), "no_release"), "active_corrupt");
-    return a === null || isGen(a) ? a : fail("active_corrupt");
-  };
-  const setActive = (g) => replace(at("active.json"), canonical(g));
-
-  function locked(fn) {
-    const lock = at("writer.lock");
-    try { fs.writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 }); } catch (e) { if (e.code === "EEXIST") fail("store_locked", "remove writer.lock if its process is gone"); throw e; }
-    try { return fn(); } finally { fs.rmSync(lock, { force: true }); }
+  /** Every generation on disk, for finding what was once served. The directory name pins the content. */
+  function everReleased() {
+    return fs.readdirSync(at("generations")).sort().map((name) => {
+      const [, n, manifest_sha256] = /^g(\d+)-([0-9a-f]{64})$/.exec(name) ?? fail("generation_tampered"), g = { generation: Number(n), manifest_sha256 };
+      const manifest = readPinned(read(path.join(genDir(g), "envelope.json"), "generation_missing"), { type: TYPES.manifest, sha256: manifest_sha256 });
+      return { ...g, items: manifest.objects.map((o) => checkObject(o, read(path.join(genDir(g), "objects", o.digest.slice(7)), "object_missing"))) };
+    });
   }
+  const locked = (fn) => withLock(at("writer.lock"), fn);
 
   return {
     /** Applies a signed notice. It takes effect at once, before any release work. */
@@ -88,21 +91,20 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
         // A restored store can lack the current notice. The same signed notice repairs it; an older one does not.
         if (m.notice?.sha256 !== v.sha256) {
           if (m.notice && next.notice.sequence <= m.notice.sequence) fail(next.notice.sequence === m.notice.sequence ? "notice_equivocation" : "notice_rollback");
-          checkSuccession(m.notice ? loadNotice(m, { allowExpired: true }) : null, next);
+          checkSuccession(m.notice ? loadNotice(m, { history: true }) : null, next);
         }
-        if (!fs.existsSync(file)) replace(file, bytes);
+        if (!fs.existsSync(file) || !fs.readFileSync(file).equals(Buffer.from(bytes))) replace(file, bytes);
         faults("notice-written");
-        saveMark({ ...m, notice: { sequence: next.notice.sequence, sha256: v.sha256 } });
-        const a = active();
-        let rolled_back = false;
+        let a = m.active, rolled_back = false;
         if (a && generationRevoked(next.notice, a.generation)) {
           const to = next.notice.rollback_to;
           let ok = false;
           if (to && fs.existsSync(genDir(to))) try { loadGeneration(to); ok = true; } catch { ok = false; }
-          setActive(ok ? to : null);
+          a = ok ? { generation: to.generation, manifest_sha256: to.manifest_sha256 } : null;
           rolled_back = ok;
         }
-        return { sequence: next.notice.sequence, active: active(), rolled_back };
+        saveMark({ ...m, active: a, notice: { sequence: next.notice.sequence, sha256: v.sha256 } });
+        return { sequence: next.notice.sequence, active: a, rolled_back };
       });
     },
 
@@ -132,7 +134,7 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
           fs.renameSync(tmp, genDir(g));
         }
         faults("promoted");
-        setActive(g);
+        saveMark({ ...m, active: g, high: g });
         return { ...g, records: items.length };
       });
     },
@@ -142,7 +144,7 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
      * The result carries a state token: recheck() must pass before anything derived from it is shown.
      */
     view({ use = "rag", purpose, audience }) {
-      const m = loadMark(), { notice } = loadNotice(m), a = active() ?? fail("no_release");
+      const m = loadMark(), { notice } = loadNotice(m), a = m.active ?? fail("no_release");
       if (generationRevoked(notice, a.generation)) fail("release_revoked");
       const { manifest, items } = loadGeneration(a), time = now();
       const passages = [], out = [], all = items.map((x) => passageOf(x.record));
@@ -161,12 +163,21 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
       return { same_state: same(now_.release, view.release) && now_.notice.sha256 === view.notice.sha256, live: ids.filter((id) => live.has(id) && live.get(id) === was.get(id)) };
     },
 
-    /** Record IDs in the active generation that may not be served now. Feed them to the impact map. */
+    /**
+     * Records that were released once and may not be used now: named ones, their descendants in any generation, and
+     * the content of a revoked generation. A record that the active release serves is left out, unless it is named.
+     * Feed the list to the impact map.
+     */
     revoked() {
-      const m = loadMark(), { notice } = loadNotice(m, { allowExpired: true }), a = active();
-      const named = notice.revoked_records.map((r) => r.record_id);
-      return [...new Set([...named, ...(a ? deadRecords(loadGeneration(a).items, notice) : [])])].sort();
+      const m = loadMark(), { notice } = loadNotice(m, { history: true }), out = new Set(), live = new Set();
+      for (const g of everReleased()) {
+        const dead = deadRecords(g.items, notice), whole = generationRevoked(notice, g.generation);
+        for (const { record } of g.items) if (whole || dead.has(record.record_id)) out.add(record.record_id); else if (same(g, m.active)) live.add(record.record_id);
+      }
+      for (const id of live) out.delete(id);
+      for (const r of notice.revoked_records) if (r.digest === null) out.add(r.record_id);
+      return [...out].sort();
     },
-    status() { const m = loadMark(); return { active: active(), high: m.high, notice: m.notice }; },
+    status() { const m = loadMark(); return { active: m.active, high: m.high, notice: m.notice }; },
   };
 }

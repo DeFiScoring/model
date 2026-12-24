@@ -26,8 +26,8 @@ export function makeDocx(paragraphs, extra = []) {
   return makeZip([CT, { name: "word/document.xml", data: `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>${p}</w:body></w:document>` }, ...extra]);
 }
 const col = (n) => { let s = ""; while (n > 0) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
-/** tabs: [{ title, id?, hidden?, rows: [[ string | number | { f, v } ]] }] */
-export function makeXlsx(tabs) {
+/** parts replaces or adds package parts by name. tabs: [{ title, id?, hidden?, rows: [[ string | number | { f, v } ]] }] */
+export function makeXlsx(tabs, parts = {}) {
   const cell = (v, r, c) => {
     const ref = `${col(c + 1)}${r + 1}`;
     if (v === "" || v === null || v === undefined) return "";
@@ -35,9 +35,10 @@ export function makeXlsx(tabs) {
     if (typeof v === "object") return `<c r="${ref}" t="str"><f>${esc(v.f)}</f><v>${esc(v.v)}</v></c>`;
     return `<c r="${ref}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
   };
-  return makeZip([CT,
+  const made = [CT,
     { name: "xl/workbook.xml", data: `<workbook xmlns:r="r"><sheets>${tabs.map((t, i) => `<sheet name="${esc(t.title)}" sheetId="${t.id ?? i + 1}"${t.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>` },
     { name: "xl/_rels/workbook.xml.rels", data: `<Relationships>${tabs.map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>` },
     ...tabs.map((t, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: `<worksheet><sheetData>${t.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => cell(v, ri, ci)).join("")}</row>`).join("")}</sheetData></worksheet>` })),
-  ]);
+  ];
+  return makeZip([...made.filter((m) => !Object.hasOwn(parts, m.name)), ...Object.entries(parts).map(([name, data]) => ({ name, data }))]);
 }

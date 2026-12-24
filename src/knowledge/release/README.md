@@ -18,15 +18,20 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 
 ## Website compatibility
 
-Manifests, notices, envelopes and records have the website's wire format. The website's client drops the document locator, and its context assembler accepts only Git lines. Here the citation travels inside `data.citation`, so a document keeps its own locator and never gets a Git line number. The compatibility test runs against a website checkout when `DSI_WEBSITE_REPO` is set. No website code is imported or copied.
+Manifests, notices, envelopes and records have the website's wire format. The website's client drops the document locator, and its context assembler accepts only Git lines. Here the citation travels inside `data.citation`, so a document keeps its own locator and never gets a Git line number. The compatibility test runs against a website checkout when `DSI_WEBSITE_REPO` is set. No website code is imported.
 
 ## Rules
 
 - Every `view()` checks the signature, manifest, object digests, notice, grant and exclusions again. Nothing is trusted because it was checked before.
 - A record names one use grant. `embedding` is a separate right from `rag`.
 - A revoked record removes everything that depends on it. Other records stay.
+- Revoking a source reaches every record below it, through `lineage`. `buildNotice()` needs all records that were ever released for that.
+- `revoked()` reads every generation on disk, so a descendant stays withdrawn after a later release without it. Keep old generations.
+- `outdated()` lists released records whose source was corrected or withheld. Nothing revokes them automatically: put them in the next notice.
+- `admit()` compares the candidate with the source store as it is now.
+- After a revoked key, apply the next notice and a new release with the new key. Text stays blocked in between.
 - Callers run `recheck()` after they compute an answer and before they show it.
-- The watermark file is stored outside the release directory. A release store restored from a backup refuses to serve until the current notice is applied again. Back up the two separately.
+- The watermark file is stored outside the release directory and names the active generation. A restored release store cannot serve an older release. It refuses until the current notice and generation are there again. Back up the two separately.
 - A source that says `verified`, `rejected` or `superseded` keeps that label in `source_state`. Admission does not change it.
 
 ## Limitations

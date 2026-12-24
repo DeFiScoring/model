@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 import { EXIT, fail } from "../lib/errors.mjs";
 import { pretty, sha256 } from "../lib/canonical.mjs";
 import { storeDir } from "../lib/state-dir.mjs";
-import { applyOverlay, reconcileTabs, redactedSummary } from "../../intake/catalog/reconcile.mjs";
+import { createCatalog, recordCapture } from "../../intake/catalog/catalog.mjs";
+import { acceptedBy, applyOverlay, reconcileTabs, redactedSummary } from "../../intake/catalog/reconcile.mjs";
 import { captureWorkbook, sourceKey, xlsxPort } from "../../intake/catalog/snapshot.mjs";
 import { importExport } from "./importer.mjs";
 import { parseRestricted } from "./restricted.mjs";
@@ -41,12 +42,16 @@ async function register(root, file, now) {
   const bytes = read(file), parsed = parseRestricted({ name: "register.xlsx", bytes });
   if (!parsed.ok) fail("refused", parsed.code);
   const { snapshot } = await captureWorkbook(xlsxPort({ tabs: parsed.result.tabs, digest: sha256(bytes), modified_at: null }), { source_key: sourceKey(read(at("source-key.bin")), "master-register"), captured_at: now, access_class: "restricted" });
-  const policy = JSON.parse(fs.readFileSync(POLICY, "utf8")), previous = json("register-snapshot.json");
-  const reconciliation = reconcileTabs({ policy: applyOverlay(policy, json("tab-overlay.json")), observed: snapshot.tabs, previous: previous?.tabs ?? null });
+  const policy = JSON.parse(fs.readFileSync(POLICY, "utf8")), overlay = json("tab-overlay.json"), accepted = acceptedBy(overlay, snapshot);
+  // Only a snapshot that a reviewer accepted becomes the baseline of later comparisons.
+  if (accepted) save("register-baseline.json", snapshot);
+  const previous = json("register-baseline.json");
+  const reconciliation = reconcileTabs({ policy: applyOverlay(policy, overlay), observed: snapshot.tabs, previous: previous?.tabs ?? null });
   save("register-reconciliation.json", { snapshot, reconciliation });
-  // Only a reviewed snapshot becomes the baseline of the next comparison.
-  if (!previous) save("register-snapshot.json", snapshot);
-  return { report: redactedSummary(reconciliation, policy, snapshot), ok: reconciliation.no_silent_omissions && reconciliation.totals.review_required === 0 };
+  const catalog = json("research-catalog.json") ?? createCatalog(), { status } = recordCapture(catalog, { source_key: snapshot.source_key, name: "master-register", revision: snapshot.revision, digest: snapshot.content_digest, modified_at: null, captured_at: now, parent_key: null, access_class: snapshot.access_class });
+  save("research-catalog.json", catalog);
+  const ok = reconciliation.no_silent_omissions && reconciliation.baseline_reconciles && reconciliation.totals.review_required === 0;
+  return { report: { ...redactedSummary(reconciliation, policy, snapshot), content_digest: snapshot.content_digest, accepted_baseline: previous !== null, catalog: status }, ok };
 }
 
 export async function run(argv, io) {

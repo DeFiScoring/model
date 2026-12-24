@@ -3,13 +3,13 @@
 // Every parsed document has one normalized text. A segment is a character range
 // of that text, so a citation can be resolved and re-hashed. Spreadsheet rows
 // also carry their native tab and range.
-import { fail, injectionSuspect, normalizeText, present, sha256 } from "../kit.mjs";
+import { fail, injectionSuspect, normalizeText, present, secretKind, sha256 } from "../kit.mjs";
 import { DsiError } from "../../lib/errors.mjs";
 import { readZip } from "../zip.mjs";
 import { parseDocx, parseXlsx, colName } from "./ooxml.mjs";
 import { parseCsv, isFormulaLike } from "./csv.mjs";
 
-export const PARSER_VERSION = "dsi-parse/2";
+export const PARSER_VERSION = "dsi-parse/3";
 export const LIMITS = Object.freeze({ max_text_chars: 20_000_000, max_segments: 200_000, chunk_chars: 2400 });
 const TEXT_EXT = new Set(["md", "markdown", "txt", "json", "jsonl", "yaml", "yml", "toml", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sql", "py", "sol", "vy", "rs", "go", "css", "html", "sh"]);
 export const extOf = (n) => (/\.([a-z0-9]{1,10})$/i.exec(n)?.[1] ?? "").toLowerCase();
@@ -59,8 +59,10 @@ const rowText = (header, cells) => cells.filter((c) => c.v !== "" || present(c.f
 
 function tables(tabs) {
   const segments = [];
-  let text = "";
-  for (const { title, rows } of tabs) {
+  let text = "", hidden_cells = 0;
+  for (const { title, rows: all } of tabs) {
+    // A reader does not see a hidden row or column, so it is not imported either. It is counted.
+    const rows = all.map((r) => { const cells = r.cells.filter((c) => !r.hidden && !c.hidden); hidden_cells += r.cells.length - cells.length; return { ...r, cells }; }).filter((r) => r.cells.length);
     const header = new Map((rows[0]?.cells ?? []).map((c) => [c.c, normalizeText(c.v).trim()]));
     for (const r of rows.slice(1)) {
       const t = rowText(header, r.cells);
@@ -74,7 +76,7 @@ function tables(tabs) {
       });
     }
   }
-  return { text, segments };
+  return { text, segments, hidden_cells };
 }
 
 /**
@@ -90,25 +92,31 @@ export function parseMember({ name, bytes, limits }) {
   if (["docx", "xlsx", "zip"].includes(media) !== startsZip(bytes)) fail("type_mismatch", "content does not match the extension");
   const documents = [];
   const add = (doc, member = null, data = bytes) => documents.push({ member, sha256: sha256(data), ...doc });
+  // The original is stored too, so a credential in a part that is not imported still refuses the file.
+  const noSecret = (data) => { if (secretKind(Buffer.from(data).toString("latin1"))) fail("secret_like_value"); };
   let tabs, notes = {};
   if (media === "text") add(lines(decode(bytes)));
   else if (media === "csv") {
-    const rows = parseCsv(decode(bytes)).filter((r) => r.cells.some((v) => v.trim())).map((r, i) => ({ r: i + 1, cells: r.cells.map((v, j) => ({ c: j + 1, v, f: null })) }));
-    add(tables([{ title: "csv", rows }]));
+    // The row number is the position in the file. Empty rows count.
+    const rows = parseCsv(decode(bytes)).map((r, i) => ({ r: i + 1, cells: r.map((v, j) => ({ c: j + 1, v, f: null })) })).filter((r) => r.cells.some((c) => c.v.trim()));
+    tabs = [{ title: "csv", hidden: false, rows }];
+    { const { hidden_cells: _none, ...doc } = tables(tabs); add(doc); }
   } else if (media === "docx") {
     const d = parseDocx(bytes, limits);
-    notes = { dropped_runs: d.dropped_runs, external_links: d.external_links };
+    notes = { dropped_runs: d.dropped_runs, external_links: d.external_links, unread_notes: d.unread_notes };
     add(flow(d.blocks.map((b) => ({ text: normalizeText(b.text), heading: b.heading }))));
   } else if (media === "xlsx") {
     const w = parseXlsx(bytes, limits);
-    notes = { external_links: w.external_links };
     tabs = w.tabs;
     if (new Set(tabs.map((t) => t.title)).size !== tabs.length) fail("duplicate_tab_title");
-    add(tables(tabs));
+    const { hidden_cells, ...doc } = tables(tabs);
+    notes = { external_links: w.external_links, hidden_cells };
+    add(doc);
   } else {
     notes = { members: 0, skipped: {} };
     const skip = (r) => { notes.skipped[r] = (notes.skipped[r] ?? 0) + 1; };
     for (const m of readZip(bytes, limits)) {
+      if (!m.name.endsWith("/")) noSecret(m.bytes());
       if (/(^|\/)(node_modules|\.git)\//.test(m.name)) { skip("generated_tree"); continue; }
       if (mediaOf(m.name) !== "text") { skip(mediaOf(m.name) ? "nested_container" : "unsupported_type"); continue; }
       const data = m.bytes(); // a corrupt member refuses the archive

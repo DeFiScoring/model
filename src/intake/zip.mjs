@@ -7,9 +7,13 @@ export const ZIP_LIMITS = Object.freeze({ max_members: 5000, max_member_bytes: 3
 const EOCD = 0x06054b50, CEN = 0x02014b50, LOC = 0x04034b50;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
+/** A member name must be a plain relative path on every system: no root, drive, backslash, control or dot segment. */
 export function unsafePath(p) {
-  return typeof p !== "string" || !p || p.length > 512 || /[\u0000-\u001f\u007f\\]/.test(p) || p.startsWith("/") || /^[A-Za-z]:/.test(p)
-    || p.replace(/\/$/, "").split("/").some((s) => !s || s === "." || s === ".." || /[. ]$/.test(s));
+  if (typeof p !== "string" || p === "" || p.length > 512 || p.includes("\\") || /\p{Cc}/u.test(p) || /^[a-z]:/i.test(p)) return true;
+  const parts = p.split("/");
+  if (parts.at(-1) === "") parts.pop(); // a directory entry
+  // Windows drops a trailing dot or space, which would also turn "x." into "x".
+  return parts.length === 0 || parts.some((s) => s === "" || s.endsWith(".") || s.endsWith(" "));
 }
 
 /** Returns [{ name, bytes() }] in archive order. Every size and offset is checked before any inflation. */

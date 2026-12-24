@@ -1,29 +1,23 @@
-// RFC 4180 CSV with line numbers. Same refusals as the upstream register importer.
+// CSV as RFC 4180 describes it: a record is a list of fields, and a field is either quoted or plain.
 import { fail } from "../kit.mjs";
 
-export function parseCsv(text) {
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  const rows = []; let row = [], field = "", quoted = false, started = false, line = 1, first = 1;
-  const endField = () => { row.push(field); field = ""; started = false; };
-  const endRow = () => { endField(); rows.push({ line: first, cells: row }); row = []; };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; continue; }
-        quoted = false;
-        const n = text[i + 1];
-        if (n !== undefined && n !== "," && n !== "\r" && n !== "\n") fail("csv_malformed", `text after a closing quote on line ${line}`);
-      } else { if (c === "\n") line++; field += c; }
-    } else if (c === '"') { if (started) fail("csv_malformed", `quote inside a field on line ${line}`); quoted = started = true; }
-    else if (c === ",") endField();
-    else if (c === "\r" || c === "\n") { if (c === "\r" && text[i + 1] === "\n") i++; endRow(); line++; first = line; }
-    else { field += c; started = true; }
+const QUOTED = /"([^"]*(?:""[^"]*)*)"/y, PLAIN = /[^",\r\n]*/y, BREAK = /\r\n|\r|\n/y;
+/** Records in file order, empty ones included, so that a position in the result is the row number in a spreadsheet. */
+export function parseCsv(input) {
+  const text = input.replace(/^\ufeff/, ""), records = [];
+  let at = 0, record = [];
+  const take = (re) => { re.lastIndex = at; const m = re.exec(text); if (m) at = re.lastIndex; return m; };
+  while (at < text.length || record.length) {
+    const quoted = take(QUOTED);
+    record.push(quoted ? quoted[1].replaceAll('""', '"') : take(PLAIN)[0]);
+    if (text[at] === ",") { at++; continue; }
+    if (at < text.length && !take(BREAK)) fail("csv_malformed", `record ${records.length + 1}`);
+    records.push(record);
+    record = [];
   }
-  if (quoted) fail("csv_malformed", "unterminated quoted field");
-  if (field || row.length || started) endRow();
-  return rows;
+  return records;
 }
-/** Text a spreadsheet would run as a formula. Kept as text, only flagged. */
-export const isFormulaLike = (v) => /^[=@\t\r]/.test(v) || (/^[+-]/.test(v) && !/^[+-]?\d+(\.\d+)?$/.test(v));
-export const toCsv = (rows) => rows.map((r) => r.map((v) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(",")).join("\r\n") + "\r\n";
+/** A spreadsheet runs a cell that starts with one of these characters, unless it is a number. It is kept as text and flagged. */
+export const isFormulaLike = (v) => v !== "" && "=+-@\t\r".includes(v[0]) && !(v.trim() && Number.isFinite(Number(v)));
+const field = (v) => (["\"", ",", "\r", "\n"].some((c) => v.includes(c)) ? `"${v.replaceAll('"', '""')}"` : v);
+export const toCsv = (rows) => rows.map((r) => `${r.map(field).join(",")}\r\n`).join("");

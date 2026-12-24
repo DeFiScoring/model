@@ -1,6 +1,6 @@
 // The versioned export manifest (dsi.export-manifest.v1). Checked completely
 // before any member is opened.
-import { DIGEST, fail, hasExactly, isObj, isUtc, looksLikeDriveId, PRIVATE_LOCATION, secretKind, SOURCE_KEY, unknownKeys } from "./kit.mjs";
+import { DIGEST, fail, hasExactly, isObj, isUtc, looksLikeDriveId, PRIVATE_LOCATION, sameIdentity, secretKind, SOURCE_KEY, unknownKeys } from "./kit.mjs";
 import { unsafePath } from "./zip.mjs";
 
 export const MANIFEST_SCHEMA = "dsi.export-manifest.v1";
@@ -37,7 +37,12 @@ export function checkManifest(bytes) {
     if (x.modified_at !== null && !isUtc(x.modified_at)) fail("manifest_malformed", "modified_at");
     if (!ACCESS.includes(x.access_class) || !["import", "hold"].includes(x.disposition) || !SOURCE_STATES.includes(x.source_state)) fail("manifest_malformed", "classification");
     if (![x.original_ids, x.aliases, x.supersedes].every(ids)) fail("manifest_malformed", "identifiers");
-    if (x.tabs !== undefined && !(isObj(x.tabs) && Object.values(x.tabs).every((t) => isObj(t) && ["import", "hold", "out-of-scope"].includes(t.disposition) && unknownKeys(t, ["disposition", "id_column", "state_column", "header"]).length === 0))) fail("manifest_malformed", "tabs");
+    if (x.tabs !== undefined && !(isObj(x.tabs) && Object.values(x.tabs).every((t) => isObj(t) && ["import", "hold", "out-of-scope"].includes(t.disposition) && unknownKeys(t, ["disposition", "id_column", "state_column", "header", "reviewer", "reviewed_at", "hidden_reviewed"]).length === 0))) fail("manifest_malformed", "tabs");
+    // The exporter cannot release a tab alone. A second person decides, by name and date.
+    for (const t of Object.values(x.tabs ?? {})) if (t.disposition === "import") {
+      if (typeof t.reviewer !== "string" || !t.reviewer.trim() || !isUtc(t.reviewed_at)) fail("tab_not_reviewed");
+      if (sameIdentity(t.reviewer, m.exported_by)) fail("self_review", "a tab disposition");
+    }
     const v = `${x.source_key} ${x.revision}`;
     if (versions.has(v)) fail("member_duplicate_source", "one source revision listed twice");
     versions.add(v);

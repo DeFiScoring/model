@@ -18,10 +18,12 @@ const b64 = (s) => {
 };
 const message = (type, payload) => Buffer.from(`intel-envelope-v1\n${type}\n${payload}`);
 
+/** An escaped surrogate with an odd number of backslashes. After an even number, the text only talks about one. */
+const LONE_SURROGATE = /(?<!\\)(?:\\\\)*\\ud[89a-f]/i;
 /** Parses canonical JSON bytes, or refuses: two parsers must never read one object differently. */
 export function parseCanonical(bytes, code) {
   let text, value, same = false;
-  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); value = JSON.parse(text); same = canonical(value) === text && !/\\ud[89a-f]/i.test(text); } catch { /* refused below */ }
+  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); value = JSON.parse(text); same = canonical(value) === text && !LONE_SURROGATE.test(text); } catch { /* refused below */ }
   return same ? value : fail(code, "not canonical JSON");
 }
 
@@ -49,6 +51,18 @@ export function openEnvelope(bytes, { keyring, type, at }) {
   const sig = b64(e.signature.sig), payload = b64(e.payload);
   if (sig.length !== 64 || !verify(null, message(type, e.payload), key, sig)) fail("signature_invalid");
   return { payload: parseCanonical(payload, "payload_non_canonical"), sha256: sha256(payload), key_id: e.signature.key_id };
+}
+
+/**
+ * Payload of an envelope that was verified when it was accepted and whose digest is pinned outside the store.
+ * The key may have been revoked since. Use it to compare with earlier state, and never to serve text.
+ */
+export function readPinned(bytes, { type, sha256: want }) {
+  let e;
+  try { e = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { fail("envelope_malformed", "not JSON"); }
+  if (!isObj(e) || e.payload_type !== type) fail("envelope_wrong_type");
+  const payload = b64(e.payload);
+  return sha256(payload) === want ? parseCanonical(payload, "payload_non_canonical") : fail("envelope_changed");
 }
 
 /** sign(message) -> 64 bytes comes from an offline ceremony. DSI never holds a release key. */
