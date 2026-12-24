@@ -41,6 +41,8 @@ function run({ id, argv, tap, text }) {
   }));
 }
 
+const base_sha = await git("rev-parse", "HEAD");
+if (v.write && (await git("status", "--porcelain", "--", "src", T, ":(exclude)*.md", ":(exclude)*/receipts/*")) !== "") { process.stderr.write("commit the code first: the receipt names one commit\n"); process.exit(1); }
 const started_at = new Date().toISOString(), results = new Map(), queue = CHECKS.filter((c) => !c.alone);
 await Promise.all([1, 2, 3].map(async () => { for (let c; (c = queue.shift());) results.set(c.id, await run(c)); }));
 for (const c of CHECKS.filter((x) => x.alone)) results.set(c.id, await run(c)); // nothing else runs while time is measured
@@ -52,8 +54,6 @@ if (v.compare) {
   process.stdout.write(pretty({ same_code, same_tests: old.input_digests.includes(digest(measured)), reproduced: rows.filter((r) => r.same).length, of: was.size, differences: rows.filter((r) => !r.same).map((r) => r.id), ok }));
   process.exitCode = ok ? 0 : 1;
 } else {
-  const base_sha = await git("rev-parse", "HEAD"), dirty = (await git("status", "--porcelain", "--", "src", T)) !== "";
-  if (dirty) { process.stderr.write("commit the code first: the receipt names one commit\n"); process.exit(1); }
   const required = checks.filter((c) => c.required), result = required.some((c) => c.outcome === "failed") ? "failed" : required.every((c) => c.outcome === "passed") ? "passed" : "incomplete";
   const receipt = assertContract("receipt", {
     schema: "dsi.receipt.v1", id: `receipt.anomalies.${base_sha.slice(0, 12)}`, task_id: "task.issue.50", subject: { kind: "replay", digest: digest(code) }, repo: "DeFiScoring/model", base_sha,
