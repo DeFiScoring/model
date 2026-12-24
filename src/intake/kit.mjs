@@ -25,6 +25,19 @@ export function utcMs(s) {
 export const isUtc = (s) => !Number.isNaN(utcMs(s));
 
 /** One person under two spellings is still one person. */
+/**
+ * Who says who decided? A decision contract names a person but proves nothing. authenticate(envelope, { purpose,
+ * subject, at }) checks the proof and returns the decision, or throws. Without it the decision is taken as given, and
+ * the caller has to mark the result as not authenticated.
+ */
+export function decisionFrom(authenticate, envelope, context) {
+  if (authenticate === null || authenticate === undefined) return envelope;
+  if (typeof authenticate !== "function") fail("authenticator_malformed");
+  const decision = authenticate(envelope, context);
+  // A promise or an empty answer is not a decision.
+  if (!isObj(decision) || typeof decision.then === "function") fail("decision_not_authenticated");
+  return decision;
+}
 export const sameIdentity = (a, b) => typeof a === "string" && typeof b === "string"
   && a.normalize("NFKC").trim().toLowerCase() === b.normalize("NFKC").trim().toLowerCase();
 

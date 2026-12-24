@@ -3,7 +3,7 @@
 // The record has the wire shape of intel.knowledge-record v1. The document citation travels inside `data`,
 // so a document keeps its own locator and never gets an invented Git path, commit or line.
 import { assertContract, decisionAllows } from "../../contracts/index.mjs";
-import { canonical, digest, DIGEST, fail, hasExactly, isObj, isUtc, sameIdentity, secretKind, sha256, SOURCE_KEY, utcMs } from "../../intake/kit.mjs";
+import { canonical, decisionFrom, digest, DIGEST, fail, hasExactly, isObj, isUtc, sameIdentity, secretKind, sha256, SOURCE_KEY, utcMs } from "../../intake/kit.mjs";
 import { excluded } from "./exclusion.mjs";
 
 /** embedding is a separate right: permission to quote a passage does not permit a vector of it. */
@@ -48,8 +48,10 @@ const head = (s, n) => s.slice(0, n).replace(/[\ud800-\udbff]$/, "");
  * decision_id is the position of the decision in the private admission log. resolve(citation) returns the cited
  * text from the source store, and current(candidate) returns the candidate as the store has it now. Both come from
  * the intake module: resolveCitation() and currentCandidate().
+ * authenticate: see decisionFrom(). The release signature does not replace it, because it signs what is already admitted.
+ * principal(name) returns the registered ID of a person, or null. Without it, the self-review check compares spellings.
  */
-export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, current, at }) {
+export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, current, authenticate = null, principal = null, at }) {
   checkGrant(grant);
   if (excluded(exclusion, c)) fail("evaluation_material");
   if (c.access_class === "withheld") fail("access_class_withheld");
@@ -62,9 +64,12 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
   if (resolve(c.citation) !== c.text) fail("citation_does_not_resolve");
   if (![c.citation.source_id, c.parent_source_id].includes(grant.source_id)) fail("grant_for_other_source");
   if (!grant.rights.storage || !(utcMs(at) >= utcMs(grant.issued_at) && utcMs(at) < utcMs(grant.expires_at))) fail("grant_not_in_force");
-  const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject: admissionSubject({ candidate: c, grant, framing }), at });
+  const subject = admissionSubject({ candidate: c, grant, framing });
+  decision = decisionFrom(authenticate, decision, { purpose: "knowledge_admit", subject, at });
+  const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject, at });
   if (!v.ok) fail("not_admitted", v.reason);
-  if (sameIdentity(decision.decided_by.id, c.exported_by) || sameIdentity(decision.decided_by.id, grant.granted_by)) fail("self_review", "the admission");
+  const who = (name) => (principal === null ? name : principal(name) ?? fail("person_not_registered"));
+  if ([c.exported_by, grant.granted_by].some((name) => sameIdentity(who(decision.decided_by.id), who(name)))) fail("self_review", "the admission");
   const record = {
     schema: "intel.knowledge-record", version: 1, class: "admitted-knowledge", kind: framing.kind, title: framing.title,
     record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: [{ digest: `sha256:${c.citation.text_digest ?? c.citation.span_sha256}`, quote: head(c.text, 200) }],

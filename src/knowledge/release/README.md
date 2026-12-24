@@ -40,3 +40,9 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 - The code cannot prove that a named reviewer is a different person. It compares identities only.
 - A person with write access to both the store and the watermark can roll both back. A notice expires after two days at most, which limits this.
 - Rollback: a signed notice with `rollback_to` returns to a stored release. Without a target, nothing is served.
+
+## Who decided
+
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` takes the decision as given, and the release signature does not repair that. A host must pass it. `principal(name)` maps the free-text `exported_by` and `granted_by` to registered IDs. Without it, the self-review check compares spellings only.
+
+The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.

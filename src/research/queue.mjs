@@ -2,7 +2,7 @@
 // never changes knowledge: an answer has to go through intake and admission like any other source.
 import { decisionAllows } from "../contracts/index.mjs";
 import { digest } from "../lib/canonical.mjs";
-import { fail, isUtc, utcMs } from "../intake/kit.mjs";
+import { decisionFrom, fail, isUtc, utcMs } from "../intake/kit.mjs";
 import { openJournal } from "../memory/journal.mjs";
 import { byPriority } from "./gaps.mjs";
 
@@ -11,8 +11,8 @@ export const closureSubject = (gap, record_ids) => ({ schema: "dsi.gap-closure.v
 
 /** withdrawn: () => IDs of revoked sources and records. released: (record_id) => does the
  * release store serve it now, so is it in the passages of view()? A record that a notice revoked is still in the
- * active release, but it is not served. */
-export function openQueue({ dir, watermark, withdrawn, released = () => false }) {
+ * active release, but it is not served. authenticate: checks who made a decision, see decisionFrom(). */
+export function openQueue({ dir, watermark, withdrawn, released = () => false, authenticate = null }) {
   if (typeof withdrawn !== "function") fail("revocation_state_missing");
   const log = openJournal({ dir, watermark });
   /**
@@ -37,7 +37,7 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false })
     for (const e of log.entries()) {
       if (e.type === "withdrawn") continue;
       if (e.type === "gap") items.set(e.gap.id, { gap: e.gap, status: "open", first_seen: items.get(e.gap.id)?.first_seen ?? e.at, covered_by: null, reopened: items.get(e.gap.id)?.status === "closed" });
-      else Object.assign(items.get(e.gap_id), e.type === "cover" ? { status: "covered", covered_by: e.work_id } : { status: "closed", record_ids: e.record_ids, closed_at: e.at });
+      else Object.assign(items.get(e.gap_id), e.type === "cover" ? { status: "covered", covered_by: e.work_id } : { status: "closed", record_ids: e.record_ids, closed_at: e.at, authenticated: e.authenticated === true });
     }
     // An answer that was withdrawn is no answer any more.
     for (const i of items.values()) if (i.status === "closed" && i.record_ids.some((r) => gone.has(r))) Object.assign(i, { status: "open", covered_by: null, reopened: true });
@@ -83,10 +83,12 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false })
       if (!item || item.status === "closed") fail("gap_not_open");
       if (!Array.isArray(record_ids) || !record_ids.length || record_ids.some((r) => gone.has(r) || released(r) !== true)) fail("closure_without_released_evidence");
       if (record_ids.every((r) => item.gap.evidence.record_ids.includes(r))) fail("closure_repeats_the_problem");
-      const v = decisionAllows(decision, { kind: "review", subjectKind: "evidence", subject: closureSubject(item.gap, record_ids), at });
+      const subject = closureSubject(item.gap, record_ids);
+      decision = decisionFrom(authenticate, decision, { purpose: "gap_close", subject, at });
+      const v = decisionAllows(decision, { kind: "review", subjectKind: "evidence", subject, at });
       if (!v.ok) fail("closure_not_reviewed", v.reason);
       if (decision.decided_by.kind !== "human") fail("closure_not_reviewed", "a person has to decide");
-      log.append({ type: "close", gap_id, record_ids, decision_digest: digest(decision), at });
+      log.append({ type: "close", gap_id, record_ids, decision_digest: digest(decision), authenticated: authenticate !== null, at });
     },
   };
 }

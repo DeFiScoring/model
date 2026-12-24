@@ -2,7 +2,7 @@
 import { assertContract, decisionAllows, problems } from "../contracts/index.mjs";
 import { canonical, digest } from "../lib/canonical.mjs";
 import { DsiError, fail } from "../lib/errors.mjs";
-import { DIGEST, hasExactly, isObj, isUtc, sameIdentity, secretKind, utcMs } from "../intake/kit.mjs";
+import { decisionFrom, DIGEST, hasExactly, isObj, isUtc, sameIdentity, secretKind, utcMs } from "../intake/kit.mjs";
 import { excluded } from "../knowledge/release/exclusion.mjs";
 
 export const KINDS = Object.freeze(["repair", "decision", "review_finding"]);
@@ -74,8 +74,9 @@ const outcomeOf = (r, test) => r.checks.find((c) => c.id === test.check_id && ca
  *   before    the test on the unfixed commit. It must fail there.
  *   after     the patch on the same commit, run by an independent verifier. Everything must pass.
  *   fixture   the regression fixture with its negative example. Everything must pass.
+ * authenticate: see decisionFrom() in src/intake/kit.mjs.
  */
-export function admitExperience({ experience: x, receipts = [], decision, exclusion, at }) {
+export function admitExperience({ experience: x, receipts = [], decision, exclusion, authenticate = null, at }) {
   checkExperience(x, exclusion);
   for (const r of receipts) assertContract("receipt", r);
   if (x.kind === "repair") {
@@ -88,8 +89,10 @@ export function admitExperience({ experience: x, receipts = [], decision, exclus
     for (const r of [after, fixture]) if (!r.independent || r.verifier.kind === "model" || sameIdentity(r.verifier.id, r.author.id) || sameIdentity(r.verifier.id, x.proposed_by.id)) fail("refused", "not_independent");
     if (receipts.some((r) => utcMs(r.finished_at) > utcMs(at))) no("a receipt is from the future");
   }
-  const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject: experienceSubject(x, receipts), at });
+  const subject = experienceSubject(x, receipts);
+  decision = decisionFrom(authenticate, decision, { purpose: "experience_admit", subject, at });
+  const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject, at });
   if (!v.ok) fail("refused", "not_admitted", v.reason);
   if (sameIdentity(decision.decided_by.id, x.proposed_by.id) || receipts.some((r) => sameIdentity(decision.decided_by.id, r.author.id))) fail("refused", "self_review");
-  return { experience: x, receipt_digests: receipts.map((r) => digest(r)), decision_digest: digest(decision) };
+  return { experience: x, receipt_digests: receipts.map((r) => digest(r)), decision_digest: digest(decision), authenticated: authenticate !== null };
 }

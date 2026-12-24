@@ -44,3 +44,9 @@ Blind prompts, expected answers, reviewer notes, transcripts and credentials are
 - The secret and evaluation filters recognise known names and formats only.
 - The replay has run on synthetic tasks only. It shows that the measurement works, and not that memory helps.
 - The watermark protects against an old copy. It does not protect against someone who can write to both places.
+
+## Who decided
+
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `openMemory()`. It checks the proof and returns the decision, or throws. The purpose is `experience_admit`. Without it, entries are stored and returned with `authenticated: false`.
+
+The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.

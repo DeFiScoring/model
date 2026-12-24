@@ -143,3 +143,10 @@ test("a reader is not stopped by a writer, and a withdrawal stays until the reco
   const base = tempDir(t), gone = ["doc.a"], a = queue(t, { base, gone, released: () => false }); a.q.submit(gapsOf([src("a")], [v2("a")]), { at: AT }); a.gone.push("doc.z");
   withLock(path.join(base, "queue", "writer.lockdb"), () => assert.deepEqual(a.q.list({ at: AT }), [])); a.q.list({ at: AT }); gone.length = 0; assert.equal(a.q.submit(gapsOf([src("a")], [v2("a")]), { at: AT }).excluded, 1);
 });
+test("with an authenticator, only a proven decision closes a gap", (t) => {
+  const base = tempDir(t), g = gapsOf([src("src-gov")], [v2("src-gov")], { views: [view()] })[0];
+  const q = openQueue({ dir: path.join(base, "queue"), watermark: path.join(base, "m", "q.json"), withdrawn: () => [], released: () => true, authenticate: (e, { purpose }) => (purpose === "gap_close" && e.proof === true ? e.decision : null) });
+  q.submit([g], { at: AT }); const decision = approve(g, ["doc.x"]), close = (d) => code(() => q.close({ gap_id: g.id, record_ids: ["doc.x"], decision: d, at: AT }));
+  assert.equal(close(decision), "decision_not_authenticated"); assert.equal(close({ proof: true, decision }), null);
+  assert.equal(q.list({ at: AT, status: "closed" })[0].authenticated, true);
+});

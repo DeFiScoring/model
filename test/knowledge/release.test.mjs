@@ -317,3 +317,16 @@ test("a repair with a wrong signature is replaced by the correct file", (t) => {
   const ch = channel(t), { store, records } = ch.ready(three), first = ch.release(records, { generation: 1, previous: null }), dir = path.join(ch.base, "release", "generations"), [old] = fs.readdirSync(dir); store.activate(ch.release(records.slice(1), { generation: 2 })); fs.rmSync(path.join(dir, old), { recursive: true });
   const forged = sealEnvelope({ type: TYPES.manifest, payload: first.manifest, key_id: "test-key", sign: () => Buffer.alloc(64) }); store.activate({ ...first, envelope: forged }); assert.equal(store.activate(first).repaired, true); assert.ok(fs.readFileSync(path.join(dir, old, "envelope.json")).equals(Buffer.from(first.envelope)));
 });
+test("an authenticator proves who decided, and registered names catch a second spelling", (t) => {
+  const ch = channel(t); admitAll(ch.intake, three.slice(0, 1));
+  const [c] = listCandidates(ch.intake), grant = grantFor(c.citation.source_id), framing = framingFor(), decision = decisionFor(admissionSubject({ candidate: c, grant, framing }));
+  const go = (o) => code(() => admit({ candidate: c, grant, framing, decision, decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current: (x) => currentCandidate(ch.intake, x), at: "2026-02-01T00:00:00Z", ...o }));
+  let seen = null; const authenticate = (e, context) => { seen = context; if (e.proof !== true) throw Object.assign(new Error("bad"), { code: "signature_invalid" }); return e.decision; };
+  assert.equal(go({ authenticate }), "signature_invalid");
+  assert.equal(go({ authenticate, decision: { proof: true, decision } }), null);
+  assert.deepEqual([seen.purpose, seen.at], ["knowledge_admit", "2026-02-01T00:00:00Z"]); assert.deepEqual(seen.subject, admissionSubject({ candidate: c, grant, framing }));
+  const ids = { [decision.decided_by.id]: "p.reviewer", [c.exported_by]: "p.exporter", [grant.granted_by]: "p.owner" };
+  assert.equal(go({ principal: (n) => ids[n] ?? null }), null);
+  for (const name of [c.exported_by, grant.granted_by]) assert.equal(go({ principal: (n) => (n === name ? "p.reviewer" : ids[n] ?? null) }), "self_review");
+  assert.equal(go({ principal: () => null }), "person_not_registered");
+});
