@@ -112,3 +112,17 @@ test("support that two passages give together ends when one is left out", async 
   const a = await go({ injection_suspect: true });
   assert.deepEqual([a.status, a.gaps, a.evidence], ["abstained", ["retrieval_insufficient_evidence", "suspicious_passage_left_out"], []]);
 });
+
+test("a passage carries the access class of its record, and an unknown class is restricted", async (t) => {
+  const text = "The reviewed limit is 300 seconds.", cases = { public: "public", "programme-internal": "internal", restricted: "restricted", withheld: "restricted", Public: "restricted", constructor: "restricted" };
+  for (const [access_class, want] of [...Object.entries(cases), [undefined, "restricted"], [["public"], "restricted"]]) {
+    const f = setup(t, [doc("d1", text, { access_class })]), r = await f.source.search({ question: "q", revision: f.revision, release: releaseId(RELEASE), as_of: NOW });
+    assert.equal(r.items[0].evidence.classification, want, String(access_class));
+  }
+});
+test("a request with one restricted passage is restricted as a whole", async (t) => {
+  let seen = null;
+  const f = setup(t, [doc("d1", "The reviewed limit is 300 seconds.", { access_class: "public" }), doc("d2", "The other limit is 20 seconds.", { access_class: "restricted" })]);
+  await ask({ question: "q", repo: REPO, revision: f.revision, release: releaseId(RELEASE), as_of: null }, { source: f.source, infer: async (q) => { seen = q.classification; return { ok: true, json: { claims: [], uncertainty: [], missing: [] }, run: {}, tool_proposals: [] }; }, ctx: { started_at: NOW, clock: () => NOW, revision_time: "2026-01-01T00:00:00.000Z", environment: samples.receipt.environment } });
+  assert.equal(seen, "restricted");
+});

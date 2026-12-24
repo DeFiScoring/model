@@ -8,6 +8,9 @@ import { fail } from "../lib/errors.mjs";
 import { citationProblem } from "./evidence.mjs";
 
 const TOOL = Object.freeze({ id: "tool.retrieval", role: "documentation-evidence-editor", kind: "tool" });
+/** The class that a reviewer gave the record. A missing or unknown class is restricted, so a gap never widens access. */
+const CLASS = new Map([["public", "public"], ["programme-internal", "internal"]]);
+const classOf = (access) => CLASS.get(access) ?? "restricted";
 const HISTORY = ["rejected", "superseded"];
 
 /** One string names one signed release, so an answer and its receipt pin the exact research that was read. */
@@ -55,7 +58,7 @@ export function createRetrievalEvidence({ retriever, clone, now, limit = 6 }) {
         const code = p.source.kind === "git";
         return {
           evidence: assertContract("evidence", {
-            schema: "dsi.evidence.v1", id, kind: code ? "source-code" : "research", trust: code ? "deterministic" : "reviewed", admission: "admitted", classification: code ? "public" : "restricted",
+            schema: "dsi.evidence.v1", id, kind: code ? "source-code" : "research", trust: code ? "deterministic" : "reviewed", admission: "admitted", classification: code ? "public" : classOf(p.access_class),
             summary: code ? "Source lines at a pinned commit." : "A passage of a signed research release.", content_digest: sha256(p.text), citations: [p.source], produced_by: TOOL, produced_at: now, parents: [],
           }),
           text: p.text, proposal: p.kind === "proposal" ? { ref: "research-proposal" } : null,

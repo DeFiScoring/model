@@ -18,7 +18,7 @@ Without `--backend`, the command lists the verified passages and abstains. No mo
 2. Every claim must quote its evidence exactly. Its numbers, code names and `name is true` statements must match the cited text.
 3. A claim that mentions a live or deployed state is withheld, because source code cannot show it. Only a plain denial such as "is not live" passes. Any claim that mentions a score, grade, rating or probability is withheld too, even a harmless one.
 4. When admitted sources disagree, a claim that cites only one side is withheld.
-5. A request carries the highest classification of its passages. The built-in policy allows public text only, so research, which is `restricted`, is refused until a person approves a policy for it.
+5. A request carries the highest classification of its passages. A research passage has the access class of its record, and is `restricted` when that class is missing or unknown. The built-in policy allows public text only, so other research is refused until a person approves a policy for it.
 6. Tool calls that a model proposes are counted and ignored.
 
 **These checks match text, not meaning.** A wrong conclusion drawn from a real quote can pass if it adds no new number, name or live state. A reader still has to compare the claim with the cited lines.
