@@ -67,10 +67,11 @@ test("a duplicate symbol is reported and never chosen", (t) => {
 
 test("symlinks, unsafe files and holdouts are excluded by metadata and never followed", (t) => {
   const r = syntheticRepo(t);
-  const rev = r.commit({ ...BASE, "src/evil.js": { link: "/etc/passwd" }, "src/up.js": { link: "../../outside.js" }, "src/uses.js": 'import { x } from "./evil.js";\nx();\n', "eval/heldout/answers.js": "export const secretAnswer = 1;\n", ".env": "TOKEN=synthetic\n", "src/bin.js": Buffer.from([0, 1, 2]) });
+  const rev = r.commit({ ...BASE, "src/evil.js": { link: "/etc/passwd" }, "src/up.js": { link: "../../outside.js" }, "src/uses.js": 'import { x } from "./evil.js";\nx();\n', "eval/heldout/answers.js": "export const secretAnswer = 1;\n", "evaluation/tasks.js": "export const secretTask = 1;\n", "test/evaluation/tasks.test.js": "export const secretCase = 1;\n", "src/evaluation/keep.js": "export const keep = 1;\n", ".env": "TOKEN=synthetic\n", "src/bin.js": Buffer.from([0, 1, 2]) });
   const { index } = buildIndex({ repo: r.dir, name: NAME, rev });
   const reason = Object.fromEntries(index.excluded.map((e) => [e.path, e.reason]));
   assert.deepEqual([reason["src/evil.js"], reason["src/up.js"], reason["eval/heldout/answers.js"], reason[".env"]], ["symlink", "symlink", "restricted-heldout", "secret-file"]);
+  assert.deepEqual([reason["evaluation/tasks.js"], reason["test/evaluation/tasks.test.js"], reason["src/evaluation/keep.js"]], ["restricted-heldout", "restricted-heldout", undefined]);
   assert.equal(reason["src/bin.js"], "binary");
   assert.ok(!JSON.stringify(index).includes("secretAnswer"));
   assert.ok(gaps(index, "excluded-symlink").some((u) => u.from.path === "src/uses.js"));
