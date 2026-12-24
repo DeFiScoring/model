@@ -124,8 +124,12 @@ export function openLedger({ file, io = fs, now = Date.now } = {}) {
       }
       const seq = events.length, hash = sha(prev + canonical(e) + seq);
       if (fd !== null) {
-        const line = JSON.stringify({ seq, prev, hash, event: e }) + "\n";
-        try { io.writeSync(fd, line); io.fsyncSync(fd); head.set(seq + 1, hash); size += Buffer.byteLength(line); }
+        const line = Buffer.from(JSON.stringify({ seq, prev, hash, event: e }) + "\n");
+        try {
+          /* A full disk can write part of a line without an error, so count the bytes. */
+          for (let done = 0; done < line.length;) { const n = io.writeSync(fd, line.subarray(done)); if (!(n > 0)) throw new Error("short write"); done += n; }
+          io.fsyncSync(fd); head.set(seq + 1, hash); size += line.length;
+        }
         catch {
           /* Disk full or gone. Drop a half-written line and take no more events. */
           broken = true;

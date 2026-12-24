@@ -170,6 +170,23 @@ test("a halt reaches listeners and needs a named person to resume", () => {
   assert.deepEqual(heard, ["operator"]);
 });
 
+test("a short write is finished, and one that cannot finish is a failure", (t) => {
+  const file = path.join(tempDir(t), "l.jsonl"), event = (n) => ({ event_id: `halt:${n}`, kind: "halt", reason: "operator" });
+  let l = openLedger({ file, io: { ...fs, writeSync: (fd, b) => fs.writeSync(fd, b.subarray ? b.subarray(0, 20) : b.slice(0, 20)) } });
+  l.append(event(1)); l.append(event(2)); l.close();
+  l = openLedger({ file });
+  assert.deepEqual([l.events().length, l.recovered_torn_line], [2, false]);
+  l.close();
+  let first = true;
+  l = openLedger({ file, io: { ...fs, writeSync: (fd, b) => { if (!first) return 0; first = false; return fs.writeSync(fd, b.slice(0, 20)); } } });
+  assert.throws(() => l.append(event(3)));
+  assert.equal(l.events().length, 2);
+  l.close();
+  l = openLedger({ file });
+  assert.equal(l.events().length, 2);
+  l.close();
+});
+
 test("a missing or unreadable switch means stopped", (t) => {
   const f = path.join(tempDir(t), "s");
   assert.equal(readSwitch(f), "stopped");
@@ -184,17 +201,21 @@ const rates = { currency: "USD", amortization_micros_per_hour: 100_000, energy_m
 
 test("cost counts retries and rejected work, and only an independent review accepts", () => {
   const events = [settle("a", 0, { outcome: "failed" }), settle("a", 1), settle("b", 0), settle("c", 0), review("a", "r1", "accepted"), review("b", "r1", "rejected"), review("c", "writer", "accepted")];
-  assert.deepEqual(acceptedTasks(events, { writers: { c: ["writer"] } }), ["a"]);
-  const r = costReport(events, rates, { writers: { c: ["writer"] } });
+  const writers = { a: ["writer"], b: ["writer"], c: ["writer"] };
+  assert.deepEqual(acceptedTasks(events, { writers }), ["a"]);
+  const r = costReport(events, rates, { writers });
   // 4 h x 0.10 + 0.4 kWh x 0.20 + 1.5 h x 60 = 0.40 + 0.08 + 90
   assert.equal(r.total_micros, 90_480_000);
   assert.equal(r.per_accepted_micros, 90_480_000);
   assert.deepEqual([r.attempts, r.failed_attempts, r.accepted, r.per_accepted_status], [4, 1, 1, "known"]);
+  /* Without a list of writers, a self-review looks like an independent one. */
+  const unknown = costReport([settle("a", 0), review("a", "r1", "accepted")], rates);
+  assert.deepEqual([unknown.accepted, unknown.per_accepted_micros, unknown.per_accepted_status, unknown.missing], [0, null, "unknown", ["writers"]]);
 });
 
 test("a missing input makes cost unknown and zero acceptances make it undefined", () => {
   const events = [settle("a", 0, { energy_wh: undefined }), review("a", "r", "accepted")];
-  const r = costReport(events, rates);
+  const r = costReport(events, rates, { writers: { a: ["w"] } });
   assert.deepEqual([r.total_micros, r.per_accepted_status, r.missing], [null, "unknown", ["energy_wh"]]);
   assert.deepEqual(costReport(events, {}).missing.includes("services_micros"), true);
   const none = costReport([settle("a", 0), review("a", "r", "rejected")], rates);
