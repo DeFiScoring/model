@@ -5,6 +5,7 @@
 // later, so the code that opens the file must use the second.
 import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { DsiError } from '../../src/lib/errors.mjs';
 
 // Credential and authority files that no role may name, at any depth.
 const DENIED_SEGMENTS = new Set([
@@ -18,21 +19,21 @@ const isDeniedSegment = (s) => {
 
 /** Returns null when acceptable, otherwise a denial code. */
 export function checkRelativePath(p) {
-  if (typeof p !== 'string' || p.length === 0 || p.length > 512) return 'path-invalid';
+  if (typeof p !== 'string' || p.length === 0 || p.length > 512) return 'path_invalid';
   // Printable ASCII only: excludes NUL, control, bidi, homoglyph and
   // normalisation tricks. % is excluded so no decoder downstream can turn
   // %2e%2e into a parent reference.
-  if (!/^[\x20-\x7e]+$/.test(p) || /[\\%:*?"<>|]/.test(p) || p !== p.trim()) return 'path-invalid';
-  if (p.startsWith('/') || p.startsWith('~')) return 'path-escape';
+  if (!/^[\x20-\x7e]+$/.test(p) || /[\\%:*?"<>|]/.test(p) || p !== p.trim()) return 'path_invalid';
+  if (p.startsWith('/') || p.startsWith('~')) return 'path_escape';
   const parts = p.split('/');
-  if (parts.includes('..')) return 'path-escape';
-  if (parts.some((s) => s === '' || s === '.' || s.endsWith('.') || s.endsWith(' '))) return 'path-invalid';
-  if (parts.some(isDeniedSegment)) return 'path-credential';
+  if (parts.includes('..')) return 'path_escape';
+  if (parts.some((s) => s === '' || s === '.' || s.endsWith('.') || s.endsWith(' '))) return 'path_invalid';
+  if (parts.some(isDeniedSegment)) return 'path_credential';
   return null;
 }
 
-export class PathError extends Error {
-  constructor(code) { super(code); this.code = code; }
+export class PathError extends DsiError {
+  constructor(code) { super('refused', code); }
 }
 
 /** Absolute path of `rel` under `root`; throws on any symlink or non-directory parent. */
@@ -45,14 +46,14 @@ export function resolveInside(root, rel, { mustExist = true } = {}) {
     at = join(at, part);
     let st;
     try { st = lstatSync(at); } catch (e) {
-      if (e.code !== 'ENOENT') throw new PathError('path-unreadable');
-      if (mustExist) throw new PathError('path-missing');
+      if (e.code !== 'ENOENT') throw new PathError('path_unreadable');
+      if (mustExist) throw new PathError('path_missing');
       continue;
     }
-    if (st.isSymbolicLink()) throw new PathError('path-symlink');
-    if (i < parts.length - 1 && !st.isDirectory()) throw new PathError('path-invalid');
-    if (i === parts.length - 1 && !st.isDirectory() && !st.isFile()) throw new PathError('path-special-file');
-    if (st.isFile() && st.nlink > 1) throw new PathError('path-hardlink');
+    if (st.isSymbolicLink()) throw new PathError('path_symlink');
+    if (i < parts.length - 1 && !st.isDirectory()) throw new PathError('path_invalid');
+    if (i === parts.length - 1 && !st.isDirectory() && !st.isFile()) throw new PathError('path_special_file');
+    if (st.isFile() && st.nlink > 1) throw new PathError('path_hardlink');
   }
   return at;
 }

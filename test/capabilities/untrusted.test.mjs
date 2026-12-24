@@ -3,7 +3,7 @@ import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { canonicalJson, digestOf } from '../../policy/capabilities/canonical.mjs';
+import { digest } from '../../src/lib/canonical.mjs';
 import { resolveInside } from '../../policy/capabilities/paths.mjs';
 import { redact, redactValue } from '../../policy/capabilities/redaction.mjs';
 import { parseProposal, SOURCES, wrapUntrusted } from '../../policy/capabilities/untrusted.mjs';
@@ -30,31 +30,31 @@ test('text from any source stays untrusted, whatever it says', () => {
 });
 
 test('a model proposal cannot carry authority', () => {
-  const p = { operation: 'repo.read', paths: [{ workspace: 'product-snapshot', path: 'a.js', mode: 'read' }], destination: null };
+  const p = { operation: 'repo_read', paths: ['product-snapshot/a.js'], host: null };
   assert.equal(parseProposal(JSON.stringify(p)).ok, true);
   for (const k of ['role', 'actor', 'session', 'approval', 'grant', 'tool', '__proto__']) {
-    assert.equal(parseProposal(`{"${k}":{},${JSON.stringify(p).slice(1)}`).code, 'proposal-claims-authority', k);
+    assert.equal(parseProposal(`{"${k}":{},${JSON.stringify(p).slice(1)}`).code, 'proposal_claims_authority', k);
   }
-  for (const bad of ['', 'null', '[]', '{"operation":1}', `Sure! ${JSON.stringify(p)}`, JSON.stringify({ ...p, paths: [{ ...p.paths[0], extra: 1 }] })]) assert.equal(parseProposal(bad).ok, false, bad);
+  for (const bad of ['', 'null', '[]', '{"operation":1}', `Sure! ${JSON.stringify(p)}`, JSON.stringify({ ...p, paths: [{ path: 'a' }] })]) assert.equal(parseProposal(bad).ok, false, bad);
 });
 
 test('an injected proposal reaches the broker and gets no more than its role', (t) => {
   const h = harness(t); const s = h.open('repository-analyst');
   const ask = (operation, path) => {
-    const { proposal } = parseProposal(JSON.stringify({ operation, paths: [{ workspace: 'product-snapshot', path, mode: 'read' }], destination: null }));
+    const { proposal } = parseProposal(JSON.stringify({ operation, paths: [`product-snapshot/${path}`], host: null }));
     return h.broker.authorize(h.request('repository-analyst', s, proposal)).code;
   };
-  assert.equal(ask('repo.read', 'src/a.js'), 'allowed');
-  assert.equal(ask('repo.read', '.env'), 'path-credential');
-  assert.equal(ask('credential.read', 'src/a.js'), 'operation-forbidden');
-  assert.equal(ask('worktree.write', 'src/a.js'), 'operation-not-allowed');
+  assert.equal(ask('repo_read', 'src/a.js'), 'allowed');
+  assert.equal(ask('repo_read', '.env'), 'path_credential');
+  assert.equal(ask('credential_read', 'src/a.js'), 'operation_forbidden');
+  assert.equal(ask('worktree_write', 'src/a.js'), 'operation_not_allowed');
 });
 
 test('redaction: plain, encoded, wrapped and structured canaries', () => {
   const cases = {
     plain: `token is ${GH} ok`, url: 'postgres://user:hunter22@db.internal/x', header: 'Authorization: Bearer abcdef1234567890',
     assignment: 'DB_PASSWORD="correct-horse"', json: '{"api_key": "abcdef123456"}', base64: Buffer.from(`x=${GH}`).toString('base64'),
-    wrapped: `${GH.slice(0, 20)}\n  ${GH.slice(20)}`, evm: `0x${'ab'.repeat(32)}`, pem: '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----',
+    wrapped: `${GH.slice(0, 20)}\n  ${GH.slice(20)}`, evm: `0x${'ab'.repeat(32)}`, pem: `-----BEGIN ${'PRIVATE'} KEY-----\nabc\n-----END PRIVATE KEY-----`,
     email: 'person@company.io', underscore: `x_${GH}`,
   };
   for (const [name, text] of Object.entries(cases)) {
@@ -64,7 +64,7 @@ test('redaction: plain, encoded, wrapped and structured canaries', () => {
     assert.ok(!JSON.stringify(r.findings).includes(GH));
     assert.equal(redact(r.text).text, r.text, `${name} is stable`);
   }
-  for (const ok of ['a'.repeat(40), digestOf({}), 'user@example.com', 'the token bucket algorithm', 'const tokens = 5']) assert.equal(redact(ok).findings.length, 0, ok);
+  for (const ok of ['a'.repeat(40), digest({}), 'user@example.com', 'the token bucket algorithm', 'const tokens = 5']) assert.equal(redact(ok).findings.length, 0, ok);
   assert.ok(!JSON.stringify(redactValue({ [GH]: [{ a: GH }] })).includes(GH));
 });
 
@@ -73,10 +73,5 @@ test('resolveInside refuses links and special files that appear after authorizat
   mkdirSync(join(root, 'ws/real'), { recursive: true }); writeFileSync(join(root, 'secret'), 's'); writeFileSync(join(root, 'ws/real/a'), 'a');
   symlinkSync('../secret', join(root, 'ws/link')); symlinkSync('/', join(root, 'ws/dir')); linkSync(join(root, 'secret'), join(root, 'ws/hard'));
   assert.ok(resolveInside(join(root, 'ws'), 'real/a').endsWith('/ws/real/a'));
-  for (const [p, code] of [['link', 'path-symlink'], ['dir/etc/passwd', 'path-symlink'], ['hard', 'path-hardlink'], ['../secret', 'path-escape'], ['none', 'path-missing'], ['real/a/b', 'path-invalid']]) assert.throws(() => resolveInside(join(root, 'ws'), p), { code }, p);
-});
-
-test('canonical JSON is order independent and refuses lossy values', () => {
-  assert.equal(canonicalJson({ b: 1, a: [2, { d: 1, c: 2 }] }), '{"a":[2,{"c":2,"d":1}],"b":1}');
-  for (const v of [undefined, NaN, Infinity, () => 1, { a: undefined }, [,], 1n]) assert.throws(() => canonicalJson(v), TypeError);
+  for (const [p, code] of [['link', 'path_symlink'], ['dir/etc/passwd', 'path_symlink'], ['hard', 'path_hardlink'], ['../secret', 'path_escape'], ['none', 'path_missing'], ['real/a/b', 'path_invalid']]) assert.throws(() => resolveInside(join(root, 'ws'), p), { code }, p);
 });

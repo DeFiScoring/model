@@ -22,13 +22,17 @@ The blind evaluation store has no zone here because no role may reach it.
 ## How a call is decided
 
 1. The host authenticates an actor and calls `openSession`. It keeps the returned token; the model never sees it.
-2. A model may only propose `{ operation, paths, destination }` (`parseProposal`). Extra fields refuse the proposal.
-3. `authorize(request)` checks the session, role, operation, tool digest, paths, data class, destination, lease, budget and approval, in that order. It returns `allow` with a grant, or `deny` with a code. Both carry an audit ID.
-4. The code that does the work calls `redeem(grant, request)` just before acting. The request must match what was allowed. A grant works once.
-5. Long work polls `check(grant)` and stops when it is refused.
-6. `settle(grant, actual)` records usage.
+2. A model may only propose `{ operation, paths, host }` (`parseProposal`). Extra fields refuse the proposal.
+3. `authorize({ permission, session, lease, approval })` takes a shared `dsi.permission.v1` and checks the session, role, operation, tool digest, paths, data class, destination, lease, budget and approval, in that order. It returns `allow` with a grant, or `deny` with a code. Both carry an audit ID and a `dsi.decision.v1` record.
+4. The code that does the work calls `redeem(grant_id, request)` just before acting. The request must match what was allowed. A grant works once.
+5. Long work polls `check(grant_id)` and stops when it is refused.
+6. `settle(grant_id, actual)` records usage.
 
 Any error in the authority store is a denial.
+
+A path in a permission is `<workspace>/<path>`. `<workspace>/` means the whole workspace. `host` is the name of a destination in the policy, never a hostname.
+
+An approval is a `dsi.decision.v1` of kind `human-approval`, signed with its epoch (`signDecision`). Its subject is `requestBinding(permission)`: every field except `id`, `approval_digest` and the two times. The permission then names the approval by digest.
 
 ## Revocation
 
@@ -54,7 +58,7 @@ Any error in the authority store is a denial.
 | `vectors.v1.json` | Decision table with synthetic requests |
 | `threats.v1.json` | Threats, controls, tests and what remains open |
 
-Run the tests with `node --test test/security/*.test.mjs` (Node 22.13 or later).
+Run the tests with `node --import ./test/support/no-network.mjs --test test/capabilities/*.test.mjs`.
 
 ## Relation to the website contracts
 
@@ -64,6 +68,12 @@ Two properties of the upstream modules matter if they are reused here:
 
 - `sealVerification` in `github/submit.mjs` is an unkeyed hash. It detects damage, but anyone can recompute it, so it does not show who verified.
 - `submitPullRequest` takes the set of used approvals from its caller. An in-memory set forgets them on restart. Here they are durable.
+
+## Roles
+
+`documentation-evidence-editor` is the only role that may submit. The shared role list has no separate submitter. A session that read internal data cannot submit, so submission needs a fresh session.
+
+The broker signs its records as a tool with the role `security-reviewer`, because the shared list has no broker role.
 
 ## Decisions for the owner
 

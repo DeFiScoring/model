@@ -6,20 +6,21 @@
 //   <anchorDir>/anchor.sqlite  the floors that must never go backwards:
 //                              generation, epoch, fencing token, revocations
 // Restoring an old authority.sqlite leaves its generation behind the anchor's,
-// and open() refuses it ('authority-rolled-back'). Recovery is explicit
+// and open() refuses it ('authority_rolled_back'). Recovery is explicit
 // (recoverAuthority): it starts a new epoch, which invalidates every session,
 // grant, lease and unused approval in the restored copy, and stays halted
 // until a human resumes it. The anchor must not live in the same backup set.
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { canonicalJson, sha256 } from './canonical.mjs';
+import { canonical, sha256 } from '../../src/lib/canonical.mjs';
+import { DsiError } from '../../src/lib/errors.mjs';
 
 export const SCHEMA_VERSION = 1;
 const ZERO = '0'.repeat(64);
 
-export class AuthorityError extends Error {
-  constructor(code) { super(code); this.code = code; }
+export class AuthorityError extends DsiError {
+  constructor(code) { super(/rolled_back|schema/.test(code) ? 'drift' : /missing|corrupt/.test(code) ? 'unavailable' : 'refused', code); }
 }
 
 const DB_FILE = 'authority.sqlite';
@@ -56,8 +57,8 @@ function privateDir(d) {
 }
 
 export function createAuthority({ dir, anchorDir, now = Date.now }) {
-  if (resolve(dir) === resolve(anchorDir)) throw new AuthorityError('anchor-not-separate');
-  if (existsSync(join(dir, DB_FILE)) || existsSync(join(anchorDir, ANCHOR_FILE))) throw new AuthorityError('authority-exists');
+  if (resolve(dir) === resolve(anchorDir)) throw new AuthorityError('anchor_not_separate');
+  if (existsSync(join(dir, DB_FILE)) || existsSync(join(anchorDir, ANCHOR_FILE))) throw new AuthorityError('authority_exists');
   privateDir(dir); privateDir(anchorDir);
   const db = attach(dir, anchorDir);
   db.exec('BEGIN IMMEDIATE');
@@ -70,9 +71,9 @@ export function createAuthority({ dir, anchorDir, now = Date.now }) {
 }
 
 export function openAuthority({ dir, anchorDir, now = Date.now }) {
-  if (!existsSync(join(dir, DB_FILE))) throw new AuthorityError('authority-missing');
-  if (!existsSync(join(anchorDir, ANCHOR_FILE))) throw new AuthorityError('anchor-missing');
-  if ((statSync(dir).mode & 0o077) !== 0 || (statSync(anchorDir).mode & 0o077) !== 0) throw new AuthorityError('authority-permissions');
+  if (!existsSync(join(dir, DB_FILE))) throw new AuthorityError('authority_missing');
+  if (!existsSync(join(anchorDir, ANCHOR_FILE))) throw new AuthorityError('anchor_missing');
+  if ((statSync(dir).mode & 0o077) !== 0 || (statSync(anchorDir).mode & 0o077) !== 0) throw new AuthorityError('authority_permissions');
   let db;
   try {
     db = attach(dir, anchorDir);
@@ -80,23 +81,23 @@ export function openAuthority({ dir, anchorDir, now = Date.now }) {
   } catch (e) {
     db?.close();
     if (e instanceof AuthorityError) throw e;
-    throw new AuthorityError('authority-corrupt');
+    throw new AuthorityError('authority_corrupt');
   }
   return new Authority(db, now);
 }
 
 function checkState(db) {
   for (const s of ['main', 'anchor']) {
-    if (db.prepare(`PRAGMA ${s}.integrity_check`).get().integrity_check !== 'ok') throw new AuthorityError('authority-corrupt');
+    if (db.prepare(`PRAGMA ${s}.integrity_check`).get().integrity_check !== 'ok') throw new AuthorityError('authority_corrupt');
   }
   const meta = db.prepare('SELECT * FROM meta').get();
   const floor = db.prepare('SELECT * FROM anchor.floor').get();
-  if (!meta || !floor) throw new AuthorityError('authority-corrupt');
-  if (meta.schema_version !== SCHEMA_VERSION) throw new AuthorityError('authority-schema');
-  if (meta.generation < floor.generation || meta.epoch < floor.epoch) throw new AuthorityError('authority-rolled-back');
+  if (!meta || !floor) throw new AuthorityError('authority_corrupt');
+  if (meta.schema_version !== SCHEMA_VERSION) throw new AuthorityError('authority_schema');
+  if (meta.generation < floor.generation || meta.epoch < floor.epoch) throw new AuthorityError('authority_rolled_back');
   // Both files commit together, so the database can only be ahead when the
   // anchor itself was replaced by an older copy.
-  if (meta.generation > floor.generation || meta.epoch > floor.epoch) throw new AuthorityError('anchor-rolled-back');
+  if (meta.generation > floor.generation || meta.epoch > floor.epoch) throw new AuthorityError('anchor_rolled_back');
 }
 
 /**
@@ -105,14 +106,14 @@ function checkState(db) {
  * approvals stay. The result is halted.
  */
 export function recoverAuthority({ dir, anchorDir, now = Date.now }) {
-  if (!existsSync(join(anchorDir, ANCHOR_FILE))) throw new AuthorityError('anchor-missing');
-  if (!existsSync(join(dir, DB_FILE))) throw new AuthorityError('authority-missing');
+  if (!existsSync(join(anchorDir, ANCHOR_FILE))) throw new AuthorityError('anchor_missing');
+  if (!existsSync(join(dir, DB_FILE))) throw new AuthorityError('authority_missing');
   privateDir(dir); privateDir(anchorDir);
   let db;
   try {
     db = attach(dir, anchorDir);
     try { checkState(db); } catch (e) {
-      if (e.code !== 'authority-rolled-back') throw e;
+      if (e.code !== 'authority_rolled_back') throw e;
     }
     db.exec('BEGIN IMMEDIATE');
     const meta = db.prepare('SELECT * FROM meta').get();
@@ -130,14 +131,14 @@ export function recoverAuthority({ dir, anchorDir, now = Date.now }) {
   } catch (e) {
     db?.close();
     if (e instanceof AuthorityError) throw e;
-    throw new AuthorityError('authority-corrupt');
+    throw new AuthorityError('authority_corrupt');
   }
 }
 
 function appendAudit(db, event, forceSeq) {
   const last = db.prepare('SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1').get() ?? { seq: 0, hash: ZERO };
   const seq = forceSeq ?? last.seq + 1;
-  const body = canonicalJson(event);
+  const body = canonical(event);
   const hash = sha256(`${seq}\n${last.hash}\n${body}`);
   db.prepare('INSERT INTO audit VALUES (?, ?, ?, ?)').run(seq, last.hash, body, hash);
   db.prepare('UPDATE anchor.floor SET audit_seq = ?, audit_hash = ?').run(seq, hash);
@@ -151,7 +152,7 @@ export class Authority {
   get(sql, ...a) { return this.#db.prepare(sql).get(...a); }
   all(sql, ...a) { return this.#db.prepare(sql).all(...a); }
   run(sql, ...a) {
-    if (!this.#depth) throw new AuthorityError('write-outside-transaction');
+    if (!this.#depth) throw new AuthorityError('write_outside_transaction');
     return this.#db.prepare(sql).run(...a);
   }
   meta() { return this.get('SELECT * FROM meta'); }
@@ -159,13 +160,13 @@ export class Authority {
 
   /** One write transaction over both files. `fn` receives the time. */
   tx(fn) {
-    if (this.#depth) throw new AuthorityError('nested-transaction');
+    if (this.#depth) throw new AuthorityError('nested_transaction');
     this.#db.exec('BEGIN IMMEDIATE');
     this.#depth = 1;
     try {
       // Another process may have replaced a file since open().
       const m = this.meta(); const f = this.floor();
-      if (m.generation !== f.generation || m.epoch !== f.epoch) throw new AuthorityError('authority-rolled-back');
+      if (m.generation !== f.generation || m.epoch !== f.epoch) throw new AuthorityError('authority_rolled_back');
       const out = fn(this.#now(), m);
       this.run('UPDATE meta SET generation = generation + 1');
       this.run('UPDATE anchor.floor SET generation = generation + 1');

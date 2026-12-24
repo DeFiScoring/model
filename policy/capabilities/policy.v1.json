@@ -7,7 +7,6 @@
   "website_baseline": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
   "data_classes": [
     "public",
-    "synthetic",
     "internal",
     "restricted"
   ],
@@ -42,7 +41,7 @@
     },
     "fixtures": {
       "zone": "Z1-sources",
-      "data_class": "synthetic",
+      "data_class": "public",
       "modes": [
         "read"
       ],
@@ -160,183 +159,155 @@
     }
   },
   "operations": {
-    "repo.read": {
+    "repo_read": {
       "tools": [
         "repo-reader"
-      ],
-      "modes": [
-        "read"
       ],
       "workspaces": [
         "product-snapshot",
         "model-repo"
-      ]
+      ],
+      "mode": "read"
     },
-    "fixture.read": {
+    "fixture_read": {
       "tools": [
         "repo-reader"
       ],
-      "modes": [
-        "read"
-      ],
       "workspaces": [
         "fixtures"
-      ]
+      ],
+      "mode": "read"
     },
-    "knowledge.read": {
+    "knowledge_read": {
       "tools": [
         "knowledge-reader"
       ],
-      "modes": [
-        "read"
-      ],
       "workspaces": [
         "knowledge-release"
-      ]
+      ],
+      "mode": "read"
     },
-    "catalog.read": {
+    "catalog_read": {
       "tools": [
         "catalog-reader"
       ],
-      "modes": [
-        "read"
-      ],
       "workspaces": [
         "release-catalog"
-      ]
+      ],
+      "mode": "read"
     },
-    "task.read": {
+    "task_read": {
       "tools": [
         "task-ledger"
       ],
-      "modes": [
-        "read"
-      ],
       "workspaces": [
         "task-ledger"
-      ]
+      ],
+      "mode": "read"
     },
-    "task.write": {
+    "task_write": {
       "tools": [
         "task-ledger"
       ],
-      "modes": [
-        "write"
-      ],
       "workspaces": [
         "task-ledger"
-      ]
+      ],
+      "mode": "write"
     },
-    "model.infer": {
+    "model_infer": {
       "tools": [
         "model-gateway"
       ],
-      "modes": [],
       "workspaces": [],
       "destinations": [
         "local-model"
-      ]
+      ],
+      "mode": null
     },
-    "worktree.read": {
+    "worktree_read": {
       "tools": [
         "worktree-editor"
       ],
-      "modes": [
-        "read"
-      ],
       "workspaces": [
         "worktree"
-      ]
+      ],
+      "mode": "read"
     },
-    "worktree.write": {
+    "worktree_write": {
       "tools": [
         "worktree-editor"
       ],
-      "modes": [
-        "write"
-      ],
       "workspaces": [
         "worktree"
-      ]
+      ],
+      "mode": "write"
     },
-    "sandbox.execute": {
+    "sandbox_execute": {
       "tools": [
         "sandbox-runner"
-      ],
-      "modes": [
-        "execute"
       ],
       "workspaces": [
         "worktree",
         "verification-root"
-      ]
+      ],
+      "mode": "execute"
     },
-    "finding.write": {
+    "finding_write": {
       "tools": [
         "store-writer"
       ],
-      "modes": [
-        "write"
-      ],
       "workspaces": [
         "findings"
-      ]
+      ],
+      "mode": "write"
     },
-    "receipt.read": {
+    "receipt_read": {
       "tools": [
         "store-reader"
-      ],
-      "modes": [
-        "read"
       ],
       "workspaces": [
         "receipts",
         "findings"
-      ]
+      ],
+      "mode": "read"
     },
-    "receipt.write": {
+    "receipt_write": {
       "tools": [
         "store-writer"
-      ],
-      "modes": [
-        "write"
       ],
       "workspaces": [
         "receipts"
-      ]
+      ],
+      "mode": "write"
     },
-    "handoff.write": {
+    "handoff_write": {
       "tools": [
         "store-writer"
       ],
-      "modes": [
-        "write"
-      ],
       "workspaces": [
         "handoff"
-      ]
+      ],
+      "mode": "write"
     },
-    "pr.submit": {
+    "pr_submit": {
       "tools": [
         "pr-submitter"
       ],
-      "modes": [],
       "workspaces": [],
       "destinations": [
         "github-mock",
         "github-draft-pr"
-      ]
+      ],
+      "mode": null
     },
-    "integrity.write": {
+    "integrity_write": {
       "tools": [
         "store-writer"
       ],
-      "modes": [
-        "write"
-      ],
       "workspaces": [
         "integrity-exceptions"
-      ]
+      ],
+      "mode": "write"
     }
   },
   "conflicting_duties": [
@@ -364,9 +335,9 @@
         "plan"
       ],
       "operations": [
-        "task.read",
-        "task.write",
-        "receipt.read"
+        "task_read",
+        "task_write",
+        "receipt_read"
       ],
       "workspaces": {
         "task-ledger": [
@@ -385,7 +356,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -395,10 +365,10 @@
         "design"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "model.infer",
-        "finding.write"
+        "repo_read",
+        "knowledge_read",
+        "model_infer",
+        "finding_write"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -419,7 +389,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -429,10 +398,10 @@
         "answer"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "model.infer",
-        "finding.write"
+        "repo_read",
+        "knowledge_read",
+        "model_infer",
+        "finding_write"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -453,7 +422,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -463,10 +431,10 @@
         "research"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "model.infer",
-        "finding.write"
+        "repo_read",
+        "knowledge_read",
+        "model_infer",
+        "finding_write"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -487,7 +455,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -497,11 +464,11 @@
         "research"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "model.infer",
-        "finding.write",
-        "fixture.read"
+        "repo_read",
+        "knowledge_read",
+        "model_infer",
+        "finding_write",
+        "fixture_read"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -525,7 +492,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -535,10 +501,10 @@
         "research"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "model.infer",
-        "finding.write"
+        "repo_read",
+        "knowledge_read",
+        "model_infer",
+        "finding_write"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -559,7 +525,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -569,11 +534,11 @@
         "study"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "model.infer",
-        "finding.write",
-        "fixture.read"
+        "repo_read",
+        "knowledge_read",
+        "model_infer",
+        "finding_write",
+        "fixture_read"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -597,7 +562,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -607,9 +571,9 @@
         "recompute"
       ],
       "operations": [
-        "fixture.read",
-        "sandbox.execute",
-        "receipt.write"
+        "fixture_read",
+        "sandbox_execute",
+        "receipt_write"
       ],
       "workspaces": {
         "fixtures": [
@@ -628,23 +592,22 @@
         "calls": 500,
         "bytes": 67108864,
         "tokens": 100000,
-        "cpu_ms": 3600000,
         "wall_ms": 7200000
       }
     },
-    "ml-engineer": {
+    "python-ml-engineer": {
       "duty": "write",
       "purposes": [
         "implement"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "fixture.read",
-        "model.infer",
-        "worktree.read",
-        "worktree.write",
-        "sandbox.execute"
+        "repo_read",
+        "knowledge_read",
+        "fixture_read",
+        "model_infer",
+        "worktree_read",
+        "worktree_write",
+        "sandbox_execute"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -670,23 +633,22 @@
         "calls": 1000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 1800000,
         "wall_ms": 3600000
       }
     },
-    "worker-engineer": {
+    "typescript-cloudflare-engineer": {
       "duty": "write",
       "purposes": [
         "implement"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "fixture.read",
-        "model.infer",
-        "worktree.read",
-        "worktree.write",
-        "sandbox.execute"
+        "repo_read",
+        "knowledge_read",
+        "fixture_read",
+        "model_infer",
+        "worktree_read",
+        "worktree_write",
+        "sandbox_execute"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -712,23 +674,22 @@
         "calls": 1000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 1800000,
         "wall_ms": 3600000
       }
     },
-    "data-engineer": {
+    "blockchain-data-engineer": {
       "duty": "write",
       "purposes": [
         "implement"
       ],
       "operations": [
-        "repo.read",
-        "knowledge.read",
-        "fixture.read",
-        "model.infer",
-        "worktree.read",
-        "worktree.write",
-        "sandbox.execute"
+        "repo_read",
+        "knowledge_read",
+        "fixture_read",
+        "model_infer",
+        "worktree_read",
+        "worktree_write",
+        "sandbox_execute"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -754,20 +715,19 @@
         "calls": 1000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 1800000,
         "wall_ms": 3600000
       }
     },
-    "test-engineer": {
+    "test-simulation-engineer": {
       "duty": "verify",
       "purposes": [
         "verify"
       ],
       "operations": [
-        "repo.read",
-        "fixture.read",
-        "sandbox.execute",
-        "receipt.write"
+        "repo_read",
+        "fixture_read",
+        "sandbox_execute",
+        "receipt_write"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -792,7 +752,6 @@
         "calls": 500,
         "bytes": 67108864,
         "tokens": 100000,
-        "cpu_ms": 3600000,
         "wall_ms": 7200000
       }
     },
@@ -802,8 +761,8 @@
         "integrity"
       ],
       "operations": [
-        "catalog.read",
-        "integrity.write"
+        "catalog_read",
+        "integrity_write"
       ],
       "workspaces": {
         "release-catalog": [
@@ -818,7 +777,6 @@
         "calls": 2000,
         "bytes": 67108864,
         "tokens": 400000,
-        "cpu_ms": 0,
         "wall_ms": 3600000
       }
     },
@@ -828,10 +786,10 @@
         "review"
       ],
       "operations": [
-        "repo.read",
-        "sandbox.execute",
-        "receipt.read",
-        "receipt.write"
+        "repo_read",
+        "sandbox_execute",
+        "receipt_read",
+        "receipt_write"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -854,20 +812,19 @@
         "calls": 500,
         "bytes": 67108864,
         "tokens": 100000,
-        "cpu_ms": 3600000,
         "wall_ms": 7200000
       }
     },
-    "code-reviewer": {
+    "independent-code-reviewer": {
       "duty": "verify",
       "purposes": [
         "review"
       ],
       "operations": [
-        "repo.read",
-        "sandbox.execute",
-        "receipt.read",
-        "receipt.write"
+        "repo_read",
+        "sandbox_execute",
+        "receipt_read",
+        "receipt_write"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -890,18 +847,19 @@
         "calls": 500,
         "bytes": 67108864,
         "tokens": 100000,
-        "cpu_ms": 3600000,
         "wall_ms": 7200000
       }
     },
-    "evidence-editor": {
-      "duty": "research",
+    "documentation-evidence-editor": {
+      "duty": "submit",
       "purposes": [
-        "handoff"
+        "handoff",
+        "submit"
       ],
       "operations": [
-        "receipt.read",
-        "handoff.write"
+        "receipt_read",
+        "handoff_write",
+        "pr_submit"
       ],
       "workspaces": {
         "receipts": [
@@ -916,28 +874,9 @@
       },
       "clearance": "internal",
       "limits": {
-        "calls": 2000,
-        "bytes": 67108864,
-        "tokens": 400000,
-        "cpu_ms": 0,
-        "wall_ms": 3600000
-      }
-    },
-    "pr-submitter": {
-      "duty": "submit",
-      "purposes": [
-        "submit"
-      ],
-      "operations": [
-        "pr.submit"
-      ],
-      "workspaces": {},
-      "clearance": "public",
-      "limits": {
-        "calls": 10,
-        "bytes": 4194304,
+        "calls": 200,
+        "bytes": 8388608,
         "tokens": 0,
-        "cpu_ms": 0,
         "wall_ms": 600000
       }
     }
