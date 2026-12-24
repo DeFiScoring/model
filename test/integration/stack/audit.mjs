@@ -110,6 +110,17 @@ export function audit(dir) {
   for (const f of files) for (const m of read(f).matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)) if (/^(?:canonical|digest|sha256|sha256Hex|compare|utcMs|instant|parseUtc|rational|deepFreeze|prng|redact|secretKind|withLock)$/i.test(m[1])) (helpers[m[1]] ??= []).push(f);
   const repeated = Object.entries(helpers).filter(([, v]) => v.length > 1).map(([name, v]) => ({ name, files: v.sort(compare) })).sort((a, b) => compare(a.name, b.name));
 
+  // Who checks which shared contract, and which private formats cross from one area to another.
+  const contracts = {};
+  const formats = {};
+  for (const f of files) {
+    const issue = areaOf(ownership, f)?.issue ?? 0;
+    const text = read(f);
+    for (const m of text.matchAll(/\b(?:assertContract|problems)\(\s*["'](task|evidence|citation|permission|decision|receipt)["']/g)) (contracts[m[1]] ??= new Set()).add(issue);
+    for (const m of text.matchAll(/["'](dsi[.-][a-z][a-z0-9.-]*(?:\.v|\/)\d+)["']/g)) (formats[m[1]] ??= new Set()).add(issue);
+  }
+  const lists = (o, min) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.size >= min).sort((a, b) => compare(a[0], b[0])).map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
+
   const lock = json("package-lock.json");
   if (lock.packages?.[""]?.engines?.node !== pkg.engines?.node) add("lock_engines_differ", "package-lock.json");
   for (const [k, v] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) if (!/^\d+\.\d+\.\d+$/.test(v)) add("dependency_not_pinned", k);
@@ -118,6 +129,6 @@ export function audit(dir) {
     problems: problems.sort((a, b) => compare(a.code + a.detail, b.code + b.detail)), files: files.length, commands: Object.keys(commands).sort(compare),
     roles: { unused_services: services.filter((r) => !used.has(r) && !policy.includes(r)), without_profile: profiles.length ? specialists.filter((r) => !profiles.includes(r)) : null, without_policy: policy.length ? specialists.filter((r) => !policy.includes(r)) : null },
     area_dependencies: Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, [...v].sort((a, b) => a - b)])), area_cycles: cycles(Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, [...v].map(String)]))),
-    repeated_helpers: repeated, uses_sqlite: files.filter((f) => read(f).includes("node:sqlite")), schemas: Object.keys(ids).length, dependency_lock: sha256(read("package-lock.json")),
+    contracts: lists(contracts, 1), shared_formats: lists(formats, 2), repeated_helpers: repeated, uses_sqlite: files.filter((f) => read(f).includes("node:sqlite")), schemas: Object.keys(ids).length, dependency_lock: sha256(read("package-lock.json")),
   };
 }
