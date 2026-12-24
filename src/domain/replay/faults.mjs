@@ -12,10 +12,10 @@ export const FAULTS = Object.freeze(["timeout", "duplicate_page", "crash_before_
 export function crawl(ledger, pages, { stream, plan = [], clock, maxRetries = 5, rng, crashAfter = 1 }) {
   const queue = new Map();
   for (const f of plan) (queue.get(f.page) ?? queue.set(f.page, []).get(f.page)).push(f.fault);
-  const log = [];
+  const log = []; let rejected = 0;
   for (;;) {
     const n = ledger.checkpoint(stream) ?? 0;
-    if (n >= pages.length) return { status: "complete", log };
+    if (n >= pages.length) return { status: rejected ? "complete_with_rejects" : "complete", rejected, log };
     let tries = 0, done = false;
     while (!done) {
       if (tries++ > maxRetries) return { status: "stopped", reason: "retries_exhausted", at: n, log };
@@ -27,6 +27,7 @@ export function crawl(ledger, pages, { stream, plan = [], clock, maxRetries = 5,
       if (fault === "crash_before_commit") { try { ledger.deliver({ ...msg(), interruptAfter: crashAfter }); } catch (e) { if (e.message !== "injected_interruption") throw e; } continue; }
       const r = ledger.deliver(msg());
       if (r.result === "refused") return { status: "stopped", reason: r.reason, at: n, log };
+      rejected += r.counts.dead;
       if (fault === "duplicate_page" || fault === "lost_ack") ledger.deliver(msg());
       done = true;
     }

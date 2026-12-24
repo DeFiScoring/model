@@ -24,8 +24,10 @@ export function createReplay({ network: id, start, maxRewind }) {
   let chain = [headers.get(start.hash)]; // canonical path, ascending
   let finalized = { position: start.position, hash: start.hash };
   let wanted = start.hash, halted = null;
+  const heads = new Set(), claimedByChild = new Map(); // heads already announced; parent hash -> position its child expects
+  let lastSeq = -1;
   const orphans = new Map(), incidents = [], pending = []; // pending: finality marks not yet placed
-  const stats = { duplicates: 0, rewinds: 0, max_rewind_seen: 0 };
+  const stats = { duplicates: 0, ignored_heads: 0, rewinds: 0, max_rewind_seen: 0 };
 
   const at = (p) => { // canonical header at a position (binary search: slots can be sparse)
     let lo = 0, hi = chain.length - 1;
@@ -33,6 +35,9 @@ export function createReplay({ network: id, start, maxRewind }) {
     return null;
   };
   const halt = (reason, detail) => { halted ??= Object.freeze({ reason, ...detail }); };
+
+  /** Would following this header drop finalized history? */
+  const leavesFinalized = (h) => { while (h && at(h.position)?.hash !== h.hash) h = h.parent === null ? undefined : headers.get(h.parent); return !!h && h.position < finalized.position; };
 
   function follow() { // move the canonical path to `wanted` if it is fully linked
     const path = [];
@@ -47,6 +52,10 @@ export function createReplay({ network: id, start, maxRewind }) {
     const dropped = chain.slice(keep);
     if (dropped.length && h.position < finalized.position) return halt("finalized_conflict", { ancestor: h.position, finalized: finalized.position, orphan_would_be: dropped[0].hash });
     if (dropped.length > maxRewind) return halt("rewind_too_deep", { depth: dropped.length, max_rewind: maxRewind, ancestor: h.position });
+    if (dropped.length && !path.length) { // a rollback: nothing replaced these blocks, so they are not orphans
+      incidents.push({ kind: "head_moved_back", to: h.position, removed: dropped.map((x) => x.hash) });
+      chain = chain.slice(0, keep); return;
+    }
     if (dropped.length) {
       stats.rewinds++; stats.max_rewind_seen = Math.max(stats.max_rewind_seen, dropped.length);
       incidents.push({ kind: "reorg", ancestor: h.position, orphaned: dropped.map((x) => x.hash), replaced_by: path.map((x) => x.hash).reverse() });
@@ -60,6 +69,7 @@ export function createReplay({ network: id, start, maxRewind }) {
     if (halted) return;
     if (m.network !== id) throw new ReplayError("wrong_chain", m.network);
     if (m.op === "header") {
+      if (!Number.isSafeInteger(m.position)) throw new ReplayError("bad_position", m.hash);
       const prev = headers.get(m.hash);
       if (prev) {
         if (prev.position !== m.position || (prev.parent !== null && prev.parent !== m.parent)) throw new ReplayError("header_contradiction", m.hash);
@@ -70,9 +80,13 @@ export function createReplay({ network: id, start, maxRewind }) {
       const parent = headers.get(m.parent);
       const pp = m.parent_position ?? m.position - 1;
       if (parent && parent.position !== pp) throw new ReplayError("parent_position_mismatch", m.hash);
+      if ((claimedByChild.get(m.hash) ?? m.position) !== m.position || (claimedByChild.get(m.parent) ?? pp) !== pp) throw new ReplayError("parent_position_mismatch", m.hash);
+      if (byWork && !/^[1-9]\d*$/.test(String(m.work))) throw new ReplayError("work_required", m.hash);
+      claimedByChild.set(m.parent, pp);
       headers.set(m.hash, { position: m.position, hash: m.hash, parent: m.parent, parent_position: pp, work: m.work === undefined ? null : BigInt(m.work), total_work: null });
       if (byWork) chooseByWork(); else follow();
     } else if (m.op === "logs") {
+      if (m.block_hash === start.hash) { stats.duplicates++; return; } // the start state already contains them
       const items = [...m.items].sort((a, b) => a.ordinal - b.ordinal);
       if (items.length !== m.total || items.some((x, i) => x.ordinal !== i)) { incidents.push({ kind: "incomplete_logs", block: m.block_hash, got: items.length, declared: m.total }); return; }
       const prev = logs.get(m.block_hash);
@@ -83,7 +97,17 @@ export function createReplay({ network: id, start, maxRewind }) {
       logs.set(m.block_hash, { total: m.total, items });
     } else if (m.op === "head") {
       if (byWork) throw new ReplayError("head_is_selected_by_work");
-      wanted = m.hash; follow();
+      // Heads need an order. `seq` states it, and an older one is ignored.
+      // Without `seq`, arrival is the order and the last head wins. A head
+      // below finality on our own chain is old news. So is a repeat, without
+      // `seq`, of a head that finality has since ruled out. Any other head
+      // that contradicts finality halts.
+      if (m.seq !== undefined && !(Number.isSafeInteger(m.seq) && m.seq >= 0)) throw new ReplayError("bad_head_seq", m.hash);
+      const h = headers.get(m.hash), old = m.seq !== undefined && m.seq <= lastSeq;
+      const settled = h && h.position < finalized.position && at(h.position)?.hash === m.hash;
+      if (old || settled || (h && m.seq === undefined && heads.has(m.hash) && leavesFinalized(h))) stats.ignored_heads++;
+      else { wanted = m.hash; follow(); }
+      heads.add(m.hash); lastSeq = Math.max(lastSeq, m.seq ?? -1);
     } else if (m.op === "finalized") {
       if (byWork) throw new ReplayError("no_protocol_finality");
       pending.push({ position: m.position, hash: m.hash });
@@ -122,7 +146,6 @@ export function createReplay({ network: id, start, maxRewind }) {
       progress = false;
       for (const h of headers.values()) if (h.total_work === null) {
         const p = headers.get(h.parent);
-        if (h.work === null) throw new ReplayError("work_required", h.hash);
         if (p && p.total_work !== null) { h.total_work = p.total_work + h.work; progress = true; }
       }
     }
@@ -150,16 +173,20 @@ export function createReplay({ network: id, start, maxRewind }) {
     const st = status();
     if (st.state === "halted") return { served: false, status: st };
     const balances = new Map(), evidence = [];
-    let served = null;
+    let served = null; const disputed = contested() === "finality_unresolved";
     for (const c of chain) {
       if (through === "finalized" && c.position > finalized.position) break;
       if (!logs.has(c.hash)) break;
+      if (c.position > finalized.position && disputed) break;
       for (const x of logs.get(c.hash).items) balances.set(x.account, (balances.get(x.account) ?? 0n) + BigInt(x.delta));
       served = c; evidence.push([c.position, c.hash]);
     }
     const body = { network: id, through, tip: { position: served.position, hash: served.hash }, balances: Object.fromEntries([...balances].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, v.toString()])) };
     return { served: true, complete: st.state === "ok" || (through === "finalized" && served.position === finalized.position), status: st, ...body, digest: digest({ ...body, evidence }) };
   }
+
+  /** Why blocks above finality are contested right now, or null. */
+  const contested = () => (wanted !== chain.at(-1).hash ? "canonical_head_unresolved" : pending.some((m) => { const ours = at(m.position); return ours && ours.hash !== m.hash; }) ? "finality_unresolved" : null);
 
   /** May an event in this block support a current claim? */
   function supports(blockHash) {
@@ -168,6 +195,7 @@ export function createReplay({ network: id, start, maxRewind }) {
     if (!h) return { supported: false, reason: logs.has(blockHash) ? "stream_only_no_header" : "unknown_block" };
     if (at(h.position)?.hash !== blockHash) return { supported: false, reason: orphans.has(blockHash) ? "orphaned" : "not_linked_to_canonical_chain" };
     if (!logs.has(blockHash)) return { supported: false, reason: "logs_incomplete" };
+    if (h.position > finalized.position && contested()) return { supported: false, reason: contested() };
     return { supported: true, finality: h.position <= finalized.position ? "finalized" : "observed" };
   }
 

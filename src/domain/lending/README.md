@@ -18,7 +18,7 @@ Rebuilds Aave-V3-style accounts from an offline snapshot, twice: exactly over ra
 
 From v3.6, enabled collateral with a zero threshold counts toward total collateral. That changes LTV, not the health factor. Near the boundary, the release alone can flip the liquidation verdict (golden case 006), so `reconstruct` refuses to run without a profile.
 
-A health factor of exactly 1 is not liquidatable. A missing, stale, future or non-positive price makes the account `undetermined`, with a bound when one side is still known.
+A health factor of exactly 1 is not liquidatable. A missing, stale, future or non-positive price makes the account `undetermined`, with a bound when one side is still known. A bound settles the liquidation verdict only when rounding in that release could not reverse it.
 
 ## Evidence
 
@@ -40,11 +40,11 @@ Seed 20261224, 2,000 generated cases per area. The lending cases sit on the liqu
 |---|---|---|
 | `lending/aave-replay.js` | Uses the rounding of v3.4 and earlier. The eligibility verdict differs from v3.7 | 654 (of 2,018) |
 | | Averages in enabled collateral with a zero threshold, which v3.3 to v3.5 leave out. The verdict differs from v3.3 | 202 (of 2,018) |
-| | Accepts a price of any age | 2 golden cases |
+| | Its manifest has no price time, so an old price cannot be refused (a format limit) | 1 golden case |
 | | Reports a debt that rounds to zero as no debt | 1 golden case |
 | `position-math.js` | Uses the rounding of v3.4 and earlier. The verdict differs from v3.7 | 231 |
 | `chain/fork-recovery.js` | `classifyFork` returns `none` when the new header has the same or a lower height than the stored tip and every block it compares matches | 251, of which 115 replace a finalized block |
-| `ingest-contract.js` | The last arrival becomes current: a late older restatement (431) or a redelivered old value (351) replaces a newer one | 782 |
+| `ingest-contract.js` | Restatements have no source revision, so a late older one becomes current. A redelivered page is recognised and dropped | 779 |
 | Network admission record | None | 0 of 9 |
 
 Smallest fork example: stored blocks 100, 101 and 102, finalized height 102, and a new block 102 with a different hash on parent 101. The scan starts below the new height, finds block 101 equal and returns `none`. `ingest-outbox.js` names this function as the route for exactly that signal.
@@ -53,6 +53,7 @@ These modules are read as code. Whether a live route uses each result was not tr
 
 ## Limits
 
+- Releases v3.3 to v3.5 test the base threshold before the efficiency-mode threshold. A resolved leg cannot express a zero base with a non-zero mode threshold, so such an account must be excluded.
 - Efficiency modes, isolation mode and siloed borrowing must be resolved into each leg first.
 - Contract source was read, not executed. No fork test was run.
 - Fixtures are synthetic. No real account was reconstructed.

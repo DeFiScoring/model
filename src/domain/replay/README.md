@@ -16,6 +16,8 @@ An independent model of what correct ingestion must leave behind, and a seeded w
 - An as-of read never sees a correction, retraction or late row that was not yet known.
 - `missing`, `unavailable`, `stale`, `withheld`, `disputed` and `observed_zero` stay distinct. Only an affirmed zero is a zero. A failed read keeps no number, and shows the last known value separately with its age.
 - A partial crawl or a missing manifest leaves the last complete cohort in place, with its age and the newer failures visible.
+- A cohort is complete only if every expected subject reads as a value. A backfill of an older period never replaces newer data.
+- A cached value ages from when it was observed, not from when it was stored.
 - Two feeds with one upstream count as one source. A feed with an unknown upstream counts as none.
 
 400 seeded fault plans all converge on the fault-free ledger. A planted defect, saving the checkpoint outside the transaction, is caught and reduced to a single fault.

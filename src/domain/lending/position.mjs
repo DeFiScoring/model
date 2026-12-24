@@ -144,10 +144,17 @@ function reconstructAccount(acct, ctx) {
     // Unknown positive debt with no enabled collateral has a ratio of zero.
     const noCollateral = !active.some((l) => l.side === "collateral") && sides.has("debt");
     const up = noCollateral ? R.ZERO : upper;
+    // The verdict is the release's integer verdict, so a bound decides it only
+    // beyond the most that rounding could move it: one token unit and one base
+    // unit per priced leg, one basis point of a truncated average, and the
+    // last place of the ratio.
+    const unit = R.rat(ctx.baseUnit), adj = R.mul(x.adjusted, unit), debt = R.mul(x.debt, unit);
+    const slack = R.sum([R.rat(4n), R.div(debt, R.rat(WAD)), ...priced.map((l) => R.add(R.ONE, R.rat(BigInt(l.price.value), l.unit))), ...(ctx.profile.hf === "truncated_threshold" ? [R.mul(x.collateral, R.div(unit, R.rat(BPS)))] : [])]);
     let eligible = null;
-    if (up && R.lt(up, R.ONE)) eligible = true;
-    else if (lower && !R.lt(lower, R.ONE)) eligible = false;
-    else if (!active.some((l) => l.side === "debt")) eligible = false;
+    if (!active.some((l) => l.side === "debt")) eligible = false;
+    else if (noCollateral && ctx.profile.debt_value === "ceil") eligible = true; // any debt rounds up to at least one unit
+    else if (!sides.has("collateral") && debt.n > 0n && R.lt(R.add(adj, slack), debt)) eligible = true;
+    else if (!sides.has("debt") && R.lt(R.add(debt, slack), adj)) eligible = false;
     return { ...base, health_state: "undetermined", debt_ratio_state: "undetermined",
       exact: { collateral_value: null, adjusted_collateral: null, debt_value: null, health_factor: null, ltv: null, weighted_threshold: null, buffer: null, uniform_price_drop_to_threshold: null },
       bounds: { lower: lower && R.toString(lower), upper: up && R.toString(up) },
@@ -193,7 +200,9 @@ export function reconstruct(snapshot, profileId) {
     portfolio: {
       state: breached.length ? "breach" : undetermined.length ? "undetermined" : "no_breach",
       breached_accounts: breached, undetermined_accounts: undetermined,
-      worst_health_factor: hfs.length ? R.toString(hfs.reduce(R.min)) : null,
+      // Any undetermined account could be worse, so the minimum is then unknown.
+      worst_health_factor: hfs.length && !results.some((r) => r.health_state === "undetermined") ? R.toString(hfs.reduce(R.min)) : null,
+      worst_known_health_factor: hfs.length ? R.toString(hfs.reduce(R.min)) : null,
       pooled_health_factor: null, // Deliberately absent: accounts are separate netting sets.
     },
     limits: ["research calculation, not a score, grade or credit decision", "efficiency-mode parameters must be resolved into each leg before reconstruction"],

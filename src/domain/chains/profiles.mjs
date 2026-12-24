@@ -8,6 +8,8 @@
 // DSI admission is always "research_only". `product_admission` repeats the
 // product's recorded decision and is never derived or upgraded here.
 
+import { instant } from "../replay/lib/evidence.mjs";
+
 const s = (repository, commit, path) => Object.freeze({ repository: `https://github.com/${repository}`, commit, path, read_on: "2026-12-24" });
 const PRODUCT = Object.freeze({ record: "docs/decisions/cloudflare-network-admission.json", revision: "2026-12-16.1", policy: "cloudflare-strict-source" });
 const blocked = Object.freeze({ ...PRODUCT, decision: "blocked", effective_source: "none", reason: "no_cloudflare_native_source" });
@@ -31,7 +33,7 @@ export const NETWORKS = Object.freeze({
   }),
   "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp": net({
     name: "Solana", family: "solana", position: "slot", event_identity: Object.freeze(["block_hash", "tx_index", "instruction_index", "inner_index"]), anchor: null, replay: "supported",
-    regimes: [{ id: "tower-bft", kind: "rooted_slot" }, { id: "alpenglow", kind: "certificate", from: Object.freeze({ epoch: 1064, date: "2026-10-21" }) }],
+    regimes: [{ id: "tower-bft", kind: "rooted_slot" }, { id: "alpenglow", kind: "certificate", from: Object.freeze({ epoch: 1064, after_slot: 459_652_999, date: "2026-10-21" }) }],
     sources: [s("solana-foundation/solana-com", "094f07d172c5c34c539ef6e0f6c1455877bf6512", "apps/docs/content/docs/en/defi/finality.mdx"), s("solana-foundation/solana-improvement-documents", "eeeeb966deb9169b19a81cb03368b981b8d1cb31", "proposals/0326-alpenglow.md")],
     traps: ["A slot can be skipped. A missing slot is proven skipped only by a later block whose parent slot jumps over it; otherwise it is a gap.", "Until epoch 1064 a block took about 32 slots to finalize. After it, a certificate finalizes a block regardless of later blocks.", "`confirmed` now means the same as `finalized`. Older records labelled `confirmed` do not."],
   }),
@@ -86,10 +88,11 @@ export function regimeAt(id, at = {}) {
   for (const r of n.regimes.slice(1)) {
     if (r.from.epoch !== undefined) {
       if (!Number.isSafeInteger(at.epoch)) throw new TypeError("regime_needs_epoch");
-      if (at.epoch >= r.from.epoch) current = r;
+      if (at.epoch === r.from.epoch && !Number.isSafeInteger(at.position)) throw new TypeError("regime_needs_slot"); // the change falls inside this epoch
+      if (at.epoch > r.from.epoch || (at.epoch === r.from.epoch && at.position > r.from.after_slot)) current = r;
     } else {
       if (typeof at.time !== "string") throw new TypeError("regime_needs_time");
-      if (Date.parse(at.time) >= Date.parse(r.from.scheduled_time)) current = r;
+      if (instant(at.time, "regime_time") >= instant(r.from.scheduled_time)) current = r;
     }
   }
   return current;

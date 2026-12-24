@@ -65,10 +65,11 @@ const RULES = {
     const reached = (ref) => (ref ? (onChain(ref, at) && b.position <= ref.position ? "available" : "pending") : "unknown");
     return out("finalized", "accepted", { receipts: reached(ev.last_executed), state_root: reached(ev.last_settled) === "available" ? "committed" : reached(ev.last_settled) });
   },
-  l1_derived(b, ev) {
+  l1_derived(b, ev, at) {
     const batch = (ev.batches ?? []).find((x) => b.position >= x.first && b.position <= x.last);
     if (!batch) return out("observed", "not_in_a_posted_batch");
-    if (batch.last_hash !== undefined && ev.l2CanonicalAt && ev.l2CanonicalAt(batch.last) !== batch.last_hash) return out("unknown", "batch_does_not_match_held_l2_chain");
+    if (typeof batch.last_hash !== "string") return out("unknown", "batch_hash_missing");
+    if (at(batch.last) !== batch.last_hash) return out("unknown", "batch_does_not_match_held_l2_chain");
     const l1 = ev.l1;
     if (!l1 || typeof l1.canonicalAt !== "function") return out("unknown", "l1_view_unavailable");
     if (l1.canonicalAt(batch.l1.position) !== batch.l1.hash) return out("unknown", "batch_block_not_on_l1_canonical_chain");

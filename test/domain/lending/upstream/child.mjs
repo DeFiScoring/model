@@ -21,7 +21,7 @@ const run = {
   fork: ({ stored, incoming, source, finalized }) => { const by = new Map(source.map((h) => [h.number, h])); return fork.classifyFork({ stored, incoming, finalized, source: { header: (n) => by.get(n) ?? null } }); },
   async ingest({ deliveries }) {
     const store = createFakeObservationStore(), results = [];
-    for (const d of deliveries) results.push((await ingest.applyBatch(store, d.items, d.ctx)).status);
+    for (const d of deliveries) results.push((await ingest.applyBatch(store, d.items, { ...d.ctx, attempt_id: await ingest.attemptIdFor(d.page, d.items) })).status);
     return { results, rows: store.rows.map((r) => ({ subject: r.envelope.subject_id, value: r.envelope.value, revision: r.revision, state: r.state })) };
   },
 };

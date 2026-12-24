@@ -13,11 +13,15 @@ Nine networks, each with its own finality rule, ordering and event identity. All
 
 - **Ethereum**: `finalized` can fail to resolve. That is not height zero.
 - **OP Mainnet, Base, Arbitrum One**: finality comes from Ethereum. A sequencer head is a promise.
-- **Solana**: a skipped slot is proven only by a later block that jumps over it. The finality rule changed at epoch 1064 (21 October 2026), so older records labelled `confirmed` mean something else.
+- **Solana**: a skipped slot is proven only by a later block that jumps over it. The finality rule changed after slot 459,652,999, inside epoch 1064 (21 October 2026), so older records labelled `confirmed` mean something else.
 - **Avalanche**: since the Helicon upgrade, the RPC `finalized` tag lags consensus acceptance and is not the finality rule. Its activation time comes from a schedule and was not confirmed against the chain.
 - **Polygon PoS**: `finalized` is the latest milestone, else the latest checkpoint, and only when its hash matches.
 - **BNB Smart Chain**: fast finality needs a justified block with a justified child. Without it, depth is only probabilistic.
 - **Bitcoin**: there is no protocol finality. Depth is a caller parameter without a default.
+
+A batch must carry the hash of its last L2 block, and that hash must match the held chain.
+
+Messages can repeat. Headers, logs and finality marks can arrive in any order. Heads need an order: give each a `seq`, or the last one to arrive wins. While the announced head or a finality mark is unresolved, blocks above finality support no claim.
 
 A gap is reported and is never filled. A conflict with finalized history halts the projection, and there is no automatic way out.
 

@@ -64,7 +64,7 @@ function toManifest(s) {
     const k = `${a.account_id}/${l.leg_id}`;
     m.reserves[k] = { asset_mode: "standard", decimals: l.decimals, lt_bps: l.liquidation_threshold_bps ?? 0, metadata_observation: "synthetic" };
     m.start_state.indices[k] = { liquidity_index: l.index_ray, variable_borrow_index: l.index_ray };
-    if (l.price?.status === "observed" && l.price.value) m.oracle_rounds[k] = { price: l.price.value, block: 1 };
+    if (l.price?.status === "observed" && l.price.value) m.oracle_rounds[k] = { price: l.price.value, block: l.price.known_at > s.as_of ? 3 : 1 };
     (m.start_state.accounts[a.account_id] ??= {})[k] = l.side === "debt" ? { scaled_debt: l.scaled_balance } : { scaled_supply: l.scaled_balance, collateral: l.enabled_as_collateral };
   }
   return m;
@@ -78,7 +78,7 @@ function judgeLending(s, got, tally) {
   old.accounts.forEach((a, i) => {
     const up = got?.[a.account_id], legs = parsed.get(a.account_id);
     if (!up) { tally(legs.length ? "unexplained" : "same"); return; }
-    if (a.unpriced.length) { tally(up.withheld ? "same" : a.unpriced.every((u) => ["stale", "not_yet_known", "observed_after_known"].includes(u.reason)) ? "oracle_age_not_checked" : "unexplained"); return; }
+    if (a.unpriced.length) { tally(up.withheld ? "same" : a.unpriced.every((u) => u.reason === "stale") ? "price_age_not_in_manifest" : "unexplained"); return; }
     const p = fixedAccount(legs, ADAPTER_RULES), hf = p.hf === null ? null : p.hf.toString();
     if (up.withheld || up.collateral_base !== p.collateral.toString() || up.debt_base !== p.debt.toString() || up.health_factor_wad !== hf || up.avg_lt_bps !== Number(p.avgLt)) return tally("unexplained");
     const labels = [];
@@ -116,11 +116,10 @@ function judgeFork(c, got, tally) {
   if (finalized > first.number) { const f = stored.find((h) => h.number === finalized); e.apply({ op: "finalized", network: net, position: f.number, hash: f.hash }); }
   c.theirs.filter((h) => h.number > first.number).forEach(send); e.apply({ op: "head", network: net, hash: incoming.hash });
   const st = e.status(), mine = st.state === "halted" ? st.reason : c.split < first.number ? "unknown_ancestor" : c.split < c.tip ? "shallow_reorg" : "none";
-  if (got.kind === mine) return tally("same");
   // The scan starts below the incoming height, so held blocks at or above that height are never compared.
-  const unseen = stored.filter((h) => h.number >= incoming.number && h.number > c.split);
-  if (incoming.number <= c.tip && unseen.length) return tally(mine === "finalized_conflict" ? `finalized_conflict_reported_as_${got.kind}` : mine === "shallow_reorg" ? `reorg_reported_as_${got.kind}` : "unexplained");
-  tally("unexplained");
+  const top = Math.min(c.tip, incoming.number - 1), rule = c.split < first.number ? "unknown_ancestor" : top <= c.split ? "none" : c.split + 1 <= finalized ? "finalized_conflict" : "shallow_reorg";
+  if (got.kind !== rule) return tally("unexplained");
+  tally(got.kind === mine ? "same" : `${mine === "shallow_reorg" ? "reorg" : mine}_reported_as_${got.kind}`);
 }
 
 // ---- ingestion -------------------------------------------------------------
@@ -128,15 +127,15 @@ const envelope = (subject, value) => ({ evidence_type: "market_feed", sub_kind: 
 const T = (i) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString().replace(".000", "");
 function ingestCase(r) { // one subject with restatements, delivered at least once and possibly out of order
   const revs = r.int(1, 3), order = r.shuffle([...Array(revs).keys(), ...Array.from({ length: r.int(0, 2) }, () => r.int(0, revs - 1))]);
-  return { revs, order, input: { deliveries: order.map((v, i) => ({ ctx: { run_id: "r", attempt_id: `a${i}`, ingested_at: T(i) }, items: [{ envelope: envelope("x", String(100 + v)) }] })) } };
+  return { revs, order, input: { deliveries: order.map((v, i) => ({ ctx: { run_id: "r", ingested_at: T(i) }, page: { source_id: "synthetic", partition: "p", cursor: "1", as_of: OBS }, items: [{ envelope: envelope("x", String(100 + v)) }] })) } };
 }
 function judgeIngest(c, got, tally) {
   const l = createLedger({ maxAgeSeconds: 3600, allowedLicences: ["ok"] });
   c.order.forEach((v, i) => l.deliver({ attempt_id: `a${i}`, known_at: T(i), items: [{ source_id: "s", partition: "p", subject_id: "x", event_id: "e", observed_at: OBS, source_revision: v + 1, status: "observed", value: String(100 + v), raw_digest: digest(v), licence: "ok" }] }));
   const mine = l.read({ source_id: "s", partition: "p", subject_id: "x", asOf: T(59) }).value, theirs = got.rows.find((x) => x.state === "current")?.value;
-  if (theirs !== String(100 + c.order.at(-1))) return tally("unexplained"); // rule: the last arrival is current
+  if (theirs !== String(100 + [...new Set(c.order)].at(-1))) return tally("unexplained"); // rule: a repeated page is dropped, and the last new content is current
   if (theirs === mine) return tally("same_current_value");
-  tally(c.order.indexOf(c.order.at(-1)) < c.order.length - 1 ? "redelivered_old_value_becomes_current" : "late_restatement_becomes_current");
+  tally("late_restatement_becomes_current"); // the website contract has no source revision to order by
 }
 
 function judgeAdmission(record, tally) {

@@ -63,6 +63,7 @@ const COST_PARTS = Object.freeze(["compute", "storage", "egress", "requests", "o
  * One missing, expired or foreign-currency part makes the total unknown.
  */
 export function monthlyCost(parts, { currency, as_of, max_quote_age_days }) {
+  if (!Number.isSafeInteger(max_quote_age_days) || max_quote_age_days < 0) throw new TypeError("max_quote_age_required");
   const missing = [], used = [];
   for (const p of COST_PARTS) {
     const q = parts?.[p];

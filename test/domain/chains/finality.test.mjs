@@ -32,12 +32,12 @@ test("Ethereum", () => {
 });
 test("L2: batch delay, L1 inclusion and L1 reorg", () => {
   const l1 = (fin, safe) => ({ canonicalAt: (p) => `L${p}`, finalized: { position: fin, hash: `L${fin}` }, safe: { position: safe, hash: `L${safe}` } });
-  const batches = [{ first: 0, last: 50, l1: { position: 10, hash: "L10" } }, { first: 51, last: 80, l1: { position: 20, hash: "L20" } }];
+  const batches = [{ first: 0, last: 50, last_hash: at(50), l1: { position: 10, hash: "L10" } }, { first: 51, last: 80, last_hash: at(80), l1: { position: 20, hash: "L20" } }];
   for (const n of [OP, ARB, BASE]) {
     is(n, B(50), { batches, l1: l1(10, 15) }, "finalized"); is(n, B(51), { batches, l1: l1(10, 20) }, "safe"); is(n, B(51), { batches, l1: l1(10, 19) }, "observed", "batch_posted_l1_not_safe");
     is(n, B(81), { batches, l1: l1(99, 99) }, "observed", "not_in_a_posted_batch"); is(n, B(50), { batches }, "unknown", "l1_view_unavailable");
     is(n, B(50), { batches: [{ ...batches[0], l1: { position: 10, hash: "reorged" } }], l1: l1(99, 99) }, "unknown", "batch_block_not_on_l1_canonical_chain");
-    is(n, B(50), { batches: [{ ...batches[0], last_hash: "other" }], l2CanonicalAt: at, l1: l1(99, 99) }, "unknown", "batch_does_not_match_held_l2_chain");
+    is(n, B(50), { batches: [{ ...batches[0], last_hash: "other" }], l1: l1(99, 99) }, "unknown", "batch_does_not_match_held_l2_chain"); is(n, B(50), { batches: [{ ...batches[0], last_hash: undefined }], l1: l1(99, 99) }, "unknown", "batch_hash_missing");
   }
 });
 test("Bitcoin: depth is policy, has no default and never reads as finalized", () => {
@@ -47,12 +47,12 @@ test("Bitcoin: depth is policy, has no default and never reads as finalized", ()
   assert.throws(() => finalityOf(BTC, B(1), { tip: R(100), policy_depth: 0 }, at), TypeError);
 });
 test("Solana: the regime follows the epoch, and an unknown epoch is an error", () => {
-  assert.equal(regimeAt(SOL, { epoch: 1063 }).id, "tower-bft"); assert.equal(regimeAt(SOL, { epoch: 1064 }).id, "alpenglow");
+  assert.equal(regimeAt(SOL, { epoch: 1063 }).id, "tower-bft"); assert.equal(regimeAt(SOL, { epoch: 1065 }).id, "alpenglow"); assert.throws(() => regimeAt(SOL, { epoch: 1064 }), /regime_needs_slot/); assert.equal(regimeAt(SOL, { epoch: 1064, position: 459_652_999 }).id, "tower-bft"); assert.equal(regimeAt(SOL, { epoch: 1064, position: 459_653_000 }).id, "alpenglow");
   assert.throws(() => regimeAt(SOL, {}), /regime_needs_epoch/);
   is(SOL, B(50, { epoch: 1063 }), { rooted: R(50) }, "finalized"); is(SOL, B(51, { epoch: 1063 }), { rooted: R(50), certificates: [{ ...R(60), round_one: 100, total_stake: 100 }] }, "observed");
-  const cert = (a, b) => ({ certificates: [{ ...R(60), round_one: a, ...(b === undefined ? {} : { round_two: b }), total_stake: 100 }] }), n = B(60, { epoch: 1064 });
+  const cert = (a, b) => ({ certificates: [{ ...R(60), round_one: a, ...(b === undefined ? {} : { round_two: b }), total_stake: 100 }] }), n = B(60, { epoch: 1065 });
   is(SOL, n, cert(80), "finalized", "fast_certificate"); is(SOL, n, cert(79), "observed"); is(SOL, n, cert(60, 60), "finalized", "two_round_certificate"); is(SOL, n, cert(79, 59), "observed"); is(SOL, n, cert(59, 79), "observed");
-  is(SOL, B(59, { epoch: 1064 }), cert(80), "finalized"); is(SOL, B(61, { epoch: 1064 }), cert(80), "observed");
+  is(SOL, B(59, { epoch: 1065 }), cert(80), "finalized"); is(SOL, B(61, { epoch: 1065 }), cert(80), "observed");
   is(SOL, n, { certificates: [{ position: 60, hash: "fork", round_one: 100, total_stake: 100 }] }, "observed");
 });
 test("Polygon: a milestone needs two thirds and our hash", () => {
@@ -72,11 +72,12 @@ test("Avalanche: acceptance is finality; since Helicon receipts and state root a
   const f = is(AVA, after, { last_accepted: R(12), last_executed: R(10), last_settled: R(8) }, "finalized"); assert.equal(f.receipts, "available"); assert.equal(f.state_root, "pending");
   const g = is(AVA, after, { last_accepted: R(10), last_executed: R(9) }, "finalized"); assert.equal(g.receipts, "pending"); assert.equal(g.state_root, "unknown");
   is(AVA, B(11, { time: after.time }), { last_accepted: R(10) }, "observed", "not_accepted"); is(AVA, after, { finalized: R(20) }, "unknown", "last_accepted_unavailable");
-  assert.throws(() => regimeAt(AVA, {}), /regime_needs_time/);
+  assert.throws(() => regimeAt(AVA, {}), /regime_needs_time/); assert.throws(() => regimeAt(AVA, { time: "garbage" }));
 });
 test("infrastructure: every class answers every criterion, and unknown cost stays unknown", () => {
   assert.deepEqual(Object.keys(SOURCE_CLASSES), ["rpc_service", "indexer", "full_node", "archive_node", "hybrid"]);
   for (const c of Object.values(SOURCE_CLASSES)) for (const k of CRITERIA) assert.ok(c[k].value && c[k].basis);
+  assert.throws(() => monthlyCost({}, {}, { currency: "USD", as_of: "2026-12-24T00:00:00Z" }), /max_quote_age_required/);
   const q = (amount, x = {}) => ({ amount, currency: "USD", quoted_at: "2026-12-01T00:00:00Z", source_id: "synthetic", ...x }), o = { currency: "USD", as_of: "2026-12-24T00:00:00Z", max_quote_age_days: 30 };
   const all = { compute: q("100"), storage: q("20.10"), egress: q("0"), requests: q("5.005"), operations: q("50") };
   assert.deepEqual(monthlyCost(all, o), { currency: "USD", status: "calculated", total: "175.11", known_subtotal: "175.11", missing: [] });

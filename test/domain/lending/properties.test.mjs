@@ -212,8 +212,28 @@ test("zero-threshold collateral: counted from v3.6, HF unchanged", () => {
   assert.equal(f("aave-v3.5").total_collateral_base, "10000000000"); assert.equal(f("aave-v3.6").total_collateral_base, "20000000000");
   assert.equal(f("aave-v3.5").health_factor_wad, f("aave-v3.6").health_factor_wad);
 });
-test("a contaminated golden vector is detected", () => {
-  const c = golden.cases[0], out = reconstruct(c.snapshot, "aave-v3.5").accounts[0];
-  const tampered = { ...c.expect.a.fixed["aave-v3.5"], health_factor_wad: "1000000000000000001" };
-  assert.notDeepEqual(out.fixed, tampered);
+// ---- regressions from the independent review -------------------------------
+test("property: a verdict from bounds never contradicts the release's own integer verdict", () => {
+  const settled = { true: 0, false: 0 };
+  forAll({ seed: 16, runs: 6000, gen: (r) => {
+    // Accounts within a few units of the line, where rounding decides the verdict.
+    const decimals = r.pick([0, 2, 6]), one = 10n ** BigInt(decimals), leg = (i, side, units, x = {}) => ({ leg_id: `${side}-${i}`, asset: `synthetic:${side}${i}`, side, decimals, scaled_balance: units.toString(), index_ray: r.pick([RAY, RAY + RAY / 4n, RAY + 1n]).toString(), price: price(r.pick([1n, 7n, 10n ** 8n])), ...(side === "collateral" ? { liquidation_threshold_bps: r.pick([1, 7999, 8000]), ltv_bps: 0, enabled_as_collateral: true } : {}), ...x });
+    const c = leg(0, "collateral", r.big(1n, 5000n) * one, { liquidation_threshold_bps: 8000 }), value = (l) => BigInt(l.scaled_balance) * BigInt(l.index_ray) * BigInt(l.price.value);
+    const d = leg(0, "debt", 1n); d.scaled_balance = (value(c) * 8n / 10n / (BigInt(d.index_ray) * BigInt(d.price.value)) + BigInt(r.int(-3, 3))).toString(); if (BigInt(d.scaled_balance) < 1n) d.scaled_balance = "1";
+    const dark = r.bool() ? leg(1, "collateral", r.big(1n, 20n)) : leg(1, "debt", r.big(1n, 20n)), s = snap(r, 1); s.accounts[0].legs = r.shuffle([c, d, dark]); return { s, dark: dark.leg_id, p: r.pick(ids) };
+  }, prop: ({ s, dark, p }) => {
+    const hidden = structuredClone(s); hidden.accounts[0].legs.find((l) => l.leg_id === dark).price = { status: "unavailable", reason: "provider_timeout" };
+    const a = reconstruct(hidden, p).accounts[0].liquidation_eligible, b = reconstruct(s, p).accounts[0].liquidation_eligible;
+    if (a !== null) { settled[a]++; if (a !== b) return `${p}: bound says ${a}, priced says ${b}`; }
+  } });
+  assert.ok(settled.true > 100 && settled.false > 100, JSON.stringify(settled));
+});
+test("the worst health factor is unknown while any account is undetermined", () => {
+  const s = snap(prng(1), 2), leg = (side, units, x = {}) => ({ leg_id: side, asset: `synthetic:${side}`, side, decimals: 0, scaled_balance: units, index_ray: RAY.toString(), price: price(1), ...x }), col = (units) => leg("collateral", units, { liquidation_threshold_bps: 8000, ltv_bps: 0, enabled_as_collateral: true });
+  s.accounts[0].legs = [col("1000"), leg("debt", "1000"), leg("debt", "5", { leg_id: "dark", price: { status: "unavailable", reason: "provider_timeout" } })]; s.accounts[1].legs = [col("1000"), leg("debt", "100")];
+  const { portfolio } = reconstruct(s, "aave-v3.7"); assert.equal(portfolio.worst_health_factor, null); assert.equal(portfolio.worst_known_health_factor, "8");
+});
+test("events: mixed chains and amounts that are not plain integers are refused", () => {
+  assert.throws(() => scaledBalances([ev(1, 0, 0, "supply", 100), ev(1, 0, 0, "withdraw", 60, { chain: "synthetic:2", block_hash: "z" })], "aave-v3.7"), (e) => e instanceof TapeError && e.code === "mixed_chains");
+  for (const amount of ["", "0x10", "-1", "01", 5, null]) assert.throws(() => scaledBalances([ev(1, 0, 0, "supply", 1, { amount })], "aave-v3.7"), (e) => e.code === "expected_uint_string"); assert.throws(() => scaledBalances([ev(1, 0, 0, "supply", 1, { index_ray: "0" })], "aave-v3.7"), (e) => e.code === "index_below_one");
 });

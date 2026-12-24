@@ -22,6 +22,9 @@ export function scaledBalances(events, profileId) {
   for (const e of events) {
     if (!Object.hasOwn(KINDS, e.kind)) throw new TapeError("unknown_event_kind", e.kind);
     if (!ordinal(e).every((n) => Number.isSafeInteger(n) && n >= 0)) throw new TapeError("bad_ordinal", id(e));
+    for (const f of ["amount", "index_ray"]) if (typeof e[f] !== "string" || !/^(0|[1-9]\d*)$/.test(e[f])) throw new TapeError("expected_uint_string", id(e));
+    if (BigInt(e.index_ray) < RAY) throw new TapeError("index_below_one", id(e));
+    if (e.chain !== events[0].chain) throw new TapeError("mixed_chains", id(e));
     const seen = byId.get(id(e));
     if (seen && canonical(seen) !== canonical(e)) throw new TapeError("conflicting_duplicate", id(e));
     const at = `${e.chain}|${e.block}`;

@@ -75,12 +75,12 @@ test("lineage to raw bytes: intact, missing and altered", () => {
 });
 test("cache: errors are not misses, failures are never values, future knowledge is not served", async () => {
   const m = new Map(), kv = { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }, id = { subject_id: "x", cohort: "r1", policy: "v1" }, o = { now: T(1), freshSeconds: 60, failureSeconds: 10 };
-  const good = { status: "observed", value: "10", known_at: T(1) };
+  const good = { status: "observed", value: "10", observed_at: T(1), known_at: T(1) };
   assert.equal((await cacheGet(kv, id, { now: T(1), asOf: T(1) })).outcome, "miss"); assert.deepEqual(await cachePut(kv, id, good, o), { ok: true });
   assert.deepEqual(await cacheGet(kv, id, { now: T(1, 59), asOf: T(1) }), { outcome: "hit", reading: good }); assert.deepEqual(await cacheGet(kv, id, { now: T(2), asOf: T(2) }), { outcome: "stale", last_known: good });
   assert.equal((await cacheGet(kv, id, { now: T(1), asOf: T(0) })).outcome, "not_yet_known"); assert.equal((await cacheGet(kv, { ...id, cohort: "r2" }, { now: T(1), asOf: T(1) })).outcome, "miss");
-  assert.equal((await cachePut(kv, id, { status: "unavailable", value: "0" }, o)).reason, "failure_with_value"); assert.equal((await cachePut(kv, id, { ...good, value: "0.00" }, o)).reason, "unaffirmed_zero"); assert.equal((await cachePut(kv, id, { status: "observed", value: "1" }, o)).reason, "known_at_required");
-  const bad = { subject_id: "f", cohort: "r1", policy: "v1" }; await cachePut(kv, bad, { status: "unavailable", value: null }, o); assert.equal((await cacheGet(kv, bad, { now: T(1, 9), asOf: T(1) })).reading.value, null); assert.equal((await cacheGet(kv, bad, { now: T(1, 10), asOf: T(1) })).outcome, "stale");
+  assert.equal((await cachePut(kv, id, { status: "unavailable", value: "0" }, o)).reason, "failure_with_value"); assert.equal((await cachePut(kv, id, { ...good, value: "0.00" }, o)).reason, "zero_status_mismatch"); assert.equal((await cachePut(kv, id, { status: "observed", value: "1" }, o)).reason, "known_at_required");
+  const bad = { subject_id: "f", cohort: "r1", policy: "v1" }; await cachePut(kv, bad, { status: "unavailable", value: null, known_at: T(1) }, o); assert.equal((await cacheGet(kv, bad, { now: T(1, 9), asOf: T(1) })).reading.value, null); assert.equal((await cacheGet(kv, bad, { now: T(1, 10), asOf: T(1) })).outcome, "stale");
   const down = { get: async () => { throw new Error("kv down"); }, put: async () => { throw new Error("kv down"); } }; assert.equal((await cacheGet(down, id, { now: T(1), asOf: T(1) })).outcome, "error"); assert.equal((await cachePut(down, id, good, o)).reason, "store_error");
   for (const [k, v] of m) m.set(k, v.replace('"value":"10"', '"value":"99"')); assert.equal((await cacheGet(kv, id, { now: T(1), asOf: T(1) })).reason, "corrupt"); m.forEach((_, k) => m.set(k, "{")); assert.equal((await cacheGet(kv, id, { now: T(1), asOf: T(1) })).reason, "corrupt");
 });
@@ -113,4 +113,31 @@ test("a seeded checkpoint defect is caught and reduced to one fault", () => {
   const fails = (plan) => { const l = broken(); let t = Date.parse(T(1)); const clock = () => new Date((t += 1)).toISOString(); for (let i = l.checkpoint(); i < pages.length; i = l.checkpoint()) { const f = plan.find((p) => p.page === i)?.fault; try { l.deliver({ attempt_id: `${i}`, known_at: clock(), items: pages[i], checkpoint: { stream: "s", cursor: i + 1 }, interruptAfter: f === "crash_before_commit" ? 0 : Infinity }); } catch { /* process restarts */ } } return l.counts().rows !== 4; };
   const plan = [{ page: 0, fault: "timeout" }, { page: 2, fault: "duplicate_page" }, { page: 1, fault: "crash_before_commit" }, { page: 0, fault: "reordered_items" }];
   assert.deepEqual(smallestFailure(plan, fails), [{ page: 1, fault: "crash_before_commit" }]); assert.equal(smallestFailure([], fails), null);
+});
+
+// ---- regressions from the independent review -------------------------------
+test("a cohort counts subjects that read as values, not rows", () => {
+  const pub = (l, min, p1, run_id = "r") => l.publish({ run_id, known_at: T(min), asOf: T(min), manifest: { partitions: { p1 } } });
+  const twice = mk(); put(twice, 1, item(), item({ event_id: "e2", value: "11" }), fail({ subject_id: "y" })); assert.deepEqual(pub(twice, 1, 2).problems, ["partition_incomplete:p1:1/2"]); assert.deepEqual(pub(twice, 1, ["x", "y"], "r2").problems, ["partition_incomplete:p1:1/2"]);
+  const lost = mk(); put(lost, 1, item()); put(lost, 3, fail({ event_id: "e2", observed_at: T(3) })); assert.equal(pub(lost, 3, 1).result, "incomplete"); const lic = mk(); put(lic, 1, item({ licence: "unknown" })); assert.equal(pub(lic, 1, 1).result, "incomplete");
+  const other = mk(); put(other, 1, item(), item({ subject_id: "z" })); assert.equal(pub(other, 1, ["x", "y"]).result, "incomplete"); assert.equal(pub(other, 1, ["x", "z"], "r2").result, "published"); assert.deepEqual(pub(other, 1, 0, "r3").problems, ["partition_expects_nothing:p1"]);
+});
+test("a backfill never replaces newer data, and a future as-of is refused", () => {
+  const l = mk(), pub = (run_id, known, asOf) => l.publish({ run_id, known_at: T(known), asOf: T(asOf), manifest: { partitions: { p1: ["x"] } } }); put(l, 1, item()); put(l, 9, item({ event_id: "e2", observed_at: T(9), value: "20" }));
+  assert.equal(pub("new", 9, 9).result, "published"); assert.equal(pub("backfill", 12, 1).result, "published"); assert.equal(l.currentCohort(T(12)).cohort.run_id, "new"); assert.throws(() => pub("future", 12, 20), /as_of_after_known_at/);
+});
+test("a block that becomes canonical again counts again from then on", () => {
+  const l = mk(), chain_ref = { chain: "synthetic:1", position: 5, hash: "a" }; put(l, 1, item({ chain_ref })); const before = l.economicDigest(); l.retract({ chain_ref, known_at: T(2), reason: "reorg" }); assert.equal(read(l, 2).status, "missing"); assert.equal(l.restore({ chain_ref, known_at: T(3), reason: "reorg" }).result, "applied");
+  assert.deepEqual([read(l, 1).value, read(l, 2).status, read(l, 3).value], ["10", "missing", "10"]); assert.equal(l.economicDigest(), before); assert.equal(l.restore({ chain_ref, known_at: T(4), reason: "x" }).result, "duplicate");
+});
+test("an attempt can be replayed after the clock moved, and one moment has one spelling", () => {
+  const l = mk(), a = { attempt_id: "A", known_at: T(1), items: [item()] }; l.deliver(a); put(l, 5, item({ event_id: "e2", observed_at: T(4) })); assert.equal(l.deliver(a).result, "replayed");
+  const m = mk(); put(m, 1, item()); assert.equal(put(m, 2, item({ observed_at: T(0).replace("Z", ".000Z") })).counts.duplicate, 1); assert.equal(m.counts().rows, 1);
+});
+test("a crawl that rejects items says so", () => { const r = crawl(mk(), [[item({ value: 5 })], [item()]], { stream: "s", clock: () => T(1), rng: prng(1) }); assert.equal(r.status, "complete_with_rejects"); assert.equal(r.rejected, 1); });
+test("cache: a value ages from its observation, and contradictory readings are refused", async () => {
+  const m = new Map(), kv = { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }, id = { subject_id: "x", cohort: "r1", policy: "v1" }, o = { now: T(30), freshSeconds: 60, failureSeconds: 10 }, good = { status: "observed", value: "10", observed_at: T(1), known_at: T(1) };
+  await cachePut(kv, id, good, o); assert.equal((await cacheGet(kv, id, { now: T(30), asOf: T(30) })).outcome, "stale");
+  for (const [x, reason] of [[{ status: "observed_zero", value: "5" }, "zero_status_mismatch"], [{ value: "0/1" }, "zero_status_mismatch"], [{ value: null }, "bad_value"], [{ status: "fine" }, "bad_status"], [{ observed_at: undefined }, "observed_at_required"], [{ status: "unavailable", value: null, known_at: undefined }, "known_at_required"]]) assert.equal((await cachePut(kv, id, { ...good, ...x }, o)).reason, reason, reason);
+  await cachePut(kv, id, { status: "unavailable", value: null, known_at: T(30) }, o); assert.equal((await cacheGet(kv, id, { now: T(30), asOf: T(29) })).outcome, "not_yet_known");
 });

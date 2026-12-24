@@ -143,3 +143,27 @@ test("a replacement at the same height is a reorg, and a conflict once that bloc
   const a = mk(); a.apply({ op: "head", network: net, hash: "b102" }); assert.equal(a.canonicalAt(102)?.hash ?? a.canonicalAt(102), "b102"); assert.notEqual(a.status().state, "halted");
   const b = mk(); b.apply({ op: "finalized", network: net, position: 102, hash: "a102" }); b.apply({ op: "head", network: net, hash: "b102" }); assert.equal(b.status().reason, "finalized_conflict");
 });
+
+// ---- regressions from the independent review -------------------------------
+test("a repeated tape with an old head and a finality mark changes nothing", () => {
+  const tape = [...line("a", 101, 5, "g100"), HEAD("a102"), HEAD("a105"), FIN(103, "a103")], once = run(tape), more = run([...tape, ...tape, HEAD("a102")]);
+  assert.equal(more.status().state, "ok"); assert.equal(more.projection().digest, once.projection().digest); assert.deepEqual(more.snapshot().orphans, []);
+  const fork = [...line("a", 101, 5, "g100"), HEAD("a105"), ...line("b", 104, 3, "a103"), HEAD("b106"), FIN(105, "b105")]; assert.equal(run([...fork, ...fork]).status().state, "ok"); assert.equal(run([...fork, ...fork]).projection().digest, run(fork).projection().digest);
+});
+test("a head that moves back removes blocks without calling them orphans", () => { const r = run([...line("a", 101, 5, "g100"), HEAD("a105"), HEAD("a103")]); assert.equal(r.projection().balances.acct, "3"); assert.deepEqual(r.snapshot().orphans, []); assert.equal(r.supports("a104").reason, "not_linked_to_canonical_chain"); assert.equal(r.snapshot().incidents[0].kind, "head_moved_back"); });
+test("property: numbered heads make the whole tape order-free", () => {
+  forAll({ seed: 23, runs: 300, gen: (r) => {
+    const blocks = [{ hash: START.hash, position: START.position }], msgs = []; for (let i = 0; i < r.int(2, 15); i++) { const p = r.pick(blocks), b = { hash: `h${i}`, position: p.position + 1 }; blocks.push(b); msgs.push(H(b.hash, b.position, p.hash), L(b.hash, ["x", r.int(-5, 5)])); }
+    const heads = Array.from({ length: 4 }, (_, seq) => ({ ...HEAD(r.pick(blocks.slice(1)).hash), seq })); return { tape: r.shuffle([...msgs, ...heads, ...heads]), last: heads[3].hash };
+  }, prop: ({ tape, last }) => { const r = run(tape); assert.equal(r.status().state, "ok"); assert.equal(r.projection().tip.hash, last); assert.deepEqual(r.projection().balances, oracle(tape, last)); } });
+  assert.throws(() => run([{ ...HEAD("g100"), seq: 1.5 }]), (e) => e.code === "bad_head_seq");
+});
+test("an unresolved head or finality mark withdraws support above finality", () => {
+  const gap = run([...line("a", 101, 5, "g100"), HEAD("a105"), FIN(102, "a102"), H("b105", 105, "b104"), H("b106", 106, "b105"), HEAD("b106")]); assert.equal(gap.status().state, "gap"); assert.deepEqual(gap.supports("a105"), { supported: false, reason: "canonical_head_unresolved" }); assert.equal(gap.supports("a102").supported, true);
+  const mark = run([...line("a", 101, 4, "g100"), HEAD("a104"), FIN(101, "a101"), FIN(103, "x103")]); assert.deepEqual(mark.supports("a103"), { supported: false, reason: "finality_unresolved" }); assert.equal(mark.supports("a101").supported, true); assert.equal(mark.projection().tip.position, 101); assert.equal(mark.projection().complete, false);
+});
+test("contiguity is checked in both arrival orders, and a refused header leaves nothing behind", () => {
+  for (const t of [[H("c", 105, "p"), H("p", 101, "g100")], [H("p", 101, "g100"), H("c", 105, "p")], [H("c", 105, "p"), H("d", 103, "p")]]) assert.throws(() => run(t), (e) => e.code === "parent_position_mismatch");
+  const b = (hash, position, parent, work) => ({ network: BTC, op: "header", hash, position, parent, work }), r = createReplay({ network: BTC, start: START, maxRewind: 5 }); assert.throws(() => r.apply(b("b1", 101, "g100")), (e) => e.code === "work_required"); r.apply(b("b1", 101, "g100", 5)); r.apply(b("b2", 102, "b1", 5)); assert.equal(r.canonicalAt(102), "b2");
+  const s = run([{ ...L("g100", ["acct", 7]) }, ...line("a", 101, 1, "g100"), HEAD("a101")]); assert.equal(s.status().state, "ok"); assert.equal(s.projection().balances.acct, "1");
+});
