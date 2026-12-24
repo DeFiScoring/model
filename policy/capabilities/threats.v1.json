@@ -212,6 +212,18 @@
         "test/review/submit.test.mjs#submission: a lost reply is reconciled, a failure needs a new approval"
       ],
       "residual": "Tested against an in-memory mock only. No live destination is enabled."
+    },
+    {
+      "id": "D19",
+      "category": "resurrection-by-restore",
+      "threat": "A restored backup brings back withdrawn evidence, a pending approval or an old writer lease, or is itself forged.",
+      "control": "Restore applies the surviving anchor before the switch, deletes withdrawn records and their dependents, starts a new epoch halted, and accepts registered backups only.",
+      "status": "tested",
+      "tests": [
+        "test/ops/operator.test.mjs#operator path: init, revoke, back up, lose everything, restore, resume",
+        "test/ops/operator.test.mjs#a backup never takes the anchor, a key store, a link or itself"
+      ],
+      "residual": "Drilled with a small synthetic store. The knowledge and memory stores of #8 and #27 have their own watermarks and were not part of the drill. Backups are not encrypted by this tool."
     }
   ]
 }

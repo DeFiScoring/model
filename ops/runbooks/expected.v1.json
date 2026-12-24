@@ -1,0 +1,7 @@
+{
+  "schema": "dsi.first-run.v1",
+  "$comment": "Digests of the synthetic first run. They change only when the fixture, the shared contracts or the list of checks changes.",
+  "answer": "a8f1adb41bffd1e8cf3d04688e0d1cbcfd79cae4c2ed57d4469203fb4c0c60a0",
+  "denial": "operation_forbidden",
+  "patch": "bcf85d193f9d721b514057a41349370fea0792b6c3bbb851325ae6544742ee4f"
+}
