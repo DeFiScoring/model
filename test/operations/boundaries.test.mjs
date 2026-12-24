@@ -5,6 +5,8 @@ import { digest } from "../../src/lib/canonical.mjs";
 import { MAX_APPROVAL_MS, MockAuthority, signDecision } from "../../src/operations/authority.mjs";
 import { analyze, firstFailure, gate } from "../../src/operations/ci.mjs";
 import { lookup } from "../../src/operations/executor.mjs";
+import { check } from "../../src/operations/states.mjs";
+import { selectReviewers } from "../../src/operations/reviews.mjs";
 import { buildIncident, renderIncident } from "../../src/operations/incident.mjs";
 import { marker, operationKey } from "../../src/operations/operations.mjs";
 import { TREE, World } from "../../src/operations/evaluation/world.mjs";
@@ -81,4 +83,37 @@ test("an operation takes exactly its arguments", () => {
 test("a decision that is awaited again keeps its first date", async (t) => {
   const k = setup(t, { again: true, reviews: [{ "security-reviewer": "short", life: 3 * 3600_000 }] }); const l = k.ledger(); const e = k.engine(l); k.start(e); const first = (await k.until(e, "decision_pending")).asked_at;
   await k.until(e, "review_requested"); assert.equal((await k.until(e, "decision_pending")).asked_at, first);
+});
+
+test("a stopped workflow accepts only an undo, and only after a person approved the rollback", async (t) => {
+  const k = setup(t, { reviews: [{ "security-reviewer": "reject" }] }); const l = k.ledger(); const e = k.engine(l); const { world: w } = k; k.start(e); const v = await k.until(e, "escalated"); const now = w.clock.now(); const f = v.lease.fence;
+  const undo = { key: "u", kind: "close_pull", args: { pull: v.pull }, grant: "g" }; const add = { key: "a", kind: "create_comment", args: { pull: v.pull, body: "x" }, grant: "g" };
+  for (const o of [undo, add]) assert.throws(() => l.intend(k.wf, f, o, now), { code: "workflow_is_escalated" });
+  l.startRollback(k.wf, f, w.resolution(v, "rollback"), now);
+  assert.throws(() => l.intend(k.wf, f, add, now), { code: "workflow_is_escalated" }); assert.equal(l.intend(k.wf, f, undo, now), 1);
+});
+
+test("with equal expertise the less busy reviewer is asked", () => {
+  const r = (id, load) => ({ id, person: id, role: "independent-code-reviewer", expertise: ["src/"], load }); const pick = (registry, paths = ["src/a"]) => selectReviewers({ registry, author: { id: "w", person: "w" }, paths }).reviewers[0].id;
+  assert.equal(pick([r("a", 5), r("b", 1)]), "b"); assert.equal(pick([r("b", 1), r("a", 1)]), "a"); assert.equal(pick([{ ...r("a", 0) }, { ...r("b", 9), expertise: ["src/", "test/"] }], ["src/a", "test/b"]), "b", "expertise comes before load");
+});
+
+test("a check that has not appeared yet is waited for, a refused one is not", () => {
+  const required = [{ name: "x", workflow: "y" }, { name: "z", workflow: "y" }]; const g = (...states) => gate({ sha: "a", event: "pull_request", gaps: [], checks: states.map((state, i) => ({ name: required[i].name, workflow: "y", state })) }, { head: "a", required });
+  assert.deepEqual([g("passed").pending, g("passed", "pending").pending, g("failed", "pending").pending, g("passed", "skipped").pending, g("passed", "passed").pending], [true, true, false, false, false]);
+});
+
+test("the scope step takes exactly the proposed, valid write task", () => {
+  const w = new World({ id: "scope" }, 0); const base = { state: "task_proposed", task: w.task, base_sha: w.base, ops: {}, rolling_back: null }; const facts = { task: w.task, issue_open: true, base_head: w.base, snapshot_digest: "x" };
+  const why = (task, view = base) => check(view, "verify_scope", { ...facts, task }).reason; const rule = "task_is_a_valid_write_task";
+  assert.equal(check(base, "verify_scope", facts).to, "scope_verified"); assert.equal(why({ ...w.task, title: "Another title" }), rule);
+  const invalid = { ...w.task, goal: "" }; assert.equal(why(invalid, { ...base, task: invalid }), rule);
+  const reading = { ...w.task, mode: "read-only", scope: { ...w.task.scope, write: [] } }; assert.equal(why(reading, { ...base, task: reading }), rule);
+});
+
+test("run goes on while there is something to do and ends where a person is needed", async (t) => {
+  const k = setup(t); const l = k.ledger(); const e = k.engine(l); const { world: w } = k; k.start(e);
+  assert.deepEqual(await e.run(k.wf), { status: "waiting", state: "review_requested" });
+  assert.deepEqual(await e.run(k.wf, { idle: (v) => (v.state === "review_requested" ? w.review(v) : v.state === "ci_pending" && w.ci(v)) }), { status: "waiting", state: "decision_pending" });
+  l.halt({ by: "x", reason: "x" }, w.clock.now()); assert.equal((await e.run(k.wf)).status, "stopped"); await assert.rejects(e.run(k.wf, { max: 0 }), { code: "workflow_does_not_settle" });
 });
