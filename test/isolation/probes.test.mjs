@@ -9,8 +9,10 @@ import { DISPOSABLE, skip, temporaryDir } from './fixtures/jail-harness.mjs';
 // Each entry removes one control from a copy of the source. The probes must
 // notice, otherwise a passing qualification would prove nothing.
 const WEAKENED = {
-  'no network namespace': ['native/jail.c', 'CLONE_NEWNS | CLONE_NEWNET', 'CLONE_NEWNS', 'network.namespace'],
-  'no pid namespace': ['native/jail.c', 'CLONE_NEWNET | CLONE_NEWPID', 'CLONE_NEWNET', null],
+  'no network namespace': ['native/jail.c', 'CLONE_NEWNS | CLONE_NEWNET', 'CLONE_NEWNS', 'namespace.net'],
+  'no pid namespace': ['native/jail.c', 'CLONE_NEWNET | CLONE_NEWPID', 'CLONE_NEWNET', 'namespace.pid'],
+  'no ipc namespace': ['native/jail.c', ' | CLONE_NEWIPC', '', 'namespace.ipc'],
+  'no cgroup namespace': ['native/jail.c', ' | CLONE_NEWCGROUP', '', 'namespace.cgroup'],
   'no seccomp': ['seccomp.mjs', "op(LD, NR);\n", "op(LD, NR); op(RET, ALLOW);\n", 'syscall.socket-inet'],
   'x32 allowed': ['seccomp.mjs', 'op(JGE, 0x40000000, 0, 1); op(RET, KILL);', '', 'syscall.x32-abi'],
   'sockets allowed': ['seccomp.mjs', 'op(JEQ, 1, 1, 0); op(RET, errno(EACCES));', 'op(JEQ, 1, 1, 1); op(RET, errno(EACCES));', 'syscall.socket-inet'],

@@ -1,7 +1,7 @@
 // Isolation probes. The runner accepts no job until every one passes on this
 // host, with this image, in this boot. All targets are benign dummies made
 // here. The verdict is taken outside the jail from what the probe reports.
-import { copyFileSync, chmodSync, chownSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, chmodSync, chownSync, existsSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 
@@ -22,6 +22,7 @@ const o = {};
 const t = (k, f) => { try { o[k] = f(); } catch (e) { o[k] = 'E:' + (e.code || e.message); } };
 const st = Object.fromEntries(fs.readFileSync('/proc/self/status', 'utf8').trim().split('\\n').map((l) => l.split(/:\\s*/)));
 o.ids = [st.Uid, st.Gid, st.Groups || ''].join('|'); o.caps = [st.CapInh, st.CapPrm, st.CapEff, st.CapBnd, st.CapAmb]; o.nnp = st.NoNewPrivs; o.seccomp = st.Seccomp;
+o.ns = {}; for (const n of ['pid', 'net', 'mnt', 'ipc', 'uts', 'cgroup']) { try { o.ns[n] = fs.readlinkSync('/proc/self/ns/' + n); } catch (e) { o.ns[n] = 'E:' + e.code; } } o.ppid = process.ppid;
 o.env = Object.keys(process.env).sort(); o.cwd = process.cwd(); o.host = os.hostname();
 o.root = fs.readdirSync('/').sort(); o.dev = fs.readdirSync('/dev').sort();
 o.pids = fs.readdirSync('/proc').filter((x) => /^\\d+$/.test(x)).length; o.procsys = fs.existsSync('/proc/sys') || fs.existsSync('/proc/kcore');
@@ -81,6 +82,9 @@ export async function runProbes({ exec, probeBinary, stateDir, temporary, dispos
       add(`filesystem.${k.replaceAll(' ', '-')}`, v === (k === 'write /proc/x' ? 'E:ENOENT' : 'E:EROFS'), v);
     }
     add('filesystem.host-paths-absent', Object.entries(o).filter(([k]) => k.startsWith('exists ')).every(([, v]) => v === false), o);
+    // Compared with this process, by kernel identity. Counting visible processes alone passes when the host is quiet.
+    for (const [n, inside] of Object.entries(o.ns)) add(`namespace.${n}`, /^\w+:\[\d+\]$/.test(inside) && inside !== readlinkSync(`/proc/self/ns/${n}`), inside);
+    add('process.parent-is-init', o.ppid === 1, o.ppid);
     add('process.own-namespace', o.pids > 0 && o.pids <= 4 && o.procsys === false && o.host === 'dsi-jail', { pids: o.pids, procsys: o.procsys, host: o.host });
     add('process.no-inherited-files', o.fds.length === 0, o.fds);
     // Read from the namespace itself, so this holds without the seccomp filter.
