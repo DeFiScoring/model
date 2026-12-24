@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, copyFileSync, existsSync, lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hostFacts } from '../../src/isolation/host.mjs';
+import { buildImage } from '../../src/isolation/image.mjs';
 import { hostRefusals, prepareRunner, resolveLimits, Runner } from '../../src/isolation/runner.mjs';
 import { DISPOSABLE, realRunner, skip, syntheticRepo, temporaryDir } from './fixtures/jail-harness.mjs';
 
@@ -27,6 +28,7 @@ test('limits outside the range are refused', () => {
 test('qualification: every probe passes here and nothing is left', { skip, timeout: 120_000 }, async (t) => {
   const r = await realRunner(t);
   const q = r.qualification;
+  t.diagnostic(`qualified with cgroup v${r.identity.cgroup}, ${q.probes.length} probes`);
   assert.equal(q.passed, true);
   assert.ok(q.probes.length >= 70, String(q.probes.length));
   assert.equal(q.disposable_vm.verified, false, 'disposability is a statement, not a measurement');
@@ -49,4 +51,12 @@ test('no job without a current, matching, passing qualification', { skip, timeou
   assert.throws(() => r.createWorkspace({ repo, sha: shas[0] }), { code: 'runner_changed' });
   assert.throws(() => r.createWorkspace({ repo, sha: shas[0] }), { code: 'not_qualified' }, 'it does not recover by itself');
   assert.throws(() => new Runner(stateDir, hostFacts(), Date.now).createWorkspace({ repo, sha: shas[0] }), { code: 'not_qualified' });
+});
+
+test('image files belong to root, whoever owns the source', { skip }, (t) => {
+  const dir = temporaryDir(t); const node = join(dir, 'node');
+  copyFileSync(process.execPath, node); chownSync(node, 1000, 1000);
+  const { files } = buildImage(join(dir, 'image'), { programs: { '/usr/bin/node': node } });
+  const st = lstatSync(join(dir, 'image/usr/bin/node')); assert.deepEqual([st.uid, st.gid], [0, 0]);
+  assert.equal(files.find((f) => f.path === '/usr/bin/node').bytes, st.size);
 });
