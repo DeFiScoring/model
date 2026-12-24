@@ -3,6 +3,7 @@
 //         The model, retrieval and specialist arms are recorded as unrun.
 // roles   print the evidence gap of every specialist role
 import os from "node:os";
+import { digest } from "../../src/validation/kernel/canonical.mjs";
 import { suite } from "../protocol/suite.mjs";
 import { alwaysAbstain, emptyAnswer, unavailable } from "./arms.mjs";
 import { runArm } from "./run.mjs";
@@ -15,7 +16,7 @@ export async function floorReport() {
   const { manifest, tasks, answers } = suite(), environment = { node: process.version, platform: os.platform(), arch: os.arch() }, scored = [];
   const none = "no local model runtime is qualified or installed (issues 6 and 10)";
   for (const arm of [emptyAnswer(), alwaysAbstain("evidence_stale"), unavailable("local-model", "local-model", none), unavailable("retrieval", "retrieval", none), unavailable("specialists", "specialists", none)]) scored.push(await scoreRun(await runArm(arm, tasks.tasks, { budget: BUDGET, environment, monotonic: () => performance.now() }), { slots: manifest.slots, tasks: tasks.tasks, answers: answers.answers }));
-  return comparisonReport(scored, { baseline: "empty-answer" });
+  return comparisonReport(scored, { baseline: "empty-answer", registered: digest(manifest.slots) });
 }
 if (import.meta.main ?? process.argv[1]?.endsWith("evaluation/runner/cli.mjs")) {
   const cmd = process.argv[2];

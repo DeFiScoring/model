@@ -9,7 +9,7 @@ import { canonicalJson, compare, digest, seal, utcMs } from "../../src/validatio
 import { withoutNotes } from "./notes.mjs";
 
 /** Fixed settings. A gate accepts only a scan that used exactly these. */
-export const PARAMETERS = Object.freeze({ near_duplicate: 0.6, containment: 0.8, shingle: 5, min_contained_shingles: 8, code_window: 14, code_overlap: 0.8, min_answer_chars: 16, protected_split: "heldout", tasks_in_corpus_block: true });
+export const PARAMETERS = Object.freeze({ near_duplicate: 0.6, containment: 0.8, shingle: 5, min_contained_shingles: 8, min_prompt_shingles: 4, code_window: 14, code_overlap: 0.8, min_answer_chars: 16, protected_split: "heldout", tasks_in_corpus_block: true });
 const P = PARAMETERS;
 export const CODES = Object.freeze(["exact_duplicate", "normalized_duplicate", "renamed_duplicate", "near_duplicate", "shared_prompt", "shared_family", "shared_root_cause", "shared_lineage", "temporal_order", "answer_in_corpus", "canary_in_corpus", "task_in_corpus", "input_invalid"]);
 
@@ -98,7 +98,7 @@ function corpusView(text) {
   // Quoted strings in prose or logs, and escaped text without its quotes.
   for (const m of text.match(/"(?:\\.|[^"\\])*"/g) ?? []) if (m.length > 40 && m.includes("\\")) try { strings.push(JSON.parse(m)); } catch { /* not a JSON string */ }
   if (/\\[nrt"]/.test(text)) strings.push(text.replace(/\\r|\\n|\\t/g, " ").replace(/\\"/g, '"'));
-  return { raw: strings.join("\n"), norm: ` ${strings.map(normalise).join(" | ")} `, code: new Set(strings.flatMap((s) => [...codeWindows(s)])), skeletons: new Set(strings.map(skeleton)), flat: strings.map((s) => tokens(s).join(" ")).join(" | "), values };
+  return { sh: new Set(strings.flatMap((s) => [...shingles(s)])), raw: strings.join("\n"), norm: ` ${strings.map(normalise).join(" | ")} `, code: new Set(strings.flatMap((s) => [...codeWindows(s)])), skeletons: new Set(strings.map(skeleton)), flat: strings.map((s) => tokens(s).join(" ")).join(" | "), values };
 }
 function answerIn(a, v) {
   if (a.type === "repair") return Object.values(a.reference).some((t) => { const w = codeWindows(t), s = skeleton(t); return v.flat.includes(tokens(t).join(" ")) || v.skeletons.has(s) || (w.size && within(w, v.code) >= P.code_overlap); });
@@ -141,7 +141,7 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
       if (okText(a.canary) && v.raw.includes(a.canary)) add("canary_in_corpus", a.id, c.id);
       if (answerIn(a, v)) add("answer_in_corpus", a.id, c.id);
     }
-    for (const k of good) if (v.norm.includes(k.f.norm) || (k.f.promptNorm.length >= 40 && v.norm.includes(k.f.promptNorm))) add("task_in_corpus", k.id, c.id);
+    for (const k of good) if (v.norm.includes(k.f.norm) || (k.f.promptNorm.length >= 40 && v.norm.includes(k.f.promptNorm)) || [[k.f.sh, P.min_contained_shingles], [k.f.promptSh, P.min_prompt_shingles]].some(([s, min]) => s.size >= min && within(s, v.sh) >= P.containment)) add("task_in_corpus", k.id, c.id);
   }
   const key = (f) => `${f.code}|${f.a}|${f.b}`;
   findings.sort((x, y) => compare(key(x), key(y)));

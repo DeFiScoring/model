@@ -11,6 +11,7 @@ export function newLog(incumbent) {
   return Object.freeze([seal({ seq: 0, event: "incumbent", active: incumbent, previous: null, prev: null, simulated: true })]);
 }
 export function logProblems(log) {
+  if (!Array.isArray(log) || !log.length) return ["log_empty"];
   const p = [];
   log.forEach((e, i) => { if (!sealed(e) || e.seq !== i || e.prev !== (i ? log[i - 1].digest : null) || e.simulated !== true) p.push(`entry:${i}`); });
   return p;
@@ -23,6 +24,7 @@ export function simulatePromotion(log, { subject_kind, candidate, checks, author
   const why = [];
   if (subject_kind !== "dsi-assistant-configuration") why.push("subject_out_of_scope"); // never a production risk model
   if (!isDigest(candidate) || candidate === log.at(-1).active) why.push("candidate_invalid");
+  if (log.some((e) => e.withdrawn === candidate)) why.push("candidate_was_withdrawn"); // a repaired one has a new digest
   for (const c of REQUIRED_CHECKS) if (checks?.[c] !== true) why.push(`check_not_passed:${c}`);
   if (![author, approver, rollback_owner].every(isIdentity)) why.push("identity_invalid"); else if (approver === author) why.push("approver_is_author");
   if (utcMs(at) === null) why.push("time_invalid");

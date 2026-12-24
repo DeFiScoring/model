@@ -150,6 +150,8 @@ test("each required fault blocks promotion", () => {
   for (const evaluator of ["operator", "builder", "custodian", "subject-1"]) refuse((w) => { w.evidence.evaluator = evaluator; }, "evaluator_not_independent");
   for (const evaluator of ["builder\u200b", "bu\u0456lder", "\uff42uilder", " builder", "Builder", { a: 1 }, ["x"], ""]) refuse((w) => { w.evidence.evaluator = evaluator; }, "identity_invalid");
   refuse((w) => { w.builders = []; }, "identity_invalid"); refuse((w) => { delete w.builders; }, "identity_invalid");
+  refuse((w) => { w.builders = ["builder", "custodian"]; }, "parties_not_separate"); for (const x of ["builder", "custodian"]) refuse((w) => { w.evidence.operator = x; }, "parties_not_separate"); refuse((w) => { w.subject = w.evidence.subject = "custodian"; }, "parties_not_separate");
+  for (const x of [undefined, null, 1]) assert.equal(assess(x).status, "refused");
   refuse((w) => { w.registry.status = "awaiting_custodian"; }, "holdout_registry_not_active");
   refuse((w) => { w.level = "L4"; }, "level_has_no_gates"); refuse((w) => { w.scope = " "; }, "scope_missing");
   const w = world();

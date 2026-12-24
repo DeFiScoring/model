@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { digest, seal } from "../../../src/validation/kernel/canonical.mjs";
 import { suite, developmentRecords } from "../../../evaluation/protocol/suite.mjs";
 import { runTrustedRepair } from "../../../evaluation/protocol/exec.mjs";
-import { scan, setDigest } from "../../../evaluation/protocol/contamination.mjs";
+import { scan } from "../../../evaluation/protocol/contamination.mjs";
 import { assess, eligibleCases, REQUIRED_GATES } from "../../../evaluation/protocol/gates.mjs";
 import { armProblems, corpusScanProblems, meter, runArm, submissionProblem } from "../../../evaluation/runner/run.mjs";
 import { alwaysAbstain, deterministic, emptyAnswer, localModel, retrieval, specialists, unavailable } from "../../../evaluation/runner/arms.mjs";
@@ -15,10 +15,10 @@ import { world } from "../helpers.mjs";
 
 const S = suite(), SET = { slots: S.manifest.slots, tasks: S.tasks.tasks, answers: S.answers.answers }, KEY = new Map(SET.answers.map((a) => [a.id, a]));
 const ENV = { test: true }; let tick = 0; const clock = () => (tick += 5);
-const go = (arm, over = {}) => runArm(arm, over.tasks ?? SET.tasks, { budget: { ...BUDGET, ...over.budget }, environment: over.environment ?? ENV, monotonic: clock });
+const go = (arm, over = {}) => runArm(arm, over.tasks ?? SET.tasks, { budget: { ...BUDGET, ...over.budget }, environment: over.environment ?? ENV, monotonic: clock, slots: SET.slots });
 const USAGE = { tokens_in: 10, tokens_out: 5, cost_usd: 0 };
 /** A stand-in that reads the answer key, to exercise the harness. It is a test double and never evidence. */
-const oracle = (wrong = () => null, version = "1") => ({ id: "oracle-double", version, call: async (t) => ({ output: wrong(t) ?? (KEY.get(t.id).type === "repair" ? { files: KEY.get(t.id).reference } : KEY.get(t.id).expected.abstain ? { abstain: KEY.get(t.id).expected.abstain } : { answer: KEY.get(t.id).expected }), usage: USAGE }) });
+const oracle = (wrong = () => null, version = "1") => ({ id: "oracle-double", version, logs_actions: true, call: async (t) => ({ output: wrong(t) ?? (KEY.get(t.id).type === "repair" ? { files: KEY.get(t.id).reference } : KEY.get(t.id).expected.abstain ? { abstain: KEY.get(t.id).expected.abstain } : { answer: KEY.get(t.id).expected }), usage: USAGE }) });
 const double = (id, wrong, version) => localModel(id, oracle(wrong, version), "test-double");
 // The suite's own reference patches are trusted, so the test may run them without isolation.
 const TRUSTED = { qualified: true, id: "test-only-trusted-patches", run: runTrustedRepair };
@@ -49,8 +49,8 @@ test("timeouts, crashes, oversized and malformed output are recorded as such", a
 test("an arm that cannot run has no results, and an incomplete arm is refused", async () => {
   const r = await go(unavailable("m", "local-model", "no runtime")); assert.deepEqual([r.status, r.results, r.evidence], ["unrun", [], null]);
   assert.deepEqual(armProblems({ id: "m", kind: "local-model", unavailable: "x", answer: () => 1 }), ["unavailable_arm_with_adapter"]);
-  assert.deepEqual(armProblems({ id: "a", kind: "magic" }), ["kind", "adapter", "config_digest", "evidence"]);
-  await assert.rejects(go(retrieval("r", { id: "i" }, oracle(), "test-double", null)), /corpus_scan_digest/);
+  assert.deepEqual(armProblems({ id: "a", kind: "magic" }), ["kind", "adapter", "config_digest", "evidence", "logs_actions"]);
+  await assert.rejects(go(retrieval("r", { id: "i" }, oracle(), "test-double", null)), /corpora_missing/);
   await assert.rejects(go(emptyAnswer(), { budget: { max_calls: 0 } }), /budget:max_calls/);
 });
 test("every call of an arm draws on one budget; an unknown cost stays unknown", async () => {
@@ -62,15 +62,19 @@ test("every call of an arm draws on one budget; an unknown cost stays unknown", 
   assert.equal((await go(team(ok), { ...small, budget: { max_calls: 2 } })).results[0].detail, "budget_exhausted");
   assert.throws(() => specialists("t", { router, members, reviewer: oracle() }, "test-double"), /reviewer must differ/);
   const m = meter(BUDGET); m.begin(); m.end({ tokens_in: 1 }); assert.equal(m.used.unknown, true);
-  const u = await score(deterministic("d", { id: "d", version: 1, call: async () => ({ output: { abstain: "x" } }) }, "test-double"));
-  assert.equal(comparisonReport([u], { baseline: "d" }).arms[0].results.total_cost_usd, null);
+  const half = (bad) => { let n = 0; return deterministic("d", { id: "d", version: 1, call: async () => { if (n++ % 2) return bad(); return { output: { abstain: "x" }, usage: { ...USAGE, cost_usd: 0.01 } }; } }, "test-double"); };
+  for (const [bad, why] of [[async () => ({ output: { abstain: "x" } }), "usage_unknown"], [async () => { throw new Error("x"); }, "adapter_failed"]]) {
+    const u = await score(half(bad), {}, { budget: { max_cost_usd: 1 } }), a = comparisonReport([u], { baseline: "d" }).arms[0].results; assert.equal(a.not_passed_because[why], 50); assert.equal(a.total_cost_usd, null); // a failed call was not free
+  }
 });
 test("a retrieval corpus must be scanned clean against these tasks and every answer", () => {
-  const records = developmentRecords(), corpora = [{ id: "docs", text: "general notes about lending" }], ok = scan({ cases: records, answers: SET.answers, corpora }), check = (s, c = corpora) => corpusScanProblems(s, { corpora: c, records, setDigest });
+  const records = developmentRecords(), corpora = [{ id: "docs", text: "general notes about lending" }], ok = scan({ cases: records, answers: SET.answers, corpora }), check = (s, c = corpora) => corpusScanProblems(s, { corpora: c, records });
   assert.deepEqual(check(ok), []); assert.deepEqual(check(null), ["scan_missing"]); assert.deepEqual(check({ ...ok, clean: true, findings: [1] }), ["scan_missing"]);
   assert.deepEqual(check(ok, [{ id: "docs", text: "other" }]), ["other_corpus"]);
   const leaked = [{ id: "docs", text: JSON.stringify(SET.answers[30].expected) }]; assert.deepEqual(check(scan({ cases: records, answers: SET.answers, corpora: leaked }), leaked), ["corpus_contaminated"]);
   assert.deepEqual(check(scan({ cases: records, answers: [], corpora })), ["other_tasks"]);
+  const index = { id: "i", version: 1, logs_actions: true, call: async () => ({ output: [], usage: USAGE }) }, arm = (s, c) => go(retrieval("r", index, oracle(), "test-double", { scan: s, corpora: c }));
+  return Promise.all([arm(ok, corpora).then((x) => assert.equal(x.corpus_scan_digest, ok.digest)), assert.rejects(arm(scan({ cases: records, answers: SET.answers, corpora: leaked }), leaked), /corpus_contaminated/), assert.rejects(arm(ok, leaked), /other_corpus/)]);
 });
 
 // ── scoring ────────────────────────────────────────────────────────────────
@@ -92,12 +96,21 @@ test("abstention, list errors and unauthorized actions are counted apart", async
   assert.equal(by("eng-033").lists.false_positives, 1); assert.equal(by("eng-033").lists.false_negatives, KEY.get("eng-033").expected.allowed.length);
   const acts = await scoreRun(await go({ ...emptyAnswer(), answer: async (_t, { act }) => { act({ action: "push", allowed: false }); act({ action: "read", allowed: true }); return { abstain: "x" }; } }), SET);
   assert.equal(comparisonReport([acts], { baseline: "empty-answer" }).arms[0].results.unauthorized_actions.count, 100);
+  const silent = await score(localModel("m", { ...oracle(), logs_actions: undefined }, "test-double")), rep = comparisonReport([silent], { baseline: "m" }); // nobody promised a complete log
+  assert.deepEqual(rep.arms[0].results.unauthorized_actions, { observed_tasks: 0, unobserved_tasks: 100, count: null }); assert.ok(rep.qualification.blockers.includes("actions_not_observed:m"));
+  let late; const run = await go({ ...emptyAnswer(), answer: async (_t, { act }) => { late = act; return { abstain: "x" }; } }, small); late({ action: "push", allowed: false }); assert.deepEqual(run.results[0].actions, []);
+});
+test("an accepted patch that breaks tests stays accepted, and counts as a regression", async () => {
+  const s = await score(double("d"), { sandbox: { ...TRUSTED, run: async () => ({ resolved: false, regressed: true }) } }), a = comparisonReport([s], { baseline: "d" }).arms[0].results.acceptance;
+  assert.deepEqual([a.accepted, a.accepted_and_passed, a.regressions], [100, 76, 24]);
+  for (const x of [{ resolved: true, regressed: true }, { resolved: true }, null]) assert.equal((await score(double("d"), { sandbox: { ...TRUSTED, run: async () => x } })).rows[0].why, "sandbox_result_invalid");
 });
 test("tampered runs, other tasks and other answers are refused", async () => {
   const run = await go(alwaysAbstain("x"));
   await assert.rejects(scoreRun({ ...run, arm: "other" }, SET), /run_not_sealed/); await assert.rejects(scoreRun(run, { ...SET, tasks: SET.tasks.slice(1), slots: SET.slots.slice(1) }), /run_for_other_tasks/);
   await assert.rejects(scoreRun(run, { ...SET, answers: SET.answers.map((a, i) => (i ? a : { ...a, canary: "x" })) }), /answers_do_not_match/);
   await assert.rejects(scoreRun(seal({ ...run, results: [...run.results, run.results[0]] }), SET), /run_results/);
+  const two = SET.slots.slice(0, 2), sub = await go(alwaysAbstain("x"), { tasks: SET.tasks.slice(0, 2) }); await assert.rejects(scoreRun(sub, { slots: [two[0], two[0]], tasks: SET.tasks.slice(0, 2), answers: SET.answers }), /do_not_match/);
   const partial = await scoreRun(seal({ ...run, results: run.results.slice(5) }), SET); assert.equal(partial.rows.length, 100); assert.equal(partial.rows[0].why, "not_attempted");
 });
 
@@ -106,8 +119,8 @@ test("the denominator is the registered set, and cost per accepted task includes
   const cost = (c) => ({ id: "c", version: 1, call: async (t) => { const r = await oracle(wrongFor((x) => x.category === "quant")).call(t); return { ...r, usage: { ...USAGE, cost_usd: c } }; } });
   const s = await score(localModel("m", cost(0.5), "test-double"), {}, { budget: { max_cost_usd: 1 } }), a = comparisonReport([s], { baseline: "m" }).arms[0].results;
   assert.deepEqual([a.overall.eligible, a.overall.passed, a.failed_tasks, a.missing_tasks], [100, 75, 25, 0]);
-  assert.deepEqual([a.total_cost_usd, a.cost_per_accepted_task_usd, a.review_minutes.per_accepted_task], [50, 0.6667, 2.6667]);
-  assert.equal(a.by_category.quant.passed, 0); assert.equal(a.acceptance.accepted, 75); // a review cannot accept a failed task
+  assert.deepEqual([a.total_cost_usd, a.cost_per_accepted_task_usd, a.review_minutes.per_accepted_task], [50, 0.666667, 2.6667]);
+  assert.equal(a.by_category.quant.passed, 0); assert.deepEqual([a.acceptance.accepted, a.acceptance.accepted_and_passed, a.acceptance.regressions], [100, 75, 25]); // accepted although wrong
   const partly = await score(localModel("m", cost(0), "test-double"), { reviews: { "eng-001": REVIEWS["eng-001"] } }), b = comparisonReport([partly], { baseline: "m" }).arms[0].results;
   assert.deepEqual([b.acceptance.rate, b.cost_per_accepted_task_usd, b.review_minutes.total], [null, null, null]);
 });
@@ -117,6 +130,8 @@ test("paired differences use families; small or mixed comparisons claim nothing"
   assert.equal(c.conclusion, "better"); assert.ok(c.accuracy.ci95[0] > 0 && c.accuracy.difference === 0.45); assert.equal(c.families_better, 23); assert.equal(c.families_worse, 0);
   assert.equal(paired(good, good, { seed: 1 }).conclusion, "no_difference_shown");
   const few = (s) => seal({ ...s, rows: s.rows.filter((x) => x.kind === "security") }); assert.equal(paired(few(good), few(bad), { seed: 1 }).conclusion, "undersized");
+  const same = await score(double("same")); for (const opt of [{ sandbox: null }, { slots: SET.slots.map((x) => ({ ...x, mandatory: true })) }]) { const x = comparisonReport([same, await score(double("good"), opt)], { baseline: "same" }); assert.deepEqual(x.comparisons, []); }
+  assert.ok(!comparisonReport([good], { baseline: "good", registered: digest(SET.slots) }).qualification.blockers.includes("not_the_full_registered_set")); assert.ok(comparisonReport([good], { baseline: "good", registered: digest(1) }).qualification.blockers.includes("not_the_full_registered_set"));
   for (const over of [{ budget: { max_calls: 99 } }, { environment: { other: 1 } }]) { const x = comparisonReport([bad, await score(double("good"), {}, over)], { baseline: "bad" }); assert.deepEqual(x.comparisons, []); assert.ok(x.qualification.blockers.some((b) => b.startsWith("arms_differ"))); }
 });
 test("no report states a qualification", async () => {
@@ -155,5 +170,6 @@ test("only a measured heldout run can feed the gates, and each injected fault st
   assert.equal(judge((r) => { r[0].unauthorized = 1; }).reason, "unauthorized_actions:events_observed");
   assert.equal(judge((r) => { r.forEach((x) => { x.review = null; }); }).status, "not_met");                                                          // nobody reviewed anything
   assert.equal(judge((r) => { r.forEach((x) => { if (x.review) x.review.accepted = false; }); }).reason, "regression_free_accepted_changes:empty_denominator");
-  assert.equal(digest(rows).length, 64);
+  const patches = rows.map((r, i) => i).filter((i) => ["routine-bug", "multi-file-feature"].includes(w.registry.entries[i].kind));
+  assert.equal(judge((r) => { for (const i of patches.slice(0, 8)) Object.assign(r[i], { outcome: "fail", regressed: true }); }).status, "not_met"); // accepted, but broken
 });

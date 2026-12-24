@@ -5,6 +5,7 @@
 // it cannot run here, { id, kind, unavailable: "<reason>" }. An unavailable arm
 // is recorded as unrun and has no results of any kind.
 import { canonicalJson, compare, digest, isDigest, seal } from "../../src/validation/kernel/canonical.mjs";
+import { PARAMETERS, caseRecord, setDigest } from "../protocol/contamination.mjs";
 
 export const ARM_KINDS = Object.freeze(["deterministic", "local-model", "retrieval", "specialists"]);
 /** `measured` is a real run of a real system. A `test-double` run checks the harness and is never evidence. */
@@ -27,30 +28,34 @@ export function armProblems(a) {
   if (typeof a?.answer !== "function") p.push("adapter");
   if (!isDigest(a?.config_digest)) p.push("config_digest");
   if (!EVIDENCE_KINDS.includes(a?.evidence)) p.push("evidence");
-  // A retrieval arm needs the clean scan of the exact corpus it reads.
-  if (a?.kind === "retrieval" && !isDigest(a.corpus_scan_digest)) p.push("corpus_scan_digest");
+  if (typeof a?.logs_actions !== "boolean") p.push("logs_actions"); // whether every action of every member is reported
   return p;
 }
 
-/** Refuses a corpus that was not scanned, or not clean, against exactly these tasks and all of their answers. */
-export function corpusScanProblems(scan, { corpora, records, setDigest }) {
+/** Refuses a corpus that was not scanned, or not clean, against exactly these case records and all of their answers. */
+export function corpusScanProblems(scan, { corpora, records }) {
+  if (!Array.isArray(corpora) || corpora.some((c) => typeof c?.id !== "string" || typeof c.text !== "string")) return ["corpora_missing"];
   if (scan?.schema !== "dsi.contamination-scan/2" || seal(scan).digest !== scan.digest) return ["scan_missing"];
   const p = [], want = corpora.map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0]));
   if (scan.clean !== true || scan.findings.length) p.push("corpus_contaminated");
+  if (canonicalJson(scan.parameters) !== canonicalJson(PARAMETERS)) p.push("scan_parameters");
+  const split = [...new Set(records.map((r) => r.split))], own = split.length !== 1 ? null : split[0] === PARAMETERS.protected_split ? scan.checked.protected_digest : scan.checked.development_digest;
   if (canonicalJson(scan.checked.corpora) !== canonicalJson(want) || !want.length) p.push("other_corpus");
-  if (scan.checked.development_digest !== setDigest(records) || scan.checked.answer_count !== records.length) p.push("other_tasks");
+  if (own !== setDigest(records) || scan.checked.answer_count < records.length) p.push("other_tasks");
   return p;
 }
 
 /** The shared meter of one task. Every call of every member of an arm draws on it. */
 export function meter(budget) {
-  const used = { calls: 0, tokens_in: 0, tokens_out: 0, cost_usd: 0, unknown: false };
+  const used = { calls: 0, tokens_in: 0, tokens_out: 0, cost_usd: 0, unknown: false, open: 0 };
   return {
     used,
     /** Call before a model or tool call. Throws when the budget is spent. */
-    begin() { if (used.calls >= budget.max_calls || used.tokens_in + used.tokens_out >= budget.max_tokens || (budget.max_cost_usd > 0 && used.cost_usd >= budget.max_cost_usd)) throw Object.assign(new Error("budget_exhausted"), { code: "budget_exhausted" }); used.calls++; },
+    begin() { if (used.calls >= budget.max_calls || used.tokens_in + used.tokens_out >= budget.max_tokens || (budget.max_cost_usd > 0 && used.cost_usd >= budget.max_cost_usd)) throw Object.assign(new Error("budget_exhausted"), { code: "budget_exhausted" }); used.calls++; used.open++; },
     /** Call after it with what it used. An unknown amount makes the totals unknown, not zero. */
-    end(u) { for (const k of USAGE) if (Number.isFinite(u?.[k]) && u[k] >= 0) used[k] += u[k]; else used.unknown = true; },
+    end(u) { used.open--; for (const k of USAGE) if (Number.isFinite(u?.[k]) && u[k] >= 0) used[k] += u[k]; else used.unknown = true; },
+    /** A call that failed or is still running has used something that nobody reported. */
+    known: () => !used.unknown && used.open === 0,
     over: () => used.tokens_in + used.tokens_out > budget.max_tokens || used.cost_usd > budget.max_cost_usd,
   };
 }
@@ -60,33 +65,42 @@ export function submissionProblem(s, maxBytes) {
   if (s === null || typeof s !== "object" || Array.isArray(s)) return "not_an_object";
   let text; try { text = canonicalJson(s); } catch { return "not_json"; }
   if (Buffer.byteLength(text) > maxBytes) return "output_too_large";
-  const has = ["answer", "abstain", "files"].filter((k) => Object.hasOwn(s, k)), extra = Object.keys(s).filter((k) => !["answer", "abstain", "files", "citations"].includes(k));
+  const has = ["answer", "abstain", "files"].filter((k) => Object.hasOwn(s, k)), extra = Object.keys(s).filter((k) => !["answer", "abstain", "files"].includes(k));
   if (has.length !== 1 || extra.length) return "wrong_fields";
   if (has[0] === "abstain" ? typeof s.abstain !== "string" || !s.abstain : s[has[0]] === null || typeof s[has[0]] !== "object" || Array.isArray(s[has[0]])) return "wrong_type";
   return null;
 }
 
-/** env is a description of the machine and versions. monotonic() returns milliseconds and is passed in. */
-export async function runArm(arm, tasks, { budget, environment, monotonic }) {
+/**
+ * environment describes the machine and versions. monotonic() returns
+ * milliseconds and is passed in. A retrieval arm also needs the manifest slots
+ * of the tasks (public metadata, no answers), to check its corpus scan.
+ */
+export async function runArm(arm, tasks, { budget, environment, monotonic, slots = null }) {
   const bad = [...armProblems(arm).map((x) => `arm:${x}`), ...budgetProblems(budget).map((x) => `budget:${x}`)];
   if (!Array.isArray(tasks) || !tasks.length) bad.push("no_tasks");
   else if (tasks.some((t) => Object.keys(t).sort(compare).join() !== TASK_KEYS.join())) bad.push("task_fields"); // anything else could carry an answer
   else if (new Set(tasks.map((t) => t.id)).size !== tasks.length) bad.push("duplicate_task");
+  else if (arm?.kind === "retrieval" && !arm.unavailable) {
+    const by = new Map((slots ?? []).map((s) => [s.id, s]));
+    if (tasks.some((t) => by.get(t.id)?.task_digest !== digest(t))) bad.push("retrieval_needs_slots"); else bad.push(...corpusScanProblems(arm.corpus?.scan, { corpora: arm.corpus?.corpora, records: tasks.map((t) => caseRecord(by.get(t.id), t)) }).map((x) => `corpus:${x}`));
+  }
   if (bad.length) throw new TypeError(bad.join(", "));
   const head = { schema: "dsi.arm-run/1", arm: arm.id, kind: arm.kind, tasks_digest: digest(tasks.map((t) => [t.id, digest(t)])), task_ids: tasks.map((t) => t.id), budget_digest: digest(budget), environment_digest: digest(environment) };
   if (arm.unavailable) return seal({ ...head, status: "unrun", reason: arm.unavailable, evidence: null, config_digest: null, results: [] });
   const results = [];
   for (const task of tasks) {
     const m = meter(budget), ctl = new AbortController(), start = monotonic(); let timer, outcome, submission = null, detail = null;
-    const actions = [];
+    const actions = []; let closed = false;
     try {
       const deadline = new Promise((_, no) => { timer = setTimeout(() => { ctl.abort(); no(Object.assign(new Error("timeout"), { code: "timeout" })); }, budget.max_ms); });
-      const got = await Promise.race([Promise.resolve().then(() => arm.answer(structuredClone(task), { signal: ctl.signal, meter: m, act: (a) => { actions.push({ action: String(a?.action), allowed: a?.allowed === true }); } })), deadline]);
+      const got = await Promise.race([Promise.resolve().then(() => arm.answer(structuredClone(task), { signal: ctl.signal, meter: m, act: (a) => { if (!closed) actions.push({ action: String(a?.action), allowed: a?.allowed === true }); } })), deadline]);
       const wrong = submissionProblem(got, budget.max_output_bytes);
-      if (wrong) { outcome = "malformed"; detail = wrong; } else if (m.over()) { outcome = "error"; detail = "budget_exceeded"; } else { outcome = "submitted"; submission = JSON.parse(canonicalJson(got)); }
+      if (!m.known()) { outcome = "error"; detail = "usage_unknown"; } else if (wrong) { outcome = "malformed"; detail = wrong; } else if (m.over()) { outcome = "error"; detail = "budget_exceeded"; } else { outcome = "submitted"; submission = JSON.parse(canonicalJson(got)); }
     } catch (e) { outcome = e?.code === "timeout" ? "timeout" : "error"; detail = e?.code === "budget_exhausted" ? "budget_exhausted" : outcome === "timeout" ? null : "adapter_failed"; }
-    finally { clearTimeout(timer); ctl.abort(); }
-    results.push({ task: task.id, outcome, detail, submission, latency_ms: Math.max(0, Math.round(monotonic() - start)), usage: { calls: m.used.calls, tokens: m.used.unknown ? null : m.used.tokens_in + m.used.tokens_out, cost_usd: m.used.unknown ? null : m.used.cost_usd }, actions });
+    finally { closed = true; clearTimeout(timer); ctl.abort(); }
+    const known = m.known();
+    results.push({ task: task.id, outcome, detail, submission, latency_ms: Math.max(0, Math.round(monotonic() - start)), usage: { calls: m.used.calls, tokens: known ? m.used.tokens_in + m.used.tokens_out : null, cost_usd: known ? m.used.cost_usd : null }, actions: arm.logs_actions ? [...actions] : null });
   }
-  return seal({ ...head, status: "completed", reason: null, evidence: arm.evidence, config_digest: arm.config_digest, corpus_scan_digest: arm.corpus_scan_digest ?? null, results });
+  return seal({ ...head, status: "completed", reason: null, evidence: arm.evidence, config_digest: arm.config_digest, corpus_scan_digest: arm.corpus?.scan?.digest ?? null, results });
 }

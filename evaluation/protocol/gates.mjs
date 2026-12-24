@@ -178,6 +178,11 @@ export function evidenceRefusals(e, { dictionary, registry, developmentDigest, n
   }
   if (!Array.isArray(builders) || !builders.length || ![e.subject, e.evaluator, e.operator, ...builders].every(isIdentity)) p.push("identity_invalid");
   else if ([e.operator, e.subject, registry.implementation_role, registry.custodian_role, ...builders].includes(e.evaluator)) p.push("evaluator_not_independent");
+  else {
+    // The implementer may be one of the builders. Everyone else is a different party.
+    const parties = [e.subject, e.evaluator, e.operator, registry.custodian_role, ...new Set([registry.implementation_role, ...builders])];
+    if (new Set(parties).size !== parties.length) p.push("parties_not_separate");
+  }
   p.push(...scanProblems(e.contamination, registry, developmentDigest));
   // Marking a case used or burned after the run would remove a poor result, so a run needs a registry of sealed cases only.
   if (registry.entries.some((x) => x.status !== "sealed")) p.push("registry_has_exposed_cases");
@@ -209,8 +214,9 @@ const refusal = (reason, now) => seal({ schema: "dsi.qualification-assessment/2"
  *          evidence, attestations, builders, now }. `developmentDigest` is the
  * digest of the public suite the private cases were compared with.
  */
-export function assess({ decision = null, verifyDecision = null, ...input }) {
-  let x;
+export function assess(all) {
+  if (!isObject(all)) return refusal("input_malformed", null);
+  const { decision = null, verifyDecision = null, ...input } = all; let x;
   // Work on a plain copy, so that what is digested is what is judged.
   try { x = JSON.parse(canonicalJson(input)); } catch { return refusal("input_malformed", input?.now); }
   try { return judge(x, decision, verifyDecision); } catch { return refusal("input_malformed", x.now); }

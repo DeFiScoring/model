@@ -149,6 +149,8 @@ test("a renamed solution is found inside a larger file; canaries and leaked task
   assert.deepEqual(run(`x ${a.canary}`), ["canary_in_corpus"]);
   assert.deepEqual(run(cases[40].text), ["task_in_corpus"]);
   assert.deepEqual(run(cases[40].prompt), ["task_in_corpus"]);
+  const near = cases.flatMap((c) => { const w = c.text.split(" "), m = Math.floor(w.length / 2); return [{ id: `${c.id}:mid`, text: w.map((x, i) => (i === m ? "changed" : x)).join(" ") }, { id: `${c.id}:end`, text: c.prompt.split(" ").slice(0, -1).join(" ") }]; });
+  const found = new Set(scan({ cases, corpora: near }).findings.map((f) => `${f.a}>${f.b}`)); assert.deepEqual(near.filter((c) => !found.has(`${c.id.split(":")[0]}>${c.id}`)).map((c) => c.id), []);
   const published = scan({ cases, corpora: [{ id: "c", text: JSON.stringify(tasks) }] }).findings;
   assert.equal(new Set(published.map((f) => f.a)).size, 100);
 });

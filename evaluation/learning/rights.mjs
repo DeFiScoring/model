@@ -2,17 +2,20 @@
 // purpose and does not follow from another one: permission to retrieve a text
 // is not permission to train on it. A record is only as usable as its whole
 // ancestry, and anything unknown is a refusal.
+import { isIdentity } from "../protocol/holdout.mjs";
 import { compare, digest, isDigest, seal, utcMs } from "../../src/validation/kernel/canonical.mjs";
 
+/** Where admitted material may come from. Anything else, benchmark material included, is refused. */
+export const ORIGINS = Object.freeze(["synthetic", "authored", "public-source"]);
 export const PURPOSES = Object.freeze(["retrieve", "tool-fixture", "prompt-example", "train-experiment"]);
 
 /** Reasons one record, on its own, may not serve the purpose at this time. */
 function ownProblems(r, purpose, now) {
   const p = [];
   if (!isDigest(r.content_digest)) p.push("content_not_pinned");
-  if (r.origin === "evaluation" || r.evaluation_family) p.push("evaluation_lineage");
+  if (!ORIGINS.includes(r.origin) || r.split !== "development" || (r.evaluation_family ?? null) !== null) p.push("evaluation_lineage_or_unknown_origin");
   if (r.classification !== "public" && r.classification !== "synthetic") p.push("not_public_or_synthetic");
-  if (r.admission !== "admitted" || !r.admitted_by || r.admitted_by === r.author) p.push("not_independently_admitted");
+  if (r.admission !== "admitted" || !isIdentity(r.author) || !isIdentity(r.admitted_by) || r.admitted_by === r.author) p.push("not_independently_admitted");
   if (r.revoked_at !== null) p.push("revoked");
   if (r.consent === "withdrawn") p.push("consent_withdrawn"); else if (r.consent !== "granted" && r.consent !== "not_required") p.push("consent_unknown");
   const g = Array.isArray(r.rights) ? r.rights.filter((x) => x?.purpose === purpose) : [];
