@@ -1,5 +1,6 @@
 // Replays past tasks with and without memory, as of their original date, and compares the diagnoses.
 import { digest } from "../lib/canonical.mjs";
+import { fail } from "../lib/errors.mjs";
 
 /** The simplest use of memory: name a cause only when exactly one current cause fits. A model can take this place. */
 export const singleCause = async (_task, found) => (found && !found.ambiguous && found.hits.length ? found.hits[0].body.cause.id : null);
@@ -10,6 +11,8 @@ export const singleCause = async (_task, found) => (found && !found.ambiguous &&
  */
 export async function replayTasks({ memory, tasks, diagnose = singleCause }) {
   const rows = [];
+  // Without these fields the answer cannot be left out or recognised, and the run would only look valid.
+  for (const t of tasks) if (![t.id, t.task_id, t.repo, t.as_of, t.true_cause].every((x) => typeof x === "string" && x) || !/^[0-9a-f]{40}$/.test(t.base_sha) || !/^[0-9a-f]{64}$/.test(t.answer?.patch_digest) || !/^[0-9a-f]{40}$/.test(t.answer?.post_fix_sha)) fail("usage", "replay_task_malformed");
   for (const { true_cause, answer, ...task } of tasks) {
     const found = memory.lookup({ fingerprint: task.fingerprint, as_of: task.as_of, repo: task.repo, replay: { task_id: task.task_id, base_sha: task.base_sha } });
     const shown = JSON.stringify(found), leaked = [answer.patch_digest, answer.post_fix_sha].some((x) => shown.includes(x));

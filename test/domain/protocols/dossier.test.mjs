@@ -31,7 +31,7 @@ test("one upgraded proxy has the right implementation on both sides of the block
   const { added, removed } = compareViews(view(199, 20), view(200, 20)); assert.ok(added.includes("claim.impl-2") && removed.includes("claim.impl-1-ended"));
 });
 test("two pools with one name stay two pools", () => {
-  const r = createRegistry([d()]); assert.deepEqual(r.findByLabel("pool").map((x) => x.entity_id), ["pool", "pool-etherfi"]);
+  const r = createRegistry([d()]); const now = { block: 300, known_at: day(20) }; assert.deepEqual(r.findByLabel("pool", now).map((x) => x.entity_id), ["pool", "pool-etherfi"]);
   const at = { block: 300, known_at: day(20) }; assert.equal(r.deployment(KEY, "pool", at).implementation.id, "pool-impl-2"); assert.equal(r.deployment(KEY, "pool-etherfi", at).implementation.id, "pool-impl-1");
 });
 test("a mirrored source adds no independence, and dependent price feeds are shown", () => {
@@ -95,4 +95,33 @@ test("a withdrawal claim removes the claim it replaces from the day it was known
 });
 test("equal dossiers have equal digests, and a view does not change its input", () => {
   const x = d(), before = dossierDigest(x); asOf(x, { block: 300, known_at: day(20) }); assert.equal(dossierDigest(x), before); assert.equal(dossierDigest(d()), before);
+});
+
+// Cases from the independent review of this module.
+const at300 = { block: 300, known_at: day(20) }, claim = (c, base, o) => ({ ...structuredClone(c[base]), ...o });
+test("a hypothesis is never an implementation or an edge, and real evidence is not blocked by one", () => {
+  const idea = { id: "claim.guess", evidence_class: "hypothesis", source_ids: [], derived_from: [] };
+  const only = edit((o, c) => { o.claims = o.claims.filter((x) => !["claim.impl-2"].includes(x.id)); o.claims.push(claim(c, "impl-2", idea)); }), v = asOf(only, at300);
+  assert.equal(createRegistry([only]).deployment(KEY, "pool", at300).code, "implementation_without_evidence"); assert.ok(!v.edges.some((e) => e.claim_id === "claim.guess")); assert.deepEqual(v.hypothetical_edges.map((e) => e.claim_id), ["claim.guess"]);
+  const both = edit((o, c) => o.claims.push(claim(c, "impl-2", { ...idea, object: { entity: "pool-impl-1" } }))), r = createRegistry([both]).deployment(KEY, "pool", at300); assert.equal(r.implementation.id, "pool-impl-2"); assert.deepEqual(r.hypotheses, ["claim.guess"]);
+  const judged = edit((_o, c) => { c["impl-2"].evidence_class = "expert_judgment"; }); assert.equal(createRegistry([judged]).deployment(KEY, "pool", at300).code, "implementation_not_observed");
+});
+test("an address is unknown before its source was captured and after that source was withdrawn", () => {
+  const x = d(); x.entities.find((e) => e.id === "pool").address = { value: `0x${"1".repeat(40)}`, source_id: "src-chain-b" }; x.synthetic = false;
+  const citation = { schema: "dsi.citation.v1", kind: "document", source_id: `src_${"1".repeat(32)}`, revision: "rev_1", object_digest: "1".repeat(64), text_digest: "2".repeat(64), locator: { start_char: 0, end_char: 9 } }; for (const s of x.sources) s.citation = citation; for (const e of x.entities) if ("synthetic" in e.address) e.address = { unknown: "not looked up" };
+  const r = createRegistry([x]), addr = (block, n, o) => r.deployment(KEY, "pool", { block, known_at: day(n) }, o).address; assert.equal(addr(300, 20), `0x${"1".repeat(40)}`); assert.ok("unknown" in addr(150, 8)); assert.ok("unknown" in addr(150, 20, { withdrawn: ["src-chain-b"] })); assert.ok("unknown" in r.findByLabel("pool", { block: 150, known_at: day(8) })[0].address);
+});
+test("a conclusion ends with its premise, at an upgrade and at a review date", () => {
+  const x = edit((o, c) => o.claims.push(claim(c, "impl-2", { id: "claim.audited", predicate: "parameter", object: { name: "audited", value: true }, evidence_class: "expert_judgment", source_ids: [], derived_from: ["claim.impl-2"], effective: { from_block: 100, to_block: null } }))); x.claims.find((c) => c.id === "claim.impl-2").effective.to_block = 400;
+  assert.ok(ids(asOf(x, at300)).includes("claim.audited")); const after = asOf(x, { ...at300, block: 400 }); assert.ok(!ids(after).includes("claim.audited")); assert.equal(after.excluded.find((e) => e.claim_id === "claim.audited").reason, "premise_lost");
+  const y = edit((_o, c) => { c["feed-eth-provider"].review_expires_at = day(19); }); assert.ok(!ids(asOf(y, at300)).includes("claim.shared-feed-risk"));
+});
+test("a conclusion is as independent as its weakest premise, and long chains stay fast", () => {
+  const x = edit((o, c) => o.claims.push(claim(c, "threshold", { id: "claim.both", object: { name: "both", value: 1 }, evidence_class: "expert_judgment", source_ids: [], known_at: day(16), derived_from: ["claim.threshold", "claim.impl-2"] }))); assert.equal(asOf(x, at300).claims.find((c) => c.id === "claim.both").independent_groups.length, 1);
+  const big = edit((o, c) => { let prev = ["claim.threshold", "claim.impl-2"]; for (let i = 0; i < 60; i++) { const two = ["a", "b"].map((s) => `claim.n${i}${s}`); for (const id of two) o.claims.push(claim(c, "threshold", { id, object: { name: id, value: 1 }, evidence_class: "expert_judgment", source_ids: [], known_at: day(16), derived_from: prev })); prev = two; } }), t = performance.now(); assert.ok(ids(asOf(big, at300)).includes("claim.n59b")); assert.ok(performance.now() - t < 2000);
+});
+test("two governors or token supplies conflict, equal findings do not, and another network abstains", () => {
+  const x = edit((o, c) => { o.claims.push(claim(c, "impl-2", { id: "claim.impl-2-again" })); for (const v of [1, 2]) o.claims.push(claim(c, "threshold", { id: `claim.supply-${v}`, predicate: "tokenomics", domain: "tokenomics", object: { name: "max_supply", value: v } })); const g = o.claims.find((y) => y.predicate === "governed_by" && y.subject === "pool"); o.claims.push({ ...structuredClone(g), id: "claim.gov-other", object: { entity: "emergency" } }); });
+  const v = asOf(x, at300); assert.deepEqual(v.conflicts.map((c) => c.slot).sort(), ["pool governed_by", "wsteth tokenomics max_supply"]); assert.deepEqual(createRegistry([x]).deployment(KEY, "pool", at300).implementation.claim_ids, ["claim.impl-2", "claim.impl-2-again"]);
+  const other = edit((o) => { o.entities.find((e) => e.id === "pool").network = "eip155:8453"; }); assert.equal(createRegistry([other]).deployment(KEY, "pool", at300).code, "entity_on_other_network");
 });

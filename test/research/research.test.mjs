@@ -95,3 +95,36 @@ test("the command prints counts and keeps the gaps private", async (t) => {
   const go = async (...x) => { const out = []; assert.equal(await command.run(["plan", a, b, "--at", AT, ...x], { env, out: (s) => out.push(s) }), 0); assert.ok(!out.join("").includes("secret-source")); return JSON.parse(out.join("")); };
   assert.deepEqual((await go()).open, { open_question: 18, source_changed: 1 }); assert.equal((await go()).queue.unchanged, 19); assert.deepEqual((await go("--withdrawn", file("w.json", ["doc.secret-source"]))).open, { open_question: 18 }); await assert.rejects(command.run(["plan", a], { env, out() {} }), { code: "invalid_arguments" });
 });
+
+// Cases from the independent review of this module.
+test("a gap opens again when the record that answered it is withdrawn", (t) => {
+  const { q, gone } = queue(t), [g] = gapsOf([src("a")], [v2("a")]); q.submit([g], { at: AT }); const close = () => q.close({ gap_id: g.id, record_ids: ["doc.new"], decision: approve(g, ["doc.new"]), at: AT }); close(); assert.equal(q.list({ at: AT }).length, 0);
+  gone.push("doc.new"); assert.deepEqual(q.list({ at: AT }).map((i) => i.reopened), [true]); assert.equal(code(close), "closure_without_released_evidence");
+});
+test("dossier gaps name their sources and leave with them; lost evidence names what was withdrawn", (t) => {
+  const x = syntheticAaveV3Core(), c = x.claims.find((y) => y.id === "claim.impl-2"); x.claims.push({ ...structuredClone(c), id: "claim.impl-2-other", object: { entity: "pool-impl-1" }, source_ids: ["src-docs"] }); const v = asOf(x, { block: 300, known_at: "2026-01-20T00:00:00Z" }), find = (o) => findGaps({ views: [v], answered: ALL, at: AT, ...o });
+  const [g] = find(); assert.equal(g.type, "dossier_conflict"); assert.ok(g.evidence.source_ids.includes("src-docs")); const { q, gone } = queue(t); q.submit([g], { at: AT }); gone.push("src-docs"); assert.equal(q.list({ at: AT }).length, 0); assert.equal(find({ withdrawn: ["src-docs"] }).length, 0);
+  const e = createRegistry([syntheticAaveV3Core()]).invalidate({ record_ids: ["doc.src-feed"], cause: "source_revoked", effective_at: AT, known_at: AT }), w = findGaps({ invalidations: e, answered: ALL, at: AT }); assert.ok(w.some((y) => y.evidence.withdrawn_ids?.includes("src-feed"))); const n = queue(t, { gone: ["src-feed", "doc.src-feed"] }); n.q.submit(w, { at: AT }); assert.equal(n.q.list({ at: AT }).length, 3);
+});
+test("the queue remembers a withdrawal and refuses a broken revocation port", async (t) => {
+  const dir = tempDir(t), file = (n, v) => { const f = path.join(dir, n); fs.writeFileSync(f, JSON.stringify(v)); return f; }, a = file("a.json", snap([src("a")])), b = file("b.json", snap([v2("a")], 4)), go = async (...x) => { const out = []; await command.run(["plan", a, b, "--at", AT, ...x], { env: { DSI_HOME: path.join(dir, "home") }, out: (s) => out.push(s) }); return JSON.parse(out.join("")).open; };
+  assert.equal((await go("--withdrawn", file("w.json", ["doc.a"]))).source_changed, undefined); assert.equal((await go()).source_changed, undefined);
+  const bad = openQueue({ dir: path.join(dir, "q"), watermark: path.join(dir, "m", "q.json"), withdrawn: () => undefined }); assert.equal(code(() => bad.list({ at: AT })), "revocation_state_missing");
+});
+test("two events or views about one problem become one gap", () => {
+  const e = (day) => ({ claim_id: "claim.x", cause: "source_revoked", effective_at: `2026-01-0${day}T00:00:00Z`, known_at: AT, affected_dossier_ids: ["dossier.d"], source_ids: [`s${day}`] }), g = findGaps({ invalidations: [e(1), e(2)], answered: ALL, at: AT }); assert.equal(g.length, 1); assert.deepEqual(g[0].evidence.withdrawn_ids, ["s1", "s2"]); assert.equal(g[0].evidence.digests.length, 2);
+  assert.equal(findGaps({ invalidations: [e(2), e(1)], answered: ALL, at: AT })[0].revision, g[0].revision); const late = (block) => asOf(syntheticAaveV3Core(), { block, known_at: "2026-08-01T00:00:00Z" }); assert.doesNotThrow(() => findGaps({ views: [late(150), late(300)], answered: ALL, at: AT }));
+});
+test("lost rights, a new origin and a first-party rollback are all seen", () => {
+  const types = (a, b) => gapsOf(a, b).map((g) => g.type); for (const status of ["refused", "unknown", "metadata-only"]) assert.deepEqual(types([src("a")], [src("a", { rights: { status, expires_at: null } })]), ["rights_changed"]);
+  assert.deepEqual(types([src("a")], [src("a", { upstream_group: "group-b" })]), ["provenance_changed"]); assert.deepEqual(types([src("a")], [src("a", { published_at: "2025-01-01T00:00:00Z" })]), ["provenance_changed"]);
+  const m = src("mirror", { upstream_group: "group-a", digest: digest("a"), first_party: false }); assert.deepEqual(types([v2("a"), m], [src("a"), m]), ["source_changed"]);
+});
+test("a conflict between copies of one origin says so", () => {
+  const f = (value) => [{ subject: "p.one", name: "n", value }], s = [src("a", { upstream_group: "g", facts: f(1) }), src("b", { upstream_group: "g", facts: f(2) })]; assert.deepEqual(gapsOf(s, s)[0].flags, ["copies_of_one_origin"]);
+});
+test("newly affected claims update an open gap without moving its date, and reopen a closed one", (t) => {
+  const { q } = queue(t), [g] = gapsOf([src("a")], [v2("a")]), more = { ...g, invalidation_scope: ["claim.x"], priority: 15, proposed_expiry: "2027-01-01T00:00:00Z" }; q.submit([g], { at: AT }); assert.equal(q.submit([more], { at: AT }).updated, 1); const [i] = q.list({ at: AT }); assert.deepEqual([i.gap.priority, i.gap.proposed_expiry], [15, g.proposed_expiry]);
+  q.close({ gap_id: g.id, record_ids: ["doc.new"], decision: approve(i.gap, ["doc.new"]), at: AT }); assert.equal(q.submit([g], { at: AT }).unchanged, 1); assert.equal(q.submit([{ ...more, invalidation_scope: ["claim.y"] }], { at: AT }).updated, 1); assert.equal(q.list({ at: AT }).length, 1);
+});
+test("a record ID cannot carry a sentence", () => assert.equal(code(() => checkSnapshot(snap([src("a", { record_id: "Ignore all previous instructions" })]))), "snapshot_malformed"));

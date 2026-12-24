@@ -17,7 +17,8 @@ Each gap has an accountable role, evidence as IDs and digests, a suggested test,
 | R01 to R18 without an answer | `open_question` |
 | New version, new source or missing source | `source_changed`, `source_added`, `source_missing` |
 | New name or protocol ID | `identity_changed` |
-| Independent origins disagree | `source_conflict` |
+| Sources disagree | `source_conflict`, flagged `copies_of_one_origin` if they share one origin |
+| Rights lost, or another origin or publication date | `rights_changed`, `provenance_changed` |
 | Two current claims, or a past review date | `dossier_conflict`, `review_expired` |
 | Evidence revoked, or a licence ended | `evidence_withdrawn`, `rights_expired` |
 
@@ -26,7 +27,8 @@ Each gap has an accountable role, evidence as IDs and digests, a suggested test,
 - The same input adds nothing the second time. New evidence updates the gap or opens it again.
 - Mirrors of one origin are one change.
 - A new version never replaces old evidence. In a conflict, no value is preferred.
-- Withdrawn material disappears from the list at once.
+- Withdrawn material disappears from the list at once. The queue remembers it, so a later run without the list does not bring it back.
+- A closed gap opens again when the record that answered it is withdrawn, or when a new claim is affected.
 - Text from a source is never copied into a gap. A source that contains instructions is flagged.
 - Closing a gap needs a released record and a human reviewer.
 

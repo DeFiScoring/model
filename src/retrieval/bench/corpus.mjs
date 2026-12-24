@@ -19,14 +19,14 @@ export function chunkOf(c, revision = REVISION) {
   return { id: c.id, title: c.title, text: c.text, digest: h, citation: { schema: "dsi.citation.v1", kind: "git", repo: "example/synthetic", commit: revision, path: c.path, blob: h.slice(0, 40), start_line: c.start_line, end_line: c.start_line + lines - 1, start_byte: 0, end_byte: Buffer.byteLength(c.text), span_sha256: h } };
 }
 /** Stand-in for a release store. withdraw() acts like a revocation notice. */
-export function memoryStore(passages, { noEmbedding = [] } = {}) {
+export function memoryStore(passages, { noEmbedding = [], otherAudience = [] } = {}) {
   const gone = new Set();
   const release = { generation: 1, manifest_sha256: digest(passages.map((p) => p.digest)) };
   return {
     withdraw: (...ids) => ids.forEach((id) => gone.add(id)),
     view: ({ use = "rag" } = {}) => {
-      const hidden = (p) => (gone.has(p.id) ? "revoked" : use === "embedding" && noEmbedding.includes(p.id) ? "right_not_granted" : null);
-      return { release, notice: { sequence: gone.size + 1, sha256: digest([...gone].sort()) }, passages: passages.filter((p) => !hidden(p)), excluded: passages.filter(hidden).map((p) => ({ id: p.id, reason: hidden(p) })) };
+      const hidden = (p) => (gone.has(p.id) ? "revoked" : use === "embedding" && noEmbedding.includes(p.id) ? "right_not_granted" : otherAudience.includes(p.id) ? "audience_not_granted" : null);
+      return { use, hidden: passages.filter(hidden).map((p) => ({ id: p.id, reason: hidden(p), supersedes: p.supersedes, claim: p.claim, stance: p.stance })), release, notice: { sequence: gone.size + 1, sha256: digest([...gone].sort()) }, passages: passages.filter((p) => !hidden(p)), excluded: passages.filter(hidden).map((p) => ({ id: p.id, reason: hidden(p) })) };
     },
     recheck: (_view, ids) => ({ live: ids.filter((id) => !gone.has(id)) }),
   };

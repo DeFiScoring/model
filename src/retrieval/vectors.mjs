@@ -13,9 +13,13 @@ function check(vectors, count, dim) {
   return vectors.map((v) => unit(Float64Array.from(v)));
 }
 
-/** passages must come from a view with use "embedding". A right to quote is not a right to embed. */
-export async function buildVectors({ embedder, passages, scope, batch = 16, signal }) {
-  const entries = new Map();
+/**
+ * view: store.view({ use: "embedding" }). A right to quote is not a right to embed, so a view for another use is refused.
+ * chunks: code chunks, with a scope such as { revision }.
+ */
+export async function buildVectors({ embedder, view = null, chunks = [], scope = view?.release, batch = 16, signal }) {
+  if (view ? view.use !== "embedding" || chunks.length : chunks.some((c) => c.citation?.kind !== "git")) fail("refused", "embedding_right_missing");
+  const passages = view ? view.passages : chunks, entries = new Map();
   for (let i = 0; i < passages.length; i += batch) {
     signal?.throwIfAborted();
     const part = passages.slice(i, i + batch), out = check(await embedder.embed(part.map(textOf), { signal }), part.length, embedder.dim);

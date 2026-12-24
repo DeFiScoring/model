@@ -19,8 +19,11 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - Without an exclusion list, nothing is eligible.
 - Code and documents are ranked separately. A result is capped for each source and each pool.
 - When a passage belongs to a disputed claim, the other side is returned too. They are packed together or not at all.
+- At most `max_opposing` passages are added for each missing side. If the other side exists but this reader may not see it, or its review has expired, the passage has `other_side: "not_available"`.
+- Naming a function does not support an answer by itself. The rest of the question needs support too, in the same passage or in a related one.
+- Text whose correction was revoked stays superseded.
 - A rejected or superseded finding is returned as history. It cannot support an answer by itself.
-- Vectors need the separate `embedding` right. They are bound to one model, dimension, text form and release. If any of them differs, the arm is skipped and the result lists it in `degraded`.
+- Vectors need the separate `embedding` right. `buildVectors()` accepts only a view for that use. They are bound to one model, dimension, text form and release. If any of them differs, the arm is skipped and the result lists it in `degraded`.
 - `status: "refused"` means that the caller must abstain.
 
 ## Comparison
@@ -41,6 +44,10 @@ What this shows:
 - Hashed n-grams did not find more passages than words did. They stay available but are off by default.
 - **All 10 paraphrased questions are refused.** The passage is often found, but nothing proves that it is relevant. A learned model may close this gap.
 - The website's retriever leaves abstention to its caller, so its 0/9 is by design. It indexes code only, so the documents were given to it as stand-in files.
+
+## Token budget
+
+`estimateTokens()` is meant to be too high. Compared with the Qwen3 tokenizer on the first 4,000 bytes of 538 website files, it was 1.1 to 2.2 times the real count and never below it. The earlier rule of three bytes for each token was too low for 88 of 150 JSON files. Pass `count_tokens` when the limit is hard.
 
 ## Limitations
 

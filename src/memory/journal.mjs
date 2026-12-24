@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { canonical, digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { stateRoot } from "../lib/state-dir.mjs";
+import { withLock } from "../intake/lock.mjs";
 
 const START = "0".repeat(64);
 export function openJournal({ dir, watermark, faults = () => {} }) {
@@ -40,11 +41,11 @@ export function openJournal({ dir, watermark, faults = () => {} }) {
   }
   return {
     entries: () => read().entries,
-    append(event) {
-      const lock = path.join(root, "writer.lock");
-      try { fs.writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 }); } catch (e) { if (e.code === "EEXIST") fail("refused", "store_locked"); throw e; }
-      try {
+    /** guard(entries) sees the log under the lock. It throws, or returns false when there is nothing to add. */
+    append(event, guard = () => true) {
+      return withLock(path.join(root, "writer.lock"), () => {
         const { entries, head, bytes } = read(), body = { seq: entries.length, prev: head, event }, e = { ...body, digest: digest(body) };
+        if (guard(entries) === false) return null;
         // The first mark comes before the first entry. A crash between them would otherwise look like a lost mark.
         if (!entries.length && !fs.existsSync(mark)) setMark({ count: 0, head: START });
         const fd = fs.openSync(file, fs.existsSync(file) ? "r+" : "wx", 0o600);
@@ -52,7 +53,7 @@ export function openJournal({ dir, watermark, faults = () => {} }) {
         faults("appended");
         setMark({ count: entries.length + 1, head: e.digest });
         return e.digest;
-      } finally { fs.rmSync(lock, { force: true }); }
+      });
     },
   };
 }

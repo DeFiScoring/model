@@ -147,14 +147,17 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
       const m = loadMark(), { notice } = loadNotice(m), a = m.active ?? fail("no_release");
       if (generationRevoked(notice, a.generation)) fail("release_revoked");
       const { manifest, items } = loadGeneration(a), time = now();
-      const passages = [], out = [], all = items.map((x) => passageOf(x.record));
+      const passages = [], out = [], hidden = [], all = items.map((x) => passageOf(x.record));
       // Text derived from evaluation material leaks it, so descendants go too.
       const held = new Set(all.filter((p) => excluded(exclusion, p)).map((p) => p.id)), dead = deadRecords(items, notice), tainted = deadRecords(items, notice, held);
       for (const p of all) {
         const reason = dead.has(p.id) ? "revoked" : tainted.has(p.id) ? "evaluation_material" : grantAllows(p.grant, { use, purpose, audience, at: time });
-        if (reason) out.push({ id: p.id, reason }); else passages.push(p);
+        if (!reason) { passages.push(p); continue; }
+        out.push({ id: p.id, reason });
+        // Lets a reader say that a claim is disputed or was replaced, without the text. Evaluation material leaves no trace.
+        if (reason !== "evaluation_material") hidden.push({ id: p.id, reason, supersedes: p.supersedes, claim: p.claim, stance: p.stance });
       }
-      return { release: { channel, generation: a.generation, manifest_sha256: a.manifest_sha256, expires_at: manifest.expires_at }, notice: { sequence: m.notice.sequence, sha256: m.notice.sha256 }, use, purpose, audience, passages, excluded: out };
+      return { release: { channel, generation: a.generation, manifest_sha256: a.manifest_sha256, expires_at: manifest.expires_at }, notice: { sequence: m.notice.sequence, sha256: m.notice.sha256 }, use, purpose, audience, passages, hidden, excluded: out };
     },
 
     /** IDs from an earlier view that may still be shown. It fails when nothing may be shown at all. */

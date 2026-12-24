@@ -13,7 +13,7 @@ export function checkSnapshot(s) {
   if (!hasExactly(s, ["schema", "id", "taken_at", "sources"]) || s.schema !== "dsi.source-snapshot.v1" || !id(s.id) || !isUtc(s.taken_at) || !Array.isArray(s.sources)) bad("fields");
   for (const [i, x] of s.sources.entries()) {
     const no = (what) => bad(`source ${i}: ${what}`);
-    if (!hasExactly(x, SOURCE) || !id(x.id) || seen.has(x.id) || !(x.record_id === null || typeof x.record_id === "string") || !id(x.protocol_id) || !id(x.upstream_group)) no("identity");
+    if (!hasExactly(x, SOURCE) || !id(x.id) || seen.has(x.id) || !(x.record_id === null || id(x.record_id)) || !id(x.protocol_id) || !id(x.upstream_group)) no("identity");
     if (typeof x.title !== "string" || typeof x.version !== "string" || !DIGEST.test(x.digest) || typeof x.first_party !== "boolean") no("fields");
     if (x.url !== null && !(typeof x.url === "string" && URL.canParse(x.url) && new URL(x.url).protocol === "https:" && !new URL(x.url).username)) no("url");
     if (x.url !== null && PRIVATE_LOCATION.test(x.url)) no("private location");
@@ -53,9 +53,11 @@ export function diffSnapshots(before, after, { withdrawn = [] } = {}) {
       else if (!old.some((x) => originOf(x) === originOf(s))) report("added", s);
       continue;
     }
-    // A mirror that catches up with an origin we already have is not news.
-    const known = p.digest !== s.digest && old.some((x) => originOf(x) === originOf(s));
+    // A mirror that catches up with an origin we already have is not news. A first-party source that goes back is.
+    const known = !s.first_party && p.digest !== s.digest && old.some((x) => originOf(x) === originOf(s));
     if (!known && (p.digest !== s.digest || p.version !== s.version)) report("changed", s, { from: { version: p.version, digest: p.digest }, facts: factChanges(p, s) });
+    if (rightsAt(p, before.taken_at) === "cleared" && !["cleared", "expired"].includes(rightsAt(s, after.taken_at))) report("rights_changed", s, { from: { status: p.rights.status } });
+    if (p.upstream_group !== s.upstream_group || (p.published_at !== s.published_at && p.digest === s.digest && p.version === s.version)) report("provenance_changed", s, { from: { upstream_group: p.upstream_group, published_at: p.published_at } });
     if (p.protocol_id !== s.protocol_id || normalizeText(p.title) !== normalizeText(s.title)) report("renamed", s, { from: { source_id: p.id, protocol_id: p.protocol_id } });
   }
   for (const s of old) if (!is.has(s.id) && !changes.some((c) => c.kind === "possible_rename" && c.from.source_id === s.id)) report("missing", s);
@@ -65,7 +67,7 @@ function factChanges(a, b) {
   const key = (f) => `${f.subject} ${f.name}`, old = new Map(a.facts.map((f) => [key(f), f]));
   return b.facts.filter((f) => !old.has(key(f)) || old.get(key(f)).value !== f.value).map((f) => ({ subject: f.subject, name: f.name }));
 }
-/** Facts for which independent origins give different values. No value is preferred, and a newer date does not win. */
+/** Facts for which sources give different values. One group in independent_groups means two copies of one origin. No value is preferred, and a newer date does not win. */
 function factConflicts(sources) {
   const facts = new Map();
   for (const s of sources) for (const f of s.facts) { const k = canonical([f.subject, f.name]); facts.set(k, [...(facts.get(k) ?? []), { source_id: s.id, group: s.upstream_group, value: f.value, protocol_id: s.protocol_id }]); }

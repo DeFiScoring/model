@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { digest } from "../../src/lib/canonical.mjs";
@@ -12,7 +13,7 @@ import { replayTasks } from "../../src/memory/replay.mjs";
 import { openMemory, revocationsOf } from "../../src/memory/store.mjs";
 import { samples } from "../support/samples.mjs";
 import { tempDir } from "../support/repo.mjs";
-import { channel } from "../knowledge/support/release.mjs";
+import { admitAll, channel } from "../knowledge/support/release.mjs";
 
 const hex = (c, n = 64) => digest(c).slice(0, n), REPO = "example/synthetic", ENV = { runtime: "node 22" };
 const FP = fingerprint({ test: "limiter resets", error: "AssertionError", message: "expected 3 but got 0 after 120ms", frames: [{ file: "/w/src/limiter.mjs", name: "reset" }] }).id;
@@ -31,7 +32,7 @@ function submission(x, { at = "2026-01-10T00:00:00Z", receipts = x.kind === "rep
   return { experience: x, receipts, at, decision: { ...structuredClone(samples.decision), subject: { kind: "evidence", digest: digest(experienceSubject(x, receipts)) }, decided_at: "2026-01-05T00:00:00Z", expires_at: "2027-01-01T00:00:00Z", ...decision } };
 }
 function setup(t, { base = tempDir(t), state = { sequence: 1, withdrawn: [] }, impact = createImpactMap(), ...o } = {}) {
-  const open = (p = {}) => openMemory({ attempts: path.join(base, "attempts"), verified: path.join(base, "verified"), watermarks: path.join(base, "marks"), impact, revocations: () => state, exclusion: exclusionList({ version: "none" }), ...o, ...p });
+  const open = (p = {}) => openMemory({ attempts: path.join(base, "attempts"), verified: path.join(base, "verified"), watermarks: path.join(base, "marks"), impact, revocations: () => state, exclusion: exclusionList({ version: "none" }), now: () => Date.parse("2026-01-02T00:00:00Z"), ...o, ...p });
   return { base, state, impact, open, m: open() };
 }
 const ask = (m, o = {}) => m.lookup({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z", ...o });
@@ -135,4 +136,43 @@ test("a replay measures the effect of memory and is invalid when an answer is vi
   const early = task("early", { as_of: "2026-01-04T00:00:00Z" }), own = task("first", { answer: { patch_digest: first.body.patch_digest, post_fix_sha: first.body.post_fix_sha } }), r = await replayTasks({ memory: m, tasks: [task("again"), early, own, task("misled", { true_cause: "cause.other" })] });
   assert.deepEqual([r.valid, r.leaks, r.better, r.worse], [true, 0, 1, 1]); assert.deepEqual(r.rows.map((x) => x.after), ["right", "none", "none", "wrong"]);
   assert.equal((await replayTasks({ memory: m, tasks: [task("leak", { answer: { patch_digest: first.body.patch_digest, post_fix_sha: hex("n", 40) } })] })).valid, false);
+});
+
+// Cases from the independent review of this module.
+const LATER = "2026-01-30T00:00:00Z", tries = (m, as_of = "2026-02-01T00:00:00Z") => m.attempts({ fingerprint: FP, as_of }).map((a) => a.id);
+test("a revoked ancestor stays revoked after the next release and a restart", (t) => {
+  const ch = channel(t), store = ch.open(), records = admitAll(ch.intake, [{ path: "a.md", data: "Parent." }, { path: "b.md", data: "Child." }, { path: "c.md", data: "Other." }]), of = (s) => records.find((r) => r.data.text === s); of("Child.").depends_on = [of("Parent.").record_id];
+  store.applyNotice(ch.notice()); store.activate(ch.release(records)); const s = setup(t, { revocations: revocationsOf(store) }); s.m.admit(submission(repair("exp.clock", { parents: [of("Child.").record_id] })));
+  ch.time += 3_600_000; store.applyNotice(ch.notice({ records: [{ record_id: of("Parent.").record_id, reason_code: "incorrect" }] })); store.activate(ch.release([of("Other.")])); assert.equal(ask(s.open({ impact: createImpactMap() })).hits.length, 0);
+});
+test("withdrawing by a plain ID works, and an unused input is reported", (t) => {
+  const { m, impact } = setup(t); m.recordAttempt(attempt()); m.admit(submission(repair())); const w = (input) => m.withdraw({ input, reason: "Wrong.", at: LATER });
+  assert.equal(w("doc.nobody").known, false); assert.deepEqual(w("exp.clock").known, true); assert.equal(ask(m).hits.length, 0); assert.deepEqual(tries(m), ["attempt.timeout"]); assert.equal(w("attempt.timeout").known, true); assert.deepEqual(tries(m), []); assert.ok(impact.withdrawn().includes("memory:exp.clock"));
+});
+test("revoking the source of an attempt reaches the attempt, the repair that names it and its plans", (t) => {
+  const { m, impact, state } = setup(t); m.recordAttempt(attempt("attempt.a", { parents: ["doc.raw"] })); m.admit(submission(repair("exp.clock", {}, { failed_attempts: ["attempt.a"] }))); impact.register({ id: "plan.p", kind: "plan", parents: ["attempt:attempt.a"] });
+  Object.assign(state, { sequence: 2, withdrawn: ["doc.raw"] }); assert.equal(ask(m).hits.length, 0); assert.deepEqual(tries(m), []); assert.equal(impact.isLive("plan.p"), false); assert.equal(code(() => m.admit(submission(repair("exp.new", {}, { failed_attempts: ["attempt.a"] })))), "input_withdrawn");
+});
+const decided = (citation, o = {}) => ({ ...repair("exp.decision", o), kind: "decision", body: { statement: "Use code-unit order.", rationale: "Locale order differs.", rejected_options: [], citations: [citation] } });
+const DOC = { schema: "dsi.citation.v1", kind: "document", source_id: `src_${"1".repeat(32)}`, revision: "rev_1", object_digest: "1".repeat(64), text_digest: "2".repeat(64), locator: { start_char: 0, end_char: 9 } };
+test("a cited source is a parent, and a cited evaluation file is refused", (t) => {
+  const { m, state, open } = setup(t); assert.equal(code(() => m.admit(submission(decided(DOC, { parents: [] })))), "memory_malformed"); m.admit(submission(decided(DOC))); const look = (x) => x.lookup({ kind: "decision", as_of: "2026-02-01T00:00:00Z" }).hits.length; assert.equal(look(m), 1);
+  const git = samples.citation.kind === "git" ? samples.citation : null; assert.ok(git); assert.equal(code(() => m.admit(submission({ ...decided({ ...git, path: "tools/intel/bench/answers.json" }), id: "exp.x" }))), "evaluation_material"); assert.equal(code(() => open({ exclusion: exclusionList({ version: "1", digests: [git.span_sha256] }) }).admit(submission({ ...decided(git), id: "exp.x" }))), "evaluation_material");
+  Object.assign(state, { sequence: 2, withdrawn: [DOC.source_id] }); assert.equal(look(m), 0);
+});
+test("an exclusion that is added later hides stored entries and attempts", (t) => {
+  const { m, open } = setup(t); m.recordAttempt(attempt()); m.admit(submission(repair())); const held = open({ exclusion: exclusionList({ version: "2", ids: ["task.limiter"] }) }), r = ask(held); assert.deepEqual([r.hits, r.history, r.withheld], [[], [], 1]); assert.deepEqual(tries(held), []);
+});
+test("a second writer cannot replace an entry between check and write", (t) => {
+  const base = tempDir(t); let race = null; const { m, open } = setup(t, { base, revocations: () => { const go = race; race = null; go?.(); return { sequence: 1, withdrawn: [] }; } }), other = open();
+  race = () => { race = null; other.admit(submission(repair("exp.clock", {}, { cause: { id: "cause.other", text: "Another cause." } }))); }; assert.equal(code(() => m.admit(submission(repair()))), "experience_changed"); assert.deepEqual(ask(open()).hits.map((h) => h.body.cause.id), ["cause.other"]);
+  fs.writeFileSync(path.join(base, "verified", "writer.lock"), String(spawnSync(process.execPath, ["-e", ""]).pid)); assert.equal(m.admit(submission(repair("exp.after-kill"))).status, "admitted");
+});
+test("an attempt counts from the day it was written down", (t) => {
+  const { m } = setup(t, { now: () => Date.parse("2026-06-01T00:00:00Z") }); m.recordAttempt(attempt()); assert.deepEqual(tries(m, "2026-02-01T00:00:00Z"), []); assert.deepEqual(tries(m, "2026-06-02T00:00:00Z"), ["attempt.timeout"]);
+});
+test("a replay hides the answer, what replaced it and its traces, and refuses a task that it cannot check", async (t) => {
+  const { m } = setup(t); m.admit(submission(repair("exp.old"))); m.admit(submission(repair("exp.answer", { task_id: "task.past", supersedes: "exp.old" }), { at: "2026-01-11T00:00:00Z" })); m.admit(submission(repair("exp.answer-2", { supersedes: "exp.answer" }), { at: "2026-01-12T00:00:00Z" }));
+  m.withdraw({ input: "exp.answer", reason: "x", at: LATER }); const r = ask(m, { replay: { task_id: "task.past", base_sha: hex("z", 40) } }); assert.deepEqual([r.hits.map((h) => h.id), r.history, r.withheld], [["exp.old"], [], 0]);
+  assert.equal(code(() => ask(m, { replay: { task_id: "task.past" } })), "replay_task_malformed"); await assert.rejects(replayTasks({ memory: m, tasks: [{ id: "a", fingerprint: FP, as_of: LATER, repo: REPO, true_cause: "c", answer: {} }] }), { code: "replay_task_malformed" });
 });

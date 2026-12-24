@@ -3,8 +3,20 @@ import { digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { normalizeText } from "../intake/kit.mjs";
 
-/** One token for three UTF-8 bytes, rounded up. It counts too many for ordinary text, which keeps the budget safe. */
-export const estimateTokens = (s) => Math.ceil(Buffer.byteLength(s) / 3);
+/**
+ * An estimate that is meant to be too high. Digits, symbols and mixed or very long runs count one token for each character, words one
+ * for each started group of four letters, other scripts one for each byte. The README has the measurement.
+ * Pass count_tokens from the real tokenizer when the limit is hard.
+ */
+export function estimateTokens(s) {
+  let n = 0;
+  for (const [run] of s.matchAll(/[A-Za-z0-9]+|\s+|[^A-Za-z0-9\s]+/g)) {
+    if (/^[A-Za-z]{1,40}$/.test(run)) n += /[a-z]/.test(run) ? run.split(/(?<=[a-z])(?=[A-Z])/).reduce((k, w) => k + Math.ceil(w.length / 4), 0) : Math.ceil(run.length / 2);
+    else if (/^\s/.test(run)) n += run === " " ? 0 : 1 + Math.floor(run.length / 16);
+    else n += Buffer.byteLength(run);
+  }
+  return n;
+}
 
 /** A citation as text. A document shows its own locator and never a line number. */
 export function formatCitation(c) {
@@ -38,14 +50,15 @@ export function packContext({ query, result, budget_tokens, count_tokens = estim
   const omitted = [], citations = [], seen = new Set();
   let body = "";
   for (const g of groups) {
-    const items = g.filter((p) => !seen.has(p.digest) || !omitted.push({ id: p.id, reason: "duplicate_text" }));
+    // One side of a dispute is never dropped as a repeat, because the other side would then stand alone.
+    const items = g.length > 1 ? g : g.filter((p) => !seen.has(p.digest) || !omitted.push({ id: p.id, reason: "duplicate_text" }));
     if (items.some((p) => p.text.includes(nonce))) { items.forEach((p) => omitted.push({ id: p.id, reason: "delimiter_collision" })); continue; }
     let text = "";
     const cited = items.map((p, i) => {
       const cid = `C${citations.length + i + 1}`, source = formatCitation(p.source);
-      const block = `<<BLOCK ${nonce} [${cid}] kind=${p.kind} trust=${p.trust} state=${p.state}${p.confidence ? ` confidence=${p.confidence}` : ""}${p.stance ? ` claim=${p.claim} stance=${p.stance}` : ""}${p.disputed ? " DISPUTED" : ""}${p.injection_suspect ? " contains-instruction-like-text" : ""} source="${attribute(source)}">>\n${inert(p.text)}\n<<END BLOCK ${nonce} [${cid}]>>\n`;
+      const block = `<<BLOCK ${nonce} [${cid}] kind=${p.kind} trust=${p.trust} state=${p.state}${p.confidence ? ` confidence=${p.confidence}` : ""}${p.stance ? ` claim=${p.claim} stance=${p.stance}` : ""}${p.disputed ? " DISPUTED" : ""}${p.other_side ? " other-side-not-available" : ""}${p.injection_suspect ? " contains-instruction-like-text" : ""} source="${attribute(source)}">>\n${inert(p.text)}\n<<END BLOCK ${nonce} [${cid}]>>\n`;
       text += block;
-      return { cid, id: p.id, source: p.source, citation: `[${cid}] ${source}`, digest: p.digest, version: p.source.kind === "git" ? p.source.commit : p.source.revision, release: p.kind === "code" ? null : result.release, tokens: count(block), confidence: p.confidence, trust: p.trust, state: p.state, supported: p.supported, ...(p.claim ? { claim: p.claim, stance: p.stance, disputed: p.disputed } : {}) };
+      return { cid, id: p.id, source: p.source, citation: `[${cid}] ${source}`, digest: p.digest, version: p.source.kind === "git" ? p.source.commit : p.source.revision, release: p.kind === "code" ? null : result.release, tokens: count(block), confidence: p.confidence, trust: p.trust, state: p.state, supported: p.supported, ...(p.claim ? { claim: p.claim, stance: p.stance, disputed: p.disputed, ...(p.other_side ? { other_side: p.other_side } : {}) } : {}) };
     });
     if (count(head + body + text + foot) > budget_tokens) { items.forEach((p) => omitted.push({ id: p.id, reason: g.length > 1 ? "dispute_over_budget" : "over_budget" })); continue; }
     body += text;

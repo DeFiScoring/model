@@ -13,13 +13,29 @@ export const closureSubject = (gap, record_ids) => ({ schema: "dsi.gap-closure.v
 export function openQueue({ dir, watermark, withdrawn, released = () => false }) {
   if (typeof withdrawn !== "function") fail("revocation_state_missing");
   const log = openJournal({ dir, watermark });
-  function load() {
+  /** Everything that was ever withdrawn. A later call that forgets the list does not bring material back. */
+  function withdrawnNow() {
+    const now = withdrawn();
+    if (!Array.isArray(now) || now.some((x) => typeof x !== "string")) fail("revocation_state_missing");
+    return new Set([...log.entries().filter((e) => e.type === "withdrawn").flatMap((e) => e.ids), ...now]);
+  }
+  function load(gone) {
     const items = new Map();
     for (const e of log.entries()) {
+      if (e.type === "withdrawn") continue;
       if (e.type === "gap") items.set(e.gap.id, { gap: e.gap, status: "open", first_seen: items.get(e.gap.id)?.first_seen ?? e.at, covered_by: null, reopened: items.get(e.gap.id)?.status === "closed" });
       else Object.assign(items.get(e.gap_id), e.type === "cover" ? { status: "covered", covered_by: e.work_id } : { status: "closed", record_ids: e.record_ids, closed_at: e.at });
     }
+    // An answer that was withdrawn is no answer any more.
+    for (const i of items.values()) if (i.status === "closed" && i.record_ids.some((r) => gone.has(r))) Object.assign(i, { status: "open", covered_by: null, reopened: true });
     return items;
+  }
+  /** What a reader of an open gap would see change. Its age is left out, because that changes by itself. */
+  const shown = (g) => digest([g.revision, g.evidence, g.invalidation_scope, g.flags]);
+  function unchanged(old, gap) {
+    if (old.gap.revision !== gap.revision) return false;
+    // After a closure the affected claims get fewer. Only a claim that was not known before opens the gap again.
+    return old.status === "closed" ? gap.invalidation_scope.every((c) => old.gap.invalidation_scope.includes(c)) : shown(old.gap) === shown(gap);
   }
   const uses = (gap, gone) => [...gap.evidence.source_ids, ...gap.evidence.record_ids].some((x) => gone.has(x));
 
@@ -31,26 +47,27 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false })
      */
     submit(gaps, { at, open_work = [] }) {
       if (!isUtc(at)) fail("as_of_required");
-      const items = load(), gone = new Set(withdrawn()), n = { added: 0, updated: 0, unchanged: 0, covered: 0, excluded: 0 };
+      const gone = withdrawnNow(), items = load(gone), stored = new Set(log.entries().filter((e) => e.type === "withdrawn").flatMap((e) => e.ids)), fresh = [...gone].filter((x) => !stored.has(x)).sort(), n = { added: 0, updated: 0, unchanged: 0, covered: 0, excluded: 0 };
+      if (fresh.length) log.append({ type: "withdrawn", ids: fresh, at });
       for (const gap of gaps) {
         if (uses(gap, gone)) { n.excluded++; continue; }
-        const known = items.get(gap.id);
-        // The stored copy can name a withdrawn mirror while the gap itself still stands. It then gets a fresh copy.
-        const old = known && known.status !== "closed" && uses(known.gap, gone) ? { ...known, gap: { ...known.gap, revision: null } } : known;
-        if (old && old.gap.revision === gap.revision) n.unchanged++; else { log.append({ type: "gap", gap, at }); n[old ? "updated" : "added"]++; }
+        const old = items.get(gap.id), same = old !== undefined && unchanged(old, gap);
+        // The same problem keeps its expiry date, so that repeated runs cannot postpone it for ever.
+        if (same) n.unchanged++; else { log.append({ type: "gap", gap: old && old.status !== "closed" && old.gap.revision === gap.revision ? { ...gap, proposed_expiry: old.gap.proposed_expiry } : gap, at }); n[old ? "updated" : "added"]++; }
         const work = open_work.find((w) => w.gap_ids.includes(gap.id));
-        if (work && !(old && old.gap.revision === gap.revision && old.status !== "open")) { log.append({ type: "cover", gap_id: gap.id, work_id: work.id, at }); n.covered++; }
+        if (work && !(same && old.status !== "open")) { log.append({ type: "cover", gap_id: gap.id, work_id: work.id, at }); n.covered++; }
       }
       return n;
     },
+    withdrawn: () => [...withdrawnNow()].sort(),
     /** Open gaps, most urgent first. A gap that rests on withdrawn material is left out from the moment of the withdrawal. */
     list({ at, status = "open" }) {
-      const gone = new Set(withdrawn());
-      return [...load().values()].filter((i) => i.status === status && !uses(i.gap, gone)).map((i) => ({ ...i, overdue: utcMs(i.gap.proposed_expiry) <= utcMs(at) })).sort((a, b) => byPriority(a.gap, b.gap));
+      const gone = withdrawnNow();
+      return [...load(gone).values()].filter((i) => i.status === status && !uses(i.gap, gone)).map((i) => ({ ...i, overdue: utcMs(i.gap.proposed_expiry) <= utcMs(at) })).sort((a, b) => byPriority(a.gap, b.gap));
     },
     /** Closing needs released evidence and a human reviewer. The gap's own finding cannot close it. */
     close({ gap_id, record_ids, decision, at }) {
-      const item = load().get(gap_id), gone = new Set(withdrawn());
+      const gone = withdrawnNow(), item = load(gone).get(gap_id);
       if (!item || item.status === "closed") fail("gap_not_open");
       if (!Array.isArray(record_ids) || !record_ids.length || record_ids.some((r) => gone.has(r) || released(r) !== true)) fail("closure_without_released_evidence");
       if (record_ids.every((r) => item.gap.evidence.record_ids.includes(r))) fail("closure_repeats_the_problem");

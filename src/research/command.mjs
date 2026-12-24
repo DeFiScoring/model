@@ -18,12 +18,14 @@ export async function run(argv, io) {
   try { args = parseArgs({ args: argv, allowPositionals: true, options: { at: { type: "string" }, withdrawn: { type: "string" } } }); } catch { fail("usage", "invalid_arguments"); }
   const [verb, before, after] = args.positionals, at = args.values.at;
   if (verb !== "plan" || args.positionals.length !== 3 || !at) fail("usage", "invalid_arguments", summary);
-  const withdrawn = args.values.withdrawn ? json(args.values.withdrawn) : [];
-  if (!Array.isArray(withdrawn) || withdrawn.some((x) => typeof x !== "string")) fail("usage", "invalid_arguments", "withdrawn has to be a list of IDs");
-  const env = io.env ?? process.env, snapshot = json(after), diff = diffSnapshots(json(before), snapshot, { withdrawn }), gaps = findGaps({ diff, snapshot, withdrawn, at });
-  const queue = openQueue({ dir: path.join(storeDir("research", env), "queue"), watermark: path.join(stateRoot(env), "watermarks", "research-queue.json"), withdrawn: () => withdrawn });
+  const given = args.values.withdrawn ? json(args.values.withdrawn) : [];
+  if (!Array.isArray(given) || given.some((x) => typeof x !== "string")) fail("usage", "invalid_arguments", "withdrawn has to be a list of IDs");
+  const env = io.env ?? process.env;
+  const queue = openQueue({ dir: path.join(storeDir("research", env), "queue"), watermark: path.join(stateRoot(env), "watermarks", "research-queue.json"), withdrawn: () => given });
+  // The queue remembers earlier withdrawals, so a run without the file still leaves them out.
+  const withdrawn = queue.withdrawn(), snapshot = json(after), diff = diffSnapshots(json(before), snapshot, { withdrawn }), gaps = findGaps({ diff, snapshot, withdrawn, at });
   const counts = queue.submit(gaps, { at }), by_type = {};
   for (const i of queue.list({ at })) by_type[i.gap.type] = (by_type[i.gap.type] ?? 0) + 1;
-  io.out(pretty({ schema: "dsi.research-plan.v1", from: diff.from, to: diff.to, queue: counts, open: by_type, revocations: args.values.withdrawn ? "supplied" : "none supplied" }));
+  io.out(pretty({ schema: "dsi.research-plan.v1", from: diff.from, to: diff.to, queue: counts, open: by_type, revocations: args.values.withdrawn ? "supplied" : "none supplied", withdrawn: withdrawn.length }));
   return EXIT.ok;
 }

@@ -16,16 +16,18 @@ A dossier holds the evidence about one deployment: its contracts, implementation
 - A claim has a block range (`effective`) and a date when it became known (`known_at`). A question needs both a block and a date.
 - Anything learned after that date is not mentioned at all. A change that was known but not yet in force is listed under `scheduled`.
 - Claims are not edited. A correction is a new claim that names the old one in `replaces`.
-- Independent support counts upstream groups, not sources. A mirror adds nothing. Claims that rest only on each other are dropped.
+- Independent support counts upstream groups, not sources. A mirror adds nothing. A conclusion counts as many groups as its weakest premise. Claims that rest only on each other are dropped.
 - Two current claims for one fact are both kept as a conflict. The deployment lookup then abstains.
+- A conclusion ends when a premise ends, for example at an upgrade, or passes its review date.
+- A hypothesis and a claim without evidence are listed under `hypothetical_edges`. They are no part of the graph, and the lookup never gives one as an implementation.
 - A name is not an identity. Only an entity ID selects a contract.
-- An address needs a named source, or a reason why it is unknown.
+- An address needs a named source, or a reason why it is unknown. It is shown only while that source is known and not withdrawn.
 - An incident says nothing about current exposure. That needs its own current evidence.
 - `support` can only be `research_only` or `unsupported`. Approving a deployment is a human decision outside this module.
 
 ## For #20 to #24
 
-`registry.deployment(key, entity_id, { block, known_at })` returns the implementation, its block range and the dependencies, each with the claim behind it. Missing facts are `{ "unknown": "reason" }`. `registry.invalidate()` returns events with `claim_id`, `cause`, `effective_at`, `known_at` and `affected_dossier_ids`.
+`registry.deployment(key, entity_id, { block, known_at })` returns the implementation, its block range and the dependencies, each with the claim behind it. Only an observation or a calculation can name the implementation. Missing facts are `{ "unknown": "reason" }`. `registry.invalidate()` returns events with `claim_id`, `cause`, `effective_at`, `known_at`, `affected_dossier_ids` and `source_ids`.
 
 ## Limitations
 

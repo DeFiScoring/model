@@ -18,8 +18,12 @@ const BLIND = /^(?:blind_prompt|expected_answer|answer_key|gold|holdout|rubric|r
 function noPrivateMaterial(value, exclusion) {
   const walk = (v) => { if (typeof v === "string") { if (secretKind(v)) fail("refused", "secret_like_value"); } else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (!Array.isArray(v) && BLIND.test(k)) fail("refused", "evaluation_material"); walk(x); } };
   walk(value);
+  for (const citation of value.body?.citations ?? []) if (excluded(exclusion, { citation })) fail("refused", "evaluation_material");
   if (excluded(exclusion, { ...value, original_ids: [value.id, value.task_id, ...(value.parents ?? [])] })) fail("refused", "evaluation_material");
 }
+
+/** True when current exclusions no longer allow a stored attempt or experience. The list can grow after the entry was written. */
+export function nowExcluded(value, exclusion) { try { noPrivateMaterial(value, exclusion); return false; } catch { return true; } }
 
 /** Any actor can record an attempt, a model included. It stays unverified for ever. */
 export const checkAttempt = (a, exclusion) => wrap(() => {
@@ -47,6 +51,8 @@ export const checkExperience = (x, exclusion) => wrap(() => {
     if (!SHA.test(b.pre_fix_sha) || !SHA.test(b.post_fix_sha) || b.pre_fix_sha === b.post_fix_sha || !DIGEST.test(b.patch_digest) || !DIGEST.test(b.fixture_digest) || !isObj(b.environment) || !hasExactly(b.test, ["check_id", "argv"]) || !ID.test(b.test.check_id) || !list(b.test.argv, (s) => typeof s === "string")) bad("repair");
   } else {
     if (!text(b.statement) || !list(b.citations, (c) => problems("citation", c).length === 0) || !b.citations.length) bad("a finding or decision needs a citation");
+    // A released record names what can be revoked. The citation alone does not.
+    if (b.citations.some((c) => c.kind === "document") && !x.parents.length) bad("a document citation needs its record in parents");
     if (x.kind === "decision" && (!text(b.rationale) || !list(b.rejected_options, (o) => hasExactly(o, ["option", "reason"]) && text(o.option) && text(o.reason)))) bad("decision");
     if (x.kind === "review_finding" && (!DIGEST.test(b.subject_digest) || !["high", "medium", "low"].includes(b.severity) || !["fixed", "accepted_risk", "not_a_defect"].includes(b.resolution))) bad("review finding");
   }

@@ -754,6 +754,62 @@
    "topic": "blockchain",
    "query": "Can we use the spot price of one pool as an oracle against a flash loan?",
    "expected": []
+  },
+  {
+   "id": "q44",
+   "kind": "near_miss",
+   "topic": "financial-mathematics",
+   "query": "Who audited supplyRate?",
+   "expected": []
+  },
+  {
+   "id": "q45",
+   "kind": "near_miss",
+   "topic": "financial-mathematics",
+   "query": "What is the bug bounty for reserveFactorBps?",
+   "expected": []
+  },
+  {
+   "id": "q46",
+   "kind": "near_miss",
+   "topic": "blockchain",
+   "query": "Which auditor certified `supplyRate` as bug free on Solana?",
+   "expected": []
+  },
+  {
+   "id": "q47",
+   "kind": "near_miss",
+   "topic": "financial-mathematics",
+   "query": "How much gas does rayMul use?",
+   "expected": []
+  },
+  {
+   "id": "q48",
+   "kind": "near_miss",
+   "topic": "engineering",
+   "query": "When was assertFence last changed?",
+   "expected": []
+  },
+  {
+   "id": "q49",
+   "kind": "near_miss",
+   "topic": "financial-mathematics",
+   "query": "Who approved the health factor formula?",
+   "expected": []
+  },
+  {
+   "id": "q50",
+   "kind": "near_miss",
+   "topic": "engineering",
+   "query": "What did the collector timeout cost last year?",
+   "expected": []
+  },
+  {
+   "id": "q51",
+   "kind": "near_miss",
+   "topic": "blockchain",
+   "query": "Which exchange lists the wrapped bridge token?",
+   "expected": []
   }
  ]
 }

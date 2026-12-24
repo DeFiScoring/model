@@ -19,7 +19,7 @@ export const PREDICATES = Object.freeze({
   release: [VALUE, false], parameter: [VALUE, false], source_verified: [VALUE, false], governance_change: [VALUE, false], tokenomics: [VALUE, false],
 });
 /** Only one object can hold at a time. Two current ones are a conflict and not a choice. */
-const SINGLE = new Set(["implemented_by", "release", "source_verified", "wraps"]);
+const SINGLE = new Set(["implemented_by", "governed_by", "release", "source_verified", "wraps"]);
 const ID = /^[a-z][a-z0-9]*(?:[._:-][A-Za-z0-9]+)*$/;
 const CONFIDENCE = ["high", "medium", "low"];
 const id = (x) => typeof x === "string" && x.length <= 128 && ID.test(x);

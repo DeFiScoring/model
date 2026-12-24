@@ -22,6 +22,8 @@ export function literals(query) {
   const bare = (query.replace(/["`][^"`]{2,200}["`]/g, " ").match(/[\p{L}\p{N}_$]+(?:-[\p{L}\p{N}]+)*/gu) ?? []).filter((w) => w.length > 2 && (/\p{Ll}\p{Lu}|_|\$/u.test(w) || (/\p{N}/u.test(w) && /\p{L}/u.test(w))));
   return [...new Set([...quoted, ...bare])];
 }
+/** Words that ask where something is or what it says. They describe the question, so a passage does not have to contain them. */
+const LOOKUP = new Set(["show", "say", "find", "defined", "definition", "function", "located", "implemented", "mention", "describe", "explain"].map(stem));
 const order = (docs, scores) => scores.map((score, i) => ({ i, score })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id));
 const searchable = (d) => `${d.title ?? ""}\n${d.citation.path ?? ""}\n${(d.original_ids ?? []).join(" ")}\n${d.text}`;
 const bounded = (hay, needle) => { for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) if (!/[\p{L}\p{N}_]/u.test(hay[at - 1] ?? " ") && !/[\p{L}\p{N}_]/u.test(hay[at + needle.length] ?? " ")) return true; return false; };
@@ -52,6 +54,13 @@ export function buildIndex(docs, { dim = 1024 } = {}) {
     hashed(q) { grams ??= texts.map((t) => trigrams(t, dim)); const v = trigrams(q, dim); return order(docs, grams.map((g) => dot(g, v))); },
     /** Share of the query's informative words that the passage holds, weighted by rarity. A word absent from the pool counts as missing. */
     coverage(q, i) { const qs = [...new Set(words(q))], all = qs.reduce((s, w) => s + idf(w), 0); return all ? qs.reduce((s, w) => s + (bags[i].m.has(w) ? idf(w) : 0), 0) / all : 0; },
+    /** The same share for the words next to the named identifiers. Naming a function is no evidence for a question about its audit. */
+    about(q, i) {
+      const names = new Set(literals(q).flatMap(words)), rest = names.size ? [...new Set(words(q))].filter((w) => !names.has(w) && !LOOKUP.has(w)) : [];
+      return rest.length ? this.coverage(rest.join(" "), i) : 1;
+    },
+    /** True when the passage holds a part of a named identifier, such as "ray" for rayMul. */
+    related: (q, i) => literals(q).flatMap(words).some((w) => bags[i].m.has(w)),
   };
 }
 

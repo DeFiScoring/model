@@ -4,18 +4,24 @@ import { fail, utcMs } from "../../intake/kit.mjs";
 import { checkDossier, isDependency, isSingle } from "./dossier.mjs";
 
 /**
- * Independent support of one claim: the upstream groups that its evidence ends in.
- * Two sources that copy one upstream count once. A claim that rests on itself has no support from that path.
+ * Independent support of each claim: the upstream groups that its evidence ends in. Two sources with one upstream
+ * count once. A conclusion needs all its premises, so it is only as well supported as the weakest one.
+ * A claim that rests on itself never gets a value and is missing from the result.
  */
-function supportOf(claims, sources, start) {
-  const groups = new Set();
-  let circular = false;
-  const walk = (c, path) => {
-    for (const s of c.source_ids) if (sources.has(s)) groups.add(sources.get(s).upstream_group);
-    for (const p of c.derived_from) { if (path.has(p)) circular = true; else if (claims.has(p)) walk(claims.get(p), new Set(path).add(p)); }
-  };
-  walk(start, new Set([start.id]));
-  return { groups: [...groups].sort(compare), circular };
+function supportOf(claims, sources) {
+  const support = new Map();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const c of claims) {
+      const parts = c.derived_from.map((p) => support.get(p));
+      if (parts.includes(undefined)) continue;
+      const own = [...new Set(c.source_ids.filter((s) => sources.has(s)).map((s) => sources.get(s).upstream_group))].sort(compare);
+      if (own.length || !parts.length) parts.push(own);
+      const least = parts.reduce((x, y) => (y.length < x.length ? y : x));
+      if (!support.has(c.id)) { support.set(c.id, least); changed = true; }
+    }
+  }
+  return support;
 }
 
 /**
@@ -31,8 +37,8 @@ export function asOf(dossier, { block, known_at }, { withdrawn = [] } = {}) {
   const gone = new Set(withdrawn);
   const sources = new Map(dossier.sources.filter((s) => utcMs(s.captured_at) <= now && !gone.has(s.id) && !gone.has(s.record_id)).map((s) => [s.id, s]));
   const known = dossier.claims.filter((c) => utcMs(c.known_at) <= now);
-  const excluded = [];
-  const drop = (c, reason) => { excluded.push({ claim_id: c.id, reason }); return false; };
+  const excluded = [], recordsOf = (ids) => ids.map((id) => dossier.sources.find((s) => s.id === id).record_id).filter(Boolean);
+  const drop = (c, reason) => { excluded.push({ claim_id: c.id, reason, source_ids: c.source_ids, record_ids: recordsOf(c.source_ids) }); return false; };
 
   // A claim stands while a source of its own stands, or every claim it was derived from.
   const standing = new Map(known.map((c) => [c.id, c])), replaced = new Set(known.filter((c) => c.replaces !== null).map((c) => c.replaces));
@@ -44,31 +50,41 @@ export function asOf(dossier, { block, known_at }, { withdrawn = [] } = {}) {
       if (c.derived_from.some((p) => !standing.has(p)) || (lost && !c.derived_from.length)) { standing.delete(c.id); drop(c, lost ? "source_withdrawn" : "premise_lost"); changed = true; }
     }
   }
-  const scheduled = [], claims = [];
+  const scheduled = [], current = new Map();
   for (const c of standing.values()) {
     if (c.withdraws) continue;
-    if (c.effective.from_block > block) { scheduled.push({ claim_id: c.id, from_block: c.effective.from_block }); continue; }
-    if (c.effective.to_block !== null && c.effective.to_block <= block) { drop(c, "ended"); continue; }
-    if (utcMs(c.review_expires_at) <= now) { drop(c, "review_expired"); continue; }
-    const { groups, circular } = supportOf(standing, sources, c);
-    // A cycle with no source outside it proves nothing.
-    if (circular && !groups.length) { drop(c, "circular"); continue; }
-    claims.push({ ...c, independent_groups: groups, ...(circular ? { circular: true } : {}), sources: c.source_ids.filter((s) => sources.has(s)).map((s) => { const { id, upstream_group, revision, digest, citation, record_id } = sources.get(s); return { id, upstream_group, revision, digest, citation, ...(record_id ? { record_id } : {}) }; }) });
+    if (c.effective.from_block > block) scheduled.push({ claim_id: c.id, from_block: c.effective.from_block });
+    else if (c.effective.to_block !== null && c.effective.to_block <= block) drop(c, "ended");
+    else if (utcMs(c.review_expires_at) <= now) drop(c, "review_expired");
+    else current.set(c.id, c);
+  }
+  // A conclusion holds only while each premise holds, at this block and before its review date.
+  for (let changed = true; changed;) { changed = false; for (const c of [...current.values()]) if (c.derived_from.some((p) => !current.has(p))) { current.delete(c.id); drop(c, "premise_lost"); changed = true; } }
+  const support = supportOf([...current.values()], sources), claims = [];
+  for (const c of current.values()) {
+    if (!support.has(c.id)) { drop(c, "circular"); continue; }
+    claims.push({ ...c, independent_groups: support.get(c.id), sources: c.source_ids.filter((s) => sources.has(s)).map((s) => { const { id, upstream_group, revision, digest, citation, record_id } = sources.get(s); return { id, upstream_group, revision, digest, citation, ...(record_id ? { record_id } : {}) }; }) });
   }
   claims.sort((a, b) => compare(a.id, b.id));
 
   const slots = new Map();
   for (const c of claims) {
-    const slot = isSingle(c.predicate) ? `${c.subject} ${c.predicate}` : c.predicate === "parameter" ? `${c.subject} parameter ${c.object.name}` : null;
+    const slot = isSingle(c.predicate) ? `${c.subject} ${c.predicate}` : ["parameter", "tokenomics"].includes(c.predicate) ? `${c.subject} ${c.predicate} ${c.object.name}` : null;
     if (slot) slots.set(slot, [...(slots.get(slot) ?? []), c]);
   }
   const conflicts = [...slots].filter(([, cs]) => new Set(cs.map((c) => canonical(c.object))).size > 1).map(([slot, cs]) => ({ slot, claim_ids: cs.map((c) => c.id) }));
   const disputed = new Set(conflicts.flatMap((x) => x.claim_ids));
   for (const c of claims) if (disputed.has(c.id)) c.disputed = true;
+  // An address is knowledge too. It is shown only while its source is known and not withdrawn.
+  const entities = dossier.entities.filter((e) => claims.some((c) => c.subject === e.id || c.object.entity === e.id)).map((e) => ("value" in e.address && !sources.has(e.address.source_id) ? { ...e, address: { unknown: "no source for the address at this time" } } : e));
+  const edge = (c) => ({ from: c.subject, predicate: c.predicate, to: c.object.entity, claim_id: c.id, evidence_class: c.evidence_class, confidence: c.confidence, independent_groups: c.independent_groups, sources: c.sources, derived_from: c.derived_from, ...(c.disputed ? { disputed: true } : {}) });
+  const links = claims.filter((c) => "entity" in c.object), guess = (c) => c.evidence_class === "hypothesis" || !c.independent_groups.length;
   return {
     schema: "dsi.dossier-view.v1", dossier_id: dossier.dossier_id, protocol_id: dossier.protocol_id, network: dossier.network, market: dossier.market, synthetic: dossier.synthetic, support: dossier.support,
-    block, known_at, entities: dossier.entities.filter((e) => claims.some((c) => c.subject === e.id || c.object.entity === e.id)),
-    claims, edges: claims.filter((c) => "entity" in c.object).map((c) => ({ from: c.subject, predicate: c.predicate, to: c.object.entity, claim_id: c.id, evidence_class: c.evidence_class, confidence: c.confidence, independent_groups: c.independent_groups, sources: c.sources, derived_from: c.derived_from, ...(c.disputed ? { disputed: true } : {}) })),
+    block, known_at, entities,
+    claims, edges: links.filter((c) => !guess(c)).map(edge),
+    // Links without evidence. They are ideas to check and no part of the graph.
+    hypothetical_edges: links.filter(guess).map(edge),
     conflicts, scheduled: scheduled.sort((a, b) => compare(a.claim_id, b.claim_id)), excluded: excluded.sort((a, b) => compare(a.claim_id, b.claim_id)),
   };
 }
@@ -85,8 +101,8 @@ export function dependencies(view, entity) {
 /** Feeds of one oracle that end in one upstream group. They fail together, whatever their number. */
 export function sharedUpstreams(view, oracle) {
   const by = new Map();
-  for (const c of view.claims) if (c.subject === oracle && c.predicate === "reads_from") for (const d of view.claims) if (d.subject === c.object.entity && d.predicate === "relies_on_service") by.set(d.object.entity, [...(by.get(d.object.entity) ?? []), c.object.entity]);
-  return [...by].filter(([, feeds]) => feeds.length > 1).map(([upstream, feeds]) => ({ upstream, feeds: feeds.sort(compare) }));
+  for (const c of view.claims) if (c.subject === oracle && c.predicate === "reads_from") for (const d of view.claims) if (d.subject === c.object.entity && d.predicate === "relies_on_service") by.set(d.object.entity, (by.get(d.object.entity) ?? new Set()).add(c.object.entity));
+  return [...by].filter(([, feeds]) => feeds.size > 1).map(([upstream, feeds]) => ({ upstream, feeds: [...feeds].sort(compare) }));
 }
 
 /** An incident is history. Whether it matters now needs its own current evidence, and without that the answer is unknown. */
