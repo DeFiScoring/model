@@ -103,6 +103,16 @@ export const FAMILIES = Object.freeze({
     reading: (o, x) => { const m = { ...o, model_revision: x.provider === "feed.c" && x.i >= -20 ? "model.v2" : "model.v1" }; if (x.si !== 0 || x.i < 0) return m; return x.provider === "feed.c" ? { ...m, model_revision: "model.v3", value: text(shifted(x.n, 21_000)) } : x.provider === "feed.b" && x.i >= s && x.i < e ? { ...m, value: text(shifted(x.n, -40_000)) } : m; },
     labels: [...one(0, s, "model_revision", ["model_revision"]), ...one(s, e, "provider_incident", ["diverging"]), ...one(e, 80, "model_revision", ["model_revision"])],
   }),
+  slow_blocks: () => { // one block every four ticks, so most answers are repeats, also in calibration
+    const last = {}, start = (i) => i - (((i % 4) + 4) % 4), at = (x) => x.blockAt(x.tickTime(start(x.i)));
+    return { calibration: 240, heads: (h, x) => ({ ...h, block: at(x), effective_at: at(x).time }), finals: () => null,
+      reading: (o, x) => { const k = `${x.si}|${x.provider}`; if (x.i === start(x.i) || !last[k]) last[k] = o; return { ...last[k], id: o.id, collected_at: o.collected_at, first_known_at: o.first_known_at }; } };
+  },
+  outlier_near_zero: ({ s, e }) => ({ reading: (o, x) => { if (x.si !== 0) return o; const n = x.n - x.level + (x.provider === "feed.c" && x.i >= s && x.i < e ? x.level / 250n : 0n); return { ...o, value: signed(n), status: n === 0n ? "observed_zero" : "observed" }; }, labels: one(s, e, "provider_incident", ["diverging"]) }),
+  two_wrong_come_back: ({ s, e }) => ({ // both sides count two sources; only the wrong ones moved
+    providers: { "feed.a": "up.one", "feed.b": "up.two", "feed.c": "up.three", "feed.e": "up.four" },
+    reading: (o, x) => (x.si === 0 && ["feed.c", "feed.e"].includes(x.provider) && x.i >= s && x.i < e ? { ...o, value: text(shifted(x.n, 30_000)) } : o), labels: one(s, e, "unknown", ["conflicting_sources"]),
+  }),
   near_zero: () => ({ reading: (o, x) => (x.si === 0 ? { ...o, value: signed(x.n - x.level), status: x.n === x.level ? "observed_zero" : "observed" } : o) }),
   schema_migration: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.i >= s && x.i < e ? { ...o, schema_revision: "schema.v2", value: text(x.n * 1_000n) } : o), labels: both(s, e, "provider_incident", ["schema_change"]) }),
   late_correction: ({ s }) => ({ reading: (o, x) => (x.provider === "feed.c" && x.si === 0 && x.i >= s - 5 && x.i < s - 2 ? [o, fix(o, shifted(x.n, 12_000), (s - x.i) * TICK)] : o), labels: one(s, s + 9, "provider_incident", ["historical_correction"]) }),

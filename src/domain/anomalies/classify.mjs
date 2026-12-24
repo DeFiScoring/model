@@ -78,6 +78,8 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config, ga
 
   // 4. Model revisions and real changes.
   const agreed = now.center !== null ? now.with.filter((v) => !v.faults.length) : usable.filter((v) => !v.faults.length), moved = agreed.filter((v) => v.moved !== 0 && !v.modelChanged), still = agreed.filter((v) => v.moved === 0 && !v.modelChanged);
+  // Sources that hardly moved and agree now say that the level was always here: the others only came back to it.
+  const steady = still.filter((v) => v.features.deviation_ppm !== undefined && 2 * Math.abs(v.features.deviation_ppm) < cal.providers[v.p].move_ppm);
   const revised = usable.filter((v) => !v.faults.length && v.modelChanged && (v.moved !== 0 || v.modelOnly || v.overlap));
   const groupsOf = (vs) => uniq(vs.map((v) => v.group).filter(Boolean));
   const upWith = groupsOf(moved.filter((v) => v.moved > 0)), downWith = groupsOf(moved.filter((v) => v.moved < 0)), movers = upWith.length >= downWith.length ? upWith : downWith;
@@ -88,7 +90,8 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config, ga
     else findings.push({ category: "unknown", cause: "model_change_not_separated", alternatives: ["legitimate_change", "model_revision"], evidence });
   } else if (moved.length) {
     const evidence = moved.flatMap((v) => [cite(v.newest, "moved"), cite(v.prior.at(-1), "earlier_level")]);
-    if (movers.length >= 2 && now.center !== null) findings.push({ category: "legitimate_change", cause: "independent_agreement", certainty: movers.length > 2 ? "high" : "limited", evidence, direction: movers === upWith ? "up" : "down" });
+    if (movers.length >= 2 && groupsOf(steady).length >= movers.length) { /* a return to the usual level explains itself */ }
+    else if (movers.length >= 2 && now.center !== null) findings.push({ category: "legitimate_change", cause: "independent_agreement", certainty: movers.length > 2 ? "high" : "limited", evidence, direction: movers === upWith ? "up" : "down" });
     else if (groupsOf(usable).length < 2) findings.push({ category: "insufficient_evidence", cause: usable.length > 1 ? "dependent_observations" : "single_source", alternatives: ["legitimate_change", "provider_incident"], evidence });
     else if (movers.length < 2 && moved.some((v) => at(v.eff).groups < 2)) findings.push({ category: "insufficient_evidence", cause: "other_sources_not_current", alternatives: ["legitimate_change", "provider_incident"], evidence });
   }
@@ -217,7 +220,7 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }
   if (c.decimals !== null && top.c.n !== null && top.c.decimals < c.decimals && 2 * Math.abs(ppm(top.c.n + 10n ** BigInt(18 - top.c.decimals), top.c.n, least)) > (cal.divergence_ppm ?? 0)) fault("precision_change", [cite(top.c, "other_precision")]);
   // Asked again while the chain had no newer block, a provider can only repeat itself. That is not a duplicate.
   const repeats = P.repeats.filter((x) => recent(x) && !(x.height !== null && x.known - x.first >= config.tick_ms && chain.headAt(x.known)?.number <= x.height));
-  if (repeats.length >= config.repeat_limit) fault("duplicate_delivery", repeats.slice(-4).map((x) => cite(x, "repeat")));
+  if (repeats.length >= config.repeat_limit + c.repeats) fault("duplicate_delivery", repeats.slice(-4).map((x) => cite(x, "repeat")));
 
   // Corrections known by T, and what they changed.
   for (const { s } of slots) {

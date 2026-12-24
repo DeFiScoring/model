@@ -46,11 +46,11 @@ export function fixed(text) {
   return neg ? -n : n;
 }
 const CLAMP = 1_000_000_000n;
-/** Change from b to a in parts per million of b, truncated toward zero. A change from zero has no ratio: it reads as the clamp. `least` replaces a smaller |b|, for levels that pass near zero. */
-export function ppm(a, b, least = 0n) {
+/** Change from b to a in parts per million of b, truncated toward zero. A change from zero has no ratio: it reads as the clamp. For levels that pass near zero, `scale` replaces |b|, so that the distance from a to b is the distance from b to a. */
+export function ppm(a, b, scale = 0n) {
   if (a === b) return 0;
-  if (b === 0n && least === 0n) return Number(a > 0n ? CLAMP : -CLAMP);
-  const size = b < 0n ? -b : b, r = ((a - b) * 1_000_000n) / (size < least ? least : size);
+  if (b === 0n && scale === 0n) return Number(a > 0n ? CLAMP : -CLAMP);
+  const size = b < 0n ? -b : b, r = ((a - b) * 1_000_000n) / (scale || size);
   return Number(r > CLAMP ? CLAMP : r < -CLAMP ? -CLAMP : r);
 }
 

@@ -46,3 +46,9 @@ The last two are abstentions.
 - **Repeats while the chain stands still.** A provider that is asked again at an unchanged head can only repeat itself. That is not a duplicate delivery and not a fault.
 - **A provider with a new model** measures something else. It has no vote on who else is wrong, as long as two other independent sources can decide.
 - **Levels near zero** have no useful ratio to themselves. When any calibration value is under a quarter of the usual size, all changes of that subject are measured against the usual size.
+
+## Added after the third set was scored
+
+- **Repeats** count as a fault only when there are more of them than in the calibration window.
+- **Coming back is not a move.** When at least as many independent sources stayed at the level as came to it, there is no `legitimate_change`.
+- **Levels near zero** use one fixed base for every distance, so that a large wrong value cannot serve as its own base.

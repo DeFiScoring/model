@@ -5,7 +5,7 @@
 // does not make its provider independent.
 import { digest, compare } from "../../lib/canonical.mjs";
 import { DsiError } from "../../lib/errors.mjs";
-import { fixed, ppm, recordProblem, time } from "./observation.mjs";
+import { factDigest, fixed, ppm, recordProblem, time } from "./observation.mjs";
 import { center, median, mode, spread } from "./robust.mjs";
 
 const gaps = (xs) => xs.slice(1).map((x, i) => x - xs[i]);
@@ -65,6 +65,7 @@ export function calibrate(records, { from, to, config }) {
         source_delay_ms: enough ? limit(col((r) => time(r.collected_at) - time(r.effective_at)), config.k, config.delay_floor_ms) : null,
         index_delay_ms: enough ? limit(col((r) => time(r.first_known_at) - time(r.collected_at)), config.k, config.delay_floor_ms) : null,
         block_lag: lag.length >= config.min_history ? limit(lag, config.k, config.lag_floor_blocks) : null,
+        repeats: usualRepeats(series[key][p], config.hold_ticks * config.tick_ms),
         block_skew_ms: enough ? limit(col((r) => (r.block ? Math.abs(time(r.effective_at) - time(r.block.time)) : null)), config.k, config.skew_ms) : null,
         complete_ppm: full.length ? Math.floor(Math.min(median(full), 1e6) - config.complete_slack_ppm) : null,
         move_ppm: enough ? (config.estimator === "fixed" ? config.fixed_ppm : Math.ceil(Math.max(config.k * spread(devs, config.estimator), config.move_floor_ppm))) : null,
@@ -80,6 +81,14 @@ export function calibrate(records, { from, to, config }) {
   }
   const body = { schema: "dsi.anomaly-calibration/1", from, to, records: inside.length, records_digest: digest(inside.map((r) => digest(r))), config_digest: digest(config), upstreams, networks, subjects };
   return Object.freeze({ ...body, digest: digest(body) });
+}
+
+/** The most repeats of one fact that this provider sent within `span`. A slow chain or a polling collector repeats all the time. */
+function usualRepeats(rows, span) {
+  const first = new Set(), times = []; let most = 0, from = 0;
+  for (const r of [...rows].sort((a, b) => time(a.first_known_at) - time(b.first_known_at))) { const f = factDigest(r); if (first.has(f)) times.push(time(r.first_known_at)); else first.add(f); }
+  for (let i = 0; i < times.length; i++) { while (times[i] - times[from] > span) from++; most = Math.max(most, i - from + 1); }
+  return most;
 }
 
 /**
