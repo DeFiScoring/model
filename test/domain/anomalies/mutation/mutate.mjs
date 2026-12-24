@@ -21,11 +21,13 @@ const jobs = v.files.split(",").flatMap((file) => {
   const all = RULES.flatMap(([re, to]) => [...bare.matchAll(re)].map((m) => ({ p, at: m.index, from: m[0], to, line: text.slice(0, m.index).split("\n").length })));
   return all.map((m) => [digest([v.seed, m.p, m.at, m.to]), m]).sort((a, b) => compare(a[0], b[0])).slice(0, Number(v["per-file"])).map(([, m]) => m);
 });
-const files = (dir) => readdirSync(path.join(dir, TESTS)).filter((f) => f.endsWith(".test.mjs")).map((f) => `${TESTS}/${f}`);
-const run = (dir, together = 1) => new Promise((done) => {
+// The runner sorts files by name, so the slow whole-family tests get a run of their own, after the quick ones.
+const SLOW = ["leakage.test.mjs", "classify.test.mjs", "review.test.mjs"], all = (dir) => readdirSync(path.join(dir, TESTS)).filter((f) => f.endsWith(".test.mjs")), files = (dir, slow) => all(dir).filter((f) => SLOW.includes(f) === slow).map((f) => `${TESTS}/${f}`);
+const run = async (dir, together) => { const quick = await part(dir, false, together); return quick === "passed" ? part(dir, true, together) : quick; };
+const part = (dir, slow, together = 1) => new Promise((done) => {
   // The first failing file is enough. A mutant that loops for ever is stopped with its whole process group.
-  const p = spawn(process.execPath, ["--test", `--test-concurrency=${together}`, "--test-reporter=tap", ...files(dir)], { cwd: dir, stdio: ["ignore", "pipe", "ignore"], detached: true, env: { PATH: process.env.PATH } });
-  let late = false; const stop = () => { try { process.kill(-p.pid, "SIGKILL"); } catch { /* already gone */ } }, timer = setTimeout(() => { late = true; stop(); }, 120_000);
+  const p = spawn(process.execPath, ["--test", `--test-concurrency=${together}`, "--test-reporter=tap", ...files(dir, slow)], { cwd: dir, stdio: ["ignore", "pipe", "ignore"], detached: true, env: { PATH: process.env.PATH } });
+  let late = false; const stop = () => { try { process.kill(-p.pid, "SIGKILL"); } catch { /* already gone */ } }, timer = setTimeout(() => { late = true; stop(); }, 300_000);
   p.stdout.on("data", (d) => { if (/^\s*not ok /m.test(String(d))) stop(); });
   p.on("exit", (c) => { clearTimeout(timer); done(late ? "timeout" : c === 0 ? "passed" : "failed"); });
 });
