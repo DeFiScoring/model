@@ -5,7 +5,7 @@
   "type": "module",
   "description": "DeFi Scoring Intelligence: local-first engineering and research assistant. No capability is qualified.",
   "engines": {
-    "node": ">=22.16 <23"
+    "node": ">=22.18 <23"
   },
   "bin": {
     "dsi": "src/cli/dsi.mjs"

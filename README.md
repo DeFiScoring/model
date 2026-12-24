@@ -6,7 +6,7 @@ A local-first engineering and research assistant for DeFi Scoring. It answers qu
 
 ## Start
 
-You need Node 22.16 or later in the 22 line, and Git.
+You need Node 22.18 or later in the 22 line, and Git.
 
 ```bash
 npm ci
