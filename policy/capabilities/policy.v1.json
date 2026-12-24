@@ -1,0 +1,945 @@
+{
+  "schema": "dsi.capability-policy.v1",
+  "version": 1,
+  "status": "provisional",
+  "issue": 3,
+  "$comment": "Deny by default: anything not listed is refused. The operations in broker.mjs NEVER_OPERATIONS and the data classes in NEVER_CLASSES are fixed in code; this file cannot enable them. Limits are proposed starting values that need owner acceptance.",
+  "website_baseline": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+  "data_classes": [
+    "public",
+    "synthetic",
+    "internal",
+    "restricted"
+  ],
+  "approval": {
+    "max_age_ms": 3600000
+  },
+  "grant": {
+    "max_ttl_ms": 900000
+  },
+  "session": {
+    "max_ttl_ms": 28800000
+  },
+  "clock": {
+    "max_backward_ms": 2000
+  },
+  "workspaces": {
+    "product-snapshot": {
+      "zone": "Z1-sources",
+      "data_class": "public",
+      "modes": [
+        "read"
+      ],
+      "lease": false
+    },
+    "model-repo": {
+      "zone": "Z1-sources",
+      "data_class": "public",
+      "modes": [
+        "read"
+      ],
+      "lease": false
+    },
+    "fixtures": {
+      "zone": "Z1-sources",
+      "data_class": "synthetic",
+      "modes": [
+        "read"
+      ],
+      "lease": false
+    },
+    "knowledge-release": {
+      "zone": "Z2-stores",
+      "data_class": "internal",
+      "modes": [
+        "read"
+      ],
+      "lease": false
+    },
+    "release-catalog": {
+      "zone": "Z2-stores",
+      "data_class": "restricted",
+      "modes": [
+        "read"
+      ],
+      "lease": false
+    },
+    "task-ledger": {
+      "zone": "Z2-stores",
+      "data_class": "internal",
+      "modes": [
+        "read",
+        "write"
+      ],
+      "lease": false
+    },
+    "findings": {
+      "zone": "Z2-stores",
+      "data_class": "internal",
+      "modes": [
+        "read",
+        "write"
+      ],
+      "lease": false
+    },
+    "receipts": {
+      "zone": "Z5-verifier",
+      "data_class": "internal",
+      "modes": [
+        "read",
+        "write"
+      ],
+      "lease": false
+    },
+    "handoff": {
+      "zone": "Z6-human",
+      "data_class": "internal",
+      "modes": [
+        "read",
+        "write"
+      ],
+      "lease": false
+    },
+    "worktree": {
+      "zone": "Z4-runner",
+      "data_class": "public",
+      "modes": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "lease": true
+    },
+    "verification-root": {
+      "zone": "Z5-verifier",
+      "data_class": "public",
+      "modes": [
+        "read",
+        "execute"
+      ],
+      "lease": false
+    },
+    "integrity-exceptions": {
+      "zone": "Z2-stores",
+      "data_class": "restricted",
+      "modes": [
+        "read",
+        "write"
+      ],
+      "lease": false
+    }
+  },
+  "destinations": {
+    "local-model": {
+      "zone": "Z3-model",
+      "kind": "loopback",
+      "enabled": true,
+      "clearance": "restricted",
+      "approval": false
+    },
+    "github-mock": {
+      "zone": "Z6-human",
+      "kind": "in-process",
+      "enabled": true,
+      "clearance": "public",
+      "approval": true
+    },
+    "github-draft-pr": {
+      "zone": "external",
+      "kind": "network",
+      "enabled": false,
+      "clearance": "public",
+      "approval": true
+    },
+    "hosted-model": {
+      "zone": "external",
+      "kind": "network",
+      "enabled": false,
+      "clearance": "public",
+      "approval": true
+    }
+  },
+  "operations": {
+    "repo.read": {
+      "tools": [
+        "repo-reader"
+      ],
+      "modes": [
+        "read"
+      ],
+      "workspaces": [
+        "product-snapshot",
+        "model-repo"
+      ]
+    },
+    "fixture.read": {
+      "tools": [
+        "repo-reader"
+      ],
+      "modes": [
+        "read"
+      ],
+      "workspaces": [
+        "fixtures"
+      ]
+    },
+    "knowledge.read": {
+      "tools": [
+        "knowledge-reader"
+      ],
+      "modes": [
+        "read"
+      ],
+      "workspaces": [
+        "knowledge-release"
+      ]
+    },
+    "catalog.read": {
+      "tools": [
+        "catalog-reader"
+      ],
+      "modes": [
+        "read"
+      ],
+      "workspaces": [
+        "release-catalog"
+      ]
+    },
+    "task.read": {
+      "tools": [
+        "task-ledger"
+      ],
+      "modes": [
+        "read"
+      ],
+      "workspaces": [
+        "task-ledger"
+      ]
+    },
+    "task.write": {
+      "tools": [
+        "task-ledger"
+      ],
+      "modes": [
+        "write"
+      ],
+      "workspaces": [
+        "task-ledger"
+      ]
+    },
+    "model.infer": {
+      "tools": [
+        "model-gateway"
+      ],
+      "modes": [],
+      "workspaces": [],
+      "destinations": [
+        "local-model"
+      ]
+    },
+    "worktree.read": {
+      "tools": [
+        "worktree-editor"
+      ],
+      "modes": [
+        "read"
+      ],
+      "workspaces": [
+        "worktree"
+      ]
+    },
+    "worktree.write": {
+      "tools": [
+        "worktree-editor"
+      ],
+      "modes": [
+        "write"
+      ],
+      "workspaces": [
+        "worktree"
+      ]
+    },
+    "sandbox.execute": {
+      "tools": [
+        "sandbox-runner"
+      ],
+      "modes": [
+        "execute"
+      ],
+      "workspaces": [
+        "worktree",
+        "verification-root"
+      ]
+    },
+    "finding.write": {
+      "tools": [
+        "store-writer"
+      ],
+      "modes": [
+        "write"
+      ],
+      "workspaces": [
+        "findings"
+      ]
+    },
+    "receipt.read": {
+      "tools": [
+        "store-reader"
+      ],
+      "modes": [
+        "read"
+      ],
+      "workspaces": [
+        "receipts",
+        "findings"
+      ]
+    },
+    "receipt.write": {
+      "tools": [
+        "store-writer"
+      ],
+      "modes": [
+        "write"
+      ],
+      "workspaces": [
+        "receipts"
+      ]
+    },
+    "handoff.write": {
+      "tools": [
+        "store-writer"
+      ],
+      "modes": [
+        "write"
+      ],
+      "workspaces": [
+        "handoff"
+      ]
+    },
+    "pr.submit": {
+      "tools": [
+        "pr-submitter"
+      ],
+      "modes": [],
+      "workspaces": [],
+      "destinations": [
+        "github-mock",
+        "github-draft-pr"
+      ]
+    },
+    "integrity.write": {
+      "tools": [
+        "store-writer"
+      ],
+      "modes": [
+        "write"
+      ],
+      "workspaces": [
+        "integrity-exceptions"
+      ]
+    }
+  },
+  "conflicting_duties": [
+    [
+      "write",
+      "verify"
+    ],
+    [
+      "write",
+      "submit"
+    ],
+    [
+      "verify",
+      "submit"
+    ],
+    [
+      "write",
+      "admit"
+    ]
+  ],
+  "roles": {
+    "lead-orchestrator": {
+      "duty": "coordinate",
+      "purposes": [
+        "plan"
+      ],
+      "operations": [
+        "task.read",
+        "task.write",
+        "receipt.read"
+      ],
+      "workspaces": {
+        "task-ledger": [
+          "read",
+          "write"
+        ],
+        "receipts": [
+          "read"
+        ],
+        "findings": [
+          "read"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "principal-architect": {
+      "duty": "research",
+      "purposes": [
+        "design"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "model.infer",
+        "finding.write"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "findings": [
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "repository-analyst": {
+      "duty": "research",
+      "purposes": [
+        "answer"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "model.infer",
+        "finding.write"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "findings": [
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "defi-researcher": {
+      "duty": "research",
+      "purposes": [
+        "research"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "model.infer",
+        "finding.write"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "findings": [
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "protocol-specialist": {
+      "duty": "research",
+      "purposes": [
+        "research"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "model.infer",
+        "finding.write",
+        "fixture.read"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "findings": [
+          "write"
+        ],
+        "fixtures": [
+          "read"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "contract-assurance-analyst": {
+      "duty": "research",
+      "purposes": [
+        "research"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "model.infer",
+        "finding.write"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "findings": [
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "quant-researcher": {
+      "duty": "research",
+      "purposes": [
+        "study"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "model.infer",
+        "finding.write",
+        "fixture.read"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "findings": [
+          "write"
+        ],
+        "fixtures": [
+          "read"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "financial-mathematician": {
+      "duty": "verify",
+      "purposes": [
+        "recompute"
+      ],
+      "operations": [
+        "fixture.read",
+        "sandbox.execute",
+        "receipt.write"
+      ],
+      "workspaces": {
+        "fixtures": [
+          "read"
+        ],
+        "verification-root": [
+          "read",
+          "execute"
+        ],
+        "receipts": [
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 500,
+        "bytes": 67108864,
+        "tokens": 100000,
+        "cpu_ms": 3600000,
+        "wall_ms": 7200000
+      }
+    },
+    "ml-engineer": {
+      "duty": "write",
+      "purposes": [
+        "implement"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "fixture.read",
+        "model.infer",
+        "worktree.read",
+        "worktree.write",
+        "sandbox.execute"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "fixtures": [
+          "read"
+        ],
+        "worktree": [
+          "read",
+          "write",
+          "execute"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 1000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 1800000,
+        "wall_ms": 3600000
+      }
+    },
+    "worker-engineer": {
+      "duty": "write",
+      "purposes": [
+        "implement"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "fixture.read",
+        "model.infer",
+        "worktree.read",
+        "worktree.write",
+        "sandbox.execute"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "fixtures": [
+          "read"
+        ],
+        "worktree": [
+          "read",
+          "write",
+          "execute"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 1000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 1800000,
+        "wall_ms": 3600000
+      }
+    },
+    "data-engineer": {
+      "duty": "write",
+      "purposes": [
+        "implement"
+      ],
+      "operations": [
+        "repo.read",
+        "knowledge.read",
+        "fixture.read",
+        "model.infer",
+        "worktree.read",
+        "worktree.write",
+        "sandbox.execute"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "knowledge-release": [
+          "read"
+        ],
+        "fixtures": [
+          "read"
+        ],
+        "worktree": [
+          "read",
+          "write",
+          "execute"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 1000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 1800000,
+        "wall_ms": 3600000
+      }
+    },
+    "test-engineer": {
+      "duty": "verify",
+      "purposes": [
+        "verify"
+      ],
+      "operations": [
+        "repo.read",
+        "fixture.read",
+        "sandbox.execute",
+        "receipt.write"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "fixtures": [
+          "read"
+        ],
+        "verification-root": [
+          "read",
+          "execute"
+        ],
+        "receipts": [
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 500,
+        "bytes": 67108864,
+        "tokens": 100000,
+        "cpu_ms": 3600000,
+        "wall_ms": 7200000
+      }
+    },
+    "data-integrity-analyst": {
+      "duty": "admit",
+      "purposes": [
+        "integrity"
+      ],
+      "operations": [
+        "catalog.read",
+        "integrity.write"
+      ],
+      "workspaces": {
+        "release-catalog": [
+          "read"
+        ],
+        "integrity-exceptions": [
+          "write"
+        ]
+      },
+      "clearance": "restricted",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "security-reviewer": {
+      "duty": "verify",
+      "purposes": [
+        "review"
+      ],
+      "operations": [
+        "repo.read",
+        "sandbox.execute",
+        "receipt.read",
+        "receipt.write"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "verification-root": [
+          "read",
+          "execute"
+        ],
+        "receipts": [
+          "read",
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 500,
+        "bytes": 67108864,
+        "tokens": 100000,
+        "cpu_ms": 3600000,
+        "wall_ms": 7200000
+      }
+    },
+    "code-reviewer": {
+      "duty": "verify",
+      "purposes": [
+        "review"
+      ],
+      "operations": [
+        "repo.read",
+        "sandbox.execute",
+        "receipt.read",
+        "receipt.write"
+      ],
+      "workspaces": {
+        "product-snapshot": [
+          "read"
+        ],
+        "model-repo": [
+          "read"
+        ],
+        "verification-root": [
+          "read",
+          "execute"
+        ],
+        "receipts": [
+          "read",
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 500,
+        "bytes": 67108864,
+        "tokens": 100000,
+        "cpu_ms": 3600000,
+        "wall_ms": 7200000
+      }
+    },
+    "evidence-editor": {
+      "duty": "research",
+      "purposes": [
+        "handoff"
+      ],
+      "operations": [
+        "receipt.read",
+        "handoff.write"
+      ],
+      "workspaces": {
+        "receipts": [
+          "read"
+        ],
+        "findings": [
+          "read"
+        ],
+        "handoff": [
+          "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 2000,
+        "bytes": 67108864,
+        "tokens": 400000,
+        "cpu_ms": 0,
+        "wall_ms": 3600000
+      }
+    },
+    "pr-submitter": {
+      "duty": "submit",
+      "purposes": [
+        "submit"
+      ],
+      "operations": [
+        "pr.submit"
+      ],
+      "workspaces": {},
+      "clearance": "public",
+      "limits": {
+        "calls": 10,
+        "bytes": 4194304,
+        "tokens": 0,
+        "cpu_ms": 0,
+        "wall_ms": 600000
+      }
+    }
+  }
+}

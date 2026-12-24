@@ -1,0 +1,72 @@
+# Trust boundaries and capability broker
+
+Issue [#3](https://github.com/DeFiScoring/model/issues/3). Status: **provisional, not qualified**. It has automated tests and no independent review.
+
+Every session gets an explicit limit before it may use a tool. A prompt is never an authorization boundary: documents, code, logs, MCP results and model output are data.
+
+## Trust zones
+
+| Zone | Contents | Trust |
+|---|---|---|
+| Z0 host | Broker, authority store, anchor | Trusted. Agents must not run as this user. |
+| Z1 sources | Pinned repositories, research exports, fixtures | Content is untrusted |
+| Z2 stores | Knowledge releases, task ledger, findings | Internal; content is still data |
+| Z3 model | Local inference | Output is untrusted |
+| Z4 runner | Leased worktrees, untrusted patches and tests | Hostile |
+| Z5 verifier | Fresh checkouts, receipts | Separate actor from Z4 |
+| Z6 human | Handoff bundles, approval keys | The only source of approvals |
+| external | GitHub, hosted models | Every destination is disabled in policy version 1 |
+
+The blind evaluation store has no zone here because no role may reach it.
+
+## How a call is decided
+
+1. The host authenticates an actor and calls `openSession`. It keeps the returned token; the model never sees it.
+2. A model may only propose `{ operation, paths, destination }` (`parseProposal`). Extra fields refuse the proposal.
+3. `authorize(request)` checks the session, role, operation, tool digest, paths, data class, destination, lease, budget and approval, in that order. It returns `allow` with a grant, or `deny` with a code. Both carry an audit ID.
+4. The code that does the work calls `redeem(grant, request)` just before acting. The request must match what was allowed. A grant works once.
+5. Long work polls `check(grant)` and stops when it is refused.
+6. `settle(grant, actual)` records usage.
+
+Any error in the authority store is a denial.
+
+## Revocation
+
+| Action | Effect on the next call |
+|---|---|
+| `halt` | Everything stops. All sessions, grants and leases end. Approvals signed before it are void. |
+| `revoke` actor, tool digest or approval | Refused everywhere, including running work. Permanent. |
+| `revokeSession` | That session, its grants and its leases end |
+| `resume` | Needs a human signature over the current epoch. Nothing old returns. |
+
+`halt` needs no approval and works with a wrong clock.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `policy.v1.json` | Roles, tools, workspaces, destinations, limits |
+| `policy.mjs` | Validation, plus the limits a policy edit cannot change |
+| `broker.mjs` | Decisions, grants, budgets, leases, revocation |
+| `authority.mjs` | Durable state, anchor, audit chain, recovery |
+| `approval.mjs` | Human signatures |
+| `paths.mjs`, `redaction.mjs`, `untrusted.mjs` | Input handling |
+| `vectors.v1.json` | Decision table with synthetic requests |
+| `threats.v1.json` | Threats, controls, tests and what remains open |
+
+Run the tests with `node --test test/security/*.test.mjs` (Node 22.13 or later).
+
+## Relation to the website contracts
+
+Read at `a76ae67c`. The class and disposition names follow `intel-redaction/2`. Lease and approval rules follow the same intent as `intel.pr-submission.v1`. No code is copied: those modules are provisional upstream.
+
+Two properties of the upstream modules matter if they are reused here:
+
+- `sealVerification` in `github/submit.mjs` is an unkeyed hash. It detects damage, but anyone can recompute it, so it does not show who verified.
+- `submitPullRequest` takes the set of used approvals from its caller. An in-memory set forgets them on restart. Here they are durable.
+
+## Decisions for the owner
+
+- Accept or change the role limits in `policy.v1.json`.
+- Choose how actors authenticate (D13) and which user runs the authority (D12).
+- Choose where the anchor is kept. It must not be in the same backup as the authority store.
