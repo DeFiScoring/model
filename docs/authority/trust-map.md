@@ -16,6 +16,8 @@ State of the open pull requests on 24 December 2026, read for #47. "Unsigned" me
 | Hosted transfer, stub | `src/routing/hosted.mjs` (37) | **Unsigned** | **Once per process, in memory** | None | **Memory only** |
 | Model call | `src/inference/grants.mjs` (37) | Broker | Per grant | Polled while running | Durable in the broker |
 | Import an upstream file | `src/compat/gate.mjs` (34) | **Unsigned**, but in a reviewed file in Git | Reusable by design | By a commit | Git |
+| Accept a qualification | `evaluation/protocol/gates.mjs` (42) | By the `verifyDecision` option. Without it, the result stays pending | Reusable for the same assessment | None | Report only |
+| Reviews and receipt of a patch | `src/engineering/review.mjs` (41) | **Unsigned.** The caller names the reviewer | – | – | The task store keeps them |
 | Evaluation runs | `evaluation/runner` (42) | **Names in configuration** | – | – | Report only |
 
 ## What #47 changes
@@ -27,11 +29,13 @@ State of the open pull requests on 24 December 2026, read for #47. "Unsigned" me
 | Scheduler | `createScheduler` | Refused |
 | Knowledge, memory | `createAdmission` | **Still possible** |
 | Hosted stub | `createHostedGate` | **Still possible**, with a stub transport only |
+| Qualification | None, on purpose. Test identities must never lead to "qualified" | Stays pending |
 
 ## Requests to other owners
 
 1. **#8, #27:** let only the adapter call `admit()`, or accept an `authenticate` function as the task store does.
 2. **#28 and the hosted stub:** the same for `createHosted().send()`. The consent record in memory can then go.
 3. **#8:** `exported_by` and `granted_by` are free text. The adapter needs a mapping to registered people.
-4. **#16:** nothing to change. `authenticate` is the right port.
-5. **Whoever builds the host:** authenticate the actor before `openSession`. No code does that today (threat D13).
+4. **#17:** the verifier and the security reviewer need their own keys. Each signs what `verifyPatch` or `securityReview` returns before it goes to the scheduler.
+5. **#16:** nothing to change. `authenticate` is the right port.
+6. **Whoever builds the host:** authenticate the actor before `openSession`. No code does that today (threat D13).
