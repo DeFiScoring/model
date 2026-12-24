@@ -1,0 +1,148 @@
+# Data anomalies (#50)
+
+Tells a real change of a protocol or chain from data that is wrong, late, repeated or incomplete. It works on synthetic records, sends nothing and sets no product threshold.
+
+```
+records -> validate -> order by known time -> state per subject -> one verdict per tick -> restate after a correction
+                                    calibration (frozen before the first decision) ^
+```
+
+- `observation.mjs`: the record format, its checks and exact decimal arithmetic
+- `synthetic.mjs`: the incident generator, with labels and development families
+- `calibrate.mjs`: usual spread, delay, cadence and lineage from a frozen window
+- `classify.mjs`: the rules. `DEFINITIONS.md` says what each verdict means
+- `state.mjs`, `engine.mjs`: bounded history, replay in any delivery order, snapshots
+- `robust.mjs`: the spread estimators that can be compared
+- `adapters.mjs`: conversions for #21, #22, #25, #26, the evidence contract and #30
+- `evaluate.mjs`: scoring, and a simple monitor to compare with
+- `bench.mjs`: replay of 100,000 and more events
+
+## Use
+
+```bash
+npm run dsi -- anomalies families
+npm run dsi -- anomalies run shared_upstream_error --seed dev-1
+npm run dsi -- anomalies replay FILE
+npm run dsi -- anomalies bench --events 100000 --restarts 10
+```
+
+## What it guarantees
+
+- **Nothing from the future.** A verdict for time T uses only records that were known by T. A test cuts every development tape at four ticks and gets the same verdicts.
+- **History stays.** A correction adds a restatement next to the verdict and never replaces it. When the needed history is no longer stored, the restatement says so and gives no outcome.
+- **Copies are not votes.** Providers behind one upstream count once. Lineage comes from the calibration. A later claim can only reduce independence.
+- **Every verdict names its evidence** by record ID and digest, with the features and limits that decided it.
+- **It abstains** with `insufficient_evidence` or `unknown`, and a cause. An abstention neither raises nor clears an alert.
+- **Bounded memory.** Subjects, providers, chain sources, stored readings and the delivery buffer all have limits. What goes over a limit is refused and counted.
+- **Order does not matter** inside the lateness window (two minutes by default). A record that arrives later is refused and counted, never applied quietly.
+- **No text is executed or followed.** Records are data. Unknown fields and malformed names are refused.
+
+## Results
+
+Three frozen sets were written by a separate agent that did not see the classifier. **Only the first score on a set is independent.** After each score the classifier was fixed, so every later number on that set is tuned and too good.
+
+| First score on each set | Set 1, `e4b7b49` | Set 2, `3b0990a` | Set 3, `759fa61` |
+|---|---|---|---|
+| Families, tapes, incidents | 34, 170, 230 | 27, 108, 176 | 30, 120, 216 |
+| Incidents found | 210/230 | 164/176 | 212/216 |
+| Alarms that were right | 217/235 | 132/155 | 178/280 |
+| False-positive ticks in quiet time | 542/24,169 | 18/14,759 | 168/20,838 |
+| Wrong verdicts during incidents | 0/3,731 | 24/3,385 | 32/3,979 |
+| Corrected ticks recomputed right | 54/54 | 52/52 | 48/60 |
+| Simple monitor: found, alarms right | 42/230, 42/136 | 44/176, 36/145 | 25/216, 28/316 |
+
+**A new set still finds new weaknesses.** Expect that of real data as well. 86 of the 102 wrong alarms on set 3 came from one family: a chain with one block every four minutes, where most answers are repeats.
+
+After all fixes (**tuned**):
+
+| | Development | Set 1 | Set 2 | Set 3 |
+|---|---|---|---|---|
+| Incidents found | 255/255 | 210/230 | 176/176 | 216/216 |
+| Alarms that were right | 195/205 | 217/225 | 144/152 | 182/194 |
+| False-positive ticks in quiet time | 0/23,448 | 0/24,169 | 0/14,759 | 0/20,838 |
+| Abstained during incidents | 1,589/5,854 | 384/3,731 | 1,055/3,385 | 777/3,979 |
+| Median and longest delay in ticks | 2, 16 | 2, 17 | 1, 10 | 2, 12 |
+
+- Set 1 was scored again with the later, stricter scorer. Its 20 missed incidents are two families whose labels no longer match the clarified definitions. The labels were not changed.
+- An incident counts as found when a verdict names its category in time, or abstains when the label is an abstention.
+- The verdict is a category and not a probability. As a stand-in for calibration, alarms with certainty `high` were right in 134/211 cases on the first score of set 3 (138/138 after the fixes), and `limited` ones in 44/69 (44/56).
+- **Lead time.** Where both find an incident, the simple monitor is often one tick earlier, because this classifier waits for a second reading. It finds far fewer incidents and is wrong far more often.
+- Precision, recall, delay and abstention for each family are in [`measurements.v1.json`](../../../test/domain/anomalies/receipts/measurements.v1.json).
+
+### Which spread estimator
+
+On the three sets, median absolute deviation, interquartile range, standard deviation and a moving average find the same incidents. A fixed limit of 20,000 ppm raises many more false alarms. The difference shows when the calibration window itself contains spikes. Moves found, out of 10, with no false alarm for any method:
+
+| Spikes in calibration | Move | MAD | IQR | Standard deviation | Moving average | Fixed |
+|---|---|---|---|---|---|---|
+| none | 3,000 ppm | 10 | 10 | 10 | 10 | 0 |
+| 5% | 3,000 ppm | 10 | 10 | 0 | 0 | 0 |
+| 5% | 25,000 ppm | 10 | 10 | 5 | 4 | 10 |
+| 20% | 3,000 ppm | 5 | 2 | 0 | 0 | 0 |
+| 20% | 25,000 ppm | 10 | 10 | 0 | 0 | 10 |
+
+So MAD is the default.
+
+### Scale
+
+On 4 cores, one thread, with `--expose-gc`. `measurements.v1.json` has the exact numbers.
+
+| Run | Records | Records per second | Time | Memory in use, peak |
+|---|---|---|---|---|
+| Default | 100,016 | 8,400 | 12 s | 3 MB |
+| Double | 200,042 | 8,200 | 24 s | 3 MB |
+| Ten crashes | 100,016 | 8,900 | 11 s | 12 MB |
+| Simple monitor, same tape | 111,185 | 160,000 | 1 s | not measured, it holds the whole tape |
+
+Peak process memory was 236 to 357 MB. At most 10,240 readings were stored, and at most 258 records waited in the buffer.
+
+Doubling the events doubles the time and leaves the memory in use the same. Ten simulated crashes, each restored from a snapshot, give the same output digest as an uninterrupted run. The larger memory there is the snapshot text itself, about 8 MB, and the engine that it replaces.
+
+### Mutation tests
+
+`mutation/mutate.mjs` changes one operator at a time in a temporary copy and runs the tests.
+
+| Run | Changes | Caught | Timed out | Survived |
+|---|---|---|---|---|
+| Seed 1, before new tests | 98 | 60 | 5 | 33 |
+| Seed 2, after new tests | 98 | 83 | 0 | 15 |
+
+After seed 2, more tests were added. They catch 4 of the 15 survivors. A few of the others change nothing that can be seen, such as the order of equal values. The rest are exact limits that no test covers, for example exactly 30 finality samples. The whole run was not repeated after that.
+
+## Classifier training is not needed
+
+The rules find the incidents in all sets, and the remaining errors come from missing evidence or from the wording of a definition. A trained classifier would not add evidence. Nothing was trained. Look at this again only when real, cleared incident data shows a family that the rules miss repeatedly.
+
+## Limitations
+
+- All data is synthetic. No result here says how well this works on a real feed.
+- The evaluation sets are public, so none is a blind test.
+- A provider that was already wrong during calibration looks normal. A constant offset is accepted as usual.
+- A stuck value with fresh timestamps is found only after the market has moved further than the usual spread. That took up to 17 ticks.
+- When a second fault ends, its effect on the last readings can show for a few more ticks.
+- A move that reaches providers at different times first looks like a provider fault.
+- A block that became canonical again after a reorganization stays excluded.
+- A correction is recomputed only for the last 40 verdicts of a subject.
+- The replay runs in one thread. The simple monitor is much faster, because it reads one feed and explains nothing.
+
+## Still needed from others
+
+- **#26 and #25** ([PR 42](https://github.com/DeFiScoring/model/pull/42)) and **#21 and #22** ([PR 52](https://github.com/DeFiScoring/model/pull/52)): not merged yet. The adapters take these modules as arguments. `integration/neighbours.test.mjs` skips its tests without them, and that is not a pass. It ran against a local merge with both, 8 passed and 0 skipped.
+- **An independent reviewer** has to repeat the receipt.
+- **Real use** needs cleared calibration data, a decision on thresholds and a person's approval. None of that is part of #50.
+
+## Repeat the measurements
+
+```bash
+node test/domain/anomalies/receipt.mjs --compare test/domain/anomalies/receipts
+```
+
+This runs every test, score and replay again and compares the digests. It takes about 4 minutes on four cores. `measurements.v1.json` has the results for each family.
+
+```bash
+node test/domain/anomalies/mutation/mutate.mjs --per-file 14
+```
+
+## Rollback
+
+Nothing else imports this directory, and it stores nothing. Remove `src/domain/anomalies/` and `test/domain/anomalies/`.

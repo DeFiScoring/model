@@ -25,6 +25,14 @@ const CHECKS = [
   { id: "estimators", argv: [...offline, `${T}/estimators.mjs`, "--seeds", "5"] },
   bench("events100k"), bench("restarts10", "--restarts", "10"), bench("events200k", "--events", "200000"), bench("simple", "--baseline"),
 ];
+/** One short line for each family, and only for the default method. The digest still covers the full output. */
+const of = (r) => `${r.k}/${r.n}`;
+function brief(c, output) {
+  if (!output?.by_family) return output;
+  const line = (m) => `found ${of(m.recall)}, alarms right ${of(m.precision)}, false alarms in quiet ticks ${of(m.false_positive_rate)}, wrong ticks ${of(m.wrong_ticks)}, abstained ${of(m.abstention_in_incidents)}, corrected right ${of(m.correction_accuracy)}, delay median ${m.latency_ticks.median} max ${m.latency_ticks.max}`;
+  const { by_family, ...rest } = output;
+  return c.id.endsWith(".mad") ? { ...rest, by_family: Object.fromEntries(Object.entries(by_family).map(([f, m]) => [f, line(m)])) } : rest;
+}
 const git = (...a) => new Promise((ok, no) => execFile("git", ["-C", root, ...a], (e, out) => (e ? no(e) : ok(out.trim()))));
 function run({ id, argv, tap, text }) {
   return new Promise((done) => execFile(process.execPath, argv, { cwd: root, maxBuffer: 1 << 28 }, (e, stdout) => {
@@ -64,6 +72,6 @@ if (v.compare) {
     started_at, finished_at: new Date().toISOString(),
   });
   writeFileSync(path.join(v.write, "receipt.v1.json"), pretty(receipt));
-  writeFileSync(path.join(v.write, "measurements.v1.json"), pretty({ schema: "dsi.anomaly-measurements/1", receipt: receipt.id, machine: { cpus: os.cpus().length, model: os.cpus()[0]?.model ?? null, memory_gb: Math.round(os.totalmem() / 2 ** 30) }, outputs: Object.fromEntries(CHECKS.map((c) => [c.id, results.get(c.id).output])) }));
+  writeFileSync(path.join(v.write, "measurements.v1.json"), pretty({ schema: "dsi.anomaly-measurements/1", receipt: receipt.id, machine: { cpus: os.cpus().length, model: os.cpus()[0]?.model ?? null, memory_gb: Math.round(os.totalmem() / 2 ** 30) }, outputs: Object.fromEntries(CHECKS.map((c) => [c.id, brief(c, results.get(c.id).output)])) }));
   process.stdout.write(`${receipt.result} ${JSON.stringify(receipt.counts)}\n`); process.exitCode = result === "passed" ? 0 : 1;
 }
