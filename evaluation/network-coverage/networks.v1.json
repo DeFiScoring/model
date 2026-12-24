@@ -1,0 +1,1009 @@
+{
+ "schema": "dsi.network-evidence/1",
+ "as_of": "2026-12-24",
+ "purpose": "research",
+ "activates_source": false,
+ "combined_score": null,
+ "core": [
+  "ethereum",
+  "base",
+  "arbitrum-one",
+  "solana",
+  "bitcoin"
+ ],
+ "dimensions": [
+  "native_exposure",
+  "protocol_footprint",
+  "defi_activity",
+  "lending_relevance",
+  "history",
+  "provider_independence",
+  "finality",
+  "reorganization",
+  "operating_cost",
+  "data_licence",
+  "cloudflare",
+  "maintenance"
+ ],
+ "sources": {
+  "native-record": {
+   "url": "https://github.com/DeFiScoring/website/blob/6f483efd7ae75cefc3a2544af292173508a89386/docs/decisions/first-non-evm-adapter.md",
+   "stated": "2026-12-15",
+   "read": "2026-12-24",
+   "rights": "unreviewed"
+  },
+  "admission-record": {
+   "url": "https://github.com/DeFiScoring/website/blob/6f483efd7ae75cefc3a2544af292173508a89386/docs/decisions/cloudflare-network-admission.md",
+   "stated": "2026-12-16",
+   "read": "2026-12-24",
+   "rights": "unreviewed"
+  },
+  "aave-book": {
+   "url": "https://github.com/aave-dao/aave-address-book/blob/main/src/ts/AaveAddressBook.ts",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "llama-chains": {
+   "url": "https://defillama.com/chains",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "restricted"
+  },
+  "llama-lending": {
+   "url": "https://defillama.com/protocols/lending",
+   "stated": "2026-12-17",
+   "read": "2026-12-24",
+   "rights": "restricted"
+  },
+  "llama-terms": {
+   "url": "https://defillama.com/terms",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "unreviewed"
+  },
+  "gecko-terms": {
+   "url": "https://www.coingecko.com/en/api_terms",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "unreviewed"
+  },
+  "eth-archive": {
+   "url": "https://github.com/ethereum/ethereum-org-website/blob/master/public/content/developers/docs/nodes-and-clients/archive-nodes/index.md",
+   "stated": "2026-09",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "eth-node": {
+   "url": "https://github.com/ethereum/ethereum-org-website/blob/master/public/content/developers/docs/nodes-and-clients/run-a-node/index.md",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "eth-pos": {
+   "url": "https://github.com/ethereum/ethereum-org-website/blob/master/public/content/developers/docs/consensus-mechanisms/pos/index.md",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "eth-clients": {
+   "url": "https://github.com/ethereum/ethereum-org-website/blob/master/public/content/developers/docs/nodes-and-clients/client-diversity/index.md",
+   "stated": "2025-10",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "eth-next": {
+   "url": "https://github.com/ethereum/ethereum-org-website/blob/master/public/content/roadmap/glamsterdam/index.md",
+   "stated": "2026-12",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "base-node": {
+   "url": "https://docs.base.org/base-chain/node-operators/performance-tuning",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "base-final": {
+   "url": "https://docs.base.org/specifications/transactions/transaction-finality",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "base-limits": {
+   "url": "https://docs.base.org/specifications/transactions/throughput-and-limits",
+   "stated": "2026-10-08",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "base-code": {
+   "url": "https://github.com/base/base/blob/7f94f84/crates/common/chains/src/config.rs",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "l2beat-base": {
+   "url": "https://github.com/l2beat/l2beat/blob/main/packages/config/src/projects/base/base.ts",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "l2beat-arb": {
+   "url": "https://github.com/l2beat/l2beat/blob/main/packages/config/src/projects/arbitrum/arbitrum.ts",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "arb-archive": {
+   "url": "https://github.com/OffchainLabs/arbitrum-docs/blob/1036aad/content/docs/run-a-node/more-types/run-archive-node.mdx",
+   "stated": "2026-12-23",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "arb-final": {
+   "url": "https://github.com/OffchainLabs/arbitrum-docs/blob/1036aad/content/docs/how-arbitrum-works/reference/finality-and-reorgs.mdx",
+   "stated": "2026-12-23",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "arb-node": {
+   "url": "https://github.com/OffchainLabs/arbitrum-docs/blob/1036aad/content/partials/_hardware-requirements.mdx",
+   "stated": "2026-12-23",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "arb-up": {
+   "url": "https://github.com/OffchainLabs/arbitrum-docs/blob/1036aad/content/docs/notices/arbos61-upgrade-notice.mdx",
+   "stated": "2026-12-23",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "sol-final": {
+   "url": "https://github.com/solana-foundation/solana-com/blob/7e2bec2/apps/docs/content/docs/en/defi/finality.mdx",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "sol-ledger": {
+   "url": "https://github.com/solana-foundation/solana-com/blob/7e2bec2/apps/docs/content/docs/en/defi/exchange.mdx",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "sol-rpc": {
+   "url": "https://github.com/solana-foundation/solana-com/blob/7e2bec2/apps/docs/content/docs/en/rpc/providers.mdx",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "sol-node": {
+   "url": "https://docs.anza.xyz/operations/requirements",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "sol-alpenglow": {
+   "url": "https://github.com/solana-foundation/solana-com/blob/7e2bec2/apps/media/content/upgrades/alpenglow.mdx",
+   "stated": "2026-11",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "sol-slots": {
+   "url": "https://github.com/solana-foundation/solana-com/blob/7e2bec2/apps/media/content/upgrades/reduced-slot-times.mdx",
+   "stated": "2026-10",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "sol-removal": {
+   "url": "https://github.com/solana-foundation/solana-com/blob/7e2bec2/apps/media/content/upgrades/rpc-v2-0-and-agave-rpc-removal.mdx",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "btc-node": {
+   "url": "https://bitcoin.org/en/bitcoin-core/features/requirements",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "btc-pay": {
+   "url": "https://developer.bitcoin.org/devguide/payment_processing.html",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "btc-core": {
+   "url": "https://github.com/bitcoin-core/bitcoincore.org/blob/master/_releases/31.0.md",
+   "stated": "2026-04-19",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "cf-net": {
+   "url": "https://developers.cloudflare.com/web3/ethereum-gateway/reference/supported-networks/",
+   "stated": "2026-04-16",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "aws-data": {
+   "url": "https://github.com/awslabs/open-data-registry/blob/main/datasets/aws-public-blockchain.yaml",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "unreviewed"
+  },
+  "bq-data": {
+   "url": "https://github.com/blockchain-etl/public-datasets/blob/master/README.md",
+   "stated": null,
+   "read": "2026-12-24",
+   "rights": "unreviewed"
+  },
+  "bnb-final": {
+   "url": "https://github.com/bnb-chain/bnb-chain.github.io/blob/22396cc/docs/bnb-smart-chain/introduction.md",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "bnb-rpc": {
+   "url": "https://github.com/bnb-chain/bnb-chain.github.io/blob/22396cc/docs/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint.md",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "tron-final": {
+   "url": "https://github.com/tronprotocol/documentation-en/blob/8c9f30a/docs/mechanism-algorithm/dpos.md",
+   "stated": "2026-12-18",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "avax-node": {
+   "url": "https://github.com/ava-labs/builders-hub/blob/a7ad870/content/docs/nodes/system-requirements.mdx",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "avax-final": {
+   "url": "https://github.com/ava-labs/builders-hub/blob/a7ad870/content/docs/primary-network/avalanche-consensus.mdx",
+   "stated": "2026-12-24",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "op-final": {
+   "url": "https://github.com/ethereum-optimism/docs/blob/8a4bf24/op-stack/transactions/transaction-finality.mdx",
+   "stated": "2026-04-06",
+   "read": "2026-12-24",
+   "rights": "public"
+  },
+  "issue-211": {
+   "url": "https://github.com/DeFiScoring/website/issues/211",
+   "stated": "2026-12-23",
+   "read": "2026-12-24",
+   "rights": "unreviewed"
+  }
+ },
+ "networks": {
+  "ethereum": {
+   "native_exposure": {
+    "finding": "Largest part of native value on networks that the product already reads.",
+    "confidence": "medium",
+    "sources": [
+     "native-record"
+    ],
+    "limitation": "The product record keeps the figures; their licence is under review."
+   },
+   "protocol_footprint": {
+    "finding": "Aave V3 is listed, with separate Lido, EtherFi and Horizon instances.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "A listing does not prove that a market is active."
+   },
+   "defi_activity": {
+    "finding": "Largest total value locked of the networks compared.",
+    "confidence": "medium",
+    "sources": [
+     "llama-chains"
+    ],
+    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "lending_relevance": {
+    "finding": "Largest lending deposits of the networks compared, led by Aave and Morpho.",
+    "confidence": "medium",
+    "sources": [
+     "llama-lending"
+    ],
+    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "history": {
+    "finding": "Full nodes drop old state, so past balances need an archive node of about 2 TB to 12 TB. Clients may drop history from before the Merge.",
+    "confidence": "high",
+    "sources": [
+     "eth-archive",
+     "eth-node"
+    ],
+    "limitation": "Size depends on the client."
+   },
+   "provider_independence": {
+    "finding": "Several consensus and execution clients exist and anyone can run a node.",
+    "confidence": "medium",
+    "sources": [
+     "eth-clients"
+    ],
+    "limitation": "The published client shares are from 2025 and contradict each other in one place."
+   },
+   "finality": {
+    "finding": "Economic finality after about two epochs, near 13 minutes.",
+    "confidence": "high",
+    "sources": [
+     "eth-pos",
+     "arb-final"
+    ],
+    "limitation": "Finality can stall when a third of the stake does not vote."
+   },
+   "reorganization": {
+    "finding": "Short replacements happen before finality. Reverting a final block costs at least a third of the stake.",
+    "confidence": "high",
+    "sources": [
+     "eth-pos"
+    ],
+    "limitation": "A design statement, not a measured frequency."
+   },
+   "operating_cost": {
+    "finding": "Recommended node: 4 or more cores, 32 GB memory, fast disk of 4 TB.",
+    "confidence": "high",
+    "sources": [
+     "eth-node"
+    ],
+    "limitation": "Archive storage comes on top. No price was collected."
+   },
+   "data_licence": {
+    "finding": "Bulk data is offered by two public programmes, with unclear reuse rights.",
+    "confidence": "medium",
+    "sources": [
+     "aws-data",
+     "bq-data",
+     "llama-terms",
+     "gecko-terms"
+    ],
+    "limitation": "Aggregator figures need a written licence, and no dataset with an explicit public-domain grant was found."
+   },
+   "cloudflare": {
+    "finding": "The Ethereum Gateway supports mainnet as a paid add-on. The product record lists it as a candidate only.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "No provider is active, and cost is unknown."
+   },
+   "maintenance": {
+    "finding": "The next hard fork, Glamsterdam, is live on the Sepolia testnet, and the Hoodi testnet was scheduled for 15 December 2026. It changes gas costs.",
+    "confidence": "high",
+    "sources": [
+     "eth-next"
+    ],
+    "limitation": "The mainnet date is tentative. Activation on Hoodi was not confirmed."
+   }
+  },
+  "base": {
+   "native_exposure": {
+    "finding": "No separate native asset: fees are paid in ether.",
+    "confidence": "medium",
+    "sources": [
+     "native-record"
+    ],
+    "limitation": "Ether on Base counts at Ethereum in a home-network view."
+   },
+   "protocol_footprint": {
+    "finding": "Aave V3 is listed.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "A listing does not prove that a market is active."
+   },
+   "defi_activity": {
+    "finding": "Second group by value locked, close to Solana and TRON.",
+    "confidence": "medium",
+    "sources": [
+     "llama-chains"
+    ],
+    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "lending_relevance": {
+    "finding": "Lending is large, and Morpho is much larger than Aave V3 there.",
+    "confidence": "medium",
+    "sources": [
+     "llama-lending"
+    ],
+    "limitation": "One lending protocol is close to the whole network total, so the counting method needs a check. Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "history": {
+    "finding": "Archive nodes are supported on large local disks.",
+    "confidence": "medium",
+    "sources": [
+     "base-node"
+    ],
+    "limitation": "Archive size was not found."
+   },
+   "provider_independence": {
+    "finding": "One operator orders transactions. Public endpoints are rate limited, are not for production and lost trace methods in October 2026.",
+    "confidence": "medium",
+    "sources": [
+     "l2beat-base",
+     "base-limits"
+    ],
+    "limitation": "The operator claim was read at source, the endpoint terms through a search summary."
+   },
+   "finality": {
+    "finding": "Inclusion within a second, batch on Ethereum in about 2 minutes, final after about 20 minutes.",
+    "confidence": "medium",
+    "sources": [
+     "base-final"
+    ],
+    "limitation": "Use Base's own documents: it left the Superchain in 2026."
+   },
+   "reorganization": {
+    "finding": "Blocks can be replaced until they are derived from Ethereum data.",
+    "confidence": "medium",
+    "sources": [
+     "base-final"
+    ],
+    "limitation": "A design statement, not a measured frequency."
+   },
+   "operating_cost": {
+    "finding": "8 or more cores, 32 GB to 64 GB memory, fast local disk.",
+    "confidence": "medium",
+    "sources": [
+     "base-node"
+    ],
+    "limitation": "No price was collected."
+   },
+   "data_licence": {
+    "finding": "Bulk data is offered by one public programme, with unclear reuse rights.",
+    "confidence": "medium",
+    "sources": [
+     "aws-data",
+     "llama-terms",
+     "gecko-terms"
+    ],
+    "limitation": "Aggregator figures need a written licence, and no dataset with an explicit public-domain grant was found."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks Base for lack of a Cloudflare-native source.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   },
+   "maintenance": {
+    "finding": "Four upgrades activated between May and November 2026. The last one cut block time from 2 seconds to 200 milliseconds.",
+    "confidence": "high",
+    "sources": [
+     "base-code"
+    ],
+    "limitation": "A window counted in blocks does not span constant time across that date."
+   }
+  },
+  "arbitrum-one": {
+   "native_exposure": {
+    "finding": "No native gas asset: fees are paid in ether. ARB is a protocol token.",
+    "confidence": "medium",
+    "sources": [
+     "native-record"
+    ],
+    "limitation": "Ether on Arbitrum counts at Ethereum in a home-network view."
+   },
+   "protocol_footprint": {
+    "finding": "Aave V3 is listed.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "A listing does not prove that a market is active."
+   },
+   "defi_activity": {
+    "finding": "Smaller than Ethereum, Base and Solana by value locked.",
+    "confidence": "medium",
+    "sources": [
+     "llama-chains"
+    ],
+    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "lending_relevance": {
+    "finding": "Aave V3 is the largest lender, followed by Morpho, Fluid and Compound V3.",
+    "confidence": "medium",
+    "sources": [
+     "llama-lending"
+    ],
+    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "history": {
+    "finding": "An archive snapshot is about 3.7 TB. Blocks before 22,207,817 also need an older node type.",
+    "confidence": "high",
+    "sources": [
+     "arb-archive"
+    ],
+    "limitation": "Sizes change."
+   },
+   "provider_independence": {
+    "finding": "One operator orders transactions. The documents list several third-party providers.",
+    "confidence": "medium",
+    "sources": [
+     "l2beat-arb"
+    ],
+    "limitation": "No statement that public endpoints are unsuitable for production was found."
+   },
+   "finality": {
+    "finding": "The latest block is a promise by the sequencer. The safe and finalized tags follow Ethereum after the batch is posted.",
+    "confidence": "high",
+    "sources": [
+     "arb-final"
+    ],
+    "limitation": "Dispute periods apply to withdrawals, not to this."
+   },
+   "reorganization": {
+    "finding": "After posting, only a replacement on Ethereum can replace blocks. Fraud proofs do not.",
+    "confidence": "high",
+    "sources": [
+     "arb-final"
+    ],
+    "limitation": "A design statement, not a measured frequency."
+   },
+   "operating_cost": {
+    "finding": "Minimum 8 cores and 64 GB memory, recommended 16 cores and 128 GB.",
+    "confidence": "high",
+    "sources": [
+     "arb-node"
+    ],
+    "limitation": "No price was collected."
+   },
+   "data_licence": {
+    "finding": "Bulk data is offered by one public programme and planned by another, with unclear reuse rights.",
+    "confidence": "medium",
+    "sources": [
+     "aws-data",
+     "bq-data",
+     "llama-terms",
+     "gecko-terms"
+    ],
+    "limitation": "Aggregator figures need a written licence, and no dataset with an explicit public-domain grant was found."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks Arbitrum for lack of a Cloudflare-native source.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   },
+   "maintenance": {
+    "finding": "Two system upgrades in 2026.",
+    "confidence": "high",
+    "sources": [
+     "arb-up"
+    ],
+    "limitation": "Only one official notice was read; the other date comes from a third party."
+   }
+  },
+  "solana": {
+   "native_exposure": {
+    "finding": "SOL is native value that the product does not read.",
+    "confidence": "medium",
+    "sources": [
+     "native-record"
+    ],
+    "limitation": "The product record keeps the figures; their licence is under review."
+   },
+   "protocol_footprint": {
+    "finding": "No Aave V3 listing.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "Absence from one file does not prove that no deployment exists."
+   },
+   "defi_activity": {
+    "finding": "Second group by value locked, close to Base and TRON.",
+    "confidence": "medium",
+    "sources": [
+     "llama-chains"
+    ],
+    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "lending_relevance": {
+    "finding": "Kamino is the main lender found. Its rules are not Aave rules, so a new reference is needed.",
+    "confidence": "medium",
+    "sources": [
+     "llama-lending"
+    ],
+    "limitation": "Jupiter Lend was not found. Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "history": {
+    "finding": "Nodes normally keep a rolling window. Older history comes from a separate store.",
+    "confidence": "medium",
+    "sources": [
+     "sol-ledger",
+     "sol-node"
+    ],
+    "limitation": "Who serves full history, and on what terms, is open."
+   },
+   "provider_independence": {
+    "finding": "Public endpoints are for development. Production use needs a private provider.",
+    "confidence": "high",
+    "sources": [
+     "sol-rpc"
+    ],
+    "limitation": "Client shares were not found."
+   },
+   "finality": {
+    "finding": "Since epoch 1064, on 21 October 2026, votes certify a block directly, with a target near 150 milliseconds. Before that it took about 32 slots.",
+    "confidence": "high",
+    "sources": [
+     "sol-alpenglow",
+     "sol-final"
+    ],
+    "limitation": "The time is a target. One press report gave a longer time at launch."
+   },
+   "reorganization": {
+    "finding": "A processed block can still be skipped. Reversing a final block needs more than 20% of the stake to act against the rules.",
+    "confidence": "high",
+    "sources": [
+     "sol-final"
+    ],
+    "limitation": "A design statement, not a measured frequency."
+   },
+   "operating_cost": {
+    "finding": "An indexed read node needs about 16 cores and 512 GB memory.",
+    "confidence": "medium",
+    "sources": [
+     "sol-node"
+    ],
+    "limitation": "The largest requirement found. No price was collected."
+   },
+   "data_licence": {
+    "finding": "Bulk data is offered by one public programme, with unclear reuse rights.",
+    "confidence": "medium",
+    "sources": [
+     "bq-data",
+     "llama-terms",
+     "gecko-terms"
+    ],
+    "limitation": "Aggregator figures need a written licence, and no dataset with an explicit public-domain grant was found."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks Solana for lack of a Cloudflare-native source. The owner deferred the choice of a first network outside the EVM family.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record",
+     "issue-211"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   },
+   "maintenance": {
+    "finding": "Slot time fell from 400 to 200 milliseconds and consensus changed, both in October 2026. A planned release removes 31 read methods.",
+    "confidence": "high",
+    "sources": [
+     "sol-slots",
+     "sol-alpenglow",
+     "sol-removal"
+    ],
+    "limitation": "Slot windows do not span constant time across October 2026."
+   }
+  },
+  "bitcoin": {
+   "native_exposure": {
+    "finding": "Largest single native value that the product does not read, by a wide margin.",
+    "confidence": "medium",
+    "sources": [
+     "native-record"
+    ],
+    "limitation": "The product record keeps the figures; their licence is under review."
+   },
+   "protocol_footprint": {
+    "finding": "No Aave V3 listing.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "Wrapped bitcoin on other networks belongs to those networks' risk, not to Bitcoin."
+   },
+   "defi_activity": {
+    "finding": "Smallest value locked of the five.",
+    "confidence": "medium",
+    "sources": [
+     "llama-chains"
+    ],
+    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+   },
+   "lending_relevance": {
+    "finding": null,
+    "confidence": "none",
+    "sources": [],
+    "limitation": "No native lending protocol was evidenced. That is missing evidence, not proof of none."
+   },
+   "history": {
+    "finding": "A default node keeps the whole chain, about 750 GB. A pruned node cannot serve old blocks.",
+    "confidence": "medium",
+    "sources": [
+     "btc-node"
+    ],
+    "limitation": "Address balances need an extra index."
+   },
+   "provider_independence": {
+    "finding": "Anyone can run a full node on modest hardware, so no provider is required.",
+    "confidence": "medium",
+    "sources": [
+     "btc-node"
+    ],
+    "limitation": "The rights to use hosted explorers commercially are unclear in the product record."
+   },
+   "finality": {
+    "finding": "Probabilistic only. Six confirmations is a convention, not a rule.",
+    "confidence": "medium",
+    "sources": [
+     "btc-pay"
+    ],
+    "limitation": "A threshold is a policy that a person must choose."
+   },
+   "reorganization": {
+    "finding": "The newest block is replaced now and then by accident. The risk falls with depth.",
+    "confidence": "medium",
+    "sources": [
+     "btc-pay"
+    ],
+    "limitation": "No measured frequency was collected."
+   },
+   "operating_cost": {
+    "finding": "Lowest of the five: about 750 GB of disk by default.",
+    "confidence": "medium",
+    "sources": [
+     "btc-node"
+    ],
+    "limitation": "No price was collected."
+   },
+   "data_licence": {
+    "finding": "Bulk data is offered by two public programmes, with unclear reuse rights.",
+    "confidence": "medium",
+    "sources": [
+     "aws-data",
+     "bq-data",
+     "llama-terms",
+     "gecko-terms"
+    ],
+    "limitation": "Aggregator figures need a written licence, and no dataset with an explicit public-domain grant was found."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks Bitcoin for lack of a Cloudflare-native source. The owner deferred the choice of a first network outside the EVM family.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record",
+     "issue-211"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   },
+   "maintenance": {
+    "finding": "One major client release in April 2026, and a slower rate of change than the other four.",
+    "confidence": "medium",
+    "sources": [
+     "btc-core"
+    ],
+    "limitation": "A contested soft-fork proposal was closed in 2026. Only its status was checked."
+   }
+  },
+  "bnb-smart-chain": {
+   "protocol_footprint": {
+    "finding": "Aave V3 is listed.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "A listing does not prove that a market is active."
+   },
+   "finality": {
+    "finding": "Fast finality in about two blocks, with a probabilistic fallback.",
+    "confidence": "high",
+    "sources": [
+     "bnb-final"
+    ],
+    "limitation": "Two official pages give different times."
+   },
+   "provider_independence": {
+    "finding": "Public endpoints are rate limited and refuse log queries.",
+    "confidence": "high",
+    "sources": [
+     "bnb-rpc"
+    ],
+    "limitation": "Other providers were not examined."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks BNB Smart Chain for lack of a Cloudflare-native source.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   }
+  },
+  "tron": {
+   "protocol_footprint": {
+    "finding": "No Aave V3 listing.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "Absence from one file does not prove that no deployment exists."
+   },
+   "finality": {
+    "finding": "A block is final once 19 of 27 producers have built on it.",
+    "confidence": "high",
+    "sources": [
+     "tron-final"
+    ],
+    "limitation": "Producer concentration was not examined."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks TRON for lack of a Cloudflare-native source.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   },
+   "lending_relevance": {
+    "finding": "JustLend is the main lender found.",
+    "confidence": "low",
+    "sources": [
+     "llama-lending"
+    ],
+    "limitation": "Two pages of the source disagree widely about its size."
+   }
+  },
+  "avalanche-c-chain": {
+   "protocol_footprint": {
+    "finding": "Aave V3 is listed.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "A listing does not prove that a market is active."
+   },
+   "finality": {
+    "finding": "Final in under a second by repeated sampling.",
+    "confidence": "high",
+    "sources": [
+     "avax-final"
+    ],
+    "limitation": "The safety is a tunable probability."
+   },
+   "history": {
+    "finding": "An archive needs about 12.5 TB.",
+    "confidence": "high",
+    "sources": [
+     "avax-node"
+    ],
+    "limitation": "None noted."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks Avalanche for lack of a Cloudflare-native source.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   }
+  },
+  "op-mainnet": {
+   "protocol_footprint": {
+    "finding": "Aave V3 is listed.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "A listing does not prove that a market is active."
+   },
+   "finality": {
+    "finding": "Unsafe, safe and finalized stages. Final after about 13 minutes or more.",
+    "confidence": "high",
+    "sources": [
+     "op-final"
+    ],
+    "limitation": "The page gives ranges of up to 30 minutes."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks OP Mainnet for lack of a Cloudflare-native source.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   }
+  },
+  "polygon-pos": {
+   "protocol_footprint": {
+    "finding": "Aave V3 is listed.",
+    "confidence": "high",
+    "sources": [
+     "aave-book"
+    ],
+    "limitation": "A listing does not prove that a market is active."
+   },
+   "finality": {
+    "finding": null,
+    "confidence": "none",
+    "sources": [],
+    "limitation": "Not found."
+   },
+   "cloudflare": {
+    "finding": "Not on the Ethereum Gateway list. The product record blocks Polygon for lack of a Cloudflare-native source.",
+    "confidence": "high",
+    "sources": [
+     "cf-net",
+     "admission-record"
+    ],
+    "limitation": "A Worker can still call another provider over HTTPS. No provider was tested."
+   }
+  }
+ },
+ "research_order": [
+  {
+   "question": "Where can lending research go deeper with the calculations that exist?",
+   "basis": "Aave V3 is listed, then lending activity.",
+   "order": [
+    "ethereum",
+    "base",
+    "arbitrum-one"
+   ],
+   "next": "solana",
+   "reason": "Solana needs a reference for different lending rules. Bitcoin has no evidenced native lending.",
+   "evidence": [
+    "ethereum/lending_relevance",
+    "base/lending_relevance",
+    "arbitrum-one/lending_relevance"
+   ],
+   "confidence": "medium",
+   "as_of": "2026-12-24",
+   "rights": "research use only; figures from restricted or unreviewed sources are not repeated"
+  },
+  {
+   "question": "Which native value is not read today?",
+   "basis": "Native exposure in the dated product record.",
+   "order": [
+    "bitcoin",
+    "solana"
+   ],
+   "next": null,
+   "reason": "Other uncovered families are in the product record and were not examined here. The owner deferred the choice in website issue 211.",
+   "evidence": [
+    "bitcoin/native_exposure",
+    "solana/native_exposure"
+   ],
+   "confidence": "medium",
+   "as_of": "2026-12-24",
+   "rights": "research use only; figures from restricted or unreviewed sources are not repeated"
+  },
+  {
+   "question": "Which network has a source that the current product rule could consider?",
+   "basis": "A Cloudflare-native source exists.",
+   "order": [
+    "ethereum"
+   ],
+   "next": null,
+   "reason": "Every other network here is blocked by that rule. A candidate is not an active source.",
+   "evidence": [
+    "ethereum/cloudflare"
+   ],
+   "confidence": "high",
+   "as_of": "2026-12-24",
+   "rights": "research use only; figures from restricted or unreviewed sources are not repeated"
+  }
+ ]
+}

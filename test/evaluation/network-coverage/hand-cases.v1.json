@@ -1,0 +1,994 @@
+{
+ "schema": "dsi.coverage-hand-cases/1",
+ "note": "Expected values were worked out by hand from the rows. `working` shows how. Order of shares: today, any-evm, evm-bitcoin, evm-solana.",
+ "cases": [
+  {
+   "id": "two-assets",
+   "working": "5 of 5+3=8. Bitcoin adds 3.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "3"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "5/8",
+     "5/8",
+     "1/1",
+     "5/8"
+    ]
+   },
+   "all": {
+    "shares": [
+     "5/8",
+     "5/8",
+     "1/1",
+     "5/8"
+    ]
+   }
+  },
+  {
+   "id": "stablecoin-outside-native",
+   "working": "Native total 4, today 1. All total 10, today 1+6=7.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "3"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:c",
+     "asset_class": "stablecoin",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "6"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "1/4",
+     "1/4",
+     "1/1",
+     "1/4"
+    ]
+   },
+   "all": {
+    "shares": [
+     "7/10",
+     "7/10",
+     "1/1",
+     "7/10"
+    ]
+   }
+  },
+  {
+   "id": "wrapped-repeats-value",
+   "working": "All total 12, today 2+4=6. Without the wrapped claim: 2 of 8.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "2"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "6"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:w",
+     "asset_class": "wrapped",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "4"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic",
+     "represents": "syn:b"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "1/4",
+     "1/4",
+     "1/1",
+     "1/4"
+    ]
+   },
+   "all": {
+    "shares": [
+     "1/2",
+     "1/2",
+     "1/1",
+     "1/2"
+    ]
+   },
+   "without_claims": {
+    "shares": [
+     "1/4",
+     "1/4",
+     "1/1",
+     "1/4"
+    ]
+   }
+  },
+  {
+   "id": "observed-zero",
+   "working": "Zero is a member. 0 of 7 is 0, and both assets count.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "0"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "7"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "0/1",
+     "0/1",
+     "1/1",
+     "0/1"
+    ]
+   },
+   "all": {
+    "shares": [
+     "0/1",
+     "0/1",
+     "1/1",
+     "0/1"
+    ]
+   },
+   "assets": 2
+  },
+  {
+   "id": "missing-is-not-zero",
+   "working": "One cap is unknown, so no share can be stated.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "missing",
+      "reason": "not-reported"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "withheld": "missing_market_cap"
+   },
+   "all": {
+    "withheld": "missing_market_cap"
+   }
+  },
+  {
+   "id": "all-zero",
+   "working": "0/0 has no value.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "0"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "0"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "withheld": "zero_denominator"
+   },
+   "all": {
+    "withheld": "zero_denominator"
+   }
+  },
+  {
+   "id": "no-native-asset",
+   "working": "The native cohort is empty. All: 1 of 1.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "stablecoin",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "withheld": "empty_cohort"
+   },
+   "all": {
+    "shares": [
+     "1/1",
+     "1/1",
+     "1/1",
+     "1/1"
+    ]
+   }
+  },
+  {
+   "id": "unknown-home",
+   "working": "Known today 3 of 3+1+4=8. The unknown 4 could be covered: at most 7 of 8, and 8 of 8 with Bitcoin.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "3"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:u",
+     "asset_class": "native_l1",
+     "home_network": "unknown",
+     "family": "unknown",
+     "market_cap": {
+      "status": "observed",
+      "value": "4"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "3/8",
+     "3/8",
+     "1/2",
+     "3/8"
+    ]
+   },
+   "all": {
+    "shares": [
+     "3/8",
+     "3/8",
+     "1/2",
+     "3/8"
+    ]
+   },
+   "at_most": [
+    "7/8",
+    "7/8",
+    "1/1",
+    "7/8"
+   ]
+  },
+  {
+   "id": "unclassified-asset",
+   "working": "The class decides membership of the native cohort, so it is withheld. All: 1 of 3.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "unknown",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "2"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "withheld": "unknown_asset_class"
+   },
+   "all": {
+    "shares": [
+     "1/3",
+     "1/3",
+     "1/1",
+     "1/3"
+    ]
+   }
+  },
+  {
+   "id": "decimals",
+   "working": "0.1 of 0.1+0.2=0.3 is exactly one third. Binary floats cannot hold any of the three.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "0.1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "0.2"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "1/3",
+     "1/3",
+     "1/1",
+     "1/3"
+    ]
+   },
+   "all": {
+    "shares": [
+     "1/3",
+     "1/3",
+     "1/1",
+     "1/3"
+    ]
+   }
+  },
+  {
+   "id": "large-and-tiny",
+   "working": "1 of 10^30+1. A double would lose the 1.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "1000000000000000000000000000000"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "1/1000000000000000000000000000001",
+     "1/1000000000000000000000000000001",
+     "1/1",
+     "1/1000000000000000000000000000001"
+    ]
+   },
+   "all": {
+    "shares": [
+     "1/1000000000000000000000000000001",
+     "1/1000000000000000000000000000001",
+     "1/1",
+     "1/1000000000000000000000000000001"
+    ]
+   }
+  },
+  {
+   "id": "other-evm-network",
+   "working": "today misses the fourth network: 1 of 4. Any EVM: 2 of 4.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "other-evm",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:c",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "2"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "1/4",
+     "1/2",
+     "1/1",
+     "1/2"
+    ]
+   },
+   "all": {
+    "shares": [
+     "1/4",
+     "1/2",
+     "1/1",
+     "1/2"
+    ]
+   }
+  },
+  {
+   "id": "late-correction-not-yet-known",
+   "working": "The correction arrives on 5 January. As known on 3 January: 5 of 8.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "3"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "15"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-05T00:00:00Z",
+     "revision": 2,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "5/8",
+     "5/8",
+     "1/1",
+     "5/8"
+    ]
+   },
+   "all": {
+    "shares": [
+     "5/8",
+     "5/8",
+     "1/1",
+     "5/8"
+    ]
+   }
+  },
+  {
+   "id": "late-correction-known",
+   "working": "As known on 6 January: 5 of 5+15=20.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "3"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "15"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-05T00:00:00Z",
+     "revision": 2,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {
+    "known_by": "2026-01-06T00:00:00Z"
+   },
+   "native": {
+    "shares": [
+     "1/4",
+     "1/4",
+     "1/1",
+     "1/4"
+    ]
+   },
+   "all": {
+    "shares": [
+     "1/4",
+     "1/4",
+     "1/1",
+     "1/4"
+    ]
+   }
+  },
+  {
+   "id": "old-revision-arrives-late",
+   "working": "Revision 1 arrives after revision 2. Revision 2 still stands: 5 of 20.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "15"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 2,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "3"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-02T12:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "shares": [
+     "1/4",
+     "1/4",
+     "1/1",
+     "1/4"
+    ]
+   },
+   "all": {
+    "shares": [
+     "1/4",
+     "1/4",
+     "1/1",
+     "1/4"
+    ]
+   }
+  },
+  {
+   "id": "stale-cap",
+   "working": "The only cap for b describes 1 December, older than two days on 2 January.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "3"
+     },
+     "effective_at": "2025-12-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {},
+   "native": {
+    "withheld": "missing_market_cap"
+   },
+   "all": {
+    "withheld": "missing_market_cap"
+   }
+  },
+  {
+   "id": "tie-inside-cut",
+   "working": "Top 2 of caps 5, 5 and 1. The tie is inside, so 5 of 10.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:c",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "1"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {
+    "top_n": 2
+   },
+   "native": {
+    "shares": [
+     "1/2",
+     "1/2",
+     "1/1",
+     "1/2"
+    ]
+   },
+   "all": {
+    "shares": [
+     "1/2",
+     "1/2",
+     "1/1",
+     "1/2"
+    ]
+   }
+  },
+  {
+   "id": "tie-at-cut",
+   "working": "Top 1 of 5 and 5. Which asset is in the set is undefined.",
+   "rows": [
+    {
+     "asset_id": "syn:a",
+     "asset_class": "native_l1",
+     "home_network": "ethereum",
+     "family": "evm",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    },
+    {
+     "asset_id": "syn:b",
+     "asset_class": "native_l1",
+     "home_network": "bitcoin",
+     "family": "utxo",
+     "market_cap": {
+      "status": "observed",
+      "value": "5"
+     },
+     "effective_at": "2026-01-01T00:00:00Z",
+     "first_known_at": "2026-01-01T00:00:00Z",
+     "revision": 1,
+     "source_id": "synthetic"
+    }
+   ],
+   "query": {
+    "top_n": 1
+   },
+   "native": {
+    "withheld": "tie_at_cutoff"
+   },
+   "all": {
+    "withheld": "tie_at_cutoff"
+   }
+  }
+ ]
+}
