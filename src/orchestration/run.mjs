@@ -45,7 +45,7 @@ export async function runTask({ store, id, writer, worktree, ttlMs = 60000, step
         }));
         if (candidate === null || candidate === undefined) fail("abstained", "no_candidate");
       }
-      store.submit(id, writer, token, { candidate, facts, specialist_called: called }, clock());
+      store.submit(id, writer, token, candidate, clock(), { facts, specialist_called: called });
     } catch (e) {
       // A failed attempt gives the lease back. When the lease is already lost there is nothing to give back.
       try { store.release(id, writer, token, clock()); } catch (inner) { if (!(inner instanceof DsiError)) throw inner; }
@@ -58,8 +58,7 @@ export async function runTask({ store, id, writer, worktree, ttlMs = 60000, step
     if (done.has(kind) || store.get(id).state !== "running") continue;
     // Each reviewer gets its own frozen copy and no result of the other reviewer.
     const sealed = store.candidate(id);
-    store.review(id, kind, await step(freeze({ task: copy(store.get(id)), candidate: copy(sealed.body.candidate), digest: sealed.digest, facts: copy(sealed.body.facts) })), clock());
+    store.review(id, kind, await step(freeze({ task: copy(store.get(id)), candidate: copy(sealed.body), digest: sealed.digest, facts: copy(sealed.context.facts) })), clock());
   }
-  const { body } = store.candidate(id);
-  return { task: store.get(id), specialist_called: body.specialist_called, facts: body.facts };
+  return { task: store.get(id), ...store.candidate(id).context };
 }

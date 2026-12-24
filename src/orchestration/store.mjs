@@ -1,18 +1,22 @@
 // Durable task state. Every change is one SQLite transaction, so a crash leaves the state before or after it.
 // The store decides who may write and when. It runs no task, model or command.
+import { randomUUID } from "node:crypto";
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { canonical, digest, sha256 } from "../lib/canonical.mjs";
+import { canonical, digest } from "../lib/canonical.mjs";
 import { DsiError, fail } from "../lib/errors.mjs";
 import { TERMINAL_STATES, assertContract, decisionAllows, inScope, problems, utcMillis } from "../contracts/index.mjs";
 import { PROFILES, mayReview } from "./profiles.mjs";
 
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, not_before INTEGER NOT NULL DEFAULT 0, started_ms INTEGER, runner TEXT, candidate TEXT, candidate_body TEXT, comparison TEXT) STRICT;
+CREATE TABLE IF NOT EXISTS meta (one INTEGER PRIMARY KEY CHECK (one = 1), store TEXT NOT NULL, generation INTEGER NOT NULL, fence_floor INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, not_before INTEGER NOT NULL DEFAULT 0, started_ms INTEGER, runner TEXT, candidate TEXT, candidate_body TEXT, context TEXT, comparison TEXT) STRICT;
 CREATE TABLE IF NOT EXISTS fences (worktree TEXT PRIMARY KEY, token INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS locks (task_id TEXT PRIMARY KEY, worktree TEXT NOT NULL UNIQUE) STRICT;
 CREATE TABLE IF NOT EXISTS authors (task_id TEXT NOT NULL, actor TEXT NOT NULL, PRIMARY KEY (task_id, actor)) STRICT;
 CREATE TABLE IF NOT EXISTS effects (task_id TEXT NOT NULL, key TEXT NOT NULL, input TEXT NOT NULL, token INTEGER NOT NULL, result TEXT, PRIMARY KEY (task_id, key)) STRICT;
-CREATE TABLE IF NOT EXISTS reviews (task_id TEXT NOT NULL, kind TEXT NOT NULL, reviewer TEXT NOT NULL, outcome TEXT NOT NULL, decision TEXT NOT NULL, receipt TEXT, PRIMARY KEY (task_id, kind)) STRICT;
+CREATE TABLE IF NOT EXISTS reviews (task_id TEXT NOT NULL, kind TEXT NOT NULL, reviewer TEXT NOT NULL, outcome TEXT NOT NULL, decision TEXT NOT NULL, receipt TEXT, authenticated INTEGER NOT NULL, PRIMARY KEY (task_id, kind)) STRICT;
 CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, type TEXT NOT NULL, detail TEXT NOT NULL) STRICT;
 `;
 const DEFAULTS = Object.freeze({ maxAttempts: 3, backoffMs: 1000, maxChildren: 4, maxRunning: 4, maxTokens: 200000 });
@@ -20,24 +24,103 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const overlaps = (a, b) => inScope(a, [b]) || inScope(b, [a]);
 const ms = (now) => { const n = utcMillis(now); return Number.isNaN(n) ? fail("usage", "invalid_time") : n; };
 
+/** The anchor names a store and the newest state that it reached: { store, generation }. */
+function readAnchor(file) {
+  let text;
+  try { text = readFileSync(file, "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+  try { const a = JSON.parse(text); if (typeof a.store === "string" && Number.isSafeInteger(a.generation) && a.generation >= 0) return a; } catch { /* refused below */ }
+  return fail("drift", "anchor_damaged");
+}
+function writeAnchor(file, value) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  const fd = openSync(tmp, "w", 0o600);
+  try { writeSync(fd, canonical(value)); fsyncSync(fd); } finally { closeSync(fd); }
+  renameSync(tmp, file);
+}
+
 export class TaskStore {
   #db;
   #limits;
-  constructor(file, limits = {}) {
+  #anchor;
+  #authenticate;
+  #digestOf;
+  /**
+   * @param anchor file outside the backup of the database. It shows when the database is older than what was
+   *   already done, so that a restored copy cannot bring back a lease or a canceled task.
+   * @param authenticate (envelope, { purpose, now }) → decision | receipt, or throws. `purpose` is review,
+   *   receipt or human-approval. Without it, records are accepted as given and marked as not authenticated.
+   * @param digestOf digest of a candidate, when the verifier names it in another way than `digest()`.
+   */
+  constructor(file, { anchor, authenticate = null, digestOf = digest, ...limits } = {}) {
+    if (typeof anchor !== "string" || path.resolve(anchor) === path.resolve(file)) fail("usage", "anchor_required");
+    this.#anchor = anchor;
+    this.#authenticate = authenticate;
+    this.#digestOf = digestOf;
     this.#limits = { ...DEFAULTS, ...limits };
     this.#db = new DatabaseSync(file);
     this.#db.exec("PRAGMA busy_timeout = 10000; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
-    this.#db.exec(SCHEMA);
+    this.#locked(() => {
+      this.#db.exec(SCHEMA);
+      if (!this.#meta() && !readAnchor(anchor)) this.#run("INSERT INTO meta VALUES (1, ?, 0, 0)", randomUUID());
+    });
   }
   close() { this.#db.close(); }
 
-  #tx(fn) {
+  #meta() { return this.#one("SELECT store, generation, fence_floor FROM meta"); }
+  #locked(fn) {
     this.#db.exec("BEGIN IMMEDIATE");
-    let out;
-    try { out = fn(); this.#db.exec("COMMIT"); } catch (e) { if (this.#db.isTransaction) this.#db.exec("ROLLBACK"); throw e; }
+    try { const out = fn(); this.#db.exec("COMMIT"); return out; } catch (e) { if (this.#db.isTransaction) this.#db.exec("ROLLBACK"); throw e; }
+  }
+  /** Compares database and anchor under the write lock, and moves the anchor up to what is committed. */
+  #current() {
+    const m = this.#meta();
+    const a = readAnchor(this.#anchor);
+    if (!m || (a && (a.store !== m.store || a.generation > m.generation))) fail("drift", "store_rolled_back", "a person must adopt it");
+    if (!a && m.generation > 0) fail("drift", "anchor_missing");
+    if (!a || a.generation < m.generation) writeAnchor(this.#anchor, { store: m.store, generation: m.generation });
+    return m;
+  }
+  #tx(fn) {
+    const out = this.#locked(() => {
+      this.#current();
+      const r = fn();
+      this.#run("UPDATE meta SET generation = generation + 1");
+      return r;
+    });
+    this.#locked(() => this.#current());
     // A refusal that must also change state commits first and is raised here.
     if (out instanceof DsiError) throw out;
     return out;
+  }
+  #trusted(envelope, purpose, now) { return this.#authenticate && envelope !== null ? this.#authenticate(envelope, { purpose, now }) : envelope; }
+
+  /** What a person approves to take a restored database into use. Null when nothing was rolled back. */
+  rollback() {
+    const m = this.#meta() ?? { store: null, generation: 0 };
+    const a = readAnchor(this.#anchor);
+    return a && (a.store !== m.store || a.generation > m.generation) ? { restored: { store: m.store, generation: m.generation }, anchor: a } : null;
+  }
+  /**
+   * Takes a restored database into use. All unfinished work goes to a person, because it can have ended since the
+   * backup. Later fencing tokens are above every token that was ever given out.
+   */
+  adoptRestored(envelope, now) {
+    const decision = this.#trusted(envelope, "human-approval", now);
+    this.#locked(() => {
+      const subject = this.rollback() ?? fail("refused", "nothing_was_restored");
+      const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject, at: now });
+      if (!v.ok) fail("refused", v.reason);
+      if (subject.restored.store !== subject.anchor.store) fail("refused", "another_store");
+      // Each grant was one generation, so no token can be higher than the anchor. The next commit is unknown to it.
+      const floor = subject.anchor.generation + 1;
+      this.#run("UPDATE meta SET generation = ?, fence_floor = MAX(fence_floor, ?)", floor, floor);
+      this.#run("DELETE FROM locks");
+      for (const { id } of this.#all("SELECT id FROM tasks")) {
+        const row = this.#row(id);
+        if (!TERMINAL_STATES.includes(row.doc.state)) this.#toHuman(row, now, "restored_from_backup", decision.decided_by.id);
+      }
+    });
+    this.#locked(() => this.#current());
   }
   #all(sql, ...args) { return this.#db.prepare(sql).all(...args); }
   #one(sql, ...args) { return this.#db.prepare(sql).get(...args); }
@@ -59,9 +142,9 @@ export class TaskStore {
   get(id) { return this.#row(id).doc; }
   list() { return this.#all("SELECT doc FROM tasks ORDER BY id").map((r) => JSON.parse(r.doc)); }
   events(id) { return this.#all("SELECT seq, at, actor, type, detail FROM events WHERE task_id = ? ORDER BY seq", id).map((e) => ({ ...e, detail: JSON.parse(e.detail) })); }
-  reviews(id) { return this.#all("SELECT kind, reviewer, outcome, decision, receipt FROM reviews WHERE task_id = ? ORDER BY kind", id).map((r) => ({ ...r, decision: JSON.parse(r.decision), receipt: r.receipt && JSON.parse(r.receipt) })); }
+  reviews(id) { return this.#all("SELECT kind, reviewer, outcome, decision, receipt, authenticated FROM reviews WHERE task_id = ? ORDER BY kind", id).map((r) => ({ ...r, decision: JSON.parse(r.decision), receipt: r.receipt && JSON.parse(r.receipt), authenticated: r.authenticated === 1 })); }
   /** A fresh copy of the sealed candidate. Changing it changes nothing here. */
-  candidate(id) { const r = this.#row(id); return r.candidate && { digest: r.candidate, body: JSON.parse(r.candidate_body) }; }
+  candidate(id) { const r = this.#row(id); return r.candidate && { digest: r.candidate, body: JSON.parse(r.candidate_body), context: JSON.parse(r.context) }; }
 
   /** Only the orchestrator adds tasks, and a child cannot have children. So an agent cannot create agents. */
   propose(task, actor, now, { comparison = null } = {}) {
@@ -132,7 +215,7 @@ export class TaskStore {
         const other = this.#row(lock.task_id).doc;
         if (other.target.repo === row.doc.target.repo && other.scope.write.some((a) => row.doc.scope.write.some((b) => overlaps(a, b)))) fail("refused", "scope_has_a_writer");
       }
-      const token = (this.#one("SELECT token FROM fences WHERE worktree = ?", worktree)?.token ?? 0) + 1;
+      const token = Math.max(this.#one("SELECT token FROM fences WHERE worktree = ?", worktree)?.token ?? 0, this.#meta().fence_floor) + 1;
       this.#run("INSERT INTO fences VALUES (?, ?) ON CONFLICT (worktree) DO UPDATE SET token = excluded.token", worktree, token);
       this.#run("INSERT INTO locks VALUES (?, ?)", id, worktree);
       this.#run("INSERT OR IGNORE INTO authors VALUES (?, ?)", id, actor.id.toLowerCase());
@@ -232,23 +315,29 @@ export class TaskStore {
     });
   }
 
-  /** Seals the result. From here the author can change nothing, and reviewers judge these exact bytes. */
-  submit(id, actor, token, body, now) {
+  /**
+   * Seals the result. From here the author can change nothing, and reviewers judge these exact bytes.
+   * The digest covers the candidate only. `context` says how it was made and is not what reviewers sign.
+   */
+  submit(id, actor, token, body, now, context = {}) {
     return this.#tx(() => {
       const row = this.#running(id, actor, token, now);
       const over = this.#overBudget(row, now, actor);
       if (over) return over;
       if (this.#one("SELECT 1 FROM effects WHERE task_id = ? AND result IS NULL", id)) fail("refused", "effect_not_closed");
       const text = canonical(body);
-      const d = sha256(text);
-      this.#run("UPDATE tasks SET candidate = ?, candidate_body = ? WHERE id = ?", d, text, id);
+      const d = this.#digestOf(JSON.parse(text));
+      if (!/^[0-9a-f]{64}$/.test(d)) fail("internal", "bad_candidate_digest");
+      this.#run("UPDATE tasks SET candidate = ?, candidate_body = ?, context = ? WHERE id = ?", d, text, canonical(context), id);
       this.#event(id, now, actor.id, "candidate_sealed", { digest: d });
       return d;
     });
   }
 
   /** Records one review. A second one of the same kind, or by an author or the other reviewer, is refused. */
-  review(id, kind, { decision, receipt = null }, now) {
+  review(id, kind, given, now) {
+    const decision = this.#trusted(given.decision, "review", now);
+    const receipt = this.#trusted(given.receipt ?? null, "receipt", now);
     return this.#tx(() => {
       const row = this.#row(id);
       const need = this.#required(row.doc);
@@ -264,7 +353,7 @@ export class TaskStore {
       if (decision.subject.kind !== (row.doc.mode === "write" ? "patch" : "evidence") || decision.subject.digest !== row.candidate) fail("drift", "review_of_another_candidate");
       if (ms(now) < ms(decision.decided_at) || ms(now) >= ms(decision.expires_at)) fail("drift", "review_not_current");
       if (kind === "verification" && decision.outcome === "allow") this.#receipt(row, receipt, who);
-      this.#run("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?)", id, kind, who.id, decision.outcome, canonical(decision), receipt && canonical(receipt));
+      this.#run("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?, ?)", id, kind, who.id, decision.outcome, canonical(given.decision), given.receipt ? canonical(given.receipt) : null, this.#authenticate ? 1 : 0);
       this.#event(id, now, who.id, "reviewed", { kind, outcome: decision.outcome });
       const all = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
       if (all.length < need.length) return row.doc;
@@ -286,15 +375,19 @@ export class TaskStore {
    * replace a missing review or a failed verification. Otherwise approval returns the task to the queue, and
    * the person states what happened to each uncertain write.
    */
-  resolve(id, decision, now, { effects = {} } = {}) {
+  resolve(id, envelope, now, { effects = {} } = {}) {
+    const decision = this.#trusted(envelope, "human-approval", now);
     return this.#tx(() => {
       const row = this.#row(id);
       if (row.doc.state !== "awaiting_human") fail("refused", "wrong_state", row.doc.state);
-      const subject = row.candidate ? { kind: row.doc.mode === "write" ? "patch" : "evidence", body: JSON.parse(row.candidate_body) } : { kind: "task", body: row.doc };
       const who = decision?.decided_by?.id ?? "unknown";
-      if (decision?.outcome === "deny" && !problems("decision", decision).length && decision.kind === "human-approval" && decision.subject.kind === subject.kind && decision.subject.digest === digest(subject.body)) return this.#end(row, now, "rejected", "human_denied", who);
-      const v = decisionAllows(decision, { kind: "human-approval", subjectKind: subject.kind, subject: subject.body, at: now });
+      const subject = row.candidate ? { kind: row.doc.mode === "write" ? "patch" : "evidence", digest: row.candidate } : { kind: "task", digest: digest(row.doc) };
+      if (!problems("decision", decision).length && (decision.subject.kind !== subject.kind || decision.subject.digest !== subject.digest)) fail("refused", "subject_changed");
+      const denied = decision?.outcome === "deny";
+      // The digest was compared above. The shared check covers kind, person, outcome and time.
+      const v = decisionAllows({ ...decision, outcome: denied ? "allow" : decision?.outcome, subject: { kind: subject.kind, digest: digest(subject) } }, { kind: "human-approval", subjectKind: subject.kind, subject, at: now });
       if (!v.ok) fail("refused", v.reason);
+      if (denied) return this.#end(row, now, "rejected", "human_denied", who);
       if (row.candidate) {
         const reviews = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
         if (reviews.length < this.#required(row.doc).length) fail("refused", "review_missing");

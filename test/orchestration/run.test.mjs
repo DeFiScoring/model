@@ -8,7 +8,7 @@ import { main } from "../../src/cli/dsi.mjs";
 import { at, lead, secure, task, verify, writer } from "./kit.mjs";
 
 function setup(t, x = task("a")) {
-  const store = new TaskStore(path.join(tempDir(t), "t.sqlite"));
+  const store = new TaskStore(path.join(tempDir(t), "t.sqlite"), { anchor: path.join(tempDir(t), "anchor.json") });
   t.after(() => store.close());
   store.propose(x, lead, at());
   store.accept(x.id, lead, at());
@@ -31,7 +31,7 @@ test("a reviewer cannot change the candidate", async (t) => {
   let digest;
   const r = await runTask({ ...o, steps: { write: async () => ({ files: ["a"] }), verify: async (c) => { assert.throws(() => c.candidate.files.push("b"), TypeError); assert.throws(() => { c.task.scope.write = ["/"]; }, TypeError); digest = c.digest; return ok.verify(c); }, security: async (c) => { assert.deepEqual(c.candidate, { files: ["a"] }); assert.equal(c.digest, digest); assert.ok(!JSON.stringify(c).includes("decision")); return ok.security(c); } } });
   assert.equal(r.task.state, "verified");
-  assert.deepEqual(o.store.candidate(o.id).body.candidate, { files: ["a"] });
+  assert.deepEqual(o.store.candidate(o.id).body, { files: ["a"] });
 });
 
 test("a crash during review resumes the missing review only", async (t) => {
@@ -73,7 +73,7 @@ test("the CLI lists and cancels tasks and abstains on unknown work", async (t) =
   t.after(() => { if (home === undefined) delete process.env.DSI_HOME; else process.env.DSI_HOME = home; });
   const cli = async (...a) => { let out = ""; return { code: await main(["tasks", ...a], { out: (s) => { out += s; }, err: () => {} }), out: () => JSON.parse(out) }; };
   assert.deepEqual((await cli("list")).out(), []);
-  const s = new TaskStore(path.join(process.env.DSI_HOME, "tasks", "tasks.sqlite"));
+  const s = new TaskStore(path.join(process.env.DSI_HOME, "tasks", "tasks.sqlite"), { anchor: path.join(process.env.DSI_HOME, "receipts", "tasks.anchor.json") });
   s.propose(task("a"), lead, at());
   s.close();
   assert.equal((await cli("cancel", "task.a")).code, 2);
