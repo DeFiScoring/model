@@ -29,7 +29,7 @@
 - **No repeated write.** The writer announces each write with a key before it happens. After a restart, a finished write returns its recorded result. A write with no recorded result stops the task, and a person states what happened.
 - **No self-review.** Everyone who ever held the task is an author. An author cannot review it, and the two reviewers must be different identities. Letter case does not make a new identity.
 - **Sealed candidates.** `submit` stores the exact bytes. The digest covers the candidate only. `digestOf` can supply the digest that another verifier uses. Reviewers get frozen copies, and a review names their digest. A verification also needs a passed, independent receipt for that digest and base commit.
-- **No return from a backup.** A small anchor file outside the database records how far the store got. A database that is older than its anchor refuses every change. A person can adopt it with an approval of what `rollback()` returns. All unfinished work then goes to a person, and new fencing tokens are above all earlier ones.
+- **No return from a backup.** A small anchor file outside the database records how far the store got. A database that is older than its anchor refuses every change. A person can adopt it with an approval of what `rollback()` returns. The CLI shows `rolled_back` until then. All unfinished work then goes to a person, and new fencing tokens are above all earlier ones.
 - **People settle disagreements only.** A person cannot replace a missing review or a failed verification.
 - **Bounded work.** Steps, wall time, attempts, running tasks and reserved tokens have limits. Retries back off.
 - **No recursion.** Only the orchestrator adds tasks, and a model cannot be the orchestrator. A subtask is read-only and has no subtasks.
@@ -38,10 +38,10 @@
 
 ## Limits
 
-- **Without `authenticate`, reviews and approvals are accepted unsigned.** They are stored with `authenticated: false`, and `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
+- **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
 - The store trusts the actor IDs that it receives. Two IDs that one person or process controls look separate here.
 - A lease is a record. #14 must enforce it on a real worktree. A process that ignores the store is not stopped by it.
-- Do not back up the anchor together with the database. If both go back, the store cannot see it. A crash between a commit and the anchor update leaves the anchor one step behind until the next change.
+- The CLI keeps the anchor in `DSI_ANCHOR_DIR`, or in a directory next to `DSI_HOME`, and refuses a place inside `DSI_HOME`. Do not back up the anchor together with the database. If both go back, the store cannot see it. A crash between a commit and the anchor update leaves the anchor one step behind until the next change.
 - At-most-once covers writes that use `beginEffect`.
 - #13 and #14 are not on `main`, so this uses the shared contracts and synthetic steps only.
 - `node:sqlite` is marked experimental in Node 22.

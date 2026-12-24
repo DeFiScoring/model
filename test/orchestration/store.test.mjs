@@ -16,7 +16,7 @@ const D = "d".repeat(64);
 const code = (c) => ({ code: c });
 function open(t, limits) {
   const file = path.join(tempDir(t), "tasks.sqlite");
-  limits = { anchor: path.join(tempDir(t), "anchor.json"), ...limits };
+  limits = { anchor: path.join(tempDir(t), "anchor.json"), authenticate: (e) => e, ...limits };
   let store = new TaskStore(file, limits);
   t.after(() => store.close());
   return { file, anchor: limits.anchor, get s() { return store; }, restart() { store.close(); store = new TaskStore(file, limits); return store; } };
@@ -368,7 +368,8 @@ test("a deleted database, a lost or damaged anchor and a second store are refuse
   t.after(() => other.close());
   assert.throws(() => add(other, task("c")), code("store_rolled_back"));
   assert.throws(() => new TaskStore(o.file), code("anchor_required"));
-  assert.throws(() => new TaskStore(o.file, { anchor: o.file }), code("anchor_required"));
+  assert.throws(() => new TaskStore(o.file, { anchor: o.file }), code("anchor_beside_database"));
+  assert.throws(() => new TaskStore(o.file, { anchor: path.join(path.dirname(o.file), "sub", "a.json") }), code("anchor_beside_database"));
 });
 
 test("the sealed digest covers the candidate only, or what the verifier uses to name it", (t) => {
@@ -401,10 +402,14 @@ test("records are checked by the authenticator, and marked when there is none", 
   assert.throws(() => s.resolve(x.id, human(c), at(4)), code("not_signed"));
   assert.equal(s.resolve(x.id, signed(human(c)), at(4)).state, "verified");
   assert.deepEqual(s.reviews(x.id).map((r) => [r.authenticated, r.decision.signed !== undefined]), [[true, true], [true, true]]);
-  const plain = open(t).s;
+  const plain = open(t, { authenticate: null }).s;
   const d = seal(plain, x);
   plain.review(x.id, "security", secure(d), at(3));
   assert.equal(plain.reviews(x.id)[0].authenticated, false);
+  plain.review(x.id, "verification", verify(x, d, "deny"), at(3));
+  for (const outcome of ["allow", "deny"]) assert.throws(() => plain.resolve(x.id, human(d, outcome), at(4)), code("authenticator_required"));
+  assert.throws(() => plain.adoptRestored(human({}, "allow", "evidence"), at(4)), code("authenticator_required"));
+  assert.equal(plain.get(x.id).state, "awaiting_human");
 });
 
 test("losing only the last change is noticed too", (t) => {

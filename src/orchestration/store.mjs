@@ -48,11 +48,14 @@ export class TaskStore {
    * @param anchor file outside the backup of the database. It shows when the database is older than what was
    *   already done, so that a restored copy cannot bring back a lease or a canceled task.
    * @param authenticate (envelope, { purpose, now }) → decision | receipt, or throws. `purpose` is review,
-   *   receipt or human-approval. Without it, records are accepted as given and marked as not authenticated.
+   *   receipt or human-approval. Without it, reviews are accepted as given and marked as not authenticated, and
+   *   nothing that needs a person's approval is accepted.
    * @param digestOf digest of a candidate, when the verifier names it in another way than `digest()`.
    */
   constructor(file, { anchor, authenticate = null, digestOf = digest, ...limits } = {}) {
-    if (typeof anchor !== "string" || path.resolve(anchor) === path.resolve(file)) fail("usage", "anchor_required");
+    if (typeof anchor !== "string" || !anchor) fail("usage", "anchor_required");
+    // Next to the database, any backup of that directory would hold both.
+    if (!path.relative(path.dirname(path.resolve(file)), path.resolve(anchor)).startsWith("..")) fail("refused", "anchor_beside_database");
     this.#anchor = anchor;
     this.#authenticate = authenticate;
     this.#digestOf = digestOf;
@@ -94,6 +97,12 @@ export class TaskStore {
   }
   #trusted(envelope, purpose, now) { return this.#authenticate && envelope !== null ? this.#authenticate(envelope, { purpose, now }) : envelope; }
 
+  /** An approval that nobody checked must not pass for a person's decision. */
+  #person(envelope, now) {
+    if (!this.#authenticate) fail("refused", "authenticator_required");
+    return this.#trusted(envelope, "human-approval", now);
+  }
+
   /** What a person approves to take a restored database into use. Null when nothing was rolled back. */
   rollback() {
     const m = this.#meta() ?? { store: null, generation: 0 };
@@ -105,7 +114,7 @@ export class TaskStore {
    * backup. Later fencing tokens are above every token that was ever given out.
    */
   adoptRestored(envelope, now) {
-    const decision = this.#trusted(envelope, "human-approval", now);
+    const decision = this.#person(envelope, now);
     this.#locked(() => {
       const subject = this.rollback() ?? fail("refused", "nothing_was_restored");
       const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject, at: now });
@@ -376,7 +385,7 @@ export class TaskStore {
    * the person states what happened to each uncertain write.
    */
   resolve(id, envelope, now, { effects = {} } = {}) {
-    const decision = this.#trusted(envelope, "human-approval", now);
+    const decision = this.#person(envelope, now);
     return this.#tx(() => {
       const row = this.#row(id);
       if (row.doc.state !== "awaiting_human") fail("refused", "wrong_state", row.doc.state);
