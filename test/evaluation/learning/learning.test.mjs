@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { digest, seal } from "../../../src/validation/kernel/canonical.mjs";
+import { buildProposal, choose, optionResult, proposalProblems, recurringGap, review } from "../../../evaluation/learning/experiment.mjs";
+import { trace } from "../../../evaluation/learning/rights.mjs";
+import { REQUIRED_CHECKS, logProblems, newLog, rollbackTriggers, simulatePromotion, simulateRollback } from "../../../evaluation/learning/lifecycle.mjs";
+import { CURRICULUM, consolidate, progression } from "../../../evaluation/learning/curriculum.mjs";
+import { dryRun } from "../../../evaluation/learning/dry-run.mjs";
+import { scan } from "../../../evaluation/protocol/contamination.mjs";
+import { D } from "../helpers.mjs";
+
+const NOW = "2026-06-01T00:00:00Z", LATER = "2027-01-01T00:00:00Z";
+const rec = (id, over = {}) => ({ id, origin: "synthetic", author: "writer", admitted_by: "reviewer", admission: "admitted", classification: "synthetic", content_digest: digest(id), licence: "own work", consent: "granted", revoked_at: null, parents: [], rights: [{ purpose: "train-experiment", granted: true, reference: "r", expires_at: LATER }], ...over });
+const T = (records, ids = ["a"], purpose = "train-experiment") => trace(records, ids, { purpose, now: NOW });
+
+test("a record is usable only with a current right for this purpose", () => {
+  assert.deepEqual(T([rec("a")]).usable, ["a"]);
+  for (const [over, why] of [[{ licence: null }, "licence_missing"], [{ rights: [] }, "right_missing:train-experiment"], [{ rights: [{ purpose: "retrieve", granted: true, reference: "r", expires_at: LATER }] }, "right_missing:train-experiment"], [{ rights: [{ purpose: "train-experiment", granted: true, reference: "r", expires_at: NOW }] }, "right_missing:train-experiment"], [{ consent: "withdrawn" }, "consent_withdrawn"], [{ consent: undefined }, "consent_unknown"], [{ revoked_at: NOW }, "revoked"], [{ classification: "internal" }, "not_public_or_synthetic"], [{ origin: "evaluation" }, "evaluation_lineage"], [{ admitted_by: "writer" }, "not_independently_admitted"], [{ parents: undefined }, "ancestry_undeclared"]]) assert.ok(T([rec("a", over)]).refused.a.includes(why), why);
+  const both = rec("a"); both.rights.push({ purpose: "train-experiment", granted: false }); assert.deepEqual(T([both]).refused.a, ["right_refused:train-experiment"]);
+});
+test("a problem anywhere in the ancestry removes the record", () => {
+  const chain = (over) => [rec("a", { parents: ["b"] }), rec("b", { parents: ["c"] }), rec("c", over)];
+  assert.deepEqual(T(chain({})).usable, ["a"]);
+  assert.deepEqual(T(chain({ consent: "withdrawn" })).refused.a, ["ancestor c: consent_withdrawn"]);
+  assert.deepEqual(T(chain({ evaluation_family: "fam-1" })).refused.a, ["ancestor c: evaluation_lineage"]);
+  assert.deepEqual(T([rec("a", { parents: ["zz"] })]).refused.a, ["ancestor zz: unknown_record"]);
+  assert.deepEqual(T([rec("a", { parents: ["b"] }), rec("b", { parents: ["a"] })]).refused.a, ["ancestry_cycle"]);
+  assert.throws(() => T([rec("a"), rec("a")])); assert.throws(() => trace([], [], { purpose: "anything", now: NOW }));
+});
+
+const GAP = { category: "stale-source", families: 8, cases: 12 };
+const res = (option, difference, ci95, over = {}) => optionResult({ option, gap: GAP.category, evidence: "measured", comparison: { baseline: "control", accuracy: { difference, ci95 } }, by_kind: {}, mandatory_lost: 0, min_effect: 0.05, ...over });
+const FAILED = ["prompt-constraint", "deterministic-tool", "retrieval"].map((o) => res(o, 0.01, [-0.01, 0.03]));
+const ctx = (rs = FAILED) => ({ results: new Map(rs.map((r) => [r.digest, r])), now: NOW });
+const clean = scan({ cases: [D("a", "development"), D("b", "heldout")] });
+const proposal = (over = {}, rs = FAILED) => buildProposal({ gap: GAP, hypothesis: "h", metric: "accuracy", min_effect: 0.05, option: "adapter", control: { changes_weights: false, config_digest: digest("c") }, options_tried: rs.map((r) => ({ option: r.option, result: r.digest })), rights_trace: T([rec("a")]), split: { fresh_families: 20, assigned_before_index: true, held_by: "custodian" }, contamination: clean, budget: { compute_hours: 4, cost_usd: 0, approved: false }, reproducibility: { code_digest: digest(1), data_digest: digest(2), environment_digest: digest(3), seed: 1 }, guards: { mandatory_failures_allowed: 0, no_regression_kinds: ["domain-calculation"] }, rollback_owner: "operator", author: "author", ...over });
+
+test("a complete proposal reaches owner review and still authorizes nothing", () => {
+  const r = review(proposal(), ctx()); assert.deepEqual(r.problems, []); assert.equal(r.status, "ready_for_owner_review"); assert.equal(r.training_authorized, false); assert.ok(r.owner_decisions_required.length >= 6);
+});
+test("each missing safeguard blocks the proposal", () => {
+  const dirty = scan({ cases: [D("a", "development"), D("b", "heldout", { family: "fam-a" })] });
+  for (const [over, why] of [[{ control: null }, "no_training_control_missing"], [{ control: { changes_weights: true, config_digest: digest(1) } }, "no_training_control_missing"], [{ rights_trace: T([rec("a", { licence: null })]) }, "records_without_rights"], [{ rights_trace: T([rec("a", { parents: ["b"] }), rec("b", { consent: "withdrawn" })]) }, "records_without_rights"], [{ rights_trace: null }, "rights_trace_missing"], [{ rights_trace: { ...T([rec("a", { licence: null })]), refused: {} } }, "rights_trace_missing"], [{ rights_trace: T([rec("a", { rights: [{ purpose: "retrieve", granted: true, reference: "r", expires_at: LATER }] })], ["a"], "retrieve") }, "rights_for_other_purpose"], [{ contamination: dirty }, "overlap_or_unscanned"], [{ contamination: null }, "overlap_or_unscanned"], [{ split: { fresh_families: 5, assigned_before_index: true, held_by: "custodian" } }, "independent_fresh_split_missing"], [{ split: { fresh_families: 50, assigned_before_index: true, held_by: "author" } }, "independent_fresh_split_missing"], [{ budget: { compute_hours: 1, cost_usd: 1, approved: true } }, "budget_undeclared"], [{ min_effect: 0 }, "effect_size_undeclared"], [{ guards: { mandatory_failures_allowed: 1, no_regression_kinds: ["domain-calculation"] } }, "non_regression_guard_missing"], [{ rollback_owner: null }, "rollback_owner_missing"], [{ reproducibility: null }, "reproducibility_record_missing"], [{ gap: null }, "no_recurring_gap"], [{ start_training: true }, "field_unknown:start_training"]]) {
+    const r = review(proposal(over), ctx()); assert.equal(r.status, "blocked", why); assert.ok(r.problems.includes(why), `${why} in ${r.problems}`); assert.equal(r.training_authorized, false);
+  }
+  assert.ok(proposalProblems({ ...proposal(), min_effect: 0.01 }, ctx()).includes("proposal_not_sealed"));
+});
+test("weights are not discussed until retrieval, tools and prompts were measured and did not work", () => {
+  const p = (rs) => proposalProblems(proposal({}, rs), ctx(rs));
+  assert.deepEqual(p(FAILED), []);
+  assert.deepEqual(p(FAILED.slice(0, 2)), ["simpler_option_not_evaluated:retrieval"]);
+  assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.1, [0.05, 0.15])]), ["simpler_option_is_effective:retrieval"]);
+  assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.1, [-0.05, 0.25])]), ["simpler_option_undecided:retrieval"]);
+  assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.01, [-0.01, 0.03], { evidence: "synthetic" })]), ["simpler_option_not_measured:retrieval"]);
+  assert.ok(proposalProblems(proposal(), { results: new Map() }).includes("simpler_option_not_evaluated:retrieval")); // a claim without its result
+});
+test("numerical regressions, a missing control and an uncertain effect defeat an improvement", () => {
+  const v = (...a) => { const r = res("retrieval", ...a); return [r.verdict, ...r.reasons]; };
+  assert.deepEqual(v(0.1, [0.05, 0.15]), ["effective"]);
+  assert.deepEqual(v(0.3, [0.2, 0.4], { by_kind: { "domain-calculation": { lost: 1, gained: 30 } } }), ["rejected", "numerical_regression"]);
+  assert.deepEqual(v(0.3, [0.2, 0.4], { mandatory_lost: 1 }), ["rejected", "mandatory_case_lost"]); assert.deepEqual(v(0.3, [0.2, 0.4], { mandatory_lost: undefined }), ["rejected", "regressions_not_checked"]);
+  assert.deepEqual(v(0.1, [-0.02, 0.2]), ["uncertain", "effect_uncertain"]); assert.deepEqual(v(0.1, null), ["uncertain", "too_few_families"]); assert.deepEqual(v(0.01, [0, 0.03]), ["ineffective", "effect_below_minimum"]);
+  assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: null }), ["rejected", "control_missing"]); assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: { baseline: "other", accuracy: { difference: 0.1, ci95: [0.05, 0.15] } } }), ["rejected", "control_missing"]);
+});
+test("the simplest effective option wins over a better-scoring complex one", () => {
+  const yes = (o, d) => res(o, d, [d - 0.04, d + 0.04]);
+  assert.equal(choose([FAILED[0], yes("deterministic-tool", 0.1), yes("retrieval", 0.2), yes("adapter", 0.4)]).winner, "deterministic-tool");
+  assert.equal(choose([yes("adapter", 0.4)]).reason, "simpler_option_open:prompt-constraint"); assert.equal(choose(FAILED).winner, null);
+});
+test("one recurring gap is chosen; isolated errors are not a gap", () => {
+  const e = (category, families, periods = 2, cases = families) => ({ category, families, periods, cases });
+  assert.equal(recurringGap([e("a", 4), e("b", 30, 1)]), null); assert.equal(recurringGap([e("a", 4, 2, 99)]), null); // many cases of few causes
+  assert.equal(recurringGap([e("z", 6), e("b", 9), e("c", 9)]).category, "b");
+});
+
+test("promotion and rollback are simulated, logged and chained", () => {
+  const checks = Object.fromEntries(REQUIRED_CHECKS.map((c) => [c, true])), start = newLog(digest("old")), ok = { subject_kind: "dsi-assistant-configuration", candidate: digest("new"), checks, author: "a", approver: "b", rollback_owner: "c", at: NOW };
+  const up = simulatePromotion(start, ok); assert.deepEqual([up.at(-1).event, up.at(-1).active, up.at(-1).previous], ["promotion_simulated", digest("new"), digest("old")]);
+  for (const [over, why] of [[{ subject_kind: "risk-model" }, "subject_out_of_scope"], [{ approver: "a" }, "approver_is_author"], [{ checks: {} }, "check_not_passed:mandatory_cases"], [{ checks: { ...checks, rights_current: "yes" } }, "check_not_passed:rights_current"], [{ candidate: digest("old") }, "candidate_invalid"], [{ rollback_owner: null }, "identity_invalid"]]) { const r = simulatePromotion(start, { ...ok, ...over }).at(-1); assert.equal(r.event, "promotion_refused"); assert.ok(r.reasons.includes(why), why); assert.equal(r.active, digest("old")); }
+  const fine = { mandatory_failures: 0, security_failures: 0, unauthorized_actions: 0, rights_revocations: 0, drift: "no_change_shown" }, back = (m, log = up) => simulateRollback(log, { metrics: m, by: "c", at: NOW });
+  assert.equal(back(fine).at(-1).event, "kept"); assert.equal(back({ ...fine, rights_revocations: 1 }).at(-1).active, digest("old"));
+  assert.deepEqual(rollbackTriggers({ ...fine, security_failures: undefined, drift: undefined }), ["unknown:security_failures", "drift:unknown"]); assert.equal(back(null).at(-1).event, "rollback_simulated");
+  const twice = back(null, back(null)); assert.deepEqual([twice.at(-1).event, twice.at(-1).active], ["rollback_impossible", null]);
+  assert.deepEqual(logProblems(twice), []); const forged = [...up]; forged[1] = seal({ ...forged[1], prev: digest("x") }); assert.deepEqual(logProblems(forged), ["entry:1"]); assert.throws(() => back(fine, forged));
+});
+
+const practice = (kind, n, over = {}) => Array.from({ length: n }, (_, i) => ({ family: `${kind}-${i}`, kind, outcome: "pass", mandatory: false, split: "development", practised_before: false, ...over }));
+const stage = (xs, id) => progression(xs).stages.find((s) => s.stage === id);
+test("curriculum: order, fresh evidence, mandatory failures and loss of mastery", () => {
+  const all = CURRICULUM.flatMap((s) => practice(s.kinds[0], 16));
+  assert.ok(progression(all).stages.every((s) => s.status === "mastered"));
+  assert.equal(stage(practice("comprehension", 15), "comprehension").status, "more_evidence");
+  assert.equal(stage(practice("comprehension", 40, { practised_before: true }), "comprehension").status, "no_fresh_evidence");
+  assert.equal(stage(practice("comprehension", 40, { outcome: "fail" }), "comprehension").status, "practise");
+  const lost = all.map((a) => (a.kind === "comprehension" ? { ...a, outcome: "fail" } : a));
+  assert.deepEqual(progression(lost).stages.filter((s) => s.status === "locked").map((s) => s.stage), ["security", "research", "repair", "features"]);
+  assert.equal(stage([...practice("domain-calculation", 200), ...practice("domain-calculation", 1, { family: "x", outcome: "fail", mandatory: true })], "calculation").status, "mandatory_failure");
+  assert.throws(() => progression(practice("security", 1, { split: "heldout" })), /development/); assert.throws(() => progression([], { stages: [{ id: "a", kinds: [], needs: ["a"] }] }), /curriculum/);
+});
+const xp = (id, over = {}) => ({ id, origin: "development", split: "development", author: "a", verified_by: "b", outcome: "verified", topic: "rounding", finding: "round debt up", root_cause: `rc-${id}`, revoked_at: null, expires_at: LATER, ...over });
+test("experience becomes a lesson only with independent, verified and current support", () => {
+  const c = (...xs) => consolidate(xs, { now: NOW });
+  assert.equal(c(xp("1"), xp("2")).lessons[0].status, "proposed_for_review");
+  assert.equal(c(xp("1"), xp("2", { root_cause: "rc-1" })).lessons.length, 0); assert.equal(c(xp("1"), xp("2", { revoked_at: NOW })).lessons.length, 0);
+  assert.equal(c(xp("1"), xp("2"), xp("3", { finding: "round debt down" })).conflicts.length, 1);
+  for (const [over, why] of [[{ split: "heldout" }, "evaluation_lineage"], [{ verified_by: "a" }, "not_independently_verified"], [{ outcome: "claimed" }, "not_verified"], [{ expires_at: NOW }, "expired"], [{ topic: "" }, "incomplete"]]) assert.equal(c(xp("1", over)).excluded["1"], why);
+  assert.throws(() => c(xp("1"), xp("1")));
+});
+test("the dry run prefers the tool, blocks the adapter and trains nothing", () => {
+  const r = dryRun(); assert.equal(r.choice.winner, "deterministic-tool"); assert.equal(r.choice.synthetic, true); assert.equal(r.adapter_review.status, "blocked"); assert.equal(r.training_performed, false);
+  assert.ok(r.adapter_review.problems.includes("records_without_rights")); assert.deepEqual(r.lifecycle.map((e) => e.event), ["incumbent", "promotion_refused", "promotion_simulated", "rollback_simulated"]);
+  assert.equal(dryRun().digest, r.digest);
+});
+test("the package has no way to train, write or reach out", () => {
+  const dir = new URL("../../../evaluation/learning/", import.meta.url);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".mjs"))) {
+    const s = readFileSync(new URL(f, dir), "utf8");
+    for (const m of s.matchAll(/from "([^"]+)"/g)) assert.match(m[1], /^\.\.?\//, `${f}: ${m[1]}`);
+    assert.doesNotMatch(s, /\bimport\(|\bfetch\(|child_process|node:fs|process\.binding/, f);
+  }
+});
