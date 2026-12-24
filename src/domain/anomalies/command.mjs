@@ -2,24 +2,24 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { canonical } from "../../lib/canonical.mjs";
 import { EXIT, fail } from "../../lib/errors.mjs";
-import { longReplay } from "./bench.mjs";
+import { longBaseline, longReplay } from "./bench.mjs";
 import { runScenario, score, summarize } from "./evaluate.mjs";
 import { recordProblem, time } from "./observation.mjs";
 import { FAMILIES, scenario } from "./synthetic.mjs";
 
 export const name = "anomalies";
-export const summary = "Offline anomaly replay: families | run FAMILY [--seed S] | replay FILE | bench [--events N]";
+export const summary = "Offline anomaly replay: families | run FAMILY [--seed S] | replay FILE | bench [--events N] [--restarts N] [--baseline]";
 const MAX_BYTES = 256 * 1024 * 1024;
 
 /** Prints one JSON line per verdict or restatement. Reads one local file at most and sends nothing. */
 export function run(argv, io) {
-  const { values, positionals: [action, target, ...rest] } = parseArgs({ args: argv, allowPositionals: true, options: { seed: { type: "string", default: "dev-1" }, events: { type: "string", default: "100000" } } });
+  const { values, positionals: [action, target, ...rest] } = parseArgs({ args: argv, allowPositionals: true, options: { seed: { type: "string", default: "dev-1" }, events: { type: "string", default: "100000" }, restarts: { type: "string", default: "0" }, baseline: { type: "boolean", default: false } } });
   if (rest.length) fail("usage", "too_many_arguments");
   if (action === "families" && !target) { io.out(`${Object.keys(FAMILIES).join("\n")}\n`); return EXIT.ok; }
   if (action === "bench" && !target) {
-    const events = Number(values.events);
-    if (!Number.isSafeInteger(events) || events < 1_000 || events > 5_000_000) fail("usage", "bad_event_count");
-    const { engine: _engine, ...result } = longReplay({ events });
+    const events = Number(values.events), restarts = Number(values.restarts);
+    if (!Number.isSafeInteger(events) || events < 1_000 || events > 5_000_000 || !Number.isSafeInteger(restarts) || restarts < 0 || restarts > 100) fail("usage", "bad_event_count");
+    const { engine: _engine, ...result } = values.baseline ? longBaseline({ events }) : longReplay({ events, restarts });
     io.out(`${JSON.stringify(result, null, 1)}\n`); return EXIT.ok;
   }
   if (action !== "run" && action !== "replay") fail("usage", "unknown_action");

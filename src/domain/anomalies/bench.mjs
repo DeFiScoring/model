@@ -5,6 +5,7 @@ import { calibrate } from "./calibrate.mjs";
 import { configure } from "./config.mjs";
 import { createEngine } from "./engine.mjs";
 import { fixed, iso, time } from "./observation.mjs";
+import { fixedThreshold } from "./evaluate.mjs";
 import { sha256 } from "../../lib/canonical.mjs";
 
 const FEEDS = [["feed.a", "up.one"], ["feed.b", "up.two"], ["feed.c", "up.three"], ["feed.d", "up.one"]];
@@ -36,20 +37,30 @@ export function* longTape({ seed, start, subjects, ticks }) {
   }
 }
 
-export function longReplay({ seed = "bench-1", events = 100_000, subjects = 20, over = {}, onEvent, clock = () => performance.now() } = {}) {
+export function longReplay({ seed = "bench-1", events = 100_000, subjects = 20, over = {}, restarts = 0, onEvent, clock = () => performance.now() } = {}) {
   const start = "2026-02-01T00:00:00Z", calibration = 120, per_tick = subjects * FEEDS.length + 4, ticks = calibration + Math.ceil(events / (per_tick * 0.99)) + 1, first = [], tape = longTape({ seed, start, subjects, ticks });
   for (let i = 0; i < calibration; i++) first.push(...tape.next().value);
   const from = iso(time(start) + calibration * TICK), config = configure(over), cal = calibrate(first, { from: start, to: from, config }), counts = {};
-  const engine = createEngine({ calibration: cal, config: over, start: from, onEvent: (e) => { const k = e.kind === "verdict" ? e.category : `restatement:${e.outcome}`; counts[k] = (counts[k] ?? 0) + 1; onEvent?.(e); } });
+  const heard = (e) => { const k = e.kind === "verdict" ? e.category : `restatement:${e.outcome}`; counts[k] = (counts[k] ?? 0) + 1; onEvent?.(e); };
+  let engine = createEngine({ calibration: cal, config: over, start: from, onEvent: heard }), stops = 0, snapshot_bytes = 0;
   engine.prime(first);
   let n = 0, spent = 0, peak = 0, peak_slots = 0; const rate = [], base = heap();
   for (const rows of tape) {
     if (n >= events) break;
     const a = clock(); for (const r of rows) engine.push(r); spent += clock() - a; n += rows.length;
+    // A crash: only the snapshot survives, and the source sends the last tick again.
+    if (stops < restarts && n >= ((stops + 1) * events) / (restarts + 1)) { const saved = engine.snapshot(); snapshot_bytes = Math.max(snapshot_bytes, saved.length); engine = createEngine({ calibration: cal, config: over, snapshot: saved, onEvent: heard }); for (const r of rows) engine.push(r); stops++; }
     if (rate.length < Math.floor((n * 10) / events)) { rate.push(spent); const h = heap(); peak = Math.max(peak, h - base); peak_slots = Math.max(peak_slots, engine.size().slots); }
   }
   engine.advance(iso(Math.floor(time(engine.decided()) / TICK) * TICK + 3 * TICK));
-  return { records: n, subjects, verdicts: engine.stats().verdicts, restatements: engine.stats().restatements, refused: engine.stats().refused, counts, seconds: spent / 1000, records_per_second: Math.round(n / (spent / 1000)), tenth_seconds: rate.map((x, i) => Math.round(x - (rate[i - 1] ?? 0)) / 1000), peak_retained_mb: Math.round(peak / 1e5) / 10, peak_rss_mb: Math.round(process.resourceUsage().maxRSS / 1024), peak_slots, peak_buffer: engine.stats().peak_buffer, digest: engine.digest(), engine };
+  return { records: n, subjects, restarts: stops, snapshot_bytes, verdicts: engine.stats().verdicts, restatements: engine.stats().restatements, refused: engine.stats().refused, counts, seconds: spent / 1000, records_per_second: Math.round(n / (spent / 1000)), tenth_seconds: rate.map((x, i) => Math.round(x - (rate[i - 1] ?? 0)) / 1000), peak_retained_mb: Math.round(peak / 1e5) / 10, peak_rss_mb: Math.round(process.resourceUsage().maxRSS / 1024), peak_slots, peak_buffer: engine.stats().peak_buffer, digest: engine.digest(), engine };
+}
+/** The simple monitor on the same tape in the same process. It needs the whole tape in memory. */
+export function longBaseline({ seed = "bench-1", events = 100_000, subjects = 20, clock = () => performance.now() } = {}) {
+  const start = "2026-02-01T00:00:00Z", calibration = 120, ticks = calibration + Math.ceil(events / ((subjects * FEEDS.length + 4) * 0.99)) + 1, records = [...longTape({ seed, start, subjects, ticks })].flat();
+  const a = clock(), out = fixedThreshold({ records, start: iso(time(start) + calibration * TICK), end: iso(time(start) + ticks * TICK) }), seconds = (clock() - a) / 1000, counts = {};
+  for (const e of out.events) counts[e.category] = (counts[e.category] ?? 0) + 1;
+  return { records: records.length, verdicts: out.events.length, counts, seconds, records_per_second: Math.round(records.length / seconds), digest: out.digest };
 }
 /** Memory still in use after collection when Node runs with --expose-gc; otherwise it includes garbage. */
 function heap() { globalThis.gc?.(); return process.memoryUsage().heapUsed; }

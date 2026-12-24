@@ -105,8 +105,8 @@ test("revisions of one reading are capped, and the cap is reported", () => {
 });
 
 test("memory stays bounded over a long replay, and the result repeats", () => {
-  const a = longReplay({ events: 6_000, subjects: 3 }), b = longReplay({ events: 12_000, subjects: 3 }), again = longReplay({ events: 6_000, subjects: 3 });
-  assert.equal(a.digest, again.digest); assert.deepEqual(a.refused, {});
+  const a = longReplay({ events: 6_000, subjects: 3 }), b = longReplay({ events: 12_000, subjects: 3 }), again = longReplay({ events: 6_000, subjects: 3, restarts: 4 });
+  assert.equal(again.restarts, 4); assert.equal(a.digest, again.digest, "four crashes change nothing"); assert.deepEqual(a.refused, {});
   assert.equal(b.peak_slots, 3 * 4 * LIMITS.slots); assert.equal(a.peak_slots, b.peak_slots);
   assert.ok(b.engine.snapshot().length < a.engine.snapshot().length * 1.1, "state must not grow with the tape");
   assert.ok(b.counts.legitimate_change > 0 && b.restatements > 0);
