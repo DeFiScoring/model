@@ -6,10 +6,10 @@ import { DsiError, fail } from "../lib/errors.mjs";
 import { problems } from "../contracts/index.mjs";
 import { analyze, gate } from "./ci.mjs";
 import { Escalation, Executor } from "./executor.mjs";
-import { operationKey } from "./operations.mjs";
+import { marker, operationKey } from "./operations.mjs";
 import { buildRelease } from "./release.mjs";
 import { judge, selectReviewers } from "./reviews.mjs";
-import { check, LIMITS, STATES } from "./states.mjs";
+import { LIMITS, PRECONDITIONS, STATES } from "./states.mjs";
 
 export const WAIT = Object.freeze({ dependency: 24 * 3600_000, review: 8 * 3600_000, ci: 2 * 3600_000, decision: 48 * 3600_000 });
 const LEASE_MS = 30 * 60_000;
@@ -73,6 +73,20 @@ export class Engine {
     return fail("internal", "workflow_does_not_settle");
   }
 
+  /** What this workflow left on the service. Branches count only if it announced them, or if a restore lost that record. */
+  #left(v) {
+    const x = this.transport.traces(v.id, prefixOf(v.id), this.actor.id);
+    const announced = new Set(Object.values(v.ops).filter((o) => o.kind === "create_branch").map((o) => o.args.branch));
+    const branches = x.branches.filter((b) => announced.has(b) || this.ledger.status().generation > 1);
+    return { releases: x.releases, pulls: x.pulls, branches, n: x.releases.length + x.pulls.length + branches.length };
+  }
+  #abort(v, reason) { return this.#go(v.id, "abort", { reason, remote_left: this.#left(v).n }); }
+  /** What else must still hold when a release is prepared and when it is decided. */
+  #guardGround(v) {
+    if (this.#dependencies(v).some((d) => d.state !== "done")) throw new Escalation("dependency_disappeared");
+    if (this.transport.issue(v.issue)?.state !== "open") throw new Escalation("issue_not_open");
+    if (this.transport.branchHead(v.base_branch) !== v.base_sha) throw new Escalation("base_moved");
+  }
   /** The branch and the pull request must be as this workflow left them. Somebody else's change is never overwritten. */
   #guardRemote(v) {
     if (!v.branch) return;
@@ -91,8 +105,8 @@ export class Engine {
   _task_proposed(v) {
     const issue = this.transport.issue(v.issue); const base_head = this.transport.branchHead(v.base_branch);
     // Nothing exists yet, so a task that is out of date simply ends.
-    if (issue?.state !== "open") return this.#go(v.id, "abort", { reason: "issue_not_open" });
-    if (base_head !== v.base_sha) return this.#go(v.id, "abort", { reason: "base_moved" });
+    if (issue?.state !== "open") return this.#abort(v, "issue_not_open");
+    if (base_head !== v.base_sha) return this.#abort(v, "base_moved");
     return this.#go(v.id, "verify_scope", { task: v.task, issue_open: true, base_head, snapshot_digest: digest({ issue, base_head }) });
   }
   _scope_verified(v) {
@@ -111,7 +125,7 @@ export class Engine {
     return this.#go(v.id, "ready_dependencies", { dependencies });
   }
   async _dependency_ready(v) {
-    if (this.transport.branchHead(v.base_branch) !== v.base_sha && !Object.keys(v.ops).length) return this.#go(v.id, "abort", { reason: "base_moved" });
+    if (this.transport.branchHead(v.base_branch) !== v.base_sha && !Object.keys(v.ops).length) return this.#abort(v, "base_moved");
     const branch = `${prefixOf(v.id)}work`;
     const { operation } = await this.#do(v, "create_branch", { branch, sha: v.base_sha });
     return this.#go(v.id, "propose_branch", { operation, branch });
@@ -127,7 +141,7 @@ export class Engine {
     const patch_digest = patchDigest({ repo: v.repo, base_sha: v.base_sha, files });
     if (v.candidates.includes(patch_digest)) throw new Escalation("writer_repeats_itself");
     // The scope is checked before anything leaves, not only by the transition afterwards.
-    if (check({ ...v, state: "branch_proposed", ops: { x: { state: "confirmed", kind: "push_commit" } } }, "prepare_commit", { operation: "x", head: "x", patch_digest, files }).ok !== true) throw new Escalation("candidate_outside_scope");
+    if (!PRECONDITIONS.files_in_scope(v, { files })) throw new Escalation("candidate_outside_scope");
     const head = digest({ parent: v.head, patch_digest }).slice(0, 40);
     const { operation } = await this.#do(v, "push_commit", { branch: v.branch, expected_head: v.head, sha: head, patch_digest, files });
     return { operation, head, patch_digest, files };
@@ -207,20 +221,21 @@ export class Engine {
 
   async _ci_accepted(v) {
     const s = this.#stillApproved(v); if (s.back) return s.back();
-    if (this.#dependencies(v).some((d) => d.state !== "done")) throw new Escalation("dependency_disappeared");
-    if (this.transport.branchHead(v.base_branch) !== v.base_sha) throw new Escalation("base_moved");
+    this.#guardGround(v);
     const ci = this.#gate(v);
     if (!ci.accepted) throw new Escalation("ci_changed_after_acceptance");
     const release = buildRelease({
       view: v, receipt: v.receipt, ci, verdict: s.verdict, candidate: v.releases + 1, supersedes: v.release?.release_digest ?? null,
-      limitations: ["Simulated GitHub, CI, reviewers and approvals. No real service was used.", "The authorization contract of #47 is not connected."],
-      rollback: ["Delete the draft release.", "Close the draft pull request.", `Delete the branch at ${v.head}.`, "Comments and reviewer requests stay visible."], ...this.notes,
+      ...this.notes,
+      limitations: ["Simulated GitHub, CI, reviewers and approvals. No real service was used.", "The authorization contract of #47 is not connected.", ...(this.notes.limitations ?? [])],
+      rollback: ["Delete the draft release.", "Close the draft pull request.", `Delete the branch at ${v.head}.`, "Comments and reviewer requests stay visible.", ...(this.notes.rollback ?? [])],
     });
     if (!release.ready) throw new Escalation(`release_${release.blockers[0]}`);
     const args = { tag: `${v.id.slice(3)}-rc.${release.version.candidate}`, sha: v.head, body: `Release candidate ${release.release_digest}. Draft in a simulation.` };
     // One draft at a time: an earlier candidate that a new review replaced is removed first.
-    const key = operationKey(v.id, "create_draft_release", args);
-    for (const old of v.live.filter((l) => l.kind === "create_draft_release" && l.key !== key)) await this.#do(v, "delete_draft_release", { release: Number(old.target.split(":")[1]) });
+    // They are found on the service, because a restored ledger may not know them.
+    const mark = marker(v.id, operationKey(v.id, "create_draft_release", args)); const drafts = this.transport.releases();
+    for (const release of this.#left(v).releases) if (!drafts.find((r) => r.id === release).body.includes(mark)) await this.#do(v, "delete_draft_release", { release });
     const { operation } = await this.#do(v, "create_draft_release", args);
     return this.#go(v.id, "prepare_release", { operation, release, verdict: s.verdict, ci });
   }
@@ -231,7 +246,7 @@ export class Engine {
   _decision_pending(v) {
     if (this.clock.now() - v.asked_at >= WAIT.decision) throw new Escalation("no_human_decision");
     const s = this.#stillApproved(v); if (s.back) return s.back();
-    if (this.transport.branchHead(v.base_branch) !== v.base_sha) throw new Escalation("base_moved");
+    this.#guardGround(v);
     if (!this.#gate(v).accepted) throw new Escalation("ci_changed_after_acceptance");
     return { status: "waiting", state: v.state };
   }
@@ -242,8 +257,8 @@ export class Engine {
     if (v.state !== "decision_pending") fail("refused", "transition_not_allowed");
     const now = this.clock.now(); const fence = this.#fence(wf); const signed = { envelope, action: "release" };
     if (envelope?.decision?.outcome !== "allow") return { status: "stopped", state: this.ledger.transition(wf, fence, "escalate", { reason: "person_declined_release" }, now, { signed }) };
-    this.#guardRemote(v);
-    if (this.transport.branchHead(v.base_branch) !== v.base_sha) fail("drift", "base_moved");
+    // Something changed since the last step. The approval is not used, and a person looks again.
+    try { this.#guardRemote(v); this.#guardGround(v); } catch (e) { if (e instanceof Escalation) return this.#go(wf, "escalate", { reason: e.reason }); throw e; }
     return { status: "stopped", state: this.ledger.transition(wf, fence, "complete", { verdict: this.#judge(v), ci: this.#gate(v), release_digest: v.release_digest }, now, { signed }) };
   }
   /** Before a person decides about a stopped workflow: find out what really happened to every unclear operation. */
@@ -252,21 +267,22 @@ export class Engine {
     await this.exec.finalLook(wf);
     return this.ledger.view(wf);
   }
-  /** A person moves a stopped workflow: "resume" or "rollback". A rollback that was interrupted needs no second approval. */
+  /** A person moves a stopped workflow: "resume", "rollback", or "close" if nothing was left behind. A rollback that was interrupted needs no second approval. */
   async resolve(wf, action, envelope = null) {
     const v = this.ledger.view(wf);
     if (v.state !== "escalated") fail("refused", "transition_not_allowed");
     if (action === "rollback") { if (!v.rolling_back) this.ledger.startRollback(wf, this.#fence(wf), envelope, this.clock.now()); return this.#rollBack(wf); }
+    if (action === "close") return { status: "stopped", state: this.ledger.transition(wf, this.#fence(wf), "close", { remote_left: this.#left(v).n }, this.clock.now(), { signed: { envelope, action } }) };
     if (action !== "resume") fail("usage", "unknown_action");
     return { status: "advanced", state: this.ledger.transition(wf, this.#fence(wf), "resume", {}, this.clock.now(), { signed: { envelope, action } }) };
   }
   /** Undoes in reverse order whatever this workflow left behind, also effects that a restored ledger no longer knows. */
   async #rollBack(wf) {
-    const t = this.transport; const prefix = prefixOf(wf);
+    const t = this.transport;
     try {
       await this.exec.finalLook(wf);
       const v = this.ledger.view(wf);
-      const left = () => { const x = t.traces(wf, prefix); return { releases: x.releases, pulls: x.pulls, branches: x.branches, n: x.releases.length + x.pulls.length + x.branches.length }; };
+      const left = () => this.#left(this.ledger.view(wf));
       const known = new Set([v.head, v.base_sha, ...Object.values(v.ops).filter((o) => o.kind === "push_commit").map((o) => o.args.sha)]);
       // Twice, because a request that timed out can still arrive after the first pass.
       for (let pass = 0; pass < 2 && (pass === 0 || left().n); pass++) {

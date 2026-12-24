@@ -23,7 +23,7 @@ export class GitHubSimulator {
     const s = structuredClone(snapshot);
     this.repo = s.repo; this.base_branch = s.base_branch; this.#now = now;
     this.#refs = new Map(Object.entries(s.heads)); this.#protected = new Set(Object.keys(s.heads));
-    this.#issues = s.issues; this.#deps = s.dependencies ?? {}; this.#pulls = (s.pulls ?? []).map((p) => ({ foreign: true, state: "open", comments: [], threads: [], reviewers: [], ...p }));
+    this.#issues = s.issues; this.#deps = s.dependencies ?? {}; this.#pulls = (s.pulls ?? []).map((p) => ({ by: "someone.else", state: "open", comments: [], threads: [], reviewers: [], ...p }));
   }
 
   // --- what the lifecycle may read
@@ -56,13 +56,13 @@ export class GitHubSimulator {
       return { sha, event: "pull_request", result: states.includes("failed") ? "failed" : states.length && states.every((x) => x === "passed") ? "passed" : "incomplete", checks, attempts: mine.map((r) => ({ workflow: r.workflow, event: "pull_request", run_id: 1, run_number: 1, attempt: r.attempt, check: r.check, state: r.state })), mixed_outcomes: mixed, gaps: [] };
     });
   }
-  /** Every live object whose text or name says that this workflow made it. */
-  traces(workflow, prefix) {
+  /** Every live object of this account whose text or name says that this workflow made it. A marker alone can be copied. */
+  traces(workflow, prefix, by) {
     return this.#read(() => {
-      const has = (t) => typeof t === "string" && t.includes(`dsi-operation: ${workflow} `);
+      const has = (x) => x.by === by && typeof x.body === "string" && x.body.includes(`dsi-operation: ${workflow} `);
       return {
-        branches: [...this.#refs.keys()].filter((b) => b.startsWith(prefix)), pulls: this.#pulls.filter((p) => p.state === "open" && (has(p.body) || p.branch.startsWith(prefix))).map((p) => p.number),
-        releases: this.#releases.filter((r) => has(r.body)).map((r) => r.id), comments: this.#pulls.flatMap((p) => p.comments.filter((c) => has(c.body)).map((c) => c.id)),
+        branches: [...this.#refs.keys()].filter((b) => b.startsWith(prefix)), pulls: this.#pulls.filter((p) => p.state === "open" && (has(p) || (p.by === by && p.branch.startsWith(prefix)))).map((p) => p.number),
+        releases: this.#releases.filter((r) => has(r)).map((r) => r.id), comments: this.#pulls.flatMap((p) => p.comments.filter((c) => has(c)).map((c) => c.id)),
       };
     });
   }
@@ -111,16 +111,16 @@ export class GitHubSimulator {
     this.#commits.set(sha, { sha, parent: expected_head, patch_digest, files, workflow }); this.#refs.set(branch, sha);
     return { target: `commit:${sha}` };
   }
-  _create_draft_pull({ branch, base, title, body }) {
+  _create_draft_pull({ branch, base, title, body }, { by }) {
     if (!this.#refs.has(branch)) no("unknown_branch");
     if (this.#pulls.some((p) => p.branch === branch && p.state === "open")) no("pull_request_exists");
     const number = this.#pulls.reduce((m, p) => Math.max(m, p.number), 100) + 1;
-    this.#pulls.push({ number, branch, base, title, body, draft: true, state: "open", reviewers: [], comments: [], threads: [], paths: [] });
+    this.#pulls.push({ number, by, branch, base, title, body, draft: true, state: "open", reviewers: [], comments: [], threads: [], paths: [] });
     return { target: `pull:${number}`, number };
   }
   #open(n) { return this.#pulls.find((p) => p.number === n && p.state === "open") ?? no("pull_request_not_open"); }
   _request_reviewers({ pull, reviewers }) { const p = this.#open(pull); const changed = !reviewers.every((r) => p.reviewers.includes(r)); p.reviewers = [...new Set([...p.reviewers, ...reviewers])]; return { target: `reviewers:${pull}`, changed }; }
-  _create_comment({ pull, body }) { const p = this.#open(pull); const id = ++this.#ids; p.comments.push({ id, body }); return { target: `comment:${id}` }; }
+  _create_comment({ pull, body }, { by }) { const p = this.#open(pull); const id = ++this.#ids; p.comments.push({ id, by, body }); return { target: `comment:${id}` }; }
   _rerun_checks({ sha }) {
     const mine = this.#runs.filter((r) => r.sha === sha);
     if (!mine.length) no("nothing_to_rerun");
@@ -129,9 +129,9 @@ export class GitHubSimulator {
     for (const r of [...mine]) if (r.attempt === attempt - 1 && r.state !== "passed") this.#runs.push({ ...r, attempt, state: "pending" });
     return { target: `rerun:${sha}:${attempt}`, attempt };
   }
-  _create_draft_release({ tag, sha, body }) { const id = ++this.#ids; this.#releases.push({ id, tag, sha, body, draft: true }); return { target: `release:${id}`, id }; }
+  _create_draft_release({ tag, sha, body }, { by }) { const id = ++this.#ids; this.#releases.push({ id, by, tag, sha, body, draft: true }); return { target: `release:${id}`, id }; }
   _delete_draft_release({ release }) { const changed = this.#releases.some((r) => r.id === release); this.#releases = this.#releases.filter((r) => r.id !== release); return { target: `release:${release}`, changed }; }
-  _close_pull({ pull }) { const p = this.#pulls.find((x) => x.number === pull && !x.foreign) ?? no("unknown_pull_request"); const changed = p.state === "open"; p.state = "closed"; return { target: `pull:${pull}`, changed }; }
+  _close_pull({ pull }) { const p = this.#pulls.find((x) => x.number === pull) ?? no("unknown_pull_request"); const changed = p.state === "open"; p.state = "closed"; return { target: `pull:${pull}`, changed }; }
   _delete_branch({ branch, expected_head }) {
     if (this.#protected.has(branch)) no("protected_branch");
     if (!this.#refs.has(branch)) no("unknown_branch");
@@ -147,11 +147,12 @@ export class GitHubSimulator {
     remove: (branch) => this.#refs.delete(branch),
     setIssue: (n, v) => { this.#issues[n] = v; },
     setDependency: (n, v) => { if (v === null) delete this.#deps[n]; else this.#deps[n] = v; },
-    addPull: (p) => this.#pulls.push({ foreign: true, state: "open", comments: [], threads: [], reviewers: [], body: "", ...p }),
+    addPull: (p) => this.#pulls.push({ by: "someone.else", state: "open", comments: [], threads: [], reviewers: [], body: "", ...p }),
     review: (pull, envelope) => this.#reviews.push({ pull, envelope: structuredClone(envelope) }),
     thread: (pull, id, resolved) => { const p = this.#pulls.find((x) => x.number === pull); const t = p.threads.find((x) => x.id === id); if (t) t.resolved = resolved; else p.threads.push({ id, resolved }); },
     /** results: [{ check, workflow, state, log }] for one attempt of one commit. */
     ci: (sha, attempt, results) => { for (const r of results) { this.#runs = this.#runs.filter((x) => !(x.sha === sha && x.attempt === attempt && x.check === r.check && x.workflow === r.workflow)); this.#runs.push({ sha, attempt, check: r.check, workflow: r.workflow, state: r.state }); if (r.log) this.#logs.set(`${sha} ${r.workflow} ${r.check} ${attempt}`, r.log); } },
+    release: (r) => this.#releases.push({ id: ++this.#ids, by: "someone.else", draft: true, ...r }),
     digest: () => digest({ refs: Object.fromEntries(this.#refs), pulls: this.#pulls, releases: this.#releases }),
   });
 }

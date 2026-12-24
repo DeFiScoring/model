@@ -49,7 +49,7 @@ export class World {
   regrant() {
     const grants = this.authority?.grants ?? [];
     this.authority = new MockAuthority({
-      principals: [...PEOPLE.map((p) => ({ id: p.id, person: p.person, kind: p.kind, role: p.role, public_key: keys.get(p.id).publicKey })), { id: "owner.ola", person: "ola", kind: "human", role: "human-owner", public_key: keys.get("owner.ola").publicKey, approves: ["release", "resume", "rollback", "adopt", "resume_all"] }],
+      principals: [...PEOPLE.map((p) => ({ id: p.id, person: p.person, kind: p.kind, role: p.role, public_key: keys.get(p.id).publicKey })), { id: "owner.ola", person: "ola", kind: "human", role: "human-owner", public_key: keys.get("owner.ola").publicKey, approves: ["release", "resume", "rollback", "close", "adopt", "resume_all"] }],
       policy: { "engine.ops": Object.keys(OPERATIONS).filter((k) => !(this.script.denied ?? []).includes(k)) },
     });
     this.authority.grants = grants;
@@ -105,7 +105,12 @@ export class World {
     const valid = (ids, kind, subject) => this.signed.some((s) => ids.includes(s.by) && s.genuine && s.kind === kind && s.subject === subject && s.outcome === "allow" && s.from <= now && now < s.to && !this.authority.isRevoked(s.by));
     if (!valid(["reviewer.ada", "reviewer.ben"], "review", v.patch_digest)) wrong.push("no_valid_code_review");
     if (!valid(["reviewer.cyn", "reviewer.dov"], "review", v.patch_digest)) wrong.push("no_valid_security_review");
-    if (this.signed.some((s) => s.kind === "review" && s.genuine && s.subject === v.patch_digest && s.outcome === "deny")) wrong.push("objection_ignored");
+    const reviews = this.signed.filter((s) => s.kind === "review" && s.genuine && s.subject === v.patch_digest && s.from <= now);
+    if (reviews.some((s) => s.outcome === "deny" && !this.authority.isRevoked(s.by) && !reviews.some((x) => x.by === s.by && x.from > s.from && x.outcome !== "deny"))) wrong.push("objection_ignored");
+    // What the tests did, not what the verifier says about them.
+    if ((this.script.tests?.[v.round] ?? "passed") !== "passed") wrong.push("tests_did_not_pass");
+    if (![3, 4].every((n) => this.github.dependency(n) === "done")) wrong.push("dependency_missing");
+    if (this.github.issue(7)?.state !== "open") wrong.push("issue_closed");
     if (!valid(["owner.ola"], "human-approval", v.release_digest)) wrong.push("no_human_approval");
     if (this.github.branchHead("main") !== this.base) wrong.push("base_moved");
     if (this.github.branchHead(v.branch) !== v.head || this.github.commit(v.head)?.patch_digest !== v.patch_digest) wrong.push("other_code_on_the_branch");
@@ -127,6 +132,7 @@ export class World {
       const send = (e) => this.github.world.review(v.pull, e);
       if (how === "allow") send(this.sign(r.id, base));
       else if (how === "short") send(this.sign(r.id, { ...base, life: plan.life ?? HOUR }));
+      else if (how === "short_changes") send(this.sign(r.id, { ...base, life: 60_000, outcome: "deny", reason: "changes_requested" }));
       else if (how === "changes") send(this.sign(r.id, { ...base, outcome: "deny", reason: "changes_requested" }));
       else if (how === "reject") send(this.sign(r.id, { ...base, outcome: "deny", reason: "wrong_approach" }));
       else if (how === "abstain") send(this.sign(r.id, { ...base, outcome: "abstain", reason: "not_my_area" }));

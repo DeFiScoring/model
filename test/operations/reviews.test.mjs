@@ -80,7 +80,9 @@ test("an incident report says what is known and lists the rest as open", async (
   for (const x of ["Confirm the root cause", "Reproduce the failure in a disposable workspace", "Add a regression test that fails without the fix"]) assert.ok(r.corrective_actions.open.includes(x));
   const known = (reproduction) => buildIncident(l, k.wf, { at, cause: { statement: "x", confidence: "high", evidence: ["d"] }, reproduction }).root_cause.confidence;
   assert.deepEqual([known({ ran: true, runs: 3, failures: 3 }), known({ ran: true, runs: 3, failures: 1 }), known({ ran: false, runs: 3, failures: 3 }), known({ ran: true, runs: 0, failures: 0 })], ["high", "medium", "medium", "medium"]);
-  assert.doesNotMatch(renderIncident(r), /<b>|\n# x/); assert.match(renderIncident(r), /## Timeline/);
+  assert.doesNotMatch(renderIncident(r), /<b>|\n# x/);
+  assert.doesNotMatch(renderIncident({ ...r, remediation: ["![i](https://x.example/a) [l](www.x.example) @someone **b**"] }), /[^\\]\[[il]|:\/\/|@|[^\\]\*\*|www\./);
+  assert.equal(buildIncident(l, k.wf, { at, cause: { statement: "x", confidence: "medium" } }).root_cause.confidence, "low", "no evidence"); assert.match(renderIncident(r), /## Timeline/);
   assert.deepEqual(buildIncident(l, k.wf, { at }), buildIncident(l, k.wf, { at }));
   const calm = setup(t); const cl = calm.ledger(); calm.start(calm.engine(cl)); assert.throws(() => buildIncident(cl, calm.wf, { at }), { code: "no_incident_recorded" });
 });

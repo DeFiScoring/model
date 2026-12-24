@@ -73,12 +73,27 @@ test("other common formats", () => {
   const tree = ["test/test_app.py", "src/a.test.ts", "src/a.ts"];
   for (const [text, kind, path] of [
     ["FAILED test/test_app.py::test_add - AssertionError", "unit_test", "test/test_app.py"], [" FAIL  src/a.test.ts > adds", "unit_test", "src/a.test.ts"], ["src/a.ts:3:1 - error TS1005: ';' expected.", "type", "src/a.ts"], ["[FAIL: assertion failed] testAdd() (gas: 10)", "unit_test", null],
-    ["Error: Cannot find module './x'", "build", null], ["npm error notarget No matching version found for left@9", "dependency", null], ["npm warn EBADENGINE Unsupported engine", "dependency", null], ["FATAL ERROR: JavaScript heap out of memory", "environment", null], ["The runner has received a shutdown signal.", "environment", null],
+    ["Error: Cannot find module './x'", "build", null], ["npm error notarget No matching version found for left@9", "dependency", null], ["npm error code EBADENGINE", "dependency", null], ["FATAL ERROR: JavaScript heap out of memory", "environment", null], ["The runner has received a shutdown signal.", "environment", null],
   ]) { const f = firstFailure(text, { tree }); assert.deepEqual([f?.kind, f?.path ?? null], [kind, path], text); }
+});
+
+test("what a passed test, a warning or an assertion says is not the cause", () => {
+  for (const l of ["ok 1 - returns status 503 when the backend is down", "ok 1 - retries on ECONNRESET", "ok 1 - Cannot find module 'x' is reported", "✔ handles ENOSPC (1.2ms)", "npm warn EBADENGINE Unsupported engine", "##[warning]No files were found with the provided path: dist", "# Subtest: retries on ETIMEDOUT"]) {
+    assert.equal(firstFailure(l), null, l);
+    const a = look(ci("failed"), `${l}\n${LOGS.unit.text}`); assert.deepEqual([a.kind, a.next], ["unit_test", "new_candidate"], l);
+  }
+  const failed = (name, message) => look(ci("failed"), LOGS.unit.text.replace("subtracts two amounts", name).replace("3 !== 4", message)).kind;
+  assert.equal(failed("retries on ECONNRESET", "3 !== 4"), "unit_test"); assert.equal(failed("answers", "Expected status 503 but got 500"), "unit_test"); assert.equal(failed("answers", "connect ECONNREFUSED"), "environment");
+  assert.equal(firstFailure("curl: (22) The requested URL returned error: 503").kind, "environment");
+});
+
+test("a secret in a test name does not leave", () => {
+  for (const s of ["password=hunter2!", "pw: Tr0ub4dor&3", "API_KEY = abc123", "Authorization: Bearer abc.def", "bearer abc", "split ghp_abcdefghijk\u200blmnopqrstuvwxyz0123"]) assert.doesNotMatch(scrub(s), /hunter2|Tr0ub|abc|lmnop/, s);
+  assert.equal(scrub("token expires after one hour"), "token expires after one hour");
 });
 
 test("a long hostile log is read in bounded time", () => {
   const at = performance.now();
-  for (const s of ["not ok 1 - " + "a ".repeat(400_000), ("a/".repeat(900) + "\n").repeat(2_000), "at (".repeat(500_000), ("location: '" + "/a".repeat(900) + "\n").repeat(1_000), "[FAIL: " + "] ".repeat(400_000)]) firstFailure(s, { tree: TREE });
+  for (const s of [("/a/x.mjs\n" + `  1:1 error${" ".repeat(1900)}!\n`.repeat(2_000)), ("password".repeat(200) + "\n").repeat(1_000), "not ok 1 - " + "a ".repeat(400_000), ("a/".repeat(900) + "\n").repeat(2_000), "at (".repeat(500_000), ("location: '" + "/a".repeat(900) + "\n").repeat(1_000), "[FAIL: " + "] ".repeat(400_000)]) firstFailure(s, { tree: TREE });
   assert.ok(performance.now() - at < 8_000, `${performance.now() - at} ms`);
 });

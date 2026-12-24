@@ -30,16 +30,19 @@ export function gate(ci, { head, required }) {
 
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/;
 const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?)/g;
-/** Lines that only repeat that something else failed. They are never the cause. */
-const NOISE = /^(?:##\[error\])?(?:Error: )?(?:Process completed with exit code \d+|npm (?:ERR!|error)(?: (?:code (?:ELIFECYCLE|1)|errno \d+|A complete log|Lifecycle script|command |path |signal ).*| Test failed.*)?$|\d+ subtests? failed|.*subtestsFailed)|^\s*# (?:fail|tests|pass|cancelled|skipped|todo|suites|duration_ms)\b/;
+/** Passed tests, warnings, and lines that only repeat that something else failed. They are never the cause. */
+const NOISE = /^(?:##\[error\])?(?:Error: )?(?:Process completed with exit code \d+|npm (?:ERR!|error)(?: (?:code (?:ELIFECYCLE|1)|errno \d+|A complete log|Lifecycle script|command |path |signal ).*| Test failed.*)?$|\d+ subtests? failed|.*subtestsFailed)|^\s*(?:ok \d+\b|[✔✓√] |# Subtest: |PASS(?:ED)?\b|npm (?:WARN|warn)\b|##\[(?:warning|notice|debug)\]|\[PASS\])|^\s*# (?:fail|tests|pass|cancelled|skipped|todo|suites|duration_ms)\b/;
 const P = String.raw`((?:[\w@.+-]+/)*[\w@.+-]+\.[A-Za-z]{1,5})`;
 const at = (m, file, line, test = null) => ({ path: m[file] ?? null, line: line && m[line] ? Number(m[line]) : null, test });
 // Order matters only within one line: the first rule that matches a line names it. The earliest matching line wins.
 const RULES = [
+  // First, because the name of a test can contain any word, also the message of another rule.
+  ["test", "tap", /^\s*not ok \d+ - (.+?)\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
+  ["test", "spec", /^\s*✖ (.+?)(?: \([\d.]+ms\))?\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
   ["timeout", "job_time_limit", /has exceeded the maximum execution time|The (?:job|operation) (?:was canceled because it )?exceeded the (?:time|execution) limit/i],
   ["environment", "runner_lost", /The runner has received a shutdown signal|lost communication with the server|The hosted runner .* (?:lost|encountered)/i],
   ["environment", "disk_or_memory", /\bENOSPC\b|No space left on device|\bENOMEM\b|JavaScript heap out of memory|Killed process \d+|oom-kill/i],
-  ["environment", "network", /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH)\b|Could not resolve host|TLS handshake timeout|(?:HTTP|status|code)[ :]*(?:502|503|504)\b/i],
+  ["environment", "network", /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH)\b|Could not resolve host|TLS handshake timeout|\bHTTP(?:\/\d(?:\.\d)?)? (?:502|503|504)\b|returned error: 50[234]\b|\b50[234] (?:Bad Gateway|Service Unavailable|Gateway Time-?out)/i],
   ["incomplete_artifact", "artifact", /Unable to download artifact|Artifact not found|No files were found with the provided path|artifact.*(?:digest|checksum).*mismatch/i],
   ["dependency", "lock_out_of_date", /`npm ci` can only install packages when|lock file.*(?:out of (?:date|sync)|not up to date)|Missing: .+ from lock file/i],
   ["dependency", "version_conflict", /\bERESOLVE\b|\bETARGET\b|No matching version found|\bEBADENGINE\b|Unsupported engine|ResolutionImpossible|conflicting dependencies/i],
@@ -48,19 +51,20 @@ const RULES = [
   ["build", "bundler", /✘ \[ERROR\]|^(?:Module not found|ERROR in )|Could not resolve ["'][^"']+["']|Rollup failed to resolve/i],
   ["build", "syntax", /^(?:Uncaught )?SyntaxError\b|error: (?:cannot find symbol|expected)|Compiler run failed/],
   ["build", "missing_module", /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package) '/],
-  ["test", "tap", /^\s*not ok \d+ - (.+?)\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
-  ["test", "spec", /^\s*✖ (.+?)(?: \([\d.]+ms\))?\s*$/, (m) => ({ path: null, line: null, test: m[1] })],
   ["test", "pytest", new RegExp(`^FAILED ${P}::([^\\s]+)`), (m) => at(m, 1, null, m[2])],
   ["test", "runner_file", new RegExp(`^\\s*(?:FAIL|❯)\\s+${P}(?: > (.+))?`), (m) => at(m, 1, null, m[2] ?? null)],
   ["test", "forge", /^\[FAIL[.:](?:.*?)\] (\w+)\(/, (m) => ({ path: null, line: null, test: m[1] })],
 ];
+const MACHINE = RULES.filter(([g]) => g === "environment" || g === "incomplete_artifact");
+/** An assertion quotes values. A value that looks like a network error is not one. */
+const COMPARED = /\bexpected\b.*\b(?:but|got|received|actual|to (?:be|equal|match))\b/i;
 const ESLINT_FILE = new RegExp(`^(?:/\\S*?/)?${P}$`);
-const ESLINT_ROW = /^\s+(\d+):\d+\s+error\s+.+\s{2,}[\w@/-]+$/;
+const ESLINT_ROW = /^\s+(\d+):\d+\s+error\s+\S/; const ESLINT_RULE = /\s{2}[\w@/-]+$/;
 const LOCATION = new RegExp(`(?:location: '|\\bat (?:.*\\()?|file://)(?:/[^\\s'():]*?/)?((?:src|test|tests|lib|app|functions|packages|scripts|evaluation|policy|ops|benchmarks)/[\\w@./+-]+\\.[a-z]{1,5}):(\\d+)`);
 const INTEGRATION = /(?:^|[/_.-])(?:integration|e2e|end-to-end|contract-tests?)(?:[/_.-]|$)/i;
 
-/** A test name is written by whoever wrote the test, so anything that looks like a secret, link or address is cut. */
-export const scrub = (s) => [...String(s).normalize("NFC").replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, " ").replace(/\p{Cf}/gu, "").replace(/\S*(?::\/\/|@)\S*/g, "[cut]").replace(/[A-Za-z0-9_+/=-]{20,}/g, "[cut]").replace(/\s+/g, " ").trim()].slice(0, 160).join("");
+/** Whoever wrote the test wrote its name. What looks like a secret, link or address is cut. A secret without any sign of being one stays. */
+export const scrub = (s) => [...String(s).normalize("NFC").replace(/\p{Cf}/gu, "").replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, " ").replace(/\b[\w-]*(?:pass(?:word|wd|phrase)?|pwd?|secret|token|credential|key|auth(?:orization)?|bearer)s?["']?\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?\S+|\bbearer\s+\S+/gi, "[cut]").replace(/\S*(?::\/\/|@)\S*/g, "[cut]").replace(/[A-Za-z0-9_+/=-]{20,}/g, "[cut]").replace(/\s+/g, " ").trim()].slice(0, 160).join("");
 const normal = (s) => s.replace(/0x[0-9a-f]+|\d+/gi, "#").trim().slice(0, 300);
 
 /** Finds the earliest line that means something. `tree` limits the paths that may be reported. */
@@ -76,7 +80,7 @@ export function firstFailure(text, { tree = [], check = "" } = {}) {
     const f = ESLINT_FILE.exec(l);
     if (f) { file = f[1]; continue; }
     const row = ESLINT_ROW.exec(l);
-    if (row && file) { found.push({ i, group: "lint", rule: "eslint", path: file, line: Number(row[1]), test: null }); continue; }
+    if (row && file && ESLINT_RULE.test(l)) { found.push({ i, group: "lint", rule: "eslint", path: file, line: Number(row[1]), test: null }); continue; }
     if (!l.trim()) file = null;
     const plain = l.replace(/^##\[error\](?:Error: )?/, "");
     for (const [group, rule, re, pick] of RULES) {
@@ -96,7 +100,7 @@ export function firstFailure(text, { tree = [], check = "" } = {}) {
   const loc = top.path ? null : block.map((l) => LOCATION.exec(l)).find((m) => m && path(m[1]));
   const where = path(top.path) ?? (loc ? path(loc[1]) : null);
   // An error inside the block of a failed test can show that the machine, not the code, was at fault.
-  const inside = top.group === "test" ? RULES.slice(1, 5).find(([, , re]) => block.some((l) => re.test(l)))?.[0] ?? null : null;
+  const inside = top.group === "test" ? MACHINE.find(([, , re]) => block.slice(1).some((l) => !NOISE.test(l) && !/^\s*(?:expected|actual|[+-]) ?/.test(l) && !COMPARED.test(l) && re.test(l)))?.[0] ?? null : null;
   const messages = found.filter((x) => x.group === "test").map((x) => { const b = lines.slice(x.i, x.i + 12).find((l) => /^\s*(?:error|message): /.test(l)); return b ? normal(b) : null; }).filter(Boolean);
   const same = messages.length >= 3 && new Set(messages).size === 1;
   const group = top.group === "test" ? (INTEGRATION.test(where ?? "") || INTEGRATION.test(check) ? "integration_test" : "unit_test") : top.group;

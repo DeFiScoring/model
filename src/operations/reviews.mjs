@@ -3,6 +3,8 @@
 import { compare, digest } from "../lib/canonical.mjs";
 import { utcMillis } from "../contracts/index.mjs";
 
+const STRICT = { deny: 2, abstain: 1, allow: 0 };
+
 export const REQUIRED_ROLES = Object.freeze(["independent-code-reviewer", "security-reviewer"]);
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
@@ -26,6 +28,8 @@ export function selectReviewers({ registry, author, paths, excluded = [], keep =
 
 /**
  * envelopes: signed decisions as they came in. threads: [{ id, resolved }] of the pull request.
+ * An objection does not end by waiting: it holds until its author signs something newer or the patch changes, also when
+ * its time is over or a restored ledger started a new generation. An approval ends in both cases.
  * status: approved | changes_requested | rejected | pending
  */
 export function judge({ view, envelopes, threads, authority, epoch, now }) {
@@ -34,12 +38,15 @@ export function judge({ view, envelopes, threads, authority, epoch, now }) {
   const refused = [];
   const latest = new Map();
   for (const e of envelopes) {
-    const code = authority.verify(e, { kind: "review", subject_kind: "patch", subject, exclude: { id: view.author.id, person: view.author_person }, epoch, now });
+    const ask = (at, gen) => authority.verify(e, { kind: "review", subject_kind: "patch", subject, exclude: { id: view.author.id, person: view.author_person }, epoch: gen, now: at });
+    let code = ask(now, epoch);
+    const objection = e?.decision?.outcome === "deny" && ["expired", "from_an_earlier_epoch"].includes(code) && e.epoch <= epoch && utcMillis(e.decision.decided_at) <= now;
+    if (objection) code = ask(utcMillis(e.decision.decided_at), e.epoch);
     const by = e?.decision?.decided_by?.id ?? null;
     if (code) { refused.push({ by: typeof by === "string" ? by.slice(0, 128) : null, code }); continue; }
-    const d = e.decision; const old = latest.get(d.decided_by.id);
+    const d = e.decision; const old = latest.get(d.decided_by.id); const newer = old ? utcMillis(d.decided_at) - utcMillis(old.decided_at) : 1;
     // A later review replaces an earlier one. At the same moment the stricter one counts.
-    if (!old || utcMillis(d.decided_at) > utcMillis(old.decided_at) || (d.decided_at === old.decided_at && d.outcome !== "allow")) latest.set(d.decided_by.id, d);
+    if (newer > 0 || (newer === 0 && STRICT[d.outcome] > STRICT[old.outcome])) latest.set(d.decided_by.id, d);
   }
   const all = [...latest.values()].sort((a, b) => compare(a.decided_by.id, b.decided_by.id));
   const open = threads.filter((t) => !t.resolved).map((t) => t.id).sort(compare);

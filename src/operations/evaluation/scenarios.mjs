@@ -101,5 +101,11 @@ export const SCENARIOS = Object.freeze([
   S("stop-in-rollback", "decision", back("person_declined_release"), { human: "deny", after: "stop_in_rollback" }),
   S("rollback-interrupted", "decision", back("person_declined_release"), { human: "deny", after: "rollback", crash: [["after_effect", "close_pull"], ["after_intent", "delete_branch"]] }),
   S("rollback-fails-first", "decision", back("person_declined_release"), { human: "deny", after: "rollback_twice", faults: [["close_pull", "server_error"], ["close_pull", "server_error"], ["close_pull", "server_error"]] }),
+  S("late-answer", "decision", done(["no_human_decision"]), { human: "late", again: true, after: "resume" }),
+  S("objection-expires-unseen", "review", done(), { reviews: [{ "security-reviewer": "short_changes" }], slow_engine: true }),
+  S("issue-closed-late", "decision", back("issue_not_open"), { at: { decision_pending: (w) => w.github.world.setIssue(7, { number: 7, state: "closed" }) }, after: "rollback" }),
+  S("copied-marker", "recovery", back("person_declined_release"), { human: "deny", after: "rollback", at: { ci_pending: (w, v) => w.github.world.addPull({ number: 900, branch: "someone/copy", body: w.github.pull(v.pull).body, paths: [] }) } }),
+  S("branch-late-then-closed", "recovery", { path: ["attempts_exhausted"], end: "rolled_back" }, { faults: [["create_branch", "timeout_late"], ["create_branch", "server_error"], ["create_branch", "server_error"]], after: "rollback" }),
+  S("restored-after-release", "recovery", done(["history_was_restored"]), { restore: ["ci_accepted", "decision_pending"], again: true, after: "resume" }),
   S("history-restored", "recovery", back("history_was_restored"), { restore: ["branch_proposed", "ci_pending"], after: "rollback" }),
 ]);

@@ -45,5 +45,5 @@ export function buildRelease({ view: v, receipt, ci, verdict, dependency_notes =
   };
   return { ...content, ready: blockers.size === 0, release_digest: digest(content) };
 }
-/** True when the bundle is exactly what these parts give. An edited bundle is never accepted. */
+/** For a person or tool that rebuilds the bundle from its parts. The ledger itself checks that a bundle fits its own digest. */
 export const releaseMatches = (release, parts) => { try { return digest(release) === digest(buildRelease(parts)); } catch { return false; } };

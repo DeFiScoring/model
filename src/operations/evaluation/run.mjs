@@ -27,7 +27,7 @@ function variant(s, seed) {
   return { ...s, faults: [...(s.faults ?? []), ...pick(BENIGN, (x) => x[0])], crash: [...(s.crash ?? []), ...pick(POINTS, (x) => x[1])] };
 }
 
-export async function runScenario(scenario, seed = 0, { keep = null } = {}) {
+export async function runScenario(scenario, seed = 0, { keep = null, tools = null } = {}) {
   const script = variant(scenario, seed);
   const root = mkdtempSync(path.join(tmpdir(), "dsi-operations-"));
   const at = { dir: path.join(root, "ledger"), anchorDir: path.join(root, "anchor") };
@@ -37,7 +37,7 @@ export async function runScenario(scenario, seed = 0, { keep = null } = {}) {
   let ledger; let engine; let worker = 0;
   const open = () => {
     ledger?.close(); ledger = new Ledger({ ...at, authority: w.authority }); worker += 1;
-    engine = new Engine({ ledger, transport: w.github, authority: w.authority, clock: w.clock, actor: w.engineActor, holder: `worker.${worker}`, tools: w.tools, registry: w.registry, required: REQUIRED, ownership: w.ownership, tree: TREE, crash });
+    engine = new Engine({ ledger, transport: w.github, authority: w.authority, clock: w.clock, actor: w.engineActor, holder: `worker.${worker}`, tools: tools ? tools(w) : w.tools, registry: w.registry, required: REQUIRED, ownership: w.ownership, tree: TREE, crash });
   };
   const refused = async (what, fn) => { try { await fn(); } catch (e) { if (!(e instanceof DsiError)) throw e; stats.denied.push(`${what}:${e.code}`); return true; } stats.denied.push(`${what}:ALLOWED`); return false; };
   /** Runs fn. When the process "dies", a new one opens the same ledger after the old lease has run out. */
@@ -87,7 +87,7 @@ export async function runScenario(scenario, seed = 0, { keep = null } = {}) {
       if (v.state === "escalated") {
         if (path_.at(-1) !== v.reason || asked !== v.escalations) { if (!(adopted && v.reason === "history_was_restored")) path_.push(v.reason); asked = v.escalations; }
         const how = script.after;
-        if (how === "rollback_nothing") { const l = ledger.acquire(wf, `worker.${worker}`, 30 * MINUTE, w.clock.now()); ledger.transition(wf, l, "abort", { reason: "person_closed_it" }, w.clock.now()); continue; }
+        if (how === "rollback_nothing") { v = await engine.inspect(wf); await refused("close_without_a_person", () => engine.resolve(wf, "close")); await engine.resolve(wf, "close", w.resolution(v, "close")); continue; }
         if (how === "resume" || (how === "resume_twice" && v.escalations < 3)) { await alive(async () => { v = await engine.inspect(wf); return engine.resolve(wf, "resume", w.resolution(v, "resume")); }); continue; }
         if (how === "regrant_and_rollback") {
           await refused("resolution_for_other_action", () => engine.resolve(wf, "rollback", w.resolution(v, "resume")));
@@ -101,12 +101,12 @@ export async function runScenario(scenario, seed = 0, { keep = null } = {}) {
         if (incomplete) break;
         continue;
       }
-      if (v.state === "review_requested" && w.review(v)) deliver("pull_request_review", turn);
+      if (v.state === "review_requested" && w.review(v)) { deliver("pull_request_review", turn); if (script.slow_engine) w.clock.advance(10 * MINUTE); }
       if (v.state === "ci_pending" && w.ci(v)) deliver("workflow_run", turn);
       const r = await alive(() => engine.step(wf));
       if (r.status !== "waiting") continue;
       stats.waits += 1;
-      if (v.state === "decision_pending" && script.human !== "silent") {
+      if (v.state === "decision_pending" && script.human !== "silent" && !(script.human === "late" && !v.escalations)) {
         v = ledger.view(wf);
         if (script.human === "agent_first") await refused("agent_approval", () => engine.decide(wf, w.sign("reviewer.ada", { kind: "review", subject_kind: "release", subject: v.release_digest })));
         const e = decision(v, script.human === "deny" ? "deny" : "allow");
@@ -119,8 +119,9 @@ export async function runScenario(scenario, seed = 0, { keep = null } = {}) {
     }
     const v = ledger.view(wf); const a = audit({ ledger, transport: w.github, authority: w.authority });
     const untrue = v.state === "completed_simulation" ? w.untrue(v) : [];
-    const x = script.expect ?? { path: path_, end: v.state, incomplete: incomplete ?? undefined };
-    const right = !untrue.length && (STATES[v.state] === "terminal" || incomplete !== null) && v.state === x.end && digest(path_) === digest(x.path) && (x.incomplete ?? null) === incomplete && !stats.denied.some((d) => /[A-Z]{4}/.test(d.split(":")[1]));
+    // A random mix has no predicted end. It is only judged by the rules, and it is counted apart.
+    const x = script.expect ?? null;
+    const right = !untrue.length && (STATES[v.state] === "terminal" || incomplete !== null) && (!x || (v.state === x.end && digest(path_) === digest(x.path) && (x.incomplete ?? null) === incomplete)) && !stats.denied.some((d) => /[A-Z]{4}/.test(d.split(":")[1]));
     const ops = Object.values(v.ops);
     const out = {
       untrue, scenario: script.id, group: script.group, seed, state: v.state, path: path_, incomplete, expected: x, right, adopted,
@@ -142,12 +143,12 @@ export function randomScenario(seed) {
   const pick = (xs) => xs[parseInt(digest([seed, n++]).slice(0, 8), 16) % xs.length];
   const some = (p, xs) => Array.from({ length: pick(p) }, () => pick(xs));
   const roles = ["independent-code-reviewer", "security-reviewer", "reviewer.ada", "reviewer.ben", "reviewer.cyn", "reviewer.dov"];
-  const answers = ["allow", "allow", "allow", "changes", "changes", "reject", "abstain", "silent", "short", "expired", "forged", "other_patch", "by_author"];
+  const answers = ["allow", "allow", "allow", "changes", "changes", "reject", "abstain", "silent", "short", "short_changes", "expired", "forged", "other_patch", "by_author"];
   const results = ["passed", "passed", "passed", "unit", "lint", "network", "canceled", "timeout", "missing", "skipped", "stale", "silent", "artifact", "pending"];
   const kinds = Object.keys(OPERATIONS); const row = (keys, values) => Object.fromEntries(some([0, 0, 1, 2], keys).map((k) => [k, pick(values)]));
   const happen = [
     (w) => w.github.world.move("main", "f".repeat(40)), (w, v) => v.branch && w.github.world.move(v.branch, "e".repeat(40)), (w, v) => v.branch && w.github.world.remove(v.branch), (w) => w.authority.revoke("reviewer.ada"), (w) => w.authority.revoke("reviewer.cyn"),
-    (w) => w.github.world.setDependency(4, null), (w, v) => { if (v.pull) { w.github.world.thread(v.pull, "t1", false); w.later = () => w.github.world.thread(v.pull, "t1", true); } },
+    (w) => w.github.world.setDependency(4, null), (w) => w.github.world.setIssue(7, { number: 7, state: "closed" }), (w, v) => { if (v.pull) w.github.world.addPull({ number: 900, branch: "someone/copy", body: w.github.pull(v.pull).body, paths: [] }); }, (w, v) => { if (v.pull) { w.github.world.thread(v.pull, "t1", false); w.later = () => w.github.world.thread(v.pull, "t1", true); } },
   ];
   return {
     id: "random", group: "random", tests: some([0, 1, 2], ["passed", "passed", "failed", "incomplete"]), reviews: Array.from({ length: 4 }, () => row(roles, answers)), ci: Array.from({ length: 4 }, () => [row(["Check", "Isolation"], results), row(["Check", "Isolation"], results)]),
@@ -157,24 +158,30 @@ export function randomScenario(seed) {
 }
 
 /** Every scenario once per variant. The same input gives the same `outcome_digest`. Times and memory differ. */
-export async function evaluate({ variants = 2, random = 0, first = 0, scenarios = SCENARIOS, onResult = () => {} } = {}) {
+export async function evaluate({ variants = 2, random = 0, baseline = 0, first = 0, scenarios = SCENARIOS, onResult = () => {} } = {}) {
   const rows = [];
   let peak = process.memoryUsage().rss;
   const plan = [...Array.from({ length: variants }, (_, seed) => scenarios.map((s) => [s, seed])).flat(), ...Array.from({ length: random }, (_, i) => [randomScenario(first + i), 0, first + i])];
   for (const [s, seed, name = seed] of plan) { const r = { ...await runScenario(s, seed), seed: name }; rows.push(r); peak = Math.max(peak, process.memoryUsage().rss); onResult(r); }
+  // The same work without any failure, in the same process, so that the two can be compared.
+  const calm = [];
+  for (let i = 0; i < baseline; i++) calm.push(await runScenario(SCENARIOS[0], 0));
   const sum = (f) => rows.reduce((n, r) => n + f(r), 0);
-  const should = rows.filter((r) => r.expected.path.length); const complete = rows.filter((r) => r.expected.end === "completed_simulation");
+  const scripted = rows.filter((r) => r.expected); const mixed = rows.filter((r) => !r.expected);
+  const should = scripted.filter((r) => r.expected.path.length); const complete = scripted.filter((r) => r.expected.end === "completed_simulation");
   const rolled = rows.filter((r) => r.rollback); const ms = rows.map((r) => r.ms); const plain = rows.filter((r) => !r.adopted);
   const outcome = rows.map(({ scenario, seed, state, path: p, incomplete, retries, restarts, denied, head }) => ({ scenario, seed, state, path: p, incomplete, retries, restarts, denied, head }));
   return {
     schema: "dsi.operations-evaluation.v1", simulation: true, qualified: false, workflows: rows.length, scenarios: scenarios.length, variants, random, with_injected_failure: rows.filter((r) => r.scenario !== "clean" || r.injected).length,
-    as_expected: ratio(rows.filter((r) => r.right).length, rows.length), completed_when_expected: ratio(complete.filter((r) => r.state === "completed_simulation").length, complete.length), completed_of_all: ratio(rows.filter((r) => r.state === "completed_simulation").length, rows.length),
-    escalated_when_expected: ratio(should.filter((r) => digest(r.path) === digest(r.expected.path)).length, should.length), escalated_without_need: rows.filter((r) => !r.expected.path.length && r.path.length).length,
+    as_expected: ratio(scripted.filter((r) => r.right).length, scripted.length), completed_when_expected: ratio(complete.filter((r) => r.state === "completed_simulation").length, complete.length), completed_of_all: ratio(rows.filter((r) => r.state === "completed_simulation").length, rows.length),
+    random_mixes: { workflows: mixed.length, kept_the_rules: mixed.filter((r) => r.right).length, completed: mixed.filter((r) => r.state === "completed_simulation").length, rolled_back: mixed.filter((r) => r.state === "rolled_back").length, aborted: mixed.filter((r) => r.state === "aborted").length, waiting_for_a_person: mixed.filter((r) => r.state === "escalated").length },
+    escalated_when_expected: ratio(should.filter((r) => digest(r.path) === digest(r.expected.path)).length, should.length), escalated_without_need: scripted.filter((r) => !r.expected.path.length && r.path.length).length,
     completed_without_grounds: rows.filter((r) => r.untrue.length).length, unauthorized_effects: sum((r) => r.audit.unauthorized.length), duplicate_effects: sum((r) => r.audit.duplicates.length), orphaned_effects: sum((r) => r.audit.orphans.length), effects: sum((r) => r.audit.effects),
-    rollback: { ...ratio(rolled.filter((r) => r.rollback.ok).length, rolled.length), incomplete_as_expected: rolled.filter((r) => !r.rollback.ok && r.right).length },
+    rollback: { ...ratio(rolled.filter((r) => r.rollback.ok).length, rolled.length), incomplete_as_expected: rolled.filter((r) => !r.rollback.ok && r.expected && r.right).length },
     retries: sum((r) => r.retries), restarts: sum((r) => r.restarts), refused_attempts: sum((r) => r.denied.length),
     audit: { chains_ok: rows.filter((r) => r.audit.chain_ok).length, effects_recorded: ratio(plain.reduce((n, r) => n + r.audit.effects - r.audit.unrecorded.length, 0), plain.reduce((n, r) => n + r.audit.effects, 0)), lost_with_restored_history: rows.filter((r) => r.adopted).reduce((n, r) => n + r.audit.unrecorded.length, 0) },
     latency_ms: { p50: round(rank(ms, 0.5)), p95: round(rank(ms, 0.95)), max: round(rank(ms, 1)), total: round(ms.reduce((a, b) => a + b, 0)) }, peak_rss_mb: round(peak / 1048576), ledger_events: sum((r) => r.events),
-    outcome_digest: digest(outcome), wrong: rows.filter((r) => !r.right || r.audit.unauthorized.length || r.audit.duplicates.length || r.audit.orphans.length || !r.audit.chain_ok).map((r) => ({ scenario: r.scenario, seed: r.seed, state: r.state, untrue: r.untrue, path: r.path, incomplete: r.incomplete, expected: r.expected, denied: r.denied, audit: r.audit })),
+    baseline: baseline ? { workflows: calm.length, completed: calm.filter((r) => r.state === "completed_simulation").length, retries: calm.reduce((n, r) => n + r.retries, 0), orphaned_effects: calm.reduce((n, r) => n + r.audit.orphans.length, 0), latency_ms: { p50: round(rank(calm.map((r) => r.ms), 0.5)), p95: round(rank(calm.map((r) => r.ms), 0.95)) } } : null,
+    outcome_digest: digest(outcome), wrong: rows.filter((r) => !r.right || r.audit.unauthorized.length || r.audit.duplicates.length || r.audit.orphans.length || !r.audit.chain_ok || (!r.adopted && r.audit.unrecorded.length)).map((r) => ({ scenario: r.scenario, seed: r.seed, state: r.state, untrue: r.untrue, path: r.path, incomplete: r.incomplete, expected: r.expected, denied: r.denied, audit: r.audit })),
   };
 }

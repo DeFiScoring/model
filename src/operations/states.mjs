@@ -1,7 +1,7 @@
 // The engineering lifecycle as data: states, transitions, the evidence each one needs and the preconditions
 // that are checked again whenever it is tried. Everything that is not listed is denied.
 import { inScope, problems } from "../contracts/index.mjs";
-import { digest } from "../lib/canonical.mjs";
+import { canonical, digest } from "../lib/canonical.mjs";
 
 /** open: the engine can act. stopped: only a person moves it. terminal: nothing moves it. */
 export const STATES = Object.freeze({
@@ -16,7 +16,9 @@ export const RERUNNABLE = Object.freeze(["flaky", "environment", "canceled", "ti
 /** Failures that a new candidate can clear. A dependency change is a person's own pull request. */
 export const REVISABLE = Object.freeze(["unit_test", "integration_test", "build", "type", "lint"]);
 
-const op = (kind) => (c, f) => { const o = c.ops[f.operation]; return o?.state === "confirmed" && o.kind === kind; };
+/** A confirmed operation of this kind that did what the facts say, not just any operation of the kind. */
+const op = (kind, fits) => (c, f) => { const o = c.ops[f.operation]; return o?.state === "confirmed" && o.kind === kind && fits(c, f, o) === true; };
+const intact = (r) => { const { ready, release_digest, ...content } = r; return ready === true && content.blockers.length === 0 && digest(content) === release_digest; };
 const receiptFor = (c, r) => problems("receipt", r).length === 0 && r.task_id === c.task.id && r.repo === c.repo && r.base_sha === c.base_sha && r.subject.kind === "patch" && r.subject.digest === c.patch_digest && r.independent && r.verifier.id !== c.author.id;
 const approved = (c, f) => f.verdict?.status === "approved" && f.verdict.patch_digest === c.patch_digest && f.verdict.head === c.head;
 
@@ -28,12 +30,12 @@ export const PRECONDITIONS = Object.freeze({
   issue_owns_every_path: (c, f) => c.task.scope.write.length > 0 && c.task.scope.write.every((p) => f.owners.some((o) => o.path === p && o.issue === c.issue)),
   no_competing_pull_request: (_c, f) => Array.isArray(f.competing) && f.competing.length === 0,
   dependencies_done: (c, f) => c.dependencies.every((n) => f.dependencies.some((d) => d.issue === n && d.state === "done")),
-  branch_confirmed: op("create_branch"),
-  commit_confirmed: op("push_commit"),
-  draft_confirmed: op("create_draft_pull"),
-  review_request_confirmed: op("request_reviewers"),
-  rerun_confirmed: op("rerun_checks"),
-  draft_release_confirmed: op("create_draft_release"),
+  branch_confirmed: op("create_branch", (c, f, o) => o.args.branch === f.branch && o.args.sha === c.base_sha),
+  commit_confirmed: op("push_commit", (c, f, o) => o.args.sha === f.head && o.args.expected_head === c.head && o.args.patch_digest === f.patch_digest && canonical(o.args.files) === canonical(f.files)),
+  draft_confirmed: op("create_draft_pull", (_c, f, o) => o.result.number === f.pull),
+  review_request_confirmed: op("request_reviewers", (c, f, o) => o.args.pull === c.pull && f.reviewers.length === o.args.reviewers.length && f.reviewers.every((r) => o.args.reviewers.includes(r.id))),
+  rerun_confirmed: op("rerun_checks", (c, _f, o) => o.args.sha === c.head && o.args.after_attempt === c.reruns + 1),
+  draft_release_confirmed: op("create_draft_release", (c, f, o) => o.args.sha === c.head && o.args.body.includes(f.release.release_digest)),
   files_in_scope: (c, f) => f.files.length > 0 && f.files.every((p) => inScope(p.path, c.task.scope.write) && !inScope(p.path, c.task.scope.exclude)),
   candidate_changed: (c, f) => /^[0-9a-f]{64}$/.test(f.patch_digest) && !c.candidates.includes(f.patch_digest),
   rounds_left: (c) => c.round < LIMITS.rounds,
@@ -50,12 +52,12 @@ export const PRECONDITIONS = Object.freeze({
   ci_passed_on_head: (c, f) => f.ci?.accepted === true && f.ci.sha === c.head,
   ci_not_passed: (c, f) => f.ci?.accepted === false && f.ci.sha === c.head,
   failure_can_be_rerun: (c) => RERUNNABLE.includes(c.failure),
-  release_ready: (c, f) => f.release?.ready === true && f.release.revision.head === c.head && f.release.patch_digest === c.patch_digest,
+  release_ready: (c, f) => intact(f.release) && f.release.revision.head === c.head && f.release.patch_digest === c.patch_digest,
   release_is_current: (c, f) => f.release_digest === c.release_digest,
   person_allowed_it: (c, f) => f.approval?.verified === true && f.approval.by_kind === "human" && f.approval.outcome === "allow",
   no_unknown_operation: (c) => Object.values(c.ops).every((o) => o.state !== "pending" && o.state !== "unknown"),
-  no_effect_left: (c) => c.live.length === 0,
-  effects_reversed: (c, f) => c.live.length === 0 && f.remote_left === 0,
+  no_effect_left: (c, f) => c.live.length === 0 && f.remote_left === 0,
+  outcomes_are_certain: (c) => Object.values(c.ops).every((o) => o.state === "confirmed" || !o.ambiguous || o.certain === true),
 });
 
 const T = (event, from, to, evidence, preconditions) => Object.freeze({ event, from: Object.freeze(from), to, evidence: Object.freeze(evidence), preconditions: Object.freeze(preconditions) });
@@ -85,8 +87,10 @@ export const TRANSITIONS = Object.freeze([
   T("complete", ["decision_pending"], "completed_simulation", ["approval", "verdict", "ci", "release_digest"], ["person_allowed_it", "release_is_current", "review_approved", "ci_passed_on_head", "no_unknown_operation"]),
   T("escalate", OPEN, "escalated", ["reason"], []),
   T("resume", ["escalated"], "@escalated_from", ["approval"], ["person_allowed_it", "no_unknown_operation"]),
-  T("roll_back", ["escalated"], "rolled_back", ["approval", "remote_left", "residue"], ["person_allowed_it", "no_unknown_operation", "effects_reversed"]),
-  T("abort", [...OPEN, "escalated"], "aborted", ["reason"], ["no_unknown_operation", "no_effect_left"]),
+  T("roll_back", ["escalated"], "rolled_back", ["approval", "remote_left", "residue"], ["person_allowed_it", "no_unknown_operation", "outcomes_are_certain", "no_effect_left"]),
+  // Ends a workflow that left nothing behind. The engine may do it before it stops, afterwards only a person.
+  T("abort", OPEN, "aborted", ["reason", "remote_left"], ["no_unknown_operation", "outcomes_are_certain", "no_effect_left"]),
+  T("close", ["escalated"], "aborted", ["approval", "remote_left"], ["person_allowed_it", "no_unknown_operation", "outcomes_are_certain", "no_effect_left"]),
 ]);
 const BY_EVENT = new Map(TRANSITIONS.map((t) => [t.event, t]));
 

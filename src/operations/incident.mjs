@@ -5,13 +5,13 @@ import { fail } from "../lib/errors.mjs";
 const iso = (ms) => new Date(ms).toISOString();
 const CONFIDENCE = ["unknown", "low", "medium", "high"];
 const TEXT = {
-  created: () => "Workflow proposed", lease: (b) => `Worker took over with fence ${b.fence}`, intent: (b) => `Announced ${b.kind}, attempt ${b.attempt}`, observed: (b) => `Received ${b.type}`, rollback: () => "Rollback started by a person",
+  created: () => "Workflow proposed", lease: (b) => `Worker took over with fence ${b.fence}`, intent: (b) => `Announced ${b.kind}, attempt ${b.attempt}`, observed: (b) => `Received ${b.type}`, rollback: () => "Rollback started by a person", looked: (b) => `Last look at ${b.keys.length} unclear operations`,
   outcome: (b) => `Outcome ${b.state}${b.code ? ` (${b.code})` : ""}, known by ${b.via}`, transition: (b) => `${b.from} to ${b.to}${b.facts.reason ? ` because of ${b.facts.reason}` : ""}`,
 };
 
 /**
  * cause: { statement, confidence, evidence: [digest] } by whoever investigated, or null.
- * "high" needs a reproduction that ran and showed the failure. Without one the report lowers it.
+ * "high" needs a reproduction that ran and showed the failure, and "medium" needs evidence. Otherwise the report lowers it.
  */
 export function buildIncident(ledger, wf, { cause = null, reproduction = null, remediation = [], regression_tests = [], actions = [], at }) {
   const v = ledger.view(wf); const events = ledger.events(wf);
@@ -19,8 +19,11 @@ export function buildIncident(ledger, wf, { cause = null, reproduction = null, r
   if (!trouble.length) fail("usage", "no_incident_recorded");
   if (cause && !CONFIDENCE.includes(cause.confidence)) fail("usage", "invalid_confidence");
   const reproduced = reproduction?.ran === true && reproduction.failures > 0 && reproduction.failures === reproduction.runs;
+  const evidence = cause?.evidence ?? [];
+  if (!Array.isArray(evidence)) fail("usage", "invalid_evidence");
   let confidence = cause?.confidence ?? "unknown";
-  if (confidence === "high" && !(reproduced && cause.evidence.length)) confidence = "medium";
+  if (confidence === "high" && !reproduced) confidence = "medium";
+  if (["medium", "high"].includes(confidence) && !evidence.length) confidence = "low";
   const unknown = Object.values(v.ops).filter((o) => o.state === "unknown" || o.state === "pending");
   const open = [
     ...actions.filter((a) => !a.done).map((a) => a.what),
@@ -39,19 +42,20 @@ export function buildIncident(ledger, wf, { cause = null, reproduction = null, r
     timeline: events.map((e) => ({ seq: e.seq, at: iso(e.at), what: TEXT[e.type](e.body) })),
     analysis: v.analysis ? { kind: v.analysis.kind, confidence: v.analysis.confidence, first_failure: v.analysis.first_failure, alternatives: v.analysis.alternatives, missing_evidence: v.analysis.missing_evidence } : null,
     reproduction: { proposed: v.analysis?.reproduction ?? null, ran: reproduction?.ran === true, runs: reproduction?.runs ?? 0, failures: reproduction?.failures ?? 0 },
-    root_cause: { statement: cause?.statement ?? null, confidence, evidence: cause?.evidence ?? [] },
+    root_cause: { statement: cause?.statement ?? null, confidence, evidence },
     remediation, regression_tests, effects: { still_in_place: v.live.map(({ kind, target }) => ({ kind, target })), visible_after_rollback: v.residue.map((r) => r.kind), unknown: unknown.map((o) => o.kind) },
     corrective_actions: { done: actions.filter((a) => a.done).map((a) => a.what), open },
   };
   return { ...report, digest: digest(report) };
 }
 
-const cell = (s) => String(s).replace(/[|\n\r]/g, " ").replace(/[<>`]/g, "");
-/** For people. Free text is reduced to one line without markup. */
+/** Free text becomes one line in which no link, image, mention or formatting works. */
+const cell = (s) => String(s).replace(/[|\n\r]/g, " ").replace(/[<>`]/g, "").replace(/@/g, "(at)").replace(/:\/\//g, ":/ /").replace(/\bwww\./gi, "www ").replace(/[\\*_[\]~!#]/g, "\\$&");
+/** For people. */
 export function renderIncident(r) {
   const list = (xs) => (xs.length ? xs.map((x) => `- ${cell(typeof x === "string" ? x : JSON.stringify(x))}`).join("\n") : "- None recorded");
   return [
-    `# Incident ${cell(r.workflow)}`, `State: ${r.state}. Simulation only. Digest: ${r.digest}`,
+    `# Incident ${cell(r.workflow)}`, `State: ${cell(r.state)}. Simulation only. Digest: ${r.digest}`,
     "## Symptoms", list(r.symptoms), "## Timeline", `| Event | Time | What |\n|---|---|---|\n${r.timeline.map((t) => `| ${t.seq} | ${t.at} | ${cell(t.what)} |`).join("\n")}`,
     "## Reproduction", r.reproduction.ran ? `${r.reproduction.failures} of ${r.reproduction.runs} runs failed.` : "Not run.", ...(r.reproduction.proposed?.argv ? [`Proposed: ${cell(r.reproduction.proposed.argv.join(" "))}`] : []),
     "## Root cause", `${cell(r.root_cause.statement ?? "Not known")}. Confidence: ${r.root_cause.confidence}.`,

@@ -24,6 +24,9 @@ export const OPERATIONS = Object.freeze({
 });
 for (const o of Object.values(OPERATIONS)) Object.freeze(o);
 
+/** After this time a request that timed out can no longer arrive. An assumption about the service, stated in the guide. */
+export const SETTLED_MS = 150_000;
+
 /** The same request always has the same key, on every machine and after every restart. */
 export function operationKey(workflow, kind, args) {
   const spec = Object.hasOwn(OPERATIONS, kind) ? OPERATIONS[kind] : fail("refused", "operation_disabled");

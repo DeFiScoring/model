@@ -1,0 +1,113 @@
+# Simulated engineering lifecycle
+
+`src/operations/` takes one change from a proposed task to a release decision, against a GitHub that exists only in memory. Issue: [#51](https://github.com/DeFiScoring/model/issues/51). Status: **simulation, not qualified**.
+
+It cannot merge, deploy, publish or force a push, because those operations do not exist in it. It has no network code, and it refuses every transport except its own simulator.
+
+```bash
+npm run dsi -- operations evaluate --variants 2 --random 100
+npm run dsi -- operations states
+npm run dsi -- operations ci --input FILE
+node test/operations/interop.mjs
+```
+
+`evaluate` exits with 1 if any workflow ends in a way that breaks a rule. `ci` exits with 1 unless CI is accepted. What to do in an incident is in [RUNBOOK.md](RUNBOOK.md).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `states.mjs` | 22 states, every allowed transition, its evidence and its preconditions |
+| `ledger.mjs` | Append-only record in SQLite. Workflow state is always derived from it |
+| `operations.mjs` | The complete list of effects, their keys and how each one is undone |
+| `executor.mjs` | Sends an operation at most once and clears up unclear outcomes |
+| `simulator.mjs` | The in-memory GitHub with its faults |
+| `reviews.mjs`, `authority.mjs` | Reviewer choice, judgement of reviews, and the stand-in for the authorization of #47 |
+| `ci.mjs` | Accepts or refuses CI and explains the first failure |
+| `release.mjs`, `incident.mjs` | Release candidate bundles and incident reports |
+| `workflow.mjs` | Takes one step at a time |
+| `audit.mjs` | Compares what the simulator saw with what was recorded |
+| `evaluation/` | Synthetic people, logs, scenarios and measurement |
+
+## States
+
+| Phase | States |
+|---|---|
+| Preparation | `task_proposed`, `scope_verified`, `ownership_verified`, `dependency_ready` |
+| Candidate | `branch_proposed`, `commit_prepared`, `tests_running`, `tests_passed`, `tests_failed`, `revised_candidate` |
+| Review | `draft_pr_prepared`, `review_requested`, `changes_requested` |
+| CI | `ci_pending`, `ci_failed`, `ci_accepted` |
+| Release | `release_prepared`, `decision_pending` |
+| Stopped | `escalated` |
+| Finished | `completed_simulation`, `rolled_back`, `aborted` |
+
+Whatever is not in the transition table is denied. A transition also needs its evidence, and its preconditions are checked again at that moment. The last step checks review, CI and release once more, together with a person's signature for exactly that release candidate.
+
+An escalated workflow moves only when a person signs `resume` or `rollback` for exactly that state. `resume` returns to the state that was left, so it skips no gate. `aborted` is possible only if nothing was left behind.
+
+## Effects happen at most once
+
+GitHub knows no idempotency keys, so the simulator does not either. A repeated comment is a second comment, and a request that timed out can still arrive later.
+
+1. The operation gets a key from workflow, kind and arguments. The key is the same on every machine and after every restart.
+2. It is written to the ledger before it is sent. The database allows each attempt only once.
+3. If the reply is lost, the executor looks for the effect. Pull requests, comments and draft releases carry the key in their text.
+4. If nothing is there, the kind of operation decides:
+
+| A second send | Operations | Then |
+|---|---|---|
+| Is refused by the service | Branch, commit, draft pull request, delete branch | Send again |
+| Changes nothing | Reviewers, close, delete draft release | Send again |
+| Adds a second object | Comment, rerun, draft release | Never send again. A person decides |
+
+A person decides after `inspect()`, which waits until a late request can no longer arrive. That limit is 150 seconds in the simulation. It is an assumption, not a promise by GitHub.
+
+## Reviews
+
+- One code reviewer and one security reviewer, chosen by expertise. They must be different people, and neither can be the author or another account of the author.
+- A review counts for one patch digest. A new commit, an expired signature, a lost right or a reopened thread ends the approval, also after CI and in the release state.
+- An objection by any registered reviewer counts, also if somebody else was assigned.
+- A reviewer who abstains, loses the right or does not answer in 8 hours is replaced once. If nobody is left, a person decides.
+
+**Integration pending.** #47 will own authorization. Until then `MockAuthority` checks real Ed25519 signatures in the format of #40, with keys that anyone can derive. The executor accepts nothing else, so the real one cannot be connected by accident.
+
+## CI
+
+Only `passed` counts. Skipped, canceled, missing, pending, stale, ambiguous and unknown checks do not, and the verdict's own summary is ignored.
+
+`analyze()` finds the earliest line that means something, ignores lines that only repeat that something failed, and returns a kind, a confidence, other possible causes and missing evidence.
+
+| Kind | Next step |
+|---|---|
+| Unit or integration test, build, type, lint | New candidate, at most 3 |
+| Flaky, environment, canceled, timeout, incomplete artifact | One rerun |
+| Dependency, missing check, stale commit, unknown | A person |
+
+A reproduction is only proposed. Its command comes from a fixed table, never from the log. Log text does not leave the module except as a shortened, cleaned test name and a path that exists in the repository.
+
+## Pinned interfaces
+
+| Pull request | Commit | What was compared |
+|---|---|---|
+| [#38](https://github.com/DeFiScoring/model/pull/38) | `29bf9bbab12ce874ca0105c4b21f81e1591d49f4` | CI verdict |
+| [#40](https://github.com/DeFiScoring/model/pull/40) | `bc0f9497248d697ef4ea00108699396f75788ada` | Patch digest, signed decisions |
+
+`interop.mjs` runs the real code of these commits. It is not part of `npm test`, because CI has a shallow checkout. No code is imported from an open pull request at run time.
+
+Known gaps:
+
+- The broker of #40 wants its policy digest in each approval. The simulated person leaves it empty.
+- The task store of #39, the repair engine of #41 and the evaluator of #42 are not connected.
+
+EVALUATION
+
+## Limits
+
+- **The simulator is not GitHub.** It shows that this code keeps its rules against the faults listed in `simulator.mjs`. It says nothing about real rates, permissions, webhooks or timing.
+- **No test, review or CI job runs.** Receipts, reviews and logs are synthetic.
+- **CI kinds come from known formats.** Another tool's log gives `unknown` and goes to a person.
+- **Independence is by registry.** Two people who are not registered as one look like two.
+- **Rights are checked before an effect.** A right that is lost while a request is on its way does not stop that request. The same holds for the emergency stop.
+- **Two files, two backups.** If ledger and anchor are restored together from the same time, nobody notices.
+- Comments, reviewer requests and reruns stay visible after a rollback. The record lists them.
+- `node:sqlite` is marked experimental in Node 22.

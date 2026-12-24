@@ -51,16 +51,21 @@ test("completion needs all of its gates at that moment", () => {
 
 test("effects must be gone before a workflow is rolled back or aborted", () => {
   const live = [{ kind: "create_branch", target: "branch:x" }];
-  assert.equal(check(view("escalated", { live }), "abort", { reason: "x" }).reason, "no_effect_left");
-  assert.equal(check(view("escalated"), "abort", { reason: "x" }).to, "aborted");
+  assert.equal(check(view("escalated", { live }), "close", { approval, remote_left: 0 }).reason, "no_effect_left");
+  assert.equal(check(view("escalated"), "close", { approval, remote_left: 1 }).reason, "no_effect_left");
+  assert.equal(check(view("escalated"), "close", { approval, remote_left: 0 }).to, "aborted");
+  assert.equal(check(view("escalated"), "abort", { reason: "x", remote_left: 0 }).reason, "transition_not_allowed");
+  assert.equal(check(view("task_proposed"), "abort", { reason: "x", remote_left: 0 }).to, "aborted");
+  const late = { ops: { k: { state: "absent", ambiguous: true, certain: false } } };
+  for (const [state, event] of [["task_proposed", "abort"], ["escalated", "close"], ["escalated", "roll_back"]]) assert.equal(check(view(state, late), event, { reason: "x", approval, remote_left: 0, residue: [] }).reason, "outcomes_are_certain");
   const facts = { approval, remote_left: 0, residue: [] };
   assert.equal(check(view("escalated"), "roll_back", facts).to, "rolled_back");
-  assert.equal(check(view("escalated"), "roll_back", { ...facts, remote_left: 1 }).reason, "effects_reversed");
-  assert.equal(check(view("escalated", { live }), "roll_back", facts).reason, "effects_reversed");
+  assert.equal(check(view("escalated"), "roll_back", { ...facts, remote_left: 1 }).reason, "no_effect_left");
+  assert.equal(check(view("escalated", { live }), "roll_back", facts).reason, "no_effect_left");
   // Once a rollback has started, the workflow cannot go back to work or end as if nothing had happened.
   const started = view("escalated", { rolling_back: { approval } });
   assert.equal(check(started, "resume", { approval }).reason, "rollback_in_progress");
-  assert.equal(check(started, "abort", { reason: "x" }).reason, "rollback_in_progress");
+  assert.equal(check(started, "close", { approval, remote_left: 0 }).reason, "rollback_in_progress");
 });
 
 test("limits on rounds, reruns and renewed reviews hold", () => {
@@ -74,7 +79,7 @@ test("limits on rounds, reruns and renewed reviews hold", () => {
 test("malformed facts satisfy no precondition and never throw", () => {
   for (const [name, fn] of Object.entries(PRECONDITIONS)) for (const junk of [null, 1, "x", [], { operation: "__proto__" }]) {
     let ok = false;
-    try { ok = fn(view("ci_pending", { live: [1], round: 9, reruns: 9, reopened: 9, ops: { a: { state: "pending" } }, dependencies: [1], task: { scope: { write: ["src/"] } } }), junk) === true; } catch { /* denied by check() */ }
+    try { ok = fn(view("ci_pending", { live: [1], round: 9, reruns: 9, reopened: 9, ops: { a: { state: "pending", ambiguous: true } }, dependencies: [1], task: { scope: { write: ["src/"] } } }), junk) === true; } catch { /* denied by check() */ }
     assert.equal(ok, false, name);
   }
   for (const t of TRANSITIONS.filter((x) => x.preconditions.length)) { const r = check(view(t.from[0], { live: [1], round: 9, reruns: 9 }), t.event, Object.fromEntries(t.evidence.map((e) => [e, 7]))); assert.equal(r.ok, false, t.event); }

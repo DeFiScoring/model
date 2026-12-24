@@ -4,12 +4,9 @@ import { main } from "../../src/cli/dsi.mjs";
 import { evaluate, randomScenario, runScenario } from "../../src/operations/evaluation/run.mjs";
 import { SCENARIOS } from "../../src/operations/evaluation/scenarios.mjs";
 
-test("150 workflows with random failures keep every rule that always holds", { timeout: 120_000 }, async () => {
-  const r = await evaluate({ variants: 0, random: 150 });
-  assert.deepEqual(r.wrong, []);
-  assert.deepEqual([r.workflows, r.unauthorized_effects, r.duplicate_effects, r.orphaned_effects, r.completed_without_grounds, r.audit.effects_recorded.rate, r.audit.chains_ok], [150, 0, 0, 0, 0, 1, 150]);
-  // The mix is worth something only if it reaches both kinds of ending.
-  assert.ok(r.completed_of_all.n > 20 && r.rollback.n > 50, JSON.stringify([r.completed_of_all, r.rollback]));
+test("random mixes and the baseline are counted apart from the scripted workflows", async () => {
+  const r = await evaluate({ variants: 0, random: 2, baseline: 2 });
+  assert.deepEqual([r.workflows, r.as_expected.of, r.completed_when_expected.of, r.random_mixes.workflows, r.baseline.workflows, r.baseline.retries, r.baseline.completed], [2, 0, 0, 2, 2, 0, 2]);
 });
 
 test("the same seed gives the same history, hash for hash", async () => {

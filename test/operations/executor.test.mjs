@@ -77,7 +77,7 @@ test("the audit finds effects that the executor did not make", async (t) => {
   assert.equal(look().duplicates[0].times, 2);
   const release = Object.values(v.ops).find((o) => o.kind === "create_draft_release");
   await send("create_draft_release", { ...release.args, body: `dsi-operation: ${k.wf} zzz` }, { key: release.key });
-  assert.ok(look().duplicates.some((d) => d.kind === "draft_release")); assert.equal(look().orphans.length, 1);
+  assert.ok(look().duplicates.some((d) => d.kind === "create_draft_release" && d.workflow)); assert.equal(look().orphans.length, 1);
   l.halt({ by: "x", reason: "x" }, w.clock.now()); w.clock.advance(10);
   await send("create_comment", { pull: v.pull, body: "during the stop" });
   assert.ok(look().unauthorized.some((u) => u.why === "sent_during_emergency_stop"));
