@@ -1,0 +1,103 @@
+// Admission: one candidate passage + a use grant + a human decision -> one knowledge record.
+//
+// The record has the wire shape of intel.knowledge-record v1. The document citation travels inside `data`,
+// so a document keeps its own locator and never gets an invented Git path, commit or line.
+import { assertContract, decisionAllows } from "../../contracts/index.mjs";
+import { canonical, digest, DIGEST, fail, hasExactly, isObj, isUtc, sameIdentity, secretKind, sha256, SOURCE_KEY, utcMs } from "../../intake/kit.mjs";
+import { excluded } from "./exclusion.mjs";
+
+/** embedding is a separate right: permission to quote a passage does not permit a vector of it. */
+export const USES = Object.freeze(["storage", "indexing", "rag", "embedding", "training", "redistribution"]);
+export const CONFIDENCE = Object.freeze(["high", "medium", "low", "unrated"]);
+export const RECORD_ID = /^[a-z][a-z0-9_.:-]{2,127}$/;
+const TOKEN = /^[a-z][a-z0-9_-]{0,63}$/;
+const RECORD_FIELDS = ["class", "data", "depends_on", "evidence", "kind", "provenance", "record_id", "schema", "title", "version"];
+const DATA_FIELDS = ["citation", "confidence", "decision_digest", "family", "grant", "injection_suspect", "original_ids", "passage_digest", "review_expires_at", "source_state", "supersedes", "text", "valid_from"];
+const STATES = ["proposed", "verified", "rejected", "superseded", "unclassified"];
+
+export function checkGrant(g) {
+  if (!hasExactly(g, ["schema", "grant_id", "source_id", "licence", "rights", "purposes", "audience", "granted_by", "reviewer", "issued_at", "expires_at"]) || g.schema !== "dsi.grant.v1") fail("grant_malformed", "fields");
+  if (!TOKEN.test(g.grant_id) || !SOURCE_KEY.test(g.source_id)) fail("grant_malformed", "ids");
+  if (typeof g.licence !== "string" || !g.licence.trim() || /^(unknown|none|n\/a|unlicensed|tbd)$/i.test(g.licence.trim())) fail("licence_missing");
+  if (!hasExactly(g.rights, USES) || Object.values(g.rights).some((v) => typeof v !== "boolean")) fail("grant_malformed", "rights");
+  if (g.rights.rag && !(g.rights.storage && g.rights.indexing)) fail("grant_malformed", "rag needs storage and indexing");
+  if (g.rights.embedding && !g.rights.indexing) fail("grant_malformed", "embedding needs indexing");
+  for (const list of [g.purposes, g.audience]) if (!Array.isArray(list) || !list.length || list.length > 16 || list.some((x) => typeof x !== "string" || !TOKEN.test(x))) fail("grant_malformed", "purpose or audience");
+  if (typeof g.granted_by !== "string" || !g.granted_by.trim() || typeof g.reviewer !== "string" || !g.reviewer.trim()) fail("grant_malformed", "people");
+  if (sameIdentity(g.granted_by, g.reviewer)) fail("self_review", "the grant");
+  if (!(utcMs(g.issued_at) < utcMs(g.expires_at))) fail("grant_malformed", "dates");
+  return g;
+}
+
+/** Whether a grant permits this exact use now. Anything unstated is a denial. at is in ms. */
+export function grantAllows(g, { use, purpose, audience, at }) {
+  if (!USES.includes(use) || g.rights[use] !== true) return "right_not_granted";
+  if (!g.purposes.includes(purpose)) return "purpose_not_granted";
+  if (!g.audience.includes(audience)) return "audience_not_granted";
+  return at >= utcMs(g.issued_at) && at < utcMs(g.expires_at) ? null : "grant_expired";
+}
+
+/** What the reviewer approves. Any change to the passage, its citation, the grant or the framing needs a new decision. */
+export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v1", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, grant: digest(grant), framing });
+
+/**
+ * framing: { kind, title, depends_on, confidence, valid_from, review_expires_at, supersedes }.
+ * decision_id is the position of the decision in the private admission log. resolve(citation) returns the cited
+ * text from the source store, for example resolveCitation() of the intake module.
+ */
+export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, at }) {
+  checkGrant(grant);
+  if (excluded(exclusion, c)) fail("evaluation_material");
+  if (c.access_class === "withheld") fail("access_class_withheld");
+  if (sha256(c.text) !== c.passage_digest) fail("passage_digest_mismatch");
+  if (secretKind(c.text)) fail("secret_like_value");
+  assertContract("citation", c.citation);
+  // The citation must lead back to exactly this text. This catches a swapped object, text or passage digest.
+  if (resolve(c.citation) !== c.text) fail("citation_does_not_resolve");
+  if (![c.citation.source_id, c.parent_source_id].includes(grant.source_id)) fail("grant_for_other_source");
+  if (!grant.rights.storage || !(utcMs(at) >= utcMs(grant.issued_at) && utcMs(at) < utcMs(grant.expires_at))) fail("grant_not_in_force");
+  const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject: admissionSubject({ candidate: c, grant, framing }), at });
+  if (!v.ok) fail("not_admitted", v.reason);
+  if (sameIdentity(decision.decided_by.id, c.exported_by) || sameIdentity(decision.decided_by.id, grant.granted_by)) fail("self_review", "the admission");
+  const record = {
+    schema: "intel.knowledge-record", version: 1, class: "admitted-knowledge", kind: framing.kind, title: framing.title,
+    record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: [{ digest: `sha256:${c.citation.text_digest ?? c.citation.span_sha256}`, quote: c.text.slice(0, 200) }],
+    provenance: { candidate_id: c.candidate_id, decision_id },
+    data: {
+      text: c.text, passage_digest: c.passage_digest, citation: canonical(c.citation), grant: canonical(grant), decision_digest: digest(decision), source_state: c.source_state,
+      original_ids: canonical(c.original_ids ?? []), family: c.family ?? "", confidence: framing.confidence, valid_from: framing.valid_from, review_expires_at: framing.review_expires_at, supersedes: canonical(framing.supersedes ?? []), injection_suspect: c.injection_suspect === true,
+    },
+  };
+  return checkRecord(record);
+}
+/** One cited passage has one ID, in every generation. */
+export const recordId = (c) => `doc.${digest({ citation: c.citation, passage: c.passage_digest }).slice(0, 40)}`;
+
+const json = (s) => { try { const v = JSON.parse(s); return canonical(v) === s ? v : undefined; } catch { return undefined; } };
+/** Complete shape check of a record, whether it was built here or read from a signed release. */
+export function checkRecord(r) {
+  const bad = (what) => fail("record_malformed", what);
+  if (!hasExactly(r, RECORD_FIELDS) || r.schema !== "intel.knowledge-record" || r.version !== 1 || r.class !== "admitted-knowledge") bad("fields");
+  if (!RECORD_ID.test(r.record_id) || !/^[a-z][a-z0-9-]{0,63}$/.test(r.kind) || typeof r.title !== "string" || !r.title || r.title.length > 200) bad("identity");
+  if (!Array.isArray(r.depends_on) || r.depends_on.length > 64 || r.depends_on.some((d) => typeof d !== "string" || !RECORD_ID.test(d) || d === r.record_id)) bad("depends_on");
+  if (!Array.isArray(r.evidence) || r.evidence.length > 32 || r.evidence.some((e) => !hasExactly(e, ["digest", "quote"]) || !/^sha256:[0-9a-f]{64}$/.test(e.digest) || typeof e.quote !== "string" || e.quote.length > 2000)) bad("evidence");
+  if (!hasExactly(r.provenance, ["candidate_id", "decision_id"]) || !/^cnd_[A-Za-z0-9_-]{4,60}$/.test(r.provenance.candidate_id) || !Number.isSafeInteger(r.provenance.decision_id) || r.provenance.decision_id < 1) bad("provenance");
+  const d = r.data;
+  if (!hasExactly(d, DATA_FIELDS) || Object.values(d).some((v) => typeof v === "string" && v.length > 4000)) bad("data");
+  if (typeof d.text !== "string" || !d.text.trim() || sha256(d.text) !== d.passage_digest) bad("passage");
+  const citation = json(d.citation), grant = json(d.grant), original_ids = json(d.original_ids), supersedes = json(d.supersedes);
+  if (!isObj(citation) || !isObj(grant) || !Array.isArray(original_ids) || !Array.isArray(supersedes) || supersedes.some((x) => !RECORD_ID.test(x))) bad("embedded JSON");
+  assertContract("citation", citation);
+  checkGrant(grant);
+  if (!DIGEST.test(d.decision_digest) || !STATES.includes(d.source_state) || !CONFIDENCE.includes(d.confidence) || typeof d.family !== "string" || typeof d.injection_suspect !== "boolean") bad("labels");
+  if (!isUtc(d.valid_from) || !isUtc(d.review_expires_at)) bad("dates");
+  return r;
+}
+/** The record as retrieval sees it. */
+export function passageOf(r) {
+  const d = r.data, citation = JSON.parse(d.citation);
+  return {
+    id: r.record_id, kind: "doc", topic: r.kind, title: r.title, text: d.text, digest: d.passage_digest, citation, grant: JSON.parse(d.grant), source_state: d.source_state, confidence: d.confidence, ...(d.family ? { family: d.family } : {}),
+    original_ids: JSON.parse(d.original_ids), supersedes: JSON.parse(d.supersedes), valid_from: d.valid_from, review_expires_at: d.review_expires_at, injection_suspect: d.injection_suspect, depends_on: r.depends_on,
+  };
+}

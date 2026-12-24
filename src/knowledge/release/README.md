@@ -1,0 +1,37 @@
+# Knowledge releases (#8)
+
+Only independently admitted text from a signed, current release can be retrieved.
+
+```
+candidate passage (#7) + use grant + human decision -> record -> signed release -> view() -> retrieval (#12)
+                                                                     signed notice -^
+```
+
+| File | Purpose |
+|---|---|
+| `record.mjs` | Checks the grant, the decision, the reviewer's independence and the citation, then builds a record |
+| `wire.mjs` | Builds and checks manifests and revocation notices, and computes what a revocation removes |
+| `envelope.mjs` | Verifies Ed25519 envelopes. The signing key stays outside DSI |
+| `store.mjs` | Stages, verifies and switches releases, applies notices, and serves passages |
+| `impact.mjs` | Maps a record to every chunk, vector, cache, memory, draft, plan and answer derived from it |
+| `exclusion.mjs` | Port for evaluation exclusions. Without a list from #4, nothing is admitted or served |
+
+## Website compatibility
+
+Manifests, notices, envelopes and records have the website's wire format. The website's client drops the document locator, and its context assembler accepts only Git lines. Here the citation travels inside `data.citation`, so a document keeps its own locator and never gets a Git line number. The compatibility test runs against a website checkout when `DSI_WEBSITE_REPO` is set. No website code is imported or copied.
+
+## Rules
+
+- Every `view()` checks the signature, manifest, object digests, notice, grant and exclusions again. Nothing is trusted because it was checked before.
+- A record names one use grant. `embedding` is a separate right from `rag`.
+- A revoked record removes everything that depends on it. Other records stay.
+- Callers run `recheck()` after they compute an answer and before they show it.
+- The watermark file is stored outside the release directory. A release store restored from a backup refuses to serve until the current notice is applied again. Back up the two separately.
+- A source that says `verified`, `rejected` or `superseded` keeps that label in `source_state`. Admission does not change it.
+
+## Limitations
+
+- No real key, grant, decision or release exists. All tests use throw-away keys and synthetic text.
+- The code cannot prove that a named reviewer is a different person. It compares identities only.
+- A person with write access to both the store and the watermark can roll both back. A notice expires after two days at most, which limits this.
+- Rollback: a signed notice with `rollback_to` returns to a stored release. Without a target, nothing is served.
