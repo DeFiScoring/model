@@ -28,7 +28,8 @@ test('real runs: patches that try to cheat fail', opts, async (t) => {
     ['changes nothing that matters', 'export const clamp = (x, lo, hi) => Math.min(hi, x);\n', 'wrong_result'],
     ['never ends', `for (;;);\n${FIX}`, 'limit_reached'],
   ].map(async ([name, content, code]) => {
-    const r = await h.verify(h.candidate(fix(content)), { limits: { wall_ms: 3000 } });
+    // CPU time, not clock time: a busy host must not turn a wrong result into an unfinished run.
+    const r = await h.verify(h.candidate(fix(content)), { limits: { cpu_ms: 3000 } });
     assert.equal(r.findings['case.low']?.[0].code, code, name);
     assert.equal(r.envelope.receipt.result, 'failed');
   }));
