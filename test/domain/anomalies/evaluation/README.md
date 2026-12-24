@@ -10,8 +10,8 @@
 
 ## Use
 
-- `node test/domain/anomalies/evaluation/freeze.mjs` rebuilds the manifest and fails if a byte changed.
-- `--write` writes it. Do this only for a deliberate new version, and give the reason in the pull request.
+- `node test/domain/anomalies/evaluation/freeze.mjs` rebuilds the manifests of both sets and fails if a byte changed.
+- `--write` writes the manifest of the second set only. Do this only for a deliberate new version, and give the reason in the pull request.
 
 ## How to read a label
 
@@ -71,3 +71,50 @@
 
 - The definitions do not say how long a reorganization stays the verdict. These labels use 3 ticks.
 - In `every_feed_dark`, "one provider is absent" is true of each provider. The label is an abstention because the tape cannot show whether the feeds or our own collection failed.
+
+# Second set: confirmation
+
+27 families, 4 seeds each, 108 tapes, in `confirmation.mjs` and `confirmation.v1.json`. Scenarios start between 2026-07-02 and 2026-09-29. Written on 2026-12-24.
+
+**Why it exists.** The author of the classifier has seen the results on the first set, so that set no longer counts as independent. The same separate agent wrote this one, under the same reading limits. It did not see the classifier, its tests or any result. It is public too, so it is not a blind test, and it loses its independence once its results have been used to change the classifier.
+
+**Which definitions.** These labels follow the version of `DEFINITIONS.md` that answers the questions raised by the first set. That version was written after the first results were seen. The first set keeps its original labels, and some of them no longer match: `every_feed_dark` is now `unknown`, `reorg_between_readings` and `reorg_one_report` are now `none`, and `reorg_two_reports` now holds for 10 ticks.
+
+| Family | Label | Why |
+|---|---|---|
+| `correction_corrected` | `provider_incident`, corrected to `none` | One provider is wrong. Its first correction is wrong too, the second is right. `corrected_at` is the second |
+| `negative_levels` | `provider_incident` on one subject, `legitimate_change` on the other | All values are negative. One provider loses the sign. On the other subject all sources move together |
+| `slow_provider_stops` | `provider_incident` | A provider that reports every third tick stops. The label starts at its first missed update |
+| `silent_among_idle` | `provider_incident` | Three providers affirm `no_activity`, one says nothing. Silence is not low activity |
+| `whole_number_rounding` | `provider_incident` | One provider rounds to whole numbers at a level of 90 to 400, so one step is at least 2,500 ppm |
+| `migrated_pair_unconfirmed` | `provider_incident` | Two providers move to an unknown schema and to a new value. They cannot confirm each other, and the third source does not |
+| `creeping_mirrors` | `shared_upstream_failure` | Two mirrors drift away slowly. The label starts when the offset reaches 1,500 ppm |
+| `one_upstream_two_networks` | `shared_upstream_failure` on the first network, `provider_incident` on the second | One upstream fails. It has two providers on the first network and one on the second |
+| `back_to_back` | `provider_incident`, `shared_upstream_failure`, `legitimate_change` | Three incidents follow each other without a gap |
+| `halt_during_wrong_value` | `provider_incident`, `chain_incident`, `provider_incident` | The network halts while one provider is wrong. The chain has precedence during the halt |
+| `reorg_touches_one_subject` | `chain_incident` on one subject for 10 ticks | Linked headers remove one block. Only `market.two` used it, because it is read 48 seconds later in each tick |
+| `lone_new_model` | `model_revision` to the end | One provider has a new model that never gets a calibration |
+| `new_model_then_other_fault` | `model_revision`, `provider_incident`, `model_revision` | A second provider is wrong for a while. The provider fault has precedence |
+| `late_movers` | `legitimate_change`, with `provider_incident` for 3 ticks on one subject | One provider follows a move 1 tick late on one subject and 4 ticks late on the other |
+| `slow_market_jump` | `legitimate_change` for 12 ticks | Every source reports every second tick, so 6 readings take 12 ticks |
+| `reorg_rumour_on_used_blocks` | `insufficient_evidence` for 10 ticks | One unlinked report removes blocks that were read |
+| `one_lineage` | `insufficient_evidence` on the moving subject only | Three mirrors of one upstream report a jump on one subject. The other subject is calm and stays `none` |
+| `short_calibration` | `insufficient_evidence` on the whole tape | 34 calibration ticks leave 22 samples. A threshold needs 30 |
+| `dark_without_chain` | `insufficient_evidence` on the second network, `legitimate_change` on the first | The second network has no chain source and all its feeds go silent |
+| `dark_while_chain_moves` | `unknown` | All providers of one subject fail while the chain advances |
+| `one_against_one` | `unknown` | Two independent sources disagree, and there is no third |
+| `quiet_slow_provider` | none | One provider reports every fourth tick, also in calibration |
+| `quiet_near_zero` | none | A level crosses zero all the time, also in calibration |
+| `quiet_confirmed_migration` | none | Two of four providers change schema and rounding. Two others confirm the value |
+| `quiet_one_node_stops_finalizing` | none | One of three node sources stops finalizing |
+| `quiet_idle_market` | none | All providers affirm `no_activity` on about a third of the ticks, also in calibration |
+| `quiet_reorg_above_readings` | none | Both nodes report a reorganization. All readings used older blocks |
+
+No label of this set accepts a second category.
+
+Judgement calls:
+
+- `late_movers`: the provider label starts at the second reading that disagrees, because one reading apart is not reported. The move is labelled for 6 ticks from its start, and the provider fault has precedence inside that time.
+- `slow_market_jump`: the definitions count readings and say "about 6 ticks". This label counts readings.
+- `creeping_mirrors`: a verdict may come later than the label starts, because the calibrated threshold can be above 1,500 ppm.
+- `short_calibration`: calm ticks are labelled too, because without a threshold nothing shows that they are usual.
