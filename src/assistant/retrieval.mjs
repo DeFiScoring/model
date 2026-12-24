@@ -19,18 +19,16 @@ function parseRelease(id) {
 }
 
 export function createRetrievalEvidence({ retriever, clone, now, limit = 6 }) {
-  let time = now;
   return {
     /** Code is read again from Git. A document is resolved again, so a passage withdrawn after the search is refused. */
-    verify(citation, text) {
+    verify(citation, text, { as_of } = {}) {
       if (citation.kind === "git") return citationProblem(clone, citation, text);
-      const r = retriever.resolve(citation, { as_of: time });
+      const r = retriever.resolve(citation, { as_of: as_of ?? now });
       return !r.ok ? "citation_not_released" : r.text === text ? null : "text_differs_from_source";
     },
     async search({ question, revision, release, as_of }) {
       const pinned = parseRelease(release);
-      time = as_of ?? now;
-      const r = await retriever.search({ query: question, revision, release: pinned, as_of: time, k: limit });
+      const r = await retriever.search({ query: question, revision, release: pinned, as_of: as_of ?? now, k: limit });
       const gaps = new Set((r.degraded ?? []).map((d) => `retrieval_degraded_${d.replace(/[^a-z0-9]+/gi, "_")}`));
       const none = (gap) => ({ items: [], gaps: [...gaps, gap].sort() });
       if (r.status !== "ok") return none(`retrieval_${r.code}`);

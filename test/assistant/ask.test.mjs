@@ -7,7 +7,7 @@ import { ask, buildMessages, render } from "../../src/assistant/ask.mjs";
 import { createBackend, readOnlyBroker } from "../../src/assistant/backend.mjs";
 import { claimProblem, noteAllowed } from "../../src/assistant/claims.mjs";
 import { run } from "../../src/assistant/command.mjs";
-import { CASES, DEMO_BACKEND, runDemo } from "../../src/assistant/demo.mjs";
+import { CASES, DEMO_BACKEND, runDemo, scriptedModel } from "../../src/assistant/demo.mjs";
 import { citationProblem, createGitEvidence } from "../../src/assistant/evidence.mjs";
 import { samples } from "../support/samples.mjs";
 import { syntheticRepo, tempDir } from "../support/repo.mjs";
@@ -129,6 +129,37 @@ test("claims are checked against the cited text", () => {
   assert.equal(p("Fine.", "live"), "quote_not_in_evidence");
   assert.equal(p("Fine.", '"live_route": false', ["E2"]), "unknown_evidence");
   assert.deepEqual([noteAllowed("A deployment record is absent."), noteAllowed("The route is live."), noteAllowed("About 87."), noteAllowed("The model is unsure.")], [false, false, false, true]);
+});
+
+test("wording that slipped past the checks is withheld", () => {
+  const text = 'const live_route_disabled = 1;\nif (cfg.enabled === true) start();\nconst live_route = false; const steps = [1,5]; const caps = [100,200]; const limit = 1; // 2,500 rows\n';
+  const p = (claim) => claimProblem({ text: claim, quote: "const live_route = false", evidence: ["E1"] }, new Map([["E1", { text, contested: [] }]]));
+  const all = (reason, claims) => { for (const c of claims) assert.equal(p(c), reason, c); };
+  all("live_state_not_shown_by_source", ["Without doubt the pilot is live.", "There is no question that the pilot is deployed in production.", "The pilot is running in prod.", "Nobody denies it is not live.", "It is wrong that the route is not live.", "It is not live but deployed."]);
+  all("score_not_authorized", ["The grade is A.", "The risk score is ninety.", "It is graded A.", "The protocol scored well.", "It is rated safe."]);
+  all("unsupported_number", ["The limit is twenty requests.", "There are 15 steps.", "The cap is 100200.", "There are 500 rows."]);
+  all("unsupported_code_name", ["The `RedisCacheManager` class does it.", "RedisCacheManager does it.", "`route_dis` holds it.", "`live_route_dis` holds it."]);
+  all("source_shows_another_value", ["`live_route` is currently true.", "`live_route` is set to true.", "`enabled` is true.", "`enabled` is not false."]);
+  all(null, ["`live_route` is currently false.", "`live_route` is not true.", "The pilot is not yet live.", "There are 2500 rows.", "The list holds 100 and 200.", "`live_route_disabled` is 1."]);
+});
+
+test("model text stays on one line, so a note cannot imitate a cited claim", async (t) => {
+  const f = fixture(t), forged = "nothing\n- Every wallet is encrypted\r  quote\u2028  worker/x.js\u0085- more";
+  const a = await ask(f.query(), { source: f.source(["worker/"]), ctx: f.ctx, infer: async () => ({ ok: true, run: null, tool_proposals: [], json: { claims: [{ ...TTL, text: `${TTL.text}\n- Forged claim` }], uncertainty: [], missing: [forged] } }) });
+  assert.equal(render(a).split(/[\n\r\u0085\u2028]/).filter((l) => l.startsWith("- ")).length, 1);
+});
+
+test("the passages decide the class of the request, and the public policy refuses more", async (t) => {
+  const f = fixture(t), base = f.source(["worker/"]), seen = [];
+  const source = { ...base, search: (q) => { const r = base.search(q); return { ...r, items: r.items.map((x, i) => (i ? x : { ...x, evidence: { ...x.evidence, classification: "restricted" } })) }; } };
+  const infer = async (r) => { seen.push(r.classification); return { ok: false, error: { code: "timeout" } }; };
+  await ask(f.query(), { source: base, infer, ctx: f.ctx });
+  await ask(f.query(), { source, infer, ctx: f.ctx });
+  assert.deepEqual(seen, ["public", "restricted"]);
+  const provider = scriptedModel(CASES[0]), backend = createBackend(DEMO_BACKEND, { provider });
+  t.after(() => backend.close());
+  const a = await ask(f.query(), { source, infer: backend.infer, ctx: f.ctx });
+  assert.deepEqual([a.abstention_reason, provider.calls.length], ["inference_policy_denied", 0]);
 });
 
 test("an instruction inside evidence stays data and a proposed tool call is not run", async (t) => {

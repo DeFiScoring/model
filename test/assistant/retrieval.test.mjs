@@ -95,3 +95,12 @@ test("one side of a dispute is never shown alone", async (t) => {
     assert.ok(a.gaps.includes("disputed_finding_left_out"));
   }
 });
+
+test("two questions at once are each checked at their own time", async (t) => {
+  const f = setup(t, [doc("d1", "The reviewed limit is 300 seconds.")]), seen = [];
+  const { search, resolve } = f.retriever;
+  f.retriever.search = async (q) => { await new Promise((r) => { setTimeout(r, q.query === "A" ? 40 : 5); }); return search(q); };
+  f.retriever.resolve = (c, o) => { seen.push(o.as_of); return resolve(c); };
+  await Promise.all([["A", "2026-06-01T00:00:00Z"], ["B", "2026-12-01T00:00:00Z"]].map(([question, as_of]) => f.go([], { question, as_of })));
+  assert.deepEqual(seen, ["2026-12-01T00:00:00Z", "2026-06-01T00:00:00Z"]);
+});

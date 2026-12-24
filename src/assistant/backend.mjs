@@ -42,10 +42,10 @@ export function createBackend(config, { switch_file, state_dir, provider, timeou
     hardware: { memory_mb_available: Math.floor(config.memory_bytes / 1e6) }, limits: { max_concurrent: 1, max_queued: 0 }, broker: readOnlyBroker, meter, authorizeModel: (_, m) => m === model_id, switch_file,
   });
   return {
-    async infer({ messages, schema }) {
+    async infer({ messages, schema, classification = "restricted" }) {
       const max_output_tokens = Math.min(config.max_output_tokens, config.context_tokens - estimateContext(messages));
       if (max_output_tokens < 64) return { ok: false, error: { code: "context_exceeded" } };
-      return gateway.submit({ task_id: `task.ask.${run_id}`, attempt: 0, kind: "unqualified_ask", purpose: "answer", risk: "low", actor: { id: "model.local", role: "repository-analyst", kind: "model" }, classification: "public" }, { messages, schema, max_output_tokens, timeout_ms, temperature: 0 });
+      return gateway.submit({ task_id: `task.ask.${run_id}`, attempt: 0, kind: "unqualified_ask", purpose: "answer", risk: "low", actor: { id: "model.local", role: "repository-analyst", kind: "model" }, classification }, { messages, schema, max_output_tokens, timeout_ms, temperature: 0 });
     },
     close: () => { gateway.close(); ledger.close(); },
   };

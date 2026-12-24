@@ -25,6 +25,10 @@ A block marked PROPOSAL is not part of the product yet. Say so when you use it.
 Source code does not show what is deployed. Never state a score or a grade.
 If the evidence does not answer the question, return no claims and name what is missing.`;
 
+const CLASSES = ["public", "internal", "confidential", "restricted"];
+/** The most sensitive class among the passages. An unknown class counts as restricted. */
+const highest = (items) => items.map((x) => x.evidence.classification).reduce((a, b) => (CLASSES.includes(b) ? CLASSES[Math.max(CLASSES.indexOf(a), CLASSES.indexOf(b))] : "restricted"), "public");
+
 /** Labels E1, E2... so that the model never has to copy a digest. A fence inside the text cannot close its block. */
 export function buildMessages(question, items) {
   const blocks = items.map((x) => {
@@ -60,7 +64,7 @@ export async function ask(query, { source, infer, ctx }) {
     else if (git.some((c) => c.repo !== repo)) reject(e.id, "other_repository");
     else if (!x.proposal && git.some((c) => c.commit !== revision)) reject(e.id, "revision_mismatch");
     else {
-      const bad = e.citations.map((c) => source.verify(c, x.text)).find(Boolean);
+      const bad = e.citations.map((c) => source.verify(c, x.text, { as_of })).find(Boolean);
       if (bad) reject(e.id, bad); else items.push({ ...x, label: `E${items.length + 1}` });
     }
   }
@@ -72,7 +76,7 @@ export async function ask(query, { source, infer, ctx }) {
   if (!items.length) abstention = "no_verified_evidence";
   else if (!infer) abstention = "no_model_available";
   else {
-    const r = await infer({ messages: buildMessages(question, items), schema: OUTPUT_SCHEMA });
+    const r = await infer({ messages: buildMessages(question, items), schema: OUTPUT_SCHEMA, classification: highest(items) });
     tool_proposals = r.tool_proposals?.length ?? 0;
     if (!r.ok) abstention = `inference_${r.error.code}`;
     else {
@@ -114,9 +118,9 @@ export async function ask(query, { source, infer, ctx }) {
   return { ...body, receipt };
 }
 
-/** Plain text for a terminal. Control characters from evidence or the model are removed. */
+/** Plain text for a terminal. Control characters are removed and each entry stays on one line, so model text cannot imitate a cited claim. */
 export function render(a) {
-  const clean = (s) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "");
+  const clean = (s) => s.replace(/[\t-\r\u0085\u2028\u2029]+/g, " ").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "");
   const where = new Map(a.evidence.map((e) => [e.id, e.citations.map((c) => (c.kind === "git" ? `${c.path}:${c.start_line}-${c.end_line} @ ${c.commit.slice(0, 12)}` : c.source_id)).join(", ")]));
   const out = [`${a.status}${a.abstention_reason ? `: ${a.abstention_reason}` : ""}`, `revision ${a.revision}, release ${a.release}`, ""];
   for (const c of a.claims) out.push(`- ${c.text}${c.basis === "proposal" ? " [proposal, not in this revision]" : ""}${c.contested ? " [sources disagree]" : ""}`, `  "${c.quote.replace(/\s+/g, " ")}"`, ...c.evidence.map((id) => `  ${where.get(id)}`));
