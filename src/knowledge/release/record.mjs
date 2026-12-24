@@ -12,7 +12,7 @@ export const CONFIDENCE = Object.freeze(["high", "medium", "low", "unrated"]);
 export const RECORD_ID = /^[a-z][a-z0-9_.:-]{2,127}$/;
 const TOKEN = /^[a-z][a-z0-9_-]{0,63}$/;
 const RECORD_FIELDS = ["class", "data", "depends_on", "evidence", "kind", "provenance", "record_id", "schema", "title", "version"];
-const DATA_FIELDS = ["citation", "confidence", "decision_digest", "family", "grant", "injection_suspect", "original_ids", "passage_digest", "review_expires_at", "source_state", "supersedes", "text", "valid_from"];
+const DATA_FIELDS = ["citation", "claim", "confidence", "decision_digest", "family", "grant", "injection_suspect", "original_ids", "passage_digest", "review_expires_at", "source_state", "stance", "supersedes", "text", "valid_from"];
 const STATES = ["proposed", "verified", "rejected", "superseded", "unclassified"];
 
 export function checkGrant(g) {
@@ -41,7 +41,7 @@ export function grantAllows(g, { use, purpose, audience, at }) {
 export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v1", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, grant: digest(grant), framing });
 
 /**
- * framing: { kind, title, depends_on, confidence, valid_from, review_expires_at, supersedes }.
+ * framing: { kind, title, depends_on, confidence, valid_from, review_expires_at, supersedes, claim?, stance? }.
  * decision_id is the position of the decision in the private admission log. resolve(citation) returns the cited
  * text from the source store, for example resolveCitation() of the intake module.
  */
@@ -65,7 +65,7 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
     provenance: { candidate_id: c.candidate_id, decision_id },
     data: {
       text: c.text, passage_digest: c.passage_digest, citation: canonical(c.citation), grant: canonical(grant), decision_digest: digest(decision), source_state: c.source_state,
-      original_ids: canonical(c.original_ids ?? []), family: c.family ?? "", confidence: framing.confidence, valid_from: framing.valid_from, review_expires_at: framing.review_expires_at, supersedes: canonical(framing.supersedes ?? []), injection_suspect: c.injection_suspect === true,
+      original_ids: canonical(c.original_ids ?? []), family: c.family ?? "", claim: framing.claim ?? "", stance: framing.stance ?? "", confidence: framing.confidence, valid_from: framing.valid_from, review_expires_at: framing.review_expires_at, supersedes: canonical(framing.supersedes ?? []), injection_suspect: c.injection_suspect === true,
     },
   };
   return checkRecord(record);
@@ -90,6 +90,8 @@ export function checkRecord(r) {
   assertContract("citation", citation);
   checkGrant(grant);
   if (!DIGEST.test(d.decision_digest) || !STATES.includes(d.source_state) || !CONFIDENCE.includes(d.confidence) || typeof d.family !== "string" || typeof d.injection_suspect !== "boolean") bad("labels");
+  // A claim links passages about one question, so that a disagreement is shown and not ranked away.
+  if (typeof d.claim !== "string" || (d.claim && !RECORD_ID.test(d.claim)) || !(d.claim ? ["supports", "disputes"] : [""]).includes(d.stance)) bad("claim");
   if (!isUtc(d.valid_from) || !isUtc(d.review_expires_at)) bad("dates");
   return r;
 }
@@ -97,7 +99,7 @@ export function checkRecord(r) {
 export function passageOf(r) {
   const d = r.data, citation = JSON.parse(d.citation);
   return {
-    id: r.record_id, kind: "doc", topic: r.kind, title: r.title, text: d.text, digest: d.passage_digest, citation, grant: JSON.parse(d.grant), source_state: d.source_state, confidence: d.confidence, ...(d.family ? { family: d.family } : {}),
+    id: r.record_id, kind: "doc", topic: r.kind, title: r.title, text: d.text, digest: d.passage_digest, citation, grant: JSON.parse(d.grant), source_state: d.source_state, confidence: d.confidence, ...(d.family ? { family: d.family } : {}), ...(d.claim ? { claim: d.claim, stance: d.stance } : {}),
     original_ids: JSON.parse(d.original_ids), supersedes: JSON.parse(d.supersedes), valid_from: d.valid_from, review_expires_at: d.review_expires_at, injection_suspect: d.injection_suspect, depends_on: r.depends_on,
   };
 }

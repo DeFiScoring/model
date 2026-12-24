@@ -1,0 +1,49 @@
+# Retrieval (#12)
+
+Finds released documents and code for a question, or abstains.
+
+```
+filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> support check -> recheck -> pack
+```
+
+- `retriever.mjs`: `search()` and `resolve()`
+- `rank.mjs`: exact, lexical (BM25) and hashed n-gram arms, and rank fusion
+- `vectors.mjs`: vector index for a learned embedder from `src/inference`
+- `pack.mjs`: bounded quoted context with native citations
+- `bench/`: synthetic development set and scoring
+
+## Rules
+
+- Rights, evaluation exclusions, revision, release, validity date and review date are checked before ranking. They are checked again after a cache read and before the result is returned.
+- Without an exclusion list, nothing is eligible.
+- Code and documents are ranked separately. A result is capped for each source and each pool.
+- When a passage belongs to a disputed claim, the other side is returned too. They are packed together or not at all.
+- A rejected or superseded finding is returned as history. It cannot support an answer by itself.
+- Vectors need the separate `embedding` right. They are bound to one model, dimension, text form and release. If any of them differs, the arm is skipped and the result lists it in `degraded`.
+- `status: "refused"` means that the caller must abstain.
+
+## Comparison
+
+`npm run dsi -- retrieval bench --website DIR` with 43 synthetic questions, k = 5. The website column runs the website's own retriever from a checkout.
+
+| | Exact | Lexical | Hashed | Exact + lexical (default) | All three | Website |
+|---|---|---|---|---|---|---|
+| Expected passages found | 0.19 | 0.87 | 0.87 | 0.87 | 0.87 | 0.88 |
+| Found and answered | 0.19 | 0.65 | 0.65 | 0.68 | 0.68 | 0.88 |
+| Mean reciprocal rank | 0.21 | 0.83 | 0.85 | 0.83 | 0.85 | 0.81 |
+| Unanswerable questions refused | 9/9 | 9/9 | 9/9 | 9/9 | 9/9 | 0/9 |
+| Answerable questions refused | 27/34 | 12/34 | 12/34 | 11/34 | 11/34 | 0/34 |
+| Invalid citations | 0 | 0 | 0 | 0 | 0 | 0 |
+
+What this shows:
+
+- Hashed n-grams did not find more passages than words did. They stay available but are off by default.
+- **All 10 paraphrased questions are refused.** The passage is often found, but nothing proves that it is relevant. A learned model may close this gap.
+- The website's retriever leaves abstention to its caller, so its 0/9 is by design. It indexes code only, so the documents were given to it as stand-in files.
+
+## Limitations
+
+- **Qwen3-Embedding-0.6B and a reranker have not been run.** Their code paths are tested with a stand-in that knows four concepts. No benefit is claimed, and neither is on by default.
+- The support thresholds and the word endings were chosen on these same questions. The scores are therefore optimistic, and they say nothing about real research.
+- The set is public and small. It can never serve as a holdout.
+- The code pool is a port for the index in #9. It has been tested with synthetic chunks only.

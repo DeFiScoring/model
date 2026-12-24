@@ -1,0 +1,39 @@
+// Vector index for a learned embedder. It is bound to one model, dimension, text form and release.
+// The caller keeps it in private storage. Vectors never go into Git or to a hosted service.
+import { digest } from "../lib/canonical.mjs";
+import { fail } from "../lib/errors.mjs";
+import { dot, unit } from "./rank.mjs";
+
+export const VECTOR_TEXT = "dsi-vector-text/1";
+const textOf = (p) => `${p.title ?? ""}\n${p.text}`;
+export const pinOf = (embedder) => ({ name: embedder.name, version: embedder.version, model_digest: embedder.model_digest, dim: embedder.dim });
+
+function check(vectors, count, dim) {
+  if (!Array.isArray(vectors) || vectors.length !== count || vectors.some((v) => v?.length !== dim || !Array.prototype.every.call(v, Number.isFinite))) fail("drift", "embedding_malformed");
+  return vectors.map((v) => unit(Float64Array.from(v)));
+}
+
+/** passages must come from a view with use "embedding". A right to quote is not a right to embed. */
+export async function buildVectors({ embedder, passages, scope, batch = 16, signal }) {
+  const entries = new Map();
+  for (let i = 0; i < passages.length; i += batch) {
+    signal?.throwIfAborted();
+    const part = passages.slice(i, i + batch), out = check(await embedder.embed(part.map(textOf), { signal }), part.length, embedder.dim);
+    part.forEach((p, j) => entries.set(p.id, { digest: p.digest, vector: out[j] }));
+  }
+  return Object.freeze({ schema: "dsi.vector-index.v1", model: pinOf(embedder), text: VECTOR_TEXT, scope, entries });
+}
+
+/** Why an index cannot be used now, or null. */
+export function vectorProblem(index, embedder, scope) {
+  if (!index) return "vectors_missing";
+  if (index.text !== VECTOR_TEXT || digest(index.model) !== digest(pinOf(embedder))) return "vectors_other_model";
+  return digest(index.scope) === digest(scope) ? null : "vectors_stale";
+}
+
+/** query_prefix is the instruction some models want in front of a query. */
+export async function vectorRank({ index, embedder, query, docs, query_prefix = "", signal }) {
+  const [q] = check(await embedder.embed([query_prefix + query], { signal }), 1, embedder.dim);
+  return docs.flatMap((d, i) => { const e = index.entries.get(d.id); return e && e.digest === d.digest ? [{ i, score: dot(q, e.vector) }] : []; })
+    .filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
+}
