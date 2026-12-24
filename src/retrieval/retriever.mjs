@@ -128,7 +128,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
   }
   const present = (x, p, claims) => ({
     id: p.id, kind: p.pool === "code" ? "code" : ["proposed", "unclassified"].includes(p.state) ? "proposal" : "doc", source: p.citation, digest: p.digest, text: p.text, score: Number(x.score.toFixed(6)), ranks: x.ranks, supported: x.supported, ...(x.needs ? { support_needs: x.needs } : {}), ...(x.rerank === undefined ? {} : { rerank: x.rerank }),
-    trust: trustOf(p), state: p.state, title: p.title ?? null, confidence: p.confidence ?? null, valid_from: p.valid_from ?? null, review_expires_at: p.review_expires_at ?? null, original_ids: p.original_ids ?? [], injection_suspect: p.injection_suspect === true,
+    trust: trustOf(p), state: p.state, title: p.title ?? null, ...(p.pool === "documents" ? { access_class: p.access_class ?? null } : {}), confidence: p.confidence ?? null, valid_from: p.valid_from ?? null, review_expires_at: p.review_expires_at ?? null, original_ids: p.original_ids ?? [], injection_suspect: p.injection_suspect === true,
     ...(p.supersedes?.length ? { supersedes: p.supersedes } : {}), ...(p.claim ? { claim: p.claim, stance: p.stance, disputed: claims.get(p.claim).shown.size > 1 || claims.get(p.claim).hidden, ...(claims.get(p.claim).hidden && claims.get(p.claim).shown.size === 1 ? { other_side: "not_available" } : {}) } : {}),
   });
 

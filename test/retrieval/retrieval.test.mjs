@@ -225,3 +225,13 @@ test("with a reranker threshold, a passage that was not scored supports nothing,
   assert.equal((await ask(make(docs, { reranker: zero, config: { min_rerank: 0.5, rerank_depth: 2 } }).r, q)).code, "insufficient_evidence"); assert.throws(() => make(docs, { config: { min_rerank: 0.5 } }), { code: "reranker_required" });
   const { r } = make(docs, { config: { cache_size: 0 } }); await ask(r, q); assert.ok(!(await ask(r, q)).cached);
 });
+test("a document passage carries the access class of its record, and a code passage has none", async (t) => {
+  const { store } = channel(t).ready([{ path: "a.md", data: "The reserve factor is the share of interest that the protocol keeps." }]), at = { as_of: "2026-02-01T00:00:00Z" };
+  const real = await createRetriever({ documents: { store, ...USE }, exclusion: NONE }).search({ query: "What is the reserve factor?", ...at });
+  const want = store.view({ ...USE }).passages.find((q) => q.id === real.passages[0].id).access_class;
+  assert.ok(["public", "programme-internal", "restricted"].includes(want)); assert.equal(real.passages[0].access_class, want);
+  const p = devPools(), x = await ask(createRetriever(p), "supplyRate function reserveFactorBps"), code = x.passages.filter((q) => q.kind === "code");
+  assert.ok(code.length); assert.ok(code.every((q) => !Object.hasOwn(q, "access_class")));
+  const { documents } = make([doc("x", "The bridge locks collateral.")]), unlabelled = { ...documents, store: { ...documents.store, view: (o) => { const v = documents.store.view(o); return { ...v, passages: v.passages.map(({ access_class: _a, ...q }) => q) }; } } };
+  assert.equal((await ask(createRetriever({ documents: unlabelled, exclusion: NONE }), "bridge collateral")).passages[0].access_class, null, "a missing class is not hidden");
+});

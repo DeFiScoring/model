@@ -24,6 +24,7 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - With `min_rerank`, the reranker alone decides what supports an answer. A passage that it did not score supports nothing.
 - A passage that this reader may not see counts only from its own `valid_from` date.
 - Text whose correction was revoked stays superseded.
+- A document passage carries the `access_class` of its record, or `null` when the record has none. A code passage has no such field. The consumer decides what a class permits, and must treat `null` as restricted.
 - A rejected or superseded finding is returned as history. It cannot support an answer by itself.
 - Vectors need the separate `embedding` right. `buildVectors()` accepts only a view for that use. They are bound to one model, dimension, text form and release. If any of them differs, the arm is skipped and the result lists it in `degraded`.
 - `status: "refused"` means that the caller must abstain.
