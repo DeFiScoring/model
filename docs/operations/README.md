@@ -106,7 +106,35 @@ Known gaps:
 - The broker of #40 wants its policy digest in each approval. The simulated person leaves it empty.
 - The task store of #39, the repair engine of #41 and the evaluator of #42 are not connected.
 
-EVALUATION
+## Evaluation
+
+Measured on 24 December 2026: Node 22.24.0, Linux container, 4 processors, 16 GB. All workflows are synthetic.
+
+| Measure | Scripted and random, 284 workflows | Random only, 600 workflows |
+|---|---|---|
+| Ended as predicted | 184 of 184 scripted | No prediction. 600 of 600 kept the rules |
+| Completed when they should | 88 of 88 | 109 completed, none without grounds |
+| Escalated for the right reason | 102 of 102, none without need | Not judged |
+| **Unauthorized effects** | **0** of 1,745 | **0** of 3,519 |
+| **Duplicate effects** | **0** | **0** |
+| Orphaned effects | 0 | 0 |
+| Rollback complete | 159 of 161. The other 2 stop as predicted, at commits of somebody else | 446 of 477. The rest waits for a person |
+| Retries, restarts | 201, 199 | 488, 546 |
+| Effects found in the ledger | 1,719 of 1,719 | 3,519 of 3,519 |
+| Time per workflow, p50 and p95 | 134 and 458 ms | 153 to 161 and 523 to 701 ms, three runs side by side |
+| Peak memory | 131 MB | 125 MB |
+
+- **Baseline without failures:** 20 workflows, no retry, no orphan, p50 125 ms, p95 164 ms in the same process.
+- **Left out of "effects found":** workflows whose ledger was restored from an old copy. There, 8 effects are missing from the record, as they must be.
+- **Repeatable:** two runs gave the same `outcome_digest`, `3cb806c6e19d02307cf72bc3c5b82b2908d21a82bf8122091e91e297fe089158`. Random seeds 5000, 7000 and 20000, 200 workflows each, start with `4c4f3ca6`, `20fcb401` and `31589c46`.
+- **Where the time goes:** about 70% is the safe write of both files for each event. SQLite's other journal modes gained at most 13%, so the setting stayed.
+
+How to read this:
+
+- The predictions and the code come from the same author. The random workflows, the audit and the oracle in `evaluation/world.mjs` are the counterweight: they judge by what the simulated people and services did.
+- `sabotage.test.mjs` breaks the lifecycle on purpose and requires that the audit or the oracle notices.
+- **Two predictions were wrong and were changed after the first run.** `approval-expires` expected completion, but a reviewer who keeps signing short approvals now ends with a person. `ci-never-finishes` expected a rerun, but GitHub cannot rerun a job that is still running.
+- An independent review found five serious defects in the first version, among them a stop that made a restored ledger look current, and a worker that could send after its lease had ended. The numbers above are from after the fixes. `recovery.test.mjs` holds a test for each.
 
 ## Limits
 
