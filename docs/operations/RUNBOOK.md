@@ -6,7 +6,7 @@ The calls are methods of `Ledger` and `Engine`. There is no command for them yet
 
 ## Stop everything
 
-`ledger.halt({ by, reason }, now)`. It needs no approval and works on a restored ledger too. No new effect starts after it. Outcomes of requests that are already on their way are still recorded.
+`ledger.halt({ by, reason }, now)`. It needs no approval and works on a restored ledger too, which still has to be adopted afterwards. No new effect starts after it. Outcomes of requests that are already on their way are still recorded.
 
 To go on, a person signs `stopSubject(ledger)` and calls `ledger.resumeAll(envelope, now)`. If anything was recorded after the signature, it must be signed again.
 
@@ -15,7 +15,7 @@ To go on, a person signs `stopSubject(ledger)` and calls `ledger.resumeAll(envel
 1. Read `ledger.view(wf).reason` and the incident report from `buildIncident()`.
 2. Call `engine.inspect(wf)`. It finds out what happened to every unclear operation.
 3. Fix the cause.
-4. Sign `resolutionSubject(view, "resume")` or `resolutionSubject(view, "rollback")` and call `engine.resolve(wf, action, envelope)`.
+4. Sign `resolutionSubject(view, action)` with `resume`, `rollback` or `close` and call `engine.resolve(wf, action, envelope)`.
 
 | Reason | Meaning | Usual action |
 |---|---|---|
@@ -26,7 +26,9 @@ To go on, a person signs `stopSubject(ledger)` and calls `ledger.resumeAll(envel
 | `review_keeps_lapsing` | Approvals expired three times | Ask for longer approvals, then resume |
 | `ci_dependency`, `ci_missing_check`, `ci_unknown` | A new candidate cannot fix it | Fix CI, or roll back |
 | `ci_failed_again` | The one rerun failed too | Treat it as a real failure |
-| `dependency_disappeared` | A required issue or change is gone | Roll back |
+| `dependency_disappeared`, `issue_not_open` | The reason for the change is gone | Roll back |
+| `create_branch_conflict` | A branch with this name was there before | Find out whose it is. It is not touched. Then close |
+| `no_human_decision` | Nobody decided within 48 hours | Resume. The wait starts again |
 | `actor_revoked`, `operation_not_allowed` | The engine may not do this | Decide whether it should. Do not widen rights to clear a queue |
 | `attempts_exhausted` | The service failed three times | Wait, then resume |
 | `history_was_restored` | An old ledger was adopted | Inspect, then roll back |

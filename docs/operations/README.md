@@ -43,7 +43,11 @@ node test/operations/interop.mjs
 
 Whatever is not in the transition table is denied. A transition also needs its evidence, and its preconditions are checked again at that moment. The last step checks review, CI and release once more, together with a person's signature for exactly that release candidate.
 
-An escalated workflow moves only when a person signs `resume` or `rollback` for exactly that state. `resume` returns to the state that was left, so it skips no gate. `aborted` is possible only if nothing was left behind.
+An escalated workflow moves only when a person signs `resume`, `rollback` or `close` for exactly that state.
+
+- `resume` returns to the state that was left, so it skips no gate.
+- `rollback` undoes everything that can be undone.
+- `close` ends a workflow that left nothing behind. It is refused while a late request could still arrive.
 
 ## Effects happen at most once
 
@@ -51,8 +55,9 @@ GitHub knows no idempotency keys, so the simulator does not either. A repeated c
 
 1. The operation gets a key from workflow, kind and arguments. The key is the same on every machine and after every restart.
 2. It is written to the ledger before it is sent. The database allows each attempt only once.
-3. If the reply is lost, the executor looks for the effect. Pull requests, comments and draft releases carry the key in their text.
-4. If nothing is there, the kind of operation decides:
+3. Right before sending, the ledger is asked once more: no stop, still this worker, still this attempt.
+4. If the reply is lost, the executor looks for the effect. Pull requests, comments and draft releases carry the key in their text. The key alone is not enough: the object must also come from the same account.
+5. If nothing is there, the kind of operation decides:
 
 | A second send | Operations | Then |
 |---|---|---|
@@ -66,16 +71,16 @@ A person decides after `inspect()`, which waits until a late request can no long
 
 - One code reviewer and one security reviewer, chosen by expertise. They must be different people, and neither can be the author or another account of the author.
 - A review counts for one patch digest. A new commit, an expired signature, a lost right or a reopened thread ends the approval, also after CI and in the release state.
-- An objection by any registered reviewer counts, also if somebody else was assigned.
+- An objection by any registered reviewer counts, also if somebody else was assigned. It holds until that reviewer signs something newer or the patch changes. Time does not end it, and neither does a restored ledger. Losing the right to review does.
 - A reviewer who abstains, loses the right or does not answer in 8 hours is replaced once. If nobody is left, a person decides.
 
-**Integration pending.** #47 will own authorization. Until then `MockAuthority` checks real Ed25519 signatures in the format of #40, with keys that anyone can derive. The executor accepts nothing else, so the real one cannot be connected by accident.
+**Integration pending.** #47 owns authorization. Its code is in an open pull request and accepts test identities only. Until it is merged, `MockAuthority` checks real Ed25519 signatures in the format of #40, with keys that anyone can derive. The executor accepts nothing else, so the real one cannot be connected by accident.
 
 ## CI
 
 Only `passed` counts. Skipped, canceled, missing, pending, stale, ambiguous and unknown checks do not, and the verdict's own summary is ignored.
 
-`analyze()` finds the earliest line that means something, ignores lines that only repeat that something failed, and returns a kind, a confidence, other possible causes and missing evidence.
+`analyze()` finds the earliest line that means something, ignores passed tests, warnings and lines that only repeat that something failed, and returns a kind, a confidence, other possible causes and missing evidence.
 
 | Kind | Next step |
 |---|---|
@@ -90,12 +95,14 @@ A reproduction is only proposed. Its command comes from a fixed table, never fro
 | Pull request | Commit | What was compared |
 |---|---|---|
 | [#38](https://github.com/DeFiScoring/model/pull/38) | `29bf9bbab12ce874ca0105c4b21f81e1591d49f4` | CI verdict |
-| [#40](https://github.com/DeFiScoring/model/pull/40) | `bc0f9497248d697ef4ea00108699396f75788ada` | Patch digest, signed decisions |
+| [#40](https://github.com/DeFiScoring/model/pull/40) | `ca86982e05f5bdfc2c96e9fd7a6fca5f6bf5a7f9` | Patch digest, signed decisions, and the check of decisions for [#47](https://github.com/DeFiScoring/model/issues/47) |
 
 `interop.mjs` runs the real code of these commits. It is not part of `npm test`, because CI has a shallow checkout. No code is imported from an open pull request at run time.
 
 Known gaps:
 
+- #47 has no operation for a release decision, a rollback or closing a workflow. `task_resolve` is the nearest one. This has to be settled before the mock can go.
+- #47 knows no abstention in a review.
 - The broker of #40 wants its policy digest in each approval. The simulated person leaves it empty.
 - The task store of #39, the repair engine of #41 and the evaluator of #42 are not connected.
 
@@ -108,6 +115,9 @@ EVALUATION
 - **CI kinds come from known formats.** Another tool's log gives `unknown` and goes to a person.
 - **Independence is by registry.** Two people who are not registered as one look like two.
 - **Rights are checked before an effect.** A right that is lost while a request is on its way does not stop that request. The same holds for the emergency stop.
+- **A worker can stall after the last question.** Between the check of the lease and the request itself there is a small gap. A process that stalls exactly there can still send. The real service would need to refuse it.
+- **An approval of the wrong person is refused only by name.** The author cannot approve the release, but the mock knows only the people it was told about.
+- **`scrub` recognizes secrets by their form.** One that looks like a normal word stays in a test name.
 - **Two files, two backups.** If ledger and anchor are restored together from the same time, nobody notices.
 - Comments, reviewer requests and reruns stay visible after a rollback. The record lists them.
 - `node:sqlite` is marked experimental in Node 22.
