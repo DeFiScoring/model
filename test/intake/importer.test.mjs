@@ -280,7 +280,14 @@ test("at an equal time a withholding or a hold wins, whatever the other labels s
 });
 test("text that starts like an archive is text, a broken nested archive is skipped and hostile parts end quickly", () => {
   const docs = (members) => parseMember({ name: "a.zip", bytes: makeZip(members) }).documents.map((d) => d.member); assert.deepEqual(docs([{ name: "pkce.md", data: "PKCE protects a login." }, { name: "bad.zip", data: "PK\u0003\u0004 broken" }]), ["pkce.md"]);
-  const inner = makeZip([{ name: "x.txt", data: "x", deflate: true }]); assert.throws(() => docs(Array.from({ length: 60 }, (_, i) => ({ name: `${i}.zip`, data: inner }))), { code: "archive_nested_too_deep" });
+  const inner = makeZip([{ name: "x.txt", data: "x", deflate: true }]); assert.throws(() => docs(Array.from({ length: 1001 }, (_, i) => ({ name: `${i}.zip`, data: inner }))), { code: "archive_nested_over_limits" });
   const start = Date.now(); parseMember({ name: "a.docx", bytes: makeDocx(["x"], [{ name: "word/comments.xml", data: "<".repeat(1_000_000) }]) }); assert.ok(Date.now() - start < 5000);
   const secret = `${"AKIA"}${"Z".repeat(16)}`; assert.throws(() => parseMember({ name: "a.docx", bytes: makeDocx(["x"], [{ name: "word/comments.xml", data: `<c>&#65;&#x4b;${secret.slice(2)}</c>` }]) }), { code: "secret_like_value" });
+});
+test("an undated revision does not replace a dated one, and an evaluation label on an old revision ends the text", (t) => {
+  const m = (data, revision, modified_at, o = {}) => ({ path: `${revision}.md`, data, source: "s", revision, modified_at, ...o }), D = "2026-01-08T00:00:00Z", old = "2026-01-02T00:00:00Z", start = () => { const s = openStore(tmpStore(t)); run(s, [m("NOW", "rev_2", D)], at(12)); return s; };
+  const a = start(); for (const [i, when] of [null, old].entries()) assert.equal(run(a, [m("OLD", "rev_1", when)], at(13 + i)).reasons.older_revision, 1); assert.deepEqual(texts(a), ["NOW"]);
+  for (const list of [[m("OLD", "rev_1", old, { eval_holdout: true })], [m("x", "rev_3", D, { eval_holdout: true }), m("y", "rev_4", D, { eval_holdout: true })]]) { const s = start(); run(s, list, at(15)); assert.deepEqual(texts(s), []); assert.equal(run(s, list, at(16)).corrected, 0); }
+  const s = openStore(tmpStore(t)), book = makeXlsx([{ title: "H", hidden: true, rows: [["K"], ["h"]] }, { title: "A", rows: [["K"], ["a"]] }]), go = (o, id) => run(s, one("r.xlsx", book, { tabs: { A: { disposition: "import" }, H: { disposition: "import", ...o } } }), { ...at(12), id }); go({}, "syn-a"); assert.equal(go({ hidden_reviewed: true }, "syn-b").reasons.older_export, 1);
+  assert.equal(parseMember({ name: "a.zip", bytes: makeZip([{ name: "ok.md", data: "ok" }, ...Array.from({ length: 80 }, (_, i) => ({ name: `${i}.docx`, data: makeDocx(["x"]) }))]) }).documents.length, 1);
 });

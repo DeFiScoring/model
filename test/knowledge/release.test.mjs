@@ -313,3 +313,7 @@ test("the signed files of any earlier generation repair it, and change nothing e
   revoke(ch, store, { records: [{ record_id: records[0].record_id, reason_code: "incorrect" }] }); store.activate(ch.release(records.slice(1), { generation: 2 })); const before = store.status(); ch.time += 1; fs.rmSync(path.join(dir, old), { recursive: true });
   assert.equal(store.activate(first).repaired, true); assert.deepEqual(store.status(), before); assert.deepEqual(store.revoked(), [records[0].record_id]); assert.equal(code(() => store.activate(first)), "release_rollback");
 });
+test("a repair with a wrong signature is replaced by the correct file", (t) => {
+  const ch = channel(t), { store, records } = ch.ready(three), first = ch.release(records, { generation: 1, previous: null }), dir = path.join(ch.base, "release", "generations"), [old] = fs.readdirSync(dir); store.activate(ch.release(records.slice(1), { generation: 2 })); fs.rmSync(path.join(dir, old), { recursive: true });
+  const forged = sealEnvelope({ type: TYPES.manifest, payload: first.manifest, key_id: "test-key", sign: () => Buffer.alloc(64) }); store.activate({ ...first, envelope: forged }); assert.equal(store.activate(first).repaired, true); assert.ok(fs.readFileSync(path.join(dir, old, "envelope.json")).equals(Buffer.from(first.envelope)));
+});

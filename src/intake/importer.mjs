@@ -16,7 +16,7 @@ import { ZIP_LIMITS } from "./zip.mjs";
 
 export const OUTCOMES = Object.freeze(["candidate", "withheld", "held", "unsupported", "corrupt", "refused"]);
 const UNSUPPORTED = new Set(["unsupported_type", "isolated_parser_required", "archive_unsupported"]);
-const REFUSED = new Set(["archive_unsafe_path", "archive_special_file", "archive_expansion_ratio", "archive_expansion_total", "archive_member_too_large", "archive_too_many_members", "archive_encrypted", "archive_duplicate_name", "archive_overlapping_members", "xml_doctype_refused", "xml_entity_refused", "ooxml_active_content", "secret_like_value", "text_over_limits", "parser_timeout"]);
+const REFUSED = new Set(["archive_unsafe_path", "archive_special_file", "archive_expansion_ratio", "archive_expansion_total", "archive_member_too_large", "archive_too_many_members", "archive_encrypted", "archive_duplicate_name", "archive_overlapping_members", "xml_doctype_refused", "xml_entity_refused", "ooxml_active_content", "secret_like_value", "text_over_limits", "archive_nested_over_limits", "parser_timeout"]);
 const outcomeOf = (code) => (UNSUPPORTED.has(code) ? "unsupported" : REFUSED.has(code) ? "refused" : "corrupt");
 
 const POLICY = JSON.parse(fs.readFileSync(new URL("../../intake/catalog/tab-policy.v1.json", import.meta.url), "utf8"));
@@ -99,7 +99,7 @@ function keep(d, test) {
 const ACCESS_ORDER = ["public", "programme-internal", "restricted", "withheld"], STATE_ORDER = ["verified", "proposed", "unclassified", "superseded", "rejected"], SKEW_MS = 300_000;
 /** Withheld or held: no text is read, so this always wins over an earlier label. */
 const shut = (m) => m.access_class === "withheld" || m.disposition === "hold";
-const openTabs = (m) => Object.entries(m.tabs ?? {}).filter(([, t]) => t.disposition === "import").map(([title]) => title);
+const openTabs = (m) => Object.entries(m.tabs ?? {}).filter(([, t]) => t.disposition === "import").map(([title, t]) => `${title}\0${t.hidden_reviewed === true}`);
 /** Two exports with the same time contradict each other. Then only the stricter labels count. */
 const looser = (last, m, eval_holdout) => ACCESS_ORDER.indexOf(m.access_class) < ACCESS_ORDER.indexOf(last.access_class) || STATE_ORDER.indexOf(m.source_state) < STATE_ORDER.indexOf(last.source_state) || (last.outcome === "held" && m.disposition !== "hold") || (last.eval_holdout === true && !eval_holdout) || (last.outcome === "candidate" && last.open_tabs !== undefined && openTabs(m).some((t) => !last.open_tabs.includes(t)));
 
@@ -140,17 +140,20 @@ export function importExport({ store, manifestBytes, files, parse = parseRestric
         if (utcMs(manifest.exported_at) > utcMs(seen)) index.records[candidate_id].last_exported_at = manifest.exported_at;
         unchanged++; counts[last.outcome]++; lines.push({ candidate_id, object_digest: m.sha256, outcome: last.outcome, reason: last.reason, unchanged: true }); continue;
       }
-      if (!shut(m) && unordered(m.source_key)) { refuse("revision_order_unknown"); continue; }
+      const stops = m.eval_holdout === true; // an evaluation label ends the old text, whatever is wrong with the rest
+      if (!shut(m) && !stops && unordered(m.source_key)) { refuse("revision_order_unknown"); continue; }
       // An older export must not undo a newer one.
       const age = last && last.snapshot_id !== snapshot_id ? utcMs(manifest.exported_at) - utcMs(seen) : 1;
       if (age < 0) { refuse("older_export"); continue; }
       // An older revision that turns up later must not become the current one.
-      if (last && !shut(m) && m.revision !== last.revision && m.modified_at !== null && last.modified_at !== null && utcMs(m.modified_at) < utcMs(last.modified_at)) { refuse("older_revision"); continue; }
+      const dated = versions.map((v) => v.modified_at).filter(Boolean).map(utcMs), older = last && m.revision !== last.revision && dated.length > 0 && (m.modified_at === null || utcMs(m.modified_at) < Math.max(...dated));
+      if (older && !shut(m) && !stops) { refuse("older_revision"); continue; }
       // One revision has one content. The new bytes are refused, but a stricter label still ends the old text.
       const conflict = versions.some((v) => v.revision === m.revision && v.object_digest !== m.sha256 && !["withheld", "held"].includes(v.outcome));
-      if (conflict && !shut(m) && m.eval_holdout !== true) { refuse("revision_content_conflict"); continue; }
+      if (conflict && !shut(m) && !stops) { refuse("revision_content_conflict"); continue; }
       if (age === 0 && !shut(m) && looser(last, m, eval_holdout)) { refuse("older_export"); continue; }
-      const p = conflict && !shut(m) ? { outcome: "refused", reason: "revision_content_conflict" } : parseMemberRecord(m, bytes, parse, isolatedPdf);
+      const unusable = conflict ? "revision_content_conflict" : older ? "older_revision" : unordered(m.source_key) ? "revision_order_unknown" : null;
+      const p = unusable && !shut(m) ? { outcome: "refused", reason: unusable } : parseMemberRecord(m, bytes, parse, isolatedPdf);
       counts[p.outcome]++; if (p.reason) reasons[p.reason] = (reasons[p.reason] ?? 0) + 1;
       const v = {
         version: versions.length + 1, revision: m.revision, object_digest: m.sha256, class_key: classKey, outcome: p.outcome, reason: p.reason,

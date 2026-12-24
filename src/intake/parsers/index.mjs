@@ -17,18 +17,18 @@ export const mediaOf = (name) => {
   const e = extOf(name);
   return e === "docx" || e === "xlsx" || e === "csv" || e === "pdf" || e === "zip" ? e : TEXT_EXT.has(e) ? "text" : null;
 };
-const NESTED = Object.freeze({ depth: 3, archives: 50, bytes: 64 * 1024 * 1024 });
+const NESTED = Object.freeze({ depth: 3, archives: 1000, bytes: 256 * 1024 * 1024 });
 const isArchive = (b) => startsZip(b) && ((b[2] === 3 && b[3] === 4) || (b[2] === 5 && b[3] === 6));
 /** A credential in the bytes, in a part of an Office file, or in an archive inside the archive. All nested archives share one budget. */
 function secretInside(data, limits, left, depth = 0) {
   if (secretInPart(Buffer.from(data).toString("latin1"))) return true;
   if (!isArchive(data)) return false;
-  if (depth === NESTED.depth || --left.archives < 0) fail("archive_nested_too_deep");
+  if (depth === NESTED.depth || --left.archives < 0) fail("archive_nested_over_limits");
   try {
     return readZip(data, limits).some((m) => {
       if (m.name.endsWith("/")) return false;
       const b = m.bytes();
-      if ((left.bytes -= b.length) < 0) fail("archive_expansion_total");
+      if ((left.bytes -= b.length) < 0) fail("archive_nested_over_limits");
       return secretInside(b, limits, left, depth + 1);
     });
   } catch (e) {

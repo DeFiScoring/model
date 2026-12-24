@@ -37,6 +37,9 @@ export function createRegistry(dossiers) {
       if (guesses.length && !impl.length) return abstain("implementation_without_evidence", { claim_ids: guesses.map((x) => x.claim_id) });
       if (impl.some((c) => !["observation", "deterministic_calculation"].includes(c.weakest_class))) return abstain("implementation_not_observed", { claim_ids: impl.map((c) => c.id) });
       if (new Set(impl.map((c) => c.object.entity)).size > 1) return abstain("conflicting_implementation", { claim_ids: impl.map((c) => c.id) });
+      // A claim in a circle was dropped. It may name another implementation, so the rest cannot answer alone.
+      const circular = view.excluded.filter((x) => x.reason === "circular").map((x) => byKey.get(`${view.protocol_id} ${view.network} ${key.market}`).claims.find((c) => c.id === x.claim_id)).filter((c) => c.subject === entity_id && c.predicate === "implemented_by");
+      if (circular.length) return abstain("implementation_in_circle", { claim_ids: circular.map((c) => c.id) });
       const release = impl.length ? of(impl[0].object.entity, "release") : [], settings = impl.length ? of(impl[0].object.entity, "parameter").filter((c) => c.object.name === "compiler_settings_digest") : [];
       return {
         status: "ok", protocol_id: view.protocol_id, network: view.network, entity_id, address: "value" in e.address ? e.address.value : { unknown: e.address.unknown ?? "synthetic dossier" },

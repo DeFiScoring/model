@@ -20,10 +20,10 @@ Every member ends as `candidate`, `withheld`, `held`, `unsupported`, `corrupt` o
 
 - An export that is older than the last one for a source changes nothing for that source. It is counted as `older_export`. When two exports have the same time, only stricter labels count. An export that is dated after its import is refused.
 - One revision has one content. Other bytes under the same revision are refused as `revision_content_conflict`. If they come with a stricter label, the old text stops being served as well.
-- Several revisions of one source in one export need different `modified_at` dates. Otherwise none of them is imported. The latest one is current, and an older one that turns up in a later export is refused as `older_revision`.
+- Several revisions of one source in one export need different `modified_at` dates. Otherwise none of them is imported. The latest one is current, and an older or undated one that turns up in a later export is refused as `older_revision`. If such a revision is marked as evaluation material, the source stops being served.
 - What was made from a withheld source is withheld with it. A parent that is only held, or that has a stricter access class, does not change its children.
 - A workbook tab is imported only if a second person approved it in the manifest. The public tab policy can still hold it, and a hidden tab needs `hidden_reviewed`.
-- A credential in any part of a file refuses the file, because the original is stored. The search looks into nested archives, up to three levels, but not into other formats such as `.gz`, nor into an archive that it cannot read.
+- A credential in any part of a file refuses the file, because the original is stored. The search looks into nested archives, up to three levels, but not into other formats such as `.gz`, nor into a damaged archive. All nested archives of a file share a limit of 1,000 archives and 256 MB.
 - `lineage` lists every source above a passage. An archive member and a document made from another one both inherit it.
 
 ## Citations

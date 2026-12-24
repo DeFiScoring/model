@@ -98,7 +98,8 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
     const g = m.released.find((x) => pinned(envelope, x)), manifest = g && pinned(envelope, g);
     if (!g) return null;
     const load = (get) => manifest.objects.forEach((o) => checkObject(o, get(o.digest.slice(7))));
-    try { if (pinned(fs.readFileSync(path.join(genDir(g), "envelope.json")), g)) { load((hex) => fs.readFileSync(path.join(genDir(g), "objects", hex))); return null; } } catch { /* damaged or lost */ }
+    const signed = (b) => { try { openEnvelope(b, { keyring, type: TYPES.manifest, at: now() }); return true; } catch { return false; } };
+    try { const have = fs.readFileSync(path.join(genDir(g), "envelope.json")); if (pinned(have, g) && (signed(have) || !signed(envelope))) { load((hex) => fs.readFileSync(path.join(genDir(g), "objects", hex))); return null; } } catch { /* damaged or lost */ }
     if (objects.size !== manifest.objects.length) fail("object_unlisted");
     load((hex) => objects.get(hex));
     place(g, { envelope, objects });

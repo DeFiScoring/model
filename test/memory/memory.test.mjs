@@ -194,3 +194,7 @@ test("a replay follows the receipts and the patch of the answer", (t) => {
   m.admit(submission(repair("exp.by-receipt", { ...other, parents: [receipt_] }))); m.admit(submission(repair("exp.by-patch", { ...other, parents: [a.body.patch_digest] }))); m.recordAttempt(attempt("attempt.same-patch", { ...other, patch_digest: a.body.patch_digest }));
   const replay = { task_id: "task.limiter", base_sha: hex("elsewhere", 40) }; assert.deepEqual(ask(m, { replay }).hits, []); assert.deepEqual(m.attempts({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z", replay }), []);
 });
+test("a replay hides an entry that carries the patch of the answer in its body", (t) => {
+  const { m } = setup(t), a = repair("exp.answer"); m.admit(submission(a)); m.admit(submission(repair("exp.copy", { task_id: "task.other" }, { patch_digest: a.body.patch_digest })));
+  assert.deepEqual(ask(m, { replay: { task_id: "task.limiter", base_sha: hex("elsewhere", 40) } }).hits, []);
+});

@@ -137,3 +137,7 @@ test("a circle proves nothing, in any order, also when one of its claims has a s
   const calc = ["calc", "deterministic_calculation", ["hyp"], ["src-docs"]], hyp = ["hyp", "hypothesis", ["calc"], []], p = ["p", "expert_judgment", ["q"], []], q = ["q", "expert_judgment", ["p"], []];
   for (const set of [[calc, hyp], [hyp, calc], [["calc", "deterministic_calculation", ["p"], ["src-docs"]], p, q]]) { const v = go(set); assert.ok(!ids(v).some((x) => /calc|hyp|claim\.[pq]$/.test(x))); assert.equal(v.excluded.filter((e) => /calc|hyp|claim\.[pq]$/.test(e.claim_id)).length, set.length); }
 });
+test("the lookup abstains when a dropped circular claim names an implementation", () => {
+  const x = edit((o, c) => { o.claims.push(claim(c, "impl-2", { id: "claim.other", object: { entity: "pool-impl-1" } }), claim(c, "threshold", { id: "claim.note", evidence_class: "expert_judgment", source_ids: [], known_at: c["impl-2"].known_at, derived_from: ["claim.impl-2"] })); c["impl-2"].derived_from = ["claim.note"]; });
+  const r = createRegistry([x]).deployment(KEY, "pool", at300); assert.equal(r.code, "implementation_in_circle"); assert.deepEqual(r.claim_ids, ["claim.impl-2"]);
+});
