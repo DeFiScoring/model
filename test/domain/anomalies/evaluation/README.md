@@ -180,3 +180,5 @@ Judgement calls:
 - `reopens_at_new_level`: idle ticks are `none`. The label counts 6 readings from the opening.
 - `heads_stop_feeds_go_on`: the label starts at the first head that does not grow. A verdict may need longer to see it. The same holds for the halt in `halt_then_mirrors_stay_down`.
 - `reorg_leaves_one_behind`: the wrong provider is a further finding during the 10 ticks of the reorganization, because the chain has precedence.
+
+**Used.** The first score was taken at `759fa61`. The classifier was changed afterwards because of it, so this set no longer counts as independent either. The first scores of all three sets are in [`src/domain/anomalies/README.md`](../../../../src/domain/anomalies/README.md).
