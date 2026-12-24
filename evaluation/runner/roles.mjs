@@ -4,9 +4,11 @@ import { readFileSync } from "node:fs";
 import { compare } from "../../src/validation/kernel/canonical.mjs";
 import { flawlessN } from "../../src/validation/kernel/stats.mjs";
 
-const ALL = JSON.parse(readFileSync(new URL("../../contracts/schemas/common.v1.schema.json", import.meta.url), "utf8")).$defs.role.enum;
+const DEFS = JSON.parse(readFileSync(new URL("../../contracts/schemas/common.v1.schema.json", import.meta.url), "utf8")).$defs;
 /** The model or tool roles of the shared contract. People are not qualified here. */
-export const ROLES = Object.freeze(ALL.filter((r) => r !== "human-owner"));
+// Service roles belong to the control plane. They need no qualification, so they have no evidence gap.
+const SERVICES = DEFS.service_role?.enum ?? [];
+export const ROLES = Object.freeze(DEFS.role.enum.filter((r) => r !== "human-owner" && !SERVICES.includes(r)));
 /** Task kinds that bear on a role. An empty list means this suite cannot test the role. */
 export const ROLE_KINDS = Object.freeze({
   "lead-orchestrator": [], "principal-architect": [], "repository-analyst": ["comprehension"], "defi-researcher": ["protocol-research"], "protocol-specialist": ["protocol-research"], "contract-assurance-analyst": [],
