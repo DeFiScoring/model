@@ -22,6 +22,10 @@ Without `--backend`, the command lists the verified passages and abstains. No mo
 
 **These checks match text, not meaning.** A wrong conclusion drawn from a real quote can pass if it adds no new number, name or live state. A reader still has to compare the claim with the cited lines.
 
+## Research
+
+A release is named `GENERATION:MANIFEST_SHA256`, so an answer pins the research that it read. Superseded, rejected and suspicious findings are left out and listed as gaps. A document is resolved again before the model sees it, so a passage withdrawn in the meantime is dropped.
+
 ## Demo
 
 ```bash
@@ -32,6 +36,6 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 
 ## Open
 
-- Search is a plain word match over named paths. It waits for the repository index (#9) and research retrieval (#12), which can replace it through the port described in `evidence.mjs`.
-- Research releases are refused until #12 is merged, so only `--release none` works.
+- **The command still uses a plain word search over named paths.** `retrieval.mjs` connects the code index (#9) and released research (#12), but neither is merged. The command also needs the evaluation exclusion list from #4, because the retriever returns nothing without one. Until then only `--release none` works.
+- `retrieval.mjs` was tried by hand on 2026-12-24 with both unmerged branches and the website at its pinned commit. All citations were verified. An off-topic question and an unpinned release were refused. The best passage for one question about the as-of cache was not found, so ranking on real code still needs work in #12.
 - No real model has answered a question. Answer quality is unmeasured.
