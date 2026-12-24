@@ -63,6 +63,14 @@
         "human-owner"
       ]
     },
+    "service_role": {
+      "description": "Roles of the control plane. They are not specialists: no task profile or qualification applies to them.",
+      "enum": [
+        "capability-broker",
+        "verification-runner",
+        "pr-submitter"
+      ]
+    },
     "actor": {
       "type": "object",
       "additionalProperties": false,

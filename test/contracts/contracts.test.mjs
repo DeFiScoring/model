@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CONTRACTS, assertContract, decisionAllows, inScope, problems } from "../../src/contracts/index.mjs";
+import { readFileSync } from "node:fs";
+import { CONTRACTS, SERVICE_ROLES, SPECIALIST_ROLES, assertContract, decisionAllows, inScope, problems } from "../../src/contracts/index.mjs";
 import { digest } from "../../src/lib/canonical.mjs";
 import { samples } from "../support/samples.mjs";
 
@@ -88,4 +89,11 @@ test("only a tool acts as the broker or the verification runner, and none of the
     assert.ok(by("tool", { kind: "human-approval" }).includes("rule:approval_not_by_human"), role);
     if (role !== "pr-submitter") for (const kind of ["human", "model"]) assert.notDeepEqual(by(kind), [], `${role} ${kind}`);
   }
+});
+
+test("services and specialists are separate, and a new role has to be put in one of them", () => {
+  const roles = JSON.parse(readFileSync(new URL("../../contracts/schemas/common.v1.schema.json", import.meta.url), "utf8")).$defs.role.enum;
+  assert.deepEqual([...SERVICE_ROLES], ["capability-broker", "verification-runner", "pr-submitter"]);
+  assert.equal(SPECIALIST_ROLES.length, 16);
+  assert.deepEqual([...SPECIALIST_ROLES, ...SERVICE_ROLES, "human-owner"].sort(), [...roles].sort());
 });
