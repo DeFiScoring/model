@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRegister, RecordError } from "../../../src/domain/assurance/records.mjs";
+import { evaluate, timeline, invalidations, dependencyClosure, STATES, CAUSES } from "../../../src/domain/assurance/evaluate.mjs";
+import { CHECKLIST, SOURCES, gapReport } from "../../../src/domain/assurance/checklist.mjs";
+import { forAll } from "../../../src/domain/replay/lib/prng.mjs";
+
+const D = (n) => new Date(Date.UTC(2026, 0, n)).toISOString().replace(".000", ""), H = (c) => c.repeat(64), ev = ["synthetic:doc"];
+const dep = (o = {}) => ({ kind: "deployment", id: "pool", revision: 1, effective_at: D(1), known_at: D(1), evidence: ev, proxy: "direct", code_hash: H("a"), depends_on: ["oracle"], ...o });
+const claim = (o = {}, scope = {}) => ({ kind: "claim", id: "audit", revision: 1, effective_at: D(5), known_at: D(5), evidence: ev, claim_type: "audit", report_status: "published", deployment_id: "pool", valid_until: D(300), findings: [{ id: "F1", status: "fixed_reviewed" }], assumes: [{ subject_id: "oracle", surface: "oracle" }],
+  scope: { source_revision: "synthetic-rev", code_hash: H("a"), compiler: { version: "0.8.0", optimizer_runs: 200, evm_version: "synthetic", settings_digest: H("0") }, components: ["Pool"], ...scope }, ...o });
+const change = (o = {}) => ({ kind: "change", id: "chg", revision: 1, effective_at: D(10), known_at: D(10), evidence: ev, subject_id: "pool", surface: "implementation", stage: "executed", confidence: "confirmed", new_code_hash: H("b"), ...o });
+const incident = (o = {}) => ({ kind: "incident", id: "inc", revision: 1, effective_at: D(8), known_at: D(12), evidence: ev, confidence: "confirmed", subject_ids: ["pool"], ...o });
+const reg = (...rs) => { const r = createRegister(); [dep(), dep({ id: "oracle", depends_on: [] }), claim(), ...rs].forEach((x) => r.add(x)); return r; };
+const ask = (r, n, known = n) => evaluate(r, { claim_id: "audit", effectiveAt: D(n), knownAt: D(known) });
+const causes = (a) => a.reasons.map((x) => x.cause);
+
+test("an unchanged, in-scope claim applies, with its limitation and without a safety statement", () => {
+  const a = ask(reg(), 20); assert.equal(a.state, "applies"); assert.equal(a.may_show_as_verified, true); assert.match(a.limitation, /not a statement that the protocol is safe/); assert.equal(ask(reg(), 4, 6).state, "not_yet_effective"); assert.equal(ask(reg(), 4).state, "unknown_claim");
+});
+test("an executed upgrade invalidates the claim and leaves the earlier answer unchanged", () => {
+  const r = reg(), before = ask(r, 9); r.add(change()); const a = ask(r, 10);
+  assert.equal(a.state, "invalidated"); assert.deepEqual(causes(a), ["implementation_changed"]); assert.equal(a.reasons[0].record_id, "chg"); assert.deepEqual(ask(r, 9), before); assert.equal(ask(r, 9, 30).state, "applies"); assert.equal(ask(r, 20, 9).state, "applies", "not known yet");
+});
+test("an unexecuted proposal changes nothing and is listed", () => {
+  const r = reg(change({ id: "p", stage: "proposed", proposal_id: "P1", effective_at: D(7), known_at: D(7) }), change({ id: "q", stage: "queued", proposal_id: "P1", effective_at: D(9), known_at: D(9) }));
+  assert.equal(ask(r, 20).state, "applies"); assert.deepEqual(ask(r, 20).pending_changes.map((x) => x.stage), ["proposed", "queued"]);
+  r.add(change({ id: "x", proposal_id: "P1", effective_at: D(21), known_at: D(21) })); assert.equal(ask(r, 21).state, "invalidated"); assert.equal(ask(r, 21).pending_changes.length, 0);
+  assert.deepEqual(timeline(r, { proposal_id: "P1", knownAt: D(30) }), { proposed_at: D(7), queued_at: D(9), executed_at: D(21), cancelled_at: null }); assert.equal(timeline(r, { proposal_id: "P1", knownAt: D(20) }).executed_at, null);
+});
+test("a cancelled proposal is not pending; execution after cancellation is disputed", () => {
+  const p = change({ id: "p", stage: "proposed", proposal_id: "P", effective_at: D(7), known_at: D(7) }), c = change({ id: "c", stage: "cancelled", proposal_id: "P", effective_at: D(8), known_at: D(8) });
+  assert.equal(ask(reg(p, c), 20).pending_changes.length, 0); const a = ask(reg(p, c, change({ id: "x", proposal_id: "P", new_code_hash: H("a") })), 20); assert.equal(a.state, "disputed"); assert.ok(causes(a).includes("execution_after_cancellation"));
+});
+test("a mismatched or unidentifiable deployment is never verified", () => {
+  const one = (scope, d = {}, c = {}) => { const r = createRegister(); [dep(d), dep({ id: "oracle", depends_on: [] }), claim(c, scope)].forEach((x) => r.add(x)); return ask(r, 20); };
+  for (const [a, cause] of [[one({ code_hash: H("c") }), "scope_mismatch"], [one({ code_hash: null }), "scope_code_unknown"], [one({}, { code_hash: null }), "code_hash_unknown"], [one({}, { proxy: "unknown" }), "proxy_unresolved"], [one({ compiler: null }), "compiler_settings_unknown"], [one({ source_revision: null }), "source_revision_unknown"], [one({}, {}, { deployment_id: "absent" }), "deployment_unknown"], [one({}, {}, { valid_until: null }), "expiry_unknown"]]) { assert.equal(a.state, "unverified", cause); assert.ok(causes(a).includes(cause), cause); assert.equal(a.may_show_as_verified, false); }
+});
+test("a withdrawn report stops applying from the day that is known", () => { const r = reg(claim({ revision: 2, report_status: "withdrawn", known_at: D(30) })); assert.equal(ask(r, 29).state, "applies"); assert.equal(ask(r, 30).state, "withdrawn"); assert.equal(ask(r, 10, 29).state, "applies"); });
+test("expiry and findings", () => {
+  const f = (status) => { const r = createRegister(); [dep(), dep({ id: "oracle", depends_on: [] }), claim({ findings: [{ id: "F", status }] })].forEach((x) => r.add(x)); return ask(r, 20).state; };
+  assert.deepEqual(["open", "acknowledged", "fixed_unreviewed", "fixed_reviewed", "disputed"].map(f), ["review_required", "review_required", "review_required", "applies", "disputed"]);
+  const r = reg(claim({ revision: 2, known_at: D(6), valid_until: D(15) })); assert.equal(ask(r, 14).state, "applies"); assert.equal(ask(r, 15).state, "invalidated");
+});
+test("dependency change: declared assumptions invalidate, undeclared ones need review, older ones do not count", () => {
+  assert.deepEqual(causes(ask(reg(change({ subject_id: "oracle", surface: "oracle" })), 20)), ["assumption_changed"]);
+  const deep = [dep({ revision: 2, known_at: D(2), depends_on: ["oracle", "bridge"] }), dep({ id: "bridge", depends_on: ["signer"] }), dep({ id: "signer", depends_on: ["pool"] })];
+  const a = ask(reg(...deep, change({ subject_id: "signer", surface: "access_control" })), 20); assert.equal(a.state, "review_required"); assert.deepEqual(a.reasons[0].via, ["pool", "bridge"]);
+  assert.equal(ask(reg(change({ subject_id: "oracle", surface: "oracle", effective_at: D(3) })), 20).state, "applies"); assert.equal(ask(reg(change({ subject_id: "elsewhere" })), 20).state, "applies");
+  const r = reg(...deep); assert.deepEqual([...dependencyClosure(r.asKnown(D(20)), "pool").keys()], ["oracle", "bridge", "signer"]);
+});
+test("a beacon upgrade changes every proxy attached to it", () => {
+  const r = createRegister(); [dep({ proxy: "beacon", beacon_id: "beacon", code_hash: null, depends_on: [] }), dep({ id: "beacon", depends_on: [] }), claim({ assumes: [] })].forEach((x) => r.add(x));
+  assert.equal(ask(r, 9).state, "applies"); r.add(change({ subject_id: "beacon" })); assert.deepEqual(causes(ask(r, 20)), ["implementation_changed"]);
+  const loop = createRegister(); [dep({ proxy: "beacon", beacon_id: "pool", code_hash: null, depends_on: [] }), claim()].forEach((x) => loop.add(x)); assert.ok(causes(ask(loop, 20)).includes("proxy_unresolved"));
+});
+test("a rollback to reviewed code needs review, and a disputed or unidentified upgrade is not ignored", () => {
+  assert.deepEqual(causes(ask(reg(change(), change({ id: "back", effective_at: D(12), known_at: D(12), new_code_hash: H("a") })), 20)), ["reverted_to_reviewed_code"]);
+  assert.ok(causes(ask(reg(change({ confidence: "disputed", new_code_hash: H("a") })), 20)).includes("change_disputed")); assert.equal(ask(reg(change({ new_code_hash: null })), 20).state, "unverified"); assert.equal(ask(reg(change({ confidence: "retracted" })), 20).state, "applies");
+});
+test("incidents: disputed blocks, confirmed needs review, a corrected date keeps both answers", () => {
+  assert.equal(ask(reg(incident({ confidence: "disputed" })), 20).state, "disputed"); assert.equal(ask(reg(incident()), 20).state, "review_required"); assert.equal(ask(reg(incident({ subject_ids: ["oracle"] })), 20).state, "review_required"); assert.equal(ask(reg(incident()), 11).state, "applies", "not disclosed yet");
+  const r = reg(incident(), incident({ revision: 2, effective_at: D(3), known_at: D(25) })); assert.equal(ask(r, 24).state, "review_required"); assert.equal(ask(r, 25).state, "applies", "the incident predates the review"); assert.equal(ask(r, 20, 24).reasons[0].effective_at, D(8)); assert.equal(r.history("inc").length, 2);
+});
+test("a pause is a control state, not an invalidation", () => {
+  const r = reg(change({ id: "p", stage: "paused", surface: "access_control", effective_at: D(10), known_at: D(10) })); assert.equal(ask(r, 9).pause_state, "not_recorded"); assert.equal(ask(r, 11).pause_state, "paused"); assert.equal(ask(r, 11).state, "applies");
+  r.add(change({ id: "u", stage: "unpaused", surface: "access_control", effective_at: D(13), known_at: D(13) })); assert.equal(ask(r, 14).pause_state, "unpaused");
+});
+test("invalidation notices name the cause, the times and the dossiers", () => {
+  const r = reg(change({ effective_at: D(10), known_at: D(11) })); assert.deepEqual(invalidations(r, { from: D(9), to: D(20), dossiers: { audit: ["d2", "d1"] } }), [{ claim_id: "audit", cause: "implementation_changed", state: "invalidated", record_id: "chg", effective_at: D(10), known_at: D(11), affected_dossier_ids: ["d1", "d2"] }]);
+  assert.deepEqual(invalidations(r, { from: D(12), to: D(20) }), []); assert.deepEqual(invalidations(reg(), { from: D(9), to: D(20) }), []);
+});
+test("register: refuses bad records, conflicting revisions and out-of-order knowledge", () => {
+  const r = reg(), code = (x) => { try { r.add(x); return null; } catch (e) { assert.ok(e instanceof RecordError); return e.code; } };
+  assert.equal(code(claim()), null); assert.equal(code(claim({ valid_until: D(9) })), "revision_conflict"); assert.equal(code(claim({ revision: 2, known_at: D(4) })), "revision_order_conflicts_with_known_at"); assert.equal(code(change({ id: "audit", revision: 2 })), "kind_changed");
+  assert.equal(code(change({ evidence: [] })), "evidence_required"); assert.equal(code(change({ stage: "done" })), "bad_stage"); assert.equal(code(change({ effective_at: D(20) })), "known_before_it_happened"); assert.equal(code(change({ new_code_hash: "b" })), "bad_code_hash"); assert.equal(code(dep({ id: "z", proxy: "beacon" })), "bad_beacon"); assert.equal(code(claim({ id: "z" }, { compiler: { version: "1" } })), "compiler_settings_incomplete"); assert.equal(code({ ...dep(), id: "z", kind: "score" }), "bad_kind"); assert.equal(code(dep({ id: "z", effective_at: "2026-02-30T00:00:00Z" })), "bad_time");
+});
+test("property: later knowledge never changes an as-of answer, and only a clean claim is shown as verified", () => {
+  forAll({ seed: 41, runs: 300, gen: (r) => Array.from({ length: r.int(1, 7) }, (_, i) => { const e = r.int(2, 40), k = e + r.int(0, 10); return r.bool(0.7) ? change({ id: `c${i}`, effective_at: D(e), known_at: D(k), subject_id: r.pick(["pool", "oracle", "other"]), surface: r.pick(["implementation", "oracle", "admin"]), stage: r.pick(["proposed", "executed", "executed", "cancelled", "paused"]), confidence: r.pick(["confirmed", "confirmed", "disputed", "retracted"]), new_code_hash: r.pick([H("a"), H("b"), null]), proposal_id: r.pick(["P", "Q"]) }) : incident({ id: `i${i}`, effective_at: D(e), known_at: D(k), confidence: r.pick(["confirmed", "disputed", "retracted"]) }); }),
+    prop: (rs) => { const full = reg(...rs); for (const n of [6, 15, 30, 50]) { const seen = reg(...rs.filter((x) => Date.parse(x.known_at) <= Date.parse(D(n)))); const a = ask(full, n); assert.deepEqual(a, ask(seen, n)); assert.equal(a.may_show_as_verified, a.reasons.length === 0); for (const x of a.reasons) assert.equal(CAUSES[x.cause], x.state); assert.ok(STATES.includes(a.state)); } } });
+});
+test("checklist: every item needs evidence, citations are pinned, and gaps are reported with dates", () => {
+  assert.equal(new Set(CHECKLIST.map((c) => c.id)).size, CHECKLIST.length); for (const c of CHECKLIST) { assert.ok(c.evidence.length); for (const s of c.sources) assert.match(SOURCES[s].commit, /^[0-9a-f]{40}$/); }
+  const all = Object.fromEntries(CHECKLIST.flatMap((c) => c.evidence).map((e) => [e, D(10)])), g = (held, n = 20) => gapReport({ deployment_id: "pool", held, asOf: D(n), maxAgeDays: 30 }).gaps;
+  assert.equal(g(all).length, 0); assert.ok(g(all, 41).every((x) => x.state === "stale")); assert.equal(g(all, 40).length, 0); assert.equal(g({}).length, CHECKLIST.reduce((a, c) => a + c.evidence.length, 0)); assert.deepEqual([...new Set(g({ ...all, report: null }).map((x) => x.state))], ["never_verified"]); assert.deepEqual([...new Set(g({ ...all, report: D(21) }).map((x) => x.state))], ["verified_after_as_of"]);
+  assert.throws(() => gapReport({ deployment_id: "p", held: {}, asOf: D(1) }), /max_age_required/);
+});

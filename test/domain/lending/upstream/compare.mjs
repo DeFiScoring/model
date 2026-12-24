@@ -37,8 +37,8 @@ export function materialize(repo, lock, dir) {
 }
 
 function runUpstream(dir, jobs) {
-  const child = join(here, "child.mjs");
-  const r = spawnSync(process.execPath, ["--permission", `--allow-fs-read=${dir}`, `--allow-fs-read=${child}`, "--no-warnings", child, dir], { input: JSON.stringify(jobs), encoding: "utf8", maxBuffer: 1 << 29, env: {}, timeout: 120_000 });
+  const child = join(here, "child.mjs"), guard = join(here, "../../../support/no-network.mjs");
+  const r = spawnSync(process.execPath, ["--permission", `--allow-fs-read=${dir}`, `--allow-fs-read=${child}`, `--allow-fs-read=${guard}`, "--no-warnings", "--import", guard, child, dir], { input: JSON.stringify(jobs), encoding: "utf8", maxBuffer: 1 << 29, env: {}, timeout: 120_000 });
   if (r.status !== 0) throw new Error(`upstream process failed: ${r.stderr.slice(0, 600)}`);
   return JSON.parse(r.stdout);
 }
