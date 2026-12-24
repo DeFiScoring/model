@@ -4,9 +4,16 @@
  * names and shapes, so a prompt, an answer, an absolute path or a free-text
  * message has no field it could be written to. An event_id seen before with
  * the same content is a no-op; with other content it is an error.
+
+ *
+ * A SQLite file beside the ledger does two things. Its exclusive lock allows one writer; the operating
+ * system drops the lock when that process ends. It also stores the last entry, so a ledger that lost its
+ * final lines is refused instead of giving its budget back. Someone who can change both files can
+ * still rewrite history: this finds loss and accidents, not a determined owner of the account.
  */
 import fs from "node:fs";
 import { canonical, sha256 as sha } from "../lib/canonical.mjs";
+import { DatabaseSync } from "node:sqlite";
 import { DsiError } from "../lib/errors.mjs";
 
 export const LEDGER_SCHEMA = "dsi.ledger.v1";
@@ -42,7 +49,7 @@ const REQUIRED = Object.freeze({
 
 export class LedgerError extends DsiError {
   constructor(code, detail) {
-    super(code === "ledger_unavailable" ? "unavailable" : code === "ledger_corrupt" ? "drift" : "usage", code, detail);
+    super(["ledger_unavailable", "ledger_locked"].includes(code) ? "unavailable" : code === "ledger_corrupt" ? "drift" : "usage", code, detail);
     this.name = "LedgerError";
   }
 }
@@ -57,25 +64,48 @@ export function validateEvent(e) {
 }
 
 function parse(text) {
-  const out = []; let prev = "0".repeat(64), end = 0;
+  const out = [], hashes = []; let prev = "0".repeat(64), end = 0;
   const lines = text.split("\n");
   for (let i = 0; i < lines.length - 1; i++) {
     let r; try { r = JSON.parse(lines[i]); } catch { throw new LedgerError("ledger_corrupt", `line ${i + 1}`); }
     if (r.seq !== i || r.prev !== prev || r.hash !== sha(prev + canonical(r.event) + r.seq)) throw new LedgerError("ledger_corrupt", `line ${i + 1}`);
     validateEvent(r.event);
-    prev = r.hash; out.push(r.event); end += Buffer.byteLength(lines[i]) + 1;
+    prev = r.hash; hashes.push(prev); out.push(r.event); end += Buffer.byteLength(lines[i]) + 1;
   }
   /* Text after the last newline is an append cut short by a crash. */
-  return { events: out, prev, end, torn: lines.at(-1) !== "" };
+  return { events: out, hashes, prev, end, torn: lines.at(-1) !== "" };
+}
+
+/** The writer lock and the record of the last entry. */
+function openHead(file) {
+  let db;
+  try {
+    db = new DatabaseSync(file);
+    db.exec("PRAGMA busy_timeout = 0; PRAGMA locking_mode = EXCLUSIVE; PRAGMA synchronous = FULL; BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS head (one INTEGER PRIMARY KEY CHECK (one = 1), count INTEGER NOT NULL, hash TEXT NOT NULL); COMMIT");
+    fs.chmodSync(file, 0o600);
+    const row = db.prepare("SELECT count, hash FROM head").get() ?? null, put = db.prepare("INSERT OR REPLACE INTO head VALUES (1, ?, ?)");
+    return { row, set: (count, hash) => { put.run(count, hash); }, close: () => db.close() };
+  } catch (e) {
+    try { db?.close(); } catch { /* it never opened */ }
+    throw new LedgerError([5, 6].includes(e?.errcode & 0xff) ? "ledger_locked" : "ledger_unavailable");
+  }
 }
 
 /* file omitted: in memory. io is injectable to test disk failure. */
 export function openLedger({ file, io = fs, now = Date.now } = {}) {
-  let fd = null, state = { events: [], prev: "0".repeat(64), end: 0, torn: false };
+  let fd = null, head = null, state = { events: [], hashes: [], prev: "0".repeat(64), end: 0, torn: false };
   if (file) {
-    fd = io.openSync(file, "a+", 0o600);
-    state = parse(io.readFileSync(file, "utf8"));
-    if (state.torn) io.ftruncateSync(fd, state.end);
+    head = openHead(`${file}.head`);
+    try {
+      fd = io.openSync(file, "a+", 0o600);
+      state = parse(io.readFileSync(file, "utf8"));
+      /* A crash between the line and this record leaves the file ahead, which is safe. Behind means that lines are gone. */
+      const n = head.row?.count ?? 0;
+      if (!head.row && state.events.length) throw new LedgerError("ledger_corrupt", "no record of the last entry");
+      if (state.events.length < n || (n > 0 && state.hashes[n - 1] !== head.row.hash)) throw new LedgerError("ledger_corrupt", `expected ${n} entries`);
+      if (state.torn) io.ftruncateSync(fd, state.end);
+      head.set(state.events.length, state.prev);
+    } catch (e) { if (fd !== null) io.closeSync(fd); head.close(); throw e; }
   }
   const events = state.events, byId = new Map(events.map((e) => [e.event_id, e]));
   let prev = state.prev, size = state.end, broken = false;
@@ -95,7 +125,7 @@ export function openLedger({ file, io = fs, now = Date.now } = {}) {
       const seq = events.length, hash = sha(prev + canonical(e) + seq);
       if (fd !== null) {
         const line = JSON.stringify({ seq, prev, hash, event: e }) + "\n";
-        try { io.writeSync(fd, line); io.fsyncSync(fd); size += Buffer.byteLength(line); }
+        try { io.writeSync(fd, line); io.fsyncSync(fd); head.set(seq + 1, hash); size += Buffer.byteLength(line); }
         catch {
           /* Disk full or gone. Drop a half-written line and take no more events. */
           broken = true;
@@ -107,6 +137,6 @@ export function openLedger({ file, io = fs, now = Date.now } = {}) {
       return { duplicate: false, event: e };
     },
     available: () => !broken,
-    close() { if (fd !== null) { io.closeSync(fd); fd = null; broken = true; } },
+    close() { if (fd !== null) { io.closeSync(fd); head.close(); fd = null; broken = true; } },
   };
 }

@@ -7,4 +7,10 @@
 
 Run `dsi inference stop` for an emergency stop and `dsi inference enable` to allow work again.
 
-The hash chain detects edits, not a rewrite of the whole file. One process writes a ledger at a time: two writers would fork the chain, and the next open would refuse the file.
+## What the ledger protects against
+
+- **Edits:** the hash chain breaks.
+- **Two writers:** the second one is refused with `ledger_locked`. The operating system frees the lock when the first process ends.
+- **Lost lines at the end:** `FILE.head` stores the last entry. A ledger that is shorter, or that has lost this file, is refused. Keep both files together.
+
+Someone who can change both files can still rewrite history. This finds loss and accidents, not a determined owner of the account.

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { acceptedTasks, costReport, percentile } from "../../src/telemetry/economics.mjs";
@@ -52,11 +53,45 @@ test("the ledger detects edits, drops a torn tail and treats repeats as one even
   assert.throws(() => openLedger({ file }), { code: "ledger_corrupt" });
 });
 
+test("one ledger has one writer, also across processes, and a dead writer frees it", (t) => {
+  const file = path.join(tempDir(t), "l.jsonl"), e = (n) => ({ event_id: `halt:${n}`, kind: "halt", reason: "operator" });
+  const first = openLedger({ file });
+  first.append(e(1));
+  assert.throws(() => openLedger({ file }), { code: "ledger_locked" });
+  const module = JSON.stringify(new URL("../../src/telemetry/ledger.mjs", import.meta.url).href);
+  const other = (body) => spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `import { openLedger } from ${module}; const file = ${JSON.stringify(file)}; ${body}`], { encoding: "utf8" });
+  assert.equal(other('try { openLedger({ file }); console.log("open"); } catch (x) { console.log(x.code); }').stdout, "ledger_locked\n");
+  first.append(e(2));
+  first.close();
+  assert.equal(other(`openLedger({ file }).append(${JSON.stringify(e(3))}); process.kill(process.pid, "SIGKILL");`).signal, "SIGKILL");
+  const last = openLedger({ file });
+  assert.equal(last.events().length, 3);
+  last.close();
+});
+
+test("a ledger that lost its last lines, or its record of them, is refused", (t) => {
+  const file = path.join(tempDir(t), "l.jsonl"), l = openLedger({ file });
+  for (const n of [1, 2, 3]) l.append({ event_id: `halt:${n}`, kind: "halt", reason: "operator" });
+  l.close();
+  const lines = fs.readFileSync(file, "utf8").split("\n");
+  const refused = (text) => { fs.writeFileSync(file, text); assert.throws(() => openLedger({ file }), { code: "ledger_corrupt" }); };
+  refused(`${lines[0]}\n`);
+  refused(`${lines[0]}\n${lines[1]}\n${lines[2].slice(0, 30)}`);
+  refused("");
+  fs.writeFileSync(file, lines.join("\n"));
+  fs.renameSync(`${file}.head`, `${file}.old`);
+  assert.throws(() => openLedger({ file }), { code: "ledger_corrupt" });
+  fs.renameSync(`${file}.old`, `${file}.head`);
+  const again = openLedger({ file });
+  assert.equal(again.events().length, 3);
+  again.close();
+});
+
 test("disk pressure stops dispatch, leaves the file readable and never reports success", (t) => {
   const file = path.join(tempDir(t), "l.jsonl");
   let full = false;
   const io = { ...fs, writeSync(fd, s) { if (!full) return fs.writeSync(fd, s); fs.writeSync(fd, s.slice(0, 20)); throw Object.assign(new Error("full"), { code: "ENOSPC" }); } };
-  const m = make({ ledger: openLedger({ file, io }) });
+  const ledger = openLedger({ file, io }), m = make({ ledger });
   const a = m.reserve(want("task.a"));
   full = true;
   assert.equal(m.reserve(want("task.b")).code, "meter_unavailable");
@@ -64,6 +99,7 @@ test("disk pressure stops dispatch, leaves the file readable and never reports s
   assert.equal(m.reserve(want("task.c")).code, "meter_unavailable");
   m.halt();
   assert.equal(m.snapshot().halted, "operator");
+  ledger.close();
   const again = openLedger({ file });
   assert.equal(again.events().length, 1);
   again.close();
