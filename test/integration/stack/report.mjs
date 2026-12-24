@@ -6,6 +6,7 @@ import { manifestProblem } from "./graph.mjs";
 export const REPORT_SCHEMA = "dsi.stack-rehearsal.v1";
 /** A report without one of these cannot pass. `flows` runs the end-to-end scenarios on the combined tree. */
 export const REQUIRED_CHECKS = Object.freeze(["install", "lint", "ownership", "commands", "tests", "flows", "isolation", "compat-verify", "lock-reproducible"]);
+const TEST_CHECKS = ["tests", "flows", "isolation"];
 export const OUTCOMES = Object.freeze(["passed", "failed", "skipped", "not_run"]);
 export const CLAIMS = Object.freeze({
   qualification: "none",
@@ -30,6 +31,7 @@ export function blockers(r) {
   for (const [id, c] of checks) {
     if (!OUTCOMES.includes(c.outcome)) out.push(`check_unknown:${id}`);
     else if (c.outcome !== "passed") out.push(`check_${c.outcome}:${id}`);
+    else if (TEST_CHECKS.includes(id) && !c.counts) out.push(`test_counts_missing:${id}`);
     // A run that skipped a test did not show what that test shows.
     if (c.counts && (c.counts.skipped || c.counts.todo)) out.push(`tests_skipped:${id}`);
     if (c.counts && !c.counts.passed) out.push(`no_test_ran:${id}`);

@@ -78,7 +78,10 @@ export async function runChecks(dir, { work, website = null, node = process.exec
 }
 
 /** Merges, checks and seals. `source` holds every commit of the manifest. Nothing is written to it. */
-export async function rehearse({ source, manifest, website = null, node = process.execPath, workRoot = os.tmpdir(), keep = false }) {
+export async function rehearse({ manifest, keep = false, ...at }) {
+  // Programs run in other directories, so a relative path would mean another place there.
+  const [source, node, workRoot] = [at.source, at.node ?? process.execPath, at.workRoot ?? os.tmpdir()].map((p) => path.resolve(p));
+  const website = at.website ? path.resolve(at.website) : null;
   const work = mkdtempSync(path.join(workRoot, "dsi-stack-"));
   try {
     const started = performance.now();

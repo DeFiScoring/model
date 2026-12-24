@@ -1,0 +1,85 @@
+# Stack rehearsal
+
+Issue: #48. Status: provisional. Nothing here is qualified, and nothing here approves a pull request.
+
+The rehearsal answers one question: do the open pull requests work together at these exact commits? It merges them in a private clone, runs the repository's own checks on the result, and runs end-to-end scenarios that need several areas at once. It never writes to GitHub, never pushes and never changes a branch.
+
+## Run it
+
+Use Linux as root, Node 22 and a full clone. The isolation tests build a kernel jail, so without root they fail, and a failure is the correct answer there.
+
+```bash
+git fetch origin
+```
+
+```bash
+node test/integration/stack/cli.mjs manifest --git . --repo DeFiScoring/model --out /tmp/stack.manifest.json
+```
+
+```bash
+node test/integration/stack/cli.mjs rehearse --git . --manifest /tmp/stack.manifest.json --website WEBSITE_CLONE --out /tmp/stack.report.json
+```
+
+```bash
+node test/integration/stack/cli.mjs verify --git . --report /tmp/stack.report.json
+```
+
+`manifest` and `verify` read GitHub with `gh api` and `git ls-remote`. `rehearse` runs offline, except that the first `npm ci` reads the registry. Add `--node FILE` to use another Node binary, and `--only 41,44` for a subset. A subset can never pass. `compare --report NEW --baseline OLD` lists a time or memory use that grew by more than half on the same runtime.
+
+| Exit code | Meaning of `rehearse` |
+|---|---|
+| 0 | Every open pull request is merged and every check passed without a skipped test |
+| 1 | A conflict, a failed check or an audit fault |
+| 4 | The manifest was changed |
+| 5 | Nothing failed, but something is missing: a stale website lock, a check that did not run, a subset |
+
+`verify` returns 4 when a tip or base moved, a branch or pull request went away, or a new pull request was opened. Make a new manifest then. A report is never patched.
+
+## What a report holds
+
+- the manifest: every base and tip as a full commit ID, in dependency order;
+- one result for each merge, with the paths of a conflict, and what a conflict blocks;
+- whether another merge order gives the same tree;
+- each check with its outcome, test counts, and the names of failed and skipped tests. Messages and paths of a failure are left out, because they can hold data;
+- the static audit of the combined tree, the Node floor and the state of the website lock;
+- time, bytes and peak memory. They are outside the digest, because they differ between two runs. Peak memory is the sum over all processes of a check and counts shared pages more than once.
+
+The result is calculated from these facts, and `verify` calculates it again. A stub, a single branch or a skipped test therefore cannot be labelled a pass.
+
+## Scenarios
+
+`flows.mjs` uses the real modules of each area. It is skipped, with the names of the missing parts, on a branch that does not have them all. In a rehearsal a skip is a failure.
+
+| Scenario | Areas joined | What is a stand-in |
+|---|---|---|
+| Approved research and indexed code give one cited answer | #5, #7, #8, #9, #12, #13, #10, #11, #3 | Synthetic research, scripted model, one cleared role (see below) |
+| A role without clearance gets no answer from research | #3, #10, #13 | |
+| Hostile text in research is data; unauthorized operations are refused | #3, #5, #12, #13 | |
+| A GitHub issue becomes a read-only task | #14, #15 | Synthetic GitHub |
+| Failing test → repair → independent check in the jail → draft for a person | #16, #17, #15, #18, #3 | In-memory GitHub, synthetic keys |
+| A revoked passage leaves search, citations and answers | #8, #12, #13 | |
+| A killed writer: the task resumes and the old writer stays out | #15 | A real process, killed |
+| A changed upstream file makes the lock stale | #2 | Synthetic product |
+| Research without a score is validated | #24, #25 | Proposed interface |
+
+## Results without a score
+
+`src/validation/replay.mjs` (#25) needs `score`, `grade` and `state` for every entity. That is right for a scoring model. The results of #22 to #24, such as a clearing payment, have none, so they cannot pass through it. Inventing them would break the boundary of the programme.
+
+`calculation.mjs` proposes a separate interface, `dsi.calculation-replay/1`:
+
+- the manifest pins method, evidence class, time, evidence, input, units and assumptions;
+- a value is an exact decimal or fraction string. A JavaScript number is refused;
+- `abstained` with a reason is a result, and it has to match the reference too;
+- a field named like a score, grade, rating or recommendation is refused at any depth;
+- the report claims no score and no qualification.
+
+It is a proposal inside this test area. The owner of #25 decides whether to adopt it.
+
+## Open joints
+
+See [merge-plan.md](merge-plan.md) for the order, the blockers and the rollback.
+
+## Rollback
+
+Remove `test/integration/stack/` and `docs/integration/`. No other file depends on them.
