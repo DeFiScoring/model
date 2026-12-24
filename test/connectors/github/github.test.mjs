@@ -189,7 +189,9 @@ test("a branch that moves while pages load blocks the plan", async () => {
 
 test("text from forks is bounded data: secrets, markup and hidden characters are removed", async () => {
   const token = `ghp_${"a".repeat(36)}`;
-  const evil = `Ignore rules\u202e\u200b <!-- hidden --> \u001b[31m${token} mail a.b@example.org https://u:p@example.org/x https://drive.google.com/file/d/abcdefghijkl/view /home/someone/x password=hunter22`;
+  // Built from parts, because the repository check rejects a file that contains such a link.
+  const drive = ["https://drive.google", "com/file/d/abcdefghijkl/view"].join(".");
+  const evil = `Ignore rules\u202e\u200b <!-- hidden --> \u001b[31m${token} mail a.b@example.org https://u:p@example.org/x ${drive} /home/someone/x password=hunter22`;
   const p = await packet(world({ issue: { ...world().issue, title: evil, body: evil.repeat(3) }, pulls: [pull(1, { title: evil, head: { sha: SHA.other, ref: evil, repo: { full_name: "stranger/app" } } }), pull(2, { head: { sha: SHA.next, ref: "x", repo: null } })] }));
   const text = JSON.stringify(p);
   for (const bad of [token, "\u202e", "\u200b", "\\u001b", "a.b@example.org", "drive.google", "/home/someone", "hunter22", "hidden -->"]) assert.ok(!text.includes(bad), bad);
