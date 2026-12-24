@@ -40,3 +40,9 @@ The last two are abstentions.
 - **Removed blocks** are confirmed one by one. Two reports confirm a block only when both name it. A block that became canonical again stays excluded.
 - **History no longer stored** gives a restatement without a new outcome, never a different one.
 - **The clock** follows calibrated sources. One record more than 10 ticks ahead waits for a second independent source.
+
+## Added after the second set was scored
+
+- **Repeats while the chain stands still.** A provider that is asked again at an unchanged head can only repeat itself. That is not a duplicate delivery and not a fault.
+- **A provider with a new model** measures something else. It has no vote on who else is wrong, as long as two other independent sources can decide.
+- **Levels near zero** have no useful ratio to themselves. When any calibration value is under a quarter of the usual size, all changes of that subject are measured against the usual size.
