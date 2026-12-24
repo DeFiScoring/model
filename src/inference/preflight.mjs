@@ -40,7 +40,7 @@ export async function preflight({ dialect, endpoint, model_root, expected, budge
     else add("weights_digest", (await sha256File(abs)) === f.sha256 ? "pass" : "fail");
   }
   if (!expected.files?.length) add("weights_path", "unknown", "no files listed");
-  if (expected.runtime_binary) add("runtime_binary", (await sha256File(expected.runtime_binary.path).catch(() => null)) === expected.runtime_binary.sha256 ? "pass" : "fail");
+  if (HEX64.test(expected.runtime_binary?.sha256 ?? "")) add("runtime_binary", (await sha256File(expected.runtime_binary.path).catch(() => null)) === expected.runtime_binary.sha256 ? "pass" : "fail");
   else add("runtime_binary", "unknown");
   add("memory_budget", !Number.isSafeInteger(expected.required_bytes) || !Number.isSafeInteger(budget_bytes) ? "unknown" : expected.required_bytes <= budget_bytes ? "pass" : "fail");
 
@@ -53,10 +53,10 @@ export async function preflight({ dialect, endpoint, model_root, expected, budge
       let served = null; try { served = fs.realpathSync(p.model_path); } catch { /* not a local path */ }
       add("served_weights", served && real.includes(served) ? "pass" : "fail");
       const t = typeof p.chat_template === "string" ? sha256(p.chat_template) : null;
-      add("chat_template", !expected.template_sha256 ? "unknown" : t === expected.template_sha256 ? "pass" : "fail");
+      add("chat_template", !HEX64.test(expected.template_sha256 ?? "") ? "unknown" : t === expected.template_sha256 ? "pass" : "fail");
       /* llama-server --fit can shrink the context to make a model load. */
-      add("context_size", p.default_generation_settings?.n_ctx === expected.context_tokens ? "pass" : "fail");
-      add("parallel_slots", p.total_slots === expected.parallel ? "pass" : "fail");
+      add("context_size", !Number.isSafeInteger(expected.context_tokens) ? "unknown" : p.default_generation_settings?.n_ctx === expected.context_tokens ? "pass" : "fail");
+      add("parallel_slots", !Number.isSafeInteger(expected.parallel) ? "unknown" : p.total_slots === expected.parallel ? "pass" : "fail");
     }
   } else {
     try { await checkHealth(endpoint, { signal }); add("backend_reachable", "pass"); } catch (e) { add("backend_reachable", "fail", e.code); }

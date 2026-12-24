@@ -77,7 +77,7 @@ export function createRouter({ policy, registry, tools = [], min_policy_version 
 export async function dispatch({ router, gateway, task, request, at, budget_bytes, signal }) {
   const decision = router.choose(task, { at, budget_bytes });
   if (decision.decision !== "route" || decision.executor !== "model") return { decision, result: null };
-  return { decision, result: await gateway.submit({ ...task, model_id: decision.model_id }, request, { signal }) };
+  return { decision, result: await gateway.submit({ ...task, model_id: decision.model_id, model_digest: decision.model_digest }, request, { signal }) };
 }
 
 /** Results are reused only for the same policy, route, model bytes, revision and payload. */

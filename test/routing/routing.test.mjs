@@ -79,6 +79,8 @@ test("dispatch runs the chosen model or nothing", async () => {
   assert.deepEqual([ok.result.ok, ok.result.model_id, n], [true, "tiny", 1]);
   const [none, z] = await go([]);
   assert.deepEqual([none.decision.decision, none.result, z], ["abstain", null, 0]);
+  const [bytes, w] = await go([model("tiny", ["triage"], { digest: "2".repeat(64) })]);
+  assert.deepEqual([bytes.result.error.code, w], ["backend_identity_mismatch", 0]);
   const [differs, y] = await go([model("tiny", ["triage"])], { gateway: { registry: [entry("other")] } });
   assert.deepEqual([differs.result.error.code, y], ["no_qualified_route", 0]);
 });

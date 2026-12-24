@@ -19,6 +19,9 @@
 - A broker must allow the exact request, both on arrival and again at dispatch. Without a broker, every request is denied.
 - Requests use the names of the capability policy (#3): operation `model_infer`, tool `model-gateway`, host `local-model`. The policy must pin `gateway.tool.digest`, which changes with any model binding.
 - `sessionBroker(broker, session)` connects the capability broker. A withdrawn grant, a halt or a silent broker stops running work at the next check, every 250 ms by default. If settling fails, the broker keeps the full reservation charged.
+- `timeout_ms` covers the whole request, including the permission checks and the wait in the queue. A cancellation or a halt ends any step, also for an embedding.
+- Embeddings share the concurrency limit. A second one is refused as `overloaded`, and a generation waits for the slot.
+- A request may name `model_digest`. It is refused if other bytes are served. The router always names it.
 - A success without token counts or a ledger entry is returned as a failure.
 - A cancelled request keeps its memory reserved until the backend has stopped.
 - Tool calls from a model are returned as data with `executable: false`. Nothing runs them.

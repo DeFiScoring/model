@@ -23,6 +23,7 @@ export const DIALECTS = Object.freeze({
   "llama.cpp": Object.freeze({ wire_model: null, reports_model: true, features: ["chat", "streaming", "stop-sequences", "json-output", "seed-determinism"], max_tokens: "max_tokens" }),
   vllm: Object.freeze({ wire_model: null, reports_model: true, features: ["chat", "streaming", "stop-sequences", "json-output"], max_tokens: "max_tokens" }),
 });
+const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const MAX_CONTROL_BYTES = 4 * 1024 * 1024;
 
 export function parseEndpoint(endpoint) {
@@ -149,13 +150,13 @@ export function createLoopbackProvider({ id, dialect, endpoint, model, contract 
       const pt = usage?.prompt_tokens, ot = usage?.completion_tokens;
       note({
         ttft_ms: ttft, total_ms: now() - t0, reasoning_chars: reasoning, finish_reason: finish, served_model: D.reports_model ? served : null,
-        ...(Number.isSafeInteger(pt) ? { tokens_in: pt } : {}), ...(Number.isSafeInteger(ot) ? { tokens_out: ot } : {}),
+        ...(count(pt) ? { tokens_in: pt } : {}), ...(count(ot) ? { tokens_out: ot } : {}),
         ...(timings ? { prompt_ms: timings.prompt_ms ?? null, decode_ms: timings.predicted_ms ?? null } : {}),
         tool_proposals: [...proposals.values()].slice(0, 16).map((p) => Object.freeze({ name: p.name.slice(0, 128), arguments: p.arguments.slice(0, 16384), executable: false })),
       });
       if (D.reports_model && served !== null && served !== wireModel) throw new InferenceError("backend_identity_mismatch", "served model differs");
       if (refusal || finish === "content_filter") throw new InferenceError("refused_by_model");
-      if (!Number.isSafeInteger(pt) || !Number.isSafeInteger(ot)) throw new InferenceError("usage_missing");
+      if (!count(pt) || !count(ot)) throw new InferenceError("usage_missing");
       if (finish === "length" && ot < call.max_output_tokens) throw new InferenceError("context_exceeded", "backend context full");
       return { text, finish_reason: finish === "length" ? "length" : "stop", usage: { prompt_tokens: pt, output_tokens: ot } };
     } });
@@ -170,7 +171,7 @@ export function createLoopbackProvider({ id, dialect, endpoint, model, contract 
       const rows = [...(j.data ?? [])].sort((a, b) => a.index - b.index).map((r) => r.embedding);
       const dim = rows[0]?.length;
       if (rows.length !== texts.length || !dim || rows.some((r) => r.length !== dim || r.some((x) => !Number.isFinite(x)))) throw new InferenceError("malformed_output", "embedding shape");
-      if (!Number.isSafeInteger(j.usage?.prompt_tokens)) throw new InferenceError("usage_missing");
+      if (!count(j.usage?.prompt_tokens)) throw new InferenceError("usage_missing");
       return { vectors: rows.map((r) => Float64Array.from(r)), dim, tokens_in: j.usage.prompt_tokens };
     } });
   }

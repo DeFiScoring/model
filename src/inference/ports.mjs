@@ -11,7 +11,7 @@ export function deadlineIn(ms) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
   return { signal: c.signal, clear: () => clearTimeout(t) };
 }
-const aborted = (signal) => new Promise((resolve) => {
+export const aborted = (signal) => new Promise((resolve) => {
   if (signal.aborted) resolve(); else signal.addEventListener("abort", resolve, { once: true });
 });
 
@@ -44,6 +44,7 @@ export function createRuntime({ providers, authorizeModel = () => false }) {
     if (input.response_format === "json" && !m.features.includes("json-output")) return no("capability-unsupported");
     if (input.max_output_tokens > m.max_output_tokens || input.context_tokens + input.max_output_tokens > m.context_tokens) return no("context-exceeded");
 
+    if (signal?.aborted) return no("cancelled");
     const deadline = deadlineIn(input.deadline_ms);
     const both = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
     const { provider: _p, deadline_ms: _d, context_tokens: _c, ...call } = input;

@@ -32,17 +32,20 @@ export function sidecarEnv(env = process.env) {
 }
 
 export async function startSidecar({ dialect, binary, binary_sha256, model_root, model_file, port, socket, alias, context_tokens, parallel, extra, startup_ms = 120_000, on_log = () => {} }) {
-  if (!/^[0-9a-f]{64}$/.test(binary_sha256 ?? "") || (await sha256File(binary).catch(() => null)) !== binary_sha256) throw new InferenceError("backend_identity_mismatch", "runtime binary");
+  /* spawn() would search PATH for a bare name, so the file that was hashed might not be the one that runs. */
+  let program = null;
+  try { if (path.isAbsolute(binary)) program = fs.realpathSync(binary); } catch { /* absent */ }
+  if (!program || !/^[0-9a-f]{64}$/.test(binary_sha256 ?? "") || (await sha256File(program).catch(() => null)) !== binary_sha256) throw new InferenceError("backend_identity_mismatch", "runtime binary");
   const model_path = resolveInside(model_root, model_file);
   if (!model_path) throw new InferenceError("invalid_request", "model path");
   const endpoint = socket ? `unix:${socket}` : `http://127.0.0.1:${port}`;
   parseEndpoint(endpoint);
   /* Another process already answering here would be mistaken for ours. */
-  if (await checkHealth(endpoint).then(() => true, (e) => e.code !== "backend_unavailable")) throw new InferenceError("backend_error", "endpoint in use");
+  if (await checkHealth(endpoint, { signal: AbortSignal.timeout(2000) }).then(() => true, (e) => e.code !== "backend_unavailable")) throw new InferenceError("backend_error", "endpoint in use");
   /* A stopped server leaves its socket file behind and the next one cannot bind to it. */
   if (socket && fs.lstatSync(socket, { throwIfNoEntry: false })?.isSocket()) fs.unlinkSync(socket);
   const t0 = performance.now();
-  const child = spawn(binary, sidecarArgs({ dialect, model_path, port, socket, alias, context_tokens, parallel, extra }), { env: sidecarEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(program, sidecarArgs({ dialect, model_path, port, socket, alias, context_tokens, parallel, extra }), { env: sidecarEnv(), stdio: ["ignore", "pipe", "pipe"] });
   let exited = null;
   const exit = new Promise((r) => { child.once("exit", (c, s) => { exited = { code: c, signal: s }; r(exited); }); child.once("error", () => { exited = { code: null, signal: "spawn_error" }; r(exited); }); });
   child.stdout.on("data", on_log); child.stderr.on("data", on_log);
@@ -54,7 +57,8 @@ export async function startSidecar({ dialect, binary, binary_sha256, model_root,
     return exited;
   }
   while (!exited) {
-    if (await checkHealth(endpoint).then(() => true, () => false)) return { endpoint, pid: child.pid, cold_load_ms: performance.now() - t0, stop, exited: () => exited, exit };
+    const left = Math.max(1, startup_ms - (performance.now() - t0));
+    if (await checkHealth(endpoint, { signal: AbortSignal.timeout(Math.ceil(Math.min(2000, left))) }).then(() => true, () => false)) return { endpoint, pid: child.pid, cold_load_ms: performance.now() - t0, stop, exited: () => exited, exit };
     if (performance.now() - t0 > startup_ms) { await stop(); throw new InferenceError("timeout", "startup"); }
     await new Promise((r) => setTimeout(r, 25));
   }

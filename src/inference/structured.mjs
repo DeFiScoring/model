@@ -16,6 +16,11 @@ export function schemaProblems(s, at = "$", depth = 0) {
   if (s.properties !== undefined && !plain(s.properties)) out.push(`${at}: properties must be an object`);
   else for (const [k, v] of Object.entries(s.properties ?? {})) out.push(...schemaProblems(v, `${at}.${k}`, depth + 1));
   if (s.additionalProperties !== undefined && typeof s.additionalProperties !== "boolean") out.push(`${at}: additionalProperties must be boolean`);
+  const wants = (ok, keys, what) => { for (const k of keys) if (s[k] !== undefined && !ok(s[k])) out.push(`${at}: ${k} must be ${what}`); };
+  wants((v) => Array.isArray(v) && v.every((x) => typeof x === "string"), ["required"], "a list of names");
+  wants((v) => Array.isArray(v) && v.length > 0, ["enum"], "a non-empty list");
+  wants((v) => Number.isSafeInteger(v) && v >= 0, ["minLength", "maxLength", "minItems", "maxItems"], "a count");
+  wants(Number.isFinite, ["minimum", "maximum"], "a number");
   if (s.items !== undefined) out.push(...schemaProblems(s.items, `${at}[]`, depth + 1));
   return out;
 }

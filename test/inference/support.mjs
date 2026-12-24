@@ -39,7 +39,7 @@ export function rig(o = {}) {
 }
 
 /** A stand-in for a local model server. It listens on a Unix socket, so no TCP port is opened. */
-export async function fakeServer(t, handler) {
+export async function fakeServer(t, handler, { health = (r, res) => res.end() } = {}) {
   const file = path.join(tempDir(t, "dsi-s-"), "m.sock");
   const seen = [];
   const server = http.createServer(async (req, res) => {
@@ -47,7 +47,7 @@ export async function fakeServer(t, handler) {
     const r = { method: req.method, url: req.url, body: body ? JSON.parse(body) : null, closed: false };
     res.on("close", () => { r.closed = true; });
     seen.push(r);
-    if (req.url === "/health") return res.end();
+    if (req.url === "/health") return health(r, res);
     return handler(r, res);
   });
   await new Promise((r) => server.listen(file, r));

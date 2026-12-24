@@ -17,7 +17,7 @@ import { assertContract } from "../contracts/index.mjs";
 import { compare, digest, sha256 } from "../lib/canonical.mjs";
 import { InferenceError, failure, FROM_RUNTIME, fromScheduler } from "./errors.mjs";
 import { OPERATION, requestGrant } from "./grants.mjs";
-import { deadlineIn } from "./ports.mjs";
+import { aborted, deadlineIn } from "./ports.mjs";
 import { newScope, runInScope, scoped } from "./scope.mjs";
 import { schemaProblems, validateAgainst } from "./structured.mjs";
 import { readSwitch, watchSwitch } from "../telemetry/kill-switch.mjs";
@@ -48,6 +48,9 @@ function checkRequest(r) {
   if (r.schema !== undefined) { const p = schemaProblems(r.schema); if (p.length) return failure("invalid_request", p[0]); }
   return null;
 }
+/** Only a sane number may reach the ledger. Anything else a backend reports is unknown. */
+const measure = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
 const unfence = (t) => { const m = /^```(?:json)?\n([\s\S]*)\n```$/.exec(t.trim()); return m ? m[1] : t; };
 
 /* models: [{ model_id, provider, digest, synthetic?, shared_bytes, own_bytes_per_token, template_sha256?, tokenizer_sha256? }]
@@ -56,11 +59,31 @@ export function createGateway({ upstream, providers, models, registry, hardware,
   if (!meter) throw new Error("a meter is required");
   if (providers.some((p) => !["loopback", "in-process"].includes(p.locality))) throw new InferenceError("remote_denied");
   const bindings = new Map(models.map((m) => [m.model_id, Object.freeze({ ...m })]));
+  for (const r of registry) if (bindings.has(r.model_id) && bindings.get(r.model_id).digest !== r.digest) throw new InferenceError("backend_identity_mismatch", "registry and binding name different model bytes");
   const byProvider = new Map(providers.map((p) => [p.id, p]));
   /** Pin this digest in the capability policy. It changes when any model binding changes. */
   const tool = Object.freeze({ name: OPERATION.tool, version: "1", digest: digest([...bindings.values()].sort((a, b) => compare(a.model_id, b.model_id))) });
   const runtime = upstream.runtime.createRuntime({ providers: providers.map(scoped), authorizeModel });
   const jobs = new Map();
+  const stopAll = new AbortController();
+  let embedding = 0;
+  const embedDone = new Set();
+
+  /** One deadline for a whole request, so no step before or after the scheduler can outlast it. */
+  function guard(timeout_ms, signal) {
+    const deadline = deadlineIn(timeout_ms), all = AbortSignal.any([stopAll.signal, deadline.signal, ...(signal ? [signal] : [])]);
+    return {
+      signal: all, clear: deadline.clear,
+      why: () => (stopAll.signal.aborted ? "halted" : signal?.aborted ? "cancelled" : "timeout"),
+    };
+  }
+  /** Authorizes, or gives up when the signal fires. A grant that arrives after that goes back unused. */
+  async function authorizeIn(signal, ...args) {
+    const pending = authorize(...args);
+    const r = signal.aborted ? null : await Promise.race([pending, aborted(signal).then(() => null)]);
+    if (r === null || signal.aborted) { pending.then((x) => x.grant?.settle()); return null; }
+    return r;
+  }
 
   /* The adapter the website scheduler calls. */
   async function generate({ model_id, prompt, max_tokens, signal }) {
@@ -73,17 +96,27 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     if (job.task.model_id !== undefined && job.task.model_id !== model_id) stop("no_qualified_route", "another model was chosen");
     if (switch_file && readSwitch(switch_file) !== "enabled") stop("halted", "kill_switch");
     /* Asked again here: a permission can lapse while the job waits, and only now is the model known. */
-    const { error: denied, grant } = await authorize(job.task, job.need, model_id);
+    const asked = await authorizeIn(signal, job.task, job.need, model_id);
+    if (!asked) throw new Error("cancelled");
+    const { error: denied, grant } = asked;
     if (denied) { job.failure = denied; throw new Error(denied.code); }
     const lost = new AbortController();
     let unwatch = () => {}, dispatched = false, t0 = 0;
     try {
+      if (job.request.schema && !features.has(b.provider)) {   // an unreachable backend is asked again next time
+        const c = await Promise.race([runtime.capabilities(b.provider, { signal }), aborted(signal).then(() => null)]);
+        if (c?.ok) features.set(b.provider, [...new Set(c.models.flatMap((m) => m.features))]);
+      }
+      /* Embeddings run outside the scheduler, so a free slot there can still be taken here. */
+      while (embedding > 0 && scheduler.snapshot().running + embedding > limits.max_concurrent && !signal.aborted) await Promise.race([new Promise((done) => embedDone.add(done)), aborted(signal)]);
+      /* Nothing may be reserved for a caller that has already left: nobody would settle it. */
+      if (signal.aborted) throw new Error("cancelled");
       const r = job.reserve(b);
       if (!r.ok) stop(r.code, r.reason);
       job.reservation = r.reservation_id;
-      if (signal.aborted) throw new Error("cancelled");
       const refused = await grant.start();
       if (refused) stop(refused.code, refused.detail);
+      if (signal.aborted) throw new Error("cancelled");
       unwatch = grant.watch((f) => { job.failure ??= f; lost.abort(); });
 
       const native = job.request.schema && providerHas(b.provider, "json-output");
@@ -108,7 +141,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     } finally {
       unwatch();
       const ev = job.scope?.evidence ?? {};
-      const used = job.result ? job.result.usage.prompt_tokens + job.result.usage.output_tokens : Number.isSafeInteger(ev.tokens_in) && Number.isSafeInteger(ev.tokens_out) ? ev.tokens_in + ev.tokens_out : job.need.max_tokens;
+      const used = job.result ? job.result.usage.prompt_tokens + job.result.usage.output_tokens : count(ev.tokens_in) !== null && count(ev.tokens_out) !== null ? ev.tokens_in + ev.tokens_out : job.need.max_tokens;
       await grant.settle(dispatched ? { calls: 1, bytes: job.need.bytes, tokens: used, wall_ms: Math.ceil(now() - t0) } : undefined);
       job.finished = true;
       /* Before settlement the meter still needs the memory held; settle() releases it. */
@@ -120,7 +153,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
 
   const scheduler = upstream.routing.createScheduler({ registry, hardware, runtime: { generate }, limits, policy });
   let stopped = null;
-  const halt = (reason) => { if (!stopped) { stopped = reason; scheduler.halt(); } };
+  const halt = (reason) => { if (!stopped) { stopped = reason; stopAll.abort(); scheduler.halt(); } };
   const offHalt = meter.onHalt(halt);
   const offSwitch = switch_file ? watchSwitch(switch_file, (r) => meter.halt(r)) : () => {};
 
@@ -140,7 +173,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     return requestGrant(broker, permission, { clock, poll_ms: grant_poll_ms });
   }
 
-  /* task: { task_id, attempt, kind, risk, actor (contract actor), classification, purpose?, approval_digest?, model_id? } */
+  /* task: { task_id, attempt, kind, risk, actor (contract actor), classification, purpose?, approval_digest?, model_id?, model_digest? } */
   async function submit(task, request, { signal } = {}) {
     const t0 = now();
     const bad = checkRequest(request) ?? (TASK_ID.test(task?.task_id ?? "") && task.task_id.length <= 100 && Number.isSafeInteger(task.attempt) && task.attempt >= 0 ? null : failure("invalid_request", "task"));
@@ -149,76 +182,80 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     if (stopped || (switch_file && readSwitch(switch_file) !== "enabled")) return done(failure("halted", stopped ?? "kill_switch"));
     if (signal?.aborted) return done(failure("cancelled"));
     const messages = Object.freeze(request.messages.map((m) => Object.freeze({ role: m.role, content: m.content })));
-    const req = Object.freeze({ ...request, messages });
+    const req = Object.freeze({ ...Object.fromEntries(Object.entries(request).filter(([, v]) => v !== undefined)), messages });
+    let request_digest;
+    try { request_digest = digest({ ...req }); } catch { return done(failure("invalid_request", "not canonical")); }
+    if (task.model_digest !== undefined && bindings.get(task.model_id)?.digest !== task.model_digest) return done(failure("backend_identity_mismatch", "the qualified model bytes are not the ones served"));
     const bytes = messages.reduce((n, m) => n + Buffer.byteLength(m.content), 0);
     const context_tokens = estimateContext(messages), timeout_ms = request.timeout_ms ?? 120_000;
     if (!Number.isSafeInteger(timeout_ms) || timeout_ms < 1) return done(failure("invalid_request", "timeout_ms"));
     const need = { bytes, input_digest: digest(req.messages), max_tokens: context_tokens + request.max_output_tokens, timeout_ms };
     /* A first check, so that work which policy forbids never waits in the queue. Its grant goes back unused. */
-    const first = await authorize(task, need);
-    if (first.error) return done(first.error);
-    await first.grant.settle();
-    for (const p of byProvider.values()) if (!features.has(p.id)) {   // an unreachable backend is asked again next time
-      const c = await runtime.capabilities(p.id);
-      if (c.ok) features.set(p.id, [...new Set(c.models.flatMap((m) => m.features))]);
-    }
-
-    const handle = `dsi-job:${crypto.randomUUID()}`;
-    const job = {
-      task, request: req, need, context_tokens, timeout_ms, failure: null, finished: false, settled: false, result: null, scope: null, reservation: null,
-      reserve: (b) => meter.reserve({
-        task_id: task.task_id, attempt: task.attempt, pool: "inference", model_id: b.model_id, backend: b.provider, context_tokens,
-        tokens: context_tokens + request.max_output_tokens, wall_ms: timeout_ms,
-        shared_bytes: b.shared_bytes, own_bytes: (b.own_bytes_per_token ?? 0) * (context_tokens + request.max_output_tokens),
-      }),
-    };
-    jobs.set(handle, job);
-    let s;
+    const g = guard(timeout_ms, signal);
     try {
-      s = await scheduler.submit({ task_id: `${task.task_id}:${task.attempt}`, kind: task.kind, risk: task.risk, ...(task.model_id !== undefined ? { model_id: task.model_id } : {}), context_tokens, max_output_tokens: request.max_output_tokens, timeout_ms }, { prompt: handle, signal });
-    } finally { jobs.delete(handle); }
+      const first = await authorizeIn(g.signal, task, need);
+      if (!first) return done(failure(g.why()));
+      if (first.error) return done(first.error);
+      await first.grant.settle();
+      const handle = `dsi-job:${crypto.randomUUID()}`;
+      const job = {
+        task, request: req, need, context_tokens, timeout_ms, failure: null, finished: false, settled: false, result: null, scope: null, reservation: null,
+        reserve: (b) => meter.reserve({
+          task_id: task.task_id, attempt: task.attempt, pool: "inference", model_id: b.model_id, backend: b.provider, context_tokens,
+          tokens: context_tokens + request.max_output_tokens, wall_ms: timeout_ms,
+          shared_bytes: b.shared_bytes, own_bytes: (b.own_bytes_per_token ?? 0) * (context_tokens + request.max_output_tokens),
+        }),
+      };
+      jobs.set(handle, job);
+      let s;
+      try {
+        s = await scheduler.submit({ task_id: `${task.task_id}:${task.attempt}`, kind: task.kind, risk: task.risk, ...(task.model_id !== undefined ? { model_id: task.model_id } : {}), context_tokens, max_output_tokens: request.max_output_tokens, timeout_ms }, { prompt: handle, signal: g.signal });
+      } finally { jobs.delete(handle); }
 
-    let error = null, json;
-    if (s.outcome !== "completed") {
-      const stoppedNow = ["cancelled", "timeout", "halted"].includes(s.outcome);
-      error = stoppedNow ? failure(s.outcome) : job.failure ?? failure(fromScheduler(s), s.code ?? undefined);
-    } else {
-      const truncated = job.result.finish_reason === "length";
-      if (truncated && (req.schema || req.allow_truncated !== true)) error = failure("truncated");
-      else if (!s.text.trim()) error = failure("empty_output");
-      else if (req.schema) {
-        try { json = JSON.parse(job.structured_mode === "checked-after" ? unfence(s.text) : s.text); } catch { error = failure("malformed_output", "not JSON"); }
-        if (!error) { const p = validateAgainst(json, req.schema); if (p.length) error = failure("schema_mismatch", p[0]); }
+      /* The scheduler sees one combined signal and calls it "cancelled". Name the real cause. */
+      if (s.outcome === "cancelled") s = { ...s, outcome: g.why() };
+      let error = null, json;
+      if (s.outcome !== "completed") {
+        const stoppedNow = ["cancelled", "timeout", "halted"].includes(s.outcome);
+        error = stoppedNow ? failure(s.outcome) : job.failure ?? failure(fromScheduler(s), s.code ?? undefined);
+      } else {
+        const truncated = job.result.finish_reason === "length";
+        if (truncated && (req.schema || req.allow_truncated !== true)) error = failure("truncated");
+        else if (!s.text.trim()) error = failure("empty_output");
+        else if (req.schema) {
+          try { json = JSON.parse(job.structured_mode === "checked-after" ? unfence(s.text) : s.text); } catch { error = failure("malformed_output", "not JSON"); }
+          if (!error) { let p; try { p = validateAgainst(json, req.schema); } catch { p = ["the schema could not be applied"]; } if (p.length) error = failure("schema_mismatch", p[0]); }
+        }
       }
-    }
-    const ev = job.scope?.evidence ?? {};
-    const metered = settle(job, { s, error, ev });
-    if (!metered) error = failure("meter_unavailable");
-    if (error) return { ...done(error, job), tool_proposals: ev.tool_proposals ?? [] };
-    const b = job.binding;
-    return {
-      ok: true, task_id: task.task_id, attempt: task.attempt, text: s.text, ...(json !== undefined ? { json } : {}),
-      truncated: job.result.finish_reason === "length", structured_mode: job.structured_mode, model_id: s.model_id,
-      tokens_in: s.tokens_in, tokens_out: s.tokens_out, tool_proposals: ev.tool_proposals ?? [],
-      timing: { queue_ms: s.queued_ms, run_ms: s.run_ms, ttft_ms: ev.ttft_ms ?? null, decode_ms: ev.decode_ms ?? null, total_ms: now() - t0 },
-      run: Object.freeze({
-        schema: RUN_SCHEMA, request_digest: digest({ ...req }), output_digest: sha256(s.text), model_id: s.model_id, model_digest: b.digest ?? null,
-        template_sha256: b.template_sha256 ?? null, tokenizer_sha256: b.tokenizer_sha256 ?? null, backend: b.provider,
-        served_model: ev.served_model ?? null, upstream_commit: upstream.commit ?? null,
-        synthetic: b.synthetic === true, qualification: "unqualified",
-      }),
-    };
+      const ev = job.scope?.evidence ?? {};
+      const metered = settle(job, { s, error, ev });
+      if (!metered) error = failure("meter_unavailable");
+      if (error) return { ...done(error, job), tool_proposals: ev.tool_proposals ?? [] };
+      const b = job.binding;
+      return {
+        ok: true, task_id: task.task_id, attempt: task.attempt, text: s.text, ...(json !== undefined ? { json } : {}),
+        truncated: job.result.finish_reason === "length", structured_mode: job.structured_mode, model_id: s.model_id,
+        tokens_in: s.tokens_in, tokens_out: s.tokens_out, tool_proposals: ev.tool_proposals ?? [],
+        timing: { queue_ms: s.queued_ms, run_ms: s.run_ms, ttft_ms: ev.ttft_ms ?? null, decode_ms: ev.decode_ms ?? null, total_ms: now() - t0 },
+        run: Object.freeze({
+          schema: RUN_SCHEMA, request_digest, output_digest: sha256(s.text), model_id: s.model_id, model_digest: b.digest ?? null,
+          template_sha256: b.template_sha256 ?? null, tokenizer_sha256: b.tokenizer_sha256 ?? null, backend: b.provider,
+          served_model: ev.served_model ?? null, upstream_commit: upstream.commit ?? null,
+          synthetic: b.synthetic === true, qualification: "unqualified",
+        }),
+      };
+    } finally { g.clear(); }
   }
 
   function settle(job, { s, error, ev }) {
     if (!job.reservation) return true;             // refused before anything was reserved
     const dispatched = job.scope?.dispatched === true;
-    const known = s.outcome === "completed" ? { tokens_in: s.tokens_in, tokens_out: s.tokens_out } : { tokens_in: ev.tokens_in ?? null, tokens_out: ev.tokens_out ?? null };
+    const known = s.outcome === "completed" ? { tokens_in: s.tokens_in, tokens_out: s.tokens_out } : { tokens_in: count(ev.tokens_in), tokens_out: count(ev.tokens_out) };
     try {
       meter.settle(job.reservation, {
         outcome: !error ? "completed" : ["cancelled", "timeout", "halted"].includes(error.code) ? error.code : "failed",
-        error_code: error?.code ?? null, ...known, dispatched, wall_ms: s.run_ms, queue_ms: s.queued_ms,
-        ttft_ms: ev.ttft_ms ?? null, decode_ms: ev.decode_ms ?? null, memory_held: !job.finished, synthetic: job.binding?.synthetic === true,
+        error_code: error?.code ?? null, ...known, dispatched, wall_ms: measure(s.run_ms) ?? 0, queue_ms: measure(s.queued_ms),
+        ttft_ms: measure(ev.ttft_ms), decode_ms: measure(ev.decode_ms), memory_held: !job.finished, synthetic: job.binding?.synthetic === true,
       });
       job.settled = true;
       if (job.finished) meter.releaseMemory(job.reservation);
@@ -234,7 +271,20 @@ export function createGateway({ upstream, providers, models, registry, hardware,
     if (stopped || (switch_file && readSwitch(switch_file) !== "enabled")) return { ok: false, error: failure("halted") };
     const bytes = texts.reduce((n, t) => n + Buffer.byteLength(t), 0);
     const tokens = Math.ceil(bytes / 3) + 8 * texts.length;
-    const { error: denied, grant } = await authorize({ ...task, kind: "embedding" }, { bytes, input_digest: digest(texts), max_tokens: tokens, timeout_ms }, model_id);
+    if (!Number.isSafeInteger(timeout_ms) || timeout_ms < 1) return { ok: false, error: failure("invalid_request", "timeout_ms") };
+    if (scheduler.snapshot().running + embedding >= limits.max_concurrent) return { ok: false, error: failure("overloaded") };
+    const g = guard(timeout_ms, signal);
+    embedding++;
+    try { return await embedNow(task, { b, p, model_id, texts, bytes, tokens, timeout_ms }, g); } finally {
+      g.clear(); embedding--;
+      for (const done of embedDone) done();
+      embedDone.clear();
+    }
+  }
+  async function embedNow(task, { b, p, model_id, texts, bytes, tokens, timeout_ms }, g) {
+    const asked = await authorizeIn(g.signal, { ...task, kind: "embedding" }, { bytes, input_digest: digest(texts), max_tokens: tokens, timeout_ms }, model_id);
+    if (!asked) return { ok: false, error: failure(g.why()) };
+    const { error: denied, grant } = asked;
     if (denied) return { ok: false, error: denied };
     let out = null, error = null, t0 = null;
     const lost = new AbortController();
@@ -243,25 +293,26 @@ export function createGateway({ upstream, providers, models, registry, hardware,
       let ok = false;
       try { ok = await authorizeModel(b.provider, model_id) === true; } catch { /* denied */ }
       if (!ok) return { ok: false, error: failure("model_not_approved") };
+      if (g.signal.aborted) return { ok: false, error: failure(g.why()) };
       const r = meter.reserve({ task_id: task.task_id, attempt: task.attempt, model_id, backend: b.provider, context_tokens: tokens, tokens, wall_ms: timeout_ms, shared_bytes: b.shared_bytes, own_bytes: 0 });
       if (!r.ok) return { ok: false, error: failure(r.code, r.reason) };
       const refused = await grant.start();
-      const { signal: timer, clear } = deadlineIn(timeout_ms), start = now();
+      const start = now();
       if (refused) error = refused;
       else {
         let gone = null;
         unwatch = grant.watch((f) => { gone = f; lost.abort(); });
         t0 = start;
-        try { out = await p.embed({ texts, signal: AbortSignal.any([timer, lost.signal, ...(signal ? [signal] : [])]) }); }
-        catch (e) { error = gone ?? failure(timer.aborted ? "timeout" : e?.code ?? "backend_error"); }
+        try { out = await p.embed({ texts, signal: AbortSignal.any([g.signal, lost.signal]) }); }
+        catch (e) { error = gone ?? failure(g.signal.aborted ? g.why() : e?.code ?? "backend_error"); }
         if (gone) { error = gone; out = null; }
+        else if (g.signal.aborted) { error = failure(g.why()); out = null; }
       }
-      clear();
-      try { meter.settle(r.reservation_id, { outcome: error ? (["timeout", "cancelled"].includes(error.code) ? error.code : "failed") : "completed", error_code: error?.code ?? null, tokens_in: out?.tokens_in ?? null, tokens_out: out ? 0 : null, dispatched: !refused, wall_ms: now() - start }); }
+      try { meter.settle(r.reservation_id, { outcome: error ? (["timeout", "cancelled", "halted"].includes(error.code) ? error.code : "failed") : "completed", error_code: error?.code ?? null, tokens_in: count(out?.tokens_in), tokens_out: out ? 0 : null, dispatched: !refused, wall_ms: now() - start }); }
       catch { error = failure("meter_unavailable"); }
     } finally {
       unwatch();
-      await grant.settle(t0 === null ? undefined : { calls: 1, bytes, tokens: out?.tokens_in ?? tokens, wall_ms: Math.ceil(now() - t0) });
+      await grant.settle(t0 === null ? undefined : { calls: 1, bytes, tokens: count(out?.tokens_in) ?? tokens, wall_ms: Math.ceil(now() - t0) });
     }
     return error ? { ok: false, error } : { ok: true, model_id, ...out };
   }
@@ -269,6 +320,6 @@ export function createGateway({ upstream, providers, models, registry, hardware,
   return Object.freeze({
     tool, submit, embed, snapshot: () => ({ stopped, scheduler: scheduler.snapshot(), meter: meter.snapshot() }),
     halt: (reason = "operator") => meter.halt(reason), idle: () => scheduler.idle(),
-    close: () => { offHalt(); offSwitch(); scheduler.halt(); },
+    close: () => { offHalt(); offSwitch(); stopAll.abort(); scheduler.halt(); },
   });
 }

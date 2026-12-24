@@ -76,6 +76,12 @@ test("preflight finds a wrong file, build, template or context, and never qualif
   assert.deepEqual((await run({ budget_bytes: 5 })).failed, ["memory_budget"]);
   assert.deepEqual((await run({ budget_bytes: undefined })).unknown, ["memory_budget"]);
   assert.deepEqual((await run({}, { files: [{ path: "m.gguf", size_bytes: 7, sha256: sha256("other") }] })).failed, ["weights_digest"]);
+  /* Nothing expected and nothing reported is not a match. */
+  now = { build_info: "b1", model_path: file, chat_template: "T" };
+  const gaps = await run({}, { context_tokens: undefined, parallel: undefined, runtime_binary: { path: "/no/such/binary", sha256: null }, template_sha256: "T" });
+  assert.equal(gaps.identity, "incomplete");
+  assert.deepEqual([...gaps.unknown].sort(), ["chat_template", "context_size", "parallel_slots", "runtime_binary"]);
+  now = props;
   const vllm = await run({ dialect: "vllm" });
   assert.equal(vllm.usable, true); assert.equal(vllm.identity, "incomplete");
   assert.equal((await run({ endpoint: "unix:/nonexistent/x.sock" })).usable, false);
@@ -101,4 +107,9 @@ test("a sidecar is offline, bound to loopback and started only from the expected
   await assert.rejects(startSidecar({ ...base, binary_sha256: "0".repeat(64) }), { code: "backend_identity_mismatch" });
   writeFileSync(path.join(root, "bin"), "#!/bin/sh\nexit 3\n", { mode: 0o700 });
   await assert.rejects(startSidecar({ ...base, binary: path.join(root, "bin"), binary_sha256: sha256("#!/bin/sh\nexit 3\n") }), { code: "backend_unavailable" });
+  /* A bare name would be hashed here and then looked up in PATH. */
+  for (const binary of ["sh", "./sh"]) await assert.rejects(startSidecar({ ...base, binary, binary_sha256: sha256(readFileSync("/bin/sh")) }), { code: "backend_identity_mismatch" });
+  const hang = `#!${process.execPath}\nconst a = process.argv; require("http").createServer(() => {}).listen(a[a.indexOf("--host") + 1]);\n`;
+  writeFileSync(path.join(root, "hang"), hang, { mode: 0o700 });
+  await assert.rejects(startSidecar({ ...base, binary: path.join(root, "hang"), binary_sha256: sha256(hang), startup_ms: 600 }), { code: "timeout" });
 });
