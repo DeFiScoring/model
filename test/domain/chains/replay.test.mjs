@@ -1,0 +1,140 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createReplay, classifySlots, ReplayError } from "../../../src/domain/chains/replay.mjs";
+import { forAll } from "../../../src/domain/lib/prng.mjs";
+
+const ETH = "eip155:1", BTC = "bip122:000000000019d6689c085ae165831e93", SOL = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+const START = { position: 100, hash: "g100" };
+const H = (hash, position, parent, x = {}) => ({ network: ETH, op: "header", hash, position, parent, ...x });
+const L = (block_hash, ...ds) => ({ network: ETH, op: "logs", block_hash, total: ds.length, items: ds.map(([account, delta], ordinal) => ({ ordinal, account, delta: String(delta) })) });
+const HEAD = (hash) => ({ network: ETH, op: "head", hash });
+const FIN = (position, hash) => ({ network: ETH, op: "finalized", position, hash });
+const run = (tape, o = {}) => { const r = createReplay({ network: ETH, start: START, maxRewind: 64, ...o }); tape.forEach(r.apply); return r; };
+const line = (tag, from, n, parent, delta = 1) => { const out = []; for (let i = 0; i < n; i++) { const h = `${tag}${from + i}`; out.push(H(h, from + i, parent), L(h, ["acct", delta])); parent = h; } return out; };
+
+test("fork: rewinds to the common ancestor, replaces economics and keeps the orphans", () => {
+  const r = run([...line("a", 101, 5, "g100"), HEAD("a105"), ...line("b", 104, 3, "a103", 10), HEAD("b106")]);
+  assert.equal(r.status().state, "ok");
+  assert.equal(r.projection().balances.acct, "33"); // a101-a103 at 1, b104-b106 at 10
+  assert.deepEqual(r.snapshot().orphans, ["a104", "a105"]);
+  assert.deepEqual(r.supports("a104"), { supported: false, reason: "orphaned" });
+  assert.deepEqual(r.supports("b104"), { supported: true, finality: "observed" });
+  assert.deepEqual(r.snapshot().incidents, [{ kind: "reorg", ancestor: 103, orphaned: ["a104", "a105"], replaced_by: ["b104", "b105", "b106"] }]);
+});
+test("a branch that becomes canonical again is no longer orphaned", () => {
+  const r = run([...line("a", 101, 2, "g100"), HEAD("a102"), ...line("b", 102, 1, "a101"), HEAD("b102"), HEAD("a102")]);
+  assert.deepEqual(r.snapshot().orphans, ["b102"]); assert.equal(r.supports("a102").supported, true);
+});
+test("finalized history cannot be rewound: the projection halts and stays halted", () => {
+  const r = run([...line("a", 101, 5, "g100"), HEAD("a105"), FIN(103, "a103"), ...line("b", 103, 4, "a102"), HEAD("b106")]);
+  assert.equal(r.status().state, "halted"); assert.equal(r.status().reason, "finalized_conflict");
+  assert.equal(r.projection().served, false); assert.equal(r.supports("a101").reason, "projection_halted");
+  r.apply(HEAD("a105")); assert.equal(r.status().state, "halted");
+});
+test("a rewind that stops exactly at the finalized block is allowed", () => {
+  const r = run([...line("a", 101, 5, "g100"), HEAD("a105"), FIN(103, "a103"), ...line("b", 104, 1, "a103"), HEAD("b104")]);
+  assert.equal(r.status().state, "ok");
+});
+test("two different finalized hashes at one height halt", () => {
+  assert.equal(run([...line("a", 101, 3, "g100"), HEAD("a103"), FIN(103, "a103"), FIN(103, "x103")]).status().reason, "finalized_disagreement");
+  assert.equal(run([...line("a", 101, 3, "g100"), HEAD("a103"), FIN(103, "a103"), FIN(102, "x102")]).status().reason, "finalized_disagreement");
+  assert.equal(run([...line("a", 101, 3, "g100"), HEAD("a103"), FIN(102, "a103")]).status().reason, "finalized_disagreement");
+});
+test("a finality mark on another branch moves the path; a mark for an unseen header waits", () => {
+  const r = run([...line("a", 101, 3, "g100"), HEAD("a103"), ...line("b", 102, 1, "a101"), FIN(102, "b102")]);
+  assert.equal(r.canonicalAt(102), "b102"); assert.equal(r.snapshot().finalized.hash, "b102");
+  const w = run([...line("a", 101, 1, "g100"), HEAD("a101"), FIN(102, "a102")]);
+  assert.deepEqual(w.status(), { state: "gap", missing_header: "a102", served_to: 101 });
+  line("a", 102, 1, "a101").forEach(w.apply);
+  assert.equal(w.snapshot().finalized.position, 102); assert.equal(w.status().state, "ok");
+});
+test("missing header or log set is a gap, never an empty block", () => {
+  const all = [...line("a", 101, 4, "g100"), HEAD("a104")];
+  const noHeader = run(all.filter((m) => !(m.op === "header" && m.hash === "a102")));
+  assert.deepEqual(noHeader.status(), { state: "gap", missing_header: "a102", served_to: 100 });
+  const noLogs = run(all.filter((m) => !(m.op === "logs" && m.block_hash === "a103")));
+  assert.equal(noLogs.status().missing_logs, "a103"); assert.equal(noLogs.projection().balances.acct, "2"); assert.equal(noLogs.projection().complete, false);
+  assert.equal(noLogs.supports("a103").reason, "logs_incomplete");
+  const short = run([H("a101", 101, "g100"), HEAD("a101"), { ...L("a101", ["acct", 1], ["acct", 1]), total: 3 }]);
+  assert.equal(short.status().missing_logs, "a101"); assert.equal(short.snapshot().incidents[0].kind, "incomplete_logs");
+  const holed = L("a101", ["acct", 1], ["acct", 1]); holed.items[1].ordinal = 2;
+  assert.equal(run([H("a101", 101, "g100"), HEAD("a101"), holed]).snapshot().incidents[0].kind, "incomplete_logs");
+});
+test("a log stream without headers supports nothing", () => {
+  const r = run([L("a101", ["acct", 1]), L("a102", ["acct", 1])]);
+  assert.deepEqual(r.supports("a101"), { supported: false, reason: "stream_only_no_header" });
+  assert.deepEqual(r.projection().balances, {});
+});
+test("replayed messages add nothing; a different log set for one block halts", () => {
+  const tape = [...line("a", 101, 3, "g100"), HEAD("a103")];
+  assert.equal(run([...tape, ...tape, ...tape]).projection().digest, run(tape).projection().digest);
+  assert.equal(run([...tape, L("a102", ["acct", 2])]).status().reason, "log_set_disagreement");
+});
+test("deep forks: the limit is inclusive, and a branch below the start is an unknown ancestor", () => {
+  const tape = [...line("a", 101, 10, "g100"), HEAD("a110"), ...line("b", 103, 9, "a102"), HEAD("b111")]; // orphans 8
+  assert.equal(run(tape, { maxRewind: 8 }).status().state, "ok");
+  const deep = run(tape, { maxRewind: 7 }).status(); assert.equal(deep.reason, "rewind_too_deep"); assert.equal(deep.depth, 8);
+  assert.equal(run([H("x101", 101, "other100"), HEAD("x101")]).status().reason, "unknown_ancestor");
+});
+test("malformed or foreign messages are refused", () => {
+  const code = (tape, c) => assert.throws(() => run(tape), (e) => e instanceof ReplayError && e.code === c, c);
+  code([{ ...H("a101", 101, "g100"), network: "eip155:10" }], "wrong_chain");
+  code([H("a101", 101, "g100"), H("a101", 101, "zzz")], "header_contradiction");
+  code([H("a101", 101, "g100", { parent_position: 99 })], "height_not_contiguous");
+  code([H("a105", 105, "g100")], "parent_position_mismatch");
+  code([{ network: ETH, op: "mempool" }], "unknown_message");
+  assert.throws(() => createReplay({ network: "eip155:999999", start: START, maxRewind: 1 }), (e) => e.code === "unsupported_network");
+  assert.throws(() => createReplay({ network: ETH, start: START }), (e) => e.code === "max_rewind_required");
+});
+test("Bitcoin: most work wins over most blocks, ties keep the first seen, and no block is marked final", () => {
+  const b = (hash, position, parent, work) => ({ network: BTC, op: "header", hash, position, parent, work });
+  const r = createReplay({ network: BTC, start: START, maxRewind: 10 });
+  [b("a1", 101, "g100", 10), b("a2", 102, "a1", 10), b("a3", 103, "a2", 10)].forEach(r.apply);
+  r.apply(b("b1", 101, "g100", 15)); assert.equal(r.canonicalAt(101), "a1");
+  r.apply(b("b2", 102, "b1", 15)); assert.equal(r.canonicalAt(102), "a2", "equal work keeps the first seen");
+  r.apply(b("b3", 103, "b2", 1)); assert.equal(r.canonicalAt(103), "b3");
+  const s = createReplay({ network: BTC, start: START, maxRewind: 10 });
+  [b("a1", 101, "g100", 10), b("a2", 102, "a1", 10), b("b1", 101, "g100", 25)].forEach(s.apply);
+  assert.equal(s.canonicalAt(101), "b1"); assert.equal(s.canonicalAt(102), null, "shorter but heavier");
+  assert.throws(() => s.apply({ network: BTC, op: "finalized", position: 101, hash: "b1" }), (e) => e.code === "no_protocol_finality");
+  assert.throws(() => s.apply({ network: BTC, op: "head", hash: "b1" }), (e) => e.code === "head_is_selected_by_work");
+  assert.throws(() => s.apply(b("c1", 101, "g100")), (e) => e.code === "work_required");
+});
+test("Solana: skipped slots are proven by parent links; an unlinked slot is a gap", () => {
+  const h = (hash, position, parent, parent_position) => ({ network: SOL, op: "header", hash, position, parent, parent_position });
+  const r = createReplay({ network: SOL, start: START, maxRewind: 10 });
+  [h("s101", 101, "g100", 100), h("s104", 104, "s101", 101), { network: SOL, op: "head", hash: "s104" }].forEach(r.apply);
+  assert.equal(r.canonicalAt(104), "s104"); assert.equal(r.canonicalAt(102), null);
+  assert.throws(() => r.apply({ network: SOL, op: "header", hash: "s105", position: 105, parent: "s104" }), (e) => e.code === "slot_parent_required");
+  assert.deepEqual(classifySlots([{ slot: 101, parent_slot: 100 }, { slot: 104, parent_slot: 101 }, { slot: 107, parent_slot: 106 }], 101, 108),
+    { 101: "block", 102: "skipped", 103: "skipped", 104: "block", 105: "unknown", 106: "gap", 107: "block", 108: "unknown" });
+});
+
+// Independent oracle: walk parents from the head over the raw tape and fold.
+function oracle(tape, head) {
+  const hs = new Map(), ls = new Map();
+  for (const m of tape) { if (m.op === "header") hs.set(m.hash, m); if (m.op === "logs") ls.set(m.block_hash, m); }
+  const bal = {};
+  for (let h = head; h !== START.hash; h = hs.get(h).parent) for (const x of ls.get(h).items) bal[x.account] = (bal[x.account] ?? 0n) + BigInt(x.delta);
+  return Object.fromEntries(Object.keys(bal).sort().map((k) => [k, bal[k].toString()]));
+}
+test("property: any arrival order of headers and logs gives the balances of the final branch", () => {
+  forAll({ seed: 21, runs: 400, gen: (r) => {
+    const blocks = [{ hash: START.hash, position: START.position }], msgs = [];
+    for (let i = 0; i < r.int(1, 25); i++) {
+      const p = r.bool(0.75) ? blocks.at(-1) : r.pick(blocks), b = { hash: `h${i}`, position: p.position + 1 };
+      blocks.push(b); msgs.push(H(b.hash, b.position, p.hash), L(b.hash, ...Array.from({ length: r.int(0, 3) }, () => [r.pick(["x", "y", "z"]), r.int(-5, 5)])));
+    }
+    const heads = Array.from({ length: r.int(0, 3) }, () => HEAD(r.pick(blocks.slice(1)).hash)), last = r.pick(blocks.slice(1)).hash;
+    const mixed = r.shuffle([...msgs, ...heads, r.pick(msgs), r.pick(msgs)]);
+    return { tape: [...mixed, HEAD(last)], last };
+  }, prop: ({ tape, last }) => {
+    const r = run(tape); assert.equal(r.status().state, "ok");
+    assert.deepEqual(r.projection().balances, oracle(tape, last));
+    for (const m of tape) if (m.op === "header") { const s = r.supports(m.hash); assert.equal(s.supported, r.canonicalAt(m.position) === m.hash); }
+  } });
+});
+test("property: dropping any one needed message never yields a complete projection", () => {
+  const tape = [...line("a", 101, 8, "g100"), HEAD("a108")];
+  for (let i = 0; i < tape.length - 1; i++) { const r = run(tape.filter((_, k) => k !== i)); assert.equal(r.status().state, "gap", `message ${i}`); assert.equal(r.projection().complete, false); }
+});

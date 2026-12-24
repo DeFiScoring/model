@@ -1,0 +1,18 @@
+{
+  "schema": "dsi-domain-upstream-lock/1",
+  "note": "Files the comparison runner may load from a read-only website checkout. A byte change blocks the comparison until this lock is reviewed. The programme-wide compatibility lock belongs to issue #2.",
+  "repository": "https://github.com/DeFiScoring/website",
+  "commit": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+  "files": {
+    "worker/lib/lending/fixed.js": "b9994111239bca2c435f6d96891caf39ff632d6f03c35911ee3cafb40f468fc7",
+    "worker/lib/lending/aave-replay.js": "173584e9fbf8efef7690d4ce99ffee9d76a19fe0a8e68125ab9c00287cb555f4",
+    "worker/lib/position-math.js": "a1e1bee42c713a8fdb1ebb1f257af7f5283b2eaea2ebd6291ec63f82946d88d0",
+    "worker/lib/decimal.js": "9971d49901ecce4d9a0a4497a45765ed5490ef1a12b345db9169c15ef4d79aa8",
+    "worker/lib/chain/fork-recovery.js": "67e2a4d24056bbb98b6bfa208de48a6d7901f296b8f220e8513ff7761ba08258",
+    "worker/lib/ingest-contract.js": "8591452bc2519c7ddf8283b518800b67abb6cabbd8f0e9ba14df9a2157e5462f",
+    "worker/lib/evidence.js": "9edc6053a7233b23a26d5b43fd5f2cf39b21cf274876b86df15ddbe274ffd463",
+    "worker/lib/asof-cache.js": "c69ba2402bdb4a529dcf017a452d95ff28cc766d12bb76651df7a0df095bf0e7",
+    "test/lib/fake-observation-store.mjs": "aa08da0f49b8f8ba6a8e5def2ae25a0afcfaf7702910500d95098978d2ffeca5",
+    "docs/decisions/cloudflare-network-admission.json": "f86124e95258174ad9a0d6f1ae455357e939fc63d4722a6cd8190754ccabd843"
+  }
+}
