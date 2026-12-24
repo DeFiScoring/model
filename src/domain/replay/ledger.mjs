@@ -1,0 +1,171 @@
+// Expected ledger: an independent model of what correct ingestion must leave
+// behind. It is bitemporal and append-only.
+//
+//   observed_at      when the source says the value held
+//   known_at         when this ledger learned it (monotonic per ledger)
+//   source_revision  the source's own ordering of restatements, which can
+//                    arrive out of order
+//
+// Nothing is overwritten. Corrections, retractions and late rows are new
+// facts with their own known_at, so an as-of read can never see them early.
+import { canonical, digest, deepFreeze } from "../lib/canonical.mjs";
+import { instant, independence } from "../lib/evidence.mjs";
+import * as R from "../lib/rational.mjs";
+
+export const STATUSES = Object.freeze(["observed", "observed_zero", "unavailable", "missing", "disputed", "withheld"]);
+const VALUED = new Set(["observed", "observed_zero"]);
+const ID = ["source_id", "partition", "subject_id", "event_id", "observed_at"];
+
+/** Why an item cannot be stored, or null. A bare zero must be affirmed by status observed_zero. */
+export function itemProblem(i) {
+  if (!i || typeof i !== "object") return "malformed";
+  for (const k of ID) if (typeof i[k] !== "string" || !i[k]) return `missing_${k}`;
+  try { instant(i.observed_at); } catch { return "bad_observed_at"; }
+  if (!Number.isSafeInteger(i.source_revision) || i.source_revision < 1) return "bad_source_revision";
+  if (!STATUSES.includes(i.status)) return "bad_status";
+  if (typeof i.raw_digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(i.raw_digest)) return "missing_raw_digest";
+  if (VALUED.has(i.status)) {
+    let v; try { v = R.parse(i.value); } catch { return "bad_value"; }
+    if ((v.n === 0n) !== (i.status === "observed_zero")) return "zero_status_mismatch";
+  } else if (i.value !== null) return "value_on_non_observation";
+  else if (!i.reason) return "missing_reason";
+  return null;
+}
+const keyOf = (i) => canonical([...ID.map((k) => i[k]), i.chain_ref ?? null]);
+const FACT = [...ID, "chain_ref", "source_revision", "status", "value", "reason", "raw_digest", "upstream_group", "licence", "owner"];
+const factOf = (i) => Object.fromEntries(FACT.map((k) => [k, i[k] ?? null]));
+
+export function createLedger({ maxAgeSeconds, allowedLicences }) {
+  if (!Number.isSafeInteger(maxAgeSeconds) || maxAgeSeconds < 0) throw new TypeError("max_age_required");
+  if (!Array.isArray(allowedLicences)) throw new TypeError("allowed_licences_required");
+  let state = { rows: [], retractions: [], attempts: {}, dead: [], checkpoints: {}, runs: [], clock: null };
+
+  function tick(s, t) { const v = instant(t, "known_at"); if (s.clock !== null && v < s.clock) throw new RangeError("known_at_went_backwards"); s.clock = v; }
+
+  /** All-or-nothing. `interruptAfter` injects a crash after that many writes. */
+  function deliver({ attempt_id, known_at, items, checkpoint, interruptAfter = Infinity }) {
+    const next = structuredClone(state);
+    let writes = 0;
+    const wrote = () => { if (++writes > interruptAfter) throw new Error("injected_interruption"); };
+    tick(next, known_at);
+    const facts = items.map((i) => (itemProblem(i) ? { bad: itemProblem(i), raw: digest(i ?? null) } : factOf(i)));
+    const batch = digest(facts.map(canonical).sort());
+    const prior = next.attempts[attempt_id];
+    if (prior) return prior.batch === batch ? { result: "replayed", counts: prior.counts } : { result: "refused", reason: "attempt_id_reused" };
+    const counts = { new: 0, revision: 0, duplicate: 0, late_revision: 0, dead: 0 };
+    // Work in a canonical order, so arrival order inside a batch cannot matter.
+    for (const f of [...facts].sort((a, b) => (canonical(a) < canonical(b) ? -1 : 1))) {
+      if (f.bad) { counts.dead++; next.dead.push({ attempt_id, known_at, reason: f.bad, raw: f.raw }); wrote(); continue; }
+      const key = keyOf(f), revs = next.rows.filter((r) => r.key === key);
+      const same = revs.find((r) => r.fact.source_revision === f.source_revision);
+      if (same) {
+        if (canonical(same.fact) === canonical(f)) counts.duplicate++;
+        else { counts.dead++; next.dead.push({ attempt_id, known_at, reason: "conflicting_revision", raw: digest(f) }); wrote(); }
+        continue;
+      }
+      const newest = Math.max(0, ...revs.map((r) => r.fact.source_revision));
+      if (!revs.length) counts.new++; else if (f.source_revision > newest) counts.revision++; else counts.late_revision++;
+      next.rows.push({ key, known_at, fact: f, fact_digest: digest(f) }); wrote();
+    }
+    next.attempts[attempt_id] = { batch, counts }; wrote();
+    if (checkpoint) { next.checkpoints[checkpoint.stream] = checkpoint.cursor; wrote(); }
+    state = next;
+    return { result: counts.dead ? (counts.dead === facts.length ? "failed" : "partial") : "applied", counts };
+  }
+
+  /** Mark a chain reference as orphaned from known_at onward. Idempotent. */
+  function retract({ chain_ref, known_at, reason }) {
+    const next = structuredClone(state); tick(next, known_at);
+    if (next.retractions.some((r) => canonical(r.chain_ref) === canonical(chain_ref))) return { result: "duplicate" };
+    next.retractions.push({ chain_ref, known_at, reason }); state = next;
+    return { result: "applied" };
+  }
+
+  /** Current revision of each observation, as this ledger would have answered at `asOf`. */
+  function visible(asOf, filter = () => true) {
+    const now = instant(asOf, "as_of"), best = new Map();
+    const gone = new Set(state.retractions.filter((r) => instant(r.known_at) <= now).map((r) => canonical(r.chain_ref)));
+    for (const r of state.rows) {
+      if (instant(r.known_at) > now || instant(r.fact.observed_at) > now || !filter(r.fact)) continue;
+      if (r.fact.chain_ref && gone.has(canonical(r.fact.chain_ref))) continue;
+      const b = best.get(r.key);
+      if (!b || r.fact.source_revision > b.fact.source_revision) best.set(r.key, r);
+    }
+    return [...best.values()];
+  }
+
+  /** One source's latest value for a subject. Always says how old it is. */
+  function read({ source_id, partition, subject_id, asOf }) {
+    const rows = visible(asOf, (f) => f.source_id === source_id && f.partition === partition && f.subject_id === subject_id);
+    if (!rows.length) return deepFreeze({ status: "missing", value: null, reason: "never_observed", as_of: asOf });
+    const latest = rows.reduce((a, b) => (instant(b.fact.observed_at) > instant(a.fact.observed_at) || (b.fact.observed_at === a.fact.observed_at && b.key > a.key) ? b : a));
+    const f = latest.fact, age = Math.floor((instant(asOf) - instant(f.observed_at)) / 1000);
+    const head = { as_of: asOf, observed_at: f.observed_at, known_at: latest.known_at, age_seconds: age, source_revision: f.source_revision, evidence: latest.fact_digest, raw_digest: f.raw_digest };
+    if (!allowedLicences.includes(f.licence)) return deepFreeze({ status: "withheld", value: null, reason: "licence_not_allowed", ...head });
+    if (!VALUED.has(f.status)) {
+      // A failed read stays a failure. The last real value is offered beside it, labelled with its own age.
+      const prev = rows.filter((r) => VALUED.has(r.fact.status)).sort((a, b) => instant(b.fact.observed_at) - instant(a.fact.observed_at))[0];
+      return deepFreeze({ status: f.status, value: null, reason: f.reason, ...head, last_known: prev && allowedLicences.includes(prev.fact.licence) ? { value: prev.fact.value, observed_at: prev.fact.observed_at, age_seconds: Math.floor((instant(asOf) - instant(prev.fact.observed_at)) / 1000) } : null });
+    }
+    if (age > maxAgeSeconds) return deepFreeze({ status: "stale", value: null, reason: "older_than_max_age", ...head, last_known: { value: f.value, observed_at: f.observed_at, age_seconds: age } });
+    return deepFreeze({ status: f.status, value: f.value, ...head });
+  }
+
+  // ---- cohorts ----
+  /** manifest: { run_id, partitions: { name: expected row count } } or null when it never arrived. */
+  function publish({ run_id, known_at, asOf, manifest }) {
+    const next = structuredClone(state); tick(next, known_at);
+    const problems = [];
+    if (next.runs.some((r) => r.run_id === run_id && r.complete)) return { result: "duplicate" };
+    if (!manifest) problems.push("manifest_missing");
+    else if (!Object.keys(manifest.partitions).length) problems.push("manifest_empty");
+    const members = [];
+    for (const [p, want] of Object.entries(manifest?.partitions ?? {})) {
+      const rows = visible(asOf, (f) => f.partition === p).filter((r) => VALUED.has(r.fact.status));
+      const inWindow = rows.filter((r) => (instant(asOf) - instant(r.fact.observed_at)) / 1000 <= maxAgeSeconds);
+      if (inWindow.length !== want) problems.push(`partition_incomplete:${p}:${inWindow.length}/${want}`);
+      members.push(...inWindow.map((r) => r.fact_digest));
+    }
+    next.runs.push({ run_id, known_at, as_of: asOf, complete: !problems.length, problems, members: members.sort(), digest: problems.length ? null : digest(members) });
+    state = next;
+    return { result: problems.length ? "incomplete" : "published", problems };
+  }
+  /** The last complete cohort known at asOf, its age, and any newer failure. */
+  function currentCohort(asOf) {
+    const now = instant(asOf), known = state.runs.filter((r) => instant(r.known_at) <= now);
+    const done = known.filter((r) => r.complete).at(-1) ?? null;
+    const failed = known.slice(done ? known.indexOf(done) + 1 : 0).filter((r) => !r.complete);
+    return deepFreeze({ cohort: done && structuredClone(done), age_seconds: done ? Math.floor((now - instant(done.as_of)) / 1000) : null, newer_incomplete: failed.map((r) => ({ run_id: r.run_id, problems: [...r.problems] })) });
+  }
+
+  return {
+    deliver, retract, read, publish, currentCohort, visible,
+    checkpoint: (stream) => state.checkpoints[stream] ?? null,
+    /** Order-independent digest of facts and retractions; excludes when and by which attempt they came. */
+    economicDigest: () => digest({ facts: state.rows.map((r) => r.fact_digest).sort(), retractions: state.retractions.map((r) => canonical(r.chain_ref)).sort() }),
+    counts: () => ({ rows: state.rows.length, dead: state.dead.length, retractions: state.retractions.length }),
+    dead: () => structuredClone(state.dead),
+  };
+}
+
+/**
+ * Compare one quantity across sources. Feeds with a common upstream count
+ * once. Agreement needs two independent groups; tolerance is relative, exact.
+ */
+export function corroborate(readings, { tolerance }) {
+  const usable = readings.filter((r) => VALUED.has(r.status));
+  const ind = independence(usable.map((r) => ({ id: r.source_id, upstream_group: r.upstream_group })));
+  if (!usable.length) return { status: "missing", ...ind };
+  const vs = usable.map((r) => R.parse(r.value)), lo = vs.reduce(R.min), hi = vs.reduce(R.max);
+  const scale = R.max(R.absr(lo), R.absr(hi));
+  const spread = scale.n === 0n ? R.ZERO : R.div(R.sub(hi, lo), scale);
+  const agree = R.cmp(spread, R.parse(tolerance)) <= 0;
+  return { status: !agree ? "disputed" : ind.independent_groups >= 2 ? "corroborated" : "single_source", relative_spread: R.toString(spread), low: R.toString(lo), high: R.toString(hi), ...ind };
+}
+
+/** Follow normalized evidence back to its raw bytes. */
+export function traceLineage(row, rawStore) {
+  const raw = rawStore.get(row.fact.raw_digest);
+  if (raw === undefined) return { intact: false, reason: "raw_missing" };
+  return digest(raw) === row.fact.raw_digest ? { intact: true } : { intact: false, reason: "raw_altered" };
+}
