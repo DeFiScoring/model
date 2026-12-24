@@ -63,7 +63,7 @@ GitHub knows no idempotency keys, so the simulator does not either. A repeated c
 |---|---|---|
 | Is refused by the service | Branch, commit, draft pull request, delete branch | Send again |
 | Changes nothing | Reviewers, close, delete draft release | Send again |
-| Adds a second object | Comment, rerun, draft release | Never send again. A person decides |
+| Adds a second object | Comment, rerun, draft release | Never send again without a person |
 
 A person decides after `inspect()`, which waits until a late request can no longer arrive. That limit is 150 seconds in the simulation. It is an assumption, not a promise by GitHub.
 
@@ -85,7 +85,7 @@ Only `passed` counts. Skipped, canceled, missing, pending, stale, ambiguous and 
 | Kind | Next step |
 |---|---|
 | Unit or integration test, build, type, lint | New candidate, at most 3 |
-| Flaky, environment, canceled, timeout, incomplete artifact | One rerun |
+| Flaky, environment, canceled, timeout, incomplete artifact | One rerun. A check that is still running goes to a person |
 | Dependency, missing check, stale commit, unknown | A person |
 
 A reproduction is only proposed. Its command comes from a fixed table, never from the log. Log text does not leave the module except as a shortened, cleaned test name and a path that exists in the repository.
@@ -134,15 +134,16 @@ How to read this:
 - The predictions and the code come from the same author. The random workflows, the audit and the oracle in `evaluation/world.mjs` are the counterweight: they judge by what the simulated people and services did.
 - `sabotage.test.mjs` breaks the lifecycle on purpose and requires that the audit or the oracle notices.
 - **Two predictions were wrong and were changed after the first run.** `approval-expires` expected completion, but a reviewer who keeps signing short approvals now ends with a person. `ci-never-finishes` expected a rerun, but GitHub cannot rerun a job that is still running.
-- An independent review found five serious defects in the first version, among them a stop that made a restored ledger look current, and a worker that could send after its lease had ended. The numbers above are from after the fixes. `recovery.test.mjs` holds a test for each.
+- An independent review found five serious defects in the first version, among them a stop that made a restored ledger look current, and a worker that could send after its lease had ended. The numbers above are from after the fixes. The regression tests are in `recovery.test.mjs` and, for the random runs that had counted as predicted, in `evaluation.test.mjs`. Two more rounds found smaller defects, which are fixed too.
 
 ## Limits
 
 - **The simulator is not GitHub.** It shows that this code keeps its rules against the faults listed in `simulator.mjs`. It says nothing about real rates, permissions, webhooks or timing.
 - **No test, review or CI job runs.** Receipts, reviews and logs are synthetic.
-- **CI kinds come from known formats.** Another tool's log gives `unknown` and goes to a person.
+- **CI kinds come from known formats.** Another tool's log gives `unknown` and goes to a person, unless a line happens to match a general rule. A test name without a duration can look like a tool's error.
 - **Independence is by registry.** Two people who are not registered as one look like two.
 - **Rights are checked before an effect.** A right that is lost while a request is on its way does not stop that request. The same holds for the emergency stop.
+- **Nobody can see who made a branch.** If a worker dies before its request leaves and somebody else then makes the same branch at the base commit, the lifecycle takes it for its own.
 - **A worker can stall after the last question.** Between the check of the lease and the request itself there is a small gap. A process that stalls exactly there can still send. The real service would need to refuse it.
 - **An approval of the wrong person is refused only by name.** The author cannot approve the release, but the mock knows only the people it was told about.
 - **`scrub` recognizes secrets by their form.** One that looks like a normal word stays in a test name.

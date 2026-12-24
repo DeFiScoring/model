@@ -27,7 +27,7 @@ const hashOf = (e) => sha256(canonical({ seq: e.seq, wf: e.wf, type: e.type, ref
 function apply(v, { seq, type, at, body: b }) {
   v.seq = seq; v.updated_at = at;
   if (type === "created") Object.assign(v, b, { state: "task_proposed", entered_at: at, created_at: at });
-  else if (type === "lease") { v.lease = b; v.history_lost ||= b.holder === "@adoption"; }
+  else if (type === "lease") { v.lease = b; if (b.holder === "@adoption") { v.history_lost = true; v.rolling_back = null; } }
   else if (type === "intent") {
     const o = v.ops[b.key] ??= { key: b.key, kind: b.kind, args: b.args, attempts: 0, tries: 0, ambiguous: false, result: null };
     Object.assign(o, { state: "pending", attempts: o.attempts + 1, tries: o.tries + 1, grant: b.grant, announced_at: at, certain: false });

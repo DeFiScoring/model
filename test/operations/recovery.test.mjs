@@ -28,7 +28,7 @@ test("a stop does not turn a restored copy into the current history", async (t) 
 test("the same copy restored twice revives no approval and no fence", async (t) => {
   const k = setup(t); let l = k.ledger(); const e = k.engine(l); k.start(e); await k.until(e, "branch_proposed"); l.close(); const { world: w } = k;
   const copy = path.join(k.root, "copy"); copyFileSync(file(k), copy);
-  l = k.ledger(); w.clock.advance(31 * MIN); l.acquire(k.wf, "w", MIN, w.clock.now()); w.clock.advance(2 * MIN); l.close();
+  l = k.ledger(); w.clock.advance(31 * MIN); let last; for (let i = 0; i < 5; i++) { last = l.acquire(k.wf, "w", MIN, w.clock.now()); w.clock.advance(2 * MIN); } l.close();
   const fences = []; const generations = []; const used = [];
   for (let i = 0; i < 2; i++) {
     copyFileSync(copy, file(k)); l = k.ledger(); const now = w.clock.now();
@@ -37,7 +37,15 @@ test("the same copy restored twice revives no approval and no fence", async (t) 
     const s = w.approve("task", stopSubject(l), "allow", { epoch: i + 2 }); l.resumeAll(s, now); used.push(s);
     fences.push(l.acquire(k.wf, `w${i}`, MIN, now)); w.clock.advance(2 * MIN); l.close();
   }
-  assert.deepEqual(generations, [2, 3]); assert.ok(fences[1] > fences[0]);
+  assert.deepEqual(generations, [2, 3]); assert.ok(last < fences[0] && fences[0] < fences[1], "no fence from before a restore is given out again");
+});
+
+test("a rollback that was approved before a restore needs a new approval", async (t) => {
+  const k = setup(t, { reviews: [{ "security-reviewer": "reject" }] }); let l = k.ledger(); const { world: w } = k; const e = k.engine(l); k.start(e); const v = await k.until(e, "escalated"); const copy = path.join(k.root, "copy");
+  l.startRollback(k.wf, v.lease.fence, w.resolution(v, "rollback"), w.clock.now()); l.close(); copyFileSync(file(k), copy);
+  l = k.ledger(); l.halt({ by: "x", reason: "x" }, w.clock.now()); l.close(); copyFileSync(copy, file(k)); l = k.ledger(); l.adopt(w.approve("task", adoptionSubject(l)), w.clock.now()); w.generation = 2; l.resumeAll(w.approve("task", stopSubject(l)), w.clock.now());
+  const next = k.engine(l, { holder: "next" }); await assert.rejects(next.resolve(k.wf, "rollback"), { code: "approval_malformed" });
+  assert.equal((await next.resolve(k.wf, "rollback", w.resolution(await next.inspect(k.wf), "rollback"))).state, "rolled_back"); clean(look(k, l));
 });
 
 test("a handle that was open during a restore does not answer from memory", async (t) => {

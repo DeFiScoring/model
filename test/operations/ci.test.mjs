@@ -87,7 +87,7 @@ test("what a passed test, a warning or an assertion says is not the cause", () =
   assert.equal(firstFailure("curl: (22) The requested URL returned error: 503").kind, "environment");
   // A cross alone does not make a line a test.
   for (const [l, kind] of [["✖ getaddrinfo ENOTFOUND registry.example", "environment"], ["✖ Could not resolve \"./gone.mjs\"", "build"], ["✖ adds two numbers (1.5ms)", "unit_test"], ["✖ adds two numbers", "unit_test"], ["✖ retries on ECONNRESET (2ms)", "unit_test"]]) assert.equal(firstFailure(l).kind, kind, l);
-  assert.equal(failed("writes", "x\n  - ENOSPC: no space left on device"), "environment"); assert.equal(failed("writes", "x\n  - 'ENOSPC'"), "unit_test");
+  assert.equal(failed("writes", "x\n  - ENOSPC: no space left on device"), "environment"); assert.equal(failed("writes", "x\n  - 'ENOSPC'"), "unit_test"); assert.equal(failed("maps", "x\n    +   code: 'ECONNRESET'\n    -   code: 'EPIPE'"), "unit_test");
 });
 
 test("a secret in a test name does not leave", () => {

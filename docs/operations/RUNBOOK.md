@@ -23,11 +23,11 @@ To go on, a person signs `stopSubject(ledger)` and calls `ledger.resumeAll(envel
 | `branch_head_moved`, `branch_disappeared` | Somebody else changed the branch | Find out who. Then roll back |
 | `base_moved` | The base has new commits | Roll back and propose the task again |
 | `review_rejected`, `reviewer_missing` | No approval is possible | Roll back, or register a reviewer and resume |
-| `review_keeps_lapsing` | Approvals expired three times | Ask for longer approvals, then resume |
+| `review_keeps_lapsing` | The review lapsed again after three renewals, because it expired, a right was lost or a thread was reopened | Clear up the cause, then resume |
 | `ci_dependency`, `ci_missing_check`, `ci_unknown` | A new candidate cannot fix it | Fix CI, or roll back |
 | `ci_failed_again` | The one rerun failed too | Treat it as a real failure |
 | `dependency_disappeared`, `issue_not_open` | The reason for the change is gone | Roll back |
-| `create_branch_conflict` | A branch with this name was there before | Find out whose it is. It is not touched. Then close |
+| `create_branch_conflict`, `create_branch_reference_exists` | Somebody else made a branch with this name | Find out whose it is. It is not touched. Then close |
 | `no_human_decision` | Nobody decided within 48 hours | Resume. The wait starts again |
 | `actor_revoked`, `operation_not_allowed` | The engine may not do this | Decide whether it should. Do not widen rights to clear a queue |
 | `attempts_exhausted` | The service failed three times | Wait, then resume |
@@ -53,4 +53,4 @@ Then call `resolve(wf, "rollback")` again. It needs no new signature.
 | `anchor_missing`, `ledger_missing` | Do not start with an empty one. Look for the file |
 | `verify().ok` is false with `broken_at` | Keep the file as evidence. Restore a good copy. A damaged ledger cannot be adopted |
 
-Adoption stops everything, sends each unfinished workflow to a person and voids every older approval. A rollback then also finds effects that the ledger no longer knows, by their name and marker.
+Adoption stops everything, sends each unfinished workflow to a person and voids every older approval, also that of a rollback that had begun. A rollback then also finds effects that the ledger no longer knows, by their name and marker.

@@ -106,7 +106,7 @@ export function firstFailure(text, { tree = [], check = "" } = {}) {
   const loc = top.path ? null : block.map((l) => LOCATION.exec(l)).find((m) => m && path(m[1]));
   const where = path(top.path) ?? (loc ? path(loc[1]) : null);
   // An error inside the block of a failed test can show that the machine, not the code, was at fault.
-  const inside = top.group === "test" ? MACHINE.find(([, , re]) => block.slice(1).some((l) => !NOISE.test(l) && !/^\s*(?:expected|actual)\s*:|^\s*[+-]\s+['"\d{[]/.test(l) && !COMPARED.test(l) && re.test(l)))?.[0] ?? null : null;
+  const inside = top.group === "test" ? MACHINE.find(([, , re]) => block.slice(1).some((l) => !NOISE.test(l) && !/^\s*(?:expected|actual)\s*:|^\s*[+-]\s+(?:[\w$]+:\s*)?['"\d{[]/.test(l) && !COMPARED.test(l) && re.test(l)))?.[0] ?? null : null;
   const messages = found.filter((x) => x.group === "test").map((x) => { const b = lines.slice(x.i, x.i + 12).find((l) => /^\s*(?:error|message): /.test(l)); return b ? normal(b) : null; }).filter(Boolean);
   const same = messages.length >= 3 && new Set(messages).size === 1;
   const group = top.group === "test" ? (INTEGRATION.test(where ?? "") || INTEGRATION.test(check) ? "integration_test" : "unit_test") : top.group;
