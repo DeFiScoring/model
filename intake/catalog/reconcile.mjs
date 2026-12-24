@@ -6,10 +6,13 @@ export const DISPOSITIONS = Object.freeze(["import", "hold", "out-of-scope"]);
 const REVIEW = new Set(["unreviewed_tab", "new_tab", "renamed_tab", "missing_tab", "duplicate_title", "conflicting_tab_id", "header_changed", "formulas_changed", "missing_required_header", "duplicate_header", "hidden_tab"]);
 const norm = (s) => s.normalize("NFC").trim();
 
+/** Without the exporter, nobody can tell that the reviewer is a second person. */
+const exporter = (o) => typeof o.exported_by === "string" && o.exported_by.trim() !== "";
+
 /** Private reviewed dispositions for tabs whose names are not public. The reviewer must not be the exporter. */
 export function applyOverlay(policy, overlay) {
   if (!overlay) return policy;
-  if (overlay.schema !== "dsi.tab-overlay.v1" || !isObj(overlay.tabs)) fail("overlay_malformed");
+  if (overlay.schema !== "dsi.tab-overlay.v1" || !isObj(overlay.tabs) || !exporter(overlay)) fail("overlay_malformed", "schema, tabs and exported_by");
   const tabs = { ...policy.tabs };
   for (const [title, d] of Object.entries(overlay.tabs)) {
     if (!DISPOSITIONS.includes(d.disposition) || typeof d.reason !== "string" || !d.reason || typeof d.reviewer !== "string" || !d.reviewer || !isUtc(d.reviewed_at)) fail("overlay_malformed", "each entry needs disposition, reason, reviewer and reviewed_at");
@@ -27,7 +30,7 @@ export function applyOverlay(policy, overlay) {
 export function acceptedBy(overlay, snapshot) {
   const a = overlay?.accepts;
   if (a === undefined || a === null) return false;
-  if (!isObj(a) || typeof a.content_digest !== "string" || typeof a.reviewer !== "string" || !a.reviewer || !isUtc(a.reviewed_at)) fail("overlay_malformed", "accepts needs content_digest, reviewer and reviewed_at");
+  if (!isObj(a) || typeof a.content_digest !== "string" || typeof a.reviewer !== "string" || !a.reviewer || !isUtc(a.reviewed_at) || !exporter(overlay)) fail("overlay_malformed", "accepts needs exported_by, content_digest, reviewer and reviewed_at");
   if (sameIdentity(a.reviewer, overlay.exported_by)) fail("overlay_self_review");
   return a.content_digest === snapshot.content_digest;
 }

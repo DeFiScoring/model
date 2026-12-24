@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +15,8 @@ import { makeZip } from "../intake/support/zip.mjs";
 import { key, makeExport } from "../intake/support/export.mjs";
 import { parseMember } from "../../src/intake/parsers/index.mjs";
 import { withLock } from "../../src/intake/lock.mjs";
-import { admitAll, channel, decisionFor, framingFor, grantFor, iso, USE } from "./support/release.mjs";
+import { killedWriter, LOCK } from "../intake/support/killed-writer.mjs";
+import { admitAll, channel, decisionFor, framingFor, grantFor, iso, T0, USE } from "./support/release.mjs";
 
 const HOUR = 3_600_000;
 const three = [
@@ -65,7 +66,7 @@ test("unknown, revoked, expired, wrongly used and weak keys are refused", (t) =>
 });
 test("a changed byte in any stored file stops all text", (t) => {
   const ch = channel(t), { store } = ch.ready(three);
-  const files = fs.readdirSync(path.join(ch.base, "release"), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
+  const files = fs.readdirSync(path.join(ch.base, "release"), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".lockdb")).map((f) => path.join(f.parentPath, f.name));
   assert.equal(files.length, 5);
   for (const f of files) {
     const good = fs.readFileSync(f), bad = Buffer.from(good); bad[Math.floor(bad.length / 2)] ^= 1;
@@ -272,14 +273,37 @@ test("a passage that was withheld or corrected after listing is refused, and its
 test("a revocation can be applied after the old key was revoked, after damage and after a kill", (t) => {
   const ch = channel(t), { store, records } = ch.ready(three), pair = generateKeyPairSync("ed25519"), good = sealEnvelope({ type: TYPES.notice, payload: ch.lastNotice.notice, ...ch.signer });
   const file = path.join(ch.base, "release", "notices", `${ch.lastNotice.sha256}.json`); fs.writeFileSync(file, "damaged"); assert.throws(() => store.view(USE)); store.applyNotice(good); assert.equal(texts(store).length, 3);
-  const lock = path.join(ch.base, "release", "writer.lock"), dead = spawnSync(process.execPath, ["-e", ""]).pid; fs.writeFileSync(lock, String(dead));
+  killedWriter(path.join(ch.base, "release", "writer.lockdb"));
   ch.keyring["test-key"].status = "revoked"; ch.keyring["new-key"] = { ...ch.keyring["test-key"], status: "active", public_key: pair.publicKey.export({ format: "jwk" }).x }; ch.signer.key_id = "new-key"; ch.signer.sign = (m) => sign(null, m, pair.privateKey);
   revoke(ch, store, { records: [{ record_id: records[0].record_id, reason_code: "compromised-key" }] }); assert.deepEqual(store.revoked(), [records[0].record_id]); assert.throws(() => store.view(USE), { code: "key_not_usable" });
-  store.activate(ch.release(records.slice(1))); assert.equal(texts(store).length, 2); assert.ok(!fs.existsSync(lock));
+  store.activate(ch.release(records.slice(1))); assert.equal(texts(store).length, 2);
 });
-test("a running writer keeps its lock", (t) => {
-  const ch = channel(t), lock = path.join(ch.base, "x.lock"); withLock(lock, () => assert.equal(code(() => withLock(lock, () => {})), "store_locked")); fs.writeFileSync(lock, String(process.ppid)); assert.equal(code(() => withLock(lock, () => {})), "store_locked");
+test("a running writer keeps its lock, against this process and another one", (t) => {
+  const lock = path.join(channel(t).base, "x.lockdb"), other = () => spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `import { withLock } from ${JSON.stringify(LOCK)}; try { withLock(${JSON.stringify(lock)}, () => console.log("in")); } catch (e) { console.log(e.code); }`], { encoding: "utf8" }).stdout.trim();
+  withLock(lock, () => { assert.equal(code(() => withLock(lock, () => {})), "store_locked"); assert.equal(other(), "store_locked"); }); assert.equal(other(), "in"); assert.equal(withLock(lock, () => 7), 7); assert.throws(() => withLock(lock, () => { throw new Error("x"); }), /x/); assert.equal(withLock(lock, () => 8), 8);
+});
+test("many writers never overlap", async (t) => {
+  const dir = channel(t).base, script = `import fs from "node:fs"; import { withLock } from ${JSON.stringify(LOCK)}; const [d] = process.argv.slice(1), end = Date.now() + 700; let n = 0; while (Date.now() < end) { try { withLock(d + "/x.lockdb", () => { fs.writeFileSync(d + "/inside", "", { flag: "wx" }); fs.rmSync(d + "/inside"); n++; }); } catch (e) { if (e.code !== "store_locked") { console.log("OVERLAP " + e.code); process.exit(1); } } } console.log(n);`;
+  const out = await Promise.all([1, 2, 3].map(() => new Promise((ok) => execFile(process.execPath, ["--no-warnings", "--input-type=module", "-e", script, dir], (_e, stdout) => ok(stdout.trim()))))); assert.ok(out.every((x) => /^\d+$/.test(x)), out.join()); assert.ok(out.reduce((s, x) => s + Number(x), 0) > 10);
 });
 test("an emoji at the cut and source code about surrogates do not break a release", (t) => {
   const data = [`${"a".repeat(199)}\u{1f600} tail`, 'if (x === "\\ud83d") return;'], { store } = channel(t).ready(data.map((d, i) => ({ path: `${i}.md`, data: d }))); assert.deepEqual(texts(store), [...data].sort());
+});
+// Cases from the second independent review.
+test("a record with an outdated label is reported, only that version is revoked, and it can be admitted again", (t) => {
+  const member = { path: "a.md", data: "Labelled text." }, ch = channel(t), { store, records: [r] } = ch.ready([member, { path: "p.md", data: "Parent." }]); let n = 11;
+  const relabel = (o) => { importExport({ store: ch.intake, parse, ...makeExport([{ ...member, ...o }], { id: `syn-l${++n}`, at: `2026-01-${n}T00:00:00Z` }) }); return outdated([r], listCandidates(ch.intake)); };
+  for (const o of [{ access_class: "restricted" }, { eval_holdout: true }, { source_state: "rejected" }, { parent_key: key("p.md") }]) assert.match(relabel(o)[0]?.digest ?? "", /^sha256:/, JSON.stringify(o)); assert.deepEqual(relabel({}), []);
+  revoke(ch, store, { records: relabel({ source_state: "rejected" }) }); assert.deepEqual(texts(store), ["Parent."]); assert.deepEqual(store.revoked(), [r.record_id]);
+  const again = admitAll(ch.intake, [{ ...member, source_state: "rejected" }], { exportId: "syn-again" }).filter((x) => x.record_id === r.record_id); assert.equal(again.length, 1); store.activate(ch.release(again)); assert.deepEqual(texts(store), ["Labelled text."]); assert.deepEqual(store.revoked(), []);
+});
+test("an expired notice and a damaged object are repaired by the same signed files, and a lost generation is reported", (t) => {
+  const ch = channel(t), { store, records } = ch.ready(three), dir = path.join(ch.base, "release"), first = sealEnvelope({ type: TYPES.notice, payload: ch.lastNotice.notice, ...ch.signer }), file = path.join(dir, "notices", `${ch.lastNotice.sha256}.json`);
+  const again = ch.release(records, { generation: 1, previous: null }), gen = path.join(dir, "generations", fs.readdirSync(path.join(dir, "generations"))[0]), obj = path.join(gen, "objects", fs.readdirSync(path.join(gen, "objects"))[0]); fs.writeFileSync(obj, "damaged"); assert.throws(() => store.view(USE)); store.activate(again); assert.equal(texts(store).length, 3);
+  ch.time += 72 * 3_600_000; fs.writeFileSync(file, "damaged"); assert.equal(code(() => store.applyNotice(ch.notice({}, { previous: ch.lastNotice }))), "envelope_malformed"); store.applyNotice(first); revoke(ch, store, { records: [{ record_id: records[0].record_id, reason_code: "incorrect" }] }); assert.deepEqual(store.revoked(), [records[0].record_id]);
+  store.activate(ch.release(records.slice(1), { generation: 2 })); fs.rmSync(gen, { recursive: true }); assert.equal(code(() => store.revoked()), "generation_missing");
+});
+test("revoking an unknown source is refused, and a repeated parent registers twice without a change", (t) => {
+  const { records } = channel(t).ready(three); assert.throws(() => buildNotice({ channel: "synthetic", issued_at: iso(T0), expires_at: iso(T0 + 3_600_000), records, add: { sources: [{ source_id: key("nowhere"), reason_code: "other" }] } }), { code: "revocation_matches_nothing" });
+  const m = createImpactMap(); for (let i = 0; i < 2; i++) m.register({ id: "x", kind: "answer", parents: ["p", "p"] }); assert.equal(m.isLive("x"), true);
 });

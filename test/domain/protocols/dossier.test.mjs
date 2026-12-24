@@ -125,3 +125,14 @@ test("two governors or token supplies conflict, equal findings do not, and anoth
   const v = asOf(x, at300); assert.deepEqual(v.conflicts.map((c) => c.slot).sort(), ["pool governed_by", "wsteth tokenomics max_supply"]); assert.deepEqual(createRegistry([x]).deployment(KEY, "pool", at300).implementation.claim_ids, ["claim.impl-2", "claim.impl-2-again"]);
   const other = edit((o) => { o.entities.find((e) => e.id === "pool").network = "eip155:8453"; }); assert.equal(createRegistry([other]).deployment(KEY, "pool", at300).code, "entity_on_other_network");
 });
+// Cases from the second independent review.
+test("a calculation on a guess or an opinion is not evidence for an implementation", () => {
+  for (const [weak, want] of [["hypothesis", "implementation_without_evidence"], ["expert_judgment", "implementation_not_observed"]]) {
+    const x = edit((o, c) => { const base = c["impl-2"]; o.claims = o.claims.filter((y) => y.id !== "claim.impl-2" && !y.derived_from.includes("claim.impl-2")); o.claims.push({ ...structuredClone(base), id: "claim.weak", evidence_class: weak }, { ...structuredClone(base), id: "claim.calc", evidence_class: "deterministic_calculation", source_ids: [], derived_from: ["claim.weak"] }); });
+    assert.equal(createRegistry([x]).deployment(KEY, "pool", at300).code, want); if (weak === "hypothesis") assert.ok(!asOf(x, at300).edges.some((e) => e.claim_id === "claim.calc"));
+  }
+});
+test("two claims that rest on each other stay when one has a source, and go when none has", () => {
+  const pair = (sourced) => asOf(edit((o, c) => { const mk = (id, on, source_ids) => claim(c, "threshold", { id, object: { name: id, value: 1 }, evidence_class: "expert_judgment", known_at: day(16), derived_from: [on], source_ids }); o.claims.push(mk("claim.p1", "claim.p2", sourced ? ["src-chain-a"] : []), mk("claim.p2", "claim.p1", [])); }), at300);
+  assert.deepEqual(ids(pair(true)).filter((x) => /claim\.p\d/.test(x)), ["claim.p1", "claim.p2"]); assert.deepEqual(ids(pair(false)).filter((x) => /claim\.p\d/.test(x)), []);
+});

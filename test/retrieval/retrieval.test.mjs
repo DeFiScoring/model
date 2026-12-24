@@ -203,3 +203,24 @@ test("the bench runs local models from a file, and refuses one without a digest"
   const b = await run({ embedder: { ...model, dim: 2, min_similarity: 2 }, reranker: { ...model, min_rerank: 0.5 } }); assert.deepEqual(Object.keys(b.not_run), ["website"]); for (const a of ["learned", "reranked", "learned+reranked"]) assert.equal(b.arms[a].queries, DEV.queries.length); assert.equal(b.arms.reranked.answered_recall, 0); assert.equal(b.models.embedder.digest, model.digest);
   await assert.rejects(run({ embedder: { ...model, dim: 2, digest: "x", min_similarity: 0.5 } }), { code: "invalid_arguments" });
 });
+// Cases from the second independent review.
+const RATE = "export function supplyRate(a) { return a; }", rate = (docs, o = {}, so) => createRetriever({ documents: pool(docs, so), code: { revision: REVISION, chunks: () => [chunkOf({ ...DEV.code[0], id: "code.supplyRate", text: RATE })] }, exclusion: NONE, ...o });
+test("code and a document support an answer together only when both are current, about the name and returned", async () => {
+  const q = "Who audited supplyRate?", good = doc("g", "The supply rate was audited by the platform team."), status = async (docs, o, so, k) => (await ask(rate(docs, o, so), q, k)).status;
+  assert.equal(await status([good]), "ok"); assert.equal(await status([doc("f", "The exchange rate feed was audited by nobody on our team.")]), "refused");
+  assert.equal(await status([doc("r", "The supply rate was audited by the platform team.", { state: "rejected" })]), "refused"); assert.equal(await status([good], {}, undefined, { k: 1 }), "refused");
+  const x = await ask(rate([good]), q), one = { ...x, passages: x.passages.filter((p) => p.support_needs).slice(0, 1) }; assert.equal(one.passages.length, 1); assert.equal(packContext({ query: q, result: one, budget_tokens: 3000 }).code, "supporting_evidence_over_budget");
+});
+test("a hidden passage counts only from its own date", async () => {
+  const docs = [doc("old", "The page timeout is 10 seconds.", { claim: "claim.t", stance: "supports" }), doc("new", "The page timeout is 25 seconds.", { supersedes: ["doc.old"], claim: "claim.t", stance: "disputes", valid_from: "2026-05-01T00:00:00Z" })];
+  const { r } = make(docs, {}, { otherAudience: ["doc.new"] }), then = await ask(r, "What is the page timeout?", { as_of: "2026-03-01T00:00:00Z" }); assert.equal(then.status, "ok"); assert.equal(then.passages[0].state, "verified"); assert.ok(!then.passages[0].disputed); const now = await ask(r, "What is the page timeout?"); assert.notEqual(now.passages[0]?.state, "verified");
+});
+test("a disputed passage is packed although its text was seen", async () => {
+  const same = "The page timeout is 10 seconds.", { r } = make([doc("a0", same), doc("a1", same, { claim: "claim.t", stance: "supports" })]), x = await ask(r, "What is the page timeout?"); for (const p of x.passages) if (p.id === "doc.a1") Object.assign(p, { disputed: true, other_side: "not_available" });
+  assert.match(packContext({ query: "q", result: x, budget_tokens: 3000 }).text, /DISPUTED other-side-not-available/);
+});
+test("with a reranker threshold, a passage that was not scored supports nothing, and the cache can be off", async () => {
+  const docs = Array.from({ length: 8 }, (_, i) => doc(`n${i}`, `The page timeout is ${i} seconds.`)), zero = { name: "z", version: "1", model_digest: "e".repeat(64), score: async (_q, t) => t.map(() => 0) }, q = "What is the page timeout?";
+  assert.equal((await ask(make(docs, { reranker: zero, config: { min_rerank: 0.5, rerank_depth: 2 } }).r, q)).code, "insufficient_evidence"); assert.throws(() => make(docs, { config: { min_rerank: 0.5 } }), { code: "reranker_required" });
+  const { r } = make(docs, { config: { cache_size: 0 } }); await ask(r, q); assert.ok(!(await ask(r, q)).cached);
+});

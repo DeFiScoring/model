@@ -50,21 +50,24 @@ export function packContext({ query, result, budget_tokens, count_tokens = estim
   const omitted = [], citations = [], seen = new Set();
   let body = "";
   for (const g of groups) {
-    // One side of a dispute is never dropped as a repeat, because the other side would then stand alone.
-    const items = g.length > 1 ? g : g.filter((p) => !seen.has(p.digest) || !omitted.push({ id: p.id, reason: "duplicate_text" }));
+    // A passage of a dispute is never dropped as a repeat. The other side would stand alone, or the warning would be lost.
+    const items = g.length > 1 || g[0].disputed ? g : g.filter((p) => !seen.has(p.digest) || !omitted.push({ id: p.id, reason: "duplicate_text" }));
     if (items.some((p) => p.text.includes(nonce))) { items.forEach((p) => omitted.push({ id: p.id, reason: "delimiter_collision" })); continue; }
     let text = "";
     const cited = items.map((p, i) => {
       const cid = `C${citations.length + i + 1}`, source = formatCitation(p.source);
       const block = `<<BLOCK ${nonce} [${cid}] kind=${p.kind} trust=${p.trust} state=${p.state}${p.confidence ? ` confidence=${p.confidence}` : ""}${p.stance ? ` claim=${p.claim} stance=${p.stance}` : ""}${p.disputed ? " DISPUTED" : ""}${p.other_side ? " other-side-not-available" : ""}${p.injection_suspect ? " contains-instruction-like-text" : ""} source="${attribute(source)}">>\n${inert(p.text)}\n<<END BLOCK ${nonce} [${cid}]>>\n`;
       text += block;
-      return { cid, id: p.id, source: p.source, citation: `[${cid}] ${source}`, digest: p.digest, version: p.source.kind === "git" ? p.source.commit : p.source.revision, release: p.kind === "code" ? null : result.release, tokens: count(block), confidence: p.confidence, trust: p.trust, state: p.state, supported: p.supported, ...(p.claim ? { claim: p.claim, stance: p.stance, disputed: p.disputed, ...(p.other_side ? { other_side: p.other_side } : {}) } : {}) };
+      return { cid, id: p.id, source: p.source, citation: `[${cid}] ${source}`, digest: p.digest, version: p.source.kind === "git" ? p.source.commit : p.source.revision, release: p.kind === "code" ? null : result.release, tokens: count(block), confidence: p.confidence, trust: p.trust, state: p.state, supported: p.supported, ...(p.support_needs ? { support_needs: p.support_needs } : {}), ...(p.claim ? { claim: p.claim, stance: p.stance, disputed: p.disputed, ...(p.other_side ? { other_side: p.other_side } : {}) } : {}) };
     });
     if (count(head + body + text + foot) > budget_tokens) { items.forEach((p) => omitted.push({ id: p.id, reason: g.length > 1 ? "dispute_over_budget" : "over_budget" })); continue; }
     body += text;
     citations.push(...cited);
     items.forEach((p) => seen.add(p.digest));
   }
+  // Support that two passages give together ends when the other half was left out.
+  const packed = new Set(citations.map((c) => c.id));
+  for (const c of citations) if (c.support_needs && !c.support_needs.some((id) => packed.has(id))) c.supported = false;
   // Leftovers that do not support the question are not a basis for an answer.
   if (!citations.some((c) => c.supported && !["rejected", "superseded"].includes(c.state))) return { ok: false, code: "supporting_evidence_over_budget", omitted };
   const text = head + body + foot;

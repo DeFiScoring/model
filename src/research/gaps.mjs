@@ -71,9 +71,15 @@ export function findGaps({ diff = null, snapshot = null, views = [], invalidatio
   for (const s of sources.values()) if (rightsAt(s, at) === "expired") add("rights_expired", s.id, [s.digest, s.rights.expires_at], about([s.id], { protocol_id: s.protocol_id }));
   for (const v of views) {
     const scope = (slot) => `${v.dossier_id} ${slot}`;
-    const from = (ids) => { const s = v.claims.filter((c) => ids.includes(c.id)).flatMap((c) => c.sources); return { source_ids: s.map((x) => x.id), record_ids: s.map((x) => x.record_id) }; }, lost = (ids) => ids.some((x) => gone.has(x));
-    for (const c of v.conflicts) { const f = from(c.claim_ids); if (!lost([...f.source_ids, ...f.record_ids])) add("dossier_conflict", scope(c.slot), [digest(c.claim_ids)], { at, protocol_id: v.protocol_id, affected: c.claim_ids, ...f }); }
-    for (const e of v.excluded) if (e.reason === "review_expired" && !lost([...e.source_ids, ...e.record_ids])) add("review_expired", scope(e.claim_id), [digest(e.claim_id)], { at, protocol_id: v.protocol_id, affected: [e.claim_id], source_ids: e.source_ids, record_ids: e.record_ids });
+    // A claim is lost when no source is left under it. While one is left, the gap stays and names only that one.
+    const left = (sids, rids) => sids.map((s, i) => [s, rids.length === sids.length ? rids[i] : null]).filter((pair) => !pair.some((x) => gone.has(x)));
+    const under = (sids, rids) => ({ source_ids: left(sids, rids).map(([s]) => s), record_ids: rids.length === sids.length ? left(sids, rids).map(([, r]) => r) : rids.filter((x) => !gone.has(x)) }), dossier = (o) => ({ at, protocol_id: v.protocol_id, ...o });
+    const isLost = (sids, rids) => sids.length > 0 && !left(sids, rids).length;
+    for (const c of v.conflicts) {
+      const cs = v.claims.filter((x) => c.claim_ids.includes(x.id));
+      if (!cs.some((x) => isLost(x.root_source_ids, x.root_record_ids))) add("dossier_conflict", scope(c.slot), [digest(c.claim_ids)], dossier({ affected: c.claim_ids, ...under(cs.flatMap((x) => x.root_source_ids), cs.flatMap((x) => x.root_record_ids)) }));
+    }
+    for (const e of v.excluded) if (e.reason === "review_expired" && !isLost(e.source_ids, e.record_ids)) add("review_expired", scope(e.claim_id), [digest(e.claim_id)], dossier({ affected: [e.claim_id], ...under(e.source_ids, e.record_ids) }));
   }
   for (const e of invalidations) for (const d of e.affected_dossier_ids) add("evidence_withdrawn", `${d} ${e.claim_id}`, [digest([e.cause, e.effective_at])], { at, affected: [e.claim_id], withdrawn_ids: e.source_ids ?? [] });
   return [...out.values()].map((x) => gap(x.type, x.subject, x.evidence, x.o)).sort(byPriority);

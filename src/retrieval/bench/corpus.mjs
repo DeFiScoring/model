@@ -26,7 +26,7 @@ export function memoryStore(passages, { noEmbedding = [], otherAudience = [] } =
     withdraw: (...ids) => ids.forEach((id) => gone.add(id)),
     view: ({ use = "rag" } = {}) => {
       const hidden = (p) => (gone.has(p.id) ? "revoked" : use === "embedding" && noEmbedding.includes(p.id) ? "right_not_granted" : otherAudience.includes(p.id) ? "audience_not_granted" : null);
-      return { use, hidden: passages.filter(hidden).map((p) => ({ id: p.id, reason: hidden(p), supersedes: p.supersedes, claim: p.claim, stance: p.stance })), release, notice: { sequence: gone.size + 1, sha256: digest([...gone].sort()) }, passages: passages.filter((p) => !hidden(p)), excluded: passages.filter(hidden).map((p) => ({ id: p.id, reason: hidden(p) })) };
+      return { use, hidden: passages.filter(hidden).map((p) => ({ id: p.id, reason: hidden(p), valid_from: p.valid_from, supersedes: p.supersedes, claim: p.claim, stance: p.stance })), release, notice: { sequence: gone.size + 1, sha256: digest([...gone].sort()) }, passages: passages.filter((p) => !hidden(p)), excluded: passages.filter(hidden).map((p) => ({ id: p.id, reason: hidden(p) })) };
     },
     recheck: (_view, ids) => ({ live: ids.filter((id) => !gone.has(id)) }),
   };

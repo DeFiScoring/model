@@ -30,13 +30,15 @@ A decision or a review finding needs a citation and the same approval. If it cit
 
 ## Storage
 
-Each store is an append-only log in which every entry contains the digest of the one before it. Its length is also written to a watermark file outside the store, so a restored backup is refused. After a deliberate restore, a person has to repair the watermark. A lock left by a killed process is taken over.
+Each store is an append-only log in which every entry contains the digest of the one before it. Its length is also written to a watermark file outside the store, so a restored backup is refused. After a deliberate restore, a person has to repair the watermark. The lock ends with the process that holds it.
+
+IDs start with `exp.` for an entry and with `attempt.` for an attempt, so neither can take the name of a record.
 
 Blind prompts, expected answers, reviewer notes, transcripts and credentials are refused.
 
 ## Limitations
 
-- The store cannot check that the record in `parents` is the one that is cited.
+- A wrong link in `parents` is not found. The store cannot check that the record in `parents` is the one that is cited.
 - Past work that is written down today is not visible to a replay of an earlier date, unless it is an approved entry with that approval date.
 - Admission trusts the contents of a receipt. Producing and signing receipts belongs to #17 and #18, which are not available yet.
 - The secret and evaluation filters recognise known names and formats only.

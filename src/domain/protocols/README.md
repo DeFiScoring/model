@@ -17,6 +17,7 @@ A dossier holds the evidence about one deployment: its contracts, implementation
 - Anything learned after that date is not mentioned at all. A change that was known but not yet in force is listed under `scheduled`.
 - Claims are not edited. A correction is a new claim that names the old one in `replaces`.
 - Independent support counts upstream groups, not sources. A mirror adds nothing. A conclusion counts as many groups as its weakest premise. Claims that rest only on each other are dropped.
+- A conclusion is also only as good as its weakest premise (`weakest_class`). A calculation on a hypothesis stays a hypothesis.
 - Two current claims for one fact are both kept as a conflict. The deployment lookup then abstains.
 - A conclusion ends when a premise ends, for example at an upgrade, or passes its review date.
 - A hypothesis and a claim without evidence are listed under `hypothetical_edges`. They are no part of the graph, and the lookup never gives one as an implementation.

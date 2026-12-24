@@ -34,14 +34,14 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
   const genDir = (g) => at("generations", `g${g.generation}-${g.manifest_sha256}`);
   const isGen = (g) => hasExactly(g, ["generation", "manifest_sha256"]) && Number.isSafeInteger(g.generation) && /^[0-9a-f]{64}$/.test(g.manifest_sha256);
 
-  const EMPTY = { active: null, high: null, notice: null };
+  const EMPTY = { active: null, high: null, notice: null, released: [] };
   function loadMark() {
     if (!fs.existsSync(mark)) {
       if (fs.readdirSync(at("notices")).length || fs.readdirSync(at("generations")).length) fail("watermark_missing", "cannot prove that this store is current");
       return EMPTY;
     }
     const m = parseCanonical(read(mark, "watermark_missing"), "watermark_corrupt");
-    if (!hasExactly(m, ["active", "high", "notice"]) || [m.active, m.high].some((g) => g !== null && !isGen(g)) || (m.notice !== null && !(hasExactly(m.notice, ["sequence", "sha256"]) && /^[0-9a-f]{64}$/.test(m.notice.sha256)))) fail("watermark_corrupt");
+    if (!hasExactly(m, ["active", "high", "notice", "released"]) || !Array.isArray(m.released) || !m.released.every(isGen) || [m.active, m.high].some((g) => g !== null && !isGen(g)) || (m.notice !== null && !(hasExactly(m.notice, ["sequence", "sha256"]) && /^[0-9a-f]{64}$/.test(m.notice.sha256)))) fail("watermark_corrupt");
     return m;
   }
   const saveMark = (m) => replace(mark, canonical(m));
@@ -72,20 +72,33 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
     return { record, digest: entry.digest };
   }
   /** Every generation on disk, for finding what was once served. The directory name pins the content. */
-  function everReleased() {
-    return fs.readdirSync(at("generations")).sort().map((name) => {
+  function everReleased(m) {
+    const names = fs.readdirSync(at("generations")).sort();
+    // A lost generation would make the list of revoked records shorter without a word.
+    if (m.released.some((g) => !names.includes(path.basename(genDir(g))))) fail("generation_missing", "restore it from a backup");
+    return names.map((name) => {
       const [, n, manifest_sha256] = /^g(\d+)-([0-9a-f]{64})$/.exec(name) ?? fail("generation_tampered"), g = { generation: Number(n), manifest_sha256 };
       const manifest = readPinned(read(path.join(genDir(g), "envelope.json"), "generation_missing"), { type: TYPES.manifest, sha256: manifest_sha256 });
       return { ...g, items: manifest.objects.map((o) => checkObject(o, read(path.join(genDir(g), "objects", o.digest.slice(7)), "object_missing"))) };
     });
   }
-  const locked = (fn) => withLock(at("writer.lock"), fn);
+  const locked = (fn) => withLock(at("writer.lockdb"), fn);
+
+  /** Puts a lost or damaged file of the applied notice back, also after it expired. Its digest is known, so nothing else fits. */
+  function repairNotice(m, bytes) {
+    const intact = (b) => { try { readPinned(b, { type: TYPES.notice, sha256: m.notice.sha256 }); return true; } catch { return false; } }, file = at("notices", `${m.notice.sha256}.json`);
+    if (!intact(bytes) || (fs.existsSync(file) && intact(fs.readFileSync(file)))) return false;
+    replace(file, bytes);
+    return true;
+  }
 
   return {
     /** Applies a signed notice. It takes effect at once, before any release work. */
     applyNotice(bytes) {
       return locked(() => {
-        const m = loadMark(), v = openEnvelope(bytes, { keyring, type: TYPES.notice, at: now() });
+        const m = loadMark();
+        if (m.notice && repairNotice(m, bytes)) return { sequence: m.notice.sequence, active: m.active, rolled_back: false };
+        const v = openEnvelope(bytes, { keyring, type: TYPES.notice, at: now() });
         const next = { notice: checkNotice(v.payload, { channel, at: now() }), sha256: v.sha256 };
         const file = at("notices", `${v.sha256}.json`);
         // A restored store can lack the current notice. The same signed notice repairs it; an older one does not.
@@ -125,16 +138,19 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
         const dead = deadRecords(items, notice);
         if (items.some((x) => dead.has(x.record.record_id))) fail("release_contains_revoked");
         for (const f of fs.readdirSync(at("staging"))) fs.rmSync(at("staging", f), { recursive: true, force: true });
-        if (!fs.existsSync(genDir(g))) {
+        // Files of this release that were damaged are replaced as a whole.
+        const whole = () => { try { loadGeneration(g); return true; } catch { return false; } };
+        if (!whole()) {
           const tmp = at("staging", randomBytes(8).toString("hex"));
           fs.mkdirSync(path.join(tmp, "objects"), { recursive: true, mode: 0o700 });
           flush(path.join(tmp, "envelope.json"), envelope);
           for (const [hex, b] of objects) flush(path.join(tmp, "objects", hex), b);
           faults("staged");
+          if (fs.existsSync(genDir(g))) fs.renameSync(genDir(g), `${tmp}-damaged`);
           fs.renameSync(tmp, genDir(g));
         }
         faults("promoted");
-        saveMark({ ...m, active: g, high: g });
+        saveMark({ ...m, active: g, high: g, released: [...m.released.filter((x) => !same(x, g)), g] });
         return { ...g, records: items.length };
       });
     },
@@ -155,7 +171,7 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
         if (!reason) { passages.push(p); continue; }
         out.push({ id: p.id, reason });
         // Lets a reader say that a claim is disputed or was replaced, without the text. Evaluation material leaves no trace.
-        if (reason !== "evaluation_material") hidden.push({ id: p.id, reason, supersedes: p.supersedes, claim: p.claim, stance: p.stance });
+        if (reason !== "evaluation_material") hidden.push({ id: p.id, reason, valid_from: p.valid_from, supersedes: p.supersedes, claim: p.claim, stance: p.stance });
       }
       return { release: { channel, generation: a.generation, manifest_sha256: a.manifest_sha256, expires_at: manifest.expires_at }, notice: { sequence: m.notice.sequence, sha256: m.notice.sha256 }, use, purpose, audience, passages, hidden, excluded: out };
     },
@@ -173,7 +189,7 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
      */
     revoked() {
       const m = loadMark(), { notice } = loadNotice(m, { history: true }), out = new Set(), live = new Set();
-      for (const g of everReleased()) {
+      for (const g of everReleased(m)) {
         const dead = deadRecords(g.items, notice), whole = generationRevoked(notice, g.generation);
         for (const { record } of g.items) if (whole || dead.has(record.record_id)) out.add(record.record_id); else if (same(g, m.active)) live.add(record.record_id);
       }

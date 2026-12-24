@@ -20,7 +20,9 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - Code and documents are ranked separately. A result is capped for each source and each pool.
 - When a passage belongs to a disputed claim, the other side is returned too. They are packed together or not at all.
 - At most `max_opposing` passages are added for each missing side. If the other side exists but this reader may not see it, or its review has expired, the passage has `other_side: "not_available"`.
-- Naming a function does not support an answer by itself. The rest of the question needs support too, in the same passage or in a related one.
+- Naming a function does not support an answer by itself. The rest of the question needs support too, in the same passage or in one that uses every part of the name. Both halves have to be current and in the result, and the pack drops the support when one half does not fit.
+- With `min_rerank`, the reranker alone decides what supports an answer. A passage that it did not score supports nothing.
+- A passage that this reader may not see counts only from its own `valid_from` date.
 - Text whose correction was revoked stays superseded.
 - A rejected or superseded finding is returned as history. It cannot support an answer by itself.
 - Vectors need the separate `embedding` right. `buildVectors()` accepts only a view for that use. They are bound to one model, dimension, text form and release. If any of them differs, the arm is skipped and the result lists it in `degraded`.

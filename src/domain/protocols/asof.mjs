@@ -1,26 +1,31 @@
 // The state of a dossier at one block, as it was known at one time.
 import { canonical, compare } from "../../lib/canonical.mjs";
 import { fail, utcMs } from "../../intake/kit.mjs";
-import { checkDossier, isDependency, isSingle } from "./dossier.mjs";
+import { checkDossier, EVIDENCE_CLASSES, isDependency, isSingle } from "./dossier.mjs";
 
 /**
  * Independent support of each claim: the upstream groups that its evidence ends in. Two sources with one upstream
  * count once. A conclusion needs all its premises, so it is only as well supported as the weakest one.
- * A claim that rests on itself never gets a value and is missing from the result.
+ * The weakest evidence class of a claim and its premises comes with it, so a calculation on a guess stays a guess.
+ * Claims in a circle get a value only through one that has a source of its own. The others are missing from the result.
  */
 function supportOf(claims, sources) {
-  const support = new Map();
-  for (let changed = true; changed;) {
-    changed = false;
+  const support = new Map(), rank = (k) => EVIDENCE_CLASSES.indexOf(k);
+  const settle = (grounded) => {
+    let changed = false;
     for (const c of claims) {
-      const parts = c.derived_from.map((p) => support.get(p));
-      if (parts.includes(undefined)) continue;
-      const own = [...new Set(c.source_ids.filter((s) => sources.has(s)).map((s) => sources.get(s).upstream_group))].sort(compare);
+      const premises = c.derived_from.map((p) => support.get(p)).filter((p) => p || !grounded);
+      if (support.has(c.id) || premises.includes(undefined)) continue;
+      const parts = premises.map((p) => p.groups), own = [...new Set(c.source_ids.filter((s) => sources.has(s)).map((s) => sources.get(s).upstream_group))].sort(compare);
       if (own.length || !parts.length) parts.push(own);
-      const least = parts.reduce((x, y) => (y.length < x.length ? y : x));
-      if (!support.has(c.id)) { support.set(c.id, least); changed = true; }
+      if (grounded && !own.length) continue;
+      support.set(c.id, { groups: parts.reduce((x, y) => (y.length < x.length ? y : x)), weakest: [c.evidence_class, ...premises.map((p) => p.weakest)].reduce((x, y) => (rank(y) > rank(x) ? y : x)) });
+      changed = true;
+      if (grounded) break;
     }
-  }
+    return changed;
+  };
+  while (settle(false) || settle(true));
   return support;
 }
 
@@ -37,8 +42,10 @@ export function asOf(dossier, { block, known_at }, { withdrawn = [] } = {}) {
   const gone = new Set(withdrawn);
   const sources = new Map(dossier.sources.filter((s) => utcMs(s.captured_at) <= now && !gone.has(s.id) && !gone.has(s.record_id)).map((s) => [s.id, s]));
   const known = dossier.claims.filter((c) => utcMs(c.known_at) <= now);
-  const excluded = [], recordsOf = (ids) => ids.map((id) => dossier.sources.find((s) => s.id === id).record_id).filter(Boolean);
-  const drop = (c, reason) => { excluded.push({ claim_id: c.id, reason, source_ids: c.source_ids, record_ids: recordsOf(c.source_ids) }); return false; };
+  const excluded = [], byId = new Map(dossier.claims.map((c) => [c.id, c])), recordsOf = (ids) => ids.map((id) => dossier.sources.find((s) => s.id === id).record_id).filter(Boolean);
+  /** The sources of a claim and of everything it was derived from. */
+  const roots = (c) => { const seen = new Set([c.id]), out = new Set(); for (const id of seen) { const x = byId.get(id); x.source_ids.forEach((s) => out.add(s)); x.derived_from.forEach((p) => seen.add(p)); } return [...out].sort(compare); };
+  const drop = (c, reason) => { excluded.push({ claim_id: c.id, reason, source_ids: roots(c), record_ids: recordsOf(roots(c)) }); return false; };
 
   // A claim stands while a source of its own stands, or every claim it was derived from.
   const standing = new Map(known.map((c) => [c.id, c])), replaced = new Set(known.filter((c) => c.replaces !== null).map((c) => c.replaces));
@@ -63,7 +70,7 @@ export function asOf(dossier, { block, known_at }, { withdrawn = [] } = {}) {
   const support = supportOf([...current.values()], sources), claims = [];
   for (const c of current.values()) {
     if (!support.has(c.id)) { drop(c, "circular"); continue; }
-    claims.push({ ...c, independent_groups: support.get(c.id), sources: c.source_ids.filter((s) => sources.has(s)).map((s) => { const { id, upstream_group, revision, digest, citation, record_id } = sources.get(s); return { id, upstream_group, revision, digest, citation, ...(record_id ? { record_id } : {}) }; }) });
+    claims.push({ ...c, independent_groups: support.get(c.id).groups, weakest_class: support.get(c.id).weakest, root_source_ids: roots(c), root_record_ids: recordsOf(roots(c)), sources: c.source_ids.filter((s) => sources.has(s)).map((s) => { const { id, upstream_group, revision, digest, citation, record_id } = sources.get(s); return { id, upstream_group, revision, digest, citation, ...(record_id ? { record_id } : {}) }; }) });
   }
   claims.sort((a, b) => compare(a.id, b.id));
 
@@ -77,8 +84,8 @@ export function asOf(dossier, { block, known_at }, { withdrawn = [] } = {}) {
   for (const c of claims) if (disputed.has(c.id)) c.disputed = true;
   // An address is knowledge too. It is shown only while its source is known and not withdrawn.
   const entities = dossier.entities.filter((e) => claims.some((c) => c.subject === e.id || c.object.entity === e.id)).map((e) => ("value" in e.address && !sources.has(e.address.source_id) ? { ...e, address: { unknown: "no source for the address at this time" } } : e));
-  const edge = (c) => ({ from: c.subject, predicate: c.predicate, to: c.object.entity, claim_id: c.id, evidence_class: c.evidence_class, confidence: c.confidence, independent_groups: c.independent_groups, sources: c.sources, derived_from: c.derived_from, ...(c.disputed ? { disputed: true } : {}) });
-  const links = claims.filter((c) => "entity" in c.object), guess = (c) => c.evidence_class === "hypothesis" || !c.independent_groups.length;
+  const edge = (c) => ({ from: c.subject, predicate: c.predicate, to: c.object.entity, claim_id: c.id, evidence_class: c.evidence_class, weakest_class: c.weakest_class, confidence: c.confidence, independent_groups: c.independent_groups, sources: c.sources, derived_from: c.derived_from, ...(c.disputed ? { disputed: true } : {}) });
+  const links = claims.filter((c) => "entity" in c.object), guess = (c) => c.weakest_class === "hypothesis" || !c.independent_groups.length;
   return {
     schema: "dsi.dossier-view.v1", dossier_id: dossier.dossier_id, protocol_id: dossier.protocol_id, network: dossier.network, market: dossier.market, synthetic: dossier.synthetic, support: dossier.support,
     block, known_at, entities,

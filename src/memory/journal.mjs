@@ -43,7 +43,7 @@ export function openJournal({ dir, watermark, faults = () => {} }) {
     entries: () => read().entries,
     /** guard(entries) sees the log under the lock. It throws, or returns false when there is nothing to add. */
     append(event, guard = () => true) {
-      return withLock(path.join(root, "writer.lock"), () => {
+      return withLock(path.join(root, "writer.lockdb"), () => {
         const { entries, head, bytes } = read(), body = { seq: entries.length, prev: head, event }, e = { ...body, digest: digest(body) };
         if (guard(entries) === false) return null;
         // The first mark comes before the first entry. A crash between them would otherwise look like a lost mark.

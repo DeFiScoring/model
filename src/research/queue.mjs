@@ -13,11 +13,22 @@ export const closureSubject = (gap, record_ids) => ({ schema: "dsi.gap-closure.v
 export function openQueue({ dir, watermark, withdrawn, released = () => false }) {
   if (typeof withdrawn !== "function") fail("revocation_state_missing");
   const log = openJournal({ dir, watermark });
-  /** Everything that was ever withdrawn. A later call that forgets the list does not bring material back. */
+  /**
+   * Everything that was ever withdrawn. A later call that forgets the list does not bring material back. A record
+   * comes back only when it is no longer listed and the active release serves it.
+   */
   function withdrawnNow() {
     const now = withdrawn();
     if (!Array.isArray(now) || now.some((x) => typeof x !== "string")) fail("revocation_state_missing");
-    return new Set([...log.entries().filter((e) => e.type === "withdrawn").flatMap((e) => e.ids), ...now]);
+    return new Set([...remembered().filter((x) => released(x) !== true), ...now]);
+  }
+  const remembered = () => log.entries().filter((e) => e.type === "withdrawn").flatMap((e) => e.ids);
+  /** The same, and writes down what is new. */
+  function remember(at) {
+    if (!isUtc(at)) fail("as_of_required");
+    const gone = withdrawnNow(), had = new Set(remembered()), fresh = [...gone].filter((x) => !had.has(x)).sort();
+    if (fresh.length) log.append({ type: "withdrawn", ids: fresh, at });
+    return gone;
   }
   function load(gone) {
     const items = new Map();
@@ -47,8 +58,7 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false })
      */
     submit(gaps, { at, open_work = [] }) {
       if (!isUtc(at)) fail("as_of_required");
-      const gone = withdrawnNow(), items = load(gone), stored = new Set(log.entries().filter((e) => e.type === "withdrawn").flatMap((e) => e.ids)), fresh = [...gone].filter((x) => !stored.has(x)).sort(), n = { added: 0, updated: 0, unchanged: 0, covered: 0, excluded: 0 };
-      if (fresh.length) log.append({ type: "withdrawn", ids: fresh, at });
+      const gone = remember(at), items = load(gone), n = { added: 0, updated: 0, unchanged: 0, covered: 0, excluded: 0 };
       for (const gap of gaps) {
         if (uses(gap, gone)) { n.excluded++; continue; }
         const old = items.get(gap.id), same = old !== undefined && unchanged(old, gap);
@@ -62,12 +72,12 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false })
     withdrawn: () => [...withdrawnNow()].sort(),
     /** Open gaps, most urgent first. A gap that rests on withdrawn material is left out from the moment of the withdrawal. */
     list({ at, status = "open" }) {
-      const gone = withdrawnNow();
+      const gone = remember(at);
       return [...load(gone).values()].filter((i) => i.status === status && !uses(i.gap, gone)).map((i) => ({ ...i, overdue: utcMs(i.gap.proposed_expiry) <= utcMs(at) })).sort((a, b) => byPriority(a.gap, b.gap));
     },
     /** Closing needs released evidence and a human reviewer. The gap's own finding cannot close it. */
     close({ gap_id, record_ids, decision, at }) {
-      const gone = withdrawnNow(), item = load(gone).get(gap_id);
+      const gone = remember(at), item = load(gone).get(gap_id);
       if (!item || item.status === "closed") fail("gap_not_open");
       if (!Array.isArray(record_ids) || !record_ids.length || record_ids.some((r) => gone.has(r) || released(r) !== true)) fail("closure_without_released_evidence");
       if (record_ids.every((r) => item.gap.evidence.record_ids.includes(r))) fail("closure_repeats_the_problem");

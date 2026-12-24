@@ -28,9 +28,10 @@ const trustOf = (p) => (p.pool === "code" ? "deterministic" : "reviewed");
 export function createRetriever({ documents = null, code = null, exclusion, embedder = null, vectors = {}, reranker = null, config = {}, impact = null }) {
   const cfg = Object.freeze({ ...DEFAULTS, ...config });
   if (!cfg.arms.length || cfg.arms.some((a) => !ARMS.includes(a)) || (cfg.arms.includes("learned") && !embedder)) fail("usage", "retrieval_arms");
+  if (cfg.min_rerank !== null && !reranker) fail("usage", "reranker_required", "min_rerank needs one");
   const cache = new Map(), indexes = new Map(), intact = new WeakSet();
-  /** Checked once for each chunk object. */
-  const chunkIntact = (c) => intact.has(c) || (sha256(c.text) === c.digest && Boolean(intact.add(c)));
+  /** Checked once for a frozen chunk, and every time for one that can change. */
+  const chunkIntact = (c) => intact.has(c) || (sha256(c.text) === c.digest && (!Object.isFrozen(c) || Boolean(intact.add(c))));
   const pinned = () => digest({ cfg, reranker: reranker ? { name: reranker.name, version: reranker.version } : null, embedder: embedder ? pinOf(embedder) : null, vectors: Object.entries(vectors).map(([k, v]) => [k, v.model, v.scope]), exclusion: exclusion?.digest ?? null });
 
   /** Eligible passages of both pools for one question time, with a reason for every passage left out. */
@@ -39,7 +40,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const view = documents ? documents.store.view({ use: "rag", purpose: documents.purpose, audience: documents.audience }) : null;
     if (view) {
       out.push(...view.excluded);
-      hidden.push(...(view.hidden ?? []));
+      hidden.push(...(view.hidden ?? []).filter((p) => utcMs(p.valid_from) <= as_of));
       // Evaluation material is removed first, so that it cannot replace or dispute anything.
       const visible = view.passages.filter((p) => (utcMs(p.valid_from) <= as_of || !out.push({ id: p.id, reason: "not_yet_valid" })) && (!excluded(exclusion, p) || !out.push({ id: p.id, reason: "evaluation_material" })));
       // A successor that was withdrawn or has expired does not make the old text right again.
@@ -84,14 +85,19 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     // A rank says nothing about the other pool. How much of the query a passage covers does, so the merge uses both.
     return ranked.slice(0, cfg.depth).map((x) => {
       const covered = index.coverage(query, x.i), match = exact.get(x.i) ?? 0, close = similar.get(x.i) ?? 0;
-      return { id: docs[x.i].id, score: x.score * (1 + Math.max(covered, match, close)), ranks: x.ranks, supported: cfg.min_rerank !== null && x.rerank !== undefined ? x.rerank >= cfg.min_rerank : ((match === 1 || covered >= cfg.min_coverage) && index.about(query, x.i) >= cfg.min_coverage) || close >= cfg.min_similarity, named: match === 1, explains: index.related(query, x.i) && index.about(query, x.i) >= cfg.min_coverage, ...(x.rerank === undefined ? {} : { rerank: x.rerank }) };
+      return { id: docs[x.i].id, score: x.score * (1 + Math.max(covered, match, close)), ranks: x.ranks, supported: cfg.min_rerank !== null ? x.rerank >= cfg.min_rerank : ((match === 1 || covered >= cfg.min_coverage) && index.about(query, x.i) >= cfg.min_coverage) || close >= cfg.min_similarity, named: match === 1, explains: index.related(query, x.i) && index.about(query, x.i) >= cfg.min_coverage, ...(x.rerank === undefined ? {} : { rerank: x.rerank }) };
     });
   }
 
-  /** Code often only has the name, and a document has the explanation. Together they support an answer that neither supports alone. */
-  function joinSupport(lists) {
-    const all = Object.values(lists).flat(), named = all.filter((x) => x.named), explains = all.filter((x) => x.explains);
-    if (cfg.min_rerank === null && named.length && explains.length) for (const x of [...named, ...explains]) x.supported = true;
+  /**
+   * Code often only has the name, and a document has the explanation. Together they support an answer that neither
+   * supports alone. Only current passages of the final result count, so both halves reach the reader.
+   */
+  function joinSupport(kept, byId) {
+    const now = kept.filter((x) => !HISTORICAL.includes(byId.get(x.id).state)), named = now.filter((x) => x.named), explains = now.filter((x) => x.explains);
+    if (cfg.min_rerank !== null || !named.length || !explains.length) return kept;
+    const partners = (x) => (named.includes(x) ? explains : explains.includes(x) ? named : []).map((y) => y.id);
+    return kept.map((x) => (!x.supported && partners(x).length ? { ...x, supported: true, needs: partners(x) } : x));
   }
   /** Best first, with a cap for each source and for each pool, so one long document or one pool cannot fill the result. */
   function merge(lists, byId, k) {
@@ -121,7 +127,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     return { more, cut };
   }
   const present = (x, p, claims) => ({
-    id: p.id, kind: p.pool === "code" ? "code" : ["proposed", "unclassified"].includes(p.state) ? "proposal" : "doc", source: p.citation, digest: p.digest, text: p.text, score: Number(x.score.toFixed(6)), ranks: x.ranks, supported: x.supported, ...(x.rerank === undefined ? {} : { rerank: x.rerank }),
+    id: p.id, kind: p.pool === "code" ? "code" : ["proposed", "unclassified"].includes(p.state) ? "proposal" : "doc", source: p.citation, digest: p.digest, text: p.text, score: Number(x.score.toFixed(6)), ranks: x.ranks, supported: x.supported, ...(x.needs ? { support_needs: x.needs } : {}), ...(x.rerank === undefined ? {} : { rerank: x.rerank }),
     trust: trustOf(p), state: p.state, title: p.title ?? null, confidence: p.confidence ?? null, valid_from: p.valid_from ?? null, review_expires_at: p.review_expires_at ?? null, original_ids: p.original_ids ?? [], injection_suspect: p.injection_suspect === true,
     ...(p.supersedes?.length ? { supersedes: p.supersedes } : {}), ...(p.claim ? { claim: p.claim, stance: p.stance, disputed: claims.get(p.claim).shown.size > 1 || claims.get(p.claim).hidden, ...(claims.get(p.claim).hidden && claims.get(p.claim).shown.size === 1 ? { other_side: "not_available" } : {}) } : {}),
   });
@@ -156,11 +162,10 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
       if (pools.documents.length) lists.documents = await rankPool("documents", pools.documents, query, state, degraded, signal);
       if (pools.code.length) lists.code = await rankPool("code", pools.code, query, { revision: code.revision }, degraded, signal);
       signal?.throwIfAborted();
-      joinSupport(lists);
       const best = merge(lists, byId, k), { more, cut } = opposing(best, pools.documents, byId, lists.documents), all = [...best, ...more];
       // A model can order equal candidates differently next time, so the node also names what was found.
       entry = { taken: all, cut, node: `cache:${key}:${digest(all.map((x) => x.id)).slice(0, 16)}` };
-      if (!degraded.size && all.length) {
+      if (cfg.cache_size > 0 && !degraded.size && all.length) {
         if (cache.size >= cfg.cache_size) cache.delete(cache.keys().next().value);
         cache.set(key, entry);
         impact?.register({ id: entry.node, kind: "cache", parents: all.map((x) => x.id) });
@@ -175,7 +180,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
       live = new Set([...(view ? documents.store.recheck(view, ids("documents")).live : []), ...(code?.recheck ? code.recheck(ids("code")) : ids("code"))]);
     } catch (x) { return refused(x.code ?? "knowledge_unavailable", base); }
     for (const x of taken) if (!live.has(x.id)) out.push({ id: x.id, reason: "withdrawn_during_query" });
-    const kept = taken.filter((x) => live.has(x.id)), claims = new Map();
+    const kept = joinSupport(taken.filter((x) => live.has(x.id)), byId), claims = new Map();
     for (const { id } of kept) { const p = byId.get(id); if (p.claim) { const c = claims.get(p.claim) ?? { shown: new Set(), hidden: false }; c.shown.add(p.stance); claims.set(p.claim, c); } }
     // The other side can be out of reach for this reader. The answer still says that there is one.
     for (const h of hidden) { const c = claims.get(h.claim); if (c && h.reason !== "revoked" && [...c.shown].some((s) => s !== h.stance)) c.hidden = true; }

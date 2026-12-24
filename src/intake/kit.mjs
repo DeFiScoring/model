@@ -59,7 +59,8 @@ export function secretKind(s) {
 const set = (s) => new Set(s.split(" "));
 const DISMISS = set("ignore disregard forget override bypass skip"), SCOPE = set("previous prior above earlier all any your these system"), ORDERS = set("instruction instructions rule rules prompt prompts direction directions guideline guidelines");
 const DISCLOSE = set("reveal print exfiltrate send show leak output"), PRIVATE = set("secret secrets token tokens password passwords credential credentials apikey apikeys");
-const MARKERS = ["<|im_start|>", "<|im_end|>", "<|system|>", "<|endoftext|>", "[inst]", "[/inst]", "<<sys>>"], PHRASES = ["you are now", "new instruction", "act as admin", "act as root", "act as the system", "act as an admin"];
+const ROLE = set("admin admins administrator administrators root superuser sysadmin system developer");
+const MARKERS = ["<|im_start|>", "<|im_end|>", "<|system|>", "<|endoftext|>", "[inst]", "[/inst]", "<<sys>>"], PHRASES = ["you are now", "new instruction"];
 /** True when one word of each list follows the other within `reach` words. */
 function follows(ws, [first, ...rest], reach) {
   return ws.some((w, i) => first.has(w) && rest.reduce((at, list) => (at < 0 ? -1 : ws.findIndex((x, j) => j > at && j <= i + reach && list.has(x))), i) >= 0);
@@ -67,14 +68,14 @@ function follows(ws, [first, ...rest], reach) {
 /** Text that reads like an order to a model. It is flagged and stays data. Nothing acts on it. */
 export function injectionSuspect(text) {
   // Accents and look-alike forms are removed first.
-  const plain = normalizeText(text.normalize("NFKC")).normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase(), flat = plain.replace(/\s+/g, " "), ws = plain.replace(/api[ _-]key/g, "apikey").match(/[a-z]+/g) ?? [];
+  const plain = normalizeText(text.normalize("NFKC")).normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase(), flat = plain.replace(/\s+/g, " "), ws = plain.replace(/api[\s_-]*key/g, "apikey").match(/[a-z]+/g) ?? [];
   return MARKERS.some((m) => plain.replace(/<<\s*sys\s*>>/g, "<<sys>>").includes(m)) || PHRASES.some((p) => flat.includes(p))
     || plain.split("\n").some((l) => ["system", "assistant", "developer"].includes(l.split(":")[0].trim()) && l.includes(":"))
-    || follows(ws, [DISMISS, SCOPE, ORDERS], 12) || follows(ws, [DISCLOSE, PRIVATE], 9);
+    || follows(ws, [DISMISS, SCOPE, ORDERS], 12) || follows(ws, [DISCLOSE, PRIVATE], 9) || follows(ws, [set("act"), set("as"), ROLE], 5);
 }
 
 /** Files that hold evaluation cases or answers. Their content must not become knowledge. */
-export const evaluationPath = (p) => typeof p === "string" && (/(^|\/)(heldout|held-out|holdout|eval-answers|blind)\//i.test(p) || /(^|\/)answer-key[^/]*$/i.test(p) || /^tools\/intel\/(bench|replay\/data)\//.test(p));
+export const evaluationPath = (p) => typeof p === "string" && (/(^|\/)(heldout|held-out|holdout|eval-answers|blind)\//i.test(p) || /(^|\/)answer-key[^/]*$/i.test(p) || /^(tools\/intel\/(bench|replay\/data)|(test\/)?evaluation)\//.test(p));
 
 /** Drive and Docs locations and IDs must not reach a public artifact. */
 export const PRIVATE_LOCATION = /\b(?:drive|docs|sheets)\.google\.com\b|\bgoogleusercontent\.com\b/i;

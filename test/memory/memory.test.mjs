@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { digest } from "../../src/lib/canonical.mjs";
@@ -11,6 +10,7 @@ import { fingerprint, normalizeMessage } from "../../src/memory/fingerprint.mjs"
 import { buildFixture, minimize } from "../../src/memory/fixture.mjs";
 import { replayTasks } from "../../src/memory/replay.mjs";
 import { openMemory, revocationsOf } from "../../src/memory/store.mjs";
+import { killedWriter } from "../intake/support/killed-writer.mjs";
 import { samples } from "../support/samples.mjs";
 import { tempDir } from "../support/repo.mjs";
 import { admitAll, channel } from "../knowledge/support/release.mjs";
@@ -166,7 +166,7 @@ test("an exclusion that is added later hides stored entries and attempts", (t) =
 test("a second writer cannot replace an entry between check and write", (t) => {
   const base = tempDir(t); let race = null; const { m, open } = setup(t, { base, revocations: () => { const go = race; race = null; go?.(); return { sequence: 1, withdrawn: [] }; } }), other = open();
   race = () => { race = null; other.admit(submission(repair("exp.clock", {}, { cause: { id: "cause.other", text: "Another cause." } }))); }; assert.equal(code(() => m.admit(submission(repair()))), "experience_changed"); assert.deepEqual(ask(open()).hits.map((h) => h.body.cause.id), ["cause.other"]);
-  fs.writeFileSync(path.join(base, "verified", "writer.lock"), String(spawnSync(process.execPath, ["-e", ""]).pid)); assert.equal(m.admit(submission(repair("exp.after-kill"))).status, "admitted");
+  killedWriter(path.join(base, "verified", "writer.lockdb")); assert.equal(m.admit(submission(repair("exp.after-kill"))).status, "admitted");
 });
 test("an attempt counts from the day it was written down", (t) => {
   const { m } = setup(t, { now: () => Date.parse("2026-06-01T00:00:00Z") }); m.recordAttempt(attempt()); assert.deepEqual(tries(m, "2026-02-01T00:00:00Z"), []); assert.deepEqual(tries(m, "2026-06-02T00:00:00Z"), ["attempt.timeout"]);
@@ -175,4 +175,17 @@ test("a replay hides the answer, what replaced it and its traces, and refuses a 
   const { m } = setup(t); m.admit(submission(repair("exp.old"))); m.admit(submission(repair("exp.answer", { task_id: "task.past", supersedes: "exp.old" }), { at: "2026-01-11T00:00:00Z" })); m.admit(submission(repair("exp.answer-2", { supersedes: "exp.answer" }), { at: "2026-01-12T00:00:00Z" }));
   m.withdraw({ input: "exp.answer", reason: "x", at: LATER }); const r = ask(m, { replay: { task_id: "task.past", base_sha: hex("z", 40) } }); assert.deepEqual([r.hits.map((h) => h.id), r.history, r.withheld], [["exp.old"], [], 0]);
   assert.equal(code(() => ask(m, { replay: { task_id: "task.past" } })), "replay_task_malformed"); await assert.rejects(replayTasks({ memory: m, tasks: [{ id: "a", fingerprint: FP, as_of: LATER, repo: REPO, true_cause: "c", answer: {} }] }), { code: "replay_task_malformed" });
+});
+// Cases from the second independent review.
+test("an attempt cannot take the name of a record, and a plain parent id reaches an entry", (t) => {
+  const { m } = setup(t); for (const id of ["doc.input", "exp.clock"]) assert.equal(code(() => m.recordAttempt(attempt(id))), "memory_malformed"); assert.equal(code(() => m.admit(submission(repair("doc.input")))), "memory_malformed");
+  m.admit(submission(repair())); m.admit(submission(repair("exp.child", { parents: ["exp.clock"] }))); m.withdraw({ input: "exp.clock", reason: "wrong", at: "2026-01-20T00:00:00Z" }); assert.deepEqual(ask(m).hits, []);
+});
+test("an entry that was withdrawn before it existed stays out", (t) => {
+  const { m, open } = setup(t); m.withdraw({ input: "exp.clock", reason: "wrong", at: "2026-01-20T00:00:00Z" }); for (const x of [m, open()]) { try { x.admit(submission(repair())); } catch { /* refused */ } assert.deepEqual(ask(x).hits, []); }
+});
+test("a replay shows nothing that was derived from the answer, at any distance", (t) => {
+  const { m } = setup(t), other = { task_id: "task.other" }; m.admit(submission(repair("exp.answer"))); m.recordAttempt(attempt("attempt.leak", { ...other, parents: ["memory:exp.answer"] }));
+  m.admit(submission(repair("exp.by-attempt", other, { failed_attempts: ["attempt.leak"] }))); m.admit(submission(repair("exp.by-id", { ...other, parents: ["exp.answer"] }))); m.admit(submission(repair("exp.free", other)));
+  const replay = { task_id: "task.limiter", base_sha: hex("elsewhere", 40) }; assert.deepEqual(ask(m, { replay }).hits.map((h) => h.id), ["exp.free"]); assert.deepEqual(m.attempts({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z", replay }), []); assert.equal(m.attempts({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z" }).length, 1);
 });

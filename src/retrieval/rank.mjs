@@ -59,8 +59,8 @@ export function buildIndex(docs, { dim = 1024 } = {}) {
       const names = new Set(literals(q).flatMap(words)), rest = names.size ? [...new Set(words(q))].filter((w) => !names.has(w) && !LOOKUP.has(w)) : [];
       return rest.length ? this.coverage(rest.join(" "), i) : 1;
     },
-    /** True when the passage holds a part of a named identifier, such as "ray" for rayMul. */
-    related: (q, i) => literals(q).flatMap(words).some((w) => bags[i].m.has(w)),
+    /** True when the passage uses every part of a named identifier, in full or as the start of a word: "ray" and "multiplication" for rayMul. */
+    related: (q, i) => literals(q).some((l) => { const parts = words(l).slice(1); return parts.length > 1 && parts.every((w) => bags[i].m.has(w) || (w.length > 2 && [...bags[i].m.keys()].some((k) => k.startsWith(w)))); }),
   };
 }
 

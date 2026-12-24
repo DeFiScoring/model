@@ -1,28 +1,14 @@
-// One writer per store. A lock whose process has ended is taken over, so a killed process blocks nobody.
-import fs from "node:fs";
+// One writer per store. The lock belongs to the operating system, through the file lock of the built-in SQLite.
+// It ends with the process that holds it, so a killed writer blocks nobody. The file stays and holds no data.
+// A lock made of a file that is created and deleted cannot do this: whoever removes a stale one can also remove a new one.
 import { fail } from "./kit.mjs";
 
-const held = new Set();
-const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
-function claim(file) {
-  try { fs.writeFileSync(file, String(process.pid), { flag: "wx", mode: 0o600 }); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; }
-}
-/** True when the writer named in the lock is gone. A lock with our own number that we do not hold is from an earlier process. */
-function abandoned(file) {
-  let text;
-  try { text = fs.readFileSync(file, "utf8"); } catch (e) { if (e.code === "ENOENT") return true; throw e; }
-  const pid = Number(text);
-  // An empty file is a lock that is just being written.
-  if (!Number.isSafeInteger(pid) || pid < 1) return false;
-  return pid === process.pid ? !held.has(file) : !running(pid);
-}
+const BUSY = 5;
 export function withLock(file, fn) {
-  if (!claim(file)) {
-    // A second lock around the takeover, so that two processes cannot both decide to remove the first one.
-    const takeover = `${file}.takeover`;
-    if (held.has(file) || !abandoned(file) || !claim(takeover)) fail("store_locked", "another writer is active");
-    try { if (!abandoned(file)) fail("store_locked"); fs.rmSync(file, { force: true }); if (!claim(file)) fail("store_locked"); } finally { fs.rmSync(takeover, { force: true }); }
-  }
-  held.add(file);
-  try { return fn(); } finally { held.delete(file); fs.rmSync(file, { force: true }); }
+  // Loaded here and not at the start, because Node 22 prints a warning that this module is experimental.
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite"), db = new DatabaseSync(file, { timeout: 0 });
+  try {
+    try { db.exec("PRAGMA journal_mode = MEMORY; BEGIN EXCLUSIVE"); } catch (e) { if (e.errcode === BUSY) fail("store_locked", "another writer is active"); throw e; }
+    return fn();
+  } finally { db.close(); }
 }

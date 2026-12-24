@@ -4,7 +4,7 @@ import path from "node:path";
 import { compare, digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { utcMs } from "../intake/kit.mjs";
-import { admitExperience, checkAttempt, nowExcluded } from "./admission.mjs";
+import { admitExperience, checkAttempt, nodeOf, nowExcluded } from "./admission.mjs";
 import { openJournal } from "./journal.mjs";
 
 /**
@@ -16,8 +16,7 @@ import { openJournal } from "./journal.mjs";
 export function openMemory({ attempts, verified, watermarks, impact, revocations, exclusion, faults, now: clock = () => Date.now() }) {
   if (path.resolve(attempts) === path.resolve(verified)) fail("usage", "stores_must_be_separate");
   const tried = openJournal({ dir: attempts, watermark: path.join(watermarks, "attempts.json"), faults }), proven = openJournal({ dir: verified, watermark: path.join(watermarks, "verified.json"), faults });
-  const node = (id) => `memory:${id}`, tryNode = (id) => `attempt:${id}`;
-  const cited = (x) => (x.body.citations ?? []).flatMap((c) => (c.kind === "document" ? [c.source_id, c.object_digest, c.text_digest] : [`${c.repo}@${c.commit}`, c.span_sha256]));
+    const cited = (x) => (x.body.citations ?? []).flatMap((c) => (c.kind === "document" ? [c.source_id, c.object_digest, c.text_digest] : [`${c.repo}@${c.commit}`, c.span_sha256]));
 
   /** Loads the verified store, applies current revocations and registers every entry in the impact map. */
   function load() {
@@ -28,12 +27,12 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     const entries = new Map(), notes = [];
     for (const e of events) if (e.type === "admit") entries.set(e.experience.id, e); else notes.push(e);
     const attempted = tried.entries().map((e) => e.attempt);
-    for (const a of attempted) impact.register({ id: tryNode(a.id), kind: "memory", parents: [...new Set([...a.parents, ...(a.receipt_digest ? [a.receipt_digest] : []), `task:${a.task_id}`])] });
+    for (const a of attempted) impact.register({ id: nodeOf(a.id), kind: "memory", parents: [...new Set([...a.parents.map(nodeOf), ...(a.receipt_digest ? [a.receipt_digest] : []), `task:${a.task_id}`])] });
     for (const e of entries.values()) {
       const x = e.experience;
-      impact.register({ id: node(x.id), kind: "memory", parents: [...new Set([...x.parents, ...e.receipt_digests, e.decision_digest, ...cited(x), ...(x.body.failed_attempts ?? []).map(tryNode)])] });
+      impact.register({ id: nodeOf(x.id), kind: "memory", parents: [...new Set([...x.parents.map(nodeOf), ...e.receipt_digests, e.decision_digest, ...cited(x), ...(x.body.failed_attempts ?? []).map(nodeOf)])] });
     }
-    const gone = new Set([...now.withdrawn, ...notes.filter((n) => n.type === "withdraw").map((n) => n.input)]), changed = impact.withdraw([...gone]);
+    const gone = new Set([...now.withdrawn, ...notes.filter((n) => n.type === "withdraw").map((n) => n.input)].map(nodeOf)), changed = impact.withdraw([...gone]);
     const live = (id) => impact.isLive(id) && !gone.has(id) && !impact.withdrawn().includes(id);
     return { entries, notes, now, changed, live, attempted: new Set(attempted.map((a) => a.id)) };
   }
@@ -46,10 +45,14 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     return utcMs(x.review_expires_at) <= time ? "review_expired" : "current";
   }
 
-  /** Entries that hold the answer to a replayed task, with everything that supersedes them or was derived from them. */
-  function answerOf(entries, { task_id, base_sha }) {
-    const out = new Set([...entries.values()].filter(({ experience: x }) => x.task_id === task_id || x.body.pre_fix_sha === base_sha).map((e) => e.experience.id));
-    for (let grew = true; grew;) { grew = false; for (const { experience: x } of entries.values()) if (!out.has(x.id) && (out.has(x.supersedes) || x.parents.some((p) => p.startsWith("memory:") && out.has(p.slice(7))))) { out.add(x.id); grew = true; } }
+  /** Everything that holds the answer to a replayed task: its own entries and attempts, and all that replaced or was derived from them. */
+  function answerOf(state, { task_id, base_sha }) {
+    if (typeof task_id !== "string" || !task_id || !/^[0-9a-f]{40}$/.test(base_sha)) fail("usage", "replay_task_malformed", "task_id and base_sha");
+    const all = [
+      ...[...state.entries.values()].map(({ experience: x }) => ({ id: x.id, own: x.task_id === task_id || x.body.pre_fix_sha === base_sha, from: [x.supersedes, ...x.parents, ...(x.body.failed_attempts ?? [])] })),
+      ...tried.entries().map(({ attempt: a }) => ({ id: a.id, own: a.task_id === task_id || a.pre_fix_sha === base_sha, from: a.parents })),
+    ], out = new Set(all.filter((x) => x.own).map((x) => nodeOf(x.id)));
+    for (let grew = true; grew;) { grew = false; for (const x of all) if (!out.has(nodeOf(x.id)) && x.from.some((p) => p && out.has(nodeOf(p)))) { out.add(nodeOf(x.id)); grew = true; } }
     return out;
   }
 
@@ -64,10 +67,11 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       return added === null ? { status: "duplicate" } : { status: "recorded", trust: "unverified" };
     },
     /** Earlier tries with this symptom. They are leads, never evidence. */
-    attempts({ fingerprint, as_of }) {
+    attempts({ fingerprint, as_of, replay = null }) {
       const time = utcMs(as_of), state = load();
       if (Number.isNaN(time)) fail("usage", "as_of_required");
-      return tried.entries().filter(({ attempt: a, logged_at }) => a.fingerprint === fingerprint && Math.max(utcMs(a.recorded_at), utcMs(logged_at)) <= time && state.live(tryNode(a.id)) && !nowExcluded(a, exclusion)).map(({ attempt }) => ({ ...attempt, trust: "unverified" }));
+      const answers = replay ? answerOf(state, replay) : new Set();
+      return tried.entries().filter(({ attempt: a, logged_at }) => !answers.has(nodeOf(a.id)) && a.fingerprint === fingerprint && Math.max(utcMs(a.recorded_at), utcMs(logged_at)) <= time && state.live(nodeOf(a.id)) && !nowExcluded(a, exclusion)).map(({ attempt }) => ({ ...attempt, trust: "unverified" }));
     },
 
     admit({ experience, receipts, decision, at }) {
@@ -82,7 +86,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       if (experience.supersedes !== null && !state.entries.has(experience.supersedes)) fail("refused", "supersedes_unknown_entry");
       const tries = experience.body.failed_attempts ?? [], gone = new Set(impact.withdrawn());
       if (tries.some((a) => !state.attempted.has(a))) fail("refused", "unknown_attempt");
-      if ([...experience.parents, ...cited(experience), ...ok.receipt_digests, ok.decision_digest].some((p) => gone.has(p)) || tries.some((a) => !state.live(tryNode(a)))) fail("refused", "input_withdrawn");
+      if ([experience.id, ...experience.parents].map(nodeOf).some((p) => gone.has(p)) || [...cited(experience), ...ok.receipt_digests, ok.decision_digest].some((p) => gone.has(p)) || tries.some((a) => !state.live(nodeOf(a)))) fail("refused", "input_withdrawn");
       const added = proven.append({ type: "admit", at, revocation_sequence: state.now.sequence, ...ok }, isNew);
       load();
       return { status: added === null ? "duplicate" : "admitted" };
@@ -100,7 +104,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     withdraw({ input, reason, at }) {
       const s = load();
       if (typeof input !== "string" || !input || !reason || Number.isNaN(utcMs(at))) fail("refused", "memory_malformed", "withdrawal");
-      const target = s.entries.has(input) ? node(input) : s.attempted.has(input) ? tryNode(input) : input, own = [...s.entries.keys()].map(node).concat([...s.attempted].map(tryNode));
+      const target = nodeOf(input), own = [...s.entries.keys(), ...s.attempted].map(nodeOf);
       const known = own.includes(target) || impact.affected([target]).length > 0;
       proven.append({ type: "withdraw", input: target, reason, at, revocation_sequence: s.now.sequence });
       const { changed } = load();
@@ -118,17 +122,16 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     lookup({ fingerprint, kind, as_of, repo, environment = null, replay = null }) {
       const time = utcMs(as_of);
       if (Number.isNaN(time)) fail("usage", "as_of_required");
-      if (replay && (typeof replay.task_id !== "string" || !replay.task_id || !/^[0-9a-f]{40}$/.test(replay.base_sha))) fail("usage", "replay_task_malformed", "task_id and base_sha");
-      const all = load(), answers = replay ? answerOf(all.entries, replay) : new Set(), state = { ...all, entries: new Map([...all.entries].filter(([id]) => !answers.has(id))) }, hits = [], history = [];
+      const all = load(), answers = replay ? answerOf(all, replay) : new Set(), state = { ...all, entries: new Map([...all.entries].filter(([id]) => !answers.has(nodeOf(id)))) }, hits = [], history = [];
       let withheld = 0;
       for (const e of [...state.entries.values()].sort((a, b) => compare(a.experience.id, b.experience.id))) {
         const x = e.experience;
         if ((fingerprint !== undefined && x.body.fingerprint !== fingerprint) || (kind !== undefined && x.kind !== kind) || (repo !== undefined && x.repo !== repo)) continue;
         // Later knowledge is not mentioned, because even its existence is a hint.
         if (utcMs(e.at) > time || utcMs(x.valid_from) > time) continue;
-        if (!state.live(node(x.id)) || nowExcluded(x, exclusion)) { withheld++; continue; }
+        if (!state.live(nodeOf(x.id)) || nowExcluded(x, exclusion)) { withheld++; continue; }
         const status = statusAt(e, state, time), note = state.notes.find((n) => n.type === "revert" && n.id === x.id && utcMs(n.at) <= time);
-        const out = { id: x.id, node: node(x.id), kind: x.kind, status, trust: "reviewed", admitted_at: e.at, scope: x.scope, counterevidence: x.counterevidence, body: x.body, receipt_digests: e.receipt_digests, decision_digest: e.decision_digest, environment_matches: environment === null || x.kind !== "repair" ? null : digest(environment) === digest(x.body.environment), ...(note ? { reverted: { by: note.reverted_by, reason: note.reason } } : {}) };
+        const out = { id: x.id, node: nodeOf(x.id), kind: x.kind, status, trust: "reviewed", admitted_at: e.at, scope: x.scope, counterevidence: x.counterevidence, body: x.body, receipt_digests: e.receipt_digests, decision_digest: e.decision_digest, environment_matches: environment === null || x.kind !== "repair" ? null : digest(environment) === digest(x.body.environment), ...(note ? { reverted: { by: note.reverted_by, reason: note.reason } } : {}) };
         (status === "current" ? hits : history).push(out);
       }
       const causes = new Set(hits.filter((h) => h.kind === "repair").map((h) => h.body.cause.id));

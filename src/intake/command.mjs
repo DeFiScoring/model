@@ -50,7 +50,8 @@ async function register(root, file, now) {
   save("register-reconciliation.json", { snapshot, reconciliation });
   const catalog = json("research-catalog.json") ?? createCatalog(), { status } = recordCapture(catalog, { source_key: snapshot.source_key, name: "master-register", revision: snapshot.revision, digest: snapshot.content_digest, modified_at: null, captured_at: now, parent_key: null, access_class: snapshot.access_class });
   save("research-catalog.json", catalog);
-  const ok = reconciliation.no_silent_omissions && reconciliation.baseline_reconciles && reconciliation.totals.review_required === 0;
+  // Without an accepted baseline a changed header or formula cannot be seen, so the result is not complete.
+  const ok = previous !== null && reconciliation.no_silent_omissions && reconciliation.baseline_reconciles && reconciliation.totals.review_required === 0;
   return { report: { ...redactedSummary(reconciliation, policy, snapshot), content_digest: snapshot.content_digest, accepted_baseline: previous !== null, catalog: status }, ok };
 }
 

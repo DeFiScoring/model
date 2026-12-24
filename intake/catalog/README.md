@@ -20,7 +20,7 @@ The owner downloads the register as `.xlsx`. This module has no credential and m
 npm run dsi -- intake register /path/outside/git/register.xlsx
 ```
 
-The command prints counts and reason codes. The full reconciliation stays in the research store. It exits with 1 while a tab needs review or the number of tabs differs from the baseline.
+The command prints counts and reason codes. The full reconciliation stays in the research store. It exits with 1 while a tab needs review, the number of tabs differs from the baseline, or no reviewer has accepted a snapshot yet.
 
 To review the held tabs, put `tab-overlay.json` in the research store:
 

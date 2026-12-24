@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { evaluationPath } from "../../src/intake/kit.mjs";
 import { sha256 } from "../../src/lib/canonical.mjs";
 import { exclusionList } from "../../src/knowledge/release/exclusion.mjs";
 import { codePool } from "../../src/retrieval/code-pool.mjs";
@@ -31,4 +32,8 @@ test("bytes that do not belong to the index are refused", () => {
 });
 test("the retriever finds an indexed function, resolves it and leaves out evaluation files", async () => {
   const files = { "src/a.mjs": FILE, "x/heldout/a.mjs": FILE }, r = createRetriever({ code: make(files, { "src/a.mjs": [["mulDiv", FN]] }), exclusion: NONE }), x = await r.search({ query: "mulDiv", revision: REV, as_of: "2026-01-01T00:00:00Z" }); assert.equal(x.status, "ok"); assert.ok(x.passages.every((p) => p.source.path === "src/a.mjs")); assert.equal(r.resolve(x.passages[0].source).ok, true); assert.ok(x.excluded.some((e) => e.reason === "evaluation_material"));
+});
+test("both evaluation directories of this repository are evaluation material", () => {
+  for (const p of ["evaluation/protocol/x.json", "test/evaluation/a.test.mjs", "evaluation/protocol/eval-answers/a.json"]) assert.equal(evaluationPath(p), true, p);
+  for (const p of ["src/evaluation.mjs", "docs/evaluation/readme.md", "src/validation/a.mjs"]) assert.equal(evaluationPath(p), false, p);
 });

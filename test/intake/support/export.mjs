@@ -12,5 +12,5 @@ export function makeExport(members, { id = "syn-1", at = "2026-01-10T00:00:00Z" 
     const b = bytes(data); files.set(m.path, b);
     return { bytes: b.length, sha256: sha256(b), source_key: key(source ?? m.path), revision: `rev_${sha256(b).slice(0, 8)}`, modified_at: "2026-01-09T00:00:00Z", parent_key: null, access_class: "programme-internal", disposition: "import", source_state: "proposed", ...m, ...(m.tabs ? { tabs: reviewed(m.tabs) } : {}) };
   }) };
-  return { manifest, manifestBytes: bytes(JSON.stringify(manifest)), files, imported_at: "2026-01-11T00:00:00Z" };
+  return { manifest, manifestBytes: bytes(JSON.stringify(manifest)), files, imported_at: at > "2026-01-11T00:00:00Z" ? at : "2026-01-11T00:00:00Z" };
 }

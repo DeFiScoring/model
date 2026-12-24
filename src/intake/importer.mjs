@@ -21,7 +21,8 @@ const outcomeOf = (code) => (UNSUPPORTED.has(code) ? "unsupported" : REFUSED.has
 
 const POLICY = JSON.parse(fs.readFileSync(new URL("../../intake/catalog/tab-policy.v1.json", import.meta.url), "utf8"));
 /** Why a tab is held although its disposition says import, or null. The public policy and a hidden tab both need more than the export. */
-const heldTab = (t, d) => (d?.disposition !== "import" ? "disposition" : Object.hasOwn(POLICY.tabs, t.title.trim()) && POLICY.tabs[t.title.trim()].disposition !== "import" ? "public_policy" : t.hidden && d.hidden_reviewed !== true ? "hidden_tab" : null);
+const plainTitle = (s) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(), PUBLIC_HOLD = new Set(Object.entries(POLICY.tabs).filter(([, d]) => d.disposition !== "import").map(([t]) => plainTitle(t)));
+const heldTab = (t, d) => (d?.disposition !== "import" ? "disposition" : PUBLIC_HOLD.has(plainTitle(t.title)) ? "public_policy" : t.hidden && d.hidden_reviewed !== true ? "hidden_tab" : null);
 
 /** files: Map(path -> Uint8Array), with exactly the members the manifest lists. */
 export function verifyBundle(manifestBytes, files, { max_member_bytes = ZIP_LIMITS.max_archive_bytes, max_total_bytes = 512 * 1024 * 1024 } = {}) {
@@ -95,12 +96,19 @@ function keep(d, test) {
   return { ...d, text, segments: moved };
 }
 
+const ACCESS_ORDER = ["public", "programme-internal", "restricted", "withheld"], STATE_ORDER = ["verified", "proposed", "unclassified", "superseded", "rejected"], SKEW_MS = 300_000;
+const closed = (m) => m.access_class === "withheld" || m.disposition === "hold" || m.eval_holdout === true;
+/** Two exports with the same time contradict each other. Then only the stricter labels count. */
+const looser = (last, m, eval_holdout) => ACCESS_ORDER.indexOf(m.access_class) < ACCESS_ORDER.indexOf(last.access_class) || STATE_ORDER.indexOf(m.source_state) < STATE_ORDER.indexOf(last.source_state) || (last.outcome === "held" && m.disposition !== "hold") || (last.eval_holdout === true && !eval_holdout);
+
 /** An archive member is a source of its own, below the archive it came from. */
 export const memberKey = (sourceKey, member) => (member === null ? sourceKey : `src_${sha256(`${sourceKey}\0${member}`).slice(0, 32)}`);
 
 export function importExport({ store, manifestBytes, files, parse = parseRestricted, isolatedPdf = null, imported_at }) {
   const manifest = verifyBundle(manifestBytes, files);
   const snapshot_id = `snp_${sha256(manifestBytes).slice(0, 32)}`;
+  // A wrong date in the future would make every later export look older.
+  if (utcMs(manifest.exported_at) > utcMs(imported_at) + SKEW_MS) fail("export_from_future");
   return store.withLock(() => {
     store.sweep();
     const index = store.loadIndex();
@@ -108,25 +116,33 @@ export function importExport({ store, manifestBytes, files, parse = parseRestric
     if (done) return { status: "already_imported", snapshot_id, added: 0, counts: done.counts };
     const counts = Object.fromEntries(OUTCOMES.map((o) => [o, 0])); const reasons = {}; const lines = []; const written = [];
     let added = 0, corrected = 0, unchanged = 0;
-    for (const m of [...manifest.members].sort((a, b) => compare(a.source_key + a.revision, b.source_key + b.revision))) {
+    // Several revisions of one source go in by date, so that the newest one is current. checkManifest() made sure that the dates differ.
+    const members = [...manifest.members].sort((a, b) => compare(a.source_key, b.source_key) || utcMs(a.modified_at ?? "1970-01-01T00:00:00Z") - utcMs(b.modified_at ?? "1970-01-01T00:00:00Z"));
+    for (const [i, m] of members.entries()) {
       const bytes = files.get(m.path);
       // One logical record per source; its versions are append-only.
       const candidate_id = `cnd_${shortId("c", { source: m.source_key }).slice(2)}`;
       const versions = index.records[candidate_id]?.versions ?? [];
       const last = versions.at(-1), seen = index.records[candidate_id]?.last_exported_at ?? last?.exported_at;
       const refuse = (reason) => { counts.refused++; reasons[reason] = (reasons[reason] ?? 0) + 1; lines.push({ candidate_id, object_digest: m.sha256, outcome: "refused", reason }); };
-      if (versions.some((v) => v.revision === m.revision && v.object_digest !== m.sha256)) { refuse("revision_content_conflict"); continue; }
       // Classification is part of the version: a source that becomes withheld must not keep serving.
       const eval_holdout = m.eval_holdout === true || evaluationPath(m.path);
       const classKey = sha256(JSON.stringify([m.access_class, m.parent_key, m.disposition, m.source_state, m.tabs ?? null, m.original_ids ?? [], eval_holdout, m.family ?? null, PARSER_VERSION, NORMALIZATION_VERSION]));
-      if (last && last.object_digest === m.sha256 && last.revision === m.revision && last.class_key === classKey) {
+      const same = (v) => v.object_digest === m.sha256 && v.revision === m.revision && v.class_key === classKey, newest = members[i + 1]?.source_key !== m.source_key;
+      const known = !newest ? versions.find(same) : last && same(last) ? last : null;
+      if (known && !newest) { unchanged++; counts[known.outcome]++; lines.push({ candidate_id, object_digest: m.sha256, outcome: known.outcome, reason: known.reason, unchanged: true }); continue; }
+      if (known) {
         if (utcMs(manifest.exported_at) > utcMs(seen)) index.records[candidate_id].last_exported_at = manifest.exported_at;
         unchanged++; counts[last.outcome]++; lines.push({ candidate_id, object_digest: m.sha256, outcome: last.outcome, reason: last.reason, unchanged: true }); continue;
       }
-      // An older export must not undo a newer one. At the same time, only a stricter outcome can win.
-      const age = last ? utcMs(manifest.exported_at) - utcMs(seen) : 1;
-      if (age < 0 || (age === 0 && ["withheld", "held"].includes(last.outcome) && m.access_class !== "withheld" && m.disposition !== "hold")) { refuse("older_export"); continue; }
-      const p = parseMemberRecord(m, bytes, parse, isolatedPdf);
+      // An older export must not undo a newer one.
+      const age = last && last.snapshot_id !== snapshot_id ? utcMs(manifest.exported_at) - utcMs(seen) : 1;
+      if (age < 0) { refuse("older_export"); continue; }
+      // One revision has one content. The new bytes are refused, but a stricter label still ends the old text.
+      const conflict = versions.some((v) => v.revision === m.revision && v.object_digest !== m.sha256 && !["withheld", "held"].includes(v.outcome));
+      if (conflict && !closed(m)) { refuse("revision_content_conflict"); continue; }
+      if (age === 0 && looser(last, m, eval_holdout)) { refuse("older_export"); continue; }
+      const p = conflict && m.access_class !== "withheld" && m.disposition !== "hold" ? { outcome: "refused", reason: "revision_content_conflict" } : parseMemberRecord(m, bytes, parse, isolatedPdf);
       counts[p.outcome]++; if (p.reason) reasons[p.reason] = (reasons[p.reason] ?? 0) + 1;
       const v = {
         version: versions.length + 1, revision: m.revision, object_digest: m.sha256, class_key: classKey, outcome: p.outcome, reason: p.reason,
@@ -138,7 +154,8 @@ export function importExport({ store, manifestBytes, files, parse = parseRestric
         written.push(m.path); store.putObject(bytes);
         const put = (t) => store.putObject(new TextEncoder().encode(t)).digest;
         const documents = p.documents.map(({ text, ...d }) => ({ ...d, source_key: memberKey(m.source_key, d.member), text_digest: put(text) }));
-        Object.assign(v, { media: p.media, notes: p.notes, ...(p.tabs ? { tabs: p.tabs } : {}), documents_digest: put(canonical(documents)), segment_count: documents.reduce((n, d) => n + d.segments.length, 0), duplicate_ids: p.duplicate_ids });
+        const inside = documents.filter((d) => d.member !== null).map((d) => d.source_key);
+        Object.assign(v, { ...(inside.length ? { member_keys: inside } : {}), media: p.media, notes: p.notes, ...(p.tabs ? { tabs: p.tabs } : {}), documents_digest: put(canonical(documents)), segment_count: documents.reduce((n, d) => n + d.segments.length, 0), duplicate_ids: p.duplicate_ids });
         for (const id of [...(m.original_ids ?? []), ...p.documents.flatMap((d) => d.segments.flatMap((x) => x.original_ids))]) (index.aliases.find((a) => a.id === id) ?? index.aliases[index.aliases.push({ id, candidates: [] }) - 1]).candidates.push(candidate_id);
       }
       for (const twin of Object.entries(index.records)) if (twin[0] !== candidate_id && twin[1].versions.some((x) => x.object_digest === m.sha256)) (v.same_content_as ??= []).push(twin[0]);
@@ -165,11 +182,14 @@ const documentsOf = (store, v) => (v.outcome === "candidate" ? JSON.parse(decode
  */
 export function listCandidates(store, { candidate_id } = {}) {
   const out = [], index = store.loadIndex(), bySource = new Map(Object.values(index.records).map((r) => [r.versions.at(-1).source_key, r.versions.at(-1)]));
+  const container = new Map(Object.values(index.records).flatMap((r) => r.versions.flatMap((v) => (v.member_keys ?? []).map((k) => [k, v.source_key]))));
   /** Every source above this one. Revoking any of them has to reach this passage. */
-  const above = (v) => { const keys = new Set([v.source_key]); for (let p = v.parent_key; p && !keys.has(p); p = bySource.get(p)?.parent_key) keys.add(p); return [...keys]; };
+  const above = (v) => { const keys = new Set([v.source_key]); for (let p = v.parent_key; p && !keys.has(p); p = container.get(p) ?? bySource.get(p)?.parent_key) keys.add(p); return [...keys]; };
   for (const r of Object.values(index.records)) {
     if (candidate_id !== undefined && r.candidate_id !== candidate_id) continue;
-    const v = r.versions.at(-1), ancestors = above(v);
+    const v = r.versions.at(-1), ancestors = above(v), parents = ancestors.map((k) => bySource.get(k)).filter(Boolean);
+    // What was derived from a withheld source is withheld with it.
+    if (parents.some((x) => x.outcome === "withheld")) continue;
     for (const d of documentsOf(store, v)) {
       const text = decode(store.readObject(d.text_digest));
       for (const s of d.segments) {
@@ -183,7 +203,7 @@ export function listCandidates(store, { candidate_id } = {}) {
           ...(s.range ? { range: s.range } : {}), ...(d.member === null ? {} : { member: d.member, parent_source_id: v.source_key }), lineage: [...new Set([d.source_key, ...ancestors])].sort(compare),
           original_ids: s.original_ids.length ? s.original_ids : v.original_ids, source_state: s.source_state, access_class: v.access_class,
           modified_at: v.modified_at, imported_at: v.imported_at, exported_by: v.exported_by, normalization: v.normalization,
-          ...(v.family ? { family: v.family } : {}), ...(v.eval_holdout || evaluationPath(d.member) ? { eval_holdout: true } : {}), ...(s.injection_suspect ? { injection_suspect: true } : {}),
+          ...(v.family ? { family: v.family } : {}), ...(parents.some((x) => x.eval_holdout) || evaluationPath(d.member) ? { eval_holdout: true } : {}), ...(s.injection_suspect ? { injection_suspect: true } : {}),
         });
       }
     }

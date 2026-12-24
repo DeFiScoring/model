@@ -1,15 +1,24 @@
 // CSV as RFC 4180 describes it: a record is a list of fields, and a field is either quoted or plain.
 import { fail } from "../kit.mjs";
 
-const QUOTED = /"([^"]*(?:""[^"]*)*)"/y, PLAIN = /[^",\r\n]*/y, BREAK = /\r\n|\r|\n/y;
+const PLAIN = /[^",\r\n]*/y, BREAK = /\r\n|\r|\n/y;
 /** Records in file order, empty ones included, so that a position in the result is the row number in a spreadsheet. */
 export function parseCsv(input) {
   const text = input.replace(/^\ufeff/, ""), records = [];
   let at = 0, record = [];
   const take = (re) => { re.lastIndex = at; const m = re.exec(text); if (m) at = re.lastIndex; return m; };
+  /** The quoted field at this place, or null. A loop, because a pattern runs out of stack on a very long field. */
+  const quoted = () => {
+    if (text[at] !== '"') return null;
+    let end = text.indexOf('"', at + 1);
+    while (end >= 0 && text[end + 1] === '"') end = text.indexOf('"', end + 2);
+    if (end < 0) return null;
+    const v = text.slice(at + 1, end).replaceAll('""', '"');
+    at = end + 1;
+    return v;
+  };
   while (at < text.length || record.length) {
-    const quoted = take(QUOTED);
-    record.push(quoted ? quoted[1].replaceAll('""', '"') : take(PLAIN)[0]);
+    record.push(quoted() ?? take(PLAIN)[0]);
     if (text[at] === ",") { at++; continue; }
     if (at < text.length && !take(BREAK)) fail("csv_malformed", `record ${records.length + 1}`);
     records.push(record);

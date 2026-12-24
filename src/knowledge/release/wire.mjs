@@ -50,7 +50,9 @@ export function checkManifest(m, { channel, at }) {
   return m;
 }
 
-const recordKey = (e) => `${e.record_id}\0${e.digest ?? "*"}`;
+/** Order and identity of revoked records: by ID, and the entry for all versions before those for one version. */
+const byRecord = (a, b) => compare(a.record_id, b.record_id) || compare(a.digest ?? "", b.digest ?? "");
+const entriesOf = (n) => new Set([...n.revoked_generations.map((g) => canonical(g.generation)), ...n.revoked_records.map((r) => canonical([r.record_id, r.digest]))]);
 export function checkNotice(n, { channel, at }) {
   const bad = (what) => fail("notice_malformed", what);
   if (!hasExactly(n, ["channel", "expires_at", "issued_at", "min_generation", "previous_notice_sha256", "revoked_generations", "revoked_records", "rollback_to", "schema", "sequence", "version"]) || n.schema !== "intel.revocation-notice" || n.version !== 1) bad("fields");
@@ -65,7 +67,7 @@ export function checkNotice(n, { channel, at }) {
   if (!Array.isArray(n.revoked_generations) || !Array.isArray(n.revoked_records) || n.revoked_generations.length + n.revoked_records.length > LIMITS.entries) bad("lists");
   if (n.revoked_generations.some((g) => !hasExactly(g, ["generation", "reason_code"]) || !pos(g.generation) || !REASONS.includes(g.reason_code))) bad("generation entry");
   if (n.revoked_records.some((r) => !hasExactly(r, ["digest", "reason_code", "record_id"]) || !RECORD_ID.test(r.record_id) || (r.digest !== null && !SHA.test(r.digest)) || !REASONS.includes(r.reason_code))) bad("record entry");
-  if (n.revoked_generations.some((g, i) => i && g.generation <= n.revoked_generations[i - 1].generation) || !ascending(n.revoked_records.map(recordKey))) bad("lists are not sorted and unique");
+  if (n.revoked_generations.some((g, i) => i && g.generation <= n.revoked_generations[i - 1].generation) || n.revoked_records.some((r, i) => i && byRecord(n.revoked_records[i - 1], r) >= 0)) bad("lists are not sorted and unique");
   if (n.rollback_to !== null && !(link(n.rollback_to) && !generationRevoked(n, n.rollback_to.generation))) bad("rollback target");
   return n;
 }
@@ -78,35 +80,46 @@ export function checkSuccession(prev, next) {
   if (b.sequence < a.sequence) fail("notice_rollback");
   if (b.sequence === a.sequence) return prev.sha256 === next.sha256 || fail("notice_equivocation");
   if (b.sequence === a.sequence + 1 && b.previous_notice_sha256 !== prev.sha256) fail("notice_chain_mismatch");
-  const has = new Set([...b.revoked_generations.map((g) => g.generation), ...b.revoked_records.map(recordKey)]);
-  if (b.min_generation < a.min_generation || ![...a.revoked_generations.map((g) => g.generation), ...a.revoked_records.map(recordKey)].every((k) => has.has(k))) fail("notice_drops_entry");
+  const has = entriesOf(b);
+  if (b.min_generation < a.min_generation || [...entriesOf(a)].some((k) => !has.has(k))) fail("notice_drops_entry");
   return false;
 }
 
 /**
- * Records whose passage is no longer current in the source store: corrected, withheld, held or removed.
+ * Records that no longer match the source store. The passage was corrected, withheld, held or removed, or it has
+ * another access class, source state, parent or evaluation label. For new labels only this version of the record is
+ * revoked, so the passage can be admitted again under the same ID.
  * candidates: listCandidates(store). Pass the result to buildNotice() as add.records.
  */
 export function outdated(records, candidates) {
-  const now = new Set(candidates.filter((c) => c.access_class !== "withheld").map(recordId));
-  return records.filter((r) => !now.has(r.record_id)).map((r) => ({ record_id: r.record_id, reason_code: "superseded" }));
+  const now = new Map(candidates.filter((c) => c.access_class !== "withheld").map((c) => [recordId(c), c])), labels = (x, lineage) => canonical([x.access_class, x.source_state, lineage]);
+  return records.flatMap((r) => {
+    const c = now.get(r.record_id);
+    if (!c) return [{ record_id: r.record_id, reason_code: "superseded" }];
+    return !c.eval_holdout && labels(c, c.lineage) === labels(r.data, JSON.parse(r.data.lineage)) ? [] : [{ record_id: r.record_id, digest: `sha256:${sha256(canonical(r))}`, reason_code: "superseded" }];
+  });
 }
 
 /**
- * The next notice, for the offline signing ceremony. add: { records: [{ record_id, reason_code }], sources, generations }.
+ * The next notice, for the offline signing ceremony. add: { records: [{ record_id, reason_code, digest? }], sources, generations }.
  * A source reaches every record below it. For that, records has to contain every record that was ever released.
  */
 export function buildNotice({ previous = null, channel, issued_at, expires_at, add = {}, min_generation = 1, rollback_to = null, records = [] }) {
   const p = previous?.notice;
-  const recs = new Map((p?.revoked_records ?? []).map((r) => [recordKey(r), r])), gens = new Map((p?.revoked_generations ?? []).map((g) => [g.generation, g]));
-  const revoke = (record_id, reason_code) => { const e = { digest: null, reason_code, record_id }; if (!recs.has(recordKey(e))) recs.set(recordKey(e), e); };
-  for (const r of add.records ?? []) revoke(r.record_id, r.reason_code);
+  // An entry that was made once keeps its first reason.
+  const revoked_records = [...(p?.revoked_records ?? [])], revoked_generations = [...(p?.revoked_generations ?? [])];
+  const revoke = (record_id, reason_code, one = null) => { if (!revoked_records.some((r) => r.record_id === record_id && r.digest === one)) revoked_records.push({ digest: one, reason_code, record_id }); };
+  for (const r of add.records ?? []) revoke(r.record_id, r.reason_code, r.digest);
   if (add.sources?.length && !records.length) fail("revocation_needs_records", "a source cannot be found without the records");
-  for (const s of add.sources ?? []) for (const r of records) if (JSON.parse(r.data.lineage).includes(s.source_id)) revoke(r.record_id, s.reason_code);
-  for (const g of add.generations ?? []) if (!gens.has(g.generation)) gens.set(g.generation, { generation: g.generation, reason_code: g.reason_code });
+  for (const { source_id, reason_code } of add.sources ?? []) {
+    const below = records.filter((r) => JSON.parse(r.data.lineage).includes(source_id));
+    if (!below.length) fail("revocation_matches_nothing", "no released record comes from this source");
+    for (const r of below) revoke(r.record_id, reason_code);
+  }
+  for (const { generation, reason_code } of add.generations ?? []) if (!revoked_generations.some((g) => g.generation === generation)) revoked_generations.push({ generation, reason_code });
   const n = {
     schema: "intel.revocation-notice", version: 1, channel, sequence: (p?.sequence ?? 0) + 1, previous_notice_sha256: previous?.sha256 ?? null, issued_at, expires_at,
-    min_generation: Math.max(p?.min_generation ?? 1, min_generation), revoked_generations: [...gens.values()].sort((a, b) => a.generation - b.generation), revoked_records: [...recs.values()].sort((a, b) => compare(recordKey(a), recordKey(b))), rollback_to,
+    min_generation: Math.max(p?.min_generation ?? 1, min_generation), revoked_generations: revoked_generations.sort((a, b) => a.generation - b.generation), revoked_records: revoked_records.sort(byRecord), rollback_to,
   };
   return checkNotice(n, { channel, at: utcMs(issued_at) });
 }

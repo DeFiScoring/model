@@ -9,7 +9,7 @@ import { readZip } from "../zip.mjs";
 import { parseDocx, parseXlsx, colName } from "./ooxml.mjs";
 import { parseCsv, isFormulaLike } from "./csv.mjs";
 
-export const PARSER_VERSION = "dsi-parse/3";
+export const PARSER_VERSION = "dsi-parse/4";
 export const LIMITS = Object.freeze({ max_text_chars: 20_000_000, max_segments: 200_000, chunk_chars: 2400 });
 const TEXT_EXT = new Set(["md", "markdown", "txt", "json", "jsonl", "yaml", "yml", "toml", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sql", "py", "sol", "vy", "rs", "go", "css", "html", "sh"]);
 export const extOf = (n) => (/\.([a-z0-9]{1,10})$/i.exec(n)?.[1] ?? "").toLowerCase();
@@ -17,6 +17,14 @@ export const mediaOf = (name) => {
   const e = extOf(name);
   return e === "docx" || e === "xlsx" || e === "csv" || e === "pdf" || e === "zip" ? e : TEXT_EXT.has(e) ? "text" : null;
 };
+/** A credential in the bytes, in a part of an Office file, or in an archive inside the archive. */
+function secretInside(data, limits, depth = 0) {
+  const raw = Buffer.from(data).toString("latin1");
+  if (secretKind(raw) || (raw.trimStart().startsWith("<") && secretKind(raw.replace(/<[^>]*>/g, "")))) return true;
+  if (!startsZip(data)) return false;
+  if (depth === 3) fail("archive_nested_too_deep");
+  return readZip(data, limits).some((m) => !m.name.endsWith("/") && secretInside(m.bytes(), limits, depth + 1));
+}
 const startsZip = (b) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b;
 const decode = (bytes) => { let t; try { t = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { fail("text_not_utf8"); } if (t.includes("\u0000")) fail("text_binary"); return t; };
 
@@ -63,8 +71,9 @@ function tables(tabs) {
   for (const { title, rows: all } of tabs) {
     // A reader does not see a hidden row or column, so it is not imported either. It is counted.
     const rows = all.map((r) => { const cells = r.cells.filter((c) => !r.hidden && !c.hidden); hidden_cells += r.cells.length - cells.length; return { ...r, cells }; }).filter((r) => r.cells.length);
-    const header = new Map((rows[0]?.cells ?? []).map((c) => [c.c, normalizeText(c.v).trim()]));
-    for (const r of rows.slice(1)) {
+    // A hidden first row still names the columns.
+    const header = new Map((all[0]?.cells ?? []).map((c) => [c.c, normalizeText(c.v).trim()]));
+    for (const r of rows.filter((x) => x.r !== all[0].r)) {
       const t = rowText(header, r.cells);
       if (!t.trim()) continue;
       const start = text ? text.length + 1 : 0;
@@ -93,7 +102,7 @@ export function parseMember({ name, bytes, limits }) {
   const documents = [];
   const add = (doc, member = null, data = bytes) => documents.push({ member, sha256: sha256(data), ...doc });
   // The original is stored too, so a credential in a part that is not imported still refuses the file.
-  const noSecret = (data) => { if (secretKind(Buffer.from(data).toString("latin1"))) fail("secret_like_value"); };
+  const noSecret = (data) => { if (secretInside(data, limits)) fail("secret_like_value"); };
   let tabs, notes = {};
   if (media === "text") add(lines(decode(bytes)));
   else if (media === "csv") {

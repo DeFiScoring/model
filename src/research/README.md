@@ -27,7 +27,8 @@ Each gap has an accountable role, evidence as IDs and digests, a suggested test,
 - The same input adds nothing the second time. New evidence updates the gap or opens it again.
 - Mirrors of one origin are one change.
 - A new version never replaces old evidence. In a conflict, no value is preferred.
-- Withdrawn material disappears from the list at once. The queue remembers it, so a later run without the list does not bring it back.
+- Withdrawn material disappears from the list at once. The queue remembers it, so a later run without the list does not bring it back. A record returns only when the active release serves it again.
+- A claim that lost one of its sources keeps its gap while another source is left.
 - A closed gap opens again when the record that answered it is withdrawn, or when a new claim is affected.
 - Text from a source is never copied into a gap. A source that contains instructions is flagged.
 - Closing a gap needs a released record and a human reviewer.

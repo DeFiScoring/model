@@ -25,11 +25,17 @@ function noPrivateMaterial(value, exclusion) {
 /** True when current exclusions no longer allow a stored attempt or experience. The list can grow after the entry was written. */
 export function nowExcluded(value, exclusion) { try { noPrivateMaterial(value, exclusion); return false; } catch { return true; } }
 
+/**
+ * An ID starts with "exp." or "attempt.", so it can never be taken for a record or for the other kind.
+ * nodeOf() gives its name in the impact map. Every other input keeps its own ID.
+ */
+export const nodeOf = (id) => (/^exp\./.test(id) ? `memory:${id}` : /^attempt\./.test(id) ? `attempt:${id}` : id);
+
 /** Any actor can record an attempt, a model included. It stays unverified for ever. */
 export const checkAttempt = (a, exclusion) => wrap(() => {
   noPrivateMaterial(a, exclusion);
   if (!hasExactly(a, ["schema", "id", "task_id", "fingerprint", "hypothesis", "outcome", "why", "repo", "pre_fix_sha", "patch_digest", "receipt_digest", "environment", "produced_by", "recorded_at", "parents"]) || a.schema !== "dsi.attempt.v1") bad("attempt fields");
-  if (!ID.test(a.id) || !ID.test(a.task_id) || !DIGEST.test(a.fingerprint) || !text(a.hypothesis) || !OUTCOMES.includes(a.outcome) || !text(a.why) || !SHA.test(a.pre_fix_sha) || !isObj(a.environment)) bad("attempt");
+  if (!ID.test(a.id) || !a.id.startsWith("attempt.") || !ID.test(a.task_id) || !DIGEST.test(a.fingerprint) || !text(a.hypothesis) || !OUTCOMES.includes(a.outcome) || !text(a.why) || !SHA.test(a.pre_fix_sha) || !isObj(a.environment)) bad("attempt");
   if ([a.patch_digest, a.receipt_digest].some((x) => x !== null && !DIGEST.test(x)) || !isUtc(a.recorded_at) || !list(a.parents, (p) => text(p, 128)) || !["human", "model", "tool"].includes(a.produced_by?.kind)) bad("attempt");
   return a;
 });
@@ -43,7 +49,7 @@ const BODY = {
 export const checkExperience = (x, exclusion) => wrap(() => {
   noPrivateMaterial(x, exclusion);
   if (!hasExactly(x, COMMON) || x.schema !== "dsi.experience.v1" || !KINDS.includes(x.kind) || !hasExactly(x.body, BODY[x.kind])) bad("fields");
-  if (!ID.test(x.id) || !ID.test(x.task_id) || !text(x.repo, 140) || !ID.test(x.proposed_by?.id ?? "") || !list(x.scope, (s) => text(s, 512)) || !x.scope.length || !list(x.counterevidence, text)) bad("header");
+  if (!ID.test(x.id) || !x.id.startsWith("exp.") || !ID.test(x.task_id) || !text(x.repo, 140) || !ID.test(x.proposed_by?.id ?? "") || !list(x.scope, (s) => text(s, 512)) || !x.scope.length || !list(x.counterevidence, text)) bad("header");
   if (!isUtc(x.valid_from) || !isUtc(x.review_expires_at) || utcMs(x.review_expires_at) <= utcMs(x.valid_from) || (x.supersedes !== null && (!ID.test(x.supersedes) || x.supersedes === x.id)) || !list(x.parents, (p) => text(p, 128))) bad("dates or links");
   const b = x.body;
   if (x.kind === "repair") {

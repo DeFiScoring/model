@@ -50,7 +50,7 @@ export function openStore(dir, { faults = () => {} } = {}) {
     saveSnapshot(id, body) { faults("snapshot"); writeAtomic(path.join(root, "snapshots", `${id}.json`), canonical(body)); },
     readSnapshot: (id) => JSON.parse(fs.readFileSync(path.join(root, "snapshots", `${id}.json`), "utf8")),
     commitIndex(body) { faults("commit"); writeAtomic(path.join(root, "index.json"), canonical({ ...body, digest: sha256(canonical(body)) })); },
-    withLock: (fn) => withLock(path.join(root, "writer.lock"), fn),
+    withLock: (fn) => withLock(path.join(root, "writer.lockdb"), fn),
     sweep() { for (const f of fs.readdirSync(path.join(root, "staging"))) fs.rmSync(path.join(root, "staging", f), { force: true }); },
   };
 }

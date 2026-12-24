@@ -31,7 +31,7 @@ export function createImpactMap(state) {
     register({ id, kind, parents }) {
       if (!Object.hasOwn(ON_WITHDRAWAL, kind) || typeof id !== "string" || !id || !Array.isArray(parents) || !parents.length) fail("artifact_malformed");
       const old = artifacts.get(id);
-      if (old && (old.kind !== kind || digest(old.parents) !== digest([...parents].sort(compare)))) fail("artifact_changed", "a new derivation needs a new id");
+      if (old && (old.kind !== kind || digest(old.parents) !== digest([...new Set(parents)].sort(compare)))) fail("artifact_changed", "a new derivation needs a new id");
       if (old) return old.status;
       const a = { id, kind, parents: [...new Set(parents)].sort(compare), status: "live" };
       artifacts.set(id, a); attach(a);

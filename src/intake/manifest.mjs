@@ -9,7 +9,12 @@ export const ACCESS = Object.freeze(["programme-internal", "restricted", "withhe
 const MEMBER_REQUIRED = ["path", "bytes", "sha256", "source_key", "revision", "modified_at", "parent_key", "access_class", "disposition", "source_state"];
 const MEMBER_OPTIONAL = ["original_ids", "supersedes", "aliases", "tabs", "family", "eval_holdout"];
 const TOP = ["schema", "version", "export_id", "exported_at", "exported_by", "members"];
-const CREDENTIAL_KEY = /token|secret|password|passwd|credential|private_?key|api_?key|client_?id|\bauth\b/i;
+/** Names of fields that hold a credential in common formats, in any spelling: apiKey, api_key, API-KEY. */
+const CREDENTIAL_WORDS = ["token", "secret", "password", "passwd", "credential", "privatekey", "apikey", "clientid"];
+function credentialName(key) {
+  const parts = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/), joined = parts.join("");
+  return parts.includes("auth") || CREDENTIAL_WORDS.some((w) => joined.includes(w));
+}
 const ids = (a) => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === "string" && x && x.length <= 200));
 
 function walk(v, visit, depth = 0) {
@@ -20,7 +25,7 @@ function walk(v, visit, depth = 0) {
 export function checkManifest(bytes) {
   let m;
   try { m = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { fail("manifest_malformed", "not UTF-8 JSON"); }
-  walk(m, (s, isKey) => { if (secretKind(s) || (isKey && CREDENTIAL_KEY.test(s))) fail("manifest_credential"); });
+  walk(m, (s, isKey) => { if (secretKind(s) || (isKey && credentialName(s))) fail("manifest_credential"); });
   if (!hasExactly(m, TOP) || m.schema !== MANIFEST_SCHEMA || m.version !== 1) fail("manifest_malformed", "fields");
   if (!/^[a-z0-9][a-z0-9._-]{2,80}$/.test(m.export_id) || !isUtc(m.exported_at) || typeof m.exported_by !== "string" || !m.exported_by.trim()) fail("manifest_malformed", "header");
   if (!Array.isArray(m.members) || !m.members.length || m.members.length > 5000) fail("manifest_malformed", "members");
@@ -47,6 +52,10 @@ export function checkManifest(bytes) {
     if (versions.has(v)) fail("member_duplicate_source", "one source revision listed twice");
     versions.add(v);
   }
+  // With two revisions of one source, only their dates tell which one is current.
+  const dated = new Map();
+  for (const x of m.members) dated.set(x.source_key, [...(dated.get(x.source_key) ?? []), x.modified_at === null ? null : Date.parse(x.modified_at)]);
+  if ([...dated.values()].some((d) => d.length > 1 && (d.includes(null) || new Set(d).size !== d.length))) fail("revision_order_unknown");
   walk(m.members.map(({ path, original_ids, aliases }) => ({ path, original_ids, aliases })), (s) => { if (PRIVATE_LOCATION.test(s)) fail("manifest_private_location"); });
   return m;
 }

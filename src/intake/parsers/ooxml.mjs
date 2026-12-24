@@ -12,7 +12,7 @@ function pkg(bytes, limits) {
   const names = [...members.keys()];
   if (names.some((n) => /vbaProject|\/activeX\/|\/embeddings\/|\.bin$/i.test(n) && !/printerSettings\d*\.bin$/i.test(n))) fail("ooxml_active_content");
   // Comments, notes and hidden parts are not imported, but the stored original has them.
-  for (const m of members.values()) if (secretKind(Buffer.from(m.bytes()).toString("latin1"))) fail("secret_like_value");
+  for (const m of members.values()) { const raw = Buffer.from(m.bytes()).toString("latin1"); if (secretKind(raw) || secretKind(raw.replace(/<[^>]*>/g, ""))) fail("secret_like_value"); } // a value can be split over several runs
   let external = 0;
   const read = (n) => { const m = members.get(n); if (!m) return null; try { return dec.decode(m.bytes()); } catch (e) { if (e.code) throw e; fail("ooxml_malformed", "part is not UTF-8"); } };
   for (const n of names.filter((x) => x.endsWith(".rels"))) readXml(read(n), { open(t, a) { if (t === "Relationship" && a.TargetMode === "External") external++; } });
@@ -20,20 +20,22 @@ function pkg(bytes, limits) {
 }
 
 const off = (v) => ["0", "false", "off"].includes(v);
-/** IDs of the styles that hide text, themselves or through the style they are based on. */
+/** Whether a style hides text: by itself, through the style it is based on, or through the document defaults. No style means the default one. */
 function hiddenStyles(xml) {
   const styles = new Map();
-  let id = null;
+  let id = null, normal = null, defaults = null;
   if (xml) readXml(xml, {
     open(t, a) {
-      if (t === "style") styles.set(id = a["w:styleId"] ?? "", { base: null, hidden: null });
+      if (t === "style") { styles.set(id = a["w:styleId"] ?? "", { base: null, hidden: null }); if (a["w:type"] === "paragraph" && ["1", "true", "on"].includes(a["w:default"])) normal = id; }
+      else if (t === "docDefaults") defaults = false;
+      else if (id === null && defaults !== null && t === "vanish") defaults = !off(a["w:val"]);
       else if (id !== null && t === "basedOn") styles.get(id).base = a["w:val"] ?? null;
       else if (id !== null && t === "vanish") styles.get(id).hidden = !off(a["w:val"]);
     },
     close(t) { if (t === "style") id = null; }, text() {},
   });
-  const hides = (s, seen = new Set()) => { const x = styles.get(s); if (!x || seen.has(s)) return false; return x.hidden ?? hides(x.base, seen.add(s)); };
-  return new Set([...styles.keys()].filter((s) => hides(s)));
+  const hides = (s, seen = new Set()) => { const x = styles.get(s); if (!x || seen.has(s)) return defaults ?? false; return x.hidden ?? hides(x.base, seen.add(s)); };
+  return { paragraph: (s) => hides(s ?? normal), character: (s) => styles.has(s) && (styles.get(s).hidden ?? hides(styles.get(s).base)) };
 }
 
 /** Paragraph blocks in reading order. Deleted and hidden text is dropped and counted. References to notes and comments are counted. */
@@ -47,8 +49,8 @@ export function parseDocx(bytes, limits) {
       const cur = paras.at(-1);
       if (t === "p") paras.push({ text: "", style: null });
       else if (t === "del" || t === "moveFrom" || t === "instrText" || t === "Fallback") skip++;
-      else if (t === "r") hiddenRun = hidden.has(cur?.style);
-      else if (t === "rStyle") hiddenRun ||= hidden.has(a["w:val"]);
+      else if (t === "r") hiddenRun = hidden.paragraph(cur?.style);
+      else if (t === "rStyle") hiddenRun ||= hidden.character(a["w:val"]);
       else if (t === "vanish") hiddenRun = !off(a["w:val"]);
       else if (["footnoteReference", "endnoteReference", "commentReference"].includes(t)) unread_notes++;
       else if (t === "t" || t === "delText") inText++;
@@ -69,7 +71,7 @@ export function parseDocx(bytes, limits) {
 const colNum = (s) => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
 export const colName = (n) => { let s = ""; while (n > 0) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
 
-/** For each cell format, whether it shows a number as a date. */
+/** For each cell format, whether it shows a number as a date. An elapsed time such as [h]:mm is a number. */
 function dateFormats(xml) {
   const custom = new Map(), out = [];
   let inCells = false;
@@ -77,7 +79,7 @@ function dateFormats(xml) {
     open(t, a) {
       if (t === "numFmt") custom.set(a.numFmtId, a.formatCode ?? "");
       else if (t === "cellXfs") inCells = true;
-      else if (t === "xf" && inCells) { const n = Number(a.numFmtId ?? 0), code = (custom.get(a.numFmtId) ?? "").replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ""); out.push(custom.has(a.numFmtId) ? /[ymdhs]/i.test(code) && !/general/i.test(code) : (n >= 14 && n <= 22) || (n >= 45 && n <= 47)); }
+      else if (t === "xf" && inCells) { const n = Number(a.numFmtId ?? 0), format = (custom.get(a.numFmtId) ?? "").replace(/"[^"]*"|\\.|[_*]./g, ""), elapsed = /\[[hms]+\]/i.test(format) || (n === 46 && !custom.has(a.numFmtId)), code = format.replace(/\[[^\]]*\]/g, ""); out.push(elapsed ? false : custom.has(a.numFmtId) ? /[ymdhs]/i.test(code) && !/general/i.test(code) : (n >= 14 && n <= 22) || (n >= 45 && n <= 47)); }
     },
     close(t) { if (t === "cellXfs") inCells = false; }, text() {},
   });
