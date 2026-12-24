@@ -29,7 +29,8 @@ export async function runChecks(dir, { work, website = null, node = process.exec
   // Cold: an empty cache. Cached: the same install with no network at all. Both have to give the same bytes.
   const lockFile = path.join(dir, "package-lock.json");
   const before = sha256(readFileSync(lockFile));
-  const npmEnv = { ...env, ...pick(INSTALL_ENV), npm_config_cache: path.join(work, "npm-cache"), npm_config_audit: "false", npm_config_fund: "false", npm_config_update_notifier: "false" };
+  // A branch could switch install scripts on again in .npmrc. The environment wins over that file.
+  const npmEnv = { ...env, ...pick(INSTALL_ENV), npm_config_cache: path.join(work, "npm-cache"), npm_config_ignore_scripts: "true", npm_config_audit: "false", npm_config_fund: "false", npm_config_update_notifier: "false" };
   const cold = await run(["npm", "ci"], { cwd: dir, env: npmEnv });
   const first = pass(cold) === "passed" ? treeDigest(path.join(dir, "node_modules")) : null;
   const cached = first ? await run(["npm", "ci", "--offline"], { cwd: dir, env: npmEnv }) : null;

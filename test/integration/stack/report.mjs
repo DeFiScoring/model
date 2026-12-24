@@ -20,8 +20,11 @@ export function blockers(r) {
   if (manifestProblem(r.manifest)) out.push("manifest_invalid");
   if (r.manifest?.scope !== "all_open") out.push("not_all_open_pull_requests");
   const merges = new Map((r.merges ?? []).map((m) => [m.number, m]));
-  for (const n of r.manifest?.order ?? []) if (merges.get(n)?.outcome !== "merged") out.push(`not_merged:#${n}`);
-  if (merges.size !== (r.manifest?.order ?? []).length) out.push("merges_do_not_match_manifest");
+  for (const { number, tip } of r.manifest?.pulls ?? []) {
+    if (merges.get(number)?.outcome !== "merged") out.push(`not_merged:#${number}`);
+    else if (merges.get(number).tip !== tip) out.push(`merged_another_commit:#${number}`);
+  }
+  if (merges.size !== (r.manifest?.pulls ?? []).length || merges.size !== (r.merges ?? []).length) out.push("merges_do_not_match_manifest");
   if (r.order_independent !== true) out.push("result_depends_on_merge_order");
   if (r.lock?.state !== "current") out.push(`compatibility_lock_${r.lock?.state ?? "unknown"}`);
   if (!r.runtime?.satisfies) out.push("runtime_does_not_satisfy_engines");

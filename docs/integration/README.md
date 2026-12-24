@@ -6,11 +6,13 @@ The rehearsal answers one question: do the open pull requests work together at t
 
 ## Run it
 
-Use Linux as root, Node 22 and a full clone. The isolation tests build a kernel jail, so without root they fail, and a failure is the correct answer there.
+Use a disposable Linux machine or container, as root, with Node 22.18 or later and a full clone. The rehearsal runs code from every open branch of this repository. It passes on no variable or credential of yours and refuses pull requests from forks, but it is not a sandbox: the network block in the tests covers Node only. The isolation tests build a kernel jail, so without root they fail, and a failure is the correct answer there.
 
 ```bash
 git fetch origin
 ```
+
+Fetch the website clone too. Its `origin/main` decides whether the lock is stale.
 
 ```bash
 node test/integration/stack/cli.mjs manifest --git . --repo DeFiScoring/model --out /tmp/stack.manifest.json

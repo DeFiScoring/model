@@ -120,7 +120,7 @@ const good = (t) => {
   const manifest = stack(t).make();
   const counts = { passed: 3, failed: 0, skipped: 0, todo: 0, cancelled: 0 };
   return {
-    manifest, merges: manifest.order.map((number) => ({ number, outcome: "merged", conflicts: [] })), combined: {}, order_independent: true, overlaps: [], runtime: { node: "v22.16.0", platform: "linux-x64", satisfies: true },
+    manifest, merges: manifest.pulls.map(({ number, tip }) => ({ number, tip, outcome: "merged", conflicts: [] })), combined: {}, order_independent: true, overlaps: [], runtime: { node: "v22.16.0", platform: "linux-x64", satisfies: true },
     lock: { state: "current" }, audit: { problems: [] }, checks: REQUIRED_CHECKS.map((id) => ({ id, outcome: "passed", ...(["tests", "flows", "isolation"].includes(id) ? { counts } : {}) })),
   };
 };
@@ -133,6 +133,8 @@ test("only a complete run of all open pull requests passes, and it still claims 
   const cases = [
     [{ manifest: { ...g.manifest, scope: "partial" } }, "incomplete", ["manifest_invalid", "not_all_open_pull_requests"]],
     [{ merges: g.merges.map((m) => (m.number === 3 ? { ...m, outcome: "conflict" } : m)) }, "failed", ["not_merged:#3"]],
+    [{ merges: g.merges.map((m) => (m.number === 3 ? { ...m, tip: g.merges[0].tip } : m)) }, "incomplete", ["merged_another_commit:#3"]],
+    [{ merges: [...g.merges, g.merges[0]] }, "incomplete", ["merges_do_not_match_manifest"]],
     [{ order_independent: false }, "incomplete", ["result_depends_on_merge_order"]],
     [{ lock: { state: "stale" } }, "incomplete", ["compatibility_lock_stale"]],
     [{ runtime: { satisfies: false } }, "incomplete", ["runtime_does_not_satisfy_engines"]],
@@ -237,6 +239,14 @@ test("a program gets no variable of this process, is measured, and is stopped at
   const slow = await run([process.execPath, "-e", "setInterval(() => {}, 1000)"], { cwd: tempDir(t), env, timeout_ms: 300 });
   assert.deepEqual([slow.timed_out, slow.exit_code], [true, null]);
   assert.equal((await run(["/nonexistent/program"], { cwd: tempDir(t), env })).exit_code, null);
+});
+
+test("a branch cannot switch install scripts on again", async (t) => {
+  const mark = path.join(tempDir(t), "ran");
+  const dir = tree(t, { ".npmrc": "ignore-scripts=false\n", "package.json": JSON.stringify({ name: "x", version: "1.0.0", scripts: { install: `touch ${mark}`, postinstall: `touch ${mark}` } }), "package-lock.json": '{ "name": "x", "version": "1.0.0", "lockfileVersion": 3, "packages": { "": { "name": "x", "version": "1.0.0" } } }' });
+  const c = await runChecks(dir, { work: tempDir(t) });
+  assert.equal(c.checks.find((x) => x.id === "install").outcome, "passed");
+  assert.equal(existsSync(mark), false);
 });
 
 test("an install that fails stops the checks and is a failure, not a skip", async (t) => {
