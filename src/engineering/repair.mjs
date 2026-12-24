@@ -108,7 +108,7 @@ export async function repair({ repo, name, base, good = null, testFile, testName
     report.residual_risks = [report.alternatives.length ? "The listed edits pass the test, but the test does not show that any of them is right. A person must choose, or add a stricter test." : "No small repair was found. The failure is still there."];
     return report;
   }
-  const patch = store.candidate(id).body.candidate;
+  const patch = store.candidate(id).body;
   Object.assign(report, { patch, patch_digest: patchDigest(patch), method: method.method, receipt: verification.receipt, unrun_tests: verification.tests.unrun });
   report.residual_risks = [
     "The tests are the only evidence. Behavior that no test covers can still be wrong.",

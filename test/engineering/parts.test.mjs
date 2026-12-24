@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { applyHunks, hunks, isVerifier, makePatch, patchProblems } from "../../src/engineering/patch.mjs";
+import { applyHunks, candidateOf, hunks, isVerifier, makePatch, patchProblems } from "../../src/engineering/patch.mjs";
 import { minimize, propose } from "../../src/engineering/generate.mjs";
 import { frames, normalize } from "../../src/engineering/failure.mjs";
 import { environment, readTree, runTestFile, withReplica } from "../../src/engineering/replica.mjs";
@@ -95,6 +95,10 @@ test("the verifier rejects a patch that edits a verifier, breaks a neighbour or 
   const stale = make(FIX);
   stale.files[0].before_blob = "0".repeat(40);
   assert.ok(patchProblems(stale, x, tree).includes("stale_file"));
+  const mode = make(FIX);
+  mode.files[0].mode = "100755";
+  assert.deepEqual(patchProblems(mode, x, tree), ["changes_file_mode"]);
+  assert.deepEqual(candidateOf(make(FIX)), { repo: x.target.repo, base_sha: x.target.base_sha, files: Object.entries(FIX).map(([p, content]) => ({ path: p, mode: "100644", content })) });
   const side = verify(make({ ...FIX, "src/format.mjs": GOOD["src/format.mjs"].replace("toUpperCase", "toLowerCase") }));
   assert.equal(side.decision.outcome, "deny");
   assert.ok(side.receipt.checks.some((c) => c.id.includes("format") && c.outcome === "failed"));

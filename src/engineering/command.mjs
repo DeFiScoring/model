@@ -14,7 +14,7 @@ export async function run(argv, io) {
   const { values: v } = parseArgs({ args: argv, options: { repo: text, name: text, base: text, good: text, test: text, "test-name": text, regression: text, write: { type: "string", multiple: true } } });
   for (const k of ["repo", "name", "base", "test", "write"]) if (!v[k]) fail("usage", "option_required", `--${k}`);
   const [{ TaskStore }, { repair }] = await Promise.all([import("../orchestration/store.mjs"), import("./repair.mjs")]);
-  const store = new TaskStore(path.join(storeDir("tasks"), "tasks.sqlite"));
+  const store = new TaskStore(path.join(storeDir("tasks"), "tasks.sqlite"), { anchor: path.join(storeDir("receipts"), "tasks.anchor.json") });
   try {
     const report = await repair({
       repo: v.repo, name: v.name, base: v.base, good: v.good ?? null, testFile: v.test, testName: v["test-name"] ?? null, regression: v.regression ? readFileSync(v.regression, "utf8") : null,

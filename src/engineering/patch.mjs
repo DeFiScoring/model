@@ -84,11 +84,13 @@ export const isVerifier = (path) => VERIFIER.some((re) => re.test(path));
 export function makePatch({ repo, base, tree, changes }) {
   const files = [...changes].filter(([p, after]) => tree.files.get(p) !== after).sort((a, b) => compare(a[0], b[0])).map(([path, after]) => {
     const before = tree.files.get(path) ?? null;
-    return { path, before_blob: tree.blobs.get(path) ?? null, after, changed_lines: changedLines(before, after), diff: unified(path, before, after) };
+    return { path, before_blob: tree.blobs.get(path) ?? null, mode: tree.modes.get(path) ?? "100644", after, changed_lines: changedLines(before, after), diff: unified(path, before, after) };
   });
   return { schema: "dsi.patch.v1", repo, base_sha: base, files };
 }
 export const patchDigest = (patch) => digest(patch);
+/** The same change as the independent verifier of #18 takes it: complete files on a pinned base. */
+export const candidateOf = (patch) => ({ repo: patch.repo, base_sha: patch.base_sha, files: patch.files.map((f) => ({ path: f.path, mode: f.mode, content: f.after })) });
 
 /** Reasons to refuse a patch before anything runs. */
 export function patchProblems(patch, task, tree) {
@@ -100,6 +102,7 @@ export function patchProblems(patch, task, tree) {
   for (const f of patch.files) {
     if (!inScope(f.path, task.scope.write) || inScope(f.path, task.scope.exclude)) p.add("outside_write_scope");
     if (f.before_blob !== (tree.blobs.get(f.path) ?? null)) p.add("stale_file");
+    if (f.mode !== (tree.modes.get(f.path) ?? "100644")) p.add("changes_file_mode");
     if (f.diff !== unified(f.path, tree.files.get(f.path) ?? null, f.after)) p.add("diff_does_not_match_content");
     // A new regression test is allowed. A change to anything that already judges the code is not.
     if (isVerifier(f.path) && !(f.before_blob === null && /(?:^|\/)tests?\//.test(f.path))) p.add("edit_to_verifier");

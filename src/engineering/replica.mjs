@@ -19,7 +19,7 @@ export function readTree(repo, rev) {
   if (entries.length > LIMITS.files || entries.reduce((n, e) => n + (e.bytes ?? 0), 0) > LIMITS.bytes) fail("refused", "replica_too_large");
   if (entries.some((e) => !e.validPath || e.type !== "blob" || e.mode === "120000" || /(?:^|\/)(?:\.{1,2}|\.git)(?:\/|$)|[\u0000-\u001f\\]/i.test(e.path))) fail("refused", "replica_has_unsafe_entry");
   const blobs = readBlobs(repo, entries.map((e) => e.oid));
-  return { commit, files: new Map(entries.map((e) => [e.path, blobs.get(e.oid).toString("utf8")])), blobs: new Map(entries.map((e) => [e.path, e.oid])) };
+  return { commit, files: new Map(entries.map((e) => [e.path, blobs.get(e.oid).toString("utf8")])), blobs: new Map(entries.map((e) => [e.path, e.oid])), modes: new Map(entries.map((e) => [e.path, e.mode])) };
 }
 
 let network;
