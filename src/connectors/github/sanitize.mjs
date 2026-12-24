@@ -1,14 +1,18 @@
 // Text from GitHub is written by anyone. It leaves here bounded, printable, without secrets and marked as data.
+// Each pattern must take linear time, because anyone can send text that almost matches. So a pattern starts at
+// a fixed word or at the first character of a run, never at every character of a run. A length limit on an open
+// prefix is not a fix: a longer name would then hide its secret from the pattern.
+const SIGNED = /(?:sig|signature|token|key)=[^\s]|x-amz-/i;
 const SECRETS = [
   ["private_key", /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g],
-  ["token", /\b(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g],
+  ["token", /(?<![A-Za-z0-9])(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}(?:\.[\w-]*)*)/g],
   ["authorization", /\b(?:authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\n]+/gi],
-  ["credential", /\b[\w-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?[^\s"',;]{6,}/gi],
-  ["url_credentials", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@[^\s]+/gi],
-  ["signed_url", /\bhttps?:\/\/[^\s?]+\?[^\s]*(?:sig|signature|token|x-amz-[\w-]+|key)=[^\s]+/gi],
+  ["credential", /(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?[^\s"',;]{6,}/gi],
+  ["url_credentials", /(?<![a-z0-9+.-])[a-z0-9+.-]+:\/\/[^\s/@]+@[^\s]+/gi],
+  ["signed_url", /https?:\/\/[^\s]+/gi, (url) => { const q = url.indexOf("?"); return q > 0 && SIGNED.test(url.slice(q)) ? "[signed_url]" : url; }],
   ["drive_link", /\bhttps?:\/\/(?:drive|docs)\.google\.com\/[^\s)>\]]*/gi],
   ["hex_key", /\b(?:0x)?[0-9a-fA-F]{64}\b/g],
-  ["email", /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g],
+  ["email", /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g],
   ["home_path", /(?:\/(?:home|Users)\/|[A-Za-z]:\\Users\\)[^\s:"']+/g],
 ];
  
@@ -29,7 +33,7 @@ export function sanitize(value, max = 500) {
   strip("ansi", ANSI, "");
   strip("hidden_characters", HIDDEN, "");
   strip("control_characters", CONTROL, "");
-  for (const [name, re] of SECRETS) strip(name, re, `[${name}]`);
+  for (const [name, re, to = `[${name}]`] of SECRETS) strip(name, re, to);
   strip("html_comment", /<!--[\s\S]*?(?:-->|$)/g, "");
   const points = [...text.trim()];
   const truncated = points.length > max || value.length > Math.max(max * 8, 65536);

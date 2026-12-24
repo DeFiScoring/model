@@ -245,3 +245,20 @@ test("the CLI replays offline, reports conflicts and refuses the network by defa
   assert.equal((await cli("packet")).code, 2);
   assert.ok(readFileSync(saved, "utf8").length);
 });
+
+test("text that almost matches a secret pattern cannot stall the reader", () => {
+  const units = ["a-", "a.", "a", "x@", "a@a.", "a:b@", "secret-", "password ", "token=", "https://", "https://a?", "https://a?x-amz-", "?", "eyJabcdefgh-", "eyJabcdefgh.", "-----BEGIN ", "-----END ", "\u001b[", "<!--", "/home/", "#1 ", "closes #1 ", "a/b#1 "];
+  const started = process.hrtime.bigint();
+  for (const u of units) { const text = u.repeat(Math.ceil(65536 / u.length)); sanitize(text, 4000); links(REPO, text); }
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  // Quadratic patterns took over ten seconds for one of these. The limit leaves room for a slow machine.
+  assert.ok(ms < 5000, `${ms} ms`);
+});
+
+test("a long name in front does not hide a secret", () => {
+  for (const pad of ["", "a", "my-", "x_".repeat(200), "a-".repeat(200), "a.".repeat(200)]) {
+    for (const text of [`${pad}password=${"hunter"}22`, `${pad}https://user:${"hunter"}22@example.com/`, `${pad}https://example.com/x?sig=${"hunter"}22`, `${pad}${"hunter"}22@example.com`, `${pad.replace(/[a-z]$/, "")}${"ey"}Jhbhunter22xx.abcdefghij.sig`]) {
+      assert.ok(!sanitize(text, 4000).text.includes("hunter22"), text.slice(-60));
+    }
+  }
+});
