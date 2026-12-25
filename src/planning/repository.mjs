@@ -9,9 +9,9 @@ import { classifyDefect } from "./history.mjs";
 import { isPath, isSymbol, mask, sections } from "./text.mjs";
 
 export const FACTS = "dsi.planning-facts.v1";
-/* Evaluation content and secrets never reach a plan, with or without an index. */
+/* Evaluation content and secrets never reach a plan, with or without an index. A different spelling is no way in. */
 export const excluded = (p) => NEVER.test(p);
-const NEVER = /^(?:test\/)?evaluation\/|(?:^|\/)(?:heldout|held-out|holdout|eval-answers|blind|node_modules|vendor)\/|(?:^|\/)(?:\.env|\.dev\.vars|\.npmrc|answer-key)|\.(?:pem|key|p12)$/;
+const NEVER = /^(?:test\/)?evaluation\/|(?:^|\/)(?:heldout|held-out|holdout|eval-answers|blind|node_modules|vendor)\/|(?:^|\/)(?:\.env|\.dev\.vars|\.npmrc|answer-key)|\.(?:pem|key|p12)$/i;
 const MAX_BYTES = 512 * 1024;
 const CODE = /\.(?:mjs|cjs|js|ts|jsx|tsx)$/;
 const isDecision = (p) => /(?:^|\/)(?:adrs?|decisions)\/[^/]+\.md$/i.test(p) || /(?:^|\/)adr-?\d+[^/]*\.md$/i.test(p);

@@ -5,7 +5,7 @@ import { catalog } from "../../src/planning/catalog.mjs";
 import { proposeChanges } from "../../src/planning/changes.mjs";
 import { reconcile } from "../../src/planning/reconcile.mjs";
 import { renderChanges, renderSpec } from "../../src/planning/render.mjs";
-import { readRepository } from "../../src/planning/repository.mjs";
+import { excluded, readRepository } from "../../src/planning/repository.mjs";
 import { backlogItems, checkpoint, resumeProblems, schedule } from "../../src/planning/schedule.mjs";
 import { buildSpec, reach, specProblems } from "../../src/planning/spec.mjs";
 import { parseIssue, safe, statedLinks } from "../../src/planning/text.mjs";
@@ -92,6 +92,10 @@ test("checkpoints work for issues, and refuse held or altered work", () => {
   assert.deepEqual(resumeProblems({ ...saved, checkpoint: { ...saved.checkpoint, step: 9 } }, p), ["checkpoint_altered"]);
   assert.ok(resumeProblems({ ...saved, completed: { 2: "no", zzz: "x" } }, p).includes("item_not_in_plan") || resumeProblems({ ...saved, completed: { 2: "no" } }, p).length > 1);
   assert.deepEqual(schedule(backlogItems(s).items, { done: ["1"] }).plan.order, ["2"]);
+});
+test("evaluation content and secrets are excluded in any spelling", () => {
+  for (const p of ["src/x/heldout/a.json", "src/x/Heldout/a.json", "Evaluation/tasks.json", "a/Eval-Answers/key.md", "a/ANSWER-KEY.md", "a/.ENV.local", "certs/Server.PEM"]) assert.equal(excluded(p), true, p);
+  for (const p of ["src/evaluation.mjs", "docs/answers.md", "src/blindness/a.mjs"]) assert.equal(excluded(p), false, p);
 });
 test("excluded files are neither read, confirmed nor called missing", (t) => {
   const text = "export const x = 1;\n", r = repository(t, Object.fromEntries(["vendor/lib.js", "blind/a.mjs", "heldout/b.mjs", "evaluation/answers.md", "src/a.mjs", "src/d/e.mjs"].map((p) => [p, text])));
