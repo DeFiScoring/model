@@ -1,0 +1,63 @@
+// What a retrieval corpus consists of, for the evaluation owner (#4, #28), and what must leave it after a scan.
+//
+//   runtime side:   corpusManifest() and scanInput()   -> private file for the evaluator
+//   evaluator side: corpusReport(scan, manifest)       -> IDs of corpus entries only
+//   runtime side:   exclusionFrom(report, manifest)    -> exclusion port for release and retrieval
+//
+// No task, answer, canary or case ID crosses back. The manifest holds digests of private text, so it stays private too.
+import { compare, digest, fail, hasExactly } from "../../intake/kit.mjs";
+import { exclusionList } from "./exclusion.mjs";
+import { USES } from "./record.mjs";
+
+const tally = (xs) => { const n = {}; for (const x of xs) n[x] = (n[x] ?? 0) + 1; return n; };
+/** The text as the scanner sees it: a title can give an answer away as well. */
+const scanText = (p) => `${p.title ?? ""}\n${p.text}`;
+const entry = (p, pool) => ({
+  id: p.id, pool, digest: p.digest, scan_digest: digest(scanText(p)), family: p.family ?? null,
+  ...(pool === "documents" ? { source_id: p.citation.source_id, revision: p.citation.revision, lineage: p.lineage ?? [p.citation.source_id], access_class: p.access_class ?? null, valid_from: p.valid_from, review_expires_at: p.review_expires_at, permitted_uses: p.grant ? USES.filter((u) => p.grant.rights[u] === true) : [] } : { source_id: `${p.citation.repo}:${p.citation.path}`, revision: p.citation.commit }),
+});
+
+/** view: a view() of the release store. chunks: the code pool, all at one revision. */
+export function corpusManifest({ view = null, chunks = [] }) {
+  const entries = [...(view?.passages ?? []).map((p) => entry(p, "documents")), ...chunks.map((c) => entry(c, "code"))].sort((a, b) => compare(a.id, b.id)), revisions = [...new Set(chunks.map((c) => c.citation.commit))];
+  if (new Set(entries.map((e) => e.id)).size !== entries.length) fail("duplicate_passage_id");
+  if (revisions.length > 1) fail("wrong_revision", "code of several revisions");
+  const body = {
+    schema: "dsi.corpus-manifest.v1", release: view?.release ?? null, notice: view?.notice ?? null, use: view?.use ?? null, purpose: view?.purpose ?? null, audience: view?.audience ?? null, code_revision: revisions[0] ?? null,
+    counts: { entries: entries.length, pools: tally(entries.map((e) => e.pool)), left_out: tally((view?.excluded ?? []).map((x) => x.reason)) }, entries,
+  };
+  return { ...body, digest: digest(body) };
+}
+const checked = (m) => { const { digest: d, ...body } = m ?? {}; if (body.schema !== "dsi.corpus-manifest.v1" || digest(body) !== d) fail("corpus_manifest_changed"); return m; };
+
+/** The corpora argument of scan() in evaluation/protocol/contamination.mjs. It holds text. Hand it over in private storage only. */
+export const scanInput = ({ view = null, chunks = [] }) => [...(view?.passages ?? []), ...chunks].map((p) => ({ id: p.id, text: scanText(p) }));
+
+/**
+ * Runs where the answers are. Turns a scan into a statement about corpus entries. A scan that did not read every
+ * entry, or that had unusable input or no answers to look for, supports no statement at all.
+ */
+export function corpusReport(scan, manifest) {
+  const { entries } = checked(manifest), read = new Map(scan?.checked?.corpora ?? []);
+  if (scan?.schema !== "dsi.contamination-scan/3" || !Array.isArray(scan.findings)) fail("scan_malformed");
+  if (scan.findings.some((f) => f.code === "input_invalid") || !(scan.checked.answer_count > 0)) fail("scan_incomplete", "invalid input or no answers");
+  if (entries.some((e) => read.get(e.id) !== e.scan_digest)) fail("scan_incomplete", "an entry was not read, or is another version");
+  const known = new Set(entries.map((e) => e.id)), hits = [...new Set(scan.findings.filter((f) => ["answer_in_corpus", "canary_in_corpus", "task_in_corpus"].includes(f.code)).map((f) => f.b).filter((b) => known.has(b)))].sort(compare);
+  const body = { schema: "dsi.corpus-report.v1", manifest_digest: manifest.digest, scan_digest: digest(scan), entries: entries.length, contaminated: hits };
+  return { ...body, digest: digest(body) };
+}
+
+/**
+ * The exclusion after a report: the entries themselves, everything else from the same source, and every record of the
+ * same task family. previous keeps earlier exclusions, because a scan of a smaller corpus proves nothing about them.
+ */
+export function exclusionFrom(report, manifest, { version, previous = null }) {
+  const { digest: d, ...body } = report ?? {};
+  if (!hasExactly(body, ["schema", "manifest_digest", "scan_digest", "entries", "contaminated"]) || body.schema !== "dsi.corpus-report.v1" || digest(body) !== d) fail("corpus_report_changed");
+  if (body.manifest_digest !== checked(manifest).digest) fail("corpus_report_for_other_corpus");
+  const hit = manifest.entries.filter((e) => body.contaminated.includes(e.id)), uniq = (xs) => [...new Set(xs)].sort(compare);
+  const list = {
+    version, ids: uniq([...(previous?.ids ?? []), ...hit.flatMap((e) => (e.pool === "documents" ? [e.id, e.source_id] : [e.id]))]), digests: uniq([...(previous?.digests ?? []), ...hit.map((e) => e.digest)]), families: uniq([...(previous?.families ?? []), ...hit.map((e) => e.family).filter(Boolean)]),
+  };
+  return { list, port: exclusionList(list) };
+}

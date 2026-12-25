@@ -38,8 +38,14 @@ export function grantAllows(g, { use, purpose, audience, at }) {
   return at >= utcMs(g.issued_at) && at < utcMs(g.expires_at) ? null : "grant_expired";
 }
 
+const FRAMING = ["kind", "title", "depends_on", "confidence", "valid_from", "review_expires_at", "supersedes", "claim", "stance"];
+/** One form for one framing, so that the subject can be computed again from the record. A field that no record holds is refused. */
+function framed(f) {
+  if (!isObj(f) || Object.keys(f).some((k) => !FRAMING.includes(k)) || !Array.isArray(f.depends_on)) fail("framing_malformed");
+  return { kind: f.kind, title: f.title, depends_on: [...f.depends_on].sort(), confidence: f.confidence, valid_from: f.valid_from, review_expires_at: f.review_expires_at, supersedes: f.supersedes ?? [], claim: f.claim ?? "", stance: f.stance ?? "" };
+}
 /** What the reviewer approves. Any change to the passage, its citation, the grant or the framing needs a new decision. */
-export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v1", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, access_class: candidate.access_class, lineage: candidate.lineage, grant: digest(grant), framing });
+export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v1", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, access_class: candidate.access_class, lineage: candidate.lineage, grant: digest(grant), framing: framed(framing) });
 /** The first characters of a text, without half of a character at the end. */
 const head = (s, n) => s.slice(0, n).replace(/[\ud800-\udbff]$/, "");
 
@@ -83,6 +89,15 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
 }
 /** One cited passage has one ID, in every generation. */
 export const recordId = (c) => `doc.${digest({ citation: c.citation, passage: c.passage_digest }).slice(0, 40)}`;
+
+/** The subject that the reviewer of this record must have approved. The release gate asks the authority for it. */
+export function subjectOfRecord(r) {
+  const { data: d } = checkRecord(r);
+  return admissionSubject({
+    candidate: { candidate_id: r.provenance.candidate_id, citation: JSON.parse(d.citation), passage_digest: d.passage_digest, source_state: d.source_state, access_class: d.access_class, lineage: JSON.parse(d.lineage) }, grant: JSON.parse(d.grant),
+    framing: { kind: r.kind, title: r.title, depends_on: r.depends_on, confidence: d.confidence, valid_from: d.valid_from, review_expires_at: d.review_expires_at, supersedes: JSON.parse(d.supersedes), claim: d.claim, stance: d.stance },
+  });
+}
 
 const json = (s) => { try { const v = JSON.parse(s); return canonical(v) === s ? v : undefined; } catch { return undefined; } };
 /** Complete shape check of a record, whether it was built here or read from a signed release. */
