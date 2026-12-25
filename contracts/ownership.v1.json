@@ -91,9 +91,26 @@
     {"prefix": "test/scaling/", "issue": 32},
     {"prefix": "evaluation/learning/", "issue": 33},
     {"prefix": "test/evaluation/learning/", "issue": 33},
+    {"prefix": "evaluation/network-coverage/", "issue": 46},
+    {"prefix": "test/evaluation/network-coverage/", "issue": 46},
+    {"prefix": "src/authority/", "issue": 47},
+    {"prefix": "test/authority/", "issue": 47},
+    {"prefix": "test/integration/stack/", "issue": 48},
+    {"prefix": "src/planning/", "issue": 49},
+    {"prefix": "test/planning/", "issue": 49},
+    {"prefix": "src/domain/anomalies/", "issue": 50},
+    {"prefix": "test/domain/anomalies/", "issue": 50},
+    {"prefix": "src/operations/", "issue": 51},
+    {"prefix": "test/operations/", "issue": 51},
     {"prefix": "docs/index/", "issue": 9},
     {"prefix": "docs/github/", "issue": 15},
     {"prefix": "docs/orchestration/", "issue": 16},
-    {"prefix": "docs/engineering/", "issue": 17}
+    {"prefix": "docs/engineering/", "issue": 17},
+    {"prefix": "docs/network-coverage/", "issue": 46},
+    {"prefix": "docs/authority/", "issue": 47},
+    {"prefix": "docs/integration/", "issue": 48},
+    {"prefix": "docs/planning/", "issue": 49},
+    {"prefix": "docs/anomalies/", "issue": 50},
+    {"prefix": "docs/operations/", "issue": 51}
   ]
 }
