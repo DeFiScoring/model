@@ -81,7 +81,9 @@ test("disputed research is marked, and a research proposal is not a product fact
   const one = await setup(t, pair).go([claim("E1", "limit is 300 seconds")]);
   assert.deepEqual(one.rejected_claims.map((c) => c.reason), ["one_sided_claim"]);
   const both = await setup(t, pair).go([{ ...claim("E1", "limit is 300 seconds"), evidence: ["E1", "E2"] }]);
-  assert.deepEqual(both.claims.map((c) => c.contested), [true]);
+  assert.deepEqual(both.rejected_claims.map((c) => c.reason), ["disagreement_not_stated"], "citing both sides is not enough");
+  const said = await setup(t, pair).go([{ text: "One source gives a limit of 300 seconds, but another one disagrees.", quote: "limit is 300 seconds", evidence: ["E1", "E2"] }]);
+  assert.deepEqual(said.claims.map((c) => [c.contested, c.support]), [[true, "needs_review"]]);
   const p = await setup(t, [doc("p", "The limit is 300 seconds.", { kind: "proposal", state: "proposed" })]).go([claim("E1", "limit is 300 seconds")]);
   assert.equal(p.conflicting_proposals.length, 1);
   assert.ok(p.claims.every((c) => c.basis === "proposal"));

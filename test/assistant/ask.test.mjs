@@ -35,7 +35,7 @@ function fixture(t) {
   return { r, revision, proposed, source, ctx, query };
 }
 const reply = (claims, o = {}) => async () => ({ ok: true, json: { claims, uncertainty: [], missing: [] }, run: { schema: "dsi.inference-run.v1" }, tool_proposals: [], ...o });
-const TTL = { text: "The time limit `ttl_s` is 300.", evidence: ["E1"], quote: "ttl_s: 300" };
+const TTL = { text: "`ttl_s` is 300.", evidence: ["E1"], quote: "ttl_s: 300" };
 
 test("an answer cites lines that a reviewer can re-read, with a valid receipt", async (t) => {
   const f = fixture(t), source = f.source(["worker/"]);
@@ -47,6 +47,9 @@ test("an answer cites lines that a reviewer can re-read, with a valid receipt", 
   assert.deepEqual(problems("receipt", a.receipt), []);
   assert.equal(a.receipt.result, "passed");
   assert.equal(a.receipt.independent, false);
+  assert.deepEqual(a.claims.map((c) => c.support), ["literal"]);
+  const loose = await ask(f.query(), { source, infer: reply([{ ...TTL, text: "An entry stays valid for `ttl_s`, which is 300." }]), ctx: f.ctx });
+  assert.deepEqual([loose.status, loose.claims_to_review, loose.receipt.result], ["answered", 1, "incomplete"], "an unread conclusion never passes");
   const again = await ask(f.query(), { source, infer: reply([TTL]), ctx: f.ctx });
   assert.deepEqual(again, a, "the same inputs give the same answer");
 });
@@ -203,8 +206,8 @@ test("the command refuses bad input and stays stopped until inference is enabled
   await assert.rejects(go(["--website", f.r.dir, "q"]), { code: "revision_and_release_required" });
   await assert.rejects(go(["--website", f.r.dir, "--revision", "main", "--release", "none", "q"]), { code: "unknown_revision" });
   await assert.rejects(go(["--website", f.r.dir, "--revision", "0".repeat(40), "--release", "none", "q"]), { code: "unknown_revision" });
-  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "r1", "--path", "worker/", "q"]), { code: "release_store_not_connected" });
-  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "none", "q"]), { code: "path_scope_required" });
+  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "r1", "--path", "worker/", "q"]), { code: "path_search_has_no_research" });
+  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "none", "q"]), { code: "exclusion_list_required" });
   assert.equal(await go([...base, "How long is the cache ttl?"]), 5);
   assert.match(io.text, /no_model_available/);
   const file = path.join(home, "b.json");
