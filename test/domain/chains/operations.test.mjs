@@ -109,3 +109,24 @@ test("property: networks can be interleaved and restarted in any way with the sa
   }
   const { saved, expected } = three().checkpoint(); assert.throws(() => restoreFleet({ ...saved, origins: [] }, { expected }), code("checkpoint_digest_mismatch")); assert.throws(() => restoreFleet(saved, { expected: { ...expected, [ETH]: "0" } }), code("checkpoint_digest_mismatch"));
 });
+// ---- gaps found by the mutation run -----------------------------------------
+test("fleet: every refusal says so, and a repeated origin is fine", () => {
+  const f = three(), o = (net, hash, position, h) => ({ network: net, op: "origin", block_hash: hash, origin: { position, hash: h } }); assert.equal(f.apply(o(BASE, "b", 5, "x")).accepted, true); assert.equal(f.apply(o(BASE, "b", 5, "x")).accepted, true, "the same again");
+  for (const m of [o(BASE, "b", 6, "x"), o(BASE, "b", 5, "y"), o(ETH, "a", 5, "x"), o(BASE, "c", 1.5, "x"), o(BASE, "c", 5, ""), { ...o(BASE, "c", 5, "x"), origin: undefined }, HEAD(BTC, "x")]) assert.equal(f.apply(m).accepted, false, JSON.stringify(m));
+  assert.equal(f.supports(BASE, "none").supported, false); assert.notEqual(f.supports(BASE, "none").reason, "parent_block_unknown", "the layer's own reason comes first"); for (const m of [...line(ETH, "a", 101, 1, "g100"), HEAD(ETH, "a101")]) f.apply(m); assert.deepEqual(f.supports(ETH, "a101"), { supported: true, finality: "observed" });
+});
+test("completeness: arguments, input order, and each kind of absence alone", () => {
+  const h = (position) => ({ position, hash: `h${position}`, parent: `h${position - 1}` }), c = (o) => completeness({ network: ETH, from: 1, to: 3, headers: [h(3), h(1), h(2)], bodies: ["h1", "h2", "h3"], ...o }); assert.equal(c({}).state, "complete"); assert.equal(c({ from: 2, to: 2 }).state, "complete", "one position is a range");
+  for (const o of [{ from: -1 }, { to: 2.5 }, { retained_from: -1 }, { from: 4 }]) assert.throws(() => c(o), /bad_range/, JSON.stringify(o)); assert.equal(c({ to: 4 }).state, "gap"); assert.equal(c({ bodies: ["h1", "h2"] }).state, "gap"); assert.equal(c({ to: 4, bodies: ["h1", "h2"] }).state, "gap", "one missing and one without its body do not cancel out");
+  const cut = c({ headers: [{ ...h(3), parent: "x" }, h(1), { ...h(2), parent: "y" }] }); assert.deepEqual(cut.broken.map((b) => b.position), [2, 3], "in order of position");
+});
+test("indexer: rows outside the range or on an unknown position are not judged, and the last indexed block is", () => {
+  const e = { tx_index: 0, log_index: 0, value: "1" }, blocks = [{ position: 5, hash: "a", events: [e] }, { position: 7, hash: "b", events: [e] }], row = (position, block_hash, o = {}) => ({ ...e, position, block_hash, ...o }), all = [row(5, "a"), row(7, "b")], c = (rows, indexed_to = 7) => compareIndexer({ network: ETH, blocks, rows, indexed_to, fields: ["value"] });
+  for (const p of [4, 6, 8]) { const r = c([...all, row(p, "z")]); assert.deepEqual([r.unjudged, r.orphaned.length, r.state], [1, 0, "consistent"], `position ${p}`); } assert.equal(c([row(5, "a")]).missing.length, 1, "the block at the watermark has to be there"); assert.equal(c([row(5, "a")], 6).missing.length, 0);
+  const two = c([row(5, "a"), row(5, "a"), row(7, "z")]); assert.deepEqual([two.repeated.length, two.orphaned.length, two.missing.length, two.state], [1, 1, 1, "inconsistent"]); assert.equal(c([...all, row(5, "q")]).state, "inconsistent"); assert.equal(c([...all, all[0], row(5, "a", { tx_index: 9 })]).state, "inconsistent"); assert.equal(c([row(5, "a", { value: "2" }), row(7, "b", { value: "3" })]).altered.length, 2);
+});
+test("providers: position zero is a position, malformed ones are refused, and conflicts are in order", () => {
+  assert.equal(compareProviders([{ provider: "p", upstream: "u", network: ETH, headers: [], head: { position: 0, hash: "a" }, finalized: null }, { provider: "q", upstream: "v", network: ETH, headers: [], head: { position: 0, hash: "a" }, finalized: null }], { network: ETH, minIndependent: 2 }).verdict, "agree");
+  for (const bad of [{ head: { position: -1, hash: "a" } }, { head: { position: 1.5, hash: "a" } }, { head: { position: 1, hash: "" } }, { provider: "" }, { provider: 7 }, { headers: [{ position: 1, hash: "" }] }, { headers: [{ position: 1, hash: 7 }] }, { headers: [{ position: -1, hash: "a" }] }]) assert.throws(() => cmp({ ...rep("p", "u", ["a"]), ...bad }), TypeError, JSON.stringify(bad));
+  const h = (hash, ps) => ps.map((position) => ({ position, hash: `${hash}${position}` })), r = cmp({ ...rep("p", "u", ["a"]), headers: h("x", [103, 99, 101]) }, { ...rep("q", "v", ["a"]), headers: h("y", [101, 103, 99]) }); assert.deepEqual(r.conflicts.map((c) => c.position), [99, 101, 103]); assert.equal(r.agreed_to, null, "nothing is agreed below the first conflict");
+});
