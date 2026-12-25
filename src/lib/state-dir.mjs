@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fail } from "./errors.mjs";
 
-export const STORES = Object.freeze(["research", "code-index", "attempts", "verified", "financial", "receipts", "tasks", "github"]);
+export const STORES = Object.freeze(["research", "code-index", "attempts", "verified", "financial", "receipts", "tasks", "github", "authority", "runner"]);
 
 /** Resolves symlinks of the deepest existing ancestor, so a link cannot hide a checkout. */
 function real(dir) {

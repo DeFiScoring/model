@@ -8,7 +8,11 @@ export const CONTRACTS = Object.freeze(["task", "evidence", "citation", "permiss
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../../contracts/schemas/${name}.v1.schema.json`, import.meta.url), "utf8"));
 const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: true, allowUnionTypes: true });
-ajv.addSchema(load("common"));
+const common = load("common");
+ajv.addSchema(common);
+/** Roles of the control plane. Every other role except human-owner is a specialist. */
+export const SERVICE_ROLES = Object.freeze([...common.$defs.service_role.enum]);
+export const SPECIALIST_ROLES = Object.freeze(common.$defs.role.enum.filter((r) => r !== "human-owner" && !SERVICE_ROLES.includes(r)));
 const validators = new Map();
 for (const name of ["citation", ...CONTRACTS.filter((c) => c !== "citation")]) validators.set(name, ajv.compile(load(name)));
 
