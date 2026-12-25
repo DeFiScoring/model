@@ -116,3 +116,20 @@ test("more collateral, a higher price or less debt never makes a Comet or Morpho
     const m = morphoCase(r); if (!blue.position(m.position, m.market, m.price).liquidatable) for (const [p, price] of [[{ ...m.position, collateral: m.position.collateral + 1n }, m.price], [m.position, m.price + 1n], [{ ...m.position, shares: m.position.shares - 1n }, m.price]]) assert.equal(blue.position(p, m.market, price).liquidatable, false);
   }
 });
+// ---- gaps found by the mutation run -----------------------------------------
+test("Morpho: a liquidation by shares, up to the last share, by hand", () => {
+  // One share is one millionth of a unit. At price 90 the collateral of 1 is worth 90 against a debt of 100.
+  const m = book(), p = { shares: 100n * USDC * 10n ** 6n, collateral: WAD }, price = 90n * 10n ** 24n, half = blue.liquidate(p, m, price, { repayShares: 50n * USDC * 10n ** 6n });
+  assert.equal(half.repaid, 50n * USDC); assert.equal(half.seized, ((50n * USDC * 1_063_829_787_234_042_553n) / WAD) * 10n ** 36n / price); assert.equal(half.badDebt, 0n); assert.equal(half.shares, 50n * USDC * 10n ** 6n); assert.equal(half.market.borrowAssets, 950n * USDC); assert.equal(half.collateral, WAD - half.seized);
+  assert.throws(() => blue.liquidate(p, m, price, { repayShares: 100n * USDC * 10n ** 6n }), /exceeds_position/, "more collateral than there is"); const rich = { shares: p.shares, collateral: 13n * WAD / 10n }; assert.equal(blue.liquidate(rich, m, price, { repayShares: p.shares }).shares, 0n, "every share can be repaid"); assert.throws(() => blue.liquidate(rich, m, price, { repayShares: p.shares + 1n }), /exceeds_position/);
+  for (const part of [{ seize: -1n }, { repayShares: -1n }, { seize: 1n, repayShares: -1n }]) assert.throws(() => blue.liquidate(p, m, price, part), /one_amount/);
+  assert.deepEqual(blue.accrue(m, 5n, 0n), m); for (const lltv of [0n, WAD, -1n]) assert.throws(() => blue.position(p, { ...m, lltv }, price), /bad_factor/);
+});
+test("Comet: exact limits of factors, indices and the principal of a debt", () => {
+  const curve = { base: 0n, low: 0n, high: 0n, kink: pct(80) }, m = { supplyIndex: comet.INDEX_SCALE, borrowIndex: (1n << 64n) - 1n, supplyBase: 100n, borrowBase: 50n, supply: curve, borrow: curve }; assert.equal(comet.accrue(m, 1n).borrowIndex, 18_446_744_073_709_551_615n); assert.throws(() => comet.accrue({ ...m, borrowIndex: 1n << 64n }, 1n), /u64_overflow/);
+  assert.equal(comet.principalOf(10n, 3n * comet.INDEX_SCALE), 4n); assert.equal(comet.debtOf(4n, 3n * comet.INDEX_SCALE), 12n);
+  for (const o of [{ borrowFactor: pct(90) }, { borrowFactor: 0n }, { liquidateFactor: WAD }]) assert.doesNotThrow(() => comet.account(acct(1n, [asset(o)])), JSON.stringify(Object.keys(o))); assert.throws(() => comet.account(acct(1n, [asset({ borrowFactor: -1n })])), /bad_factor/);
+});
+test("units and prices at their limits", () => {
+  assert.equal(rescale(1n, 0, 77), 10n ** 77n); for (const d of [78, -1, 0.5, "6", undefined]) assert.throws(() => toUnits("1", d), /bad_decimals/, String(d)); for (const p of [0n, -1n, 5, undefined]) assert.throws(() => liquidationPrice(() => false, p), /missing_price/, String(p)); assert.deepEqual(liquidationPrice(() => true, 1n), { already: true }); assert.deepEqual(liquidationPrice((x) => x < 2n, 2n), { at: 1n });
+});

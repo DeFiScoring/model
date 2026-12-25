@@ -2,7 +2,7 @@
 //
 //   node test/domain/replay/mutation/mutate.mjs [--per-file N] [--seed N] [--file TEXT] [--again FILE] [area ...]
 //
-// Copies the checkout's src, test and contracts folders to temporary
+// Copies the checkout's src, test, evaluation and contracts folders to temporary
 // directories, applies one small change at a time there and runs that area's
 // tests. --file keeps only the source files whose path contains TEXT. --again repeats only the survivors in an earlier
 // result, for code that has not changed since. The checkout is never edited. Survivors are printed, not hidden: each
@@ -34,9 +34,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await Promise.all(Array.from({ length: availableParallelism() }, async () => {
     const dir = mkdtempSync(join(tmpdir(), "dsi-mutate-"));
     try {
-      for (const d of ["src", "test", "contracts", "package.json"]) cpSync(join(root, d), join(dir, d), { recursive: true }); if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
-      for (let j; !broken && (j = jobs.shift());) { const p = join(dir, j.path), text = readFileSync(p, "utf8"); writeFileSync(p, text.slice(0, j.at) + j.to + text.slice(j.at + j.from.length)); const c = await run(dir, j.area), name = named(j.path, j); if (c === 0) { survivors.push(name); console.error(`survived ${name}`); } else if (c === "timeout") timeouts.push(name); else killed++; writeFileSync(p, text); }
-      for (const a of areas) if ((await run(dir, a)) !== 0) broken = true; // unchanged code must pass, or every kill is meaningless
+      for (const d of ["src", "test", "evaluation", "contracts", "package.json"]) cpSync(join(root, d), join(dir, d), { recursive: true }); if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
+      const sound = async () => { for (const a of areas) if (!broken && (await run(dir, a)) !== 0) { broken = true; console.error(`unchanged code fails in ${a}`); } }; // or every kill is meaningless
+      await sound(); for (let j; !broken && (j = jobs.shift());) { const p = join(dir, j.path), text = readFileSync(p, "utf8"); writeFileSync(p, text.slice(0, j.at) + j.to + text.slice(j.at + j.from.length)); const c = await run(dir, j.area), name = named(j.path, j); if (c === 0) { survivors.push(name); console.error(`survived ${name}`); } else if (c === "timeout") timeouts.push(name); else killed++; writeFileSync(p, text); }
+      await sound();
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }));
   console.log(JSON.stringify({ seed, per_file: per, mutants: started, killed, timed_out: timeouts.length, survived: survivors.length, baseline_passes: !broken, survivors: survivors.sort() }, null, 1)); process.exitCode = broken ? 2 : 0;

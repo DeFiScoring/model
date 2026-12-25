@@ -281,3 +281,7 @@ test("shared exposure and depth: each malformed input, no backing and an empty b
 test("simulation: exactly thirty events are enough, one fewer is not", () => {
   const o = { hypothesis: H("simulated_breach"), dataFrom: after }, seen = new Set(); for (let seed = 1; seed < 400 && seen.size < 2; seed++) { const a = simulatedBreach({ sigma: 0.05, periods: 1, fall: 0.093, draws: 1_000, seed }, o); if (a.hits === 30) { assert.equal(a.state, "estimated"); seen.add(30); } if (a.hits === 29) { assert.equal(a.reason, "too_few_simulated_events"); seen.add(29); } } assert.equal(seen.size, 2);
 });
+test("a p-value equal to the level rejects, and ten parameters are allowed", () => {
+  const xs = Array.from({ length: 40 }, (_, i) => (i < 20 ? 0 : 5) + (i % 3) / 10), a = levelChange(xs, { hypothesis: H("level_change"), dataFrom: after, seed: 2, block: 1, minEach: 5, permutations: 19 }); assert.equal(a.p_value, 0.05); assert.equal(a.rejects_no_change, true);
+  const many = (k) => Object.fromEntries(Array.from({ length: k }, (_, i) => [`p${i}`, ["0", "1", "2"]])), sum = (v) => R.toString(R.sum(Object.values(v).map(R.parse))); assert.equal(sensitivity(sum, many(10)).corners.highest, "20"); assert.throws(() => sensitivity(sum, many(11)), /one_to_ten/);
+});

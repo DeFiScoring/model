@@ -130,3 +130,12 @@ test("providers: position zero is a position, malformed ones are refused, and co
   for (const bad of [{ head: { position: -1, hash: "a" } }, { head: { position: 1.5, hash: "a" } }, { head: { position: 1, hash: "" } }, { provider: "" }, { provider: 7 }, { headers: [{ position: 1, hash: "" }] }, { headers: [{ position: 1, hash: 7 }] }, { headers: [{ position: -1, hash: "a" }] }]) assert.throws(() => cmp({ ...rep("p", "u", ["a"]), ...bad }), TypeError, JSON.stringify(bad));
   const h = (hash, ps) => ps.map((position) => ({ position, hash: `${hash}${position}` })), r = cmp({ ...rep("p", "u", ["a"]), headers: h("x", [103, 99, 101]) }, { ...rep("q", "v", ["a"]), headers: h("y", [101, 103, 99]) }); assert.deepEqual(r.conflicts.map((c) => c.position), [99, 101, 103]); assert.equal(r.agreed_to, null, "nothing is agreed below the first conflict");
 });
+test("indexer: two kinds of error never cancel each other out", () => {
+  const e = (tx_index) => ({ tx_index, log_index: 0, value: "1" }), blocks = [{ position: 5, hash: "a", events: [e(0), e(1), e(2)] }], row = (x, o = {}) => ({ ...x, position: 5, block_hash: "a", ...o }), all = [0, 1, 2].map((i) => row(e(i))), kinds = { missing: (x) => x.filter((r) => r.tx_index !== 2), orphaned: (x) => [...x, row(e(0), { block_hash: "z" })], invented: (x) => [...x, row(e(9))], altered: (x) => [{ ...x[0], value: "7" }, ...x.slice(1)], repeated: (x) => [...x.slice(0, 2), x[1], ...x.slice(2)] };
+  for (const [a, f] of Object.entries(kinds)) for (const [b, g] of Object.entries(kinds)) if (a < b) { const r = compareIndexer({ network: ETH, blocks, rows: g(f(all)), indexed_to: 5, fields: ["value"] }); assert.equal(r.state, "inconsistent", `${a} and ${b}`); }
+});
+test("proof of work: when several waiting branches link at once, the one learned first wins a tie", () => {
+  const W = (hash, position, parent, work) => H(BTC, hash, position, parent, { work }), tip = (order) => { const r = createReplay({ network: BTC, start: START, maxRewind: 9 }); order.forEach(r.apply); return r.snapshot().tip; };
+  const x = W("x", 101, "g100", 1), y = W("y", 102, "x", 1), z = W("z", 103, "y", 1), w = W("w", 102, "x", 2); // z and w both end with a total of 3
+  assert.equal(tip([z, y, w, x]), "z"); assert.equal(tip([w, z, y, x]), "w"); assert.equal(tip([y, z, w, x]), "z"); assert.equal(tip([x, w, y, z]), "w", "an equal total does not move the tip"); assert.equal(tip([w, y, z, W("v", 103, "w", 1), x]), "v", "more work wins, however late");
+});
