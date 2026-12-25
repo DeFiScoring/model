@@ -1,7 +1,7 @@
 // Recovery drills on synthetic state in a temporary directory. Each returns
 // what it measured or throws. `node ops/runbooks/dsi-ops.mjs drill` runs all.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,10 +12,11 @@ import { openAuthority } from '../../policy/capabilities/authority.mjs';
 import { hostFacts, mountTmpfs, unmountUnder } from '../../src/isolation/host.mjs';
 import { openLeasedWorktree } from '../../src/isolation/leased-job.mjs';
 import { hostRefusals, prepareRunner, Runner } from '../../src/isolation/runner.mjs';
+import { AUTHORITY_DRILLS } from './authority-drills.mjs';
 import { createBackup, removePartials, restoreBackup, verifyBackup } from './backup.mjs';
 import { emergencyStop, status } from './emergency.mjs';
 import { answerFrom, putEvidence, readEvidence } from './evidence-store.mjs';
-import { evidence, open } from './synthetic.mjs';
+import { evidence, open, repository } from './synthetic.mjs';
 
 const REVISION = 'a'.repeat(40);
 const code = (fn) => { try { fn(); } catch (e) { return e.code; } return null; };
@@ -207,14 +208,9 @@ export const DRILLS = {
       return { sweep_ms: swept.ms };
     } finally { child.kill('SIGKILL'); unmountUnder(root); }
   },
+  ...AUTHORITY_DRILLS,
 };
 
-function repository(root) {
-  const repo = join(root, 'repo'); mkdirSync(repo); writeFileSync(join(repo, 'a.txt'), 'a\n');
-  const git = (...a) => execFileSync('git', ['-c', 'user.name=synthetic', '-c', 'user.email=synthetic@example.com', '-c', 'commit.gpgsign=false', '-C', repo, ...a], { encoding: 'utf8', stdio: 'pipe' }).trim();
-  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'synthetic');
-  return { repo, sha: git('rev-parse', 'HEAD') };
-}
 async function runningJob(root, disposable) {
   const { repo, sha } = repository(root); const runner = await prepareRunner({ stateDir: join(root, 'runner'), disposable });
   const w = open({ dirs: { dir: join(root, 'authority'), anchorDir: join(root, 'anchor') }, tools: { 'sandbox-runner': runner.toolPin() } });

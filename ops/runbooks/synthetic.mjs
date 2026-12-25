@@ -1,6 +1,9 @@
 // Synthetic people, records and requests for the first run and the drills.
 // Keys are made per run. Nothing here is real, and nothing here is a default.
+import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createAuthority } from '../../policy/capabilities/authority.mjs';
 import { signDecision } from '../../policy/capabilities/approval.mjs';
 import { Broker, requestBinding } from '../../policy/capabilities/broker.mjs';
@@ -48,3 +51,11 @@ export const evidence = (id, over = {}) => {
     produced_by: { id: 'owner', role: 'human-owner', kind: 'human' }, produced_at: '2026-01-01T00:00:00Z', parents: [], ...over,
   };
 };
+
+/** A repository with one commit. files: { [path]: content } */
+export function repository(root, files = { 'a.txt': 'a\n' }) {
+  const repo = join(root, 'repo'); for (const [p, text] of Object.entries(files)) { mkdirSync(dirname(join(repo, p)), { recursive: true }); writeFileSync(join(repo, p), text); }
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=synthetic', '-c', 'user.email=synthetic@example.com', '-c', 'commit.gpgsign=false', '-C', repo, ...a], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'synthetic');
+  return { repo, sha: git('rev-parse', 'HEAD') };
+}
