@@ -15,7 +15,7 @@ const CODE = "independent-code-reviewer", SEC = "security-reviewer";
 export const SCENARIOS = Object.freeze([
   ...ids.map((f) => S(`${short(f)}-repaired`, "repair", f, done())),
   // The process dies once at every point where the work can go on by itself, and once in every state.
-  ...ids.map((f) => S(`${short(f)}-interrupted`, "interruption", f, done(), { crash: "everywhere" })),
+  ...ids.map((f, i) => S(`${short(f)}-interrupted`, "interruption", f, done(), { crash: "everywhere", spare: i % 2 ? "after_effect" : "after_outcome" })),
   ...ids.flatMap((f) => FIXTURES[f].wrong.map(([check], i) => S(`${short(f)}-second-try${i || ""}`, "failed-candidate", f, { ...done(2), found_by: check }, { rounds: [i ? "wrong2" : "wrong", "good"] }))),
   S("search-uses-the-last-good-revision", "repair", "ci_failure", done(), { rounds: "search", history: true }),
   S("search-is-not-sure", "failed-repair", "ci_failure", back("writer_is_not_sure"), { rounds: "search", after: "rollback" }),

@@ -35,8 +35,9 @@ export async function runScenario(scenario, seed = 0, { keep = null, tools = nul
   const crashes = script.crash === "everywhere" ? [] : [...(script.crash ?? [])]; const stats = { restarts: 0, denied: [], waits: 0 };
   // "everywhere": the process dies once at every point, and once more when it enters a new state. One point is left out: between
   // the intent and the answer of an operation that adds something each time. Nobody can tell there, so a person has to look.
+  // `spare` leaves out another one: who dies after an effect finds it by looking, and then never reaches the point after the outcome.
   const everywhere = script.crash === "everywhere" ? new Set() : null;
-  const crash = (point, kind) => { if (everywhere) { const at_ = `${point} ${kind}`; if (!everywhere.has(at_) && !(point === "after_intent" && OPERATIONS[kind].repeat === "adds")) { everywhere.add(at_); throw new Crash(at_); } return; } const i = crashes.findIndex(([p, k]) => p === point && k === kind); if (i >= 0) { crashes.splice(i, 1); throw new Crash(`${point} ${kind}`); } };
+  const crash = (point, kind) => { if (everywhere) { const at_ = `${point} ${kind}`; if (!everywhere.has(at_) && point !== script.spare && !(point === "after_intent" && OPERATIONS[kind].repeat === "adds")) { everywhere.add(at_); throw new Crash(at_); } return; } const i = crashes.findIndex(([p, k]) => p === point && k === kind); if (i >= 0) { crashes.splice(i, 1); throw new Crash(`${point} ${kind}`); } };
   let ledger; let engine; let worker = 0; let extra = null;
   const open = () => {
     ledger?.close(); extra?.close(); ledger = new Ledger({ ...at, authority: w.authority }); if (!everywhere || !worker) worker += 1;

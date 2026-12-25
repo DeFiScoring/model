@@ -47,6 +47,17 @@ export function scopeProblems(r) {
   return [...out].sort(compare);
 }
 
+const EXAMPLE = { text: "…", version: "0.0.0", count: 0, list: [], object: {} };
+/** A request to fill in, with the start of its regression test. It is not valid until everything has been filled in. */
+export function template(id) {
+  const f = family(id), cases = Object.fromEntries(f.cases.map((c) => [c, c.replaceAll("_", " ")]));
+  const content = ['import test from "node:test";', 'import assert from "node:assert/strict";', "", ...Object.values(cases).map((t) => `test(${JSON.stringify(t)}, () => assert.fail("not written"));`), ""].join("\n");
+  return {
+    request: { schema: REQUEST, issue: 0, family: id, base: "", targets: [], write: [], ...(f.cases.length ? { test: { path: "test/regression.test.mjs", content }, cases } : {}), inputs: Object.fromEntries(Object.entries(f.inputs).map(([k, t]) => [k, EXAMPLE[t] ?? t])) },
+    may_write: f.write, checks: f.checks, limits: f.limits, person: f.person,
+  };
+}
+
 const added = (f) => f.diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1)).join("\n");
 const product = (p) => p.files.filter((f) => !isVerifier(f.path)), has = (re) => ({ patch }) => product(patch).some((f) => re.test(added(f)));
 const SQL = /^migrations\/(\d{4})_[a-z0-9_]+\.sql$/;
