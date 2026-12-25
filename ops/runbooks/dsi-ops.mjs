@@ -23,6 +23,13 @@ const withAuthority = async (o, fn) => {
 };
 const adminBroker = (authority, principals = {}) => new Broker({ authority, principals, tools: {} });
 
+/** What to keep from a qualification: enough to compare two hosts, and nothing that names this one. */
+function isolationEvidence(runner, revision) {
+  if (!/^[0-9a-f]{40}$/.test(revision)) usage('--revision is a full commit ID');
+  const { backend, image, seccomp, jail_source, kernel, cgroup } = runner.identity;
+  return { schema: 'dsi.isolation-evidence.v1', revision, backend, image, seccomp, jail_source, kernel, cgroup, arch: process.arch, node: process.versions.node, probes: runner.qualification.probes.map((p) => ({ id: p.id, pass: p.pass })), independent: false };
+}
+
 // Each returns [exit kind, result].
 const COMMANDS = {
   init: (o) => { need(o, 'authority', 'anchor'); createAuthority({ dir: o.authority, anchorDir: o.anchor }).close(); return ['ok', { created: true }]; },
@@ -54,7 +61,7 @@ const COMMANDS = {
   async isolation(o) {
     need(o, 'runner'); const no = hostRefusals(hostFacts(), attest(o)); if (no.length) return ['unavailable', { qualified: false, refused: no }];
     const r = await prepareRunner({ stateDir: o.runner, disposable: attest(o) });
-    try { return ['ok', { qualified: true, probes: r.qualification.probes.length, cgroup: r.identity.cgroup, runner: r.toolPin().digest }]; } finally { r.close(); }
+    try { return ['ok', { qualified: true, probes: r.qualification.probes.length, cgroup: r.identity.cgroup, runner: r.toolPin().digest, ...(o.revision ? { evidence: isolationEvidence(r, o.revision) } : {}) }]; } finally { r.close(); }
   },
   async 'first-run'(o) {
     const want = JSON.parse(readFileSync(new URL('./expected.v1.json', import.meta.url), 'utf8')); const got = await firstRun({ disposable: attest(o) });

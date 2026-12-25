@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hostFacts } from '../../src/isolation/host.mjs';
 import { prepareRunner } from '../../src/isolation/runner.mjs';
-import { DISPOSABLE, skip, temporaryDir } from './fixtures/jail-harness.mjs';
+import { DISPOSABLE, realRunner, skip, syntheticRepo, temporaryDir } from './fixtures/jail-harness.mjs';
 
 // Each entry removes one control from a copy of the source. The probes must
 // notice, otherwise a passing qualification would prove nothing.
@@ -65,4 +65,23 @@ test('a busy host does not hide a missing CPU limit, and a sound jail still pass
   await assert.rejects(await weakened(t, w), names('resource.cpu-share'));
   const good = await prepareRunner({ stateDir: join(temporaryDir(t), 'state'), disposable: DISPOSABLE });
   good.close();
+});
+
+// Real work in other jails at the same time: it must stay correct, and it must not turn a missing limit into a pass.
+test('qualification beside real jobs: the jobs stay correct and missing limits are still found', { skip, timeout: 120_000 }, async (t) => {
+  const r = await realRunner(t); const { repo, shas } = syntheticRepo(t, [{ 'sum.mjs': 'let s = 0; const end = Date.now() + 700; let n = 0; while (Date.now() < end) { s = 0; for (let i = 1; i <= 100000; i++) s += i; n += 1; }\nconsole.log(s, n > 0);\n' }]);
+  let going = true; let done = 0; const wrong = [];
+  const work = Array.from({ length: Math.min(8, Math.max(2, availableParallelism())) }, async () => {
+    while (going) {
+      const ws = r.createWorkspace({ repo, sha: shas[0] });
+      try { const o = await r.run(ws, ['/usr/bin/node', '/work/sum.mjs']); done += 1; if (o.status !== 'completed' || o.stdout !== '5000050000 true\n') wrong.push([o.status, o.stdout]); } finally { r.destroy(ws); }
+    }
+  });
+  try {
+    const v = hostFacts().cgroup === 2 ? ', v2' : '';
+    for (const name of [`no cpu share${v}`, `no memory limit${v}`, 'sockets allowed']) await assert.rejects(await weakened(t, WEAKENED[name]), names(WEAKENED[name][3]), name);
+    const good = await prepareRunner({ stateDir: join(temporaryDir(t), 'state'), disposable: DISPOSABLE }); good.close();
+  } finally { going = false; await Promise.all(work); }
+  assert.deepEqual(wrong, []); assert.ok(done >= 4, `${done} jobs ran meanwhile`);
+  assert.deepEqual(r.leftovers(), { jobs: [], mounts: [], cgroups: [] });
 });
