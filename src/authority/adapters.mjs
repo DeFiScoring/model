@@ -42,14 +42,126 @@ export async function submitBundle({ ledger, envelope, issue, now, faults, ...ar
  * Knowledge release (#8) and engineering memory (#27). admit(input) is the module's own admission function and
  * subjectOf(input) its own subject. authorsOf(input) gives the registered names of everyone who made or granted the
  * material. probe(input) tells after a failure whether something was stored; without it the outcome is unknown.
+ * ready(input) can name a reason to refuse, for example a rights grant that nobody signed. It is asked before the
+ * decision is used and again right before the effect.
  * context: { purpose, actor, task_id, issue, repo, revision }
  */
-export function createAdmission({ ledger, operation, admit, subjectOf, authorsOf, probe = null }) {
+export function createAdmission({ ledger, operation, admit, subjectOf, authorsOf, probe = null, ready = () => null }) {
   const audience = { knowledge_admit: 'knowledge', experience_admit: 'memory' }[operation] ?? stop('operation_unknown');
   const requestFor = (input, context) => { const d = digest(subjectOf(input)); return { operation, audience, ...context, input_digest: d, patch_digest: null, subject: { kind: 'evidence', digest: d }, authors: authorsOf(input) }; };
   return Object.freeze({
     requestFor,
-    admit: (input, envelope, context) => ledger.run(envelope, requestFor(input, context), { scope: 'local', perform: ({ decision }) => admit({ ...input, decision }), probe: () => probe?.(input) }),
+    async admit(input, envelope, context) {
+      const why = ready(input); if (why) return { status: 'refused', code: why };
+      let started = false;
+      const perform = ({ decision }) => { const now = ready(input); if (now) stop(now); started = true; return admit({ ...input, decision }); };
+      return ledger.run(envelope, requestFor(input, context), { scope: 'local', perform, probe: () => (started ? probe?.(input) : 'not_done') });
+    },
+  });
+}
+
+/**
+ * Rights grants (#8). A grant names two people as plain text. Here the reviewer it names has to sign it, and both have
+ * to be registered: personOf(name) gives the registered name or null. The grant is then usable until somebody withdraws
+ * the reviewer, the key or the decision. checkGrant is the module's own check.
+ */
+export function createRights({ ledger, checkGrant, personOf }) {
+  const registered = (name) => { const id = personOf(name); return id !== null && ledger.trust.principal(id) ? id : stop('person_not_registered'); };
+  const requestFor = (grant, context) => { const d = digest(checkGrant(grant)); return { operation: 'rights_grant', audience: 'knowledge', ...context, input_digest: d, patch_digest: null, subject: { kind: 'evidence', digest: d }, authors: [registered(grant.granted_by)] }; };
+  return Object.freeze({
+    requestFor,
+    /** Keep the request beside the grant. It is the reference to the record and proves nothing by itself. */
+    async grant(grant, envelope, context) {
+      const request = requestFor(grant, context); const reviewer = registered(grant.reviewer);
+      const out = await ledger.run(envelope, request, { scope: 'local', perform: ({ decision }) => (decision.decided_by.id === reviewer ? { grant: request.input_digest } : stop('signer_is_not_the_named_reviewer')), probe: () => 'not_done' });
+      return { ...out, request };
+    },
+    /** Null when this exact grant was signed and still stands. */
+    problem(grant, request) {
+      if (request?.operation !== 'rights_grant' || request.input_digest !== digest(grant)) return 'grant_not_signed';
+      const why = ledger.standing(request); return why === 'not_recorded' ? 'grant_not_signed' : why;
+    },
+  });
+}
+
+/** Lets an envelope through only during one synchronous call, and only the one that the ledger has just accepted. */
+function doorway() {
+  let allowed = null;
+  return {
+    open: () => allowed,
+    within(value, fn) { allowed = value; try { return fn(); } finally { allowed = null; } },
+  };
+}
+
+/**
+ * Research gaps (#30). open(authenticate) opens the queue with this check. authorsOf(gap, record_ids) names everyone
+ * who made the records that are meant to answer the gap. context as in createAdmission.
+ */
+export function createResearch({ ledger, open, closureSubject, authorsOf }) {
+  const door = doorway();
+  const queue = open((envelope, { purpose, subject }) => {
+    const a = door.open(); if (a === null) stop('authenticator_context_missing');
+    return purpose === 'gap_close' && digest(envelope) === a.envelope && digest(subject) === a.subject ? a.decision : stop('envelope_not_authorized');
+  });
+  const at = () => iso(ledger.authority.meta().last_seen_ms);
+  const closedWith = (gap_id, record_ids) => queue.list({ at: at(), status: 'closed' }).some((i) => i.gap.id === gap_id && digest([...i.record_ids].sort()) === digest([...record_ids].sort()));
+  const requestFor = ({ gap_id, record_ids }, context) => {
+    // A closed gap keeps its request, so a repeated delivery finds the record instead of an error.
+    const item = ['open', 'covered', 'closed'].flatMap((status) => queue.list({ at: at(), status })).find((i) => i.gap.id === gap_id) ?? stop('gap_not_open');
+    const d = digest(closureSubject(item.gap, record_ids));
+    return { operation: 'gap_close', audience: 'research', ...context, input_digest: d, patch_digest: null, subject: { kind: 'evidence', digest: d }, authors: authorsOf(item.gap, record_ids) };
+  };
+  return Object.freeze({
+    queue, requestFor,
+    close(input, envelope, context) {
+      const request = requestFor(input, context);
+      return ledger.run(envelope, request, {
+        scope: 'local', perform: ({ decision }) => door.within({ envelope: digest(envelope), subject: request.input_digest, decision }, () => { queue.close({ ...input, decision: envelope, at: at() }); return { closed: input.gap_id }; }),
+        probe: () => (closedWith(input.gap_id, input.record_ids) ? 'done' : 'not_done'),
+      });
+    },
+  });
+}
+
+/**
+ * Decisions of a person about the simulated lifecycle (#51): release, rollback, close, resume, adopt, resume_all.
+ * Give `authority` to its ledger. It accepts a decision only during decide(). `kind` stays "mock": the trust policy
+ * accepts test identities only, so everything that this decides is recorded as simulated.
+ * matter: { action, subject_kind, subject, generation, authors }, read from the lifecycle's own state.
+ */
+export function createLifecycleDecisions({ ledger }) {
+  const door = doorway();
+  const requestFor = ({ action, subject_kind, subject, generation, authors }, context) => ({
+    operation: action === 'release' ? 'release_decide' : 'workflow_resolve', audience: 'operations', ...context,
+    input_digest: digest({ schema: 'dsi.lifecycle-decision.v1', action, subject, generation }), patch_digest: null, subject: { kind: subject_kind, digest: subject }, authors,
+  });
+  const verify = (carrier, ask) => {
+    const a = door.open();
+    if (a === null || carrier !== a.carrier) return 'not_from_the_ledger';
+    const m = a.matter;
+    if (ask.kind !== 'human-approval' || ask.action !== m.action || ask.subject_kind !== m.subject_kind || ask.subject !== m.subject) return 'for_something_else';
+    if (ask.epoch !== m.generation) return 'from_an_earlier_epoch';
+    // The lifecycle knows who wrote the change. If the caller left that person out, independence was never checked.
+    if (ask.exclude && !m.authors.includes(ask.exclude.id)) return 'author_not_declared';
+    a.used = true;
+    return null;
+  };
+  return Object.freeze({
+    authority: Object.freeze({ kind: 'mock', verify }), requestFor,
+    /** act(carrier) calls the lifecycle, which hands the carrier back to verify(). A probe tells what a failure left behind. */
+    decide(matter, envelope, context, act, probe = () => 'unknown') {
+      const visit = { carrier: null, matter, used: false };
+      return ledger.run(envelope, requestFor(matter, context), {
+        scope: 'simulated',
+        async perform({ decision }) {
+          visit.carrier = Object.freeze({ schema: 'dsi.verified-decision.v1', envelope: digest(envelope), decision });
+          const out = await door.within(visit, () => act(visit.carrier));
+          // The lifecycle can stop for another reason and leave the decision aside. That is not a decision that was carried out.
+          return visit.used ? out : stop('decision_not_used');
+        },
+        probe: () => (visit.used ? probe() : 'not_done'),
+      });
+    },
   });
 }
 

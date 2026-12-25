@@ -11,7 +11,7 @@
 // grant, lease and unused approval in the restored copy, and stays halted
 // until a human resumes it. The anchor must not live in the same backup set.
 import { DatabaseSync } from 'node:sqlite';
-import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { canonical, sha256 } from '../../src/lib/canonical.mjs';
 import { DsiError } from '../../src/lib/errors.mjs';
@@ -25,6 +25,10 @@ export class AuthorityError extends DsiError {
 
 const DB_FILE = 'authority.sqlite';
 const ANCHOR_FILE = 'anchor.sqlite';
+// Exists only while somebody is stopping everything. A file needs no database
+// lock, so it works at once however many writers are waiting.
+const STOP_FILE = 'stopping';
+const AUDIT_BATCH = 500;
 
 const DDL = `
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL, generation INTEGER NOT NULL, epoch INTEGER NOT NULL, halted INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL);
@@ -67,7 +71,7 @@ export function createAuthority({ dir, anchorDir, now = Date.now }) {
   db.prepare('INSERT INTO meta VALUES (1, ?, 1, 1, 0, ?)').run(SCHEMA_VERSION, t);
   db.prepare('INSERT INTO anchor.floor VALUES (1, 1, 1, 0, 0, ?, ?)').run(ZERO, t);
   db.exec('COMMIT');
-  return new Authority(db, now);
+  return new Authority(db, now, join(anchorDir, STOP_FILE));
 }
 
 export function openAuthority({ dir, anchorDir, now = Date.now }) {
@@ -83,7 +87,7 @@ export function openAuthority({ dir, anchorDir, now = Date.now }) {
     if (e instanceof AuthorityError) throw e;
     throw new AuthorityError('authority_corrupt');
   }
-  return new Authority(db, now);
+  return new Authority(db, now, join(anchorDir, STOP_FILE));
 }
 
 /** Reads that belong together. Without this, another process can commit between two of them. */
@@ -133,7 +137,7 @@ export function recoverAuthority({ dir, anchorDir, now = Date.now }) {
     const lost = floor.audit_seq - (db.prepare('SELECT MAX(seq) n FROM audit').get().n ?? 0);
     appendAudit(db, { at: Math.max(now(), seen), event: 'recovered', code: 'recovered', lost_audit_entries: lost, prior_audit_hash: floor.audit_hash }, floor.audit_seq + 1);
     db.exec('COMMIT');
-    return Object.assign(new Authority(db, now), { lostAuditEntries: lost });
+    return Object.assign(new Authority(db, now, join(anchorDir, STOP_FILE)), { lostAuditEntries: lost });
   } catch (e) {
     db?.close();
     if (e instanceof AuthorityError) throw e;
@@ -152,8 +156,8 @@ function appendAudit(db, event, forceSeq) {
 }
 
 export class Authority {
-  #db; #now; #depth = 0; #reading = false;
-  constructor(db, now) { this.#db = db; this.#now = now; }
+  #db; #now; #stopFile; #depth = 0; #reading = false;
+  constructor(db, now, stopFile) { this.#db = db; this.#now = now; this.#stopFile = stopFile; }
   close() { this.#db.close(); }
   get(sql, ...a) { return this.#db.prepare(sql).get(...a); }
   all(sql, ...a) { return this.#db.prepare(sql).all(...a); }
@@ -167,15 +171,27 @@ export class Authority {
   /** Several reads of one moment. Inside a write transaction they already are. */
   read(fn) { return this.#depth ? fn() : snapshot(this.#db, () => { this.#depth = 1; this.#reading = true; try { return fn(); } finally { this.#depth = 0; this.#reading = false; } }); }
 
-  /** One write transaction over both files. `fn` receives the time. */
-  tx(fn) {
+  /** True from the moment somebody asks for a stop until the halt is durable. A stop that died halfway leaves it true. */
+  stopping() { return existsSync(this.#stopFile); }
+  announceStop() { closeSync(openSync(this.#stopFile, 'w', 0o600)); }
+  /** Only after the halt has committed. */
+  endStop() { rmSync(this.#stopFile, { force: true }); }
+
+  /**
+   * One write transaction over both files. `fn` receives the time. While somebody is stopping everything, only the
+   * halt itself, other withdrawals and records of what already happened go through (`whileStopping`).
+   */
+  tx(fn, { whileStopping = false } = {}) {
     if (this.#depth) throw new AuthorityError('nested_transaction');
+    if (!whileStopping && this.stopping()) throw new AuthorityError('halted');
     this.#db.exec('BEGIN IMMEDIATE');
     this.#depth = 1;
     try {
       // Another process may have replaced a file since open().
       const m = this.meta(); const f = this.floor();
       if (m.generation !== f.generation || m.epoch !== f.epoch) throw new AuthorityError('authority_rolled_back');
+      // The wait for the lock can be long. Ask again.
+      if (!whileStopping && this.stopping()) throw new AuthorityError('halted');
       const out = fn(this.#now(), m);
       this.run('UPDATE meta SET generation = generation + 1');
       this.run('UPDATE anchor.floor SET generation = generation + 1');
@@ -203,21 +219,30 @@ export class Authority {
   isRevoked(kind, id) { return this.get('SELECT 1 x FROM anchor.revoked WHERE kind = ? AND id = ?', kind, id) !== undefined; }
   revoked(kind) { return this.all('SELECT id FROM anchor.revoked WHERE kind = ? ORDER BY id', kind).map((r) => r.id); }
 
-  /** Recomputes the audit chain and compares its head with the anchor. */
-  verifyAudit() { return this.read(() => this.#verifyAudit()); }
-  #verifyAudit() {
-    let prev = ZERO; let seq = 0; const gaps = [];
-    for (const r of this.all('SELECT * FROM audit ORDER BY seq')) {
-      if (r.prev !== prev || sha256(`${r.seq}\n${r.prev}\n${r.body}`) !== r.hash) return { ok: false, at: r.seq };
-      if (r.seq !== seq + 1) {
-        // Only a recovery entry may follow a gap, and it states the size.
-        const b = JSON.parse(r.body);
-        if (b.event !== 'recovered' || b.lost_audit_entries !== r.seq - seq - 1) return { ok: false, at: r.seq };
-        gaps.push({ after: seq, lost: b.lost_audit_entries });
+  /**
+   * Recomputes the audit chain and compares its head with the anchor. It reads in batches and lets writers in between:
+   * entries are only ever added, so a part that was checked stays checked. The last batch and the anchor are read
+   * together. `row` sees every entry; `last` runs in the same moment as the comparison with the anchor.
+   */
+  verifyAudit({ row = () => {}, last = () => {} } = {}) {
+    let prev = ZERO; let seq = 0; const gaps = []; let out = null;
+    const batch = () => {
+      const rows = this.all('SELECT * FROM audit WHERE seq > ? ORDER BY seq LIMIT ?', seq, AUDIT_BATCH);
+      for (const r of rows) {
+        if (r.prev !== prev || sha256(`${r.seq}\n${r.prev}\n${r.body}`) !== r.hash) return { ok: false, at: r.seq };
+        if (r.seq !== seq + 1) {
+          // Only a recovery entry may follow a gap, and it states the size.
+          const b = JSON.parse(r.body);
+          if (b.event !== 'recovered' || b.lost_audit_entries !== r.seq - seq - 1) return { ok: false, at: r.seq };
+          gaps.push({ after: seq, lost: b.lost_audit_entries });
+        }
+        prev = r.hash; seq = r.seq; row(r);
       }
-      prev = r.hash; seq = r.seq;
-    }
-    const f = this.floor();
-    return f.audit_seq === seq && f.audit_hash === prev ? { ok: true, length: seq, gaps } : { ok: false, at: seq + 1 };
+      if (rows.length === AUDIT_BATCH) return null;
+      const f = this.floor(); last();
+      return f.audit_seq === seq && f.audit_hash === prev ? { ok: true, length: seq, gaps } : { ok: false, at: seq + 1 };
+    };
+    while (out === null) out = this.read(batch);
+    return out;
   }
 }

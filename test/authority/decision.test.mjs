@@ -94,7 +94,7 @@ test('a review says what it is worth: model, tool and person stay apart', (t) =>
   assert.equal(see({ by: 'model-reviewer', role: 'independent-code-reviewer', kind: 'model', signer: 'model' }).assurance, 'model-review');
   assert.equal(see({ by: 'tool-verifier', role: 'test-simulation-engineer', kind: 'tool', signer: 'tool' }).assurance, 'automated-check');
   assert.equal(see({ by: 'model-reviewer', role: 'independent-code-reviewer', kind: 'human', signer: 'model' }).code, 'reviewer_unknown');
-  for (const [name, o] of Object.entries(OPERATIONS)) if (name !== 'task_review') assert.equal(o.kind, 'human-approval', name);
+  for (const [name, o] of Object.entries(OPERATIONS)) assert.equal(o.person, name !== 'task_review', name);
 });
 
 test('the trust policy refuses weak, shared and production identities', () => {

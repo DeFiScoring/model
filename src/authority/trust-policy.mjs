@@ -8,15 +8,21 @@ import { utcMillis } from '../contracts/index.mjs';
 import { hasExactKeys, isCount, isId, isObject } from '../../policy/capabilities/shapes.mjs';
 import { publicKeyFrom } from './envelope.mjs';
 
-const op = (audience, subjects, { kind = 'human-approval', outcomes = ['allow'] } = {}) => Object.freeze({ audience, subjects, kind, outcomes });
+// person: only a registered human may sign, also when the decision is a review and not an approval.
+const op = (audience, subjects, { kind = 'human-approval', outcomes = ['allow'], person = kind === 'human-approval' } = {}) => Object.freeze({ audience, subjects, kind, outcomes, person });
 export const OPERATIONS = Object.freeze({
   pr_submit: op('review', ['permission']),
+  rights_grant: op('knowledge', ['evidence']),
   knowledge_admit: op('knowledge', ['evidence']),
   experience_admit: op('memory', ['evidence']),
   task_review: op('scheduler', ['patch', 'evidence'], { kind: 'review', outcomes: ['allow', 'deny'] }),
   task_resolve: op('scheduler', ['patch', 'evidence', 'task'], { outcomes: ['allow', 'deny'] }),
   store_adopt: op('scheduler', ['evidence']),
+  gap_close: op('research', ['evidence'], { kind: 'review', person: true }),
   hosted_send: op('hosted', ['permission']),
+  // Simulated lifecycle only (#51). Nothing here releases or deploys anything.
+  release_decide: op('operations', ['release'], { outcomes: ['allow', 'deny'] }),
+  workflow_resolve: op('operations', ['task']),
   authority_resume: op('authority', ['permission']),
   operation_resolve: op('authority', ['receipt']),
   trust_policy_update: op('authority', ['contract']),

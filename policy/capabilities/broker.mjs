@@ -84,7 +84,7 @@ export class Broker {
 
   // Runs fn in one transaction. A denial rolls back what fn did, then is
   // audited in its own transaction, so a refusal never consumes an approval.
-  #decide(event, fields, fn) {
+  #decide(event, fields, fn, options = {}) {
     const base = { event, ...fields };
     try {
       return this.#a.tx((now, meta) => {
@@ -93,9 +93,9 @@ export class Broker {
         this.#a.observeTime(now);
         const out = fn(Math.max(now, seen), meta);
         return { decision: 'allow', code: 'allowed', audit_id: this.#a.audit({ at: Math.max(now, seen), ...base, ...out.audit, code: 'allowed' }), ...out.result };
-      });
+      }, options);
     } catch (e) {
-      const code = e instanceof Deny ? e.code : 'authority_unavailable';
+      const code = e instanceof Deny || e?.code === 'halted' ? e.code : 'authority_unavailable';
       let audit_id = null;
       try {
         audit_id = this.#a.tx((now, meta) => {
@@ -300,6 +300,7 @@ export class Broker {
 
   /** Cheap read-only poll for running work; no audit entry. */
   check(grantId, now = Date.now()) {
+    if (this.#a.stopping()) return { ok: false, code: 'halted' };
     try { return this.#a.read(() => {
       const meta = this.#a.meta(); const f = this.#a.floor();
       if (meta.generation !== f.generation || meta.epoch !== f.epoch) return { ok: false, code: 'authority_unavailable' };
@@ -324,15 +325,18 @@ export class Broker {
       this.#a.run('UPDATE sessions SET used = ?, reserved = ? WHERE session_ref = ?', canonical(used), canonical(add(JSON.parse(s.reserved), JSON.parse(g.cost), -1)), s.session_ref);
       this.#a.run("UPDATE grants SET state = 'settled' WHERE grant_id = ?", grantId);
       return { audit: { used: actual }, result: { used } };
-    });
+    }, { whileStopping: true });
   }
 
   // ------------------------------------------------------------ revocation
   onRevoke(fn) { this.#listeners.add(fn); return () => this.#listeners.delete(fn); }
   #notify(e) { for (const fn of this.#listeners) { try { fn(e); } catch { /* one listener cannot stop the others */ } } }
 
-  /** Emergency stop. Needs no approval: stopping is always allowed. */
+  /** Refuses everything at once, in every process, before the halt is durable. halt() completes it. */
+  announceHalt() { this.#a.announceStop(); }
+  /** Emergency stop. Needs no approval: stopping is always allowed. If it fails halfway, everything stays refused until it is repeated. */
   halt({ by, reason }) {
+    try { this.announceHalt(); } catch { /* a full disk: the halt itself may still work */ }
     const r = this.#admin('halt', { by, reason: sha256(String(reason)) }, () => {
       this.#a.run('UPDATE meta SET halted = 1');
       this.#a.bumpEpoch();
@@ -340,6 +344,7 @@ export class Broker {
       this.#a.run("UPDATE leases SET state = 'released' WHERE state = 'active'");
       this.#a.run('UPDATE sessions SET revoked = 1');
     });
+    this.#a.endStop();
     this.#notify({ kind: 'halt' });
     return r;
   }
@@ -369,7 +374,7 @@ export class Broker {
       const at = Math.max(isCount(now) ? now : 0, meta.last_seen_ms);
       fn(at);
       return { audit_id: this.#a.audit({ at, event, ...fields, by: String(fields.by).slice(0, 128), code: 'done' }) };
-    });
+    }, { whileStopping: true });
   }
 
   /** What a human signs to resume: bound to this epoch, so usable once. */
