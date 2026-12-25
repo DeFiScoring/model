@@ -69,6 +69,7 @@ test("public tasks, test doubles and an unmeasured gain are not enough", () => {
   fails(1, (x) => { x.ev.split = "development"; }, "not_fresh_independent_tasks", "insufficient"); fails(1, (x) => { x.ev.contamination_digest = null; }, "not_fresh_independent_tasks", "insufficient"); fails(3, (x) => { x.ev.source = "test-double"; }, "not_a_measurement", "insufficient");
   fails(4, (x) => { x.ev.comparison = null; }, "comparison_missing", "insufficient"); fails(4, (x) => { x.ev.comparison.arms[0].evidence = "test-double"; }, "comparison_not_measured", "insufficient");
   fails(4, (x) => { x.ev.comparison.comparisons[0].accuracy.ci95 = [-0.1, 0.1]; }, "no_measured_gain", "insufficient");
+  fails(4, (x) => { x.ev.comparison.comparisons[0].accuracy.ci95 = [0, 0.1]; }, "no_measured_gain", "insufficient"); fails(4, (x) => { Object.assign(x.ev.comparison.comparisons[0], { accuracy: { ci95: [0, 0.1] }, review_minutes: { ci95: [-3, 0] } }); }, "no_measured_gain", "insufficient");
   const faster = (acc) => (x) => { Object.assign(x.ev.comparison.comparisons[0], { accuracy: { ci95: acc }, review_minutes: { ci95: [-3, -1] } }); }; assert.equal(pack(4, faster([-0.05, 0.05])).status, "provisional"); fails(4, faster([-0.2, -0.1]), "no_measured_gain", "insufficient");
 });
 

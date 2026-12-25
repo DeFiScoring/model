@@ -42,7 +42,7 @@ test("false alarms stay near the stated level, and the stated detectable rate is
 test("medians, the difference of rates and each window's size are exact", () => {
   const make = (n, bad, ms) => Array.from({ length: n }, (_, i) => ({ kind: "a", provider_ok: i >= bad, answered: true, supported: true, citations_ok: true, latency_ms: ms[i % ms.length], peak_bytes: 1, tokens: 1, cost_usd: 0 })), go = (a, b) => agentDrift({ evaluated: parts(), serving: parts(), reference: a, recent: b }), of = (d, n) => d.tests.find((t) => t.name === n);
   assert.deepEqual(of(go(make(100, 0, [10, 20]), make(100, 0, [10, 30])), "latency_ms").median, [15, 20]);
-  // From 50% to 51.5%: certain with 20,000 rows, and still below the margin.
-  const d = of(go(make(1000, 500, [1]), make(1000, 515, [1])), "provider_failure"); assert.deepEqual(d.rate, [0.5, 0.515]); assert.equal(d.status, "no_change_shown"); const big = of(go(make(20_000, 10_000, [1]), make(20_000, 10_300, [1])), "provider_failure"); assert.ok(big.p < 0.0014); assert.equal(big.status, "no_change_shown");
+  // From 50% to 51.8%: certain with 20,000 rows, and still below the margin.
+  const d = of(go(make(1000, 500, [1]), make(1000, 515, [1])), "provider_failure"); assert.deepEqual(d.rate, [0.5, 0.515]); assert.equal(d.status, "no_change_shown"); const big = of(go(make(20_000, 10_000, [1]), make(20_000, 10_360, [1])), "provider_failure"); assert.ok(big.p < 0.0005); assert.equal(big.status, "no_change_shown");
   for (const [a, b] of [[49, 100], [100, 49]]) assert.equal(of(go(make(a, 0, [1]), make(b, 0, [1])), "provider_failure").status, "too_few_rows"); assert.equal(of(go(make(50, 0, [1]), make(50, 0, [1])), "provider_failure").status, "no_change_shown");
 });

@@ -41,6 +41,7 @@ test("a leaked answer, a copied task and a derived example are found in an ordin
   assert.deepEqual(code("nothing here"), []); assert.ok(code(JSON.stringify(answers[60].expected)).includes("answer_in_corpus")); assert.deepEqual(code(cases[40].prompt), ["task_in_corpus"]);
   assert.ok(code(`// derived\n${Object.values(fix.reference)[0].replace(/\bitems?\b|\bvalue\b/g, "thing")}`).includes("answer_in_corpus"));
   assert.equal(auditContent([{ path: "evaluation/protocol/benchmark/tasks.v1.json", text: cases[40].prompt }], { cases, answers }).scanned_files, 0);
+  assert.equal(auditContent([{ path: "src/x/Heldout/a.md", text: cases[40].prompt }], { cases, answers }).scanned_files, 1, "one reader that can open a file is enough");
   assert.ok(auditReaders(["evaluation/a.mjs"], { open: () => true, closed: () => false }).open.readable > 0);
 });
 test("two families with one text are hidden siblings", () => { const twin = { ...cases[40], id: "twin", family: "other", root_cause: "other", lineage: "other" }; assert.deepEqual(hiddenSiblings([cases[40], twin]).map((x) => x.codes), [["exact_duplicate"]]); assert.deepEqual(hiddenSiblings([cases[40], { ...cases[40], id: "s" }]), []); });
