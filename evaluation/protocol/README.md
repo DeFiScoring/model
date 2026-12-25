@@ -54,7 +54,7 @@ All five stages are **blocked** today, because every prerequisite issue is still
 
 ## Exposure of evaluation data
 
-`exposureReport()` tries every reader with evaluation paths and searches ordinary files for task and answer text. Two readers still have a gap. Both belong to other issues, and a test keeps them visible until they are fixed:
+`exposureReport()` tries every reader with evaluation paths and searches ordinary files for task and answer text. It calls each reader's own code, so the report changes when a reader does. Two gaps were found at `194aad0`, and both belong to other issues:
 
 - `dsi ask --path` has no exclusion, so it can cite the files in `eval-answers/` as evidence (#13, `src/assistant/evidence.mjs`).
 - The planner compares paths case-sensitively, so `src/x/Heldout/` is not excluded (#47, `src/planning/repository.mjs`).

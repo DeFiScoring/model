@@ -3,6 +3,11 @@
 // The audit asks the real path rules of the index, intake, planning and
 // question commands, and then scans every file that they let through. It cannot
 // see a private store; for private cases it reports `not_auditable_here`.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createGitEvidence } from "../../src/assistant/evidence.mjs";
 import { compare, digest, seal } from "../../src/validation/kernel/canonical.mjs";
 import { compilePolicy } from "../../src/index/policy.mjs";
 import { evaluationPath } from "../../src/intake/kit.mjs";
@@ -31,24 +36,37 @@ export function zoneOf(path) {
 }
 
 const policy = compilePolicy(), entry = (path) => ({ path, validPath: true, mode: "100644", type: "blob", bytes: 1 });
-/** Every rule that keeps evaluation paths out of model context. `ask` reads the paths its caller names, with no rule of its own. */
+/**
+ * What `dsi ask --path` really serves: a temporary repository gets one invented
+ * file at each path, and the real search is asked for it. A measurement, because
+ * that command has no exported rule to call.
+ */
+export function askServes(paths) {
+  const dir = mkdtempSync(join(tmpdir(), "dsi-ask-probe-")), git = (...a) => execFileSync("git", ["-C", dir, "-c", "user.name=probe", "-c", "user.email=probe@example.invalid", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  try {
+    git("init", "-q"); for (const p of paths) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), "The expected answer is synthetic forty two.\n"); }
+    git("add", "-f", "."); git("commit", "-qm", "probe"); const revision = git("rev-parse", "HEAD");
+    return new Set(paths.filter((p) => createGitEvidence({ clone: dir, repo: "probe/probe", scope: [p], now: "2026-01-01T00:00:00Z" }).search({ question: "expected answer", revision }).items.some((i) => i.evidence.citations.some((c) => c.path === p))));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+/** Every rule that keeps evaluation paths out of model context. Each one calls the reader's own code, so a gap closes here when it is closed there. */
 export const READERS = Object.freeze({
   "code-index": (p) => policy.excluded(entry(p)) === null,
   "knowledge-and-memory": (p) => !evaluationPath(p),
   "planning": (p) => !planningExcluded(p),
-  "ask-path-search": () => true,
+  "ask-path-search": Object.assign((p) => askServes([p]).has(p), { batch: askServes }),
 });
 
 /** Evaluation paths that a reader lets through. paths: every path of the revision. probes: spellings to try as well. */
 export const PROBES = Object.freeze(["evaluation/protocol/benchmark/tasks.v1.json", "test/evaluation/runner/runner.test.mjs", "docs/eval-answers/a.md", "src/x/Heldout/case.json", "x/blind/y.md", "x/answer-key.json"]);
 export function auditReaders(paths, readers = READERS) {
   const mine = [...new Set([...paths, ...PROBES])].filter((p) => zoneOf(p) !== null).sort(compare);
-  return Object.fromEntries(Object.entries(readers).map(([name, reads]) => { const open = mine.filter((p) => reads(p)); return [name, { checked: mine.length, readable: open.length, zones: [...new Set(open.map(zoneOf))].sort(compare), examples: open.slice(0, 3) }]; }));
+  return Object.fromEntries(Object.entries(readers).map(([name, reads]) => { const served = reads.batch?.(mine), open = mine.filter((p) => (served ? served.has(p) : reads(p))); return [name, { checked: mine.length, readable: open.length, zones: [...new Set(open.map(zoneOf))].sort(compare), examples: open.slice(0, 3) }]; }));
 }
 
 /** Files that ordinary retrieval can serve, scanned for tasks, answers and markers. files: [{ path, text }] */
-export function auditContent(files, { cases, answers }) {
-  const open = files.filter((f) => ["code-index", "knowledge-and-memory", "planning"].some((r) => READERS[r](f.path)) && f.text.trim());
+export function auditContent(files, { cases, answers, readers = READERS }) {
+  const open = files.filter((f) => ["code-index", "knowledge-and-memory", "planning"].some((r) => readers[r](f.path)) && f.text.trim());
   const s = scan({ cases, answers, corpora: open.map((f) => ({ id: f.path, text: f.text })) });
   return { scanned_files: open.length, clean: s.clean, findings: s.findings, scan_digest: s.digest };
 }
