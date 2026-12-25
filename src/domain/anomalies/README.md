@@ -56,7 +56,21 @@ Four frozen sets were written by separate agents that did not see the classifier
 - **Set 3:** 86 of the 102 wrong alarms came from one family, a chain with one block every four minutes, where most answers are repeats.
 - **Set 4:** 35 of the 37 wrong alarms came from two families in which a source reads after random waits. All 4 missed incidents were mirrors that served an old block on a slow chain. The full result is in [`fourth.first-score.v1.json`](../../../test/domain/anomalies/evaluation/fourth.first-score.v1.json).
 
-After the first score on set 4, new development families were written for these conditions, and the fixes were chosen on those. The largest effect was on a chain with random block times: 394 of 800 quiet ticks were called a halt, and none are now. **The fixed version has no independent score yet.** That needs a fifth set.
+After the first score on set 4, new development families were written for these conditions, and the fixes were chosen on those. The largest effect was on a chain with random block times: 394 of 800 quiet ticks were called a halt, and none are now.
+
+**Set 5 is the first independent score of the fixed version.** Session 06 wrote its tapes, labels and scorer without reading the classifier, and committed them before the first run (90 tapes, 30 families, [pull request 69](https://github.com/DeFiScoring/model/pull/69), commits `bf5d9cf` and `2c23443`). Its author had read the definitions, helper code of set 4 and one result. The rules differ from the table above, so the numbers cannot be compared with it.
+
+| Set 5 at `6bc4bf1` | Result |
+|---|---|
+| Incident families found in full | 19 of 20 (95% interval 76% to 99%) |
+| Quiet families without an alarm | 10 of 10 (72% to 100%) |
+| Ticks inside incidents, after the start, that were right | 1,583 of 1,773. The other 190 read `none`, and no cause was wrong |
+| Quiet ticks with a false alarm | 1 of 14,607 |
+
+The version before the fixes scores the same, so set 5 **does not show that the fixes help**. It found two weaknesses, and nothing was changed for them:
+
+- **A short finality stall is not reported.** The limit is never below 40 blocks (`finality_floor_blocks`), so stalls of 16 to 28 blocks read `none` in all 124 ticks.
+- **An endpoint that fails 3 ticks in 5** is found every time, but 66 of 102 ticks read `none`.
 
 After all fixes (**tuned**):
 
