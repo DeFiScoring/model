@@ -134,3 +134,23 @@ test('separate processes: one lease winner, and a halt reaches the other process
   await child("broker.halt({ by: 'owner-1', reason: 'drill' });");
   assert.equal(await watcher, 'halted');
 });
+
+test('writes by another process never look like a revoked grant, a rollback or a broken audit', { timeout: 60_000 }, async (t) => {
+  const h = harness(t, { start: Date.now() }); const run = start(h);
+  const url = (p) => new URL(`../../policy/capabilities/${p}`, import.meta.url).href;
+  const writer = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', `
+    import { openAuthority } from ${JSON.stringify(url('authority.mjs'))};
+    const a = openAuthority(${JSON.stringify(h.dirs)}); console.log('ready');
+    setInterval(() => a.tx((now) => a.audit({ at: now, event: 'synthetic', code: 'allowed' })), 3);`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => writer.kill('SIGKILL'));
+  assert.throws(() => h.authority.read(() => h.authority.run('UPDATE meta SET halted = 0')), { code: 'write_outside_transaction' });
+  await new Promise((r) => { writer.stdout.once('data', r); });
+  const before = h.authority.meta().generation; const seen = { check: {}, audit: {}, open: {} }; const count = (k, v) => { seen[k][v] = (seen[k][v] ?? 0) + 1; };
+  for (let i = 0, end = Date.now() + 3000; Date.now() < end; i++) {
+    count('check', h.broker.check(run.grant.grant_id).code);
+    if (i % 10 === 0) count('audit', h.authority.verifyAudit().ok);
+    if (i % 10 === 0) { try { openAuthority(h.dirs).close(); count('open', 'ok'); } catch (e) { count('open', e.code); } }
+  }
+  assert.ok(h.authority.meta().generation > before + 10, 'the other process did write');
+  assert.deepEqual(Object.values(seen).map((s) => Object.keys(s)), [['allowed'], ['true'], ['ok']], JSON.stringify(seen));
+});

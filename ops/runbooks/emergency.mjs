@@ -33,7 +33,8 @@ export async function emergencyStop({ broker = null, by, reason, switches = [], 
 }
 
 /** What an operator needs to see. No payload, path or token is included. */
-export function status(authority) {
+export function status(authority) { return authority.read(() => readStatus(authority)); }
+function readStatus(authority) {
   const m = authority.meta(); const n = (sql, ...a) => authority.get(sql, ...a).n;
   const open = authority.all("SELECT cost FROM grants WHERE state != 'settled'").map((g) => JSON.parse(g.cost));
   const audit = authority.verifyAudit();

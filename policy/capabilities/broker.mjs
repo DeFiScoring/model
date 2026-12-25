@@ -300,13 +300,13 @@ export class Broker {
 
   /** Cheap read-only poll for running work; no audit entry. */
   check(grantId, now = Date.now()) {
-    try {
+    try { return this.#a.read(() => {
       const meta = this.#a.meta(); const f = this.#a.floor();
       if (meta.generation !== f.generation || meta.epoch !== f.epoch) return { ok: false, code: 'authority_unavailable' };
       if (now < meta.last_seen_ms - this.#p.clock.max_backward_ms) return { ok: false, code: 'clock_invalid' };
       this.#liveGrant(grantId, 'redeemed', Math.max(now, meta.last_seen_ms), meta);
       return { ok: true, code: 'allowed' };
-    } catch (e) { return { ok: false, code: e instanceof Deny ? e.code : 'authority_unavailable' }; }
+    }); } catch (e) { return { ok: false, code: e instanceof Deny ? e.code : 'authority_unavailable' }; }
   }
 
   /**

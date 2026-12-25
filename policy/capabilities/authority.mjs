@@ -77,13 +77,19 @@ export function openAuthority({ dir, anchorDir, now = Date.now }) {
   let db;
   try {
     db = attach(dir, anchorDir);
-    checkState(db);
+    snapshot(db, () => checkState(db));
   } catch (e) {
     db?.close();
     if (e instanceof AuthorityError) throw e;
     throw new AuthorityError('authority_corrupt');
   }
   return new Authority(db, now);
+}
+
+/** Reads that belong together. Without this, another process can commit between two of them. */
+function snapshot(db, fn) {
+  db.exec('BEGIN');
+  try { return fn(); } finally { try { db.exec('ROLLBACK'); } catch { /* already rolled back by SQLite */ } }
 }
 
 function checkState(db) {
@@ -112,7 +118,7 @@ export function recoverAuthority({ dir, anchorDir, now = Date.now }) {
   let db;
   try {
     db = attach(dir, anchorDir);
-    try { checkState(db); } catch (e) {
+    try { snapshot(db, () => checkState(db)); } catch (e) {
       if (e.code !== 'authority_rolled_back') throw e;
     }
     db.exec('BEGIN IMMEDIATE');
@@ -146,17 +152,20 @@ function appendAudit(db, event, forceSeq) {
 }
 
 export class Authority {
-  #db; #now; #depth = 0;
+  #db; #now; #depth = 0; #reading = false;
   constructor(db, now) { this.#db = db; this.#now = now; }
   close() { this.#db.close(); }
   get(sql, ...a) { return this.#db.prepare(sql).get(...a); }
   all(sql, ...a) { return this.#db.prepare(sql).all(...a); }
   run(sql, ...a) {
-    if (!this.#depth) throw new AuthorityError('write_outside_transaction');
+    if (!this.#depth || this.#reading) throw new AuthorityError('write_outside_transaction');
     return this.#db.prepare(sql).run(...a);
   }
   meta() { return this.get('SELECT * FROM meta'); }
   floor() { return this.get('SELECT * FROM anchor.floor'); }
+
+  /** Several reads of one moment. Inside a write transaction they already are. */
+  read(fn) { return this.#depth ? fn() : snapshot(this.#db, () => { this.#depth = 1; this.#reading = true; try { return fn(); } finally { this.#depth = 0; this.#reading = false; } }); }
 
   /** One write transaction over both files. `fn` receives the time. */
   tx(fn) {
@@ -195,7 +204,8 @@ export class Authority {
   revoked(kind) { return this.all('SELECT id FROM anchor.revoked WHERE kind = ? ORDER BY id', kind).map((r) => r.id); }
 
   /** Recomputes the audit chain and compares its head with the anchor. */
-  verifyAudit() {
+  verifyAudit() { return this.read(() => this.#verifyAudit()); }
+  #verifyAudit() {
     let prev = ZERO; let seq = 0; const gaps = [];
     for (const r of this.all('SELECT * FROM audit ORDER BY seq')) {
       if (r.prev !== prev || sha256(`${r.seq}\n${r.prev}\n${r.body}`) !== r.hash) return { ok: false, at: r.seq };

@@ -263,7 +263,8 @@ export class Ledger {
   outcome(request) { const r = isRequest(request) ? this.#last(operationKey(request)) : null; return r ? { status: r.state, op_key: r.op_key, attempt: r.attempt } : { status: 'none' }; }
 
   /** For an operator. Digests, codes and registered names only. */
-  report() {
+  report() { return this.#a.read(() => this.#report()); }
+  #report() {
     const meta = this.#a.meta();
     const rows = this.#a.all('SELECT * FROM anchor.operations ORDER BY started_at, op_key, attempt');
     const counts = { started: 0, done: 0, not_done: 0, unknown: 0 };
@@ -278,7 +279,8 @@ export class Ledger {
   }
 
   /** Every record has its audit entries, and every audited start or end has its record. */
-  verifyAudit() {
+  verifyAudit() { return this.#a.read(() => this.#verifyAudit()); }
+  #verifyAudit() {
     const chain = this.#a.verifyAudit(); const missing = []; const lost = [];
     if (!chain.ok) return { ok: false, chain, missing, lost };
     const seen = new Map(this.#a.all('SELECT seq, hash, body FROM audit').map((r) => [`audit-${r.seq}-${r.hash.slice(0, 12)}`, JSON.parse(r.body)]));
