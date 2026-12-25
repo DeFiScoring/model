@@ -1,0 +1,139 @@
+// From a failing test to a sealed, reviewed candidate patch, or to an explained stop.
+// The result is a proposal. Nothing here writes to a repository, a branch or GitHub.
+import { compare, digest } from "../lib/canonical.mjs";
+import { DsiError, fail } from "../lib/errors.mjs";
+import { ancestorCheck } from "./revisions.mjs";
+import { buildIndex } from "../index/index.mjs";
+import { cite } from "../index/query.mjs";
+import { profileFor } from "../orchestration/profiles.mjs";
+import { runTask } from "../orchestration/run.mjs";
+import { ciProblem, classify } from "./failure.mjs";
+import { propose } from "./generate.mjs";
+import { remember, similar } from "./history.mjs";
+import { edgesWith, localize } from "./localize.mjs";
+import { hunks, makePatch, patchDigest } from "./patch.mjs";
+import { readTree, runTestFile, withReplica } from "./replica.mjs";
+import { securityReview, verifyPatch } from "./review.mjs";
+
+const REPEATS = 3;
+const TEST_FILE = /^(?:[\w.-]+\/)*tests?\/(?:[\w.-]+\/)*[\w.-]+\.test\.mjs$/;
+
+/** Runs the test several times on the unchanged base and says what kind of failure it is. */
+export function diagnose({ repo, name, base, good = null, testFile, regression = null, ci = null, run = runTestFile }) {
+  const tree = readTree(repo, base);
+  if (!TEST_FILE.test(testFile)) fail("usage", "bad_test_file");
+  if (regression !== null && tree.files.has(testFile)) fail("refused", "edit_to_verifier", "the test exists on the base");
+  if (regression === null && !tree.files.has(testFile)) fail("usage", "unknown_test_file");
+  const files = regression === null ? tree.files : new Map([...tree.files, [testFile, regression]]);
+  const stop = (kind, reason) => ({ tree, files, classification: { kind, reason, signatures: [], evidence: [] }, runs: [] });
+  // Evidence for another commit, or from a run that did not finish, says nothing about this one. Do not run on a guess.
+  const problem = ciProblem(ci, tree.commit);
+  if (problem) return stop("evidence", problem);
+  if (good !== null && !ancestorCheck(repo, good, tree.commit)) return stop("evidence", "good_revision_is_not_an_ancestor");
+  const runs = Array.from({ length: REPEATS }, () => withReplica(name, files, (dir) => run(dir, testFile)));
+  return { tree, files, runs, classification: classify({ runs, ci }) };
+}
+
+/** Competing explanations. The repair result supports one or none of them. It proves none. */
+function hypotheses(suspects, hints) {
+  return [
+    ...suspects.slice(0, 3).map((s, i) => ({ id: `h${i + 1}`, claim: `The defect is in ${s.path}#${s.symbol}.`, basis: s.reasons, path: s.path, line: s.line, end_line: s.end_line, status: "open" })),
+    { id: "test", claim: "The expectation in the test is wrong.", basis: {}, status: "open" },
+    ...(hints.length ? [{ id: "history", claim: `It repeats an earlier failure in ${hints[0].files.join(", ") || "an unknown file"}.`, basis: { similarity: hints[0].similarity }, status: "open" }] : []),
+  ];
+}
+
+/**
+ * @param actors { lead, writer, verifier, security }
+ * @param sign (value, { purpose, actor }) → the envelope that the store's `authenticate` understands. `purpose` is
+ *   review or receipt. The host holds the keys of the reviewers. Without it, reviews are stored as given, and a store that checks
+ *   signatures refuses them.
+ * @returns a `dsi.repair-report.v1`. `status` is stopped, abstained, or the final task state.
+ */
+export async function repair({ repo, name, base, good = null, testFile, testName = null, regression = null, ci = null, workflow = ".github/workflows/ci.yml", scope, budget, store, actors, historyDir = null, clock, run, taskId = null, sign = (value) => value }) {
+  const d = diagnose({ repo, name, base, good, testFile, regression, ci, run });
+  const { tree } = d;
+  const report = {
+    schema: "dsi.repair-report.v1", repo: name, base_sha: tree.commit, good_sha: null, test_file: testFile, workflow: tree.blobs.has(workflow) ? { path: workflow, blob: tree.blobs.get(workflow) } : null,
+    classification: { kind: d.classification.kind, reason: d.classification.reason, evidence: d.classification.evidence }, failure: null, other_failures: [], suspects: [], hypotheses: [], similar_failures: [],
+    status: "stopped", task_id: null, patch: null, patch_digest: null, method: null, receipt: null, security_findings: [], alternatives: [], residual_risks: [], unrun_tests: [],
+  };
+  const known = d.classification.signatures;
+  const save = (outcome, extra = {}) => { if (historyDir && known.length) remember(historyDir, { signature: report.failure ?? known[0], classification: d.classification.kind, outcome, base_sha: tree.commit, at: clock(), ...extra }); };
+  if (d.classification.kind !== "code") { save("stopped"); return report; }
+
+  const target = testName === null ? known[0] : known.find((s) => s.test === testName) ?? fail("usage", "test_did_not_fail");
+  const error = d.runs[0].tests.find((t) => t.name === target.test).error;
+  const built = buildIndex({ repo, name, rev: tree.commit });
+  const { index } = built;
+  const goodTree = good === null ? null : readTree(repo, good);
+  const changed = new Map();
+  if (goodTree) for (const [p, text] of tree.files) if (goodTree.files.has(p) && goodTree.files.get(p) !== text) changed.set(p, hunks(text, goodTree.files.get(p)));
+  const suspects = localize({ repo, index, edges: edgesWith(built, testFile, d.files.get(testFile), target.test), tree, failure: target, error, changed, limit: 10 });
+  const hints = historyDir ? similar(historyDir, target).hits : [];
+  Object.assign(report, {
+    good_sha: goodTree?.commit ?? null, failure: target, other_failures: known.filter((s) => s !== target).map(({ file, test, digest: x }) => ({ file, test, digest: x })), suspects: suspects.slice(0, 5),
+    similar_failures: hints.map((h) => ({ similarity: h.similarity, exact: h.exact, outcome: h.outcome, files: h.files, patch_digest: h.patch_digest, method: h.method })), hypotheses: hypotheses(suspects, hints), status: "abstained",
+  });
+
+  const id = taskId ?? `task.repair.${digest([tree.commit, target.digest]).slice(0, 16)}`;
+  report.task_id = id;
+  const now = clock();
+  store.propose({
+    schema: "dsi.task.v1", id, parent: null, title: `Repair ${testFile}`.slice(0, 200), goal: `Make "${target.test.slice(0, 200)}" pass without a change to any other test.`, profile: profileFor("javascript-implementation", "write"), mode: "write", state: "proposed",
+    target: { repo: name, base_sha: tree.commit }, scope, depends_on: [], evidence_ids: [], missing_evidence: ci ? [] : ["ci_evidence"], budget, lease: null, checkpoint: null, terminal_reason: null, created_at: now, updated_at: now,
+  }, actors.lead, now);
+  store.accept(id, actors.lead, clock());
+
+  let verification = null;
+  let method = null;
+  try {
+    const { task } = await runTask({
+      store, id, writer: actors.writer, worktree: `replica.${tree.commit.slice(0, 12)}`, ttlMs: 600000, clock,
+      steps: {
+        tools: [{ id: "generate", run: () => {
+          method = propose({ name, tree: { ...tree, files: d.files }, good: goodTree, testFile, target: { ...target, base: known }, suspects, scope, budget });
+          if (!method?.method) return { facts: { found: false } };
+          // The new regression test is part of the patch, so that a reviewer sees it fail first.
+          const changes = new Map([...method.changes, ...(regression === null ? [] : [[testFile, regression]])]);
+          return { facts: { found: true, method: method.method, runs: method.runs }, resolved: makePatch({ repo: name, base: tree.commit, tree, changes }) };
+        } }],
+        verify: async ({ task: t, candidate, digest: sealed }) => {
+          verification = verifyPatch({ repo, task: t, patch: candidate, sealed, index, target, author: actors.writer, verifier: actors.verifier, clock });
+          return { decision: await sign(verification.decision, { purpose: "review", actor: actors.verifier }), receipt: await sign(verification.receipt, { purpose: "receipt", actor: actors.verifier }) };
+        },
+        security: async ({ task: t, candidate, digest: sealed }) => { const s = securityReview({ repo, task: t, patch: candidate, sealed, reviewer: actors.security, clock }); report.security_findings = s.findings; return { decision: await sign(s.decision, { purpose: "review", actor: actors.security }) }; },
+      },
+    });
+    report.status = task.state;
+  } catch (e) {
+    if (!(e instanceof DsiError) || e.kind !== "abstained") throw e;
+    store.cancel(id, actors.lead, clock());
+    save("abstained");
+    report.alternatives = (method?.alternatives ?? []).map((a) => ({ method: a.method, diff: makePatch({ repo: name, base: tree.commit, tree, changes: a.changes }).files.map((f) => f.diff).join("") }));
+    report.residual_risks = [report.alternatives.length ? "The listed edits pass the test, but the test does not show that any of them is right. A person must choose, or add a stricter test." : "No small repair was found. The failure is still there."];
+    return report;
+  }
+  const patch = store.candidate(id).body;
+  Object.assign(report, { patch, patch_digest: patchDigest(patch), method: method.method, receipt: verification.receipt, unrun_tests: verification.tests.unrun });
+  report.residual_risks = [
+    "The tests are the only evidence. Behavior that no test covers can still be wrong.",
+    ...(method.reverted ? [`The patch takes back ${method.reverted.kept} of ${method.reverted.of} changed regions since the last good commit. Check that nobody relied on them.`] : ["The patch comes from an edit rule. Check that it matches the intended behavior.", ...(method.complete ? [] : ["The search stopped at its run limit, so another edit can pass too."])]),
+    ...verification.receipt.limitations,
+  ];
+  const touched = patch.files.map((f) => f.path);
+  for (const h of report.hypotheses) {
+    if (!h.path) continue;
+    const f = patch.files.find((x) => x.path === h.path);
+    // A change outside the suspect that repairs the failure speaks against that suspect.
+    const inside = f && hunks(tree.files.get(f.path), f.after).some((x) => x.from < h.end_line && Math.max(x.to, x.from + 1) >= h.line);
+    if (report.status === "verified") h.status = inside ? "supported" : "not_supported";
+  }
+  report.cause = patch.files.filter((f) => f.before_blob).flatMap((f) => hunks(tree.files.get(f.path), f.after).filter((h) => h.to > h.from).map((h) => {
+    const text = tree.files.get(f.path).split(/(?<=\n)/);
+    const start = Buffer.byteLength(text.slice(0, h.from).join(""));
+    return cite(repo, index, f.path, { start, end: start + Buffer.byteLength(text.slice(h.from, h.to).join("")) });
+  }));
+  save(report.status === "verified" ? "verified" : "rejected", { files: touched.sort(compare), patch_digest: report.patch_digest, method: method.method });
+  return report;
+}
