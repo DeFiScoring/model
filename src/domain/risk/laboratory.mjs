@@ -1,4 +1,4 @@
-// Eight stresses on one invented lending system. Each gives a range over its
+// Nine stresses on one invented lending system. Each gives a range over its
 // stated parameters. There is no probability, no score and no real market here:
 // the system and every parameter range were chosen, not measured.
 import * as R from "../replay/lib/rational.mjs";

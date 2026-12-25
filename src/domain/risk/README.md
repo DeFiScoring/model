@@ -12,7 +12,7 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 | `contagion.mjs` | Clearing payments: exact, and bounded with an iteration limit |
 | `hypotheses.mjs` | Level change, anomaly, event rate and simulation, only against a hypothesis declared before the data |
 | `mechanics/` | Pools, vaults, staking receipts, stablecoins, bridges, oracles, upgrades, deployments and portfolio ratios |
-| `laboratory.mjs` | Eight stresses on one invented lending system, and one shock followed to its lenders |
+| `laboratory.mjs` | Nine stresses on one invented lending system, and one shock followed to its lenders |
 | `scenario.mjs` | Reproducible scenario records; sensitivity |
 
 ## When there is no number
