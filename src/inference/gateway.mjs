@@ -121,7 +121,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
 
       const native = job.request.schema && providerHas(b.provider, "json-output");
       job.structured_mode = !job.request.schema ? null : native ? "backend-constrained" : "checked-after";
-      const scope = job.scope = newScope({ schema: native ? job.request.schema : undefined });
+      const scope = job.scope = newScope({ schema: native ? job.request.schema : undefined, on_text: job.on_text && ((text) => { if (!signal.aborted && !lost.signal.aborted) job.on_text(text); }) });
       dispatched = true; t0 = now();
       const out = await runInScope(scope, () => runtime.generate({
         provider: b.provider, model: model_id, messages: job.request.messages, max_output_tokens: max_tokens, context_tokens: job.context_tokens,
@@ -174,11 +174,16 @@ export function createGateway({ upstream, providers, models, registry, hardware,
   }
 
   /* task: { task_id, attempt, kind, risk, actor (contract actor), classification, purpose?, approval_digest?, model_id?, model_digest? } */
-  async function submit(task, request, { signal } = {}) {
+  /**
+   * on_text(text) gets the pieces as they arrive. They are a preview: nothing has checked them, and the request can still
+   * fail. It is refused together with a schema, because half a document cannot be checked. Nothing arrives after a stop.
+   */
+  async function submit(task, request, { signal, on_text } = {}) {
     const t0 = now();
     const bad = checkRequest(request) ?? (TASK_ID.test(task?.task_id ?? "") && task.task_id.length <= 100 && Number.isSafeInteger(task.attempt) && task.attempt >= 0 ? null : failure("invalid_request", "task"));
     const done = (error, job) => ({ ok: false, error, task_id: task?.task_id ?? null, attempt: task?.attempt ?? null, model_id: job?.model_id ?? null, tool_proposals: [] });
     if (bad) return done(bad);
+    if (on_text !== undefined && (typeof on_text !== "function" || request.schema)) return done(failure("invalid_request", "streaming"));
     if (stopped || (switch_file && readSwitch(switch_file) !== "enabled")) return done(failure("halted", stopped ?? "kill_switch"));
     if (signal?.aborted) return done(failure("cancelled"));
     const messages = Object.freeze(request.messages.map((m) => Object.freeze({ role: m.role, content: m.content })));
@@ -199,7 +204,7 @@ export function createGateway({ upstream, providers, models, registry, hardware,
       await first.grant.settle();
       const handle = `dsi-job:${crypto.randomUUID()}`;
       const job = {
-        task, request: req, need, context_tokens, timeout_ms, failure: null, finished: false, settled: false, result: null, scope: null, reservation: null,
+        task, request: req, on_text: on_text && ((text) => { try { on_text(text); } catch { /* a broken display does not break the run */ } }), need, context_tokens, timeout_ms, failure: null, finished: false, settled: false, result: null, scope: null, reservation: null,
         reserve: (b) => meter.reserve({
           task_id: task.task_id, attempt: task.attempt, pool: "inference", model_id: b.model_id, backend: b.provider, context_tokens,
           tokens: context_tokens + request.max_output_tokens, wall_ms: timeout_ms,
