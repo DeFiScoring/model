@@ -1,6 +1,5 @@
-// Runs the adapters against the real neighbouring modules. Those are in
-// separate pull requests (#42 and #52). Where one is absent the test is
-// skipped and says so: that is an open integration requirement, not a pass.
+// Runs the adapters against the real neighbouring modules. In a checkout
+// without one of them its tests are skipped, and the receipt then fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

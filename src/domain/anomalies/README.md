@@ -125,9 +125,12 @@ The rules find the incidents in all sets, and the remaining errors come from mis
 - A correction is recomputed only for the last 40 verdicts of a subject.
 - The replay runs in one thread. The simple monitor is much faster, because it reads one feed and explains nothing.
 
+## Neighbouring modules
+
+The adapters take the modules of #21, #22, #25 and #26 as arguments and import none of them. `integration/neighbours.test.mjs` runs all eight adapter tests against the real modules on `main`. The receipt requires that check, so a skipped test there is not a pass.
+
 ## Still needed from others
 
-- **#26 and #25** ([PR 42](https://github.com/DeFiScoring/model/pull/42)) and **#21 and #22** ([PR 52](https://github.com/DeFiScoring/model/pull/52)): not merged yet. The adapters take these modules as arguments. `integration/neighbours.test.mjs` skips its tests without them, and that is not a pass. It ran against a local merge with both, 8 passed and 0 skipped.
 - **An independent reviewer** has to repeat the receipt.
 - **Real use** needs cleared calibration data, a decision on thresholds and a person's approval. None of that is part of #50.
 
