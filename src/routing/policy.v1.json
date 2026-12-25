@@ -1,0 +1,112 @@
+{
+ "schema": "dsi.routing-policy.v1",
+ "version": 1,
+ "status": "proposed",
+ "note": "No model is qualified, so every model route abstains today. Candidates are named in benchmarks/hardware/candidates.v1.json.",
+ "routes": [
+  {
+   "id": "tool.repository",
+   "kinds": [
+    "lookup",
+    "history",
+    "dependency"
+   ],
+   "executor": "tool",
+   "max_classification": "restricted",
+   "risk_ceiling": "high",
+   "tool": "repository-index",
+   "issue": 9
+  },
+  {
+   "id": "tool.finance",
+   "kinds": [
+    "financial_mathematics"
+   ],
+   "executor": "tool",
+   "max_classification": "restricted",
+   "risk_ceiling": "high",
+   "tool": "financial-library",
+   "issue": 24
+  },
+  {
+   "id": "local.triage",
+   "kinds": [
+    "triage"
+   ],
+   "executor": "model",
+   "max_classification": "internal",
+   "risk_ceiling": "low",
+   "candidate": "qwen3.5-9b-q4km",
+   "family": "qwen"
+  },
+  {
+   "id": "local.code",
+   "kinds": [
+    "code",
+    "reasoning"
+   ],
+   "executor": "model",
+   "max_classification": "internal",
+   "risk_ceiling": "medium",
+   "candidate": "qwen3.8-27b-q4",
+   "family": "qwen"
+  },
+  {
+   "id": "local.code-moe",
+   "kinds": [
+    "code",
+    "reasoning"
+   ],
+   "executor": "model",
+   "max_classification": "internal",
+   "risk_ceiling": "medium",
+   "candidate": "qwen3.6-35b-a3b-q4km",
+   "family": "qwen"
+  },
+  {
+   "id": "local.challenger",
+   "kinds": [
+    "independent_review",
+    "code"
+   ],
+   "executor": "model",
+   "max_classification": "internal",
+   "risk_ceiling": "medium",
+   "candidate": "devstral-small-2-24b-q4km",
+   "family": "mistral"
+  },
+  {
+   "id": "local.research",
+   "kinds": [
+    "research"
+   ],
+   "executor": "model",
+   "max_classification": "restricted",
+   "risk_ceiling": "low",
+   "candidate": "qwen3.8-27b-q4",
+   "family": "qwen"
+  },
+  {
+   "id": "local.embedding",
+   "kinds": [
+    "embedding"
+   ],
+   "executor": "model",
+   "max_classification": "restricted",
+   "risk_ceiling": "low",
+   "candidate": null,
+   "family": null
+  },
+  {
+   "id": "local.reranking",
+   "kinds": [
+    "reranking"
+   ],
+   "executor": "model",
+   "max_classification": "restricted",
+   "risk_ceiling": "low",
+   "candidate": null,
+   "family": null
+  }
+ ]
+}
