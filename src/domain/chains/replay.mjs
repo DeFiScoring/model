@@ -37,6 +37,8 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
   const byWork = profile.regimes[0].kind === "work_depth";
   const headers = new Map([[start.hash, { position: start.position, hash: start.hash, parent: null, parent_position: null, total_work: BigInt(start.total_work ?? 0) }]]);
   const logs = new Map([[start.hash, { total: 0, items: [] }]]);
+  const children = new Map(), order = new Map(); // proof of work only: who builds on whom, and when we learned it
+  const adopt = (h) => { order.set(h.hash, order.size); if (!children.has(h.parent)) children.set(h.parent, []); children.get(h.parent).push(h); };
   let chain = [headers.get(start.hash)]; // canonical path, ascending
   let finalized = { position: start.position, hash: start.hash };
   let wanted = start.hash, halted = null;
@@ -48,6 +50,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
   if (resume) {
     headers.clear(); logs.clear();
     for (const h of resume.headers) headers.set(h.hash, { ...h, work: number(h.work), total_work: number(h.total_work) });
+    if (byWork) for (const h of headers.values()) adopt(h);
     for (const [hash, items] of resume.logs) logs.set(hash, { total: items.length, items });
     for (const [k, v] of resume.heads) heads.set(k, v);
     for (const [k, v] of resume.claimed) claimedByChild.set(k, v);
@@ -56,11 +59,12 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
     incidents.push(...resume.incidents); pending.push(...resume.pending); Object.assign(stats, resume.stats);
   }
 
-  const at = (p) => { // canonical header at a position (binary search: slots can be sparse)
+  const indexOf = (p) => { // canonical header at a position (binary search: slots can be sparse)
     let lo = 0, hi = chain.length - 1;
-    while (lo <= hi) { const m = (lo + hi) >> 1; if (chain[m].position === p) return chain[m]; if (chain[m].position < p) lo = m + 1; else hi = m - 1; }
-    return null;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (chain[m].position === p) return m; if (chain[m].position < p) lo = m + 1; else hi = m - 1; }
+    return -1;
   };
+  const at = (p) => chain[indexOf(p)] ?? null;
   const halt = (reason, detail) => { halted ??= Object.freeze({ reason, ...detail }); };
 
   function follow() { // move the canonical path to `wanted` if it is fully linked
@@ -72,7 +76,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
       if (lowest && lowest.parent_position <= start.position) halt("unknown_ancestor", { position: lowest.position });
       return; // otherwise a gap: status() reports it
     }
-    const keep = chain.findIndex((x) => x.hash === h.hash) + 1;
+    const keep = indexOf(h.position) + 1; // the walk ended on the chain
     const dropped = chain.slice(keep);
     if (dropped.length && h.position < finalized.position && stale) { // finality outranks an older head: fall back to the finalized block, or stay put for a repeat
       wanted = stale === "repeat" ? chain.at(-1).hash : finalized.hash; stale = null; stats.ignored_heads++;
@@ -83,15 +87,15 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
     if (dropped.length > maxRewind) return halt("rewind_too_deep", { depth: dropped.length, max_rewind: maxRewind, ancestor: h.position });
     if (dropped.length && !path.length) { // a rollback: nothing replaced these blocks, so they are not orphans
       incidents.push({ kind: "head_moved_back", to: h.position, removed: dropped.map((x) => x.hash) });
-      chain = chain.slice(0, keep); return;
+      chain.length = keep; return;
     }
     if (dropped.length) {
       stats.rewinds++; stats.max_rewind_seen = Math.max(stats.max_rewind_seen, dropped.length);
       incidents.push({ kind: "reorg", ancestor: h.position, orphaned: dropped.map((x) => x.hash), replaced_by: path.map((x) => x.hash).reverse() });
     }
-    chain = [...chain.slice(0, keep), ...path.reverse()];
+    chain.length = keep; path.reverse(); // in place: a copy per block makes a long chain quadratic
+    for (const c of path) { chain.push(c); orphans.delete(c.hash); }
     for (const d of dropped) orphans.set(d.hash, d.position);
-    for (const c of chain) orphans.delete(c.hash);
   }
 
   function apply(m) {
@@ -112,8 +116,8 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
       if ((claimedByChild.get(m.hash) ?? m.position) !== m.position || (claimedByChild.get(m.parent) ?? pp) !== pp) throw new ReplayError("parent_position_mismatch", m.hash);
       if (byWork && !/^[1-9]\d*$/.test(String(m.work))) throw new ReplayError("work_required", m.hash);
       claimedByChild.set(m.parent, pp);
-      headers.set(m.hash, { position: m.position, hash: m.hash, parent: m.parent, parent_position: pp, work: m.work === undefined ? null : BigInt(m.work), total_work: null });
-      if (byWork) chooseByWork(); else follow();
+      const added = { position: m.position, hash: m.hash, parent: m.parent, parent_position: pp, work: m.work === undefined ? null : BigInt(m.work), total_work: null };
+      headers.set(m.hash, added); if (byWork) { adopt(added); chooseByWork(added); } else follow();
     } else if (m.op === "logs") {
       if (m.block_hash === start.hash) { stats.duplicates++; return; } // the start state already contains them
       const items = [...m.items].sort((a, b) => a.ordinal - b.ordinal);
@@ -173,18 +177,11 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
     }
   }
 
-  function chooseByWork() {
-    // Total work is defined only along a linked path. Ties keep the current tip.
-    let progress = true;
-    while (progress) {
-      progress = false;
-      for (const h of headers.values()) if (h.total_work === null) {
-        const p = headers.get(h.parent);
-        if (p && p.total_work !== null) { h.total_work = p.total_work + h.work; progress = true; }
-      }
-    }
-    let best = chain.at(-1);
-    for (const h of headers.values()) if (h.total_work !== null && h.total_work > best.total_work) best = h;
+  function chooseByWork(added) { // only blocks that this header links to the start can change the choice
+    const linked = [], link = (h) => { const p = headers.get(h.parent); if (h.total_work === null && p && p.total_work !== null) { h.total_work = p.total_work + h.work; linked.push(h); } };
+    link(added); for (let i = 0; i < linked.length; i++) for (const c of children.get(linked[i].hash) ?? []) link(c);
+    let best = chain.at(-1); // the first one learned wins a tie, and the current tip beats an equal one
+    for (const h of linked) if (h.total_work > best.total_work || (h.total_work === best.total_work && best !== chain.at(-1) && order.get(h.hash) < order.get(best.hash))) best = h;
     if (best.hash !== chain.at(-1).hash) { wanted = best.hash; follow(); }
   }
 
