@@ -14,7 +14,23 @@ import { network } from "./profiles.mjs";
 
 export class ReplayError extends Error { constructor(code, detail) { super(code); this.code = code; this.detail = detail ?? null; } }
 
-export function createReplay({ network: id, start, maxRewind }) {
+const CHECKPOINT = "dsi-replay-checkpoint/1";
+const word = (x) => (x === null || x === undefined ? null : x.toString()), number = (x) => (x === null ? null : BigInt(x));
+
+/**
+ * Continue from a checkpoint. `expected` is the digest that was recorded apart
+ * from the checkpoint when it was made. A checkpoint that only agrees with
+ * itself proves nothing about who wrote it.
+ */
+export function restoreReplay(saved, { expected, network: id }) {
+  if (saved?.schema !== CHECKPOINT) throw new ReplayError("unknown_checkpoint");
+  const { digest: _digest, ...body } = saved;
+  if (typeof expected !== "string" || digest(body) !== expected) throw new ReplayError("checkpoint_digest_mismatch");
+  if (saved.network !== id) throw new ReplayError("wrong_chain", saved.network);
+  return createReplay({ network: id, start: saved.start, maxRewind: saved.max_rewind }, structuredClone(saved.state));
+}
+
+export function createReplay({ network: id, start, maxRewind }, resume = null) {
   const profile = network(id);
   if (profile.replay === "unsupported") throw new ReplayError("unsupported_network", id);
   if (!Number.isSafeInteger(maxRewind) || maxRewind < 0) throw new ReplayError("max_rewind_required");
@@ -28,6 +44,17 @@ export function createReplay({ network: id, start, maxRewind }) {
   let lastSeq = -1, stale = null; // why the wanted head may contradict finality: "marked" (announced before the latest mark) or "repeat"
   const orphans = new Map(), incidents = [], pending = []; // pending: finality marks not yet placed
   const stats = { duplicates: 0, ignored_heads: 0, rewinds: 0, max_rewind_seen: 0 };
+
+  if (resume) {
+    headers.clear(); logs.clear();
+    for (const h of resume.headers) headers.set(h.hash, { ...h, work: number(h.work), total_work: number(h.total_work) });
+    for (const [hash, items] of resume.logs) logs.set(hash, { total: items.length, items });
+    for (const [k, v] of resume.heads) heads.set(k, v);
+    for (const [k, v] of resume.claimed) claimedByChild.set(k, v);
+    for (const [k, v] of resume.orphans) orphans.set(k, v);
+    chain = resume.chain.map((h) => headers.get(h)); ({ finalized, wanted, halted, lastSeq, stale } = resume);
+    incidents.push(...resume.incidents); pending.push(...resume.pending); Object.assign(stats, resume.stats);
+  }
 
   const at = (p) => { // canonical header at a position (binary search: slots can be sparse)
     let lo = 0, hi = chain.length - 1;
@@ -210,8 +237,19 @@ export function createReplay({ network: id, start, maxRewind }) {
     return { supported: true, finality: h.position <= finalized.position ? "finalized" : "observed" };
   }
 
+  /** Everything that later messages can depend on, in the order it was learned. */
+  function checkpoint() {
+    const state = {
+      headers: [...headers.values()].map((h) => ({ position: h.position, hash: h.hash, parent: h.parent, parent_position: h.parent_position, work: word(h.work), total_work: word(h.total_work) })),
+      logs: [...logs].map(([hash, l]) => [hash, l.items]), chain: chain.map((h) => h.hash), heads: [...heads], claimed: [...claimedByChild], orphans: [...orphans],
+      finalized, wanted, halted, lastSeq, stale, incidents, pending, stats,
+    };
+    const body = structuredClone({ schema: CHECKPOINT, network: id, start, max_rewind: maxRewind, state });
+    return { ...body, digest: digest(body) };
+  }
+
   return {
-    apply, status, projection, supports,
+    apply, status, projection, supports, checkpoint,
     canonicalAt: (p) => at(p)?.hash ?? null,
     snapshot: () => ({ finalized: { ...finalized }, orphans: [...orphans.keys()].sort(), incidents: structuredClone(incidents), stats: { ...stats }, tip: chain.at(-1).hash }),
   };
