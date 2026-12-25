@@ -21,9 +21,20 @@ export const GAP_TYPES = Object.freeze({
   rights_changed: { role: "human-owner", risk: 3, verifiability: 3, days: 14, test: "Read the new terms and list every record that uses the source.", closes: "A signed grant covers the use, or the records are revoked.", refutes: "A released record still uses the source without a grant." },
   provenance_changed: { role: "data-integrity-analyst", risk: 2, verifiability: 2, days: 30, test: "Check the origin and the publication date at the first-party location.", closes: "A released record states the right origin and date.", refutes: "The origin or date differs from the first-party statement." },
   rights_expired: { role: "human-owner", risk: 2, verifiability: 3, days: 14, test: "Read the current licence terms for the intended use.", closes: "A signed grant covers the use, or the source is removed.", refutes: "The source is in use without a current grant." },
+  documentation_outdated: { role: "protocol-specialist", risk: 2, verifiability: 3, days: 30, test: "Read the current first-party documentation and compare it with the change.", closes: "A released record cites documentation from after the change.", refutes: "The newest cited documentation is older than the change." },
+  audit_superseded: { role: "protocol-specialist", risk: 3, verifiability: 3, days: 14, test: "Look for an audit that names the implementation in use now.", closes: "A released record cites an audit of the current implementation, or states that none exists.", refutes: "Every cited audit covers earlier code or was superseded." },
+  claims_contradict: { role: "independent-code-reviewer", risk: 3, verifiability: 2, days: 14, test: "A reviewer who wrote neither source checks both statements at their origin.", closes: "A released record explains the difference, or says that both statements are right.", refutes: "Both statements are still current without an explanation." },
+  content_unlicensed: { role: "human-owner", risk: 3, verifiability: 3, days: 14, test: "Read the terms of the source for this exact use.", closes: "A signed grant covers the use, or the record is revoked.", refutes: "The record is in use without a grant that covers it." },
+  dependency_unresolved: { role: "protocol-specialist", risk: 2, verifiability: 2, days: 30, test: "Look for first-party or on-chain evidence of the missing dependency.", closes: "A released record names the dependency, or states that there is none.", refutes: "The dependency is still missing or rests on withdrawn evidence." },
+  network_uncovered: { role: "defi-researcher", risk: 1, verifiability: 2, days: 90, test: "Collect the missing evidence for this network from a source with clear terms.", closes: "The coverage matrix has a finding with a source for this entry.", refutes: "The entry has no finding, no source or a low confidence." },
+  deployment_stale: { role: "protocol-specialist", risk: 2, verifiability: 3, days: 14, test: "Read the deployment again at one stated block.", closes: "A new observation confirms or replaces the old one.", refutes: "The newest observation is still older than the limit." },
+  number_unverified: { role: "data-integrity-analyst", risk: 2, verifiability: 2, days: 30, test: "Calculate the number again from its inputs, or find it at an independent origin.", closes: "A second independent origin or a repeated calculation confirms the number.", refutes: "The number rests on one unverified origin." },
+  implementation_outdated: { role: "lead-orchestrator", risk: 3, verifiability: 3, days: 14, test: "Compare the code with the current version of the research that it cites.", closes: "The code cites the current record, or the citation is removed.", refutes: "The code and the released research still differ in version." },
 });
 
-const uncertainty = { open_question: 3, source_conflict: 3, dossier_conflict: 3, evidence_withdrawn: 3, identity_changed: 2, source_missing: 2, source_changed: 2, review_expired: 1, source_added: 1, rights_expired: 1, rights_changed: 2, provenance_changed: 2 };
+/** Types that reliability.mjs reports. */
+export const RELIABILITY_TYPES = Object.freeze(["documentation_outdated", "audit_superseded", "claims_contradict", "content_unlicensed", "dependency_unresolved", "network_uncovered", "deployment_stale", "number_unverified", "implementation_outdated"]);
+const uncertainty = { documentation_outdated: 1, audit_superseded: 2, claims_contradict: 3, content_unlicensed: 2, dependency_unresolved: 2, network_uncovered: 2, deployment_stale: 2, number_unverified: 2, implementation_outdated: 1, open_question: 3, source_conflict: 3, dossier_conflict: 3, evidence_withdrawn: 3, identity_changed: 2, source_missing: 2, source_changed: 2, review_expired: 1, source_added: 1, rights_expired: 1, rights_changed: 2, provenance_changed: 2 };
 const band = (n) => (n === 0 ? 0 : n < 3 ? 1 : n < 10 ? 2 : 3);
 
 /** The key names the problem. The revision names its current evidence. Text from sources is part of neither. */
@@ -41,9 +52,10 @@ export const byPriority = (a, b) => b.priority - a.priority || compare(a.id, b.i
 
 /**
  * diff and snapshot come from snapshot.mjs. views: dossier views from src/domain/protocols/asof.mjs.
+ * findings: from reliabilityFindings() in reliability.mjs.
  * invalidations: events from registry.invalidate(). answered: question IDs that a released record already answers.
  */
-export function findGaps({ diff = null, snapshot = null, views = [], invalidations = [], answered = [], withdrawn = [], at }) {
+export function findGaps({ diff = null, snapshot = null, views = [], invalidations = [], findings = [], answered = [], withdrawn = [], at }) {
   if (!isUtc(at)) fail("as_of_required");
   if (answered.some((q) => !isQuestion(q))) fail("unknown_question");
   const out = new Map(), gone = new Set(withdrawn), sources = new Map((snapshot?.sources ?? []).filter((s) => !gone.has(s.id) && !gone.has(s.record_id)).map((s) => [s.id, s]));
@@ -82,5 +94,13 @@ export function findGaps({ diff = null, snapshot = null, views = [], invalidatio
     for (const e of v.excluded) if (e.reason === "review_expired" && !isLost(e.source_ids, e.record_ids)) add("review_expired", scope(e.claim_id), [digest(e.claim_id)], dossier({ affected: [e.claim_id], ...under(e.source_ids, e.record_ids) }));
   }
   for (const e of invalidations) for (const d of e.affected_dossier_ids) add("evidence_withdrawn", `${d} ${e.claim_id}`, [digest([e.cause, e.effective_at])], { at, affected: [e.claim_id], withdrawn_ids: e.source_ids ?? [] });
+  // A subject is made of IDs. Anything that looks like a sentence is refused, so no source text gets in this way.
+  for (const f of findings) {
+    if (!RELIABILITY_TYPES.includes(f.type) || typeof f.subject !== "string" || !/^[\w.:/@-]+(?: [\w.:/@-]+)?$/.test(f.subject) || !f.evidence.every((e) => /^[0-9a-f]{64}$/.test(e))) fail("finding_malformed");
+    const left = (ids) => ids.filter((x) => !gone.has(x));
+    // Everything that this finding rests on was withdrawn. The withdrawal has its own gap.
+    if (f.source_ids.length + f.record_ids.length && !left([...f.source_ids, ...f.record_ids]).length) continue;
+    add(f.type, f.subject, f.evidence, { at, source_ids: left(f.source_ids), record_ids: left(f.record_ids), withdrawn_ids: f.withdrawn_ids ?? [], affected: f.affected, age_days: f.age_days });
+  }
   return [...out.values()].map((x) => gap(x.type, x.subject, x.evidence, x.o)).sort(byPriority);
 }
