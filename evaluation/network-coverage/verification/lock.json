@@ -1,0 +1,15 @@
+{
+  "schema": "dsi.coverage-upstream-lock/1",
+  "note": "Read as Git objects from the website. No source is copied into this repository.",
+  "commit": "6f483efd7ae75cefc3a2544af292173508a89386",
+  "files": {
+    "test/lib/fake-observation-store.mjs": "aa08da0f49b8f8ba6a8e5def2ae25a0afcfaf7702910500d95098978d2ffeca5",
+    "worker/lib/chain/fork-recovery.js": "67e2a4d24056bbb98b6bfa208de48a6d7901f296b8f220e8513ff7761ba08258",
+    "worker/lib/decimal.js": "9971d49901ecce4d9a0a4497a45765ed5490ef1a12b345db9169c15ef4d79aa8",
+    "worker/lib/evidence.js": "c33b30480774daae66aeebc2d61550ac8ad3b7ed09203bf54ab0ee295f5ca9a8",
+    "worker/lib/ingest-contract.js": "8591452bc2519c7ddf8283b518800b67abb6cabbd8f0e9ba14df9a2157e5462f",
+    "worker/lib/lending/aave-replay.js": "173584e9fbf8efef7690d4ce99ffee9d76a19fe0a8e68125ab9c00287cb555f4",
+    "worker/lib/lending/fixed.js": "b9994111239bca2c435f6d96891caf39ff632d6f03c35911ee3cafb40f468fc7",
+    "worker/lib/position-math.js": "a1e1bee42c713a8fdb1ebb1f257af7f5283b2eaea2ebd6291ec63f82946d88d0"
+  }
+}
