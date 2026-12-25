@@ -18,7 +18,7 @@ DSI depends on interfaces in `DeFiScoring/website`. This record pins them so tha
 | `unmerged` | The code exists only in a named open pull request |
 | `missing` | No code was found at the pinned revision or in those pull requests |
 
-At `6f483efd7ae7`, no upstream contract declares itself accepted, so no row is `implemented`. That is about review status, not about whether code exists: 70 rows have both code and a test file. INT-058 and INT-059 exist only in website pull request 1414.
+At `ea48e264fc64`, no upstream contract declares itself accepted, so no row is `implemented`. That is about review status, not about whether code exists: 70 rows have both code and a test file. INT-058 and INT-059 exist only in website pull request 1414.
 
 ## Import gate
 

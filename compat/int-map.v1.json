@@ -2,7 +2,7 @@
   "schema": "dsi.compat-map.v1",
   "product": {
     "repo": "DeFiScoring/website",
-    "baseline": "6f483efd7ae75cefc3a2544af292173508a89386"
+    "baseline": "ea48e264fc6437ffaa6082a3b6397fbedd4d4aba"
   },
   "pull_requests": [
     {
@@ -11,7 +11,7 @@
     },
     {
       "number": 1417,
-      "head": "cb082ae8de93a7c4ebd55d0111f9548fc58de35c"
+      "head": "92c77d8915520e16c71260ef418d2af188fb9cb2"
     },
     {
       "number": 1418,

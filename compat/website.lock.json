@@ -35,12 +35,12 @@
       "sha256": "7af47e13d4941916c24055f602eaff7deda6308417490dbb02fa0f9be1ba4d05"
     },
     "assets/js/api-client.js": {
-      "blob": "6f1aee60f24de7735321285c69b0ad41f46fb928",
-      "bytes": 16799,
+      "blob": "d80d9bc49b73fca0160826a3c74336a8b519c46c",
+      "bytes": 17364,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8aecf72e2d1150904c9519f233f317c1ef60089fc2d6aaad4e5a9f5cfac9c3b8"
+      "sha256": "ef8e7db432e06495d43a691859e05836bb56974cd95acf67da8fb0270357f490"
     },
     "docs/architecture/recovery.md": {
       "blob": "23cb6c5dfc7e437c50ac45060dd8f85a3177c653",
@@ -59,12 +59,12 @@
       "sha256": "db754dc7098348bf5a9adaeb3c9fc3c8ae87d38f4af69825abaf1503e88bda5c"
     },
     "docs/decisions/ethereum-pilot-decision.json": {
-      "blob": "cc8fb1fccf1774bc5aab42e40c171d296629687e",
-      "bytes": 18283,
+      "blob": "829ae1067826ab83034de294c64d751e9d9e565d",
+      "bytes": 18389,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "448cf066f701e8551f2e56a3c6fe6f25bc34f8c0a590eaf01abd497d9e8bace1"
+      "sha256": "4d4267552e77f0ba4b1d602a18cc1c8fcc8e50ffce8d28b2088942858f87cfda"
     },
     "docs/decisions/first-non-evm-adapter.md": {
       "blob": "1e827d0faf42b6e2275c94168774cb4852f492cc",
@@ -292,14 +292,14 @@
       "sha256": "65c377e916a4f9599acdf7661cd76d99aa383e4feb9c894e9ba7ce33d300d1b0"
     },
     "docs/intel/financial-invariants.md": {
-      "blob": "3902a6cce376a05e158df14d077c2f1d5688bc29",
-      "bytes": 30324,
+      "blob": "66b77858f2064bacc22de43edd7ae9b26615f7d9",
+      "bytes": 29509,
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "doc",
-      "sha256": "d906ef23a96c443a6d3709c2570323b962644084508088871c8e1ac371f6ff2e"
+      "sha256": "41fab623f55748d277b8401db69cbba1c0ce88067dcb6ef9e3cca7d8a9a3a362"
     },
     "docs/intel/financial-risk-specialist.md": {
       "blob": "67a8e0be2cd88da37a569ec46b2c4003269cc095",
@@ -1065,14 +1065,14 @@
       "sha256": "13b4f3ed0123c03f9b795836b076f2f0b02eb778257eef9da02e42f623a3ef7e"
     },
     "test/intel-financial-invariants.mjs": {
-      "blob": "fea155e1a761bd971266e467be5c7e6d7b38a3a9",
-      "bytes": 43401,
+      "blob": "4cfcb738a738601e21d607f90fd5b6ea68fb5179",
+      "bytes": 43516,
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "test",
-      "sha256": "91b392b4631320feeebcc86554c43f2b194b83518a32e7d66447e83f5a03b4bf"
+      "sha256": "b0be2719f8f4ca46d71b8453d8e4ef520de365aec1409bd6ad31574148ffbc77"
     },
     "test/intel-financial-risk-specialist.mjs": {
       "blob": "0c862b47fa49d47d12a24c7fc237470edee7baff",
@@ -1534,12 +1534,12 @@
       "sha256": "8fce9d62427bbd1ec598a1c7fa03d7b8d1fe4135eab95b6545901eca5b81cd0f"
     },
     "test/model-registry.mjs": {
-      "blob": "198bda3b4798d5c95275d309050b722b282aa118",
-      "bytes": 37741,
+      "blob": "ef84882cad557b04327c7497c8c2700f62aa119c",
+      "bytes": 37617,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "7d8f54cf796af7b7c837b62c28ecaa1432830e0c80a63007c7e990987d5e97dc"
+      "sha256": "d9adf9a57cd0f0f1a1d6375ef102fecae39f5bb26d6898ffa63cdd6bc2123664"
     },
     "tools/intel/assurance/negative-tests.mjs": {
       "blob": "6d39437bd6e8c3327f5031cc4479db3d37e196f9",
@@ -1944,15 +1944,15 @@
       "sha256": "ff433d4327b6b91b0818302a456b783c076661240b952f0cbc7700c4225a4843"
     },
     "tools/intel/contracts/financial-invariants.v1.json": {
-      "blob": "1f4811b9e174d9938a339aa525e1aaa049e85413",
-      "bytes": 27752,
+      "blob": "30d570eaaabb9cda378c9a2f0ff5ad06686d28e0",
+      "bytes": 26256,
       "declared_status": "proposed",
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "contract",
-      "sha256": "8f62b0545b3add54a45f8d855e153f34ae0eba742c1dc764c9dcdb16601cac79"
+      "sha256": "3aec1bd647d82397601e967be45d275e712ede1509824992a71ec89c6fe12e82"
     },
     "tools/intel/contracts/financial-risk-specialist.v1.json": {
       "blob": "d2c70c61563b41f5fded545261ca60da9bf02c24",
@@ -2515,14 +2515,14 @@
       "sha256": "7093bbff4833bae9348dab0ed5851149a6597c4799467184bf7f3db4237c6d43"
     },
     "tools/intel/finance/invariants.js": {
-      "blob": "ef3542e171e1ca51b5820d38b04edc45bab9d9de",
-      "bytes": 77595,
+      "blob": "146a48fe7a273af0c7ea4a607bfe66f193c45fb7",
+      "bytes": 75170,
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "module",
-      "sha256": "3c5d4fc1f00c043921d0c73732548a7e3bff8468a2778f99eb416a5ab43803d1"
+      "sha256": "aab42e7050d0cf04ad7e2428aed96c890a8ef7cdd0fd8a0d1b7a647313e93ff9"
     },
     "tools/intel/finance/leakage.js": {
       "blob": "c2dc9a5dc35fe0f0cc3ad50481a3a1d017b560fa",
@@ -3420,12 +3420,12 @@
       "sha256": "cbe51c510238de5d06859ac986c84572f03caea5efa26db45a95e5f8ba103a16"
     },
     "worker/lib/chain/fork-recovery.js": {
-      "blob": "b8e5a62fcc170b0cfcbc45886edbf79a7e362958",
-      "bytes": 10826,
+      "blob": "79874dce037f8f1ef3a9205dad0f624619db535e",
+      "bytes": 14057,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "67e2a4d24056bbb98b6bfa208de48a6d7901f296b8f220e8513ff7761ba08258"
+      "sha256": "deb8469a907ad9f1e1d3a779159300cbac45848d04494e4fad115feba93a47d5"
     },
     "worker/lib/control-events.js": {
       "blob": "46750fe87ffe66961b24900087f3d75cbda12061",
@@ -3460,12 +3460,12 @@
       "sha256": "cf7222dfc631ff546c105308ac65091a9a2be9a1327cb1426fbf12b6123b873f"
     },
     "worker/lib/evidence-store.js": {
-      "blob": "21dcee09debfbc41da57cc472ed894b6524dfe9b",
-      "bytes": 16223,
+      "blob": "9769fb3ec66d163de8f406620a3b02ff67af40c2",
+      "bytes": 16276,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "d560eeddcbfa06025cc467783b435e7d578fa211faeae89cf68692b76cf40459"
+      "sha256": "a029368abe028d384324d84db9a5e3d6ba26ee97c65993b301cde670a3ad056a"
     },
     "worker/lib/incidents.js": {
       "blob": "f3f2a80c64d81d78396322e1a0dd0d6a50b3dd36",
@@ -3476,28 +3476,28 @@
       "sha256": "1901fe8a0a6efd1d2a251f0ffedbc63fb8b46b651e38846f7a61e8357e6568c4"
     },
     "worker/lib/ingest-adapters.js": {
-      "blob": "c737a1005b22fb8fe023299e0e1efff334c5f1bd",
-      "bytes": 5101,
+      "blob": "f42a72f0f7cd12670d85c304406da7626a6555af",
+      "bytes": 4489,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "cbe40053ed8034bf31495f2e2d37932cdd38c3b987b9106c853593831938cb16"
+      "sha256": "33ac2b773861b32be053e1d83dd25b762ed1ebe9fba0b3fcb1b2a5052f76daf0"
     },
     "worker/lib/ingest-contract.js": {
-      "blob": "5552c0b6a92b94106e5407c3aa5f57379e31259c",
-      "bytes": 12313,
+      "blob": "0c070fac298586ec34e9fb3aff855b53f9584852",
+      "bytes": 13792,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8591452bc2519c7ddf8283b518800b67abb6cabbd8f0e9ba14df9a2157e5462f"
+      "sha256": "be4687bfe5b18f47a2cf1c7030999aea6636e52ed0a521887deca5716b4551f3"
     },
     "worker/lib/lending/aave-replay.js": {
-      "blob": "6551b9b6daa23383e8319fb9d4fe11a2d6595dae",
-      "bytes": 15151,
+      "blob": "3bde7e33c341c9043b51906dc94bf5c6278fe36f",
+      "bytes": 21532,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "173584e9fbf8efef7690d4ce99ffee9d76a19fe0a8e68125ab9c00287cb555f4"
+      "sha256": "bdc86e009611d510e981ada9049c3ac03c49879a5a9ae3e3a5e1c3a5f822be06"
     },
     "worker/lib/lending/alert-compare.js": {
       "blob": "38090919a6c3cb3b010dd4ca77d38330c3b6f338",
@@ -3540,12 +3540,12 @@
       "sha256": "1342c64d950d1a1ea1204b336daec7dad8927fc2abd169b864fae7f59238bbd2"
     },
     "worker/lib/model-validation.js": {
-      "blob": "7e49d2c3562d0ef73910f4be19712d560f396f1a",
-      "bytes": 14620,
+      "blob": "0eabbc2a452d7a4022dcb77e82544b8d5e053bed",
+      "bytes": 16380,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "f32e815097e3a4df00c1a7822e718292113087bbc565dfb6af9d9829517913ad"
+      "sha256": "c20cd25885ed96a2ebdfac43310eda53340808e659f62aad115d5c643334574f"
     },
     "worker/lib/permissions.js": {
       "blob": "fe91c1da8f6121c0a80f0a3d4ddb4b1de2f62c9a",
@@ -3556,12 +3556,12 @@
       "sha256": "29d69bc476a2909d9e0ba8ed3475964fd814586838f992b3884965eacd0ef27e"
     },
     "worker/lib/position-math.js": {
-      "blob": "a351e5fa12130e8aaeaab70a97be057a9594301c",
-      "bytes": 8402,
+      "blob": "33a56c47b76396fdb9959979976283229c15e78a",
+      "bytes": 9234,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "a1e1bee42c713a8fdb1ebb1f257af7f5283b2eaea2ebd6291ec63f82946d88d0"
+      "sha256": "be093412be2c1e26df11abf4386de389bd719f544c1c874894f29d41df7565bf"
     },
     "worker/lib/protocols.js": {
       "blob": "72bec37ae80f229e5d51239b2dc278b51d06449f",
@@ -3580,12 +3580,12 @@
       "sha256": "e29616ec980591761376bc61250cee6746ca1f50e0fcca4dc492821ccc1f737e"
     },
     "worker/lib/scenario-shocks.js": {
-      "blob": "ed60089884292838a6acf66eb5a79f5903b43b58",
-      "bytes": 36800,
+      "blob": "e22fff906a3b2f0e9408f688967993838d5dbabf",
+      "bytes": 37879,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "7640bc64e7708160315cb2dd5a72849b12e5d9139da1d190d256bfd7f4f2abe3"
+      "sha256": "594b69a0938e42ac3e9f2f3292723b39d56b522bc125a8bec8c9ecd2b0ef2904"
     },
     "worker/lib/source-monitor.js": {
       "blob": "958325c8a6ffa3aae094df03b5ce6a0e300e46f7",
@@ -5439,7 +5439,7 @@
     "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
   },
   "product": {
-    "commit": "6f483efd7ae75cefc3a2544af292173508a89386",
+    "commit": "ea48e264fc6437ffaa6082a3b6397fbedd4d4aba",
     "repo": "DeFiScoring/website"
   },
   "pull_requests": [
@@ -5449,7 +5449,7 @@
       "number": 1414
     },
     {
-      "head": "cb082ae8de93a7c4ebd55d0111f9548fc58de35c",
+      "head": "92c77d8915520e16c71260ef418d2af188fb9cb2",
       "merged": false,
       "number": 1417
     },
