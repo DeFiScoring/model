@@ -234,3 +234,21 @@ test("bootstrap: exact ranks, whole consecutive blocks, and the sample length ke
   let k = 101; const xs = Array.from({ length: 42 }, (_, i) => i), b = blockBootstrap(xs, () => --k, { seed: 1, block: 5, draws: 100 }); assert.deepEqual([b.lower, b.upper], [3, 98]);
   const starts = new Set(); blockBootstrap(xs, (s) => { assert.equal(s.length, 42); for (let i = 0; i < 42; i++) if (i % 5) assert.equal(s[i], (s[i - 1] + 1) % 42); else starts.add(s[i]); return 0; }, { seed: 1, block: 5, draws: 300 }); assert.equal(starts.size, 42, "every start is possible");
 });
+
+// ---- gaps found by the full mutation run -------------------------------------
+test("cascade: a book that vanished is no bid, whether by depth or by price", () => {
+  for (const shock of [{ prices: { X: "0.1" }, depth_lost: "1" }, { prices: { X: "1" }, depth_lost: "0" }]) { const c = cascade(base({ shock })); assert.equal(c.state, "settled"); assert.equal(c.shortfall.reason, "no_bid:X", JSON.stringify(shock)); assert.deepEqual(c.shortfall.bounds, { lower: "0", upper: "1390" }); assert.equal(c.assets.X.best_bid, null); }
+  assert.throws(() => cascade(base({ assets: { X: { price: "0", oracle: "o", bids: [] } } })), /price/);
+});
+test("cascade: only collateral that still backs a debt needs a bid", () => {
+  const two = (accounts) => { const b = base({ shock: { prices: { X: "0" }, depth_lost: "0" }, accounts }); b.assets.Y = { price: "10", oracle: "o", bids: [] }; return cascade(b).shortfall; }, X = { quantity: "10", threshold: "0.8" };
+  assert.equal(two([{ id: "a", collateral: { X }, debt: "100" }, { id: "free", collateral: { Y: { quantity: "5", threshold: "0.8" } }, debt: "0" }]).value, "0", "the holder owes nothing"); assert.equal(two([{ id: "a", collateral: { X, Y: { quantity: "0", threshold: "0.8" } }, debt: "100" }]).value, "0", "nothing is held"); assert.equal(two([{ id: "a", collateral: { X, Y: { quantity: "1", threshold: "0.8" } }, debt: "100" }]).reason, "no_bid:Y");
+});
+test("cascade: the worst account is served first, then the lower name, and the larger collateral is sold first", () => {
+  const X = { quantity: "10", threshold: "0.8" }, thin = (accounts, o = {}) => cascade(base({ accounts, max_rounds: 1, shock: { prices: { X: "0.1" }, depth_lost: "0" }, assets: { X: { price: "100", oracle: "o", bids: [{ price: "100", size: "1" }] } }, ...o })), paid = (c) => c.accounts.filter((a) => a.repaid !== "0").map((a) => a.id);
+  assert.deepEqual(paid(thin([{ id: "a", collateral: { X }, debt: "730" }, { id: "b", collateral: { X }, debt: "800" }])), ["b"]); assert.deepEqual(paid(thin([{ id: "z", collateral: { X }, debt: "800" }, { id: "a", collateral: { X }, debt: "800" }])), ["a"]);
+  const sold = (qx, qy, names = ["X", "Y"]) => { const side = { price: "100", oracle: "o", bids: [{ price: "100", size: "1000" }] }, [p, q] = names, c = cascade(base({ max_rounds: 1, shock: { prices: { X: "0.1", Y: "0.1" }, depth_lost: "0" }, assets: { [p]: side, [q]: side }, accounts: [{ id: "a", collateral: { [p]: { ...X, quantity: names[0] === "X" ? qx : qy }, [q]: { ...X, quantity: names[0] === "X" ? qy : qx } }, debt: "1000" }], close_factor: "0.1" })); return ["X", "Y"].filter((k) => c.assets[k].sold !== "0"); };
+  assert.deepEqual([sold("4", "8"), sold("8", "4"), sold("6", "6"), sold("6", "6", ["Y", "X"])], [["Y"], ["X"], ["X"], ["X"]]);
+});
+test("cascade: a worthless collateral is passed over and the next one is sold", () => { const X = { quantity: "10", threshold: "0.8" }, side = { price: "100", oracle: "o", bids: [{ price: "100", size: "50" }] }, c = cascade(base({ assets: { X: side, Y: side }, shock: { prices: { X: "1", Y: "0.1" }, depth_lost: "0" }, accounts: [{ id: "a", collateral: { X, Y: X }, debt: "900" }] })); assert.equal(c.assets.X.sold, "0"); assert.notEqual(c.assets.Y.sold, "0"); });
+test("clearing: each bad obligation is refused, and one of zero is allowed", () => { const g = (from, to, amount) => () => clear(net({ A: "1", B: "1" }, [[from, to, amount]])); for (const bad of [g("Z", "B", "1"), g("A", "Z", "1"), g("A", "A", "1"), g("A", "B", "-1")]) assert.throws(bad, /bad_obligation/); assert.equal(g("A", "B", "0")().state, "cleared"); });

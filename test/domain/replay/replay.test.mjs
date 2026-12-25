@@ -167,3 +167,13 @@ test("cohorts: an unexpected subject blocks a named manifest, and the later of t
   assert.equal(pub("first", 2, 1, ["x", "z"]).result, "published"); assert.deepEqual(l.currentCohort(T(2)).newer_incomplete, [], "an older failure for the same period is settled"); pub("second", 3, 1, ["x", "z"]); assert.equal(l.currentCohort(T(3)).cohort.run_id, "second"); pub("again", 4, 1, ["x"]); assert.deepEqual(l.currentCohort(T(4)).newer_incomplete.map((r) => r.run_id), ["again"]);
   const none = mk(); none.publish({ run_id: "only", known_at: T(1), asOf: T(1), manifest: null }); assert.deepEqual(none.currentCohort(T(1)).newer_incomplete.map((r) => r.run_id), ["only"]); assert.equal(l.currentCohort(T(4)).retracted_members, 0);
 });
+// ---- gaps found by the full mutation run -------------------------------------
+test("two events at one instant are decided by name, never by arrival", () => {
+  const same = [item({ event_id: "a", value: "1" }), item({ event_id: "b", value: "2", observed_at: T(0).replace("Z", ".000Z") }), item({ event_id: "c", value: "3" })], answers = new Set();
+  for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0], [1, 0, 2]]) { const l = mk(); order.forEach((i) => put(l, 1, same[i])); answers.add(read(l, 2).value); } assert.equal(answers.size, 1);
+  const last = new Set(); for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0]]) { const l = mk(); order.forEach((i) => put(l, 1, same[i])); put(l, 2, fail({ event_id: "f", observed_at: T(1) })); last.add(read(l, 2).last_known.value); } assert.deepEqual([...last], [...answers], "the value beside a failure follows the same rule");
+});
+test("an injected crash comes after exactly that many writes, and counts as a try", () => {
+  const one = (interruptAfter) => { const l = mk(); try { return l.deliver({ attempt_id: "a", known_at: T(1), items: [item()], interruptAfter }).result; } catch (e) { assert.equal(l.counts().rows, 0); return e.message; } }; assert.deepEqual([0, 1, 2].map(one), ["injected_interruption", "injected_interruption", "applied"], "one row and one attempt are two writes");
+  const go = (maxRetries) => { let t = Date.parse(T(1)); return crawl(mk(), [[item()]], { stream: "s", clock: () => new Date((t += 1)).toISOString(), rng: prng(1), maxRetries, plan: Array(2).fill({ page: 0, fault: "crash_before_commit" }) }); }; assert.equal(go(2).status, "complete"); assert.equal(go(1).reason, "retries_exhausted"); assert.equal(go(2).log.length, 3);
+});
