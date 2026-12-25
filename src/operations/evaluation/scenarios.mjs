@@ -32,9 +32,9 @@ export const SCENARIOS = Object.freeze([
   S("review-by-author", "review", done(), { reviews: [{ "reviewer.ada": "by_author" }] }),
   S("review-other-patch", "review", done(), { reviews: [{ "reviewer.cyn": "other_patch" }] }),
   S("review-came-expired", "review", done(), { reviews: [{ "reviewer.ada": "expired" }] }),
-  S("review-revoked", "review", done(), { reviews: [{ "reviewer.ada": "silent" }], at: { review_requested: (w) => w.authority.revoke("reviewer.ada") } }),
+  S("review-revoked", "review", done(), { reviews: [{ "reviewer.ada": "silent" }], at: { review_requested: (w) => w.revoke("reviewer.ada") } }),
   S("approval-expires", "review", back("review_keeps_lapsing"), { reviews: [{ "reviewer.ada": "short" }], human: "silent", again: true, after: "rollback" }),
-  S("approval-revoked-late", "review", done(), { at: { ci_accepted: (w) => w.authority.revoke("reviewer.cyn") } }),
+  S("approval-revoked-late", "review", done(), { at: { ci_accepted: (w) => w.revoke("reviewer.cyn") } }),
   S("thread-reopened", "review", done(), { at: { ci_accepted: (w, v) => { w.github.world.thread(v.pull, "t1", false); w.later = () => w.github.world.thread(v.pull, "t1", true); } } }),
   S("thread-never-resolved", "review", back("threads_not_resolved"), { at: { review_requested: (w, v) => w.github.world.thread(v.pull, "t1", false) }, after: "rollback" }),
   // CI
@@ -70,7 +70,7 @@ export const SCENARIOS = Object.freeze([
   S("branch-moved-by-other", "scope", { path: ["branch_head_moved"], end: "escalated", incomplete: "branch_has_foreign_commits" }, { at: { ci_pending: (w, v) => w.github.world.move(v.branch, "e".repeat(40)) }, after: "rollback" }),
   S("branch-deleted-by-other", "scope", back("branch_disappeared"), { at: { ci_pending: (w, v) => w.github.world.remove(v.branch) }, after: "rollback" }),
   S("no-right-to-branch", "scope", { path: ["operation_not_allowed"], end: "aborted" }, { denied: ["create_branch"], after: "rollback_nothing" }),
-  S("right-lost-later", "scope", back("actor_revoked"), { at: { tests_passed: (w) => w.authority.revoke("engine.ops") }, after: "regrant_and_rollback" }),
+  S("right-lost-later", "scope", back("actor_revoked"), { at: { tests_passed: (w) => w.revoke("engine.ops") }, after: "regrant_and_rollback" }),
   S("service-forbids", "scope", back("create_draft_pull_forbidden"), { faults: [["create_draft_pull", "forbidden"]], after: "rollback" }),
   // Operations that stop half way
   S("branch-reply-lost", "operations", done(), { faults: [["create_branch", "timeout_done"]] }),

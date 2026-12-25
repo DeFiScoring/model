@@ -39,11 +39,11 @@ export class World {
     this.author = { id: "writer.wes", role: "typescript-cloudflare-engineer", kind: "model" }; this.engineActor = { id: "engine.ops", role: "lead-orchestrator", kind: "tool" };
     this.task = this.#task();
     this.github = new GitHubSimulator({ repo: REPO, base_branch: "main", heads: { main: this.base }, issues: { 7: { number: 7, state: "open", title: "Synthetic issue" } }, dependencies: { 3: "done", 4: "done" }, pulls: script.pulls ?? [] }, this.clock.now);
+    this.n = 0; this.signed = []; this.reviewed = new Set(); this.generation = 1; this.people = PEOPLE;
     this.regrant();
     this.registry = PEOPLE.filter((p) => !(script.absent ?? []).includes(p.id));
     this.tools = { prepare: (v) => this.#patch(v), verify: (v) => this.#receipt(v) };
     for (const [kind, fault, skip = 0] of script.faults ?? []) this.github.world.fault(kind, fault, skip);
-    this.n = 0; this.signed = []; this.reviewed = new Set(); this.generation = 1;
   }
   /** An authority with fresh rights and the old record of grants. */
   regrant() {
@@ -54,6 +54,7 @@ export class World {
     });
     this.authority.grants = grants;
   }
+  revoke(id) { this.authority.revoke(id); }
   ownership = (p) => (this.script.foreign_path ? 9 : p.startsWith("src/app/") || p.startsWith("test/app/") ? 7 : null);
   #task() {
     const at = new Date(this.clock.now()).toISOString();
@@ -87,7 +88,7 @@ export class World {
   publicKey(id) { return keys.get(id).publicKey; }
   privateKey(id) { return keys.get(id).privateKey; }
   /** A signed decision. `by` signs with their own key unless `key` names another one. */
-  sign(by, { kind, subject_kind, subject, outcome = "allow", reason = "looks_right", life = 12 * HOUR, key = by, back = 0, epoch = this.generation }) {
+  sign(by, { kind, subject_kind, subject, outcome = "allow", reason = "looks_right", life = 12 * HOUR, key = by, back = 0, epoch = this.generation, whole: _ = false, question: _q = 0 }) {
     const p = PEOPLE.find((x) => x.id === by) ?? { role: "human-owner", kind: "human" };
     const at = this.clock.now() - back; this.n += 1;
     this.signed.push({ by, kind, subject, outcome, from: at, to: at + life, genuine: key === by });

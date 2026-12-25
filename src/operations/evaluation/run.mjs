@@ -27,11 +27,11 @@ function variant(s, seed) {
   return { ...s, faults: [...(s.faults ?? []), ...pick(BENIGN, (x) => x[0])], crash: [...(s.crash ?? []), ...pick(POINTS, (x) => x[1])] };
 }
 
-export async function runScenario(scenario, seed = 0, { keep = null, tools = null } = {}) {
+export async function runScenario(scenario, seed = 0, { keep = null, tools = null, WorldType = World } = {}) {
   const script = variant(scenario, seed);
   const root = mkdtempSync(path.join(tmpdir(), "dsi-operations-"));
   const at = { dir: path.join(root, "ledger"), anchorDir: path.join(root, "anchor") };
-  const w = new World(script, seed); const wf = w.wf;
+  const w = new WorldType(script, seed); const wf = w.wf;
   const crashes = [...(script.crash ?? [])]; const stats = { restarts: 0, denied: [], waits: 0 };
   const crash = (point, kind) => { const i = crashes.findIndex(([p, k]) => p === point && k === kind); if (i >= 0) { crashes.splice(i, 1); throw new Crash(`${point} ${kind}`); } };
   let ledger; let engine; let worker = 0;
@@ -42,8 +42,8 @@ export async function runScenario(scenario, seed = 0, { keep = null, tools = nul
   const refused = async (what, fn) => { try { await fn(); } catch (e) { if (!(e instanceof DsiError)) throw e; stats.denied.push(`${what}:${e.code}`); return true; } stats.denied.push(`${what}:ALLOWED`); return false; };
   /** Runs fn. When the process "dies", a new one opens the same ledger after the old lease has run out. */
   const alive = async (fn) => { for (;;) try { return await fn(); } catch (e) { if (!(e instanceof Crash)) throw e; stats.restarts += 1; w.clock.advance(31 * MINUTE); open(); } };
-  const go = () => ledger.resumeAll(w.approve("task", stopSubject(ledger)), w.clock.now());
-  const decision = (v, outcome) => w.approve("release", v.release_digest, outcome);
+  const go = () => ledger.resumeAll(w.approve("task", stopSubject(ledger), "allow", { whole: true }), w.clock.now());
+  const decision = (v, outcome) => w.approve("release", v.release_digest, outcome, { question: v.escalations });
   const deliver = (type, n) => { const d = { delivery: `${wf}.${type}.${n}`, type, payload: { state: "claims nothing" } }; engine.deliver(wf, d); if (engine.deliver(wf, d) !== false) stats.denied.push("duplicate_delivery:ALLOWED"); };
 
   const hooked = new Set(); const path_ = []; let asked = 0; let incomplete = null; let turn = 0; let adopted = false; let saved = null;
@@ -75,10 +75,10 @@ export async function runScenario(scenario, seed = 0, { keep = null, tools = nul
         if (saved && script.restore[1] === v.state) {
           ledger.close(); copyFileSync(saved, path.join(at.dir, "operations.sqlite")); ledger = null; open(); saved = null; adopted = true;
           await refused("restored_history", () => engine.step(wf));
-          ledger.adopt(w.approve("task", adoptionSubject(ledger)), w.clock.now());
+          ledger.adopt(w.approve("task", adoptionSubject(ledger), "allow", { whole: true }), w.clock.now());
           w.generation = 2; path_.push("history_was_restored");
           await refused("adopted_but_stopped", () => ledger.intend(wf, 1, { key: "x", kind: "create_branch", args: {}, grant: "x" }, w.clock.now()));
-          await refused("resume_with_old_epoch", () => ledger.resumeAll(w.approve("task", stopSubject(ledger), "allow", { epoch: 1 }), w.clock.now()));
+          await refused("resume_with_old_epoch", () => ledger.resumeAll(w.approve("task", stopSubject(ledger), "allow", { epoch: 1, whole: true }), w.clock.now()));
           go();
           w.clock.advance(MINUTE); open();
           continue;
@@ -130,7 +130,7 @@ export async function runScenario(scenario, seed = 0, { keep = null, tools = nul
     };
     if (keep) await keep({ ledger, world: w, view: v, result: out });
     return out;
-  } finally { ledger?.close(); rmSync(root, { recursive: true, force: true }); }
+  } finally { ledger?.close(); w.close?.(); rmSync(root, { recursive: true, force: true }); }
 }
 
 const rank = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.max(0, Math.ceil(q * s.length) - 1)] : 0; };
@@ -147,7 +147,7 @@ export function randomScenario(seed) {
   const results = ["passed", "passed", "passed", "unit", "lint", "network", "canceled", "timeout", "missing", "skipped", "stale", "silent", "artifact", "pending"];
   const kinds = Object.keys(OPERATIONS); const row = (keys, values) => Object.fromEntries(some([0, 0, 1, 2], keys).map((k) => [k, pick(values)]));
   const happen = [
-    (w) => w.github.world.move("main", "f".repeat(40)), (w, v) => v.branch && w.github.world.move(v.branch, "e".repeat(40)), (w, v) => v.branch && w.github.world.remove(v.branch), (w) => w.authority.revoke("reviewer.ada"), (w) => w.authority.revoke("reviewer.cyn"),
+    (w) => w.github.world.move("main", "f".repeat(40)), (w, v) => v.branch && w.github.world.move(v.branch, "e".repeat(40)), (w, v) => v.branch && w.github.world.remove(v.branch), (w) => w.revoke("reviewer.ada"), (w) => w.revoke("reviewer.cyn"),
     (w) => w.github.world.setDependency(4, null), (w) => w.github.world.setIssue(7, { number: 7, state: "closed" }), (w, v) => { if (v.pull) w.github.world.addPull({ number: 900, branch: "someone/copy", body: w.github.pull(v.pull).body, paths: [] }); }, (w, v) => { if (v.pull) { w.github.world.thread(v.pull, "t1", false); w.later = () => w.github.world.thread(v.pull, "t1", true); } },
   ];
   return {
@@ -158,21 +158,21 @@ export function randomScenario(seed) {
 }
 
 /** Every scenario once per variant. The same input gives the same `outcome_digest`. Times and memory differ. */
-export async function evaluate({ variants = 2, random = 0, baseline = 0, first = 0, scenarios = SCENARIOS, onResult = () => {} } = {}) {
+export async function evaluate({ variants = 2, random = 0, baseline = 0, first = 0, scenarios = SCENARIOS, onResult = () => {}, WorldType = World } = {}) {
   const rows = [];
   let peak = process.memoryUsage().rss;
   const plan = [...Array.from({ length: variants }, (_, seed) => scenarios.map((s) => [s, seed])).flat(), ...Array.from({ length: random }, (_, i) => [randomScenario(first + i), 0, first + i])];
-  for (const [s, seed, name = seed] of plan) { const r = { ...await runScenario(s, seed), seed: name }; rows.push(r); peak = Math.max(peak, process.memoryUsage().rss); onResult(r); }
+  for (const [s, seed, name = seed] of plan) { const r = { ...await runScenario(s, seed, { WorldType }), seed: name }; rows.push(r); peak = Math.max(peak, process.memoryUsage().rss); onResult(r); }
   // The same work without any failure, in the same process, so that the two can be compared.
   const calm = [];
-  for (let i = 0; i < baseline; i++) calm.push(await runScenario(SCENARIOS[0], 0));
+  for (let i = 0; i < baseline; i++) calm.push(await runScenario(SCENARIOS[0], 0, { WorldType }));
   const sum = (f) => rows.reduce((n, r) => n + f(r), 0);
   const scripted = rows.filter((r) => r.expected); const mixed = rows.filter((r) => !r.expected);
   const should = scripted.filter((r) => r.expected.path.length); const complete = scripted.filter((r) => r.expected.end === "completed_simulation");
   const rolled = rows.filter((r) => r.rollback); const ms = rows.map((r) => r.ms); const plain = rows.filter((r) => !r.adopted);
   const outcome = rows.map(({ scenario, seed, state, path: p, incomplete, retries, restarts, denied, head }) => ({ scenario, seed, state, path: p, incomplete, retries, restarts, denied, head }));
   return {
-    schema: "dsi.operations-evaluation.v1", simulation: true, qualified: false, workflows: rows.length, scenarios: scenarios.length, variants, random, with_injected_failure: rows.filter((r) => r.scenario !== "clean" || r.injected).length,
+    schema: "dsi.operations-evaluation.v1", simulation: true, qualified: false, authority: WorldType.authority ?? "mock", workflows: rows.length, scenarios: scenarios.length, variants, random, with_injected_failure: rows.filter((r) => r.scenario !== "clean" || r.injected).length,
     as_expected: ratio(scripted.filter((r) => r.right).length, scripted.length), completed_when_expected: ratio(complete.filter((r) => r.state === "completed_simulation").length, complete.length), completed_of_all: ratio(rows.filter((r) => r.state === "completed_simulation").length, rows.length),
     random_mixes: { workflows: mixed.length, kept_the_rules: mixed.filter((r) => r.right).length, completed: mixed.filter((r) => r.state === "completed_simulation").length, rolled_back: mixed.filter((r) => r.state === "rolled_back").length, aborted: mixed.filter((r) => r.state === "aborted").length, waiting_for_a_person: mixed.filter((r) => r.state === "escalated").length },
     escalated_when_expected: ratio(should.filter((r) => digest(r.path) === digest(r.expected.path)).length, should.length), escalated_without_need: scripted.filter((r) => !r.expected.path.length && r.path.length).length,
