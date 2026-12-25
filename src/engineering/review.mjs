@@ -1,0 +1,111 @@
+// The two reviews of a sealed patch. Each starts again from Git objects and trusts nothing that the author said.
+import { compare, digest } from "../lib/canonical.mjs";
+import { assertContract } from "../contracts/index.mjs";
+import { impact } from "../index/query.mjs";
+import { failuresOf, signatureOf } from "./failure.mjs";
+import { isVerifier, patchDigest, patchProblems, patched } from "./patch.mjs";
+import { environment, readTree, runTestFile, withReplica } from "./replica.mjs";
+
+const slug = (p) => p.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const DAY = 86400000;
+const decide = (who, subject, outcome, reason, now, evidence = []) => assertContract("decision", {
+  schema: "dsi.decision.v1", id: `decision.${slug(who.role)}.${subject.slice(0, 12)}`, kind: "review", subject: { kind: "patch", digest: subject }, outcome, reason,
+  decided_by: who, policy_digest: null, evidence_ids: evidence, decided_at: now, expires_at: new Date(Date.parse(now) + DAY).toISOString(),
+});
+
+/** Test files to run: the failing one, those that the change can affect, then neighbours. The rest is listed as not run. */
+export function selectTests(index, tree, patch, testFile, max = 40) {
+  const known = patch.files.map((f) => f.path).filter((p) => index.files[p]);
+  const tests = [...tree.files.keys()].filter((p) => /(?:^|\/)tests?\/.*\.test\.mjs$/.test(p)).sort(compare);
+  const affected = known.length ? impact(index, known).tests.map((t) => t.path) : [];
+  const dir = testFile.replace(/[^/]*$/, "");
+  const order = [...new Set([...affected, ...tests.filter((p) => p.startsWith(dir))])].filter((p) => p !== testFile && tests.includes(p));
+  return { affected: affected.filter((p) => p !== testFile), run: order.slice(0, max), unrun: tests.filter((p) => p !== testFile && !order.slice(0, max).includes(p)) };
+}
+
+/** Compares two runs of one test file. A missing, skipped, newly failing or differently failing test is worse. */
+export function compareRuns(before, after) {
+  const group = (r) => { const m = new Map(); for (const t of r.tests) (m.get(t.name) ?? m.set(t.name, []).get(t.name)).push(t.state === "failed" ? `failed ${signatureOf(r.file, t).digest}` : t.state); return m; };
+  const [x, y] = [group(before), group(after)];
+  const worse = [];
+  const better = [];
+  for (const [name, now] of y) if (!x.has(name) && now.some((s) => s !== "passed")) worse.push(name);
+  for (const [name, old] of x) {
+    const now = y.get(name);
+    if (now && digest(old) === digest(now)) continue;
+    if (now?.length === old.length && now.every((s, i) => s === old[i] || (s === "passed" && old[i].startsWith("failed")))) better.push(name); else worse.push(name);
+  }
+  return { worse, better };
+}
+
+/**
+ * Independent verification. The failure must exist on the base and be gone after the patch,
+ * and no other test may be lost, skipped or fail in a new way.
+ * @param sealed digest of the whole sealed candidate, which the decision and receipt name
+ */
+export function verifyPatch({ repo, task, patch, sealed, index, target, author, verifier, clock }) {
+  const started = clock();
+  const tree = readTree(repo, task.target.base_sha);
+  const checks = [];
+  const limitations = [];
+  const add = (id, outcome, run = null, required = true) => checks.push({ id: `check.${id}`, argv: run?.argv ?? null, required, outcome, exit_code: run?.exit_code ?? null, output_digest: run?.output_digest ?? null });
+  const bad = patchProblems(patch, task, tree);
+  add("patch-limits", bad.length ? "failed" : "passed");
+  let tests = { affected: [], run: [], unrun: [] };
+  if (!bad.length) {
+    tests = selectTests(index, tree, patch, target.file);
+    // A new test file runs on the base too: without the repair it must fail.
+    const news = new Map(patch.files.filter((f) => isVerifier(f.path)).map((f) => [f.path, f.after]));
+    const files = [target.file, ...tests.run];
+    const sweep = (content) => withReplica(task.target.repo, content, (dir) => new Map(files.map((f) => [f, runTestFile(dir, f)])));
+    const before = sweep(new Map([...tree.files, ...news]));
+    const after = sweep(patched(tree, patch));
+    const targetOnBase = failuresOf([before.get(target.file)]).some((s) => s.digest === target.digest);
+    // The base run exits with an error on purpose, so the check compares results and names no command.
+    checks.push({ id: "check.fails-before", argv: null, required: true, outcome: targetOnBase ? "passed" : "failed", exit_code: null, output_digest: before.get(target.file).output_digest });
+    const rows = after.get(target.file).tests.filter((t) => t.name === target.test);
+    const fixed = rows.length > 0 && rows.every((t) => t.state === "passed");
+    checks.push({ id: "check.passes-after", argv: null, required: true, outcome: fixed ? "passed" : after.get(target.file).state === "broken" ? "not_run" : "failed", exit_code: null, output_digest: after.get(target.file).output_digest });
+    files.forEach((f, i) => {
+      const [b, a] = [before.get(f), after.get(f)];
+      const id = `test-${i}.${slug(f)}`;
+      if (a.state === "broken") { add(id, b.state === "broken" ? "passed" : "failed"); if (b.state === "broken") limitations.push(`${f} gives no result before and after the patch.`); return; }
+      const c = compareRuns(b, a);
+      if (c.worse.length) { add(id, "failed", a.exit_code === 0 ? { ...a, exit_code: null } : a); return; }
+      const better = c.better.filter((n) => f !== target.file || n !== target.test);
+      if (better.length) limitations.push(`${f}: ${better.length} other failing tests pass after the patch.`);
+      if (a.state === "failed") limitations.push(`${f} fails in the same way before and after the patch.`);
+      // A file that stays red exits with an error, so the check compares results and names no command.
+      add(id, "passed", a.state === "passed" ? a : { output_digest: a.output_digest });
+    });
+  }
+  for (const p of tests.unrun) limitations.push(`Not run: ${p}`);
+  const env = environment();
+  if (env.network !== "denied") limitations.push("The network was not blocked during the tests.");
+  const counts = { passed: 0, failed: 0, skipped: 0, not_run: 0 };
+  for (const c of checks) counts[c.outcome]++;
+  const result = counts.failed ? "failed" : counts.not_run || counts.skipped ? "incomplete" : "passed";
+  const finished = clock();
+  const receipt = assertContract("receipt", {
+    schema: "dsi.receipt.v1", id: `receipt.${sealed.slice(0, 16)}`, task_id: task.id, subject: { kind: "patch", digest: sealed }, repo: task.target.repo, base_sha: task.target.base_sha,
+    author, verifier, independent: author.id.toLowerCase() !== verifier.id.toLowerCase(), checks, counts, result, input_digests: [patchDigest(patch), target.digest].sort(compare), output_digests: [], environment: env,
+    limitations: limitations.slice(0, 64), started_at: started, finished_at: finished,
+  });
+  return { decision: decide(verifier, sealed, result === "passed" ? "allow" : result === "failed" ? "deny" : "abstain", result === "passed" ? "checks_passed" : bad[0] ?? "checks_not_passed", finished), receipt, tests, problems: bad };
+}
+
+const RISKY = [
+  ["runs_process", /\bchild_process\b|\bexec(?:File|Sync)?\s*\(|\bspawn(?:Sync)?\s*\(/], ["runs_text_as_code", /\beval\s*\(|\bnew Function\b|\bnode:vm\b|\bimport\s*\(/],
+  ["uses_network", /\bfetch\s*\(|\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/], ["controls_process", /\bprocess\.(?:exit|exitCode|reallyExit|abort|kill|on|stdout|stderr|binding|dlopen)\b|\btest:(?:pass|summary)\b/], ["reads_environment", /\bprocess\.env\b/], ["touches_files", /\bnode:fs\b/],
+  ["contains_secret", /-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:gh[opsur]_|github_pat_|sk-|AKIA)[A-Za-z0-9_-]{16,}/], ["hides_text", /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/], ["silences_check", /eslint-disable|@ts-(?:ignore|nocheck)|\.(?:skip|only|todo)\s*\(|\b(?:skip|todo):\s*true/],
+];
+/** Security review of the added lines. A match is a refusal, because a small repair should need none of these. */
+export function securityReview({ repo, task, patch, sealed, reviewer, clock }) {
+  const found = new Set(patchProblems(patch, task, readTree(repo, task.target.base_sha)));
+  for (const f of patch.files) {
+    const added = f.diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).join("\n");
+    for (const [reason, re] of RISKY) if (re.test(added)) found.add(reason);
+  }
+  const list = [...found].sort(compare);
+  return { decision: decide(reviewer, sealed, list.length ? "deny" : "allow", list[0] ?? "no_risky_change", clock()), findings: list };
+}
