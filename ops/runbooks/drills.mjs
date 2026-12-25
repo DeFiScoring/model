@@ -33,8 +33,8 @@ function world(root) {
   return { ...s, dirs, store, stores, backup, restore, root };
 }
 const submission = (w) => {
-  const e = w.session('editor', 'documentation-evidence-editor', 'submit', 'task.submit');
-  const r = w.request(e, { actor: { id: 'editor', role: 'documentation-evidence-editor', kind: 'model' }, task_id: 'task.submit', purpose: 'submit', operation: 'pr_submit', tool: 'pr-submitter', host: 'github-mock', inputs: [{ digest: 'c'.repeat(64), classification: 'public', bytes: 10 }] });
+  const e = w.session('editor', 'pr-submitter', 'submit', 'task.submit');
+  const r = w.request(e, { actor: { id: 'editor', role: 'pr-submitter', kind: 'model' }, task_id: 'task.submit', purpose: 'submit', operation: 'pr_submit', tool: 'pr-submitter', host: 'github-mock', inputs: [{ digest: 'c'.repeat(64), classification: 'public', bytes: 10 }] });
   const approval = w.approve(r.permission, 'approval.pending');
   return { ...r, approval, permission: { ...r.permission, approval_digest: approvalDigest(approval) } };
 };
@@ -60,7 +60,7 @@ export const DRILLS = {
       assert.equal(r.broker.authorize(pending).code, 'halted');
       assert.equal(r.resume().code, 'allowed');
       assert.equal(r.broker.authorize(pending).code, 'session_revoked');
-      const again = r.session('editor', 'documentation-evidence-editor', 'submit', 'task.submit');
+      const again = r.session('editor', 'pr-submitter', 'submit', 'task.submit');
       assert.equal(r.broker.authorize({ ...pending, session: again.session }).code, 'approval_stale_epoch', 'a pending approval does not survive');
       assert.equal(r.broker.acceptOutput({ session: writer.session, worktree_id: 'wt-1', fencing_token: old.fencing_token }, () => assert.fail('accepted')).decision, 'deny');
       const w2 = r.session('writer', 'python-ml-engineer', 'implement', 'task.write');

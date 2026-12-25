@@ -11,7 +11,7 @@ sudo node ops/runbooks/dsi-ops.mjs stop --authority DIR --anchor DIR --by YOU --
 | Result | Meaning |
 |---|---|
 | Exit 0, `"halted": true` | Every session, grant and lease has ended. Every job is dead |
-| Exit 1, `"halted": false` | Jobs are dead, but the halt was not recorded. New work could start |
+| Exit 1, `"halted": false` | Jobs are dead, but the halt was not recorded. Run it again. If `status` says `"stopping": true`, nothing new can start meanwhile. Otherwise it could |
 | Exit 1, `survived` not empty | A job is still running |
 | Exit 1, `switches_thrown` too low | A service switch could not be set |
 
@@ -57,9 +57,12 @@ A withdrawal is permanent and survives every restore. Records that depend on a w
 | `anchor_rolled_back` | The anchor is older than the state | Find the newer anchor |
 | `anchor_missing` | No anchor | Stop. Look for its copy |
 | `authority_corrupt` | A file is damaged | Restore a backup |
-| `clock_invalid` | The clock went back | Correct the clock |
+| `clock_invalid` | The clock went back, or it ran ahead before and was corrected | Correct the clock. If it had run ahead, everything stays refused until the time has caught up |
+| `halted`, but `status` says `"halted": false` | A stop died halfway | Run `stop` again |
 | `probe_failed`, `runner_changed` | Isolation is not intact | Run no jobs. Throw the VM away |
 | `submission_outcome_unknown` | A draft may exist | Look at the target by hand before anyone signs again |
+
+For any other code: `npm run dsi -- authority explain CODE`.
 
 ## Who decides
 

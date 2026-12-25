@@ -224,6 +224,19 @@
         "test/ops/operator.test.mjs#a backup never takes the anchor, a key store, a link or itself"
       ],
       "residual": "Drilled with a small synthetic store. The knowledge and memory stores of #8 and #27 have their own watermarks and were not part of the drill. Backups are not encrypted by this tool."
+    },
+    {
+      "id": "D20",
+      "category": "delayed-stop",
+      "threat": "An emergency stop waits behind other writers or a long audit check, and work goes on meanwhile.",
+      "control": "The stop is announced in a file before it asks for a lock. Checks and new requests are refused from then on. Audit checks read in batches and let writers in between.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/stop.test.mjs#stop: everything is refused at once, also while another process holds the lock",
+        "test/capabilities/stop.test.mjs#audit check: writers get in between its parts, and a change in any part is found",
+        "test/capabilities/stop.test.mjs#interrupted writes: a process killed at any moment leaves a whole state"
+      ],
+      "residual": "Work that never asks the broker does not notice. A writer without any pause can still delay other writers up to the 10 s limit; they are then refused."
     }
   ]
 }

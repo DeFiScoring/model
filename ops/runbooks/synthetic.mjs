@@ -19,7 +19,7 @@ export function people() {
   return {
     ownerKey: k.privateKey,
     principals: {
-      reader: { kind: 'model', roles: ['repository-analyst'] }, writer: { kind: 'model', roles: ['python-ml-engineer'] }, verifier: { kind: 'tool', roles: ['independent-code-reviewer'] }, editor: { kind: 'model', roles: ['documentation-evidence-editor'] },
+      reader: { kind: 'model', roles: ['repository-analyst'] }, writer: { kind: 'model', roles: ['python-ml-engineer'] }, verifier: { kind: 'tool', roles: ['independent-code-reviewer'] }, editor: { kind: 'model', roles: ['pr-submitter'] },
       owner: { kind: 'human', approves: ['pr_submit', 'authority_resume'], public_key: k.publicKey.export({ type: 'spki', format: 'pem' }) },
     },
   };

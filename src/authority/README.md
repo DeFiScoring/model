@@ -8,8 +8,9 @@ A person signs a decision. This module checks it against the operation that is a
 | `trust-policy.mjs` | Who may speak for whom, second names of one person, who may approve what |
 | `decision.mjs` | Compares every bound field and returns one code |
 | `ledger.mjs` | Consumption, records, recovery, policy changes, the port for the broker |
-| `adapters.mjs` | Submission, knowledge, memory, scheduler, hosted stub |
-| `command.mjs` | `dsi authority check-policy FILE`, `dsi authority status …`. Both only read |
+| `adapters.mjs` | Submission, knowledge, rights grants, memory, research gaps, scheduler, simulated lifecycle, hosted stub |
+| `denials.mjs`, `denials.v1.json` | The next step for every refusal code |
+| `command.mjs` | `dsi authority check-policy FILE`, `status …`, `explain CODE`. All only read |
 | `threats.v1.json` | Threats, controls and the tests that exercise them |
 
 See also the [trust map](../../docs/authority/trust-map.md) and the [recovery steps](../../docs/authority/recovery.md).
@@ -55,6 +56,8 @@ const out = await ledger.run(envelope, request, {
 | `not_done` | It certainly did not happen. The decision is used; a new one is needed |
 | `unknown` | Nobody knows. It is never repeated automatically |
 | `refused` | `code` says why. The decision was not used |
+
+`ledger.standing(request)` asks later whether a recorded decision still counts, for example a rights grant. It returns null or a code and uses nothing up.
 
 `assurance` is `human-approval`, `model-review` or `automated-check`. It follows from the registered reviewer.
 

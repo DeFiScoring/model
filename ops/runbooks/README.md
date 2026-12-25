@@ -117,10 +117,16 @@ sudo node ops/runbooks/dsi-ops.mjs drill --disposable-vm NAME
 | `kill-switch` | Running jobs end and cannot deliver |
 | `kill-switch-without-authority` | Jobs end even if the halt cannot be recorded |
 | `abandoned-runner` | The next start removes a crashed supervisor's job |
+| `outdated-permissions` | A backup from before every change of rights brings none of them back: used approvals, a left reviewer, a withdrawn key, an old policy, an old lease |
+| `stale-audit-watermark` | Lost audit entries are counted exactly, and nobody can shrink or hide the gap |
+| `killed-restore` | The same four stages as `interrupted-restore`, with a real `SIGKILL` |
+| `restore-at-size` | Time and completeness at two sizes |
+| `expired-lease` | A job ends when its lease does, and its output is refused |
+| `stop-during-verification` | A stop in the middle of a verification leaves no receipt |
 
 ### Measured on synthetic state
 
-One run on one small cloud VM, with a few records. These are not targets. Real targets need real sizes and the owner's acceptance.
+One small cloud VM, one or two runs each, with a few records unless the row says more. These are not targets. Real targets need real sizes and the owner's acceptance.
 
 | Measure | Time |
 |---|---|
@@ -129,6 +135,9 @@ One run on one small cloud VM, with a few records. These are not targets. Real t
 | Stop with one running job | 34 ms |
 | Stop with an unusable authority | 32 ms |
 | Sweep one abandoned job | 46 ms |
+| Restore 50 records and 1,000 audit entries | 19 and 41 ms, 45 of 45 allowed records back, 5 withdrawn ones absent |
+| Restore 1,000 records and 50,000 audit entries, 11 MB | 288 and 305 ms, 900 of 900 back, 100 absent |
+| Stop in the middle of a verification | 33 and 35 ms, first job dead after 6 and 7 ms |
 
 In `lost-state`, the loss window was three audit entries: everything after the backup. The revocations among them were kept.
 

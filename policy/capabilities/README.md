@@ -43,7 +43,20 @@ An approval is a `dsi.decision.v1` of kind `human-approval`, signed with its epo
 | `revokeSession` | That session, its grants and its leases end |
 | `resume` | Needs a human signature over the current epoch. Nothing old returns. |
 
-`halt` needs no approval and works with a wrong clock.
+`halt` needs no approval and works with a wrong clock. It is announced in a file next to the anchor first. From that moment every process refuses everything, also while the halt still waits for a lock. If a stop dies halfway, `stopping` in the status is true and everything stays refused until `halt` is repeated. Withdrawing rights and recording what happened still work.
+
+## Size and speed
+
+`node test/capabilities/fixtures/scale.mjs` measures at 100, 1,000, 10,000 and 100,000 audit entries. One run on a small cloud VM, one process that asks and one that writes:
+
+| Entries | `authorize` p50 / p95 | Authorize, redeem and check, per second | Full audit check, p50 | Another writer, p95, alone / during audit checks |
+|---|---|---|---|---|
+| 100 | 2.3 / 3.0 ms | 210 | 2.0 ms | 3.8 / 4.3 ms |
+| 1,000 | 2.2 / 3.2 ms | 205 | 2.0 ms | 3.2 / 4.2 ms |
+| 10,000 | 2.1 / 3.1 ms | 216 | 19.2 ms | 3.4 / 7.3 ms |
+| 100,000 | 2.0 / 2.7 ms | 228 | 175 ms | 3.1 / 11.1 ms |
+
+The last column includes the time spent waiting for the lock. Before the check read in batches, that value at 100,000 entries was 233 ms in an earlier run. With four writers that never pause, a halt took up to 5.8 s to become durable. Now the refusal starts within 1 ms.
 
 ## Files
 
@@ -71,7 +84,7 @@ Two properties of the upstream modules matter if they are reused here:
 
 ## Roles
 
-`documentation-evidence-editor` is the only role that may submit. The shared role list has no separate submitter. A session that read internal data cannot submit, so submission needs a fresh session.
+`pr-submitter` is the only role that may submit. `documentation-evidence-editor` writes the handoff and cannot submit. The broker signs its own records as `capability-broker`. A session that read internal data cannot submit, so submission needs a fresh session.
 
 The broker signs its records as a tool with the role `security-reviewer`, because the shared list has no broker role.
 

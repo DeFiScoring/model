@@ -264,7 +264,7 @@ export class Broker {
     const at = this.#a.meta().last_seen_ms; const utc = (ms) => new Date(ms).toISOString();
     return {
       schema: 'dsi.decision.v1', id: d.audit_id, kind: 'permission', subject: { kind: 'permission', digest: digest(permission) }, outcome: d.decision, reason: d.code,
-      decided_by: { id: 'capability-broker', role: 'security-reviewer', kind: 'tool' }, policy_digest: this.policyDigest, evidence_ids: [],
+      decided_by: { id: 'capability-broker', role: 'capability-broker', kind: 'tool' }, policy_digest: this.policyDigest, evidence_ids: [],
       decided_at: utc(at), expires_at: utc(d.grant?.expires_at ?? at + 1),
     };
   }

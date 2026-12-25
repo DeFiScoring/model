@@ -75,7 +75,7 @@ test('an old authority backup is refused, then recovered without old rights', (t
   // After a human resumes, the old approval and session still do not work.
   assert.equal(h.resume('resume.one', broker).code, 'allowed');
   assert.equal(broker.authorize(h.withApproval(r, a)).code, 'session_revoked');
-  const again = broker.openSession({ actor: 'agent-a', role: SUBMITTER, purpose: 'handoff', task_id: 'task-1', ttl_ms: 60_000 });
+  const again = broker.openSession({ actor: 'agent-a', role: SUBMITTER, purpose: 'submit', task_id: 'task-1', ttl_ms: 60_000 });
   assert.equal(broker.authorize({ ...h.withApproval(r, a), session: again.session }).code, 'approval_stale_epoch');
   const v = rec.verifyAudit();
   assert.equal(v.ok, true); assert.equal(v.gaps.length, 1);
