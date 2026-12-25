@@ -27,6 +27,7 @@ test("private state never resolves inside a checkout, even through a link", (t) 
   assert.throws(() => stateRoot({ DSI_HOME: path.join(dir, "repo/state") }), { code: "state_dir_inside_checkout" });
   assert.throws(() => stateRoot({ DSI_HOME: path.join(dir, "link/new/state") }), { code: "state_dir_inside_checkout" });
   assert.throws(() => storeDir("blind", { DSI_HOME: path.join(dir, "ok") }), { code: "unknown_store" });
+  for (const name of ["authority", "runner"]) assert.equal(statSync(storeDir(name, { DSI_HOME: path.join(dir, "ok") })).mode & 0o777, 0o700);
   assert.equal(statSync(storeDir("tasks", { DSI_HOME: path.join(dir, "ok") })).mode & 0o777, 0o700);
 });
 

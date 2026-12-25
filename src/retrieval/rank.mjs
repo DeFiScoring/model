@@ -1,0 +1,72 @@
+// Ranking arms over one pool. An arm sees only passages that already passed every filter, so a filtered
+// passage cannot influence term statistics, neighbours or scores.
+import { compare } from "../lib/canonical.mjs";
+
+const STOP = new Set("a an and are as at be by can do does for from has have how in is it its not of on or should that the then this to was were what when where which who why will with".split(" "));
+const FNV = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; };
+
+/** Drops a plural or verb ending, so that "reorganizations" meets "reorganization". It is deliberately small. */
+const stem = (w) => (/^\p{Ll}{5,}$/u.test(w) ? w.replace(/(?:ies)$/, "y").replace(/(?:ing|ed|es|s)$/, (e, at) => (at >= 4 && !/ss$/.test(w) ? "" : e)).replace(/e$/, "") : w);
+/** Lower-case words. An identifier also gives its parts: `reserveFactor_bps` -> reservefactor_bps, reserve, factor, bps. */
+export function words(text) {
+  const out = [];
+  for (const w of text.normalize("NFKC").match(/[\p{L}\p{N}_$]+/gu) ?? []) {
+    const parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2").split(/[\s_$]+/).filter(Boolean).map((p) => p.toLowerCase());
+    for (const p of parts.length > 1 ? [w.toLowerCase(), ...parts] : parts) if (!STOP.has(p) && (p.length > 1 || /\p{N}/u.test(p))) out.push(stem(p));
+  }
+  return out;
+}
+/** Words that must match as written: quoted text, and names or IDs with a digit, inner capital, underscore or hyphenated number. */
+export function literals(query) {
+  const quoted = [...query.matchAll(/["`]([^"`]{2,200})["`]/g)].map((m) => m[1]);
+  const bare = (query.replace(/["`][^"`]{2,200}["`]/g, " ").match(/[\p{L}\p{N}_$]+(?:-[\p{L}\p{N}]+)*/gu) ?? []).filter((w) => w.length > 2 && (/\p{Ll}\p{Lu}|_|\$/u.test(w) || (/\p{N}/u.test(w) && /\p{L}/u.test(w))));
+  return [...new Set([...quoted, ...bare])];
+}
+/** Words that ask where something is or what it says. They describe the question, so a passage does not have to contain them. */
+const LOOKUP = new Set(["show", "say", "find", "defined", "definition", "function", "located", "implemented", "mention", "describe", "explain"].map(stem));
+const order = (docs, scores) => scores.map((score, i) => ({ i, score })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id));
+const searchable = (d) => `${d.title ?? ""}\n${d.citation.path ?? ""}\n${(d.original_ids ?? []).join(" ")}\n${d.text}`;
+const bounded = (hay, needle) => { for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) if (!/[\p{L}\p{N}_]/u.test(hay[at - 1] ?? " ") && !/[\p{L}\p{N}_]/u.test(hay[at + needle.length] ?? " ")) return true; return false; };
+
+function trigrams(text, dim) {
+  const v = new Float64Array(dim);
+  for (const w of words(text)) { const s = `\u0002${w}\u0003`; for (let i = 0; i + 3 <= s.length; i++) v[FNV(s.slice(i, i + 3)) % dim]++; }
+  return unit(v);
+}
+export function unit(v) { let n = 0; for (const x of v) n += x * x; n = Math.sqrt(n); return n > 0 ? v.map((x) => x / n) : v; }
+export const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+
+/** Term statistics of one pool. Rebuilt whenever the eligible set changes. */
+export function buildIndex(docs, { dim = 1024 } = {}) {
+  const texts = docs.map(searchable), bags = texts.map((t) => { const m = new Map(); let n = 0; for (const w of words(t)) { m.set(w, (m.get(w) ?? 0) + 1); n++; } return { m, n }; }), lists = texts.map(words);
+  const df = new Map();
+  for (const b of bags) for (const w of b.m.keys()) df.set(w, (df.get(w) ?? 0) + 1);
+  const mean = bags.reduce((s, b) => s + b.n, 0) / (bags.length || 1) || 1;
+  const idf = (w) => Math.log(1 + (docs.length - (df.get(w) ?? 0) + 0.5) / ((df.get(w) ?? 0) + 0.5));
+  let grams = null;
+  return {
+    docs,
+    exact(q) { const ls = literals(q); return ls.length ? order(docs, texts.map((t) => ls.filter((l) => bounded(t, l)).length / ls.length)) : []; },
+    lexical(q) {
+      const qs = [...new Set(words(q))];
+      return order(docs, bags.map((b) => qs.reduce((s, w) => { const f = b.m.get(w) ?? 0; return f ? s + idf(w) * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * b.n / mean)) : s; }, 0)));
+    },
+    hashed(q) { grams ??= texts.map((t) => trigrams(t, dim)); const v = trigrams(q, dim); return order(docs, grams.map((g) => dot(g, v))); },
+    /** Share of the query's informative words that the passage holds, weighted by rarity. A word absent from the pool counts as missing. */
+    coverage(q, i) { const qs = [...new Set(words(q))], all = qs.reduce((s, w) => s + idf(w), 0); return all ? qs.reduce((s, w) => s + (bags[i].m.has(w) ? idf(w) : 0), 0) / all : 0; },
+    /** The same share for the words next to the named identifiers. Naming a function is no evidence for a question about its audit. */
+    about(q, i) {
+      const names = new Set(literals(q).flatMap(words)), rest = names.size ? [...new Set(words(q))].filter((w) => !names.has(w) && !LOOKUP.has(w)) : [];
+      return rest.length ? this.coverage(rest.join(" "), i) : 1;
+    },
+    /** True when the passage uses every part of a named identifier, side by side and in order, in full or as the start of a word: "ray multiplication" for rayMul. */
+    related: (q, i) => literals(q).some((l) => { const parts = words(l).slice(1); return parts.length > 1 && lists[i].some((_, at, list) => parts.every((w, n) => list[at + n] === w || (w.length > 2 && list[at + n]?.startsWith(w)))); }),
+  };
+}
+
+/** Reciprocal rank fusion. Only ranks are combined, because the scores of two arms are not comparable. */
+export function fuse(docs, lists, { constant = 60, depth = 50 } = {}) {
+  const out = new Map();
+  for (const [arm, list] of Object.entries(lists)) list.slice(0, depth).forEach(({ i }, r) => { const e = out.get(i) ?? { i, score: 0, ranks: {} }; e.score += 1 / (constant + r + 1); e.ranks[arm] = r + 1; out.set(i, e); });
+  return [...out.values()].sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id));
+}

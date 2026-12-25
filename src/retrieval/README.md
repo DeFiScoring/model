@@ -1,0 +1,86 @@
+# Retrieval (#12)
+
+Finds released documents and code for a question, or abstains.
+
+```
+filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> support check -> recheck -> pack
+```
+
+- `retriever.mjs`: `search()` and `resolve()`
+- `rank.mjs`: exact, lexical (BM25) and hashed n-gram arms, and rank fusion
+- `vectors.mjs`: vector index for a learned embedder from `src/inference`
+- `code-pool.mjs`: cuts the files of a code index (#9) into passages with byte-exact citations
+- `pack.mjs`: bounded quoted context with native citations
+- `bench/`: synthetic development set and scoring
+
+## Rules
+
+- Rights, evaluation exclusions, revision, release, validity date and review date are checked before ranking. They are checked again after a cache read and before the result is returned.
+- Without an exclusion list, nothing is eligible.
+- Code and documents are ranked separately. A result is capped for each source and each pool.
+- When a passage belongs to a disputed claim, the other side is returned too. They are packed together or not at all.
+- At most `max_opposing` passages are added for each missing side. If the other side exists but this reader may not see it, or its review has expired, the passage has `other_side: "not_available"`.
+- Naming a function does not support an answer by itself. The rest of the question needs support too, in the same passage or in one that uses every part of the name side by side. Both halves have to be current and in the result, and the pack drops the support when one half does not fit.
+- With `min_rerank`, the reranker alone decides what supports an answer. A passage that it did not score supports nothing.
+- A passage that this reader may not see counts only from its own `valid_from` date.
+- Text whose correction was revoked stays superseded.
+- A document passage carries the `access_class` of its record, or `null` when the record has none. A code passage has no such field. The consumer decides what a class permits, and must treat `null` as restricted.
+- A rejected or superseded finding is returned as history. It cannot support an answer by itself.
+- Vectors need the separate `embedding` right. `buildVectors()` accepts only a view for that use. They are bound to one model, dimension, text form and release. If any of them differs, the arm is skipped and the result lists it in `degraded`.
+- `status: "refused"` means that the caller must abstain.
+
+## Comparison
+
+51 synthetic questions, k = 5. 17 of them have no answer in the set, and 8 of those are near misses: a passage has the right words but not the answer. The first six columns come from `npm run dsi -- retrieval bench --website DIR`. The website column runs the website's own retriever from a checkout.
+
+| | Exact | Lexical | Hashed | Exact + lexical (default) | All three | Website |
+|---|---|---|---|---|---|---|
+| Expected passages found | 0.19 | 0.87 | 0.87 | 0.87 | 0.87 | 0.88 |
+| Found and answered | 0.18 | 0.62 | 0.62 | 0.68 | 0.68 | 0.88 |
+| Mean reciprocal rank | 0.21 | 0.83 | 0.85 | 0.83 | 0.85 | 0.81 |
+| Unanswerable questions refused | 17/17 | 17/17 | 17/17 | 17/17 | 17/17 | 0/17 |
+| Answerable questions refused | 28/34 | 13/34 | 13/34 | 11/34 | 11/34 | 0/34 |
+| Invalid citations | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- Hashed n-grams did not find more passages than words did. They stay available but are off by default.
+- **All 10 paraphrased questions are refused.** The passage is often found, but nothing proves that it is relevant.
+- The website's retriever leaves abstention to its caller, so its 0/17 is by design. It indexes code only, so the documents were given to it as stand-in files.
+
+### Learned models
+
+Qwen3-Embedding-0.6B and Qwen3-Reranker-0.6B ran locally on a CPU with llama.cpp build 13680. Every threshold below was chosen on the same questions, except in the two-fold rows. There it was chosen on one half and measured on the other.
+
+| Setting | Found | Found and answered | Unanswerable refused | Answerable refused |
+|---|---|---|---|---|
+| Default, no model | 0.87 | 0.68 | 17/17 | 11/34 |
+| Embedding, `min_similarity` 0.40 | 0.93 | 0.93 | 6/17 | 1/34 |
+| Embedding, `min_similarity` 0.65 | 0.91 | 0.69 | 16/17 | 10/34 |
+| Embedding, two-fold | | 0.81 | 10/17 | 5/34 |
+| Reranker, `min_rerank` 0.90 | 0.87 | 0.81 | 13/17 | 6/34 |
+| Reranker, two-fold | | 0.75 | 13/17 | 8/34 |
+| Both, `min_rerank` 0.90 | 0.96 | 0.81 | 13/17 | 6/34 |
+| Both, two-fold | | 0.75 | 13/17 | 8/34 |
+| Both for the order only, support by words | 0.96 | 0.66 | 17/17 | 11/34 |
+
+**Decision: both stay off by default.** They find more passages and answer paraphrases, but no threshold refused all unanswerable questions. Near misses are the reason. Used only for the order, they put the right passage higher (mean reciprocal rank 0.95 against 0.83) and answered no further question. The reranker took 25 to 40 seconds for one question and 42 passages.
+
+To repeat the run, start two local servers and pass `--models FILE.json`:
+
+```json
+{"embedder": {"url": "http://127.0.0.1:8091", "name": "qwen3-embedding-0.6b", "version": "q8_0", "digest": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439", "dim": 1024, "min_similarity": 0.4, "query_prefix": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"},
+ "reranker": {"url": "http://127.0.0.1:8092", "name": "qwen3-reranker-0.6b", "version": "gguf", "digest": "9c9c23f7de6dce710fe77bb698659d06179d42075b13834af260c3f2145af662", "min_rerank": 0.9}}
+```
+
+`digest` is the SHA-256 of the GGUF file.
+
+## Token budget
+
+`estimateTokens()` is meant to be too high. Compared with the Qwen3 tokenizer on the first 4,000 bytes of 538 website files, it was 1.1 to 2.2 times the real count and never below it. The earlier rule of three bytes for each token was too low for 88 of 150 JSON files. Pass `count_tokens` when the limit is hard.
+
+## Limitations
+
+- The models ran on one machine and on synthetic questions only. The quantisation of the reranker file was not checked. The thresholds were swept with cached reranker scores.
+- The support thresholds and the word endings were chosen on these same questions. The near misses were written after a review found that failure. The scores are therefore optimistic, and they say nothing about real research.
+- The parts of a name can meet by chance at the end of one sentence and the start of the next. "Audited the token supply. Rate limits ..." still counts as an explanation of `supplyRate`.
+- The set is public and small. It can never serve as a holdout.
+- The code pool was tried by hand on the website at its pinned commit, with the unmerged index from #9: 6,013 files became 38,962 passages, and all of about 40 sampled citations resolved to the same bytes. The first query took 4.8 s and later ones up to 0.2 s. Answer quality on real code has not been measured, and the committed tests use synthetic files.

@@ -57,7 +57,18 @@
         "security-reviewer",
         "independent-code-reviewer",
         "documentation-evidence-editor",
+        "capability-broker",
+        "verification-runner",
+        "pr-submitter",
         "human-owner"
+      ]
+    },
+    "service_role": {
+      "description": "Roles of the control plane. They are not specialists: no task profile or qualification applies to them.",
+      "enum": [
+        "capability-broker",
+        "verification-runner",
+        "pr-submitter"
       ]
     },
     "actor": {
@@ -81,6 +92,23 @@
             "model",
             "tool"
           ]
+        }
+      },
+      "if": {
+        "properties": {
+          "role": {
+            "enum": [
+              "capability-broker",
+              "verification-runner"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "tool"
+          }
         }
       }
     },

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CONTRACTS, assertContract, decisionAllows, inScope, problems } from "../../src/contracts/index.mjs";
+import { readFileSync } from "node:fs";
+import { CONTRACTS, SERVICE_ROLES, SPECIALIST_ROLES, assertContract, decisionAllows, inScope, problems } from "../../src/contracts/index.mjs";
 import { digest } from "../../src/lib/canonical.mjs";
 import { samples } from "../support/samples.mjs";
 
@@ -42,7 +43,7 @@ test("a model cannot vouch for itself, approve or grant", () => {
   has("evidence", with_("evidence", { produced_by: model, trust: "reviewed" }), "model_cannot_vouch_for_itself");
   has("evidence", with_("evidence", { kind: "model-output", trust: "deterministic" }), "model_output_cannot_be_trusted");
   has("decision", with_("decision", { decided_by: model }), "approval_not_by_human");
-  has("decision", with_("decision", { kind: "permission", decided_by: model }), "permission_decided_by_model");
+  has("decision", with_("decision", { kind: "permission", policy_digest: "a".repeat(64), decided_by: model }), "permission_decided_by_model");
   has("evidence", with_("evidence", { admission: "admitted", citations: [], parents: [] }), "admitted_without_provenance");
 });
 
@@ -79,4 +80,20 @@ test("a decision allows only its exact subject, kind and time", () => {
   assert.equal(decisionAllows(d, { ...ask, at: "soon" }).reason, "invalid_time");
   assert.equal(decisionAllows({ ...d, outcome: "abstain" }, ask).reason, "not_allowed");
   assert.equal(decisionAllows(null, ask).reason, "invalid_decision");
+});
+
+test("only a tool acts as the broker or the verification runner, and none of them is a person", () => {
+  for (const role of ["capability-broker", "verification-runner", "pr-submitter"]) {
+    const by = (kind, over = {}) => problems("decision", with_("decision", { kind: "permission", policy_digest: "a".repeat(64), decided_by: { id: "actor.x", role, kind }, ...over }));
+    assert.deepEqual(by("tool"), [], role);
+    assert.ok(by("tool", { kind: "human-approval" }).includes("rule:approval_not_by_human"), role);
+    if (role !== "pr-submitter") for (const kind of ["human", "model"]) assert.notDeepEqual(by(kind), [], `${role} ${kind}`);
+  }
+});
+
+test("services and specialists are separate, and a new role has to be put in one of them", () => {
+  const roles = JSON.parse(readFileSync(new URL("../../contracts/schemas/common.v1.schema.json", import.meta.url), "utf8")).$defs.role.enum;
+  assert.deepEqual([...SERVICE_ROLES], ["capability-broker", "verification-runner", "pr-submitter"]);
+  assert.equal(SPECIALIST_ROLES.length, 16);
+  assert.deepEqual([...SPECIALIST_ROLES, ...SERVICE_ROLES, "human-owner"].sort(), [...roles].sort());
 });
