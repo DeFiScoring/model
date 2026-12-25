@@ -37,6 +37,17 @@ Eight defects, seeded one at a time in a small synthetic library:
 
 An earlier version chose a wrong operator edit that passed every test. That is why such edits are now only listed. The sample is small, and the same author wrote the defects, the tests and the engine.
 
+### At twice the load
+
+`node test/engineering/measure.mjs [EXTRA_MODULES] [RUNS]` times the narrative provenance failure. Each extra module has a test that reaches the defect, so it adds a test to run. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds. 3 runs.
+
+| | 10 extra modules | 20 extra modules | Growth |
+|---|---|---|---|
+| Reproduce and classify | 178 (174 to 185) | 181 (177 to 190) | 1.0 |
+| Reproduce, repair and verify | 1736 (1661 to 1774) | 2658 (2647 to 2802) | 1.5 |
+
+Reproducing runs only the failing test. Verification runs up to 40 related tests, and lists the rest as not run.
+
 ## Limits
 
 - Passing tests do not prove a repair. Behavior without a test can still be wrong.

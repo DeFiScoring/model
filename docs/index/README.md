@@ -51,6 +51,17 @@ Unresolved in the whole index: 1,578 calls to undeclared names, 342 table refere
 
 Full and incremental builds had equal digests for each of the last five first-parent commits. An update took about 3.5 s and a full build about 18 s. All 107,330 spans fell inside their blob on the recorded lines.
 
+### At twice the load
+
+`node test/index/measure.mjs [FILES] [RUNS]` times a full build, and an update after one changed file. It also checks that both give the same index. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds. 5 runs.
+
+| | 400 files | 800 files | Growth |
+|---|---|---|---|
+| Full build | 146 (132 to 165) | 273 (265 to 299) | 1.9 |
+| Update after one change | 82 (76 to 85) | 147 (137 to 161) | 1.8 |
+
+An update still grows with the whole repository, because every edge is linked again. The files are small, so its lead is smaller here than on the website.
+
 ## Parser choice
 
 `node test/index/compare-parsers.mjs WEBSITE_GIT_DIR [SQL_WASM]` repeats this comparison on hand-written cases.

@@ -36,6 +36,17 @@
 - **One profile by default.** Fan-out needs a stated comparison and two to four read-only tasks. Different or missing answers go to a person.
 - **Abstention.** Work that no profile covers is refused as unsupported. It is not sent to the nearest profile.
 
+## Queue delay
+
+`node test/orchestration/measure.mjs [PROCESSES] [RUNS]` starts real processes that all want one worktree. Each keeps it for 10 ms and tries again every 2 ms. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds. 5 runs.
+
+| | 8 processes | 16 processes | Growth |
+|---|---|---|---|
+| Wait of one process | 119 (14 to 349) | 457 (10 to 1147) | 3.8 |
+| Wait of the last process | 346 (243 to 349) | 946 (746 to 1147) | 2.7 |
+
+The delay grows faster than the number of processes. Every attempt takes the database lock, also one that finds the worktree taken. There is no queue order either, so a process can wait much longer than one that came later. This is acceptable for a few writers. More need a longer pause between attempts, or a queue.
+
 ## Limits
 
 - **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
