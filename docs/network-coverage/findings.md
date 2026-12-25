@@ -1,6 +1,6 @@
 # Findings
 
-State of 2026-12-24. Website revision: `6f483efd7ae75cefc3a2544af292173508a89386`. Proposed change: website PR 1582 at `63b52140a13e7120e976744206e263e5ac4e7c6d`. All inputs are synthetic. A difference on a synthetic input shows what code does with that input. It does not show that a user saw a wrong value.
+State of 2026-12-25. Website revision: `6f483efd7ae75cefc3a2544af292173508a89386`. Proposed change: website PR 1582 at `63b52140a13e7120e976744206e263e5ac4e7c6d`. The files used here are the same at website `main` on 25 December. All inputs are synthetic. A difference on a synthetic input shows what code does with that input. It does not show that a user saw a wrong value.
 
 ## 1. Coverage calculator and website PR 1582
 
@@ -25,7 +25,7 @@ Two assets, 5 covered and 3 not covered, give 5/8 = 0.625. Changing one thing gi
 
 PR 1582 fixes every problem that #46 names. The last six rows are what it leaves open. The class spelling matters most: the asset silently leaves the denominator. The script is a research tool that people run. It is not a product route.
 
-**The failing website check is not caused by PR 1582.** The `entry-parity` suite gives 162 of 164, with "export: signed in" as the first failure, in three of three runs on the unchanged base and in three of three on the PR. The recorded fixture is out of date: the account export and deletion now include fields for portfolio runs and scenarios. Among first-parent merges the suite passes at `a34801b2` and fails from `9b20e547`, the merge of website PR 1408. The website owners should review the changed fields and record the fixture again.
+**The failing website check is not caused by PR 1582.** The `entry-parity` suite gives 162 of 164, with "export: signed in" as the first failure, in three of three runs on the unchanged base and in three of three on the PR. The recorded fixture is out of date: the account export and deletion now include fields for portfolio runs and scenarios. Among first-parent merges the suite passes at `a34801b2` and fails from `9b20e547`, the merge of website PR 1408. The website has since recorded the fixture again: at `4129ab4ef4583ba5b37ebd33cdaed481adb67c01`, on 25 December, the suite passes 164 of 164.
 
 ## 2. Differences reported with model PR 52
 
@@ -62,7 +62,7 @@ A source sends 100, corrects it to 101, and its old page with 100 arrives again.
 
 ### Agreement with PR 52
 
-The lending reference here and the one in PR 52 at `9d02f29b332bf3184494eca5e8a2b596d6b2d231` were written separately. On 3,000 generated accounts for each of v3.3 to v3.7, collateral, debt, average threshold and health factor are equal in all 15,000 comparisons. This was a one-time run, because PR 52 is not merged.
+The lending reference here and the one in PR 52 at `9d02f29b332bf3184494eca5e8a2b596d6b2d231` were written separately. On 3,000 generated accounts for each of v3.3 to v3.7, collateral, debt, average threshold and health factor are equal in all 15,000 comparisons. This was a one-time run on 24 December, because PR 52 is not merged.
 
 ## 3. Further observations in the position module
 
