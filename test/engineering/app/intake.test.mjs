@@ -40,6 +40,16 @@ test("text of an issue is data", (t) => {
   assert.ok(!JSON.stringify(dossier.specification.spec.changes ?? dossier.specification.spec).includes('"package.json"'));
 });
 
+test("earlier experience is listed for a person and decides nothing", (t) => {
+  const s = setup(t, "kv_cache"), hit = (o) => ({ id: "exp.a", kind: "repair", status: "current", trust: "reviewed", authenticated: true, scope: ["src/settings.mjs"], counterevidence: [], body: { cause: { id: "cause.a" } }, receipt_digests: [], decision_digest: "d", environment_matches: null, ...o });
+  const memory = { lookup: () => ({ hits: [hit(), hit({ id: "exp.b", authenticated: false }), hit({ id: "exp.c", scope: ["src/other.mjs"] })], history: [], withheld: 0, revocation_sequence: 3 }) };
+  const without = s.prepare().dossier, { dossier } = s.prepare({ memory });
+  assert.deepEqual([without.experience.known, without.experience.reason], [false, "memory_not_supplied"]);
+  assert.deepEqual(dossier.experience.entries.map((e) => e.id), ["exp.a"]); assert.ok(dossier.person.includes("Read the reviewed notes about these files from earlier work: 1."));
+  const rest = ({ experience: _e, person: _p, ...x }) => x; assert.deepEqual(rest(dossier), rest(without));
+  assert.throws(() => s.prepare({ memory: {} }), code("bad_memory"));
+});
+
 test("unusable input is refused", (t) => {
   const s = setup(t, "node_service");
   assert.throws(() => s.prepare({ request: { ...s.input.request, base: "main" } }), code("request_not_valid"));

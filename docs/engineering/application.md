@@ -85,4 +85,4 @@ One workflow takes about 0.6 seconds (median) and 1.1 seconds (95th percentile).
 - The simulated reviewers follow a script. They do not judge the code.
 - `node:test` files ending in `.mjs` are the only regression tests. Workers, D1, KV and queues are small stand-ins.
 - `prepare` refuses to run code of repositories that are not named `example/...`. Real code needs the qualified runner of [#14](https://github.com/DeFiScoring/model/issues/14).
-- Lessons from earlier work are not used yet. The planner can read them, but nothing here passes them on.
+- `prepareWork({ memory })` lists reviewed experience about the same files from the engineering memory of [#27](https://github.com/DeFiScoring/model/issues/27). A person reads it. It changes no decision, and the writer does not get it. The command line does not open a memory yet.

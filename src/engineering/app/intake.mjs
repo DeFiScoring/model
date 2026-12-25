@@ -6,6 +6,7 @@ import { resolveCommit } from "../../git/objects.mjs";
 import { buildIndex } from "../../index/index.mjs";
 import { analyze, gate } from "../../operations/ci.mjs";
 import { REVISABLE } from "../../operations/states.mjs";
+import { priorExperience } from "../../planning/experience.mjs";
 import { normalize } from "../../planning/records.mjs";
 import { reconcile } from "../../planning/reconcile.mjs";
 import { relatedIssues } from "../../planning/related.mjs";
@@ -62,10 +63,11 @@ function reproduce({ clone, name, request, tree, built, ci }) {
 
 /**
  * @param backlog raw issue and pull request records, as in planning/records.mjs. head: the current head of the base branch.
+ * @param memory the engineering memory of #27 from openMemory(), or null. Its entries are listed for a person. They change no decision here.
  * @param index an earlier result of buildIndex() or updateIndex() for the same commit, or null
  * @returns { dossier, digest }. The same input gives the same bytes.
  */
-export function prepareWork({ request, backlog, clone, name, head, ownership, index = null }) {
+export function prepareWork({ request, backlog, clone, name, head, ownership, index = null, memory = null }) {
   const wrong = requestProblems(request);
   if (wrong.length) fail("usage", "request_not_valid", wrong.slice(0, 8).join(", "));
   const f = family(request.family), { snapshot, digest: snapshot_digest } = normalize(backlog), reasons = [], stop = (reason, detail = {}) => reasons.push({ reason, ...detail });
@@ -93,6 +95,7 @@ export function prepareWork({ request, backlog, clone, name, head, ownership, in
     } catch (e) { if (!(e instanceof DsiError) || e.kind === "internal") throw e; stop(`specification_${e.code}`); }
   }
   if (request.family === "dependency_upgrade") for (const c of conflicts(tree.files, request.inputs)) stop(c.fits === null ? "dependency_range_not_understood" : "dependency_conflict", { by: c.by, range: c.range });
+  const experience = priorExperience(memory, { repo: name, paths: files, as_of: snapshot.observed_at });
   let ci = null;
   if (request.family === "ci_failure") {
     const { verdict, required, logs } = request.inputs.ci, g = gate(verdict, { head: commit, required: Array.isArray(required) ? required : [] });
@@ -108,8 +111,8 @@ export function prepareWork({ request, backlog, clone, name, head, ownership, in
     schema: DOSSIER, status: reasons.length ? "stopped" : "ready", reasons, repo: name, base_sha: commit, request, snapshot_digest, observed_at: snapshot.observed_at,
     issue: issue ? { number: issue.number, title: issue.title, depends_on: issue.parsed.depends_on.map((d) => d.number) } : null,
     code: { index_digest: built.digest, files: files.map((p) => ({ path: p, exists: facts.under(p).length > 0 })), depends_on_it: near?.sources.slice(0, 20) ?? [], tests: near?.tests.slice(0, 20) ?? [], uses: [...new Set(built.index.edges.filter((e) => files.includes(e.from.path) && e.to.path && e.to.path !== e.from.path).map((e) => e.to.path))].sort(compare) },
-    related: related && { candidates: related.candidates, gaps: related.gaps }, specification: spec && { digest: spec.digest, spec: spec.spec }, ci, reproduction,
-    person: [...f.person, ...(related?.candidates.some((c) => c.reason === "names_the_same_code") ? ["Read the related issues. Nobody has decided whether they are the same problem."] : [])],
+    related: related && { candidates: related.candidates, gaps: related.gaps }, specification: spec && { digest: spec.digest, spec: spec.spec }, ci, reproduction, experience,
+    person: [...f.person, ...(related?.candidates.some((c) => c.reason === "names_the_same_code") ? ["Read the related issues. Nobody has decided whether they are the same problem."] : []), ...(experience.entries.length ? [`Read the reviewed notes about these files from earlier work: ${experience.entries.length}.`] : [])],
   };
   return { dossier, digest: digest(dossier) };
 }
