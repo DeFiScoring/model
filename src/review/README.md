@@ -1,0 +1,59 @@
+# Independent patch verification
+
+Issue [#18](https://github.com/DeFiScoring/model/issues/18). Status: **provisional, not qualified**. It has automated tests and no independent review. It has never contacted GitHub.
+
+It checks a patch without trusting the writer and prepares a draft for a person. It cannot submit, merge or deploy anything.
+
+## Steps
+
+1. The writer's leased job returns changed files. `makeCandidate` fixes them to one repository and one base commit. The digest covers every path, mode and byte.
+2. `verifyCandidate` reads the base from Git objects and runs the static checks. If one fails, no code of the patch runs.
+3. It runs the verifier's own cases on the base and on the patch, in a fresh workspace of its own runner. The patch is read-only there.
+4. It checks two signed reviews: code and security.
+5. It signs a `dsi.receipt.v1`.
+6. `buildBundle` writes the draft text and lists what blocks submission.
+7. A person signs one approval for that bundle. `submitDraft` uses it once, against the in-memory mock only.
+
+## Checks
+
+| Check | Fails when |
+|---|---|
+| `candidate.applies` | A file does not change, or its name collides with another |
+| `scope.write` | A file is outside the task's write scope, or the budget is exceeded |
+| `scope.protected` | CI, ownership, agent instructions, policy or contracts change |
+| `dependencies.unchanged` | A manifest or lock file changes. A person makes that change separately |
+| `tests.integrity` | A test is deleted, skipped, thinned out or cut short |
+| `redaction.scan` | A secret, email or wallet address is added |
+| `holdout.isolation` | The patch contains the verifier's markers or expected answers |
+| `security.rules` | A blocked pattern is added. Other risky patterns are listed for the person |
+| `case.*` | See below |
+| `review.code`, `review.security` | A review is missing, negative, out of date, for another patch, or by a participant |
+
+A `regression` case must give a wrong result on the base and the exact expected output on the patch, every time. A `preserve` case must be right on both. The plan needs at least one required regression case.
+
+Missing evidence is `not_run`. The result is then `incomplete`, never `passed`.
+
+## Interface for writers (#17)
+
+Pass the `files` from `openLeasedWorktree().finish()` to `makeCandidate`. The verification plan belongs to the verifier. Do not give it to the writer. `findings` holds only codes and paths, so it may go back to the writer.
+
+Writer, verifier, reviewers and submitter must be different actors. The broker enforces this per task for writer, verifier and submitter.
+
+## Submission
+
+| Situation | Result |
+|---|---|
+| The same draft already exists | `already_submitted`, no approval used |
+| The base branch moved | Refused, approval still usable |
+| The reply is lost | One lookup. `reconciled` if the draft is there |
+| The call failed | Approval is spent. A person signs again |
+| The transport is not the mock | Refused |
+
+## Not qualified
+
+- **Real GitHub behaviour.** The mock proves this code, not the service.
+- **Dependencies.** The jail has Node and a few shell tools. A project that needs `node_modules` cannot run its suite yet.
+- **Static rules** find known patterns. Test checks count words, so a weaker assertion with the same count passes. That is what the code review is for.
+- **Special-cased patches.** A patch that recognises the verifier's inputs can still pass.
+- **Independence** is by name and key. Two names for one model or person are not detected.
+- **Python and Solidity** patterns exist in the rules, but only JavaScript was exercised.

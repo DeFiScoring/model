@@ -1,0 +1,131 @@
+// The real modules of other issues behind the authority. A module that is
+// not on this branch yet is reported as skipped with its pull request; a
+// skipped test shows nothing about that module.
+import assert from 'node:assert/strict';
+import { copyFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createAdmission, createHostedGate, createScheduler, directKeys } from '../../src/authority/adapters.mjs';
+import { signReceipt } from '../../src/review/receipt.mjs';
+import { context, utc, world } from './fixtures/kit.mjs';
+
+const at = (p) => new URL(`../../${p}`, import.meta.url);
+const needs = (pr, ...files) => ({ skip: files.every((f) => existsSync(at(f))) ? false : `needs PR ${pr}, which is not on this branch` });
+const load = (p) => import(at(p).href);
+const MODEL = { by: 'model-reviewer', role: 'independent-code-reviewer', kind: 'model', signer: 'model' };
+const TOOL = { by: 'tool-verifier', role: 'test-simulation-engineer', kind: 'tool', signer: 'tool' };
+const SECURITY = { by: 'tool-security', role: 'security-reviewer', kind: 'tool', signer: 'security' };
+
+async function scheduler(t) {
+  const { TaskStore } = await load('src/orchestration/store.mjs'); const { samples } = await load('test/support/samples.mjs');
+  const w = world(t);
+  const file = join(w.root, 'tasks', 'tasks.sqlite'); const { mkdirSync } = await import('node:fs'); mkdirSync(join(w.root, 'tasks'));
+  let raw; const open = () => createScheduler({ ledger: w.ledger, openStore: (authenticate) => { raw = new TaskStore(file, { anchor: join(w.root, 'floor', 'tasks.json'), authenticate }); return raw; }, verifiers: directKeys(w.ledger.trust, w.clock.t), host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 } });
+  mkdirSync(join(w.root, 'floor')); let s = open(); t.after(() => raw.close());
+  const now = () => utc(w.clock.t); const lead = { id: 'host-1', role: 'lead-orchestrator', kind: 'tool' }; const writer = { id: 'model-writer', role: 'typescript-cloudflare-engineer', kind: 'model' };
+  const seal = (id) => {
+    const x = { ...structuredClone(samples.task), id: `task.${id}`, state: 'proposed', scope: { read: ['src/'], write: [`src/${id}/`], exclude: [] } };
+    s.store.propose(x, lead, now()); s.store.accept(x.id, lead, now());
+    const { fencing_token: k } = s.store.lease(x.id, { worktree: `wt.${x.id}`, actor: writer, ttlMs: 60_000 }, now()); s.store.start(x.id, writer, now(), k);
+    const candidate = s.store.submit(x.id, writer, k, { patch: id }, now());
+    const receipt = { ...structuredClone(samples.receipt), task_id: x.id, subject: { kind: 'patch', digest: candidate }, repo: x.target.repo, base_sha: x.target.base_sha, author: writer, verifier: { id: 'tool-verifier', role: 'test-simulation-engineer', kind: 'tool' } };
+    return { id: x.id, candidate, receipt, signed: signReceipt(receipt, w.keys.tool.privateKey) };
+  };
+  return { w, file, seal, lead, writer, now, get s() { return s; }, restart() { raw.close(); s = open(); return s; } };
+}
+
+test('scheduler: reviews need a signature, for this task, and are recorded as what they are', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { w, s } = o; const a = o.seal('a'); const b = o.seal('b');
+  const verify = (x, how = TOOL) => ({ envelope: w.approve(s.reviewRequest(x.id, 'verification', x.signed), how), receipt: x.signed });
+  assert.throws(() => s.store.review(a.id, 'verification', verify(a), o.now()), { code: 'authenticator_context_missing' }, 'nobody goes around the ledger');
+  const va = verify(a);
+  assert.equal((await s.review(b.id, 'verification', va)).code, 'wrong_task');
+  assert.equal((await s.review(a.id, 'verification', { ...va, receipt: a.receipt })).code, 'input_changed');
+  const forged = signReceipt(a.receipt, w.keys.stranger.privateKey);
+  const bad = await s.review(a.id, 'verification', { envelope: w.approve(s.reviewRequest(a.id, 'verification', forged), TOOL), receipt: forged });
+  assert.deepEqual([bad.status, bad.code], ['not_done', 'receipt_signature']);
+  assert.equal((await s.review(a.id, 'verification', { ...va, envelope: w.approve(s.reviewRequest(a.id, 'verification', a.signed), { by: 'model-writer', role: 'python-ml-engineer', kind: 'model', signer: 'model' }) })).code, 'reviewer_unknown');
+  const done = await s.review(a.id, 'verification', va);
+  assert.deepEqual([done.status, done.assurance], ['done', 'automated-check']);
+  assert.equal((await s.review(a.id, 'verification', va)).status, 'already_done');
+  assert.deepEqual(s.store.reviews(a.id).map((r) => [r.kind, r.authenticated]), [['verification', true]]);
+  assert.equal(o.restart().store.reviews(a.id).length, 1);
+});
+
+test('scheduler: only a person settles a disagreement, once', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { w, s } = o; const a = o.seal('a'); const reviewed = (kind, how, x) => s.review(a.id, kind, { envelope: w.approve(s.reviewRequest(a.id, kind, x), how), receipt: x });
+  assert.equal((await s.resolve(a.id, { envelope: w.approve(s.resolveRequest(a.id)) })).code, 'wrong_state', 'nothing to settle yet');
+  await reviewed('verification', TOOL, a.signed);
+  assert.deepEqual([(await reviewed('security', MODEL)).code, s.store.get(a.id).state], ['role_cannot_review', 'running'], 'the rules of the store still apply');
+  assert.equal((await reviewed('security', { ...SECURITY, d: { outcome: 'deny' } })).status, 'done');
+  assert.equal(s.store.get(a.id).state, 'awaiting_human');
+  const r = s.resolveRequest(a.id); const go = (how) => s.resolve(a.id, { envelope: w.approve(r, how) });
+  assert.equal((await go({ ...SECURITY, d: { kind: 'review' } })).code, 'wrong_decision_kind');
+  assert.equal((await go({ signer: 'stranger', keyid: 'key-people', issuer: 'issuer-people' })).code, 'signature_invalid');
+  const e = w.approve(r); const done = await s.resolve(a.id, { envelope: e });
+  assert.deepEqual([done.status, done.assurance, s.store.get(a.id).state], ['done', 'human-approval', 'verified']);
+  assert.equal((await s.resolve(a.id, { envelope: e })).status, 'refused');
+});
+
+test('scheduler: a restored task store is adopted by a signed decision', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { w } = o; const bak = `${o.file}.bak`; o.seal('a'); copyFileSync(o.file, bak); o.s.store.cancel('task.a', o.lead, o.now());
+  copyFileSync(bak, o.file); const s = o.restart(); const ctx = context();
+  const { purpose: _p, actor: _a, ...rest } = ctx; const e = w.approve(s.adoptRequest(rest));
+  assert.throws(() => s.store.adoptRestored(e, o.now()), { code: 'authenticator_context_missing' });
+  assert.equal((await s.adopt(w.approve(s.adoptRequest(rest), { by: 'nobody' }), rest)).code, 'reviewer_unknown');
+  assert.equal((await s.adopt(e, rest)).status, 'done');
+  assert.equal(s.store.get('task.a').state, 'awaiting_human');
+  assert.equal((await s.resolve('task.a', { envelope: w.approve(s.resolveRequest('task.a')) })).code, 'review_missing');
+});
+
+test('knowledge: an unsigned or self-made admission is refused, a signed one is admitted once', needs(44, 'src/knowledge/release/record.mjs', 'src/intake/importer.mjs'), async (t) => {
+  const { admissionSubject, admit } = await load('src/knowledge/release/record.mjs'); const { importExport, listCandidates, resolveCitation, currentCandidate } = await load('src/intake/importer.mjs');
+  const { channel, framingFor, grantFor } = await load('test/knowledge/support/release.mjs'); const { exclusionList } = await load('src/knowledge/release/exclusion.mjs');
+  const { parseMember } = await load('src/intake/parsers/index.mjs'); const { makeExport } = await load('test/intake/support/export.mjs');
+  const w = world(t, { start: Date.parse('2026-02-01T00:00:00Z') }); const { intake } = channel(t);
+  importExport({ store: intake, parse: (m) => ({ ok: true, result: parseMember(m) }), ...makeExport([{ path: 'a.md', data: 'Synthetic passage about limits.' }]) });
+  const [candidate] = listCandidates(intake); const grant = grantFor(candidate.citation.source_id); const framing = framingFor();
+  const input = { candidate, grant, framing, decision_id: 1, exclusion: exclusionList({ version: 'none' }), resolve: (x) => resolveCitation(intake, x), current: (x) => currentCandidate(intake, x), at: '2026-02-01T00:00:00Z' };
+  // The host maps the names in the material to registered people.
+  const gate = createAdmission({ ledger: w.ledger, operation: 'knowledge_admit', admit, subjectOf: admissionSubject, authorsOf: () => ['owner-2'], probe: () => 'not_done' }); const { authors: _x, ...ctx } = context({ purpose: 'delivery' });
+  const r = gate.requestFor(input, ctx); const e = w.approve(r);
+  assert.equal((await gate.admit(input, null, ctx)).code, 'decision_required');
+  assert.equal((await gate.admit(input, w.approve(r, { by: 'owner-2' }), ctx)).code, 'reviewer_is_author');
+  assert.equal((await gate.admit({ ...input, framing: framingFor({ title: 'Changed' }) }, e, ctx)).code, 'input_changed');
+  const out = await gate.admit(input, e, ctx);
+  assert.deepEqual([out.status, out.result.class], ['done', 'admitted-knowledge']);
+  assert.equal((await gate.admit(input, e, ctx)).status, 'already_done');
+});
+
+test('memory: an experience is admitted once by a registered person', needs(44, 'src/memory/admission.mjs'), async (t) => {
+  const { createImpactMap } = await load('src/knowledge/release/impact.mjs'); const { exclusionList } = await load('src/knowledge/release/exclusion.mjs'); const { experienceSubject } = await load('src/memory/admission.mjs'); const { openMemory } = await load('src/memory/store.mjs'); const { samples } = await load('test/support/samples.mjs');
+  const start = Date.parse('2026-02-01T00:00:00Z'); const w = world(t, { start });
+  const m = openMemory({ attempts: join(w.root, 'attempts'), verified: join(w.root, 'verified'), watermarks: join(w.root, 'marks'), impact: createImpactMap(), revocations: () => ({ sequence: 1, withdrawn: [] }), exclusion: exclusionList({ version: 'none' }), now: w.now });
+  const experience = { schema: 'dsi.experience.v1', id: 'exp.clock', kind: 'decision', task_id: 'task.one', repo: 'example/synthetic', proposed_by: { id: 'model-writer' }, scope: ['src/a.mjs'], counterevidence: ['None found.'], valid_from: '2026-01-03T00:00:00Z', review_expires_at: '2027-01-01T00:00:00Z', supersedes: null, parents: [], body: { statement: 'The limiter reads block time.', rationale: 'The wall clock can move.', rejected_options: [], citations: [samples.citation] } };
+  const input = { experience, receipts: [], at: utc(start) };
+  const gate = createAdmission({ ledger: w.ledger, operation: 'experience_admit', admit: (x) => m.admit(x), subjectOf: (x) => experienceSubject(x.experience, x.receipts), authorsOf: (x) => [x.experience.proposed_by.id] }); const { authors: _x, ...ctx } = context({ purpose: 'delivery' });
+  const e = w.approve(gate.requestFor(input, ctx));
+  assert.equal((await gate.admit({ ...input, experience: { ...experience, scope: ['src/b.mjs'] } }, e, ctx)).code, 'input_changed');
+  const out = await gate.admit(input, e, ctx);
+  assert.deepEqual([out.status, out.result?.status], ['done', 'admitted']);
+  assert.equal((await gate.admit(input, e, ctx)).status, 'already_done');
+});
+
+test('hosted stub: a consent stays used after a restart, and a timeout is not repeated', needs(37, 'src/routing/hosted.mjs'), async (t) => {
+  const { consentSubject, createHosted } = await load('src/routing/hosted.mjs'); const w = world(t); const P = '1'.repeat(64);
+  const req = (o = {}) => ({ destination: 'api.example.com', model_id: 'example/model-1', payload: 'Explain this synthetic function.', purpose: 'second_opinion', terms_digest: P, token_cap: 1000, cash_cap_micros: 5000, currency: 'USD', expires_at: utc(w.clock.t + 3_000_000), policy_digest: P, ...o });
+  const calls = []; let reply = {};
+  const transport = { stub: true, async send(x) { calls.push(x.payload); if (reply === 'hang') return new Promise(() => {}); return { model_id: x.model_id, tokens: 10, cost_micros: 5, text: 'ok', ...reply }; } };
+  // A new process has a new stub with an empty memory.
+  const gate = (o = {}) => createHostedGate({ ledger: w.ledger, consentSubject, hosted: createHosted({ enabled: true, transport, policy_digest: P, ...o }) });
+  const opts = { classification: 'public', price_micros_per_1k_tokens: 1000, timeout_ms: 30 }; const ctx = context(); const r = req(); const e = w.approve(gate().requestFor(r, ctx));
+  assert.equal((await gate().send(req({ payload: 'Another text.' }), e, ctx, opts)).code, 'input_changed');
+  const out = await gate().send(r, e, ctx, opts);
+  assert.deepEqual([out.status, out.result.ok, out.scope, out.qualified], ['done', true, 'simulated', false]);
+  assert.equal((await gate().send(r, e, ctx, opts)).status, 'already_done');
+  const real = req({ token_cap: 900 }); const x = await gate({ transport: { send() { calls.push('real'); } } }).send(real, w.approve(gate().requestFor(real, ctx)), ctx, opts);
+  assert.deepEqual([x.status, x.code], ['not_done', 'real_transfer_not_authorized']);
+  reply = 'hang'; const slow = req({ token_cap: 800 }); const e2 = w.approve(gate().requestFor(slow, ctx));
+  assert.deepEqual([(await gate().send(slow, e2, ctx, opts)).status, (await gate().send(slow, w.approve(gate().requestFor(slow, ctx)), ctx, opts)).status], ['unknown', 'unknown']);
+  assert.equal(calls.length, 2);
+});
