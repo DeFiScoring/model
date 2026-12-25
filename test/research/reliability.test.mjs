@@ -36,7 +36,7 @@ test("a use without a grant is reported, and an expired or foreign grant is no g
   assert.deepEqual(subjects(records([rec("a", "Text.")]), "content_unlicensed"), []); assert.deepEqual(subjects(records([rec("a", "Text.")], { uses: [{ ...USES[0], use: "training" }] }), "content_unlicensed"), ["doc.a training"]);
 });
 test("the committed coverage matrix is readable, and a missing or weak entry is a gap", () => {
-  const coverage = JSON.parse(fs.readFileSync(new URL("../../evaluation/network-coverage/networks.v1.json", import.meta.url), "utf8")), weak = coverage.core.map((n) => [n, coverage.networks[n]]).flatMap(([n, ds]) => Object.entries(ds).filter(([, d]) => d.confidence === "low").map(([d]) => `${n} ${d}`)).sort();
+  const coverage = JSON.parse(fs.readFileSync(new URL("../../evaluation/network-coverage/networks.v1.json", import.meta.url), "utf8")), weak = coverage.core.map((n) => [n, coverage.networks[n]]).flatMap(([n, ds]) => Object.entries(ds).filter(([, d]) => d.confidence === "low" || !d.finding || !d.sources?.length).map(([d]) => `${n} ${d}`)).sort();
   assert.deepEqual(subjects(check({ coverage }), "network_uncovered"), weak); const less = structuredClone(coverage); delete less.networks.solana.history; assert.ok(subjects(check({ coverage: less }), "network_uncovered").includes("solana history"));
   const drawn = subjects(check({ coverage, graph: syntheticGraph(), chain_ids: { ethereum: "eip155:1", base: "eip155:8453" } }), "network_uncovered"); assert.ok(drawn.includes("solana deployments")); assert.ok(!drawn.includes("base deployments")); assert.throws(() => check({ coverage: {} }), { code: "reliability_input_malformed" });
 });

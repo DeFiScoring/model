@@ -38,11 +38,14 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     return { entries, notes, now, changed, live, attempted: new Set(attempted.map((a) => a.id)) };
   }
 
-  /** Status of one entry as it was at one time. */
-  function statusAt(e, state, time) {
+  /** Status of one entry as it was at one time. An entry that builds on a changed one has to be proven again. */
+  function statusAt(e, state, time, path = []) {
     const x = e.experience, by = (type) => state.notes.find((n) => n.type === type && n.id === x.id && utcMs(n.at) <= time);
     if (by("revert")) return "reverted";
     if ([...state.entries.values()].some((o) => o.experience.supersedes === x.id && utcMs(o.at) <= time)) return "superseded";
+    // A correction may name the entry that it replaces. That one alone does not count against it.
+    const built = x.parents.filter((p) => p !== x.supersedes && state.entries.has(p) && !path.includes(p)).map((p) => statusAt(state.entries.get(p), state, time, [...path, x.id]));
+    if (built.some((s) => ["reverted", "superseded", "parent_changed"].includes(s))) return "parent_changed";
     return utcMs(x.review_expires_at) <= time ? "review_expired" : "current";
   }
 
@@ -113,11 +116,17 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       const { changed } = load();
       return { ...changed, known };
     },
+    /** Every entry with its status and the revision that it comes from. history.mjs compares this with Git. */
+    entries({ as_of }) {
+      const time = utcMs(as_of), state = load();
+      if (Number.isNaN(time)) fail("usage", "as_of_required");
+      return [...state.entries.values()].filter((e) => utcMs(e.at) <= time).map((e) => ({ id: e.experience.id, kind: e.experience.kind, repo: e.experience.repo, parents: e.experience.parents, revision: e.experience.body.post_fix_sha ?? null, argv: e.experience.body.test?.argv ?? [], status: state.live(nodeOf(e.experience.id)) ? statusAt(e, state, time) : "withdrawn" })).sort((a, b) => compare(a.id, b.id));
+    },
     /** Applies new revocations to everything derived and returns the memories and plans that changed. */
     refresh: () => load().changed,
 
     /**
-     * hits are current experience. history holds superseded, reverted and expired entries, which must not be applied.
+     * hits are current experience. history holds superseded, reverted and expired entries, and those built on one of them, which must not be applied.
      * One symptom can have several causes. Then ambiguous is true, and the caller has to tell them apart.
      *
      * replay: { task_id, base_sha } asks as of the past. The entry that holds the answer to that task is left out.
