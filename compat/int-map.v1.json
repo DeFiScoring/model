@@ -2,20 +2,12 @@
   "schema": "dsi.compat-map.v1",
   "product": {
     "repo": "DeFiScoring/website",
-    "baseline": "ea48e264fc6437ffaa6082a3b6397fbedd4d4aba"
+    "baseline": "52c1266545b6da60b740026b85c1c1013a6429fd"
   },
   "pull_requests": [
     {
-      "number": 1414,
-      "head": "2cf9f1355a082f02e358ff3590cccccc30c94997"
-    },
-    {
-      "number": 1417,
-      "head": "92c77d8915520e16c71260ef418d2af188fb9cb2"
-    },
-    {
       "number": 1418,
-      "head": "1331a128ebe04291ef860b182671493019343b57"
+      "head": "29d893008e2bae6d504c9ef8cf1dd8e7067efcf1"
     }
   ],
   "licence": {
@@ -55,7 +47,7 @@
       ],
       "consumers": [],
       "known_gaps": [
-        "The Worker is an inert skeleton. Ingest returns 503.",
+        "Both Workers were tested only locally upstream. Neither is deployed, and both ingestion switches are off.",
         "The intel-release-channel bucket and staging resources are unprovisioned."
       ]
     },
@@ -121,9 +113,11 @@
       "title_source": "interfaces.v1.json",
       "artifacts": [
         "docs/intel/limits-and-shutdown.md",
+        "docs/intel/owner-readiness.md",
         "test/intel-limits.mjs",
         "tools/intel/contracts/limits.v1.json",
-        "tools/intel/lib/limits.mjs"
+        "tools/intel/lib/limits.mjs",
+        "tools/intel/lib/upkeep.mjs"
       ],
       "consumers": [
         11,
@@ -139,6 +133,7 @@
       "artifacts": [
         "docs/intel/ci-artifacts.md",
         "test/ci-intel-schema.mjs",
+        "tools/intel/ci/rekey.mjs",
         "tools/intel/ci/schema.mjs",
         "tools/intel/ci/validate.mjs",
         "tools/intel/contracts/ci-records.v1.json"
@@ -236,7 +231,11 @@
         "docs/intel/ingest-api.md",
         "test/intel-ingest.mjs",
         "tools/intel/contracts/ingest-api.v1.json",
-        "tools/intel/lib/ingest.js"
+        "tools/intel/infra/wrangler.ingest.jsonc",
+        "tools/intel/lib/ingest-role.mjs",
+        "tools/intel/lib/ingest.js",
+        "tools/intel/lib/r2-intake.mjs",
+        "tools/intel/worker/ingest.js"
       ],
       "consumers": [],
       "known_gaps": [
@@ -253,6 +252,7 @@
         "test/intel-validate.mjs",
         "tools/intel/contracts/payload-validation.v1.json",
         "tools/intel/lib/ci-envelope.js",
+        "tools/intel/lib/ci-registry.mjs",
         "tools/intel/lib/validate.js"
       ],
       "consumers": [],
@@ -283,6 +283,7 @@
         "docs/intel/quarantine.md",
         "test/intel-quarantine.mjs",
         "tools/intel/contracts/quarantine.v1.json",
+        "tools/intel/lib/d1-stores.mjs",
         "tools/intel/lib/quarantine.js"
       ],
       "consumers": [
@@ -296,10 +297,14 @@
       "title": "Implement queue processing, retries and dead-letter handling",
       "title_source": "interfaces.v1.json",
       "artifacts": [
+        "docs/intel/pipeline.md",
         "docs/intel/queue.md",
+        "test/intel-pipeline.mjs",
         "test/intel-queue.mjs",
         "tools/intel/contracts/queue-message.v1.json",
-        "tools/intel/lib/queue.js"
+        "tools/intel/lib/pipeline.mjs",
+        "tools/intel/lib/queue.js",
+        "tools/intel/lib/review.mjs"
       ],
       "consumers": [],
       "known_gaps": []
@@ -329,6 +334,8 @@
         "tools/intel/contracts/d1-schema.v1.json",
         "tools/intel/infra/migrations/0001_intel_core.sql",
         "tools/intel/infra/migrations/0002_intel_admission_releases.sql",
+        "tools/intel/infra/migrations/0004_intel_pipeline_state.sql",
+        "tools/intel/infra/migrations/0005_intel_event_log.sql",
         "tools/intel/lib/d1-schema.mjs"
       ],
       "consumers": [],
@@ -377,7 +384,8 @@
         "docs/intel/crosswalk.md",
         "test/intel-crosswalk.mjs",
         "tools/intel/contracts/crosswalk.v1.json",
-        "tools/intel/lib/crosswalk.js"
+        "tools/intel/lib/crosswalk.js",
+        "tools/intel/lib/event-log.mjs"
       ],
       "consumers": [
         5,
@@ -791,6 +799,7 @@
         "docs/intel/financial-invariants.md",
         "test/intel-financial-invariants.mjs",
         "tools/intel/contracts/financial-invariants.v1.json",
+        "tools/intel/finance/counterexamples.v1.json",
         "tools/intel/finance/invariants.js",
         "tools/intel/finance/mutants.js",
         "tools/intel/finance/prng.js",
@@ -956,6 +965,7 @@
       "artifacts": [
         "docs/intel/repository-comprehension.md",
         "test/intel-repository-comprehension.mjs",
+        "tools/intel/code/repository-facts.mjs",
         "tools/intel/contracts/repository-comprehension.v1.json",
         "tools/intel/lib/repository-comprehension.js"
       ],
@@ -1108,10 +1118,12 @@
       "title": "Capability levels and qualification gates",
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
+        "docs/intel/qualification-register.md",
         "docs/intel/qualification-targets.md",
         "docs/intel/qualification.md",
         "test/intel-qualification-targets.mjs",
         "test/intel-qualification.mjs",
+        "tools/intel/contracts/qualification-register.v1.json",
         "tools/intel/contracts/qualification-targets.v1.json",
         "tools/intel/contracts/qualification.v1.json",
         "tools/intel/qualify/gates.mjs"
@@ -1150,7 +1162,9 @@
         "docs/intel/negative-tests.md",
         "test/intel-negative-suite.mjs",
         "tools/intel/assurance/negative-tests.mjs",
-        "tools/intel/assurance/run.mjs"
+        "tools/intel/assurance/run.mjs",
+        "tools/intel/assurance/sandbox-probe.mjs",
+        "tools/intel/assurance/specialists.mjs"
       ],
       "consumers": [
         4,
