@@ -36,21 +36,21 @@ It edits temporary copies only and first checks that unchanged code passes there
 | chains | 355 | 349 | 6 |
 | lending | 294 | 274 | 20 |
 | replay | 211 | 186 | 25 |
-| risk | 862 | 789 | 73 |
+| risk | 862 | 793 | 69 |
 
 Tests were added after the first full run, and then only the survivors and the changed files were run again. The survivors were read one by one:
 
 | Why it survives | Where | Number |
 |---|---|---|
-| Same answer for every input. Examples: `<` for `<=` between distinct keys or at zero, a guard that a later step repeats, a second delivery that changes nothing | all areas, except the rows below | 73 |
+| Same answer for every input. Examples: `<` for `<=` between distinct keys or at zero, a guard that a later step repeats, a second delivery that changes nothing | all areas, except the rows below | 70 |
 | A difference below what floating-point results or a random sample can show | `risk/estimators.mjs`, `risk/hypotheses.mjs`, `lib/prng.mjs` | 45 |
-| Would matter only for stresses that the laboratory does not have, such as an integer range that does not start at zero | `risk/laboratory.mjs` | 11 |
+| Would matter only for stresses that the laboratory does not have, such as an integer range that does not start at zero | `risk/laboratory.mjs` | 10 |
 
 A person has not confirmed this reading. What the run found:
 
 - **A defect.** The last known value beside a failed read depended on arrival order when two observations had the same time. The event name decides now.
 - **An earlier result that was too good.** The runner did not copy `evaluation/`, so the new lending tests failed on unchanged code and every change there counted as caught.
-- **Missing tests** for a Morpho liquidation by shares, the tie rule for proof of work, errors that cancel out in the indexer check, and many exact limits.
+- **Missing tests** for a Morpho liquidation by shares, the tie rule for proof of work, errors that cancel out in the indexer check, tied permutations in the level-change test, and many exact limits.
 
 ## Workload check
 

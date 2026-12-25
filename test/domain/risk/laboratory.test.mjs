@@ -44,3 +44,7 @@ test("grid: size, whole-number parameters and what counts as inside", () => {
 test("transmission: a loss above the pool is the whole pool, and lenders carry it by share", () => {
   const t = transmission({ fall: "0.45", depth_lost: "0.7", pool: "1" }); assert.equal(t.upper.pool_loss, "1"); assert.throws(() => transmission({ fall: "0.1", depth_lost: "0", pool: "-5" }), /pool_size/); const known = transmission({ fall: "0.25", depth_lost: "0.3", pool: "1000000" }); assert.equal(known.shortfall.lower, known.shortfall.upper); assert.ok(num(known.upper.pool_loss) > 0.04 && num(known.upper.pool_loss) < 0.05);
 });
+test("transmission: losses from the pool itself are not counted as caused by others", () => {
+  const at = (pool) => transmission({ fall: "0.45", depth_lost: "0.7", pool }).upper, own = at("3119100"); assert.ok(Math.abs(num(own.pool_loss) - 0.15) < 1e-4); assert.deepEqual(own.defaults, ["l1", "l2"]); assert.equal(own.caused_by_others, "0"); assert.ok(num(own.missed_payments) > 44_000);
+  const all = at("1"); assert.ok(num(all.caused_by_others) > 0 && num(all.caused_by_others) < num(all.missed_payments));
+});
