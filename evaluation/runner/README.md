@@ -65,6 +65,15 @@ The tool is `eval-answers/solver.py`. It was written for exactly these public ca
 
 **Stage workflow.** `runStage()` refuses to measure while a prerequisite issue is open. It saves a checkpoint around every task. A task that was running during a crash is not repeated, because it may have had effects; it counts as failed.
 
+**Independent check of the anomaly classifier (#50).** `external/anomalies-fifth.mjs` holds 90 synthetic tapes in 30 families, with their own generator, labels and scoring rules. All were committed before the first run, and the classifier's code had not been read. The same session knew its definitions and the descriptions of earlier sets.
+
+| Version | Incident families found in full | Quiet families without a false alarm | Settled ticks right |
+|---|---|---|---|
+| `main` at `194aad0` | 19 of 20 (95% interval 76 to 99%) | 10 of 10 (72 to 100%) | 1,583 of 1,773 |
+| Pull request 73 at `6bc4bf1` | 19 of 20 | 10 of 10 | 1,583 of 1,773 |
+
+No settled tick named a wrong cause, and one of 14,607 quiet ticks was a false alarm. The missed family is a finality stall of 16 to 28 blocks: the classifier waits for about 40 more blocks than usual, and its definitions do not say so. An endpoint that fails three ticks in five is found, but two thirds of its settled ticks are called normal. The set does not show a difference between the two versions. This is a check on invented data, not a qualification.
+
 **Tests of the tests.** `mutate.mjs` made 180 seeded single changes in the evaluation and validation code; 166 made a test fail. The 14 others were read by hand: tests were added where a gap was real, and the rest change nothing that can be observed or shift a limit that is hit only exactly.
 
 **Limits**

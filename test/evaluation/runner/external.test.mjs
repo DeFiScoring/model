@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { recordProblem } from "../../../src/domain/anomalies/observation.mjs";
 import { CASES, FAMILIES, build, scoreTape, setDigest, summarize } from "../../../evaluation/runner/external/anomalies-fifth.mjs";
 
@@ -17,4 +18,7 @@ test("the scorer rewards the right verdict only", () => {
   const shy = scoreTape(x, all(() => "unknown")); assert.ok(shy.labels.every((l) => l.abstained === 3) && shy.alarms === 0 && shy.abstained === shy.quiet); const silent = scoreTape(x, []); assert.ok(silent.unheard === silent.quiet && silent.labels.every((l) => l.missed === 3));
   assert.equal(scoreTape(x, [...all(() => "none"), ...all(() => "unknown")]).abstained, 0, "a later restatement does not replace the first verdict");
   const s = summarize([{ family: "crash", score: right }, { family: "quiet_plain", score: { ...silent, labels: [] } }]); assert.deepEqual([s.incident_families_all_found.k, s.quiet_ticks.unheard], [1, silent.quiet]); assert.equal(s.by_family.length, Object.keys(FAMILIES).length);
+});
+test("the recorded first score belongs to the frozen set", () => {
+  const r = JSON.parse(readFileSync(new URL("../../../evaluation/runner/external/anomalies-fifth.first-score.v1.json", import.meta.url), "utf8")); for (const s of r.scores) { assert.equal(s.set_digest, setDigest()); assert.match(s.subject_commit, /^[0-9a-f]{40}$/); assert.deepEqual([s.incident_families_all_found.k, s.incident_families_all_found.n], [19, 20]); }
 });
