@@ -11,6 +11,8 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 | `cascade.mjs` | Shock, eligibility, bounded liquidation, depth loss, shortfall |
 | `contagion.mjs` | Clearing payments: exact, and bounded with an iteration limit |
 | `hypotheses.mjs` | Level change, anomaly, event rate and simulation, only against a hypothesis declared before the data |
+| `mechanics/` | Pools, vaults, staking receipts, stablecoins, bridges, oracles, upgrades, deployments and portfolio ratios |
+| `laboratory.mjs` | Eight stresses on one invented lending system, and one shock followed to its lenders |
 | `scenario.mjs` | Reproducible scenario records; sensitivity |
 
 ## When there is no number
@@ -28,7 +30,46 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 
 `cascade` keeps three amounts apart: debt that became eligible, debt actually repaid, and debt left without backing. Bids are one shared pool, used once. `lookThrough` counts a reserve once when the evidence marks it as a reserve.
 
+## Protocol mechanics
+
+`mechanics/methods.mjs` states units, rounding, assumptions, version and source for each calculation. The rules were read from pinned sources and written again. No contract code is copied.
+
+| File | Answers |
+|---|---|
+| `amm.mjs` | Swap, price impact, pool shares, result against holding |
+| `shares.mjs` | Vault deposits and redemptions, the donation attack, staking receipts with rewards and slashing |
+| `stablecoin.mjs` | Peg module, backing as a range when a reserve is unverified, a run on reserves |
+| `bridge.mjs` | Locked against minted, on its way, unbacked, paid out before final |
+| `oracle.mjs` | Age of a reading, a price made of several, accounts that a late price hides |
+| `governance.mjs` | State of a scheduled change, and whether users can leave before it |
+| `deployment.mjs` | Which release ran at a block, from a #19 dossier. It refuses when that is unknown or disputed |
+| `portfolio.mjs` | Loan to value, borrowing capacity, loss from a shared cause |
+
+## Stress laboratory
+
+Every figure comes from an invented system with chosen ranges. It shows how the model reacts. **It is not a likelihood and not a forecast**, and `uncertainty.probability` is always `null`.
+
+| Stress | Parameters, low to high | Base | Range | Strongest |
+|---|---|---|---|---|
+| Collateral price | fall 10% to 45%, bids lost 0 to 70% | 46,814 | 0 to 467,865 * | bids lost |
+| Liquidity | bids lost 0 to 95%, fall 15% to 35% | 79,347 | 884 to 797,216 | bids lost |
+| Stablecoin depeg | fall 2% to 30%, bids lost 0 to 90% | 0 | 0 to 35,100 | fall |
+| Stablecoin run | redeemed 5% to 80%, discount 2% to 30% | 0.998 per coin | 0 to 1.013 | redeemed |
+| Oracle delay | fall 5% to 40%, 0 to 90% of it shown | 276,000 hidden | 0 to 788,000 | part shown |
+| Borrowing rate | 3% to 150% a year, 1 to 60 days | 0 | 0 to 939,918 eligible | rate |
+| Shared protocol | pool loses 2% to 60% | 91,500 missed | 0 to 782,774 | pool loss |
+| Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 12,250 | 0 to 189,995 | fall |
+| Concentration | largest holder 5% to 60%, fall 5% to 30% | 96,396 | 0 to 666,421 * | largest holder |
+
+\* At some points no bid is left for a collateral. There the shortfall is only known to lie between zero and the figure used.
+
+- Total debt is about 1.4 million. Amounts are in the quote currency.
+- **Corners can mislead.** For the stablecoin run the lowest value lies inside the range, so the laboratory also evaluates a grid.
+- **Stopped feeds can look harmless.** At the base point the shortfall is smaller when feeds stop than when they work, because no liquidation happens and no bids are used. The debt is still there and is exposed to any further fall.
+
 ## Evidence
+
+- Mechanics agree with a second Python implementation on 4,000 generated cases (8 kinds), and with hand cases.
 
 - Clearing agrees with a Python program that tries every default set, on 400 random networks.
 - Estimators agree with the Python standard library on 40 random series. Quantile interval ranks, backtests, correlation intervals and change points agree on 12 more, and event-rate intervals agree with a numerical integral.

@@ -7,6 +7,11 @@ Nine networks, each with its own finality rule, ordering and event identity. All
 | `profiles.mjs` | Semantics per network with pinned sources, regimes by date or epoch, known traps |
 | `finality.mjs` | `finalityOf(...)`: what a named signal proves on that network |
 | `replay.mjs` | `createReplay(...)`: follows a head, rewinds to a common ancestor, reports gaps, halts on conflict with finalized history |
+| `replay.mjs`: `checkpoint()`, `restoreReplay(...)` | Stop and continue with the same result |
+| `providers.mjs` | `compareProviders(...)`: agreement, lag, fork, or conflict with finalized history |
+| `history.mjs` | Event names and order, `completeness(...)`, `compareIndexer(...)` |
+| `fleet.mjs` | Several networks side by side, and layer-2 blocks tied to their Ethereum block |
+| `REQUIREMENTS.md` | Full node, archive node, RPC and indexer compared, from dated sources |
 | `infrastructure.mjs` | RPC, indexer, full, archive and hybrid sources compared; `monthlyCost(...)` from the caller's prices |
 
 ## Rules worth knowing
@@ -24,6 +29,14 @@ A batch must carry the hash of its last L2 block, and that hash must match the h
 Messages can repeat. Headers, logs and finality marks can arrive in any order. Heads need an order: give each a `seq`, or the last one to arrive wins. A head older than a finality mark yields to it. A head first announced after the mark that contradicts it halts the projection. While the announced head or a finality mark is unresolved, blocks above finality support no claim.
 
 A gap is reported and is never filled. A conflict with finalized history halts the projection, and there is no automatic way out.
+
+## Operations
+
+- **Checkpoints.** A checkpoint is accepted only with the digest that was recorded apart from it. In 1,500 generated runs with two or three restarts, the final state and digest equal those of a run without a stop.
+- **Providers.** Nothing is decided by majority. Upstreams that are not declared count as one. A contradicted finalized hash asks for a person.
+- **Completeness.** `pruned`, `missing`, `header_only` and `skipped` are four different answers. Only `complete` and `skipped` mean that nothing is absent.
+- **Indexer rows** are checked one by one: missing, orphaned, invented, altered or repeated. Rows beyond our tip are not judged.
+- **Isolation.** A halt on one network changes no other. In 150 generated runs, four networks were mixed and restarted in any order, with the same result as each alone. The one link is on purpose: a layer-2 block loses its support when its Ethereum block does.
 
 ## Limits
 
