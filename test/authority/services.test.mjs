@@ -36,14 +36,16 @@ async function submission(t) {
 }
 
 test('submission: one signature covers ledger and broker, once', async (t) => {
-  const { ledger, broker, github, bundle, parts, prepare, submit } = await submission(t); const s = prepare();
+  const { h, ledger, broker, github, bundle, parts, prepare, submit } = await submission(t); const s = prepare();
   // The broker alone does not accept it: the ledger has to start the operation first.
   assert.equal(broker.authorize({ permission: s.permission, session: s.session, lease: null, approval: s.envelope }).code, 'approval_mismatch');
   const out = await submit(s);
   assert.deepEqual([out.status, out.result, out.assurance, out.scope, out.qualified], ['done', { status: 'submitted', number: 1 }, 'human-approval', 'simulated', false]);
   assert.equal((await submit(s)).status, 'already_done');
   assert.equal((await submit(prepare())).status, 'already_done', 'another approval for the same bundle');
-  assert.equal(ledger.standing(submissionRequest({ bundle, parts, permission: s.permission, issue: 18 })), null, 'the evidence report of #18 can rely on it');
+  const asked = submissionRequest({ bundle, parts, permission: s.permission, issue: 18 });
+  assert.equal(ledger.standing(asked), null, 'the evidence report of #18 can rely on it');
+  h.authority.announceStop(); assert.equal(ledger.standing(asked), 'halted'); h.authority.endStop();
   assert.equal(broker.authorize({ permission: s.permission, session: s.session, lease: null, approval: s.envelope }).decision, 'deny');
   assert.equal(github.pulls.length, 1);
   assert.equal(ledger.verifyAudit().ok, true);

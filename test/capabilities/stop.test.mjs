@@ -31,6 +31,14 @@ test('stop: everything is refused at once, also while another process holds the 
   assert.deepEqual([h.authority.stopping(), h.authority.meta().halted], [false, 1]);
 });
 
+test('stop: a request that already waits for the lock is refused when it gets it', { timeout: 60_000 }, async (t) => {
+  const h = harness(t, { start: Date.now() }); const run = running(h);
+  // The stop is announced while the lock is held, after the request below has begun to wait.
+  await other(t, h, "a.tx(() => { const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); say('locked'); nap(1500); a.announceStop(); nap(50); }); setInterval(() => {}, 1000);");
+  assert.equal(h.authority.stopping(), false, 'the request starts before the stop');
+  assert.equal(h.broker.authorize(run.r).code, 'halted');
+});
+
 test('stop: one that died halfway keeps everything refused until it is repeated', (t) => {
   const h = harness(t); const run = running(h); h.broker.announceHalt(); h.authority.close();
   const authority = openAuthority({ ...h.dirs, now: () => h.clock.t }); t.after(() => authority.close());

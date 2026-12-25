@@ -95,6 +95,8 @@ test('lifecycle: a release needs a signature for this candidate, by somebody oth
   assert.equal((await decide(matter, act, { ask: { ...matter, action: 'resume', subject_kind: 'task' } })).code, 'wrong_operation');
   const hidden = await decide({ ...matter, authors: ['host-1'] }, act); assert.equal(hidden.code, 'approval_author_not_declared');
   const stale = await decide({ ...matter, generation: matter.generation + 1 }, act); assert.equal(stale.code, 'approval_from_an_earlier_epoch');
+  // Also while the ledger holds a decision open, only the object that it handed out counts.
+  assert.equal((await decide(matter, (carrier) => act(structuredClone(carrier)))).code, 'approval_not_from_the_ledger');
   assert.equal(l.view(o.wf).state, 'decision_pending');
   const out = await decide(matter, act);
   assert.deepEqual([out.status, out.assurance, out.scope, out.qualified, l.view(o.wf).state], ['done', 'human-approval', 'simulated', false, 'completed_simulation']);
