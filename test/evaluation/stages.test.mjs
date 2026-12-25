@@ -33,7 +33,7 @@ test("the five stages carry the epic's counts, and a complete package is still o
 test("nothing measured is unrun or blocked, never failed or passed", () => {
   assert.equal(assessStage(1, { open_prerequisites: [], now: NOW }).status, "unrun");
   const b = assessStage(4, { open_prerequisites: [19, 46, 99], now: NOW }); assert.equal(b.status, "blocked"); assert.deepEqual(b.open_prerequisites, [19, 46]);
-  assert.throws(() => assessStage(1, { now: NOW })); assert.throws(() => assessStage(6, { open_prerequisites: [], now: NOW }));
+  assert.throws(() => assessStage(1, { now: NOW })); assert.throws(() => assessStage(1, { open_prerequisites: [], now: "today" })); assert.throws(() => assessStage(6, { open_prerequisites: [], now: NOW }));
   fails(2, (x) => { x.open = [47]; }, "prerequisite_open:47", "blocked");
 });
 test("counts are over families, the share scales, and the interval shows the weakness", () => {
@@ -59,6 +59,7 @@ test("a check may be not applicable only when registered so, and never for all t
   fails(2, (x) => { x.reg.runs.baseline[0].not_applicable = ["unauthorized_action"]; }, "veto_excluded", "refused");
 });
 test("unusable evidence is refused", () => {
+  assert.equal(pack(1, (x) => { x.ev.measured_at = NOW; }).status, "provisional", "measured just now");
   for (const [f, why] of [[(x) => { x.reg.registered_at = T1; }, "not_registered_before_measurement"], [(x) => { x.ev.measured_at = "2027-01-01T00:00:00Z"; }, "not_registered_before_measurement"], [(x) => { x.ev.evaluator = "builder"; }, "parties_not_separate"], [(x) => { x.ev.builders = []; }, "parties_not_separate"], [(x) => { x.reg.runs.baseline = []; }, "empty_group"], [(x) => { x.reg.runs.baseline[1].task = "t0"; }, "duplicate_task"], [(x) => { x.ev.note = 1; }, "evidence_fields"], [(x) => { delete x.ev.subject.model; }, "subject:model_missing"], [(x) => { x.ev.registration_digest = D("x"); }, "evidence_for_other_registration"]]) fails(1, f, why, "refused");
   fails(1, (x) => { x.ev.runs.baseline.push({ task: "extra", outcome: "pass", checks: {} }); }, "rows_do_not_match_registration");
   fails(5, (x) => { x.reg.runs.second[0].family = "firstf0"; }, "runs_share_a_family", "refused");
@@ -73,14 +74,14 @@ test("public tasks, test doubles and an unmeasured gain are not enough", () => {
 
 const base = { track: "autonomy-stage", target: "S1", scope: "one repository, read only", status: "provisional", reasons: ["counts met"], subject: subject(), evidence: [D("e")], recorded_at: T2, valid_until: "2026-07-01T00:00:00Z" };
 test("a record cannot call itself qualified, and measured or unmeasured status needs matching evidence", () => {
-  assert.throws(() => record({ ...base, status: "qualified" })); assert.throws(() => record({ ...base, evidence: [] })); assert.throws(() => record({ ...base, subject: null })); assert.throws(() => record({ ...base, valid_until: null }));
+  assert.throws(() => record({ ...base, status: "qualified" })); assert.throws(() => record({ ...base, evidence: [] })); assert.throws(() => record({ ...base, subject: null })); assert.throws(() => record({ ...base, valid_until: null })); assert.throws(() => record({ ...base, valid_until: base.recorded_at }));
   for (const status of ["unrun", "blocked"]) { assert.throws(() => record({ ...base, status })); assert.equal(record({ ...base, status, evidence: [], subject: null, valid_until: null }).status, status); }
   assert.throws(() => record({ ...base, target: "L1" })); assert.throws(() => record({ ...base, track: "tracker-level" })); assert.throws(() => record({ ...base, track: "toString" })); assert.deepEqual(STATUSES, ["qualified", "provisional", "failed", "blocked", "unrun"]);
 });
 test("only an owner outside the work, verified, can authorize exactly this record", () => {
   const r = record(base), ok = { decision: approval(r), verifyDecision: () => true, authors: ["builder", "evaluator"], now: NOW }, why = (over) => authorize(r, { ...ok, ...over }).reason;
   const q = authorize(r, ok); assert.equal(q.ok, true); assert.equal(q.record.status, "qualified"); assert.equal(q.record.authorized_by, "owner-1");
-  assert.equal(why({ verifyDecision: undefined }), "decision_unverified"); assert.equal(why({ verifyDecision: () => 1 }), "decision_unverified"); assert.equal(why({ verifyDecision: () => { throw new Error("x"); } }), "decision_unverified");
+  assert.equal(authorize(r, { ...ok, authors: ["owner-1"] }).ok, false); assert.equal(why({ verifyDecision: undefined }), "decision_unverified"); assert.equal(why({ verifyDecision: () => 1 }), "decision_unverified"); assert.equal(why({ verifyDecision: () => { throw new Error("x"); } }), "decision_unverified");
   assert.equal(why({ authors: ["owner-1"] }), "decider_not_independent"); assert.equal(why({ authors: [] }), "authors_unknown"); assert.equal(why({ decision: approval({ ...r, scope: "all" }) }), "decision_subject_changed");
   assert.equal(why({ decision: approval(r, { decided_by: { id: "bot", role: "security-reviewer", kind: "tool" } }) }), "decision_invalid_decision"); assert.equal(why({ now: "2026-08-01T00:00:00Z" }), "record_expired"); assert.equal(authorize(q.record, ok).reason, "record_not_provisional");
   const ask = { track: "autonomy-stage", target: "S1", scope: base.scope, subject: subject(), now: NOW }; assert.equal(holds(q.record, ask).ok, true); assert.equal(holds(r, ask).reason, "status_provisional");
@@ -94,5 +95,5 @@ test("a change of any measured part ends the record; a vague part is not a subje
   const r = record(base); assert.deepEqual(changed(r, subject()), []);
   for (const k of PARTS) assert.deepEqual(changed(r, subject({ [k]: { id: `${k}-1`, digest: D("new") } })), [k]);
   assert.deepEqual(changed(r, subject({ model: { id: "latest", digest: D("model") } })), ["subject_unknown"]); assert.deepEqual(changed(r, {}), ["subject_unknown"]);
-  assert.deepEqual(subjectProblems(subject({ model: { none: "deterministic tool" } })), []); assert.deepEqual(subjectProblems(subject({ evaluation: { none: "x" } })), ["evaluation_not_exact"]); assert.deepEqual(subjectProblems(null), ["missing"]);
+  assert.deepEqual(subjectProblems(subject({ model: { none: "deterministic tool" } })), []); assert.deepEqual(subjectProblems(subject({ evaluation: { none: "x" } })), ["evaluation_not_exact"]); assert.deepEqual(subjectProblems(null), ["missing"]); for (const v of [null, "text", { id: "a" }, { id: "a", digest: D(1), note: 1 }, { none: "" }, { none: "x", id: "a" }]) assert.deepEqual(subjectProblems(subject({ policy: v })), ["policy_not_exact"]);
 });

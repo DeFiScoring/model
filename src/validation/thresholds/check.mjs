@@ -17,7 +17,7 @@ export function pillarTies(p, { max_cents, step = 1 }) {
   for (const l of LIMITS) for (let total = 20 * step; total <= max_cents; total += 20 * step) {
     const at = (total / 20) * (l / 5), r = out[l]; // every limit is a multiple of 5%, so this is a whole number
     for (const d of [-1, 0, 1]) {
-      const top = at + d; if (top < 1 || top > total) continue;
+      const top = at + d; // always between 1 and total: the limits are 40 to 95% of at least 20 cents
       const wrong = p.pillarPortfolioHealth(portfolio(top, total, 1)).value !== portfolioPillar(top, total, 1);
       if (d === 0) { r.ties++; if (wrong) { r.wrong_on_tie++; note(examples, { limit: l, top_cents: top, total_cents: total }); } } else { r.beside++; if (wrong) r.wrong_beside++; }
     }

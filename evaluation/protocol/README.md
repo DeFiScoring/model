@@ -10,6 +10,9 @@
 | `contamination.mjs`, `split.mjs` | Overlap checks, and assignment of cases to splits before retrieval |
 | `holdout.mjs`, `holdout-registry.v2.json` | Opaque registry for private cases (empty) |
 | `gates.mjs` | Gate evaluation and refusal rules |
+| `stages.v1.json`, `stages.mjs` | The five autonomy stages of [#1](https://github.com/DeFiScoring/model/issues/1): prerequisites, sample sizes, vetoes and assessment |
+| `record.mjs` | One qualification record per track, tied to exact model, corpus, policy, runtime, methodology and evaluation digests |
+| `zones.mjs` | Who may read which kind of evaluation data, and a check of every reader in this repository |
 | `exec.mjs` | Runs repair tests for trusted code only; it is not a sandbox |
 
 ```bash
@@ -42,6 +45,21 @@ node evaluation/protocol/cli.mjs verify
 | Project tracker workbook | Not read | Not read | **Open.** This session had no access, and the dictionary cannot be accepted until it is read. |
 
 The independent (L3) target of 99% regression-free changes needs at least 381 flawless families. A 95% target needs 73. A suite of 100 cases in 64 families cannot show either one, whatever the score.
+
+## Separate tracks
+
+Autonomy stages (S1 to S5), tracker levels, website levels, roles and single capabilities each have their own record. No record in one track implies a result in another. A record is `qualified` only through `authorize()`, which needs a verified decision by a human owner who is not an author, evaluator or operator. A changed part of the system ends the record: `holds()` names the part.
+
+All five stages are **blocked** today, because every prerequisite issue is still open. All numbers are **provisional** until the owner accepts them. Small samples prove little: 27 passes of 30 cases, the target of stage 1, only shows a true rate above about 74% (95% lower bound).
+
+## Exposure of evaluation data
+
+`exposureReport()` tries every reader with evaluation paths and searches ordinary files for task and answer text. Two readers still have a gap. Both belong to other issues, and a test keeps them visible until they are fixed:
+
+- `dsi ask --path` has no exclusion, so it can cite the files in `eval-answers/` as evidence (#13, `src/assistant/evidence.mjs`).
+- The planner compares paths case-sensitively, so `src/x/Heldout/` is not excluded (#47, `src/planning/repository.mjs`).
+
+Private cases cannot be checked here. The report says `not_auditable_here`.
 
 ## How a qualified result is prevented
 

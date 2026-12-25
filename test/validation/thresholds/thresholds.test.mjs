@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { baseScores, coverages, pillarTies, scoresNear80, thresholdCounts } from "../../../src/validation/thresholds/check.mjs";
+import { PILLAR_VALUES, baseScores, coverages, pillarTies, scoresNear80, thresholdCounts } from "../../../src/validation/thresholds/check.mjs";
 import { PENALTY, baseScore, portfolioPillar, spreadBand, unitsToExceed } from "../../../src/validation/thresholds/reference.mjs";
 import { PIN, checkProduct } from "../../../src/validation/thresholds/product.mjs";
 
@@ -39,6 +39,9 @@ test("the versions are judged by their own rule, and an inconsistency between tw
   const totals = [10_000, 700_000];
   for (const m of ["2026.11", "2026.12"]) for (const k of Object.values((await scoresNear80(product(), m, { totals })).kinds)) assert.deepEqual([k.wrong_pillar, k.wrong_penalty, k.wrong_score], [0, 0, 0]);
   assert.equal((await scoresNear80(product(), "2026.11", { totals })).kinds.at_80_04.pillar_and_penalty_disagree, 2); assert.equal((await scoresNear80(product(), "2026.12", { totals })).kinds.at_80_04.pillar_and_penalty_disagree, 0);
+  assert.deepEqual(Object.fromEntries(Object.entries((await scoresNear80(product(), "2026.12", { totals: [10_000] })).kinds).map(([k, v]) => [k, v.pillar_and_penalty_disagree])), { at_80_00: 0, one_cent_above_80: 0, at_80_04: 0, at_80_05: 0, at_80_06: 0 });
+  const tops = []; await scoresNear80(product({ penalty: (top, total) => { tops.push([top, total]); return false; } }), "2026.12", { totals: [10_000, 150] }); assert.deepEqual(tops, [[8000, 10_000], [8001, 10_000], [8004, 10_000], [8005, 10_000], [8006, 10_000], [120, 150], [121, 150]], "a share that is not a whole cent is left out");
+  assert.deepEqual(PILLAR_VALUES.ph.slice(0, 5), [15, 20, 25, 28, 33]); assert.equal(PILLAR_VALUES.ph.at(-1), 100);
   const swapped = await scoresNear80(product({ penalty: PENALTY["2026.11"] }), "2026.12", { totals }); assert.deepEqual([swapped.kinds.at_80_04.wrong_penalty, swapped.kinds.at_80_04.max_points, swapped.kinds.at_80_06.wrong_penalty], [2, 50, 0]);
 });
 

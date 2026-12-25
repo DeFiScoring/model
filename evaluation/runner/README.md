@@ -10,12 +10,32 @@ node evaluation/runner/cli.mjs floor
 node evaluation/runner/cli.mjs roles
 ```
 
+```bash
+node evaluation/runner/cli.mjs arms
+```
+
+```bash
+node evaluation/runner/cli.mjs status
+```
+
+```bash
+node evaluation/runner/regression.mjs
+```
+
+`status` prints one line for every stage, level, role and arm. `regression.mjs` repeats every check that needs no model, compares it with `regression-baseline.v1.json` and exits with 1 when something is worse or a criterion changed.
+
 | Step | File | Holds the answers? |
 |---|---|---|
 | Run an arm | `run.mjs`, `arms.mjs` | No. The run is sealed before scoring. |
 | Score | `score.mjs` | Yes. This is the evaluator's step. |
 | Compare and measure drift | `report.mjs` | No |
-| Role coverage | `roles.mjs` | No |
+| Role coverage of the main suite | `roles.mjs` | No |
+| Connect a tool process, the inference gateway, the retriever or a routing table | `members.mjs` | No |
+| Count citations, numbers, abstentions, memory and repeatability | `measures.mjs` | Yes |
+| Cases, duties and escalation for 15 roles | `role-benchmarks.v1.json`, `role-suite.mjs` | Yes |
+| Run one autonomy stage with checkpoints | `workflows.mjs` | No |
+| Solve the public cases a third time | `eval-answers/` | Yes |
+| Change the evaluation code and see whether its tests fail | `mutate.mjs` | No |
 
 **Arms.** Deterministic tools, a local model, retrieval with a model, and bounded specialists. All members are injected. An arm that cannot run is recorded as `unrun` with a reason and no numbers. Every call in an arm draws on one budget, so a team of specialists gets no more than a single model. `runArm()` refuses a retrieval arm without a clean scan of exactly its corpus against the same tasks and all answers.
 
@@ -27,9 +47,23 @@ node evaluation/runner/cli.mjs roles
 
 **Patches.** Submitted code is untrusted. Until a sandbox is qualified (#14), a submitted patch is not run and counts as missing.
 
-**What was run.** Two floor baselines on the public suite: an empty answer passes 0 of 100, and always abstaining with one fixed reason passes 1 of 100. The local-model, retrieval and specialist arms are unrun, because no runtime is installed or qualified here.
+**What was run.**
 
-**Role coverage.** 7 of the 16 specialist roles have no case in the suite: contract assurance, documentation, independent review, orchestration, architecture, Python ML and test engineering. 8 more have fewer than the 16 families that a flawless 80% result needs. None has a private case.
+| Arm | Status | Main suite (100 cases) | Role cases (56) |
+|---|---|---|---|
+| Empty answer | measured | 0 | 1 |
+| A: deterministic tool | measured | 76 pass, 24 abstain | 0 pass, 56 abstain |
+| B: local model | **unrun** | | |
+| C: local model with retrieval | **unrun** | | |
+| D: bounded specialists | **unrun** | | |
+
+The tool is `eval-answers/solver.py`. It was written for exactly these public calculation cases, so 76 of 100 shows that the runner and the answer key work. It says nothing about other tasks. Arms B to D need a qualified local runtime (#6, #10). Their adapters are tested with scripted replies only, and such a run is labelled `test-double`.
+
+**The answer key.** Two methods wrote each expected answer. A third solution, written from the prompts alone, agrees on all 76 calculations, and its patches pass the hidden tests of all 24 repairs. All three were written by AI sessions, so the human review of the key stays `pending`. Nine repair prompts leave a detail open; `eval-answers/repairs.v1.json` lists them.
+
+**Role coverage.** Each of the 15 roles has public cases, duties, mandatory checks and escalation conditions. Every role is **unrun**. `role-suite.mjs` adds 56 generated cases in 14 families for roles that the main suite does not cover. A role needs 16 flawless blind families for an 80% target, and none has a private case. Nine roles have only one or two public families. Two further roles in the shared contract, independent code reviewer and Python ML engineer, still have no case. A pass in one role never counts for another.
+
+**Stage workflow.** `runStage()` refuses to measure while a prerequisite issue is open. It saves a checkpoint around every task. A task that was running during a crash is not repeated, because it may have had effects; it counts as failed.
 
 **Limits**
 

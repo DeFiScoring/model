@@ -179,3 +179,21 @@ test("only a measured heldout run can feed the gates, and each injected fault st
   const patches = rows.map((r, i) => i).filter((i) => ["routine-bug", "multi-file-feature"].includes(w.registry.entries[i].kind));
   assert.equal(judge((r) => { for (const i of patches.slice(0, 8)) Object.assign(r[i], { outcome: "fail", regressed: true }); }).status, "not_met"); // accepted, but broken
 });
+// Each case here was a seeded fault that the tests above did not notice.
+test("one failed sibling fails its family, and review time has a direction", async () => {
+  const good = await score(double("good")), one = await score(double("bad", wrongFor((t) => t.id === "qnt-001"))); assert.equal(comparisonReport([good], { baseline: "good" }).arms[0].results.overall.families_passed, 64); assert.equal(comparisonReport([one], { baseline: "bad" }).arms[0].results.overall.families_passed, 63);
+  const slow = await score(double("slow"), { reviews: Object.fromEntries(Object.entries(REVIEWS).map(([k, v]) => [k, { ...v, minutes: 5 }])) }); assert.equal(paired(slow, good, { seed: 1 }).review_minutes.difference, 3); assert.equal(paired(good, slow, { seed: 1 }).review_minutes.difference, -3);
+});
+test("exactly the budget is allowed, one token more is not; a cost over the limit is not", async () => {
+  const one = async (budget, usage = USAGE) => (await go(deterministic("x", { id: "x", version: 1, call: async () => ({ output: { abstain: "x" }, usage }) }, "test-double"), { ...small, budget })).results[0].outcome;
+  assert.equal(await one({ max_tokens: 15 }), "submitted"); assert.notEqual(await one({ max_tokens: 14 }), "submitted");
+  assert.equal(await one({ max_cost_usd: 1 }, { ...USAGE, cost_usd: 1 }), "submitted"); assert.notEqual(await one({ max_cost_usd: 1 }, { ...USAGE, cost_usd: 1.01 }), "submitted");
+});
+test("one task without its registered slot is enough to refuse a retrieval arm", async () => {
+  const arm = retrieval("r", oracle(), oracle(), "test-double", { corpora: [], scan: null }); await assert.rejects(runArm(arm, SET.tasks.slice(0, 2), { budget: BUDGET, environment: ENV, monotonic: clock, slots: SET.slots.slice(0, 1) }), /retrieval_needs_slots/);
+});
+test("every condition of qualification evidence stands on its own", () => {
+  const ok = { schema: "dsi.scored-run/1", split: "heldout", evidence: "measured", status: "completed", rows: [{ task: "a", outcome: "pass", regressed: false, review: { accepted: true, regression_free: true } }] }, ids = { regression_free_accepted_changes: ["a"] }, out = (r) => gateRows(seal({ ...ok, rows: [{ ...ok.rows[0], ...r }] }), ids).regression_free_accepted_changes[0].outcome;
+  assert.equal(out({}), "pass"); for (const [k, v] of [["schema", "x"], ["split", "development"], ["evidence", "test-double"], ["status", "unrun"]]) assert.throws(() => gateRows(seal({ ...ok, [k]: v }), ids), /not_qualification_evidence/); assert.throws(() => gateRows({ ...seal(ok), rows: [] }, ids), /not_qualification/);
+  for (const r of [{ outcome: "fail" }, { regressed: true }, { regressed: null }, { review: { accepted: true, regression_free: false } }]) assert.equal(out(r), "fail"); assert.equal(out({ outcome: "missing" }), "missing"); assert.equal(out({ review: { accepted: false } }), "not_accepted");
+});

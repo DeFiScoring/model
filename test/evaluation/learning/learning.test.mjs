@@ -147,3 +147,13 @@ test("distillation needs a local teacher whose terms permit it", () => {
   assert.deepEqual(p({ teacher: ok }), []); assert.deepEqual(p({}), ["teacher_rights_missing"]); for (const x of [{ hosted: true }, { output_use_permitted: null }, { terms_reference: "" }, { model_digest: "x" }]) assert.deepEqual(p({ teacher: { ...ok, ...x } }), ["teacher_rights_missing"]);
   assert.deepEqual(proposalProblems(proposal({ teacher: ok }), ctx()), ["teacher_not_applicable"]);
 });
+test("ties between gaps have a fixed order, and a hypothesis has to be text", () => {
+  const g = (category, families, cases) => ({ category, families, cases, periods: 3 }), first = (...x) => [recurringGap(x).category, recurringGap([...x].reverse()).category];
+  assert.deepEqual(first(g("a", 8, 9), g("b", 9, 9)), ["b", "b"]); assert.deepEqual(first(g("a", 8, 9), g("b", 8, 12)), ["b", "b"]); assert.deepEqual(first(g("b", 8, 9), g("a", 8, 9)), ["a", "a"]);
+  for (const over of [{ hypothesis: "" }, { hypothesis: 5 }, { metric: "" }]) assert.ok(proposalProblems(proposal(over), ctx()).includes("hypothesis_missing"));
+});
+test("a comparison without a usable control has no verdict", () => {
+  const verdict = (accuracy, baseline = "control") => optionResult({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison: { baseline, accuracy }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05 }).verdict, ok = { difference: 0.2, ci95: [0.1, 0.3], families: 80 };
+  assert.notEqual(verdict(ok), "invalid"); assert.equal(verdict(ok, "other"), "invalid");
+  for (const bad of [{ difference: null }, { families: 0.5 }, { ci95: [0.3, 0.1] }, { ci95: [0.1] }, { ci95: [0.1, "0.3"] }, { ci95: "0.1" }]) assert.equal(verdict({ ...ok, ...bad }), "invalid", JSON.stringify(bad));
+});
