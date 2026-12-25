@@ -32,3 +32,15 @@ test("extremes inside a range are found, and points without a bid are counted", 
 test("one shock followed to the lenders", () => {
   const small = transmission({ fall: "0.05", depth_lost: "0", pool: "1200000" }), t = transmission({ fall: "0.45", depth_lost: "0.7", pool: "1200000" }); assert.deepEqual(small.upper.defaults, []); assert.equal(t.probability, null); assert.equal(t.shortfall.lower, "0"); assert.ok(num(t.shortfall.upper) > 400_000); assert.deepEqual(t.lower.defaults, []); assert.ok(t.upper.defaults.includes("l1")); assert.ok(num(t.upper.missed_payments) >= num(t.upper.caused_by_others)); assert.throws(() => transmission({ fall: "0.1", depth_lost: "0", pool: "0" }), /pool_size/);
 });
+// The figures in the module's README. A change here is a change of the model and needs a new table there.
+test("the published table of stresses is what the code gives", () => {
+  const table = { collateral_price: [46_814, 0, 467_865, "depth_lost"], liquidity: [79_347, 884, 797_216, "depth_lost"], stablecoin_depeg: [0, 0, 35_100, "fall"], stablecoin_run: [0.998, 0, 1.013, "demand"], oracle_delay: [276_000, 0, 788_000, "passed_on"], borrowing_rate: [0, 0, 939_918, "yearly_rate"], shared_protocol: [91_500, 0, 782_774, "pool_loss"], provider_failure: [12_250, 0, 189_995, "fall"], concentration: [96_396, 0, 666_421, "largest"] }, digits = (id, x) => (id === "stablecoin_run" ? Math.round(x * 1_000) / 1_000 : Math.round(x));
+  for (const [id, want] of Object.entries(table)) { const a = assessStress(id); assert.deepEqual([...[a.base, a.range.lowest.value, a.range.highest.value].map((x) => digits(id, num(x))), a.strongest], want, id); }
+  assert.deepEqual(Object.keys(table).sort(), Object.keys(STRESSES).sort());
+});
+test("grid: size, whole-number parameters and what counts as inside", () => {
+  const p = assessStress("provider_failure", { points: 3 }); assert.equal(p.range.evaluated, 9, "0, 1 and 2 failures by three falls"); assert.equal(assessStress("provider_failure", { points: 2 }).range.evaluated, 6); assert.equal(assessStress("shared_protocol", { points: 9 }).range.evaluated, 9); assert.equal(assessStress("shared_protocol").corners_missed_an_extreme, false); assert.equal(assessStress("stablecoin_run").unit, "units of backing for each coin"); assert.equal(assessStress("liquidity").unit, "quote currency"); assert.equal(assessStress("liquidity").range.upper_end_of_a_range, 0); for (const points of [10, 2.5, 0]) assert.throws(() => assessStress("shared_protocol", { points }), /points/);
+});
+test("transmission: a loss above the pool is the whole pool, and lenders carry it by share", () => {
+  const t = transmission({ fall: "0.45", depth_lost: "0.7", pool: "1" }); assert.equal(t.upper.pool_loss, "1"); assert.throws(() => transmission({ fall: "0.1", depth_lost: "0", pool: "-5" }), /pool_size/); const known = transmission({ fall: "0.25", depth_lost: "0.3", pool: "1000000" }); assert.equal(known.shortfall.lower, known.shortfall.upper); assert.ok(num(known.upper.pool_loss) > 0.04 && num(known.upper.pool_loss) < 0.05);
+});
