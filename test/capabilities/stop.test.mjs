@@ -12,7 +12,10 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /** Another process with the same authority as `a`. Resolves once it has printed something. */
 async function other(t, h, body) {
   const p = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', `import { openAuthority } from ${JSON.stringify(MODULE)}; const a = openAuthority(${JSON.stringify(h.dirs)}); const say = (x) => process.stdout.write(x);\n${body}`], { stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => p.kill('SIGKILL'));
+  // The files go away after the test, so the process has to be gone before that.
+  const gone = new Promise((ok) => { p.once('close', ok); });
+  p.end = () => { p.kill('SIGKILL'); return gone; };
+  t.after(p.end);
   await new Promise((ok) => { p.stdout.once('data', ok); });
   return p;
 }
@@ -21,7 +24,7 @@ const running = (h) => { const s = h.open('repository-analyst'); const r = h.req
 test('stop: everything is refused at once, also while another process holds the lock', { timeout: 60_000 }, async (t) => {
   const h = harness(t, { start: Date.now() }); const run = running(h);
   // Holds the write lock for longer than this test waits for a refusal.
-  await other(t, h, "a.tx(() => { say('locked'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000); }); setInterval(() => {}, 1000);");
+  const holder = await other(t, h, "a.tx(() => { say('locked'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000); }); setInterval(() => {}, 1000);");
   const begin = performance.now(); h.broker.announceHalt();
   assert.deepEqual([h.broker.check(run.grant.grant_id, h.clock.t).code, h.broker.authorize(run.r).code], ['halted', 'halted']);
   const refused = performance.now() - begin;
@@ -29,14 +32,16 @@ test('stop: everything is refused at once, also while another process holds the 
   h.broker.halt({ by: 'owner-1', reason: 'drill' });
   assert.ok(performance.now() - begin > 1000, 'the durable halt did have to wait');
   assert.deepEqual([h.authority.stopping(), h.authority.meta().halted], [false, 1]);
+  await holder.end();
 });
 
 test('stop: a request that already waits for the lock is refused when it gets it', { timeout: 60_000 }, async (t) => {
   const h = harness(t, { start: Date.now() }); const run = running(h);
   // The stop is announced while the lock is held, after the request below has begun to wait.
-  await other(t, h, "a.tx(() => { const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); say('locked'); nap(1500); a.announceStop(); nap(50); }); setInterval(() => {}, 1000);");
+  const holder = await other(t, h, "a.tx(() => { const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); say('locked'); nap(1500); a.announceStop(); nap(50); }); setInterval(() => {}, 1000);");
   assert.equal(h.authority.stopping(), false, 'the request starts before the stop');
   assert.equal(h.broker.authorize(run.r).code, 'halted');
+  await holder.end();
 });
 
 test('stop: one that died halfway keeps everything refused until it is repeated', (t) => {
@@ -75,10 +80,11 @@ test('audit check: writers get in between its parts, and a change in any part is
     }
   }
   assert.deepEqual(h.authority.verifyAudit(), { ok: true, length: 1300, gaps: [] });
-  await other(t, h, "setInterval(() => a.tx((at) => a.audit({ at, event: 'synthetic', code: 'allowed' })), 10); say('ready');");
+  const writer = await other(t, h, "setInterval(() => a.tx((at) => a.audit({ at, event: 'synthetic', code: 'allowed' })), 10); say('ready');");
   let between = 0;
   for (let i = 0; i < 60; i++) { const before = h.authority.floor().audit_seq; const v = h.authority.verifyAudit(); assert.equal(v.ok, true); if (v.length > before) between += 1; }
   assert.ok(between > 0, 'at least one check saw a write that came after its start');
+  await writer.end();
 });
 
 test('interrupted writes: a process killed at any moment leaves a whole state', { timeout: 60_000 }, async (t) => {

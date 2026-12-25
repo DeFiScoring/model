@@ -124,48 +124,6 @@ export function createResearch({ ledger, open, closureSubject, authorsOf }) {
 }
 
 /**
- * Decisions of a person about the simulated lifecycle (#51): release, rollback, close, resume, adopt, resume_all.
- * Give `authority` to its ledger. It accepts a decision only during decide(). `kind` stays "mock": the trust policy
- * accepts test identities only, so everything that this decides is recorded as simulated.
- * matter: { action, subject_kind, subject, generation, authors }, read from the lifecycle's own state.
- */
-export function createLifecycleDecisions({ ledger }) {
-  const door = doorway();
-  const requestFor = ({ action, subject_kind, subject, generation, authors }, context) => ({
-    operation: action === 'release' ? 'release_decide' : 'workflow_resolve', audience: 'operations', ...context,
-    input_digest: digest({ schema: 'dsi.lifecycle-decision.v1', action, subject, generation }), patch_digest: null, subject: { kind: subject_kind, digest: subject }, authors,
-  });
-  const verify = (carrier, ask) => {
-    const a = door.open();
-    if (a === null || carrier !== a.carrier) return 'not_from_the_ledger';
-    const m = a.matter;
-    if (ask.kind !== 'human-approval' || ask.action !== m.action || ask.subject_kind !== m.subject_kind || ask.subject !== m.subject) return 'for_something_else';
-    if (ask.epoch !== m.generation) return 'from_an_earlier_epoch';
-    // The lifecycle knows who wrote the change. If the caller left that person out, independence was never checked.
-    if (ask.exclude && !m.authors.includes(ask.exclude.id)) return 'author_not_declared';
-    a.used = true;
-    return null;
-  };
-  return Object.freeze({
-    authority: Object.freeze({ kind: 'mock', verify }), requestFor,
-    /** act(carrier) calls the lifecycle, which hands the carrier back to verify(). A probe tells what a failure left behind. */
-    decide(matter, envelope, context, act, probe = () => 'unknown') {
-      const visit = { carrier: null, matter, used: false };
-      return ledger.run(envelope, requestFor(matter, context), {
-        scope: 'simulated',
-        async perform({ decision }) {
-          visit.carrier = Object.freeze({ schema: 'dsi.verified-decision.v1', envelope: digest(envelope), decision });
-          const out = await door.within(visit, () => act(visit.carrier));
-          // The lifecycle can stop for another reason and leave the decision aside. That is not a decision that was carried out.
-          return visit.used ? out : stop('decision_not_used');
-        },
-        probe: () => (visit.used ? probe() : 'not_done'),
-      });
-    },
-  });
-}
-
-/**
  * The engineering scheduler (#16). openStore(authenticate) opens its task store with this module's check. The store
  * accepts an envelope only during a call below, because only then is the task known that the envelope must name.
  * verifiers: { [id]: { role, kind, public_key } } for receipts. host: { actor, purpose, issueOf(task_id) }

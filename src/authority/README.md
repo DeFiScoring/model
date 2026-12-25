@@ -8,7 +8,7 @@ A person signs a decision. This module checks it against the operation that is a
 | `trust-policy.mjs` | Who may speak for whom, second names of one person, who may approve what |
 | `decision.mjs` | Compares every bound field and returns one code |
 | `ledger.mjs` | Consumption, records, recovery, policy changes, the port for the broker |
-| `adapters.mjs` | Submission, knowledge, rights grants, memory, research gaps, scheduler, simulated lifecycle, hosted stub |
+| `adapters.mjs` | Submission, knowledge, rights grants, memory, research gaps, scheduler, hosted stub |
 | `denials.mjs`, `denials.v1.json` | The next step for every refusal code |
 | `command.mjs` | `dsi authority check-policy FILE`, `status …`, `explain CODE`. All only read |
 | `threats.v1.json` | Threats, controls and the tests that exercise them |

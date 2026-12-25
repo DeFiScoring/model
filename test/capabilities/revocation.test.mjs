@@ -153,4 +153,5 @@ test('writes by another process never look like a revoked grant, a rollback or a
   }
   assert.ok(h.authority.meta().generation > before + 10, 'the other process did write');
   assert.deepEqual(Object.values(seen).map((s) => Object.keys(s)), [['allowed'], ['true'], ['ok']], JSON.stringify(seen));
+  const gone = new Promise((r) => { writer.once('close', r); }); writer.kill('SIGKILL'); await gone;
 });

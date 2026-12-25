@@ -36,7 +36,7 @@ All of them bind issuer, reviewer, purpose, audience, task, repository, revision
 | Knowledge, memory | `createAdmission` | **Still possible** |
 | Rights grant | `createRights`. The reviewer whom the grant names signs it. `createAdmission({ ready })` then refuses an unsigned or withdrawn grant | **Still possible** |
 | Research gap | `createResearch` | Refused by the queue that the adapter opened |
-| Simulated lifecycle | `createLifecycleDecisions` | Refused by a ledger that uses the adapter's `authority` |
+| Simulated lifecycle | None here. The branch `claude/dsi-51-authority-port` of #51 has its own, `AuthorityPort` | Not on `main` yet |
 | Hosted stub | `createHostedGate` | **Still possible**, with a stub transport only |
 | Qualification | None, on purpose. Test identities must never lead to "qualified" | Stays pending |
 
@@ -47,5 +47,5 @@ All of them bind issuer, reviewer, purpose, audience, task, repository, revision
 3. **#8:** `exported_by`, `granted_by` and `reviewer` are free text. A host has to pass `principal`, and `createRights` needs the same mapping.
 4. **#28, #29:** an `authenticate` option for `createHosted().send()`. The consent record in memory can then go.
 5. **#17:** `repair()` calls `store.review()` directly. A store that `createScheduler` opened refuses that, which is safe but means that the two do not work together yet. `repair()` should take the adapter's `review` instead.
-6. **#51:** use `createLifecycleDecisions` for the decisions of a person. The ledger reads `simulated` from `authority.kind`; a separate field would be clearer. The reviews can follow through `task_review`. An abstention still has no place in it.
+6. **#51:** `AuthorityPort` uses `task_resolve` for every decision about the lifecycle. The operations `release_decide` and `workflow_resolve` with the audience `operations` now exist for that. `halted()` should also ask `authority.stopping()`, so that effects end before the halt has its lock. An abstention still has no place in a review.
 7. **Whoever builds the host:** authenticate the actor before `openSession`. No code does that today (threat D13).
