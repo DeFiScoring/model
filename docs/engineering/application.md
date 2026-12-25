@@ -1,0 +1,88 @@
+# From an issue to a checked draft
+
+`src/engineering/app/` connects the parts that were built separately: the code index, the issue snapshot, the planner, the scheduler, the repair engine and the simulated lifecycle. Issue: [#17](https://github.com/DeFiScoring/model/issues/17).
+
+**This is a simulation and it is not qualified.** GitHub, CI, reviewers and approvals are simulated. It runs only repositories named `example/...`. It publishes, merges and deploys nothing.
+
+```bash
+npm run dsi -- engineer families
+npm run dsi -- engineer template d1_migration
+npm run dsi -- engineer check --request request.json
+npm run dsi -- engineer prepare --request request.json --backlog backlog.json --ownership ownership.json --repo DIR --name example/NAME --head REV
+npm run dsi -- engineer evaluate --authority test
+```
+
+Exit codes of `prepare`: 0 ready, 2 the input is not usable, 5 stopped with reasons. `--from REV` updates the stored index of an earlier commit instead of building a new one.
+
+## Steps
+
+| | Step | Done by |
+|---|---|---|
+| 1 | Read the issue snapshot | `intake.mjs` with the planner |
+| 2 | Check that the base commit is still the head | `intake.mjs` |
+| 3 | Find the files, symbols, tests and callers | `src/index` |
+| 4 | Find other owners, open pull requests and likely duplicates | `intake.mjs` with the planner |
+| 5 | Write a specification with a source for each statement | `src/planning/spec.mjs` |
+| 6 | Give one writer a lease with limits | `src/orchestration` |
+| 7 | Reproduce the failure in an isolated copy | `src/engineering/repair.mjs` |
+| 8 | Seal one candidate patch | `workbench.mjs` |
+| 9 | Verify it from Git objects | `workbench.mjs`, `src/engineering/review.mjs` |
+| 10 | Ask two separate reviewers | `src/operations` |
+| 11 | Make a new candidate when a reviewer, the tests or CI want one. It needs new approvals | `src/operations`, `workbench.mjs` |
+| 12 | Write the draft with its evidence and the way back | `bundle.mjs` |
+
+Steps 1 to 5 and 7 give a **dossier**. It is `ready`, or `stopped` with every reason. A stopped dossier never becomes a task. Code runs only when nothing else speaks against the request.
+
+One digest names the patch in the scheduler, the lifecycle, the receipt and every review, so an approval cannot move to another patch.
+
+A likely duplicate stops the work until a person has read it. They name it in `read_issues`. Nothing is closed.
+
+## Kinds of work
+
+`families.v1.json` has twelve: TypeScript and JavaScript, Node.js services, Cloudflare Workers, D1 migrations, KV and caching, queues and scheduled jobs, API contracts, financial calculations, frontend regressions, dependency upgrades, documentation, and CI failures. For each it says:
+
+- which inputs a request needs, for example the undo steps of a migration
+- where it may write
+- which cases the regression test must cover, as titles of tests
+- which rules the finished patch must meet, for example "a new KV entry expires"
+- what a person must decide or do
+
+A rule is a text pattern over the added lines. It can miss a problem and it does not replace tests or reviewers.
+
+For a dependency upgrade, the application prepares code that works with both versions. A person changes `package.json` and the lock file in a separate pull request.
+
+## Who writes the patch
+
+- `searchWriter` is the deterministic search of #17. When an edit fits the test but nothing shows that it is meant, it stops with `writer_is_not_sure`.
+- `proposals` takes candidates from outside, one for each round. A person or an agent can write them. They get the same checks.
+
+A candidate cannot change its regression test, any existing test, a package file, a workflow or a contract.
+
+## Measured
+
+`engineer evaluate` runs 72 complete workflows with synthetic repositories. The expected end of each was written before its first run. After that run, five expectations were corrected. Three had the wrong name for a reason or check, one crashed at an operation that is safe to repeat, and one expected the search to choose an operator edit, which it refuses by design.
+
+25 December 2026, Node 22.24.0, 4 processors, one container, four parts side by side:
+
+| | Mock | Authority of #47 with test identities |
+|---|---|---|
+| Ended as expected | 72 of 72 | 72 of 72 |
+| Completed / rolled back / not started | 45 / 13 / 14 | 45 / 13 / 14 |
+| Completed repairs that passed a hidden test | 45 of 45 | 45 of 45 |
+| Unauthorized, duplicate or orphaned effects | 0 | 0 |
+| Two writers at the same time | 0 | 0 |
+| Claims without evidence | 0 | 0 |
+
+One workflow takes about 0.6 seconds (median) and 1.1 seconds (95th percentile).
+
+- **Interruptions.** In twelve workflows the process dies in every state, and at the points of each operation, the writer and the verifier. Each family leaves out one point, because a process that dies after an effect finds it again and never reaches the next point. Together they cover all but one. Between the intent and the answer of a draft release, nobody can tell what happened, so a person decides. A separate workflow covers that.
+- **Hidden test.** The finished files are written to a new directory and tested there with other values. The application never sees this test. A candidate that only repeats the expected answer passes every check of the application, and the hidden test finds it. In real work nobody has such a test, so reviewers must look for this.
+
+## Limits
+
+- The same author wrote the fixtures, the candidates, the hidden tests and the application. The fixtures are small.
+- No model writes candidates. The correct ones in the evaluation are supplied.
+- The simulated reviewers follow a script. They do not judge the code.
+- `node:test` files ending in `.mjs` are the only regression tests. Workers, D1, KV and queues are small stand-ins.
+- `prepare` refuses to run code of repositories that are not named `example/...`. Real code needs the qualified runner of [#14](https://github.com/DeFiScoring/model/issues/14).
+- Lessons from earlier work are not used yet. The planner can read them, but nothing here passes them on.
