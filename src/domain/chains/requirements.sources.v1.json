@@ -1,0 +1,147 @@
+{
+  "schema": "dsi-infrastructure-sources/1",
+  "read_on": "2026-12-25",
+  "note": "SHA-256 of each page as it was read. The addresses are branch heads unless they name a tag, so a page can change. A different digest means: read it again.",
+  "sources": {
+    "agave-requirements": {
+      "url": "https://raw.githubusercontent.com/anza-xyz/docs.anza.xyz/master/src/operations/requirements.md",
+      "sha256": "2bf9bfe08c4bb4182044b71d1d0485ae748f450a21839de4ee9c3070ab4edd37"
+    },
+    "agave-rpc": {
+      "url": "https://raw.githubusercontent.com/anza-xyz/docs.anza.xyz/master/src/operations/setup-an-rpc-node.md",
+      "sha256": "c61dd114d3459f24a0bf09046d0d7ebf11b9970c5a372f5f44b3a546fd363061"
+    },
+    "alchemy-methods": {
+      "url": "https://raw.githubusercontent.com/alchemyplatform/docs/main/src/openrpc/chains/_components/evm/methods.yaml",
+      "sha256": "da02f38e697074757ee525c76cd6238de0819a6259f3b75ece8f3aaf30600cb3"
+    },
+    "arb-archive": {
+      "url": "https://raw.githubusercontent.com/OffchainLabs/arbitrum-docs/master/content/docs/run-a-node/more-types/run-archive-node.mdx",
+      "sha256": "f4ebdd86504c8cf51c85d59eb38b26eac249179e6f0a904f2a2875a138192ed6"
+    },
+    "arb-finality": {
+      "url": "https://raw.githubusercontent.com/OffchainLabs/arbitrum-docs/master/content/docs/how-arbitrum-works/reference/finality-and-reorgs.mdx",
+      "sha256": "05fe31bc67995b7d257b8699fda910e35f90e995b3e66842bd8bf39a1749bfa4"
+    },
+    "arb-full": {
+      "url": "https://raw.githubusercontent.com/OffchainLabs/arbitrum-docs/master/content/docs/run-a-node/run-full-node.mdx",
+      "sha256": "2e4a530baffb6a51bc7e5ec9113c22daa29adc1769a202ba75de06b4bca59e6d"
+    },
+    "arb-hardware": {
+      "url": "https://raw.githubusercontent.com/OffchainLabs/arbitrum-docs/master/content/partials/_hardware-requirements.mdx",
+      "sha256": "dfd6e9fd5d91afcf4ca7a5723f7850977bd95cf88676d47df6c48ce3d175744a"
+    },
+    "arb-l1": {
+      "url": "https://raw.githubusercontent.com/OffchainLabs/arbitrum-docs/master/content/partials/run-a-node/_dao-chains-parameters.mdx",
+      "sha256": "4d03697e3e1635ba4230772b4c259d3b8632d3127b7b7e9441f66c8b2d0789be"
+    },
+    "base-env": {
+      "url": "https://raw.githubusercontent.com/base/base/main/.env.mainnet",
+      "sha256": "2cd18dbe970644f6855ae5b98d8866f1f99ab1c135aae552dcae5ff16b275450"
+    },
+    "base-node": {
+      "url": "https://raw.githubusercontent.com/base/node/main/README.md",
+      "sha256": "849e52bc6d29cb87fcb9d4a9be86dd793d994e0cfc0d75d494e6ddaf2137e612"
+    },
+    "bip-157": {
+      "url": "https://raw.githubusercontent.com/bitcoin/bips/master/bip-0157.mediawiki",
+      "sha256": "5405acbf04ebd8a1b92ae2b7188022f4c14723ed8a0ae0d077d12a1e6908da9a"
+    },
+    "bitcoin-chainparams": {
+      "url": "https://raw.githubusercontent.com/bitcoin/bitcoin/v32.1/src/kernel/chainparams.cpp",
+      "sha256": "59b33fb0bcdf65a1d35f6bef01ce861d8ac77484237fd610f3a1cdaa6c879e8c"
+    },
+    "bitcoin-config": {
+      "url": "https://raw.githubusercontent.com/bitcoin-dot-org/bitcoin.org/master/_config.yml",
+      "sha256": "9b1bd9e15a927129f27599d1a837ad2236f6cca0dcc1927e1d291b49043e723b"
+    },
+    "bitcoin-init": {
+      "url": "https://raw.githubusercontent.com/bitcoin/bitcoin/v32.1/src/init.cpp",
+      "sha256": "9c1bcea496f20eeffbf1d8aa8167a7a6c806bcaf6881c89f239dbd78ec0a72fc"
+    },
+    "bitcoin-proof": {
+      "url": "https://raw.githubusercontent.com/bitcoin/bitcoin/v32.1/src/rpc/txoutproof.cpp",
+      "sha256": "96b2b8b31d8fab1bade53986fefe7ecf7ce9c1e733abc54c7cbd4aaf31860290"
+    },
+    "chainstack-limits": {
+      "url": "https://raw.githubusercontent.com/chainstack/dev-portal/main/docs/limits.mdx",
+      "sha256": "746a760e63a2bb4e8755808654b4d3e9247ef6ca307b1697ed834136ec8507ba"
+    },
+    "eip-4844": {
+      "url": "https://raw.githubusercontent.com/ethereum/EIPs/master/EIPS/eip-4844.md",
+      "sha256": "2772bdb675d90d89ebb4bf74269e48c8ea46745e78161c8574ffa78328b31885"
+    },
+    "eip-7642": {
+      "url": "https://raw.githubusercontent.com/ethereum/EIPs/master/EIPS/eip-7642.md",
+      "sha256": "e8d5e02d30e5c38f3273514f9737a09267da4dcd57b9ec44fd55a0a29ceeb2b8"
+    },
+    "ethorg-node": {
+      "url": "https://raw.githubusercontent.com/ethereum/ethereum-org-website/dev/public/content/developers/docs/nodes-and-clients/run-a-node/index.md",
+      "sha256": "76babd90e2daca90d7894e239c60821f8a7e8f782cfa4839e31a1e988aa53061"
+    },
+    "execution-block": {
+      "url": "https://raw.githubusercontent.com/ethereum/execution-apis/main/src/schemas/block.yaml",
+      "sha256": "8cab61e8a4e2771e4231fc047ac43ea9a042781511c7b813c18c16bf7e4d5b09"
+    },
+    "execution-filter": {
+      "url": "https://raw.githubusercontent.com/ethereum/execution-apis/main/src/eth/filter.yaml",
+      "sha256": "22957d836891241d3f460987394949e600d029fabd04e70783fc1978539d15f2"
+    },
+    "geth-archive": {
+      "url": "https://raw.githubusercontent.com/ethereum/go-ethereum/website/docs/fundamentals/archive.md",
+      "sha256": "000ff8da6d165d17115039a0eed92746ad63cb1f8a413f91ae454de770f77dde"
+    },
+    "geth-flags": {
+      "url": "https://raw.githubusercontent.com/ethereum/go-ethereum/master/cmd/utils/flags.go",
+      "sha256": "a42d3709f204f5ee6adcb3eee798b12cc2f785cc8d4ce123f5d1985ba521b3ee"
+    },
+    "geth-pruning": {
+      "url": "https://raw.githubusercontent.com/ethereum/go-ethereum/website/docs/fundamentals/historypruning.md",
+      "sha256": "efcca051d285edeff6c16c868af35e0bbc1ebdd8930a69aa346ec7996f6e7b3b"
+    },
+    "geth-readme": {
+      "url": "https://raw.githubusercontent.com/ethereum/go-ethereum/master/README.md",
+      "sha256": "f78f3bd17b128c895b9f9b03256670b7903babb38e99592a6a7893f905579b69"
+    },
+    "graph-env": {
+      "url": "https://raw.githubusercontent.com/graphprotocol/graph-node/master/docs/environment-variables.md",
+      "sha256": "e98efcbec99e8513c9568dd427a5d09b215ee50a9f08a915e30711122671f6b3"
+    },
+    "old-faithful": {
+      "url": "https://raw.githubusercontent.com/rpcpool/yellowstone-faithful/main/README.md",
+      "sha256": "9e19e5f3f627a54e24d8460ab9f67f3ee7168175b098ec40668e4b1e0cf05374"
+    },
+    "op-glossary": {
+      "url": "https://raw.githubusercontent.com/ethereum-optimism/specs/main/specs/glossary.md",
+      "sha256": "2886b1e345bd085f0829ceb554b02fea941c4bfcdb4551c4703cf3ea2dd8aec7"
+    },
+    "ponder-chains": {
+      "url": "https://raw.githubusercontent.com/ponder-sh/ponder/main/docs/pages/docs/config/chains.mdx",
+      "sha256": "a98828d76e992d81816040b47ba58453447d8c0ebe75cc3c2d41599abdab4368"
+    },
+    "reth-requirements": {
+      "url": "https://raw.githubusercontent.com/paradigmxyz/reth/main/docs/vocs/docs/pages/run/system-requirements.mdx",
+      "sha256": "77bf5640c4dbf02599c576323083258ac9e08b56a21236d3eb9326f2633bafe2"
+    },
+    "reth-storage": {
+      "url": "https://raw.githubusercontent.com/paradigmxyz/reth/main/docs/vocs/docs/pages/run/storage.mdx",
+      "sha256": "9f5104c9130542430fd31a9e8d5da3034124c22e89660908d86112f449010cd8"
+    },
+    "solana-finality": {
+      "url": "https://raw.githubusercontent.com/solana-foundation/solana-com/main/apps/docs/content/docs/en/defi/finality.mdx",
+      "sha256": "bff4c09c0317865f7b7c571579add1ec500a0b30b0dfe8bbbfd66ddf62557881"
+    },
+    "solana-getblock": {
+      "url": "https://raw.githubusercontent.com/solana-foundation/solana-com/main/apps/docs/content/docs/en/rpc/http/getblock.mdx",
+      "sha256": "9f8ece47f7f5d8cdb0d5deda4cfb5a459fe25b8f771a68b4229da25ede42ac7e"
+    },
+    "solana-getblocks": {
+      "url": "https://raw.githubusercontent.com/solana-foundation/solana-com/main/apps/docs/content/docs/en/rpc/http/getblocks.mdx",
+      "sha256": "84f53a26344cc738f1d0278c5ad2321b5513fecbee59870f82e84db864aafbb0"
+    },
+    "solana-rpc": {
+      "url": "https://raw.githubusercontent.com/solana-foundation/solana-com/main/apps/docs/content/docs/en/rpc/index.mdx",
+      "sha256": "6575ae8d7cbd06c39171040a726ae6c2e150742dc5fa56a5178e0be63fb061a7"
+    }
+  }
+}
