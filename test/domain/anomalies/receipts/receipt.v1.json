@@ -1,0 +1,547 @@
+{
+  "author": {
+    "id": "actor.session.04",
+    "kind": "model",
+    "role": "data-integrity-analyst"
+  },
+  "base_sha": "d8817ca4b0a4875255ba36d28dc4764c5f6036c5",
+  "checks": [
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/adapters.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.adapters",
+      "outcome": "passed",
+      "output_digest": "f33e1849710e120c2e15afc816c26eaedde996d8e4f1a4634b80c4e47695d37a",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/boundaries.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.boundaries",
+      "outcome": "passed",
+      "output_digest": "0361c2493ca82e9c881c209998969509fb0bcd5433f165738e2601f41a558632",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/classify.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.classify",
+      "outcome": "passed",
+      "output_digest": "2eff0af1469d5a2952548bc8175e1685098d7d685d83f8a26d869c42a82f4299",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/command.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.command",
+      "outcome": "passed",
+      "output_digest": "24fd19f4a84478df58f69736c7b5363c5b106b393effcac23cdc2bd4ab70835b",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/engine.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.engine",
+      "outcome": "passed",
+      "output_digest": "b3d19e63c43468b39f309ae65b3b14513d1671cce872e9f0287c0abd5591aef7",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/guards.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.guards",
+      "outcome": "passed",
+      "output_digest": "870d261f390a0d2541558c6b48f18990e19d54e0db4e59527d50634da9c2ed85",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/leakage.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.leakage",
+      "outcome": "passed",
+      "output_digest": "a326f9505317fd2e02bc46cbbf6c4c25698083ccfc66d0e1afc9ed1b5e8e60bb",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/observation.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.observation",
+      "outcome": "passed",
+      "output_digest": "27ed1156782ac8ee1d57787b498c0d76ea2479f09fdb99a50b2a304c3e74aed0",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/order.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.order",
+      "outcome": "passed",
+      "output_digest": "6094ed62e74a7330bb57aa51503ef3fefc993ba3580dd8e90336d531b594aa9f",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/review.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.review",
+      "outcome": "passed",
+      "output_digest": "72c916b11fbcd023f34aba4369f669493d827c96fa0bcf77fd5bb4aa681e9f76",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--test",
+        "--test-reporter=tap",
+        "test/domain/anomalies/integration/neighbours.test.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.test.neighbours",
+      "outcome": "skipped",
+      "output_digest": "9202604ed463dfe1584d006b969872bbb5c04afc3b32294d5b09aa0f1e055f90",
+      "required": false
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/evaluation/freeze.mjs"
+      ],
+      "exit_code": 0,
+      "id": "check.frozen.sets",
+      "outcome": "passed",
+      "output_digest": "76e06dd18f5e84bd7832881417f80cd930c06269f8da8b77eb2b9aaba664308d",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "dev",
+        "--method",
+        "mad"
+      ],
+      "exit_code": 0,
+      "id": "check.score.dev.mad",
+      "outcome": "passed",
+      "output_digest": "4a8e28f8a755059e44b357323e6906540193671b287a23b68032f64b1c43326a",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "dev",
+        "--method",
+        "simple"
+      ],
+      "exit_code": 0,
+      "id": "check.score.dev.simple",
+      "outcome": "passed",
+      "output_digest": "1886fb048c756e9f5591c5d9a0b4579065079703500aa44d33ebdab84160a473",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "evaluation",
+        "--method",
+        "mad"
+      ],
+      "exit_code": 0,
+      "id": "check.score.evaluation.mad",
+      "outcome": "passed",
+      "output_digest": "10eab836c81a24dd7bea5cc4d2032c78bf446905c8d5b0c042d99a94eb44f468",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "evaluation",
+        "--method",
+        "simple"
+      ],
+      "exit_code": 0,
+      "id": "check.score.evaluation.simple",
+      "outcome": "passed",
+      "output_digest": "9e5b7f58f450da4e7dca8bf2865fd7d6644b6ce6b9decf90b02f284e00dc888c",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "confirmation",
+        "--method",
+        "mad"
+      ],
+      "exit_code": 0,
+      "id": "check.score.confirmation.mad",
+      "outcome": "passed",
+      "output_digest": "5ca6a0b75a6216635a06e323f7ce418db8109aceeabb09e1517e902c4efb3f4a",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "confirmation",
+        "--method",
+        "simple"
+      ],
+      "exit_code": 0,
+      "id": "check.score.confirmation.simple",
+      "outcome": "passed",
+      "output_digest": "b92d3d2ac63d0e8874721af8dedef73da7f6614669c21cf5176d063eb70fb83a",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "third",
+        "--method",
+        "mad"
+      ],
+      "exit_code": 0,
+      "id": "check.score.third.mad",
+      "outcome": "passed",
+      "output_digest": "56b7fb0ffd4138782d1f549e83321f32397e1a2cd890e1a97558c72d21e7bd36",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "third",
+        "--method",
+        "simple"
+      ],
+      "exit_code": 0,
+      "id": "check.score.third.simple",
+      "outcome": "passed",
+      "output_digest": "d17ec2d102c36505005e3a377179a46510f954c8f14161d0570620347499c45a",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "third",
+        "--method",
+        "iqr"
+      ],
+      "exit_code": 0,
+      "id": "check.score.third.iqr",
+      "outcome": "passed",
+      "output_digest": "3098d98ecde36bd86aba569b7a16cf218657d4865956480eaf54df241be3cded",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "third",
+        "--method",
+        "std"
+      ],
+      "exit_code": 0,
+      "id": "check.score.third.std",
+      "outcome": "passed",
+      "output_digest": "9e137752f7ee4adce9e5ebf557d612f6e4f3957a51bfea3f9b6ebb060f2c4d4e",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "third",
+        "--method",
+        "ewma"
+      ],
+      "exit_code": 0,
+      "id": "check.score.third.ewma",
+      "outcome": "passed",
+      "output_digest": "d959fe8f94173901d75a43b6c8e10f937e7a14c04ef6840b261b0949cea5a7ed",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/score.mjs",
+        "--set",
+        "third",
+        "--method",
+        "fixed"
+      ],
+      "exit_code": 0,
+      "id": "check.score.third.fixed",
+      "outcome": "passed",
+      "output_digest": "086dbb233d00693f1b5dee15eafa81aea863da6d11c8df6a1ddb16c91daae494",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "test/domain/anomalies/estimators.mjs",
+        "--seeds",
+        "5"
+      ],
+      "exit_code": 0,
+      "id": "check.estimators",
+      "outcome": "passed",
+      "output_digest": "e381397de5ab44187d3459f29792ece80e0037f15b38d2eea50cc270460f7d2e",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--expose-gc",
+        "src/cli/dsi.mjs",
+        "anomalies",
+        "bench"
+      ],
+      "exit_code": 0,
+      "id": "check.bench.events100k",
+      "outcome": "passed",
+      "output_digest": "5efab61d75eb7942b4d35953eb939481ac70e7cf72a2a1bdc9c86a0767affd93",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--expose-gc",
+        "src/cli/dsi.mjs",
+        "anomalies",
+        "bench",
+        "--restarts",
+        "10"
+      ],
+      "exit_code": 0,
+      "id": "check.bench.restarts10",
+      "outcome": "passed",
+      "output_digest": "12e90b52e8821cfbf1393f633ceb955feadb4a689f74c5fd7a9c099f7ba6ad93",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--expose-gc",
+        "src/cli/dsi.mjs",
+        "anomalies",
+        "bench",
+        "--events",
+        "200000"
+      ],
+      "exit_code": 0,
+      "id": "check.bench.events200k",
+      "outcome": "passed",
+      "output_digest": "04f5660fa206d97d13281c87bf4d29d28f5369e6e28f3b945ab2e7b8edfa3a41",
+      "required": true
+    },
+    {
+      "argv": [
+        "node",
+        "--import",
+        "./test/support/no-network.mjs",
+        "--expose-gc",
+        "src/cli/dsi.mjs",
+        "anomalies",
+        "bench",
+        "--baseline"
+      ],
+      "exit_code": 0,
+      "id": "check.bench.simple",
+      "outcome": "passed",
+      "output_digest": "0ec57ad0b77ab3e7a1d71eead67f4480d9446cf995b06186382d705b36c87f7d",
+      "required": true
+    }
+  ],
+  "counts": {
+    "failed": 0,
+    "not_run": 0,
+    "passed": 28,
+    "skipped": 1
+  },
+  "environment": {
+    "isolation": "none",
+    "network": "denied",
+    "platform": "linux x64",
+    "runtime": "node v22.24.0"
+  },
+  "finished_at": "2026-12-24T22:51:06.338Z",
+  "id": "receipt.anomalies.d8817ca4b0a4",
+  "independent": false,
+  "input_digests": [
+    "098eeda155906660a253a49735b6bd8007c8518027a28da0fc3b26419b98748c",
+    "0dcb7c6dc540435b586ec7c7aef93cda163a926b27e7dddefb212851f70108b3"
+  ],
+  "limitations": [
+    "Synthetic data only.",
+    "The author ran this. An independent person has not repeated it yet.",
+    "The evaluation sets are public, so none of them is a blind test.",
+    "check.test.neighbours needs the modules of pull requests 42 and 52. While they are not merged it is skipped, and that is not a pass.",
+    "Times and memory are in measurements.v1.json. They belong to one machine and no digest covers them."
+  ],
+  "output_digests": [
+    "0361c2493ca82e9c881c209998969509fb0bcd5433f165738e2601f41a558632",
+    "04f5660fa206d97d13281c87bf4d29d28f5369e6e28f3b945ab2e7b8edfa3a41",
+    "086dbb233d00693f1b5dee15eafa81aea863da6d11c8df6a1ddb16c91daae494",
+    "0ec57ad0b77ab3e7a1d71eead67f4480d9446cf995b06186382d705b36c87f7d",
+    "10eab836c81a24dd7bea5cc4d2032c78bf446905c8d5b0c042d99a94eb44f468",
+    "12e90b52e8821cfbf1393f633ceb955feadb4a689f74c5fd7a9c099f7ba6ad93",
+    "1886fb048c756e9f5591c5d9a0b4579065079703500aa44d33ebdab84160a473",
+    "24fd19f4a84478df58f69736c7b5363c5b106b393effcac23cdc2bd4ab70835b",
+    "27ed1156782ac8ee1d57787b498c0d76ea2479f09fdb99a50b2a304c3e74aed0",
+    "2eff0af1469d5a2952548bc8175e1685098d7d685d83f8a26d869c42a82f4299",
+    "3098d98ecde36bd86aba569b7a16cf218657d4865956480eaf54df241be3cded",
+    "4a8e28f8a755059e44b357323e6906540193671b287a23b68032f64b1c43326a",
+    "56b7fb0ffd4138782d1f549e83321f32397e1a2cd890e1a97558c72d21e7bd36",
+    "5ca6a0b75a6216635a06e323f7ce418db8109aceeabb09e1517e902c4efb3f4a",
+    "5efab61d75eb7942b4d35953eb939481ac70e7cf72a2a1bdc9c86a0767affd93",
+    "6094ed62e74a7330bb57aa51503ef3fefc993ba3580dd8e90336d531b594aa9f",
+    "72c916b11fbcd023f34aba4369f669493d827c96fa0bcf77fd5bb4aa681e9f76",
+    "76e06dd18f5e84bd7832881417f80cd930c06269f8da8b77eb2b9aaba664308d",
+    "870d261f390a0d2541558c6b48f18990e19d54e0db4e59527d50634da9c2ed85",
+    "9202604ed463dfe1584d006b969872bbb5c04afc3b32294d5b09aa0f1e055f90",
+    "9e137752f7ee4adce9e5ebf557d612f6e4f3957a51bfea3f9b6ebb060f2c4d4e",
+    "9e5b7f58f450da4e7dca8bf2865fd7d6644b6ce6b9decf90b02f284e00dc888c",
+    "a326f9505317fd2e02bc46cbbf6c4c25698083ccfc66d0e1afc9ed1b5e8e60bb",
+    "b3d19e63c43468b39f309ae65b3b14513d1671cce872e9f0287c0abd5591aef7",
+    "b92d3d2ac63d0e8874721af8dedef73da7f6614669c21cf5176d063eb70fb83a",
+    "d17ec2d102c36505005e3a377179a46510f954c8f14161d0570620347499c45a",
+    "d959fe8f94173901d75a43b6c8e10f937e7a14c04ef6840b261b0949cea5a7ed",
+    "e381397de5ab44187d3459f29792ece80e0037f15b38d2eea50cc270460f7d2e",
+    "f33e1849710e120c2e15afc816c26eaedde996d8e4f1a4634b80c4e47695d37a"
+  ],
+  "repo": "DeFiScoring/model",
+  "result": "passed",
+  "schema": "dsi.receipt.v1",
+  "started_at": "2026-12-24T22:47:38.676Z",
+  "subject": {
+    "digest": "0dcb7c6dc540435b586ec7c7aef93cda163a926b27e7dddefb212851f70108b3",
+    "kind": "replay"
+  },
+  "task_id": "task.issue.50",
+  "verifier": {
+    "id": "actor.receipt.script",
+    "kind": "tool",
+    "role": "test-simulation-engineer"
+  }
+}

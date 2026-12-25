@@ -1,0 +1,1555 @@
+{
+  "schema": "dsi.compat-map.v1",
+  "product": {
+    "repo": "DeFiScoring/website",
+    "baseline": "6f483efd7ae75cefc3a2544af292173508a89386"
+  },
+  "pull_requests": [
+    {
+      "number": 1414,
+      "head": "2cf9f1355a082f02e358ff3590cccccc30c94997"
+    },
+    {
+      "number": 1417,
+      "head": "cb082ae8de93a7c4ebd55d0111f9548fc58de35c"
+    },
+    {
+      "number": 1418,
+      "head": "1331a128ebe04291ef860b182671493019343b57"
+    }
+  ],
+  "licence": {
+    "disposition": "unreviewed",
+    "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
+  },
+  "capabilities": [
+    {
+      "id": "INT-001",
+      "website_issue": 1069,
+      "title": "Define isolated AI intelligence architecture and threat model",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/architecture.md",
+        "test/intel-architecture.mjs",
+        "tools/intel/contracts/interfaces.v1.json",
+        "tools/intel/contracts/threats.v1.json"
+      ],
+      "consumers": [
+        2,
+        3
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-002",
+      "website_issue": 1070,
+      "title": "Provision dedicated intelligence Workers, D1, R2 and Queues",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/resources.md",
+        "test/intel-resources.mjs",
+        "tools/intel/contracts/bindings.v1.json",
+        "tools/intel/infra/wrangler.jsonc",
+        "tools/intel/lib/config.mjs",
+        "tools/intel/worker/index.js"
+      ],
+      "consumers": [],
+      "known_gaps": [
+        "The Worker is an inert skeleton. Ingest returns 503.",
+        "The intel-release-channel bucket and staging resources are unprovisioned."
+      ]
+    },
+    {
+      "id": "INT-003",
+      "website_issue": 1071,
+      "title": "Enforce environment isolation and binding allowlists",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/isolation.md",
+        "scripts/intel-isolation-check.mjs",
+        "test/intel-isolation.mjs",
+        "tools/intel/isolation.mjs",
+        "tools/intel/lib/module-graph.mjs"
+      ],
+      "consumers": [
+        3,
+        14
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-004",
+      "website_issue": 1072,
+      "title": "Configure least-privilege service identities and secrets",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/identities.md",
+        "scripts/intel-secret-scan.mjs",
+        "test/intel-identities.mjs",
+        "tools/intel/contracts/identities.v1.json",
+        "tools/intel/lib/identities.mjs"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-005",
+      "website_issue": 1073,
+      "title": "Implement infrastructure-as-code and isolated deployment workflows",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        ".github/workflows/intel-infrastructure.yml",
+        "docs/intel/infrastructure.md",
+        "docs/intel/provisioning-2026-12-20.md",
+        "scripts/intel-deploy-gate.mjs",
+        "scripts/intel-infra-check.mjs",
+        "test/intel-infra.mjs",
+        "tools/intel/infra/deploy.v1.json",
+        "tools/intel/lib/infra.mjs"
+      ],
+      "consumers": [
+        2
+      ],
+      "known_gaps": [
+        "Deployment is on hold pending an owner decision on account isolation."
+      ]
+    },
+    {
+      "id": "INT-006",
+      "website_issue": 1074,
+      "title": "Establish cost limits, retention and emergency shutdown",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/limits-and-shutdown.md",
+        "test/intel-limits.mjs",
+        "tools/intel/contracts/limits.v1.json",
+        "tools/intel/lib/limits.mjs"
+      ],
+      "consumers": [
+        11,
+        31
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-007",
+      "website_issue": 1075,
+      "title": "Define versioned CI intelligence artifact schemas",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/ci-artifacts.md",
+        "test/ci-intel-schema.mjs",
+        "tools/intel/ci/schema.mjs",
+        "tools/intel/ci/validate.mjs",
+        "tools/intel/contracts/ci-records.v1.json"
+      ],
+      "consumers": [
+        15
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-008",
+      "website_issue": 1076,
+      "title": "Instrument test workflows with structured results",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/ci-instrumentation.md",
+        "test/ci-intel-emit.mjs",
+        "tools/intel/ci/emit.mjs"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-009",
+      "website_issue": 1077,
+      "title": "Capture coverage, assertion identities and execution metadata",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        ".github/workflows/intel-coverage.yml",
+        "test/ci-intel-coverage.mjs",
+        "tools/intel/ci/assertion-source.mjs",
+        "tools/intel/ci/compare.mjs",
+        "tools/intel/ci/coverage.mjs",
+        "tools/intel/ci/execution.mjs"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-010",
+      "website_issue": 1078,
+      "title": "Capture failed runs, retries, cancellations and fingerprints",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/failures.md",
+        "test/intel-failures.mjs",
+        "tools/intel/contracts/failure-records.v1.json",
+        "tools/intel/lib/ci-join.mjs",
+        "tools/intel/lib/failures.mjs"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-011",
+      "website_issue": 1079,
+      "title": "Implement trusted artifact collector with digest verification",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/collector.md",
+        "docs/intel/collector.workflow.example.yml",
+        "test/intel-collector.mjs",
+        "tools/intel/contracts/collector-upload.v1.json",
+        "tools/intel/lib/collector.mjs"
+      ],
+      "consumers": [
+        15
+      ],
+      "known_gaps": [
+        "The collector workflow is an example file and is not active."
+      ]
+    },
+    {
+      "id": "INT-012",
+      "website_issue": 1080,
+      "title": "Implement historical CI backfill with checkpoints",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/backfill.md",
+        "test/intel-backfill.mjs",
+        "tools/intel/contracts/backfill-checkpoint.v1.json",
+        "tools/intel/lib/backfill.mjs"
+      ],
+      "consumers": [
+        15
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-013",
+      "website_issue": 1081,
+      "title": "Build authenticated intelligence ingestion Worker",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/ingest-api.md",
+        "test/intel-ingest.mjs",
+        "tools/intel/contracts/ingest-api.v1.json",
+        "tools/intel/lib/ingest.js"
+      ],
+      "consumers": [],
+      "known_gaps": [
+        "No deployed ingest Worker."
+      ]
+    },
+    {
+      "id": "INT-014",
+      "website_issue": 1082,
+      "title": "Implement strict schema validation and payload limits",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/ingest-validation.md",
+        "test/intel-validate.mjs",
+        "tools/intel/contracts/payload-validation.v1.json",
+        "tools/intel/lib/ci-envelope.js",
+        "tools/intel/lib/validate.js"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-015",
+      "website_issue": 1083,
+      "title": "Implement secret detection, redaction and data classification",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/redaction.md",
+        "test/intel-redaction.mjs",
+        "tools/intel/contracts/redaction.v1.json",
+        "tools/intel/lib/redaction.js"
+      ],
+      "consumers": [
+        3
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-016",
+      "website_issue": 1084,
+      "title": "Build quarantine storage and artifact provenance tracking",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/quarantine.md",
+        "test/intel-quarantine.mjs",
+        "tools/intel/contracts/quarantine.v1.json",
+        "tools/intel/lib/quarantine.js"
+      ],
+      "consumers": [
+        7
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-017",
+      "website_issue": 1085,
+      "title": "Implement queue processing, retries and dead-letter handling",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/queue.md",
+        "test/intel-queue.mjs",
+        "tools/intel/contracts/queue-message.v1.json",
+        "tools/intel/lib/queue.js"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-018",
+      "website_issue": 1086,
+      "title": "Implement signature verification and replay protection",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/signatures.md",
+        "test/intel-signature.mjs",
+        "tools/intel/contracts/signed-request.v1.json",
+        "tools/intel/lib/signature.js"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-019",
+      "website_issue": 1087,
+      "title": "Create D1 intelligence metadata schema and migrations",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/d1-schema.md",
+        "test/intel-d1-schema.mjs",
+        "tools/intel/contracts/d1-schema.v1.json",
+        "tools/intel/infra/migrations/0001_intel_core.sql",
+        "tools/intel/infra/migrations/0002_intel_admission_releases.sql",
+        "tools/intel/lib/d1-schema.mjs"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-020",
+      "website_issue": 1088,
+      "title": "Implement content-addressed R2 artifact storage",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/r2-cas.md",
+        "test/intel-r2-cas.mjs",
+        "tools/intel/contracts/r2-cas.v1.json",
+        "tools/intel/lib/cas.mjs",
+        "tools/intel/lib/r2-memory.mjs"
+      ],
+      "consumers": [],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-021",
+      "website_issue": 1089,
+      "title": "Build Master Register export and reconciliation pipeline",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/master-register.md",
+        "test/intel-master-register.mjs",
+        "tools/intel/contracts/master-register.v2.json",
+        "tools/intel/infra/migrations/0003_intel_register.sql",
+        "tools/intel/lib/register-crosswalk.mjs",
+        "tools/intel/lib/register.mjs"
+      ],
+      "consumers": [
+        5,
+        7
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-022",
+      "website_issue": 1090,
+      "title": "Implement resource, evidence and knowledge identity crosswalks",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/crosswalk.md",
+        "test/intel-crosswalk.mjs",
+        "tools/intel/contracts/crosswalk.v1.json",
+        "tools/intel/lib/crosswalk.js"
+      ],
+      "consumers": [
+        5,
+        7
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-023",
+      "website_issue": 1091,
+      "title": "Implement licensing and usage-rights enforcement",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/rights.md",
+        "test/intel-rights.mjs",
+        "tools/intel/contracts/rights.v1.json",
+        "tools/intel/lib/rights.js"
+      ],
+      "consumers": [
+        8
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-024",
+      "website_issue": 1092,
+      "title": "Implement backup, restoration and integrity verification",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/backup-restore.md",
+        "scripts/intel-backup-rehearsal.mjs",
+        "test/intel-backup.mjs",
+        "tools/intel/contracts/backup.v1.json",
+        "tools/intel/lib/backup.js"
+      ],
+      "consumers": [
+        31
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-025",
+      "website_issue": 1093,
+      "title": "Build independent knowledge admission state machine",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/admission.md",
+        "test/intel-admission.mjs",
+        "tools/intel/contracts/admission-state.v1.json",
+        "tools/intel/lib/admission.mjs"
+      ],
+      "consumers": [
+        8
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-026",
+      "website_issue": 1094,
+      "title": "Implement reviewer authorization and separation of duties",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/reviewers.md",
+        "test/intel-reviewer-authz.mjs",
+        "tools/intel/contracts/reviewer-authz.v1.json",
+        "tools/intel/lib/reviewer-authz.mjs"
+      ],
+      "consumers": [
+        8
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-027",
+      "website_issue": 1095,
+      "title": "Build signed versioned intelligence release manifests",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/release-channel.md",
+        "docs/intel/releases.md",
+        "test/intel-channel-store.mjs",
+        "test/intel-release-manifest.mjs",
+        "tools/intel/contracts/release-channel.v1.json",
+        "tools/intel/contracts/release-manifest.v1.json",
+        "tools/intel/lib/channel-store.mjs",
+        "tools/intel/lib/release-manifest.mjs",
+        "tools/intel/lib/release-publish.mjs",
+        "tools/intel/release-verify.mjs"
+      ],
+      "consumers": [
+        8
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-028",
+      "website_issue": 1096,
+      "title": "Implement authenticated local synchronization client",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/sync.md",
+        "test/intel-sync.mjs",
+        "tools/intel/contracts/sync-client.v1.json",
+        "tools/intel/lib/release-read.mjs",
+        "tools/intel/lib/signed-envelope.mjs",
+        "tools/intel/lib/sync-client.mjs"
+      ],
+      "consumers": [
+        8
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-029",
+      "website_issue": 1097,
+      "title": "Implement knowledge revocation and rollback propagation",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/revocation.md",
+        "test/intel-revocation.mjs",
+        "tools/intel/contracts/revocation-notice.v1.json",
+        "tools/intel/lib/revocation.mjs"
+      ],
+      "consumers": [
+        8,
+        30,
+        31
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-030",
+      "website_issue": 1098,
+      "title": "Test malicious artifacts, prompt injection and knowledge poisoning",
+      "title_source": "interfaces.v1.json",
+      "artifacts": [
+        "docs/intel/adversarial.md",
+        "test/intel-adversarial.mjs",
+        "test/intel-release-e2e.mjs",
+        "tools/intel/contracts/adversarial-corpus.v1.json",
+        "tools/intel/lib/candidate-check.mjs"
+      ],
+      "consumers": [
+        3,
+        7,
+        14
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-031",
+      "website_issue": 1099,
+      "title": "Commit-pinned repository indexing",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/repo-index.md",
+        "test/intel-repo-index.mjs",
+        "tools/intel/code/repo-index.mjs",
+        "tools/intel/code/snapshot.mjs",
+        "tools/intel/contracts/repo-index-policy.v1.json"
+      ],
+      "consumers": [
+        9
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-032",
+      "website_issue": 1100,
+      "title": "Structural JavaScript module graph",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/code-graph.md",
+        "test/intel-code-graph.mjs",
+        "tools/intel/code/extract.mjs",
+        "tools/intel/code/graph.mjs",
+        "tools/intel/code/js-parse.mjs"
+      ],
+      "consumers": [
+        9
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-033",
+      "website_issue": 1101,
+      "title": "Route, auth boundary and migration surface extraction",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/api-surface.md",
+        "test/intel-api-surface.mjs",
+        "tools/intel/code/api-surface.mjs",
+        "tools/intel/code/sql.mjs",
+        "tools/intel/contracts/api-surface-policy.v1.json"
+      ],
+      "consumers": [
+        9
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-034",
+      "website_issue": 1102,
+      "title": "Test-to-source and test-to-requirement mapping",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/test-map.md",
+        "test/intel-test-map.mjs",
+        "tools/intel/code/test-map.mjs"
+      ],
+      "consumers": [
+        9,
+        17
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-035",
+      "website_issue": 1103,
+      "title": "Incremental code index",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/code-index.md",
+        "test/intel-code-index.mjs",
+        "tools/intel/code/cli.mjs",
+        "tools/intel/code/index.mjs",
+        "tools/intel/code/store.mjs",
+        "tools/intel/contracts/code-index.v1.json"
+      ],
+      "consumers": [
+        9
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-036",
+      "website_issue": 1104,
+      "title": "Hybrid code retrieval",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/retrieval.md",
+        "test/intel-retrieval.mjs",
+        "tools/intel/code/retrieve.mjs"
+      ],
+      "consumers": [
+        12
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-037",
+      "website_issue": 1105,
+      "title": "Failure fingerprints",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/failure-intelligence.md",
+        "test/intel-failure-fingerprint.mjs",
+        "tools/intel/contracts/failure-fingerprint.v1.json",
+        "tools/intel/lib/failure-fingerprint.mjs",
+        "tools/intel/lib/fingerprint-cli.mjs"
+      ],
+      "consumers": [
+        17
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-038",
+      "website_issue": 1106,
+      "title": "Root-cause grouping",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/failure-intelligence.md",
+        "test/intel-root-causes.mjs",
+        "tools/intel/contracts/root-causes.v1.json",
+        "tools/intel/lib/root-causes-cli.mjs",
+        "tools/intel/lib/root-causes.mjs"
+      ],
+      "consumers": [
+        17,
+        27
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-039",
+      "website_issue": 1107,
+      "title": "Repair pattern candidates",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/failure-intelligence.md",
+        "test/intel-repair-patterns.mjs",
+        "tools/intel/contracts/repair-pattern.v1.json",
+        "tools/intel/lib/repair-patterns-cli.mjs",
+        "tools/intel/lib/repair-patterns.mjs"
+      ],
+      "consumers": [
+        27
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-040",
+      "website_issue": 1108,
+      "title": "Regression fixtures and replay",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/regression-fixtures.md",
+        "test/intel-regression-fixtures.mjs",
+        "tools/intel/contracts/regression-fixture.v1.json",
+        "tools/intel/regression/fixture.mjs",
+        "tools/intel/regression/probe-host.mjs",
+        "tools/intel/regression/replay.mjs"
+      ],
+      "consumers": [
+        17,
+        27
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-041",
+      "website_issue": 1109,
+      "title": "Rejected solutions and negative knowledge",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/negative-knowledge.md",
+        "test/intel-negative-knowledge.mjs",
+        "tools/intel/contracts/rejected-solution.v1.json",
+        "tools/intel/memory/negative-knowledge.mjs",
+        "tools/intel/memory/status.mjs"
+      ],
+      "consumers": [
+        27
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-042",
+      "website_issue": 1110,
+      "title": "Repair retrieval and held-out historical replay",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/repair-replay.md",
+        "test/intel-repair-replay.mjs",
+        "tools/intel/contracts/repair-replay.v1.json",
+        "tools/intel/replay/build-corpus.mjs",
+        "tools/intel/replay/evaluate.mjs",
+        "tools/intel/replay/retrieve.mjs"
+      ],
+      "consumers": [
+        27
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-043",
+      "website_issue": 1111,
+      "title": "Deterministic financial mathematics",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/finmath.md",
+        "test/intel-finmath.mjs",
+        "tools/intel/contracts/finmath.v1.json",
+        "tools/intel/lib/finmath-contract.mjs",
+        "tools/intel/lib/finmath.js"
+      ],
+      "consumers": [
+        24
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-044",
+      "website_issue": 1112,
+      "title": "Independent numerical reference",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/numref.md",
+        "test/intel-numref.mjs",
+        "tools/intel/lib/numref.js"
+      ],
+      "consumers": [
+        23
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-045",
+      "website_issue": 1113,
+      "title": "Chain accounting",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/chain-accounting.md",
+        "test/intel-chainacct.mjs",
+        "tools/intel/contracts/chainacct.v1.json",
+        "tools/intel/lib/chainacct-contract.mjs",
+        "tools/intel/lib/chainacct.js"
+      ],
+      "consumers": [
+        23
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-046",
+      "website_issue": 1114,
+      "title": "Financial invariants and counterexamples",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/financial-invariants.md",
+        "test/intel-financial-invariants.mjs",
+        "tools/intel/contracts/financial-invariants.v1.json",
+        "tools/intel/finance/invariants.js",
+        "tools/intel/finance/mutants.js",
+        "tools/intel/finance/prng.js",
+        "tools/intel/finance/property.js"
+      ],
+      "consumers": [
+        23,
+        32
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-047",
+      "website_issue": 1115,
+      "title": "Synthetic stress benchmarks",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/stress-benchmarks.md",
+        "test/intel-stress-benchmarks.mjs",
+        "tools/intel/contracts/stress-benchmarks.v1.json",
+        "tools/intel/finance/stress-oracles.js",
+        "tools/intel/finance/stress-scenarios.js"
+      ],
+      "consumers": [
+        24,
+        32
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-048",
+      "website_issue": 1116,
+      "title": "Financial model validation and methodology versioning",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/model-validation.md",
+        "test/intel-model-validation.mjs",
+        "tools/intel/contracts/model-validation.v1.json",
+        "tools/intel/finance/drift.js",
+        "tools/intel/finance/leakage.js",
+        "tools/intel/finance/methodology.js",
+        "tools/intel/finance/validation-report.js"
+      ],
+      "consumers": [
+        25
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-049",
+      "website_issue": 1117,
+      "title": "Local model runtime contract",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/runtime.md",
+        "test/intel-runtime.mjs",
+        "tools/intel/contracts/runtime.v1.json",
+        "tools/intel/runtime/contract-suite.mjs",
+        "tools/intel/runtime/mock-providers.mjs",
+        "tools/intel/runtime/runtime.mjs"
+      ],
+      "consumers": [
+        10
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-050",
+      "website_issue": 1118,
+      "title": "Hardware and memory discovery",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/hardware.md",
+        "test/intel-hardware.mjs",
+        "tools/intel/contracts/hardware.v1.json",
+        "tools/intel/runtime/hardware-node.mjs",
+        "tools/intel/runtime/hardware.mjs"
+      ],
+      "consumers": [
+        6,
+        32
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-051",
+      "website_issue": 1119,
+      "title": "Model registry and licence qualification",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/model-registry.md",
+        "test/intel-model-registry.mjs",
+        "tools/intel/contracts/model-registry.v1.json",
+        "tools/intel/runtime/registry.mjs"
+      ],
+      "consumers": [
+        6,
+        10,
+        29
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-052",
+      "website_issue": 1120,
+      "title": "Bounded context assembly",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/context.md",
+        "test/intel-context.mjs",
+        "tools/intel/contracts/context.v1.json",
+        "tools/intel/lib/context.js"
+      ],
+      "consumers": [
+        8,
+        12
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-053",
+      "website_issue": 1121,
+      "title": "Model routing and inference budgets",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/routing.md",
+        "test/intel-routing.mjs",
+        "tools/intel/contracts/routing.v1.json",
+        "tools/intel/lib/routing.js"
+      ],
+      "consumers": [
+        10,
+        11,
+        16,
+        29
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-054",
+      "website_issue": 1122,
+      "title": "Benchmark protocol and scorers",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/benchmarks.md",
+        "scripts/intel-bench.mjs",
+        "test/intel-bench.mjs",
+        "tools/intel/contracts/bench.v1.json",
+        "tools/intel/lib/bench.js"
+      ],
+      "consumers": [
+        4,
+        6,
+        28
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-055",
+      "website_issue": 1123,
+      "title": "Repository comprehension specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/repository-comprehension.md",
+        "test/intel-repository-comprehension.mjs",
+        "tools/intel/contracts/repository-comprehension.v1.json",
+        "tools/intel/lib/repository-comprehension.js"
+      ],
+      "consumers": [
+        13,
+        16
+      ],
+      "known_gaps": [
+        "The upstream suite is in the deferred test lane."
+      ]
+    },
+    {
+      "id": "INT-056",
+      "website_issue": 1124,
+      "title": "Financial risk specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/financial-risk-specialist.md",
+        "test/intel-financial-risk-specialist.mjs",
+        "tools/intel/contracts/financial-risk-specialist.v1.json",
+        "tools/intel/lib/financial-risk-specialist.js"
+      ],
+      "consumers": [
+        16
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-057",
+      "website_issue": 1125,
+      "title": "Blockchain accounting specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/blockchain-accounting-specialist.md",
+        "test/intel-blockchain-accounting-specialist.mjs",
+        "tools/intel/contracts/blockchain-accounting-specialist.v1.json",
+        "tools/intel/lib/blockchain-accounting-specialist.js"
+      ],
+      "consumers": [
+        16
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-058",
+      "website_issue": 1126,
+      "title": "Testing and verification specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/testing-verification-specialist.md",
+        "test/intel-testing-verification-specialist.mjs",
+        "tools/intel/contracts/testing-verification-specialist.v1.json",
+        "tools/intel/lib/testing-verification-specialist.js"
+      ],
+      "consumers": [
+        16
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-059",
+      "website_issue": 1127,
+      "title": "Secure coding specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/secure-coding-specialist.md",
+        "test/intel-secure-coding-specialist.mjs",
+        "tools/intel/contracts/secure-coding-specialist.v1.json",
+        "tools/intel/lib/secure-coding-specialist.js"
+      ],
+      "consumers": [
+        16,
+        18,
+        20
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-060",
+      "website_issue": 1128,
+      "title": "CI debugging and repair specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/ci-debugging-repair-specialist.md",
+        "test/intel-ci-debugging-repair-specialist.mjs",
+        "tools/intel/contracts/ci-debugging-repair-specialist.v1.json",
+        "tools/intel/lib/ci-debugging-repair-specialist.mjs"
+      ],
+      "consumers": [
+        17
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-061",
+      "website_issue": 1129,
+      "title": "Isolated local execution environments",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/sandbox.md",
+        "test/intel-sandbox.mjs",
+        "tools/intel/contracts/sandbox.v1.json",
+        "tools/intel/sandbox/canaries.mjs",
+        "tools/intel/sandbox/cli.mjs",
+        "tools/intel/sandbox/sandbox.mjs"
+      ],
+      "consumers": [
+        14
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-062",
+      "website_issue": 1130,
+      "title": "Held-out evaluation datasets",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/heldout-datasets.md",
+        "test/intel-heldout-datasets.mjs",
+        "tools/intel/contracts/heldout-datasets.v1.json",
+        "tools/intel/lib/heldout-datasets.js",
+        "tools/intel/lib/heldout-policy.js"
+      ],
+      "consumers": [
+        4,
+        12
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-063",
+      "website_issue": 1131,
+      "title": "Independent patch verification",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/patch-verification.md",
+        "test/intel-patch-verification.mjs",
+        "tools/intel/contracts/patch-verification.v1.json",
+        "tools/intel/lib/patch-verification.mjs"
+      ],
+      "consumers": [
+        16,
+        18
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-064",
+      "website_issue": 1132,
+      "title": "Capability levels and qualification gates",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/qualification-targets.md",
+        "docs/intel/qualification.md",
+        "test/intel-qualification-targets.mjs",
+        "test/intel-qualification.mjs",
+        "tools/intel/contracts/qualification-targets.v1.json",
+        "tools/intel/contracts/qualification.v1.json",
+        "tools/intel/qualify/gates.mjs"
+      ],
+      "consumers": [
+        4,
+        28
+      ],
+      "known_gaps": [
+        "qualification.v1 and qualification-targets.v1 use the same level labels for different definitions. Issue #4 reconciles them."
+      ]
+    },
+    {
+      "id": "INT-065",
+      "website_issue": 1133,
+      "title": "Human-approved pull request submission",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/pr-submission.md",
+        "test/intel-pr-submit.mjs",
+        "tools/intel/contracts/pr-submission.v1.json",
+        "tools/intel/github/mock-github.mjs",
+        "tools/intel/github/submit.mjs"
+      ],
+      "consumers": [
+        18
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-066",
+      "website_issue": 1134,
+      "title": "Negative assurance suite",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/negative-tests.md",
+        "test/intel-negative-suite.mjs",
+        "tools/intel/assurance/negative-tests.mjs",
+        "tools/intel/assurance/run.mjs"
+      ],
+      "consumers": [
+        4,
+        12,
+        18,
+        28
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-067",
+      "website_issue": 1135,
+      "title": "Longitudinal evaluation",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/continuous-evaluation.md",
+        "test/intel-longitudinal-eval.mjs",
+        "tools/intel/contracts/longitudinal-eval.v1.json",
+        "tools/intel/eval/longitudinal-cli.mjs",
+        "tools/intel/eval/longitudinal.mjs"
+      ],
+      "consumers": [
+        28,
+        29
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-068",
+      "website_issue": 1136,
+      "title": "Research gap detection",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/continuous-evaluation.md",
+        "test/intel-research-gaps.mjs",
+        "tools/intel/contracts/research-gaps.v1.json",
+        "tools/intel/eval/gaps-cli.mjs",
+        "tools/intel/eval/gaps.mjs"
+      ],
+      "consumers": [
+        30
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-069",
+      "website_issue": 1137,
+      "title": "Curriculum planning",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/continuous-evaluation.md",
+        "test/intel-curriculum.mjs",
+        "tools/intel/contracts/curriculum.v1.json",
+        "tools/intel/eval/curriculum-cli.mjs",
+        "tools/intel/eval/curriculum.mjs",
+        "tools/intel/eval/skills.mjs"
+      ],
+      "consumers": [
+        16,
+        28,
+        29,
+        33
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-070",
+      "website_issue": 1138,
+      "title": "Qualified experience consolidation",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/experience-consolidation.md",
+        "test/intel-experience-consolidation.mjs",
+        "tools/intel/contracts/experience-consolidation.v1.json",
+        "tools/intel/experience/consolidate.mjs",
+        "tools/intel/experience/evidence-adapter.mjs"
+      ],
+      "consumers": [
+        27
+      ],
+      "known_gaps": []
+    },
+    {
+      "id": "INT-071",
+      "website_issue": 1139,
+      "title": "Adapter experiment protocol",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/experiment-protocol.md",
+        "test/intel-experiment-protocol.mjs",
+        "tools/intel/contracts/experiment-protocol.v1.json",
+        "tools/intel/experience/experiment-protocol.mjs",
+        "tools/intel/experience/protocols/xp-adapter-pilot-1.json"
+      ],
+      "consumers": [
+        33
+      ],
+      "known_gaps": [
+        "Design only. No training is authorized."
+      ]
+    },
+    {
+      "id": "INT-072",
+      "website_issue": 1140,
+      "title": "Comparative promotion and rollback",
+      "title_source": "summary of module header; upstream issue text not read",
+      "artifacts": [
+        "docs/intel/promotion.md",
+        "test/intel-promotion.mjs",
+        "tools/intel/contracts/promotion.v1.json",
+        "tools/intel/experience/notice-adapter.mjs",
+        "tools/intel/experience/promotion.mjs"
+      ],
+      "consumers": [
+        29,
+        33
+      ],
+      "known_gaps": []
+    }
+  ],
+  "extra_interfaces": [
+    {
+      "id": "website-1166",
+      "website_issue": 1166,
+      "title": "Identity crosswalk decisions and re-asking after a split",
+      "implemented_by": [
+        "INT-022",
+        "INT-023"
+      ],
+      "note": "Shipped as part of the INT-022 module. Referenced by crosswalk.v1.json and rights.v1.json."
+    }
+  ],
+  "related": [
+    {
+      "path": ".github/ci-verdict.json",
+      "consumers": [
+        15
+      ]
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "consumers": [
+        15
+      ]
+    },
+    {
+      "path": "assets/js/api-client.js",
+      "consumers": [
+        9
+      ]
+    },
+    {
+      "path": "docs/architecture/recovery.md",
+      "consumers": [
+        31
+      ]
+    },
+    {
+      "path": "docs/decisions/cloudflare-network-admission.md",
+      "consumers": [
+        21
+      ]
+    },
+    {
+      "path": "docs/decisions/ethereum-pilot-decision.json",
+      "consumers": [
+        13,
+        19
+      ]
+    },
+    {
+      "path": "docs/decisions/first-non-evm-adapter.md",
+      "consumers": [
+        21
+      ]
+    },
+    {
+      "path": "migrations/0016_job_state.sql",
+      "consumers": [
+        22
+      ]
+    },
+    {
+      "path": "migrations/0019_model_registry.sql",
+      "consumers": [
+        25
+      ]
+    },
+    {
+      "path": "migrations/0021_risk_snapshots.sql",
+      "consumers": [
+        25
+      ]
+    },
+    {
+      "path": "test/ai-narrative.mjs",
+      "consumers": [
+        17
+      ]
+    },
+    {
+      "path": "test/alert-pipeline.mjs",
+      "consumers": [
+        26
+      ]
+    },
+    {
+      "path": "test/chain-conformance.mjs",
+      "consumers": [
+        21
+      ]
+    },
+    {
+      "path": "test/model-registry.mjs",
+      "consumers": [
+        25
+      ]
+    },
+    {
+      "path": "worker/lib/ai-adapter.js",
+      "consumers": [
+        29
+      ]
+    },
+    {
+      "path": "worker/lib/ai-narrative.js",
+      "consumers": [
+        13,
+        26
+      ]
+    },
+    {
+      "path": "worker/lib/alert-pipeline.js",
+      "consumers": [
+        26
+      ]
+    },
+    {
+      "path": "worker/lib/alert-state.js",
+      "consumers": [
+        26
+      ]
+    },
+    {
+      "path": "worker/lib/asof-cache.js",
+      "consumers": [
+        13,
+        22
+      ]
+    },
+    {
+      "path": "worker/lib/chain/finality.js",
+      "consumers": [
+        21
+      ]
+    },
+    {
+      "path": "worker/lib/chain/fork-recovery.js",
+      "consumers": [
+        21
+      ]
+    },
+    {
+      "path": "worker/lib/control-events.js",
+      "consumers": [
+        20,
+        30
+      ]
+    },
+    {
+      "path": "worker/lib/dependency-graph.js",
+      "consumers": [
+        19
+      ]
+    },
+    {
+      "path": "worker/lib/deployment-evidence.js",
+      "consumers": [
+        20
+      ]
+    },
+    {
+      "path": "worker/lib/economic-admission.js",
+      "consumers": [
+        19
+      ]
+    },
+    {
+      "path": "worker/lib/evidence-store.js",
+      "consumers": [
+        22
+      ]
+    },
+    {
+      "path": "worker/lib/incidents.js",
+      "consumers": [
+        20
+      ]
+    },
+    {
+      "path": "worker/lib/ingest-adapters.js",
+      "consumers": [
+        22
+      ]
+    },
+    {
+      "path": "worker/lib/ingest-contract.js",
+      "consumers": [
+        22
+      ]
+    },
+    {
+      "path": "worker/lib/lending/aave-replay.js",
+      "consumers": [
+        23
+      ]
+    },
+    {
+      "path": "worker/lib/lending/alert-compare.js",
+      "consumers": [
+        26
+      ]
+    },
+    {
+      "path": "worker/lib/lending/fixed.js",
+      "consumers": [
+        23
+      ]
+    },
+    {
+      "path": "worker/lib/lending/topology-risk.js",
+      "consumers": [
+        24
+      ]
+    },
+    {
+      "path": "worker/lib/loan-health.js",
+      "consumers": [
+        23
+      ]
+    },
+    {
+      "path": "worker/lib/model-registry.js",
+      "consumers": [
+        25
+      ]
+    },
+    {
+      "path": "worker/lib/model-validation.js",
+      "consumers": [
+        25
+      ]
+    },
+    {
+      "path": "worker/lib/permissions.js",
+      "consumers": [
+        3
+      ]
+    },
+    {
+      "path": "worker/lib/position-math.js",
+      "consumers": [
+        23
+      ]
+    },
+    {
+      "path": "worker/lib/protocols.js",
+      "consumers": [
+        19
+      ]
+    },
+    {
+      "path": "worker/lib/risk-features.js",
+      "consumers": [
+        24
+      ]
+    },
+    {
+      "path": "worker/lib/scenario-shocks.js",
+      "consumers": [
+        24
+      ]
+    },
+    {
+      "path": "worker/lib/source-monitor.js",
+      "consumers": [
+        30
+      ]
+    },
+    {
+      "path": "worker/lib/workload-isolation.js",
+      "consumers": [
+        11,
+        32
+      ]
+    },
+    {
+      "path": "wrangler.jsonc",
+      "consumers": []
+    }
+  ]
+}

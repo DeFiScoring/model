@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/common.v1.schema.json",
+  "title": "DSI common definitions",
+  "description": "Shared field types. Changes need a new version once a consumer has merged.",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[._:-][A-Za-z0-9]+)*$",
+      "maxLength": 128
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{3})?Z$",
+      "description": "UTC. The validator also rejects dates that do not exist."
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$"
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^\\u0000-\\u001f\\u007f\\\\]+$",
+      "description": "Repository-relative path. No absolute path, dot segment, backslash or control character."
+    },
+    "path_scope": {
+      "description": "An exact path, or a directory prefix ending in one slash.",
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)[^\\u0000-\\u001f\\u007f\\\\*?]+$"
+    },
+    "role": {
+      "description": "Responsibility profile. A role grants nothing: only a permission decision does.",
+      "enum": [
+        "lead-orchestrator",
+        "principal-architect",
+        "repository-analyst",
+        "defi-researcher",
+        "protocol-specialist",
+        "contract-assurance-analyst",
+        "quant-researcher",
+        "financial-mathematician",
+        "python-ml-engineer",
+        "typescript-cloudflare-engineer",
+        "blockchain-data-engineer",
+        "test-simulation-engineer",
+        "data-integrity-analyst",
+        "security-reviewer",
+        "independent-code-reviewer",
+        "documentation-evidence-editor",
+        "capability-broker",
+        "verification-runner",
+        "pr-submitter",
+        "human-owner"
+      ]
+    },
+    "service_role": {
+      "description": "Roles of the control plane. They are not specialists: no task profile or qualification applies to them.",
+      "enum": [
+        "capability-broker",
+        "verification-runner",
+        "pr-submitter"
+      ]
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.v1.schema.json#/$defs/id"
+        },
+        "role": {
+          "$ref": "common.v1.schema.json#/$defs/role"
+        },
+        "kind": {
+          "enum": [
+            "human",
+            "model",
+            "tool"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "role": {
+            "enum": [
+              "capability-broker",
+              "verification-runner"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "tool"
+          }
+        }
+      }
+    },
+    "classification": {
+      "enum": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_steps",
+        "max_wall_ms",
+        "max_tokens",
+        "max_files",
+        "max_changed_lines"
+      ],
+      "properties": {
+        "max_steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_wall_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_changed_lines": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,79}$"
+    }
+  }
+}

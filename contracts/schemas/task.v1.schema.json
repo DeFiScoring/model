@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/task.v1.schema.json",
+  "title": "Task",
+  "description": "A bounded unit of work. Scope and budget are fixed when the task leaves the proposed state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "parent",
+    "title",
+    "goal",
+    "profile",
+    "mode",
+    "state",
+    "target",
+    "scope",
+    "depends_on",
+    "evidence_ids",
+    "missing_evidence",
+    "budget",
+    "lease",
+    "checkpoint",
+    "terminal_reason",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema": {
+      "const": "dsi.task.v1"
+    },
+    "id": {
+      "$ref": "common.v1.schema.json#/$defs/id"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "profile": {
+      "$ref": "common.v1.schema.json#/$defs/role"
+    },
+    "mode": {
+      "enum": [
+        "read-only",
+        "write"
+      ]
+    },
+    "state": {
+      "enum": [
+        "proposed",
+        "scoped",
+        "leased",
+        "running",
+        "verified",
+        "rejected",
+        "awaiting_human",
+        "expired"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "base_sha"
+      ],
+      "properties": {
+        "repo": {
+          "$ref": "common.v1.schema.json#/$defs/repo"
+        },
+        "base_sha": {
+          "$ref": "common.v1.schema.json#/$defs/commit"
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "read",
+        "write",
+        "exclude"
+      ],
+      "properties": {
+        "read": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/path_scope"
+          },
+          "uniqueItems": true,
+          "maxItems": 256
+        },
+        "write": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/path_scope"
+          },
+          "uniqueItems": true,
+          "maxItems": 64
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/path_scope"
+          },
+          "uniqueItems": true,
+          "maxItems": 256
+        }
+      }
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/id"
+      },
+      "uniqueItems": true,
+      "maxItems": 64
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/id"
+      },
+      "uniqueItems": true,
+      "maxItems": 256
+    },
+    "missing_evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/reason"
+      },
+      "uniqueItems": true,
+      "maxItems": 64
+    },
+    "budget": {
+      "$ref": "common.v1.schema.json#/$defs/budget"
+    },
+    "lease": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "worktree",
+            "holder",
+            "fencing_token",
+            "expires_at"
+          ],
+          "properties": {
+            "worktree": {
+              "$ref": "common.v1.schema.json#/$defs/id"
+            },
+            "holder": {
+              "$ref": "common.v1.schema.json#/$defs/id"
+            },
+            "fencing_token": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "expires_at": {
+              "$ref": "common.v1.schema.json#/$defs/utc"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "checkpoint": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step",
+            "state_digest",
+            "at"
+          ],
+          "properties": {
+            "step": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "state_digest": {
+              "$ref": "common.v1.schema.json#/$defs/sha256"
+            },
+            "at": {
+              "$ref": "common.v1.schema.json#/$defs/utc"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "terminal_reason": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/reason"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    },
+    "updated_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    }
+  }
+}

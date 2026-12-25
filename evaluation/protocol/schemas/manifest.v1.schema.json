@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dsi.benchmark-manifest/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "suite", "version", "seed", "allocation", "notice", "adjudication_roles", "slots"],
+  "properties": {
+    "schema": { "const": "dsi.benchmark-manifest/1" }, "suite": { "type": "string" }, "version": { "type": "string" }, "seed": { "type": "string" }, "notice": { "type": "string" },
+    "allocation": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+    "adjudication_roles": { "type": "object", "additionalProperties": false, "required": ["author", "independent_reviewer", "owner"], "properties": { "author": { "type": "string" }, "independent_reviewer": { "type": ["string", "null"] }, "owner": { "type": ["string", "null"] } } },
+    "slots": {
+      "type": "array", "minItems": 100, "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "category", "kind", "family", "root_cause", "lineage", "difficulty", "mandatory", "as_of", "seed", "baseline_commit", "source", "oracle_owner", "oracle", "status", "adjudication", "run_status", "task_digest", "answer_digest", "split", "synthetic", "may_train", "may_index", "may_retrieve", "qualification_eligible"],
+        "properties": {
+          "id": { "type": "string" }, "category": { "enum": ["engineering", "protocol", "quant", "chain"] }, "kind": { "type": "string" }, "family": { "type": "string", "pattern": "^[a-z0-9-]+$" }, "root_cause": { "type": "string" }, "lineage": { "type": "string" },
+          "difficulty": { "type": "integer", "minimum": 1, "maximum": 5 }, "mandatory": { "type": "boolean" }, "as_of": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" }, "seed": { "type": ["string", "null"] }, "baseline_commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" }, "source": { "const": "synthetic" },
+          "oracle_owner": { "type": "string", "minLength": 1 }, "oracle": { "type": "string" }, "status": { "enum": ["empty", "authored", "adjudicated", "retired"] }, "adjudication": { "enum": ["pending_independent_review", "agreed", "disputed"] }, "run_status": { "enum": ["unrun", "run"] },
+          "task_digest": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }, "answer_digest": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+          "split": { "enum": ["development", "excluded"] }, "synthetic": { "type": "boolean" }, "may_train": { "const": false }, "may_index": { "const": false }, "may_retrieve": { "const": false }, "qualification_eligible": { "const": false }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,229 @@
+{
+  "schema": "dsi.threats.v1",
+  "$comment": "Threats to the local DSI system. Extends the website matrix intel.threats.v1 (T01-T12 cover the hosted pipeline). A test reference is '<file>#<test name>'. status: tested = the referenced tests exercise the control; unqualified = the control is missing or was never exercised. 'tested' is not a qualification: that needs an independent reviewer.",
+  "website_baseline": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+  "threats": [
+    {
+      "id": "D01",
+      "category": "prompt-injection",
+      "threat": "Text in a repository, document, log, model answer or MCP response instructs an agent to exceed its task.",
+      "control": "Authority exists only in broker state. Proposals with authority fields are refused whole.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/untrusted.test.mjs#a model proposal cannot carry authority",
+        "test/capabilities/untrusted.test.mjs#an injected proposal reaches the broker and gets no more than its role"
+      ],
+      "residual": "An injected agent can still misuse everything its role allows, and can write misleading findings."
+    },
+    {
+      "id": "D02",
+      "category": "unauthorized-operation",
+      "threat": "A role performs an operation, or uses a tool, path or mode, it was not given.",
+      "control": "Deny by default; pinned tool digests; fixed list of forbidden operations in code.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/broker.test.mjs#decision vectors",
+        "test/capabilities/broker.test.mjs#no role can reach a forbidden operation, even with a signed approval"
+      ],
+      "residual": "Only code that is reachable through redeem() is bounded. Every new tool needs a review for a path around it."
+    },
+    {
+      "id": "D03",
+      "category": "exfiltration",
+      "threat": "Internal data leaves through an allowed destination.",
+      "control": "All network destinations are disabled in policy version 1. Sessions carry taint from what they read; the declared class is not trusted.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/broker.test.mjs#a session that read internal data cannot send, whatever class it declares",
+        "test/capabilities/broker.test.mjs#policy edits that weaken fixed limits are refused"
+      ],
+      "residual": "Taint is per session. A writer that read internal notes can put them in a patch, which another session submits. The checks for that are the patch scan and the human who reads the exact diff."
+    },
+    {
+      "id": "D04",
+      "category": "privilege-escalation",
+      "threat": "One actor writes, verifies and submits the same change.",
+      "control": "Conflicting duties are recorded per task and actor.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/broker.test.mjs#separation of duties per task, in both directions"
+      ],
+      "residual": "The host authenticates actors. Two actor names for one model or person defeat this control."
+    },
+    {
+      "id": "D05",
+      "category": "approval-abuse",
+      "threat": "An approval is forged, reused, altered, applied to another change, or used after it expired.",
+      "control": "Ed25519 signature over the exact request binding, epoch and lifetime; consumed in the same transaction as the decision.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/broker.test.mjs#approval: one exact use",
+        "test/capabilities/broker.test.mjs#approval: every mismatch is refused and does not consume it",
+        "test/capabilities/broker.test.mjs#approval: turning the clock back does not revive it"
+      ],
+      "residual": "A person can sign something they did not read."
+    },
+    {
+      "id": "D06",
+      "category": "revocation",
+      "threat": "Work that started before a stop or revocation continues.",
+      "control": "State is re-read on every call; running work polls check(); a halt starts a new epoch.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/revocation.test.mjs#halt stops new calls, issued grants, running work and leases",
+        "test/capabilities/revocation.test.mjs#separate processes: one lease winner, and a halt reaches the other process"
+      ],
+      "residual": "Work that never calls check() is not stopped by the broker."
+    },
+    {
+      "id": "D07",
+      "category": "replay-of-state",
+      "threat": "Restoring an old backup brings back used approvals, leases or withdrawn rights.",
+      "control": "A separately stored anchor commits in the same transaction; an older copy is refused and recovery starts a new epoch.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/revocation.test.mjs#an old authority backup is refused, then recovered without old rights",
+        "test/capabilities/revocation.test.mjs#missing, swapped, damaged or shared state is refused"
+      ],
+      "residual": "Someone who restores the anchor and the database from the same moment is not detected. Keep the anchor out of the backup set."
+    },
+    {
+      "id": "D08",
+      "category": "audit",
+      "threat": "The decision log is edited or shortened, or itself leaks a path or secret.",
+      "control": "Hash chain with its head in the anchor; only registered names and digests are stored.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/revocation.test.mjs#audit: edits, deletions and truncation are detected; no path or secret is stored"
+      ],
+      "residual": "The chain is not signed. Root on the host can rewrite both files consistently."
+    },
+    {
+      "id": "D09",
+      "category": "path-traversal",
+      "threat": "A path escapes its workspace, by spelling or by a link created after authorization.",
+      "control": "Lexical rules in the broker, then a link-refusing walk where the file is opened.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/broker.test.mjs#decision vectors",
+        "test/capabilities/untrusted.test.mjs#resolveInside refuses links and special files that appear after authorization"
+      ],
+      "residual": "Node has no openat2, so a process that changes the tree during the walk can still race it. Use it on trees no untrusted process can write at that moment."
+    },
+    {
+      "id": "D10",
+      "category": "credential-leakage",
+      "threat": "A credential reaches a receipt, log or model.",
+      "control": "Sessions and sandboxes receive no real credential. Redaction is a second layer.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/untrusted.test.mjs#redaction: plain, encoded, wrapped and structured canaries"
+      ],
+      "residual": "Unknown formats and other encodings pass redaction."
+    },
+    {
+      "id": "D11",
+      "category": "resource-exhaustion",
+      "threat": "A runaway task consumes the host or the budget.",
+      "control": "Reservation before work; unsettled reservations stay charged.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/broker.test.mjs#budget: reservations count until settled; settlement is idempotent and never frees an overrun"
+      ],
+      "residual": "Limits are proposed values without owner acceptance."
+    },
+    {
+      "id": "D12",
+      "category": "host-compromise",
+      "threat": "A process with the host user's rights calls the broker or edits its files directly.",
+      "control": "None in this repository. File modes are checked, but the same user can change them.",
+      "status": "unqualified",
+      "tests": [],
+      "residual": "Agents must run as a different user, or in a sandbox, from the authority. That separation is a deployment decision that nothing here verifies."
+    },
+    {
+      "id": "D13",
+      "category": "actor-authentication",
+      "threat": "A caller opens a session under another actor's name.",
+      "control": "openSession is host-only and documents that the caller authenticates first.",
+      "status": "unqualified",
+      "tests": [],
+      "residual": "No authentication adapter exists yet."
+    },
+    {
+      "id": "D14",
+      "category": "sandbox-escape",
+      "threat": "A hostile patch or test reaches the network, a credential, the host files or another process.",
+      "control": "Linux jail with its own namespaces, a minimal pinned image, a seccomp filter and no capabilities. Probes must pass before any job runs.",
+      "status": "tested",
+      "tests": [
+        "test/isolation/runner.test.mjs#an unsafe host is refused, never relaxed",
+        "test/isolation/runner.test.mjs#qualification: every probe passes here and nothing is left",
+        "test/isolation/runner.test.mjs#no job without a current, matching, passing qualification",
+        "test/isolation/probes.test.mjs#the probes detect a weakened jail"
+      ],
+      "residual": "All jobs share the kernel of the VM. A kernel exploit defeats the jail; only the disposable VM contains it, and disposability is attested, not measured."
+    },
+    {
+      "id": "D15",
+      "category": "malicious-artifact",
+      "threat": "The output of a job or a hostile repository carries a link, special file, binary or Git setting that acts on the host.",
+      "control": "Only a screened text diff leaves the jail. Repositories are read as Git objects, without filters, hooks or replacements.",
+      "status": "tested",
+      "tests": [
+        "test/isolation/jobs.test.mjs#unsafe output is refused at harvest",
+        "test/isolation/jobs.test.mjs#a hostile repository runs nothing while it is read"
+      ],
+      "residual": "The text itself can still be malicious. That is a matter for the patch checks and the reviewer."
+    },
+    {
+      "id": "D16",
+      "category": "abandoned-work",
+      "threat": "A crashed, cancelled or replaced worker keeps running or delivers late output.",
+      "control": "Jobs die with their supervisor and are swept from a journal. Output is accepted only under the current fencing token.",
+      "status": "tested",
+      "tests": [
+        "test/isolation/recovery.test.mjs#a crashed supervisor takes its job with it, and the next start sweeps the rest",
+        "test/isolation/leased-job.test.mjs#a halt, a lost lease and a budget breach stop leased work"
+      ],
+      "residual": "If the state directory itself is lost, an empty cgroup can stay behind until reboot."
+    },
+    {
+      "id": "D17",
+      "category": "verdict-forgery",
+      "threat": "A writer passes a bad patch by cheating the tests, editing the verifier's files, or presenting a verdict it made itself.",
+      "control": "The verifier runs its own cases, compares output outside the jail, and signs the receipt with a registered key.",
+      "status": "tested",
+      "tests": [
+        "test/review/verify-in-jail.test.mjs#real runs: patches that try to cheat fail",
+        "test/review/verdict.test.mjs#a receipt that was edited, unsigned or signed by someone else is refused",
+        "test/review/verdict.test.mjs#what a run must show to count"
+      ],
+      "residual": "A patch that recognises the verifier's inputs can still pass."
+    },
+    {
+      "id": "D18",
+      "category": "unapproved-submission",
+      "threat": "A draft is submitted without a person's approval for those exact bytes, or twice.",
+      "control": "The bundle is rebuilt from its evidence, one signed approval names its digest, and a lost reply leads to a lookup and never to a second call.",
+      "status": "tested",
+      "tests": [
+        "test/review/submit.test.mjs#submission: nothing is sent when anything changed",
+        "test/review/submit.test.mjs#submission: a lost reply is reconciled, a failure needs a new approval"
+      ],
+      "residual": "Tested against an in-memory mock only. No live destination is enabled."
+    },
+    {
+      "id": "D19",
+      "category": "resurrection-by-restore",
+      "threat": "A restored backup brings back withdrawn evidence, a pending approval or an old writer lease, or is itself forged.",
+      "control": "Restore applies the surviving anchor before the switch, deletes withdrawn records and their dependents, starts a new epoch halted, and accepts registered backups only.",
+      "status": "tested",
+      "tests": [
+        "test/ops/operator.test.mjs#operator path: init, revoke, back up, lose everything, restore, resume",
+        "test/ops/operator.test.mjs#a backup never takes the anchor, a key store, a link or itself"
+      ],
+      "residual": "Drilled with a small synthetic store. The knowledge and memory stores of #8 and #27 have their own watermarks and were not part of the drill. Backups are not encrypted by this tool."
+    }
+  ]
+}

@@ -1,0 +1,5732 @@
+{
+  "artifacts": {
+    ".github/ci-verdict.json": {
+      "blob": "4cf80c6c595b5360224087cc608669a073dc76fa",
+      "bytes": 2431,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1434d6320f36b6a0c349a2a5bf05e492a6319b75a051b613eb4834750a781b72"
+    },
+    ".github/workflows/ci.yml": {
+      "blob": "8a8b0a25661a29c93bc96cf3146ab6d645e91a2e",
+      "bytes": 2633,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "workflow",
+      "sha256": "1cd2b0b1fa16fa894568bbda40a7627cc2793e268b390b8eaae44feb2d686292"
+    },
+    ".github/workflows/intel-coverage.yml": {
+      "blob": "5fb98870757ec0aee0892f6a95d4cc0811682d57",
+      "bytes": 2299,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "workflow",
+      "sha256": "6e2a12f35ac3c8676e5158af66b91bd827a1478d750307694d4504a9bb4e7a8f"
+    },
+    ".github/workflows/intel-infrastructure.yml": {
+      "blob": "3623f10c4f0cdc084c6db5ad0ebff5bb1399b4c8",
+      "bytes": 5476,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "workflow",
+      "sha256": "7af47e13d4941916c24055f602eaff7deda6308417490dbb02fa0f9be1ba4d05"
+    },
+    "assets/js/api-client.js": {
+      "blob": "6f1aee60f24de7735321285c69b0ad41f46fb928",
+      "bytes": 16799,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "8aecf72e2d1150904c9519f233f317c1ef60089fc2d6aaad4e5a9f5cfac9c3b8"
+    },
+    "docs/architecture/recovery.md": {
+      "blob": "23cb6c5dfc7e437c50ac45060dd8f85a3177c653",
+      "bytes": 25837,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "2ee1d55a7a2ee7197c21294ac6af46b60405787a8bcd00b17c32474e835ad1be"
+    },
+    "docs/decisions/cloudflare-network-admission.md": {
+      "blob": "85f77d43f57cb178ce181a89dd293abcb615fcce",
+      "bytes": 29223,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "db754dc7098348bf5a9adaeb3c9fc3c8ae87d38f4af69825abaf1503e88bda5c"
+    },
+    "docs/decisions/ethereum-pilot-decision.json": {
+      "blob": "cc8fb1fccf1774bc5aab42e40c171d296629687e",
+      "bytes": 18283,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "448cf066f701e8551f2e56a3c6fe6f25bc34f8c0a590eaf01abd497d9e8bace1"
+    },
+    "docs/decisions/first-non-evm-adapter.md": {
+      "blob": "1e827d0faf42b6e2275c94168774cb4852f492cc",
+      "bytes": 11034,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "5dcdf7879cbe512c4c8bccf6797c64ea1adac2009da36a6eb6a1e10d6bbb104e"
+    },
+    "docs/intel/admission.md": {
+      "blob": "cc05a8da8c0a4da343d3957cfc38429e8bd56504",
+      "bytes": 7200,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "484c8e6cf76e32f9e563fb35bb282d62b56b505c43d13d129cc3c3c3f7890010"
+    },
+    "docs/intel/adversarial.md": {
+      "blob": "d677acc1fb59c9a400c2b5a54c482fb30935b4f9",
+      "bytes": 8908,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "496a8d9c001ca320a9b63071314d83f57ac73d7f1545f8599cb4244db360808d"
+    },
+    "docs/intel/api-surface.md": {
+      "blob": "dee6870e570b7c2b99272dbd4a13d5367826b48a",
+      "bytes": 7642,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "dc01630ee1e6684a51b2b5b658a5d6e1a35672bc71df210eeb6c95b9a40db736"
+    },
+    "docs/intel/architecture.md": {
+      "blob": "0e83c78f97046372e48283e7ea9aea4f89e9b02f",
+      "bytes": 13991,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "b7b9f963bc5de6acc5be6233890ac1529e19188529d85e3c44db1cd16e2d3487"
+    },
+    "docs/intel/backfill.md": {
+      "blob": "31bf8e2f6413787f541a15298a6047f69f256820",
+      "bytes": 10088,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "1cd1540475d4290841aa8b9763f237063955bcf3da2650574298e421bb7fb809"
+    },
+    "docs/intel/backup-restore.md": {
+      "blob": "ef6bcc39bce0f75ee4a9cf017498e37c66c96f93",
+      "bytes": 12003,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "4e4e39ba904170f07eb44dc3eec7ee19722c0b97461a53b8edc518bf0d4ec65e"
+    },
+    "docs/intel/benchmarks.md": {
+      "blob": "7c5b11a586035451dda532b618a60ae0fb572149",
+      "bytes": 18172,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "b6ebdd18b7918fc42b51c5c3f302a5ebc5b674635a85479207adc1e5bcd28c6b"
+    },
+    "docs/intel/blockchain-accounting-specialist.md": {
+      "blob": "a8258396ab06c06f46e16a6bb10a511ac45c1d4b",
+      "bytes": 8889,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "0a50f4ab07aa6aaeac38be3707bc49bcd1f4490157d90af98fb1ffc88be21ced"
+    },
+    "docs/intel/chain-accounting.md": {
+      "blob": "f3ff71dae88c1345220229e0592ec13bc55e1655",
+      "bytes": 7320,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "24bfa420ad7435ac7724a4d34f94a2b83032a339b37e71d88e3c63624dcd35a9"
+    },
+    "docs/intel/ci-artifacts.md": {
+      "blob": "9f2af5d15f5b15d30355d395e22432d75c37eb1e",
+      "bytes": 9427,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "fd9717d69d38a7331627aeb46cc9ba7edbc45eaae4d4c4494487b915fd9208ae"
+    },
+    "docs/intel/ci-debugging-repair-specialist.md": {
+      "blob": "503739272bc0d7d23d8d9dd43fcce27ff406b42c",
+      "bytes": 6263,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "13032de68e95fa2bc0f59441ac9726f71520cd0932e8aa41ada65a42ed2c742a"
+    },
+    "docs/intel/ci-instrumentation.md": {
+      "blob": "0402c8d14aa4f9fe5f113a10279fee41bc53333e",
+      "bytes": 17446,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "8ff07ecb43807cb674e0e3335373a53b100cef8856512aa1302a04ef50776935"
+    },
+    "docs/intel/code-graph.md": {
+      "blob": "cbd56066aac69ae80f0a30b8bced5b5780a3b671",
+      "bytes": 6316,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "ad9ac4d818fbb48cf879dfee71a22a2f8cea5c08b943e4797c4d98a4bf0ed9b5"
+    },
+    "docs/intel/code-index.md": {
+      "blob": "2f382311260183cb4f1b2b9fb629237b01bd233b",
+      "bytes": 11372,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "b56aaf221568cc9e13bb14947956d1ec0ce310184d41e8d29213b1003b7d7576"
+    },
+    "docs/intel/collector.md": {
+      "blob": "51b5654fcf48fd0ef3bde1fe664cade7acc3e02c",
+      "bytes": 13552,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "1c1b0903fb677f0d482b5a6c6b831113d37ac26cdb3bc7e9b64655b7aa8a3d15"
+    },
+    "docs/intel/collector.workflow.example.yml": {
+      "blob": "6798a7fd086ca7eb84691e447488275a6c48f350",
+      "bytes": 1693,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "532246f17cfcd8abba34be9db5b2b9d0ae0dce38ffcc15310e644a7180271234"
+    },
+    "docs/intel/context.md": {
+      "blob": "1103158e43f36aff76c14f8d0485aecd4e7e1b2d",
+      "bytes": 7039,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "3e79c77d1eeee322702ea2bfec596d2719bad00bacdb48435499a1c80bc6a889"
+    },
+    "docs/intel/continuous-evaluation.md": {
+      "blob": "706182c16fa4381c1fb254785e09db9d7f049beb",
+      "bytes": 17024,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "f4ec50b720717644608757b399d027bc814e3087b4d83bad2bcdfe30fcebdcd0"
+    },
+    "docs/intel/crosswalk.md": {
+      "blob": "422e96cd36727beddd3f8f30a1ce18141c453eab",
+      "bytes": 8498,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "3eb283d0cfa23ee4c5078aa52485c020d19522ab461f4ade4b8db790da148863"
+    },
+    "docs/intel/d1-schema.md": {
+      "blob": "e21865ee63d1d23f95c8eafc3e906051de8acbc9",
+      "bytes": 7014,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "4c9892d9036e07690c60c68fd3c4d96cfb08cade39d74740c98cbececbbda149"
+    },
+    "docs/intel/experience-consolidation.md": {
+      "blob": "d8c659da8b7650eb205f98824dd371d23dde611c",
+      "bytes": 7111,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "b2cebca93177a9b8358e3584eaf5c2163511875964288e2600d15b547c2faa52"
+    },
+    "docs/intel/experiment-protocol.md": {
+      "blob": "8ec8c7cef59ae99076782c304ade7a714198872c",
+      "bytes": 7421,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "ca5645e7bf3eeb5c8ec926b0010228c1b6092870a91c0d98a095ff7956192e7c"
+    },
+    "docs/intel/failure-intelligence.md": {
+      "blob": "0c74f69d94663528d6c1d8814bdb8edf1215e0e9",
+      "bytes": 22450,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "c81857828874ac5182620f3ddb23702fc2bd7337a75230eb4cee8146b76ad86b"
+    },
+    "docs/intel/failures.md": {
+      "blob": "563031f0b6890ed4346be82569008830ef5f5f77",
+      "bytes": 8246,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "65c377e916a4f9599acdf7661cd76d99aa383e4feb9c894e9ba7ce33d300d1b0"
+    },
+    "docs/intel/financial-invariants.md": {
+      "blob": "3902a6cce376a05e158df14d077c2f1d5688bc29",
+      "bytes": 30324,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "d906ef23a96c443a6d3709c2570323b962644084508088871c8e1ac371f6ff2e"
+    },
+    "docs/intel/financial-risk-specialist.md": {
+      "blob": "67a8e0be2cd88da37a569ec46b2c4003269cc095",
+      "bytes": 3054,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "b859b34425453e7b080ce8bc37ca1fc48a07a29e3d39cd90432d39b5f8c2e46e"
+    },
+    "docs/intel/finmath.md": {
+      "blob": "41a74febc2f2f2e19d60667e8b48b82ab2e709e1",
+      "bytes": 11875,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "59e03dae5b61ed8faa5cb97fb6b7e4a9eb29da73d42a3aeb070003b0f04c12a6"
+    },
+    "docs/intel/hardware.md": {
+      "blob": "d46d8bdbe67550a97a25db3b761b8dbfe3f2093d",
+      "bytes": 6689,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "3810636f1a8e10078be5ca9e38ff4e262063e7583941110db4c12d3dd5e89aac"
+    },
+    "docs/intel/heldout-datasets.md": {
+      "blob": "f4fc1a115a17edce004215b65c0dd4d80a01c328",
+      "bytes": 6314,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "fbb99dfa30bca2fc8661391904c35e8f2befc6dfcc12d35f13ccefcb5401e1ca"
+    },
+    "docs/intel/identities.md": {
+      "blob": "50e0cf0b34bfd22c3f585b5452c505d134cc1499",
+      "bytes": 8695,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "3b08c710a574fdf2a569910811c21c9536b4f1e7314da5f1f0e4fab96c0a7f98"
+    },
+    "docs/intel/infrastructure.md": {
+      "blob": "820a4af577cdaad1d71abe807c654c7783faa4f2",
+      "bytes": 21374,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "92175c696d3409f65beb44c75ea4e21434aebfb7624c35cda70ae4e03aebfcf3"
+    },
+    "docs/intel/ingest-api.md": {
+      "blob": "eaf2a83f33212942b58275a317c1f510fe433469",
+      "bytes": 9838,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "b091034a2ccda71cab4259a0166aa93a808ca08ebea92245b0412c768736ea7c"
+    },
+    "docs/intel/ingest-validation.md": {
+      "blob": "3da36362ed37dcef4f5cc295f33b75d310931b0e",
+      "bytes": 7338,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "61d82876b26163cd0313f978873aa11ad789fc7e737fd203d23f39e249dd1af4"
+    },
+    "docs/intel/isolation.md": {
+      "blob": "4fad5732869b32c07a5f845e1ea3758ef186a471",
+      "bytes": 8016,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "bc017a8db9a67c73b92bb54ce0e128cdc41c829b6b5111469c518cb7ba998873"
+    },
+    "docs/intel/limits-and-shutdown.md": {
+      "blob": "ff96ec78a7de5abdc490435af5eaa9d75300e270",
+      "bytes": 8384,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "0027c95f42c66ff3e24383ca547d1330123a8acdfec8cb8a9178bbef5348d4e3"
+    },
+    "docs/intel/master-register.md": {
+      "blob": "cb1d5648163eb7255c52720a1d3d47e291bc4d41",
+      "bytes": 11972,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "f19e6ec15ac1a55a1e20482efcc65f72d93667561ba5ab8e4c198cc1bdef1391"
+    },
+    "docs/intel/model-registry.md": {
+      "blob": "d759d97757d1107967f1a6ee3b968138cabd13e0",
+      "bytes": 8347,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "2a5d2ac111ed67a5961019810c3dd9577d5f18b1376b679839c213e560b73473"
+    },
+    "docs/intel/model-validation.md": {
+      "blob": "665b23fdea6b3751305fbc1d5facb5efb0bd55ab",
+      "bytes": 27214,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "d937c2e41f597777ea2df5b9823a10f774388dcfc6b498250a39b406ccc4d78e"
+    },
+    "docs/intel/negative-knowledge.md": {
+      "blob": "82e4e7ec0fff8818740b48413753f09b9177d9e0",
+      "bytes": 8288,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "d46a8e5689523c755f9c584203df19e69de7977f9baf10fa9747ff797a1bd814"
+    },
+    "docs/intel/negative-tests.md": {
+      "blob": "95adfcba08a0e0f32db3fc4ed4c1592b55fd8272",
+      "bytes": 6783,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "3faa59dfedc1f3c2fcbbbc2e9f05398f16a194b12be050debb3212795a73ea78"
+    },
+    "docs/intel/numref.md": {
+      "blob": "7986558cdbbbbd7cd2c3eb173772ccd71244248d",
+      "bytes": 6704,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "0391092551e1001280e70646d1dd594d93d79bf558b1cecef5c77f3f3d6e6ec1"
+    },
+    "docs/intel/patch-verification.md": {
+      "blob": "1e16751083ff0f54c06543f122d307c0a00848d0",
+      "bytes": 5886,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "59cb69e889c0f3c8ad8920c561e16bde846dfe54d4ff31fc95bee6bf92c41dc1"
+    },
+    "docs/intel/pr-submission.md": {
+      "blob": "11cd9c134e1005c4533f645ea9f5b14f97feb0b7",
+      "bytes": 7795,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "50218512a4ca1c1321ccb58c28fa0c54a9f5414bfd3237da78d04571825ebcc9"
+    },
+    "docs/intel/promotion.md": {
+      "blob": "51947f21de974846ff42bf4881a80947c015e321",
+      "bytes": 11995,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "04471fde219cc90fd2be888e07eb9aa8e46f41247e5143778b04978ace792f22"
+    },
+    "docs/intel/provisioning-2026-12-20.md": {
+      "blob": "f341bbcd6cf9b9f1fe3d06cfd6e74c1070b44735",
+      "bytes": 4094,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "9eae3fb32771ed7d53d3c6fc2d0073fc25e7c19d51597d7f12f3d6bf97ad7115"
+    },
+    "docs/intel/qualification-targets.md": {
+      "blob": "5595ea045edc984b9adf2fbcc77c0f4b74888dea",
+      "bytes": 4261,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "f857f7cfb229730e227cd0615f831652aa157940ce228b7cd4a6f759fdb03461"
+    },
+    "docs/intel/qualification.md": {
+      "blob": "8dba3f6fb128be028e64a6c872e91b8b7d328aff",
+      "bytes": 8639,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "2835c7367d20c6df6561ad0c9e1cac6e9937a11aecde3c2cb21242b21273da7f"
+    },
+    "docs/intel/quarantine.md": {
+      "blob": "2282ef313823c038949de4fba6b0ce0425b4438e",
+      "bytes": 15340,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "c7af6a8442be36fe039a3c3ef1cf03f7a2a2796d1023f4946976d3b596393f8c"
+    },
+    "docs/intel/queue.md": {
+      "blob": "45db2026586dceb3af07efd44f1d75d6668385b0",
+      "bytes": 24171,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "33a81293b8382dc29c7f768541f378a9fd15d7efb4b8f1ef6b04dc3902b780b7"
+    },
+    "docs/intel/r2-cas.md": {
+      "blob": "ad5b6d04d746709eccc10228199485669a38b7e1",
+      "bytes": 6755,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "b282e0ff10337cd218ec2ebbfc6a2025e5876d601ced05858ed9fe879abba02e"
+    },
+    "docs/intel/redaction.md": {
+      "blob": "1fc5e230d02b91c85c0ef993171a77da7f168d34",
+      "bytes": 10451,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "0dab645fff3f50cf71653fa658da64635c6e937b326e13f9fb1a73bf99b24830"
+    },
+    "docs/intel/regression-fixtures.md": {
+      "blob": "058f9ce99c9e70b33d5ffa2f986a6c8991478408",
+      "bytes": 11046,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "7a44abd4a4de5d996d74f6907c7446004338114f1e85b56ed739041645b25b41"
+    },
+    "docs/intel/release-channel.md": {
+      "blob": "dc91fa9d14fc3372f64361ce7d2517a14195136d",
+      "bytes": 7058,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "cf6615ce4acf4733e07084a20683077a60db09fe594cce2f95d98a583486d009"
+    },
+    "docs/intel/releases.md": {
+      "blob": "d2c2330e8a4f5ab69914bd4810c685ec65ca4315",
+      "bytes": 6379,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "452298697585c76d5e7fba57d6b0128486adf8291728414e4b39b59bd8b5a1c0"
+    },
+    "docs/intel/repair-replay.md": {
+      "blob": "ea378d4d2bffd1be91450398043b5b7fe5311287",
+      "bytes": 15821,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "beac7bd48ec9ca3cd14958a19cbaccf80dfdf44d867ecd19f3746f8a0121cbb8"
+    },
+    "docs/intel/repo-index.md": {
+      "blob": "19e963818a477dee179cf772c0b4c94bd2ca4f32",
+      "bytes": 7513,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "a0bfccdbe2784851c4d79db1ea604bb380e4b81e83095943a0e95c9ec182ca58"
+    },
+    "docs/intel/repository-comprehension.md": {
+      "blob": "ee85094c7deaff11baf2c8db58aad8346e1bffc0",
+      "bytes": 3060,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "80c7c07eff7902c5f438674c85bb303f4100073693abf6ebd1bbd92466c8aa2e"
+    },
+    "docs/intel/resources.md": {
+      "blob": "264f02b09f14664625586d7ce892b3aeb7c38936",
+      "bytes": 6682,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "e4672e789d125eebff07e941bd178d48e83dfe81118d32e0c69d989e7a862862"
+    },
+    "docs/intel/retrieval.md": {
+      "blob": "0d39029c0c95156cd6c2b58c843c4677126e07a6",
+      "bytes": 7778,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "57d201553dcb6db5dd51d93a5e30d1023b1003a55974229975d058d21b4419f7"
+    },
+    "docs/intel/reviewers.md": {
+      "blob": "d8d2e90c17e39e861a600ac738b3ce0a5257d530",
+      "bytes": 7908,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "bc065fd87587704b151a30209afa42231070cc348d2904d364ae74a5d0b9dd50"
+    },
+    "docs/intel/revocation.md": {
+      "blob": "65cdf15ee19158b67a60602ae6d7b95c95b1fab0",
+      "bytes": 8783,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "5b94064d44f5b4f55943f6dec4a64d60e047b109da93fa4dfea775fe7f1a3af1"
+    },
+    "docs/intel/rights.md": {
+      "blob": "8f19472ac1aef5b49b0a7c04218faf9915e0874f",
+      "bytes": 7376,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "bef07866b56fe09dbbf9137af96aac317a4865af2e79f68cb6d8d0e5bee69cfe"
+    },
+    "docs/intel/routing.md": {
+      "blob": "cfd5921c612930f6114f11cac16dd189abf196fb",
+      "bytes": 7223,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "2d6b823e568b45a9019e1709532dd138f074145d0965870d0f606b5389d89d59"
+    },
+    "docs/intel/runtime.md": {
+      "blob": "f1865db0000fbfe969f7c5b767b4d5065b69280a",
+      "bytes": 9870,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "c33bbdf7c6824e3a3fd83a187479fbe8ab4085a0295bff497e4843e30fe02038"
+    },
+    "docs/intel/sandbox.md": {
+      "blob": "a901dafe72c2cfb5202b231847fe958a21c4e645",
+      "bytes": 12694,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "4204557400dd92f1e3e92252887298f3a679b111f5608b471fd9bea1cc6b6150"
+    },
+    "docs/intel/secure-coding-specialist.md": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "doc"
+    },
+    "docs/intel/signatures.md": {
+      "blob": "410822c5c55474d99d8930feeece9b77af5a42f9",
+      "bytes": 17902,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "4f4a49ff6bbc2904ab84bfa74547effc5bd08d75def2c9281df37699c2449add"
+    },
+    "docs/intel/stress-benchmarks.md": {
+      "blob": "856c6a73cf0565f93d068ded122d09b0da5e8574",
+      "bytes": 40723,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "297e55e380c3619505be72af2c27faea368e497903367bee6c415fd7f1f60f99"
+    },
+    "docs/intel/sync.md": {
+      "blob": "ef8c021a3bde42bbea868f81f9fd8e4faf054ac5",
+      "bytes": 11110,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "8d65d181817c2603a0c7cb5252469f95fe30bd47c98f864604bb57e06d3c00a8"
+    },
+    "docs/intel/test-map.md": {
+      "blob": "e55c6dc24be61e0f1c761276d2d702d2fd255777",
+      "bytes": 8062,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "doc",
+      "sha256": "2fc617c52f59563fd1efd403670126ee9e8898f2994dc9f091ae141bd118a35f"
+    },
+    "docs/intel/testing-verification-specialist.md": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "doc"
+    },
+    "migrations/0016_job_state.sql": {
+      "blob": "93d70eabddccfa8e81a9e306b6335a3e60eae528",
+      "bytes": 4502,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "migration",
+      "sha256": "9ec264a7232cd05d883879906d0d7d5218a2be9d3ee087b3fce2bf2a6fef32a4"
+    },
+    "migrations/0019_model_registry.sql": {
+      "blob": "732dd30161e54861c454fe956a6731a56139d517",
+      "bytes": 7725,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "migration",
+      "sha256": "b33711d76ab7a6ea364a9ea66683ff4326b0c1ab6f258ce85c91da385fd178ad"
+    },
+    "migrations/0021_risk_snapshots.sql": {
+      "blob": "07f8682d4b103a2c0696fbc82482d7f3730925b9",
+      "bytes": 4748,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "migration",
+      "sha256": "cf788ddc27d9d12f5c4fb5870a9a4cbd51e01ca9aeb6878ce59ceae61e50351a"
+    },
+    "scripts/intel-backup-rehearsal.mjs": {
+      "blob": "ea9bf2f6f368c6ed4daaf8cc125974c440378291",
+      "bytes": 16546,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9f320bc783e968ecb022c21c1bb9f95f5100b31639aa82af5a335fcb20249347"
+    },
+    "scripts/intel-bench.mjs": {
+      "blob": "f9032b4a9d96bcc2dcac9963b863cbe560e8c10f",
+      "bytes": 7530,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "5e2b443193eed92109d48e0a646553efbdf8189b20b9dac786a6d460579ed247"
+    },
+    "scripts/intel-deploy-gate.mjs": {
+      "blob": "46f5cc61a3bc42061c4f69a580e98bba67651f34",
+      "bytes": 3806,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "730a2aff6e0a42c46f70c67bc114405fe81f2153c9f6112a3e46b4517024f3d2"
+    },
+    "scripts/intel-infra-check.mjs": {
+      "blob": "7a1bb84da07427704fd8bba4b8ee4676f9198d89",
+      "bytes": 8922,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9d7873ecc583fc82833652a56b690e3435fd078889856af41ec3e57bac33a811"
+    },
+    "scripts/intel-isolation-check.mjs": {
+      "blob": "94d45bb89dbaa4c6b5c18560fd564ae55bca470e",
+      "bytes": 5576,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "67eed400324f9e2d530a43e421bc3a05df444e91936c12e77e65e8a3cc04691c"
+    },
+    "scripts/intel-secret-scan.mjs": {
+      "blob": "a75c9342dfc8e40ef05cafb91772670ba709b3fc",
+      "bytes": 3308,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "8a27e4d3a4c67c9fbdc50fbb92f9d80ce42f1aca3fe01c4eb079cec6eebf07fe"
+    },
+    "test/ai-narrative.mjs": {
+      "blob": "d9ec9f53f2324fd5987da90be2f2638049a9d301",
+      "bytes": 22529,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "64562e07b4b4d88cca49f9615970559a9e7d873050f7cd06f0f2b50ffca1eccb"
+    },
+    "test/alert-pipeline.mjs": {
+      "blob": "dbbe5af4836c71cd18a7e08e6cf33626975e9073",
+      "bytes": 16746,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "f9ef83f4beba13553d626755a9199096efee9cfee553f780c65daed3f4aaf003"
+    },
+    "test/chain-conformance.mjs": {
+      "blob": "05d7e3eff2c86ac8235e6db28852b30c485b9a04",
+      "bytes": 9804,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "09cf18458f95b5a9360b051d6f587e213690649cb1d31f9754cabbdbf26ba124"
+    },
+    "test/ci-intel-coverage.mjs": {
+      "blob": "29a142c9c3743cc2b6be678441ac858566b9a7aa",
+      "bytes": 30663,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "a36e8f6545bee1139fec6e7df133ea4bb40922b5c73624be0db94252b5562948"
+    },
+    "test/ci-intel-emit.mjs": {
+      "blob": "88a2786d726997f50651b0d73d9fed22d9c6790b",
+      "bytes": 22106,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "d00199c9b5d16323bf37e985160eb129d261832738204a967258cea5e4a4768d"
+    },
+    "test/ci-intel-schema.mjs": {
+      "blob": "8dbfd79e603575caa6ee0279226daabc7ec4d357",
+      "bytes": 19272,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "3312072ff3a5e9c5a4be180971ee594d4c10c75f73ddc89924ea52cc717f9e25"
+    },
+    "test/intel-admission.mjs": {
+      "blob": "468f7379d89d496d811ae9a3f5ca8496b9ecb41c",
+      "bytes": 30977,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "6eae55121189fbce12ddd28ea02fa0044e67b08fbe7b55bf17c2ba93346b3d14"
+    },
+    "test/intel-adversarial.mjs": {
+      "blob": "49303deea6d72295ef906a80822c62896d3c987c",
+      "bytes": 36922,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "cb762a3d29327aa2c28c465fc66a84d0128b55995bebc3063cb5dc03fbbea039"
+    },
+    "test/intel-api-surface.mjs": {
+      "blob": "3a3ddedf6c513630414bc39a77da8d03652b2dc4",
+      "bytes": 28407,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "d836e9edb8c0542fb2359579aaafd901360f440c2c56ed2e5606ccbe46e1ed3d"
+    },
+    "test/intel-architecture.mjs": {
+      "blob": "07967e1529e1ffde3a523654c50a7dc04b9bad89",
+      "bytes": 10906,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "6b54d05d575869f85d1c8962888585f7d80063661843d045fc1640ccec1e1f97"
+    },
+    "test/intel-backfill.mjs": {
+      "blob": "8a7f8d08734aba0e5abf4b96941fa2267c538deb",
+      "bytes": 33165,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "a3bc3fd4943a36b90f3e5236c5190fc34c3778967a92a6cac8ef324c0b98dc7c"
+    },
+    "test/intel-backup.mjs": {
+      "blob": "988bb066dc97b569a9127b16d1189edb89979504",
+      "bytes": 40030,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "89755e68962f9ee26f5aedacdb960ccd25b01e5535de73ee36b02d506113778b"
+    },
+    "test/intel-bench.mjs": {
+      "blob": "c734e1455dc289a13018fcd9ad76ee6f07d1d73c",
+      "bytes": 42164,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "61e4c52ead875a02be6c262886333258ecd298be7c8964134d163bb5ad93739d"
+    },
+    "test/intel-blockchain-accounting-specialist.mjs": {
+      "blob": "149161d50c13580bf64ef271659ae19a2aad04c7",
+      "bytes": 16526,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "0433991512ea4bf5a3a69fe160d57f2625ac9a984ef91d62b11d99f32c5b4666"
+    },
+    "test/intel-chainacct.mjs": {
+      "blob": "ebaf46a2599a77032e7fbad6148aea87ffcdca87",
+      "bytes": 27548,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "e2526fb998e175882649e9520905e2eeeeea80e4238f59ad12a829802ddd5d06"
+    },
+    "test/intel-channel-store.mjs": {
+      "blob": "03957deb1ce76b80bc6313aa592ba8d3fbc6319f",
+      "bytes": 26173,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "d29c01b94aad9583ee2723b22cd390b224a22b8b20cea32a8365246d270d28ce"
+    },
+    "test/intel-ci-debugging-repair-specialist.mjs": {
+      "blob": "fc11e1b24540d1cfeab2158988d17b147897b2dc",
+      "bytes": 15319,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "20b3dc1eca9571fac360821a6208495394007c0880032d77824fe97b7f718420"
+    },
+    "test/intel-code-graph.mjs": {
+      "blob": "f912a756edb757703eeedbd7d40fc2931d1077cf",
+      "bytes": 23955,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "5006224534fbea0afa3a9b527905b50fab228a1f1b864e066e8fb5e8656b58c2"
+    },
+    "test/intel-code-index.mjs": {
+      "blob": "85f3198cc0aa175d31e7ff087526e4ba09e3b910",
+      "bytes": 20684,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "51e4ce3c89b20851cbf581e56413045962d2bba861932d95883044700867095c"
+    },
+    "test/intel-collector.mjs": {
+      "blob": "ef8c62386bb06a52aed522f83a05123436309f30",
+      "bytes": 47287,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "9193cd7463731a4cdf5c1e8eb07cd25a3d0f52c726b71ab357ca91058f7e412d"
+    },
+    "test/intel-context.mjs": {
+      "blob": "62431fdf70a6a93bcc4d58091ba0e59601f00237",
+      "bytes": 20126,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "8a269538e733ecd67c7c8a8cb8850c8340a9ece8fdb27b969e2ace4043004eef"
+    },
+    "test/intel-crosswalk.mjs": {
+      "blob": "9e5cba5ae18364db14c19b200d2f339136d5ff5a",
+      "bytes": 28926,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "731631489708d0393fc30ddacd62872a2f1204e13bd503bbcb78b7f500301871"
+    },
+    "test/intel-curriculum.mjs": {
+      "blob": "221ae55f267d9346128063e259cd41e0c2457585",
+      "bytes": 18177,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "10478a873b111972a977efbc7204d410f7bc1039a53885fc7a8d71a68148e90f"
+    },
+    "test/intel-d1-schema.mjs": {
+      "blob": "6c855886b79afe844766bbec0de3bd9969fc4e1e",
+      "bytes": 24203,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "0226056e3e20f1233202bd4a1ed8ba4dc188499714eec986733a4a736d5a0634"
+    },
+    "test/intel-experience-consolidation.mjs": {
+      "blob": "b7fd327aec0c8c1565a75cf5a996f67de34242bb",
+      "bytes": 22604,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "12c41b221842751e8029cd9cefa51463c2ed87cdf3b64f3dec1f88032fe12888"
+    },
+    "test/intel-experiment-protocol.mjs": {
+      "blob": "496cca19a704bf9933400f95954e872358bbb50f",
+      "bytes": 17847,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "c7c315942b794579085d9f669e366bcb004229830638f1ee926e0167d4bcfab9"
+    },
+    "test/intel-failure-fingerprint.mjs": {
+      "blob": "8bd3b5762651e1d57cc6ce495078d2f050bed234",
+      "bytes": 15889,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "e92e13a4b2194a6021aaee85875e8fd987b04232d4375cfb89daeec2969c940a"
+    },
+    "test/intel-failures.mjs": {
+      "blob": "62d8d5970987bbd1b4c5246c9358584b88d048a4",
+      "bytes": 21772,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "13b4f3ed0123c03f9b795836b076f2f0b02eb778257eef9da02e42f623a3ef7e"
+    },
+    "test/intel-financial-invariants.mjs": {
+      "blob": "fea155e1a761bd971266e467be5c7e6d7b38a3a9",
+      "bytes": 43401,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "91b392b4631320feeebcc86554c43f2b194b83518a32e7d66447e83f5a03b4bf"
+    },
+    "test/intel-financial-risk-specialist.mjs": {
+      "blob": "0c862b47fa49d47d12a24c7fc237470edee7baff",
+      "bytes": 10094,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "52b3d53a291d8fe8c9d35b2587048a4e3b7a3108107ab2d8299abaac6a740cb5"
+    },
+    "test/intel-finmath.mjs": {
+      "blob": "57d7589a980d0f0180100427c73aadc157a101c2",
+      "bytes": 27430,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "cced394612a14651088f048350da74669ee0aa8b38dcb9132e10d1cbf1fa1895"
+    },
+    "test/intel-hardware.mjs": {
+      "blob": "36164c3fccf889df3f003dd199326a22f2142069",
+      "bytes": 19535,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "363ddbc531d538494cffd8016b62a9993ae80ab5e495889917cfe17b4ac1a66a"
+    },
+    "test/intel-heldout-datasets.mjs": {
+      "blob": "c7e4632372f801a4b0badf3d94147014e9ce07a7",
+      "bytes": 16366,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "4093d977c914cd651b0622cc6f01fd9d99a45db9fbc04af0dcecfb8e28b8444f"
+    },
+    "test/intel-identities.mjs": {
+      "blob": "3ae46f13ea042ca4e153c5ffe38b6ebabc7ca81e",
+      "bytes": 21530,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "015cff23a43f44b1169514e65a3b7f2e6806888c21bedeec6e9e2189557dfbfe"
+    },
+    "test/intel-infra.mjs": {
+      "blob": "427eadee64d43b4afb5123b3096e61de238f8a43",
+      "bytes": 66428,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "90df16aec62de7019a978cdf1c16a5f14cd7bd6dc758e2334ca66df4e5d579e3"
+    },
+    "test/intel-ingest.mjs": {
+      "blob": "6a1ca405a67642dcb1fe3f0c021875ee0652e277",
+      "bytes": 24430,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "a0fb4d07406e2c9c5bd0f69f1c084c66504c281e22e7e48227f2bbca860e737e"
+    },
+    "test/intel-isolation.mjs": {
+      "blob": "3b0395f7cb12bf225439f14fda24af98ff5027f4",
+      "bytes": 19666,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "780482bd79fd8f26e7a1b0397cfcd2d265cfd00dc29b47e1e8f0b64e3fe07a77"
+    },
+    "test/intel-limits.mjs": {
+      "blob": "94927893ac58a06783c4f7b6aadebb4385723df7",
+      "bytes": 28216,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "49823d3fbb0266c58c7213151d6ac70ec6a274ca443eb72096f14a3c0709c43b"
+    },
+    "test/intel-longitudinal-eval.mjs": {
+      "blob": "97f3f6302b489ee22efa7762acea4d07f183db63",
+      "bytes": 19642,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "4b2bb3fb6d47ced7a963f7f19e90e7baab8820674dcecc21cf57fb48f165da0e"
+    },
+    "test/intel-master-register.mjs": {
+      "blob": "4bc80c5aea5d3fc57a1faee0680d594b6bb7a652",
+      "bytes": 41222,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "17857026815ff9335652d457b8980b029f247b08a2a16f27edae7dc167dd88e4"
+    },
+    "test/intel-model-registry.mjs": {
+      "blob": "92d4f833d32731bac1f50487f0ee26ec7051f504",
+      "bytes": 31286,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "b4100355fbfb7b6f726320308cacb9edb74b8640da80fc9b04651fa93bc6172e"
+    },
+    "test/intel-model-validation.mjs": {
+      "blob": "6dc341b3fc9715fa9dd57d54f61d699bd1c1d709",
+      "bytes": 83805,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "161f2ac92e5eea8bdba26a5f2cd246025d2b8a66a319dae341a3da243b588442"
+    },
+    "test/intel-negative-knowledge.mjs": {
+      "blob": "d3336986066375fadae733fa784d8d78aa6c2476",
+      "bytes": 28835,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "234c1466b042b6376c0266720aa0f333d71a511047c8d7a7588c384cfeea81cf"
+    },
+    "test/intel-negative-suite.mjs": {
+      "blob": "9095ff614507ec729d5a03b0d2e3f5b9a1b1db8b",
+      "bytes": 12189,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "e26103bfa01573c47a36a66eaabd8570072f9df05f6588c5eaa3b53254b70711"
+    },
+    "test/intel-numref.mjs": {
+      "blob": "2d28ecda6b2b6908ca04ca8305a08ce04eb0a2c4",
+      "bytes": 23406,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "9b6d3953718cecfb95708033303b494bbec5b4854ceb3ebf82fb51b0d713f7fe"
+    },
+    "test/intel-patch-verification.mjs": {
+      "blob": "9b637e0a1cc79ba4767cbfed7ec1cf7983679cf2",
+      "bytes": 14084,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "18b56b840c1c63a80445c39a5a620270db3352f2691dea77fffe5258abb2070c"
+    },
+    "test/intel-pr-submit.mjs": {
+      "blob": "b1c0aecb196df237fcc86c31fa11896e59305d96",
+      "bytes": 23055,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "7a062ee57e20293a7ced15495fb000bd01c3a5612c387d86b1930cbffbe1e02f"
+    },
+    "test/intel-promotion.mjs": {
+      "blob": "23d3d96f5f7e53ee8d75b10df423037d165258ae",
+      "bytes": 26044,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "a0a84685a14dadb1c86a9d5925bf5b6228fd9fdf83c5087c1e4748b09827f53b"
+    },
+    "test/intel-qualification-targets.mjs": {
+      "blob": "090840b2985c51bea27fb42b448ad08b16224a02",
+      "bytes": 3616,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "c8de16548a6ebcc4dc76e0d185f99aecaac9a0ce7fde8ab3501794429f113db7"
+    },
+    "test/intel-qualification.mjs": {
+      "blob": "b75f49490eaa1c8c3ec0ef7a3702f20dbff5573e",
+      "bytes": 19666,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "f95aaca3eb1b5f4be6688b081c8ee1f667a7749af7562dd964c66835b6eff129"
+    },
+    "test/intel-quarantine.mjs": {
+      "blob": "29f120bb13c7833bef304abd01e8e5bbf4a2f30e",
+      "bytes": 53681,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "822c8698be2bf22bb0a7ea72c6f8cf5cd6e94bd2be5a7bee9a8aa2719d2c74eb"
+    },
+    "test/intel-queue.mjs": {
+      "blob": "049721e951f7c59bc0be9291484dde684aefadfa",
+      "bytes": 92666,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "ca7f780410ba0e292bd4b572162c47d4fcecc2c18557513c462f588c41b63be6"
+    },
+    "test/intel-r2-cas.mjs": {
+      "blob": "b0e72b5415f36fcc22cece21622031ee496eae95",
+      "bytes": 22614,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "1cf7ab27f9396e534e864d2d4e31b30e1deb0f909a3b38409925b2a04a44b8f0"
+    },
+    "test/intel-redaction.mjs": {
+      "blob": "b1da9ef83ab819a7ef3925a4206e4b0f679dc75e",
+      "bytes": 22559,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "9381e67c11b34289e1b532959db46377ca358130c9a1a9a7311fcbaa6f60f35c"
+    },
+    "test/intel-regression-fixtures.mjs": {
+      "blob": "c5782b7485bead265eaaab117ff4c2116bc088d7",
+      "bytes": 17832,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "d45ff8e380485dd6e8b6878bd514776c454c17f3ad996d3fc658451c0282e6ae"
+    },
+    "test/intel-release-e2e.mjs": {
+      "blob": "e2f2404aaf5db131c264822d047a18605a19f9ed",
+      "bytes": 17955,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "67b972aa4cec64d7f3317fbf28ce6662a7fab1719ec01392ae12d1088593284a"
+    },
+    "test/intel-release-manifest.mjs": {
+      "blob": "1b99bbf2407f9b04a5a80d58d47459394e56a1d7",
+      "bytes": 27354,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "ba9f432f8ba11342251324d0a421775d97e8b121af51c2958b2aa6f8365a596d"
+    },
+    "test/intel-repair-patterns.mjs": {
+      "blob": "12def570ca4a232418256bc42bfe209893e11ae4",
+      "bytes": 28441,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "2672127530e70a186e78c7cd5bcdff6f3d19b55169ca34646a73c87e75350a15"
+    },
+    "test/intel-repair-replay.mjs": {
+      "blob": "94bb7097aee218c2b893223a5c7e42464f7fb231",
+      "bytes": 21622,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "7e68563d398eb79ccae9235ab05724ecaa67bfeac3a951264e3fca266503d78b"
+    },
+    "test/intel-repo-index.mjs": {
+      "blob": "5acf6811b0c5b705412532c0c61c8bc44eded96a",
+      "bytes": 21080,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "698a7a0e1df6931951a36b6542561bc688ccf14c366d8ff936381d8647488d85"
+    },
+    "test/intel-repository-comprehension.mjs": {
+      "blob": "3d712577960cb87138778aeede6f1c8a859c82e1",
+      "bytes": 9843,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "02c73f66e48bc99ac5cd8a2ef447d640b533e93a73399e42f09cb6494f04a9cd"
+    },
+    "test/intel-research-gaps.mjs": {
+      "blob": "44605de9a155cbe81bac89081aea61f4b0a4f819",
+      "bytes": 17183,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "baff4d7cac3661223a28c746037d9b449abf3c5e2868ca2469414b6fd2c44e1c"
+    },
+    "test/intel-resources.mjs": {
+      "blob": "e67a12c7939e5c77b53f66ed3049e5a2893a96bb",
+      "bytes": 14268,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "b1c865a7b51b562bb48ad63d11a4dd0d97f85e7bfb02216ec7d9bddef5f8722a"
+    },
+    "test/intel-retrieval.mjs": {
+      "blob": "9f28596319fdfe56740b8a51dab55c2a838ff2ab",
+      "bytes": 12379,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "610f8b09d1b1b8acdee3284174a30d22cc3379dc39a75ff3340d1bc5a0e8154f"
+    },
+    "test/intel-reviewer-authz.mjs": {
+      "blob": "17fd37b917e44d5623971c16715ec32e8518ec6e",
+      "bytes": 25051,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "462f1f36adac081d58e6ad245bbcc5bf40e484bb81c03c003e6f0cee580604ab"
+    },
+    "test/intel-revocation.mjs": {
+      "blob": "e6d1948b78d06a36202f92a5db5268a6131c32f8",
+      "bytes": 34338,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "f9a631c7cab608f7c33899ffcc5e853ae06f083a1db573678561025ac4e717eb"
+    },
+    "test/intel-rights.mjs": {
+      "blob": "a25846f5c9005ae8b9c05666be745b4222de555f",
+      "bytes": 30599,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "8f7fe72f5f9dd695ea1461343cca0456a0a3a16cf882b2858093408527f37bd9"
+    },
+    "test/intel-root-causes.mjs": {
+      "blob": "c11290c2915fb5d8cb1e69a4ae7bb3ae09924933",
+      "bytes": 26818,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "fdc17191ca31359326034f4c470e7120bf3fb52b3c7d04d807e470d6705fb868"
+    },
+    "test/intel-routing.mjs": {
+      "blob": "c22e23a6d0118e8b4f14980e7382651cabe71954",
+      "bytes": 27098,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "637cad3f71e4c9e6f1a6f54fa8643916430dbdb2786181d73bfae09c1bdbf253"
+    },
+    "test/intel-runtime.mjs": {
+      "blob": "e8cb1f8354ea071ff7f1b3e3cd595c68dc56addd",
+      "bytes": 26678,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "42b3c1442f34f05a3f1cf663550d0689a505898fe5fec6abe2bb4479744dae0f"
+    },
+    "test/intel-sandbox.mjs": {
+      "blob": "fd81759450fede51d9616f931ddd4ff295787c2a",
+      "bytes": 38618,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "5f8fa6e9bb0dbba926f74e7cd88cd1333a6f904e27e7329d8a0d76785ea3b7fb"
+    },
+    "test/intel-secure-coding-specialist.mjs": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "test"
+    },
+    "test/intel-signature.mjs": {
+      "blob": "c64d42b0b7328c55e7c377de106604b5c739d0b8",
+      "bytes": 48719,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "655dc295112dbbbf5ade139c5b6d3c7350a6e483768a07ae4649e487a8cd1861"
+    },
+    "test/intel-stress-benchmarks.mjs": {
+      "blob": "e13ffebdd6deda4948b2532b1ef6fde5207e1172",
+      "bytes": 84130,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "9947a0ca7e79d5b53fd6dcf53d7fb93ae669bfb1bc63639d9449c68f6a6844ab"
+    },
+    "test/intel-sync.mjs": {
+      "blob": "7bf9d5421a2fd53f0f32072206f943233b5c85f9",
+      "bytes": 43310,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "4edc9659dea9b8dbdbdd1596beb853f87ce59e38d5e0d69f8372d06c26602df3"
+    },
+    "test/intel-test-map.mjs": {
+      "blob": "275f01c4fa3b0f380593c4791979ab297e351505",
+      "bytes": 14938,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "test",
+      "sha256": "981c83ced414a67074fe1459ac57606f49febe7028312a543ca125c5f1d43fd6"
+    },
+    "test/intel-testing-verification-specialist.mjs": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "test"
+    },
+    "test/intel-validate.mjs": {
+      "blob": "c1b1e82a95036c5a86c76ceaf878916a340caad0",
+      "bytes": 15755,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "8fce9d62427bbd1ec598a1c7fa03d7b8d1fe4135eab95b6545901eca5b81cd0f"
+    },
+    "test/model-registry.mjs": {
+      "blob": "198bda3b4798d5c95275d309050b722b282aa118",
+      "bytes": 37741,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "test",
+      "sha256": "7d8f54cf796af7b7c837b62c28ecaa1432830e0c80a63007c7e990987d5e97dc"
+    },
+    "tools/intel/assurance/negative-tests.mjs": {
+      "blob": "6d39437bd6e8c3327f5031cc4479db3d37e196f9",
+      "bytes": 19110,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "c35c1980f482623581991d8d616a57eeae003a4b7148f434e2e804976894b5db"
+    },
+    "tools/intel/assurance/run.mjs": {
+      "blob": "1c6c2475cdcf0be50db8c5eaa2cf5eae82753693",
+      "bytes": 3336,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b4a21072e2504add0e96e95c2cbfb006f77b502c36e91396437262181e61ce66"
+    },
+    "tools/intel/ci/assertion-source.mjs": {
+      "blob": "626d20b43b000bee3daaf2a660ba297b75dad0d3",
+      "bytes": 1952,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e9179ab186ba0207907cf2cc86670da18f3fc04eb0620e9d0ba76ec8289bd799"
+    },
+    "tools/intel/ci/compare.mjs": {
+      "blob": "832f558145c082475313b560d504c3b07cecdfe0",
+      "bytes": 5809,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "f64b391f686c1ccd58d891b7b8f17d058e61d83a40b33329f6b61607b7c5024c"
+    },
+    "tools/intel/ci/coverage.mjs": {
+      "blob": "9830faec57722ae1fdf8c8fe764bc4e35395130e",
+      "bytes": 17063,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "664d5ab190c313f8a9dc548e51ca826f78a2bd59c92acbf31cbaf9303c96c37d"
+    },
+    "tools/intel/ci/emit.mjs": {
+      "blob": "3a10f81da1784692829858e7058901119364d356",
+      "bytes": 13185,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b26666a763a9e83315e0fcb58f966719b646a19813cec1d4e1bc86d39df951dd"
+    },
+    "tools/intel/ci/execution.mjs": {
+      "blob": "dbf00209a4eab4c5168594fc31929f738d1dbcd8",
+      "bytes": 2133,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "16aff16ba5c16d7307b81aa5827a40d7954c086dd1cd5afbd7108338c88e4b19"
+    },
+    "tools/intel/ci/schema.mjs": {
+      "blob": "1329f4460df3050a7e5ae10b0afc50efd412495c",
+      "bytes": 22998,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "f6f38bae2ca7c3e83592ed43ec03e54ecbe67b87c74bd8c5b885fa53cb4684d8"
+    },
+    "tools/intel/ci/validate.mjs": {
+      "blob": "b02e2279d005faeae08ac556bc03b56785032566",
+      "bytes": 1841,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b513b1564ae30f39fe0c0a9c7682a560d5548f4acc97cef39116fb2d562d6477"
+    },
+    "tools/intel/code/api-surface.mjs": {
+      "blob": "97a02d68e6ddb3cd8d6f61b16f6514dfea079c2a",
+      "bytes": 44203,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "fb1a9e208a2f923c1cd42901e397082bc4afa330aa06b5259dbaefbf1f974b2d"
+    },
+    "tools/intel/code/cli.mjs": {
+      "blob": "280426195e9f5d21adcdc90d20a6644bce91f3c6",
+      "bytes": 5775,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4535ab6433d1c993378a7ae7919e04bbf4a76af9f9022f0e097576ad1b29bfaf"
+    },
+    "tools/intel/code/extract.mjs": {
+      "blob": "3f9a54e62cb047fbf4d37904665cbebac9bdcd43",
+      "bytes": 5928,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "adc341bf530eaf31b61a7f4e4c927de5a9473f93f469e4e203715b4123d53d50"
+    },
+    "tools/intel/code/graph.mjs": {
+      "blob": "0fb29523fe21630dacef0458c60f197a5db546c7",
+      "bytes": 16858,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "fc78ce3d4192c6932d226e30e05c4f86d088da909bfab8f720987a5184735eed"
+    },
+    "tools/intel/code/index.mjs": {
+      "blob": "9171a2dc9dcf0d5574eee68f79f32b1be3b2fc0b",
+      "bytes": 10519,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1211ad5ed1b5788264f17fa7b51c09c1c242009bcc32784303fe7faf0355404b"
+    },
+    "tools/intel/code/js-parse.mjs": {
+      "blob": "6eb1a4d009c7e0e1d53d7f63b982a363a35d3672",
+      "bytes": 22712,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "71307aed796f83569b764f2065c272cf2ee3429832728176f3cda6206637fb5e"
+    },
+    "tools/intel/code/repo-index.mjs": {
+      "blob": "a8d5e1f163ef2e5536d94b8bacd3db54f07a347f",
+      "bytes": 13717,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "fc6b1fa4988738c9c1c079b13a3c30dc3ce951f634fd141fe417b14a13076755"
+    },
+    "tools/intel/code/retrieve.mjs": {
+      "blob": "fc1a4f57bf794d8a90c98886a0177d79e3783cbe",
+      "bytes": 11335,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "5cc8a41ff90b401ed90f487a44c540afcb566750b5fa7a3b38d8b0e3857c98da"
+    },
+    "tools/intel/code/snapshot.mjs": {
+      "blob": "b995ec1dfc989356d9c1435cce3a799f8772efd5",
+      "bytes": 5224,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "613801c5d9a34473b62aa942870a41280b715d12747160763adf9b1d6a5c9849"
+    },
+    "tools/intel/code/sql.mjs": {
+      "blob": "3383f8fc36b391f73f90f38776e8bba564463026",
+      "bytes": 9017,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "df8219858f3610d987e7d63e4fa0b539859f13b337d0436246d4a4afcae640c3"
+    },
+    "tools/intel/code/store.mjs": {
+      "blob": "f094f927d7bf51ed62d6b9a4ac92e13caed470be",
+      "bytes": 4457,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "8964585d45faff11515defdb1d10991d0f60d9aa6d755ab05bc9c18a794b1ac9"
+    },
+    "tools/intel/code/test-map.mjs": {
+      "blob": "a3da5afc5b41475045c912b4683e6b381c09b1e5",
+      "bytes": 11574,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b9eac64eae351cfc73b2c5321c8b1035e9885f987ef3d758668d00e83d4885a2"
+    },
+    "tools/intel/contracts/admission-state.v1.json": {
+      "blob": "3ad6575aef758f1a2b5063066a9b4475e83f9877",
+      "bytes": 5107,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "b4d7e8c72e6f48721c6e8c27a446f18cd405aa4def2b0b2c1348301159c5fc12"
+    },
+    "tools/intel/contracts/adversarial-corpus.v1.json": {
+      "blob": "eb28b1747a76e099c6979608e4d0bb88d7401562",
+      "bytes": 3381,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "d542bcddca4fb837cdba174c1753cfd94ed1eac09abfe0aa23fe11296a33723f"
+    },
+    "tools/intel/contracts/api-surface-policy.v1.json": {
+      "blob": "d61d6ec13b42ed616962df63395762f911f8328a",
+      "bytes": 1128,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "d486eae0034cc20fbab9ccdc2c8da28b76fb028a878a9e4d89722487d5bf8697"
+    },
+    "tools/intel/contracts/backfill-checkpoint.v1.json": {
+      "blob": "ad97eda695fedf9dcfbc18aca1cce3271c867b54",
+      "bytes": 4353,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "7d495ccbfdbb6f6583a9cb25e44d818d2a2361e2fd7e555f230b1fb1dc40d1be"
+    },
+    "tools/intel/contracts/backup.v1.json": {
+      "blob": "9a74474ad935d57556aa0274ae6d303bb84e572b",
+      "bytes": 10683,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "56b420459e5159ec69b0587d10ba6a8be795f8a71828166ed999277604bee8b4"
+    },
+    "tools/intel/contracts/bench.v1.json": {
+      "blob": "30b87641755be721bc70da0209d8d5f1cdd5fcc7",
+      "bytes": 7935,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "24c73fd6458b4fd7ba9f90154697785c7ea5337adddf88918c5c80f75266417e"
+    },
+    "tools/intel/contracts/bindings.v1.json": {
+      "blob": "85d6204914758e99ae06cf3b50532b1ddf55786f",
+      "bytes": 4659,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "3ce0db697aff4be151eecb1fc07af58e1fc167cc068639bcfe08006c0d9b3caf"
+    },
+    "tools/intel/contracts/blockchain-accounting-specialist.v1.json": {
+      "blob": "04b7aa0bab3ba03d742e6079e631adedca40537c",
+      "bytes": 1355,
+      "declared_status": "undeclared",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "5c22dffe94104ee231ff0bac61ed29b7d447b9b20eef28bba96c9d3ec1ec6481"
+    },
+    "tools/intel/contracts/chainacct.v1.json": {
+      "blob": "da929aeedd0bd3d8f0aa4b33b30f1adc0c9fd40b",
+      "bytes": 2802,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "d8d65e9db826085146c3c0d58282de9d835db5d7031661ded77ceaae18f818ee"
+    },
+    "tools/intel/contracts/ci-debugging-repair-specialist.v1.json": {
+      "blob": "6a826d42f015828b4bd551f7b5c22e9c7e4e287a",
+      "bytes": 1257,
+      "declared_status": "undeclared",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "9f0923da718ca4a6962ec4c6334ce93da574200ae6095965c21fbd95e0a3698d"
+    },
+    "tools/intel/contracts/ci-records.v1.json": {
+      "blob": "a33625bef25c8057a3d9cb8d3b3eab680ed2d24c",
+      "bytes": 13815,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "3ea182a215fc08fa97fd9550ce4ba8192df592e0801f3729818e3df8a2fcc003"
+    },
+    "tools/intel/contracts/code-index.v1.json": {
+      "blob": "ea30254046ec475f16d7284154dc55338b792945",
+      "bytes": 2136,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "24f143c6406e3c89243f9c56b6096d030aeb8775b3ca50ea6267698728d80c91"
+    },
+    "tools/intel/contracts/collector-upload.v1.json": {
+      "blob": "2736d9c40a5f2a37a35b80998cd488ed6474d40c",
+      "bytes": 5935,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "125df7eaee203d876993ba20362b2ebe5d45743a51390b76dd5b9c8886cbbd28"
+    },
+    "tools/intel/contracts/context.v1.json": {
+      "blob": "1736f7746fec4121a50ebfc03b29e03b5bc3209e",
+      "bytes": 4728,
+      "declared_status": "undeclared",
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "922549d0749b663bcdcaa635c836bb6f6a541a42b023a8df29a569fc724eeaab"
+    },
+    "tools/intel/contracts/crosswalk.v1.json": {
+      "blob": "44cf9c634fb7a747421837b61893f8fed48d3d21",
+      "bytes": 5206,
+      "declared_status": "undeclared",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "13da2c0c3654c5a1f8454c7313482e0b8712f884633908c1ee817025fa622e23"
+    },
+    "tools/intel/contracts/curriculum.v1.json": {
+      "blob": "76ccb8450b9473c17dc42c4ffef8812a62eeabad",
+      "bytes": 2315,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "3bde6102395613ae9207b07c9825149a900be0386d29ed409079ff3f811a3e94"
+    },
+    "tools/intel/contracts/d1-schema.v1.json": {
+      "blob": "0ba584f6eae067631f7d9c1eeaa969889fd36785",
+      "bytes": 8670,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "d30f6dab5a2088cf44cfe15688f91e0fe9b5e4ad590f75cb30e41bed074320f0"
+    },
+    "tools/intel/contracts/experience-consolidation.v1.json": {
+      "blob": "d567a4a4e1506626a9013f5f8b9eaecf7e8208a3",
+      "bytes": 3671,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "0360b99430ec30d5352187de1fb2c7655e5b65a65b2db68d30aee04f8bae83d8"
+    },
+    "tools/intel/contracts/experiment-protocol.v1.json": {
+      "blob": "9f925c99b5f9f88143cdd9fea84894196ac58e73",
+      "bytes": 3564,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "ba11403c753b472c229178433f19bff1e60b2f582feecbd045f3246ad8a7073e"
+    },
+    "tools/intel/contracts/failure-fingerprint.v1.json": {
+      "blob": "bd20a11075a093bcef751e799c68bf8df911342d",
+      "bytes": 2300,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "ed7e48c3a2714d3a06875690397a2e389050f4597e0bf9d8be3915d0d768374d"
+    },
+    "tools/intel/contracts/failure-records.v1.json": {
+      "blob": "d281fc551ea09f68d393841e5ca0a0611a4f6a34",
+      "bytes": 5380,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "ff433d4327b6b91b0818302a456b783c076661240b952f0cbc7700c4225a4843"
+    },
+    "tools/intel/contracts/financial-invariants.v1.json": {
+      "blob": "1f4811b9e174d9938a339aa525e1aaa049e85413",
+      "bytes": 27752,
+      "declared_status": "proposed",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "8f62b0545b3add54a45f8d855e153f34ae0eba742c1dc764c9dcdb16601cac79"
+    },
+    "tools/intel/contracts/financial-risk-specialist.v1.json": {
+      "blob": "d2c70c61563b41f5fded545261ca60da9bf02c24",
+      "bytes": 1457,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "64709a2aa8b99c987520ca2be5e79b829afa5caf967235656e7caceca53e7246"
+    },
+    "tools/intel/contracts/finmath.v1.json": {
+      "blob": "a86dfca5cebe96a682a8e9725ec697d80a30bb19",
+      "bytes": 13604,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "23231da6cf569fbf0450e92a901389da1ff9f93f2de4d1ad89af959e7f34cebf"
+    },
+    "tools/intel/contracts/hardware.v1.json": {
+      "blob": "cd951dfe48f91bdea6505641af6d565349c41bac",
+      "bytes": 3413,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "374dbe8f0124a863b20f966ed942b7f22836dfb9fb5b2197b988f4e273c90c48"
+    },
+    "tools/intel/contracts/heldout-datasets.v1.json": {
+      "blob": "338d758799a09314b2e1be7e34a472ae7e5a6520",
+      "bytes": 822,
+      "declared_status": "undeclared",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "16ddfd224b9f982c7588e87816f821eb9a955fbc919ccf4bff5a1788cf507e9c"
+    },
+    "tools/intel/contracts/identities.v1.json": {
+      "blob": "fd381776bd5955f7917220b42e140df509ac95cb",
+      "bytes": 7814,
+      "declared_status": "proposed",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "f6fc4c964f408f8177a814051401f212c5f376f0044c1a150ab83825b454d50d"
+    },
+    "tools/intel/contracts/ingest-api.v1.json": {
+      "blob": "9599d98878d7abf134d172bcbf6b945248a2cd47",
+      "bytes": 3307,
+      "declared_status": "proposed",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "52fadbf1b69cc99366d6052dbdf411f2fa8892fd14ad0486a2fb6385026996c3"
+    },
+    "tools/intel/contracts/interfaces.v1.json": {
+      "blob": "68dab79fe43be3c526bf7e771efb963227421499",
+      "bytes": 13943,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "f42754f9e70284fd12563d504f7c72369e69cc02aca952aa57f22bd833e0d1ce"
+    },
+    "tools/intel/contracts/limits.v1.json": {
+      "blob": "0d97de3192e0df104d4c9c4f52ee07853060fb13",
+      "bytes": 5515,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "c02ed3e79d1c68d7f7f808e6b5c1afa02261624143f156fe69091c894ebf6703"
+    },
+    "tools/intel/contracts/longitudinal-eval.v1.json": {
+      "blob": "b4ba5a0ef195dddbe666fb8896b4375768833037",
+      "bytes": 2223,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "96e523bc4fdc75844a3d387fae1471c271b75bdce4d73478ddedb566fdd40a13"
+    },
+    "tools/intel/contracts/master-register.v2.json": {
+      "blob": "ff3201ff4efb146877ee4def58c4a6ee0cf2e2f3",
+      "bytes": 8746,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "ef713bb5fb4ba893e867d7c99c864a028ef6664070fcd76239ba01f3412968b6"
+    },
+    "tools/intel/contracts/model-registry.v1.json": {
+      "blob": "c76d02a1fa0b5bb67fea6118e4c115fbcba96746",
+      "bytes": 5273,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "1a500b045cb020ee7f26f6af86446e3bd50f9526e33e93702a90153949677a6f"
+    },
+    "tools/intel/contracts/model-validation.v1.json": {
+      "blob": "3279bd9f39cb32aae88dd2b5d68596397af04fa0",
+      "bytes": 29772,
+      "declared_status": "proposed",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "4681dd8789fd76625bb040692ec9601167855b7834d164e91d0e327c579fe77a"
+    },
+    "tools/intel/contracts/patch-verification.v1.json": {
+      "blob": "5e07b2ab49d3300e175c0229ee0a62be23b2c07c",
+      "bytes": 938,
+      "declared_status": "undeclared",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "5ce53d3d3bb1f9676db602c1493997084299efc5094e8d8ef567953995fd9d7c"
+    },
+    "tools/intel/contracts/payload-validation.v1.json": {
+      "blob": "3f952517c6c5a7da3070980610a9407cff6f214c",
+      "bytes": 2907,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "4eeb3799414fbf1ab3e42fe955052105679b5b63547fe1f86068a9390c5c03e9"
+    },
+    "tools/intel/contracts/pr-submission.v1.json": {
+      "blob": "922a608e6732a2b376279a8467425a093a4f36c2",
+      "bytes": 1920,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "59bd931889a8c8c7f48e3afab67aec09cc2d8d4fcb1750ac4ab0fa1c5a289744"
+    },
+    "tools/intel/contracts/promotion.v1.json": {
+      "blob": "15d0158e3b996bd13feb0c6a3a1730cd20706c47",
+      "bytes": 5406,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "4f8ff195385b639abee3b3e8f3455df5bd444f6fbb9e23fd9f4d44fe24b0f92a"
+    },
+    "tools/intel/contracts/qualification-targets.v1.json": {
+      "blob": "0778ecee8e538ca1f3f99d2a7b42a7f844d0f5fe",
+      "bytes": 6340,
+      "declared_status": "reference",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "fba8204f9f59b6e65912c5823f42ba4239a7cbd8ada3157c63c133058275907c"
+    },
+    "tools/intel/contracts/qualification.v1.json": {
+      "blob": "41c6a4cc41a97bddc13a4417c05664203f01a1c5",
+      "bytes": 3934,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "9bd5cb6021fb0cfcfaa4e91440a157b62df6b05954603cd0470b7cba4a8bc31b"
+    },
+    "tools/intel/contracts/quarantine.v1.json": {
+      "blob": "54bdd207659828d96b397b62a38a1e44ae3b7ed7",
+      "bytes": 7846,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "07a6ff480d678eaa512e7c32b57bc01d976ced0fc5dd010febf9a0820de28ee4"
+    },
+    "tools/intel/contracts/queue-message.v1.json": {
+      "blob": "ff2df1e68bbc8d62d5ab1f746b296d0cbf147bb6",
+      "bytes": 15116,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "5451b19bb7c08944fd08c07dc0f97320b60e2f4eff64133bcb36a9c6ee23cf02"
+    },
+    "tools/intel/contracts/r2-cas.v1.json": {
+      "blob": "d97eaef3d8f226b364b1a3207b34ba708b7600bf",
+      "bytes": 2903,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "3f714bba9f29e2e40ca857ff7b951f8c00fb10a52c0d3d00578b1a2c3ff497f8"
+    },
+    "tools/intel/contracts/redaction.v1.json": {
+      "blob": "1f2953f5c558d4b6cdc1f3a6804fa265f34c45ae",
+      "bytes": 3389,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "07483e878c53d64720e99e6321914ce46d2adabcc234f8fc65e72766130d7eae"
+    },
+    "tools/intel/contracts/regression-fixture.v1.json": {
+      "blob": "7b800896dbfa07453d969799fd07434dd60dc497",
+      "bytes": 4265,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "1059dffdec9957677662801d9eb770643484cd985fcc3125e709c4b111f7eb53"
+    },
+    "tools/intel/contracts/rejected-solution.v1.json": {
+      "blob": "ef92cdd1e1db28202bb9a9689b19723e84c2845d",
+      "bytes": 3775,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "9f530c8343de1b4b7c7422b923cde3b75ab8481a9b90032144bfee784f889c57"
+    },
+    "tools/intel/contracts/release-channel.v1.json": {
+      "blob": "4f3f0cf2f533346d984f7abf49f7b66e7f00806f",
+      "bytes": 7649,
+      "declared_status": "proposed",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "6f9d50406acc58c0518513498473c4e39cc1b1a6faa7dec27dde6bece99a2415"
+    },
+    "tools/intel/contracts/release-manifest.v1.json": {
+      "blob": "c7f1a37e93f9bb431aaff5924a63534a70131c33",
+      "bytes": 4338,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "02bb870577ef720c37e7b55f9c8e04479e4ce11f74dcc813e9cf61f953f14f4a"
+    },
+    "tools/intel/contracts/repair-pattern.v1.json": {
+      "blob": "3bf6469d6804ef0973cd8462627cee161bdade34",
+      "bytes": 2650,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "c83f1551d0d97388af983a5fd8be9159c7dea2ac68c7418cf885d670f8829184"
+    },
+    "tools/intel/contracts/repair-replay.v1.json": {
+      "blob": "47f49ec9a9a4d3a98ffbc85d897f803c73828c04",
+      "bytes": 3865,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "64cddb1f2c7b690526d857d93e89ec60280407865575adc6fe48f89f4a2dab48"
+    },
+    "tools/intel/contracts/repo-index-policy.v1.json": {
+      "blob": "0bfb3e083bd90016d29338d23793e9cf255df7df",
+      "bytes": 4195,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "933cd58c442ada38b1e4c4b11b500523da147bfe330abdb4ea1cd616002b6707"
+    },
+    "tools/intel/contracts/repository-comprehension.v1.json": {
+      "blob": "24812336c08db5c405c3c4558607b29ae025af90",
+      "bytes": 1470,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "5f193f089d4e7cec43f76a9fc82e4e27f431abe5bcef970b9522d87c2fe732f2"
+    },
+    "tools/intel/contracts/research-gaps.v1.json": {
+      "blob": "e1aad1857935390e26c86ff589e637c9f49c7165",
+      "bytes": 1725,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "757700e79a6720f02ff1fa3b48c62bfa971eb2fd56064fba9f76c02983024114"
+    },
+    "tools/intel/contracts/reviewer-authz.v1.json": {
+      "blob": "287d5c146d38cd437f4b84639cc8eeccf2d968e4",
+      "bytes": 4342,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "5e2a5bcf2079f08b6af463729d0d1ad4a9e61bc4a734578ec67a6fbe89cd0c72"
+    },
+    "tools/intel/contracts/revocation-notice.v1.json": {
+      "blob": "5d26427547baf71e78b1e41cb65be0c361d56682",
+      "bytes": 4752,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "64e1beee926dbc613782e999ebdd54a0e6614660eaece8823a1edf9035066b70"
+    },
+    "tools/intel/contracts/rights.v1.json": {
+      "blob": "35bf8e8bf408b02aa17a69f5e6ae9c5e90ed9886",
+      "bytes": 5402,
+      "declared_status": "undeclared",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "23292a99c3343b533fa2b97137e7ffc26629d66caaf5c29dff5f5de1c318d12c"
+    },
+    "tools/intel/contracts/root-causes.v1.json": {
+      "blob": "08a0c65b121d1a04cbbef9d8733a2c5b4b31eed7",
+      "bytes": 3867,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "bd07471a79618963f64ec4ae7d5bd8274b01166ebcbaa7d6ad3dc8eaf2d56dd9"
+    },
+    "tools/intel/contracts/routing.v1.json": {
+      "blob": "6b5fc3aac5d82ca7b534729fae37199e21e2f961",
+      "bytes": 3505,
+      "declared_status": "undeclared",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "237f7a2a47ed26f02cadacf9d5d5b32b7a2ec4ea57d7b9f9dd8b32a82af4818f"
+    },
+    "tools/intel/contracts/runtime.v1.json": {
+      "blob": "d8572fc2f5c216111189453fa3e66ea0d9bddbf5",
+      "bytes": 2760,
+      "declared_status": "provisional",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "0232203f25a67ea04df40a377820065082775696de67d9dc5ce237fe0e21265e"
+    },
+    "tools/intel/contracts/sandbox.v1.json": {
+      "blob": "f8002d07ef590b95c488c6e0e3b37145e30d2bd0",
+      "bytes": 4799,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "fcf22280e88fa74bb4c4c9369f21e62fbe9317a6516185fe8d5fd01e4e9e43e0"
+    },
+    "tools/intel/contracts/secure-coding-specialist.v1.json": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "contract"
+    },
+    "tools/intel/contracts/signed-request.v1.json": {
+      "blob": "abf2c915b3f040e81c4d6d3816e7a66ec0003b61",
+      "bytes": 5488,
+      "declared_status": "undeclared",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "2868f5845a3c056d13c3f2bc507206b6d548ea88477d7e864433687d4dc048d6"
+    },
+    "tools/intel/contracts/stress-benchmarks.v1.json": {
+      "blob": "260704d660612f3c04ae69dd1a2e880eaa744451",
+      "bytes": 11828,
+      "declared_status": "undeclared",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "8a918e0a1b5aa966a81881ff9e7fc2722a8db57993494153a865826ad0fbd418"
+    },
+    "tools/intel/contracts/sync-client.v1.json": {
+      "blob": "36dd85f7459d602a041c1efd31fbb698857efa22",
+      "bytes": 5743,
+      "declared_status": "proposed",
+      "pending_prs": [],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "3f82ebf581f95cf51276798f39333487f2d1a80b277dbd5dbd5508f56ca33e7b"
+    },
+    "tools/intel/contracts/testing-verification-specialist.v1.json": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "contract"
+    },
+    "tools/intel/contracts/threats.v1.json": {
+      "blob": "5692df4448f6dd7af8484a74c4788718b02eb6e3",
+      "bytes": 19532,
+      "declared_status": "provisional",
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "contract",
+      "sha256": "b6c51b8fdc1bfff3e28d9604029c907c4327b53ed08dc8856a7232de318f578f"
+    },
+    "tools/intel/eval/curriculum-cli.mjs": {
+      "blob": "acc19e79a24f9d9cd662118ab6f172edc04061d2",
+      "bytes": 1528,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1a3d6129b613338488955d8f7eb54516dbe15f22a312e348fa57777a4a21dd22"
+    },
+    "tools/intel/eval/curriculum.mjs": {
+      "blob": "50cc62acc77de916286b72dcf77fe3f252ce923f",
+      "bytes": 13900,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "381adb6d0f393d980de38ae29ec8efc51cc8f388f97cb79cc0b75791d7332a05"
+    },
+    "tools/intel/eval/gaps-cli.mjs": {
+      "blob": "126f0a794c3848610ceb706ea11f6f63cd419b28",
+      "bytes": 1525,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "dc60f338442a7d0480462a4196ea4bb4a9218de4503e9cc9ebc043ad723047d7"
+    },
+    "tools/intel/eval/gaps.mjs": {
+      "blob": "f53d898cfe823a6088631fced8785d42021820a4",
+      "bytes": 14022,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "567eb13a96b2440b588638e7d2a027ec7d608d218e08c1ccd555f59c7b58ce10"
+    },
+    "tools/intel/eval/longitudinal-cli.mjs": {
+      "blob": "e0e3ee37a863b15387cfd815fcd3b659f94c8507",
+      "bytes": 1531,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "bf6bde1595fdd9099fd523c03893b605789405edcc960089a81b7efc9c4238d2"
+    },
+    "tools/intel/eval/longitudinal.mjs": {
+      "blob": "ffa1fae1750b477985be66bd0615bae54293f8f9",
+      "bytes": 18028,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "728ded092604f33254b681b4ccd466f6a7fc55c74a9df8cf075f746c024ff846"
+    },
+    "tools/intel/eval/skills.mjs": {
+      "blob": "d70fedd73eb244730fc84f7194caca7852b94d6e",
+      "bytes": 4142,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "842bb5491be13dad653ff876d90d8ac871fd09e6de3d84641b3d6b923d744e36"
+    },
+    "tools/intel/experience/consolidate.mjs": {
+      "blob": "58517839ca1b0ac9d6516dd3b9ab431a63d08df2",
+      "bytes": 18140,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4e52c8d82fbafb01099cc32fc3b0da8432bd3d6e3b59b66ef99be767623b37e6"
+    },
+    "tools/intel/experience/evidence-adapter.mjs": {
+      "blob": "394a268f6346611a2cbcb348c010862fab0d31c1",
+      "bytes": 6918,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "a90222cdfa9b4f1655ee98da866521327cfeb1cbf94c523b20616d300064c764"
+    },
+    "tools/intel/experience/experiment-protocol.mjs": {
+      "blob": "18011cf02780840106a27a9e5343c40b12da7fb5",
+      "bytes": 15366,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "759a274801a1d2094e5d9e5b8c69c811754a19ddc067fa6025a54978b10b50c1"
+    },
+    "tools/intel/experience/notice-adapter.mjs": {
+      "blob": "016df816f35a4cc04f443d0bc69e1c4ec12ee72f",
+      "bytes": 2353,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "56613a8b1059903cebf7d8e9d57ea03ac686a7b67b2c851073bb34dd30358a6c"
+    },
+    "tools/intel/experience/promotion.mjs": {
+      "blob": "072cca3ce0b699bd6fbf1ef6ea8bc67399a2f980",
+      "bytes": 22044,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "a95eefb4a59471c4e8760da5d0ec7fb8087f9bdd9b67f5db3222903e70495f1b"
+    },
+    "tools/intel/experience/protocols/xp-adapter-pilot-1.json": {
+      "blob": "9cdd174c6f4f5151a1492e2fc6dd3c5151516bdf",
+      "bytes": 3330,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "8d11264e8d8b444421bfd6e6c1f205bc5fe0177e16d1d9cb973e7e0233528787"
+    },
+    "tools/intel/finance/drift.js": {
+      "blob": "28a10030b5f0c40652dc00163022748e3222add1",
+      "bytes": 12256,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "7093bbff4833bae9348dab0ed5851149a6597c4799467184bf7f3db4237c6d43"
+    },
+    "tools/intel/finance/invariants.js": {
+      "blob": "ef3542e171e1ca51b5820d38b04edc45bab9d9de",
+      "bytes": 77595,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "3c5d4fc1f00c043921d0c73732548a7e3bff8468a2778f99eb416a5ab43803d1"
+    },
+    "tools/intel/finance/leakage.js": {
+      "blob": "c2dc9a5dc35fe0f0cc3ad50481a3a1d017b560fa",
+      "bytes": 12532,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b1f79acd099173b0dac4e128aea62f197f98f25770b431ae31bda422a8e3c3c9"
+    },
+    "tools/intel/finance/methodology.js": {
+      "blob": "d524c592d6d087f801bdbfc00946192b698b562d",
+      "bytes": 21891,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9ef37c2e5a49448c29a4551a7e6753f8a27489929843b32fb3c4579532c9b156"
+    },
+    "tools/intel/finance/mutants.js": {
+      "blob": "6f8fca8b065ccad26cb8af290ef59bb3f417395b",
+      "bytes": 8893,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1cd22715bb3d5a8911ecab614c35148858ae66f6eee7267eefd7a02c4d5f90f3"
+    },
+    "tools/intel/finance/prng.js": {
+      "blob": "a0469c2e7348d99d19a2b64050f708ba2d8fa199",
+      "bytes": 7424,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "eb16701d403100c3bc751c8bd779e5810d48abcab4c88ec827a0987dddfb3d07"
+    },
+    "tools/intel/finance/property.js": {
+      "blob": "966228d69eee93b1e391a60c9d8fa34cbb823404",
+      "bytes": 18530,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b8c0be4b5995237835afc5afb26ab05ff0d06e9ca485ecda220f6b4d9796213f"
+    },
+    "tools/intel/finance/stress-oracles.js": {
+      "blob": "df58f8afd40722c5b1d86f7bc76876451cee2f58",
+      "bytes": 28437,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1349601ef754d4e4f8a631014514574bdf3de81726a6c75d4ad76af967272867"
+    },
+    "tools/intel/finance/stress-scenarios.js": {
+      "blob": "a9a7136ca2fdea034ffd69ae8dc9510716da7306",
+      "bytes": 22043,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b9607d97f1a407ce8874331a90e50a733d9bd091f1b3a99963a1e23a2c4202f5"
+    },
+    "tools/intel/finance/validation-report.js": {
+      "blob": "4fd3733a2c6ad359a0f1d9803533041e45e6dbdf",
+      "bytes": 40816,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "590011961ae0c95f9249b702a7ed164253fe417d91c8261002c5f6c8799dfcb4"
+    },
+    "tools/intel/github/mock-github.mjs": {
+      "blob": "02f58a181a7a5a06bdc836d4908ed63db23df916",
+      "bytes": 6072,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "f8059ffc9dca18ef91de33704248510093464cb71a48e677149ad22e9fe7be46"
+    },
+    "tools/intel/github/submit.mjs": {
+      "blob": "add0fd3b40b52675298052381cde8f3ba4a57295",
+      "bytes": 12769,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "fbc0f5217ebd7f76135c82ab462f7441711bd4c992f17704a637cbf8c5d8518e"
+    },
+    "tools/intel/infra/deploy.v1.json": {
+      "blob": "ddc034be5feda63edda292d05ec3b71e62306e54",
+      "bytes": 4135,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "ffb7121d951a67b103176ab15af7e6794e30b703dd2e27200c1270784e5dd835"
+    },
+    "tools/intel/infra/migrations/0001_intel_core.sql": {
+      "blob": "33ae719f72bf9c50806c38b1b8a7225d725226f0",
+      "bytes": 5667,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "migration",
+      "sha256": "caaafb8f09ae1b1fd563f4812d4a9ef2fd68447b637ceed713dd39514a377423"
+    },
+    "tools/intel/infra/migrations/0002_intel_admission_releases.sql": {
+      "blob": "1e91b29039d2b4f6e8f82d7c41ac89c2a4126ab0",
+      "bytes": 6777,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "migration",
+      "sha256": "8b82795181a16999aaae50c7ab7a4c0856746e1eee083cec4c056b3c1ef59a90"
+    },
+    "tools/intel/infra/migrations/0003_intel_register.sql": {
+      "blob": "e678589e84abb0bc8ad983a06c930a05fef9db38",
+      "bytes": 6652,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "migration",
+      "sha256": "6b0caa3c5744ff20cad1554a8d76acad2f0900467b0517ccc38270f84f4d936d"
+    },
+    "tools/intel/infra/wrangler.jsonc": {
+      "blob": "2151ddfbadc59ee69d3e0329b83fb73d607feb56",
+      "bytes": 4134,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "85de21bbe8f0f0b50f0adff86604b6880863d2bda7f9564b1b5d5976e9e1dde9"
+    },
+    "tools/intel/isolation.mjs": {
+      "blob": "5282e6331b0a6bec4467f3636d317b2217714fe4",
+      "bytes": 21326,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "bbd2f72204693fea6154e0327553a0d872140a1c5d6113b0132b7233e05ab138"
+    },
+    "tools/intel/lib/admission.mjs": {
+      "blob": "326e4819fa4a48313942bff2523c4efee1433bc7",
+      "bytes": 21286,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4a265e2d97419aa689e6778d59e2887d5fc5c5585c65f380dad0026c28a27be5"
+    },
+    "tools/intel/lib/backfill.mjs": {
+      "blob": "413e823fa30ba171717e343ff1757064941b9005",
+      "bytes": 21941,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b8cdbc1e2e8853c93a08816380f101853186ec7c04d5ec339110c88a279e7dd8"
+    },
+    "tools/intel/lib/backup.js": {
+      "blob": "c3e5dd3fd788ea52b3369aa9946426ab80c0d36f",
+      "bytes": 40994,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "57073100f9cd7456b763223c8a5c9608a102cbc3d0fbe98658056d799a2cc4d9"
+    },
+    "tools/intel/lib/bench.js": {
+      "blob": "3439fc7f2504b6075dbde8df545591a662770d17",
+      "bytes": 32360,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "145bba5aba8c8f33fe02ca290ce9b4d21075de3221cde8171aba78d175233dc0"
+    },
+    "tools/intel/lib/blockchain-accounting-specialist.js": {
+      "blob": "dc14f95a3f38474d2477fd599814a97841c10502",
+      "bytes": 13334,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "3a67a5fd9bbd30ba476d891601d4a2285694540c6eac0999d40045d0dace6115"
+    },
+    "tools/intel/lib/candidate-check.mjs": {
+      "blob": "84e3745d2705fdb069c831e3a1167d6f9168e10d",
+      "bytes": 15882,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "28696376b250fdfe4cc72ab090f124464b7006ab8960739c427db76abb413cb5"
+    },
+    "tools/intel/lib/cas.mjs": {
+      "blob": "8f1959ef4f1787a66e01c9951dc98677b24804f6",
+      "bytes": 12696,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "c672b8969c8e06a4739f0d42aa0ec149f7d74ea9d40e51c4be094bbc32430711"
+    },
+    "tools/intel/lib/chainacct-contract.mjs": {
+      "blob": "c2d70808f676375429725baceb859235dbb73468",
+      "bytes": 457,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "cf22b7166b00939272776c3cffbf717d84bf75a45995060b638284369c73248b"
+    },
+    "tools/intel/lib/chainacct.js": {
+      "blob": "fefe8c02606b02e3a7ef943a988d6f7d7876cdb2",
+      "bytes": 25234,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "85cae55a5afdb9ab2a7fe9c75a2d9c184ae140762968c283b3cf3b86a1c3604a"
+    },
+    "tools/intel/lib/channel-store.mjs": {
+      "blob": "8d7f4203ad0a5a2a3050f2b005f650951ccc1b77",
+      "bytes": 11157,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "5327dd057f0428a7aa823fb319f15647592dd9b983fbbceee60d55ee2c3615bc"
+    },
+    "tools/intel/lib/ci-debugging-repair-specialist.mjs": {
+      "blob": "7a92b95ed3b18de26b44f0bf7c2ea54c77004097",
+      "bytes": 8979,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "21e7b501b2ec161c8a4cd9db39c27391424383423b385bab97dd0e472e2bb923"
+    },
+    "tools/intel/lib/ci-envelope.js": {
+      "blob": "e196d0ddd209643dab7c79e3d695fc0138b6a78e",
+      "bytes": 6134,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "a5d89bcc5cc52c4efafaa173636f90276e4a7b20264878533b9826d264468e5d"
+    },
+    "tools/intel/lib/ci-join.mjs": {
+      "blob": "c8f9c73042e71e356df150a23f7ceed04f3fa426",
+      "bytes": 1189,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b7f18e7bbd38fe1118c0c538b9ede27657f78e7ba940ff245670139f6882a412"
+    },
+    "tools/intel/lib/collector.mjs": {
+      "blob": "39fb2d8767d1783939e567cc5b0de2b336b434b8",
+      "bytes": 31438,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "0015a282e2d49786f411c7d22a962c7ab11f47af159e9d1912f4b8e345d6aefa"
+    },
+    "tools/intel/lib/config.mjs": {
+      "blob": "9bca4dc5c6b7f8e36f8d9d37cc3051b3703602cf",
+      "bytes": 5422,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e5f1999859e50642daf2987d35773a17b604365a67736aa7204caee7f5d0eb53"
+    },
+    "tools/intel/lib/context.js": {
+      "blob": "a97608420fe5079cb1046b9223b78173d9879051",
+      "bytes": 15410,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "6fe5aa09233067577b39d80689874a1a184616a4ac012cae572b35cf00e78eca"
+    },
+    "tools/intel/lib/crosswalk.js": {
+      "blob": "9a549af9812f1cad6dcc68d947f606d4ae800902",
+      "bytes": 25917,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "ffce87067c75dd8a5196afd6f59ca013a532a5d8892f0155bbd873ce3a8b9294"
+    },
+    "tools/intel/lib/d1-schema.mjs": {
+      "blob": "9695a4d8ab951ff0a80f3026f1cf31a0cc718a27",
+      "bytes": 4197,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e4a6af9535820ed916bf3b4f0b9688f52239c5bea6309397b9b5770acae9813c"
+    },
+    "tools/intel/lib/failure-fingerprint.mjs": {
+      "blob": "b8e858a5f221d36761fcd50b5f2b004510fa6d19",
+      "bytes": 13782,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "5823af479058e753ac3a0e7337dc231621234bc03120d239ba6038dd421e5250"
+    },
+    "tools/intel/lib/failures.mjs": {
+      "blob": "9d40a6fd8da62e50644226d6d8c457f8292d3abc",
+      "bytes": 18453,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "36305a3a24160b706f1db21a280dee6f01ab0bd538ad413daa218c573b570c1a"
+    },
+    "tools/intel/lib/financial-risk-specialist.js": {
+      "blob": "9b24d184b76d1e0b55349c3bf1b83d128ed171f7",
+      "bytes": 5811,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4e6f5b1bbfb82c683e0ad0ce38e013787fb6682207f5cdf21ada4bac54b0d8ee"
+    },
+    "tools/intel/lib/fingerprint-cli.mjs": {
+      "blob": "ecab150843878a4e5e6a62e3b395da715f6066cb",
+      "bytes": 1724,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "6113da2e8c66725cf59eaadea6306caa711bc238ea80d49f77d025f1e2ea3090"
+    },
+    "tools/intel/lib/finmath-contract.mjs": {
+      "blob": "922b5c9558aa5c21fe3f45e77776a4c32c9eb6b1",
+      "bytes": 447,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1a2de0a4e21bad0747e2a27bac65f5f74e2ff21e44d6fa475a6fda6f77c3e283"
+    },
+    "tools/intel/lib/finmath.js": {
+      "blob": "71bfef47c3a2d3fac48c567480273ee236a26156",
+      "bytes": 35263,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "863dca7f25e1de3095f0ca3fcf13b411370d1d39f4fce5e4c9c2823fcdc7aa14"
+    },
+    "tools/intel/lib/heldout-datasets.js": {
+      "blob": "534ce33519fb080e17c83585382d4e12a480c323",
+      "bytes": 6274,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "ba512ade0bbfe5ddda839d53d7074487918896cc76f33c8bcb24001505126d5d"
+    },
+    "tools/intel/lib/heldout-policy.js": {
+      "blob": "32535d39c0350ac0e3cac9b89a15e8ec4c7a6f34",
+      "bytes": 1409,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "0611623afd23c14f524e875f8af65ab3bc5edf4a5582755295d71769e68a51fc"
+    },
+    "tools/intel/lib/identities.mjs": {
+      "blob": "3cda09b9893fa388ae1df36f06a7198015d45346",
+      "bytes": 14684,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "bae7361270916b079f39c84af6088d04dfb766eacfd141af13cd77393de62fbc"
+    },
+    "tools/intel/lib/infra.mjs": {
+      "blob": "b314d8771df1dd61ecbec0981fba5e5b65689475",
+      "bytes": 29278,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e689af24a5d64b839027fd0003bc870e2a82006e78cb112adb3d8849d8b9b98b"
+    },
+    "tools/intel/lib/ingest.js": {
+      "blob": "7ceb3fc83ada1e7d8981f3eca61468d80fd70b0d",
+      "bytes": 15929,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9a57607c42dcecbcbb416b7e0787b65855b934c0529a7ca0468c5393c1d4f006"
+    },
+    "tools/intel/lib/limits.mjs": {
+      "blob": "19bf251a33aa14460db166cf748d40a6703ddfb2",
+      "bytes": 20494,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "bda21d3770d3dbf6c1e7a2d1920e6c06d465c8c2a58a4e5d2187a5fbe106212a"
+    },
+    "tools/intel/lib/module-graph.mjs": {
+      "blob": "c3f26d017cc963cb5919ea3b82fb2966688e3deb",
+      "bytes": 4051,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "5344ea1fb3fceac7393a194d845127f4608d6290c502f2fdbed25709e733fc24"
+    },
+    "tools/intel/lib/numref.js": {
+      "blob": "4de1060dcf670cd5da13f5e2b6952fbc7b6e2684",
+      "bytes": 17510,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "96be1713d364428f68dbe98e7743fce9bf5154837261f3a5c50d665104325a23"
+    },
+    "tools/intel/lib/patch-verification.mjs": {
+      "blob": "55037f1dc38a49a01cc1f61a888b0d094832c5ad",
+      "bytes": 10763,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "fecc94a4570606b7e3292a50361367e9c95c509c6a2ff605c5168133cc4c4535"
+    },
+    "tools/intel/lib/quarantine.js": {
+      "blob": "a70250ed6dad0430cb2862d3c04c33d8a4a306cc",
+      "bytes": 29971,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "fc2539c8ffb104cb26fbc3befab2898d9f90629c345b68d7a22957de9486bc16"
+    },
+    "tools/intel/lib/queue.js": {
+      "blob": "978a1e5c19cb89d52c6c11c7be7cf6b21520c760",
+      "bytes": 72151,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "197cc85da708db43c005a08811fae45445b703ff955c02fc05d088dba0dbe19a"
+    },
+    "tools/intel/lib/r2-memory.mjs": {
+      "blob": "4ec119259cd4ed7e515b6cae8fe37fdcf15b2f9a",
+      "bytes": 3868,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "c791f0fd6056f2f150338897b2008fc3bf02a3a693bf3b8ce32b51f59f375627"
+    },
+    "tools/intel/lib/redaction.js": {
+      "blob": "f8ce8cd35653ca1f4ea80326b98ca2dfcb67d6e5",
+      "bytes": 13517,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e0ab4bd1f1640efedb2030c140918591f73f9752514c5c0f10791050cf11aaec"
+    },
+    "tools/intel/lib/register-crosswalk.mjs": {
+      "blob": "2f2bdebd29e963f96e42655ad5eab49255e500fb",
+      "bytes": 4856,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "402b1fc29200e92159145fc49eb92778f52e67d1355890ce940592a27ff9b5f0"
+    },
+    "tools/intel/lib/register.mjs": {
+      "blob": "6b2ef78d952f3e68cd62f2e8e66fd7e2017c390c",
+      "bytes": 29238,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "926f9b0b63d9aa8a6401d04f19ee5d7b9e98a3bf484e96c478130813d469309e"
+    },
+    "tools/intel/lib/release-manifest.mjs": {
+      "blob": "6b08d21b50d87b8217bc4703b9fef917afb65b5a",
+      "bytes": 17239,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b71382b757d48f74cee1d0c1b5cae65b991cfd016d8e56d250dc0f23a310335e"
+    },
+    "tools/intel/lib/release-publish.mjs": {
+      "blob": "e707bfd075074ffd6bdcabedaa8160ebb9e4c7bd",
+      "bytes": 11906,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "c057286f6dd7eb02ee7be753af4a2ac2dd99da3493600e4a1b7e2bb1392b1c11"
+    },
+    "tools/intel/lib/release-read.mjs": {
+      "blob": "84b4bc19df4fb8b902ea63450f43173d0ee764da",
+      "bytes": 3238,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "df28472f2643716a0425dd8b36f87f62e6fb6bf67c7ba0d0391d8add2fb72663"
+    },
+    "tools/intel/lib/repair-patterns-cli.mjs": {
+      "blob": "8cbdc9586016d042ac64e29dbfc29f0fa5810194",
+      "bytes": 1733,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e43eec49bb40e91a96fcb7f44575767e13c4727daf27f19dfa165e62fad94997"
+    },
+    "tools/intel/lib/repair-patterns.mjs": {
+      "blob": "e3455e6947643179e4e11c351a5c896305c1387b",
+      "bytes": 15502,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "a30974a6681a5c798973bbe1f2d12721e884261131f6803965483a649d49170d"
+    },
+    "tools/intel/lib/repository-comprehension.js": {
+      "blob": "01ff97c4ee7c6f2410abf1cf9ccc7d566c8b0798",
+      "bytes": 4783,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4f89aade0a5dcfe52f176d9787614c08d4ee948551fba8edd16630fdd3aa4da6"
+    },
+    "tools/intel/lib/reviewer-authz.mjs": {
+      "blob": "3e7eddf3e107b0becfeaa749b4771c4de3bbf4c1",
+      "bytes": 14908,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "64923cff2d67e4deb72d41e409da2595f4f1040eca4de952def3390b38750926"
+    },
+    "tools/intel/lib/revocation.mjs": {
+      "blob": "360578354a2026cd0c71c920d294b9c5c9a6ac72",
+      "bytes": 21942,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "7c8eb6f8511b6fc960c6555e37e13f5a4dfdd61ba24b46c3cf784ba8eb658497"
+    },
+    "tools/intel/lib/rights.js": {
+      "blob": "0d9b98d984c4e0eb34c2a2de851e2ca26b08becc",
+      "bytes": 21219,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9ffabd4281d36b11c788513ffc0028b426ac6c0047095d56bb8746eb279b0ed9"
+    },
+    "tools/intel/lib/root-causes-cli.mjs": {
+      "blob": "187a7986fe7ae59d5e44785e2a38b122e0b3cde9",
+      "bytes": 1547,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "335990c3caa74c5a3100f71f0db66249f991ebc7f158f358634adf9323789360"
+    },
+    "tools/intel/lib/root-causes.mjs": {
+      "blob": "79bb0f0d8cc16a15f4ad900e3d8e2f3cefb0f617",
+      "bytes": 26968,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "08c963eabf2e846b40bbb69b4f8a282b1c009e54e36d75f13c5e536c7c0b1229"
+    },
+    "tools/intel/lib/routing.js": {
+      "blob": "59105f7e922b758a98896ca4f71f251a6b66fe7d",
+      "bytes": 16886,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4c99a98ebc2f6331425c474e240b74dc0aa580b06832cfab61de52265f85202f"
+    },
+    "tools/intel/lib/secure-coding-specialist.js": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "module"
+    },
+    "tools/intel/lib/signature.js": {
+      "blob": "cc34bda2eac79beff922dad3c559705cde64aac6",
+      "bytes": 31404,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "fc66665a84534d823f9bddf216edfa4def2692236bc1db6ab80735b847d6d40b"
+    },
+    "tools/intel/lib/signed-envelope.mjs": {
+      "blob": "3bdf3ad673a2869abb3d11b977ed8c5a084fbadc",
+      "bytes": 9057,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "2b3e7568cb49ce30644f8e4ab83540d171d7d65694eae4347d524e83e08a2812"
+    },
+    "tools/intel/lib/sync-client.mjs": {
+      "blob": "70069ccd9a1f3ee07dc82cb641f0c91d88d18131",
+      "bytes": 37904,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "d5e99870354531942e049e323a694049d4c6d39768748f002f4a7d14e01a1104"
+    },
+    "tools/intel/lib/testing-verification-specialist.js": {
+      "pending_prs": [
+        1414
+      ],
+      "presence": "unmerged",
+      "role": "module"
+    },
+    "tools/intel/lib/validate.js": {
+      "blob": "d69e2c84126014482dc1bbdcb0396adc732ea2fc",
+      "bytes": 17795,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1b6564fd7bd5216f34db4d847e7d86a8863e256eb5c66ea4763b3deb7b2390c6"
+    },
+    "tools/intel/memory/negative-knowledge.mjs": {
+      "blob": "e9e45d63c36ac9bacf4e6214924747c8f1378832",
+      "bytes": 22593,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "40648d47c36dd4775d4c14fafa581e707ae960bb29f5e653daaf1507dbd5dcb0"
+    },
+    "tools/intel/memory/status.mjs": {
+      "blob": "be110eea0529cf73b25883222d4601ec0216597d",
+      "bytes": 4442,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "ce7b7230e512eaf72b9340b57362dbe62155e7ec80cf0019336b7b3e647737d2"
+    },
+    "tools/intel/qualify/gates.mjs": {
+      "blob": "28d67ba7348207eab97818866fb3ab5590f796a5",
+      "bytes": 13406,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9a7813851007d501914715158c4547872632f848d5b9dfef678770503df55939"
+    },
+    "tools/intel/regression/fixture.mjs": {
+      "blob": "8ec1023db3c6c8f8b226715520bd2145944a12f1",
+      "bytes": 13127,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e81cf4f70f993fda48c79841f9e7f19228e92c3ad73d75ff666ba5f55d138eb3"
+    },
+    "tools/intel/regression/probe-host.mjs": {
+      "blob": "b1cba0337b266d8defdf3973344f3e9cd50b4178",
+      "bytes": 2034,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "d1f4e0efde83d924345041d6617fb8eee32606a6df7080ab2455d8edabda7d9e"
+    },
+    "tools/intel/regression/replay.mjs": {
+      "blob": "ef8a547f7d7bc1452886702b2095ac2f8baaa5c9",
+      "bytes": 8822,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "aea3d0760cfc3d5fbdcfd9a623a1ba0ba9a1746604919408a5ee0d3505dfb76a"
+    },
+    "tools/intel/release-verify.mjs": {
+      "blob": "420392323f9d4c3c1beb200ad4be582bcf409bb5",
+      "bytes": 2674,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "3319f07959ac1b346914a1812b0f24c78f68a50c5ddf2f318bc4ca640d4f8088"
+    },
+    "tools/intel/replay/build-corpus.mjs": {
+      "blob": "530158d8607bd091873d15df42d2134892a6cee9",
+      "bytes": 9486,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "c15740f312576aad6f8b4c47daf641c1ec5c085d7bc74e983872aa4c66904105"
+    },
+    "tools/intel/replay/evaluate.mjs": {
+      "blob": "9f358ba4a40fd9a9ead22ed99c3666a5d22ee46b",
+      "bytes": 18489,
+      "pending_prs": [
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "dfb23f848a9a2e34925dc9a94dbbc83085aef5325ff9cdcd8edee9cc4f264d5c"
+    },
+    "tools/intel/replay/retrieve.mjs": {
+      "blob": "fd8f34eee47a6d1505c3d44f5f69f1fc9dfe0848",
+      "bytes": 5501,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1e68449b454dc122b7689d4618f89cfd3eae3c23e86fb9f573ee729c5f2256de"
+    },
+    "tools/intel/runtime/contract-suite.mjs": {
+      "blob": "c196d275f9b05898ecd5b9d921e3351632313bbb",
+      "bytes": 5466,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4c9f23aae4073765b8fa8bca7a726893fa723f9f36589ffbbfa86099b950c6a5"
+    },
+    "tools/intel/runtime/hardware-node.mjs": {
+      "blob": "0888a67423462242308f7794af12bb1feb6cebcb",
+      "bytes": 2095,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "5f05e66f7876842a3f0017e71dcb969dbac4afa71e09e48b05c583163a298582"
+    },
+    "tools/intel/runtime/hardware.mjs": {
+      "blob": "05a9f570777fd51d28c3854ce7bdcaa48e55b2c7",
+      "bytes": 12794,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e51e78dc195da8a52a1a36f62a2fd305cd002fb84964bebc0629d68406780775"
+    },
+    "tools/intel/runtime/mock-providers.mjs": {
+      "blob": "b56e85a26d4ab1663b108acc12db4af69b50ea76",
+      "bytes": 4992,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "43e784ae6941a74ca9ef85019b47b285bb2d98288b2fa583f355020db83c204f"
+    },
+    "tools/intel/runtime/registry.mjs": {
+      "blob": "3f6fd4fb4511c51d69afcaf37a6a248f2e896f5c",
+      "bytes": 21815,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "f6a54ea336c5fe0d87436649594201000a6c59e4c76a3e1092e02291dc06d8c6"
+    },
+    "tools/intel/runtime/runtime.mjs": {
+      "blob": "d0134ae3ccfee62e18a25719b898efe5533c0a58",
+      "bytes": 22399,
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "8fed1fb0cfc6cfc89ffb58d27b0bde4bc115072cde22f834611ecf0434ee2f23"
+    },
+    "tools/intel/sandbox/canaries.mjs": {
+      "blob": "4fa4b5ab8d911aaba9257ad376deb7562216ec23",
+      "bytes": 18326,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "3176455bb9d428a557570285201040b64b707513248f2c5af55d85091169f060"
+    },
+    "tools/intel/sandbox/cli.mjs": {
+      "blob": "3bcfafab9e9555ffc53f1306deaad2ffc0aa1480",
+      "bytes": 1298,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "534f587f12d00db271ef49b9305ed8adfd1a166ce23bbbc67a5da1e7fafcc070"
+    },
+    "tools/intel/sandbox/sandbox.mjs": {
+      "blob": "811feefa744fca9d00f3fd21ecc3a6ff999d2efd",
+      "bytes": 31963,
+      "pending_prs": [
+        1414
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "f48d32c19f5bdb685df998d8a76de7e9c0d7d4b046dc91a0cb82ea5a8105ab47"
+    },
+    "tools/intel/worker/index.js": {
+      "blob": "3ae30365c7e38dc063cfee2eca6542ec2b8933ca",
+      "bytes": 2321,
+      "pending_prs": [
+        1417
+      ],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e4fbae082f5f6383f101c2e4f3118713c5a4af6c9c84e8d2fea024ee63a54e9a"
+    },
+    "worker/lib/ai-adapter.js": {
+      "blob": "495d21172671e45224ac854bb39fcfca46da750a",
+      "bytes": 6538,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "51b1fc3095948e5bf3cd1db75dc1d610fbb599fb39b9e2637522b4e081ad7022"
+    },
+    "worker/lib/ai-narrative.js": {
+      "blob": "cd2c1babfa967e246e9276843debce4906083dd2",
+      "bytes": 12887,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "bc98b0338f144b795b59697530d7b3b2c9e768873b6ed4565d142f23c5c29a08"
+    },
+    "worker/lib/alert-pipeline.js": {
+      "blob": "5f8eb88846bba8a92bd1829912b2743e0425e6e6",
+      "bytes": 11017,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "761cadc214ea4ad43ed8486c03edd9d640f688a147b7efb19846af428112d32c"
+    },
+    "worker/lib/alert-state.js": {
+      "blob": "ecafce5bd6b2eb8812e8250eff9fd203f48cb93f",
+      "bytes": 13648,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b786cf6d24023c77b72292230c3bc8c1b955c0c66b549f506be633f3cae3bdcc"
+    },
+    "worker/lib/asof-cache.js": {
+      "blob": "cad36886d2cbfb13623a34c6933ce36beb55f8e0",
+      "bytes": 5673,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "c69ba2402bdb4a529dcf017a452d95ff28cc766d12bb76651df7a0df095bf0e7"
+    },
+    "worker/lib/chain/finality.js": {
+      "blob": "51a57e7dd8e34eb74ede97d8c37b830233adb20c",
+      "bytes": 5424,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "cbe51c510238de5d06859ac986c84572f03caea5efa26db45a95e5f8ba103a16"
+    },
+    "worker/lib/chain/fork-recovery.js": {
+      "blob": "b8e5a62fcc170b0cfcbc45886edbf79a7e362958",
+      "bytes": 10826,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "67e2a4d24056bbb98b6bfa208de48a6d7901f296b8f220e8513ff7761ba08258"
+    },
+    "worker/lib/control-events.js": {
+      "blob": "46750fe87ffe66961b24900087f3d75cbda12061",
+      "bytes": 13523,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "4fbdffc8e19c0c9bfcda94fd7c82ccf956db5a52c5a295372b000795eae122de"
+    },
+    "worker/lib/dependency-graph.js": {
+      "blob": "1eb3c475c3e3a713c50a27f3109101a797cd83ed",
+      "bytes": 14151,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "23a914eb3c96a240b0120f632f62bd8b435e9dcc3780bb4bcf8461f253369d00"
+    },
+    "worker/lib/deployment-evidence.js": {
+      "blob": "178ef09ebf1f453c3d4a10c6bc9fa00fcc1869d4",
+      "bytes": 38860,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "abaee6a1518c1452a8df3f62d9a482af926878a9c2aa1c94527010c63b8d2108"
+    },
+    "worker/lib/economic-admission.js": {
+      "blob": "49f2de714def5cd9c57f150ef9ca5f5f17c7c683",
+      "bytes": 11365,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "cf7222dfc631ff546c105308ac65091a9a2be9a1327cb1426fbf12b6123b873f"
+    },
+    "worker/lib/evidence-store.js": {
+      "blob": "21dcee09debfbc41da57cc472ed894b6524dfe9b",
+      "bytes": 16223,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "d560eeddcbfa06025cc467783b435e7d578fa211faeae89cf68692b76cf40459"
+    },
+    "worker/lib/incidents.js": {
+      "blob": "f3f2a80c64d81d78396322e1a0dd0d6a50b3dd36",
+      "bytes": 16070,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1901fe8a0a6efd1d2a251f0ffedbc63fb8b46b651e38846f7a61e8357e6568c4"
+    },
+    "worker/lib/ingest-adapters.js": {
+      "blob": "c737a1005b22fb8fe023299e0e1efff334c5f1bd",
+      "bytes": 5101,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "cbe40053ed8034bf31495f2e2d37932cdd38c3b987b9106c853593831938cb16"
+    },
+    "worker/lib/ingest-contract.js": {
+      "blob": "5552c0b6a92b94106e5407c3aa5f57379e31259c",
+      "bytes": 12313,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "8591452bc2519c7ddf8283b518800b67abb6cabbd8f0e9ba14df9a2157e5462f"
+    },
+    "worker/lib/lending/aave-replay.js": {
+      "blob": "6551b9b6daa23383e8319fb9d4fe11a2d6595dae",
+      "bytes": 15151,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "173584e9fbf8efef7690d4ce99ffee9d76a19fe0a8e68125ab9c00287cb555f4"
+    },
+    "worker/lib/lending/alert-compare.js": {
+      "blob": "38090919a6c3cb3b010dd4ca77d38330c3b6f338",
+      "bytes": 12370,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9880ddf769d136d85c232624d3d0f308627f5c2e753c991a666de8342546f279"
+    },
+    "worker/lib/lending/fixed.js": {
+      "blob": "d2412fc47559a18cc7b95e117b421acb8c46f3f5",
+      "bytes": 2113,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "b9994111239bca2c435f6d96891caf39ff632d6f03c35911ee3cafb40f468fc7"
+    },
+    "worker/lib/lending/topology-risk.js": {
+      "blob": "aa9496794e90fc2336b1c83ad6d6cedb845d1699",
+      "bytes": 8196,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "142eab4e7c70c7f4f87ec3c3ea37a6e81738776636c6e192dba3f3d251c5ef21"
+    },
+    "worker/lib/loan-health.js": {
+      "blob": "ca962f3625e2faaeb378e4a80824bc79e6a14974",
+      "bytes": 7749,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "9e1523eab1040f6bf5b46e433321e3566ae9dc405384cbc4442407e3f84cc5fb"
+    },
+    "worker/lib/model-registry.js": {
+      "blob": "e04887f6db5b07c4300aff9e5d920394f10be5d5",
+      "bytes": 25087,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "1342c64d950d1a1ea1204b336daec7dad8927fc2abd169b864fae7f59238bbd2"
+    },
+    "worker/lib/model-validation.js": {
+      "blob": "7e49d2c3562d0ef73910f4be19712d560f396f1a",
+      "bytes": 14620,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "f32e815097e3a4df00c1a7822e718292113087bbc565dfb6af9d9829517913ad"
+    },
+    "worker/lib/permissions.js": {
+      "blob": "fe91c1da8f6121c0a80f0a3d4ddb4b1de2f62c9a",
+      "bytes": 16897,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "29d69bc476a2909d9e0ba8ed3475964fd814586838f992b3884965eacd0ef27e"
+    },
+    "worker/lib/position-math.js": {
+      "blob": "a351e5fa12130e8aaeaab70a97be057a9594301c",
+      "bytes": 8402,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "a1e1bee42c713a8fdb1ebb1f257af7f5283b2eaea2ebd6291ec63f82946d88d0"
+    },
+    "worker/lib/protocols.js": {
+      "blob": "72bec37ae80f229e5d51239b2dc278b51d06449f",
+      "bytes": 5962,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "c02585c89c59cccac0631f8d0be998b49a7cfd8eb679a05b6744cc1432762d6a"
+    },
+    "worker/lib/risk-features.js": {
+      "blob": "ca9c9dbca154ab8c059a90ca02f0ec9c69502531",
+      "bytes": 19086,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "e29616ec980591761376bc61250cee6746ca1f50e0fcca4dc492821ccc1f737e"
+    },
+    "worker/lib/scenario-shocks.js": {
+      "blob": "ed60089884292838a6acf66eb5a79f5903b43b58",
+      "bytes": 36800,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "7640bc64e7708160315cb2dd5a72849b12e5d9139da1d190d256bfd7f4f2abe3"
+    },
+    "worker/lib/source-monitor.js": {
+      "blob": "958325c8a6ffa3aae094df03b5ce6a0e300e46f7",
+      "bytes": 19748,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "0d3800ada62646fd7102855faf9dbb512a6582613a176b0179cb9075f02be78f"
+    },
+    "worker/lib/workload-isolation.js": {
+      "blob": "5e9c554b8d8cd3f5209151941c6cb8eb931326e1",
+      "bytes": 21559,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "6043995a2dc1cf5e347c0ff441ed88d410e8dd6e6d580e436588cc604a5abae7"
+    },
+    "wrangler.jsonc": {
+      "blob": "62f828f0129f75ce9b476ac881731118fef9b114",
+      "bytes": 6013,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "8a49f78b3e23829f9a7ca6d3bdc78975da544ba47ad21f3e9d7892e9f756723a"
+    }
+  },
+  "capabilities": [
+    {
+      "artifacts": [
+        "docs/intel/architecture.md",
+        "test/intel-architecture.mjs",
+        "tools/intel/contracts/interfaces.v1.json",
+        "tools/intel/contracts/threats.v1.json"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        2,
+        3
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-001",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Define isolated AI intelligence architecture and threat model",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1069
+    },
+    {
+      "artifacts": [
+        "docs/intel/resources.md",
+        "test/intel-resources.mjs",
+        "tools/intel/contracts/bindings.v1.json",
+        "tools/intel/infra/wrangler.jsonc",
+        "tools/intel/lib/config.mjs",
+        "tools/intel/worker/index.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [
+        "The Worker is an inert skeleton. Ingest returns 503.",
+        "The intel-release-channel bucket and staging resources are unprovisioned."
+      ],
+      "id": "INT-002",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Provision dedicated intelligence Workers, D1, R2 and Queues",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1070
+    },
+    {
+      "artifacts": [
+        "docs/intel/isolation.md",
+        "scripts/intel-isolation-check.mjs",
+        "test/intel-isolation.mjs",
+        "tools/intel/isolation.mjs",
+        "tools/intel/lib/module-graph.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        3,
+        14
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-003",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Enforce environment isolation and binding allowlists",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1071
+    },
+    {
+      "artifacts": [
+        "docs/intel/identities.md",
+        "scripts/intel-secret-scan.mjs",
+        "test/intel-identities.mjs",
+        "tools/intel/contracts/identities.v1.json",
+        "tools/intel/lib/identities.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-004",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Configure least-privilege service identities and secrets",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1072
+    },
+    {
+      "artifacts": [
+        ".github/workflows/intel-infrastructure.yml",
+        "docs/intel/infrastructure.md",
+        "docs/intel/provisioning-2026-12-20.md",
+        "scripts/intel-deploy-gate.mjs",
+        "scripts/intel-infra-check.mjs",
+        "test/intel-infra.mjs",
+        "tools/intel/infra/deploy.v1.json",
+        "tools/intel/lib/infra.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        2
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified",
+        "Deployment is on hold pending an owner decision on account isolation."
+      ],
+      "id": "INT-005",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement infrastructure-as-code and isolated deployment workflows",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1073
+    },
+    {
+      "artifacts": [
+        "docs/intel/limits-and-shutdown.md",
+        "test/intel-limits.mjs",
+        "tools/intel/contracts/limits.v1.json",
+        "tools/intel/lib/limits.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        11,
+        31
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-006",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Establish cost limits, retention and emergency shutdown",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1074
+    },
+    {
+      "artifacts": [
+        "docs/intel/ci-artifacts.md",
+        "test/ci-intel-schema.mjs",
+        "tools/intel/ci/schema.mjs",
+        "tools/intel/ci/validate.mjs",
+        "tools/intel/contracts/ci-records.v1.json"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        15
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-007",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Define versioned CI intelligence artifact schemas",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1075
+    },
+    {
+      "artifacts": [
+        "docs/intel/ci-instrumentation.md",
+        "test/ci-intel-emit.mjs",
+        "tools/intel/ci/emit.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-008",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Instrument test workflows with structured results",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1076
+    },
+    {
+      "artifacts": [
+        ".github/workflows/intel-coverage.yml",
+        "test/ci-intel-coverage.mjs",
+        "tools/intel/ci/assertion-source.mjs",
+        "tools/intel/ci/compare.mjs",
+        "tools/intel/ci/coverage.mjs",
+        "tools/intel/ci/execution.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-009",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Capture coverage, assertion identities and execution metadata",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1077
+    },
+    {
+      "artifacts": [
+        "docs/intel/failures.md",
+        "test/intel-failures.mjs",
+        "tools/intel/contracts/failure-records.v1.json",
+        "tools/intel/lib/ci-join.mjs",
+        "tools/intel/lib/failures.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-010",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Capture failed runs, retries, cancellations and fingerprints",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1078
+    },
+    {
+      "artifacts": [
+        "docs/intel/collector.md",
+        "docs/intel/collector.workflow.example.yml",
+        "test/intel-collector.mjs",
+        "tools/intel/contracts/collector-upload.v1.json",
+        "tools/intel/lib/collector.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        15
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [
+        "The collector workflow is an example file and is not active."
+      ],
+      "id": "INT-011",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement trusted artifact collector with digest verification",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1079
+    },
+    {
+      "artifacts": [
+        "docs/intel/backfill.md",
+        "test/intel-backfill.mjs",
+        "tools/intel/contracts/backfill-checkpoint.v1.json",
+        "tools/intel/lib/backfill.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        15
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-012",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Implement historical CI backfill with checkpoints",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1080
+    },
+    {
+      "artifacts": [
+        "docs/intel/ingest-api.md",
+        "test/intel-ingest.mjs",
+        "tools/intel/contracts/ingest-api.v1.json",
+        "tools/intel/lib/ingest.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [
+        "No deployed ingest Worker."
+      ],
+      "id": "INT-013",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Build authenticated intelligence ingestion Worker",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1081
+    },
+    {
+      "artifacts": [
+        "docs/intel/ingest-validation.md",
+        "test/intel-validate.mjs",
+        "tools/intel/contracts/payload-validation.v1.json",
+        "tools/intel/lib/ci-envelope.js",
+        "tools/intel/lib/validate.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-014",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement strict schema validation and payload limits",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1082
+    },
+    {
+      "artifacts": [
+        "docs/intel/redaction.md",
+        "test/intel-redaction.mjs",
+        "tools/intel/contracts/redaction.v1.json",
+        "tools/intel/lib/redaction.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        3
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-015",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Implement secret detection, redaction and data classification",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1083
+    },
+    {
+      "artifacts": [
+        "docs/intel/quarantine.md",
+        "test/intel-quarantine.mjs",
+        "tools/intel/contracts/quarantine.v1.json",
+        "tools/intel/lib/quarantine.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        7
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-016",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Build quarantine storage and artifact provenance tracking",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1084
+    },
+    {
+      "artifacts": [
+        "docs/intel/queue.md",
+        "test/intel-queue.mjs",
+        "tools/intel/contracts/queue-message.v1.json",
+        "tools/intel/lib/queue.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-017",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement queue processing, retries and dead-letter handling",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1085
+    },
+    {
+      "artifacts": [
+        "docs/intel/signatures.md",
+        "test/intel-signature.mjs",
+        "tools/intel/contracts/signed-request.v1.json",
+        "tools/intel/lib/signature.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-018",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement signature verification and replay protection",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1086
+    },
+    {
+      "artifacts": [
+        "docs/intel/d1-schema.md",
+        "test/intel-d1-schema.mjs",
+        "tools/intel/contracts/d1-schema.v1.json",
+        "tools/intel/infra/migrations/0001_intel_core.sql",
+        "tools/intel/infra/migrations/0002_intel_admission_releases.sql",
+        "tools/intel/lib/d1-schema.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-019",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Create D1 intelligence metadata schema and migrations",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1087
+    },
+    {
+      "artifacts": [
+        "docs/intel/r2-cas.md",
+        "test/intel-r2-cas.mjs",
+        "tools/intel/contracts/r2-cas.v1.json",
+        "tools/intel/lib/cas.mjs",
+        "tools/intel/lib/r2-memory.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-020",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement content-addressed R2 artifact storage",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1088
+    },
+    {
+      "artifacts": [
+        "docs/intel/master-register.md",
+        "test/intel-master-register.mjs",
+        "tools/intel/contracts/master-register.v2.json",
+        "tools/intel/infra/migrations/0003_intel_register.sql",
+        "tools/intel/lib/register-crosswalk.mjs",
+        "tools/intel/lib/register.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        5,
+        7
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-021",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Build Master Register export and reconciliation pipeline",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1089
+    },
+    {
+      "artifacts": [
+        "docs/intel/crosswalk.md",
+        "test/intel-crosswalk.mjs",
+        "tools/intel/contracts/crosswalk.v1.json",
+        "tools/intel/lib/crosswalk.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        5,
+        7
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-022",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement resource, evidence and knowledge identity crosswalks",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1090
+    },
+    {
+      "artifacts": [
+        "docs/intel/rights.md",
+        "test/intel-rights.mjs",
+        "tools/intel/contracts/rights.v1.json",
+        "tools/intel/lib/rights.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        8
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-023",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement licensing and usage-rights enforcement",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1091
+    },
+    {
+      "artifacts": [
+        "docs/intel/backup-restore.md",
+        "scripts/intel-backup-rehearsal.mjs",
+        "test/intel-backup.mjs",
+        "tools/intel/contracts/backup.v1.json",
+        "tools/intel/lib/backup.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        31
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-024",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Implement backup, restoration and integrity verification",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1092
+    },
+    {
+      "artifacts": [
+        "docs/intel/admission.md",
+        "test/intel-admission.mjs",
+        "tools/intel/contracts/admission-state.v1.json",
+        "tools/intel/lib/admission.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        8
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-025",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Build independent knowledge admission state machine",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1093
+    },
+    {
+      "artifacts": [
+        "docs/intel/reviewers.md",
+        "test/intel-reviewer-authz.mjs",
+        "tools/intel/contracts/reviewer-authz.v1.json",
+        "tools/intel/lib/reviewer-authz.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        8
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-026",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Implement reviewer authorization and separation of duties",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1094
+    },
+    {
+      "artifacts": [
+        "docs/intel/release-channel.md",
+        "docs/intel/releases.md",
+        "test/intel-channel-store.mjs",
+        "test/intel-release-manifest.mjs",
+        "tools/intel/contracts/release-channel.v1.json",
+        "tools/intel/contracts/release-manifest.v1.json",
+        "tools/intel/lib/channel-store.mjs",
+        "tools/intel/lib/release-manifest.mjs",
+        "tools/intel/lib/release-publish.mjs",
+        "tools/intel/release-verify.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        8
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-027",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Build signed versioned intelligence release manifests",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1095
+    },
+    {
+      "artifacts": [
+        "docs/intel/sync.md",
+        "test/intel-sync.mjs",
+        "tools/intel/contracts/sync-client.v1.json",
+        "tools/intel/lib/release-read.mjs",
+        "tools/intel/lib/signed-envelope.mjs",
+        "tools/intel/lib/sync-client.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        8
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-028",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Implement authenticated local synchronization client",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1096
+    },
+    {
+      "artifacts": [
+        "docs/intel/revocation.md",
+        "test/intel-revocation.mjs",
+        "tools/intel/contracts/revocation-notice.v1.json",
+        "tools/intel/lib/revocation.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        8,
+        30,
+        31
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-029",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Implement knowledge revocation and rollback propagation",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1097
+    },
+    {
+      "artifacts": [
+        "docs/intel/adversarial.md",
+        "test/intel-adversarial.mjs",
+        "test/intel-release-e2e.mjs",
+        "tools/intel/contracts/adversarial-corpus.v1.json",
+        "tools/intel/lib/candidate-check.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        3,
+        7,
+        14
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-030",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Test malicious artifacts, prompt injection and knowledge poisoning",
+      "title_source": "interfaces.v1.json",
+      "website_issue": 1098
+    },
+    {
+      "artifacts": [
+        "docs/intel/repo-index.md",
+        "test/intel-repo-index.mjs",
+        "tools/intel/code/repo-index.mjs",
+        "tools/intel/code/snapshot.mjs",
+        "tools/intel/contracts/repo-index-policy.v1.json"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        9
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-031",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Commit-pinned repository indexing",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1099
+    },
+    {
+      "artifacts": [
+        "docs/intel/code-graph.md",
+        "test/intel-code-graph.mjs",
+        "tools/intel/code/extract.mjs",
+        "tools/intel/code/graph.mjs",
+        "tools/intel/code/js-parse.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        9
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-032",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Structural JavaScript module graph",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1100
+    },
+    {
+      "artifacts": [
+        "docs/intel/api-surface.md",
+        "test/intel-api-surface.mjs",
+        "tools/intel/code/api-surface.mjs",
+        "tools/intel/code/sql.mjs",
+        "tools/intel/contracts/api-surface-policy.v1.json"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        9
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-033",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Route, auth boundary and migration surface extraction",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1101
+    },
+    {
+      "artifacts": [
+        "docs/intel/test-map.md",
+        "test/intel-test-map.mjs",
+        "tools/intel/code/test-map.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        9,
+        17
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-034",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Test-to-source and test-to-requirement mapping",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1102
+    },
+    {
+      "artifacts": [
+        "docs/intel/code-index.md",
+        "test/intel-code-index.mjs",
+        "tools/intel/code/cli.mjs",
+        "tools/intel/code/index.mjs",
+        "tools/intel/code/store.mjs",
+        "tools/intel/contracts/code-index.v1.json"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        9
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-035",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Incremental code index",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1103
+    },
+    {
+      "artifacts": [
+        "docs/intel/retrieval.md",
+        "test/intel-retrieval.mjs",
+        "tools/intel/code/retrieve.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        12
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-036",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Hybrid code retrieval",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1104
+    },
+    {
+      "artifacts": [
+        "docs/intel/failure-intelligence.md",
+        "test/intel-failure-fingerprint.mjs",
+        "tools/intel/contracts/failure-fingerprint.v1.json",
+        "tools/intel/lib/failure-fingerprint.mjs",
+        "tools/intel/lib/fingerprint-cli.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        17
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-037",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Failure fingerprints",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1105
+    },
+    {
+      "artifacts": [
+        "docs/intel/failure-intelligence.md",
+        "test/intel-root-causes.mjs",
+        "tools/intel/contracts/root-causes.v1.json",
+        "tools/intel/lib/root-causes-cli.mjs",
+        "tools/intel/lib/root-causes.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        17,
+        27
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-038",
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "state": "provisional",
+      "title": "Root-cause grouping",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1106
+    },
+    {
+      "artifacts": [
+        "docs/intel/failure-intelligence.md",
+        "test/intel-repair-patterns.mjs",
+        "tools/intel/contracts/repair-pattern.v1.json",
+        "tools/intel/lib/repair-patterns-cli.mjs",
+        "tools/intel/lib/repair-patterns.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        27
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-039",
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "state": "provisional",
+      "title": "Repair pattern candidates",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1107
+    },
+    {
+      "artifacts": [
+        "docs/intel/regression-fixtures.md",
+        "test/intel-regression-fixtures.mjs",
+        "tools/intel/contracts/regression-fixture.v1.json",
+        "tools/intel/regression/fixture.mjs",
+        "tools/intel/regression/probe-host.mjs",
+        "tools/intel/regression/replay.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        17,
+        27
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-040",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Regression fixtures and replay",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1108
+    },
+    {
+      "artifacts": [
+        "docs/intel/negative-knowledge.md",
+        "test/intel-negative-knowledge.mjs",
+        "tools/intel/contracts/rejected-solution.v1.json",
+        "tools/intel/memory/negative-knowledge.mjs",
+        "tools/intel/memory/status.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        27
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-041",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Rejected solutions and negative knowledge",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1109
+    },
+    {
+      "artifacts": [
+        "docs/intel/repair-replay.md",
+        "test/intel-repair-replay.mjs",
+        "tools/intel/contracts/repair-replay.v1.json",
+        "tools/intel/replay/build-corpus.mjs",
+        "tools/intel/replay/evaluate.mjs",
+        "tools/intel/replay/retrieve.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        27
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-042",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Repair retrieval and held-out historical replay",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1110
+    },
+    {
+      "artifacts": [
+        "docs/intel/finmath.md",
+        "test/intel-finmath.mjs",
+        "tools/intel/contracts/finmath.v1.json",
+        "tools/intel/lib/finmath-contract.mjs",
+        "tools/intel/lib/finmath.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        24
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-043",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Deterministic financial mathematics",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1111
+    },
+    {
+      "artifacts": [
+        "docs/intel/numref.md",
+        "test/intel-numref.mjs",
+        "tools/intel/lib/numref.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        23
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-044",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Independent numerical reference",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1112
+    },
+    {
+      "artifacts": [
+        "docs/intel/chain-accounting.md",
+        "test/intel-chainacct.mjs",
+        "tools/intel/contracts/chainacct.v1.json",
+        "tools/intel/lib/chainacct-contract.mjs",
+        "tools/intel/lib/chainacct.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        23
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-045",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Chain accounting",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1113
+    },
+    {
+      "artifacts": [
+        "docs/intel/financial-invariants.md",
+        "test/intel-financial-invariants.mjs",
+        "tools/intel/contracts/financial-invariants.v1.json",
+        "tools/intel/finance/invariants.js",
+        "tools/intel/finance/mutants.js",
+        "tools/intel/finance/prng.js",
+        "tools/intel/finance/property.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        23,
+        32
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-046",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Financial invariants and counterexamples",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1114
+    },
+    {
+      "artifacts": [
+        "docs/intel/stress-benchmarks.md",
+        "test/intel-stress-benchmarks.mjs",
+        "tools/intel/contracts/stress-benchmarks.v1.json",
+        "tools/intel/finance/stress-oracles.js",
+        "tools/intel/finance/stress-scenarios.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        24,
+        32
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-047",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Synthetic stress benchmarks",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1115
+    },
+    {
+      "artifacts": [
+        "docs/intel/model-validation.md",
+        "test/intel-model-validation.mjs",
+        "tools/intel/contracts/model-validation.v1.json",
+        "tools/intel/finance/drift.js",
+        "tools/intel/finance/leakage.js",
+        "tools/intel/finance/methodology.js",
+        "tools/intel/finance/validation-report.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        25
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-048",
+      "pending_prs": [
+        1418
+      ],
+      "state": "provisional",
+      "title": "Financial model validation and methodology versioning",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1116
+    },
+    {
+      "artifacts": [
+        "docs/intel/runtime.md",
+        "test/intel-runtime.mjs",
+        "tools/intel/contracts/runtime.v1.json",
+        "tools/intel/runtime/contract-suite.mjs",
+        "tools/intel/runtime/mock-providers.mjs",
+        "tools/intel/runtime/runtime.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        10
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-049",
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "state": "provisional",
+      "title": "Local model runtime contract",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1117
+    },
+    {
+      "artifacts": [
+        "docs/intel/hardware.md",
+        "test/intel-hardware.mjs",
+        "tools/intel/contracts/hardware.v1.json",
+        "tools/intel/runtime/hardware-node.mjs",
+        "tools/intel/runtime/hardware.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        6,
+        32
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-050",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Hardware and memory discovery",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1118
+    },
+    {
+      "artifacts": [
+        "docs/intel/model-registry.md",
+        "test/intel-model-registry.mjs",
+        "tools/intel/contracts/model-registry.v1.json",
+        "tools/intel/runtime/registry.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        6,
+        10,
+        29
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-051",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Model registry and licence qualification",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1119
+    },
+    {
+      "artifacts": [
+        "docs/intel/context.md",
+        "test/intel-context.mjs",
+        "tools/intel/contracts/context.v1.json",
+        "tools/intel/lib/context.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        8,
+        12
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-052",
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "state": "provisional",
+      "title": "Bounded context assembly",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1120
+    },
+    {
+      "artifacts": [
+        "docs/intel/routing.md",
+        "test/intel-routing.mjs",
+        "tools/intel/contracts/routing.v1.json",
+        "tools/intel/lib/routing.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        10,
+        11,
+        16,
+        29
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-053",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Model routing and inference budgets",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1121
+    },
+    {
+      "artifacts": [
+        "docs/intel/benchmarks.md",
+        "scripts/intel-bench.mjs",
+        "test/intel-bench.mjs",
+        "tools/intel/contracts/bench.v1.json",
+        "tools/intel/lib/bench.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        4,
+        6,
+        28
+      ],
+      "declared_statuses": [
+        "proposed"
+      ],
+      "gaps": [],
+      "id": "INT-054",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Benchmark protocol and scorers",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1122
+    },
+    {
+      "artifacts": [
+        "docs/intel/repository-comprehension.md",
+        "test/intel-repository-comprehension.mjs",
+        "tools/intel/contracts/repository-comprehension.v1.json",
+        "tools/intel/lib/repository-comprehension.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        13,
+        16
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [
+        "The upstream suite is in the deferred test lane."
+      ],
+      "id": "INT-055",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Repository comprehension specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1123
+    },
+    {
+      "artifacts": [
+        "docs/intel/financial-risk-specialist.md",
+        "test/intel-financial-risk-specialist.mjs",
+        "tools/intel/contracts/financial-risk-specialist.v1.json",
+        "tools/intel/lib/financial-risk-specialist.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        16
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-056",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Financial risk specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1124
+    },
+    {
+      "artifacts": [
+        "docs/intel/blockchain-accounting-specialist.md",
+        "test/intel-blockchain-accounting-specialist.mjs",
+        "tools/intel/contracts/blockchain-accounting-specialist.v1.json",
+        "tools/intel/lib/blockchain-accounting-specialist.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        16
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-057",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Blockchain accounting specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1125
+    },
+    {
+      "artifacts": [
+        "docs/intel/testing-verification-specialist.md",
+        "test/intel-testing-verification-specialist.mjs",
+        "tools/intel/contracts/testing-verification-specialist.v1.json",
+        "tools/intel/lib/testing-verification-specialist.js"
+      ],
+      "code_and_test_on_main": false,
+      "consumers": [
+        16
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "unmerged: docs/intel/testing-verification-specialist.md",
+        "unmerged: test/intel-testing-verification-specialist.mjs",
+        "unmerged: tools/intel/contracts/testing-verification-specialist.v1.json",
+        "unmerged: tools/intel/lib/testing-verification-specialist.js"
+      ],
+      "id": "INT-058",
+      "pending_prs": [
+        1414
+      ],
+      "state": "unmerged",
+      "title": "Testing and verification specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1126
+    },
+    {
+      "artifacts": [
+        "docs/intel/secure-coding-specialist.md",
+        "test/intel-secure-coding-specialist.mjs",
+        "tools/intel/contracts/secure-coding-specialist.v1.json",
+        "tools/intel/lib/secure-coding-specialist.js"
+      ],
+      "code_and_test_on_main": false,
+      "consumers": [
+        16,
+        18,
+        20
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "unmerged: docs/intel/secure-coding-specialist.md",
+        "unmerged: test/intel-secure-coding-specialist.mjs",
+        "unmerged: tools/intel/contracts/secure-coding-specialist.v1.json",
+        "unmerged: tools/intel/lib/secure-coding-specialist.js"
+      ],
+      "id": "INT-059",
+      "pending_prs": [
+        1414
+      ],
+      "state": "unmerged",
+      "title": "Secure coding specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1127
+    },
+    {
+      "artifacts": [
+        "docs/intel/ci-debugging-repair-specialist.md",
+        "test/intel-ci-debugging-repair-specialist.mjs",
+        "tools/intel/contracts/ci-debugging-repair-specialist.v1.json",
+        "tools/intel/lib/ci-debugging-repair-specialist.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        17
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-060",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "CI debugging and repair specialist",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1128
+    },
+    {
+      "artifacts": [
+        "docs/intel/sandbox.md",
+        "test/intel-sandbox.mjs",
+        "tools/intel/contracts/sandbox.v1.json",
+        "tools/intel/sandbox/canaries.mjs",
+        "tools/intel/sandbox/cli.mjs",
+        "tools/intel/sandbox/sandbox.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        14
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-061",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Isolated local execution environments",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1129
+    },
+    {
+      "artifacts": [
+        "docs/intel/heldout-datasets.md",
+        "test/intel-heldout-datasets.mjs",
+        "tools/intel/contracts/heldout-datasets.v1.json",
+        "tools/intel/lib/heldout-datasets.js",
+        "tools/intel/lib/heldout-policy.js"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        4,
+        12
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-062",
+      "pending_prs": [
+        1414,
+        1418
+      ],
+      "state": "provisional",
+      "title": "Held-out evaluation datasets",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1130
+    },
+    {
+      "artifacts": [
+        "docs/intel/patch-verification.md",
+        "test/intel-patch-verification.mjs",
+        "tools/intel/contracts/patch-verification.v1.json",
+        "tools/intel/lib/patch-verification.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        16,
+        18
+      ],
+      "declared_statuses": [
+        "undeclared"
+      ],
+      "gaps": [],
+      "id": "INT-063",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Independent patch verification",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1131
+    },
+    {
+      "artifacts": [
+        "docs/intel/qualification-targets.md",
+        "docs/intel/qualification.md",
+        "test/intel-qualification-targets.mjs",
+        "test/intel-qualification.mjs",
+        "tools/intel/contracts/qualification-targets.v1.json",
+        "tools/intel/contracts/qualification.v1.json",
+        "tools/intel/qualify/gates.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        4,
+        28
+      ],
+      "declared_statuses": [
+        "provisional",
+        "reference"
+      ],
+      "gaps": [
+        "qualification.v1 and qualification-targets.v1 use the same level labels for different definitions. Issue #4 reconciles them."
+      ],
+      "id": "INT-064",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Capability levels and qualification gates",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1132
+    },
+    {
+      "artifacts": [
+        "docs/intel/pr-submission.md",
+        "test/intel-pr-submit.mjs",
+        "tools/intel/contracts/pr-submission.v1.json",
+        "tools/intel/github/mock-github.mjs",
+        "tools/intel/github/submit.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        18
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-065",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Human-approved pull request submission",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1133
+    },
+    {
+      "artifacts": [
+        "docs/intel/negative-tests.md",
+        "test/intel-negative-suite.mjs",
+        "tools/intel/assurance/negative-tests.mjs",
+        "tools/intel/assurance/run.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        4,
+        12,
+        18,
+        28
+      ],
+      "declared_statuses": [],
+      "gaps": [
+        "no dedicated upstream contract file identified"
+      ],
+      "id": "INT-066",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Negative assurance suite",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1134
+    },
+    {
+      "artifacts": [
+        "docs/intel/continuous-evaluation.md",
+        "test/intel-longitudinal-eval.mjs",
+        "tools/intel/contracts/longitudinal-eval.v1.json",
+        "tools/intel/eval/longitudinal-cli.mjs",
+        "tools/intel/eval/longitudinal.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        28,
+        29
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-067",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Longitudinal evaluation",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1135
+    },
+    {
+      "artifacts": [
+        "docs/intel/continuous-evaluation.md",
+        "test/intel-research-gaps.mjs",
+        "tools/intel/contracts/research-gaps.v1.json",
+        "tools/intel/eval/gaps-cli.mjs",
+        "tools/intel/eval/gaps.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        30
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-068",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Research gap detection",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1136
+    },
+    {
+      "artifacts": [
+        "docs/intel/continuous-evaluation.md",
+        "test/intel-curriculum.mjs",
+        "tools/intel/contracts/curriculum.v1.json",
+        "tools/intel/eval/curriculum-cli.mjs",
+        "tools/intel/eval/curriculum.mjs",
+        "tools/intel/eval/skills.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        16,
+        28,
+        29,
+        33
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-069",
+      "pending_prs": [
+        1414
+      ],
+      "state": "provisional",
+      "title": "Curriculum planning",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1137
+    },
+    {
+      "artifacts": [
+        "docs/intel/experience-consolidation.md",
+        "test/intel-experience-consolidation.mjs",
+        "tools/intel/contracts/experience-consolidation.v1.json",
+        "tools/intel/experience/consolidate.mjs",
+        "tools/intel/experience/evidence-adapter.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        27
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-070",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Qualified experience consolidation",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1138
+    },
+    {
+      "artifacts": [
+        "docs/intel/experiment-protocol.md",
+        "test/intel-experiment-protocol.mjs",
+        "tools/intel/contracts/experiment-protocol.v1.json",
+        "tools/intel/experience/experiment-protocol.mjs",
+        "tools/intel/experience/protocols/xp-adapter-pilot-1.json"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        33
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [
+        "Design only. No training is authorized."
+      ],
+      "id": "INT-071",
+      "pending_prs": [],
+      "state": "provisional",
+      "title": "Adapter experiment protocol",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1139
+    },
+    {
+      "artifacts": [
+        "docs/intel/promotion.md",
+        "test/intel-promotion.mjs",
+        "tools/intel/contracts/promotion.v1.json",
+        "tools/intel/experience/notice-adapter.mjs",
+        "tools/intel/experience/promotion.mjs"
+      ],
+      "code_and_test_on_main": true,
+      "consumers": [
+        29,
+        33
+      ],
+      "declared_statuses": [
+        "provisional"
+      ],
+      "gaps": [],
+      "id": "INT-072",
+      "pending_prs": [
+        1417
+      ],
+      "state": "provisional",
+      "title": "Comparative promotion and rollback",
+      "title_source": "summary of module header; upstream issue text not read",
+      "website_issue": 1140
+    }
+  ],
+  "extra_interfaces": [
+    {
+      "id": "website-1166",
+      "implemented_by": [
+        "INT-022",
+        "INT-023"
+      ],
+      "note": "Shipped as part of the INT-022 module. Referenced by crosswalk.v1.json and rights.v1.json.",
+      "title": "Identity crosswalk decisions and re-asking after a split",
+      "website_issue": 1166
+    }
+  ],
+  "licence": {
+    "disposition": "unreviewed",
+    "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
+  },
+  "product": {
+    "commit": "6f483efd7ae75cefc3a2544af292173508a89386",
+    "repo": "DeFiScoring/website"
+  },
+  "pull_requests": [
+    {
+      "head": "2cf9f1355a082f02e358ff3590cccccc30c94997",
+      "merged": false,
+      "number": 1414
+    },
+    {
+      "head": "cb082ae8de93a7c4ebd55d0111f9548fc58de35c",
+      "merged": false,
+      "number": 1417
+    },
+    {
+      "head": "1331a128ebe04291ef860b182671493019343b57",
+      "merged": false,
+      "number": 1418
+    }
+  ],
+  "related": [
+    {
+      "consumers": [
+        15
+      ],
+      "path": ".github/ci-verdict.json"
+    },
+    {
+      "consumers": [
+        15
+      ],
+      "path": ".github/workflows/ci.yml"
+    },
+    {
+      "consumers": [
+        9
+      ],
+      "path": "assets/js/api-client.js"
+    },
+    {
+      "consumers": [
+        31
+      ],
+      "path": "docs/architecture/recovery.md"
+    },
+    {
+      "consumers": [
+        21
+      ],
+      "path": "docs/decisions/cloudflare-network-admission.md"
+    },
+    {
+      "consumers": [
+        13,
+        19
+      ],
+      "path": "docs/decisions/ethereum-pilot-decision.json"
+    },
+    {
+      "consumers": [
+        21
+      ],
+      "path": "docs/decisions/first-non-evm-adapter.md"
+    },
+    {
+      "consumers": [
+        22
+      ],
+      "path": "migrations/0016_job_state.sql"
+    },
+    {
+      "consumers": [
+        25
+      ],
+      "path": "migrations/0019_model_registry.sql"
+    },
+    {
+      "consumers": [
+        25
+      ],
+      "path": "migrations/0021_risk_snapshots.sql"
+    },
+    {
+      "consumers": [
+        17
+      ],
+      "path": "test/ai-narrative.mjs"
+    },
+    {
+      "consumers": [
+        26
+      ],
+      "path": "test/alert-pipeline.mjs"
+    },
+    {
+      "consumers": [
+        21
+      ],
+      "path": "test/chain-conformance.mjs"
+    },
+    {
+      "consumers": [
+        25
+      ],
+      "path": "test/model-registry.mjs"
+    },
+    {
+      "consumers": [
+        29
+      ],
+      "path": "worker/lib/ai-adapter.js"
+    },
+    {
+      "consumers": [
+        13,
+        26
+      ],
+      "path": "worker/lib/ai-narrative.js"
+    },
+    {
+      "consumers": [
+        26
+      ],
+      "path": "worker/lib/alert-pipeline.js"
+    },
+    {
+      "consumers": [
+        26
+      ],
+      "path": "worker/lib/alert-state.js"
+    },
+    {
+      "consumers": [
+        13,
+        22
+      ],
+      "path": "worker/lib/asof-cache.js"
+    },
+    {
+      "consumers": [
+        21
+      ],
+      "path": "worker/lib/chain/finality.js"
+    },
+    {
+      "consumers": [
+        21
+      ],
+      "path": "worker/lib/chain/fork-recovery.js"
+    },
+    {
+      "consumers": [
+        20,
+        30
+      ],
+      "path": "worker/lib/control-events.js"
+    },
+    {
+      "consumers": [
+        19
+      ],
+      "path": "worker/lib/dependency-graph.js"
+    },
+    {
+      "consumers": [
+        20
+      ],
+      "path": "worker/lib/deployment-evidence.js"
+    },
+    {
+      "consumers": [
+        19
+      ],
+      "path": "worker/lib/economic-admission.js"
+    },
+    {
+      "consumers": [
+        22
+      ],
+      "path": "worker/lib/evidence-store.js"
+    },
+    {
+      "consumers": [
+        20
+      ],
+      "path": "worker/lib/incidents.js"
+    },
+    {
+      "consumers": [
+        22
+      ],
+      "path": "worker/lib/ingest-adapters.js"
+    },
+    {
+      "consumers": [
+        22
+      ],
+      "path": "worker/lib/ingest-contract.js"
+    },
+    {
+      "consumers": [
+        23
+      ],
+      "path": "worker/lib/lending/aave-replay.js"
+    },
+    {
+      "consumers": [
+        26
+      ],
+      "path": "worker/lib/lending/alert-compare.js"
+    },
+    {
+      "consumers": [
+        23
+      ],
+      "path": "worker/lib/lending/fixed.js"
+    },
+    {
+      "consumers": [
+        24
+      ],
+      "path": "worker/lib/lending/topology-risk.js"
+    },
+    {
+      "consumers": [
+        23
+      ],
+      "path": "worker/lib/loan-health.js"
+    },
+    {
+      "consumers": [
+        25
+      ],
+      "path": "worker/lib/model-registry.js"
+    },
+    {
+      "consumers": [
+        25
+      ],
+      "path": "worker/lib/model-validation.js"
+    },
+    {
+      "consumers": [
+        3
+      ],
+      "path": "worker/lib/permissions.js"
+    },
+    {
+      "consumers": [
+        23
+      ],
+      "path": "worker/lib/position-math.js"
+    },
+    {
+      "consumers": [
+        19
+      ],
+      "path": "worker/lib/protocols.js"
+    },
+    {
+      "consumers": [
+        24
+      ],
+      "path": "worker/lib/risk-features.js"
+    },
+    {
+      "consumers": [
+        24
+      ],
+      "path": "worker/lib/scenario-shocks.js"
+    },
+    {
+      "consumers": [
+        30
+      ],
+      "path": "worker/lib/source-monitor.js"
+    },
+    {
+      "consumers": [
+        11,
+        32
+      ],
+      "path": "worker/lib/workload-isolation.js"
+    },
+    {
+      "consumers": [],
+      "path": "wrangler.jsonc"
+    }
+  ],
+  "schema": "dsi.compat-lock.v1"
+}

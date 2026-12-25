@@ -1,0 +1,37 @@
+{
+  "name": "@defiscoring/dsi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DeFi Scoring Intelligence: local-first engineering and research assistant. No capability is qualified.",
+  "engines": {
+    "node": ">=22.18 <23"
+  },
+  "bin": {
+    "dsi": "src/cli/dsi.mjs"
+  },
+  "exports": {
+    "./contracts": "./src/contracts/index.mjs",
+    "./canonical": "./src/lib/canonical.mjs",
+    "./errors": "./src/lib/errors.mjs",
+    "./git": "./src/git/objects.mjs",
+    "./state-dir": "./src/lib/state-dir.mjs"
+  },
+  "scripts": {
+    "dsi": "node src/cli/dsi.mjs",
+    "test": "node --import ./test/support/no-network.mjs --test \"test/**/*.test.mjs\"",
+    "lint": "eslint .",
+    "check": "npm run lint && npm run ownership && npm test",
+    "ownership": "node src/cli/dsi.mjs ownership",
+    "compat:verify": "node src/cli/dsi.mjs compat verify"
+  },
+  "dependencies": {
+    "@vscode/tree-sitter-wasm": "0.3.1",
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1"
+  }
+}

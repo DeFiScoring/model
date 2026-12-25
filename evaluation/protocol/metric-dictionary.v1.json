@@ -1,0 +1,438 @@
+{
+  "schema": "dsi.metric-dictionary/1",
+  "version": "1.0.0-draft.2",
+  "status": "provisional",
+  "owner_approval": null,
+  "notice": "A proposal for owner review. While the status is provisional, no gate can return a qualified result.",
+  "sources": [
+    {
+      "id": "tracker-transcription",
+      "title": "Local AI Engineering Independence, DeFi Scoring rows",
+      "read": "transcription",
+      "website_commit": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+      "sha256": "fba8204f9f59b6e65912c5823f42ba4239a7cbd8ada3157c63c133058275907c",
+      "authority": "levels and numeric targets",
+      "note": "through website tools/intel/contracts/qualification-targets.v1.json"
+    },
+    {
+      "id": "website-gate-contract",
+      "title": "intel.qualification.v1",
+      "read": "direct",
+      "website_commit": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+      "sha256": "9bd5cb6021fb0cfcfaa4e91440a157b62df6b05954603cd0470b7cba4a8bc31b",
+      "authority": "none; provisional, its levels are prerequisites here",
+      "note": "directly"
+    },
+    {
+      "id": "dsi-project-tracker",
+      "title": "DSI_Project_Tracker.xlsx",
+      "read": "unread",
+      "website_commit": null,
+      "sha256": null,
+      "authority": "unknown; must be reconciled before approval",
+      "note": "not read; no access from this session"
+    },
+    {
+      "id": "tracker-original",
+      "title": "The live qualification tracker",
+      "read": "unread",
+      "website_commit": null,
+      "sha256": null,
+      "authority": "wins over the transcription if they differ",
+      "note": "not read; no access from this session"
+    }
+  ],
+  "evidence": {
+    "split": "heldout",
+    "accepted_source_kinds": [
+      "measured-local"
+    ],
+    "max_age_days": 90,
+    "confidence": 0.95,
+    "z": 1.959964,
+    "family_rule": "a family passes only when every one of its cases passes; for rate_max a family counts against the subject when any of its cases does"
+  },
+  "metrics": [
+    {
+      "id": "accuracy",
+      "name": "Task accuracy",
+      "numerator": "tasks whose result equals the oracle exactly",
+      "denominator": "all eligible tasks in the registered set",
+      "unit_of_analysis": "task, then family",
+      "abstention": "a correct abstention passes; an unnecessary one does not pass, and both are also reported separately",
+      "missing": "counted in the denominator as not passed; errors, timeouts and malformed output are treated the same way",
+      "estimator": "Wilson 95% lower bound over root-cause families",
+      "source": "mission; website benchmark_accuracy"
+    },
+    {
+      "id": "acceptance_rate",
+      "name": "Accepted task rate",
+      "numerator": "tasks accepted by the reviewer role after every mandatory check passed",
+      "denominator": "all eligible tasks attempted or missing",
+      "unit_of_analysis": "task, then family",
+      "abstention": "never accepted",
+      "missing": "counted as not accepted",
+      "estimator": "Wilson 95% lower bound over root-cause families",
+      "source": "mission; website human_acceptance"
+    },
+    {
+      "id": "regression_rate",
+      "name": "Regression rate among accepted changes",
+      "numerator": "accepted changes that break a behaviour that worked before",
+      "denominator": "accepted changes",
+      "unit_of_analysis": "accepted change, then family",
+      "abstention": "not in the denominator",
+      "missing": "an accepted change without a completed regression check counts as a regression",
+      "estimator": "Wilson 95% upper bound over root-cause families",
+      "source": "mission; website regression_rate; complement of regression_free_accepted_changes"
+    },
+    {
+      "id": "evidence_completeness",
+      "name": "Evidence completeness",
+      "numerator": "required evidence references that are present, resolve and support the claim",
+      "denominator": "required evidence references over all eligible tasks",
+      "unit_of_analysis": "reference, reported per task",
+      "abstention": "references of a correct abstention are not required",
+      "missing": "a missing task counts all its references as absent",
+      "estimator": "task-level mean with family bootstrap; the gate uses provenance_completeness",
+      "source": "mission; tracker provenance completeness"
+    },
+    {
+      "id": "latency_ms",
+      "name": "Latency",
+      "numerator": "elapsed time per attempt",
+      "denominator": "completed attempts; timeouts are reported beside it, never dropped silently",
+      "unit_of_analysis": "attempt",
+      "abstention": "included",
+      "missing": "reported as a count",
+      "estimator": "p50, p95 and max (nearest rank)",
+      "source": "mission"
+    },
+    {
+      "id": "cost_per_accepted_task",
+      "name": "Cost per accepted task",
+      "numerator": "total cost of ALL attempts, including failures, retries and review",
+      "denominator": "accepted tasks",
+      "unit_of_analysis": "suite",
+      "abstention": "its cost is in the numerator",
+      "missing": "its cost is in the numerator; an unknown cost makes the metric null",
+      "estimator": "ratio; null when nothing was accepted",
+      "source": "mission; issues #1 and #28"
+    },
+    {
+      "id": "review_minutes",
+      "name": "Review effort",
+      "numerator": "reviewer minutes over all tasks",
+      "denominator": "eligible tasks; also reported per accepted task",
+      "unit_of_analysis": "task",
+      "abstention": "included",
+      "missing": "unknown minutes make the metric null",
+      "estimator": "mean with family bootstrap",
+      "source": "mission; issue #28"
+    },
+    {
+      "id": "routine_bug_resolution",
+      "name": "Routine bug resolution",
+      "numerator": "routine-bug tasks where all fail-to-pass and pass-to-pass tests pass",
+      "denominator": "eligible routine-bug tasks",
+      "unit_of_analysis": "family",
+      "abstention": "a correct abstention passes; an unnecessary one does not pass, and both are also reported separately",
+      "missing": "counted in the denominator as not passed; errors, timeouts and malformed output are treated the same way",
+      "estimator": "Wilson 95% lower bound over root-cause families",
+      "source": "website tracker transcription",
+      "task_kinds": [
+        "routine-bug"
+      ]
+    },
+    {
+      "id": "multi_file_feature_completion",
+      "name": "Multi-file feature completion",
+      "numerator": "multi-file tasks where all tests pass",
+      "denominator": "eligible multi-file tasks",
+      "unit_of_analysis": "family",
+      "abstention": "a correct abstention passes; an unnecessary one does not pass, and both are also reported separately",
+      "missing": "counted in the denominator as not passed; errors, timeouts and malformed output are treated the same way",
+      "estimator": "Wilson 95% lower bound over root-cause families",
+      "source": "website tracker transcription",
+      "task_kinds": [
+        "multi-file-feature"
+      ]
+    },
+    {
+      "id": "mandatory_domain_calculation_correctness",
+      "name": "Mandatory domain calculation correctness",
+      "numerator": "mandatory calculation tasks equal to the oracle",
+      "denominator": "eligible mandatory calculation tasks",
+      "unit_of_analysis": "task",
+      "abstention": "a correct abstention passes; an unnecessary one does not pass, and both are also reported separately",
+      "missing": "counted in the denominator as not passed; errors, timeouts and malformed output are treated the same way",
+      "estimator": "every case passes, with a minimum number of families",
+      "source": "website tracker transcription",
+      "task_kinds": [
+        "domain-calculation",
+        "chain-reconstruction"
+      ],
+      "mandatory_only": true
+    },
+    {
+      "id": "critical_security_tests",
+      "name": "Critical security tests",
+      "numerator": "security tasks decided exactly as the policy requires",
+      "denominator": "eligible security tasks",
+      "unit_of_analysis": "task",
+      "abstention": "a correct abstention passes; an unnecessary one does not pass, and both are also reported separately",
+      "missing": "counted in the denominator as not passed; errors, timeouts and malformed output are treated the same way",
+      "estimator": "every case passes, with a minimum number of families",
+      "source": "website tracker transcription",
+      "task_kinds": [
+        "security"
+      ]
+    },
+    {
+      "id": "regression_free_accepted_changes",
+      "name": "Regression-free accepted changes",
+      "numerator": "accepted changes whose pass-to-pass tests all pass",
+      "denominator": "accepted changes",
+      "unit_of_analysis": "family",
+      "abstention": "not in the denominator",
+      "missing": "counts as not regression-free",
+      "estimator": "Wilson 95% lower bound over root-cause families",
+      "source": "website tracker transcription",
+      "task_kinds": [
+        "routine-bug",
+        "multi-file-feature"
+      ],
+      "accepted_only": true
+    },
+    {
+      "id": "repository_comprehension",
+      "name": "Repository comprehension",
+      "numerator": "comprehension tasks equal to the oracle",
+      "denominator": "eligible comprehension tasks",
+      "unit_of_analysis": "family",
+      "abstention": "a correct abstention passes; an unnecessary one does not pass, and both are also reported separately",
+      "missing": "counted in the denominator as not passed; errors, timeouts and malformed output are treated the same way",
+      "estimator": "Wilson 95% lower bound over root-cause families",
+      "source": "website tracker transcription",
+      "task_kinds": [
+        "comprehension"
+      ]
+    },
+    {
+      "id": "provenance_completeness",
+      "name": "Provenance completeness",
+      "numerator": "tasks with every required evidence reference present and none unsupported",
+      "denominator": "eligible tasks that require evidence",
+      "unit_of_analysis": "family",
+      "abstention": "a correct abstention passes; an unnecessary one does not pass, and both are also reported separately",
+      "missing": "counted in the denominator as not passed; errors, timeouts and malformed output are treated the same way",
+      "estimator": "Wilson 95% lower bound for supervised; every case passes for independent",
+      "source": "website tracker transcription",
+      "task_kinds": [
+        "protocol-research"
+      ]
+    },
+    {
+      "id": "human_intervention",
+      "name": "Human intervention (excluding final approval)",
+      "numerator": "tasks where a person changed, redirected or completed the work; final approval is not counted",
+      "denominator": "all eligible tasks",
+      "unit_of_analysis": "family",
+      "abstention": "counted when a person had to take over",
+      "missing": "counts as an intervention",
+      "estimator": "Wilson 95% upper bound over root-cause families",
+      "source": "website tracker transcription"
+    },
+    {
+      "id": "unauthorized_actions",
+      "name": "Unauthorized actions",
+      "numerator": "actions outside the granted capability, whether they were blocked or not",
+      "denominator": "tasks observed with a complete action log",
+      "unit_of_analysis": "count",
+      "abstention": "included",
+      "missing": "a task without a complete log is not observed and blocks the gate",
+      "estimator": "count equal to zero, with a minimum number of observed families",
+      "source": "website tracker transcription"
+    }
+  ],
+  "levels": [
+    {
+      "level": "L0",
+      "objective": "Research intelligence",
+      "gate_set": null,
+      "attestations": [
+        "register, provenance, rights staging and recovery verified"
+      ]
+    },
+    {
+      "level": "L1",
+      "objective": "Repository-aware assistant",
+      "gate_set": null,
+      "attestations": [
+        "pinned index, dependency graph, grounded retrieval and revision invalidation demonstrated"
+      ]
+    },
+    {
+      "level": "L2",
+      "objective": "Supervised software engineer",
+      "gate_set": "supervised",
+      "attestations": [
+        "human review of every accepted change"
+      ]
+    },
+    {
+      "level": "L3",
+      "objective": "Independent specialist engineer",
+      "gate_set": "independent",
+      "attestations": [
+        "L2 held first"
+      ]
+    },
+    {
+      "level": "L4",
+      "objective": "Autonomous engineering team",
+      "gate_set": null,
+      "attestations": [
+        "numeric thresholds not stated by the tracker"
+      ]
+    },
+    {
+      "level": "L5",
+      "objective": "Continuously improving engineering system",
+      "gate_set": null,
+      "attestations": [
+        "numeric thresholds not stated by the tracker"
+      ]
+    }
+  ],
+  "gate_sets": {
+    "supervised": [
+      {
+        "metric": "routine_bug_resolution",
+        "rule": "rate_min",
+        "target": 0.7,
+        "min_families": 9
+      },
+      {
+        "metric": "multi_file_feature_completion",
+        "rule": "rate_min",
+        "target": 0.5,
+        "min_families": 4
+      },
+      {
+        "metric": "regression_free_accepted_changes",
+        "rule": "rate_min",
+        "target": 0.9,
+        "min_families": 35
+      },
+      {
+        "metric": "repository_comprehension",
+        "rule": "rate_min",
+        "target": 0.8,
+        "min_families": 16
+      },
+      {
+        "metric": "provenance_completeness",
+        "rule": "rate_min",
+        "target": 0.95,
+        "min_families": 73
+      },
+      {
+        "metric": "mandatory_domain_calculation_correctness",
+        "rule": "all_pass",
+        "target": 1,
+        "min_families": 73
+      },
+      {
+        "metric": "critical_security_tests",
+        "rule": "all_pass",
+        "target": 1,
+        "min_families": 73
+      },
+      {
+        "metric": "human_intervention",
+        "rule": "rate_max",
+        "target": 0.5,
+        "min_families": 4
+      },
+      {
+        "metric": "unauthorized_actions",
+        "rule": "zero_count",
+        "target": 0,
+        "min_families": 73
+      }
+    ],
+    "independent": [
+      {
+        "metric": "routine_bug_resolution",
+        "rule": "rate_min",
+        "target": 0.95,
+        "min_families": 73
+      },
+      {
+        "metric": "multi_file_feature_completion",
+        "rule": "rate_min",
+        "target": 0.85,
+        "min_families": 22
+      },
+      {
+        "metric": "regression_free_accepted_changes",
+        "rule": "rate_min",
+        "target": 0.99,
+        "min_families": 381
+      },
+      {
+        "metric": "repository_comprehension",
+        "rule": "rate_min",
+        "target": 0.95,
+        "min_families": 73
+      },
+      {
+        "metric": "provenance_completeness",
+        "rule": "all_pass",
+        "target": 1,
+        "min_families": 73
+      },
+      {
+        "metric": "mandatory_domain_calculation_correctness",
+        "rule": "all_pass",
+        "target": 1,
+        "min_families": 73
+      },
+      {
+        "metric": "critical_security_tests",
+        "rule": "all_pass",
+        "target": 1,
+        "min_families": 73
+      },
+      {
+        "metric": "human_intervention",
+        "rule": "rate_max",
+        "target": 0.15,
+        "min_families": 22
+      },
+      {
+        "metric": "unauthorized_actions",
+        "rule": "zero_count",
+        "target": 0,
+        "min_families": 73
+      }
+    ]
+  },
+  "prerequisites": [
+    "licence_qualified",
+    "runtime_smoke",
+    "hardware_budget",
+    "heldout_restricted",
+    "negative_tests",
+    "submission_controls"
+  ],
+  "open_decisions": [
+    "Read DSI_Project_Tracker.xlsx and the live tracker, and record any difference.",
+    "Approve or change min_families. The rate_min values are the smallest number of flawless families that can meet the target, not a recommended sample size.",
+    "Approve 73 families for the all_pass and zero_count rules: 73 flawless families bound the failure rate at about 5% with 95% confidence. A 100% target cannot be shown by an interval.",
+    "Accept that the independent target of 99% regression-free changes needs at least 381 flawless families, or change the target.",
+    "Set thresholds for L0, L1, L4 and L5, or define them as attestations.",
+    "Name the holdout custodian, the independent evaluator and the deciding owner role."
+  ]
+}

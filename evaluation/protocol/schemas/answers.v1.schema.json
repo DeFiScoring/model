@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dsi.benchmark-answers/1",
+  "title": "Expected results for the public development suite. Never given to a subject, an index or a training set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "suite", "version", "split", "synthetic", "may_train", "may_index", "may_retrieve", "qualification_eligible", "answers"],
+  "properties": {
+    "schema": { "const": "dsi.benchmark-answers/1" }, "suite": { "type": "string" }, "version": { "type": "string" },
+    "split": { "const": "development" }, "synthetic": { "const": true }, "may_train": { "const": false }, "may_index": { "const": false }, "may_retrieve": { "const": false }, "qualification_eligible": { "const": false },
+    "answers": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/$defs/json" }, { "$ref": "#/$defs/repair" }] } }
+  },
+  "$defs": {
+    "canary": { "type": "string", "pattern": "^dsi-canary-[0-9a-f]{24}$" },
+    "textmap": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+    "tests": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string", "minLength": 1 } },
+    "json": { "type": "object", "additionalProperties": false, "required": ["id", "type", "expected", "canary"], "properties": { "id": { "type": "string" }, "type": { "const": "json" }, "expected": { "type": "object" }, "canary": { "$ref": "#/$defs/canary" } } },
+    "repair": { "type": "object", "additionalProperties": false, "required": ["id", "type", "reference", "imports", "f2p", "p2p", "canary"], "properties": { "id": { "type": "string" }, "type": { "const": "repair" }, "reference": { "$ref": "#/$defs/textmap" }, "imports": { "type": "string" }, "f2p": { "$ref": "#/$defs/tests" }, "p2p": { "$ref": "#/$defs/textmap" }, "canary": { "$ref": "#/$defs/canary" } } }
+  }
+}
