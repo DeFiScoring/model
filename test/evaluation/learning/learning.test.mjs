@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { digest, seal } from "../../../src/validation/kernel/canonical.mjs";
-import { buildProposal, choose, optionResult, proposalProblems, recurringGap, review } from "../../../evaluation/learning/experiment.mjs";
+import { buildProposal, choose, optionResult, proposalProblems, recurringGap, review, OPTIONS, WEIGHT_CHANGING } from "../../../evaluation/learning/experiment.mjs";
+import { OPTION_DETAILS } from "../../../evaluation/learning/options.mjs";
 import { trace } from "../../../evaluation/learning/rights.mjs";
 import { REQUIRED_CHECKS, logProblems, newLog, rollbackTriggers, simulatePromotion, simulateRollback } from "../../../evaluation/learning/lifecycle.mjs";
 import { CURRICULUM, consolidate, progression } from "../../../evaluation/learning/curriculum.mjs";
@@ -29,9 +30,9 @@ test("a problem anywhere in the ancestry removes the record", () => {
   assert.throws(() => T([rec("a"), rec("a")])); assert.throws(() => trace([], [], { purpose: "anything", now: NOW }));
 });
 
-const GAP = { category: "stale-source", families: 8, cases: 12, periods: 2 }, KEPT = { "domain-calculation": { lost: 0 }, "chain-reconstruction": { lost: 0 }, security: { lost: 0 } };
+const GAP = { category: "stale-source", families: 8, cases: 12, periods: 3 }, KEPT = { "domain-calculation": { lost: 0 }, "chain-reconstruction": { lost: 0 }, security: { lost: 0 } };
 const res = (option, difference, ci95, over = {}) => optionResult({ option, gap: GAP.category, evidence: "measured", comparison: { baseline: "control", accuracy: { difference, ci95, families: 80 } }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, ...over });
-const FAILED = ["prompt-constraint", "deterministic-tool", "retrieval"].map((o) => res(o, 0.01, [-0.01, 0.03]));
+const FAILED = OPTIONS.slice(0, OPTIONS.indexOf("adapter")).map((o) => res(o, 0.01, [-0.01, 0.03]));
 const ctx = (rs = FAILED) => ({ results: new Map(rs.map((r) => [r.digest, r])), records: [rec("a")], now: NOW });
 const fresh = Array.from({ length: 20 }, (_, i) => D(`h${i}`, "heldout")), scanOf = (dev, held, answered = held) => scan({ cases: [...dev, ...held], answers: answered.map((c) => ({ id: c.id, type: "json", expected: { value: `${c.text} answer` } })), corpora: [{ id: "c", text: "unrelated notes" }] }), clean = scanOf([D("a", "development")], fresh);
 const proposal = (over = {}, rs = FAILED) => buildProposal({ gap: GAP, hypothesis: "h", metric: "accuracy", min_effect: 0.05, option: "adapter", control: { changes_weights: false, config_digest: digest("c") }, options_tried: rs.map((r) => ({ option: r.option, result: r.digest })), rights_trace: T([rec("a")]), split: { fresh_families: 20, assigned_before_index: true, held_by: "custodian", fresh_digest: clean.checked.protected_digest }, contamination: clean, budget: { compute_hours: 4, cost_usd: 0, approved: false }, reproducibility: { code_digest: digest(1), data_digest: clean.checked.development_digest, environment_digest: digest(3), seed: 1 }, guards: { mandatory_failures_allowed: 0, no_regression_kinds: Object.keys(KEPT) }, rollback_owner: "operator", author: "author", ...over });
@@ -48,8 +49,8 @@ test("each missing safeguard blocks the proposal", () => {
   assert.ok(proposalProblems({ ...proposal(), min_effect: 0.01 }, ctx()).includes("proposal_not_sealed"));
 });
 test("weights are not discussed until retrieval, tools and prompts were measured and did not work", () => {
-  const p = (rs) => proposalProblems(proposal({}, rs), ctx(rs));
-  assert.deepEqual(p(FAILED), []);
+  const p = (rs) => { const all = [...rs, ...FAILED.slice(3)]; return proposalProblems(proposal({}, all), ctx(all)); };
+  assert.deepEqual(p(FAILED.slice(0, 3)), []);
   assert.deepEqual(p(FAILED.slice(0, 2)), ["simpler_option_not_evaluated:retrieval"]);
   assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.1, [0.05, 0.15])]), ["simpler_option_is_effective:retrieval"]);
   assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.1, [-0.05, 0.25])]), ["simpler_option_undecided:retrieval"]);
@@ -128,4 +129,21 @@ test("the package has no way to train, write or reach out", () => {
     for (const m of s.matchAll(/from "([^"]+)"/g)) assert.match(m[1], /^\.\.?\//, `${f}: ${m[1]}`);
     assert.doesNotMatch(s, /\bimport\(|\bfetch\(|child_process|node:fs|process\.binding/, f);
   }
+});
+
+// ── the wider option list ──────────────────────────────────────────────────
+test("the order covers every method, and only the last three change weights", () => {
+  assert.deepEqual([...OPTIONS], ["prompt-constraint", "deterministic-tool", "retrieval", "context-assembly", "specialist-routing", "adapter", "full-fine-tune", "distillation"]); assert.deepEqual([...WEIGHT_CHANGING], OPTIONS.slice(5));
+  for (const o of OPTION_DETAILS) for (const k of ["what", "right", "shown_by", "compute", "rollback"]) assert.ok(o[k], `${o.option}.${k}`);
+});
+test("a weight change needs a lasting gap, and results for context assembly and routing too", () => {
+  assert.ok(proposalProblems(proposal({ gap: { ...GAP, periods: 2 } }), ctx()).includes("gap_not_persistent"));
+  assert.deepEqual(proposalProblems(proposal({}, FAILED.slice(0, 3)), ctx(FAILED.slice(0, 3))), ["simpler_option_not_evaluated:context-assembly", "simpler_option_not_evaluated:specialist-routing"]);
+  const works = [...FAILED.slice(0, 4), res("specialist-routing", 0.1, [0.05, 0.15])]; assert.deepEqual(proposalProblems(proposal({}, works), ctx(works)), ["simpler_option_is_effective:specialist-routing"]);
+  assert.ok(!proposalProblems(proposal({ option: "retrieval", gap: { ...GAP, periods: 2 } }), ctx()).includes("gap_not_persistent"));
+});
+test("distillation needs a local teacher whose terms permit it", () => {
+  const all = [...FAILED, res("adapter", 0.01, [-0.01, 0.03]), res("full-fine-tune", 0.01, [-0.01, 0.03])], ok = { model_digest: digest("t"), hosted: false, output_use_permitted: true, terms_reference: "licence text" }, p = (over) => proposalProblems(proposal({ option: "distillation", ...over }, all), ctx(all));
+  assert.deepEqual(p({ teacher: ok }), []); assert.deepEqual(p({}), ["teacher_rights_missing"]); for (const x of [{ hosted: true }, { output_use_permitted: null }, { terms_reference: "" }, { model_digest: "x" }]) assert.deepEqual(p({ teacher: { ...ok, ...x } }), ["teacher_rights_missing"]);
+  assert.deepEqual(proposalProblems(proposal({ teacher: ok }), ctx()), ["teacher_not_applicable"]);
 });
