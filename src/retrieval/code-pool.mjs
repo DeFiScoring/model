@@ -60,7 +60,7 @@ export function codePool({ index, read, max_bytes = 4000, include = () => true }
       if (secretKind(body)) { skipped.push({ path, start_line: from + 1, reason: "secret_like_value" }); continue; }
       const names = own.filter((s) => s.span.start >= start && s.span.start < end).map((s) => s.name), h = sha256(span);
       const citation = assertContract("citation", { schema: "dsi.citation.v1", kind: "git", repo: index.repo, commit: index.commit, path, blob: index.files[path].blob, start_line: from + 1, end_line: to, start_byte: start, end_byte: end, span_sha256: h });
-      chunks.push(Object.freeze({ id: shortId("code", { path, start, h }), title: [path, ...names.slice(0, 8)].join(" "), text: body, digest: h, citation }));
+      chunks.push(Object.freeze({ id: shortId("code", { path, start, h }), title: [path, ...names.slice(0, 8)].join(" "), symbols: Object.freeze([...new Set(names)]), text: body, digest: h, citation }));
     }
   }
   return { revision: index.commit, index_digest: digest(index), chunks: () => chunks, skipped };

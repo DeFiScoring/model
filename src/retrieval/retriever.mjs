@@ -7,10 +7,12 @@ import { digest, sha256 } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { utcMs } from "../intake/kit.mjs";
 import { excluded } from "../knowledge/release/exclusion.mjs";
+import { possibleConflicts } from "./contradictions.mjs";
+import { filterProblem, matches } from "./filters.mjs";
 import { buildIndex, fuse } from "./rank.mjs";
 import { pinOf, vectorProblem, vectorRank } from "./vectors.mjs";
 
-export const ARMS = Object.freeze(["exact", "lexical", "hashed", "learned"]);
+export const ARMS = Object.freeze(["exact", "lexical", "hashed", "learned", "symbol", "entity"]);
 /** min_rerank lets the reranker alone decide what supports an answer. With null it only reorders. max_opposing is per claim and stance.
  * Chosen on the synthetic development queries. They are not validated on real research. */
 export const DEFAULTS = Object.freeze({ arms: ["exact", "lexical"], depth: 50, rrf: 60, rerank_depth: 20, max_per_source: 3, max_pool_share: 0.7, min_coverage: 0.5, min_similarity: 0.6, min_rerank: null, max_opposing: 2, cache_size: 256 });
@@ -23,11 +25,12 @@ const trustOf = (p) => (p.pool === "code" ? "deterministic" : "reviewed");
  * documents: { store, purpose, audience } from openReleaseStore().
  * code: { revision, chunks(), recheck?(ids) } with chunks { id, text, digest, citation, title?, valid_from? }, or null.
  * embedder, vectors, reranker: optional ports. reranker.score(query, texts, { signal }) returns one number per text.
+ * entities: optional port with match(query, as_of), records(id, as_of) and state(), from graphEntities() (#19).
  * exclusion: the evaluation exclusion port. Without it, nothing is eligible.
  */
-export function createRetriever({ documents = null, code = null, exclusion, embedder = null, vectors = {}, reranker = null, config = {}, impact = null }) {
+export function createRetriever({ documents = null, code = null, exclusion, embedder = null, vectors = {}, reranker = null, entities = null, config = {}, impact = null }) {
   const cfg = Object.freeze({ ...DEFAULTS, ...config });
-  if (!cfg.arms.length || cfg.arms.some((a) => !ARMS.includes(a)) || (cfg.arms.includes("learned") && !embedder)) fail("usage", "retrieval_arms");
+  if (!cfg.arms.length || cfg.arms.some((a) => !ARMS.includes(a)) || (cfg.arms.includes("learned") && !embedder) || (cfg.arms.includes("entity") && !entities)) fail("usage", "retrieval_arms");
   if (cfg.min_rerank !== null && !reranker) fail("usage", "reranker_required", "min_rerank needs one");
   const cache = new Map(), indexes = new Map(), intact = new WeakSet();
   /** Checked once for a frozen chunk, and every time for one that can change. */
@@ -62,14 +65,16 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
   function indexOf(name, docs) {
     const key = digest(docs.map((d) => [d.id, d.digest])), had = indexes.get(name);
     if (had?.key === key) return had.index;
-    const index = buildIndex(docs);
+    const index = buildIndex(docs, { previous: had?.index ?? null });
     indexes.set(name, { key, index });
     return index;
   }
 
-  async function rankPool(name, docs, query, scope, degraded, signal) {
+  async function rankPool(name, docs, query, scope, degraded, signal, named) {
     const index = indexOf(name, docs), lists = {};
     for (const arm of cfg.arms) {
+      // What the graph links to a named entity. This helps the order and never supports an answer by itself.
+      if (arm === "entity") { lists.entity = name === "documents" ? docs.flatMap((d, i) => (named.has(d.id) ? [{ i, score: 1 }] : [])).sort((a, b) => index.coverage(query, b.i) - index.coverage(query, a.i) || (docs[a.i].id < docs[b.i].id ? -1 : 1)) : []; continue; }
       if (arm !== "learned") { lists[arm] = index[arm](query); continue; }
       const problem = vectorProblem(vectors[name], embedder, scope);
       if (problem) degraded.add(`${name}:${problem}`);
@@ -103,13 +108,17 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
   function merge(lists, byId, k) {
     const all = Object.entries(lists).flatMap(([pool, l]) => l.map((x) => ({ ...x, pool }))).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const both = Object.values(lists).every((l) => l.some((x) => x.supported)), cap = both ? Math.max(1, Math.ceil(k * cfg.max_pool_share)) : k;
-    const sources = new Map(), pools = {}, taken = [];
+    const sources = new Map(), pools = {}, taken = [], texts = new Map();
     for (const x of all) {
-      if (taken.length === k) break;
+      // The same text from another place is a second citation of one passage. A claim is left alone, because each side has to stay visible.
+      const p = byId.get(x.id), twin = p.claim ? undefined : texts.get(`${x.pool} ${p.state} ${p.digest}`);
+      if (twin) { (twin.copies ??= []).push(x.id); continue; }
+      if (taken.length === k) continue;
       const s = sourceOf(byId.get(x.id).citation);
       if ((sources.get(s) ?? 0) >= cfg.max_per_source || (pools[x.pool] ?? 0) >= cap) continue;
       sources.set(s, (sources.get(s) ?? 0) + 1); pools[x.pool] = (pools[x.pool] ?? 0) + 1;
       taken.push(x);
+      if (!p.claim) texts.set(`${x.pool} ${p.state} ${p.digest}`, x);
     }
     return taken;
   }
@@ -126,8 +135,18 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     }
     return { more, cut };
   }
-  const present = (x, p, claims) => ({
-    id: p.id, kind: p.pool === "code" ? "code" : ["proposed", "unclassified"].includes(p.state) ? "proposal" : "doc", source: p.citation, digest: p.digest, text: p.text, score: Number(x.score.toFixed(6)), ranks: x.ranks, supported: x.supported, ...(x.needs ? { support_needs: x.needs } : {}), ...(x.rerank === undefined ? {} : { rerank: x.rerank }),
+  /**
+   * Groups of sources without a common ancestor. This is an upper limit for independent support: two sources can copy
+   * a third one that nobody recorded here.
+   */
+  function originsOf(ps) {
+    let groups = [];
+    for (const p of ps) { const own = new Set(p.pool === "code" ? [`${p.citation.repo}@${p.citation.commit}`] : p.lineage ?? [p.citation.source_id]), near = groups.filter((g) => [...own].some((s) => g.has(s))); groups = [...groups.filter((g) => !near.includes(g)), new Set([...own, ...near.flatMap((g) => [...g])])]; }
+    return groups.length;
+  }
+  const copyOf = (id, p) => ({ id, source: p.citation, ...(p.pool === "documents" ? { access_class: p.access_class ?? null } : {}) });
+  const present = (x, p, claims, live, byId) => ({
+    id: p.id, kind: p.pool === "code" ? "code" : ["proposed", "unclassified"].includes(p.state) ? "proposal" : "doc", source: p.citation, digest: p.digest, text: p.text, score: Number(x.score.toFixed(6)), ranks: x.ranks, supported: x.supported, ...(x.needs ? { support_needs: x.needs } : {}), ...(x.copies?.some((c) => live.has(c)) ? { copies: x.copies.filter((c) => live.has(c)).map((c) => copyOf(c, byId.get(c))) } : {}), ...(x.rerank === undefined ? {} : { rerank: x.rerank }),
     trust: trustOf(p), state: p.state, title: p.title ?? null, ...(p.pool === "documents" ? { access_class: p.access_class ?? null } : {}), confidence: p.confidence ?? null, valid_from: p.valid_from ?? null, review_expires_at: p.review_expires_at ?? null, original_ids: p.original_ids ?? [], injection_suspect: p.injection_suspect === true,
     ...(p.supersedes?.length ? { supersedes: p.supersedes } : {}), ...(p.claim ? { claim: p.claim, stance: p.stance, disputed: claims.get(p.claim).shown.size > 1 || claims.get(p.claim).hidden, ...(claims.get(p.claim).hidden && claims.get(p.claim).shown.size === 1 ? { other_side: "not_available" } : {}) } : {}),
   });
@@ -138,11 +157,12 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
    * status "ok" means that at least one current passage supports the query. Otherwise the result is refused,
    * for example with "insufficient_evidence". The caller must then abstain.
    */
-  async function search({ query, revision, release, as_of, k = 8, signal }) {
+  async function search({ query, revision, release, as_of, k = 8, filters = {}, signal }) {
     signal?.throwIfAborted();
     if (typeof query !== "string" || !query.trim() || query.length > 4000 || !Number.isSafeInteger(k) || k < 1 || k > 50) return refused("invalid_query");
     const time = utcMs(as_of);
     if (Number.isNaN(time)) return refused("as_of_required");
+    if (filterProblem(filters) || (filters.entities && !entities)) return refused("invalid_filter");
     if (code && revision !== code.revision) return refused("revision_mismatch");
     let e;
     try { e = eligible(time); } catch (x) { return refused(x.code ?? "knowledge_unavailable"); }
@@ -150,17 +170,30 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const base = { revision: code?.revision ?? null, release: state };
     if (release && digest(release) !== digest(state)) return refused("release_mismatch", base);
 
+    let named = { entities: [], ambiguous: [], records: [] };
+    const wanted = new Set();
+    if (entities) try {
+      named = entities.match(query, as_of);
+      for (const id of filters.entities ?? []) { const r = entities.records(id, as_of); if (r === null) return refused("unknown_entity", base); r.forEach((x) => wanted.add(x)); }
+    } catch (x) { return refused(x.code ?? "entities_unavailable", base); }
+    let filtered = 0;
+    if (Object.keys(filters).length) for (const name of ["documents", "code"]) pools[name] = pools[name].filter((p) => {
+      if (matches(p, filters, wanted)) return true;
+      // A filter must not make a dispute look settled.
+      if (p.claim) hidden.push({ id: p.id, reason: "filtered", claim: p.claim, stance: p.stance });
+      filtered++; return false;
+    });
     const docs = [...pools.documents, ...pools.code], byId = new Map(docs.map((d) => [d.id, d]));
     if (byId.size !== docs.length) return refused("duplicate_passage_id", base);
-    const key = digest({ pinned: pinned(), query, k, as_of, base, notice: view?.notice ?? null, eligible: docs.map((d) => [d.id, d.digest, d.state]) });
+    const key = digest({ pinned: pinned(), query, k, filters, entities: entities ? [entities.state(), named] : null, as_of, base, notice: view?.notice ?? null, eligible: docs.map((d) => [d.id, d.digest, d.state]) }), linked = new Set(named.records);
     const degraded = new Set();
     let entry = cache.get(key);
     if (entry && impact && !impact.isLive(entry.node)) entry = undefined;
     const cached = entry !== undefined;
     if (!cached) {
       const lists = {};
-      if (pools.documents.length) lists.documents = await rankPool("documents", pools.documents, query, state, degraded, signal);
-      if (pools.code.length) lists.code = await rankPool("code", pools.code, query, { revision: code.revision }, degraded, signal);
+      if (pools.documents.length) lists.documents = await rankPool("documents", pools.documents, query, state, degraded, signal, linked);
+      if (pools.code.length) lists.code = await rankPool("code", pools.code, query, { revision: code.revision }, degraded, signal, linked);
       signal?.throwIfAborted();
       const best = merge(lists, byId, k), { more, cut } = opposing(best, pools.documents, byId, lists.documents), all = [...best, ...more];
       // A model can order equal candidates differently next time, so the node also names what was found.
@@ -168,26 +201,30 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
       if (cfg.cache_size > 0 && !degraded.size && all.length) {
         if (cache.size >= cfg.cache_size) cache.delete(cache.keys().next().value);
         cache.set(key, entry);
-        impact?.register({ id: entry.node, kind: "cache", parents: all.map((x) => x.id) });
+        impact?.register({ id: entry.node, kind: "cache", parents: all.flatMap((x) => [x.id, ...(x.copies ?? [])]) });
       }
     }
     const { taken } = entry;
     out.push(...entry.cut.map((id) => ({ id, reason: "dispute_truncated" })));
     // A revocation or an index change can land while ranking runs.
-    let live = new Set(taken.filter((x) => byId.has(x.id) && !excluded(exclusion, byId.get(x.id))).map((x) => x.id));
+    const shown = taken.flatMap((x) => [x.id, ...(x.copies ?? [])]);
+    let live = new Set(shown.filter((id) => byId.has(id) && !excluded(exclusion, byId.get(id))));
     try {
       const ids = (pool) => [...live].filter((id) => byId.get(id).pool === pool);
       live = new Set([...(view ? documents.store.recheck(view, ids("documents")).live : []), ...(code?.recheck ? code.recheck(ids("code")) : ids("code"))]);
     } catch (x) { return refused(x.code ?? "knowledge_unavailable", base); }
-    for (const x of taken) if (!live.has(x.id)) out.push({ id: x.id, reason: "withdrawn_during_query" });
+    for (const id of shown) if (!live.has(id)) out.push({ id, reason: "withdrawn_during_query" });
     const kept = joinSupport(taken.filter((x) => live.has(x.id)), byId), claims = new Map();
     for (const { id } of kept) { const p = byId.get(id); if (p.claim) { const c = claims.get(p.claim) ?? { shown: new Set(), hidden: false }; c.shown.add(p.stance); claims.set(p.claim, c); } }
     // The other side can be out of reach for this reader. The answer still says that there is one.
-    for (const h of hidden) { const c = claims.get(h.claim); if (c && h.reason !== "revoked" && [...c.shown].some((s) => s !== h.stance)) c.hidden = true; }
-    const passages = kept.map((x) => present(x, byId.get(x.id), claims));
-    const result = { ...base, passages, excluded: out, cached, degraded: [...degraded].sort() };
+    for (const h of hidden) { const c = h.claim ? claims.get(h.claim) : undefined; if (c && h.reason !== "revoked" && [...c.shown].some((s) => s !== h.stance)) c.hidden = true; }
+    const passages = kept.map((x) => present(x, byId.get(x.id), claims, live, byId)), current = passages.filter((p) => p.supported && !HISTORICAL.includes(p.state));
+    const result = {
+      ...base, passages, evidence: { passages: current.length, origins: originsOf(current.flatMap((p) => [p, ...(p.copies ?? [])]).map((p) => byId.get(p.id))) }, possible_conflicts: possibleConflicts(passages.filter((p) => !HISTORICAL.includes(p.state))),
+      ...(entities ? { entities: { matched: named.entities, ambiguous: named.ambiguous } } : {}), ...(Object.keys(filters).length ? { filtered } : {}), excluded: out, cached, degraded: [...degraded].sort(),
+    };
     // A rejected or superseded finding is history. It cannot support an answer by itself.
-    if (!passages.some((p) => p.supported && !HISTORICAL.includes(p.state))) return { ...refused(docs.length ? "insufficient_evidence" : "no_eligible_evidence"), ...result, passages: [], unsupported: passages.map((p) => p.id) };
+    if (!current.length) return { ...refused(docs.length ? "insufficient_evidence" : "no_eligible_evidence"), ...result, passages: [], possible_conflicts: [], unsupported: passages.map((p) => p.id) };
     return { status: "ok", ...result };
   }
 
