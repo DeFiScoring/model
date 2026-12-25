@@ -65,6 +65,8 @@ The tool is `eval-answers/solver.py`. It was written for exactly these public ca
 
 **Stage workflow.** `runStage()` refuses to measure while a prerequisite issue is open. It saves a checkpoint around every task. A task that was running during a crash is not repeated, because it may have had effects; it counts as failed.
 
+**Tests of the tests.** `mutate.mjs` made 180 seeded single changes in the evaluation and validation code; 166 made a test fail. The 14 others were read by hand: tests were added where a gap was real, and the rest change nothing that can be observed or shift a limit that is hit only exactly.
+
 **Limits**
 
 - A member runs in this process. A member that blocks the event loop cannot be timed out, so run untrusted or local-model members in their own process behind the adapter.

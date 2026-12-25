@@ -153,6 +153,8 @@ test("drift names what changed and never averages away a mandatory loss", async 
   assert.equal(one.status, "mandatory_regression"); assert.deepEqual(one.changed, ["config_digest", "environment_digest"]); assert.equal(one.by_kind["domain-calculation"].lost, 1);
   assert.equal((await d(wrongFor((t) => ["routine-bug", "comprehension"].includes(t.kind)))).status, "regressed");
   assert.equal((await d(undefined)).status, "no_change_shown"); assert.equal(drift(before, await score(double("other"))).status, "not_comparable");
+  const unrun = seal({ ...before, status: "unrun" }); for (const [a, b] of [[before, unrun], [unrun, before], [before, { ...before, rows: [] }], [before, seal({ ...before, schema: "x" })]]) assert.throws(() => drift(a, b), /scored_runs/);
+  assert.deepEqual(comparisonReport([before], { baseline: "m" }).arms[0].results.refusals, { required: 3, correct: 3, wrong_reason: 0, missed: 0, unnecessary: 0 });
 });
 test("the committed floor baselines are real, near zero, and leave the model arms unrun", async () => {
   const r = await floorReport(); assert.deepEqual(r.arms.map((a) => [a.arm, a.status, a.results?.overall.passed ?? null]), [["empty-answer", "completed", 0], ["abstain-evidence-stale", "completed", 1], ["local-model", "unrun", null], ["retrieval", "unrun", null], ["specialists", "unrun", null]]);

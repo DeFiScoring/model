@@ -5,7 +5,7 @@ import { PENALTY, baseScore, portfolioPillar, spreadBand, unitsToExceed } from "
 import { PIN, checkProduct } from "../../../src/validation/thresholds/product.mjs";
 
 const cents = (p) => [Math.round(p.chains[0].tokens[0].valueFiat * 100), Math.round(p.portfolioFiat * 100)];
-const exact = { pillarPortfolioHealth: (p) => ({ value: portfolioPillar(...cents(p), p.activeChains) }), coverageOf: (o) => Object.keys(o).reduce((s, k) => s + { loan_reliability: 35, portfolio_health: 25, liquidity_provision: 15, governance: 10, account_age: 15 }[k], 0) / 100 };
+const exact = { pillarPortfolioHealth: (p) => ({ value: portfolioPillar(...cents(p), p.activeChains) }), coverageOf: (o) => Object.keys(o).filter((k) => o[k].real).reduce((s, k) => s + { loan_reliability: 35, portfolio_health: 25, liquidity_provision: 15, governance: 10, account_age: 15 }[k], 0) / 100 };
 /** A product with one rule replaced. */
 const product = (change = {}) => ({ ...exact, computeWalletScore: async (_e, _w, { portfolio: p }, { model }) => {
   const [top, total] = cents(p), value = (change.pillarPortfolioHealth ?? exact.pillarPortfolioHealth)(p).value, penalty = (change.penalty ?? PENALTY[model])(top, total);
