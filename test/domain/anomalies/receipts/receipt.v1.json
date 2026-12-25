@@ -4,7 +4,7 @@
     "kind": "model",
     "role": "data-integrity-analyst"
   },
-  "base_sha": "d8817ca4b0a4875255ba36d28dc4764c5f6036c5",
+  "base_sha": "77e7b4cb586d5ede01bb956a7a47cb76ed125f97",
   "checks": [
     {
       "argv": [
@@ -167,9 +167,9 @@
       ],
       "exit_code": 0,
       "id": "check.test.neighbours",
-      "outcome": "skipped",
-      "output_digest": "9202604ed463dfe1584d006b969872bbb5c04afc3b32294d5b09aa0f1e055f90",
-      "required": false
+      "outcome": "passed",
+      "output_digest": "b223e3bd799c1fb6a8b96dd9208cff4ebb87f3b263a084bbc6d8e2a06d44e53f",
+      "required": true
     },
     {
       "argv": [
@@ -476,8 +476,8 @@
   "counts": {
     "failed": 0,
     "not_run": 0,
-    "passed": 28,
-    "skipped": 1
+    "passed": 29,
+    "skipped": 0
   },
   "environment": {
     "isolation": "none",
@@ -485,18 +485,17 @@
     "platform": "linux x64",
     "runtime": "node v22.24.0"
   },
-  "finished_at": "2026-12-24T22:51:06.338Z",
-  "id": "receipt.anomalies.d8817ca4b0a4",
+  "finished_at": "2026-12-25T21:26:42.032Z",
+  "id": "receipt.anomalies.77e7b4cb586d",
   "independent": false,
   "input_digests": [
-    "098eeda155906660a253a49735b6bd8007c8518027a28da0fc3b26419b98748c",
-    "0dcb7c6dc540435b586ec7c7aef93cda163a926b27e7dddefb212851f70108b3"
+    "0dcb7c6dc540435b586ec7c7aef93cda163a926b27e7dddefb212851f70108b3",
+    "f780916ba0a435371ff8649a0f27eea8752ee1fcb706989daec95a3a96a94b19"
   ],
   "limitations": [
     "Synthetic data only.",
     "The author ran this. An independent person has not repeated it yet.",
     "The evaluation sets are public, so none of them is a blind test.",
-    "check.test.neighbours needs the modules of pull requests 42 and 52. While they are not merged it is skipped, and that is not a pass.",
     "Times and memory are in measurements.v1.json. They belong to one machine and no digest covers them."
   ],
   "output_digests": [
@@ -519,10 +518,10 @@
     "72c916b11fbcd023f34aba4369f669493d827c96fa0bcf77fd5bb4aa681e9f76",
     "76e06dd18f5e84bd7832881417f80cd930c06269f8da8b77eb2b9aaba664308d",
     "870d261f390a0d2541558c6b48f18990e19d54e0db4e59527d50634da9c2ed85",
-    "9202604ed463dfe1584d006b969872bbb5c04afc3b32294d5b09aa0f1e055f90",
     "9e137752f7ee4adce9e5ebf557d612f6e4f3957a51bfea3f9b6ebb060f2c4d4e",
     "9e5b7f58f450da4e7dca8bf2865fd7d6644b6ce6b9decf90b02f284e00dc888c",
     "a326f9505317fd2e02bc46cbbf6c4c25698083ccfc66d0e1afc9ed1b5e8e60bb",
+    "b223e3bd799c1fb6a8b96dd9208cff4ebb87f3b263a084bbc6d8e2a06d44e53f",
     "b3d19e63c43468b39f309ae65b3b14513d1671cce872e9f0287c0abd5591aef7",
     "b92d3d2ac63d0e8874721af8dedef73da7f6614669c21cf5176d063eb70fb83a",
     "d17ec2d102c36505005e3a377179a46510f954c8f14161d0570620347499c45a",
@@ -533,7 +532,7 @@
   "repo": "DeFiScoring/model",
   "result": "passed",
   "schema": "dsi.receipt.v1",
-  "started_at": "2026-12-24T22:47:38.676Z",
+  "started_at": "2026-12-25T21:22:47.113Z",
   "subject": {
     "digest": "0dcb7c6dc540435b586ec7c7aef93cda163a926b27e7dddefb212851f70108b3",
     "kind": "replay"
