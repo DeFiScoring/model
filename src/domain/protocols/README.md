@@ -26,6 +26,25 @@ A dossier holds the evidence about one deployment: its contracts, implementation
 - An incident says nothing about current exposure. That needs its own current evidence.
 - `support` can only be `research_only` or `unsupported`. Approving a deployment is a human decision outside this module.
 
+## The graph
+
+A dossier describes one deployment by block. The graph (`dsi.protocol-graph.v1`) connects many, by time: networks, protocols, versions, deployments, contracts, tokens, oracles, governance, bridges, markets, pools, vaults, audits, incidents, corrections and methods.
+
+| File | Purpose |
+|---|---|
+| `graph.mjs` | Entity kinds, allowed relations and checks |
+| `graph-view.mjs` | The graph as of a time, dependencies, audit scope, incident history, name lookup and the entity port for retrieval (#12) |
+| `graph-synthetic.mjs` | Two invented protocols on two networks |
+
+- Every relation has a source with its place, an evidence status, an effective time, the date when it became known and a review date. An `unverified` relation is a hypothesis and no part of the graph.
+- Two sources of one upstream group count as one.
+- An entity depends on its parts and on what its whole depends on, such as the network of its deployment. It does not depend on another deployment of the same protocol.
+- `auditScope()` says `covered` only when an audit names the code that runs now. That is no statement about safety.
+- A shared name returns every entity that has it.
+- `conflicts` lists two current values for a relation that can have one. Nothing chooses between them.
+
+A graph of 2,301 relations takes 38 ms to view as of a date, and one of 4,601 takes 81 ms. A dependency query takes under 0.1 ms on both. One run on one machine, synthetic data.
+
 ## For #20 to #24
 
 `registry.deployment(key, entity_id, { block, known_at })` returns the implementation, its block range and the dependencies, each with the claim behind it. Only an observation or a calculation can name the implementation. Missing facts are `{ "unknown": "reason" }`. `registry.invalidate()` returns events with `claim_id`, `cause`, `effective_at`, `known_at`, `affected_dossier_ids` and `source_ids`.

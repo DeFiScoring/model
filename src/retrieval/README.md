@@ -11,6 +11,9 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - `vectors.mjs`: vector index for a learned embedder from `src/inference`
 - `code-pool.mjs`: cuts the files of a code index (#9) into passages with byte-exact citations
 - `pack.mjs`: bounded quoted context with native citations
+- `filters.mjs`: metadata, time, path and entity filters
+- `contradictions.mjs`: hints for passages that differ in a number or a negation
+- `interface.mjs`: the stable interface `dsi.retrieval.v1` and a check for results
 - `bench/`: synthetic development set and scoring
 
 ## Rules
@@ -29,6 +32,17 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - Vectors need the separate `embedding` right. `buildVectors()` accepts only a view for that use. They are bound to one model, dimension, text form and release. If any of them differs, the arm is skipped and the result lists it in `degraded`.
 - `status: "refused"` means that the caller must abstain.
 
+## Interface for Session 04
+
+`search({ query, revision, release, as_of, k, filters, signal })` and `resolve(source, { as_of })`. Within `dsi.retrieval.v1` fields are only added. `resultProblems(result)` lists what breaks the interface.
+
+- `filters`: `pool`, `topics`, `states`, `confidence`, `access_classes`, `source_ids`, `paths`, `valid_from_after`, `valid_from_before` and `entities`. An unknown or malformed filter is refused. A passage without the field does not match.
+- A filter cannot hide a dispute: when it removes the other side, the passage says `other_side: "not_available"`.
+- `copies`: other places with the same text. They count as one passage. Texts that belong to a claim are never merged.
+- `evidence.origins`: groups of sources without a common recorded ancestor. It is an upper limit for independent support.
+- `possible_conflicts`: pairs of passages whose wording suggests a contradiction. It is a hint, and an empty list proves nothing.
+- `entities`: entities of the protocol graph (#19) that the question names. `ambiguous` lists names that several entities share.
+
 ## Comparison
 
 51 synthetic questions, k = 5. 17 of them have no answer in the set, and 8 of those are near misses: a passage has the right words but not the answer. The first six columns come from `npm run dsi -- retrieval bench --website DIR`. The website column runs the website's own retriever from a checkout.
@@ -45,6 +59,36 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - Hashed n-grams did not find more passages than words did. They stay available but are off by default.
 - **All 10 paraphrased questions are refused.** The passage is often found, but nothing proves that it is relevant.
 - The website's retriever leaves abstention to its caller, so its 0/17 is by design. It indexes code only, so the documents were given to it as stand-in files.
+
+### Protocol, architecture, contradiction, time and history
+
+`npm run dsi -- retrieval scenarios` runs 30 further synthetic questions, 7 of them without an answer. Every setting gets the same passages, filters, k = 5 and a context of 600 tokens.
+
+| | Lexical | Exact + lexical (default) | + symbol | + entity | All with hashed |
+|---|---|---|---|---|---|
+| Expected passages found | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| Found and answered | 0.91 | 0.96 | 0.96 | 0.96 | 0.96 |
+| Found within the token budget | 0.91 | 0.96 | 0.96 | 0.83 | 0.87 |
+| Precision | 0.36 | 0.36 | 0.36 | 0.36 | 0.25 |
+| Mean reciprocal rank | 0.96 | 0.98 | 0.98 | 0.88 | 0.91 |
+| Right choice between answer and abstention | 0.90 | 0.93 | 0.93 | 0.93 | 0.93 |
+| Conflicts marked | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| Invalid citations | 0 | 0 | 0 | 0 | 0 |
+
+- **The entity arm made ranking worse, so it stays off.** It lifts everything that the graph links to a named protocol. Entities are useful as a filter. The symbol arm changed nothing here and is off too.
+- Precision is low because k = 5 also returns weaker passages, marked `supported: false`.
+- Two known failures: `s19` abstains although the answer is there, and `s28` answers a question that has no answer. Both stay in the set.
+
+### Time and memory
+
+`npm run dsi -- retrieval scale` with documents of 120 words, 1% of them changed. One machine, one run.
+
+| Passages | Index from nothing | After the change | Index memory | Query p50 / p95 |
+|---|---|---|---|---|
+| 2,000 | 156 ms | 18 ms | 17 MiB | 18 / 25 ms |
+| 4,000 | 328 ms | 42 ms | 34 MiB | 35 / 48 ms |
+
+Only the analysis of unchanged text is reused. The statistics are computed again, so a passage that left the pool leaves no trace. Vectors are reused for the same model, text and right only.
 
 ### Learned models
 

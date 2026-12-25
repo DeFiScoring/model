@@ -18,6 +18,10 @@ Every member ends as `candidate`, `withheld`, `held`, `unsupported`, `corrupt` o
 
 ## Rules
 
+- A JSON or JSON lines file has to be valid. Its decoded strings are searched for credentials and instructions too, because an escape can hide both.
+- `attribution` in the manifest holds what a source says about its author, publisher, date and licence. It is a claim. It grants no use, and a stated licence does not replace a signed grant (#8).
+- The command `intake inventory` drafts a manifest. Every file starts restricted and on hold, so importing the draft stores no text.
+
 - An export that is older than the last one for a source changes nothing for that source. It is counted as `older_export`. When two exports have the same time, only stricter labels count. An export that is dated after its import is refused.
 - One revision has one content. Other bytes under the same revision are refused as `revision_content_conflict`. If they come with a stricter label, the old text stops being served as well.
 - Several revisions of one source in one export need different `modified_at` dates. Otherwise none of them is imported. The latest one is current, and an older or undated one that turns up in a later export is refused as `older_revision`. If such a revision is marked as evaluation material, the source stops being served.

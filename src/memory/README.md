@@ -18,6 +18,17 @@ Keeps what was tried and what was proven, in two separate stores.
 
 A decision or a review finding needs a citation and the same approval. If it cites a document, `parents` must name the released record, because only a record can be revoked.
 
+## From an accepted patch
+
+`acceptedChange()` reads the facts that Git can prove: both commits, the changed paths and that the commit is on the accepted branch. `draftFromAccepted()` adds a diagnosis, the failure and three receipts, and returns a draft. When something is missing, it returns `insufficient` with the list. It never reads a commit message or a pull request text for the cause, so a merge alone teaches nothing. The draft still needs `admit()`.
+
+`syncHistory()` compares the entries with the accepted branch:
+
+- A commit named by "This reverts commit" ends the entry that came from it. A second revert does not bring it back.
+- An entry that builds on a reverted or replaced one gets the status `parent_changed` and is no longer returned as current.
+- A revert that names only a pull request number, an unknown commit and a removed regression test are reported for a person.
+- Without `since`, the whole branch is read. Do that after an entry was admitted, because its commit can already be reverted.
+
 ## Reading
 
 - `hits` are current. `history` holds superseded, reverted and expired entries. Do not apply those.
@@ -42,6 +53,7 @@ Blind prompts, expected answers, reviewer notes, transcripts and credentials are
 - Past work that is written down today is not visible to a replay of an earlier date, unless it is an approved entry with that approval date.
 - Admission trusts the contents of a receipt. Producing and signing receipts belongs to #17 and #18, which are not available yet.
 - The secret and evaluation filters recognise known names and formats only.
+- Nobody has run `syncHistory()` on a schedule yet. A revert that Git does not mark, such as a manual edit, is not found.
 - The replay has run on synthetic tasks only. It shows that the measurement works, and not that memory helps.
 - The watermark protects against an old copy. It does not protect against someone who can write to both places.
 

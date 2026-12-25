@@ -14,7 +14,18 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 | `envelope.mjs` | Verifies Ed25519 envelopes. The signing key stays outside DSI |
 | `store.mjs` | Stages, verifies and switches releases, applies notices, and serves passages |
 | `impact.mjs` | Maps a record to every chunk, vector, cache, memory, draft, plan and answer derived from it |
+| `gate.mjs` | Builds a release only when the authority ledger (#47) confirms the admission of every record |
+| `corpus.mjs` | Corpus manifest for the evaluation owner, and exclusions from the report that comes back |
 | `exclusion.mjs` | Port for evaluation exclusions. Without a list from #4, nothing is admitted or served |
+
+## For the evaluation owner (Session 06)
+
+1. The runtime writes `corpusManifest({ view, chunks })`: IDs, digests, source, lineage, family, access class and permitted uses of every entry. It holds no text. Digests of private text are private too, so it stays in private storage.
+2. The evaluator runs `scan()` from `evaluation/protocol/contamination.mjs` where the answers are, with `scanInput()` as the corpora.
+3. `corpusReport(scan, manifest)` keeps only the IDs of contaminated entries. It refuses a scan that skipped an entry, read another version, had malformed input or had no answers to look for.
+4. The runtime calls `exclusionFrom(report, manifest, …)`. The entry, its source and its whole task family leave release, view and retrieval. Earlier exclusions stay.
+
+The scanner finds literal and near-literal copies. A clean report does not prove that a corpus has no paraphrased answer.
 
 ## Website compatibility
 

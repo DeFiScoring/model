@@ -22,6 +22,28 @@ Each gap has an accountable role, evidence as IDs and digests, a suggested test,
 | Two current claims, or a past review date | `dossier_conflict`, `review_expired` |
 | Evidence revoked, or a licence ended | `evidence_withdrawn`, `rights_expired` |
 
+## Reliability checks
+
+```bash
+npm run dsi -- research check INPUT.json --at 2026-02-01T00:00:00Z --withdrawn IDS.json
+```
+
+`INPUT.json` is private and holds any of `graph`, `records`, `uses`, `coverage`, `chain_ids` and `implementations`. The command prints counts, and the gaps go to the same queue.
+
+| Finding | Reported when |
+|---|---|
+| `documentation_outdated` | A cited document is older than an upgrade or a newer version |
+| `audit_superseded` | No current audit names the code that runs now |
+| `claims_contradict` | Two current values, two stances on a claim, or two similar sentences with other numbers or a negation |
+| `content_unlicensed` | A record is used without a grant for that use, purpose, audience and date |
+| `dependency_unresolved` | A required relation or a record that others build on is missing |
+| `network_uncovered` | An entry of the coverage matrix has no finding, no source or low confidence |
+| `deployment_stale` | An implementation was last observed more than 45 days ago, or its review expired |
+| `number_unverified` | A number has one origin and nobody verified it |
+| `implementation_outdated` | Code cites a record that was replaced, changed or withdrawn, or only old code cites it |
+
+A finding means that someone has to look. It does not say that the source is wrong. A check without its input is listed under `not_checked`. Topics with more than 150 records are not compared sentence by sentence, and that is listed too.
+
 ## Rules
 
 - The same input adds nothing the second time. New evidence updates the gap or opens it again.
