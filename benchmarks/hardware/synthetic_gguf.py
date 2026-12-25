@@ -1,18 +1,20 @@
 """Writes a tiny llama-architecture GGUF with random weights and a byte vocabulary (#10).
 
 It checks the server protocol with a real runtime. Its output is noise, so it says nothing about
-quality or speed. Needs `gguf` and `numpy`:  python3 synthetic_gguf.py OUT.gguf
+quality. Its speed holds only for this shape and says nothing about a named model.
+Needs `gguf` and `numpy`:  python3 synthetic_gguf.py OUT.gguf [WIDTH HEADS LAYERS FF]
 """
 import sys
 
 import gguf
 import numpy as np
 
-EMBD, HEADS, LAYERS, FF, CTX = 64, 4, 2, 128, 32768
+DEFAULT, CTX = [64, 4, 2, 128], 32768
 TEMPLATE = "{% for m in messages %}<{{ m.role }}>{{ m.content }}\n{% endfor %}<assistant>"
 
 
-def main(out: str) -> None:
+def main(out: str, shape: list[int]) -> None:
+    EMBD, HEADS, LAYERS, FF = shape or DEFAULT
     rng = np.random.default_rng(7)
     w = gguf.GGUFWriter(out, "llama")
     w.add_name("dsi-synthetic")
@@ -60,4 +62,4 @@ def main(out: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], [int(x) for x in sys.argv[2:6]])

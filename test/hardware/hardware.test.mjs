@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gate } from "../../benchmarks/hardware/cli.mjs";
+import { inventory } from "../../benchmarks/hardware/inventory.mjs";
+import { measure } from "../../benchmarks/hardware/runtime.mjs";
 import { checkCandidate, fit, footprint, loadCandidates, loadHosts, RESOURCES, HOST_RESOURCES, STATES } from "../../benchmarks/hardware/manifest.mjs";
 import { plan, refusals, runTrial, seal, table, withReviews } from "../../benchmarks/hardware/trials.mjs";
-import { sha256 } from "../../src/lib/canonical.mjs";
+import { digest, sha256 } from "../../src/lib/canonical.mjs";
 import { tempDir } from "../support/repo.mjs";
 
 const est = (v) => ({ v, state: "estimated", how: "assumption" });
@@ -124,4 +126,22 @@ test("every shortlisted file has a pinned digest and a size that adds up, and no
     assert.ok(c.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256) && /^[0-9a-f]{40}$/.test(f.revision)), c.id);
     assert.equal(c.licence.reviewed, false);
   }
+});
+
+test("the inventory shows a runtime and a model file without approving them or printing their folder", async (t) => {
+  const bin = tempDir(t), weights = tempDir(t);
+  writeFileSync(path.join(bin, "llama-server"), "#!/bin/sh\necho 'version: 7' >&2\n", { mode: 0o700 });
+  writeFileSync(path.join(weights, "a.gguf"), "w"); writeFileSync(path.join(weights, "notes.txt"), "w");
+  const known = { id: "one", licence: { reviewed: false }, files: [{ sha256: sha256("w") }] };
+  const r = await inventory({ model_dirs: [weights], env: { PATH: bin }, candidates: [known] });
+  assert.deepEqual(r.runtimes.map((x) => [x.name, x.installed, x.version ?? null]), [["llama-server", true, "version: 7"], ["mlx_lm.server", false, null], ["vllm", false, null], ["ollama", false, null]]);
+  assert.deepEqual(r.models, [{ file: "a.gguf", size_bytes: 1, sha256: sha256("w"), candidate: "one", approved: false }]);
+  assert.ok(!JSON.stringify(r).includes(weights));
+});
+
+test("the runtime bench takes synthetic weights only, and its committed result claims no task success", async () => {
+  await assert.rejects(measure({ models: [] }), { code: "synthetic_weights_only" });
+  const { digest: d, ...row } = JSON.parse(readFileSync(new URL("../../benchmarks/hardware/runtime-synthetic.v1.json", import.meta.url), "utf8"));
+  assert.equal(digest(row), d);
+  assert.deepEqual([row.synthetic, row.weights, row.task_success, row.cost_per_correct_task, row.energy_wh, row.same_token_budget.quality], [true, "random", null, null, null, null]);
 });

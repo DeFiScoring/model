@@ -1,6 +1,6 @@
 # Model and hardware qualification (#6)
 
-**No candidate has been run. No candidate is qualified.** Revisions, file sizes, digests, licence tags and configurations come from the publishers' repositories on Hugging Face, read on 2026-12-24. No weight file was downloaded. Host figures still come from secondary sources, because vendor pages were unreachable. Nobody has reviewed the licences, so every trial of a real model is refused.
+**No candidate has been run. No candidate is qualified.** Revisions, file sizes, digests, licence tags and configurations come from the publishers' repositories on Hugging Face, read on 2026-12-24. On 2026-12-25 every pinned revision, file size and digest still matched. No weight file was downloaded. Host figures still come from secondary sources, because vendor pages were unreachable. Nobody has reviewed the licences, so every trial of a real model is refused.
 
 ## Shortlist
 
@@ -39,6 +39,12 @@ Tool calling is claimed by every shortlisted model's card or template. It has no
 ## Commands
 
 ```bash
+node benchmarks/hardware/cli.mjs inventory [MODEL_DIR ...]
+```
+
+`inventory` lists processor, memory, accelerators, installed runtimes and model files. It downloads nothing. A file is `approved` only if its digest is in the manifest and its licence was reviewed.
+
+```bash
 node benchmarks/hardware/cli.mjs feasibility
 ```
 
@@ -55,6 +61,37 @@ Needs = all weights + (cache per token x context + fixed cache) x requests + 1 G
 ## Harness check
 
 The runner was used once with `synthetic_gguf.py` output, a 0.5 MB model with random weights, on a 4-core cloud container. Load, two parallel requests, cold and warm timing and peak memory were all recorded. It shows that the harness works. Its speed is meaningless and is not reported as a result.
+
+## Runtime bench with random weights
+
+```bash
+node benchmarks/hardware/runtime.mjs SPEC.json
+```
+
+**This measures the runtime path, not a model.** The real `llama-server` (source in llama-cpp-python 0.3.38, built for this processor) ran a 27M-parameter model with random weights, 4-bit, on a 4-core Xeon container without a network interface. Three repeats, 2026-12-25. Full result: `runtime-synthetic.v1.json`. The figures cannot be scaled to a candidate.
+
+| Prompt tokens | First token, ms | First token, same prefix, ms | Output tokens/s |
+|---|---|---|---|
+| 500 | 71 | 17 | 1,033 |
+| 1,500 | 307 | 41 | 840 |
+| 3,500 | 1,221 | 93 | 274 |
+
+| Requests at once | Output tokens/s, all | Latency p50, ms | Latency max, ms |
+|---|---|---|---|
+| 1 | 456 | 129 | 146 |
+| 2 | 363 | 303 | 426 |
+| 4 | 448 | 558 | 819 |
+
+| Other | Result |
+|---|---|
+| Server start, file in memory | 168 ms. Switching models: 224 ms |
+| Cancel | Caller free within 1 ms. Server idle after 11 ms while answering, up to 1.2 s while reading the prompt |
+| Killed server | The running request failed as `backend_error`. A new server answered after 236 ms |
+| Output bound to a schema | 16 of 18 valid. The other 2 held broken UTF-8 from the random model and were refused. With room for 8 tokens, all 18 were cut off |
+| Peak memory | 343 MB, and no growth over 24 further prompts. With the server's own defaults it reached 1.6 GB and was still growing |
+| Task success, cost per correct task, energy | Unknown |
+
+The bench found four faults that the stand-in server had hidden: the unbounded prompt cache, an untyped error when a server dies during an answer, a length check that counted an emoji as two characters, and a server that outlived a crashed parent. All four are fixed.
 
 ## Limits
 
