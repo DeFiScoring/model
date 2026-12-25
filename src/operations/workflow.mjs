@@ -227,7 +227,7 @@ export class Engine {
     const release = buildRelease({
       view: v, receipt: v.receipt, ci, verdict: s.verdict, candidate: v.releases + 1, supersedes: v.release?.release_digest ?? null,
       ...Object.fromEntries(["dependency_notes", "migration_plan", "compatibility"].filter((k) => this.notes[k] !== undefined).map((k) => [k, this.notes[k]])),
-      limitations: ["Simulated GitHub, CI, reviewers and approvals. No real service was used.", "The authorization contract of #47 is not connected.", ...(this.notes.limitations ?? [])],
+      limitations: ["Simulated GitHub, CI, reviewers and approvals. No real service was used.", this.authority.kind === "mock" ? "The authorization contract of #47 is not connected." : "The authorization of #47 is connected with test identities only.", ...(this.notes.limitations ?? [])],
       rollback: ["Delete the draft release.", "Close the draft pull request.", `Delete the branch at ${v.head}.`, "Comments and reviewer requests stay visible.", ...(this.notes.rollback ?? [])],
     });
     if (!release.ready) throw new Escalation(`release_${release.blockers[0]}`);

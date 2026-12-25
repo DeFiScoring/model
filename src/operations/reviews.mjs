@@ -38,11 +38,11 @@ export function judge({ view, envelopes, threads, authority, epoch, now }) {
   const refused = [];
   const latest = new Map();
   for (const e of envelopes) {
-    const ask = (at, gen) => authority.verify(e, { kind: "review", subject_kind: "patch", subject, exclude: { id: view.author.id, person: view.author_person }, epoch: gen, now: at });
+    const ask = (at, gen, historic = false) => authority.verify(e, { kind: "review", subject_kind: "patch", subject, exclude: { id: view.author.id, person: view.author_person }, epoch: gen, now: at, about: { task_id: view.task.id, issue: view.issue, repo: view.repo, revision: view.base_sha }, historic });
     const code = ask(now, epoch);
     // First which decision of a reviewer is the newest, and only then whether it still holds. Otherwise an approval that
     // ran out would bring back the objection that it had replaced.
-    const over = ["expired", "from_an_earlier_epoch"].includes(code) && e.epoch <= epoch && utcMillis(e.decision.decided_at) <= now && ask(utcMillis(e.decision.decided_at), e.epoch) === null;
+    const over = ["expired", "from_an_earlier_epoch"].includes(code) && e.epoch <= epoch && utcMillis(e.decision.decided_at) <= now && ask(utcMillis(e.decision.decided_at), e.epoch, true) === null;
     const by = e?.decision?.decided_by?.id ?? null;
     if (code && !(over && e.decision.outcome === "deny")) refused.push({ by: typeof by === "string" ? by.slice(0, 128) : null, code });
     if (code && !over) continue;

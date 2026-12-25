@@ -114,9 +114,11 @@ export class Ledger {
       if (!allowRestored && this.restored()) fail("drift", "history_was_restored");
       const out = fn();
       this.#db.exec("COMMIT");
+      this.#authority?.settle?.(true);
       return out;
     } catch (e) {
       this.#db.exec("ROLLBACK"); this.#views.clear();
+      this.#authority?.settle?.(false);
       if (e?.code === "ERR_SQLITE_ERROR") fail(/UNIQUE/.test(e.message) ? "refused" : "unavailable", /UNIQUE/.test(e.message) ? "already_recorded" : "ledger_write_failed");
       throw e;
     }
@@ -133,6 +135,8 @@ export class Ledger {
 
   events(wf, after = 0) { return this.#db.prepare("SELECT seq, wf, type, ref, at, body FROM events WHERE wf = ? AND seq > ? ORDER BY seq").all(wf, after).map((e) => ({ ...e, body: JSON.parse(e.body) })); }
   workflows() { return this.#db.prepare("SELECT DISTINCT wf FROM events WHERE type = 'created' ORDER BY wf").all().map((r) => r.wf); }
+  /** Whether something with a unique reference is in the ledger, for example a used approval. */
+  recorded(ref) { return this.#db.prepare("SELECT 1 FROM events WHERE ref = ?").get(ref) !== undefined; }
   #hashAt(seq) { return this.#db.prepare("SELECT hash FROM events WHERE seq = ?").get(seq)?.hash ?? null; }
   #view(wf) {
     let v = this.#views.get(wf);
@@ -261,10 +265,10 @@ export class Ledger {
     if (!this.#authority) fail("refused", "no_authority");
     const st = this.status();
     const subject = action === "release" ? v.release_digest : action === "adopt" ? adoptionSubject(this) : action === "resume_all" ? stopSubject(this) : resolutionSubject(v, action);
-    const code = this.#authority.verify(envelope, { kind: "human-approval", subject_kind: action === "release" ? "release" : "task", subject, action, epoch: st.generation, now, ...(action === "release" ? { exclude: { id: v.author.id, person: v.author_person } } : {}) });
+    const code = this.#authority.verify(envelope, { kind: "human-approval", subject_kind: action === "release" ? "release" : "task", subject, action, epoch: st.generation, now, about: v && aboutOf(v), ...(action === "release" ? { exclude: { id: v.author.id, person: v.author_person } } : {}) });
     if (code) fail("refused", `approval_${code}`);
     const d = envelope.decision;
-    return { ref: `approval:${d.id}`, approval: { verified: true, by: d.decided_by.id, by_kind: d.decided_by.kind, outcome: d.outcome, digest: digest(envelope), simulated: this.#authority.kind === "mock" } };
+    return { ref: `approval:${d.id}`, approval: { verified: true, by: d.decided_by.id, by_kind: d.decided_by.kind, outcome: d.outcome, digest: digest(envelope), simulated: true } };
   }
   #allowed(envelope, action, v, now) { const s = this.#signed(envelope, action, v, now); if (s.approval.outcome !== "allow") fail("refused", "person_allowed_it"); return s; }
 
@@ -316,6 +320,8 @@ export class Ledger {
   }
   verify() { const broken = this.#verifyChain(); const last = this.#last(); return { ok: !broken && !this.restored(), events: last.seq, head: last.hash, broken_at: broken?.at ?? null, restored: this.restored(), floor: this.#floor().hash }; }
 }
+/** What a decision about a workflow is bound to, besides its subject. */
+export const aboutOf = (v) => ({ task_id: v.task.id, issue: v.issue, repo: v.repo, revision: v.base_sha, question: v.escalations });
 /** What a person signs to adopt a restored copy: exactly this state of both files. */
 export const adoptionSubject = (l) => { const { events, head, floor } = l.verify(); return digest({ schema: "dsi.adoption.v1", events, head, floor }); };
 /** What a person signs to end a stop: this ledger as it is now. Anything recorded meanwhile needs a new look. */
