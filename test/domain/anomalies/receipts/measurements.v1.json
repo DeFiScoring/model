@@ -1,0 +1,3510 @@
+{
+  "machine": {
+    "cpus": 4,
+    "memory_gb": 16,
+    "model": "Intel(R) Xeon(R) Processor @ 2.10GHz"
+  },
+  "outputs": {
+    "bench.events100k": {
+      "counts": {
+        "legitimate_change": 218,
+        "none": 21527,
+        "provider_incident": 2048,
+        "restatement:changed": 1,
+        "restatement:same_outcome_new_evidence": 219,
+        "shared_upstream_failure": 27
+      },
+      "digest": "3603154270b767b70a7814be267b363a9e34d879051c4383525bf394e3efa5a6",
+      "peak_buffer": 257,
+      "peak_retained_mb": 3.1,
+      "peak_rss_mb": 234,
+      "peak_slots": 10240,
+      "records": 100016,
+      "records_per_second": 8991,
+      "refused": {},
+      "restarts": 0,
+      "restatements": 220,
+      "seconds": 11.123660147999978,
+      "snapshot_bytes": 0,
+      "subjects": 20,
+      "tenth_seconds": [
+        1.122,
+        1.038,
+        1.034,
+        1.108,
+        1.132,
+        1.113,
+        1.155,
+        1.128,
+        1.156,
+        1.137
+      ],
+      "verdicts": 23820
+    },
+    "bench.events200k": {
+      "counts": {
+        "legitimate_change": 493,
+        "none": 42847,
+        "provider_incident": 4259,
+        "restatement:changed": 2,
+        "restatement:same_outcome_new_evidence": 451,
+        "shared_upstream_failure": 41
+      },
+      "digest": "33dd526982e4199923014f7fed6161a846165e8733c7ade9a62ecd2a16ad3deb",
+      "peak_buffer": 258,
+      "peak_retained_mb": 3.1,
+      "peak_rss_mb": 233,
+      "peak_slots": 10240,
+      "records": 200042,
+      "records_per_second": 8528,
+      "refused": {},
+      "restarts": 0,
+      "restatements": 453,
+      "seconds": 23.45594806699997,
+      "snapshot_bytes": 0,
+      "subjects": 20,
+      "tenth_seconds": [
+        2.188,
+        2.291,
+        2.451,
+        2.395,
+        2.445,
+        2.442,
+        2.283,
+        2.49,
+        2.211,
+        2.26
+      ],
+      "verdicts": 47640
+    },
+    "bench.restarts10": {
+      "counts": {
+        "legitimate_change": 218,
+        "none": 21527,
+        "provider_incident": 2048,
+        "restatement:changed": 1,
+        "restatement:same_outcome_new_evidence": 219,
+        "shared_upstream_failure": 27
+      },
+      "digest": "3603154270b767b70a7814be267b363a9e34d879051c4383525bf394e3efa5a6",
+      "peak_buffer": 257,
+      "peak_retained_mb": 12.4,
+      "peak_rss_mb": 372,
+      "peak_slots": 10240,
+      "records": 100016,
+      "records_per_second": 8574,
+      "refused": {},
+      "restarts": 10,
+      "restatements": 220,
+      "seconds": 11.66570096199998,
+      "snapshot_bytes": 8002765,
+      "subjects": 20,
+      "tenth_seconds": [
+        1.233,
+        1.044,
+        1.138,
+        1.101,
+        1.271,
+        1.099,
+        1.215,
+        1.176,
+        1.184,
+        1.206
+      ],
+      "verdicts": 23820
+    },
+    "bench.simple": {
+      "counts": {
+        "legitimate_change": 8,
+        "none": 24072
+      },
+      "digest": "3ba567004587941d583544724a244bd14aaeec160a950b4349e40ccbeb2c74eb",
+      "records": 111185,
+      "records_per_second": 181724,
+      "seconds": 0.6118354970000001,
+      "verdicts": 24080
+    },
+    "estimators": {
+      "rows": [
+        {
+          "estimator": "mad",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "10/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 0
+        },
+        {
+          "estimator": "iqr",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "10/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 0
+        },
+        {
+          "estimator": "std",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "10/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 0
+        },
+        {
+          "estimator": "ewma",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "10/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 0
+        },
+        {
+          "estimator": "fixed",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "0/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "0/10",
+          "found_6000_ppm": "0/10",
+          "spikes_percent": 0
+        },
+        {
+          "estimator": "mad",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "10/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 5
+        },
+        {
+          "estimator": "iqr",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "10/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 5
+        },
+        {
+          "estimator": "std",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "1/10",
+          "found_25000_ppm": "5/10",
+          "found_3000_ppm": "0/10",
+          "found_6000_ppm": "0/10",
+          "spikes_percent": 5
+        },
+        {
+          "estimator": "ewma",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "1/10",
+          "found_25000_ppm": "4/10",
+          "found_3000_ppm": "0/10",
+          "found_6000_ppm": "0/10",
+          "spikes_percent": 5
+        },
+        {
+          "estimator": "fixed",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "0/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "0/10",
+          "found_6000_ppm": "0/10",
+          "spikes_percent": 5
+        },
+        {
+          "estimator": "mad",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "5/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 20
+        },
+        {
+          "estimator": "iqr",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "10/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "2/10",
+          "found_6000_ppm": "10/10",
+          "spikes_percent": 20
+        },
+        {
+          "estimator": "std",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "0/10",
+          "found_25000_ppm": "0/10",
+          "found_3000_ppm": "0/10",
+          "found_6000_ppm": "0/10",
+          "spikes_percent": 20
+        },
+        {
+          "estimator": "ewma",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "0/10",
+          "found_25000_ppm": "0/10",
+          "found_3000_ppm": "0/10",
+          "found_6000_ppm": "0/10",
+          "spikes_percent": 20
+        },
+        {
+          "estimator": "fixed",
+          "false_alarm_ticks": "0/270",
+          "found_12000_ppm": "0/10",
+          "found_25000_ppm": "10/10",
+          "found_3000_ppm": "0/10",
+          "found_6000_ppm": "0/10",
+          "spikes_percent": 20
+        }
+      ],
+      "schema": "dsi.anomaly-estimators/1",
+      "seeds": 5
+    },
+    "frozen.sets": [
+      "frozen evaluation ba9f67d34a36b35b386a7030c4f86a6654e733f5c9fa70beff08b4bd874b32ad",
+      "frozen confirmation 50ab0dcfc543623355052d888bd8e35a62f54ea7f6bd8c8b9c407a3ee5a02b77",
+      "frozen third 0726ec18c90a71b649fe06d549a5f44fc30926d3eb09d2397ca3823e4a93b6e9"
+    ],
+    "score.confirmation.mad": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.862,
+              1
+            ],
+            "k": 24,
+            "n": 24,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.893,
+              1
+            ],
+            "k": 32,
+            "n": 32,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.893,
+              1
+            ],
+            "k": 32,
+            "n": 32,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.806,
+              0.946
+            ],
+            "k": 68,
+            "n": 76,
+            "rate": 0.895
+          },
+          "recall": {
+            "ci95": [
+              0.947,
+              1
+            ],
+            "k": 68,
+            "n": 68,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.676,
+              1
+            ],
+            "k": 8,
+            "n": 8,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.865,
+            0.963
+          ],
+          "k": 104,
+          "n": 112,
+          "rate": 0.929
+        },
+        "limited": {
+          "ci95": [
+            0.912,
+            1
+          ],
+          "k": 40,
+          "n": 40,
+          "rate": 1
+        }
+      },
+      "by_family": {
+        "back_to_back": "found 24/24, alarms right 24/24, false alarms in quiet ticks 0/430, wrong ticks 0/194, abstained 0/194, corrected right 0/0, delay median 4 max 4",
+        "correction_corrected": "found 4/4, alarms right 4/8, false alarms in quiet ticks 0/620, wrong ticks 0/52, abstained 0/52, corrected right 52/52, delay median 2 max 2",
+        "creeping_mirrors": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/587, wrong ticks 0/85, abstained 0/85, corrected right 0/0, delay median 2 max 2",
+        "dark_while_chain_moves": "found 4/4, alarms right 0/4, false alarms in quiet ticks 0/586, wrong ticks 8/86, abstained 74/86, corrected right 0/0, delay median 4 max 4",
+        "dark_without_chain": "found 8/8, alarms right 4/4, false alarms in quiet ticks 0/504, wrong ticks 0/120, abstained 84/120, corrected right 0/0, delay median 1 max 4",
+        "halt_during_wrong_value": "found 24/24, alarms right 24/24, false alarms in quiet ticks 0/342, wrong ticks 24/282, abstained 0/282, corrected right 0/0, delay median 2 max 4",
+        "late_movers": "found 16/16, alarms right 16/16, false alarms in quiet ticks 0/576, wrong ticks 0/48, abstained 0/48, corrected right 0/0, delay median 1 max 1",
+        "lone_new_model": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/226, wrong ticks 0/494, abstained 0/494, corrected right 0/0, delay median 1 max 1",
+        "migrated_pair_unconfirmed": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/432, wrong ticks 0/192, abstained 0/192, corrected right 0/0, delay median 1 max 1",
+        "negative_levels": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/526, wrong ticks 0/98, abstained 0/98, corrected right 0/0, delay median 1 max 2",
+        "new_model_then_other_fault": "found 12/12, alarms right 12/12, false alarms in quiet ticks 0/495, wrong ticks 4/225, abstained 0/225, corrected right 0/0, delay median 1 max 2",
+        "one_against_one": "found 4/4, alarms right 0/0, false alarms in quiet ticks 0/595, wrong ticks 0/77, abstained 73/77, corrected right 0/0, delay median 2 max 2",
+        "one_lineage": "found 4/4, alarms right 0/0, false alarms in quiet ticks 0/648, wrong ticks 0/24, abstained 24/24, corrected right 0/0, delay median 1 max 1",
+        "one_upstream_two_networks": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/430, wrong ticks 0/194, abstained 0/194, corrected right 0/0, delay median 2 max 2",
+        "quiet_confirmed_migration": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/720, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_idle_market": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/720, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_near_zero": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/720, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_one_node_stops_finalizing": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/720, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_reorg_above_readings": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/720, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_slow_provider": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/720, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "reorg_rumour_on_used_blocks": "found 8/8, alarms right 0/0, false alarms in quiet ticks 0/544, wrong ticks 0/80, abstained 80/80, corrected right 0/0, delay median 1 max 1",
+        "reorg_touches_one_subject": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/632, wrong ticks 0/40, abstained 0/40, corrected right 0/0, delay median 1 max 1",
+        "short_calibration": "found 8/8, alarms right 0/0, false alarms in quiet ticks 0/0, wrong ticks 0/720, abstained 720/720, corrected right 0/0, delay median 1 max 1",
+        "silent_among_idle": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/581, wrong ticks 0/91, abstained 0/91, corrected right 0/0, delay median 4 max 4",
+        "slow_market_jump": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/624, wrong ticks 0/48, abstained 0/48, corrected right 0/0, delay median 1 max 1",
+        "slow_provider_stops": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/486, wrong ticks 0/138, abstained 0/138, corrected right 0/0, delay median 10 max 10",
+        "whole_number_rounding": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/575, wrong ticks 0/97, abstained 0/97, corrected right 0/0, delay median 1 max 1"
+      },
+      "lead_over_simple": {
+        "both": 86,
+        "earlier": 12,
+        "later": 26,
+        "median_lead_ticks": 0,
+        "only_other": 0,
+        "only_ours": 90,
+        "same": 48
+      },
+      "method": "mad",
+      "output_digest": "90761e3258e4f175f22d3aedc81f9f7ff803254ac84e8e5154189f820b195bc6",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.296,
+            0.327
+          ],
+          "k": 1055,
+          "n": 3385,
+          "rate": 0.312
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 14759,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 54,
+        "cause_named": {
+          "ci95": [
+            0.192,
+            0.319
+          ],
+          "k": 44,
+          "n": 176,
+          "rate": 0.25
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.931,
+            1
+          ],
+          "k": 52,
+          "n": 52,
+          "rate": 1
+        },
+        "false_negative_rate": 0,
+        "false_positive_rate": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 14759,
+          "rate": 0
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 10,
+          "median": 1
+        },
+        "precision": {
+          "ci95": [
+            0.9,
+            0.973
+          ],
+          "k": 144,
+          "n": 152,
+          "rate": 0.947
+        },
+        "recall": {
+          "ci95": [
+            0.979,
+            1
+          ],
+          "k": 176,
+          "n": 176,
+          "rate": 1
+        },
+        "tick_precision": {
+          "ci95": [
+            0.977,
+            0.988
+          ],
+          "k": 2114,
+          "n": 2150,
+          "rate": 0.983
+        },
+        "time_right": {
+          "ci95": [
+            0.927,
+            0.944
+          ],
+          "k": 3169,
+          "n": 3385,
+          "rate": 0.936
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.008,
+            0.015
+          ],
+          "k": 36,
+          "n": 3385,
+          "rate": 0.011
+        }
+      },
+      "scenarios": 108,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "confirmation"
+    },
+    "score.confirmation.simple": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.242
+            ],
+            "k": 0,
+            "n": 12,
+            "rate": 0
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.138
+            ],
+            "k": 0,
+            "n": 24,
+            "rate": 0
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.317,
+              0.599
+            ],
+            "k": 20,
+            "n": 44,
+            "rate": 0.455
+          },
+          "recall": {
+            "ci95": [
+              0.453,
+              0.771
+            ],
+            "k": 20,
+            "n": 32,
+            "rate": 0.625
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.194
+            ],
+            "k": 0,
+            "n": 16,
+            "rate": 0
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.1,
+              0.242
+            ],
+            "k": 16,
+            "n": 101,
+            "rate": 0.158
+          },
+          "recall": {
+            "ci95": [
+              0.25,
+              0.472
+            ],
+            "k": 24,
+            "n": 68,
+            "rate": 0.353
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.194
+            ],
+            "k": 0,
+            "n": 16,
+            "rate": 0
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.324
+            ],
+            "k": 0,
+            "n": 8,
+            "rate": 0
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        },
+        "limited": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "lead_over_simple": null,
+      "method": "simple",
+      "output_digest": "ca6ab4c33548f00be58b6f947fd708539db0292c20a0aab2e9fa57f1a26e6ff7",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 0,
+          "n": 3385,
+          "rate": 0
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 14759,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 24,
+        "cause_named": {
+          "ci95": [
+            0,
+            0.08
+          ],
+          "k": 0,
+          "n": 44,
+          "rate": 0
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.931,
+            1
+          ],
+          "k": 52,
+          "n": 52,
+          "rate": 1
+        },
+        "false_negative_rate": 0.75,
+        "false_positive_rate": {
+          "ci95": [
+            0.026,
+            0.031
+          ],
+          "k": 417,
+          "n": 14759,
+          "rate": 0.028
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 3,
+          "median": 1
+        },
+        "precision": {
+          "ci95": [
+            0.185,
+            0.324
+          ],
+          "k": 36,
+          "n": 145,
+          "rate": 0.248
+        },
+        "recall": {
+          "ci95": [
+            0.192,
+            0.319
+          ],
+          "k": 44,
+          "n": 176,
+          "rate": 0.25
+        },
+        "tick_precision": {
+          "ci95": [
+            0.242,
+            0.284
+          ],
+          "k": 454,
+          "n": 1730,
+          "rate": 0.262
+        },
+        "time_right": {
+          "ci95": [
+            0.123,
+            0.146
+          ],
+          "k": 454,
+          "n": 3385,
+          "rate": 0.134
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.239,
+            0.269
+          ],
+          "k": 859,
+          "n": 3385,
+          "rate": 0.254
+        }
+      },
+      "scenarios": 108,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "confirmation"
+    },
+    "score.dev.mad": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.912,
+              1
+            ],
+            "k": 40,
+            "n": 40,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.912,
+              1
+            ],
+            "k": 40,
+            "n": 40,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.912,
+              1
+            ],
+            "k": 40,
+            "n": 40,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.407,
+              0.766
+            ],
+            "k": 15,
+            "n": 25,
+            "rate": 0.6
+          },
+          "recall": {
+            "ci95": [
+              0.796,
+              1
+            ],
+            "k": 15,
+            "n": 15,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.796,
+              1
+            ],
+            "k": 15,
+            "n": 15,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.796,
+              1
+            ],
+            "k": 15,
+            "n": 15,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.966,
+              1
+            ],
+            "k": 110,
+            "n": 110,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.966,
+              1
+            ],
+            "k": 110,
+            "n": 110,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.796,
+              1
+            ],
+            "k": 15,
+            "n": 15,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.796,
+              1
+            ],
+            "k": 15,
+            "n": 15,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.929,
+            0.987
+          ],
+          "k": 155,
+          "n": 160,
+          "rate": 0.969
+        },
+        "limited": {
+          "ci95": [
+            0.765,
+            0.952
+          ],
+          "k": 40,
+          "n": 45,
+          "rate": 0.889
+        }
+      },
+      "by_family": {
+        "all_sources_failed": "found 10/10, alarms right 0/0, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 184/214, corrected right 0/0, delay median 4 max 4",
+        "chain_halt": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 5 max 5",
+        "conflicting_sources": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 102/107, corrected right 0/0, delay median 2 max 2",
+        "corrected_jump": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/720, wrong ticks 0/20, abstained 0/20, corrected right 20/20, delay median 1 max 1",
+        "dark": "found 10/10, alarms right 0/0, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 184/214, corrected right 0/0, delay median 4 max 4",
+        "delayed_indexing": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/376, wrong ticks 0/304, abstained 0/304, corrected right 0/0, delay median 4 max 4",
+        "duplicate_records": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 2 max 2",
+        "finality_stall": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/348, wrong ticks 0/334, abstained 0/334, corrected right 0/0, delay median 16 max 16",
+        "halt_with_repeats": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 5 max 5",
+        "harmless_format_change": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "incomplete_reading": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 1 max 1",
+        "late_correction": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/695, wrong ticks 0/45, abstained 0/45, corrected right 0/0, delay median 1 max 1",
+        "low_activity": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "market_jump": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/710, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 1",
+        "mirrored_jump": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/710, wrong ticks 0/30, abstained 30/30, corrected right 0/0, delay median 1 max 1",
+        "missing_metadata": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 107/107, corrected right 0/0, delay median 1 max 1",
+        "missing_observations": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 2 max 2",
+        "model_revision": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/533, wrong ticks 0/267, abstained 0/267, corrected right 0/0, delay median 1 max 1",
+        "near_zero": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "new_model_beside_outlier": "found 15/15, alarms right 15/15, false alarms in quiet ticks 0/400, wrong ticks 5/400, abstained 0/400, corrected right 0/0, delay median 1 max 2",
+        "outlier_feed": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 2 max 2",
+        "outlier_near_zero": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 2 max 2",
+        "partial_outage": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 4 max 4",
+        "precision_change": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 1 max 1",
+        "provider_outage": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 4 max 4",
+        "quiet": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "recovery": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 4 max 4",
+        "reorganization": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/590, wrong ticks 0/90, abstained 0/90, corrected right 0/0, delay median 1 max 1",
+        "rpc_lag": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 3 max 3",
+        "schema_migration": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 1 max 1",
+        "shared_upstream_error": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 2 max 2",
+        "shared_upstream_outage": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 4 max 4",
+        "slow_blocks": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "sparse_history": "found 10/10, alarms right 0/0, false alarms in quiet ticks 0/10, wrong ticks 0/790, abstained 790/790, corrected right 0/0, delay median 1 max 1",
+        "stale_feed": "found 5/5, alarms right 5/15, false alarms in quiet ticks 0/633, wrong ticks 5/107, abstained 0/107, corrected right 0/0, delay median 3 max 4",
+        "timestamp_error": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 1 max 1",
+        "two_wrong_come_back": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 102/107, corrected right 0/0, delay median 2 max 2",
+        "unconfirmed_reorganization": "found 10/10, alarms right 0/0, false alarms in quiet ticks 0/590, wrong ticks 0/90, abstained 90/90, corrected right 0/0, delay median 1 max 1",
+        "unit_change": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 1 max 1",
+        "zero_dispersion": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/710, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 1"
+      },
+      "lead_over_simple": {
+        "both": 86,
+        "earlier": 2,
+        "later": 60,
+        "median_lead_ticks": -1,
+        "only_other": 0,
+        "only_ours": 169,
+        "same": 24
+      },
+      "method": "mad",
+      "output_digest": "1c7db8fa76a83417ee62504209b16a3c281fb142af661044f651847fab5e1f29",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.26,
+            0.283
+          ],
+          "k": 1589,
+          "n": 5854,
+          "rate": 0.271
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 10,
+          "n": 23448,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 157,
+        "cause_named": {
+          "ci95": [
+            0.985,
+            1
+          ],
+          "k": 255,
+          "n": 255,
+          "rate": 1
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.839,
+            1
+          ],
+          "k": 20,
+          "n": 20,
+          "rate": 1
+        },
+        "false_negative_rate": 0,
+        "false_positive_rate": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 23448,
+          "rate": 0
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 16,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.913,
+            0.973
+          ],
+          "k": 195,
+          "n": 205,
+          "rate": 0.951
+        },
+        "recall": {
+          "ci95": [
+            0.985,
+            1
+          ],
+          "k": 255,
+          "n": 255,
+          "rate": 1
+        },
+        "tick_precision": {
+          "ci95": [
+            0.995,
+            0.999
+          ],
+          "k": 3679,
+          "n": 3689,
+          "rate": 0.997
+        },
+        "time_right": {
+          "ci95": [
+            0.892,
+            0.907
+          ],
+          "k": 5268,
+          "n": 5854,
+          "rate": 0.9
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.001,
+            0.003
+          ],
+          "k": 10,
+          "n": 5854,
+          "rate": 0.002
+        }
+      },
+      "scenarios": 200,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "dev"
+    },
+    "score.dev.simple": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.088
+            ],
+            "k": 0,
+            "n": 40,
+            "rate": 0
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.088
+            ],
+            "k": 0,
+            "n": 40,
+            "rate": 0
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.08,
+              0.257
+            ],
+            "k": 9,
+            "n": 61,
+            "rate": 0.148
+          },
+          "recall": {
+            "ci95": [
+              0.357,
+              0.802
+            ],
+            "k": 9,
+            "n": 15,
+            "rate": 0.6
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.204
+            ],
+            "k": 0,
+            "n": 15,
+            "rate": 0
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.112,
+              0.247
+            ],
+            "k": 20,
+            "n": 118,
+            "rate": 0.169
+          },
+          "recall": {
+            "ci95": [
+              0.136,
+              0.284
+            ],
+            "k": 22,
+            "n": 110,
+            "rate": 0.2
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.204
+            ],
+            "k": 0,
+            "n": 15,
+            "rate": 0
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.161
+            ],
+            "k": 0,
+            "n": 20,
+            "rate": 0
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        },
+        "limited": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "lead_over_simple": null,
+      "method": "simple",
+      "output_digest": "558ab339cb6cb5ed098f70798441ced644aafffc4ff5f189f661884195222d52",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 0,
+          "n": 5854,
+          "rate": 0
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 23448,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 75,
+        "cause_named": {
+          "ci95": [
+            0,
+            0.11
+          ],
+          "k": 0,
+          "n": 31,
+          "rate": 0
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.531,
+            0.888
+          ],
+          "k": 15,
+          "n": 20,
+          "rate": 0.75
+        },
+        "false_negative_rate": 0.878,
+        "false_positive_rate": {
+          "ci95": [
+            0.029,
+            0.033
+          ],
+          "k": 722,
+          "n": 23448,
+          "rate": 0.031
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 21,
+          "median": 1
+        },
+        "precision": {
+          "ci95": [
+            0.115,
+            0.223
+          ],
+          "k": 29,
+          "n": 179,
+          "rate": 0.162
+        },
+        "recall": {
+          "ci95": [
+            0.087,
+            0.167
+          ],
+          "k": 31,
+          "n": 255,
+          "rate": 0.122
+        },
+        "tick_precision": {
+          "ci95": [
+            0.19,
+            0.224
+          ],
+          "k": 446,
+          "n": 2156,
+          "rate": 0.207
+        },
+        "time_right": {
+          "ci95": [
+            0.07,
+            0.083
+          ],
+          "k": 446,
+          "n": 5854,
+          "rate": 0.076
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.159,
+            0.179
+          ],
+          "k": 988,
+          "n": 5854,
+          "rate": 0.169
+        }
+      },
+      "scenarios": 200,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "dev"
+    },
+    "score.evaluation.mad": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.867,
+              1
+            ],
+            "k": 25,
+            "n": 25,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.901,
+              1
+            ],
+            "k": 35,
+            "n": 35,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.089,
+              0.391
+            ],
+            "k": 5,
+            "n": 25,
+            "rate": 0.2
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.658,
+              0.905
+            ],
+            "k": 30,
+            "n": 37,
+            "rate": 0.811
+          },
+          "recall": {
+            "ci95": [
+              0.867,
+              1
+            ],
+            "k": 25,
+            "n": 25,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.566,
+              1
+            ],
+            "k": 5,
+            "n": 5,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.566,
+              1
+            ],
+            "k": 5,
+            "n": 5,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.961,
+              0.999
+            ],
+            "k": 142,
+            "n": 143,
+            "rate": 0.993
+          },
+          "recall": {
+            "ci95": [
+              0.968,
+              1
+            ],
+            "k": 115,
+            "n": 115,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.796,
+              1
+            ],
+            "k": 15,
+            "n": 15,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.796,
+              1
+            ],
+            "k": 15,
+            "n": 15,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.722,
+              1
+            ],
+            "k": 10,
+            "n": 10,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.919,
+            0.979
+          ],
+          "k": 182,
+          "n": 190,
+          "rate": 0.958
+        },
+        "limited": {
+          "ci95": [
+            0.901,
+            1
+          ],
+          "k": 35,
+          "n": 35,
+          "rate": 1
+        }
+      },
+      "by_family": {
+        "claimed_new_upstream": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/590, wrong ticks 0/190, abstained 0/190, corrected right 0/0, delay median 2 max 2",
+        "clock_ahead": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/530, wrong ticks 0/250, abstained 0/250, corrected right 0/0, delay median 1 max 1",
+        "corrected_history": "found 5/5, alarms right 5/6, false alarms in quiet ticks 0/786, wrong ticks 0/54, abstained 0/54, corrected right 54/54, delay median 2 max 2",
+        "every_feed_dark": "found 0/10, alarms right 0/0, false alarms in quiet ticks 0/690, wrong ticks 0/90, abstained 60/90, corrected right 0/0, delay median null max null",
+        "finality_stall": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/478, wrong ticks 0/302, abstained 0/302, corrected right 0/0, delay median 12 max 13",
+        "flash_crash": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/740, wrong ticks 0/40, abstained 0/40, corrected right 0/0, delay median 1 max 1",
+        "growing_block_lag": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/570, wrong ticks 0/210, abstained 0/210, corrected right 0/0, delay median 3 max 3",
+        "jump_inside_outage": "found 10/10, alarms right 10/12, false alarms in quiet ticks 0/560, wrong ticks 0/220, abstained 0/220, corrected right 0/0, delay median 2 max 2",
+        "late_index": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/594, wrong ticks 0/186, abstained 0/186, corrected right 0/0, delay median 4 max 4",
+        "market_drop": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/810, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 1",
+        "model_restated": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/810, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 1",
+        "other_network_halts": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/745, wrong ticks 0/95, abstained 0/95, corrected right 0/0, delay median 4 max 4",
+        "outage_then_backfill": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/560, wrong ticks 0/220, abstained 0/220, corrected right 0/0, delay median 4 max 4",
+        "protocol_identity_lost": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/733, wrong ticks 0/107, abstained 107/107, corrected right 0/0, delay median 1 max 1",
+        "quiet_format_change": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/900, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_no_activity": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/900, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_one_node_silent": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/900, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_rough_noise": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/900, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_slow_and_small": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/900, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "reorg_between_readings": "found 10/10, alarms right 0/0, false alarms in quiet ticks 0/750, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 1",
+        "reorg_one_report": "found 0/10, alarms right 0/0, false alarms in quiet ticks 0/750, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median null max null",
+        "reorg_two_reports": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/750, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 1",
+        "repeated_rows": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/576, wrong ticks 0/204, abstained 0/204, corrected right 0/0, delay median 2 max 2",
+        "schema_rescaled": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/588, wrong ticks 0/192, abstained 0/192, corrected right 0/0, delay median 1 max 1",
+        "silent_provider": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/572, wrong ticks 0/208, abstained 0/208, corrected right 0/0, delay median 4 max 4",
+        "sporadic_missing_rows": "found 5/5, alarms right 32/32, false alarms in quiet ticks 0/719, wrong ticks 0/121, abstained 0/121, corrected right 0/0, delay median 2 max 2",
+        "staggered_jump": "found 10/10, alarms right 15/15, false alarms in quiet ticks 0/810, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 2",
+        "stuck_value_fresh_stamp": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/720, wrong ticks 0/120, abstained 0/120, corrected right 0/0, delay median 14 max 17",
+        "thin_provider": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/739, wrong ticks 0/101, abstained 0/101, corrected right 0/0, delay median 1 max 1",
+        "three_mirrors_jump": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/733, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 2 max 2",
+        "three_way_split": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/730, wrong ticks 0/110, abstained 105/110, corrected right 0/0, delay median 2 max 2",
+        "two_providers_fail": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/548, wrong ticks 0/232, abstained 0/232, corrected right 0/0, delay median 4 max 4",
+        "unknown_lineage_votes": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/723, wrong ticks 0/117, abstained 112/117, corrected right 0/0, delay median 2 max 2",
+        "volatility_regime": "found 5/5, alarms right 5/10, false alarms in quiet ticks 0/765, wrong ticks 0/75, abstained 0/75, corrected right 0/0, delay median 1 max 1"
+      },
+      "lead_over_simple": {
+        "both": 72,
+        "earlier": 12,
+        "later": 30,
+        "median_lead_ticks": 0,
+        "only_other": 10,
+        "only_ours": 138,
+        "same": 30
+      },
+      "method": "mad",
+      "output_digest": "0cdcf1f4f22b39ad048e80adb21debdd9f5b27f43e423813ea67f9c74fee1260",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.094,
+            0.113
+          ],
+          "k": 384,
+          "n": 3731,
+          "rate": 0.103
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 24169,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 238,
+        "cause_named": {
+          "ci95": [
+            0.273,
+            0.4
+          ],
+          "k": 70,
+          "n": 210,
+          "rate": 0.333
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.934,
+            1
+          ],
+          "k": 54,
+          "n": 54,
+          "rate": 1
+        },
+        "false_negative_rate": 0.087,
+        "false_positive_rate": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 24169,
+          "rate": 0
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 17,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.931,
+            0.982
+          ],
+          "k": 217,
+          "n": 225,
+          "rate": 0.964
+        },
+        "recall": {
+          "ci95": [
+            0.87,
+            0.943
+          ],
+          "k": 210,
+          "n": 230,
+          "rate": 0.913
+        },
+        "tick_precision": {
+          "ci95": [
+            0.999,
+            1
+          ],
+          "k": 2798,
+          "n": 2798,
+          "rate": 1
+        },
+        "time_right": {
+          "ci95": [
+            0.833,
+            0.856
+          ],
+          "k": 3152,
+          "n": 3731,
+          "rate": 0.845
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 0,
+          "n": 3731,
+          "rate": 0
+        }
+      },
+      "scenarios": 170,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "evaluation"
+    },
+    "score.evaluation.simple": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0.163,
+              0.451
+            ],
+            "k": 10,
+            "n": 35,
+            "rate": 0.286
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.133
+            ],
+            "k": 0,
+            "n": 25,
+            "rate": 0
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.294,
+              0.523
+            ],
+            "k": 27,
+            "n": 67,
+            "rate": 0.403
+          },
+          "recall": {
+            "ci95": [
+              0.484,
+              0.828
+            ],
+            "k": 17,
+            "n": 25,
+            "rate": 0.68
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.434
+            ],
+            "k": 0,
+            "n": 5,
+            "rate": 0
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.136,
+              0.328
+            ],
+            "k": 15,
+            "n": 69,
+            "rate": 0.217
+          },
+          "recall": {
+            "ci95": [
+              0.081,
+              0.204
+            ],
+            "k": 15,
+            "n": 115,
+            "rate": 0.13
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.204
+            ],
+            "k": 0,
+            "n": 15,
+            "rate": 0
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.278
+            ],
+            "k": 0,
+            "n": 10,
+            "rate": 0
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        },
+        "limited": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "lead_over_simple": null,
+      "method": "simple",
+      "output_digest": "34d4c801a61a323673ad690458a8ba6c88d23007fdd608f4637be8c06544d691",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 0,
+          "n": 3731,
+          "rate": 0
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 24169,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 25,
+        "cause_named": {
+          "ci95": [
+            0,
+            0.084
+          ],
+          "k": 0,
+          "n": 42,
+          "rate": 0
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.934,
+            1
+          ],
+          "k": 54,
+          "n": 54,
+          "rate": 1
+        },
+        "false_negative_rate": 0.817,
+        "false_positive_rate": {
+          "ci95": [
+            0.002,
+            0.003
+          ],
+          "k": 55,
+          "n": 24169,
+          "rate": 0.002
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 13,
+          "median": 1
+        },
+        "precision": {
+          "ci95": [
+            0.237,
+            0.391
+          ],
+          "k": 42,
+          "n": 136,
+          "rate": 0.309
+        },
+        "recall": {
+          "ci95": [
+            0.138,
+            0.238
+          ],
+          "k": 42,
+          "n": 230,
+          "rate": 0.183
+        },
+        "tick_precision": {
+          "ci95": [
+            0.234,
+            0.291
+          ],
+          "k": 235,
+          "n": 899,
+          "rate": 0.261
+        },
+        "time_right": {
+          "ci95": [
+            0.063,
+            0.08
+          ],
+          "k": 265,
+          "n": 3731,
+          "rate": 0.071
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.152,
+            0.175
+          ],
+          "k": 609,
+          "n": 3731,
+          "rate": 0.163
+        }
+      },
+      "scenarios": 170,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "evaluation"
+    },
+    "score.third.ewma": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.904,
+              1
+            ],
+            "k": 36,
+            "n": 36,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.314,
+              0.686
+            ],
+            "k": 12,
+            "n": 24,
+            "rate": 0.5
+          },
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.962,
+              1
+            ],
+            "k": 98,
+            "n": 98,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.956,
+              1
+            ],
+            "k": 84,
+            "n": 84,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.973,
+            1
+          ],
+          "k": 138,
+          "n": 138,
+          "rate": 1
+        },
+        "limited": {
+          "ci95": [
+            0.662,
+            0.873
+          ],
+          "k": 44,
+          "n": 56,
+          "rate": 0.786
+        }
+      },
+      "lead_over_simple": {
+        "both": 60,
+        "earlier": 16,
+        "later": 32,
+        "median_lead_ticks": -1,
+        "only_other": 0,
+        "only_ours": 156,
+        "same": 12
+      },
+      "method": "ewma",
+      "output_digest": "a82a98352f0376baa56327b01c7edf738274e41e2a1c5ff45c1f69f615bce8d8",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.184,
+            0.209
+          ],
+          "k": 781,
+          "n": 3979,
+          "rate": 0.196
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 92,
+        "cause_named": {
+          "ci95": [
+            0.107,
+            0.202
+          ],
+          "k": 32,
+          "n": 216,
+          "rate": 0.148
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.541,
+            0.773
+          ],
+          "k": 40,
+          "n": 60,
+          "rate": 0.667
+        },
+        "false_negative_rate": 0,
+        "false_positive_rate": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 12,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.895,
+            0.964
+          ],
+          "k": 182,
+          "n": 194,
+          "rate": 0.938
+        },
+        "recall": {
+          "ci95": [
+            0.983,
+            1
+          ],
+          "k": 216,
+          "n": 216,
+          "rate": 1
+        },
+        "tick_precision": {
+          "ci95": [
+            0.984,
+            0.992
+          ],
+          "k": 2808,
+          "n": 2840,
+          "rate": 0.989
+        },
+        "time_right": {
+          "ci95": [
+            0.901,
+            0.919
+          ],
+          "k": 3621,
+          "n": 3979,
+          "rate": 0.91
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.006,
+            0.011
+          ],
+          "k": 32,
+          "n": 3979,
+          "rate": 0.008
+        }
+      },
+      "scenarios": 120,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "third"
+    },
+    "score.third.fixed": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.904,
+              1
+            ],
+            "k": 36,
+            "n": 36,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.163,
+              0.451
+            ],
+            "k": 10,
+            "n": 35,
+            "rate": 0.286
+          },
+          "recall": {
+            "ci95": [
+              0.32,
+              0.807
+            ],
+            "k": 7,
+            "n": 12,
+            "rate": 0.583
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.962,
+              1
+            ],
+            "k": 98,
+            "n": 98,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.956,
+              1
+            ],
+            "k": 84,
+            "n": 84,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.836,
+            0.934
+          ],
+          "k": 136,
+          "n": 152,
+          "rate": 0.895
+        },
+        "limited": {
+          "ci95": [
+            0.708,
+            0.908
+          ],
+          "k": 44,
+          "n": 53,
+          "rate": 0.83
+        }
+      },
+      "lead_over_simple": {
+        "both": 60,
+        "earlier": 16,
+        "later": 32,
+        "median_lead_ticks": -1,
+        "only_other": 0,
+        "only_ours": 151,
+        "same": 12
+      },
+      "method": "fixed",
+      "output_digest": "8ef5eaec9dee5f029fe22f55fd13f05a53b6cfdaa13780210b4077b68a8e26b5",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.183,
+            0.208
+          ],
+          "k": 777,
+          "n": 3979,
+          "rate": 0.195
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 104,
+        "cause_named": {
+          "ci95": [
+            0.11,
+            0.206
+          ],
+          "k": 32,
+          "n": 211,
+          "rate": 0.152
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.758,
+            0.931
+          ],
+          "k": 52,
+          "n": 60,
+          "rate": 0.867
+        },
+        "false_negative_rate": 0.023,
+        "false_positive_rate": {
+          "ci95": [
+            0.034,
+            0.039
+          ],
+          "k": 752,
+          "n": 20838,
+          "rate": 0.036
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 12,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.826,
+            0.916
+          ],
+          "k": 180,
+          "n": 205,
+          "rate": 0.878
+        },
+        "recall": {
+          "ci95": [
+            0.947,
+            0.99
+          ],
+          "k": 211,
+          "n": 216,
+          "rate": 0.977
+        },
+        "tick_precision": {
+          "ci95": [
+            0.766,
+            0.793
+          ],
+          "k": 2738,
+          "n": 3510,
+          "rate": 0.78
+        },
+        "time_right": {
+          "ci95": [
+            0.882,
+            0.902
+          ],
+          "k": 3551,
+          "n": 3979,
+          "rate": 0.892
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.003,
+            0.008
+          ],
+          "k": 20,
+          "n": 3979,
+          "rate": 0.005
+        }
+      },
+      "scenarios": 120,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "third"
+    },
+    "score.third.iqr": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.904,
+              1
+            ],
+            "k": 36,
+            "n": 36,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.314,
+              0.686
+            ],
+            "k": 12,
+            "n": 24,
+            "rate": 0.5
+          },
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.962,
+              1
+            ],
+            "k": 98,
+            "n": 98,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.956,
+              1
+            ],
+            "k": 84,
+            "n": 84,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.973,
+            1
+          ],
+          "k": 138,
+          "n": 138,
+          "rate": 1
+        },
+        "limited": {
+          "ci95": [
+            0.662,
+            0.873
+          ],
+          "k": 44,
+          "n": 56,
+          "rate": 0.786
+        }
+      },
+      "lead_over_simple": {
+        "both": 60,
+        "earlier": 16,
+        "later": 32,
+        "median_lead_ticks": -1,
+        "only_other": 0,
+        "only_ours": 156,
+        "same": 12
+      },
+      "method": "iqr",
+      "output_digest": "215d8b3fd5ea1ec04eedf6be578c7e9bb5a5e863f97775737ad96219cc38e15e",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.183,
+            0.208
+          ],
+          "k": 777,
+          "n": 3979,
+          "rate": 0.195
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 96,
+        "cause_named": {
+          "ci95": [
+            0.107,
+            0.202
+          ],
+          "k": 32,
+          "n": 216,
+          "rate": 0.148
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.682,
+            0.882
+          ],
+          "k": 48,
+          "n": 60,
+          "rate": 0.8
+        },
+        "false_negative_rate": 0,
+        "false_positive_rate": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 12,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.895,
+            0.964
+          ],
+          "k": 182,
+          "n": 194,
+          "rate": 0.938
+        },
+        "recall": {
+          "ci95": [
+            0.983,
+            1
+          ],
+          "k": 216,
+          "n": 216,
+          "rate": 1
+        },
+        "tick_precision": {
+          "ci95": [
+            0.984,
+            0.992
+          ],
+          "k": 2817,
+          "n": 2849,
+          "rate": 0.989
+        },
+        "time_right": {
+          "ci95": [
+            0.903,
+            0.921
+          ],
+          "k": 3630,
+          "n": 3979,
+          "rate": 0.912
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.006,
+            0.011
+          ],
+          "k": 32,
+          "n": 3979,
+          "rate": 0.008
+        }
+      },
+      "scenarios": 120,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "third"
+    },
+    "score.third.mad": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.904,
+              1
+            ],
+            "k": 36,
+            "n": 36,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.314,
+              0.686
+            ],
+            "k": 12,
+            "n": 24,
+            "rate": 0.5
+          },
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.962,
+              1
+            ],
+            "k": 98,
+            "n": 98,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.956,
+              1
+            ],
+            "k": 84,
+            "n": 84,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.973,
+            1
+          ],
+          "k": 138,
+          "n": 138,
+          "rate": 1
+        },
+        "limited": {
+          "ci95": [
+            0.662,
+            0.873
+          ],
+          "k": 44,
+          "n": 56,
+          "rate": 0.786
+        }
+      },
+      "by_family": {
+        "dark_then_mirrors_stay_down": "found 16/16, alarms right 8/8, false alarms in quiet ticks 0/628, wrong ticks 0/156, abstained 34/156, corrected right 0/0, delay median 2 max 4",
+        "error_equal_to_new_model": "found 12/12, alarms right 12/12, false alarms in quiet ticks 0/584, wrong ticks 4/296, abstained 0/296, corrected right 0/0, delay median 1 max 2",
+        "error_near_zero": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/762, wrong ticks 0/70, abstained 0/70, corrected right 0/0, delay median 2 max 2",
+        "failure_spreads_and_shrinks": "found 24/24, alarms right 24/24, false alarms in quiet ticks 0/542, wrong ticks 8/242, abstained 0/242, corrected right 0/0, delay median 2 max 2",
+        "five_minute_rough_feeds": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/722, wrong ticks 0/110, abstained 0/110, corrected right 0/0, delay median 6 max 6",
+        "half_on_new_model": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/416, wrong ticks 0/416, abstained 0/416, corrected right 0/0, delay median 1 max 1",
+        "halt_then_mirrors_stay_down": "found 16/16, alarms right 16/16, false alarms in quiet ticks 0/538, wrong ticks 0/246, abstained 0/246, corrected right 0/0, delay median 2 max 4",
+        "heads_stop_feeds_go_on": "found 8/8, alarms right 0/0, false alarms in quiet ticks 0/592, wrong ticks 0/192, abstained 168/192, corrected right 0/0, delay median 4 max 4",
+        "late_correction_shows_move": "found 8/8, alarms right 4/8, false alarms in quiet ticks 0/772, wrong ticks 4/60, abstained 0/60, corrected right 48/60, delay median 1 max 2",
+        "long_absence_two_returns": "found 8/8, alarms right 12/20, false alarms in quiet ticks 0/441, wrong ticks 16/344, abstained 0/344, corrected right 0/0, delay median 4 max 4",
+        "one_lagging_replica": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/624, wrong ticks 0/160, abstained 0/160, corrected right 0/0, delay median 5 max 5",
+        "quiet_constant_offset": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/880, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_node_behind": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/880, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_regular_cycle": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/880, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_routine_corrections": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/880, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_slow_blocks": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/880, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_uneven_schedule": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/880, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "reopens_at_new_level": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/808, wrong ticks 0/24, abstained 0/24, corrected right 0/0, delay median 1 max 1",
+        "reorg_leaves_one_behind": "found 16/16, alarms right 16/16, false alarms in quiet ticks 0/602, wrong ticks 0/182, abstained 0/182, corrected right 0/0, delay median 1 max 1",
+        "rumour_then_confirmed": "found 24/24, alarms right 8/8, false alarms in quiet ticks 0/672, wrong ticks 0/112, abstained 32/112, corrected right 0/0, delay median 1 max 1",
+        "second_source_just_joined": "found 4/4, alarms right 0/0, false alarms in quiet ticks 0/440, wrong ticks 0/440, abstained 440/440, corrected right 0/0, delay median 1 max 1",
+        "small_error_among_five": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/738, wrong ticks 0/94, abstained 0/94, corrected right 0/0, delay median 2 max 2",
+        "spike_between_slow_readings": "found 8/8, alarms right 0/0, false alarms in quiet ticks 0/812, wrong ticks 0/20, abstained 16/20, corrected right 0/0, delay median 1 max 1",
+        "staircase_move": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/776, wrong ticks 0/56, abstained 0/56, corrected right 0/0, delay median 1 max 1",
+        "stall_here_outage_there": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/577, wrong ticks 0/207, abstained 0/207, corrected right 0/0, delay median 2 max 12",
+        "true_here_false_there": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/671, wrong ticks 0/113, abstained 0/113, corrected right 0/0, delay median 1 max 2",
+        "two_against_two": "found 4/4, alarms right 0/0, false alarms in quiet ticks 0/741, wrong ticks 0/91, abstained 87/91, corrected right 0/0, delay median 2 max 2",
+        "two_answers_for_one_time": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/745, wrong ticks 0/87, abstained 0/87, corrected right 0/0, delay median 1 max 1",
+        "two_subjects_two_causes": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/610, wrong ticks 0/174, abstained 0/174, corrected right 0/0, delay median 1 max 2",
+        "zero_instead_of_error": "found 4/4, alarms right 18/18, false alarms in quiet ticks 0/745, wrong ticks 0/87, abstained 0/87, corrected right 0/0, delay median 2 max 2"
+      },
+      "lead_over_simple": {
+        "both": 60,
+        "earlier": 16,
+        "later": 32,
+        "median_lead_ticks": -1,
+        "only_other": 0,
+        "only_ours": 156,
+        "same": 12
+      },
+      "method": "mad",
+      "output_digest": "6a8c3548fe6f1fb6eed4cb6ced4b963a21d1e83088d5bd57c5a16973c3311109",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.183,
+            0.208
+          ],
+          "k": 777,
+          "n": 3979,
+          "rate": 0.195
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 96,
+        "cause_named": {
+          "ci95": [
+            0.107,
+            0.202
+          ],
+          "k": 32,
+          "n": 216,
+          "rate": 0.148
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.682,
+            0.882
+          ],
+          "k": 48,
+          "n": 60,
+          "rate": 0.8
+        },
+        "false_negative_rate": 0,
+        "false_positive_rate": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 12,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.895,
+            0.964
+          ],
+          "k": 182,
+          "n": 194,
+          "rate": 0.938
+        },
+        "recall": {
+          "ci95": [
+            0.983,
+            1
+          ],
+          "k": 216,
+          "n": 216,
+          "rate": 1
+        },
+        "tick_precision": {
+          "ci95": [
+            0.984,
+            0.992
+          ],
+          "k": 2817,
+          "n": 2849,
+          "rate": 0.989
+        },
+        "time_right": {
+          "ci95": [
+            0.903,
+            0.921
+          ],
+          "k": 3630,
+          "n": 3979,
+          "rate": 0.912
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.006,
+            0.011
+          ],
+          "k": 32,
+          "n": 3979,
+          "rate": 0.008
+        }
+      },
+      "scenarios": 120,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "third"
+    },
+    "score.third.simple": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0.117,
+              0.381
+            ],
+            "k": 8,
+            "n": 36,
+            "rate": 0.222
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.161
+            ],
+            "k": 0,
+            "n": 20,
+            "rate": 0
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.023,
+              0.144
+            ],
+            "k": 4,
+            "n": 67,
+            "rate": 0.06
+          },
+          "recall": {
+            "ci95": [
+              0.138,
+              0.609
+            ],
+            "k": 4,
+            "n": 12,
+            "rate": 0.333
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.194
+            ],
+            "k": 0,
+            "n": 16,
+            "rate": 0
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.066,
+              0.139
+            ],
+            "k": 24,
+            "n": 249,
+            "rate": 0.096
+          },
+          "recall": {
+            "ci95": [
+              0.093,
+              0.247
+            ],
+            "k": 13,
+            "n": 84,
+            "rate": 0.155
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.121
+            ],
+            "k": 0,
+            "n": 28,
+            "rate": 0
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.161
+            ],
+            "k": 0,
+            "n": 20,
+            "rate": 0
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        },
+        "limited": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "lead_over_simple": null,
+      "method": "simple",
+      "output_digest": "a82f4f7a7417a2f3f7455039f993e78b71ca4c19c973a8ab00cf34c12d824e3f",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 0,
+          "n": 3979,
+          "rate": 0
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 72,
+        "cause_named": {
+          "ci95": [
+            0,
+            0.133
+          ],
+          "k": 0,
+          "n": 25,
+          "rate": 0
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.541,
+            0.773
+          ],
+          "k": 40,
+          "n": 60,
+          "rate": 0.667
+        },
+        "false_negative_rate": 0.884,
+        "false_positive_rate": {
+          "ci95": [
+            0.051,
+            0.057
+          ],
+          "k": 1118,
+          "n": 20838,
+          "rate": 0.054
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 1,
+          "median": 1
+        },
+        "precision": {
+          "ci95": [
+            0.062,
+            0.125
+          ],
+          "k": 28,
+          "n": 316,
+          "rate": 0.089
+        },
+        "recall": {
+          "ci95": [
+            0.08,
+            0.165
+          ],
+          "k": 25,
+          "n": 216,
+          "rate": 0.116
+        },
+        "tick_precision": {
+          "ci95": [
+            0.13,
+            0.163
+          ],
+          "k": 260,
+          "n": 1781,
+          "rate": 0.146
+        },
+        "time_right": {
+          "ci95": [
+            0.066,
+            0.082
+          ],
+          "k": 292,
+          "n": 3979,
+          "rate": 0.073
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.092,
+            0.111
+          ],
+          "k": 403,
+          "n": 3979,
+          "rate": 0.101
+        }
+      },
+      "scenarios": 120,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "third"
+    },
+    "score.third.std": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.904,
+              1
+            ],
+            "k": 36,
+            "n": 36,
+            "rate": 1
+          }
+        },
+        "insufficient_evidence": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.314,
+              0.686
+            ],
+            "k": 12,
+            "n": 24,
+            "rate": 0.5
+          },
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.806,
+              1
+            ],
+            "k": 16,
+            "n": 16,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.962,
+              1
+            ],
+            "k": 98,
+            "n": 98,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.956,
+              1
+            ],
+            "k": 84,
+            "n": 84,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.973,
+            1
+          ],
+          "k": 138,
+          "n": 138,
+          "rate": 1
+        },
+        "limited": {
+          "ci95": [
+            0.662,
+            0.873
+          ],
+          "k": 44,
+          "n": 56,
+          "rate": 0.786
+        }
+      },
+      "lead_over_simple": {
+        "both": 60,
+        "earlier": 16,
+        "later": 32,
+        "median_lead_ticks": -1,
+        "only_other": 0,
+        "only_ours": 156,
+        "same": 12
+      },
+      "method": "std",
+      "output_digest": "b5ece6580f269c8f44cad671cae652ebac5b62605a6857fd76d425b8461e30db",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.184,
+            0.209
+          ],
+          "k": 781,
+          "n": 3979,
+          "rate": 0.196
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 151,
+        "cause_named": {
+          "ci95": [
+            0.107,
+            0.202
+          ],
+          "k": 32,
+          "n": 216,
+          "rate": 0.148
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.346,
+            0.591
+          ],
+          "k": 28,
+          "n": 60,
+          "rate": 0.467
+        },
+        "false_negative_rate": 0,
+        "false_positive_rate": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 20838,
+          "rate": 0
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 12,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.895,
+            0.964
+          ],
+          "k": 182,
+          "n": 194,
+          "rate": 0.938
+        },
+        "recall": {
+          "ci95": [
+            0.983,
+            1
+          ],
+          "k": 216,
+          "n": 216,
+          "rate": 1
+        },
+        "tick_precision": {
+          "ci95": [
+            0.984,
+            0.992
+          ],
+          "k": 2817,
+          "n": 2849,
+          "rate": 0.989
+        },
+        "time_right": {
+          "ci95": [
+            0.903,
+            0.921
+          ],
+          "k": 3630,
+          "n": 3979,
+          "rate": 0.912
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.006,
+            0.011
+          ],
+          "k": 32,
+          "n": 3979,
+          "rate": 0.008
+        }
+      },
+      "scenarios": 120,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "third"
+    },
+    "test.adapters": {
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0
+    },
+    "test.boundaries": {
+      "failed": 0,
+      "passed": 16,
+      "skipped": 0
+    },
+    "test.classify": {
+      "failed": 0,
+      "passed": 13,
+      "skipped": 0
+    },
+    "test.command": {
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0
+    },
+    "test.engine": {
+      "failed": 0,
+      "passed": 12,
+      "skipped": 0
+    },
+    "test.guards": {
+      "failed": 0,
+      "passed": 14,
+      "skipped": 0
+    },
+    "test.leakage": {
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0
+    },
+    "test.neighbours": {
+      "failed": 0,
+      "passed": 1,
+      "skipped": 7
+    },
+    "test.observation": {
+      "failed": 0,
+      "passed": 6,
+      "skipped": 0
+    },
+    "test.order": {
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0
+    },
+    "test.review": {
+      "failed": 0,
+      "passed": 28,
+      "skipped": 0
+    }
+  },
+  "receipt": "receipt.anomalies.d8817ca4b0a4",
+  "schema": "dsi.anomaly-measurements/1"
+}
