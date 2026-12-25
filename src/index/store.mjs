@@ -1,0 +1,32 @@
+// Persists an index outside the checkout. A partial write is never visible, and a damaged file is never used.
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { sha256 } from "../lib/canonical.mjs";
+import { fail } from "../lib/errors.mjs";
+
+const fileOf = (dir, repo, commit) => {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(repo) || !/^[0-9a-f]{40}$/.test(commit)) fail("usage", "bad_index_key");
+  return path.join(dir, repo.replace("/", "__"), `${commit}.json`);
+};
+
+export function saveIndex(dir, built) {
+  const file = fileOf(dir, built.index.repo, built.index.commit);
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const { index, digest, facts, facts_digest } = built;
+  const body = JSON.stringify({ index, digest, facts, facts_digest });
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, `${sha256(body)}\n${body}`, { mode: 0o600, flag: "wx" });
+    renameSync(tmp, file);
+  } finally { rmSync(tmp, { force: true }); }
+  return file;
+}
+
+export function loadIndex(dir, repo, commit) {
+  let raw;
+  try { raw = readFileSync(fileOf(dir, repo, commit), "utf8"); } catch (e) { if (e.code === "ENOENT") fail("unavailable", "index_missing", "build it first"); throw e; }
+  const nl = raw.indexOf("\n");
+  const body = raw.slice(nl + 1);
+  if (sha256(body) !== raw.slice(0, nl)) fail("drift", "index_corrupt");
+  return JSON.parse(body);
+}

@@ -31,6 +31,16 @@ A `dsi.github-request.v1` file has `repo`, `issue`, `scope` (`read`, `write`, `e
 
 A plan is blocked by an open pull request for the same issue or paths, a path owned by another issue, an active task on the same paths, a closed issue, an old snapshot or a branch that moved during the read. `check` reports why an older packet is invalid. A packet is replaced, never patched.
 
+## Speed
+
+`node test/connectors/github/measure.mjs [PULL_REQUESTS] [RUNS]` replays a recording with 20 items per page and builds the packet. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds. 20 runs.
+
+| 200 open pull requests | 400 | Growth |
+|---|---|---|
+| 10 (8 to 14) | 20 (18 to 28) | 1.9 |
+
+This has no network time. Every open pull request adds requests to a live recording.
+
 ## Limits
 
 - The packet and request formats are provisional until #2 and #16 review them.

@@ -1,0 +1,65 @@
+// Names a failure in a way that survives line moves, and decides whether it is a code failure at all.
+import { compare, digest } from "../lib/canonical.mjs";
+
+const TESTISH = /(?:^|\/)(?:test|tests|fixtures|__tests__)\/|\.(?:test|spec)\.[cm]?js$/;
+
+/** Repository frames of a stack: [{ path, line, name }]. */
+export function frames(stack) {
+  return (stack ?? "").split("\n").flatMap((l) => {
+    const m = /^\s+at (?:async )?(?:(?:new )?([\w$.<>]+)(?: \[as [^\]]+\])? \()?((?!node:)[^\s():][^():]*):(\d+):\d+\)?$/.exec(l);
+    return m && !m[2].startsWith("/") && !m[2].includes("node_modules/") ? [{ path: m[2], line: Number(m[3]), name: m[1] ?? null }] : [];
+  });
+}
+
+/** Removes what changes between two runs of the same failure: addresses, times, long numbers and digests. */
+export const normalize = (text) => (text ?? "").replace(/\u001b\[[\d;]*m/g, "").replace(/\b\d{4}-\d\d-\d\dT[\d:.]+Z?\b/g, "<time>").replace(/\b(?:0x)?[0-9a-f]{12,}\b/gi, "<hex>").replace(/\b\d{4,}\b/g, "<n>").replace(/:\d+:\d+/g, ":<pos>").replace(/[ \t]+/g, " ").trim().slice(0, 1200);
+
+export function signatureOf(file, t) {
+  const top = frames(t.error?.stack).find((f) => !TESTISH.test(f.path));
+  const s = { file, test: t.name, error: t.error?.name ?? null, code: t.error?.code ?? null, message: normalize(t.error?.message), at: top ? `${top.path}#${top.name ?? ""}` : null };
+  return { ...s, digest: digest(s) };
+}
+
+/** Signatures of every failing test in some runs, by digest. A test that only wraps failing subtests is left out. */
+export function failuresOf(runs) {
+  const out = [];
+  for (const r of runs) for (const t of r.tests) if (t.state === "failed" && t.error?.kind !== "subtestsFailed") out.push(signatureOf(r.file, t));
+  return out.sort((a, b) => compare(a.digest, b.digest));
+}
+
+const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ETIMEDOUT", "ENOSPC", "EMFILE", "ENOMEM", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
+
+/** CI evidence that cannot stand for this commit. Shape: the `ci` part of a GitHub packet (#15). */
+export function ciProblem(ci, base) {
+  if (!ci) return null;
+  if (ci.sha !== base) return "wrong_revision";
+  if (ci.result === "failed") return null;
+  if (ci.checks.some((c) => c.state === "cancelled")) return "canceled_workflow";
+  return ci.result === "passed" ? "ci_did_not_fail" : "ci_result_unknown";
+}
+
+/**
+ * Classifies repeated runs of one test file on the unchanged base.
+ * Only `code` may lead to a patch. Every other class is an explained stop.
+ */
+export function classify({ runs, ci = null }) {
+  const evidence = runs.map((r) => ({ file: r.file, state: r.state, reason: r.reason, output_digest: r.output_digest }));
+  const say = (kind, reason, signatures = []) => ({ kind, reason, signatures, evidence });
+  if (runs.length < 3) return say("unknown", "too_few_repeats");
+  if (runs.every((r) => r.state === "broken")) {
+    const missing = runs.every((r) => /ERR_MODULE_NOT_FOUND|Cannot find package/.test(r.stderr ?? ""));
+    return say("environment", missing ? "module_not_found" : runs[0].reason);
+  }
+  const sets = runs.map((r) => failuresOf([r]));
+  const keys = sets.map((s) => digest(s.map((x) => x.digest)));
+  if (new Set(keys).size > 1 || new Set(runs.map((r) => r.state)).size > 1) return say("flaky", "results_differ_between_runs", [...new Map(sets.flat().map((s) => [s.digest, s])).values()]);
+  if (runs[0].state === "passed") return say(ci?.result === "failed" ? "environment" : "none", ci?.result === "failed" ? "not_reproduced" : "no_failure");
+  const all = sets[0];
+  if (ci?.mixed_outcomes?.length) return say("flaky", "ci_passed_and_failed_on_this_commit", all);
+  const real = all.filter((s) => !ENVIRONMENT.has(s.code));
+  if (!real.length) return say("environment", "system_error", all);
+  // An error thrown inside the test or its fixture, before product code gave an answer, is not a product defect.
+  const product = real.filter((s) => s.code === "ERR_ASSERTION" || s.at !== null);
+  if (!product.length) return say("test_or_fixture", "error_outside_product_code", all);
+  return say("code", "same_failure_every_run", product);
+}

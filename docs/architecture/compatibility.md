@@ -58,6 +58,16 @@ DSI_WEBSITE_REPO=../website npm run compat:verify
 
 To roll back, revert that pull request. The previous lock stays reproducible because it names immutable commits.
 
+## Speed
+
+`node test/compat/measure.mjs [FILES] [RUNS]` times the lock build. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds.
+
+| 400 files | 800 files | Growth |
+|---|---|---|
+| 34 (32 to 47) | 59 (54 to 65) | 1.7 |
+
+That is about 12,000 and 13,500 files per second, from 10 runs. A map change builds the whole lock again.
+
 ## Limits of this audit
 
 - The map was curated from upstream file headers, contracts and documentation at the pinned revision. The website issue texts were not read, so titles for INT-031 to INT-072 are summaries.
