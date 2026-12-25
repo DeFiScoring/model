@@ -135,7 +135,7 @@ export class Engine {
   async #candidate(v) {
     // A commit that was announced before a crash is finished first. Asking the writer again could give another one.
     const begun = Object.values(v.ops).find((o) => o.kind === "push_commit" && o.args.expected_head === v.head);
-    const files = begun ? begun.args.files : this.tools.prepare(v);
+    const files = begun ? begun.args.files : await this.tools.prepare(v);
     if (!Array.isArray(files) || !files.length) throw new Escalation("writer_has_no_candidate");
     if (files.length > v.task.budget.max_files) throw new Escalation("candidate_too_large");
     const patch_digest = patchDigest({ repo: v.repo, base_sha: v.base_sha, files });
@@ -149,9 +149,9 @@ export class Engine {
   async _branch_proposed(v) { return this.#go(v.id, "prepare_commit", await this.#candidate(v)); }
   _commit_prepared(v) { return this.#go(v.id, "start_tests", { head: this.transport.branchHead(v.branch) }); }
   _revised_candidate(v) { return this._commit_prepared(v); }
-  _tests_running(v) {
+  async _tests_running(v) {
     this.crash("during_verification", "verify");
-    const receipt = this.tools.verify(v);
+    const receipt = await this.tools.verify(v);
     // A run that could not finish says nothing about the candidate.
     if (receipt?.result === "incomplete") throw new Escalation("verification_incomplete");
     const event = receipt?.result === "passed" ? "pass_tests" : "fail_tests";

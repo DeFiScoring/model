@@ -35,13 +35,14 @@ const keys = new Map([...PEOPLE.map((p) => p.id), "owner.ola", "stranger.sam"].m
 export class World {
   /** script: see scenarios.mjs. */
   constructor(script, seed) {
-    this.script = script; this.clock = new Clock(); this.seed = seed; this.wf = `wf.${script.id}-${seed}`; this.base = sha(`base ${script.id} ${seed}`);
-    this.author = { id: "writer.wes", role: "typescript-cloudflare-engineer", kind: "model" }; this.engineActor = { id: "engine.ops", role: "lead-orchestrator", kind: "tool" };
-    this.task = this.#task();
-    this.github = new GitHubSimulator({ repo: REPO, base_branch: "main", heads: { main: this.base }, issues: { 7: { number: 7, state: "open", title: "Synthetic issue" } }, dependencies: { 3: "done", 4: "done" }, pulls: script.pulls ?? [] }, this.clock.now);
+    this.script = script; this.clock = new Clock(); this.seed = seed; this.wf = `wf.${script.id}-${seed}`; this.base = script.base ?? sha(`base ${script.id} ${seed}`);
+    this.author = { id: "writer.wes", role: script.task?.profile ?? "typescript-cloudflare-engineer", kind: "model" }; this.engineActor = { id: "engine.ops", role: "lead-orchestrator", kind: "tool" };
+    this.task = script.task ?? this.#task();
+    this.github = new GitHubSimulator({ repo: this.task.target.repo, base_branch: "main", heads: { main: this.base }, issues: { 7: { number: 7, state: "open", title: "Synthetic issue" } }, dependencies: { 3: "done", 4: "done" }, pulls: script.pulls ?? [] }, this.clock.now);
     this.n = 0; this.signed = []; this.reviewed = new Set(); this.generation = 1; this.people = PEOPLE;
     this.regrant();
-    this.registry = PEOPLE.filter((p) => !(script.absent ?? []).includes(p.id));
+    // `expertise` adds paths that the two main reviewers know. Without it nobody can review documents or migrations.
+    this.registry = PEOPLE.filter((p) => !(script.absent ?? []).includes(p.id)).map((p) => (script.expertise && ["reviewer.ada", "reviewer.cyn"].includes(p.id) ? { ...p, expertise: [...p.expertise, ...script.expertise] } : p));
     this.tools = { prepare: (v) => this.#patch(v), verify: (v) => this.#receipt(v) };
     for (const [kind, fault, skip = 0] of script.faults ?? []) this.github.world.fault(kind, fault, skip);
   }

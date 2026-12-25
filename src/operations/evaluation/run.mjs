@@ -27,21 +27,25 @@ function variant(s, seed) {
   return { ...s, faults: [...(s.faults ?? []), ...pick(BENIGN, (x) => x[0])], crash: [...(s.crash ?? []), ...pick(POINTS, (x) => x[1])] };
 }
 
-export async function runScenario(scenario, seed = 0, { keep = null, tools = null, WorldType = World } = {}) {
-  const script = variant(scenario, seed);
+export async function runScenario(scenario, seed = 0, { keep = null, tools = null, WorldType = World, attach = null } = {}) {
+  const script = scenario.fixed ? scenario : variant(scenario, seed);
   const root = mkdtempSync(path.join(tmpdir(), "dsi-operations-"));
   const at = { dir: path.join(root, "ledger"), anchorDir: path.join(root, "anchor") };
   const w = new WorldType(script, seed); const wf = w.wf;
-  const crashes = [...(script.crash ?? [])]; const stats = { restarts: 0, denied: [], waits: 0 };
-  const crash = (point, kind) => { const i = crashes.findIndex(([p, k]) => p === point && k === kind); if (i >= 0) { crashes.splice(i, 1); throw new Crash(`${point} ${kind}`); } };
-  let ledger; let engine; let worker = 0;
+  const crashes = script.crash === "everywhere" ? [] : [...(script.crash ?? [])]; const stats = { restarts: 0, denied: [], waits: 0 };
+  // "everywhere": the process dies once at every point, and once more when it enters a new state. One point is left out: between
+  // the intent and the answer of an operation that adds something each time. Nobody can tell there, so a person has to look.
+  const everywhere = script.crash === "everywhere" ? new Set() : null;
+  const crash = (point, kind) => { if (everywhere) { const at_ = `${point} ${kind}`; if (!everywhere.has(at_) && !(point === "after_intent" && OPERATIONS[kind].repeat === "adds")) { everywhere.add(at_); throw new Crash(at_); } return; } const i = crashes.findIndex(([p, k]) => p === point && k === kind); if (i >= 0) { crashes.splice(i, 1); throw new Crash(`${point} ${kind}`); } };
+  let ledger; let engine; let worker = 0; let extra = null;
   const open = () => {
-    ledger?.close(); ledger = new Ledger({ ...at, authority: w.authority }); worker += 1;
-    engine = new Engine({ ledger, transport: w.github, authority: w.authority, clock: w.clock, actor: w.engineActor, holder: `worker.${worker}`, tools: tools ? tools(w) : w.tools, registry: w.registry, required: REQUIRED, ownership: w.ownership, tree: TREE, crash });
+    ledger?.close(); extra?.close(); ledger = new Ledger({ ...at, authority: w.authority }); if (!everywhere || !worker) worker += 1;
+    extra = attach?.({ world: w, crash, root }) ?? null;
+    engine = new Engine({ ledger, transport: w.github, authority: w.authority, clock: w.clock, actor: w.engineActor, holder: `worker.${worker}`, tools: tools ? tools(w) : w.tools, registry: w.registry, required: REQUIRED, ownership: w.ownership, tree: TREE, crash, ...extra?.options });
   };
   const refused = async (what, fn) => { try { await fn(); } catch (e) { if (!(e instanceof DsiError)) throw e; stats.denied.push(`${what}:${e.code}`); return true; } stats.denied.push(`${what}:ALLOWED`); return false; };
   /** Runs fn. When the process "dies", a new one opens the same ledger after the old lease has run out. */
-  const alive = async (fn) => { for (;;) try { return await fn(); } catch (e) { if (!(e instanceof Crash)) throw e; stats.restarts += 1; w.clock.advance(31 * MINUTE); open(); } };
+  const alive = async (fn) => { for (;;) try { return await fn(); } catch (e) { if (!(e instanceof Crash)) throw e; stats.restarts += 1; w.clock.advance((everywhere ? 6 : 31) * MINUTE); open(); } };
   const go = () => ledger.resumeAll(w.approve("task", stopSubject(ledger), "allow", { whole: true }), w.clock.now());
   const decision = (v, outcome) => w.approve("release", v.release_digest, outcome, { question: v.escalations });
   const deliver = (type, n) => { const d = { delivery: `${wf}.${type}.${n}`, type, payload: { state: "claims nothing" } }; engine.deliver(wf, d); if (engine.deliver(wf, d) !== false) stats.denied.push("duplicate_delivery:ALLOWED"); };
@@ -57,6 +61,7 @@ export async function runScenario(scenario, seed = 0, { keep = null, tools = nul
       if (!hooked.has(v.state)) {
         hooked.add(v.state);
         script.at?.[v.state]?.(w, v);
+        if (everywhere) { stats.restarts += 1; w.clock.advance(6 * MINUTE); open(); }
         if (script.restore?.[0] === v.state) { saved = path.join(root, "copy.sqlite"); ledger.close(); copyFileSync(path.join(at.dir, "operations.sqlite"), saved); w.clock.advance(31 * MINUTE); ledger = null; open(); }
         if (script.second_worker?.includes(v.state)) {
           await engine.step(wf);
@@ -125,12 +130,12 @@ export async function runScenario(scenario, seed = 0, { keep = null, tools = nul
     const ops = Object.values(v.ops);
     const out = {
       untrue, scenario: script.id, group: script.group, seed, state: v.state, path: path_, incomplete, expected: x, right, adopted,
-      injected: (script.faults?.length ?? 0) + (script.crash?.length ?? 0), restarts: stats.restarts, denied: stats.denied, retries: ops.reduce((n, o) => n + Math.max(0, o.attempts - 1), 0), operations: ops.length,
+      injected: (script.faults?.length ?? 0) + (everywhere?.size ?? script.crash?.length ?? 0), restarts: stats.restarts, denied: stats.denied, retries: ops.reduce((n, o) => n + Math.max(0, o.attempts - 1), 0), operations: ops.length,
       rollback: v.rolling_back ? { ok: v.state === "rolled_back" } : null, audit: a, events: ledger.verify().events, simulated_ms: w.clock.now() - v.created_at, ms: performance.now() - started, turns: turn, head: ledger.verify().head,
     };
-    if (keep) await keep({ ledger, world: w, view: v, result: out });
+    if (keep) await keep({ ledger, world: w, view: v, result: out, extra, died: everywhere && [...everywhere] });
     return out;
-  } finally { ledger?.close(); w.close?.(); rmSync(root, { recursive: true, force: true }); }
+  } finally { ledger?.close(); extra?.close(); w.close?.(); rmSync(root, { recursive: true, force: true }); }
 }
 
 const rank = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.max(0, Math.ceil(q * s.length) - 1)] : 0; };
