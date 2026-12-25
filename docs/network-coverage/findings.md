@@ -62,7 +62,7 @@ A source sends 100, corrects it to 101, and its old page with 100 arrives again.
 
 ### Agreement with PR 52
 
-The lending reference here and the one in PR 52 at `9d02f29b332bf3184494eca5e8a2b596d6b2d231` were written separately. On 3,000 generated accounts for each of v3.3 to v3.7, collateral, debt, average threshold and health factor are equal in all 15,000 comparisons. This was a one-time run on 24 December, because PR 52 is not merged.
+The lending reference here and the one in PR 52 at `9d02f29b332bf3184494eca5e8a2b596d6b2d231` were written separately. On 3,000 generated accounts for each of v3.3 to v3.7, collateral, debt, average threshold and health factor are equal in all 15,000 comparisons. The module is now on `main`, and the tests repeat the comparison on 400 accounts for each release.
 
 ## 3. Further observations in the position module
 

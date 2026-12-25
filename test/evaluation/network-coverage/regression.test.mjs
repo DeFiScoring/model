@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { RAY, RELEASES, WAD, account, assess, exact } from "../../../evaluation/network-coverage/verification/aave.mjs";
 import { boundaryAccount, forkCase, leg, verify } from "../../../evaluation/network-coverage/verification/compare.mjs";
 import { current, forkState } from "../../../evaluation/network-coverage/verification/history.mjs";
+import { fixedAccount, validateSnapshot } from "../../../src/domain/lending/position.mjs";
+import { PROFILES, profile } from "../../../src/domain/lending/profiles.mjs";
 import { prng } from "../../../evaluation/network-coverage/generate.mjs";
 
 const C = (n, lt, o) => leg("collateral", n, lt, o), B = (n, o) => leg("debt", n, 0, o), ONE = 100_000_000n, OLD = "v3.0", NEW = "v3.7", ALL = Object.keys(RELEASES);
@@ -104,6 +106,14 @@ test("generated forks: the reference agrees with how each case was built", () =>
   const split = Math.max(...c.source.filter((h) => h.hash.startsWith("a")).map((h) => h.number)), tip = c.stored.at(-1).number;
   assert.equal(s.kind, split === tip ? "same" : split + 1 <= c.finalized ? "finalized_replaced" : "replaced"); assert.equal(s.ancestor, split);
 }));
+
+test("the lending module of #22 agrees with this separate reference on every release it supports", () => {
+  const seen = "2025-12-31T23:59:00Z", ids = Object.keys(PROFILES); assert.ok(ids.length >= 5);
+  cases("module", 400, (r) => {
+    const legs = boundaryAccount(r), [a] = validateSnapshot({ schema: "dsi-lending-snapshot/1", as_of: "2026-01-01T00:00:00Z", base_currency: { symbol: "SYNTH", decimals: 8 }, max_price_age_seconds: 3600, accounts: [{ account_id: "a", legs: legs.map((l, i) => ({ leg_id: `l${i}`, side: l.side, decimals: l.decimals, scaled_balance: String(l.scaled), index_ray: String(l.index), price: { status: "observed", value: String(l.price), observed_at: seen, known_at: seen, source_id: "synthetic:oracle" }, ...(l.side === "collateral" ? { liquidation_threshold_bps: l.lt, ltv_bps: 0, enabled_as_collateral: true } : {}) })) }] });
+    for (const id of ids) { const x = fixedAccount(a.legs, profile(id)), y = account(legs, id.replace("aave-", "")); assert.deepEqual([x.collateral, x.debt, x.avgLt, x.hf], [y.collateral, y.debt, y.average, y.hf], id); }
+  });
+});
 
 test("the differences reported with PR 52, against the pinned website", { skip: !process.env.DSI_WEBSITE_REPO && "set DSI_WEBSITE_REPO to a website clone that has the locked commit" }, () => {
   const r = verify(process.env.DSI_WEBSITE_REPO, { runs: 300 }); assert.equal(r.unexplained, 0);
