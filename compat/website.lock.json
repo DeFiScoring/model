@@ -1534,12 +1534,12 @@
       "sha256": "8fce9d62427bbd1ec598a1c7fa03d7b8d1fe4135eab95b6545901eca5b81cd0f"
     },
     "test/model-registry.mjs": {
-      "blob": "94bd1c07b615f232e73dacfdf92ef780aef7de65",
-      "bytes": 37707,
+      "blob": "198bda3b4798d5c95275d309050b722b282aa118",
+      "bytes": 37741,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "454f4d605046bb53fe4ac189430ad2ffbf59b5900b4a2e3f48ffda6f756c1692"
+      "sha256": "7d8f54cf796af7b7c837b62c28ecaa1432830e0c80a63007c7e990987d5e97dc"
     },
     "tools/intel/assurance/negative-tests.mjs": {
       "blob": "6d39437bd6e8c3327f5031cc4479db3d37e196f9",
@@ -5439,7 +5439,7 @@
     "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
   },
   "product": {
-    "commit": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+    "commit": "6f483efd7ae75cefc3a2544af292173508a89386",
     "repo": "DeFiScoring/website"
   },
   "pull_requests": [
