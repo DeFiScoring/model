@@ -1,14 +1,37 @@
 # Read-only assistant (#13)
 
 ```bash
-node src/cli/dsi.mjs ask --website DIR --revision FULL_SHA --release none --path worker/lib/ "QUESTION"
+node src/cli/dsi.mjs ask --website DIR --revision FULL_SHA --release none "QUESTION"
 ```
 
-`--path` limits the search and can be repeated. `--proposal REV` also searches an unmerged revision and labels what it finds. `--as-of TIME` refuses a revision that is newer. `--json` prints the full answer with its receipt. Exit code 5 means that it abstained.
+It needs two things under `DSI_HOME`:
 
-## With and without a model
+- a code index of that revision, made with `dsi index build`
+- `research/exclusion.v1.json`, the evaluation exclusion list of #4: `{ "version", "ids", "digests", "families" }`. `--exclusion FILE` names another one. Without a list the command stops.
 
-Without `--backend`, the command lists the verified passages and abstains. No model is qualified, so this is the default.
+| Option | Effect |
+|---|---|
+| `--release GENERATION:SHA256 --knowledge FILE` | Also searches released research. FILE holds the arguments of `openReleaseStore()` plus `purpose` and `audience` |
+| `--as-of TIME` | Refuses a revision that is newer |
+| `--json` | Prints the full answer with its receipt |
+| `--path PATH` | Plain word search over the named paths, without index or research. It leaves out evaluation paths |
+| `--proposal REV` | With `--path`: also searches an unmerged revision and labels what it finds |
+
+Exit code 5 means that it abstained.
+
+## How a question is answered
+
+1. **A question that no source can settle is refused before any search**: live state, a score or grade, safety or advice, a prediction.
+2. **A question about the repository is answered from the index, without a model.** The question names something in backticks, a code name, a route, a table or a file. Each line of the answer is a fixed sentence about one index entry and cites the lines that show it.
+3. **Any other question goes to retrieval.** Without `--backend` the command lists the verified passages and abstains. This is the default, because no model is qualified.
+
+| Question | Example |
+|---|---|
+| Definition, callers, dependencies | "What calls `readEntry`?" |
+| Impact and tests | "What could break if `readEntry` changes?" |
+| Route and table | "Which handler serves /api/quote?" |
+| History | "When did `readEntry` change?" It reads each version from Git and cites that commit |
+| Differing values | "Do the code and the docs disagree about `TTL_S`?" It lists the values side by side and picks no side |
 
 `--backend FILE` names a local server. The file must set `"allow_unqualified": true`, and `dsi inference enable` must have been run. Fields are listed in `backend.mjs`.
 
@@ -21,7 +44,24 @@ Without `--backend`, the command lists the verified passages and abstains. No mo
 5. A request carries the highest classification of its passages. A research passage has the access class of its record, and is `restricted` when that class is missing or unknown. The built-in policy allows public text only, so other research is refused until a person approves a policy for it.
 6. Tool calls that a model proposes are counted and ignored.
 
-**These checks match text, not meaning.** A wrong conclusion drawn from a real quote can pass if it adds no new number, name or live state. A reader still has to compare the claim with the cited lines.
+## Does the claim follow from the quote?
+
+`support.mjs` compares each claim with its evidence and returns one of three results:
+
+- **withheld**: a fixed rule shows the claim to be wrong or unsupported. Examples are another chain, version or address, a testnet shown as mainnet, a changed unit, a wrong comparison, a past state told as present, an added cause, too much assurance from an audit, or a disagreement that is not stated.
+- **literal**: the claim repeats a whole statement, or says "`name` is value" where the evidence gives one value.
+- **needs review**: everything else. The claim is shown with the open questions, and the receipt stays `incomplete`.
+
+`review.mjs` makes a packet for each open claim and applies signed decisions. Only an authenticated person settles a claim. Agreement of a second model is counted and changes nothing. One objection, also from a model, withholds the claim.
+
+**How well it works.** Another agent wrote 130 synthetic claims without seeing the rules. First run, before any change:
+
+| | Withheld | Needs review | Literal |
+|---|---|---|---|
+| 90 unsupported claims | 42 (earlier rules: 15) | 48 | 0 |
+| 40 supported claims | 9 (earlier rules: 7) | 24 | 7 |
+
+So the rules catch about half of the wrong claims, and 9 of 40 correct ones are lost, mostly because a number was converted or rounded in words. No wrong claim was accepted as literal. The other half needs a reader. One rule was corrected afterwards, so the set, `test/assistant/claim-cases.v1.json`, no longer measures unseen claims. Nobody has reviewed its labels.
 
 ## Research
 
@@ -37,6 +77,7 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 
 ## Open
 
-- **The command still uses a plain word search over named paths.** `retrieval.mjs` connects the code index (#9) and released research (#12), but neither is merged. The command also needs the evaluation exclusion list from #4, because the retriever returns nothing without one. Until then only `--release none` works.
-- `retrieval.mjs` was tried by hand on 2026-12-24 with both unmerged branches and the website at its pinned commit. All citations were verified. An off-topic question and an unpinned release were refused. The best passage for one question about the as-of cache was not found, so ranking on real code still needs work in #12.
 - No real model has answered a question. Answer quality is unmeasured.
+- Retrieval takes about 23 s for each question on the website repository, because it splits the whole repository into words on every start. That belongs to #12. Index answers take about 1 s.
+- For a question about the as-of cache, the right file was third of five passages. Ranking on real code needs work in #12.
+- The index does not see every call, so "nothing found" is an abstention and not a "no".
