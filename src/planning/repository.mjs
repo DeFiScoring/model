@@ -167,18 +167,25 @@ const folder = (p) => (p.endsWith("/") ? p : `${p}/`);
 function withAccess(clone, data, all) {
   const bySymbol = new Map();
   for (const s of data.symbols ?? []) for (const n of new Set([s.name, s.name.split(".").at(-1)])) (bySymbol.get(n) ?? bySymbol.set(n, []).get(n)).push(s);
-  const paths = Object.keys(data.files);
+  // Built on first use. Each answers the same question as a walk over all files or commits.
+  const lazy = (f) => { let v; return () => (v ??= f()); }, parents = (p) => { const out = []; for (let i = p.indexOf("/"); i >= 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i + 1)); return out; };
+  const folders = lazy(() => { const m = new Map(); for (const p of Object.keys(data.files)) for (const d of parents(p)) (m.get(d) ?? m.set(d, []).get(d)).push(p); return m; }), allFolders = lazy(() => new Set([...all].flatMap(parents)));
+  const position = lazy(() => new Map(data.commits.map((c, i) => [c.sha, i]))), undoing = lazy(() => data.commits.flatMap((c, i) => (c.reverts.length || c.reverts_pulls.length ? [i] : [])));
+  const changes = () => data.commits.flatMap((c) => c.files), movedFrom = lazy(() => new Set(changes().filter((f) => f.status === "R").map((f) => f.previous))), removed = lazy(() => new Set(changes().filter((f) => f.status === "D").map((f) => f.path)));
+  /* One Git process instead of two for each commit that is asked about. */
+  const ancestors = lazy(() => new Set(gitRead(clone, ["rev-list", data.commit]).stdout.toString("latin1").split("\n")));
   const at = (commit, path) => { const r = gitRead(clone, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`], { ok: [0, 1, 128] }); return r.status === 0 ? r.stdout.toString("latin1").trim() : null; };
   const seen = new Map(), memo = (k, f) => { if (!seen.has(k)) seen.set(k, f()); return seen.get(k); };
   return Object.freeze({
     data, digest: digest(data), repo: data.repo, commit: data.commit,
     symbol: (n) => bySymbol.get(n) ?? [],
     /** Files under a scope: an exact path, or a prefix that ends in "/". */
-    under: (scope) => (Object.hasOwn(data.files, scope) ? [scope] : paths.filter((p) => p.startsWith(folder(scope)))),
+    under: (scope) => (Object.hasOwn(data.files, scope) ? [scope] : [...(folders().get(folder(scope)) ?? [])]),
     /** Whether the revision holds a path, also one that planning does not read. */
-    exists: (path) => all.has(path) || [...all].some((p) => p.startsWith(folder(path))),
+    exists: (path) => all.has(path) || allFolders().has(folder(path)),
     /** The path today of a file that was renamed after a commit. null when it was not, or when another file took its old name. */
     renamed(path, since = null) {
+      if (!movedFrom().has(path)) return null;
       const from = since === null ? data.commits.length : data.commits.findIndex((c) => c.sha === since);
       if (from < 0) return null;
       let p = path, moved = false;
@@ -188,19 +195,18 @@ function withAccess(clone, data, all) {
       return moved && Object.hasOwn(data.files, p) ? p : null;
     },
     /** Whether history shows that a path was here and went away. */
-    left: (path) => data.commits.some((c) => c.files.some((f) => (f.status === "D" && f.path === path) || (f.status === "R" && f.previous === path))),
+    left: (path) => removed().has(path) || movedFrom().has(path),
     /** Whether every later commit was read, so that a missing revert means that there is none. */
-    covered: (sha) => !data.gaps.includes("history_truncated") || data.commits.some((c) => c.sha === sha),
+    covered: (sha) => !data.gaps.includes("history_truncated") || position().has(sha),
     /** true, false, or null when the commit is not in this clone */
-    contains: (sha) => memo(`c${sha}`, () => { try { return resolveCommit(clone, sha) === sha && isAncestor(clone, sha, data.commit); } catch { return null; } }),
+    contains: (sha) => (/^[0-9a-f]{40}$/.test(sha) && ancestors().has(sha)) || memo(`c${sha}`, () => { try { return resolveCommit(clone, sha) === sha && isAncestor(clone, sha, data.commit); } catch { return null; } }),
     /** The commit that undid this one and still stands. A revert can itself be reverted, any number of times. */
     revertOf(sha, pull = null) {
       const find = (target, number, before) => {
-        for (let i = 0; i < before; i++) { const c = data.commits[i]; if ((c.reverts.includes(target) || (number !== null && c.reverts_pulls.some((r) => r.number === number && (r.repo ?? data.repo).toLowerCase() === data.repo.toLowerCase()))) && find(c.sha, c.pull, i) === null) return c.sha; }
+        for (const i of undoing()) { if (i >= before) break; const c = data.commits[i]; if ((c.reverts.includes(target) || (number !== null && c.reverts_pulls.some((r) => r.number === number && (r.repo ?? data.repo).toLowerCase() === data.repo.toLowerCase()))) && find(c.sha, c.pull, i) === null) return c.sha; }
         return null;
       };
-      const at = data.commits.findIndex((c) => c.sha === sha);
-      return find(sha, pull, at < 0 ? data.commits.length : at);
+      return find(sha, pull, position().get(sha) ?? data.commits.length);
     },
     /** The blob of a path at another commit: { known: false } when that commit is not in this clone. */
     blobAt: (sha, path) => memo(`b${sha}:${path}`, () => { try { resolveCommit(clone, sha); } catch { return { known: false, blob: null }; } return { known: true, blob: at(sha, path) }; }),
