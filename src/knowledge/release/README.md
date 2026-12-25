@@ -14,7 +14,7 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 | `envelope.mjs` | Verifies Ed25519 envelopes. The signing key stays outside DSI |
 | `store.mjs` | Stages, verifies and switches releases, applies notices, and serves passages |
 | `impact.mjs` | Maps a record to every chunk, vector, cache, memory, draft, plan and answer derived from it |
-| `gate.mjs` | Builds a release only when the authority ledger (#47) confirms the admission of every record |
+| `gate.mjs` | Builds a release only when the authority ledger (#47) confirms the admission of every record. `admissionOf()` reads the private admission log |
 | `corpus.mjs` | Corpus manifest for the evaluation owner, and exclusions from the report that comes back |
 | `exclusion.mjs` | Port for evaluation exclusions. Without a list from #4, nothing is admitted or served |
 
@@ -22,7 +22,7 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 
 1. The runtime writes `corpusManifest({ view, chunks })`: IDs, digests, source, lineage, family, access class and permitted uses of every entry. It holds no text. Digests of private text are private too, so it stays in private storage.
 2. The evaluator runs `scan()` from `evaluation/protocol/contamination.mjs` where the answers are, with `scanInput()` as the corpora.
-3. `corpusReport(scan, manifest)` keeps only the IDs of contaminated entries. It refuses a scan that skipped an entry, read another version, had malformed input or had no answers to look for.
+3. `corpusReport(scan, manifest)` keeps only the IDs of contaminated entries. It refuses a scan that skipped an entry, read another version, had malformed input was changed, used other settings or did not look for the answer of every protected case. The evaluator passes the settings and the case IDs. `answers_too_short_to_find` counts answers that a text search cannot find.
 4. The runtime calls `exclusionFrom(report, manifest, …)`. The entry, its source and its whole task family leave release, view and retrieval. Earlier exclusions stay.
 
 The scanner finds literal and near-literal copies. A clean report does not prove that a corpus has no paraphrased answer.
@@ -47,6 +47,7 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 
 ## Limitations
 
+- The subject that a reviewer signs is `dsi.admission-subject.v2`. It now also covers family, original IDs and the instruction warning. A decision for v1 has to be made again. None exists outside tests.
 - No real key, grant, decision or release exists. All tests use throw-away keys and synthetic text.
 - The code cannot prove that a named reviewer is a different person. It compares identities only.
 - A person with write access to both the store and the watermark can roll both back. A notice expires after two days at most, which limits this.

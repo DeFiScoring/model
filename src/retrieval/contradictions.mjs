@@ -2,10 +2,10 @@
 // evidence, and the absence of a hint does not mean that two passages agree.
 import { words } from "./rank.mjs";
 
-const NOT = new Set(["not", "never", "no", "cannot", "without", "isn", "doesn", "don", "won"]), NUMBER = /(?<![\p{L}\p{N}_.-])\d[\d,]*(?:\.\d+)?(?:\s?%|(?=\s|[.,;:)]|$))/gu;
+const NOT = new Set(["not", "never", "no", "cannot", "without"]), NUMBER = /(?<![\p{L}\p{N}_.-])\d[\d,]*(?:\.\d+)?(?:\s?%|\p{L}{1,5})?(?![\p{L}\p{N}_-])/gu;
 const sentences = (text) => text.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim()).slice(0, 200);
 function features(text) {
-  return sentences(text).map((s) => {
+  return sentences(text.replace(/n['\u2019]t\b/gi, " not")).map((s) => {
     const numbers = (s.match(NUMBER) ?? []).map((n) => n.replace(/[,\s]/g, "")), raw = s.toLowerCase().match(/[\p{L}]+/gu) ?? [];
     return { numbers, negated: raw.some((w) => NOT.has(w)), bag: new Set(words(s.replace(NUMBER, " ")).filter((w) => !NOT.has(w))) };
   }).filter((x) => x.bag.size >= 4);

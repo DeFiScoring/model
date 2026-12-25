@@ -45,9 +45,9 @@ test("the public report has no path, digest or unknown title", () => {
 test("the command keeps the paths private, compares with the last run and imports with a separate manifest", async (t) => {
   const dir = tmpStore(t), out = [], io = { out: (s) => out.push(s), err: () => {} }, folder = path.join(dir, "folder"), before = process.env.DSI_HOME; process.env.DSI_HOME = path.join(dir, "home");
   t.after(() => { if (before === undefined) delete process.env.DSI_HOME; else process.env.DSI_HOME = before; });
-  fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, "PRIVATE-NAME.md"), "PRIVATE-TEXT");
-  assert.equal(await command.run(["inventory", folder, "--exported-by", "owner"], io), 1); assert.equal(JSON.parse(out[0]).files.added, 1);
-  assert.equal(await command.run(["inventory", folder, "--exported-by", "owner"], io), 1); assert.equal(JSON.parse(out[1]).files.unchanged, 1);
+  fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, "PRIVATE-NAME.md"), "PRIVATE-TEXT"); fs.writeFileSync(path.join(folder, "manifest.json"), "{}");
+  assert.equal(await command.run(["inventory", folder, "--exported-by", "owner"], io), 1); assert.equal(JSON.parse(out[0]).files.added, 2);
+  assert.equal(await command.run(["inventory", folder, "--exported-by", "owner"], io), 1); assert.equal(JSON.parse(out[1]).files.unchanged, 2);
   assert.equal(await command.run(["import", folder, "--manifest", path.join(dir, "home", "research", "draft-manifest.json")], io), 0); assert.ok(!out.join("").includes("PRIVATE"));
   await assert.rejects(command.run(["inventory", folder], io), { code: "invalid_arguments" }); await assert.rejects(command.run(["register", "x.xlsx", "--manifest", "y"], io), { code: "invalid_arguments" });
 });

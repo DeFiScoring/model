@@ -82,14 +82,24 @@ export function findEntities(view, text) {
 export function auditScope(view, contract) {
   const c = view.entities.get(contract);
   if (c?.kind !== "contract") return abstain(c ? "not_a_contract" : "unknown_entity");
-  const impl = (view.from.get(contract) ?? []).filter((r) => r.predicate === "implemented_by");
-  if (impl.some((r) => r.disputed)) return abstain("conflicting_implementation");
-  const code = impl[0]?.object ?? contract, old = view.excluded.filter((x) => x.reason === "ended" && x.predicate === "implemented_by" && x.subject === contract && x.object !== code).map((x) => x.object), on = (id) => (view.to.get(id) ?? []).filter((r) => r.predicate === "covers");
+  // A proxy can point to a proxy. The code that runs is at the end of the chain.
+  const chain = [], old = [];
+  let code = contract;
+  for (;;) {
+    const impl = (view.from.get(code) ?? []).filter((r) => r.predicate === "implemented_by"), past = [...view.excluded, ...view.hypotheses].filter((x) => x.predicate === "implemented_by" && x.subject === code);
+    if (impl.some((r) => r.disputed)) return abstain("conflicting_implementation");
+    // It was a proxy, and nobody knows what it runs now. An audit of the proxy itself does not answer that.
+    if (!impl.length && past.length) return abstain("implementation_unknown");
+    if (!impl.length) break;
+    old.push(...past.filter((x) => x.reason === "ended").map((x) => x.object)); chain.push(code); code = impl[0].object;
+    if (chain.includes(code)) return abstain("implementation_unknown");
+  }
+  const on = (id) => (view.to.get(id) ?? []).filter((r) => r.predicate === "covers");
   const superseded = (audit) => (view.to.get(audit) ?? []).some((r) => r.predicate === "supersedes"), audits = [
-    ...on(code).map((r) => ({ audit: r.subject, relation_id: r.id, scope: "current_code", superseded: superseded(r.subject) })), ...[...new Set(old)].flatMap(on).map((r) => ({ audit: r.subject, relation_id: r.id, scope: "earlier_code", superseded: superseded(r.subject) })),
+    ...on(code).map((r) => ({ audit: r.subject, relation_id: r.id, scope: "current_code", superseded: superseded(r.subject) })), ...chain.flatMap(on).map((r) => ({ audit: r.subject, relation_id: r.id, scope: "proxy_only", superseded: superseded(r.subject) })), ...[...new Set(old)].filter((x) => x !== code && !chain.includes(x)).flatMap(on).map((r) => ({ audit: r.subject, relation_id: r.id, scope: "earlier_code", superseded: superseded(r.subject) })),
   ];
   const live = audits.filter((a) => a.scope === "current_code" && !a.superseded);
-  return { status: "ok", contract, code, audits, coverage: live.length ? "covered" : audits.length ? "outdated" : "unknown" };
+  return { status: "ok", contract, code, audits, coverage: live.length ? "covered" : audits.some((a) => a.scope !== "proxy_only") ? "outdated" : "unknown" };
 }
 /** Incidents are history, and a correction changes what an incident report means. Current exposure needs its own evidence. */
 export const incidentHistory = (view, id) => answer(view, id, () => ({ incidents: (view.to.get(id) ?? []).filter((r) => r.predicate === "affected").map((r) => ({ incident: r.subject, relation_id: r.id, corrections: (view.to.get(r.subject) ?? []).filter((x) => x.predicate === "corrects").map((x) => x.subject), current_exposure: "unknown" })) }));
@@ -103,11 +113,13 @@ export function invalidated(graph, { withdrawn, cause, at }) {
 /**
  * Entity port for retrieval (#12). It finds the entities that a question names and the released records that carry
  * evidence about them or their parts. The time of the question is used for both clocks.
+ * available: IDs of the records that the reader may see. An entity that only other records mention is not named.
  */
 export function graphEntities(graph, { withdrawn = () => [] } = {}) {
   const views = new Map(), base = graphDigest(graph);
-  const viewAt = (as_of) => {
-    const gone = [...withdrawn()].sort(compare), key = JSON.stringify([as_of, gone]);
+  const linked = [...new Set(graph.sources.map((s) => s.record_id).filter(Boolean))];
+  const viewAt = (as_of, available) => {
+    const gone = [...new Set([...withdrawn(), ...(available ? linked.filter((id) => !available.has(id)) : [])])].sort(compare), key = JSON.stringify([as_of, gone]);
     if (!views.has(key)) { if (views.size > 32) views.clear(); views.set(key, asOfGraph(graph, { at: as_of, known_at: as_of }, { withdrawn: gone })); }
     return views.get(key);
   };
@@ -115,9 +127,9 @@ export function graphEntities(graph, { withdrawn = () => [] } = {}) {
   return Object.freeze({
     state: () => [base, [...withdrawn()].sort(compare)],
     /** null when the entity was not known at this time. */
-    records(id, as_of) { const v = viewAt(as_of); return v.entities.has(id) ? recordsIn(v, id) : null; },
-    match(query, as_of) {
-      const v = viewAt(as_of), text = ` ${plain(query)} `, names = new Map();
+    records(id, as_of, available = null) { const v = viewAt(as_of, available); return v.entities.has(id) ? recordsIn(v, id) : null; },
+    match(query, as_of, available = null) {
+      const v = viewAt(as_of, available), text = ` ${plain(query)} `, names = new Map();
       for (const e of v.entities.values()) for (const n of new Set([e.label, ...e.aliases].map(plain))) if (n.length > 2 && text.includes(` ${n} `)) names.set(n, [...(names.get(n) ?? []), e.id]);
       // "Example Lend V3" also contains "Example Lend". The longer name is what the question means.
       const longest = [...names].filter(([n]) => ![...names.keys()].some((m) => m !== n && ` ${m} `.includes(` ${n} `))), ids = [...new Set(longest.flatMap(([, x]) => x))].sort(compare);

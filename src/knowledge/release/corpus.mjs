@@ -6,6 +6,7 @@
 //
 // No task, answer, canary or case ID crosses back. The manifest holds digests of private text, so it stays private too.
 import { compare, digest, fail, hasExactly } from "../../intake/kit.mjs";
+import { sealed } from "../../validation/kernel/canonical.mjs";
 import { exclusionList } from "./exclusion.mjs";
 import { USES } from "./record.mjs";
 
@@ -35,25 +36,28 @@ export const scanInput = ({ view = null, chunks = [] }) => [...(view?.passages ?
 
 /**
  * Runs where the answers are. Turns a scan into a statement about corpus entries. A scan that did not read every
- * entry, or that had unusable input or no answers to look for, supports no statement at all.
+ * entry, that had unusable input or that did not look for every answer supports no statement at all.
+ * parameters: PARAMETERS of the scanner. case_ids: every protected case. The evaluator knows both, and the scan cannot vouch for itself.
  */
-export function corpusReport(scan, manifest) {
+export function corpusReport(scan, manifest, { parameters, case_ids }) {
   const { entries } = checked(manifest), read = new Map(scan?.checked?.corpora ?? []);
-  if (scan?.schema !== "dsi.contamination-scan/3" || !Array.isArray(scan.findings)) fail("scan_malformed");
-  if (scan.findings.some((f) => f.code === "input_invalid") || !(scan.checked.answer_count > 0)) fail("scan_incomplete", "invalid input or no answers");
+  if (scan?.schema !== "dsi.contamination-scan/3" || !Array.isArray(scan.findings) || !sealed(scan) || !parameters || digest(scan.parameters) !== digest(parameters)) fail("scan_malformed");
+  if (!Array.isArray(case_ids) || !case_ids.length || !case_ids.every((id) => scan.checked.protected_ids.includes(id) && scan.checked.answer_ids.includes(id))) fail("scan_incomplete", "a protected case or its answer was not looked for");
+  if (scan.findings.some((f) => f.code === "input_invalid") ) fail("scan_incomplete", "invalid input");
   if (entries.some((e) => read.get(e.id) !== e.scan_digest)) fail("scan_incomplete", "an entry was not read, or is another version");
   const known = new Set(entries.map((e) => e.id)), hits = [...new Set(scan.findings.filter((f) => ["answer_in_corpus", "canary_in_corpus", "task_in_corpus"].includes(f.code)).map((f) => f.b).filter((b) => known.has(b)))].sort(compare);
-  const body = { schema: "dsi.corpus-report.v1", manifest_digest: manifest.digest, scan_digest: digest(scan), entries: entries.length, contaminated: hits };
+  const body = { schema: "dsi.corpus-report.v1", manifest_digest: manifest.digest, scan_digest: digest(scan), entries: entries.length, answers_too_short_to_find: scan.checked.answers_not_searchable_as_text, contaminated: hits };
   return { ...body, digest: digest(body) };
 }
 
 /**
  * The exclusion after a report: the entries themselves, everything else from the same source, and every record of the
- * same task family. previous keeps earlier exclusions, because a scan of a smaller corpus proves nothing about them.
+ * same task family. previous is the `list` of the last call, or null. It keeps earlier exclusions, because a scan of a smaller corpus proves nothing about them.
  */
 export function exclusionFrom(report, manifest, { version, previous = null }) {
   const { digest: d, ...body } = report ?? {};
-  if (!hasExactly(body, ["schema", "manifest_digest", "scan_digest", "entries", "contaminated"]) || body.schema !== "dsi.corpus-report.v1" || digest(body) !== d) fail("corpus_report_changed");
+  if (!hasExactly(body, ["schema", "manifest_digest", "scan_digest", "entries", "answers_too_short_to_find", "contaminated"]) || body.schema !== "dsi.corpus-report.v1" || digest(body) !== d) fail("corpus_report_changed");
+  if (previous !== null && !(hasExactly(previous, ["version", "ids", "digests", "families"]) && ["ids", "digests", "families"].every((k) => Array.isArray(previous[k])))) fail("exclusion_malformed", "previous has to be the list of the last exclusion");
   if (body.manifest_digest !== checked(manifest).digest) fail("corpus_report_for_other_corpus");
   const hit = manifest.entries.filter((e) => body.contaminated.includes(e.id)), uniq = (xs) => [...new Set(xs)].sort(compare);
   const list = {

@@ -54,3 +54,12 @@ test("the entity port finds the longest name, reports a shared one and follows a
   assert.ok(p.records("swap", D(20)).includes("doc.s-swap")); assert.equal(p.records("audit-2", D(10)), null); gone.push("doc.s-swap"); assert.equal(p.records("swap", D(20)), null); assert.deepEqual(partsOf(view(20), "swap").sort(), ["dep-swap", "lp", "swap", "swap-v1"]);
 });
 test("copies in one graph keep their own identity", () => { const x = scaledGraph(3); checkGraph(x); assert.equal(findEntities(view(20, {}, 20, x), "Lend Pool c1").length, 2); });
+test("an audit of a proxy says nothing when the code behind it is unknown, and a chain of proxies is followed", () => {
+  const audited = (fn = () => {}) => edit((x, r, e) => { x.relations.push({ ...r("audit-1"), id: "r-audit-proxy", object: "pool-one" }); fn(x, r, e); }), scope = (x, o) => auditScope(view(10, o, 10, x), "pool-one"); assert.equal(scope(audited()).coverage, "covered"); assert.equal(scope(audited()).audits.find((a) => a.relation_id === "r-audit-proxy").scope, "proxy_only");
+  const unknown = { status: "abstained", code: "implementation_unknown" }; assert.deepEqual(scope(audited(), { withdrawn: ["s-chain"] }), unknown); assert.deepEqual(scope(audited((x, r) => { r("impl-one").evidence_status = "unverified"; })), unknown); assert.deepEqual(scope(audited((x, r) => { r("impl-one").review_expires_at = D(9); })), unknown);
+  const nested = audited((x, r) => { x.relations.push({ ...r("impl-l2"), id: "r-nested", subject: "impl-one-1", object: "impl-one-2" }); }); assert.deepEqual([scope(nested).code, scope(nested).coverage], ["impl-one-2", "unknown"]);
+  const loop = audited((x, r) => { x.relations.push({ ...r("impl-l2"), id: "r-loop", subject: "impl-one-1", object: "pool-one" }); }); assert.deepEqual(scope(loop), unknown);
+});
+test("the entity port names nothing that only an unavailable record mentions", () => {
+  const p = graphEntities(g()); assert.deepEqual(p.match("Example Swap V1", D(20), new Set(["doc.s-docs"])).entities, []); assert.deepEqual(p.match("Example Swap V1", D(20), new Set(["doc.s-swap"])).entities, ["swap-v1"]); assert.equal(p.records("swap", D(20), new Set()), null);
+});

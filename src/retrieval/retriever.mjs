@@ -25,7 +25,7 @@ const trustOf = (p) => (p.pool === "code" ? "deterministic" : "reviewed");
  * documents: { store, purpose, audience } from openReleaseStore().
  * code: { revision, chunks(), recheck?(ids) } with chunks { id, text, digest, citation, title?, valid_from? }, or null.
  * embedder, vectors, reranker: optional ports. reranker.score(query, texts, { signal }) returns one number per text.
- * entities: optional port with match(query, as_of), records(id, as_of) and state(), from graphEntities() (#19).
+ * entities: optional port with match(query, as_of, available), records(id, as_of, available) and state(), from graphEntities() (#19).
  * exclusion: the evaluation exclusion port. Without it, nothing is eligible.
  */
 export function createRetriever({ documents = null, code = null, exclusion, embedder = null, vectors = {}, reranker = null, entities = null, config = {}, impact = null }) {
@@ -62,8 +62,10 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     }
     return { view, pools, out, hidden };
   }
+  /** Everything of a passage that ranking reads. A new title alone changes what is found. */
+  const searched = (d) => [d.digest, d.title ?? null, d.original_ids ?? [], d.symbols ?? [], d.citation.path ?? null];
   function indexOf(name, docs) {
-    const key = digest(docs.map((d) => [d.id, d.digest])), had = indexes.get(name);
+    const key = digest(docs.map((d) => [d.id, ...searched(d)])), had = indexes.get(name);
     if (had?.key === key) return had.index;
     const index = buildIndex(docs, { previous: had?.index ?? null });
     indexes.set(name, { key, index });
@@ -104,6 +106,8 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const partners = (x) => (named.includes(x) ? explains : explains.includes(x) ? named : []).map((y) => y.id);
     return kept.map((x) => (!x.supported && partners(x).length ? { ...x, supported: true, needs: partners(x) } : x));
   }
+  /** Two passages are copies only when the reader has to treat them alike. */
+  const copyKey = (p) => digest([p.pool, p.state, p.digest, p.confidence ?? null, p.access_class ?? null, p.injection_suspect === true, p.supersedes ?? []]);
   /** Best first, with a cap for each source and for each pool, so one long document or one pool cannot fill the result. */
   function merge(lists, byId, k) {
     const all = Object.entries(lists).flatMap(([pool, l]) => l.map((x) => ({ ...x, pool }))).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
@@ -111,14 +115,14 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const sources = new Map(), pools = {}, taken = [], texts = new Map();
     for (const x of all) {
       // The same text from another place is a second citation of one passage. A claim is left alone, because each side has to stay visible.
-      const p = byId.get(x.id), twin = p.claim ? undefined : texts.get(`${x.pool} ${p.state} ${p.digest}`);
+      const p = byId.get(x.id), twin = p.claim ? undefined : texts.get(copyKey(p));
       if (twin) { (twin.copies ??= []).push(x.id); continue; }
       if (taken.length === k) continue;
       const s = sourceOf(byId.get(x.id).citation);
       if ((sources.get(s) ?? 0) >= cfg.max_per_source || (pools[x.pool] ?? 0) >= cap) continue;
       sources.set(s, (sources.get(s) ?? 0) + 1); pools[x.pool] = (pools[x.pool] ?? 0) + 1;
       taken.push(x);
-      if (!p.claim) texts.set(`${x.pool} ${p.state} ${p.digest}`, x);
+      if (!p.claim) texts.set(copyKey(p), x);
     }
     return taken;
   }
@@ -144,7 +148,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     for (const p of ps) { const own = new Set(p.pool === "code" ? [`${p.citation.repo}@${p.citation.commit}`] : p.lineage ?? [p.citation.source_id]), near = groups.filter((g) => [...own].some((s) => g.has(s))); groups = [...groups.filter((g) => !near.includes(g)), new Set([...own, ...near.flatMap((g) => [...g])])]; }
     return groups.length;
   }
-  const copyOf = (id, p) => ({ id, source: p.citation, ...(p.pool === "documents" ? { access_class: p.access_class ?? null } : {}) });
+  const copyOf = (id, p) => ({ id, source: p.citation, original_ids: p.original_ids ?? [], ...(p.pool === "documents" ? { access_class: p.access_class ?? null } : {}) });
   const present = (x, p, claims, live, byId) => ({
     id: p.id, kind: p.pool === "code" ? "code" : ["proposed", "unclassified"].includes(p.state) ? "proposal" : "doc", source: p.citation, digest: p.digest, text: p.text, score: Number(x.score.toFixed(6)), ranks: x.ranks, supported: x.supported, ...(x.needs ? { support_needs: x.needs } : {}), ...(x.copies?.some((c) => live.has(c)) ? { copies: x.copies.filter((c) => live.has(c)).map((c) => copyOf(c, byId.get(c))) } : {}), ...(x.rerank === undefined ? {} : { rerank: x.rerank }),
     trust: trustOf(p), state: p.state, title: p.title ?? null, ...(p.pool === "documents" ? { access_class: p.access_class ?? null } : {}), confidence: p.confidence ?? null, valid_from: p.valid_from ?? null, review_expires_at: p.review_expires_at ?? null, original_ids: p.original_ids ?? [], injection_suspect: p.injection_suspect === true,
@@ -171,10 +175,10 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     if (release && digest(release) !== digest(state)) return refused("release_mismatch", base);
 
     let named = { entities: [], ambiguous: [], records: [] };
-    const wanted = new Set();
+    const wanted = new Set(), available = new Set(pools.documents.map((p) => p.id));
     if (entities) try {
-      named = entities.match(query, as_of);
-      for (const id of filters.entities ?? []) { const r = entities.records(id, as_of); if (r === null) return refused("unknown_entity", base); r.forEach((x) => wanted.add(x)); }
+      named = entities.match(query, as_of, available);
+      for (const id of filters.entities ?? []) { const r = entities.records(id, as_of, available); if (r === null) return refused("unknown_entity", base); r.forEach((x) => wanted.add(x)); }
     } catch (x) { return refused(x.code ?? "entities_unavailable", base); }
     let filtered = 0;
     if (Object.keys(filters).length) for (const name of ["documents", "code"]) pools[name] = pools[name].filter((p) => {
@@ -185,7 +189,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     });
     const docs = [...pools.documents, ...pools.code], byId = new Map(docs.map((d) => [d.id, d]));
     if (byId.size !== docs.length) return refused("duplicate_passage_id", base);
-    const key = digest({ pinned: pinned(), query, k, filters, entities: entities ? [entities.state(), named] : null, as_of, base, notice: view?.notice ?? null, eligible: docs.map((d) => [d.id, d.digest, d.state]) }), linked = new Set(named.records);
+    const key = digest({ pinned: pinned(), query, k, filters, entities: entities ? [entities.state(), named] : null, as_of, base, notice: view?.notice ?? null, eligible: docs.map((d) => [d.id, d.state, ...searched(d), d.claim ?? null, d.stance ?? null, copyKey(d)]) }), linked = new Set(named.records);
     const degraded = new Set();
     let entry = cache.get(key);
     if (entry && impact && !impact.isLive(entry.node)) entry = undefined;

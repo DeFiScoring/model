@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scan } from "../../evaluation/protocol/contamination.mjs";
+import { PARAMETERS, scan } from "../../evaluation/protocol/contamination.mjs";
 import { createAdmission } from "../../src/authority/adapters.mjs";
 import { currentCandidate, importExport, listCandidates, resolveCitation } from "../../src/intake/importer.mjs";
 import { parseMember } from "../../src/intake/parsers/index.mjs";
 import { digest } from "../../src/lib/canonical.mjs";
-import { corpusManifest, corpusReport, exclusionFrom, scanInput } from "../../src/knowledge/release/corpus.mjs";
+import { corpusManifest, corpusReport as reportFor, exclusionFrom, scanInput } from "../../src/knowledge/release/corpus.mjs";
 import { exclusionList } from "../../src/knowledge/release/exclusion.mjs";
 import { buildProvenRelease, unprovenAdmissions } from "../../src/knowledge/release/gate.mjs";
 import { admissionSubject, admit, subjectOfRecord } from "../../src/knowledge/release/record.mjs";
@@ -15,6 +15,7 @@ import { context, world } from "../authority/fixtures/kit.mjs";
 import { makeExport } from "../intake/support/export.mjs";
 import { channel, framingFor, grantFor, iso, USE } from "./support/release.mjs";
 
+const corpusReport = (s, m, o = {}) => reportFor(s, m, { parameters: PARAMETERS, case_ids: ["case.one"], ...o });
 const NONE = exclusionList({ version: "none" }), SECRET = "SYNTHETIC-CANARY-1234";
 const cases = [{ id: "case.one", split: "heldout", family: "fam", root_cause: "rc", lineage: "ln", as_of: "2026-01-01T00:00:00Z", text: "A task about something that no document mentions at all in this corpus." }];
 const answers = [{ id: "case.one", type: "json", expected: { value: "The reserve factor of the hidden case" }, canary: SECRET }], code = [chunkOf({ id: "code.a", title: "a.mjs", path: "src/a.mjs", text: "export const a = 1;", start_line: 1 })];
@@ -28,17 +29,22 @@ test("a manifest lists every entry with its permitted uses and holds no text", (
 });
 test("a leaked answer leaves retrieval with its whole family, and the report names no case", async (t) => {
   const ch = channel(t), { store } = ch.ready(members), view = store.view(USE), m = corpusManifest({ view, chunks: code }), s = scan({ cases, answers, corpora: scanInput({ view, chunks: code }) }), report = corpusReport(s, m);
-  assert.equal(report.contaminated.length, 1); assert.ok(!/case\.one|1234|reserve/.test(JSON.stringify(report)));
-  const { list, port } = exclusionFrom(report, m, { version: "after-scan", previous: { ids: ["old"], digests: [], families: [] } }); assert.deepEqual(list.families, ["f2"]); assert.ok(list.ids.includes("old"));
+  assert.equal(report.contaminated.length, 1); assert.ok(!/case\.one|CANARY-1234|reserve/.test(JSON.stringify(report)));
+  const { list, port } = exclusionFrom(report, m, { version: "after-scan", previous: { version: "before", ids: ["old"], digests: [], families: [] } }); assert.deepEqual(list.families, ["f2"]); assert.ok(list.ids.includes("old"));
   const after = ch.open({ exclusion: port }).view(USE); assert.equal(after.passages.length, 1); assert.deepEqual(after.hidden, []);
   const ask = (exclusion) => createRetriever({ documents: { store, ...USE }, exclusion }).search({ query: "leaked task family passage", as_of: iso(ch.time) });
-  assert.equal((await ask(NONE)).status, "ok"); const r = await ask(port); assert.equal(r.status, "refused"); assert.ok(!JSON.stringify(r).includes("1234"));
+  assert.equal((await ask(NONE)).status, "ok"); const r = await ask(port); assert.equal(r.status, "refused"); assert.ok(!JSON.stringify(r).includes("CANARY-1234"));
 });
 test("a scan that is incomplete, for another corpus or altered supports nothing", (t) => {
   const { store } = channel(t).ready(members), view = store.view(USE), m = corpusManifest({ view }), all = scanInput({ view }), s = scan({ cases, answers, corpora: all }), report = corpusReport(s, m);
   assert.throws(() => corpusReport(scan({ cases, answers, corpora: all.slice(1) }), m), { code: "scan_incomplete" }); assert.throws(() => corpusReport(scan({ cases, corpora: all }), m), { code: "scan_incomplete" });
   assert.throws(() => corpusReport(scan({ cases, answers: [{ id: "x" }], corpora: all }), m), { code: "scan_incomplete" }); assert.throws(() => corpusReport(s, { ...m, entries: m.entries.slice(1) }), { code: "corpus_manifest_changed" });
   assert.throws(() => exclusionFrom({ ...report, contaminated: [] }, m, { version: "x" }), { code: "corpus_report_changed" }); assert.throws(() => exclusionFrom(report, corpusManifest({ view, chunks: code }), { version: "x" }), { code: "corpus_report_for_other_corpus" });
+});
+test("a scan without the answer of one protected case, with other settings or without its seal clears nothing", (t) => {
+  const { store } = channel(t).ready(members), view = store.view(USE), m = corpusManifest({ view }), corpora = scanInput({ view }), two = [...cases, { ...cases[0], id: "case.two", family: "fam2", root_cause: "rc2", lineage: "ln2", text: "Another task that no document mentions." }], s = scan({ cases: two, answers, corpora });
+  assert.throws(() => corpusReport(s, m, { case_ids: ["case.one", "case.two"] }), { code: "scan_incomplete" }); assert.throws(() => corpusReport(s, m, { case_ids: [] }), { code: "scan_incomplete" }); assert.throws(() => corpusReport({ ...s, findings: [] }, m), { code: "scan_malformed" }); assert.throws(() => corpusReport(s, m, { parameters: { ...PARAMETERS, containment: 0.99 } }), { code: "scan_malformed" });
+  const report = corpusReport(s, m), first = exclusionFrom(report, m, { version: "a" }); assert.throws(() => exclusionFrom(report, m, { version: "b", previous: first }), { code: "exclusion_malformed" }); assert.deepEqual(exclusionFrom(report, m, { version: "b", previous: first.list }).list.ids, first.list.ids);
 });
 test("only records that the authority admitted reach a release", async (t) => {
   const w = world(t, { start: Date.parse("2026-02-01T00:00:00Z") }), { intake } = channel(t), ctx = context({ purpose: "delivery" });
@@ -47,12 +53,15 @@ test("only records that the authority admitted reach a release", async (t) => {
   const gate = createAdmission({ ledger: w.ledger, operation: "knowledge_admit", admit, subjectOf: admissionSubject, authorsOf: () => ["owner-2"], probe: () => "not_done" }), records = [], { authors: _a, ...c } = ctx;
   for (const x of inputs) records.push((await gate.admit(x, w.approve(gate.requestFor(x, c)), c)).result);
   assert.ok(records.every(Boolean)); assert.equal(digest(subjectOfRecord(records[1])), digest(admissionSubject(inputs[1])));
-  const port = { outcome: (r) => w.ledger.outcome(r), contextOf: () => ctx }; assert.deepEqual(unprovenAdmissions(records, port), []);
+  const logged = new Map(records.map((r) => [r.record_id, { decision_digest: r.data.decision_digest, decision_id: r.provenance.decision_id }]));
+  const port = { outcome: (r) => w.ledger.outcome(r), admissionOf: (r) => ({ context: ctx, decision_digest: logged.get(r.record_id)?.decision_digest, decision_id: logged.get(r.record_id)?.decision_id }) }; assert.deepEqual(unprovenAdmissions(records, port), []);
   const release = { channel: "synthetic", generation: 1, previous: null, records: [records[0]], created_at: "2026-02-01T00:00:00Z", expires_at: "2026-02-05T00:00:00Z", release_id: "rel_synthetic-1" };
   assert.equal(buildProvenRelease({ ...release, ...port }).objects.size, 1);
   const forged = structuredClone(records[0]); forged.title = "Changed after the approval"; assert.throws(() => buildProvenRelease({ ...release, records: [forged], ...port }), { code: "admission_not_proven" });
-  assert.deepEqual(unprovenAdmissions([forged], port).map((x) => x.reason), ["admission_none"]); assert.equal(unprovenAdmissions([records[0]], { ...port, contextOf: () => null })[0].reason, "no_admission_context");
+  assert.deepEqual(unprovenAdmissions([forged], port).map((x) => x.reason), ["admission_none"]); assert.equal(unprovenAdmissions([records[0]], { ...port, admissionOf: () => null })[0].reason, "no_admission_context");
   assert.throws(() => buildProvenRelease(release), { code: "authority_missing" });
+  const edits = { family: (r) => { r.data.family = "x"; }, suspect: (r) => { r.data.injection_suspect = !r.data.injection_suspect; }, ids: (r) => { r.data.original_ids = '["SYN-9"]'; }, evidence: (r) => { r.evidence[0].quote = "other"; }, decision: (r) => { r.data.decision_digest = "0".repeat(64); }, number: (r) => { r.provenance.decision_id = 99; }, id: (r) => { r.record_id = "doc.other"; }, confidence: (r) => { r.data.confidence = "low"; } };
+  for (const [what, edit] of Object.entries(edits)) { const r = structuredClone(records[0]); edit(r); assert.equal(unprovenAdmissions([r], port).length, 1, what); }
 });
 test("a framing field that no record holds is refused, and the order of dependencies changes nothing", () => {
   const candidate = { candidate_id: "cnd_x", citation: {}, passage_digest: "", source_state: "", access_class: "", lineage: [] }, of = (framing) => digest(admissionSubject({ candidate, grant: {}, framing })); assert.equal(of(framingFor({ depends_on: ["doc.b", "doc.a"] })), of(framingFor({ depends_on: ["doc.a", "doc.b"] })));

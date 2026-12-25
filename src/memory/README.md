@@ -24,9 +24,10 @@ A decision or a review finding needs a citation and the same approval. If it cit
 
 `syncHistory()` compares the entries with the accepted branch:
 
-- A commit named by "This reverts commit" ends the entry that came from it. A second revert does not bring it back.
+- A commit named by "This reverts commit" ends the entry that came from it. It is enough when one commit of the change, or the merge that brought it in, was reverted. A second revert does not bring the entry back. Prove the change again from the commit that reapplied it.
 - An entry that builds on a reverted or replaced one gets the status `parent_changed` and is no longer returned as current.
-- A revert that names only a pull request number, an unknown commit and a removed regression test are reported for a person.
+- `acceptedChange()` refuses a change that was already reverted.
+- A revert without a commit ID, an unknown commit and a removed regression test are reported for a person.
 - Without `since`, the whole branch is read. Do that after an entry was admitted, because its commit can already be reverted.
 
 ## Reading

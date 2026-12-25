@@ -96,7 +96,7 @@ export function findGaps({ diff = null, snapshot = null, views = [], invalidatio
   for (const e of invalidations) for (const d of e.affected_dossier_ids) add("evidence_withdrawn", `${d} ${e.claim_id}`, [digest([e.cause, e.effective_at])], { at, affected: [e.claim_id], withdrawn_ids: e.source_ids ?? [] });
   // A subject is made of IDs. Anything that looks like a sentence is refused, so no source text gets in this way.
   for (const f of findings) {
-    if (!RELIABILITY_TYPES.includes(f.type) || typeof f.subject !== "string" || !/^[\w.:/@-]+(?: [\w.:/@-]+)?$/.test(f.subject) || !f.evidence.every((e) => /^[0-9a-f]{64}$/.test(e))) fail("finding_malformed");
+    if (!RELIABILITY_TYPES.includes(f.type) || typeof f.subject !== "string" || !/^[\w.:/@-]+(?: [\w.:/@-]+)?$/.test(f.subject) || !f.evidence.every((e) => /^[0-9a-f]{64}$/.test(e)) || !f.affected.every((a) => typeof a === "string" && a.length <= 300 && !/[\r\n]/.test(a))) fail("finding_malformed");
     const left = (ids) => ids.filter((x) => !gone.has(x));
     // Everything that this finding rests on was withdrawn. The withdrawal has its own gap.
     if (f.source_ids.length + f.record_ids.length && !left([...f.source_ids, ...f.record_ids]).length) continue;

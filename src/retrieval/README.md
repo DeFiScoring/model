@@ -38,10 +38,10 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 
 - `filters`: `pool`, `topics`, `states`, `confidence`, `access_classes`, `source_ids`, `paths`, `valid_from_after`, `valid_from_before` and `entities`. An unknown or malformed filter is refused. A passage without the field does not match.
 - A filter cannot hide a dispute: when it removes the other side, the passage says `other_side: "not_available"`.
-- `copies`: other places with the same text. They count as one passage. Texts that belong to a claim are never merged.
+- `copies`: other places with the same text. They count as one passage. Texts that belong to a claim, or that differ in a warning, confidence or access class, are never merged.
 - `evidence.origins`: groups of sources without a common recorded ancestor. It is an upper limit for independent support.
-- `possible_conflicts`: pairs of passages whose wording suggests a contradiction. It is a hint, and an empty list proves nothing.
-- `entities`: entities of the protocol graph (#19) that the question names. `ambiguous` lists names that several entities share.
+- `possible_conflicts`: pairs of passages whose wording suggests a contradiction. It is a hint and covers the returned passages only, so a filter or a small `k` can leave the other passage out. An empty list proves nothing.
+- `entities`: entities of the protocol graph (#19) that the question names. An entity that only unavailable records mention is not named. `ambiguous` lists names that several entities share.
 
 ## Comparison
 

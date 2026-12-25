@@ -4,9 +4,9 @@ import path from "node:path";
 import { digest } from "../../src/lib/canonical.mjs";
 import { exclusionList } from "../../src/knowledge/release/exclusion.mjs";
 import { createImpactMap } from "../../src/knowledge/release/impact.mjs";
-import { acceptedChange, draftFromAccepted, revisionId } from "../../src/memory/accepted.mjs";
+import { acceptedChange, draftFromAccepted } from "../../src/memory/accepted.mjs";
 import { experienceSubject } from "../../src/memory/admission.mjs";
-import { readReverts, syncHistory } from "../../src/memory/history.mjs";
+import { readReverts, revisionId, syncHistory } from "../../src/memory/history.mjs";
 import { openMemory } from "../../src/memory/store.mjs";
 import { syntheticRepo, tempDir } from "../support/repo.mjs";
 import { samples } from "../support/samples.mjs";
@@ -66,4 +66,20 @@ test("unclear reverts, removed tests and a rewritten branch are reported and not
   const { git, memory, change, sync, after } = world(t), c = change(); admit(memory, draftFromAccepted(input(c)).experience, receipts(c)); git.commit({ "test/limiter.test.mjs": null }, "Reverts example/synthetic#12"); git.commit({}, `This reverts commit ${"d".repeat(40)}.`); git.commit({}, `Quote: "This reverts commit ${after}."`);
   const r = sync(); assert.deepEqual(r.reverted, []); assert.deepEqual(r.unresolved.map((u) => u.reason).sort(), ["only_a_pull_request_number", "unknown_commit"]); assert.deepEqual(r.check, [{ id: "exp.limiter", reason: "regression_test_removed" }]);
   const last = r.head; assert.deepEqual(readReverts({ clone: git.dir, branch: "main", since: last }).unresolved, []); git.git("reset", "-q", "--hard", after); assert.throws(() => sync({ since: last }), { code: "history_rewritten" });
+});
+test("a revert of one commit of the change, or of the merge that brought it in, ends the entry", (t) => {
+  const a = world(t), mid = a.git.commit({ "src/limiter.mjs": "newer" }, "second"), c = acceptedChange({ clone: a.git.dir, repo: REPO, before: a.before, after: mid, branch: "main" }); admit(a.memory, draftFromAccepted(input(c)).experience, receipts(c)); a.git.commit({}, `This reverts commit ${a.after}.`); assert.deepEqual(a.sync().reverted, ["exp.limiter"]);
+  const b = world(t), { git } = b; git.git("checkout", "-q", "-b", "pr"); const head = git.commit({ "src/limiter.mjs": "pr" }, "pr"); git.git("checkout", "-q", "main"); git.commit({ "other.mjs": "x" }, "other"); git.git("merge", "-q", "--no-ff", "-m", "merge", "pr"); const merge = git.git("rev-parse", "HEAD"), d = acceptedChange({ clone: git.dir, repo: REPO, before: b.after, after: head, branch: "main" });
+  admit(b.memory, draftFromAccepted(input(d)).experience, receipts(d)); git.commit({}, `Revert\n\nThis reverts commit ${merge}, reversing\nchanges made to ${b.after}.`); assert.deepEqual(b.sync().reverted, ["exp.limiter"]); assert.throws(() => acceptedChange({ clone: git.dir, repo: REPO, before: b.after, after: head, branch: "main" }), { code: "change_reverted" });
+});
+test("a reapplied change can be proven again from the commit that reapplied it", (t) => {
+  const { git, before, after } = world(t), by = git.commit({}, `This reverts commit ${after}.`), again = git.commit({}, `This reverts commit ${by}.`); assert.throws(() => acceptedChange({ clone: git.dir, repo: REPO, before, after, branch: "main" }), { code: "change_reverted" }); assert.equal(acceptedChange({ clone: git.dir, repo: REPO, before: by, after: again, branch: "main" }).post_fix_sha, again); assert.equal(acceptedChange({ clone: git.dir, repo: REPO, before, after: again, branch: "main" }).post_fix_sha, again);
+});
+test("lists of commits, upper case and a revert without an ID are read or reported", (t) => {
+  const { git, before, after } = world(t); git.commit({}, `This reverts commits ${before} and ${after.toUpperCase()}.`); git.commit({}, "Reverts #12"); git.commit({}, "This reverts commit from yesterday."); const r = readReverts({ clone: git.dir, branch: "main" }); assert.deepEqual(r.reverts.map((x) => x.reverted), [before, after]); assert.deepEqual(r.unresolved.map((x) => x.reason), ["no_commit_id", "only_a_pull_request_number"]);
+});
+test("many shared parents stay fast", (t) => {
+  const { memory, change } = world(t), c = change(), x = draftFromAccepted(input(c)).experience, rs = receipts(c); let last = [];
+  for (let l = 0; l < 14; l++) { const now = []; for (let i = 0; i < 3; i++) { const id = `exp.l${l}n${i}`; admit(memory, { ...structuredClone(x), id, parents: last }, rs); now.push(id); } last = now; }
+  const s = performance.now(); assert.equal(Object.values(status(memory)).filter((v) => v === "current").length, 42); assert.ok(performance.now() - s < 2000);
 });

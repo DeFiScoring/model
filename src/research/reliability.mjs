@@ -16,7 +16,9 @@ const PAST = ["rejected", "superseded"], NUMBER = /(?<![\p{L}\p{N}_-])\d[\d,.]*\
 const REQUIRED = Object.freeze({ deployment: ["deployed_on"], lending_market: ["priced_by", "accepts_collateral"], liquidity_pool: ["holds"], vault: ["allocates_to"], oracle: ["reads_from"], bridge: ["connects"], protocol: ["governed_by"], audit: ["covers"] });
 
 const from = (rs) => ({ source_ids: uniq(rs.flatMap((r) => r.sources.map((s) => s.source_id))), record_ids: uniq(rs.flatMap((r) => r.sources.map((s) => s.record_id))) });
-const item = (type, subject, evidence, o = {}) => ({ type, subject, evidence: evidence.map((e) => digest(e)), source_ids: [], record_ids: [], affected: [], age_days: 0, ...o });
+const item = (type, subject, evidence, o = {}) => ({ type, subject, evidence: evidence.map((e) => digest(e)).sort(compare), source_ids: [], record_ids: [], affected: [], age_days: 0, ...o });
+/** A path or a name can hold any character. In a subject it becomes a digest when it is not a plain ID. */
+const plain = (s) => (/^[\w.:/@-]{1,200}$/.test(s) ? s : `id-${digest(s).slice(0, 16)}`);
 const age = (then, at) => Math.max(0, (utcMs(at) - utcMs(then)) / DAY);
 
 function graphFindings(graph, at, withdrawn, limits) {
@@ -31,6 +33,7 @@ function graphFindings(graph, at, withdrawn, limits) {
     if (old.length) out.push(item("documentation_outdated", e.id, [last.id, ...uniq(old.flatMap((r) => r.sources.map((s) => s.digest)))], { ...from(old), affected: old.map((r) => r.id), age_days: age(last.effective.from, at) }));
   }
   for (const e of v.entities.values()) {
+    if (e.kind === "contract" && auditScope(v, e.id).code === "implementation_unknown") out.push(item("dependency_unresolved", `${e.id} implemented_by`, [[e.id, "implemented_by"]], { affected: [e.id] }));
     // Code behind a proxy is judged through the proxy. Code that nothing runs any more needs no new audit.
     if (e.kind !== "contract" || [...v.relations, ...v.excluded].some((r) => r.predicate === "implemented_by" && r.object === e.id)) continue;
     const s = auditScope(v, e.id);
@@ -42,7 +45,7 @@ function graphFindings(graph, at, withdrawn, limits) {
   for (const r of v.relations) if (r.predicate === "implemented_by" && age(r.known_at, at) > limits.observed_days) out.push(item("deployment_stale", `${r.subject} ${r.predicate}`, [r.id], { ...from([r]), affected: [r.id], age_days: age(r.known_at, at) }));
   for (const x of v.excluded) if (x.reason === "review_expired" && ["deployment_of", "deployed_on", "implemented_by", "part_of"].includes(x.predicate) && !v.relations.some((r) => r.subject === x.subject && r.predicate === x.predicate)) out.push(item("deployment_stale", `${x.subject} ${x.predicate}`, [x.relation_id], { source_ids: x.source_ids.filter((s) => !withdrawn.includes(s)), affected: [x.relation_id] }));
   for (const r of v.relations) if (typeof r.detail?.value === "number" && r.evidence_status !== "observed" && r.independent_groups.length < 2) out.push(item("number_unverified", r.id, [r.id], { ...from([r]), affected: [r.id] }));
-  return out;
+  return { out, networks: new Set([...v.entities.values()].filter((e) => e.kind === "deployment").map((e) => e.network)) };
 }
 
 /** records: passages of a release view with their grant, see view() in the release store. */
@@ -71,12 +74,12 @@ function recordFindings(records, { at, uses, limits }) {
  * coverage: the evidence matrix of evaluation/network-coverage. chain_ids: slug -> CAIP-2 ID, to compare it with the graph.
  * A dimension without a finding or a source is a gap. A low confidence is one too, because someone has to look again.
  */
-function networkFindings({ core, dimensions, networks }, chain_ids, graph) {
+function networkFindings({ core, dimensions, networks }, chain_ids, drawn) {
   if (!Array.isArray(core) || !Array.isArray(dimensions) || !isObj(networks)) fail("reliability_input_malformed", "coverage");
-  const out = [], drawn = graph ? new Set(graph.entities.filter((e) => e.kind === "deployment").map((e) => e.network)) : null;
+  const out = [];
   for (const n of core) {
-    for (const d of dimensions) { const x = networks[n]?.[d]; if (!x?.finding || !x.sources?.length || x.confidence === "low") out.push(item("network_uncovered", `${n} ${d}`, [n, d, x?.confidence ?? null])); }
-    if (drawn && chain_ids && !drawn.has(chain_ids[n])) out.push(item("network_uncovered", `${n} deployments`, [n, "deployments"]));
+    for (const d of dimensions) { const x = networks[n]?.[d]; if (!x?.finding || !x.sources?.length || x.confidence === "low") out.push(item("network_uncovered", `${plain(n)} ${plain(d)}`, [n, d, x?.confidence ?? null])); }
+    if (drawn && chain_ids && !drawn.has(chain_ids[n])) out.push(item("network_uncovered", `${plain(n)} deployments`, [n, "deployments"]));
   }
   return out;
 }
@@ -88,8 +91,8 @@ function networkFindings({ core, dimensions, networks }, chain_ids, graph) {
 function implementationFindings(implementations, records, withdrawn) {
   const out = [], byId = new Map(records.map((r) => [r.id, r])), gone = new Set(withdrawn), followed = new Set(implementations.filter((i) => i.current).flatMap((i) => i.cites.map((c) => c.record_id)));
   for (const i of implementations) for (const c of i.cites) {
-    const r = byId.get(c.record_id), why = i.current ? (gone.has(c.record_id) ? "withdrawn" : !r ? "not_released" : PAST.includes(r.source_state) ? "superseded" : r.digest !== c.digest ? "other_version" : null) : r && !followed.has(c.record_id) ? "only_old_code" : null;
-    if (why) out.push(item("implementation_outdated", `${i.id} ${c.record_id}`, [i.revision, c.digest, why], { record_ids: gone.has(c.record_id) ? [] : [c.record_id], withdrawn_ids: gone.has(c.record_id) ? [c.record_id] : [], affected: [i.id] }));
+    const r = byId.get(c.record_id), why = i.current ? (gone.has(c.record_id) ? "withdrawn" : !r ? "not_released" : PAST.includes(r.source_state) ? "superseded" : c.digest !== null && r.digest !== c.digest ? "other_version" : null) : r && !followed.has(c.record_id) ? "only_old_code" : null;
+    if (why) out.push(item("implementation_outdated", `${plain(i.id)} ${plain(c.record_id)}`, [i.revision, c.digest, why], { record_ids: gone.has(c.record_id) ? [] : [c.record_id], withdrawn_ids: gone.has(c.record_id) ? [c.record_id] : [], affected: [i.id] }));
   }
   return out;
 }
@@ -103,13 +106,17 @@ export function citationsInCode(chunks, record_ids, digests = {}) {
 /** Runs every detector that has its input. uses: [{ use, purpose, audience }] says what the records are used for. */
 export function reliabilityFindings({ graph = null, records = null, uses = null, coverage = null, chain_ids = null, implementations = null, withdrawn = [], at, limits: given = {} }) {
   if (!isUtc(at)) fail("as_of_required");
-  if (Object.keys(given).some((k) => !Object.hasOwn(LIMITS, k))) fail("reliability_input_malformed", "limits");
-  const limits = { ...LIMITS, ...given }, out = [], not_checked = [], skip = (check, reason) => not_checked.push({ check, reason }), gone = new Set(withdrawn), live = records?.filter((r) => !gone.has(r.id) && !gone.has(r.citation?.source_id)) ?? [];
-  if (graph) out.push(...graphFindings(graph, at, withdrawn, limits)); else for (const c of ["documentation_outdated", "audit_superseded", "deployment_stale"]) skip(c, "no_graph");
+  if (Object.entries(given).some(([k, n]) => !Object.hasOwn(LIMITS, k) || !Number.isFinite(n) || n < 0)) fail("reliability_input_malformed", "limits");
+  const limits = { ...LIMITS, ...given }, out = [], not_checked = [], skip = (check, reason) => not_checked.push({ check, reason }), gone = new Set(withdrawn), live = records?.filter((r) => ![r.id, r.citation?.source_id, ...(r.lineage ?? [])].some((x) => gone.has(x))) ?? [];
+  let drawn = null;
+  if (graph) { const g = graphFindings(graph, at, withdrawn, limits); drawn = g.networks; out.push(...g.out); } else for (const c of ["documentation_outdated", "audit_superseded", "deployment_stale"]) skip(c, "no_graph");
   if (records) { const r = recordFindings(live, { at, uses: uses ?? [], limits }); out.push(...r.out); not_checked.push(...r.not_checked); }
   if (!records || !uses?.length) skip("content_unlicensed", records ? "no_uses" : "no_records");
-  if (!records && !graph) for (const c of ["claims_contradict", "dependency_unresolved", "number_unverified"]) skip(c, "no_records_or_graph");
-  if (coverage) out.push(...networkFindings(coverage, chain_ids, graph)); else skip("network_uncovered", "no_coverage");
+  // Each of these looks at the graph and at the records. One of the two alone is half a check.
+  for (const [has, reason] of [[records, "no_records"], [graph, "no_graph"]]) if (!has) for (const c of ["claims_contradict", "dependency_unresolved", "number_unverified"]) skip(c, reason);
+  if (coverage) { out.push(...networkFindings(coverage, chain_ids, drawn)); if (!drawn || !chain_ids) skip("network_uncovered", "deployments_not_compared"); } else skip("network_uncovered", "no_coverage");
   if (implementations && records) out.push(...implementationFindings(implementations, live, withdrawn)); else skip("implementation_outdated", implementations ? "no_records" : "no_implementations");
+  const unknown = (implementations ?? []).flatMap((i) => i.cites).filter((c) => c.digest === null).length;
+  if (unknown) not_checked.push({ check: "implementation_outdated", reason: "cited_version_unknown", citations: unknown });
   return { findings: out.sort((a, b) => compare(a.type, b.type) || compare(a.subject, b.subject)), not_checked };
 }

@@ -39,7 +39,7 @@ A dossier describes one deployment by block. The graph (`dsi.protocol-graph.v1`)
 - Every relation has a source with its place, an evidence status, an effective time, the date when it became known and a review date. An `unverified` relation is a hypothesis and no part of the graph.
 - Two sources of one upstream group count as one.
 - An entity depends on its parts and on what its whole depends on, such as the network of its deployment. It does not depend on another deployment of the same protocol.
-- `auditScope()` says `covered` only when an audit names the code that runs now. That is no statement about safety.
+- `auditScope()` says `covered` only when an audit names the code that runs now. It follows a proxy that points to a proxy, and abstains when a proxy is known but its code is not. That is no statement about safety.
 - A shared name returns every entity that has it.
 - `conflicts` lists two current values for a relation that can have one. Nothing chooses between them.
 

@@ -38,15 +38,17 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     return { entries, notes, now, changed, live, attempted: new Set(attempted.map((a) => a.id)) };
   }
 
-  /** Status of one entry as it was at one time. An entry that builds on a changed one has to be proven again. */
-  function statusAt(e, state, time, path = []) {
-    const x = e.experience, by = (type) => state.notes.find((n) => n.type === type && n.id === x.id && utcMs(n.at) <= time);
-    if (by("revert")) return "reverted";
-    if ([...state.entries.values()].some((o) => o.experience.supersedes === x.id && utcMs(o.at) <= time)) return "superseded";
+  /** Status of every entry as it was at one time. An entry that builds on a changed one has to be proven again. */
+  function statusesAt(state, time) {
+    const all = [...state.entries.values()], out = new Map(), children = new Map(), queue = [];
+    for (const n of state.notes) if (n.type === "revert" && utcMs(n.at) <= time) out.set(n.id, "reverted");
+    for (const e of all) if (e.experience.supersedes !== null && utcMs(e.at) <= time && !out.has(e.experience.supersedes)) out.set(e.experience.supersedes, "superseded");
     // A correction may name the entry that it replaces. That one alone does not count against it.
-    const built = x.parents.filter((p) => p !== x.supersedes && state.entries.has(p) && !path.includes(p)).map((p) => statusAt(state.entries.get(p), state, time, [...path, x.id]));
-    if (built.some((s) => ["reverted", "superseded", "parent_changed"].includes(s))) return "parent_changed";
-    return utcMs(x.review_expires_at) <= time ? "review_expired" : "current";
+    for (const { experience: x } of all) for (const p of x.parents) if (p !== x.supersedes) children.set(p, [...(children.get(p) ?? []), x.id]);
+    queue.push(...out.keys());
+    while (queue.length) for (const c of children.get(queue.pop()) ?? []) if (!out.has(c)) { out.set(c, "parent_changed"); queue.push(c); }
+    for (const { experience: x } of all) if (!out.has(x.id)) out.set(x.id, utcMs(x.review_expires_at) <= time ? "review_expired" : "current");
+    return out;
   }
 
   /** Everything that holds the answer to a replayed task: its own entries and attempts, and all that replaced or was derived from them. */
@@ -118,9 +120,9 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     },
     /** Every entry with its status and the revision that it comes from. history.mjs compares this with Git. */
     entries({ as_of }) {
-      const time = utcMs(as_of), state = load();
+      const time = utcMs(as_of), state = load(), statuses = statusesAt(state, time);
       if (Number.isNaN(time)) fail("usage", "as_of_required");
-      return [...state.entries.values()].filter((e) => utcMs(e.at) <= time).map((e) => ({ id: e.experience.id, kind: e.experience.kind, repo: e.experience.repo, parents: e.experience.parents, revision: e.experience.body.post_fix_sha ?? null, argv: e.experience.body.test?.argv ?? [], status: state.live(nodeOf(e.experience.id)) ? statusAt(e, state, time) : "withdrawn" })).sort((a, b) => compare(a.id, b.id));
+      return [...state.entries.values()].filter((e) => utcMs(e.at) <= time).map((e) => ({ id: e.experience.id, kind: e.experience.kind, repo: e.experience.repo, parents: e.experience.parents, base: e.experience.body.pre_fix_sha ?? null, revision: e.experience.body.post_fix_sha ?? null, argv: e.experience.body.test?.argv ?? [], status: state.live(nodeOf(e.experience.id)) ? statuses.get(e.experience.id) : "withdrawn" })).sort((a, b) => compare(a.id, b.id));
     },
     /** Applies new revocations to everything derived and returns the memories and plans that changed. */
     refresh: () => load().changed,
@@ -135,6 +137,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       const time = utcMs(as_of);
       if (Number.isNaN(time)) fail("usage", "as_of_required");
       const all = load(), answers = replay ? answerOf(all, replay) : new Set(), state = { ...all, entries: new Map([...all.entries].filter(([id]) => !answers.has(nodeOf(id)))) }, hits = [], history = [];
+      const statuses = statusesAt(state, time);
       let withheld = 0;
       for (const e of [...state.entries.values()].sort((a, b) => compare(a.experience.id, b.experience.id))) {
         const x = e.experience;
@@ -142,7 +145,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
         // Later knowledge is not mentioned, because even its existence is a hint.
         if (utcMs(e.at) > time || utcMs(x.valid_from) > time) continue;
         if (!state.live(nodeOf(x.id)) || nowExcluded(x, exclusion)) { withheld++; continue; }
-        const status = statusAt(e, state, time), note = state.notes.find((n) => n.type === "revert" && n.id === x.id && utcMs(n.at) <= time);
+        const status = statuses.get(x.id), note = state.notes.find((n) => n.type === "revert" && n.id === x.id && utcMs(n.at) <= time);
         const out = { id: x.id, node: nodeOf(x.id), kind: x.kind, status, trust: "reviewed", authenticated: e.authenticated === true, admitted_at: e.at, scope: x.scope, counterevidence: x.counterevidence, body: x.body, receipt_digests: e.receipt_digests, decision_digest: e.decision_digest, environment_matches: environment === null || x.kind !== "repair" ? null : digest(environment) === digest(x.body.environment), ...(note ? { reverted: { by: note.reverted_by, reason: note.reason } } : {}) };
         (status === "current" ? hits : history).push(out);
       }

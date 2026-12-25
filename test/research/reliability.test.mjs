@@ -16,8 +16,9 @@ const records = (rs, o = {}) => check({ records: rs, uses: USES, ...o });
 
 test("a detector without its input is listed, so silence is not taken for health", () => {
   const r = check({}); assert.deepEqual(r.findings, []); assert.deepEqual([...new Set(r.not_checked.map((x) => x.check))].sort(), [...RELIABILITY_TYPES].sort());
-  assert.deepEqual(check({ graph: syntheticGraph(), records: [], uses: USES, coverage: { core: [], dimensions: [], networks: {} }, implementations: [] }).not_checked, []);
-  assert.ok(records([rec("a", "Text.")], { limits: { topic: 0 } }).not_checked.some((x) => x.reason === "too_many_records_in_a_topic")); assert.throws(() => check({ limits: { days: 1 } }), { code: "reliability_input_malformed" });
+  assert.deepEqual(check({ graph: syntheticGraph(), records: [], uses: USES, coverage: { core: [], dimensions: [], networks: {} }, chain_ids: {}, implementations: [] }).not_checked, []);
+  assert.ok(records([rec("a", "Text.")], { limits: { topic: 0 } }).not_checked.some((x) => x.reason === "too_many_records_in_a_topic")); for (const limits of [{ days: 1 }, { observed_days: undefined }, { topic: -1 }]) assert.throws(() => check({ limits }), { code: "reliability_input_malformed" });
+  assert.ok(check({ graph: syntheticGraph() }).not_checked.some((x) => x.check === "number_unverified" && x.reason === "no_records")); assert.ok(records([]).not_checked.some((x) => x.check === "claims_contradict" && x.reason === "no_graph"));
 });
 test("after an upgrade the older documentation and the audit of the earlier code are reported", () => {
   const before = check({ graph: syntheticGraph(), at: "2026-01-11T00:00:00Z" }), after = check({ graph: syntheticGraph() }); assert.deepEqual(subjects(before, "audit_superseded"), []); assert.deepEqual(subjects(after, "audit_superseded"), ["pool-one"]);
@@ -54,4 +55,15 @@ test("the command fills the queue, prints counts and no subject, and refuses unk
   const dir = tempDir(t), file = path.join(dir, "in.json"), out = [], io = { out: (s) => out.push(s), env: { ...process.env, DSI_HOME: path.join(dir, "home") } }, put = (x) => fs.writeFileSync(file, JSON.stringify(x)), run = () => command.run(["check", file, "--at", AT], io);
   put({ graph: syntheticGraph() }); assert.equal(await run(), 0); const r = JSON.parse(out[0]); assert.equal(r.found.audit_superseded, 1); assert.ok(r.not_checked.length && r.queue.added > 0); assert.ok(!/pool-one|s-docs/.test(out[0])); await run(); assert.equal(JSON.parse(out[1]).queue.added, 0);
   put({ text: "x" }); await assert.rejects(run(), { code: "invalid_arguments" });
+});
+test("a path with brackets, spaces or parentheses does not stop the check", () => {
+  const { findings } = records([], { implementations: ["app/[slug]/page.tsx", "a b/(c).mjs"].map((id) => ({ id, revision: "1", current: true, cites: [{ record_id: "doc.x", digest: null }] })) }); const g = findGaps({ findings, answered: ALL, at: AT }); assert.equal(g.length, 2); assert.ok(g.some((x) => x.invalidation_scope.includes("app/[slug]/page.tsx")));
+});
+test("network coverage uses only what was known and is not withdrawn", () => {
+  const o = { graph: syntheticGraph(), coverage: { core: ["base"], dimensions: [], networks: {} }, chain_ids: { base: "eip155:8453" } }, of = (x) => subjects(check({ ...o, ...x }), "network_uncovered"); assert.deepEqual(of({}), []); assert.deepEqual(of({ at: "2026-01-01T00:00:00Z" }), ["base deployments"]); assert.deepEqual(of({ withdrawn: o.graph.sources.map((s) => s.id) }), ["base deployments"]);
+});
+test("the order of records changes no revision, an unknown version is no other version, and a withdrawn parent source counts", () => {
+  const a = rec("a", "One side.", { claim: "claim.x", stance: "supports" }), b = rec("b", "Other side.", { claim: "claim.x", stance: "disputes" }), ev = (rs) => records(rs).findings.map((f) => f.evidence); assert.deepEqual(ev([a, b]), ev([b, a]));
+  const r = records([a], { implementations: [{ id: "i", revision: "1", current: true, cites: [{ record_id: "doc.a", digest: null }] }] }); assert.deepEqual(subjects(r, "implementation_outdated"), []); assert.ok(r.not_checked.some((x) => x.reason === "cited_version_unknown"));
+  assert.deepEqual(subjects(records([rec("n", "The fee is 5 percent.", { source_state: "proposed", lineage: ["src_up"] })], { withdrawn: ["src_up"] }), "number_unverified"), []);
 });

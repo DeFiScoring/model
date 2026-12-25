@@ -75,13 +75,10 @@ const lines = (raw) => flow(normalizeText(raw.replace(/^\ufeff/, "")).split("\n"
 
 /** A JSON file has to be valid. Its strings are checked as a program would read them, so an escape cannot hide a credential or an order. */
 function jsonText(raw, ext) {
-  const text = raw.replace(/^\ufeff/, ""), strings = [], todo = [];
-  try { todo.push(...(ext === "jsonl" ? text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)) : [JSON.parse(text)])); } catch { fail("json_malformed"); }
-  while (todo.length) {
-    const v = todo.pop();
-    if (typeof v === "string") strings.push(v);
-    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (!Array.isArray(v)) strings.push(k); todo.push(x); }
-  }
+  const text = raw.replace(/^\ufeff/, "");
+  try { for (const l of ext === "jsonl" ? text.split("\n").filter((x) => x.trim()) : [text]) JSON.parse(l); } catch { fail("json_malformed"); }
+  // Read from the text and not from the parsed value, because a parser drops the first of two equal keys.
+  const strings = (text.match(/"[^"\\]*(?:\\.[^"\\]*)*"/g) ?? []).filter((x) => x.includes("\\")).map((x) => JSON.parse(x));
   if (strings.some((s) => secretKind(s))) fail("secret_like_value");
   return { ...lines(raw), suspect: strings.some((s) => injectionSuspect(s)) };
 }
@@ -155,7 +152,7 @@ export function parseMember({ name, bytes, limits }) {
       if (/(^|\/)(node_modules|\.git)\//.test(m.name)) { skip("generated_tree"); continue; }
       if (mediaOf(m.name) !== "text") { skip(mediaOf(m.name) ? "nested_container" : "unsupported_type"); continue; }
       const data = m.bytes(); // a corrupt member refuses the archive
-      try { add(textDoc(decode(data), m.name), m.name, data); notes.members++; } catch (e) { if (!(e instanceof DsiError)) throw e; skip(e.code); }
+      try { add(textDoc(decode(data), m.name), m.name, data); notes.members++; } catch (e) { if (!(e instanceof DsiError) || e.code === "secret_like_value") throw e; skip(e.code); }
     }
   }
   for (const d of documents) {

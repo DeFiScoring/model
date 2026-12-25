@@ -9,18 +9,15 @@ import { DIGEST, hasExactly, isObj, isUtc, utcMs } from "../intake/kit.mjs";
 import { changedPaths, isAncestor, listTree, resolveCommit } from "../git/objects.mjs";
 import { assertReproduced, checkExperience } from "./admission.mjs";
 import { fingerprint } from "./fingerprint.mjs";
+import { filesOf, readReverts, revertOf, revisionId } from "./history.mjs";
 
 const DAY = 86_400_000, filled = (s) => typeof s === "string" && s.trim().length > 0;
-/** Files that a test command names. */
-export const filesOf = (argv) => argv.filter((a) => /^[\w./-]+\.(?:[cm]?[jt]s|py|sol|rs|go)$/.test(a)).map((a) => a.replace(/^\.\//, ""));
-/** Names one commit of one repository in the impact map. A revert of that commit then reaches everything built on it. */
-export const revisionId = (repo, sha) => `${repo}@${sha}`;
-
 /** The facts about an accepted change that Git can prove. before and after are commits, and after has to be on the accepted branch. */
 export function acceptedChange({ clone, repo, before, after, branch }) {
   const pre = resolveCommit(clone, before), post = resolveCommit(clone, after), head = resolveCommit(clone, branch);
   if (pre === post || !isAncestor(clone, pre, post)) fail("refused", "change_malformed", "the first commit is not an ancestor of the second");
   if (!isAncestor(clone, post, head)) fail("refused", "change_not_accepted", "the commit is not on the accepted branch");
+  if (revertOf(clone, { pre, post }, readReverts({ clone, branch: head }).reverts)) fail("refused", "change_reverted");
   return { schema: "dsi.accepted-change.v1", repo, pre_fix_sha: pre, post_fix_sha: post, accepted_at_head: head, paths: changedPaths(clone, pre, post).map((c) => c.path), files: listTree(clone, post).map((e) => e.path) };
 }
 

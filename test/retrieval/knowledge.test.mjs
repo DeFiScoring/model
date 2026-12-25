@@ -84,3 +84,17 @@ test("the commands print every setting with one budget, and refuse mixed options
   await assert.rejects(command.run(["scale", "--passages", "x"], io), { code: "invalid_arguments" }); await assert.rejects(command.run(["bench", "--passages", "5"], io), { code: "unknown_action" });
   const m = await measureScale({ passages: 60, runs: 1, queries: 2 }); assert.deepEqual([m.changed, m.reused], [1, 59]);
 });
+test("a new title with the same text changes what is found", async () => {
+  let docs = [documentOf(doc("a", "Some text about limits.", { title: "Zebra quorum" }))]; const store = { view: (o) => memoryStore(docs).view(o), recheck: (_v, x) => ({ live: x }) }, r = createRetriever({ documents: { store, ...USE }, exclusion: NONE });
+  assert.equal((await ask(r, "zebra quorum")).status, "ok"); docs = [documentOf(doc("a", "Some text about limits.", { title: "Walrus notes" }))]; assert.equal((await ask(r, "zebra quorum")).status, "refused"); assert.equal((await ask(r, "walrus notes")).status, "ok");
+});
+test("an entity that only excluded material mentions is not named", async () => {
+  const pools = scenarioPools(), r = createRetriever({ ...pools, exclusion: exclusionList({ version: "x", ids: ["doc.s-swap"] }) }); assert.deepEqual((await ask(r, "What is Example Swap V1?", on(25))).entities.matched, []);
+});
+test("a copy with a warning or another label stays a passage of its own", async () => {
+  const same = "Bridges lock collateral on the source chain.", { r } = make([doc("a", same), doc("b", same, { injection_suspect: true }), doc("c", same, { confidence: "high" })], {}, (p) => ({ ...p, title: null })), x = await ask(r, "bridges lock collateral"); assert.equal(x.passages.length, 3); assert.equal(x.passages.filter((p) => p.injection_suspect).length, 1);
+});
+test("wording hints read contractions and units, and the interface check survives broken passages", async () => {
+  const h = (a, b) => possibleConflicts([{ id: "a", text: a }, { id: "b", text: b }]).map((x) => x.kind); assert.deepEqual(h("The pool owner can pause withdrawals at any time.", "The pool owner can't pause withdrawals at any time."), ["negation"]); assert.deepEqual(h("The oracle price expires after 3600s on every network.", "The oracle price expires after 86400s on every network."), ["number"]);
+  const r = await ask(scen(), "What does a revocation notice remove?", on(25)); assert.ok(resultProblems({ ...r, passages: [...r.passages, null] }).length); assert.deepEqual(resultProblems({ ...r, passages: [{ ...r.passages[0], copies: [{ id: 1 }] }] }), ["passages[0].copies"]);
+});

@@ -22,12 +22,14 @@ export function resultProblems(r) {
   if (!Array.isArray(r.passages)) return [...out, "passages"];
   if (r.status === "refused") need(text(r.code) && r.passages.length === 0, "refusal");
   else {
-    need(r.passages.some((p) => p.supported && !["rejected", "superseded"].includes(p.state)), "support");
+    need(r.passages.some((p) => p?.supported && !["rejected", "superseded"].includes(p.state)), "support");
     need(Array.isArray(r.degraded) && Array.isArray(r.possible_conflicts), "warnings");
     need(isObj(r.evidence) && Number.isSafeInteger(r.evidence.origins) && r.evidence.origins >= 1 && r.evidence.passages >= 1, "evidence");
   }
   r.passages.forEach((p, i) => {
     const at = `passages[${i}]`;
+    if (!isObj(p)) { out.push(at); return; }
+    need(p.copies === undefined || (Array.isArray(p.copies) && p.copies.every((c) => isObj(c) && text(c.id) && problems("citation", c.source).length === 0)), `${at}.copies`);
     need(text(p.id) && text(p.trust) && text(p.state) && typeof p.supported === "boolean" && typeof p.injection_suspect === "boolean" && ["doc", "code", "proposal"].includes(p.kind), at);
     need(problems("citation", p.source).length === 0, `${at}.source`);
     need(text(p.text) && sha256(p.text) === p.digest, `${at}.digest`);

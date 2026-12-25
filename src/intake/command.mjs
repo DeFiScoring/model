@@ -21,15 +21,15 @@ const POLICY = new URL("../../intake/catalog/tab-policy.v1.json", import.meta.ur
 const REQUIRED = new URL("../../intake/catalog/required-exports.v1.json", import.meta.url);
 const read = (f) => { try { return new Uint8Array(fs.readFileSync(f)); } catch { return fail("usage", "input_unreadable"); } };
 
-/** Reads every file below an export directory except its manifest. A link is refused. */
-function readExport(base) {
+/** Reads every file below a directory. In an export, manifest.json is the manifest and no member. A link is refused. */
+function readExport(base, { all = false } = {}) {
   const files = new Map();
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const f = path.join(dir, e.name), rel = path.relative(base, f).split(path.sep).join("/");
       if (e.isDirectory()) walk(f);
       else if (!e.isFile()) fail("refused", "export_special_file");
-      else if (rel !== "manifest.json") files.set(rel, read(f));
+      else if (all || rel !== "manifest.json") files.set(rel, read(f));
     }
   };
   try { walk(base); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") fail("usage", "input_unreadable"); throw e; }
@@ -47,7 +47,7 @@ function privateFiles(root) {
 
 /** Lists a downloaded folder. The paths and the draft manifest stay in the research store. */
 function inventory(root, dir, now, exported_by) {
-  const { json, save, hmacKey } = privateFiles(root), found = takeInventory(readExport(path.resolve(dir)), { captured_at: now }), change = compareInventories(json("folder-inventory.json"), found), report = checkRequired(JSON.parse(fs.readFileSync(REQUIRED, "utf8")), found);
+  const { json, save, hmacKey } = privateFiles(root), found = takeInventory(readExport(path.resolve(dir), { all: true }), { captured_at: now }), change = compareInventories(json("folder-inventory.json"), found), report = checkRequired(JSON.parse(fs.readFileSync(REQUIRED, "utf8")), found);
   if (!found.entries.length) fail("usage", "export_empty");
   const { manifest, unsafe_paths } = draftManifest(found, { hmacKey, export_id: `folder-${found.digest.slice(0, 16)}`, exported_at: now, exported_by });
   save("folder-inventory.json", found); save("folder-report.json", { report, change }); save("draft-manifest.json", manifest);
@@ -90,6 +90,6 @@ export async function run(argv, io) {
     return ok ? EXIT.ok : EXIT.failed;
   }
   const base = path.resolve(input);
-  io.out(pretty(importExport({ store, manifestBytes: read(values.manifest ?? path.join(base, "manifest.json")), files: readExport(base), imported_at: now })));
+  io.out(pretty(importExport({ store, manifestBytes: read(values.manifest ?? path.join(base, "manifest.json")), files: readExport(base, { all: values.manifest !== undefined && path.resolve(values.manifest) !== path.join(base, "manifest.json") }), imported_at: now })));
   return EXIT.ok;
 }

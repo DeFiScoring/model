@@ -45,9 +45,10 @@ function framed(f) {
   return { kind: f.kind, title: f.title, depends_on: [...f.depends_on].sort(), confidence: f.confidence, valid_from: f.valid_from, review_expires_at: f.review_expires_at, supersedes: f.supersedes ?? [], claim: f.claim ?? "", stance: f.stance ?? "" };
 }
 /** What the reviewer approves. Any change to the passage, its citation, the grant or the framing needs a new decision. */
-export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v1", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, access_class: candidate.access_class, lineage: candidate.lineage, grant: digest(grant), framing: framed(framing) });
+export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v2", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, access_class: candidate.access_class, lineage: candidate.lineage, family: candidate.family ?? "", original_ids: candidate.original_ids ?? [], injection_suspect: candidate.injection_suspect === true, grant: digest(grant), framing: framed(framing) });
 /** The first characters of a text, without half of a character at the end. */
 const head = (s, n) => s.slice(0, n).replace(/[\ud800-\udbff]$/, "");
+const evidenceOf = (citation, text) => [{ digest: `sha256:${citation.text_digest ?? citation.span_sha256}`, quote: head(text, 200) }];
 
 /**
  * framing: { kind, title, depends_on, confidence, valid_from, review_expires_at, supersedes, claim?, stance? }.
@@ -78,7 +79,7 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
   if ([c.exported_by, grant.granted_by].some((name) => sameIdentity(who(decision.decided_by.id), who(name)))) fail("self_review", "the admission");
   const record = {
     schema: "intel.knowledge-record", version: 1, class: "admitted-knowledge", kind: framing.kind, title: framing.title,
-    record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: [{ digest: `sha256:${c.citation.text_digest ?? c.citation.span_sha256}`, quote: head(c.text, 200) }],
+    record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: evidenceOf(c.citation, c.text),
     provenance: { candidate_id: c.candidate_id, decision_id },
     data: {
       text: c.text, passage_digest: c.passage_digest, citation: canonical(c.citation), grant: canonical(grant), decision_digest: digest(decision), source_state: c.source_state, access_class: c.access_class, lineage: canonical(c.lineage),
@@ -90,11 +91,15 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
 /** One cited passage has one ID, in every generation. */
 export const recordId = (c) => `doc.${digest({ citation: c.citation, passage: c.passage_digest }).slice(0, 40)}`;
 
-/** The subject that the reviewer of this record must have approved. The release gate asks the authority for it. */
+/**
+ * The subject that the reviewer of this record must have approved. The release gate asks the authority for it. Fields
+ * that follow from others are calculated again here, because the reviewer did not sign them separately.
+ */
 export function subjectOfRecord(r) {
-  const { data: d } = checkRecord(r);
+  const { data: d } = checkRecord(r), citation = JSON.parse(d.citation);
+  if (r.record_id !== recordId({ citation, passage_digest: d.passage_digest }) || digest(r.evidence) !== digest(evidenceOf(citation, d.text))) fail("record_malformed", "derived fields");
   return admissionSubject({
-    candidate: { candidate_id: r.provenance.candidate_id, citation: JSON.parse(d.citation), passage_digest: d.passage_digest, source_state: d.source_state, access_class: d.access_class, lineage: JSON.parse(d.lineage) }, grant: JSON.parse(d.grant),
+    candidate: { candidate_id: r.provenance.candidate_id, citation, passage_digest: d.passage_digest, source_state: d.source_state, access_class: d.access_class, lineage: JSON.parse(d.lineage), family: d.family, original_ids: JSON.parse(d.original_ids), injection_suspect: d.injection_suspect }, grant: JSON.parse(d.grant),
     framing: { kind: r.kind, title: r.title, depends_on: r.depends_on, confidence: d.confidence, valid_from: d.valid_from, review_expires_at: d.review_expires_at, supersedes: JSON.parse(d.supersedes), claim: d.claim, stance: d.stance },
   });
 }
