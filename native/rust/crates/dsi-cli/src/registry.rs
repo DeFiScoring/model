@@ -19,6 +19,8 @@ pub struct Command {
     /// The program that implements it. `dsi` is this one.
     pub program: String,
     pending: bool,
+    /// Another program of this workspace takes the arguments as they are. Programs of other languages answer a request.
+    pub(crate) direct: bool,
 }
 
 impl Command {
@@ -114,7 +116,8 @@ impl Registry {
             if !is_ordinary(&name) || name.starts_with('-') || out.iter().any(|o| o.name == name) || !list["programs"][&program].is_string() {
                 return fail(Kind::Internal, "bad_command_list");
             }
-            out.push(Command { name, summary, issue, program, pending });
+            let direct = program != "dsi" && list["programs"][&program] == "rust";
+            out.push(Command { name, summary, issue, program, pending, direct });
         }
         if list["schema"] != "dsi.commands.v1" || out.is_empty() { fail(Kind::Internal, "bad_command_list") } else { Ok(Self(out)) }
     }

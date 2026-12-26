@@ -3,6 +3,8 @@
   "note": "Every command of the JavaScript version at the reference commit, in the order of its help. A pending command is refused and never passed to JavaScript.",
   "programs": {
     "dsi": "rust",
+    "dsi-anomaly": "rust",
+    "dsi-authority": "rust",
     "dsi-engineering": "go",
     "dsi-intelligence": "python"
   },
@@ -20,8 +22,8 @@
       "summary": "Approvals: authority check-policy FILE | status --state DIR --anchor DIR --policy FILE | explain CODE",
       "issue": 114,
       "legacy": "src/authority/command.mjs",
-      "program": "dsi",
-      "state": "pending"
+      "program": "dsi-authority",
+      "state": "native"
     },
     {
       "name": "compat",
@@ -52,7 +54,7 @@
       "summary": "Offline anomaly replay: families | run FAMILY [--seed S] | replay FILE | bench [--events N] [--restarts N] [--baseline]",
       "issue": 113,
       "legacy": "src/domain/anomalies/command.mjs",
-      "program": "dsi",
+      "program": "dsi-anomaly",
       "state": "pending"
     },
     {

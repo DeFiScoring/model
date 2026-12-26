@@ -260,13 +260,17 @@ mod other_programs {
 
     /// A program in another language, here a shell script, and the command that belongs to it.
     fn call(answer: &str) -> (u8, String, String) {
+        call_as("index", "dsi-engineering", answer)
+    }
+
+    fn call_as(name: &str, program: &str, answer: &str) -> (u8, String, String) {
         let dir = Repo::new();
-        let program = dir.path().join("dsi-engineering");
+        let program = dir.path().join(program);
         fs::write(&program, format!("#!/bin/sh\n{answer}\n")).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         let mut at = context(dir.path());
         at.programs = dir.path().to_owned();
-        let command = Registry::load().unwrap().get("index").unwrap().as_native();
+        let command = Registry::load().unwrap().get(name).unwrap().as_native();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let result = dsi_cli::pass_on(&command, &["build".into(), "--x".into()], &at, &mut Io { input: &mut &b""[..], out: &mut out, err: &mut err });
         let code = result.unwrap_or_else(|e| {
@@ -286,6 +290,15 @@ mod other_programs {
     fn its_texts_and_exit_code_are_passed_on() {
         let result = json!({ "schema": "dsi.cli-result.v1", "exit": 4, "stdout": "changed\n", "stderr": "note\n" });
         assert_eq!(call(&answer(&result)), (4, "changed\n".into(), "note\n".into()));
+    }
+
+    #[test]
+    fn a_program_of_this_workspace_gets_the_arguments_and_no_input() {
+        let run = |script| call_as("authority", "dsi-authority", script);
+        assert_eq!(run("cat; echo \"$# $1 $2\"; echo note >&2; exit 3"), (3, "2 build --x\n".into(), "note\n".into()));
+        assert_eq!(run("env | grep -v -e ^PWD= -e ^SHLVL= -e ^_= -e ^PATH= -e ^OLDPWD=; exit 0"), (0, String::new(), String::new()));
+        assert_eq!(run("kill -9 $$"), (70, String::new(), String::new()));
+        assert_eq!(run("printf '\\377'"), (70, String::new(), "program_text_not_utf8".into()));
     }
 
     #[test]

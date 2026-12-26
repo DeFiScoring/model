@@ -18,7 +18,8 @@ It needs Git and no Node. `ownership` and `compat` work anywhere inside a checko
 
 | Program | Language | Commands |
 |---|---|---|
-| `dsi` | Rust | `contract`, `compat`, `ownership`, `serve` (here now), `authority` (#114), `anomalies` (#113) |
+| `dsi` | Rust | `contract`, `compat`, `ownership`, `serve` |
+| `dsi-authority`, `dsi-anomaly` | Rust | `authority` (#114), `anomalies` (#113) |
 | `dsi-intelligence` | Python | `intake`, `release` (#117), `research`, `retrieval` (#118), `ask`, `route`, `inference` (#119) |
 | `dsi-engineering` | Go | `github`, `index` (#121), `tasks`, `plan` (#122), `engineer`, `repair`, `operations` (#123) |
 
@@ -34,6 +35,8 @@ It needs Git and no Node. `ownership` and `compat` work anywhere inside a checko
 - command `cli.run`, input [`dsi.cli-call.v1`](../../contracts/schemas/cli-call.v1.schema.json), output [`dsi.cli-result.v1`](../../contracts/schemas/cli-result.v1.schema.json)
 - the working directory of the caller, and only `PATH`, `HOME`, `DSI_HOME`, `XDG_STATE_HOME` and `DSI_WEBSITE_REPO` from its environment
 - at most one hour and 8 MiB. The texts appear when the command ends
+
+Other Rust programs are started directly with the same arguments and environment. They get no input. For `dsi-authority serve`, start that program itself, as its own user.
 
 A missing, late or wrong program is a failure. An exit code from a program is no authorization.
 
@@ -53,6 +56,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 
 | Subject | JavaScript | Native |
 |---|---|---|
+| `index build`, `index update` | A digest over the index | Another digest, because the index names the program that made it. The counts are the same |
 | Help | Lists the commands | Adds which ones are not ported, and `serve` |
 | Text after the code of an error | Text of Node | Own text. Kind, code and exit code are the same in the comparison |
 | JSON files | A name twice: the last one counts | Refused, see [the rules](../contracts/README.md) |

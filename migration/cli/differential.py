@@ -41,6 +41,11 @@ def without_notes(text: str) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def without_index_digest(argv: list[str], text: str) -> str:
+    """The digest of an index covers the name of the program that made it, so it differs on purpose. The counts stay."""
+    return re.sub(r'^  "digest": "[0-9a-f]{64}",\n', "", text, flags=re.M) if argv[:1] == ["index"] and argv[1:2] in (["build"], ["update"]) else text
+
+
 def error_code(text: str) -> tuple[str, str]:
     """Kind and code of an error. The rest of the line is for people and can differ."""
     kind, _, rest = text.split("\n")[0].partition(":")
@@ -162,7 +167,7 @@ def main() -> int:
             was, now = run(old, argv, legacy, homes and homes[0]), run(new, argv, legacy, homes and homes[1])
             helps = not argv or "help" in argv or "--help" in argv
             text = without_notes(now.out) if helps and now.out else now.out
-            same = (was.code, was.out) == (now.code, text) and same_error(was.err, now.err)
+            same = (was.code, without_index_digest(argv, was.out)) == (now.code, without_index_digest(argv, text)) and same_error(was.err, now.err)
             return None if same else f"{' '.join(argv)[:120]}\n  was {was.code} {was.out[:300]!r} {was.err[:200]!r}\n  now {now.code} {now.out[:300]!r} {now.err[:200]!r}"
 
         def follow(item: tuple[int, list[list[str]]]) -> list[str | None]:
