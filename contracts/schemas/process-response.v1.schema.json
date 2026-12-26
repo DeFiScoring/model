@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/process-response.v1.schema.json",
+  "title": "Process response",
+  "description": "One line from a local child process. Each request gets exactly one. No response is a failure and never a result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "input_digest", "output", "output_digest", "error"],
+  "properties": {
+    "schema": { "const": "dsi.process-response.v1" },
+    "id": { "$ref": "common.v1.schema.json#/$defs/id" },
+    "input_digest": { "$ref": "common.v1.schema.json#/$defs/sha256" },
+    "output": { "description": "Any JSON value. Null when there is an error." },
+    "output_digest": {
+      "anyOf": [{ "$ref": "common.v1.schema.json#/$defs/sha256" }, { "type": "null" }]
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "code"],
+          "properties": {
+            "kind": { "enum": ["failed", "usage", "refused", "drift", "abstained", "unavailable", "internal"] },
+            "code": { "$ref": "common.v1.schema.json#/$defs/reason" }
+          }
+        },
+        { "type": "null" }
+      ]
+    }
+  }
+}

@@ -15,10 +15,13 @@ def utc_ms(s: object) -> int | None:
     if not m:
         return None
     y, mo, d, h, mi, sec, ms = (int(x or 0) for x in m.groups())
+    # datetime has no year 0, and the contract allows it. The calendar repeats after 400 years, which are 146,097 days.
+    shift = 400 if y < 400 else 0
     try:
-        return (datetime(y, mo, d, h, mi, sec, ms * 1000, tzinfo=UTC) - _EPOCH) // timedelta(milliseconds=1)
+        at = datetime(y + shift, mo, d, h, mi, sec, ms * 1000, tzinfo=UTC)
     except ValueError:
         return None
+    return (at - _EPOCH) // timedelta(milliseconds=1) - (146_097 * 86_400_000 if shift else 0)
 
 
 def is_utc(s: object) -> bool:

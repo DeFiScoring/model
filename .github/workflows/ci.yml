@@ -89,6 +89,57 @@ jobs:
         env:
           DSI_WEBSITE_REPO: ${{ runner.temp }}/website.git
 
+  # The native code and its agreement with the frozen JavaScript version (#108, #110). It adds to the checks above and replaces none.
+  native:
+    name: Native contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Rust
+        working-directory: native/rust
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --locked --release --example peer
+      - name: Python
+        run: |
+          pipx run ruff==0.16.9 check migration
+          pipx run mypy==2.3.1 --config-file migration/mypy.ini
+          python3 migration/contracts/clients/python/client.py verify migration/contracts/vectors
+      - name: Go
+        working-directory: migration/contracts/clients/go
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go build -o "$RUNNER_TEMP/peer-go" .
+          "$RUNNER_TEMP/peer-go" verify ../../vectors
+      - name: TypeScript
+        working-directory: migration/contracts/clients/typescript
+        run: |
+          npm ci --ignore-scripts
+          npm run check
+          node client.mts verify ../../vectors
+      - name: Fetch the frozen JavaScript version
+        run: |
+          commit="$(python3 -c 'import json; print(json.load(open("migration/legacy-inventory.v1.json"))["baseline"])')"
+          git fetch --quiet --depth 1 origin "$commit"
+          git worktree add --quiet --detach "$RUNNER_TEMP/legacy" "$commit"
+          cd "$RUNNER_TEMP/legacy" && npm ci --ignore-scripts
+      - name: Compare
+        run: |
+          peer=native/rust/target/release/examples/peer
+          python3 migration/contracts/generate.py --legacy "$RUNNER_TEMP/legacy" --check
+          python3 migration/contracts/differential.py --legacy "$RUNNER_TEMP/legacy" --rust "$peer"
+          python3 migration/contracts/interop.py --rust "$peer" --go "$RUNNER_TEMP/peer-go"
+
   # No Node here: the runtime has to install and run without it. The comparison with the JavaScript reference is a local
   # step, because it needs a merge of open pull requests. The known answers in tests/ run here.
   python:
