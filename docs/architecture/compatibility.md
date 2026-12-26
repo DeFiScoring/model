@@ -29,6 +29,8 @@ At `ea48e264fc64`, no upstream contract declares itself accepted, so no row is `
 3. the licence result is `cleared`;
 4. the approval is currently valid.
 
+Each answer names `locked_commit` and `compared_commit`. An old revision can only show what had changed by then, so use the newest one. More than one `--rev` is refused.
+
 The gate refuses every file today. It blocks only the file asked about. Reading the pinned revision for analysis stays allowed.
 
 ## Rebuild

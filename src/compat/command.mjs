@@ -16,7 +16,10 @@ const json = (p) => JSON.parse(readFileSync(p, "utf8"));
 
 /** where: other files and options of the lock, for tests. */
 export function run(argv, io, { files = FILES, options } = {}) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { website: { type: "string" }, rev: { type: "string" } } });
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { website: { type: "string" }, rev: { type: "string", multiple: true } } });
+  // Of two revisions the last one would win without a word.
+  if (values.rev?.length > 1) fail("usage", "one_revision_only");
+  const rev = values.rev?.[0];
   const [action, ...paths] = positionals;
   const website = () => values.website ?? process.env.DSI_WEBSITE_REPO ?? fail("usage", "website_clone_required", "pass --website DIR or set DSI_WEBSITE_REPO");
   if (action === "lock") {
@@ -33,15 +36,15 @@ export function run(argv, io, { files = FILES, options } = {}) {
     return same ? EXIT.ok : EXIT.drift;
   }
   if (action === "drift") {
-    const d = drift(website(), json(files.lock), values.rev ?? fail("usage", "rev_required"));
+    const d = drift(website(), json(files.lock), rev ?? fail("usage", "rev_required"));
     io.out(pretty(d));
     return d.changes.length ? EXIT.drift : EXIT.ok;
   }
   if (action === "gate") {
     if (!paths.length) fail("usage", "path_required");
     const lock = json(files.lock);
-    const driftedPaths = values.rev ? drift(website(), lock, values.rev).changes.map((c) => c.path) : null, reviews = json(files.reviews);
-    const results = paths.map((p) => importGate(lock, reviews, p, { at: new Date().toISOString(), driftedPaths }));
+    const compared = rev ? drift(website(), lock, rev) : null, driftedPaths = compared?.changes.map((c) => c.path) ?? null, reviews = json(files.reviews);
+    const results = paths.map((p) => ({ ...importGate(lock, reviews, p, { at: new Date().toISOString(), driftedPaths }), locked_commit: lock.product.commit, compared_commit: compared?.to ?? null }));
     io.out(pretty(results));
     return results.every((r) => r.allowed) ? EXIT.ok : EXIT.refused;
   }

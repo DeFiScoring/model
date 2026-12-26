@@ -94,7 +94,8 @@ test("the command refuses an approved file that drifted or was not compared, and
   for (const [k, v] of Object.entries({ map: pretty(f.map), lock: pretty(lock), matrix: renderMatrix(lock), reviews: pretty({ reviews: [{ path: C, sha256, licence: "cleared", decision }] }) })) writeFileSync(files[k], v);
   const dsi = (...argv) => { let out = ""; const exit = run([...argv, "--website", f.r.dir], { out: (s) => { out += s; } }, { files, options: { count: 4 } }); return { exit, out }; }, reason = (r) => JSON.parse(r.out)[0].reason;
   const plain = dsi("gate", C); assert.deepEqual([plain.exit, reason(plain)], [3, "drift_not_checked"]);
-  const same = dsi("gate", C, "--rev", f.base); assert.deepEqual([same.exit, reason(same)], [0, "approved"]);
+  const same = dsi("gate", C, "--rev", f.base); assert.deepEqual([same.exit, reason(same)], [0, "approved"]); assert.deepEqual([JSON.parse(same.out)[0].compared_commit, JSON.parse(plain.out)[0].compared_commit], [f.base, null]);
+  assert.throws(() => dsi("gate", C, "--rev", f.base, "--rev", f.base), { code: "one_revision_only" });
   const next = f.r.commit({ [C]: '{"status":"accepted" }' }), moved = dsi("gate", C, "--rev", next); assert.deepEqual([moved.exit, reason(moved)], [3, "upstream_drift"]);
   assert.equal(dsi("verify").exit, 0); writeFileSync(files.matrix, "other"); const differs = dsi("verify"); assert.deepEqual([differs.exit, differs.out.split(" ")[0]], [4, "differs"]);
 });
