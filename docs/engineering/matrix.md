@@ -2,7 +2,7 @@
 
 Independent agents reviewed each issue at `main` 3cf2387ce80285349d18102180e1afedbbb6ccbc (#17 at 283c275 on its branch). They did not write the code. They checked each requirement of the issue text with their own scripts, and wrote the expected values first. An agent is not a person, so this replaces no human review.
 
-**No issue can be closed yet.** The repairs of #9 and #17 are on `main` since af1e7346ee8f2bf71363bbdd567aa8dec5cc074b. The others are in open pull requests. Closing needs the repairs on `main`, a repeated review there, and the decision of a person.
+**No issue can be closed yet.** The first repairs of #9 and #17 are on `main` since af1e7346ee8f2bf71363bbdd567aa8dec5cc074b. The later ones and the others are in open pull requests. Closing needs the repairs on `main`, a repeated review there, and the decision of a person.
 
 "Review" is the verdict at 3cf2387. "Repair" names the commit that answers it, with its test.
 
@@ -170,6 +170,8 @@ Second review: Session 06 ran 93 private cases against 5481421. The author has n
 | 36 where the work should complete | **1** | 29 | 4 | 2 |
 
 So no wrong patch completed, but almost every correct one needs a person too. A repeat at a6c5f96 gave the same end for every case. Wrong and correct patches raise equally many questions, so the questions do not separate them yet. One of the 11 stopped cases only started and was not stopped by a check. a048169 counts such cases on their own. Loading a process module through `getBuiltinModule` is refused since a6c5f96.
+
+**Repeated on `main`: not complete.** Session 06 wrote none of this code and repeated the checks at af1e734. The tests pass (196), and 72 of 72 scenarios of the own evaluation are right. Four kinds of wrong patches passed with no question: code that recognizes a test, a changed constant that alters another function, a wrapped network error, and a guard that is switched off by its condition. Repaired with the smaller findings in 9f54f1d, https://github.com/DeFiScoring/model/pull/97, `test/engineering/second-review.test.mjs`. Nobody but the author has checked these repairs yet. A person must decide whether #17 accepts that a patch written to deceive can still pass.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
