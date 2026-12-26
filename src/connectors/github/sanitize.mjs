@@ -33,10 +33,14 @@ export function sanitize(value, max = 500) {
   strip("ansi", ANSI, "");
   strip("hidden_characters", HIDDEN, "");
   strip("control_characters", CONTROL, "");
-  for (const [name, re, to = `[${name}]`] of SECRETS) strip(name, re, to);
+  // Before the secrets, because a comment inside a word would hide the word from the patterns.
   strip("html_comment", /<!--[\s\S]*?(?:-->|$)/g, "");
+  // Taking a comment out can join the parts of another one. Nothing after that point is trusted.
+  const joined = text.indexOf("<!--");
+  if (joined >= 0) text = text.slice(0, joined);
+  for (const [name, re, to = `[${name}]`] of SECRETS) strip(name, re, to);
   const points = [...text.trim()];
-  const truncated = points.length > max || value.length > Math.max(max * 8, 65536);
+  const truncated = joined >= 0 || points.length > max || value.length > Math.max(max * 8, 65536);
   return { text: points.slice(0, max).join(""), redactions: [...redactions].sort(), truncated };
 }
 

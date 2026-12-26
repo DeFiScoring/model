@@ -65,7 +65,8 @@ export function createClient({ repo, transport, cache = new Map(), maxPages = 30
    */
   async function list(value, key = null) {
     const items = new Map();
-    const visited = new Set();
+    const visited = new Set(), pages = new Map();
+    const idOf = (row) => String(row.id ?? row.number ?? row.filename);
     let url = value;
     let total = null;
     let reason = null;
@@ -80,13 +81,19 @@ export function createClient({ repo, transport, cache = new Map(), maxPages = 30
       if (!Array.isArray(rows)) { reason = "unexpected_shape"; break; }
       if (key && Number.isInteger(r.body.total_count)) { if (total !== null && total !== r.body.total_count) reason = "total_changed"; total = r.body.total_count; }
       for (const row of rows) {
-        const id = String(row.id ?? row.number ?? row.filename);
+        const id = idOf(row);
         if (items.has(id)) reason ??= "list_changed_between_pages";
         items.set(id, row);
       }
+      pages.set(href, rows.map(idOf).join());
       url = nextLink(r.link);
     }
     if (!reason && total !== null && total !== items.size) reason = "short_of_total";
+    // An entry that disappears moves the others forward, so one can slip between two pages. Then an earlier page looks different now.
+    if (!reason && total === null) for (const [href, ids] of [...pages].slice(0, -1)) {
+      let again; try { again = (await get(href)).body; } catch (e) { if (e.code === "rate_limited") throw e; again = null; }
+      if (!Array.isArray(again) || again.map(idOf).join() !== ids) { reason = "list_changed_between_pages"; break; }
+    }
     return { items: [...items.values()], complete: reason === null, reason };
   }
 
