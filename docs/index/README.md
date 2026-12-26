@@ -17,13 +17,13 @@ dsi index impact --repo DIR --name OWNER/REPO --rev REV src/store.js#latest
 - **Edges**: `imports`, `calls`, `reads-table`, `writes-table`, `migrates`, `implements-route`, `references-route`, `cites`, `runs`, `uses` and `tested-by`. `uses` means that a function or constant is read, passed on or named as a type without a call. Each has a basis, a fixed confidence and a `source` file that holds its span. Confidence is a rank, not a measured probability.
 - **Unresolved**: each reference of a known form that did not resolve, with a reason. Nothing is guessed. A command or a decision record that names a missing or excluded file is listed too. Names in ordinary text, strings and comments are not references and are not listed.
 
-`policy.v1.json` excludes symlinks, submodules, secrets, holdouts, dependencies, generated files and files over 1 MiB. Metadata alone decides. The evaluation tasks and their tests, `evaluation/` and `test/evaluation/`, are excluded too, so that an answer cannot reach a model through the index. A change there is therefore not in an impact answer.
+`policy.v1.json` excludes symlinks, submodules, secrets, holdouts, dependencies, generated files and files over 1 MiB. Metadata alone decides. The evaluation tasks and their tests, `evaluation/` and `test/evaluation/`, are excluded too, so that an answer cannot reach a model through the index. The same holds for `eval/`, `evals/`, these names below `packages/` and similar roots, and every directory named `answers` or `answer_key`. `src/evaluation/` is ordinary code and stays in. A change there is therefore not in an impact answer.
 
 ## Updates
 
 An update parses changed blobs only and then links every file again, so it must equal a full build. An index from the store is checked once, while it is read, and is frozen after that. `delta.invalidated` lists each file that reaches a change through any edge in the old or new graph. It is wide on purpose. A changed extractor or policy, or a damaged index, is refused with `index_not_reusable`. Build it again then.
 
-Impact has no depth limit unless you set one. When a limit leaves something out, the answer says so in `cut`.
+Impact has no depth limit unless you set one. When a limit leaves something out, the answer says how many steps: `cut` for the depth and `cut_confidence` for the confidence.
 
 ## Measured results
 

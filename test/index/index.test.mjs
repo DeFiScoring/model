@@ -304,3 +304,23 @@ test("other spellings of held-out directories are left out too", () => {
   for (const path of ["holdouts/a.mjs", "pkg/held_out/a.mjs", "HeldOut/a.mjs", "test/holdout/a.mjs", "docs/answer_key.md"]) assert.equal(why(path), "restricted-heldout", path);
   for (const path of ["src/holdouts.mjs", "src/withheld/output.mjs"]) assert.equal(why(path), null, path);
 });
+
+test("a file named like a built-in property is a file, in a full build and in an update", (t) => {
+  const r = syntheticRepo(t), names = ["constructor", "toString", "hasOwnProperty", "valueOf"], odd = Object.fromEntries(names.map((n) => [n, "plain\n"]));
+  const first = r.commit({ "src/a.js": "export const a = 1;\n" }), second = r.commit(odd), third = r.commit(Object.fromEntries(names.map((n) => [n, null])));
+  const one = buildIndex({ repo: r.dir, name: "example/app", rev: first }), two = updateIndex(one, { repo: r.dir, rev: second }), three = updateIndex(two, { repo: r.dir, rev: third });
+  assert.equal(two.digest, buildIndex({ repo: r.dir, name: "example/app", rev: second }).digest); assert.deepEqual(two.delta.changed, [...names].sort()); assert.deepEqual(three.delta.removed, [...names].sort());
+  for (const n of names) assert.deepEqual([two.index.files[n].role, two.index.files[n].tests], [null, 0]);
+});
+
+test("an impact answer says how many steps the confidence limit left out", (t) => {
+  const r = syntheticRepo(t), rev = r.commit({ "src/a.js": "export function a() { return 1; }\n", "src/b.js": 'import { a } from "./a.js";\nexport function b() { return a(); }\n' }), { index } = buildIndex({ repo: r.dir, name: "example/app", rev });
+  const all = impact(index, "src/a.js", { minConfidence: 0 }), strict = impact(index, "src/a.js", { minConfidence: 1 });
+  assert.equal(all.cut_confidence, 0); assert.ok(all.reached.length > strict.reached.length); assert.ok(strict.cut_confidence > 0); assert.equal(strict.cut, 0);
+});
+
+test("other usual places of evaluation answers are not indexed, and code about evaluation is", () => {
+  const { excluded } = compilePolicy(), why = (path) => excluded({ path, mode: "100644", type: "blob", bytes: 1, validPath: true });
+  for (const p of ["evals/a.js", "eval/a.js", "test/evals/a.js", "pkg/evaluation/a.js", "packages/core/evals/a.js", "src/answers/a.json", "x/answer_key/a.json", "x/answer_key.json", "x/answer-key-2.json", "x/answer-keys"]) assert.equal(why(p), "restricted-heldout", p);
+  for (const p of ["src/evaluation/keep.js", "src/evaluator.js", "src/answers.js", "src/answer-keyboard.js", "src/eval.js"]) assert.equal(why(p), null, p);
+});
