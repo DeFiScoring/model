@@ -107,6 +107,8 @@ Two gaps are the same in both. When both nodes share one upstream and finality s
 
 At `18048c87` three families fail, all where the sources change after the calibration period. When two sources merge into one, `chain_incident` is still given on that one witness, in all 180 ticks. When one source splits in two, or a second one joins, the verdict stays an abstention. In a gap after a confirmed stall, 98 ticks are `none`; the label wants the incident or an abstention there, and its author was unsure. All 122 abstentions counted against it follow a source that another one had contradicted.
 
+Repeated after the author of the classifier had seen these scores, so this is a regression check only: at `2db7affe` the merged sources are no longer counted twice, 10 of 12 families are found, no settled tick is wrong and no quiet tick raises an alarm. The other two families stay abstentions on purpose, because the definitions do not believe independence that is only claimed after calibration.
+
 First scores of the fifth set:
 
 | Version | Incident families found in full | Quiet families without a false alarm | Settled ticks right |

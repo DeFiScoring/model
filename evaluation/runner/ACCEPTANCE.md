@@ -23,7 +23,7 @@ The four that belong to this session count as implemented only once the pull req
 | #25 | Replay, walk-forward, counterexamples and packet on synthetic data. Concentration limits checked against website commit `fe8ebacd`. | Review by a person. |
 | #26 | Timeline, corrections, delivery, detection comparison and checked explanations on synthetic data. | Review by a person. |
 | #33 | Design, dry run and the recommendation to defer. | A reviewed decision by the owner. |
-| #50 | The committed receipt was repeated in a clean checkout: every output digest is the same. A fifth evaluation set found 19 of 20 incident families, a sixth set on finality 13 of 14, a seventh on witnesses and gaps 6 of 12. | Review by a person. Merge of the new finality rule. A stall seen only through one shared upstream gives `none`, and missing finality records can give an alarm. The open pull request 94 repairs both, but still counts one witness as two when the sources change after calibration. It depends on #21, #22 and #26. |
+| #50 | The committed receipt was repeated in a clean checkout: every output digest is the same. A fifth evaluation set found 19 of 20 incident families, a sixth set on finality 13 of 14, a seventh on witnesses and gaps 6 of 12. | Review by a person. Merge of the new finality rule. A stall seen only through one shared upstream gives `none`, and missing finality records can give an alarm. The open pull request 94 repairs both. It depends on #21, #22 and #26. |
 
 ## Blocked
 
@@ -89,7 +89,7 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 | 88 at `c81e4b9` | 35 of 36 new sentences seen, on `main` 33, and fewer wrong ones. | "This can be closed as a duplicate of #2." is lost, but read on `main`. |
 | 89 at `4a84374` | A registered second name cannot verify, in any spelling tried but Cyrillic letters. A rival that opens later stops the work. | An unregistered name can verify. A fork that changes a workflow file is ignored. It needs 95 first. |
 | 91 at `a6c5f96`, with 74 and 76 to 79 | 9 of 21 wrong patches stop, and no right one is refused. | Most work, right or wrong, waits for a person. |
-| 94 at `18048c8` | All ten calculation faults that were found. No false alarm on the seventh set. | One witness counts as two when sources merge after calibration. |
+| 94 at `2db7affe` | All ten calculation faults that were found. No false alarm on the seventh set. Sources that merge after calibration count as one. | Two sources that become independent after calibration are not believed. The definitions say so on purpose. |
 | 95 at `c60dbef` | `..`, `.`, `//`, backslashes and U+2028 are in no scope, in the contracts too. | An excluded directory without a final `/` does not cover its files. |
 
 **Unseen work for #17.** An agent that had not seen the application wrote 29 private challenges with 85 patches and froze them before the first run (digest `ffee3738d3857aa05e00fc5fdb5aeb5603e5aa5ffe93c1c813ed7302e2f9e12a`). The owner gets totals only.
@@ -103,7 +103,7 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 
 So wrong work no longer completes, but nearly all right work goes to a person as well, and right and wrong patches raise about the same number of questions. One case that must not start does start on every version. The last column is the second use of the set. A third use at `a6c5f96` gave the same result in every case. No model wrote these patches. An AI agent kept the set in the same machine as this session, so no independent custodian vouches for it, and it cannot count for a qualification.
 
-**Calculations of #21, #23 and #24.** A reviewer who wrote none of the code fixed 10,198 expected values before reading the calculation code, then ran the unmerged commit `9863a972`. The arithmetic matches except for the zero price above. Eight smaller faults went to the owner, among them a network check that accepts a match on the first block alone. A few one-line functions were seen by accident beforehand. At `18048c87` the same cases pass, except two that say unknown where a position with a price of 0 can be liquidated. All 66 loss ranges match. Deployed contracts were not checked.
+**Calculations of #21, #23 and #24.** A reviewer who wrote none of the code fixed 10,198 expected values before reading the calculation code, then ran the unmerged commit `9863a972`. The arithmetic matches except for the zero price above. Eight smaller faults went to the owner, among them a network check that accepts a match on the first block alone. A few one-line functions were seen by accident beforehand. At `2db7affe` all of them match, but 231 of 300 vault cases need an explanation: the reference converts any amount, and the code refuses to pay out more than the vault holds. A check from the inputs alone found all 1,690 returned vault values equal, and all 710 refusals right. All 66 loss ranges match the reference model; two of the values fixed beforehand repeated the old error and were replaced by its own certain part. Deployed contracts were not checked.
 
 ## Decisions for a person
 
