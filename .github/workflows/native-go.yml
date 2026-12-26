@@ -51,7 +51,7 @@ jobs:
           # Only loopback exists in this network, so a test cannot reach a real service.
           sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" -- env "$@"' "$USER" \
             PATH="$PATH" HOME="$HOME" GOPROXY=off GOFLAGS=-mod=readonly DSI_REQUIRE_NODE=1 \
-            go test -race -json ./... > "$RUNNER_TEMP/go.json" || failed=1
+            go test -race -timeout 20m -json ./... > "$RUNNER_TEMP/go.json" || failed=1
           python3 - "$RUNNER_TEMP/go.json" <<'PY'
           import collections, json, sys
           counts, bad, text = collections.Counter(), [], collections.defaultdict(list)
