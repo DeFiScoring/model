@@ -57,3 +57,10 @@ test("a specification says who owns the change, how it is released and what cann
   const s = backlog([issue(3)]), { spec } = buildSpec({ issue: 3, kind: "d1_migration", targets: ["migrations/1.sql"] }, { snapshot: s, report: reconcile(s).report });
   assert.deepEqual(specProblems(spec, { snapshot: s }), []); assert.equal(spec.sections.ownership[0].basis, "cited"); assert.ok(spec.sections.rollout.some((x) => x.basis === "unknown")); assert.match(spec.sections.reversibility[0].text, /does not undo a migration/);
 });
+
+test("other words for a duplicate or a replacement are found, and the same words about code are not", () => {
+  const found = (line) => { const s = backlog([issue(14), issue(15, { body: `${line}\n\n${issue(15).body}` })]); return s.issues.find((x) => x.number === 15).parsed.relations.map((r) => [r.kind, r.number]); };
+  for (const s of ["Superseded by **#14**.", "Replaced by #14", "This issue was replaced by #14.", "Obsolete, see #14"]) assert.deepEqual(found(s), [["superseded_by", 14]], s);
+  for (const s of ["dup of #14", "Dupe: #14", "Same as #14"]) assert.deepEqual(found(s), [["duplicate_of", 14]], s);
+  for (const s of ["The old store was replaced by #14.", "It is not the same as #14.", "Same as #14, but for the queue.", "The format is the same as #14 uses."]) assert.deepEqual(found(s), [], s);
+});

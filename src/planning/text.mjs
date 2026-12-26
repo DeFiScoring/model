@@ -132,7 +132,10 @@ function ownership(text, bare, heads) {
   return { owned_paths: unique(found, (x) => x.path), unclear };
 }
 
-const RELATIONS = [["duplicate_of", /\bduplicates?(?: of)?\b/gi], ["superseded_by", /\bsuperseded by\b/gi], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
+// These words are also said about parts of the code. They count only when the sentence is about the issue itself.
+const OWN = (words) => new RegExp(`(?<=^\\W*(?:(?:this|the) (?:issue|task) (?:is|was|has been) |(?:this|it) (?:is|was|has been) |(?:is|was) )?)${words}\\b`, "gi");
+const RELATIONS = [["duplicate_of", /\b(?:duplicates?|dupe?s?)(?: of)?\b/gi], ["duplicate_of", OWN("same as\\b(?!.{0,60}\\b(?:but|except)\\b)")],
+  ["superseded_by", /\bsuperseded by\b/gi], ["superseded_by", OWN("(?:replaced by|obsolete[,;:]? (?:see|use))")], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
 
 /** @returns facts with character offsets into `source`, so that each one can be cited */
 export function parseIssue(repo, title, source) {
