@@ -1,6 +1,7 @@
 // Gaps that a later review found: who may decide, who may cancel, whose receipt counts and what a crash leaves behind.
 import assert from "node:assert/strict";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { runTask } from "../../src/orchestration/run.mjs";
 import { TaskStore, returnSubject } from "../../src/orchestration/store.mjs";
@@ -165,4 +166,12 @@ test("an excluded name covers what is below it, a list in another form is refuse
   const s = open(t), x = task("a", { scope: { read: ["src/"], write: ["src/a/"], exclude: ["src/a/keys"] } }); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(1)); s.start(x.id, writer, at(1), k);
   assert.throws(() => s.submit(x.id, writer, k, { files: ["src/a/keys/x.mjs"] }, at(2)), code("candidate_outside_scope")); assert.throws(() => s.submit(x.id, writer, k, { changes: [{ path: "src/b/x.mjs" }] }, at(2)), code("candidate_path_unclear"));
   s.beginEffect(x.id, writer, k, "w", {}, at(30)); assert.throws(() => s.cancel(x.id, lead, at(10)), code("clock_moved_back")); assert.equal(s.cancel(x.id, lead, at(31)).state, "expired");
+});
+
+test("a review that an older database already holds is known, although the table of used decisions is new", (t) => {
+  const file = path.join(tempDir(t), "t.sqlite"), at2 = { anchor: path.join(tempDir(t), "a.json"), authenticate: (e) => e }, old = new TaskStore(file, at2);
+  const a = task("a"), b = task("b", { scope: a.scope, target: { ...a.target, base_sha: "d".repeat(40) } }), c = seal(old, a), given = secure(c); old.review(a.id, "security", given, at(3)); old.close();
+  const db = new DatabaseSync(file); db.exec("DROP TABLE decisions"); db.close();
+  const s = new TaskStore(file, at2); t.after(() => s.close()); assert.throws(() => s.review(a.id, "security", given, at(4)), code("already_reviewed"));
+  s.review(a.id, "verification", verify(a, c), at(4)); assert.equal(seal(s, b), c); assert.throws(() => s.review(b.id, "security", structuredClone(given), at(4)), code("decision_of_another_task"));
 });
