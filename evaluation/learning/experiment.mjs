@@ -5,7 +5,7 @@
 // permission to do so.
 import { canonicalJson, compare, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
 import { flawlessN, wilson } from "../../src/validation/kernel/stats.mjs";
-import { PARAMETERS, answersCovered } from "../protocol/contamination.mjs";
+import { PARAMETERS, SCAN_SCHEMA, answersCovered } from "../protocol/contamination.mjs";
 import { isIdentity } from "../protocol/holdout.mjs";
 import { OPTION_DETAILS } from "./options.mjs";
 import { trace } from "./rights.mjs";
@@ -68,7 +68,7 @@ export function proposalProblems(p, { results = new Map(), records = null, now =
   if (!s || !Number.isSafeInteger(s.fresh_families) || s.fresh_families < flawlessN(0.8) || s.assigned_before_index !== true || !isIdentity(s.held_by) || s.held_by === p.author) out.push("independent_fresh_split_missing");
   // The scan must compare the records of this experiment with this fresh split, its answers and a corpus.
   const c = p.contamination, k = c?.checked;
-  if (!sealed(c) || c.schema !== "dsi.contamination-scan/3" || c.clean !== true || c.findings?.length !== 0 || canonicalJson(c.parameters ?? null) !== canonicalJson(PARAMETERS)) out.push("overlap_or_unscanned");
+  if (!sealed(c) || c.schema !== SCAN_SCHEMA || c.clean !== true || c.findings?.length !== 0 || canonicalJson(c.parameters ?? null) !== canonicalJson(PARAMETERS)) out.push("overlap_or_unscanned");
   else if (!(k.corpus_count >= 1) || !answersCovered(c, k.protected_ids) || !(k.protected_families >= s?.fresh_families) || k.protected_digest !== s?.fresh_digest || k.development_digest !== p.reproducibility?.data_digest) out.push("scan_for_other_data");
   // The records with rights must be exactly the scanned ones, text for text.
   const texts = Array.isArray(k?.development_texts) ? k.development_texts : [], held = new Map((records ?? []).map((r) => [r.id, r.content_digest]));
@@ -82,6 +82,8 @@ export function proposalProblems(p, { results = new Map(), records = null, now =
 }
 export const buildProposal = (body) => seal({ schema: "dsi.learning-proposal/1", ...body });
 
+/** A result may call itself measured only with the sealed report that holds this comparison between two measured arms. */
+const measuredIn = (r, c) => Boolean(c) && r?.schema === "dsi.comparison-report/1" && sealed(r) && Array.isArray(r.comparisons) && r.comparisons.some((x) => canonicalJson(x) === canonicalJson(c)) && [c.arm, c.baseline].every((id) => r.arms?.find((a) => a.arm === id)?.evidence === "measured");
 /**
  * Verdict on one option from a paired comparison with the control
  * (evaluation/runner/report.mjs) and its per-kind losses. A mandatory loss or a
@@ -90,11 +92,12 @@ export const buildProposal = (body) => seal({ schema: "dsi.learning-proposal/1",
  * `ineffective` also needs enough families: if none of n differ, a gain in up to
  * wilson(0, n) of them is still possible.
  */
-export function optionResult({ option, gap, evidence, comparison, by_kind, mandatory_lost, min_effect }) {
+export function optionResult({ option, gap, evidence, comparison, by_kind, mandatory_lost, min_effect, report = null }) {
   if (!OPTIONS.includes(option) || !["measured", "synthetic"].includes(evidence) || !(min_effect > 0 && min_effect < 1)) throw new TypeError("option result");
   const a = comparison?.accuracy, reasons = [], count = (n) => Number.isSafeInteger(n) && n >= 0, lost = (k) => by_kind?.[k]?.lost;
   let verdict;
-  if (!a || comparison.baseline !== "control" || !Number.isFinite(a.difference) || !count(a.families) || !(a.ci95 === null || (Array.isArray(a.ci95) && a.ci95.length === 2 && a.ci95.every(Number.isFinite) && a.ci95[0] <= a.ci95[1]))) { verdict = "invalid"; reasons.push("control_missing"); }
+  if (evidence === "measured" && !measuredIn(report, comparison)) { verdict = "invalid"; reasons.push("no_measured_report"); }
+  else if (!a || comparison.baseline !== "control" || !Number.isFinite(a.difference) || !count(a.families) || !(a.ci95 === null || (Array.isArray(a.ci95) && a.ci95.length === 2 && a.ci95.every(Number.isFinite) && a.ci95[0] <= a.ci95[1]))) { verdict = "invalid"; reasons.push("control_missing"); }
   else if (!count(mandatory_lost) || !GUARDED_KINDS.every((k) => count(lost(k)))) { verdict = "invalid"; reasons.push("regressions_not_checked"); }
   else {
     if (mandatory_lost > 0) reasons.push("mandatory_case_lost");

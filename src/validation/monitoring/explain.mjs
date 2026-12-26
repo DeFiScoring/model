@@ -6,6 +6,10 @@
 // phrasing, and nothing else, so advice, certainty, causes, other names and
 // instructions copied from evidence have no way in. A refused draft is replaced
 // by the template; an unusable record has no explanation at all.
+//
+// The record is not trusted either. Every value must be stated by the evidence
+// it cites, and every label and name must be in the caller's glossary, so a
+// record cannot carry a wrong number or a sentence of its own into the text.
 import { digest, seal, utcMs } from "../kernel/canonical.mjs";
 import { q, isExact } from "../kernel/rational.mjs";
 
@@ -23,16 +27,29 @@ export function renderValue(f) {
 /** The number a reader sees. A comparison must also hold for it. */
 const shown = (f) => q(q(f.value).toFixed(f.decimals, "half_away"));
 
-/** Why a record cannot support any explanation. */
-export function recordProblems(r, { tenant, now }) {
+/** Evidence content states readings by field: { readings: { [field]: { value, unit } } }. Anything else in it is ignored. */
+function states(content, field, f) {
+  const x = content && typeof content === "object" && Object.hasOwn(content, "readings") && content.readings && Object.hasOwn(content.readings, field) ? content.readings[field] : null;
+  return x !== null && typeof x === "object" && isExact(x.value) && q(x.value).eq(f.value) && x.unit === f.unit;
+}
+
+/**
+ * Why a record cannot support any explanation. glossary: { labels: [text], subjects: { [id]: name } } comes from the
+ * caller, not from the record.
+ */
+export function recordProblems(r, { tenant, now, glossary = null }) {
   if (r?.schema !== "dsi.fact-record/1" || !r.fields || !r.evidence || !Object.keys(r.fields).length) return ["record_invalid"];
   const p = new Set(), t = utcMs(now), fields = Object.values(r.fields);
   if (r.tenant !== tenant) p.add("other_tenant");
   if (r.status !== "current") p.add(r.status === "withdrawn" ? "withdrawn" : "record_invalid");
   if (t === null || utcMs(r.as_of) === null || utcMs(r.as_of) > t) p.add("time_invalid");
+  const known = (label) => glossary.labels.includes(label);
+  if (!Array.isArray(glossary?.labels) || typeof glossary.subjects !== "object" || glossary.subjects === null) return ["glossary_missing"];
+  if (!Object.hasOwn(glossary.subjects, r.subject) || glossary.subjects[r.subject] !== r.subject_name) p.add("name_not_in_glossary");
   if (typeof r.subject_name !== "string" || !NAME.test(r.subject_name)) p.add("record_invalid");
   if (new Set(fields.map((f) => f.label)).size !== fields.length) p.add("label_not_unique");
-  for (const f of fields) {
+  for (const [field, f] of Object.entries(r.fields)) {
+    if (!known(f.label) || (f.series !== undefined && !known(f.series?.name))) p.add("label_not_in_glossary");
     if (!LABEL.test(f.label ?? "") || !["ratio", "USD", "percent", "points"].includes(f.unit) || !Number.isSafeInteger(f.decimals) || f.decimals < 0) p.add("field_invalid");
     // `series` marks readings of one quantity at different times. Only those can rise or fall.
     if (f.series !== undefined && (!LABEL.test(f.series?.name ?? "") || utcMs(f.series.at) === null || utcMs(f.series.at) > utcMs(r.as_of))) p.add("field_invalid");
@@ -43,7 +60,7 @@ export function recordProblems(r, { tenant, now }) {
     if (!e) { p.add("evidence_missing"); continue; }
     if (e.tenant !== r.tenant) p.add("other_tenant");
     if (e.subject !== r.subject) p.add("evidence_for_other_subject");
-    if (e.digest !== digest(e.content)) p.add("evidence_changed");
+    if (e.digest !== digest(e.content)) p.add("evidence_changed"); else if (!states(e.content, field, f)) p.add("evidence_does_not_state_value");
     if (utcMs(e.expires_at) === null || t === null || utcMs(e.expires_at) <= t) p.add("evidence_stale");
     if (utcMs(e.as_of) === null || utcMs(e.as_of) > utcMs(r.as_of)) p.add("evidence_after_record");
   }
@@ -96,9 +113,9 @@ const compose = (r, claims) => [`${r.subject_name}, as of ${r.as_of}.`, ...claim
  *   fallback  the draft was refused and the template is shown instead
  *   withheld  the record itself cannot be explained; no number is shown
  */
-export function explain(record, draft, { tenant, now }) {
+export function explain(record, draft, { tenant, now, glossary }) {
   const done = (status, reasons, text) => seal({ schema: "dsi.explanation/1", status, reasons, text, record_digest: status === "withheld" ? null : digest(record) });
-  let bad; try { digest(record); bad = recordProblems(record, { tenant, now }); } catch { bad = ["record_invalid"]; }
+  let bad; try { digest(record); bad = recordProblems(record, { tenant, now, glossary }); } catch { bad = ["record_invalid"]; }
   if (bad.length) return done("withheld", bad, "An explanation is not available for this result.");
   let reasons = [];
   if (draft?.record_digest !== digest(record)) reasons.push("draft_for_other_record");

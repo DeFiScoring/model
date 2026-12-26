@@ -1,0 +1,99 @@
+# Acceptance status of the 38 implementation issues
+
+Measured at `3cf2387` (`main`) on 2026-12-26. The issue text decides what counts. Merged code is not acceptance.
+
+**No issue is ready for closure.** No merged pull request has an approving review by a person. Every issue asks for a second reviewer, and human approval for a merge.
+
+| Status | Count | Issues |
+|---|---|---|
+| Ready for closure | 0 | |
+| Implemented, independent review required | 5 | #4, #25, #26, #33, #50 |
+| Incomplete, engineering work required | 26 | #2, #3, #6 to #13, #15 to #24, #27, #30, #47, #48, #49, #51 |
+| Blocked by an outside or human prerequisite | 7 | #5, #14, #28, #29, #31, #32, #46 |
+
+**Who checked.** Four AI reviewers worked in clean checkouts. None of them wrote the code that they checked. This is AI verification, not human approval. The sessions that own the issues have the steps to reproduce each finding. Findings from a review are marked "confirmed" when a second AI session also found them in the code.
+
+## Implemented, independent review required
+
+The four that belong to this session count as implemented only once the pull request that adds this file is merged. Its author may not accept them.
+
+| Issue | Evidence | Still needed |
+|---|---|---|
+| #4 | 100 public cases with owner and status. Gates refuse provisional, incomplete and contaminated evidence. | Review by a person. The owner approves the metric dictionary and names a custodian. |
+| #25 | Replay, walk-forward, counterexamples and packet on synthetic data. Concentration limits checked against website commit `fe8ebacd`. | Review by a person. |
+| #26 | Timeline, corrections, delivery, detection comparison and checked explanations on synthetic data. | Review by a person. |
+| #33 | Design, dry run and the recommendation to defer. | A reviewed decision by the owner. |
+| #50 | The committed receipt was repeated in a clean checkout: every output digest is the same. A fifth evaluation set found 19 of 20 incident families. | Review by a person. Acceptance of the limit on short finality stalls, and that limit in the definitions. It depends on #21, #22 and #26. |
+
+## Blocked
+
+| Issue | Exact prerequisite |
+|---|---|
+| #5 | The approved export of the real register, and a second person who reviews 88 tab decisions |
+| #14 | The owner names the host image and kernel, and a separate system user for the broker |
+| #28 | An approved local model and runtime (#6, #10), a qualified sandbox (#14), a custodian with private cases (#4). Three of four arms are unrun. |
+| #29 | The same model and runtime. Every comparison ran on stand-ins. |
+| #31 | A person who did not write the runbook follows it, and recovery targets accepted by the owner |
+| #32 | Approved hardware, model and energy meter, and prices from the owner |
+| #46 | The authorized historical file. The issue also asks for a measured adoption comparison. |
+
+## Incomplete
+
+"Figures" means the performance at a fixed size and at twice that size that the issue asks for.
+
+| Issue | Missing or wrong on `main` | Open pull request |
+|---|---|---|
+| #2 | The compatibility gate skips the drift check without `--rev`. Three modules run website code without the gate. No test for secret redaction. | 63 |
+| #3 | An audit check during writes can report a sound chain as broken. Stop waits for the write lock. Figures. | 62 |
+| #6 | Sizing gives a number when the total parameter count is unknown (confirmed). | 68 |
+| #7 | No PDF parsing: PDF is refused. The parser process has no network block of its own. Figures. | 67 |
+| #8 | Admission accepts an unsigned decision when no authenticator is given (confirmed). Figures. | 67 |
+| #9 | A file named `constructor` stops the index. Markers and one holdout directory are indexed. | |
+| #10 | The website's own contract suite never ran. Two adapters were tried against a stand-in only. Figures. | 68 |
+| #11 | A task that is rejected and later accepted never counts (confirmed). An open reservation is left out of the cost. Figures. | 68 |
+| #12 | All 10 paraphrased development questions are refused. Twice the load is not measured. | 67 |
+| #13 | An unsupported claim can pass (confirmed). `ask --path` reads evaluation files. Research releases are not connected. | 68 |
+| #15 | A redaction gap, and a long description loses its linked issues (both confirmed). Paging can lose records. | |
+| #16 | The task store runs without an authenticator (confirmed). An expired lease is not swept by the runner. | |
+| #17 | 20 of 21 wrong patches written against its checks are accepted. A flaky failure can get a patch. | 74 |
+| #18 | A writer with a second name can verify their own work (confirmed). The test-integrity check is weak. | |
+| #19 | Copies under two upstream names count as two origins. Figures. | 67 |
+| #20 | Figures. Invalidation takes four times as long for twice the fan-out. | |
+| #21 | Figures. The website's conformance interface is not used. | |
+| #22, #23, #24 | Figures only. #24 also has an open joint with replay. | |
+| #27 | Withdrawing a record can leave search hits (confirmed). | 67 |
+| #30 | Closing accepts an unsigned decision and says so in the record. Figures. | 67 |
+| #47 | The signed path is optional for knowledge, memory and the hosted adapter. | 62 |
+| #48 | Four joints are open. No rehearsal covers the open pull requests. | |
+| #49 | Some ways to say that an issue is superseded are not seen. | |
+| #51 | A writer with a second name can verify their own work (confirmed). No fork case. | |
+
+Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check.
+
+## Decisions for a person
+
+1. Name a custodian for private cases, who did not build the evaluated system.
+2. Approve or change the metric dictionary, the sample sizes and the gates.
+3. Approve one local model with its licence, and the hardware for it.
+4. Decide on the host image, the kernel and the broker's system user.
+5. Review the merged code of the five issues above.
+6. Decide on ties at concentration limits, and when a changed scoring rule needs a new version. This belongs to the website.
+7. Accept or reject the recommendation to defer any weight change (#33).
+
+## Repeat it
+
+In a clean checkout of the commit, with Node 22.18 or later:
+
+```bash
+npm ci
+```
+
+```bash
+npm run check
+```
+
+```bash
+node evaluation/runner/regression.mjs
+```
+
+`npm run check` skips the comparisons with the website unless `DSI_WEBSITE_REPO` and `DSI_WEBSITE_CHECKOUT` are set. A skipped test is not a pass.

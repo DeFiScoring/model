@@ -11,7 +11,8 @@ import { withoutNotes } from "./notes.mjs";
 /** Fixed settings. A gate accepts only a scan that used exactly these. */
 export const PARAMETERS = Object.freeze({ near_duplicate: 0.6, containment: 0.8, shingle: 5, min_contained_shingles: 8, min_prompt_shingles: 4, code_window: 14, code_overlap: 0.8, min_answer_chars: 16, protected_split: "heldout", tasks_in_corpus_block: true });
 const P = PARAMETERS;
-export const CODES = Object.freeze(["exact_duplicate", "normalized_duplicate", "renamed_duplicate", "near_duplicate", "shared_prompt", "shared_family", "shared_root_cause", "shared_lineage", "temporal_order", "answer_in_corpus", "canary_in_corpus", "task_in_corpus", "input_invalid"]);
+export const SCAN_SCHEMA = "dsi.contamination-scan/4";
+export const CODES = Object.freeze(["exact_duplicate", "normalized_duplicate", "renamed_duplicate", "near_duplicate", "shared_prompt", "shared_family", "shared_root_cause", "shared_lineage", "temporal_order", "answer_in_corpus", "canary_in_corpus", "task_in_corpus", "input_invalid", "families_not_independent"]);
 
 // Letters of other scripts that look like Latin ones.
 const LOOKALIKE = new Map(Object.entries({ а: "a", е: "e", о: "o", р: "p", с: "c", у: "y", х: "x", і: "i", ј: "j", ѕ: "s", ԁ: "d", һ: "h", ӏ: "l", в: "b", к: "k", м: "m", н: "h", т: "t", α: "a", ο: "o", ε: "e", ι: "i", κ: "k", ν: "v", ρ: "p", τ: "t", υ: "u", χ: "x" }));
@@ -122,7 +123,11 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
   if (new Set(good.map((c) => c.id)).size !== good.length) add("input_invalid", null, null, "duplicate case ids");
   for (let i = 0; i < good.length; i++) for (let j = i + 1; j < good.length; j++) {
     const a = good[i], b = good[j];
-    if (a.split === b.split) continue;
+    if (a.split === b.split) {
+      // Two protected families that share a text, a cause or a lineage are one family. Counting them as two would fake the sample size.
+      if (a.split === P.protected_split && a.family !== b.family) { const same = resemblance(a.f, b.f).map((x) => x[0]); if (same.length) add("families_not_independent", a.id, b.id, same.join(",")); }
+      continue;
+    }
     for (const [code, detail] of resemblance(a.f, b.f)) add(code, a.id, b.id, detail);
     // Protected cases must postdate everything a system could have been built on.
     const [h, d] = a.split === P.protected_split ? [a, b] : b.split === P.protected_split ? [b, a] : [null, null];
@@ -147,16 +152,20 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
   findings.sort((x, y) => compare(key(x), key(y)));
   const ofSplit = (s) => good.filter((c) => c.split === s);
   return seal({
-    schema: "dsi.contamination-scan/3", clean: findings.length === 0, findings, scanned_by,
+    schema: SCAN_SCHEMA, clean: findings.length === 0, findings, scanned_by,
     checked: {
       case_count: good.length, protected_ids: ofSplit(P.protected_split).map((c) => c.id).sort(compare), protected_digest: setDigest(ofSplit(P.protected_split)), development_digest: setDigest(ofSplit("development")),
-      protected_families: new Set(ofSplit(P.protected_split).map((c) => c.family)).size, development_texts: ofSplit("development").map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])), answer_ids: [...new Set(goodAnswers.map((a) => a.id))].sort(compare),
-      corpora: docs.map((c) => [String(c?.id), digest(String(c?.text))]).sort((a, b) => compare(a[0], b[0])), corpus_count: docs.length, answer_count: new Set(goodAnswers.map((a) => a.id)).size, answers_not_searchable_as_text: goodAnswers.filter((a) => !searchable(a)).length,
+      protected_families: new Set(ofSplit(P.protected_split).map((c) => c.family)).size, protected_partition: partitionDigest(ofSplit(P.protected_split)), development_texts: ofSplit("development").map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])), answer_ids: [...new Set(goodAnswers.map((a) => a.id))].sort(compare),
+      corpora: docs.map((c) => [String(c?.id), digest(String(c?.text))]).sort((a, b) => compare(a[0], b[0])), corpus_count: docs.length, answer_count: new Set(goodAnswers.map((a) => a.id)).size, without_canary: withoutCanary(ofSplit(P.protected_split).map((c) => c.id), goodAnswers), answers_not_searchable_as_text: goodAnswers.filter((a) => !searchable(a)).length,
     },
     parameters: { ...PARAMETERS },
   });
 }
 /** True when the scan looked for the answer of every one of these cases. A count alone could hide which were left out. */
 export const answersCovered = (scan, ids) => Array.isArray(scan?.checked?.answer_ids) && ids.every((id) => scan.checked.answer_ids.includes(id));
+/** Which cases belong together, without the names of the families. records: [{ id, family }] */
+export const partitionDigest = (records) => { const m = new Map(); for (const r of records) m.set(r.family, [...(m.get(r.family) ?? []), r.id]); return digest([...m.values()].map((ids) => ids.sort(compare)).sort((a, b) => compare(a[0], b[0]))); };
+/** A paraphrase shares no text with its case. Only a canary that was copied along gives it away, so every private case needs its own. */
+const withoutCanary = (ids, answers) => { const uses = new Map(); for (const a of answers) uses.set(a.canary, (uses.get(a.canary) ?? 0) + 1); return ids.filter((id) => { const c = answers.find((a) => a.id === id)?.canary; return typeof c !== "string" || c.length < 16 || uses.get(c) > 1; }).sort(compare); };
 /** Identifies a set of case records by content. */
 export const setDigest = (records) => digest(records.map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])));

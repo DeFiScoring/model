@@ -25,6 +25,7 @@ import { runStage } from "../../../evaluation/runner/workflows.mjs";
 import families from "../../../evaluation/runner/eval-answers/role-families.mjs";
 import { adjudicate } from "../../../evaluation/runner/eval-answers/adjudicate.mjs";
 import { rig, task as gatewayTask } from "../../inference/support.mjs";
+import { D } from "../helpers.mjs";
 
 const S = suite(), SET = { slots: S.manifest.slots, tasks: S.tasks.tasks, answers: S.answers.answers }, KEY = new Map([...SET.answers, ...roleSuite().answers].map((a) => [a.id, a])), D1 = "1".repeat(64);
 const part = (ids) => { const at = ids.map((id) => SET.slots.findIndex((s) => s.id === id)); return { slots: at.map((i) => SET.slots[i]), tasks: at.map((i) => SET.tasks[i]), answers: at.map((i) => SET.answers[i]) }; };
@@ -127,7 +128,8 @@ const stage = (over = {}) => { let t = Date.parse("2026-02-01T00:00:00Z"); retur
 test("a measurement does not start while a prerequisite is open; a rehearsal runs and proves nothing", async () => {
   let calls = 0; const no = await stage({ source: "measured", open_prerequisites: [47], execute: async () => { calls++; } }); assert.deepEqual([no.status, no.assessment.status, calls], ["not_started", "blocked", 0]);
   const r = await stage(); assert.equal(r.assessment.status, "insufficient"); assert.deepEqual(r.assessment.reasons, ["not_a_measurement", "not_fresh_independent_tasks"]);
-  assert.equal((await stage({ source: "measured", split: "heldout", contamination_digest: D1 })).assessment.status, "provisional"); await assert.rejects(stage({ source: "real" })); await assert.rejects(stage({ stage: 3 })); await assert.rejects(stage({ registration: { ...registration, stage: 2, registered_by: "x" } }));
+  const heldout = registration.runs.baseline.map((t) => D(t.task, "heldout", { family: t.family })), contamination = scan({ cases: [D("dev", "development"), ...heldout], answers: heldout.map((t) => ({ id: t.id, type: "json", expected: { value: `${t.text} answer` } })), corpora: [{ id: "c", text: "unrelated notes" }] });
+  assert.equal((await stage({ source: "measured", split: "heldout", contamination })).assessment.status, "provisional"); assert.equal((await stage({ source: "measured", split: "heldout" })).assessment.status, "insufficient"); await assert.rejects(stage({ source: "real" })); await assert.rejects(stage({ stage: 3 })); await assert.rejects(stage({ registration: { ...registration, stage: 2, registered_by: "x" } }));
 });
 test("a stopped or crashed run continues without repeating a task that may have had effects", async () => {
   const cp = memory(), seen = []; let n = 0; const execute = async ({ task }) => { seen.push(task); return good(); };

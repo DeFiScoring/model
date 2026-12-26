@@ -12,7 +12,7 @@ import { scan } from "../../../evaluation/protocol/contamination.mjs";
 import { D } from "../helpers.mjs";
 
 const NOW = "2026-06-01T00:00:00Z", LATER = "2027-01-01T00:00:00Z";
-const rec = (id, over = {}) => ({ id, origin: "synthetic", split: "development", author: "writer", admitted_by: "reviewer", admission: "admitted", classification: "synthetic", content_digest: digest(D(id, "development").text), licence: "own work", consent: "granted", revoked_at: null, parents: [], rights: [{ purpose: "train-experiment", granted: true, reference: "r", expires_at: LATER }], ...over });
+const rec = (id, over = {}) => ({ id, origin: "synthetic", split: "development", author: "writer", admitted_by: "reviewer", admission: "admitted", classification: "synthetic", content_digest: digest(D(id, "development").text), licence: "own-work", consent: "granted", revoked_at: null, parents: [], rights: [{ purpose: "train-experiment", granted: true, reference: "r", expires_at: LATER }], ...over });
 const T = (records, ids = ["a"], purpose = "train-experiment") => trace(records, ids, { purpose, now: NOW });
 
 test("a record is usable only with a current right for this purpose", () => {
@@ -31,7 +31,10 @@ test("a problem anywhere in the ancestry removes the record", () => {
 });
 
 const GAP = { category: "stale-source", families: 8, cases: 12, periods: 3 }, KEPT = { "domain-calculation": { lost: 0 }, "chain-reconstruction": { lost: 0 }, security: { lost: 0 } };
-const res = (option, difference, ci95, over = {}) => optionResult({ option, gap: GAP.category, evidence: "measured", comparison: { baseline: "control", accuracy: { difference, ci95, families: 80 } }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, ...over });
+/** An invented report that holds the comparison between two arms. */
+const reported = (comparison, evidence = "measured") => (comparison ? seal({ schema: "dsi.comparison-report/1", arms: [comparison.arm, comparison.baseline].map((arm) => ({ arm, evidence })), comparisons: [comparison] }) : null);
+const measure = (o) => optionResult({ report: reported(o.comparison), ...o });
+const res = (option, difference, ci95, over = {}) => measure({ option, gap: GAP.category, evidence: "measured", comparison: { arm: "candidate", baseline: "control", accuracy: { difference, ci95, families: 80 } }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, ...over });
 const FAILED = OPTIONS.slice(0, OPTIONS.indexOf("adapter")).map((o) => res(o, 0.01, [-0.01, 0.03]));
 const ctx = (rs = FAILED) => ({ results: new Map(rs.map((r) => [r.digest, r])), records: [rec("a")], now: NOW });
 const fresh = Array.from({ length: 20 }, (_, i) => D(`h${i}`, "heldout")), scanOf = (dev, held, answered = held) => scan({ cases: [...dev, ...held], answers: answered.map((c) => ({ id: c.id, type: "json", expected: { value: `${c.text} answer` } })), corpora: [{ id: "c", text: "unrelated notes" }] }), clean = scanOf([D("a", "development")], fresh);
@@ -57,7 +60,7 @@ test("weights are not discussed until retrieval, tools and prompts were measured
   assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.01, [-0.01, 0.03], { evidence: "synthetic" })]), ["simpler_option_not_measured:retrieval"]);
   for (const over of [{ comparison: null }, { by_kind: null, mandatory_lost: null }, { min_effect: 0.9 }]) assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.4, [0.3, 0.5], over)]), ["simpler_option_not_evaluated:retrieval"]);
   assert.deepEqual(p([...FAILED.slice(0, 2), seal({ option: "retrieval", gap: GAP.category, min_effect: 0.05, evidence: "measured" })]), ["simpler_option_not_evaluated:retrieval"]);
-  assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0, [0, 0], { comparison: { baseline: "control", accuracy: { difference: 0, ci95: [0, 0], families: 10 } } })]), ["simpler_option_undecided:retrieval"]); // ten families without a difference show little
+  assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0, [0, 0], { comparison: { arm: "candidate", baseline: "control", accuracy: { difference: 0, ci95: [0, 0], families: 10 } } })]), ["simpler_option_undecided:retrieval"]); // ten families without a difference show little
   assert.ok(proposalProblems(proposal(), { results: new Map() }).includes("simpler_option_not_evaluated:retrieval")); // a claim without its result
 });
 test("numerical regressions, a missing control and an uncertain effect defeat an improvement", () => {
@@ -66,7 +69,7 @@ test("numerical regressions, a missing control and an uncertain effect defeat an
   assert.deepEqual(v(0.3, [0.2, 0.4], { by_kind: { ...KEPT, "domain-calculation": { lost: 1, gained: 30 } } }), ["rejected", "numerical_regression"]);
   assert.deepEqual(v(0.3, [0.2, 0.4], { mandatory_lost: 1 }), ["rejected", "mandatory_case_lost"]); assert.deepEqual(v(0.3, [0.2, 0.4], { mandatory_lost: undefined }), ["invalid", "regressions_not_checked"]); for (const x of [{ by_kind: {} }, { mandatory_lost: -1 }, { by_kind: { ...KEPT, security: { lost: "many" } } }]) assert.equal(v(0.3, [0.2, 0.4], x)[0], "invalid");
   assert.deepEqual(v(0.1, [-0.02, 0.2]), ["uncertain", "effect_uncertain"]); assert.deepEqual(v(0.1, null), ["uncertain", "too_few_families"]); assert.deepEqual(v(0.01, [0, 0.03]), ["ineffective", "effect_below_minimum"]);
-  assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: null }), ["invalid", "control_missing"]); assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: { baseline: "other", accuracy: { difference: 0.1, ci95: [0.05, 0.15], families: 80 } } }), ["invalid", "control_missing"]);
+  assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: null }), ["invalid", "no_measured_report"]); assert.deepEqual(v(0.1, [0.05, 0.15], { evidence: "synthetic", comparison: null }), ["invalid", "control_missing"]); assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: { arm: "candidate", baseline: "other", accuracy: { difference: 0.1, ci95: [0.05, 0.15], families: 80 } } }), ["invalid", "control_missing"]);
 });
 test("the simplest effective option wins over a better-scoring complex one", () => {
   const yes = (o, d) => res(o, d, [d - 0.04, d + 0.04]);
@@ -153,7 +156,22 @@ test("ties between gaps have a fixed order, and a hypothesis has to be text", ()
   for (const over of [{ hypothesis: "" }, { hypothesis: 5 }, { metric: "" }]) assert.ok(proposalProblems(proposal(over), ctx()).includes("hypothesis_missing"));
 });
 test("a comparison without a usable control has no verdict", () => {
-  const verdict = (accuracy, baseline = "control") => optionResult({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison: { baseline, accuracy }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05 }).verdict, ok = { difference: 0.2, ci95: [0.1, 0.3], families: 80 };
+  const verdict = (accuracy, baseline = "control") => measure({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison: { arm: "candidate", baseline, accuracy }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05 }).verdict, ok = { difference: 0.2, ci95: [0.1, 0.3], families: 80 };
   assert.notEqual(verdict(ok), "invalid"); assert.equal(verdict(ok, "other"), "invalid");
   for (const bad of [{ difference: null }, { families: 0.5 }, { ci95: [0.3, 0.1] }, { ci95: [0.1] }, { ci95: [0.1, "0.3"] }, { ci95: "0.1" }]) assert.equal(verdict({ ...ok, ...bad }), "invalid", JSON.stringify(bad));
+});
+
+// ── attacks found by an independent review ─────────────────────────────────
+test("a licence that says nothing is a refusal", () => {
+  for (const licence of ["none", "unknown", "unreviewed", "proprietary - no training", " ", "own work", 5]) assert.deepEqual(T([rec("a", { licence })]).refused.a, ["licence_not_recognised"], String(licence));
+});
+test("a test double cannot be relabelled as a measurement", () => {
+  const comparison = { arm: "candidate", baseline: "control", accuracy: { difference: 0.2, ci95: [0.1, 0.3], families: 80 } }, go = (report) => { const r = optionResult({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, report }); return [r.verdict, ...r.reasons]; };
+  assert.deepEqual(go(reported(comparison)), ["effective"]);
+  const real = reported(comparison), other = reported({ ...comparison, accuracy: { ...comparison.accuracy, difference: 0.3 } });
+  for (const bad of [null, reported(comparison, "test-double"), other, { ...real, note: 1 }, seal({ ...real, schema: "other" }), seal({ ...real, arms: [] })]) assert.deepEqual(go(bad), ["invalid", "no_measured_report"]);
+});
+test("fresh families that share one text are not fresh families", () => {
+  const same = fresh.map((c) => ({ ...c, text: fresh[0].text })), s = scanOf([D("a", "development")], same);
+  assert.equal(s.clean, false); assert.ok(proposalProblems(proposal({ contamination: s, split: { fresh_families: 20, assigned_before_index: true, held_by: "custodian", fresh_digest: s.checked.protected_digest } }), ctx()).includes("overlap_or_unscanned"));
 });

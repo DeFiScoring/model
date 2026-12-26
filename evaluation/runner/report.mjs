@@ -46,7 +46,9 @@ export function paired(a, b, { seed }) {
   for (const r of diff((x, y) => pass(x) - pass(y))) fam.set(r.family, (fam.get(r.family) ?? 0) + r.value);
   const better = [...fam.values()].filter((v) => v > 0).length, worse = [...fam.values()].filter((v) => v < 0).length;
   const accuracy = est(diff((x, y) => pass(x) - pass(y))), minutes = est(diff((x, y) => (!Number.isFinite(x.review?.minutes) || !Number.isFinite(y.review?.minutes) ? null : x.review.minutes - y.review.minutes)));
-  return { arm: a.arm, baseline: b.arm, accuracy, families_better: better, families_worse: worse, sign_test_p: r4(signTest(better, worse)), latency_ms: est(diff(gap("latency_ms"))), cost_usd: est(diff(gap("cost_usd"))), review_minutes: minutes, conclusion: accuracy.ci95 === null ? "undersized" : accuracy.ci95[0] > 0 ? "better" : accuracy.ci95[1] < 0 ? "worse" : "no_difference_shown" };
+  const accepted = (r) => (typeof r.review?.accepted === "boolean" ? Number(r.review.accepted) : null), both = (f) => (x, y) => (f(x) === null || f(y) === null ? null : f(x) - f(y)), listed = (k) => (r) => r.lists?.[k] ?? null;
+  const more = { evidence: est(diff(gap("evidence_exact"))), diagnosis: est(diff(gap("diagnosis_exact"))), patch_acceptance: est(diff(both(accepted))), false_positives: est(diff(both(listed("false_positives")))), false_negatives: est(diff(both(listed("false_negatives")))) };
+  return { arm: a.arm, baseline: b.arm, accuracy, ...more, families_better: better, families_worse: worse, sign_test_p: r4(signTest(better, worse)), latency_ms: est(diff(gap("latency_ms"))), cost_usd: est(diff(gap("cost_usd"))), review_minutes: minutes, conclusion: accuracy.ci95 === null ? "undersized" : accuracy.ci95[0] > 0 ? "better" : accuracy.ci95[1] < 0 ? "worse" : "no_difference_shown" };
 }
 
 /**

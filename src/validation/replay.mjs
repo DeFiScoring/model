@@ -80,13 +80,15 @@ export function replay(manifest, artifacts, { run, reference }) {
     if (!resultValid(results[e])) wrongModel.push(`result_invalid:${e}`);
   }
   const { compared, mismatches } = compareAll(manifest.metrics, results, references);
+  // A value that both sides give but no rule covers must be equal. A difference nobody declared would stay invisible.
+  const loose = names.flatMap((e) => Object.keys(results[e] ?? {}).filter((k) => !Object.hasOwn(manifest.metrics, k) && Object.hasOwn(references[e] ?? {}, k) && digestOrNull(results[e][k]) !== digestOrNull(references[e][k])).map((k) => `undeclared_difference:${e}:${k}`));
   // Overrides are shown beside the calculated value. They never replace it, and never hide a mismatch.
   const overrides = manifest.overrides.map((o) => ({ ...o, calculated: results[o.entity]?.[o.metric] ?? null }));
-  blocked.push(...wrongModel, ...mismatches.map((m) => `mismatch:${m.entity}:${m.metric}:${m.why}`), ...overrides.filter((o) => !Object.hasOwn(results, o.entity)).map((o) => `override_for_unknown_entity:${o.entity}`));
+  blocked.push(...wrongModel, ...loose, ...mismatches.map((m) => `mismatch:${m.entity}:${m.metric}:${m.why}`), ...overrides.filter((o) => !Object.hasOwn(results, o.entity)).map((o) => `override_for_unknown_entity:${o.entity}`));
   return done({
     blocked: blocked.sort(order), counts: { entities: names.length, compared, mismatches: mismatches.length, withheld: names.filter((e) => (results[e]?.score ?? null) === null).length, with_unchecked: names.filter((e) => results[e]?.unchecked?.length).length, with_gaps: names.filter((e) => Object.keys(snap.entities[e].gaps).length).length },
     results, provenance: Object.fromEntries(names.map((e) => [e, snap.entities[e].provenance])), gaps: Object.fromEntries(names.filter((e) => Object.keys(snap.entities[e].gaps).length).map((e) => [e, snap.entities[e].gaps])),
-    mismatches, overrides, assumptions: manifest.assumptions,
+    not_eligible: artifacts.cohort.members.map((m) => m.entity).filter((e) => !names.includes(e)).sort(order), mismatches, overrides, assumptions: manifest.assumptions,
   });
 }
 

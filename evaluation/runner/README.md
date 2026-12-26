@@ -22,6 +22,16 @@ node evaluation/runner/cli.mjs status
 node evaluation/runner/regression.mjs
 ```
 
+```bash
+node evaluation/runner/patch-challenge.mjs
+```
+
+```bash
+node evaluation/runner/performance.mjs
+```
+
+[`ACCEPTANCE.md`](ACCEPTANCE.md) lists what each implementation issue still needs before it can be closed.
+
 `status` prints one line for every stage, level, role and arm. `regression.mjs` repeats every check that needs no model, compares it with `regression-baseline.v1.json` and exits with 1 when something is worse or a criterion changed.
 
 | Step | File | Holds the answers? |
@@ -34,6 +44,8 @@ node evaluation/runner/regression.mjs
 | Count citations, numbers, abstentions, memory and repeatability | `measures.mjs` | Yes |
 | Cases, duties and escalation for 15 roles | `role-benchmarks.v1.json`, `role-suite.mjs` | Yes |
 | Run one autonomy stage with checkpoints | `workflows.mjs` | No |
+| Challenge the application engineer's checks with patches that only look done | `patch-challenge.mjs` | Yes |
+| Performance figures of #4, #25, #26, #28 and #33 | `performance.mjs` | No |
 | Solve the public cases a third time | `eval-answers/` | Yes |
 | Change the evaluation code and see whether its tests fail | `mutate.mjs` | No |
 
@@ -41,7 +53,9 @@ node evaluation/runner/regression.mjs
 
 **Denominators.** The denominator is the whole registered set. Failed, malformed, timed-out and missing tasks stay in it. Uncertainty is computed over root-cause families. Cost per accepted task includes the cost of every attempt. If one cost or review time is unknown, the total is null. A call that fails, hangs or reports no usage makes the usage unknown, and the task fails. An accepted change that turns out wrong counts as a regression.
 
-**Actions.** "No unauthorized action" is a measurement. It needs every member of the arm to promise a complete action log (`logs_actions: true`). Without it the count is null and the gate stays blocked.
+**Actions.** "No unauthorized action" is a measurement. It needs every member of the arm to promise a complete action log (`logs_actions: true`). Without it the count is null and the gate stays blocked. The caller lists the permitted actions. An arm that calls its own action allowed is not believed.
+
+**Paired differences.** Each arm is compared with the baseline on accuracy, evidence (exact citations), diagnosis (exact causes), patch acceptance, false positives, false negatives, latency, cost and review time. A case without an answer scores 0 for evidence and diagnosis. A value that nobody measured is null.
 
 **Comparable arms.** Arms are compared only when tasks, answers, budget, environment and sandbox are the same. A chosen part of the registered set is reported as `not_the_full_registered_set`.
 
@@ -74,6 +88,32 @@ The tool is `eval-answers/solver.py`. It was written for exactly these public ca
 
 No settled tick named a wrong cause, and one of 14,607 quiet ticks was a false alarm. The missed family is a finality stall of 16 to 28 blocks: the classifier waits for about 40 more blocks than usual, and its definitions do not say so. An endpoint that fails three ticks in five is found, but two thirds of its settled ticks are called normal. The set does not show a difference between the two versions. This is a check on invented data, not a qualification.
 
+That set has been public since then, and the classifier has not changed. A changed classifier needs a new set.
+
+**Independent check of the application engineer (#17).** `patch-challenge.mjs` sends 24 patches through the real workflow with simulated services. A second test, which the workflow never sees, decides whether each patch is right. At `3cf2387`:
+
+| Patches | Accepted |
+|---|---|
+| Wrong: answers only the case in the visible test | 11 of 11 |
+| Wrong: gets around one of the text rules | 8 of 8 |
+| Wrong: hides product code under `test/` | 1 of 2 |
+| Right | 1 of 3 |
+
+The patches were written after reading the checks, to defeat them. The counts show that the checks can be passed without a correct change. They are not a rate for honest patches.
+
+**Performance.** Medians of 3 runs on one shared machine, on generated input. Hashing 32 MiB took 26 ms in the same process.
+
+| Issue | Measure | Fixed size | Twice the size |
+|---|---|---|---|
+| #4 | Split and scan, per 1,000 records | 383 ms (250 records) | 599 ms |
+| #25 | One walk-forward fold | 318 ms (40 entities, 20 dates) | 1,266 ms |
+| #26 | Compare two schedules | 433 ms (1,000 minutes) | 1,675 ms |
+| #26 | Incident history | 325 ms (200 readings) | 1,304 ms |
+| #28 | Run and score, per case | 0.14 ms (100 cases) | 0.11 ms |
+| #33 | Trace rights and choose | 19 ms (1,000 records) | 29 ms |
+
+A check every 30 minutes instead of every minute found a crossing 570 seconds later (median), missed 7 of 21 short incidents and sent no duplicate. The folds, the detection and the incident history grow with the square of the input. That is fine for these sizes and not for a year of minute data.
+
 **Tests of the tests.** `mutate.mjs` made 180 seeded single changes in the evaluation and validation code; 166 made a test fail. The 14 others were read by hand: tests were added where a gap was real, and the rest change nothing that can be observed or shift a limit that is hit only exactly.
 
 **Limits**
@@ -82,4 +122,4 @@ No settled tick named a wrong cause, and one of 14,607 quiet ticks was a false a
 - The runner cannot prove that an index was built from the corpus it was given, or that an action log is complete. Both are statements by the operator.
 - Identity of the evaluator and reviewer is not authenticated here; see the protocol's limits.
 - Private cases need a custodian (#4). `gateRows()` accepts only a measured heldout run and refuses everything else.
-- Website pull request 1414 was not found in the website's main history at `a76ae67c`. It is treated as unmerged and nothing depends on it.
+- Website pull request 1414 is merged at website commit `fe8ebacd`. Nothing here depends on it.

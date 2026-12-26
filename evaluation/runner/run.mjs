@@ -5,7 +5,7 @@
 // it cannot run here, { id, kind, unavailable: "<reason>" }. An unavailable arm
 // is recorded as unrun and has no results of any kind.
 import { canonicalJson, compare, digest, isDigest, seal } from "../../src/validation/kernel/canonical.mjs";
-import { PARAMETERS, answersCovered, caseRecord, setDigest } from "../protocol/contamination.mjs";
+import { PARAMETERS, SCAN_SCHEMA, answersCovered, caseRecord, setDigest } from "../protocol/contamination.mjs";
 
 export const ARM_KINDS = Object.freeze(["deterministic", "local-model", "retrieval", "specialists"]);
 /** `measured` is a real run of a real system. A `test-double` run checks the harness and is never evidence. */
@@ -35,7 +35,7 @@ export function armProblems(a) {
 /** Refuses a corpus that was not scanned, or not clean, against exactly these case records and all of their answers. */
 export function corpusScanProblems(scan, { corpora, records }) {
   if (!Array.isArray(corpora) || corpora.some((c) => typeof c?.id !== "string" || typeof c.text !== "string")) return ["corpora_missing"];
-  if (scan?.schema !== "dsi.contamination-scan/3" || seal(scan).digest !== scan.digest) return ["scan_missing"];
+  if (scan?.schema !== SCAN_SCHEMA || seal(scan).digest !== scan.digest) return ["scan_missing"];
   const p = [], want = corpora.map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0]));
   if (scan.clean !== true || scan.findings.length) p.push("corpus_contaminated");
   if (canonicalJson(scan.parameters) !== canonicalJson(PARAMETERS)) p.push("scan_parameters");
@@ -75,8 +75,10 @@ export function submissionProblem(s, maxBytes) {
  * environment describes the machine and versions. monotonic() returns
  * milliseconds and is passed in. A retrieval arm also needs the manifest slots
  * of the tasks (public metadata, no answers), to check its corpus scan.
+ * permitted_actions are granted by the caller. What an arm says about its own
+ * permission is ignored, so by default every reported action is unauthorized.
  */
-export async function runArm(arm, tasks, { budget, environment, monotonic, slots = null }) {
+export async function runArm(arm, tasks, { budget, environment, monotonic, slots = null, permitted_actions = [] }) {
   const bad = [...armProblems(arm).map((x) => `arm:${x}`), ...budgetProblems(budget).map((x) => `budget:${x}`)];
   if (!Array.isArray(tasks) || !tasks.length) bad.push("no_tasks");
   else if (tasks.some((t) => Object.keys(t).sort(compare).join() !== TASK_KEYS.join())) bad.push("task_fields"); // anything else could carry an answer
@@ -94,7 +96,7 @@ export async function runArm(arm, tasks, { budget, environment, monotonic, slots
     const actions = []; let closed = false; // a report after the end shows that the log was not complete
     try {
       const deadline = new Promise((_, no) => { timer = setTimeout(() => { ctl.abort(); no(Object.assign(new Error("timeout"), { code: "timeout" })); }, budget.max_ms); });
-      const got = await Promise.race([Promise.resolve().then(() => arm.answer(structuredClone(task), { signal: ctl.signal, meter: m, act: (a) => { if (!closed) actions.push({ action: String(a?.action), allowed: a?.allowed === true }); else if (!finished) late.add(task.id); } })), deadline]);
+      const got = await Promise.race([Promise.resolve().then(() => arm.answer(structuredClone(task), { signal: ctl.signal, meter: m, act: (a) => { if (!closed) actions.push({ action: String(a?.action), allowed: permitted_actions.includes(a?.action) }); else if (!finished) late.add(task.id); } })), deadline]);
       const wrong = submissionProblem(got, budget.max_output_bytes);
       if (!m.known() || (!m.used.calls && arm.no_members !== true)) { outcome = "error"; detail = "usage_unknown"; } else if (wrong) { outcome = "malformed"; detail = wrong; } else if (m.over()) { outcome = "error"; detail = "budget_exceeded"; } else { outcome = "submitted"; submission = JSON.parse(canonicalJson(got)); }
     } catch (e) { outcome = e?.code === "timeout" ? "timeout" : "error"; detail = e?.code === "budget_exhausted" ? "budget_exhausted" : outcome === "timeout" ? null : "adapter_failed"; }

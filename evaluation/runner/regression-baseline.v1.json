@@ -8,8 +8,7 @@
     "solver": "e2f68f95dd16f998d368ee2a7e83e78855af3512fb5c5f696e703a84d0349e21"
   },
   "problems": [
-    "exposure:reader_without_exclusion:ask-path-search",
-    "exposure:reader_without_exclusion:planning"
+    "exposure:reader_without_exclusion:ask-path-search"
   ],
   "tool_arm": {
     "passed": 76,

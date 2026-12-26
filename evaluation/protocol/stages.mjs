@@ -5,8 +5,9 @@
 // The best result this file gives is `provisional`: the counts are met and a
 // person still has to decide.
 import { readFileSync } from "node:fs";
-import { canonicalJson, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
+import { canonicalJson, compare, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
 import { wilson } from "../../src/validation/kernel/stats.mjs";
+import { PARAMETERS, SCAN_SCHEMA, answersCovered, partitionDigest } from "./contamination.mjs";
 import { isIdentity } from "./holdout.mjs";
 import { subjectProblems } from "./record.mjs";
 
@@ -86,11 +87,19 @@ function gainProblem(c) {
   return better || faster ? null : "no_measured_gain";
 }
 
+/** The scan itself, not only its digest: clean, with the fixed settings, and over exactly the registered tasks and families. */
+function freshTasks(scan, evidence, reg) {
+  if (!isObject(scan) || !sealed(scan) || scan.schema !== SCAN_SCHEMA || scan.digest !== evidence.contamination_digest || scan.clean !== true || scan.findings?.length !== 0 || canonicalJson(scan.parameters ?? null) !== canonicalJson(PARAMETERS)) return false;
+  const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, { id: t.task, family: t.family }])).values()], ids = tasks.map((t) => t.id).sort(compare);
+  return scan.checked?.corpus_count >= 1 && answersCovered(scan, ids) && canonicalJson(scan.checked.protected_ids) === canonicalJson(ids) && scan.checked.protected_partition === partitionDigest(tasks);
+}
+
 /**
+ * contamination: the sealed scan that evidence.contamination_digest names.
  * open_prerequisites: issue numbers without verified acceptance on main. The caller must state them; [] is a claim.
  * status: blocked (a prerequisite is open), unrun, refused (evidence unusable), failed, insufficient or provisional.
  */
-export function assessStage(stage, { open_prerequisites, registration = null, evidence = null, now }) {
+export function assessStage(stage, { open_prerequisites, registration = null, evidence = null, contamination = null, now }) {
   const spec = stageOf(stage); if (!spec) throw new TypeError("stage");
   if (!Array.isArray(open_prerequisites) || utcMs(now) === null) throw new TypeError("prerequisites and time are required");
   const base = { schema: "dsi.stage-assessment/1", track: "autonomy-stage", stage, name: spec.name, criteria_digest: criteriaDigest(), criteria_status: STAGES.status, assessed_at: now }, open = spec.prerequisites.filter((i) => open_prerequisites.includes(i));
@@ -105,7 +114,7 @@ export function assessStage(stage, { open_prerequisites, registration = null, ev
   if (spec.comparison) { const g = gainProblem(evidence.comparison); if (g) short.push(g); }
   // A rehearsal shows that the workflow runs. It is not evidence about an agent.
   if (evidence.source !== "measured") short.push("not_a_measurement");
-  if (evidence.split !== "heldout" || !isDigest(evidence.contamination_digest)) short.push("not_fresh_independent_tasks");
+  if (evidence.split !== "heldout" || !freshTasks(contamination, evidence, registration)) short.push("not_fresh_independent_tasks");
   if (short.length) return done("insufficient", short, extra);
   if (open.length) return done("blocked", open.map((i) => `prerequisite_open:${i}`), extra);
   return done("provisional", ["criteria_provisional", "independent_decision_required"], extra);

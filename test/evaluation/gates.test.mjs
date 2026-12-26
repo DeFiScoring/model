@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { scan } from "../../evaluation/protocol/contamination.mjs";
+import { partitionDigest, scan } from "../../evaluation/protocol/contamination.mjs";
 import { commit, opens, registryProblems } from "../../evaluation/protocol/holdout.mjs";
 import { assess, dictionaryProblems, evaluateGate, REQUIRED_GATES } from "../../evaluation/protocol/gates.mjs";
 import { sealed } from "../../src/validation/kernel/canonical.mjs";
@@ -119,7 +119,7 @@ test("the evidence decides neither which cases count nor their family or kind", 
   refuse((w) => { R(w)[calc][0].family = "f1"; }, "malformed_row");                                                            // self-declared family
   refuse((w) => { Object.assign(R(w).critical_security_tests[0], { count: 9, passed: false }); }, "malformed_row");
   refuse((w) => { R(w)[calc].push(R(w)[calc][0]); }, "duplicate_case");
-  const one = assess(rework((w) => { for (const e of w.registry.entries) if (e.kind === "security") e.family = w.registry.entries.find((x) => x.kind === "security").family; }));
+  const one = assess(rework((w) => { for (const e of w.registry.entries) if (e.kind === "security") e.family = w.registry.entries.find((x) => x.kind === "security").family; w.evidence.contamination.checked.protected_partition = partitionDigest(w.registry.entries); }));
   assert.equal(one.reason, "critical_security_tests:too_few_families");                                                         // 80 cases of one family
 });
 test("each required fault blocks promotion", () => {
@@ -174,4 +174,21 @@ test("this repository, as it stands, refuses qualification", () => {
   assert.deepEqual(registryProblems(registry), []);
   const a = assess(rework((w) => { w.registry = registry; }, { dict: dictionary() }));
   assert.equal(a.status, "refused"); assert.ok(a.refusals.includes("holdout_registry_not_active"));
+});
+
+// ── attacks found by an independent review ─────────────────────────────────
+test("copies of one text under different family names do not count as independent families", () => {
+  const I = scanInput(), first = {}, kind = new Map(world().registry.entries.map((e) => [e.id, e.kind]));
+  const clones = I.cases.map((c) => { const k = kind.get(c.id); if (!k) return c; first[k] ??= c.text; return { ...c, text: first[k] }; });
+  const s = scan({ ...I, cases: clones }); assert.equal(s.clean, false); assert.ok(s.findings.some((f) => f.code === "families_not_independent"));
+  assert.equal(assess(rework((w) => { w.evidence.contamination = s; })).status, "refused");
+});
+test("the registry and the scan must group the cases into the same families", () => {
+  const I = scanInput(), one = scan({ ...I, cases: I.cases.map((c) => (c.split === "heldout" ? { ...c, family: "one", root_cause: "one", lineage: "one" } : c)) }); assert.equal(one.clean, true);
+  const a = assess(rework((w) => { w.evidence.contamination = one; })); assert.equal(a.status, "refused"); assert.ok(a.refusals.some((r) => r.includes("families_differ_from_scan")), a.refusals.join());
+});
+test("every private case needs its own canary, because a paraphrase leaves no other trace", () => {
+  const I = scanInput(); for (const change of [(a, i) => (i ? a : { ...a, canary: undefined }), (a, i) => (i ? a : { ...a, canary: "short" }), (a, i) => (i > 1 ? a : { ...a, canary: "one-canary-for-two-cases" })]) {
+    const s = scan({ ...I, answers: I.answers.map(change) }); assert.equal(s.clean, true); const a = assess(rework((w) => { w.evidence.contamination = s; })); assert.equal(a.status, "refused"); assert.ok(a.refusals.some((r) => r.includes("protected_case_without_canary")), a.refusals.join());
+  }
 });

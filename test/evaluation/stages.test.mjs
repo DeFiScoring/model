@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { digest, seal } from "../../src/validation/kernel/canonical.mjs";
 import { STAGES, assessStage, register, stageEvidence, stageOf } from "../../evaluation/protocol/stages.mjs";
 import { PARTS, STATUSES, authorize, changed, holds, record, subjectProblems } from "../../evaluation/protocol/record.mjs";
-import { NOW, approval } from "./helpers.mjs";
+import { scan } from "../../evaluation/protocol/contamination.mjs";
+import { D as text, NOW, approval } from "./helpers.mjs";
 
 const T0 = "2026-05-01T00:00:00Z", T1 = "2026-05-02T00:00:00Z", T2 = "2026-05-03T00:00:00Z", D = (x) => digest(x);
 const subject = (over = {}) => ({ ...Object.fromEntries(PARTS.map((k) => [k, { id: `${k}-1`, digest: D(k) }])), ...over });
+const scanOf = (reg, over = () => ({})) => { const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, t])).values()].map((t, i) => text(t.task, "heldout", { family: t.family, root_cause: t.family, lineage: t.task, ...over(t, i) })); return scan({ cases: [text("dev", "development"), ...tasks], answers: tasks.map((t) => ({ id: t.id, type: "json", expected: { value: `${t.text} answer` } })), corpora: [{ id: "c", text: "unrelated notes" }] }); };
 /** An invented, complete package for one stage. change gets the parts before they are sealed. */
 function pack(n, change = () => {}, size = null) {
   const s = stageOf(n), runs = {}, rows = {};
@@ -19,8 +21,10 @@ function pack(n, change = () => {}, size = null) {
   const arms = ["team", "single-specialist"].map((arm) => ({ arm, evidence: "measured" }));
   const x = { reg: { stage: n, runs, registered_by: "custodian", registered_at: T0 }, ev: { stage: n, subject: subject(), source: "measured", split: "heldout", contamination_digest: D("scan"), measured_from: T1, measured_at: T2, operator: "operator", evaluator: "evaluator", builders: ["builder"], runs: rows, attachments: Object.fromEntries(s.attachments.map((a) => [a, D(a)])), comparison: s.comparison ? { schema: "dsi.comparison-report/1", budget_digest: D("b"), arms, comparisons: [{ arm: "team", baseline: "single-specialist", accuracy: { ci95: [0.01, 0.2] }, review_minutes: { ci95: null } }] } : null }, open: [] };
   change(x);
-  const registration = register(x.reg); if (x.ev.comparison) x.ev.comparison = seal(x.ev.comparison);
-  return assessStage(n, { open_prerequisites: x.open, registration, evidence: stageEvidence({ registration_digest: registration.digest, ...x.ev }), now: NOW });
+  const registration = register(x.reg);
+  // A scan of invented texts for the registered tasks. x.scan can replace or change it.
+  if (x.scan !== null) { x.scan = (x.scan ?? ((s) => s))(scanOf(x.reg)); if (x.ev.contamination_digest !== null) x.ev.contamination_digest = x.scan.digest; } if (x.ev.comparison) x.ev.comparison = seal(x.ev.comparison);
+  return assessStage(n, { open_prerequisites: x.open, registration, contamination: x.scan, evidence: stageEvidence({ registration_digest: registration.digest, ...x.ev }), now: NOW });
 }
 const fails = (n, change, why, status = "failed", size) => { const r = pack(n, change, size); assert.equal(r.status, status, JSON.stringify(r.reasons)); assert.ok(r.reasons.some((x) => x.includes(why)), JSON.stringify(r.reasons)); };
 const each = (x, f) => Object.values(x.ev.runs).forEach((rows) => f(rows));
@@ -97,4 +101,13 @@ test("a change of any measured part ends the record; a vague part is not a subje
   for (const k of PARTS) assert.deepEqual(changed(r, subject({ [k]: { id: `${k}-1`, digest: D("new") } })), [k]);
   assert.deepEqual(changed(r, subject({ model: { id: "latest", digest: D("model") } })), ["subject_unknown"]); assert.deepEqual(changed(r, {}), ["subject_unknown"]);
   assert.deepEqual(subjectProblems(subject({ model: { none: "deterministic tool" } })), []); assert.deepEqual(subjectProblems(subject({ evaluation: { none: "x" } })), ["evaluation_not_exact"]); assert.deepEqual(subjectProblems(null), ["missing"]); for (const v of [null, "text", { id: "a" }, { id: "a", digest: D(1), note: 1 }, { none: "" }, { none: "x", id: "a" }]) assert.deepEqual(subjectProblems(subject({ policy: v })), ["policy_not_exact"]);
+});
+
+test("the scan itself must be shown, and must cover the registered tasks and families", () => {
+  const why = "not_fresh_independent_tasks";
+  fails(1, (x) => { x.scan = null; x.ev.contamination_digest = D("any digest"); }, why, "insufficient");
+  fails(1, (x) => { x.scan = () => scanOf(x.reg, (t, i) => (i === 1 ? { text: text("t0", "heldout").text } : {})); }, why, "insufficient"); // two registered families, one text
+  fails(1, (x) => { x.scan = () => scanOf({ runs: { only: x.reg.runs.baseline.slice(1) } }); }, why, "insufficient");
+  fails(1, (x) => { x.scan = () => scanOf(x.reg, () => ({ family: "one" })); }, why, "insufficient");
+  fails(1, (x) => { x.scan = (s) => seal({ ...s, parameters: { ...s.parameters, protected_split: "none" } }); }, why, "insufficient");
 });

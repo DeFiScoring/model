@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PILLAR_VALUES, baseScores, coverages, pillarTies, scoresNear80, thresholdCounts } from "../../../src/validation/thresholds/check.mjs";
 import { PENALTY, baseScore, portfolioPillar, spreadBand, unitsToExceed } from "../../../src/validation/thresholds/reference.mjs";
-import { PIN, checkProduct } from "../../../src/validation/thresholds/product.mjs";
+import { PIN, checkProduct, compareCommits } from "../../../src/validation/thresholds/product.mjs";
+import { SCENARIOS, changedUnderOneVersion, minimalTies, runScenarios, versionMigrations } from "../../../src/validation/thresholds/scenarios.mjs";
 
-const cents = (p) => [Math.round(p.chains[0].tokens[0].valueFiat * 100), Math.round(p.portfolioFiat * 100)];
+const cents = (p) => { if (!p.success && p.success !== undefined) return [0, 100]; const total = Math.round(p.portfolioFiat * 100), top = p.chains[0].tokens[0]?.valueFiat; return [Number.isFinite(top) ? Math.round(top * 100) : total, total]; };
 const exact = { pillarPortfolioHealth: (p) => ({ value: portfolioPillar(...cents(p), p.activeChains) }), coverageOf: (o) => Object.keys(o).filter((k) => o[k].real).reduce((s, k) => s + { loan_reliability: 35, portfolio_health: 25, liquidity_provision: 15, governance: 10, account_age: 15 }[k], 0) / 100 };
 /** A product with one rule replaced. */
 const product = (change = {}) => ({ ...exact, computeWalletScore: async (_e, _w, { portfolio: p }, { model }) => {
@@ -54,4 +55,22 @@ test("the product at the pinned website commit", { skip: process.env.DSI_WEBSITE
   const r = checkProduct(process.env.DSI_WEBSITE_REPO); assert.equal(r.status, "completed", r.detail); assert.equal(r.same_score_code_as_pin, true);
   assert.equal(r.results.base_score.wrong, 0); for (const l of Object.values(r.results.pillar_bands.limits)) assert.equal(l.wrong_beside, 0);
   assert.equal(checkProduct(process.env.DSI_WEBSITE_REPO, "main").reason, "commit_not_full"); assert.equal(PIN.commit, r.commit);
+});
+
+test("the scenarios agree with an exact product, and show a change of version and a change without one", async () => {
+  const rows = await runScenarios(product()), of = (id) => rows.filter((r) => r.id === id).map((r) => r.score);
+  assert.equal(rows.length, 2 * SCENARIOS.length); assert.ok(rows.filter((r) => r.exact !== null).every((r) => r.agrees));
+  assert.deepEqual([of("at-80"), of("above-80"), of("above-80.05")], [[575, 575], [561, 511], [511, 511]]);
+  assert.deepEqual([of("revision-on-the-day"), of("revision-after-the-correction")], [[575, 575], [511, 511]], "a later correction does not reach back");
+  assert.deepEqual(versionMigrations(rows).map((m) => m.id), ["above-80", "huge-above-80"], "also one cent above 80% of ten billion");
+  assert.deepEqual(changedUnderOneVersion(rows, rows), []);
+  const later = rows.map((r) => (r.id === "at-80" && r.model === "2026.11" ? { ...r, score: r.score - 58 } : r)); assert.deepEqual(changedUnderOneVersion(rows, later), [{ id: "at-80", model: "2026.11", before: 575, after: 517 }]);
+});
+test("the smallest wrong tie is found, and none for an exact product", () => {
+  assert.deepEqual(Object.values(minimalTies(product(), { max_cents: 10_000 })), [null, null, null, null]);
+  const off = minimalTies(product({ pillarPortfolioHealth: (p) => ({ value: portfolioPillar(cents(p)[0] + (cents(p)[1] >= 60 ? 1 : 0), cents(p)[1], 1) }) }), { max_cents: 10_000 }); assert.deepEqual(off[80], { top_cents: 48, total_cents: 60, pillar: 28, exact: 38 });
+});
+test("a served version that changed between two website commits is reported", { skip: process.env.DSI_WEBSITE_REPO ? false : "set DSI_WEBSITE_REPO to run" }, () => {
+  const r = compareCommits(process.env.DSI_WEBSITE_REPO, "7c638794f5a8fa9101e690931517721b9c13602c"); assert.equal(r.status, "changed_under_one_version"); assert.deepEqual(r.changed.map((c) => [c.id, c.before, c.after]), [["debt-without-health-factor", 644, 586], ["debt-without-health-factor", 644, 586]]);
+  assert.equal(compareCommits(process.env.DSI_WEBSITE_REPO, "main").status, "refused");
 });
