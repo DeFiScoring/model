@@ -65,7 +65,7 @@ Second review: a file named `constructor` stopped the build, the confidence limi
 
 Repairs: ffad710 in https://github.com/DeFiScoring/model/pull/83. Tests are in `test/connectors/github/evidence.test.mjs`.
 
-Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed. Third round: a queue run against an older base still passed, and a packet could be checked without its pull request. Repaired in 63cf8c1. A queue run for another target branch is refused since b824381.
+Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed. Third round: a queue run against an older base still passed, and a packet could be checked without its pull request. Repaired in 63cf8c1. A queue run for another target branch is refused since 1532a64.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
