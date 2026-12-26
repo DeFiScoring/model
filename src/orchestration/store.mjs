@@ -403,8 +403,10 @@ export class TaskStore {
 
   /** A candidate that lists files stays inside the scope and the budget of its task. Of any other form the store knows nothing. */
   #inside({ mode, scope, budget }, body) {
-    const paths = Array.isArray(body?.files) ? body.files.map((f) => f?.path).filter((p) => typeof p === "string") : [];
+    const paths = Array.isArray(body?.files) ? body.files.map((f) => (typeof f === "string" ? f : f?.path)) : [];
     if (mode !== "write" || !paths.length) return;
+    // One entry that names its file in another way could hide a change.
+    if (paths.some((p) => typeof p !== "string" || p.split("/").some((x) => ["", ".", ".."].includes(x)))) fail("refused", "candidate_path_unclear");
     if (new Set(paths).size > budget.max_files) fail("refused", "candidate_too_large");
     if (paths.some((p) => !inScope(p, scope.write) || inScope(p, scope.exclude))) fail("refused", "candidate_outside_scope");
   }
@@ -437,6 +439,7 @@ export class TaskStore {
       const row = this.#row(id);
       const need = this.#required(row.doc);
       if (row.doc.state !== "running" || !row.candidate) fail("refused", "nothing_to_review");
+      if (this.#due(row, now) === "review") { this.#end(row, now, "expired", "review_overdue", "store"); return new DsiError("refused", "review_overdue"); }
       if (!need.includes(kind)) fail("refused", "review_not_required");
       if (problems("decision", decision).length || decision.kind !== "review") fail("usage", "invalid_decision");
       const who = decision.decided_by;

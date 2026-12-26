@@ -50,7 +50,7 @@ test("a receipt must name somebody who wrote this candidate", (t) => {
 test("a run takes over what a dead worker left, but only after its lease", async (t) => {
   const s = open(t), x = task("a"); s.propose(x, lead, at()); s.accept(x.id, lead, at());
   const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 10_000 }, at(1)); s.start(x.id, writer, at(1), k);
-  const go = (now) => runTask({ store: s, id: x.id, writer: writer2, worktree: "wt.1", clock: () => now, steps: { write: async () => ({ files: ["new"] }), verify: async ({ digest }) => { const v = verify(x, digest); return { ...v, receipt: { ...v.receipt, author: writer2 } }; }, security: async ({ digest }) => ({ decision: decision(security, { kind: "patch", digest }) }) } });
+  const go = (now) => runTask({ store: s, id: x.id, writer: writer2, worktree: "wt.1", clock: () => now, steps: { write: async () => ({ files: ["src/a/new.mjs"] }), verify: async ({ digest }) => { const v = verify(x, digest); return { ...v, receipt: { ...v.receipt, author: writer2 } }; }, security: async ({ digest }) => ({ decision: decision(security, { kind: "patch", digest }) }) } });
   await assert.rejects(go(at(5)), code("wrong_state")); assert.equal(s.get(x.id).lease.holder, writer.id, "the worker may still be alive");
   assert.equal((await go(at(45))).task.terminal_reason, "reviews_passed");
   assert.throws(() => s.submit(x.id, writer, k, { files: ["late"] }, at(46)), code("wrong_state"));
@@ -100,7 +100,8 @@ test("a stop during the write ends the run before the candidate is sealed", asyn
 
 test("a candidate that lists files stays in the scope and the budget of its task", (t) => {
   const s = open(t), x = task("a"); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(1)); s.start(x.id, writer, at(1), k);
-  for (const p of ["../etc/x", "/etc/x", "src/b/x.mjs"]) assert.throws(() => s.submit(x.id, writer, k, { files: [{ path: "src/a/x.mjs" }, { path: p }] }, at(2)), code("candidate_outside_scope"), p);
+  for (const files of [[{ path: "src/a/x.mjs" }, { file: "src/b/x.mjs" }], [{ path: ["src/b/x.mjs"] }], [{ path: "../etc/x" }], [{ path: "/etc/x" }], [{ path: "src/a/../../src/b/x.mjs" }], [null]]) assert.throws(() => s.submit(x.id, writer, k, { files }, at(2)), code("candidate_path_unclear"), JSON.stringify(files));
+  for (const p of ["src/b/x.mjs"]) assert.throws(() => s.submit(x.id, writer, k, { files: [{ path: "src/a/x.mjs" }, { path: p }] }, at(2)), code("candidate_outside_scope"), p);
   assert.throws(() => s.submit(x.id, writer, k, { files: Array.from({ length: x.budget.max_files + 1 }, (_, i) => ({ path: `src/a/${i}.mjs` })) }, at(2)), code("candidate_too_large"));
   s.submit(x.id, writer, k, { files: [{ path: "src/a/x.mjs" }] }, at(2)); assert.ok(s.candidate(x.id));
 });
@@ -135,4 +136,10 @@ test("a clock that went back writes and seals nothing", (t) => {
   const s = open(t), x = task("a"); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(10)); s.start(x.id, writer, at(10), k);
   assert.throws(() => s.beginEffect(x.id, writer, k, "w", {}, at(5)), code("clock_moved_back")); assert.throws(() => s.submit(x.id, writer, k, { files: [] }, at(5)), code("clock_moved_back"));
   assert.equal(s.beginEffect(x.id, writer, k, "w", {}, at(10)).run, true);
+});
+
+test("a review after the time limit ends the task, also when nobody swept", (t) => {
+  const s = open(t), x = task("a"), c = seal(s, x), late = at(90000), renew = (d) => ({ ...d, decided_at: late, expires_at: at(180000) }); // 25 hours
+  const v = verify(x, c); assert.throws(() => s.review(x.id, "verification", { ...v, decision: renew(v.decision) }, late), code("review_overdue"));
+  assert.deepEqual([s.get(x.id).state, s.get(x.id).terminal_reason], ["expired", "review_overdue"]);
 });
