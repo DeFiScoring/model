@@ -57,12 +57,11 @@ The reviews looked at `37a0ba2`, `9f33213` and `441c345`. They found 13, 12 and 
 | One signature, one effect, also with many processes and crashes | `test/authority`, own attacks of the agent with 9 processes and random kills | Automated, reviewed by an agent |
 | A signature for one purpose fits no other | `paths.test.mjs` tries each operation against all others | Automated |
 | Every decision path is known | `src/authority/decisions.v1.json`, checked against the source | Automated. The search uses patterns, so it can miss a new style |
-| No path takes unsigned decisions | [Trust map](trust-map.md): knowledge, memory, research and the lifecycle need changes by their owners | **Open** |
+| No path takes unsigned decisions | [Trust map](trust-map.md): knowledge, memory and the lifecycle need changes by their owners | **Open** |
 | Trust policy with real people, keys and issuers | The code refuses anything but test identities | **Owner decides** |
 | Security review by a person | – | **Person needed** |
 
 ## What a person does next
 
-1. Merge or reject the open pull request, then repeat the commands above on `main`.
-2. Name the backend for #14 and the owner of the trust policy for #47.
-3. Let an operator run `ops/runbooks/README.md` and a reviewer read `jail.c`, neither of whom took part in the work.
+1. Name the backend for #14 and the owner of the trust policy for #47.
+2. Let an operator run `ops/runbooks/README.md` and a reviewer read `jail.c`, neither of whom took part in the work.

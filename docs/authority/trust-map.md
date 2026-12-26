@@ -1,6 +1,6 @@
 # Trust map: what each approval relies on
 
-State of `main` at `3cf2387` on 26 December 2026, plus the changes of #47 in the pull request that updates this file.
+State of `main` at `046a76a` on 26 December 2026.
 
 [`src/authority/decisions.v1.json`](../../src/authority/decisions.v1.json) lists every place that acts on a decision. A test searches the source for them and fails on one that is not listed.
 
@@ -41,9 +41,9 @@ Before, `task_resolve` stood for release, rollback, restart, close and adoption.
 | Broker | `ledger.brokerApprovals()` | Refused |
 | Submission | `submitBundle` | Refused by the broker |
 | Task store | `createScheduler` | Refused if the adapter opened the store. Otherwise reviews are accepted and marked. Settling and adopting are refused |
-| Knowledge | `createAdmission` | **Accepted, and the record does not say so** |
+| Knowledge | `createAdmission` | Accepted and marked. Such a record fits only into a synthetic release. For any other, `buildProvenRelease()` asks the ledger, which also notices a reviewer who was withdrawn later and a stop |
 | Memory | `createAdmission` | Refused if the store uses the adapter's `authenticate`. Otherwise accepted and marked |
-| Research gap | `createResearch` | The same |
+| Research gap | `createResearch` | Refused, unless the call says that it is a simulation |
 | Hosted stub | `createHostedGate` | Reaches no transport if the adapter opened it. Otherwise it reaches the stub |
 | Rights grant | `createRights` | `createAdmission({ ready })` refuses an unsigned or withdrawn grant. Without it: accepted |
 | Lifecycle | `AuthorityPort` of #51 | Refused. The mock authority accepts keys that anybody can derive, and says so |
@@ -56,10 +56,10 @@ Who opens a broker session is still **named by the caller** (threat D13). No cod
 
 ## Requests to other owners
 
-1. **#8:** `admit()` should refuse without `authenticate`, unless the call says that it is a simulation. The record should say which it was. The release gate should ask `ledger.standing(request)`, because `outcome()` does not notice a reviewer who was withdrawn later.
-2. **#27, #30:** the same default for the memory store and the research queue.
+1. **#8:** `admit()` should refuse without `authenticate`, unless the call says that it is a simulation. Done: the record says which it was, and the release gate asks `ledger.standing(request)`.
+2. **#27:** the same default for the memory store. Done for the research queue (#30).
 3. **#28, #29:** an `authenticate` option for `createHosted().send()`.
-4. **#51:** use the operations above instead of `task_resolve`. `halted()` should also ask `authority.stopping()`. `verify()` should read everything in one `authority.read()`.
+4. **#51:** use the operations above instead of `task_resolve`. `halted()` should also ask `authority.stopping()`: until a stop is durable, the lifecycle still grants its simulated effects. `verify()` should read everything in one `authority.read()`.
 5. **#17:** the application passes unsigned reviews. That fits its synthetic work only. Anything else needs `createScheduler`.
 6. **#13, #4:** compare registered identities instead of names.
 7. **Whoever builds the host:** authenticate the actor before `openSession`.
