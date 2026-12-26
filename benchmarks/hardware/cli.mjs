@@ -1,7 +1,8 @@
-// node benchmarks/hardware/cli.mjs feasibility | plan | trial FILE.json
+// node benchmarks/hardware/cli.mjs inventory [DIR ...] | feasibility | plan | trial FILE.json
 import { readFileSync } from "node:fs";
 import { pretty } from "../../src/lib/canonical.mjs";
 import { CONTEXTS, REQUESTS, plan, refusals, runTrial, table } from "./trials.mjs";
+import { inventory } from "./inventory.mjs";
 import { fit, loadCandidates, loadHosts } from "./manifest.mjs";
 
 const gb = (n) => (n === null || n === undefined ? "unknown" : (n / 1e9).toFixed(1));
@@ -27,7 +28,8 @@ export function gate(spec, candidates = loadCandidates().candidates, hosts = loa
 
 if (import.meta.main ?? process.argv[1]?.endsWith("benchmarks/hardware/cli.mjs")) {
   const [action, file] = process.argv.slice(2);
-  if (action === "feasibility") process.stdout.write(feasibility());
+  if (action === "inventory") process.stdout.write(pretty(await inventory({ model_dirs: process.argv.slice(3) })));
+  else if (action === "feasibility") process.stdout.write(feasibility());
   else if (action === "plan") process.stdout.write(pretty(table("proposed", plan(loadCandidates().candidates, loadHosts().hosts)).rows));
   else if (action === "trial" && file) {
     const spec = JSON.parse(readFileSync(file, "utf8"));
@@ -37,5 +39,5 @@ if (import.meta.main ?? process.argv[1]?.endsWith("benchmarks/hardware/cli.mjs")
       process.stdout.write(pretty(row));
       process.exitCode = row.outcome === "completed" ? 0 : 1;
     }
-  } else { process.stderr.write("usage: cli.mjs feasibility | plan | trial FILE.json\n"); process.exitCode = 2; }
+  } else { process.stderr.write("usage: cli.mjs inventory [DIR ...] | feasibility | plan | trial FILE.json\n"); process.exitCode = 2; }
 }
