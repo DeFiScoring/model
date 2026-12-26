@@ -22,9 +22,9 @@ At `ea48e264fc64`, no upstream contract declares itself accepted, so no row is `
 
 ## Import gate
 
-`dsi compat gate PATH` allows an import only when all of these hold:
+`dsi compat gate PATH --rev origin/main` allows an import only when all of these hold:
 
-1. the file is present in the lock and has not drifted;
+1. the file is present in the lock and has not drifted at the revision after `--rev`. Without `--rev` nobody compared the bytes, so an approved file is refused with `drift_not_checked`;
 2. a human approval covers the exact path, SHA-256 and licence result;
 3. the licence result is `cleared`;
 4. the approval is currently valid.
