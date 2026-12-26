@@ -50,13 +50,14 @@ A pass approves nothing and qualifies nothing. A person reviews and merges.
 
 ## Scenarios
 
-`report.py` names twelve end-to-end scenarios. Eleven are those of the JavaScript version. No rehearsal can pass until all are here. `scenarios.py` has six, which go through an installed `dsi`:
+`report.py` names twelve end-to-end scenarios. Eleven are those of the JavaScript version. No rehearsal can pass until all are here. `scenarios.py` has seven, which go through an installed `dsi`:
 
 | Scenario | Goes through |
 |---|---|
 | 1-2: a question about indexed code gets one claim with a verified citation, and an invented quote gets none | `dsi`, the index of Go, the assistant of Python, a scripted model on a local port |
 | 1-3: research and code answer one question, with a citation for each | The same, with a signed synthetic release |
 | 3: restricted research reaches no model | The same |
+| 3: ordinary internal research is answered when the authority allows each request. Without an authority, or with restricted text, no prompt leaves | The same, and `dsi-authority` of Rust with a signed session |
 | 5: an instruction in research never reaches the model, and the authority refuses seven requests of an analyst | The same, and `dsi-authority` of Rust with a signed session |
 | 10: a revoked passage leaves the evidence, the prompt and the answer | The same |
 | 12: a changed website file makes the lock stale | `dsi` |

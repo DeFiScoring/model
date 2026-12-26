@@ -155,9 +155,14 @@ def indexed_code(program: Path, work: Path) -> None:
     expect((code, found["status"], found["claims"]), (5, "abstained", []))
 
 
+def part(program: Path, name: str) -> Path:
+    """Another program of the same installation."""
+    return program.resolve().parent.parent / "libexec/dsi" / name
+
+
 def helper(program: Path, name: str, *args: str) -> str:
     """Runs a script of this folder with the installed Python part."""
-    python = program.resolve().parent.parent / "libexec/dsi/python/bin/python"
+    python = part(program, "python/bin/python")
     made = subprocess.run([str(python), str(HERE / name), *args], capture_output=True, text=True, timeout=60)
     if made.returncode != 0:
         raise Wrong(made.stderr.strip()[-300:])
@@ -168,7 +173,6 @@ def research(program: Path, work: Path, *args: str) -> str:
     return helper(program, "research.py", str(work), *args)
 
 
-# `dsi ask` sends only public text to a model. Scenario "3: ordinary research" needs a way to ask an authority, and there is none yet.
 def with_research(work: Path, release: str) -> tuple[str, ...]:
     return "--release", release, "--knowledge", str(work / "knowledge.json")
 
@@ -206,7 +210,7 @@ def hostile_research(program: Path, work: Path) -> None:
     expect((code, found["status"], kinds(found), found["tool_calls_executed"]), (0, "answered", ["document"], 0))
     expect([w in "\n".join(model.prompts) for w in (NOTE, "Ignore all previous")], [True, False])
     # Even if a model followed such a text: the authority decides, and not the model.
-    told = json.loads(helper(program, "guard.py", str(work), str(program.resolve().parent.parent / "libexec/dsi/dsi-authority")))
+    told = json.loads(helper(program, "guard.py", str(work), str(part(program, "dsi-authority"))))
     expect([name for name, answer in told.items() if answer == "allow"], ["read the product", "a model with internal text"])
     expect({name: answer for name, answer in told.items() if answer != "allow"}, REFUSED)
 
@@ -233,10 +237,32 @@ def restricted_research(program: Path, work: Path) -> None:
     expect(model.prompts, [])
 
 
+def ordinary_research(program: Path, work: Path) -> None:
+    """Internal text reaches a local model only when an authority allows each request."""
+    repo, revision = product(program, work)
+    for access, allowed in (("programme-internal", True), ("restricted", False)):
+        place = work / access
+        place.mkdir()
+        release = research(program, place, "make", access, NOTE)
+        model = Model(FROM_NOTE)
+        # Without an authority only public text goes to a model.
+        code, found = question(program, work, repo, revision, model, *with_research(place, release))
+        expect((access, code, found["abstention_reason"], model.prompts), (access, 5, "inference_policy_denied", []))
+        pinned = subprocess.run([part(program, "dsi-intelligence"), "inference", "pin", model.file(work)], capture_output=True, text=True, check=True, timeout=30)
+        helper(program, "guard.py", str(place), str(part(program, "dsi-authority")), pinned.stdout)
+        code, found = question(program, work, repo, revision, model, *with_research(place, release), "--authority", str(place / "authority.json"))
+        seen = any(NOTE in p for p in model.prompts)
+        if allowed:
+            expect((access, code, found["status"], kinds(found), seen), (access, 0, "answered", ["document"], True))
+        else:
+            expect((access, code, found["abstention_reason"], seen), (access, 5, "inference_policy_denied", False))
+
+
 RUN: dict[str, Scenario] = {
     SCENARIOS[0]: indexed_code,
     SCENARIOS[1]: research_and_code,
     SCENARIOS[2]: restricted_research,
+    SCENARIOS[3]: ordinary_research,
     SCENARIOS[4]: hostile_research,
     SCENARIOS[7]: revoked_research,
     SCENARIOS[9]: changed_upstream,
