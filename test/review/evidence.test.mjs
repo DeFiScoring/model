@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { digest } from '../../src/lib/canonical.mjs';
 import { buildBundle } from '../../src/review/bundle.mjs';
 import { evidenceReport, handoff, KINDS } from '../../src/review/evidence.mjs';
+import { reviewOutcome } from '../../src/review/verify.mjs';
 import { signReceipt } from '../../src/review/receipt.mjs';
 import { fix, PLAN, reviewHarness, stubRunner } from './fixtures/review-harness.mjs';
 
@@ -101,6 +102,7 @@ test('review: a stolen key no longer counts, whoever holds the name', async (t) 
 test('review: without a time nothing is current', async (t) => {
   const { h, c, r, report } = await setup(t); for (const now of [undefined, NaN, null]) {
     assert.throws(() => report({ now }), { code: 'time_required' }); assert.throws(() => buildBundle(h.parts(c, r), { verifiers: h.verifiers, now }), { code: 'time_required' });
+    assert.throws(() => reviewOutcome(h.reviewsFor(c)['review.code'], 'independent-code-reviewer', { withdrawn: () => false, now }), { code: 'time_required' });
   }
 });
 

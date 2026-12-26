@@ -53,6 +53,15 @@ test('scheduler: reviews need a signature, for this task, and are recorded as wh
   assert.equal(o.restart().store.reviews(a.id).length, 1);
 });
 
+test('scheduler: a receipt of a verifier whose key or name was withdrawn counts for nobody', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  for (const gone of [{ kind: 'signing-key', id: 'key-tool' }, { kind: 'actor', id: 'tool-verifier' }]) {
+    const o = await scheduler(t); const { w, s } = o; const a = o.seal('a'); assert.equal(directKeys(w.ledger.trust, w.clock.t)['tool-verifier'].key_id, 'key-tool');
+    // Somebody else signs the review, so only the receipt is at fault.
+    const envelope = w.approve(s.reviewRequest(a.id, 'verification', a.signed), SECURITY); w.broker().revoke({ ...gone, by: 'owner-1', reason: 'stolen' });
+    const out = await s.review(a.id, 'verification', { envelope, receipt: a.signed }); assert.deepEqual([out.status, out.code], ['not_done', 'verifier_withdrawn'], gone.kind); assert.equal(s.store.reviews(a.id).length, 0);
+  }
+});
+
 test('scheduler: two names of one reviewer are still one review', needs(39, 'src/orchestration/store.mjs'), async (t) => {
   const o = await scheduler(t, { policy: { principals: { 'tool-security': { identity: 'tool-v', kind: 'tool', roles: ['security-reviewer'], status: 'active' } } } }); const { w, s } = o; const a = o.seal('a');
   const go = (kind, how, receipt = null) => s.review(a.id, kind, { envelope: w.approve(s.reviewRequest(a.id, kind, receipt), how), receipt });
