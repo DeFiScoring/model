@@ -158,3 +158,15 @@ test("a statement whose surroundings can turn it around is never literal", () =>
   assert.equal(judge("## Payouts\n\nThe vault pays out every hour. It keeps a reserve.", "The vault pays out every hour.", "The vault pays out every hour.").verdict, "literal");
   assert.equal(judge("// set by hand\nconst swap_open = true;", "`swap_open` is true.", "swap_open = true").verdict, "literal");
 });
+
+test("a value in a string or among old values, and any statement about safety, goes to a reader", () => {
+  const is = (want, source, text, quote) => assert.equal(judge(source, text, quote).verdict, want, source);
+  is("needs_review", "const FIXTURE = `\nswap_open = true\n`;", "`swap_open` is true.", "swap_open = true");
+  is("needs_review", "write('swap_open = true');", "`swap_open` is true.", "swap_open = true");
+  is("needs_review", "Old values:\n\nttl_s = 300", "`ttl_s` is 300.", "ttl_s = 300");
+  is("needs_review", "## Old values\n\nttl_s = 300", "`ttl_s` is 300.", "ttl_s = 300");
+  is("needs_review", "The pool is safe to use.", "The pool is safe to use.", "The pool is safe to use.");
+  is("needs_review", "The contracts were audited in May.", "The contracts were audited in May.", "The contracts were audited in May.");
+  is("literal", "Old values:\nttl_s: none\n\nmode = \"fast\"", "`mode` is \"fast\".", "mode = \"fast\"");
+  is("needs_review", "const a = 'ttl_s = 200'; const ttl_s = 300;", "`ttl_s` is 300.", "const ttl_s = 300;");
+});

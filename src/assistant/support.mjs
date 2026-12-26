@@ -144,16 +144,32 @@ function statements(text) {
 }
 /** The source without its comments. A value that stands only in a comment is not set. */
 const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, " ").split("\n").filter((l) => !/^\s*(?:\/\/|--|\*|#(?!#*\s+\S.*$)|#\s*[\w$.]+\s*[:=])/.test(l)).map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
+/** Lines that set something: not inside a quoted string, and not below a heading or lead-in such as "Old values:". */
+function settingLines(text) {
+  const out = [];
+  let doubt = false, lead = 0;
+  for (const line of text.replace(/(["'`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1/g, (all, _q, inside) => (/[\w$.]\s*[:=]\s*\S/.test(inside) ? " " : all)).split("\n")) {
+    if (/^\s*#{1,6}\s/.test(line)) { doubt = DOUBTFUL.test(line); lead = 0; continue; }
+    if (/:\s*$/.test(line) && DOUBTFUL.test(line)) { lead = 1; continue; }
+    if (!line.trim()) { if (lead === 2) lead = 0; continue; }
+    if (lead) lead = 2;
+    if (!doubt && !lead) out.push(line);
+  }
+  return out.join("\n");
+}
 /** "`name` is value", with nothing else in the sentence. */
 const VALUE_ONLY = /^(?:the (?:value|field|constant|flag|setting|column) )?`?([\w$.]+)`?(?: (?:field|flag|value|constant))? (?:is|equals|has the value|is set to) (`[^`]+`|"[^"]*"|-?[\d_,.]*\d|true|false|null)\.?$/i;
 function literalSupport(claim, cited) {
+  // Whether something is safe is a judgement. A source that says so is not enough.
+  if (has(ABSOLUTE, claim) || has(AUDIT, claim)) return false;
   const own = tokens(claim).join(" ");
   if (own.split(" ").length >= 3 && cited.some((t) => statements(t).includes(own))) return true;
   const m = VALUE_ONLY.exec(squash(claim));
   if (!m) return false;
   const raw = m[2].replace(/^`|`$/g, ""), want = normalValue(raw) ?? JSON.stringify(raw);
-  const given = new Set(cited.flatMap((t) => statedValues(Buffer.from(uncommented(t)), m[1]).map((v) => v.value)));
-  return given.size === 1 && given.has(want);
+  const valuesIn = (read) => new Set(cited.flatMap((t) => statedValues(Buffer.from(read(uncommented(t))), m[1]).map((v) => v.value)));
+  const given = valuesIn((t) => t);
+  return given.size === 1 && valuesIn(settingLines).has(want);
 }
 
 /** evidence: Map(label -> { text, contested: [label] }), as in claimProblem(). */
