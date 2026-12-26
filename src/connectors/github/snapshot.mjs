@@ -99,7 +99,7 @@ export async function collect(client, { issue, pull = null, required = [], artif
   const src = client.sources();
   const snapshot = {
     schema: "dsi.github-snapshot.v1", repo, observed_at: src.observed_at, branch: { name: branch, sha: base },
-    issue: { number: raw.number, state: raw.state, title: title.text, body: body.text, updated_at: raw.updated_at, redactions: [...new Set([...title.redactions, ...body.redactions])].sort(compare), truncated: body.truncated },
+    issue: { number: raw.number, state: raw.state, title: title.text, body: body.text, updated_at: raw.updated_at, redactions: [...new Set([...title.redactions, ...body.redactions])].sort(compare), truncated: title.truncated || body.truncated, exact: raw.title === title.text && (raw.body ?? "") === body.text },
     pull, pulls, pulls_complete: open.complete, ci, queue_ci: queueCi, artifacts: kept, artifacts_complete: artifactsComplete, artifacts_missing: [...new Set(artifacts)].filter((n) => !kept.some((a) => a.name === n)).sort(compare), moved: again !== base || (own !== null && headAgain !== own.head_sha),
     sources: src.rows.map(({ url, body: b }) => ({ url, body_sha256: b })),
   };

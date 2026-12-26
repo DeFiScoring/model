@@ -21,7 +21,10 @@ function results(t, seed) {
   const facts = readRepository({ clone: b.dir, name: REPO, rev: b.head, history_limit: seed % 3 ? 5000 : 40 });
   for (const x of input.issues.items) if (r.chance(0.2)) x.body += `\n\nOwned paths · \`src/${r.pick(["invoice", "ledger", "webhook"])}${r.pick(["/", "", "/parser.mjs"])}\``;
   const { snapshot } = normalize(input), items = backlogItems(snapshot);
-  out.report = reconcile(snapshot, facts).digest;
+  // These two were added later: the time of reading, and findings about names that do not exist. Everything else must be the same.
+  const { report } = reconcile(snapshot, facts), { read_at, ...inputs } = report.inputs, { missing_named_part, ...counts } = report.counts; // eslint-disable-line no-unused-vars
+  assert.equal(read_at, snapshot.observed_at);
+  out.report = digest({ ...report, inputs, counts, findings: report.findings.filter((f) => f.kind !== "missing_named_part") });
   for (const method of ["lexical", "structural"]) for (const min of [0, 0.3, 0.6]) out[`${method} ${min}`] = digest(similarPairs(snapshot.issues, { method, min }));
   const list = Array.from({ length: 200 }, (_, id) => ({ id, title: `t${id}`, deps: [...new Set(id ? [r.int(id), r.int(id)].slice(0, r.int(3)) : [])], write: r.chance(0.1) ? null : r.chance(0.1) ? [] : [r.pick(["a", "a/", "a/b", "a/b/c", "b", "b/x/", "c//", "c/"]) + (r.chance(0.5) ? "" : r.int(40))], hours: r.chance(0.2) ? null : [r.int(2), 2 + r.int(3) * r.int(2), 9].sort((a, z) => a - z), risk: "low", dependencies_unknown: r.chance(0.03) }));
   for (const max_writers of [1, 4, 99]) out[`plan ${max_writers}`] = digest([schedule(items.items, { external: items.external, max_writers }).digest, schedule(list, { max_writers }).digest]);

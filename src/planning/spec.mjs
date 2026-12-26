@@ -11,7 +11,7 @@ const doc = JSON.parse(readFileSync(new URL("./workflows.v1.json", import.meta.u
 export const WORKFLOWS = Object.freeze(doc.kinds);
 const RULES_DIGEST = digest(doc);
 export const SPEC = "dsi.feature-spec.v1";
-export const SECTIONS = Object.freeze(["business_objective", "technical_objective", "evidence_and_limits", "affected_users", "alternatives", "reusable_components", "files_and_symbols", "database_impact", "api_impact", "dependencies", "sequence", "effort", "security", "performance", "tests", "regression_tests", "acceptance_criteria", "rollback", "documentation", "decisions"]);
+export const SECTIONS = Object.freeze(["business_objective", "technical_objective", "evidence_and_limits", "affected_users", "alternatives", "reusable_components", "files_and_symbols", "database_impact", "api_impact", "dependencies", "sequence", "effort", "security", "performance", "tests", "regression_tests", "acceptance_criteria", "ownership", "rollout", "rollback", "reversibility", "documentation", "decisions"]);
 const BASIS = ["cited", "rule", "unknown"];
 /** Repositories that DSI may not write to. Their work items are proposals for the people who own them. */
 export const READ_ONLY = Object.freeze(["defiscoring/website"]);
@@ -142,7 +142,10 @@ export function buildSpec(request, { snapshot = null, facts = null, report = nul
   put("acceptance_criteria", ...(issue?.parsed.criteria ?? []).map((c) => ({ ...cited(c.text, [from(c)]), quoted: true })));
   if (!issue?.parsed.criteria.length) put("acceptance_criteria", unknown("No acceptance criteria are recorded. A person must write them before work starts."));
   put("acceptance_criteria", rule("The new test fails on the base revision and passes on the change."), rule("A person who is not the author reviews the change."));
+  put("ownership", ...(issue?.parsed.owned_paths ?? []).map((o) => cited(`The issue claims ${code(o.path)}.`, [from(o)])), unknown("Nobody has recorded which person answers for this change after it is released."));
+  put("rollout", rule("A person merges and deploys. Nothing here can do that."), ...(items.length > 1 ? [rule(`Release in this order: ${items.map((x) => x.id).join(", ")}. Check each step before the next one.`)] : []), unknown("Nobody has recorded when this is released, for whom first, or which sign would stop it."));
   put("rollback", ...k.rollback.map(rule));
+  put("reversibility", rule(kind === "d1_migration" || tables.length ? "This changes stored data. Reverting the code does not undo a migration that ran, and rows written since then stay." : "Reverting the commit undoes the code. Data, cache entries and messages that it already wrote stay."), unknown("Nobody has tried the way back."));
   put("documentation", ...k.documentation.map(rule), ...first(docs, 10).map((p) => cited(`Check ${code(p)}, which names a changed file.`, [cite(p)])));
   put("decisions", ...k.decisions.map((d) => unknown(d)));
   if (facts) for (const d of facts.data.documents.filter((x) => facts.data.decisions.includes(x.path) && x.paths.some((p) => files.includes(p.path)))) put("decisions", cited(`${code(d.path)} is a decision about these files${d.superseded_by ? " and it is superseded" : ""}. Confirm that it still applies.`, [cite(d.path)]));
