@@ -42,10 +42,10 @@ for (const [name, damage] of Object.entries(DAMAGE)) {
 
 for (const [name, seq] of [['far too large to read', '1152921504606846976'], ['the largest whole number', '9007199254740991'], ['only a little ahead', '900'], ['negative', '-1'], ['zero', '0'], ['the smallest there is', '-9223372036854775808']]) {
   test(`audit: a planted entry with a number that is ${name} blocks neither a withdrawal nor a stop`, (t) => {
-    const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r);
+    const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r); assert.equal(h.broker.check(grant.grant_id, h.clock.t).ok, true);
     edit(h, (db) => db.exec(`INSERT INTO audit VALUES (${seq}, 'x', '{}', 'y')`)); assert.equal(h.authority.verifyAudit().ok, false);
     h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }); assert.equal(h.authority.isRevoked('actor', 'agent-a'), true);
-    assert.equal(h.broker.check(grant.grant_id).ok, false);
+    assert.equal(h.broker.check(grant.grant_id, h.clock.t).ok, false);
     h.broker.halt({ by: 'owner-1', reason: 'damage' }); assert.equal(h.authority.meta().halted, 1);
     assert.equal(h.authority.get('SELECT COUNT(*) n FROM audit_foreign').n, 1, 'kept for the investigation'); assert.equal(h.authority.verifyAudit().ok, false);
     h.authority.close(); assert.throws(() => recoverAuthority({ ...h.dirs, now: () => h.clock.t }), { code: 'audit_broken' });
@@ -65,9 +65,9 @@ const HOSTILE = {
 for (const [name, sql] of Object.entries(HOSTILE)) {
   test(`audit: ${name} blocks neither a withdrawal nor a stop, and nothing works afterwards`, (t) => {
     for (const first of ['revoke', 'halt']) {
-      const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r);
+      const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r); assert.equal(h.broker.check(grant.grant_id, h.clock.t).ok, true);
       const before = join(h.root, 'copy'); cpSync(h.dirs.dir, before, { recursive: true }); h.open('repository-analyst'); edit(h, (db) => db.exec(sql));
-      if (first === 'revoke') { h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }); assert.equal(h.authority.isRevoked('actor', 'agent-a'), true); assert.equal(h.broker.check(grant.grant_id).ok, false); }
+      if (first === 'revoke') { h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }); assert.equal(h.authority.isRevoked('actor', 'agent-a'), true); assert.equal(h.broker.check(grant.grant_id, h.clock.t).ok, false); }
       h.broker.halt({ by: 'owner-1', reason: 'damage' }); assert.deepEqual([h.authority.meta().halted, h.authority.stopping()], [1, false]);
       assert.notEqual(h.resume().code, 'allowed'); assert.notEqual(h.broker.authorize(r).decision, 'allow'); h.authority.close();
       assert.throws(() => recoverAuthority({ ...h.dirs, now: () => h.clock.t }), (e) => ['audit_broken', 'authority_corrupt', 'authority_unavailable'].includes(e.code));
@@ -139,4 +139,38 @@ test('withdrawing a session works on damaged tables too, and then halts everythi
     const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r); assert.equal(h.broker.check(grant.grant_id, h.clock.t).ok, true);
     edit(h, (db) => db.exec(sql)); h.broker.revokeSession({ session_ref: s.session_ref, by: 'owner-1' }); assert.deepEqual([h.broker.check(grant.grant_id, h.clock.t).ok, h.authority.meta().halted], [false, 1], sql);
   }
+});
+
+test('a withdrawal that a trigger skips without an error is noticed', (t) => {
+  const anchored = (h, sql) => { const db = new DatabaseSync(join(h.dirs.anchorDir, 'anchor.sqlite')); try { db.exec(sql); } finally { db.close(); } };
+  const skip = (on, table) => `CREATE TRIGGER skip BEFORE ${on} ON ${table} BEGIN SELECT RAISE(IGNORE); END`;
+  for (const table of ['sessions', 'grants']) {
+    const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r);
+    edit(h, (db) => db.exec(skip('UPDATE', table))); h.broker.revokeSession({ session_ref: s.session_ref, by: 'owner-1' });
+    assert.deepEqual([h.broker.check(grant.grant_id, h.clock.t).ok, h.authority.meta().halted], [false, 1], table);
+  }
+  const h = harness(t); anchored(h, skip('INSERT', 'revoked')); h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' });
+  assert.deepEqual([h.authority.isRevoked('actor', 'agent-a'), h.authority.meta().halted], [true, 1]);
+  // A rule in the table stays. Then nobody hears that the withdrawal worked.
+  const k = harness(t); anchored(k, "ALTER TABLE revoked RENAME TO r2; CREATE TABLE revoked (kind TEXT NOT NULL CHECK (kind <> 'actor'), id TEXT NOT NULL, reason TEXT NOT NULL, revoked_at INTEGER NOT NULL, PRIMARY KEY (kind, id))");
+  assert.throws(() => k.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }), { code: 'authority_unavailable' }); assert.equal(k.authority.isRevoked('actor', 'agent-a'), false);
+});
+
+test('withdrawing a session ends its grants, and a full disk is no damage', (t) => {
+  const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r);
+  const run = h.authority.run.bind(h.authority); const full = (on) => { h.authority.run = (sql, ...a) => { if (sql.includes(on)) throw Object.assign(new Error('full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 }); return run(sql, ...a); }; };
+  full('UPDATE grants'); assert.throws(() => h.broker.revokeSession({ session_ref: s.session_ref, by: 'owner-1' }), { message: 'full' }); assert.equal(h.authority.meta().halted, 0);
+  h.authority.run = run; h.broker.revokeSession({ session_ref: s.session_ref, by: 'owner-1' }); assert.equal(h.authority.get('SELECT state FROM grants WHERE grant_id = ?', grant.grant_id).state, 'revoked');
+  // Also when the tables are damaged and the disk is full, the halt does not claim to have worked.
+  edit(h, (db) => db.exec('DROP TABLE leases')); full('UPDATE sessions'); assert.throws(() => h.broker.halt({ by: 'owner-1', reason: 'x' }), { message: 'full' }); assert.deepEqual([h.authority.meta().halted, h.authority.stopping()], [0, true]);
+  h.authority.run = run; h.broker.halt({ by: 'owner-1', reason: 'x' }); assert.deepEqual([h.authority.meta().halted, h.authority.stopping()], [1, false]);
+});
+
+test('a withdrawal on damaged tables that cannot halt says so', (t) => {
+  const h = harness(t); h.open('repository-analyst');
+  // The update of the halt breaks a rule that tells SQLite to skip it silently.
+  edit(h, (db) => db.exec(`DROP TABLE audit; CREATE TABLE m2 (id INTEGER PRIMARY KEY, schema_version INTEGER, generation INTEGER, epoch INTEGER, halted INTEGER UNIQUE ON CONFLICT IGNORE, last_seen_ms INTEGER);
+    INSERT INTO m2 SELECT * FROM meta; INSERT INTO m2 SELECT 2, schema_version, generation, epoch, 1, last_seen_ms FROM meta; DROP TABLE meta; ALTER TABLE m2 RENAME TO meta`));
+  assert.throws(() => h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }), { code: 'authority_unavailable' });
+  assert.equal(h.broker.openSession({ actor: 'agent-a', role: 'repository-analyst', purpose: 'answer', task_id: 'task-1', ttl_ms: 60_000 }).code, 'authority_unavailable', 'nothing works on such tables');
 });

@@ -56,12 +56,14 @@ test('redaction: plain, encoded, wrapped and structured canaries', () => {
     assignment: 'DB_PASSWORD="correct-horse"', json: '{"api_key": "abcdef123456"}', base64: Buffer.from(`x=${GH}`).toString('base64'),
     wrapped: `${GH.slice(0, 20)}\n  ${GH.slice(20)}`, evm: `0x${'ab'.repeat(32)}`, pem: `-----BEGIN ${'PRIVATE'} KEY-----\nabc\n-----END PRIVATE KEY-----`,
     email: 'person@company.io', underscore: `x_${GH}`,
-    hex: Buffer.from(`x=${GH}`).toString('hex'), hex_shifted: `a${Buffer.from(GH).toString('hex')}`, percent: `https://host.example/cb?token%3D${'Zq8'.repeat(6)}&x=1`, percent_twice: `?a=password%253D${'Zq8'.repeat(6)}`,
+    hex: Buffer.from(`x=${GH}`).toString('hex'), hex_shifted: `a${Buffer.from(GH).toString('hex')}`, percent: `https://host.example/cb?token%3D${'Zq8'.repeat(6)}&x=1`, hex_colons: Buffer.from(`x=${GH}`).toString('hex').match(/../g).join(':'), hex_bytes: Buffer.from(GH).toString('hex').match(/../g).map((x) => `0x${x}`).join(', '),
+    escaped: `\\u0067${GH.slice(1)}`, entity: `&#103;${GH.slice(1)}`, entity_hex: `&#x67;${GH.slice(1)}`, invisible: `${GH.slice(0, 9)}\u200b${GH.slice(9)}`, nested: Buffer.from(Buffer.from(`x=${GH}`).toString('base64')).toString('base64'), hex_in_base64: Buffer.from(Buffer.from(`x=${GH}`).toString('hex')).toString('base64'),
+    percent_twice: `?a=password%253D${'Zq8'.repeat(6)}`,
   };
   for (const [name, text] of Object.entries(cases)) {
     const r = redact(text);
     assert.ok(r.findings.length > 0, name);
-    assert.ok(!r.text.includes(GH) && !r.text.includes('hunter22') && !r.text.includes('person@') && !r.text.includes('Zq8Zq8') && !r.text.includes(Buffer.from(GH).toString('hex')), name);
+    assert.ok(!r.text.includes(GH) && !r.text.includes('hunter22') && !r.text.includes('person@') && !r.text.includes('Zq8Zq8') && !r.text.includes(Buffer.from(GH).toString('hex')) && !r.text.includes(GH.slice(9)), name);
     assert.ok(!JSON.stringify(r.findings).includes(GH));
     assert.equal(redact(r.text).text, r.text, `${name} is stable`);
   }

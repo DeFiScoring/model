@@ -20,8 +20,8 @@ if (!isMainThread) {
   const t = performance.now(); let status; let waits = 0;
   if (mode === 'baseline') { authority.tx((at) => authority.audit({ at, event: 'baseline', code: 'done' })); status = 'baseline'; } else {
     // On a busy machine the wait for the lock can reach its limit of 10 s. That is a refusal without an effect, and the
-    // caller delivers again. A refusal that comes sooner, or for another reason, is reported as it is.
-    for (;;) { const begin = performance.now(); const out = await ledger.run(envelope, request(), effect); ({ status } = out); if (out.code !== 'authority_unavailable' || performance.now() - begin < 9_000 || waits === 10) break; waits += 1; }
+    // caller delivers again. Any other refusal is reported as it is.
+    for (;;) { const out = await ledger.run(envelope, request(), effect); ({ status } = out); if (out.code !== 'authority_busy' || waits === 10) break; waits += 1; }
   }
   parentPort.postMessage({ status, waits, ms: performance.now() - t }); authority.close();
 }

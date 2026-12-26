@@ -52,33 +52,31 @@ const hasSecret = (text) => {
   return f.some((x) => x.class === 'restricted');
 };
 
+const char = (n) => (n <= 0x10ffff ? String.fromCodePoint(n) : '');
+const hex = (m) => { const h = m.replace(/0x|\\x|[^0-9A-Fa-f]/gi, ''); return [0, 1].map((i) => Buffer.from(h.slice(i, h.length - ((h.length - i) % 2)), 'hex').toString('latin1')); };
+/** One layer of percent signs, escapes of JavaScript and HTML, and characters that nobody sees. */
+const unescape = (m) => m.replace(/%([0-9A-Fa-f]{2})|\\x([0-9A-Fa-f]{2})|\\u([0-9A-Fa-f]{4})|\\u\{([0-9A-Fa-f]{1,6})\}|&#x([0-9A-Fa-f]{1,6});|&#(\d{1,7});/gi, (_, a, b, c, d, e, f) => char(f ? Number(f) : parseInt(a ?? b ?? c ?? d ?? e, 16)))
+  .replace(/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/g, '');
+// How to find a run that can hide a secret, and what it can mean.
+const ENCODED = [
+  [/[A-Za-z0-9+/_-]{24,}={0,2}/g, (m) => [Buffer.from(m.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('latin1')]],
+  // Hex can begin at an odd place.
+  [/[0-9A-Fa-f]{24,}/g, hex],
+  [/(?:(?:0x|\\x)?[0-9A-Fa-f]{2}[\s:,-]{1,2}){11,}(?:0x|\\x)?[0-9A-Fa-f]{2}/gi, hex],
+  [/(?:[^\s"'<>]|\ufeff)+/g, (m) => { const one = unescape(m); return [one, unescape(one)]; }],
+];
+/** Whether a decoded text holds a secret, also inside another encoding. */
+const holds = (text, layers) => hasSecret(text) || (layers > 0 && ENCODED.some(([run, decode]) => (text.match(run) ?? []).some((m) => decode(m).some((x) => x !== m && holds(x, layers - 1)))));
+
 /** redact(text) → { text, class, findings }. Findings never carry the value. */
 export function redact(input) {
   if (typeof input !== 'string') throw new TypeError('redact needs a string');
   const findings = [];
   let text = pass(input, findings);
-  // Base64 runs whose decoded text holds a secret (one layer).
-  text = text.replace(/[A-Za-z0-9+/_-]{24,}={0,2}/g, (m) => {
-    const decoded = Buffer.from(m.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('latin1');
-    if (!hasSecret(decoded)) return m;
+  for (const [run, decode] of ENCODED) text = text.replace(run, (m) => {
+    if (!decode(m).some((x) => x !== m && holds(x, 1))) return m;
     findings.push({ detector: 'encoded_secret', class: 'restricted' });
     return mark('encoded_secret');
-  });
-  // The same for hex, which can begin at an odd place, and for percent signs.
-  text = text.replace(/[0-9A-Fa-f]{24,}/g, (m) => {
-    if (![0, 1].some((i) => hasSecret(Buffer.from(m.slice(i, m.length - ((m.length - i) % 2)), 'hex').toString('latin1')))) return m;
-    findings.push({ detector: 'encoded_secret', class: 'restricted' });
-    return mark('encoded_secret');
-  });
-  text = text.replace(/[^\s"'<>]+/g, (m) => {
-    let decoded = m;
-    for (let i = 0; i < 3 && /%[0-9A-Fa-f]{2}/.test(decoded); i++) {
-      decoded = decoded.replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
-      if (!hasSecret(decoded)) continue;
-      findings.push({ detector: 'encoded_secret', class: 'restricted' });
-      return mark('encoded_secret');
-    }
-    return m;
   });
   // A token split by a line break: only prefixed formats, which cannot be
   // formed by joining ordinary words.

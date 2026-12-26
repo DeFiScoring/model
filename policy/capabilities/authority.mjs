@@ -277,7 +277,7 @@ export class Authority {
       if (withoutAudit) {
         // This module has no triggers. The anchor gets a digest that no entry has, so nobody can work or resume again on
         // this state. Only an older copy can be restored, and it will show a lost entry.
-        for (const { name } of this.all("SELECT name FROM main.sqlite_master WHERE type = 'trigger'")) this.#db.exec(`DROP TRIGGER main."${name.replaceAll('"', '""')}"`);
+        for (const at of ['main', 'anchor']) for (const { name } of this.all(`SELECT name FROM ${at}.sqlite_master WHERE type = 'trigger'`)) this.#db.exec(`DROP TRIGGER ${at}."${name.replaceAll('"', '""')}"`);
         this.run('UPDATE meta SET halted = 1');
         this.run("UPDATE anchor.floor SET audit_seq = audit_seq + 1, audit_hash = 'audit-unusable'");
       } else if (this.#headChanged(whileStopping)) {
@@ -306,6 +306,11 @@ export class Authority {
 
   /** A write that a halt can do without. On damaged tables it is left out, once the transaction goes on without them and halts. */
   tidy(sql, ...a) { try { unruled(() => this.run(sql, ...a)); } catch (e) { if (!this.#withoutAudit || !tablesUnusable(e)) throw e; } }
+  /**
+   * Reads back that a withdrawal took effect. A trigger or a rule that somebody added can skip a write without an error. The
+   * first time this counts as damage. If it is still not there after the triggers are gone, the caller gets the error.
+   */
+  must(holds) { if (!holds()) throw Object.assign(new AuthorityError('authority_unavailable'), { tables: true }); }
   /** null when the audit itself is unusable and somebody stops or withdraws all the same. */
   audit(event) { return this.#withoutAudit ? null : appendAudit(this.#db, event); }
   observeTime(t) {

@@ -174,3 +174,9 @@ test('stop: a refusal keeps its details also when the clock gives no number', (t
   const h = harness(t); h.authority.announceStop(); const at = h.clock.t; h.clock.t = NaN; h.authority.noteRefusal({ event: 'authorize', code: 'halted' }); h.clock.t = at;
   h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.deepEqual(events(h.authority, 'stop.refused').map((e) => [e.refused_event, e.refused_at]), [['authorize', 0]]);
 });
+
+test('stop: a write that ends early does not cut a refusal', (t) => {
+  const h = harness(t); h.authority.announceStop(); const real = fs.writeSync; t.after(() => { fs.writeSync = real; syncBuiltinESMExports(); });
+  fs.writeSync = (fd, text) => real(fd, String(text).slice(0, 5)); syncBuiltinESMExports(); h.authority.noteRefusal({ event: 'authorize', code: 'halted' }); fs.writeSync = real; syncBuiltinESMExports();
+  assert.match(readFileSync(join(h.dirs.anchorDir, 'refused'), 'utf8'), /^\{.*\}\n$/);
+});

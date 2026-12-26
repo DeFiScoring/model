@@ -72,7 +72,7 @@ export class Ledger {
         return fn(Math.max(raw, meta.last_seen_ms), meta);
       });
     } catch (e) {
-      const code = e instanceof Refusal || e?.code === 'halted' ? e.code : 'authority_unavailable'; let audit_id = null;
+      const code = e instanceof Refusal || ['halted', 'authority_busy'].includes(e?.code) ? e.code : 'authority_unavailable'; let audit_id = null;
       try {
         audit_id = this.#a.tx((raw, meta) => {
           const good = code !== 'clock_invalid' && isCount(raw);

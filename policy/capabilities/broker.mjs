@@ -373,6 +373,7 @@ export class Broker {
     if (!REVOCABLE.includes(kind) || typeof id !== 'string' || !id || id.length > 256) throw new AuthorityError('revocation_invalid');
     const r = this.#admin('revoke', { by, kind, id: sha256(id), reason: sha256(String(reason)) }, (now) => {
       this.#a.run('INSERT OR IGNORE INTO anchor.revoked VALUES (?, ?, ?, ?)', kind, id, String(reason).slice(0, 64), now);
+      this.#a.must(() => this.#a.isRevoked(kind, id));
     });
     this.#notify({ kind, id });
     return r;
@@ -384,6 +385,8 @@ export class Broker {
       this.#a.tidy('UPDATE sessions SET revoked = 1 WHERE session_ref = ?', session_ref);
       this.#a.tidy("UPDATE grants SET state = 'revoked' WHERE session_ref = ? AND state IN ('issued','redeemed')", session_ref);
       this.#a.tidy("UPDATE leases SET state = 'released' WHERE session_ref = ?", session_ref);
+      // A halt has ended the session and its grants anyway.
+      this.#a.must(() => this.#a.meta().halted === 1 || this.#a.get("SELECT (SELECT COUNT(*) FROM sessions WHERE session_ref = ?1 AND revoked = 0) + (SELECT COUNT(*) FROM grants WHERE session_ref = ?1 AND state IN ('issued','redeemed')) + (SELECT COUNT(*) FROM leases WHERE session_ref = ?1 AND state = 'active') n", session_ref).n === 0);
     });
     this.#notify({ kind: 'session', id: session_ref });
     return r;

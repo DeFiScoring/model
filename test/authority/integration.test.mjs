@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createAdmission, createHostedGate, createScheduler, directKeys } from '../../src/authority/adapters.mjs';
 import { digest } from '../../src/lib/canonical.mjs';
+import { DsiError } from '../../src/lib/errors.mjs';
 import { signReceipt } from '../../src/review/receipt.mjs';
 import { context, utc, world } from './fixtures/kit.mjs';
 
@@ -122,11 +123,12 @@ test('scheduler: a settlement that somebody else overtook is not recorded as thi
 
 test('scheduler: a settlement by another person does not count for one that failed without a refusal', needs(39, 'src/orchestration/store.mjs'), async (t) => {
   // The store settles for owner-2, or for owner-1 as asked, and then the call fails as it does on a held lock.
-  for (const [by, want] of [['owner-2', 'not_done'], ['owner-1', 'done']]) {
+  // earlier: the same signer had settled in the same moment, before this call. late: the time does not fit. refused: the store says no.
+  for (const [by, want, how = null] of [['owner-2', 'not_done'], ['owner-1', 'done'], ['owner-1', 'not_done', 'earlier'], ['owner-1', 'not_done', 'late'], ['owner-1', 'not_done', 'refused']]) {
     const o = await scheduler(t); const { samples } = await load('test/support/samples.mjs'); const { w } = o; const id = 'task.one'; const events = [];
     const task = { ...structuredClone(samples.task), id, state: 'awaiting_human' };
-    const s = createScheduler({ ledger: w.ledger, verifiers: {}, host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 }, openStore: (authenticate) => ({ get: () => task, candidate: () => null, reviews: () => [], events: () => events, resolve(_id, envelope, at) { authenticate(envelope, { purpose: 'human-approval' }); events.push({ type: 'human_returned', actor: by, at }); throw Object.assign(new Error('busy'), { code: 'ERR_SQLITE_ERROR' }); } }) });
-    const out = await s.resolve(id, { envelope: w.approve(s.resolveRequest(id)) }); assert.equal(out.status, want, by);
+    const s = createScheduler({ ledger: w.ledger, verifiers: {}, host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 }, openStore: (authenticate) => ({ get: () => task, candidate: () => null, reviews: () => [], events: () => events, resolve(_id, envelope, at) { authenticate(envelope, { purpose: 'human-approval' }); if (how === 'earlier') events.length = 0; events.push({ type: 'human_returned', actor: by, at: how === 'late' ? `${at}x` : at }); throw how === 'refused' ? new DsiError('refused', 'wrong_state') : Object.assign(new Error('busy'), { code: 'ERR_SQLITE_ERROR' }); } }) });
+    if (how === 'earlier') events.push({}); const out = await s.resolve(id, { envelope: w.approve(s.resolveRequest(id)) }); assert.equal(out.status, want, `${by} ${how}`);
   }
 });
 
@@ -138,6 +140,9 @@ test('scheduler: a restored store that somebody else adopted first is not adopte
   // Adopted by somebody, and this call failed without a refusal: nobody can tell whose adoption it was.
   const o2 = await scheduler(t); const bak2 = `${o2.file}.bak`; o2.seal('a'); copyFileSync(o2.file, bak2); o2.s.store.cancel('task.a', o2.lead, o2.now()); copyFileSync(bak2, o2.file); const s2 = o2.restart(); const e2 = o2.w.approve(s2.adoptRequest(rest));
   const adopt = s2.store.adoptRestored.bind(s2.store); s2.store.adoptRestored = (...a) => { adopt(...a); throw new Error('busy'); }; assert.equal((await s2.adopt(e2, rest)).status, 'unknown');
+  // It failed before anything was adopted: the store still waits.
+  const o3 = await scheduler(t); const bak3 = `${o3.file}.bak`; o3.seal('a'); copyFileSync(o3.file, bak3); o3.s.store.cancel('task.a', o3.lead, o3.now()); copyFileSync(bak3, o3.file); const s3 = o3.restart(); const e3 = o3.w.approve(s3.adoptRequest(rest));
+  s3.store.adoptRestored = () => { throw new Error('busy'); }; assert.equal((await s3.adopt(e3, rest)).status, 'not_done');
 });
 
 test('scheduler: a store that was opened without the check never yields a signed review', needs(39, 'src/orchestration/store.mjs'), async (t) => {
