@@ -41,6 +41,9 @@ export function stubRunner(answers = (name, onBase) => ({ stdout: name === 'high
   };
 }
 
+/** Everybody here has one name. */
+export const registered = (id) => id.toLowerCase();
+
 export function reviewHarness(t, { runner = stubRunner(), files = {}, start } = {}) {
   const h = harness(t, start ? { start } : {});
   const broker = new Broker({ authority: h.authority, principals: h.principals, tools: { ...TOOLS, 'sandbox-runner': runner.toolPin() } });
@@ -67,7 +70,7 @@ export function reviewHarness(t, { runner = stubRunner(), files = {}, start } = 
   let session = null;
   const verifierWho = () => { session ??= h.open('independent-code-reviewer', { actor: 'agent-b' }); return { session: session.session, actor: actor('agent-b', 'independent-code-reviewer'), task_id: 'task-1', purpose: 'review' }; };
   const verify = (c = candidate(), over = {}) => verifyCandidate({
-    task, candidate: c, author, plan: PLAN, repoDir, broker, epoch: h.authority.meta().epoch, runner, who: over.who ?? verifierWho(), reviews: reviewsFor(c), reviewers, privateKey: keys.verifier.privateKey, now: () => h.clock.t, ...over,
+    task, candidate: c, author, plan: PLAN, repoDir, broker, epoch: h.authority.meta().epoch, runner, who: over.who ?? verifierWho(), reviews: reviewsFor(c), reviewers, identityOf: registered, privateKey: keys.verifier.privateKey, now: () => h.clock.t, ...over,
   });
   const verifiers = { 'agent-b': { role: 'independent-code-reviewer', kind: 'model', public_key: keys.verifier.public_key } };
   const outcome = (r, id) => r.envelope.receipt.checks.find((c) => c.id === id)?.outcome;

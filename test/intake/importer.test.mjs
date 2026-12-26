@@ -291,3 +291,8 @@ test("an undated revision does not replace a dated one, and an evaluation label 
   const s = openStore(tmpStore(t)), book = makeXlsx([{ title: "H", hidden: true, rows: [["K"], ["h"]] }, { title: "A", rows: [["K"], ["a"]] }]), go = (o, id) => run(s, one("r.xlsx", book, { tabs: { A: { disposition: "import" }, H: { disposition: "import", ...o } } }), { ...at(12), id }); go({}, "syn-a"); assert.equal(go({ hidden_reviewed: true }, "syn-b").reasons.older_export, 1);
   assert.equal(parseMember({ name: "a.zip", bytes: makeZip([{ name: "ok.md", data: "ok" }, ...Array.from({ length: 80 }, (_, i) => ({ name: `${i}.docx`, data: makeDocx(["x"]) }))]) }).documents.length, 1);
 });
+test("the rollback example of the guide: the copy of the index undoes an import, and the import can run again", (t) => {
+  const store = openStore(tmpStore(t)), file = path.join(store.root, "index.json"), copy = path.join(store.root, "index.before.json"), texts = () => listCandidates(store).map((c) => c.text);
+  run(store, one("a.md", "old text")); fs.copyFileSync(file, copy); run(store, one("a.md", "new text"), { id: "syn-2" }); assert.deepEqual(texts(), ["new text"]);
+  fs.renameSync(copy, file); assert.deepEqual(texts(), ["old text"]); fs.renameSync(file, copy); assert.deepEqual(texts(), [], "the first import is undone"); fs.renameSync(copy, file); assert.equal(run(store, one("a.md", "new text"), { id: "syn-2" }).corrected, 1); assert.deepEqual(texts(), ["new text"]);
+});
