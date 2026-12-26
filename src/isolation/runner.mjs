@@ -8,7 +8,7 @@
 // Refuses instead of relaxing: a missing feature, a failed probe, a changed
 // image or a host that is not an attested disposable VM means no run.
 import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,11 @@ import { buildFilter, filterDigest } from './seccomp.mjs';
 import { harvest, readRevision, treeDigest, writeTree } from './worktree.mjs';
 
 const MB = 1048576;
-export const JAIL_UID = 65534;
+/**
+ * Each workspace gets its own user, far above any real account. The kernel counts some things by user, such as timers and
+ * the memory for pipes, so with one shared user a job could use up what another one needs.
+ */
+const jailUid = () => 1_000_000_000 + randomInt(1_000_000_000);
 export const LIMITS = Object.freeze({
   memory_bytes: { min: 32 * MB, max: 4096 * MB, default: 512 * MB },
   processes: { min: 2, max: 512, default: 64 },
@@ -142,10 +146,11 @@ export class Runner {
       // The journal comes first, so a crash at any later point can be swept.
       writeFileSync(join(dir, 'job.json'), JSON.stringify({ id, supervisor: processIdentity() }), { flag: 'wx' });
       for (const d of ['root', 'base', 'work']) mkdirSync(join(dir, d), { mode: 0o755 });
-      mountTmpfs(join(dir, 'work'), { ...WORK_LIMITS, uid: JAIL_UID, name: 'dsi-work' });
+      const uid = jailUid();
+      mountTmpfs(join(dir, 'work'), { ...WORK_LIMITS, uid, name: 'dsi-work' });
       writeTree(join(dir, 'base'), files, 0);
-      writeTree(join(dir, 'work'), files, JAIL_UID);
-      return { id, dir, sha, files, masked, base_digest: treeDigest(files), runs: 0, busy: false };
+      writeTree(join(dir, 'work'), files, uid);
+      return { id, dir, uid, sha, files, masked, base_digest: treeDigest(files), runs: 0, busy: false };
     } catch (e) { this.destroy({ id, dir }); throw e; }
   }
 
@@ -228,7 +233,7 @@ export class Runner {
       const procs = createCgroup(ws.id, limits);
       const e = Object.entries({ ...env, PATH: '/usr/bin:/bin', HOME: '/tmp', TMPDIR: '/tmp', LANG: 'C.UTF-8', TZ: 'UTC' }).map(([k, v]) => `${k}=${v}`);
       const args = [join(ws.dir, 'root'), this.#image, join(ws.dir, 'base'), join(ws.dir, 'work'), readOnlyWork ? 'ro' : 'rw', limits.tmp_bytes, limits.file_bytes, limits.open_files,
-        this.#bin.bpf, procs.join(','), cwd, e.length, ...e, ...argv].map(String);
+        this.#bin.bpf, procs.join(','), cwd, ws.uid, e.length, ...e, ...argv].map(String);
       return this.#result(ws, await this.#supervise(ws, args, limits, signal, check));
     } finally {
       // Nothing is returned before every process of the job is gone.

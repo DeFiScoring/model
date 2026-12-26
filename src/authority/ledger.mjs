@@ -156,6 +156,8 @@ export class Ledger {
     const at = Math.max(isCount(raw) ? raw : 0, meta.last_seen_ms);
     const cur = this.#a.get('SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt);
     if (cur.state === 'done' || cur.state === state) return cur.state;
+    // The effect is there, but nobody checked who decided. It must never count as signed. Remove it, then record "not_done".
+    if (state === 'done' && cur.code === 'authentication_missing') return cur.state;
     // Before the deadline the executor may still be about to act, so nobody else may say that it did not.
     if (found && state === 'not_done' && cur.state === 'started' && at < cur.deadline) return 'in_progress';
     // The effect did happen although somebody had recorded that it did not.
@@ -227,6 +229,7 @@ export class Ledger {
       if (b.status !== 'started') return b;
       const recorded = this.#record(r, state, { code: 'resolved_by_person', by: b.decision.decided_by.id, found: true }, now, meta);
       if (recorded === 'in_progress') refuse('operation_still_running');
+      if (recorded !== state) refuse('authentication_missing');
       this.#record(b.ticket, 'done', { by: 'ledger' }, now, meta);
       return { status: recorded };
     });

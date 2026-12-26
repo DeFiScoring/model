@@ -45,18 +45,35 @@ An approval is a `dsi.decision.v1` of kind `human-approval`, signed with its epo
 
 `halt` needs no approval and works with a wrong clock. It is announced in a file next to the anchor first. From that moment every process refuses everything, also while the halt still waits for a lock. If a stop dies halfway, `stopping` in the status is true and everything stays refused until `halt` is repeated. Withdrawing rights and recording what happened still work.
 
+Refusals during a stop go to a file beside the anchor and reach the audit after the halt, each once. The file is limited to 256 KiB. Beyond that only the number is kept. Until then `status` shows `refusals_not_in_audit`.
+
+`resetClock` corrects a clock that had run ahead. It works only while everything is halted and needs a signature over the right time. It starts a new epoch, so nothing old returns, and the restart needs its own signature. No role has this right by default.
+
+If the newest audit entry is not the one that the anchor remembers, all work is refused. A stop or withdrawal still works and writes the damage down. After that only a restore helps.
+
 ## Size and speed
 
 `node test/capabilities/fixtures/scale.mjs` measures at 100, 1,000, 10,000 and 100,000 audit entries. One run on a small cloud VM, one process that asks and one that writes:
 
 | Entries | `authorize` p50 / p95 | Authorize, redeem and check, per second | Full audit check, p50 | Another writer, p95, alone / during audit checks |
 |---|---|---|---|---|
-| 100 | 2.3 / 3.0 ms | 210 | 2.0 ms | 3.8 / 4.3 ms |
-| 1,000 | 2.2 / 3.2 ms | 205 | 2.0 ms | 3.2 / 4.2 ms |
-| 10,000 | 2.1 / 3.1 ms | 216 | 19.2 ms | 3.4 / 7.3 ms |
-| 100,000 | 2.0 / 2.7 ms | 228 | 175 ms | 3.1 / 11.1 ms |
+| 100 | 2.2 / 3.0 ms | 213 | 1.5 ms | 3.0 / 3.8 ms |
+| 1,000 | 2.2 / 3.0 ms | 217 | 2.5 ms | 3.0 / 3.4 ms |
+| 10,000 | 2.0 / 2.4 ms | 232 | 19.7 ms | 2.6 / 5.5 ms |
+| 100,000 | 1.9 / 2.4 ms | 243 | 187 ms | 2.7 / 10.2 ms |
 
 The last column includes the time spent waiting for the lock. Before the check read in batches, that value at 100,000 entries was 233 ms in an earlier run. With four writers that never pause, a halt took up to 5.8 s to become durable. Now the refusal starts within 1 ms.
+
+`node test/capabilities/fixtures/contend.mjs` lets several processes write for 3 s without a pause. One run each, same VM:
+
+| Writers | Writes of the one with least / most, before the queue | With the queue | Longest wait, before | With the queue | Writes per second, before / with | Halt durable after |
+|---|---|---|---|---|---|---|
+| 1 | 1,727 | 1,555 | 11 ms | 11 ms | 576 / 518 | 6 ms |
+| 4 | 1 / 1,362 | 288 / 289 | 3.0 s | 20 ms | 492 / 384 | 6 ms |
+| 8 | 1 / 998 | 132 / 133 | 3.3 s | 42 ms | 490 / 353 | 5 ms |
+| 16 | 1 / 291 | 65 / 65 | 3.5 s | 75 ms | 335 / 347 | 4 ms |
+
+Before, a waiter could reach the limit of 10 s and be refused. Eight writers with 100,000 entries gave the same picture: 133 writes each, longest wait 34 ms. No write failed in any run.
 
 ## Files
 
@@ -66,6 +83,7 @@ The last column includes the time spent waiting for the lock. Before the check r
 | `policy.mjs` | Validation, plus the limits a policy edit cannot change |
 | `broker.mjs` | Decisions, grants, budgets, leases, revocation |
 | `authority.mjs` | Durable state, anchor, audit chain, recovery |
+| `side-files.mjs` | The queue for the write lock, and refusals during a stop |
 | `approval.mjs` | Human signatures |
 | `paths.mjs`, `redaction.mjs`, `untrusted.mjs` | Input handling |
 | `vectors.v1.json` | Decision table with synthetic requests |

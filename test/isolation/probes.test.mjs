@@ -21,7 +21,7 @@ const WEAKENED = {
   'sockets allowed': ['seccomp.mjs', 'op(JEQ, 1, 1, 0); op(RET, errno(EACCES));', 'op(JEQ, 1, 1, 1); op(RET, errno(EACCES));', 'syscall.socket-inet'],
   'writable base': ['native/jail.c', 'under(root, "/base"), MS_RDONLY | ', 'under(root, "/base"), ', 'filesystem.write-base-file'],
   'writable image': ['native/jail.c', 'bind("image", image, root, MS_RDONLY | ', 'bind("image", image, root, ', 'filesystem.write-/usr/x'],
-  'same id as init': ['native/jail.c', '#define INIT_ID 65533', '#define INIT_ID 65534', 'syscall.kill-init'],
+  'same id as init': ['native/jail.c', 'drop(INIT_ID);', 'drop((int)command_id);', 'syscall.kill-init'],
   'full proc': ['native/jail.c', '"subset=pid,hidepid=2"', '""', 'process.own-namespace'],
   'no process limit': ['host.mjs', 'set(`${pids}/pids.max`, processes);', '', 'resource.processes', 1],
   'no memory limit': ['host.mjs', /set\(`\$\{mem\}\/memory\.limit_in_bytes`[^\n]*\n[^\n]*memsw[^\n]*/, '', 'resource.memory', 1],
@@ -30,6 +30,12 @@ const WEAKENED = {
   'no cpu share, v2': ['host.mjs', 'set(`${dirs[0]}/cpu.max`, `${Math.round(cpu_cores * 100000)} 100000`);', '', 'resource.cpu-share', 2],
   'no cpu share': ['host.mjs', 'set(`${cpu}/cpu.cfs_quota_us`, Math.round(cpu_cores * 100000));', '', 'resource.cpu-share', 1],
   'host environment': ['runner.mjs', 'const e = Object.entries({ ...env,', 'const e = Object.entries({ ...env, ...process.env,', 'secret.environment'],
+  'host device files': ['native/jail.c', 'mknod(under(root, devices[i].path), S_IFCHR | 0666, makedev(1, devices[i].minor)));', 'mknod(under(root, devices[i].path), S_IFREG | 0666, 0) + mount(devices[i].path, under(root, devices[i].path), NULL, MS_BIND, NULL));', 'filesystem.own-devices'],
+  'host core helper': ['native/jail.c', 'limit(RLIMIT_CORE, 1);', 'limit(RLIMIT_CORE, 0);', 'syscall.core-limit-read'],
+  'core limit can be lowered': ['seccomp.mjs', 'op(JEQ, PRLIMIT64, 0, 8);', 'op(JEQ, 0xffff, 0, 8);', 'syscall.core-limit'],
+  'locks on the image': ['seccomp.mjs', 'flock: 73, ', '', 'syscall.flock'],
+  'watches through fcntl': ['seccomp.mjs', 'op(JEQ, 1026, 0, 1);', 'op(JEQ, 1027, 0, 1);', 'syscall.notify'],
+  'one user for all jobs': ['runner.mjs', '1_000_000_000 + randomInt(1_000_000_000)', '1_000_000_000', 'resource.timers-of-other-jobs'],
   'inherited group list': ['native/jail.c', 'MUST("groups", setgroups(0, NULL));', 'gid_t zero = 0; MUST("groups", setgroups(1, &zero));', 'identity.unprivileged'],
 };
 const root = fileURLToPath(new URL('../../', import.meta.url));

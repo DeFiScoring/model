@@ -140,6 +140,9 @@ test('hosted stub: a consent stays used after a restart, and a timeout is not re
   reply = 'hang'; const slow = req({ token_cap: 800 }); const e2 = w.approve(gate().requestFor(slow, ctx));
   assert.deepEqual([(await gate().send(slow, e2, ctx, opts)).status, (await gate().send(slow, w.approve(gate().requestFor(slow, ctx)), ctx, opts)).status], ['unknown', 'unknown']);
   assert.equal(calls.length, 2);
+  // A service that sends more than once gets one call through, and the rest is refused.
+  const got = []; const twice = createHostedGate({ ledger: w.ledger, consentSubject, open: (guard) => { const g = guard({ stub: true, send: (x) => { got.push(x); return 'ok'; } }); return { async send() { g.send('one'); g.send('two'); return { ok: true, sent: true }; } }; } });
+  const again = req({ token_cap: 600 }); const y = await twice.send(again, w.approve(twice.requestFor(again, ctx)), ctx, opts); assert.deepEqual([y.status, y.code, got], ['unknown', 'consent_already_used', ['one']]);
   // A decision that the caller wrote is enough for the stub itself, but it reaches no transport.
   const direct = req({ token_cap: 700 }); const at = utc(w.clock.t);
   const made = { schema: 'dsi.decision.v1', id: 'decision.made-up', kind: 'human-approval', subject: { kind: 'permission', digest: digest(consentSubject(direct)) }, outcome: 'allow', reason: 'fine', decided_by: { id: 'owner-1', role: 'human-owner', kind: 'human' }, policy_digest: null, evidence_ids: [], decided_at: at, expires_at: utc(w.clock.t + 60_000) };

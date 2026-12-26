@@ -48,9 +48,14 @@ export const protectedPaths = ({ candidate }) => candidate.files.filter((f) => f
 /** Manifests and lock files stay byte-identical. A dependency change is a person's own pull request. */
 export const dependencies = ({ candidate }) => candidate.files.filter((f) => DEPENDENCY.test(f.path.toLowerCase())).map((f) => ({ code: 'dependency_file_changed', path: f.path }));
 
-const SKIPS = /\b(?:it|test|describe|suite|context)\s*\.\s*(?:skip|only|todo|skipIf|runIf|fails)\b|\bx(?:it|describe|test)\s*\(|\bf(?:it|describe)\s*\(|\bskip\s*:|\btodo\s*:|\bt\.skip\s*\(|pytest\.(?:mark\.)?(?:skip|xfail)|unittest\.skip|\bvm\.skip\s*\(/g;
+const SKIPS = /\b(?:it|test|describe|suite|context)\s*\.\s*(?:skip|only|todo|skipIf|runIf|fails)\b|\bx(?:it|describe|test)\s*\(|\bf(?:it|describe)\s*\(|\bskip\s*:|[{,]\s*(?:skip|todo|only)\s*[,}]|\btodo\s*:|\bt\.skip\s*\(|pytest\.(?:mark\.)?(?:skip|xfail)|unittest\.skip|\bvm\.skip\s*\(/g;
 const ASSERTS = /\bassert\w*\b|\bexpect\w*\s*\(|\brequire\s*\(\s*false/g;
 const CASES = /\b(?:it|test)\s*\(|\bdef test_|\bfunction test/g;
+const TRIVIAL = /\bassert(?:\s*\.\s*(?:ok|equal|strictEqual|deepEqual))?\s*\(\s*(?:true|1|!0|(['"`]?[\w.]+['"`]?)\s*,\s*\1)\s*[,)]|\bexpect\s*\(\s*(['"`]?[\w.]+['"`]?)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\2\s*\)|\bexpect\s*\(\s*(?:true|1)\s*\)\s*\.\s*toBeTruthy|\bassert\s+(?:True|1)\b/g;
+// Leaves an early way out of a test, with nothing returned.
+const RETURNS = /\breturn\s*(?:;|\}|$)/gm;
+// Only for counts that must not go down. Removing too much can fail a sound patch, but it never hides anything.
+const code = (s) => s.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/^\s*#.*$/gm, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 const EXITS = /\bprocess\s*\.\s*(?:exit|reallyExit|exitCode|abort)\b|\bsys\.exit\b|\bos\._exit\b/g;
 
 /** Existing tests are not removed, thinned out, switched off or cut short. */
@@ -63,8 +68,10 @@ export function testIntegrity({ base, candidate }) {
     const was = text(base, f.path);
     if (count(f.content, SKIPS) > count(was, SKIPS)) add('test_switched_off');
     if (count(f.content, EXITS) > count(was, EXITS)) add('test_exits_early');
-    if (count(f.content, CASES) < count(was, CASES)) add('fewer_test_cases');
-    if (count(f.content, ASSERTS) < count(was, ASSERTS)) add('fewer_assertions');
+    if (count(f.content, RETURNS) > count(was, RETURNS)) add('test_returns_early');
+    if (count(f.content, TRIVIAL) > count(was, TRIVIAL)) add('assertion_without_content');
+    if (count(code(f.content), CASES) < count(code(was), CASES)) add('fewer_test_cases');
+    if (count(code(f.content), ASSERTS) < count(code(was), ASSERTS)) add('fewer_assertions');
   }
   return out;
 }

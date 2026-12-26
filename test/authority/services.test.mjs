@@ -142,4 +142,6 @@ test('receipt keys come from the same policy', (t) => {
   assert.deepEqual(Object.keys(keys), ['model-reviewer', 'tool-verifier', 'tool-security'], 'a key that speaks for several people signs no receipt');
   assert.equal(keys['tool-verifier'].public_key, w.keys.tool.pem);
   assert.deepEqual(directKeys(w.ledger.trust, w.clock.t + 31 * 86_400_000), {});
+  const { key_id } = keys['tool-verifier']; const b = w.broker(); assert.equal(b.withdrawn('tool-verifier', key_id), false);
+  b.revoke({ kind: 'signing-key', id: key_id, by: 'owner-1', reason: 'stolen' }); assert.deepEqual([b.withdrawn('tool-verifier', key_id), b.withdrawn('tool-verifier')], [true, false]);
 });

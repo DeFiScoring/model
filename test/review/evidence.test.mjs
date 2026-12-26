@@ -17,7 +17,7 @@ async function setup(t) {
   const verifiers = { ...h.verifiers, 'agent-c': { role: 'independent-code-reviewer', kind: 'model', public_key: second.public_key } };
   const again = signReceipt({ ...r.envelope.receipt, verifier: { ...r.envelope.receipt.verifier, id: 'agent-c' } }, second.privateKey);
   const report = (over = {}) => evidenceReport({ candidate: c, receipts: [r.envelope], verifiers, reviews, reviewers: h.reviewers, author: h.author, epoch: h.authority.meta().epoch, identityOf, withdrawn: h.withdrawn, now: h.clock.t, ...over });
-  return { h, c, r, again, second, reviews, report };
+  return { h, c, r, again, second, reviews, report, verifiers };
 }
 const kinds = (x) => x.evidence.map((i) => [i.kind, i.counts, i.code]);
 
@@ -87,6 +87,21 @@ test('review: whoever was withdrawn no longer counts, in the verdict, the report
   gone('agent-b'); assert.deepEqual(kinds(report())[0], ['automated-test', false, 'identity_withdrawn']); assert.deepEqual(bundle().blockers, ['identity_withdrawn']);
   await assert.rejects(h.verify(c, { identityOf }), { code: 'verifier_withdrawn' });
   assert.throws(() => report({ withdrawn: undefined }), { code: 'withdrawal_check_required' });
+});
+
+test('review: a stolen key no longer counts, whoever holds the name', async (t) => {
+  const { h, c, r, report, verifiers } = await setup(t); const named = (list) => Object.fromEntries(Object.entries(list).map(([id, who]) => [id, { ...who, key_id: `key-${id}` }]));
+  const reviewers = named(h.reviewers); const known = named(verifiers); const steal = (id) => h.broker.revoke({ kind: 'signing-key', id: `key-${id}`, reason: 'stolen', by: 'owner-1' });
+  const bundle = () => buildBundle(h.parts(c, r), { verifiers: named(h.verifiers), now: h.clock.t, withdrawn: h.withdrawn }).blockers; const all = () => report({ reviewers, verifiers: known, withdrawn: (...a) => h.broker.withdrawn(...a) });
+  assert.deepEqual([kinds(all()).slice(0, 2).map((k) => k[1]), bundle()], [[true, true], []]);
+  steal('reviewer-code'); assert.equal(kinds(all())[1][2], 'key_withdrawn'); const v = await h.verify(c, { reviewers }); assert.equal(v.findings['review.code'][0].code, 'key_withdrawn');
+  steal('agent-b'); assert.equal(kinds(all())[0][2], 'identity_withdrawn'); assert.deepEqual(bundle(), ['identity_withdrawn']);
+});
+
+test('review: without a time nothing is current', async (t) => {
+  const { h, c, r, report } = await setup(t); for (const now of [undefined, NaN, null]) {
+    assert.throws(() => report({ now }), { code: 'time_required' }); assert.throws(() => buildBundle(h.parts(c, r), { verifiers: h.verifiers, now }), { code: 'time_required' });
+  }
 });
 
 test('review: one key is one signer, under whatever names', async (t) => {

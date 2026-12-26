@@ -35,7 +35,7 @@
 #include <grp.h>
 
 #define STATUS_FD 3
-#define COMMAND_ID 65534
+#define FIRST_COMMAND_ID 65536
 #define INIT_ID 65533
 #define MAX_FILTER 1024
 
@@ -89,12 +89,13 @@ static void drop(int id) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 14) { errno = EINVAL; die("usage"); }
+  if (argc < 15) { errno = EINVAL; die("usage"); }
   const char *root = argv[1], *image = argv[2], *base = argv[3], *work = argv[4], *cwd = argv[11];
   int work_ro = strcmp(argv[5], "rw") != 0;
-  long long tmp_bytes = number(argv[6]), fsize = number(argv[7]), nofile = number(argv[8]), envc = number(argv[12]);
-  if (envc > argc - 14) { errno = EINVAL; die("usage"); }
-  char **command = argv + 13 + envc;
+  long long tmp_bytes = number(argv[6]), fsize = number(argv[7]), nofile = number(argv[8]), command_id = number(argv[12]), envc = number(argv[13]);
+  if (command_id < FIRST_COMMAND_ID || command_id > 0x7ffffff0) { errno = EINVAL; die("command-id"); }
+  if (envc > argc - 15) { errno = EINVAL; die("usage"); }
+  char **command = argv + 14 + envc;
 
   // If the supervisor dies, so does everything here.
   pid_t supervisor = getppid();
@@ -157,13 +158,13 @@ int main(int argc, char **argv) {
     char go; close(gate[1]);
     if (read(gate[0], &go, 1) != 1) _exit(125);
     MUST("setsid", setsid());
-    drop(COMMAND_ID);
+    drop((int)command_id);
     char *none[] = { NULL };
-    char **env = envc ? argv + 13 : none;
-    if (envc) { // terminate the environment list without touching argv[13 + envc]
+    char **env = envc ? argv + 14 : none;
+    if (envc) { // terminate the environment list without touching argv[14 + envc]
       char **copy = calloc((size_t)envc + 1, sizeof *copy);
       if (!copy) die("env");
-      memcpy(copy, argv + 13, (size_t)envc * sizeof *copy);
+      memcpy(copy, argv + 14, (size_t)envc * sizeof *copy);
       env = copy;
     }
     execve(command[0], command, env);

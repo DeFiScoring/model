@@ -123,6 +123,10 @@ sudo node ops/runbooks/dsi-ops.mjs drill --disposable-vm NAME
 | `restore-at-size` | Time and completeness at two sizes |
 | `expired-lease` | A job ends when its lease does, and its output is refused |
 | `stop-during-verification` | A stop in the middle of a verification leaves no receipt |
+| `withdrawal-during-restore` | A withdrawal in the middle of a restore is honoured, or refused so that somebody notices |
+| `disk-fills-during-restore` | The disk fills in the middle. Nothing half-made stays, and a repeat works |
+| `clock-ran-ahead` | A backup from a time a year ahead comes back safely after two signatures |
+| `stop-under-load` | Three jobs with five processes each end while three processes write without a pause |
 
 ### Measured on synthetic state
 
@@ -130,14 +134,18 @@ One small cloud VM, one or two runs each, with a few records unless the row says
 
 | Measure | Time |
 |---|---|
-| Backup | 7 ms |
-| Restore after loss of everything but the anchor | 13 ms |
-| Stop with one running job | 34 ms |
-| Stop with an unusable authority | 32 ms |
-| Sweep one abandoned job | 46 ms |
-| Restore 50 records and 1,000 audit entries | 19 and 41 ms, 45 of 45 allowed records back, 5 withdrawn ones absent |
-| Restore 1,000 records and 50,000 audit entries, 11 MB | 288 and 305 ms, 900 of 900 back, 100 absent |
-| Stop in the middle of a verification | 33 and 35 ms, first job dead after 6 and 7 ms |
+| Backup | 4 and 5 ms |
+| Restore after loss of everything but the anchor | 7 and 9 ms |
+| Stop with one running job | 34 and 35 ms |
+| Stop with an unusable authority | 32 and 31 ms |
+| Stop three jobs under load | 51 and 58 ms, first job dead after 19 and 27 ms |
+| Sweep one abandoned job | 11 and 14 ms |
+| Restore 50 records and 1,000 audit entries | 24 and 23 ms, 45 of 45 allowed records back, 5 withdrawn ones absent |
+| Restore 1,000 records and 50,000 audit entries, 11 MB | 441 and 535 ms, 900 of 900 back, 100 absent |
+| Stop in the middle of a verification | 35 and 36 ms, first job dead after 6 ms both times |
+| End a job whose lease ran out | 9 and 11 ms |
+
+Restores take longer than before (288 and 305 ms at 1,000 records), because a recovery now checks the whole audit first.
 
 In `lost-state`, the loss window was three audit entries: everything after the backup. The revocations among them were kept.
 

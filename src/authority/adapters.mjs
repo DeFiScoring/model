@@ -28,7 +28,7 @@ export function submissionRequest({ bundle, parts, permission, issue }) {
 export async function submitBundle({ ledger, envelope, issue, now, faults, ...args }) {
   const { parts, permission, transport, verifiers } = args;
   if (!(transport instanceof MockGitHub)) return { status: 'refused', code: 'live_transport_disabled' };
-  const bundle = buildBundle(parts, { verifiers, now, withdrawn: (id) => args.broker.withdrawn(id) }); const head = [bundle.repo, bundle.head_branch];
+  const bundle = buildBundle(parts, { verifiers, now, withdrawn: (id, key) => args.broker.withdrawn(id, key) }); const head = [bundle.repo, bundle.head_branch];
   if (!bundle.ready) return { status: 'refused', code: 'bundle_not_ready' };
   return ledger.run(envelope, submissionRequest({ bundle, parts, permission, issue }), {
     scope: 'simulated',
@@ -71,15 +71,20 @@ export function createAdmission({ ledger, operation, admit, subjectOf, authorsOf
     requestFor, authenticate,
     async admit(input, envelope, context) {
       const why = ready(input); if (why) return { status: 'refused', code: why };
-      let started = false; const request = requestFor(input, context);
+      let started = false; let visit = null; const request = requestFor(input, context);
       const perform = async ({ decision }) => {
         const now = ready(input); if (now) stop(now); started = true;
-        const visit = { envelope: digest(envelope), subject: request.input_digest, decision, asked: false };
+        visit = { envelope: digest(envelope), subject: request.input_digest, decision, asked: false };
         const out = await door.within(visit, () => admit({ ...input, decision: envelope, authenticate }));
         // The service took the material without checking who decided. That must not be recorded as a signed admission.
         return visit.asked ? out : stop('authentication_missing');
       };
-      return ledger.run(envelope, request, { scope: 'local', perform, probe: () => (started ? probe?.(input) : 'not_done') });
+      return ledger.run(envelope, request, { scope: 'local', perform, async probe() {
+        if (!started) return 'not_done';
+        const found = await probe?.(input);
+        // Stored, but the check never ran, came too late or failed. That is not a signed admission, so a person has to look.
+        return found === 'done' && !visit?.asked ? 'unknown' : found;
+      } });
     },
   });
 }
@@ -147,7 +152,12 @@ export function createScheduler({ ledger, openStore, verifiers, host }) {
   let allowed = null;
   const store = openStore((envelope, { purpose }) => {
     if (allowed === null) stop('authenticator_context_missing');
-    if (purpose === 'receipt') { const why = receiptProblem(envelope, verifiers); return why ? stop(why) : envelope.receipt; }
+    if (purpose === 'receipt') {
+      const why = receiptProblem(envelope, verifiers); if (why) stop(why);
+      const { id } = envelope.receipt.verifier; const { key_id } = verifiers[id]; const { authority, trust } = ledger;
+      if ((key_id && authority.isRevoked('signing-key', key_id)) || trust.aliasesOf(id).some((n) => authority.isRevoked('actor', n))) stop('verifier_withdrawn');
+      return envelope.receipt;
+    }
     return digest(envelope) === allowed.envelope ? allowed.decision : stop('envelope_not_authorized');
   });
   // Synchronous on purpose: no other call can see this context.
@@ -195,7 +205,8 @@ export function createScheduler({ ledger, openStore, verifiers, host }) {
  */
 export function createHostedGate({ ledger, open, consentSubject }) {
   const door = doorway();
-  const guard = (transport) => Object.freeze({ stub: transport?.stub === true, send: (x) => (door.open() === null ? stop('authenticator_context_missing') : transport.send(x)) });
+  // One consent carries one call. The service decides what is in it; the gate cannot read that.
+  const guard = (transport) => Object.freeze({ stub: transport?.stub === true, send(x) { const a = door.open(); if (a === null) stop('authenticator_context_missing'); if (a.used) stop('consent_already_used'); a.used = true; return transport.send(x); } });
   const hosted = open(guard);
   const requestFor = (request, context) => { const d = digest(consentSubject(request)); return { operation: 'hosted_send', audience: 'hosted', ...context, input_digest: d, patch_digest: null, subject: { kind: 'permission', digest: d } }; };
   return Object.freeze({
@@ -206,7 +217,7 @@ export function createHostedGate({ ledger, open, consentSubject }) {
         scope: 'simulated',
         async perform({ check, decision }) {
           const why = check(); if (why) { sent = false; stop(why); }
-          const r = await door.within({}, () => hosted.send(request, { ...options, decision, at: iso(ledger.authority.meta().last_seen_ms) }));
+          const r = await door.within({ used: false }, () => hosted.send(request, { ...options, decision, at: iso(ledger.authority.meta().last_seen_ms) }));
           ({ sent } = r);
           // A reply that broke its limits still means that the data left.
           if (!r.ok && !r.sent) stop(r.code);
@@ -220,14 +231,17 @@ export function createHostedGate({ ledger, open, consentSubject }) {
   });
 }
 
-/** Receipts and signed reviews use keys that belong to one person or tool. This derives them from the trust policy. */
+/**
+ * Receipts and signed reviews use keys that belong to one person or tool. This derives them from the trust policy. Each
+ * entry names its key, so that broker.withdrawn(name, key_id) also finds a key that was withdrawn since.
+ */
 export function directKeys(trust, now) {
   const out = {};
   for (const iss of Object.values(trust.policy.issuers)) {
     if (iss.principals.length !== 1) continue;
     const [id] = iss.principals; const who = trust.principal(id);
     const k = iss.keys.map((x) => trust.keyOf(x.keyid)).find((x) => x.status === 'active' && now >= x.from && now < x.to);
-    if (k && who.status === 'active' && who.roles.length === 1) out[id] = { role: who.roles[0], kind: who.kind, public_key: k.key.export({ type: 'spki', format: 'pem' }) };
+    if (k && who.status === 'active' && who.roles.length === 1) out[id] = { role: who.roles[0], kind: who.kind, key_id: k.keyid, public_key: k.key.export({ type: 'spki', format: 'pem' }) };
   }
   return out;
 }

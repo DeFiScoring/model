@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 #define TRY(name, expr) do { errno = 0; long r = (long)(expr); printf("%s %d\n", name, r < 0 ? errno : 0); fflush(stdout); } while (0)
@@ -49,7 +50,8 @@ int main(int argc, char **argv) {
     { int fd = open("/dev/null", O_RDONLY); TRY("flock", flock(fd, LOCK_EX | LOCK_NB)); }
     TRY("inotify", syscall(SYS_inotify_init1, 0));
     { struct rlimit none = { 0, 0 }; TRY("core-limit", setrlimit(RLIMIT_CORE, &none)); }
-    { struct rlimit now; TRY("core-limit-read", getrlimit(RLIMIT_CORE, &now) || now.rlim_max != 1); } // allowed: control
+    { struct rlimit now; TRY("core-limit-read", getrlimit(RLIMIT_CORE, &now) ? -1 : now.rlim_max == 1 ? 0 : (errno = ERANGE, -1)); } // allowed: control
+    TRY("notify", fcntl(open("/usr/bin", O_RDONLY), F_NOTIFY, DN_ACCESS));
     TRY("tiocsti", ioctl(0, TIOCSTI, "x"));
     TRY("socket-inet", socket(AF_INET, SOCK_STREAM, 0));
     TRY("socket-inet6", socket(AF_INET6, SOCK_DGRAM, 0));
@@ -63,6 +65,14 @@ int main(int argc, char **argv) {
     int n = 0;
     for (; n < 4096; n++) { pid_t p = fork(); if (p < 0) break; if (!p) { pause(); _exit(0); } }
     printf("%d %d\n", n, errno); fflush(stdout);
+    return 0;
+  }
+  if (!strcmp(mode, "timers")) { // as many as there are, or as many as asked for. With "hold" it keeps them.
+    int most = argc > 2 ? atoi(argv[2]) : 1, n = 0;
+    struct sigevent e = { .sigev_notify = SIGEV_SIGNAL, .sigev_signo = SIGRTMIN }; timer_t t;
+    for (; n < most; n++) if (timer_create(CLOCK_MONOTONIC, &e, &t) < 0) break;
+    printf("%d\n", n); fflush(stdout);
+    if (argc > 3) { int f = open("/work/held", O_CREAT | O_WRONLY, 0644); if (f >= 0) { dprintf(f, "%d\n", n); close(f); } pause(); }
     return 0;
   }
   if (!strcmp(mode, "orphan")) { // a detached grandchild that would outlive its parent

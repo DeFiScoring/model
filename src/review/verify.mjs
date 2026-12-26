@@ -57,9 +57,11 @@ const outcomeOf = (list) => (list.length ? 'failed' : 'passed');
 /** One key is one signer, however many names use it. */
 export const keyMark = (key) => `key:${digest(createPublicKey(key).export({ format: 'jwk' }).x)}`;
 // taken: identities and keys that already spoke for this patch. One person cannot be both reviewers, or verifier too.
-// withdrawn(name): true when the authority has withdrawn that person or model.
+// withdrawn(name, key_id): true when the authority has withdrawn that person, model or key. A registry entry can name its
+// key as key_id, as directKeys() of src/authority does. Without it only the names are checked.
 export function reviewOutcome(envelope, role, { reviewers, author, verifier, subject, epoch, now, identityOf = sameName, withdrawn, taken = new Set() }) {
   if (typeof withdrawn !== 'function') throw new DsiError('usage', 'withdrawal_check_required');
+  if (!Number.isFinite(now)) throw new DsiError('usage', 'time_required');
   if (!envelope) return { outcome: 'not_run', findings: [{ code: 'review_missing', path: null }] };
   const no = (code) => ({ outcome: 'failed', findings: [{ code, path: null }] });
   if (!isSignedDecision(envelope)) return no('review_malformed');
@@ -68,7 +70,8 @@ export function reviewOutcome(envelope, role, { reviewers, author, verifier, sub
   const me = identityOf(d.decided_by.id); const others = [identityOf(author.id), identityOf(verifier.id)];
   if (!me || others.includes(null)) return no('identity_not_registered');
   if (others.includes(me)) return no('reviewer_not_independent');
-  if ([d.decided_by.id, author.id, verifier.id].some((id) => withdrawn(id))) return no('identity_withdrawn');
+  if ([d.decided_by.id, author.id, verifier.id].some((id) => withdrawn(id, null))) return no('identity_withdrawn');
+  if (withdrawn(d.decided_by.id, who.key_id ?? null)) return no('key_withdrawn');
   let mark; try { mark = keyMark(who.public_key); } catch { return no('review_signature'); }
   if (taken.has(me) || taken.has(mark)) return no('reviewer_counted_twice');
   if (!decisionSignatureValid(envelope, who.public_key)) return no('review_signature');
@@ -99,7 +102,7 @@ export async function verifyCandidate({ task, candidate: given, author, plan: ra
   if (identityOf(author.id) === identityOf(who.actor.id)) refuse('verifier_is_author');
   // The authority knows who wrote for this task. A caller that names somebody else would hide the real writer.
   if (broker.writersOf(task.id).some((w) => (identityOf(w) ?? w) !== identityOf(author.id))) refuse('author_is_not_the_writer');
-  const withdrawn = (id) => broker.withdrawn(id); const mayGoOn = () => { if (broker.stopped()) throw new IsolationError('broker_denied', 'halted'); if (withdrawn(who.actor.id)) refuse('verifier_withdrawn'); };
+  const withdrawn = (id, key = null) => broker.withdrawn(id, key); const mayGoOn = () => { if (broker.stopped()) throw new IsolationError('broker_denied', 'halted'); if (withdrawn(who.actor.id)) refuse('verifier_withdrawn'); };
   mayGoOn();
   const started = now();
   const { files: base, masked } = readRevision(repoDir, candidate.base_sha);

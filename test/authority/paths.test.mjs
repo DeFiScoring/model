@@ -10,7 +10,7 @@ import { D, request, world } from './fixtures/kit.mjs';
 
 const root = new URL('../../', import.meta.url);
 const { paths } = JSON.parse(readFileSync(new URL('src/authority/decisions.v1.json', root), 'utf8'));
-const ACTS = /\bdecisionAllows\(|\bdecisionFrom\(|\bauthenticate\b|\bverifyDecision\b/;
+const ACTS = /\bdecisionAllows\(|\bdecisionFrom\(|\bauthenticate\b|\bverifyDecision\b|\bauthority\.verify\(|\bcheckDecision\(|\bnew TaskStore\(/;
 // The definitions themselves, and this module.
 const NOT = /^src\/(authority\/|contracts\/index\.mjs$|intake\/kit\.mjs$)/;
 

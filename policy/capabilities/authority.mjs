@@ -94,7 +94,8 @@ export function openAuthority({ dir, anchorDir, now = Date.now }) {
   } catch (e) {
     db?.close();
     if (e instanceof AuthorityError) throw e;
-    throw new AuthorityError('authority_corrupt');
+    // A held lock is no damage. The advice for a damaged file is to restore a backup.
+    throw new AuthorityError(((e?.errcode ?? 0) & 0xff) === 5 ? 'authority_busy' : 'authority_corrupt');
   }
   return new Authority(db, now, anchorDir);
 }
@@ -154,10 +155,12 @@ export function recoverAuthority({ dir, anchorDir, now = Date.now }) {
     db.prepare('UPDATE meta SET generation = ?, epoch = ?, halted = 1, last_seen_ms = ?').run(generation, epoch, seen);
     db.prepare('UPDATE anchor.floor SET generation = ?, epoch = ?, last_seen_ms = ?').run(generation, epoch, seen);
     let prev = ZERO; let seq = 0;
-    for (const r of db.prepare('SELECT * FROM audit ORDER BY seq').iterate()) { if (follows(r, prev, seq) === null) throw new AuthorityError('audit_broken'); prev = r.hash; seq = r.seq; }
+    for (const r of db.prepare('SELECT * FROM audit WHERE seq <= ? ORDER BY seq').iterate(floor.audit_seq)) { if (follows(r, prev, seq) === null) throw new AuthorityError('audit_broken'); prev = r.hash; seq = r.seq; }
     // The same length with other entries, or more than the anchor knows, is no older copy.
-    if (seq > floor.audit_seq || (seq === floor.audit_seq && prev !== floor.audit_hash)) throw new AuthorityError('audit_broken');
-    const lost = floor.audit_seq - (db.prepare('SELECT MAX(seq) n FROM audit').get().n ?? 0);
+    if (foreignEntries(db) > 0 || (seq === floor.audit_seq && prev !== floor.audit_hash)) throw new AuthorityError('audit_broken');
+    const lost = floor.audit_seq - seq;
+    // Only an older copy may miss entries. This one is as new as the anchor, so somebody removed them.
+    if (lost > 0 && meta.generation >= floor.generation) throw new AuthorityError('audit_broken');
     appendAudit(db, { at: Math.max(now(), seen), event: 'recovered', code: 'recovered', lost_audit_entries: lost, prior_audit_hash: floor.audit_hash }, floor.audit_seq + 1);
     db.exec('COMMIT');
     return Object.assign(new Authority(db, now, anchorDir), { lostAuditEntries: lost });
@@ -174,7 +177,8 @@ export function announceStop(anchorDir) { writeFileSync(join(anchorDir, `${STOP_
 /** One entry of the chain after `prev` and `seq`. Returns the lost entries before it, or null when it does not fit. */
 function follows(r, prev, seq) {
   if (r.prev !== prev || sha256(`${r.seq}\n${r.prev}\n${r.body}`) !== r.hash) return null;
-  const b = JSON.parse(r.body);
+  let b; try { b = JSON.parse(r.body); } catch { return null; }
+  if (b === null || typeof b !== 'object') return null;
   // Somebody changed the entries before this one. Nothing after it makes that good.
   if (b.event === 'audit.broken') return null;
   if (r.seq === seq + 1) return 0;
@@ -182,11 +186,11 @@ function follows(r, prev, seq) {
   return b.event === 'recovered' && b.lost_audit_entries === r.seq - seq - 1 ? b.lost_audit_entries : null;
 }
 
+// Compared inside SQL: a number that somebody planted can be too large to read here.
+/** Entries after the newest one that the anchor knows. This module never writes any. */
+const foreignEntries = (db) => db.prepare("SELECT COUNT(*) n FROM audit, anchor.floor f WHERE typeof(seq) <> 'integer' OR seq > f.audit_seq").get().n;
 /** The newest entry is not the one that the anchor remembers. The next entry would hide that, so it is asked before. */
-function auditHeadChanged(db) {
-  const f = db.prepare('SELECT audit_seq, audit_hash FROM anchor.floor').get(); const last = db.prepare('SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1').get() ?? { seq: 0, hash: ZERO };
-  return last.seq !== f.audit_seq || last.hash !== f.audit_hash;
-}
+const auditHeadChanged = (db) => db.prepare(`SELECT COALESCE((SELECT MAX(seq) FROM audit), 0) IS NOT f.audit_seq OR COALESCE((SELECT hash FROM audit ORDER BY seq DESC LIMIT 1), '${ZERO}') IS NOT f.audit_hash x FROM anchor.floor f`).get().x === 1;
 
 function appendAudit(db, event, forceSeq) {
   const last = db.prepare('SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1').get() ?? { seq: 0, hash: ZERO };
@@ -227,10 +231,10 @@ export class Authority {
   refusalsPending() { return this.#refused.pending(); }
   /** Takes those refusals into the audit, each batch once, also after a crash halfway. */
   recordRefusals() {
-    this.#refused.take(({ entries, unreadable, more, more_is_exact }, text) => {
-      const batch = sha256(text);
-      if (this.read(() => this.get("SELECT 1 x FROM audit WHERE json_extract(body, '$.event') = 'stop.refusals' AND json_extract(body, '$.batch') = ?", batch))) return;
+    this.#refused.take(({ batch, entries, unreadable, more, more_is_exact }) => {
       this.tx(() => {
+        // Asked in the same transaction, because another process can take over the same file. The name of a batch is random.
+        if (this.get('SELECT 1 x FROM audit WHERE instr(body, ?) > 0', batch)) return;
         const at = this.meta().last_seen_ms;
         for (const e of entries) this.audit({ ...e, at, refused_at: e.at, during_stop: true });
         this.audit({ at, event: 'stop.refusals', batch, entries: entries.length, unreadable, only_counted: more, only_counted_is_exact: more_is_exact, code: 'recorded' });
@@ -257,9 +261,12 @@ export class Authority {
       if (auditHeadChanged(this.#db)) {
         if (!whileStopping) throw new AuthorityError('audit_broken');
         // Stopping and withdrawing still work. The damage is written down for good, and everything halts.
-        const f0 = this.floor(); const last = this.get('SELECT MAX(seq) n FROM audit').n ?? 0;
+        const f0 = this.floor(); const foreign = foreignEntries(this.#db);
         this.run('UPDATE meta SET halted = 1');
-        appendAudit(this.#db, { at: m.last_seen_ms, event: 'audit.broken', expected_entry: f0.audit_seq, expected_hash: f0.audit_hash, found_entry: last, code: 'halted' }, Math.max(f0.audit_seq, last) + 1);
+        // Entries that this module did not write move aside. They stay for whoever investigates, and block nothing.
+        if (foreign) { this.#db.exec('CREATE TABLE IF NOT EXISTS audit_foreign (seq, prev, body, hash)'); this.run('INSERT INTO audit_foreign SELECT * FROM audit WHERE seq > ?', f0.audit_seq); this.run('DELETE FROM audit WHERE seq > ?', f0.audit_seq); }
+        const found = this.get('SELECT MAX(seq) n FROM audit').n ?? 0;
+        appendAudit(this.#db, { at: m.last_seen_ms, event: 'audit.broken', expected_entry: f0.audit_seq, expected_hash: f0.audit_hash, found_entry: found, foreign_entries: foreign, code: 'halted' }, f0.audit_seq + 1);
       }
       const out = fn(this.#now(), m);
       this.run('UPDATE meta SET generation = generation + 1');
@@ -308,7 +315,7 @@ export class Authority {
   verifyAudit({ row = () => {}, last = () => {} } = {}) {
     let prev = ZERO; let seq = 0; const gaps = []; let out = null;
     const batch = () => {
-      const rows = this.all('SELECT * FROM audit WHERE seq > ? ORDER BY seq LIMIT ?', seq, AUDIT_BATCH);
+      const rows = this.all('SELECT * FROM audit WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?', seq, this.floor().audit_seq, AUDIT_BATCH);
       for (const r of rows) {
         const lost = follows(r, prev, seq); if (lost === null) return { ok: false, at: r.seq };
         if (lost) gaps.push({ after: seq, lost });
@@ -316,7 +323,7 @@ export class Authority {
       }
       if (rows.length === AUDIT_BATCH) return null;
       const f = this.floor(); last();
-      return f.audit_seq === seq && f.audit_hash === prev ? { ok: true, length: seq, gaps } : { ok: false, at: seq + 1 };
+      return f.audit_seq === seq && f.audit_hash === prev && !foreignEntries(this.#db) ? { ok: true, length: seq, gaps } : { ok: false, at: seq + 1 };
     };
     while (out === null) out = this.read(batch);
     return out;

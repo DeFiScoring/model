@@ -221,7 +221,8 @@
       "status": "tested",
       "tests": [
         "test/ops/operator.test.mjs#operator path: init, revoke, back up, lose everything, restore, resume",
-        "test/ops/operator.test.mjs#a backup never takes the anchor, a key store, a link or itself"
+        "test/ops/operator.test.mjs#a backup never takes the anchor, a key store, a link or itself",
+        "test/ops/operator.test.mjs#restore: plain files need a check or an explicit word, and unfinished writes do not come back"
       ],
       "residual": "Drilled with a small synthetic store. The knowledge and memory stores of #8 and #27 have their own watermarks and were not part of the drill. Backups are not encrypted by this tool."
     },
@@ -229,14 +230,68 @@
       "id": "D20",
       "category": "delayed-stop",
       "threat": "An emergency stop waits behind other writers or a long audit check, and work goes on meanwhile.",
-      "control": "The stop is announced in a file before it asks for a lock. Checks and new requests are refused from then on. Audit checks read in batches and let writers in between.",
+      "control": "The stop is announced in a file before it asks for a lock, and by the operator command before it opens the authority. Checks and new requests are refused from then on. Waiting writers form a queue, in which a stop and a withdrawal go first. The order is only a courtesy: after 1 s a stop or withdrawal, and after 4 s everybody else, tries for the lock whatever the queue says.",
       "status": "tested",
       "tests": [
         "test/capabilities/stop.test.mjs#stop: everything is refused at once, also while another process holds the lock",
         "test/capabilities/stop.test.mjs#audit check: writers get in between its parts, and a change in any part is found",
-        "test/capabilities/stop.test.mjs#interrupted writes: a process killed at any moment leaves a whole state"
+        "test/capabilities/stop.test.mjs#interrupted writes: a process killed at any moment leaves a whole state",
+        "test/ops/operator.test.mjs#stop: works on running processes also when the authority cannot be opened",
+        "test/capabilities/queue.test.mjs#queue: processes that write without a pause all get their turn",
+        "test/capabilities/tamper.test.mjs#stop: finishing one stop does not end a later one",
+        "test/capabilities/queue.test.mjs#stop: refusals meanwhile come into the audit afterwards, each once",
+        "test/capabilities/queue.test.mjs#queue: a ticket that somebody keeps fresh delays a withdrawal by a second, and everybody else by four",
+        "test/capabilities/queue.test.mjs#stop: several processes take the same refusals over, and each is recorded once"
       ],
-      "residual": "Work that never asks the broker does not notice. A writer without any pause can still delay other writers up to the 10 s limit; they are then refused."
+      "residual": "Work that never asks the broker does not notice. A waiter gives up after 10 s and is refused. If the disk is full, refusals during a stop are not recorded."
+    },
+    {
+      "id": "D21",
+      "category": "audit-tampering",
+      "threat": "Somebody with access to the authority file removes or rewrites audit entries, and later entries make the history look sound.",
+      "control": "Before each entry, the newest one is compared with the anchor. A difference refuses all work. A withdrawal or stop still works, records the damage for good and halts. A restart and a recovery refuse a broken history. Entries with foreign numbers move aside, so they block neither.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/tamper.test.mjs#recovery: a rewritten history of the same length is refused",
+        "test/capabilities/tamper.test.mjs#audit: an entry that is no object is reported and never thrown",
+        "test/capabilities/tamper.test.mjs#recovery: entries missing from a copy that is as new as the anchor are no ordinary loss"
+      ],
+      "residual": "Whoever can also edit the anchor can rewrite both. No copy outside the host exists. A change of an old entry without a new chain is found by the full check, not by each write."
+    },
+    {
+      "id": "D22",
+      "category": "clock-jump",
+      "threat": "The clock runs ahead, is used and then corrected. Either nothing works for a long time, or expired rights come back.",
+      "control": "Everything is refused until the time has caught up, or until a person signs the right time while all is halted. The reset starts a new epoch and needs a second signature for the restart.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/clock.test.mjs#clock: after it ran ahead, only a stop, a signed time and a signed restart bring work back",
+        "test/capabilities/clock.test.mjs#clock: a reset revives no used, expired or withdrawn permission",
+        "test/capabilities/clock.test.mjs#clock: a sound clock cannot be turned back, and nobody has the right by default"
+      ],
+      "residual": "The person who signs has to know the right time from another source."
+    },
+    {
+      "id": "D23",
+      "category": "shared-host-objects",
+      "threat": "A job reaches the host or another job through something that they share: a device file, a file lock, a watch, the host's core dump helper, or a kernel limit that counts by user.",
+      "control": "Each job has its own user and its own device files. Locks with flock and watches are refused. The core limit is 1, which stops the helper, and a job cannot lower it.",
+      "status": "tested",
+      "tests": [
+        "test/isolation/probes.test.mjs#the probes detect a weakened jail"
+      ],
+      "residual": "Locks with fcntl on the shared image stay possible, because programs need them for their own files. So two jobs that work together can signal to each other. /proc/self/mountinfo shows host paths of the runner. Side channels between jobs remain. That no core helper starts was tried by hand on one kernel; the probes check the limit only."
+    },
+    {
+      "id": "D24",
+      "category": "supply-chain",
+      "threat": "An installed package changes without review or runs code during installation.",
+      "control": "Exact versions, content digests in the lock file, one registry and no install scripts.",
+      "status": "tested",
+      "tests": [
+        "test/capabilities/supply.test.mjs#dependencies: exact versions, content digests, one registry and no install scripts"
+      ],
+      "residual": "A reviewed package can itself be harmful. The registry's signatures were not checked."
     }
   ]
 }

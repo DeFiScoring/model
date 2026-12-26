@@ -85,8 +85,8 @@ export class Broker {
 
   /** Every name of whoever is called `actor`. */
   #names(actor) { return [...new Set([actor, ...((Object.hasOwn(this.#principals, actor) ? this.#principals[actor].names : null) ?? [])])]; }
-  /** True when this person or model was withdrawn under any name. */
-  withdrawn(actor) { return this.#names(actor).some((n) => this.#a.isRevoked('actor', n)); }
+  /** True when this person or model was withdrawn under any name, or the key that they signed with. */
+  withdrawn(actor, key_id = null) { return this.#names(actor).some((n) => this.#a.isRevoked('actor', n)) || (key_id !== null && this.#a.isRevoked('signing-key', key_id)); }
   /** Who held the duty to write for a task, by name. */
   writersOf(task_id) { return this.#a.all("SELECT actor FROM duties WHERE task_id = ? AND duty = 'write' ORDER BY actor", task_id).map((d) => d.actor); }
   /** Halted, or somebody is stopping everything right now. */

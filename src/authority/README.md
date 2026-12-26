@@ -67,7 +67,7 @@ const out = await ledger.run(envelope, request, {
 - An issuer key speaks for every reviewer of that issuer. Give each issuer few reviewers.
 - Two names for one person are only detected when the owner registers them as one identity.
 - The records are in the broker's anchor. If the anchor is lost, everything stops.
-- `authority_resume` is checked directly, because the ledger is halted then. The new epoch makes it single use.
+- `authority_resume` and `clock_reset` are checked directly, because the ledger is halted then. The new epoch makes it single use.
 
 ## Performance
 

@@ -25,13 +25,14 @@ export const KINDS = Object.freeze({
  */
 export function evidenceReport({ candidate, receipts, verifiers, reviews = {}, reviewers = {}, author, epoch, approval = null, identityOf = sameName, withdrawn, now }) {
   if (typeof withdrawn !== 'function') throw new DsiError('usage', 'withdrawal_check_required');
+  if (!Number.isFinite(now)) throw new DsiError('usage', 'time_required');
   const subject = candidateDigest(candidate); const items = []; const missing = new Set();
   const good = [];
   for (const e of receipts) {
     const why = receiptProblem(e, verifiers) ?? (e.receipt.subject.kind !== 'patch' || e.receipt.subject.digest !== subject ? 'receipt_for_another_patch' : e.receipt.author.id !== author.id ? 'receipt_names_another_author' : null);
     if (why) { items.push({ kind: 'automated-test', by: null, counts: false, code: why, digest: null }); continue; }
     const r = e.receipt; const me = identityOf(r.verifier.id);
-    const own = !me || me === identityOf(author.id) ? 'verifier_is_author' : withdrawn(r.verifier.id) ? 'identity_withdrawn' : r.result === 'passed' ? null : `verification_${r.result}`;
+    const own = !me || me === identityOf(author.id) ? 'verifier_is_author' : withdrawn(r.verifier.id, verifiers[r.verifier.id].key_id ?? null) ? 'identity_withdrawn' : r.result === 'passed' ? null : `verification_${r.result}`;
     items.push({ kind: 'automated-test', by: r.verifier.id, counts: own === null, code: own, digest: digest(e) });
     if (own === null) good.push({ me, verdict: verdictDigest(r), verifier: r.verifier });
   }

@@ -57,6 +57,22 @@ test('admission: a service that does not ask who decided is not recorded as sign
   assert.throws(() => good.authenticate(w.approve(good.requestFor({ text: 'four' }, c)), { purpose: 'experience_admit', subject: { text: 'four' } }), { code: 'authenticator_context_missing' });
 });
 
+test('admission: material that was stored without the check never counts as signed, whatever the target says', async (t) => {
+  const w = world(t); const c = ctx(); const ways = {
+    never: () => {}, late: (x) => { setTimeout(() => { try { x.authenticate(x.decision, { purpose: 'experience_admit', subject: { text: x.text } }); } catch { /* refused */ } }, 0); },
+    swallowed: (x) => { try { x.authenticate(x.decision, { purpose: 'experience_admit', subject: { text: 'other' } }); } catch { /* and it goes on */ } },
+  };
+  for (const [text, ask] of Object.entries(ways)) {
+    const kept = []; const gate = createAdmission({ ledger: w.ledger, operation: 'experience_admit', admit: (x) => { ask(x); kept.push(x.text); }, subjectOf: (x) => x, authorsOf: () => ['owner-2'], probe: () => (kept.length ? 'done' : 'not_done') });
+    const r = gate.requestFor({ text }, c); const out = await gate.admit({ text }, w.approve(r), c); assert.deepEqual([out.status, out.code], ['unknown', 'authentication_missing'], text);
+    assert.equal(w.ledger.standing(r), 'not_recorded'); assert.equal((await w.ledger.reconcile(out.op_key, () => 'done', { by: 'host-1' })).status, 'unknown'); assert.equal(w.ledger.standing(r), 'not_recorded');
+    const say = (state) => w.ledger.resolve(out.op_key, state, w.approve(w.ledger.resolution(out.op_key, state, context({ purpose: 'delivery' }))), context({ purpose: 'delivery' }));
+    assert.equal(say('done').code, 'authentication_missing', 'a person cannot sign it into existence either');
+    // Removed again, and then said so.
+    kept.pop(); assert.equal((await w.ledger.reconcile(out.op_key, () => 'not_done', { by: 'host-1' })).status, 'not_done');
+  }
+});
+
 test('research: only a signed decision of a person who did not write the answer closes a gap, once', async (t) => {
   const w = world(t, { start: Date.parse('2026-02-01T00:00:00Z') }); const at = utc(w.clock.t); const base = join(w.root, 'research');
   w.authority.tx((now) => w.authority.observeTime(now));

@@ -21,8 +21,17 @@ test('queue: an older waiter goes first, one that stopped responding does not ho
   assert.deepEqual(readdirSync(dir), [], 'neither ticket is left');
   // A stop or a withdrawal does not wait behind ordinary work.
   writeFileSync(older, ''); const t0 = performance.now(); assert.equal(q.take(() => true, { ms: 5000, urgent: true }), true); assert.ok(performance.now() - t0 < 200);
-  // A clock that jumps ahead or back while somebody waits must not block forever either.
-  const later = new Date(Date.now() + 3_600_000); utimesSync(older, later, later); assert.equal(q.take(() => true, { ms: 300 }), false, 'gives up at the limit');
+  rmSync(older); // The clock was ahead when its owner died. Such a ticket holds up nobody.
+  const later = new Date(Date.now() + 3_600_000); const planted = join(dir, '0-000000000000001-planted'); writeFileSync(planted, ''); utimesSync(planted, later, later);
+  const t1 = performance.now(); assert.equal(q.take(() => true, { ms: 5000 }), true); assert.ok(performance.now() - t1 < 200); assert.deepEqual(readdirSync(dir), []);
+});
+
+test('queue: a ticket that somebody keeps fresh delays a withdrawal by a second, and everybody else by four', async (t) => {
+  const dir = folder(t); mkdirSync(dir); const forged = join(dir, '0-000000000000001-forged'); writeFileSync(forged, '');
+  const p = spawn(process.execPath, ['-e', `const fs = require('fs'); setInterval(() => fs.writeFileSync(${JSON.stringify(forged)}, ''), 20); process.stdout.write('x')`], { stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => new Promise((ok) => { p.once('close', ok); p.kill('SIGKILL'); })); await new Promise((ok) => { p.stdout.once('data', ok); });
+  const time = (urgent) => { const at = performance.now(); assert.equal(new Queue(dir).take(() => true, { ms: 10_000, urgent }), true); return performance.now() - at; };
+  const [first, other] = [time(true), time(false)]; assert.ok(first > 900 && first < 2500, `${first}`); assert.ok(other > 3900 && other < 6000, `${other}`);
 });
 
 test('queue: without a usable folder the lock still decides, and the limit still holds', (t) => {
@@ -59,9 +68,31 @@ test('stop: a crash while refusals are taken over loses none and doubles none', 
   // Dies before the transaction, and then right after it but before the file is removed.
   assert.throws(() => log.take(() => { throw new Error('crash'); }), /crash/); assert.equal(h.authority.refusalsPending(), true);
   h.authority.close(); const a = openAuthority({ ...h.dirs, now: () => h.clock.t }); t.after(() => a.close());
-  const text = readdirSync(h.dirs.anchorDir); assert.ok(text.includes('refused.taken'));
+  const text = readdirSync(h.dirs.anchorDir); assert.ok(text.some((n) => n.startsWith('refused.taken-')));
   a.noteRefusal({ event: 'authorize', code: 'halted', n: 4 });
-  a.recordRefusals(); assert.deepEqual(events(a, 'stop.refusals').map((e) => e.entries), [4, 1]); assert.equal(a.refusalsPending(), false);
+  a.recordRefusals(); assert.deepEqual(events(a, 'stop.refusals').map((e) => e.entries).sort(), [1, 4]); assert.equal(a.refusalsPending(), false);
+});
+
+test('stop: odd lines in the refusal log are counted and never keep the rest out', (t) => {
+  const h = harness(t); h.authority.announceStop(); writeFileSync(join(h.dirs.anchorDir, 'refused'), 'null\n5\n[]\n{}\n{"at":"x","event":"a"}\n{"at":1e99,"event":"a"}\n');
+  h.authority.noteRefusal({ event: 'authorize', code: 'halted' }); h.broker.halt({ by: 'owner-1', reason: 'drill' });
+  const [b] = events(h.authority, 'stop.refusals'); assert.deepEqual([b.entries, b.unreadable, h.authority.refusalsPending()], [1, 6, false]);
+});
+
+test('stop: a line that arrives while the log is taken over is not lost', (t) => {
+  const h = harness(t); const log = new RefusalLog(join(h.dirs.anchorDir, 'refused')); log.note({ at: 1, event: 'a' }); const seen = [];
+  log.take(({ batch, entries }) => { if (!seen.length) writeFileSync(join(h.dirs.anchorDir, readdirSync(h.dirs.anchorDir).find((n) => n.startsWith('refused.taken-'))), '{"at":2,"event":"b"}\n', { flag: 'a' }); seen.push([batch, entries.map((e) => e.event).join()]); });
+  assert.deepEqual(seen.map((s) => s[1]), ['a', 'b']); assert.notEqual(seen[0][0], seen[1][0]); assert.equal(log.pending(), false);
+});
+
+test('stop: several processes take the same refusals over, and each is recorded once', { timeout: 60_000 }, async (t) => {
+  const h = harness(t, { start: Date.now() }); const N = 300;
+  const code = (body) => `import { openAuthority } from ${JSON.stringify(MODULE)}; const a = openAuthority(${JSON.stringify(h.dirs)}); ${body} a.close();`;
+  const run = (body) => new Promise((ok) => { spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', code(body)], { stdio: ['ignore', 'ignore', 'inherit'] }).once('close', ok); });
+  const exits = await Promise.all([...[0, 1].map((w) => run(`for (let i = 0; i < ${N}; i++) a.noteRefusal({ event: 'authorize', code: 'halted', n: ${w} * ${N} + i });`)), ...[0, 1, 2].map(() => run('for (let i = 0; i < 60; i++) { a.recordRefusals(); await new Promise((r) => setTimeout(r, 5)); }'))]);
+  assert.deepEqual(exits, [0, 0, 0, 0, 0]); h.authority.recordRefusals();
+  const n = h.authority.all('SELECT body FROM audit').map((x) => JSON.parse(x.body)).filter((e) => e.during_stop).map((e) => e.n).sort((a, b) => a - b);
+  assert.deepEqual(n, Array.from({ length: 2 * N }, (_, i) => i)); assert.equal(h.authority.verifyAudit().ok, true);
 });
 
 test('stop: the refusal log has a limit, and beyond it the refusals are counted', (t) => {

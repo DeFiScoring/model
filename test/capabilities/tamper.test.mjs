@@ -40,6 +40,36 @@ for (const [name, damage] of Object.entries(DAMAGE)) {
   });
 }
 
+for (const [name, seq] of [['far too large to read', '1152921504606846976'], ['the largest whole number', '9007199254740991'], ['only a little ahead', '900']]) {
+  test(`audit: a planted entry with a number that is ${name} blocks neither a withdrawal nor a stop`, (t) => {
+    const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r);
+    edit(h, (db) => db.exec(`INSERT INTO audit VALUES (${seq}, 'x', '{}', 'y')`)); assert.equal(h.authority.verifyAudit().ok, false);
+    h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }); assert.equal(h.authority.isRevoked('actor', 'agent-a'), true);
+    assert.equal(h.broker.check(grant.grant_id).ok, false);
+    h.broker.halt({ by: 'owner-1', reason: 'damage' }); assert.equal(h.authority.meta().halted, 1);
+    assert.equal(h.authority.get('SELECT COUNT(*) n FROM audit_foreign').n, 1, 'kept for the investigation'); assert.equal(h.authority.verifyAudit().ok, false);
+    h.authority.close(); assert.throws(() => recoverAuthority({ ...h.dirs, now: () => h.clock.t }), { code: 'audit_broken' });
+  });
+}
+
+test('audit: an entry that is no object is reported and never thrown', (t) => {
+  for (const body of ['null', '5', 'no json']) {
+    const h = harness(t); h.open('repository-analyst');
+    edit(h, (db) => { const l = db.prepare('SELECT * FROM audit ORDER BY seq DESC LIMIT 1').get(); const hash = sha256(`${l.seq}\n${l.prev}\n${body}`); db.prepare('UPDATE audit SET body = ?, hash = ? WHERE seq = ?').run(body, hash, l.seq); });
+    assert.equal(h.authority.verifyAudit().ok, false, body); h.broker.halt({ by: 'owner-1', reason: 'damage' }); assert.equal(h.resume().code, 'audit_broken');
+  }
+});
+
+test('recovery: entries missing from a copy that is as new as the anchor are no ordinary loss', (t) => {
+  const h = harness(t); h.open('repository-analyst'); h.open('repository-analyst'); h.authority.close(); edit(h, DAMAGE['the newest entry is gone']);
+  assert.throws(() => recoverAuthority({ ...h.dirs, now: () => h.clock.t }), { code: 'audit_broken' });
+});
+
+test('a held lock is not reported as damage', (t) => {
+  const h = harness(t); h.authority.close(); const db = open(h); t.after(() => db.close()); db.exec('PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE');
+  assert.throws(() => openAuthority(h.dirs), { code: 'authority_busy' });
+});
+
 test('recovery: a rewritten history of the same length is refused', (t) => {
   const h = harness(t); h.open('repository-analyst'); h.open('repository-analyst'); h.authority.close(); edit(h, rewrite);
   assert.throws(() => recoverAuthority({ ...h.dirs, now: () => h.clock.t }), { code: 'audit_broken' });
