@@ -113,3 +113,37 @@ test("a preview arrives in pieces, never with a schema and never after a stop", 
   await new Promise((x) => setTimeout(x, 30));
   assert.deepEqual([l.error.code, late], ["cancelled", []]);
 });
+
+test("a server that uses more than it reserved is stopped and stays refused until somebody corrects it", async (t) => {
+  const used = { a: 30, b: 10 }, f = setup(t, { a: 40, b: 40 }, { memory_of: (s) => used[/\/(\w)\.sock/.exec(s.endpoint)[1]] });
+  const a = await f.sup.acquire("a"), again = await f.sup.acquire("a");
+  used.a = 41;
+  await a.release();
+  assert.deepEqual(f.log, ["start a"], "a request that is still running keeps its server");
+  assert.equal(await codeOf(f.sup.acquire("a")), "insufficient_memory");
+  await again.release();
+  assert.deepEqual([f.log, f.sup.snapshot().held_bytes], [["start a", "stop a"], 0]);
+  used.b = 41;
+  assert.equal(await codeOf(f.sup.acquire("b")), "insufficient_memory");
+  assert.equal(f.sup.snapshot().counts.over_reservation, 2);
+  used.a = 20; f.sup.reset("a");
+  assert.equal(await codeOf(f.sup.acquire("a")), "ok");
+  // Memory that cannot be read is not called a fault.
+  used.b = null; f.sup.reset("b");
+  assert.equal(await codeOf(f.sup.acquire("b")), "ok");
+});
+
+test("forget stops the server after its last user, and the next request gets a new process", async (t) => {
+  const f = setup(t, { a: 10 }), [x, y] = [await f.sup.acquire("a"), await f.sup.acquire("a")];
+  await x.release({ forget: true });
+  assert.deepEqual(f.log, ["start a"]);
+  await y.release();
+  assert.deepEqual(f.log, ["start a", "stop a"]);
+  await (await f.sup.acquire("a")).release();
+  assert.deepEqual([f.log, f.sup.snapshot().counts.crashes, f.sup.snapshot().counts.forgotten], [["start a", "stop a", "start a"], 0, 1]);
+  // A request that arrives while the old process is being stopped waits for the new one.
+  const z = await f.sup.acquire("a"), gone = z.release({ forget: true }), next = await f.sup.acquire("a");
+  await gone;
+  assert.equal(next.model_id, "a");
+  assert.ok(f.sup.snapshot().models[0].state === "ready");
+});

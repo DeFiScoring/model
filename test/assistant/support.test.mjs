@@ -84,3 +84,56 @@ test("the time to judge grows with the text, not faster", () => {
   run(50); const one = Math.min(run(100), run(100), run(100)), two = Math.min(run(200), run(200), run(200));
   assert.ok(two < one * 5 + 20, `${one} ms, then ${two} ms`);
 });
+
+const verdictsOf = (cases) => {
+  const n = { supported: { withheld: 0, needs_review: 0, literal: 0 }, unsupported: { withheld: 0, needs_review: 0, literal: 0 } };
+  for (const c of cases) n[c.label][judgeSupport(c.claim, evidence(c.evidence)).verdict]++;
+  return n;
+};
+test("later rules do not fall behind the first run on the second and third set, and accept nothing wrong", () => {
+  for (const f of ["v2", "v3"]) {
+    const { cases, first_run } = JSON.parse(readFileSync(new URL(`./claim-cases.${f}.json`, import.meta.url), "utf8")), n = verdictsOf(cases);
+    assert.equal(n.unsupported.literal, 0, f);
+    assert.ok(n.unsupported.withheld >= first_run.unsupported.withheld && n.supported.withheld <= first_run.supported.withheld, `${f} ${JSON.stringify(n)}`);
+  }
+});
+
+test("a number that was converted, rounded or calculated goes to the reader, and a wrong one is withheld", () => {
+  const rows = [
+    // source, claim that is right, claim that is wrong, reason
+    ["Logs are kept for 14 days.", "Logs are kept for two weeks.", "Logs are kept for three weeks.", "unsupported_number"],
+    ["const POLL_MS = 5000;", "The poll runs every 5 seconds.", "The poll runs every 5000 seconds.", "unit_differs"],
+    ["The fee is 15 bps.", "The fee is 0.15%.", "The fee is 1.5%.", "unsupported_number"],
+    ["memory: 2048Mi", "The worker gets 2 GiB of memory.", "The worker gets 4 GiB of memory.", "unsupported_number"],
+    ["Amounts are base units with 6 decimals. amount = 250000000", "The amount is 250 USDC.", "The amount is 250,000,000 USDC.", "scale_not_applied"],
+    ["Inflow, USD thousands\n| W19 | 7,310 |", "The inflow was $7,310,000.", "The inflow was $7,310.", "scale_not_applied"],
+    ["The cap went from 140,000 to 120,000.", "The cap fell by 20,000.", "The cap fell by 30,000.", "unsupported_number"],
+    ["Use rose from 40% to 50%.", "Use rose by 10 percentage points.", "Use rose by 10 percent.", "unsupported_number"],
+    ["The vault holds 4,213,000 USD.", "The vault holds 4.2 million USD.", "The vault holds 4.3 million USD.", "unsupported_number"],
+    ["Updates stop at 13:42 UTC and resume at 15:07 UTC.", "Updates were off for 85 minutes.", "Updates were off for 95 minutes.", "unsupported_number"],
+    ["Fees accrue at 0.02% per day.", "Fees accrue at 0.02% each day.", "Fees accrue at 0.02% per year.", "unit_differs"],
+    ["wstETH market: cap 9,000 WETH\nrETH market: cap 2,500 WETH", "The rETH market has a cap of 2,500 WETH.", "The rETH market has a cap of 9,000 WETH.", "number_belongs_to_another_row"],
+    ["About 3,200 swaps ran.", "About 3,200 swaps ran in total.", "Exactly 3,200 swaps ran.", "precision_overstated"],
+    ["The delay is at least 24 hours.", "The delay is at least one day.", "The delay is at most 24 hours.", "bound_differs"],
+    ["// const POLL_S = 15;\nconst POLL_S = 40;", null, "The poll runs every 15 seconds.", "source_shows_another_value"],
+  ];
+  for (const [source, right, wrong, why] of rows) {
+    const quote = source.split("\n").at(-1);
+    if (right) assert.deepEqual([judge(source, right, quote).verdict, judge(source, right, quote).reason], ["needs_review", undefined], right);
+    assert.equal(reason(source, wrong, why === "source_shows_another_value" ? "const POLL_S = 15;" : why === "number_belongs_to_another_row" ? source.split("\n")[0] : quote), why, wrong);
+  }
+});
+
+test("dates, clock times, versions and short addresses are compared by value", () => {
+  const is = (want, ...a) => assert.equal(reason(...a), want, a[1]);
+  is(null, "The change was announced on 2026-03-01.", "The change was announced on 1 March 2026.");
+  is("date_not_in_evidence", "The change was announced on 2026-03-01.", "The change was announced on 3 January 2026.");
+  is("date_has_another_role", "The change was announced on 2026-03-01.", "The change takes effect on 2026-03-01.");
+  is("time_direction_differs", "Withdrawals stayed paused until block 18,200,000.", "Withdrawals are paused since block 18,200,000.");
+  is(null, "The window opens at 14:00 UTC.", "The window opens at 16:00 CEST.");
+  is("time_of_day_differs", "The window opens at 14:00 UTC.", "The window opens at 14:00 CEST.");
+  is(null, "Fixed in 1.4.0.", "This was fixed in version 1.4.");
+  is("other_version", "Fixed in 1.4.0.", "This was fixed in version 1.4.2.");
+  is(null, `The router is 0x12ab${"0".repeat(32)}9fcd.`, "The router is 0x12ab…9fcd.");
+  is("address_not_in_evidence", `The router is 0x12ab${"0".repeat(32)}9fcd.`, "The router is 0x12ab…9fce.");
+});
