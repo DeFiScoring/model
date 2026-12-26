@@ -69,7 +69,7 @@ test("an evaluation is compared only with the same workflows, and says what got 
 });
 
 test("a rival that opens after the start stops the work, also when it does not say what it changes", async (t) => {
-  for (const [state, rival] of [["ci_accepted", { paths: ["src/app/main.mjs"] }], ["decision_pending", { issue: "same" }], ["decision_pending", {}], ["decision_pending", { paths: [null] }]]) {
+  for (const [state, rival] of [["ci_accepted", { paths: ["src/app/main.mjs"] }], ["decision_pending", { issue: "same" }], ["decision_pending", {}], ["decision_pending", { paths: [null] }], ["ci_accepted", { paths: ["src/app"] }], ["ci_accepted", { paths: ["src/"] }], ["ci_accepted", { paths: ["."] }]]) {
     const { k, e, w, v } = start(t); await k.until(e, state); const own = v().pull;
     w.github.world.addPull({ number: 900, title: "Other", ...rival, ...(rival.issue ? { issue: v().issue } : {}) });
     await e.step(k.wf); assert.deepEqual([v().state, v().reason], ["escalated", "competing_pull_request"], JSON.stringify(rival)); assert.notEqual(own, 900);
@@ -88,4 +88,11 @@ test("one person in another spelling is still the author", async (t) => {
   w.tools.verify = async (x) => { const r = await plain(x); return { ...r, verifier: { ...r.verifier, id: who } }; };
   e.registry.push({ id: who, person: ` ${v().author_person.toUpperCase()}`, role: "independent-verifier", kind: "human", expertise: [], load: 0 });
   await e.step(k.wf); assert.deepEqual([v().state, v().reason], ["escalated", "verifier_is_the_author"]);
+});
+
+test("a registry that cannot tell who is behind an account is refused, and a later change does not count", (t) => {
+  const k = setup(t), l = k.ledger(), list = [...k.world.registry], make = (registry) => () => k.engine(l, { registry }), one = { id: "new.one", person: "new", role: "test-simulation-engineer", kind: "tool", expertise: [], load: 0 };
+  for (const bad of [null, undefined, "x", [null], [...list, { ...one, person: undefined }], [...list, { ...one, person: " " }], [...list, { ...one, id: "" }], [...list, { ...one, role: undefined }]]) assert.throws(make(bad), { code: "registry_not_valid" }, JSON.stringify(bad));
+  assert.throws(make([...list, { ...one, id: "VERIFIER.VIC ", person: "wes" }]), { code: "registry_has_an_id_twice" });
+  const e = make(list)(); list.push(one); assert.ok(!e.registry.some((r) => r.id === one.id));
 });

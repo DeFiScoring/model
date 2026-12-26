@@ -2,14 +2,9 @@
   "schema": "dsi.compat-map.v1",
   "product": {
     "repo": "DeFiScoring/website",
-    "baseline": "2db143105007a28dc3436fd4d4101f3b92deee35"
+    "baseline": "d740b7258cf955ba16dcd1bbd9726634cf62a8a4"
   },
-  "pull_requests": [
-    {
-      "number": 1418,
-      "head": "031c6ebe499cceb71a1ee99bf288acb30955f953"
-    }
-  ],
+  "pull_requests": [],
   "licence": {
     "disposition": "unreviewed",
     "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
@@ -79,7 +74,8 @@
         "scripts/intel-secret-scan.mjs",
         "test/intel-identities.mjs",
         "tools/intel/contracts/identities.v1.json",
-        "tools/intel/lib/identities.mjs"
+        "tools/intel/lib/identities.mjs",
+        "tools/intel/lib/token-list.mjs"
       ],
       "consumers": [],
       "known_gaps": []
@@ -151,7 +147,8 @@
       "artifacts": [
         "docs/intel/ci-instrumentation.md",
         "test/ci-intel-emit.mjs",
-        "tools/intel/ci/emit.mjs"
+        "tools/intel/ci/emit.mjs",
+        "tools/intel/ci/safe-text.mjs"
       ],
       "consumers": [],
       "known_gaps": []
@@ -266,6 +263,7 @@
       "artifacts": [
         "docs/intel/redaction.md",
         "test/intel-redaction.mjs",
+        "tools/intel/ci/safe-text.mjs",
         "tools/intel/contracts/redaction.v1.json",
         "tools/intel/lib/redaction.js"
       ],
@@ -383,9 +381,11 @@
       "artifacts": [
         "docs/intel/crosswalk.md",
         "test/intel-crosswalk.mjs",
+        "test/intel-knowledge.mjs",
         "tools/intel/contracts/crosswalk.v1.json",
         "tools/intel/lib/crosswalk.js",
-        "tools/intel/lib/event-log.mjs"
+        "tools/intel/lib/event-log.mjs",
+        "tools/intel/lib/knowledge.mjs"
       ],
       "consumers": [
         5,
@@ -400,8 +400,10 @@
       "title_source": "interfaces.v1.json",
       "artifacts": [
         "docs/intel/rights.md",
+        "test/intel-knowledge.mjs",
         "test/intel-rights.mjs",
         "tools/intel/contracts/rights.v1.json",
+        "tools/intel/lib/knowledge.mjs",
         "tools/intel/lib/rights.js"
       ],
       "consumers": [
@@ -434,8 +436,10 @@
       "artifacts": [
         "docs/intel/admission.md",
         "test/intel-admission.mjs",
+        "test/intel-knowledge.mjs",
         "tools/intel/contracts/admission-state.v1.json",
-        "tools/intel/lib/admission.mjs"
+        "tools/intel/lib/admission.mjs",
+        "tools/intel/lib/knowledge.mjs"
       ],
       "consumers": [
         8
@@ -449,8 +453,10 @@
       "title_source": "interfaces.v1.json",
       "artifacts": [
         "docs/intel/reviewers.md",
+        "test/intel-knowledge.mjs",
         "test/intel-reviewer-authz.mjs",
         "tools/intel/contracts/reviewer-authz.v1.json",
+        "tools/intel/lib/knowledge.mjs",
         "tools/intel/lib/reviewer-authz.mjs"
       ],
       "consumers": [
@@ -487,11 +493,14 @@
       "title_source": "interfaces.v1.json",
       "artifacts": [
         "docs/intel/sync.md",
+        "test/fixtures/intel/release/client.mjs",
+        "test/intel-release-worker.mjs",
         "test/intel-sync.mjs",
         "tools/intel/contracts/sync-client.v1.json",
         "tools/intel/lib/release-read.mjs",
         "tools/intel/lib/signed-envelope.mjs",
-        "tools/intel/lib/sync-client.mjs"
+        "tools/intel/lib/sync-client.mjs",
+        "tools/intel/worker/release.js"
       ],
       "consumers": [
         8
@@ -659,8 +668,11 @@
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
         "docs/intel/failure-intelligence.md",
+        "test/fixtures/intel/root-cause-ledger-rc1.json",
+        "test/intel-failure-dossier.mjs",
         "test/intel-root-causes.mjs",
         "tools/intel/contracts/root-causes.v1.json",
+        "tools/intel/lib/failure-dossier.mjs",
         "tools/intel/lib/root-causes-cli.mjs",
         "tools/intel/lib/root-causes.mjs"
       ],
@@ -677,8 +689,10 @@
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
         "docs/intel/failure-intelligence.md",
+        "test/intel-failure-dossier.mjs",
         "test/intel-repair-patterns.mjs",
         "tools/intel/contracts/repair-pattern.v1.json",
+        "tools/intel/lib/failure-dossier.mjs",
         "tools/intel/lib/repair-patterns-cli.mjs",
         "tools/intel/lib/repair-patterns.mjs"
       ],
@@ -694,8 +708,10 @@
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
         "docs/intel/regression-fixtures.md",
+        "test/intel-failure-dossier.mjs",
         "test/intel-regression-fixtures.mjs",
         "tools/intel/contracts/regression-fixture.v1.json",
+        "tools/intel/lib/failure-dossier.mjs",
         "tools/intel/regression/fixture.mjs",
         "tools/intel/regression/probe-host.mjs",
         "tools/intel/regression/replay.mjs"
@@ -713,8 +729,10 @@
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
         "docs/intel/negative-knowledge.md",
+        "test/intel-failure-dossier.mjs",
         "test/intel-negative-knowledge.mjs",
         "tools/intel/contracts/rejected-solution.v1.json",
+        "tools/intel/lib/failure-dossier.mjs",
         "tools/intel/memory/negative-knowledge.mjs",
         "tools/intel/memory/status.mjs"
       ],
@@ -855,9 +873,12 @@
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
         "docs/intel/runtime.md",
+        "test/fixtures/intel-runtime/protocol-server.mjs",
+        "test/intel-http-provider.mjs",
         "test/intel-runtime.mjs",
         "tools/intel/contracts/runtime.v1.json",
         "tools/intel/runtime/contract-suite.mjs",
+        "tools/intel/runtime/http-provider.mjs",
         "tools/intel/runtime/mock-providers.mjs",
         "tools/intel/runtime/runtime.mjs"
       ],
@@ -1181,8 +1202,11 @@
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
         "docs/intel/continuous-evaluation.md",
+        "test/intel-improvement-cycle.mjs",
         "test/intel-longitudinal-eval.mjs",
+        "tools/intel/contracts/improvement-cycle.v1.json",
         "tools/intel/contracts/longitudinal-eval.v1.json",
+        "tools/intel/eval/cycle.mjs",
         "tools/intel/eval/longitudinal-cli.mjs",
         "tools/intel/eval/longitudinal.mjs"
       ],
@@ -1199,8 +1223,11 @@
       "title_source": "summary of module header; upstream issue text not read",
       "artifacts": [
         "docs/intel/continuous-evaluation.md",
+        "test/intel-improvement-cycle.mjs",
         "test/intel-research-gaps.mjs",
+        "tools/intel/contracts/improvement-cycle.v1.json",
         "tools/intel/contracts/research-gaps.v1.json",
+        "tools/intel/eval/cycle.mjs",
         "tools/intel/eval/gaps-cli.mjs",
         "tools/intel/eval/gaps.mjs"
       ],
@@ -1428,6 +1455,12 @@
       ]
     },
     {
+      "path": "worker/lib/chain/reader.js",
+      "consumers": [
+        21
+      ]
+    },
+    {
       "path": "worker/lib/control-events.js",
       "consumers": [
         20,
@@ -1438,6 +1471,12 @@
       "path": "worker/lib/dependency-graph.js",
       "consumers": [
         19
+      ]
+    },
+    {
+      "path": "worker/lib/deployment-evidence-d1.js",
+      "consumers": [
+        20
       ]
     },
     {
@@ -1459,6 +1498,12 @@
       ]
     },
     {
+      "path": "worker/lib/health-text.js",
+      "consumers": [
+        23
+      ]
+    },
+    {
       "path": "worker/lib/incidents.js",
       "consumers": [
         20
@@ -1477,12 +1522,6 @@
       ]
     },
     {
-      "path": "worker/lib/health-text.js",
-      "consumers": [
-        23
-      ]
-    },
-    {
       "path": "worker/lib/lending/aave-liquidation.js",
       "consumers": [
         23
@@ -1495,6 +1534,12 @@
       ]
     },
     {
+      "path": "worker/lib/lending/aave-versions.js",
+      "consumers": [
+        23
+      ]
+    },
+    {
       "path": "worker/lib/lending/alert-compare.js",
       "consumers": [
         26
@@ -1502,6 +1547,12 @@
     },
     {
       "path": "worker/lib/lending/fixed.js",
+      "consumers": [
+        23
+      ]
+    },
+    {
+      "path": "worker/lib/lending/morpho-events.js",
       "consumers": [
         23
       ]
