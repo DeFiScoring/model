@@ -152,7 +152,7 @@ test("more kinds of secrets and characters that split them are removed, and a vi
   assert.equal(sanitize("the bearer of this letter is here").text, "the bearer of this letter is here");
   for (const text of ["Use `<!--` here. Fixes #7", "Use `<!--` and `-->`. Fixes #7", "a <!-- b\nFixes #7"]) assert.equal(sanitize(text).truncated, true, text);
   for (const text of ["a <!-- b --> c", "`code` <!-- b -->\n`x`", "plain"]) assert.equal(sanitize(text).truncated, false, text);
-  const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-"]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
+  const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-", "sk-", "xapp-", "pypi-", "SG.", "\u200d", "\u200c", "<!--"]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
 });
 
 test("a packet is checked against the same pull request, and an unusual file name of a rival blocks the plan", async () => {

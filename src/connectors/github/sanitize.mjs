@@ -3,9 +3,11 @@
 // a fixed word or at the first character of a run, never at every character of a run. A length limit on an open
 // prefix is not a fix: a longer name would then hide its secret from the pattern.
 const SIGNED = /(?:sig|signature|token|key)=[^\s]|x-amz-/i;
+// Ordinary names such as "pypi-setup-guide". This looks at the whole match afterwards, because a look ahead from every start is not linear.
+const WORDS = /^(?:sk|xapp|glpat|pypi)-[a-z_-]+$/;
 const SECRETS = [
   ["private_key", /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g],
-  ["token", /(?<![A-Za-z0-9])(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-(?=[\w-]*[A-Z\d])[\w-]{20,}|xox[abprs]-[\w-]{10,}|xapp-(?=[\w-]*[A-Z\d])[\w-]{10,}|glpat-(?=[\w-]*[A-Z\d])[\w-]{16,}|npm_[A-Za-z0-9]{30,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|ya29\.[\w-]{20,}|GOCSPX-[\w-]{16,}|glrt-[\w-]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|hf_[A-Za-z0-9]{20,}|pypi-(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{20,}|dop_v1_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9+/=]{16,}|shp(?:at|ss|ca)_[A-Za-z0-9]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}(?:\.[\w-]*)*)/g],
+  ["token", /(?<![A-Za-z0-9])(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|xapp-[\w-]{10,}|glpat-[\w-]{16,}|npm_[A-Za-z0-9]{30,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|ya29\.[\w-]{20,}|GOCSPX-[\w-]{16,}|glrt-[\w-]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|hf_[A-Za-z0-9]{20,}|pypi-[\w-]{20,}|dop_v1_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9+/=]{16,}|shp(?:at|ss|ca)_[A-Za-z0-9]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}(?:\.[\w-]*)*)/g, (m) => (WORDS.test(m) ? m : "[token]")],
   ["bearer", /\bbearer[ \t]+(?=[A-Za-z._~+/-]{0,200}\d)[A-Za-z0-9._~+/-]{16,}=*/gi],
   ["webhook", /https?:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[^\s)>\]]*/gi],
   ["authorization", /\b(?:authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\n]+/gi],
