@@ -13,6 +13,7 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 | `hypotheses.mjs` | Level change, anomaly, event rate and simulation, only against a hypothesis declared before the data |
 | `mechanics/` | Pools, vaults, staking receipts, stablecoins, bridges, oracles, upgrades, deployments and portfolio ratios |
 | `laboratory.mjs` | Nine stresses on one invented lending system, and one shock followed to its lenders |
+| `comparison.mjs` | Six stresses on that system, alone and in all 64 combinations |
 | `scenario.mjs` | Reproducible scenario records; sensitivity |
 
 ## When there is no number
@@ -74,6 +75,29 @@ Every figure comes from an invented system with chosen ranges. It shows how the 
 - Total debt is about 1.4 million. Amounts are in the quote currency.
 - **Corners can mislead.** For the stablecoin run the lowest value lies inside the range, so the laboratory also evaluates a grid.
 - **Stopped feeds can look harmless.** At the base point the shortfall is smaller when feeds stop than when they work, because no liquidation happens and no bids are used. The debt is still there and is exposed to any further fall.
+
+### May losses be added up?
+
+No. `comparison.mjs` puts six stresses on the same system with one measure: debt left without backing. The sizes were chosen, and nothing is said about how often two of them come together.
+
+| Level | All together | Each alone, added up | |
+|---|---|---|---|
+| Mild | 0 | 0 | Nothing happens at all |
+| Middle | 34,370 | 35,381 | 3% less together |
+| Severe | 293,791 | 190,925 | 54% more together |
+
+At the severe level:
+
+| Pair | Together | Beyond the sum |
+|---|---|---|
+| Collateral falls, one large borrower | 501,951 | 346,126 more. The large borrower alone costs nothing |
+| Collateral falls, both crypto feeds stop | 96,800 | 59,025 less, while 788,000 of bad debt is hidden |
+| Collateral falls, bids disappear | 0 to 728,860 | Cannot be decided |
+
+- **The order of importance is not fixed.** Alone, the stablecoin fall costs 35,100 and concentration nothing. As the last stress added to all others, concentration costs 161,891 and the stablecoin fall 18,313.
+- **A lower loss is not always better.** A stopped feed prevents sales, so the first measure falls while the hidden debt rises. Both are given.
+- **More stresses can cost less.** They share the same bids and the same borrowers, so a loss is not counted twice.
+- **Convergence.** Every cascade ends within 17 of its 60 rounds, and 600 rounds give the same result. Grids of 3, 5 and 9 points give the same ranges, except for the stablecoin run (highest 1.011 instead of 1.013 with 3 points).
 
 ## Evidence
 
