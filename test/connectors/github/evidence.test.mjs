@@ -85,8 +85,9 @@ test("a merge queue result is a second verdict, bound to the queue commit and th
   const push = await ask(q({ event: "push" })); assert.equal(push.queue_ci.result, "incomplete");
   assert.deepEqual(invalidations(good, await snap(q({}, "failure"), { pull: 5, queue: SHA.queue }), PLAN), ["queue_ci_changed"]);
   // The queue tested an older head, or squashed: its branch still names the pull request.
+  const moved = await ask({ ...q(), parents: [SHA.next, SHA.head] }); assert.deepEqual([moved.queue_ci.result, moved.gaps.includes("queue_commit_has_another_base")], ["incomplete", true]);
   for (const parents of [[SHA.base, SHA.other], [SHA.base], null]) {
-    const old = { ...q(), parents: parents ?? [] }, late = await ask(old); assert.deepEqual([late.queue_ci.result, late.gaps.filter((g) => g.startsWith("queue_"))], ["incomplete", ["queue_ci_not_proven", "queue_commit_not_bound_to_head"]]);
+    const old = { ...q(), parents: parents ?? [] }, late = await ask(old); assert.deepEqual([late.queue_ci.result, late.gaps.filter((g) => g.startsWith("queue_") && !g.endsWith("another_base"))], ["incomplete", ["queue_ci_not_proven", "queue_commit_not_bound_to_head"]]);
   }
   const again = await snap(q({ head_sha: SHA.next }), { pull: 5, queue: SHA.next }); assert.deepEqual(invalidations(good, again, PLAN), ["queue_commit_changed"]); assert.deepEqual(invalidations(good, await snap(q(), { pull: 5 }), PLAN), ["queue_commit_changed"]);
   await assert.rejects(snap(world(), { queue: SHA.queue }), { code: "queue_needs_a_pull_request" }); await assert.rejects(snap(own(), { pull: 5, queue: "main" }), { code: "bad_queue_commit" });
@@ -152,4 +153,17 @@ test("more kinds of secrets and characters that split them are removed, and a vi
   for (const text of ["Use `<!--` here. Fixes #7", "Use `<!--` and `-->`. Fixes #7", "a <!-- b\nFixes #7"]) assert.equal(sanitize(text).truncated, true, text);
   for (const text of ["a <!-- b --> c", "`code` <!-- b -->\n`x`", "plain"]) assert.equal(sanitize(text).truncated, false, text);
   const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-"]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
+});
+
+test("a packet is checked against the same pull request, and an unusual file name of a rival blocks the plan", async () => {
+  const w = own(), good = await packet(w, { pull: 5 }); assert.deepEqual(invalidations(good, await snap(w), PLAN).includes("another_pull_request"), true); assert.deepEqual(invalidations(good, await snap(w, { pull: 5 }), PLAN), []);
+  const rival = await packet(world({ pulls: [pull(9, { files: ["src/parser\\x.mjs"] })] })); assert.ok(rival.gaps.includes("changed_paths_incomplete")); assert.notEqual(rival.status, "ready");
+  const heart = await packet(world({ pulls: [pull(9, { files: ["docs/\u2764\ufe0f.md"] })] })); assert.deepEqual([heart.conflicts, heart.gaps.includes("changed_paths_incomplete")], [[], false]);
+});
+
+test("a second list of secrets is removed, ordinary words stay, and a comment sign in any code form is no silent cut", () => {
+  const x = "A1b2C3d4E5f6G7h8";
+  for (const k of [`SG.${x}.${x}`, `hf_${x}${x}`, `pypi-${x}${x}`, `dop_v1_${x}${x}`, `whsec_${x}${x}`, `shpat_${x}${x}`, `GOCSPX-${x}`, `glrt-${x}`, `aws_secret_access_key = ${x}${x}`, `AccountKey=${x}${x}==`, `passphrase: ${x}`, `pwd=${x}`, `-----BEGIN PGP PRIVATE KEY BLOCK-----\n${x}\n`]) assert.ok(!sanitize(`use ${k} now`).text.includes(x), k);
+  for (const k of ["The bearer responsibilities are listed", "See https://hooks.slack.com/docs now"]) assert.equal(sanitize(k).text, k);
+  for (const k of ["```\n<!--\n```\nFixes #7\n<!-- b -->", "    <!--\nFixes #7 <!-- b -->", "``<!--`` Fixes #7 <!-- b -->", "\\<!-- Fixes #7 <!-- b -->"]) assert.equal(sanitize(k).truncated, true, k);
 });
