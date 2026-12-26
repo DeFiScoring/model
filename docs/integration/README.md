@@ -86,7 +86,11 @@ It is a proposal inside this test area. The owner of #25 decides whether to adop
 
 ## Scenario files
 
-The combined tree runs its own scenario files, and any pull request could replace them. So the report compares them with the files of the harness that runs. With another digest the result is `incomplete` with `scenarios_differ_from_this_harness`. Then a person reads the change, and the rehearsal runs again from a checkout that has the reviewed files.
+The combined tree runs its own scenario files, and any pull request could replace them. So the report compares them with the files of the harness that runs. This covers the scenarios, the program that is loaded before them and every test file that they reach. With another digest the result is `incomplete` with `scenarios_differ_from_this_harness`, and the command names each file that differs.
+
+An honest pull request can change these files too. Then a person reads the listed files and runs the rehearsal again with `--scenarios DIGEST`. The report then says `stated` and still lists the files.
+
+This does not protect against product code that changes the test runner. The review of that code has to find it. The joints are found by looking at the text, so they show what is missing and prove no connection.
 
 ## Open joints
 

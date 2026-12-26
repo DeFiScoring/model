@@ -10,7 +10,7 @@ import { regressions, rehearse } from "./checks.mjs";
 import { reportProblem } from "./report.mjs";
 
 const USAGE = `manifest --git DIR --repo OWNER/REPO --out FILE [--root main] [--only N,N]
-rehearse --git DIR --manifest FILE --out FILE [--website DIR] [--node FILE] [--work DIR]
+rehearse --git DIR --manifest FILE --out FILE [--scenarios DIGEST] [--website DIR] [--node FILE] [--work DIR]
 verify   --git DIR --report FILE [--expect DIGEST]  Is the report intact, and does it still describe the open pull requests?
 compare  --report FILE --baseline FILE  Slower or larger than an earlier run on the same runtime
 `;
@@ -30,7 +30,7 @@ function live(git, repo) {
 }
 
 async function main(argv) {
-  const { positionals: [action], values: o } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["git", "repo", "out", "root", "only", "manifest", "website", "node", "work", "report", "baseline", "expect"].map((k) => [k, { type: "string" }])) });
+  const { positionals: [action], values: o } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["scenarios", "git", "repo", "out", "root", "only", "manifest", "website", "node", "work", "report", "baseline", "expect"].map((k) => [k, { type: "string" }])) });
   const need = (...keys) => { for (const k of keys) if (!o[k]) fail("usage", `missing_${k}`); };
   if (action === "manifest") {
     need("git", "repo", "out");
@@ -43,9 +43,9 @@ async function main(argv) {
     need("git", "manifest", "out");
     const m = json(o.manifest);
     if (manifestProblem(m)) fail("drift", manifestProblem(m));
-    const r = await rehearse({ source: o.git, manifest: m, website: o.website, node: o.node, workRoot: o.work });
+    const r = await rehearse({ source: o.git, manifest: m, website: o.website, node: o.node, workRoot: o.work, scenarios: o.scenarios });
     writeFileSync(o.out, pretty(r));
-    console.log([r.digest, r.result, ...r.blockers, ...r.joints.filter((j) => j.state !== "connected").map((j) => `joint ${j.state}: ${j.id} (${j.issues.map((i) => `#${i}`).join(", ")})`)].join("\n"));
+    console.log([r.digest, r.result, ...r.blockers, ...(r.scenarios.tested === r.scenarios.expected ? [] : [`scenario files ${r.scenarios.tested}`, ...r.scenarios.differ.map((f) => `differs: ${f}`)]), ...r.joints.filter((j) => j.state !== "connected").map((j) => `joint ${j.state}: ${j.id} (${j.issues.map((i) => `#${i}`).join(", ")})`)].join("\n"));
     return r.result === "rehearsal_passed" ? EXIT.ok : r.result === "failed" ? EXIT.failed : EXIT.abstained;
   }
   if (action === "verify") {

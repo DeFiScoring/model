@@ -1,7 +1,7 @@
 // Merges a manifest in a private clone and runs the repository's own checks on the result.
 // The source repository is only read. The clone has no remote, so nothing can be pushed from it.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import path from "node:path";
 import { compare, digest, sha256 } from "../../../src/lib/canonical.mjs";
 import { fail } from "../../../src/lib/errors.mjs";
@@ -145,9 +145,21 @@ export function testGroups(dir) {
   return { isolation: all.filter((f) => JAIL.test(f)), flows: all.filter((f) => f === FLOWS), tests: all.filter((f) => !JAIL.test(f) && f !== FLOWS) };
 }
 
-/** The files that decide whether a scenario passed. A pull request could replace them, and then a pass would say nothing. */
-const SCENARIO_FILES = ["calculation.mjs", "flows.mjs", "flows.test.mjs", "killed-writer.mjs"];
-export const scenarioDigest = (dir) => digest(SCENARIO_FILES.map((f) => { const file = path.join(dir, f); return [f, existsSync(file) ? sha256(readFileSync(file)) : null]; }));
+const ENTRY = [FLOWS, "test/integration/stack/killed-writer.mjs", "test/support/no-network.mjs"];
+/**
+ * The files that decide whether a scenario passed: the scenarios, the program that is loaded before them, and every
+ * test file that they reach. A pull request could replace one of them, and then a pass would say nothing.
+ */
+export function scenarioFiles(root) {
+  const seen = new Map(), queue = [...ENTRY];
+  while (queue.length) {
+    const file = queue.shift(); if (seen.has(file)) continue;
+    const full = path.join(root, file), bytes = existsSync(full) ? readFileSync(full) : null; seen.set(file, bytes && sha256(bytes));
+    for (const m of bytes?.toString("utf8").matchAll(/["'](\.{1,2}\/[^"'\n]{1,200})["']/g) ?? []) { const to = path.posix.join(path.posix.dirname(file), m[1]); if (to.startsWith("test/") && existsSync(path.join(root, to)) && statSync(path.join(root, to)).isFile()) queue.push(to); }
+  }
+  return [...seen].sort((a, b) => compare(a[0], b[0]));
+}
+export const scenarioDigest = (root) => digest(scenarioFiles(root));
 
 const major = (v) => v.replace(/^v/, "").split(".").map(Number);
 const VERSION = /^(>=|<=|>|<|\^)?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/;

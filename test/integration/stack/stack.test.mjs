@@ -6,9 +6,9 @@ import path from "node:path";
 import { digest } from "../../../src/lib/canonical.mjs";
 import { syntheticRepo, tempDir } from "../../support/repo.mjs";
 import { audit, cycles } from "./audit.mjs";
-import { regressions, rehearse, runChecks } from "./checks.mjs";
+import { compareScenarios, regressions, rehearse, runChecks } from "./checks.mjs";
 import { buildManifest, fromGitHub, manifestProblem, staleReasons, topological } from "./graph.mjs";
-import { ancestry, combine, floorOf, overlaps, readTap, run, satisfies, scenarioDigest, testGroups, testOutcome } from "./rehearse.mjs";
+import { ancestry, combine, floorOf, overlaps, readTap, run, satisfies, scenarioDigest, scenarioFiles, testGroups, testOutcome } from "./rehearse.mjs";
 import { joints } from "./joints.mjs";
 import { blockers, REQUIRED_CHECKS, reportProblem, SCENARIOS, seal } from "./report.mjs";
 
@@ -226,11 +226,16 @@ test("the Node floor satisfies every branch, or there is none", () => {
   assert.deepEqual(["^20.19.0 || ^22.13.0 || >=24", "18 || 20 || >=22", ">= 18", "*", ">=22.18", "^20"].map((r) => satisfies("v22.16.0", r)), [true, true, true, true, false, false]);
 });
 
-test("replaced scenario files are noticed, also when their names stay", (t) => {
-  const real = path.resolve(import.meta.dirname), copy = tempDir(t);
-  for (const f of ["calculation.mjs", "flows.mjs", "flows.test.mjs", "killed-writer.mjs"]) writeFileSync(path.join(copy, f), readFileSync(path.join(real, f)));
-  assert.equal(scenarioDigest(copy), scenarioDigest(real));
-  writeFileSync(path.join(copy, "flows.mjs"), SCENARIOS.map((s) => `test(${JSON.stringify(s)}, () => {});`).join("\n")); assert.notEqual(scenarioDigest(copy), scenarioDigest(real));
+test("replaced scenario files are noticed, also the program before them and what they import", (t) => {
+  const root = path.resolve(import.meta.dirname, "../../.."), copy = tempDir(t), files = scenarioFiles(root).map(([f]) => f);
+  for (const f of ["test/integration/stack/flows.mjs", "test/support/no-network.mjs", "test/orchestration/kit.mjs", "test/review/fixtures/review-harness.mjs"]) assert.ok(files.includes(f), f);
+  for (const f of files) { mkdirSync(path.dirname(path.join(copy, f)), { recursive: true }); writeFileSync(path.join(copy, f), readFileSync(path.join(root, f))); }
+  assert.deepEqual([compareScenarios(copy, null).differ, scenarioDigest(copy)], [[], scenarioDigest(root)]);
+  for (const f of ["test/integration/stack/flows.mjs", "test/support/no-network.mjs", "test/orchestration/kit.mjs"]) {
+    const keep = readFileSync(path.join(copy, f)); writeFileSync(path.join(copy, f), `${SCENARIOS.map((s) => `test(${JSON.stringify(s)}, () => {});`).join("\n")}\n`);
+    const c = compareScenarios(copy, null); assert.ok(c.differ.includes(f)); assert.notEqual(c.tested, c.expected);
+    const read = compareScenarios(copy, c.tested); assert.deepEqual([read.source, read.expected === read.tested, read.differ.includes(f)], ["stated", true, true]); writeFileSync(path.join(copy, f), keep);
+  }
 });
 
 test("every test file runs in exactly one group", () => {

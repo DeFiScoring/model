@@ -7,7 +7,7 @@ import { fail } from "../../../src/lib/errors.mjs";
 import { audit } from "./audit.mjs";
 import { topological } from "./graph.mjs";
 import { joints } from "./joints.mjs";
-import { FLOWS, combine, enginesOf, floorOf, overlaps, readTap, run, satisfies, scenarioDigest, testGroups, testOutcome, treeDigest } from "./rehearse.mjs";
+import { combine, enginesOf, floorOf, overlaps, readTap, run, satisfies, scenarioFiles, testGroups, testOutcome, treeDigest } from "./rehearse.mjs";
 import { seal } from "./report.mjs";
 
 // Only the install step may reach a registry, so only it gets the proxy settings of this machine.
@@ -80,6 +80,13 @@ export async function runChecks(dir, { work, website = null, node = process.exec
   return { version, checks, measures, install, found, lock };
 }
 
+const HARNESS = path.resolve(import.meta.dirname, "../../..");
+/** stated: the digest of scenario files that a person has read. Otherwise the files of this checkout count. */
+export function compareScenarios(dir, stated) {
+  const mine = new Map(scenarioFiles(HARNESS)), theirs = new Map(scenarioFiles(dir));
+  return { expected: stated ?? digest([...mine]), source: stated ? "stated" : "harness", tested: digest([...theirs]), differ: [...new Set([...mine.keys(), ...theirs.keys()])].filter((f) => mine.get(f) !== theirs.get(f)).sort(compare) };
+}
+
 /** Merges, checks and seals. `source` holds every commit of the manifest. Nothing is written to it. */
 export async function rehearse({ manifest, keep = false, ...at }) {
   // Programs run in other directories, so a relative path would mean another place there.
@@ -102,7 +109,7 @@ export async function rehearse({ manifest, keep = false, ...at }) {
     return seal({
       manifest, merges, combined, order_independent: other.combined.tree === combined.tree, overlaps: overlaps(source, manifest),
       runtime: { node: c.version, platform: `${process.platform}-${process.arch}`, engines, combined: range, ...floorOf(Object.values(engines).filter(Boolean)), satisfies: range !== null && satisfies(c.version, range) },
-      lock: c.lock ?? { state: "unknown" }, joints: joints(dir), scenarios: { expected: scenarioDigest(import.meta.dirname), tested: scenarioDigest(path.join(dir, path.dirname(FLOWS))) }, audit: { problems, facts }, checks,
+      lock: c.lock ?? { state: "unknown" }, joints: joints(dir), scenarios: compareScenarios(dir, at.scenarios ?? null), audit: { problems, facts }, checks,
     }, { merge_ms: merged_ms, total_ms: Math.round(performance.now() - started), install: c.install, checks: c.measures.sort((a, b) => compare(a.id, b.id)) });
   } finally { if (!keep) rmSync(work, { recursive: true, force: true }); }
 }
