@@ -13,7 +13,7 @@ use serde_json::json;
 use crate::registry::Command as Entry;
 use crate::{Context, Io};
 
-/// Starts another program of this workspace with the same arguments. It gets no input, and its texts appear when it ends.
+/// Starts another program with these arguments. It gets no input, and its texts appear when it ends.
 fn start(path: &Path, argv: &[String], env: Vec<(OsString, OsString)>, context: &Context, io: &mut Io) -> Result<u8> {
     let done = Command::new(path).args(argv).env_clear().envs(env).current_dir(&context.dir).stdin(Stdio::null()).output();
     let done = done.map_err(|_| DsiError::new(Kind::Unavailable, "program_not_started"))?;
@@ -36,8 +36,8 @@ pub fn pass_on(command: &Entry, argv: &[String], context: &Context, io: &mut Io)
     let state =
         [("PATH", &context.path), ("HOME", &context.state.home), ("DSI_HOME", &context.state.dsi_home), ("XDG_STATE_HOME", &context.state.xdg_state_home)];
     let mut env: Vec<_> = state.into_iter().filter_map(|(k, v)| Some((OsString::from(k), v.clone()?))).collect();
-    if command.direct {
-        return start(&path, argv, env, context, io);
+    if let Some(first) = &command.starts_with {
+        return start(&path, &[first, argv].concat(), env, context, io);
     }
     env.extend(context.website.iter().map(|w| (OsString::from("DSI_WEBSITE_REPO"), w.clone().into())));
     let input = json!({ "schema": "dsi.cli-call.v1", "command": command.name, "argv": argv });

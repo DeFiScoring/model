@@ -293,12 +293,14 @@ mod other_programs {
     }
 
     #[test]
-    fn a_program_of_this_workspace_gets_the_arguments_and_no_input() {
+    fn a_program_that_is_started_directly_gets_the_arguments_and_no_input() {
         let run = |script| call_as("authority", "dsi-authority", script);
         assert_eq!(run("cat; echo \"$# $1 $2\"; echo note >&2; exit 3"), (3, "2 build --x\n".into(), "note\n".into()));
         assert_eq!(run("env | grep -v -e ^PWD= -e ^SHLVL= -e ^_= -e ^PATH= -e ^OLDPWD=; exit 0"), (0, String::new(), String::new()));
         assert_eq!(run("kill -9 $$"), (70, String::new(), String::new()));
         assert_eq!(run("printf '\\377'"), (70, String::new(), "program_text_not_utf8".into()));
+        // A program for several commands also gets the name.
+        assert_eq!(call_as("operations", "dsi-exercise", "echo \"$# $1 $2\""), (0, "3 operations build\n".into(), String::new()));
     }
 
     #[test]

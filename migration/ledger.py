@@ -29,6 +29,7 @@ PROGRAMS = {
     "dsi-anomaly": "native/rust/crates/dsi-anomaly/src/main.rs",
     "dsi-authority": "native/rust/crates/dsi-authority/src/main.rs",
     "dsi-engineering": "native/go/cmd/dsi-engineering/main.go",
+    "dsi-exercise": "native/go/cmd/dsi-exercise/main.go",
     "dsi-intelligence": "native/python/dsi_intelligence/entrypoints/cli.py",
 }
 NEW = ("native/", "migration/", "docs/migration/")

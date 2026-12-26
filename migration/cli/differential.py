@@ -49,6 +49,9 @@ def comparable(argv: list[str], text: str) -> str:
     if argv[:1] == ["retrieval"]:
         # Measured milliseconds. Every score, count and row stays.
         return re.sub(r'^( +"p(?:50|95)": )[0-9.]+', r"\1-", text, flags=re.M)
+    if argv[:2] == ["operations", "evaluate"]:
+        # Milliseconds and memory. The digest of all outcomes stays.
+        return re.sub(r'^( +"(?:max|p50|p95|total|peak_rss_mb)": )[0-9.]+', r"\1-", text, flags=re.M)
     return text
 
 
@@ -117,6 +120,24 @@ def small_repository(folder: Path) -> tuple[str, str]:
     return commits[0], commits[1]
 
 
+def verdicts(folder: Path) -> list[Path]:
+    """Recorded results of a synthetic CI run. Only the first one is accepted."""
+    head, required = "a" * 40, [{"name": "check", "workflow": "ci"}]
+    texts = ["not ok 3 - adds\n    at src/a.mjs:3:1", "npm error code ERESOLVE", "getaddrinfo ENOTFOUND host.example", "nothing to see"]
+    given = [("passed", head, "pull_request", texts[3])] + [("failed", head, "pull_request", t) for t in texts]
+    given += [(s, head, "pull_request", texts[0]) for s in ("canceled", "skipped", "pending")] + [("passed", "b" * 40, "pull_request", ""), ("passed", head, "push", "")]
+    out = []
+    for n, (state, sha, event, text) in enumerate(given):
+        check = {"name": "check", "workflow": "ci", "state": state, "attempt": 1, "run_id": 7}
+        log = {"check": "check", "workflow": "ci", "text": text}
+        ci = {"sha": sha, "event": event, "gaps": [], "checks": [check], "mixed_outcomes": []}
+        out.append(folder / f"ci-{n}.json")
+        out[-1].write_text(json.dumps({"head": head, "required": required, "ci": ci, "logs": [log], "tree": ["src/a.mjs"]}))
+    out.append(folder / "ci-none.json")
+    out[-1].write_text(json.dumps({"head": head, "required": required}))
+    return out
+
+
 def stories(folder: Path) -> list[list[list[str]]]:
     """Command lines that belong together. Each list starts with an empty private directory."""
     one, two = small_repository(folder)
@@ -153,6 +174,9 @@ def stories(folder: Path) -> list[list[list[str]]]:
         [["tasks", "list"], ["tasks", "show", "task.none"], ["tasks", "cancel", "task.none"], ["tasks", "cancel", "task.none", "--actor", "owner"], ["tasks", "list"]],
         [["tasks", "profile", work, *write] for work in ("architecture", "python-implementation", "nope") for write in ([], ["--write"])],
         [["repair", "--repo", str(folder / "repo")], ["repair", *repo[:4], "--base", two, "--test", "gone.test.mjs", "--write", "src/"]],
+        [["operations", "states"], ["operations", "states", "x"], ["operations", "ci"], ["operations", "ci", "--input", bad], ["operations", "ci", "--input", empty]],
+        [["operations", "ci", "--input", str(file)] for file in verdicts(folder)],
+        [["operations", "evaluate", "--variants", "1", "--random", "20", *more] for more in ([], ["--authority", "test"], ["--authority", "x"], ["--random", "x"])],
         *([[name], [name, "nope"], [name, "--nope"], [name, "--nope=1", "x"]] for name in NATIVE),
     ]  # fmt: skip
 

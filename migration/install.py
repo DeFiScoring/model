@@ -41,8 +41,8 @@ def rust(root: Path, release: Path) -> None:
 
 
 def go(root: Path, release: Path) -> None:
-    out = release / "libexec/dsi/dsi-engineering"
-    subprocess.run(["go", "build", "-trimpath", "-o", str(out), "./cmd/dsi-engineering"], cwd=root / "native/go", check=True)
+    out = release / "libexec/dsi"
+    subprocess.run(["go", "build", "-trimpath", "-o", f"{out}/", "./cmd/..."], cwd=root / "native/go", check=True)
 
 
 def python(root: Path, release: Path) -> None:
