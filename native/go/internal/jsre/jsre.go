@@ -11,7 +11,22 @@ import (
 )
 
 // RE is a compiled expression. It is safe for concurrent use.
-type RE struct{ re *regexp2.Regexp }
+type RE struct {
+	re *regexp2.Regexp
+	// fold is set for the flag i without u. ECMAScript then never lets another character match an ASCII letter.
+	fold bool
+}
+
+// The engine takes the Kelvin sign for a k and the dotted capital I for an i, also in \w. A word right after one of them would stay
+// hidden. While it matches, it sees a letter without a case in their place. That is one character too, so no position moves.
+var neutral = strings.NewReplacer("\u212a", "\u2135", "\u0130", "\u01bb")
+
+func (r *RE) seen(s string) string {
+	if r.fold && strings.ContainsAny(s, "\u212a\u0130") {
+		return neutral.Replace(s)
+	}
+	return s
+}
 
 // Match holds byte offsets into the text. A group that did not take part has Start -1.
 type Match struct {
@@ -44,7 +59,7 @@ func Compile(pattern, flags string) *RE {
 			panic("jsre: unknown flag " + string(f))
 		}
 	}
-	return &RE{regexp2.MustCompile(translate(pattern, dotAll, opts&regexp2.Multiline != 0), opts)}
+	return &RE{regexp2.MustCompile(translate(pattern, dotAll, opts&regexp2.Multiline != 0), opts), opts&regexp2.IgnoreCase != 0 && opts&regexp2.Unicode == 0}
 }
 
 // translate writes out what the engine reads differently: "." stops at four line ends, and "$" without m is the very end.
@@ -107,7 +122,7 @@ func must[T any](v T, err error) T {
 }
 
 // Test tells whether the expression matches anywhere.
-func (r *RE) Test(s string) bool { return must(r.re.MatchString(s)) }
+func (r *RE) Test(s string) bool { return must(r.re.MatchString(r.seen(s))) }
 
 // Find is the first match, or nil.
 func (r *RE) Find(s string) *Match {
@@ -122,7 +137,7 @@ func (r *RE) Find(s string) *Match {
 func (r *RE) FindAll(s string) []Match { return r.all(s, -1) }
 
 func (r *RE) all(s string, limit int) []Match {
-	m := must(r.re.FindStringMatch(s))
+	m := must(r.re.FindStringMatch(r.seen(s)))
 	if m == nil {
 		return nil
 	}
