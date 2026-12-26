@@ -4,12 +4,12 @@
 // prefix is not a fix: a longer name would then hide its secret from the pattern.
 const SIGNED = /(?:sig|signature|token|key)=[^\s]|x-amz-/i;
 const SECRETS = [
-  ["private_key", /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g],
-  ["token", /(?<![A-Za-z0-9])(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|xapp-[\w-]{10,}|glpat-[\w-]{16,}|npm_[A-Za-z0-9]{30,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|ya29\.[\w-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}(?:\.[\w-]*)*)/g],
-  ["bearer", /\bbearer[ \t]+[A-Za-z0-9._~+/-]{16,}=*/gi],
-  ["webhook", /https?:\/\/hooks\.slack\.com\/[^\s)>\]]*/gi],
+  ["private_key", /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g],
+  ["token", /(?<![A-Za-z0-9])(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|xapp-[\w-]{10,}|glpat-[\w-]{16,}|npm_[A-Za-z0-9]{30,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|ya29\.[\w-]{20,}|GOCSPX-[\w-]{16,}|glrt-[\w-]{16,}|SG\.[\w.-]{16,}|hf_[A-Za-z0-9]{20,}|pypi-[\w-]{20,}|dop_v1_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9+/=]{16,}|shp(?:at|ss|ca)_[A-Za-z0-9]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}(?:\.[\w-]*)*)/g],
+  ["bearer", /\bbearer[ \t]+(?=[A-Za-z._~+/-]{0,200}\d)[A-Za-z0-9._~+/-]{16,}=*/gi],
+  ["webhook", /https?:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[^\s)>\]]*/gi],
   ["authorization", /\b(?:authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\n]+/gi],
-  ["credential", /(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?[^\s"',;]{6,}/gi],
+  ["credential", /(?:password|passwd|passphrase|\bpwd|secret|token|api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?[^\s"',;]{6,}/gi],
   ["url_credentials", /(?<![a-z0-9+.-])[a-z0-9+.-]+:\/\/[^\s/@]+@[^\s]+/gi],
   ["signed_url", /https?:\/\/[^\s]+/gi, (url) => { const q = url.indexOf("?"); return q > 0 && SIGNED.test(url.slice(q)) ? "[signed_url]" : url; }],
   ["drive_link", /\bhttps?:\/\/(?:drive|docs)\.google\.com\/[^\s)>\]]*/gi],
@@ -22,9 +22,9 @@ const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
  
 // Invisible and direction-changing characters can hide text from the person who reviews it.
-const HIDDEN = /[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]|\u034f|\u17b4|\u17b5|[\u180b-\u180d]|\u180f|[\ufe00-\ufe0f]|[\u{e0000}-\u{e007f}]|[\u{e0100}-\u{e01ef}]/gu;
+const HIDDEN = /[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]|\u034f|\u17b4|\u17b5|[\u180b-\u180d]|\u180f|(?<!\p{Extended_Pictographic})[\ufe00-\ufe0f]|\u2800|[\u{e0000}-\u{e007f}]|[\u{e0100}-\u{e01ef}]/gu;
 /** True when a comment opens inside a code span. GitHub shows that text and what follows it. */
-const inCode = (text) => text.split("\n").some((l) => { let ticks = 0; const parts = l.split("<!--"); return parts.slice(0, -1).some((x) => { ticks += x.split("`").length - 1; return ticks % 2 === 1; }); });
+const inCode = (text) => { let fence = false; return text.split("\n").some((l) => { if (/^[ \t>]{0,12}(?:`{3}|~{3})/.test(l)) fence = !fence; if (l.includes("<!--") && (fence || /^(?: {4}|\t)/.test(l) || l.includes("\\<!--") || l.includes("``"))) return true; let ticks = 0; const parts = l.split("<!--"); return parts.slice(0, -1).some((x) => { ticks += x.split("`").length - 1; return ticks % 2 === 1; }); }); };
 
 /** @returns {{ text: string, redactions: string[], truncated: boolean }} */
 export function sanitize(value, max = 500) {

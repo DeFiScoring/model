@@ -95,6 +95,7 @@ export function invalidations(packet, fresh, { at, maxAgeMs, ownership = null, t
   if (utcMillis(fresh.observed_at) < utcMillis(packet.observed_at)) r.add("older_snapshot");
   if (!(utcMillis(at) - utcMillis(fresh.observed_at) <= maxAgeMs)) r.add("stale_snapshot");
   if (packet.base_branch.sha !== fresh.branch.sha || packet.base_branch.name !== fresh.branch.name) r.add("base_moved");
+  if ((packet.pull?.number ?? null) !== (fresh.pull ?? null)) r.add("another_pull_request");
   if (packet.pull) {
     const now = fresh.pulls.find((p) => p.number === packet.pull.number);
     if (!now) r.add("pull_request_closed"); else if (now.head_sha !== packet.pull.head_sha) r.add("head_moved");

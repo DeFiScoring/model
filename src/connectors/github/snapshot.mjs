@@ -86,6 +86,8 @@ export async function collect(client, { issue, pull = null, required = [], artif
     const { parents } = await client.get(`/git/commits/${queue}`), loose = [];
     if (!branches.length || branches.some((n) => Number(n) !== pull)) loose.push("queue_commit_not_bound_to_pull_request");
     if (!Array.isArray(parents) || !parents.some((p) => p?.sha === own.head_sha)) loose.push("queue_commit_not_bound_to_head");
+    // Without the current base as the other parent, the queue tested this head together with something else.
+    if (queue === own.head_sha || !Array.isArray(parents) || !parents.some((p) => p?.sha === base)) loose.push("queue_commit_has_another_base");
     if (loose.length) { queueCi.gaps = [...new Set([...queueCi.gaps, ...loose])].sort(compare); if (queueCi.result === "passed") queueCi.result = "incomplete"; }
   }
   const kept = [];
