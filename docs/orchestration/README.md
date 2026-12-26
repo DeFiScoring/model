@@ -69,7 +69,9 @@
 
 ## Limits
 
-- **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
+- **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and the reason is `unsigned_reviews_passed` instead of `reviews_passed`. `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
+- An author or a reviewer of a task cannot settle its disagreement as the person. Only the orchestrator or a person cancels a task, and a receipt must name somebody who wrote the candidate.
+- `runTask` first takes back what a dead worker left. Before its lease is over the task is refused with `wrong_state`, because the worker may still be alive.
 - The store trusts the actor IDs that it receives. Two IDs that one person or process controls look separate here.
 - A lease is a record. #14 must enforce it on a real worktree. A process that ignores the store is not stopped by it.
 - The CLI keeps the anchor in `DSI_ANCHOR_DIR`, or in a directory next to `DSI_HOME`, and refuses a place inside `DSI_HOME`. Do not back up the anchor together with the database. If both go back, the store cannot see it. A crash between a commit and the anchor update leaves the anchor one step behind until the next change.

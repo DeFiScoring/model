@@ -147,7 +147,7 @@ test("an author never reviews, under any spelling, and reviewers are two identit
   const k = s.lease(x.id, { worktree: "wt.1", actor: { ...w, id: "actor.second" }, ttlMs: 60000 }, at(10)).fencing_token;
   s.start(x.id, { ...w, id: "actor.second" }, at(10), k);
   const c = s.submit(x.id, { ...w, id: "actor.second" }, k, { patch: 1 }, at(11));
-  const by = (who, kind = "verification") => () => s.review(x.id, kind, { decision: decision(who, { kind: "patch", digest: c }), receipt: receipt(x, c, { author: { ...w, id: "actor.x" }, verifier: who }) }, at(12));
+  const by = (who, kind = "verification") => () => s.review(x.id, kind, { decision: decision(who, { kind: "patch", digest: c }), receipt: receipt(x, c, { author: { ...w, id: "actor.second" }, verifier: who }) }, at(12));
   assert.throws(by(w), code("author_cannot_review"));
   assert.throws(by({ ...w, id: "actor.second" }), code("author_cannot_review"));
   assert.throws(by({ ...w, id: "actor.Second" }), code("author_cannot_review"));
@@ -256,7 +256,7 @@ function research(t, answers) {
     s.start(x.id, analyst(i), at(1));
     if (answers[i] === undefined) { s.cancel(x.id, lead, at(2)); return; }
     const c = s.submit(x.id, analyst(i), null, { answer: answers[i] }, at(2));
-    s.review(x.id, "verification", { ...verify(x, c), receipt: receipt(x, c, { subject: { kind: "task", digest: c } }) }, at(3));
+    s.review(x.id, "verification", { ...verify(x, c), receipt: receipt(x, c, { subject: { kind: "task", digest: c }, author: analyst(i) }) }, at(3));
   });
   return s;
 }

@@ -21,6 +21,8 @@ const copy = (v) => freeze(JSON.parse(canonical(v)));
 export async function runTask({ store, id, writer, worktree, ttlMs = 60000, waitMs = 0, signal, stopped = () => null, steps, clock }) {
   for (const s of ["verify", "security"]) if (typeof steps[s] !== "function") fail("unavailable", "reviewer_missing", s);
   if (steps.verify === steps.write || steps.security === steps.write || steps.verify === steps.security) fail("refused", "reviewers_must_be_separate");
+  // After a crash the task still belongs to the worker that died. When its lease is over it goes back to the queue here.
+  store.sweep(clock());
   const task = store.get(id);
   if (task.mode !== "write") fail("usage", "write_task_required");
   if (task.state === "scoped") {

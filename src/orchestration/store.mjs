@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, task_i
 const DEFAULTS = Object.freeze({ maxAttempts: 3, backoffMs: 1000, maxChildren: 4, maxRunning: 4, maxTokens: 200000, maxWaiting: 64 });
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const overlaps = (a, b) => inScope(a, [b]) || inScope(b, [a]);
+const period = (n) => { if (!Number.isSafeInteger(n) || n <= 0) fail("usage", "invalid_period"); };
 const ms = (now) => { const n = utcMillis(now); return Number.isNaN(n) ? fail("usage", "invalid_time") : n; };
 
 /** The anchor names a store and the newest state that it reached: { store, generation }. */
@@ -252,6 +253,7 @@ export class TaskStore {
    * Tasks that wait in the queue of the worktree go first. leaseWhenFree() in queue.mjs waits there.
    */
   lease(id, { worktree, actor, ttlMs, ticket = null }, now) {
+    period(ttlMs);
     this.sweep(now);
     return this.#tx(() => {
       const row = this.#row(id);
@@ -273,6 +275,7 @@ export class TaskStore {
    * It is not part of the protected history, so it costs one commit and no new generation.
    */
   enqueue(id, { worktree, actor, holdMs }, now) {
+    period(holdMs);
     return this.#atOnce(() => {
       this.#current();
       const row = this.#row(id);
@@ -333,6 +336,7 @@ export class TaskStore {
   }
 
   renew(id, actor, token, ttlMs, now) {
+    period(ttlMs);
     return this.#tx(() => {
       const row = this.#running(id, actor, token, now);
       const over = this.#overBudget(row, now, actor);
@@ -427,7 +431,7 @@ export class TaskStore {
       this.#event(id, now, who.id, "reviewed", { kind, outcome: decision.outcome });
       const all = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
       if (all.length < need.length) return row.doc;
-      if (all.every((r) => r.outcome === "allow")) return this.#end(row, now, "verified", "reviews_passed", "store");
+      if (all.every((r) => r.outcome === "allow")) return this.#end(row, now, "verified", this.#authenticate ? "reviews_passed" : "unsigned_reviews_passed", "store");
       if (all.every((r) => r.outcome === "deny")) return this.#end(row, now, "rejected", "reviews_denied", "store");
       return this.#toHuman(row, now, "reviews_disagree", "store", { outcomes: Object.fromEntries(all.map((r) => [r.kind, r.outcome])) });
     });
@@ -437,6 +441,7 @@ export class TaskStore {
     const { doc } = row;
     if (r.task_id !== doc.id || r.subject.digest !== row.candidate || r.repo !== doc.target.repo || r.base_sha !== doc.target.base_sha) fail("drift", "receipt_for_another_candidate");
     if (!r.independent || !same(r.verifier.id, who.id)) fail("refused", "receipt_not_independent");
+    if (!this.#all("SELECT actor FROM authors WHERE task_id = ?", doc.id).some((a) => same(a.actor, r.author.id))) fail("refused", "receipt_names_another_author");
     if (r.result !== "passed") fail("refused", "receipt_not_passed");
   }
 
@@ -457,6 +462,7 @@ export class TaskStore {
       // The digest was compared above. The shared check covers kind, person, outcome and time.
       const v = decisionAllows({ ...decision, outcome: denied ? "allow" : decision?.outcome, subject: { kind: subject.kind, digest: digest(subject) } }, { kind: "human-approval", subjectKind: subject.kind, subject, at: now });
       if (!v.ok) fail("refused", v.reason);
+      if (this.#all("SELECT actor AS id FROM authors WHERE task_id = ? UNION SELECT reviewer FROM reviews WHERE task_id = ?", id, id).some((a) => same(a.id, who))) fail("refused", "not_independent");
       if (denied) return this.#end(row, now, "rejected", "human_denied", who);
       if (row.candidate) {
         const reviews = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
@@ -477,6 +483,7 @@ export class TaskStore {
 
   /** Cancels a task and its unfinished subtasks. Their holders lose the right to write at once. */
   cancel(id, actor, now) {
+    if (actor.kind === "model" || !["lead-orchestrator", "human-owner"].includes(actor.role)) fail("refused", "not_allowed_to_cancel");
     return this.#tx(() => {
       const row = this.#row(id);
       if (TERMINAL_STATES.includes(row.doc.state)) return row.doc;
