@@ -11,6 +11,7 @@ import { sealEnvelope, TYPES } from "../../src/knowledge/release/envelope.mjs";
 import { assembleRelease, buildNotice, buildRelease } from "../../src/knowledge/release/wire.mjs";
 import { buildProvenRelease, unprovenAdmissions } from "../../src/knowledge/release/gate.mjs";
 import { admissionSubject, admit, subjectOfRecord } from "../../src/knowledge/release/record.mjs";
+import { seal } from "../../src/validation/kernel/canonical.mjs";
 import { chunkOf } from "../../src/retrieval/bench/corpus.mjs";
 import { createRetriever } from "../../src/retrieval/retriever.mjs";
 import { context, world } from "../authority/fixtures/kit.mjs";
@@ -83,4 +84,9 @@ test("a store of a real channel refuses an unchecked record, also from a valid s
   store.applyNotice(seal(TYPES.notice, buildNotice({ previous: null, channel: "production", issued_at: iso(y.time), expires_at: iso(y.time + 3_600_000), add: {} })));
   assert.throws(() => go(records, 1), { code: "admission_not_proven" }); assert.throws(() => store.view(USE), { code: "no_release" });
   assert.equal(go(records.map((r) => ({ ...r, data: { ...r.data, decision_checked: true } })), 2).records, 1);
+});
+test("both known scan formats give the same exclusion, and the newer one says how many cases have no canary", (t) => {
+  const { store } = channel(t).ready(members), view = store.view(USE), m = corpusManifest({ view }), { digest: _d, ...s } = scan({ cases, answers, corpora: scanInput({ view }) }), as = (n, without_canary) => { const { without_canary: _w, ...checked } = s.checked; return corpusReport(seal({ ...s, schema: `dsi.contamination-scan/${n}`, checked: without_canary === undefined ? checked : { ...checked, without_canary } }), m); };
+  const [three, four] = [as(3), as(4, ["case.one"])]; assert.deepEqual([three.cases_without_canary, four.cases_without_canary, as(4, []).cases_without_canary], [null, 1, 0]); assert.equal(three.contaminated.length, 1); assert.deepEqual(four.contaminated, three.contaminated); assert.ok(!JSON.stringify(four).includes("case.one"));
+  assert.throws(() => as(4), { code: "scan_malformed" }); for (const n of [2, 5]) assert.throws(() => as(n, []), { code: "scan_malformed" }, String(n));
 });

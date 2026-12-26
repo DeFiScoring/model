@@ -24,7 +24,7 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 
 1. The runtime writes `corpusManifest({ view, chunks })`: IDs, digests, source, lineage, family, access class and permitted uses of every entry. It holds no text. Digests of private text are private too, so it stays in private storage.
 2. The evaluator runs `scan()` from `evaluation/protocol/contamination.mjs` where the answers are, with `scanInput()` as the corpora.
-3. `corpusReport(scan, manifest)` keeps only the IDs of contaminated entries. It refuses a scan that skipped an entry, read another version, had malformed input was changed, used other settings or did not look for the answer of every protected case. The evaluator passes the settings and the case IDs. `answers_too_short_to_find` counts answers that a text search cannot find.
+3. `corpusReport(scan, manifest)` keeps only the IDs of contaminated entries. It refuses a scan that skipped an entry, read another version, had malformed input was changed, used other settings or did not look for the answer of every protected case. The evaluator passes the settings and the case IDs. `answers_too_short_to_find` counts answers that a text search cannot find. It reads scan formats 3 and 4 and refuses any other. `cases_without_canary` counts protected cases whose paraphrase would not be found, or is `null` when the scan does not say.
 4. The runtime calls `exclusionFrom(report, manifest, …)`. The entry, its source and its whole task family leave release, view and retrieval. Earlier exclusions stay.
 
 The scanner finds literal and near-literal copies. A clean report does not prove that a corpus has no paraphrased answer.
