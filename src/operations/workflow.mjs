@@ -9,7 +9,7 @@ import { Escalation, Executor } from "./executor.mjs";
 import { buildIncident } from "./incident.mjs";
 import { marker, operationKey } from "./operations.mjs";
 import { buildRelease } from "./release.mjs";
-import { judge, selectReviewers } from "./reviews.mjs";
+import { judge, same, selectReviewers } from "./reviews.mjs";
 import { LIMITS, PRECONDITIONS, STATES } from "./states.mjs";
 
 export const WAIT = Object.freeze({ dependency: 24 * 3600_000, review: 8 * 3600_000, ci: 2 * 3600_000, decision: 48 * 3600_000 });
@@ -90,6 +90,7 @@ export class Engine {
     if (this.#dependencies(v).some((d) => d.state !== "done")) throw new Escalation("dependency_disappeared");
     if (this.transport.issue(v.issue)?.state !== "open") throw new Escalation("issue_not_open");
     if (this.transport.branchHead(v.base_branch) !== v.base_sha) throw new Escalation("base_moved");
+    if (this.#competing(v).length) throw new Escalation("competing_pull_request");
   }
   /** The branch and the pull request must be as this workflow left them. Somebody else's change is never overwritten. */
   #guardRemote(v) {
@@ -113,10 +114,14 @@ export class Engine {
     if (base_head !== v.base_sha) return this.#abort(v, "base_moved");
     return this.#go(v.id, "verify_scope", { task: v.task, issue_open: true, base_head, snapshot_digest: digest({ issue, base_head }) });
   }
+  /** Other open pull requests for this issue or these files. One that does not say what it changes can touch anything. */
+  #competing(v) {
+    const touches = (p) => v.task.scope.write.some((w) => (w.endsWith("/") ? p.startsWith(w) : p === w));
+    return this.transport.openPulls().filter((p) => p.number !== v.pull && (p.issue === v.issue || !Array.isArray(p.paths) || p.paths.some(touches))).map((p) => p.number);
+  }
   _scope_verified(v) {
     const owners = v.task.scope.write.map((path) => ({ path, issue: this.ownership(path) }));
-    const touches = (p) => v.task.scope.write.some((w) => (w.endsWith("/") ? p.startsWith(w) : p === w));
-    const competing = this.transport.openPulls().filter((p) => (p.issue === v.issue || (p.paths ?? []).some(touches))).map((p) => p.number);
+    const competing = this.#competing(v);
     if (owners.some((o) => o.issue !== v.issue)) throw new Escalation("path_owned_by_another_issue");
     if (competing.length) throw new Escalation("competing_pull_request");
     return this.#go(v.id, "verify_ownership", { owners, competing, ownership_digest: digest(owners) });
@@ -157,7 +162,7 @@ export class Engine {
     this.crash("during_verification", "verify");
     const receipt = await this.tools.verify(v);
     // One person can have two accounts. An account that the registry does not know is only compared by its name.
-    if (this.registry.some((r) => r.id.toLowerCase() === receipt?.verifier?.id?.toLowerCase() && r.person === v.author_person)) throw new Escalation("verifier_is_the_author");
+    if (this.registry.some((r) => r.id.toLowerCase() === receipt?.verifier?.id?.toLowerCase() && same(r.person, v.author_person))) throw new Escalation("verifier_is_the_author");
     // A run that could not finish says nothing about the candidate.
     if (receipt?.result === "incomplete") throw new Escalation("verification_incomplete");
     const event = receipt?.result === "passed" ? "pass_tests" : "fail_tests";

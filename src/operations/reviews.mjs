@@ -6,7 +6,8 @@ import { utcMillis } from "../contracts/index.mjs";
 const STRICT = { deny: 2, abstain: 1, allow: 0 };
 
 export const REQUIRED_ROLES = Object.freeze(["independent-code-reviewer", "security-reviewer"]);
-const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+/** An ID or a person in any letter case, with or without spaces around it. */
+export const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 /**
  * registry: [{ id, person, role, kind, expertise: [path prefix], load }]. `person` joins the accounts of one person or model.
@@ -14,7 +15,7 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
  */
 export function selectReviewers({ registry, author, paths, excluded = [], keep = [], isRevoked = () => false }) {
   const score = (r) => paths.filter((p) => r.expertise.some((e) => p.startsWith(e))).length;
-  const free = (r) => r.role !== "human-owner" && !same(r.id, author.id) && r.person !== author.person && !excluded.includes(r.person) && !isRevoked(r.id);
+  const free = (r) => r.role !== "human-owner" && !same(r.id, author.id) && !same(r.person, author.person) && !excluded.includes(r.person) && !isRevoked(r.id);
   const chosen = [];
   const missing = [];
   for (const role of REQUIRED_ROLES) {

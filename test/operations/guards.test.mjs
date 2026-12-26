@@ -67,3 +67,23 @@ test("an evaluation is compared only with the same workflows, and says what got 
   assert.deepEqual(regressions(r, { ...r, workflows: 9 }), { comparable: false, because: ["workflows"], worse: [] });
   assert.equal(regressions(r, null).comparable, false); assert.deepEqual(regressions(r, { ...r, latency_ms: undefined }).worse, ["latency_p50", "latency_p95"]);
 });
+
+test("a rival that opens after the start stops the work, also when it does not say what it changes", async (t) => {
+  for (const [state, rival] of [["ci_accepted", { paths: ["src/app/main.mjs"] }], ["decision_pending", { issue: "same" }], ["decision_pending", {}]]) {
+    const { k, e, w, v } = start(t); await k.until(e, state); const own = v().pull;
+    w.github.world.addPull({ number: 900, title: "Other", ...rival, ...(rival.issue ? { issue: v().issue } : {}) });
+    await e.step(k.wf); assert.deepEqual([v().state, v().reason], ["escalated", "competing_pull_request"], JSON.stringify(rival)); assert.notEqual(own, 900);
+  }
+  const { k, e, w, v } = start(t); await k.until(e, "ci_accepted"); w.github.world.addPull({ number: 901, title: "Unrelated", paths: ["docs/other.md"], issue: 1 }); await k.until(e, "decision_pending"); assert.equal(v().state, "decision_pending");
+});
+
+test("one person in another spelling is still the author", async (t) => {
+  const { selectReviewers } = await import("../../src/operations/reviews.mjs"), { PRECONDITIONS } = await import("../../src/operations/states.mjs");
+  const registry = [{ id: "r.1", person: "Ada ", role: "independent-code-reviewer", kind: "human", expertise: ["src/"], load: 0 }];
+  assert.deepEqual(selectReviewers({ registry, author: { id: "a", person: "ada" }, paths: ["src/x"] }).reviewers, []);
+  assert.equal(PRECONDITIONS.author_does_not_review({ author: { id: "a" }, author_person: "ada" }, { reviewers: registry }), false);
+  const { k, e, w, v } = start(t); await k.until(e, "tests_running"); const plain = w.tools.verify, who = "verifier.second.account";
+  w.tools.verify = async (x) => { const r = await plain(x); return { ...r, verifier: { ...r.verifier, id: who } }; };
+  e.registry.push({ id: who, person: ` ${v().author_person.toUpperCase()}`, role: "independent-verifier", kind: "human", expertise: [], load: 0 });
+  await e.step(k.wf); assert.deepEqual([v().state, v().reason], ["escalated", "verifier_is_the_author"]);
+});

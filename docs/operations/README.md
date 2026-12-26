@@ -74,6 +74,8 @@ A person decides after `inspect()`, which waits until a late request can no long
 - One code reviewer and one security reviewer, chosen by expertise. They must be different people, and neither can be the author or another account of the author.
 - A review counts for one patch digest. A new commit, an expired signature, a lost right or a reopened thread ends the approval, also after CI and in the release state.
 - An objection by any registered reviewer counts, also if somebody else was assigned. It holds until that reviewer signs something newer or the patch changes. Time does not end it, and neither does a restored ledger. Losing the right to review does.
+- Another open pull request for the same issue or files stops the work before a commit is prepared, before the release and before the decision. A pull request that does not say which files it changes counts as one that could touch them.
+- A person counts as the same person in any letter case.
 - A reviewer who abstains, loses the right or does not answer in 8 hours is replaced once. If nobody is left, a person decides.
 
 ### Who checks the signatures
