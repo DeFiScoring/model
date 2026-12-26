@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { sha256 } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
+import { EXTRACTOR } from "./facts.mjs";
 
 const fileOf = (dir, repo, commit) => {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(repo) || !/^[0-9a-f]{40}$/.test(commit)) fail("usage", "bad_index_key");
@@ -28,5 +29,8 @@ export function loadIndex(dir, repo, commit) {
   const nl = raw.indexOf("\n");
   const body = raw.slice(nl + 1);
   if (sha256(body) !== raw.slice(0, nl)) fail("drift", "index_corrupt");
-  return JSON.parse(body);
+  const built = JSON.parse(body);
+  // Other rules give other answers, so an index of an older extractor never answers a query.
+  if (built.index.extractor.digest !== EXTRACTOR.digest) fail("drift", "index_not_reusable", "the extractor changed, run a full build");
+  return built;
 }

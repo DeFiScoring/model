@@ -15,7 +15,7 @@ function collect(repo, commit, policy, reuse) {
   const excluded = [];
   const wanted = [];
   for (const e of listTree(repo, commit)) {
-    const reason = p.excluded(e);
+    const reason = e.path === "__proto__" ? "unsafe-path" : p.excluded(e);
     if (reason) { excluded.push({ path: e.path, reason }); continue; }
     const language = p.language(e.path);
     files[e.path] = { blob: e.oid, bytes: e.bytes, language };
@@ -38,7 +38,7 @@ function assemble(name, commit, c) {
   for (const [path, f] of Object.entries(c.facts)) if (f.unreadable) unreadable.push({ path, reason: f.unreadable }); else readable[path] = f;
   const excluded = [...c.excluded, ...unreadable].sort((a, b) => compare(a.path, b.path));
   const others = Object.keys(c.files).filter((path) => !c.files[path].language);
-  const EMPTY = { imports: [], exports: [], symbols: [], calls: [], queries: [], routes: [], route_refs: [], paths: [], npm_runs: [], schema: [], role: "source", module: null };
+  const EMPTY = { imports: [], exports: [], symbols: [], calls: [], uses: [], queries: [], routes: [], route_refs: [], paths: [], npm_runs: [], schema: [], role: "source", module: null };
   // Files without a parser still exist, so an import or a mention can resolve to them.
   const graph = link({ facts: { ...readable, ...Object.fromEntries(others.map((path) => [path, EMPTY])) }, excluded: new Map(excluded.map((e) => [e.path, e.reason])) });
   const files = {};
@@ -74,6 +74,15 @@ export function dependents(edges, paths) {
   return [...seen].filter((x) => !/^[0-9a-f]{64}$/.test(x)).sort(compare);
 }
 
+/** Files whose own edges or gaps differ between two indexes. A new route or a removed script changes files that nobody edited. */
+function relinked(old, next) {
+  const rows = (index) => new Map([...index.edges.map((e) => [e, e.source]), ...index.unresolved.map((u) => [u, u.from.path])].map(([row, file]) => [JSON.stringify(row), file]));
+  const before = rows(old), files = new Set();
+  for (const [key, file] of rows(next)) if (!before.delete(key)) files.add(file);
+  for (const file of before.values()) files.add(file);
+  return files;
+}
+
 /**
  * Moves an index to another revision. Only changed blobs are parsed again, and every edge is linked again
  * from facts, so the result equals a full build. `invalidated` lists each file whose earlier answers are stale.
@@ -87,6 +96,7 @@ export function updateIndex(previous, { repo, rev, policy = DEFAULT_POLICY }) {
   const all = new Set([...Object.keys(old.files), ...Object.keys(next.index.files)]);
   const changed = [...all].filter((p) => old.files[p]?.blob !== next.index.files[p]?.blob).sort(compare);
   const removed = changed.filter((p) => !next.index.files[p]);
-  return { ...next, delta: { from: old.commit, to: commit, changed, removed, invalidated: dependents([...old.edges, ...next.index.edges], changed) } };
+  const start = [...new Set([...changed, ...relinked(old, next.index)])];
+  return { ...next, delta: { from: old.commit, to: commit, changed, removed, invalidated: dependents([...old.edges, ...next.index.edges], start) } };
 }
 

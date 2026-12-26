@@ -6,7 +6,7 @@ import { canonical, compare } from "../lib/canonical.mjs";
 /** Fixed confidence per basis, so that a consumer can set a threshold. These are ranks, not measured probabilities. */
 export const CONFIDENCE = Object.freeze({
   import_static: 1, import_dynamic: 0.95, import_probed: 0.9,
-  call_local: 0.95, call_import: 0.95, call_member: 0.85,
+  call_local: 0.95, call_import: 0.95, call_member: 0.85, use_local: 0.9,
   route_table: 0.9, route_condition: 0.9, route_handler: 0.7, route_fetch: 0.9, route_literal: 0.6, route_prefix: 0.3,
   table_query: 0.95, table_partial_query: 0.8, table_many_schemas: 0.5,
   test_call: 0.9, test_import: 0.7, test_path: 0.5,
@@ -134,6 +134,12 @@ export function link({ facts, excluded }) {
     else if (r.reason && r.reason !== "member-of-value") gap("calls", at(p, c.from), c.callee.join("."), r.reason, c.span);
   }
 
+  // Names that are read or passed instead of called. Only names of the same file: an imported name already has its import edge.
+  for (const p of paths) for (const u of facts[p].uses) {
+    const n = facts[p].symbols.filter((s) => s.name === u.name).length;
+    if (n === 1) edge("uses", at(p, u.from), at(p, u.name), "use_local", u.span); else if (n) gap("uses", at(p, u.from), u.name, "duplicate-symbol", u.span);
+  }
+
   // Tables. A migration directory is one schema. Fixtures never define product tables.
   const tables = new Map();
   for (const p of paths.filter((x) => facts[x].role === "migration")) {
@@ -199,18 +205,24 @@ export function link({ facts, excluded }) {
   }
 
   // Path mentions, workflow commands and npm scripts
+  const missing = (p, value) => {
+    const hit = [value.replace(/^\.\//, ""), path.posix.normalize(path.posix.join(path.posix.dirname(p), value))].find((x) => excluded.has(x));
+    return hit ? `excluded-${excluded.get(hit)}` : "no-such-file";
+  };
   const scripts = new Map((facts["package.json"]?.scripts ?? []).map((s) => [s.name, s]));
   for (const p of paths) {
     const f = facts[p];
     for (const m of f.paths) {
       const target = resolveMention(p, m.value, present);
-      if (!target || target === p) continue; // Prose names many things that are not files, so this is not a gap.
+      // A command or a decision record that names a missing file is broken. Other prose, comments and strings name many things that are not files.
+      if (!target && (m.basis === "command" || f.role === "decision")) gap(m.basis === "command" ? "runs" : "cites", at(p), m.value, missing(p, m.value), m.span);
+      if (!target || target === p) continue;
       edge(m.basis === "command" ? "runs" : "cites", at(p), at(target), `path_${m.basis}`, m.span);
     }
     for (const r of f.npm_runs) {
       const s = scripts.get(r.script);
       if (!s) gap("runs", at(p), `npm run ${r.script}`, "no-such-script", r.span);
-      else for (const v of s.paths) { const target = resolveMention("package.json", v, present); if (target) edge("runs", at(p), at(target), "path_command", r.span); }
+      else for (const v of s.paths) { const target = resolveMention("package.json", v, present); if (target) edge("runs", at(p), at(target), "path_command", r.span); else gap("runs", at(p), v, missing("package.json", v), r.span); }
     }
   }
 

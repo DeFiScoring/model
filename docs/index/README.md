@@ -14,14 +14,16 @@ dsi index impact --repo DIR --name OWNER/REPO --rev REV src/store.js#latest
 
 - **Files**: blob ID, language, role and parse errors. Excluded files keep their path and reason only.
 - **Symbols**: name, kind and span. Spans have byte offsets and lines.
-- **Edges**: `imports`, `calls`, `reads-table`, `writes-table`, `migrates`, `implements-route`, `references-route`, `cites`, `runs` and `tested-by`. Each has a basis, a fixed confidence and a `source` file that holds its span. Confidence is a rank, not a measured probability.
-- **Unresolved**: every reference that was seen but not resolved, with a reason. Nothing is guessed.
+- **Edges**: `imports`, `calls`, `reads-table`, `writes-table`, `migrates`, `implements-route`, `references-route`, `cites`, `runs`, `uses` and `tested-by`. `uses` means that a function or constant is read, passed on or named as a type without a call. Each has a basis, a fixed confidence and a `source` file that holds its span. Confidence is a rank, not a measured probability.
+- **Unresolved**: each reference of a known form that did not resolve, with a reason. Nothing is guessed. A command or a decision record that names a missing or excluded file is listed too. Names in ordinary text, strings and comments are not references and are not listed.
 
 `policy.v1.json` excludes symlinks, submodules, secrets, holdouts, dependencies, generated files and files over 1 MiB. Metadata alone decides. The evaluation tasks and their tests, `evaluation/` and `test/evaluation/`, are excluded too, so that an answer cannot reach a model through the index. A change there is therefore not in an impact answer.
 
 ## Updates
 
-An update parses changed blobs only and then links every file again, so it must equal a full build. `delta.invalidated` lists each file that reaches a change through any edge in the old or new graph. It is wide on purpose. A changed extractor or policy, or a damaged index, is refused.
+An update parses changed blobs only and then links every file again, so it must equal a full build. `delta.invalidated` lists each file that reaches a change through any edge in the old or new graph. It is wide on purpose. A changed extractor or policy, or a damaged index, is refused with `index_not_reusable`. Build it again then.
+
+Impact has no depth limit unless you set one. When a limit leaves something out, the answer says so in `cut`.
 
 ## Measured results
 
@@ -50,6 +52,17 @@ The 4 extra edges name the route table constant beside the function that serves 
 Unresolved in the whole index: 1,578 calls to undeclared names, 342 table references, 138 route references that match only a broad prefix and 83 imports.
 
 Full and incremental builds had equal digests for each of the last five first-parent commits. An update took about 3.5 s and a full build about 18 s. All 107,330 spans fell inside their blob on the recorded lines.
+
+After `uses` was added, the same commit was measured again on 26 December 2026. The table above did not change. Machine idle, one run or two:
+
+| | Before | After |
+|---|---|---|
+| Edges | 70,983 | 99,627, of these 28,933 `uses` |
+| Full build | 15.3 s, 15.5 s | 16.3 s, 15.6 s |
+| Update after one commit | 3.0 s | 3.6 s |
+| Tests found for a constant that is only read (`ACTIONS` in `backfill.js`) | 0 | 362 |
+
+Incremental and full builds were equal again.
 
 ### At twice the load
 
@@ -83,5 +96,6 @@ The cases were also used while the extractor was written, so its full marks show
 ## Limits
 
 - Calls through a value, such as `store.save()` on a parameter, are counted per file and not resolved.
+- Rollback: revert the commit and build again. An index of another extractor version is refused, so old and new files cannot be mixed.
 - Impact is static. An empty result does not prove that a change is safe.
 - The table list is what the migration files say. A database can differ.

@@ -120,7 +120,7 @@ const cleanRoute = (s) => s.replace(/[?#][\s\S]*$/, "").replace(/\uFFFC/g, "{}")
 
 export function extractJs(text, language) {
   const tree = parsers[language].parse(text);
-  const facts = { module: "script", symbols: [], imports: [], exports: [], calls: [], unresolved_member_calls: 0, routes: [], route_refs: [], queries: [], paths: [], tests: [], errors: [] };
+  const facts = { module: "script", symbols: [], imports: [], exports: [], calls: [], uses: [], unresolved_member_calls: 0, routes: [], route_refs: [], queries: [], paths: [], tests: [], errors: [] };
   const root = tree.rootNode;
   const span = (a, b = a) => ({ s: a.startIndex, e: b.endIndex });
   const imported = new Map();
@@ -289,6 +289,15 @@ export function extractJs(text, language) {
     if (old) old.count++; else calls.set(key, { from, callee, status, count: 1, ...span(node) });
   };
   const seenImports = new Set(facts.imports.map((i) => i.s));
+  // A module-level name that is read, passed or used as a type, but not called. Without it a changed constant would seem to affect nothing.
+  const uses = new Map();
+  const declared = new Set();
+  const addUse = (n) => {
+    const from = enclosing(n.startIndex);
+    if (from === n.text || from?.startsWith(`${n.text}.`)) return;
+    const key = `${from}\0${n.text}`;
+    if (!uses.has(key)) uses.set(key, { from, name: n.text, ...span(n) });
+  };
 
   /** The HTTP method and handlers that apply to a path condition, read from the boolean expression around it. */
   function method(n) {
@@ -329,6 +338,8 @@ export function extractJs(text, language) {
         const args = field(n, "arguments");
         const first = args && args.type === "arguments" ? named(args)[0] : null;
         if (!f) break;
+        if (f.type === "identifier") declared.add(f.id);
+        if ((f.type === "import" || (f.type === "identifier" && f.text === "require")) && first) consumed.add(first.id);
         if (f.type === "import") { if (!seenImports.has(n.startIndex)) addImport("dynamic", literal(first), n); break; }
         if (f.type === "identifier") {
           if (f.text === "require" && !scopes.some((s) => s.has("require"))) { if (!seenImports.has(n.startIndex)) { addImport("require", literal(first), n); cjs = true; } break; }
@@ -364,7 +375,8 @@ export function extractJs(text, language) {
         const pairs = Object.fromEntries(named(n).filter((c) => c.type === "pair").map((c) => [literal(field(c, "key")) ?? field(c, "key").text, field(c, "value")]));
         const at = pairs.path ?? pairs.pattern ?? pairs.route;
         const value = at && literal(at);
-        if (value?.startsWith("/") && (pairs.handler || pairs.method)) {
+        // { method, path } handed to a function is a request. Only a handler makes it a route there.
+        if (value?.startsWith("/") && (pairs.handler || (pairs.method && n.parent?.type !== "arguments"))) {
           const h = pairs.handler;
           facts.routes.push({ match: /\{|:\w/.test(value) ? "template" : "exact", path: cleanRoute(value.replace(/:\w+/g, "{}")), method: (pairs.method && literal(pairs.method)?.toUpperCase()) ?? null, handlers: h ? [literal(h) ?? h.text].filter((x) => /^[\w$]+$/.test(x)) : [], from: enclosing(n.startIndex), basis: "table", ...span(n) });
           consumed.add(at.id);
@@ -372,6 +384,11 @@ export function extractJs(text, language) {
         break;
       }
       case "comment": for (const m of pathMentions(n.text)) facts.paths.push({ value: m.value, basis: "comment", s: n.startIndex + m.index, e: n.startIndex + m.index + m.value.length }); break;
+      case "variable_declarator": for (const b of boundNames(field(n, "name"))) declared.add(b.node.id); break;
+      case "function_declaration": case "generator_function_declaration": case "function_signature": case "class_declaration": case "abstract_class_declaration": case "interface_declaration": case "type_alias_declaration": case "enum_declaration": declared.add(field(n, "name")?.id); break;
+      case "identifier": case "shorthand_property_identifier": case "type_identifier":
+        if (!declared.has(n.id) && !["export_statement", "export_specifier"].includes(n.parent?.type) && topLevel.has(n.text) && !imported.has(n.text) && !scopes.some((s) => s.has(n.text))) addUse(n);
+        return;
       default:
     }
     const chain = n.type === "string" || n.type === "template_string" || (n.type === "binary_expression" && field(n, "operator")?.type === "+");
@@ -398,6 +415,7 @@ export function extractJs(text, language) {
   for (const s of facts.symbols) s.exported = local.has(s.name);
   if (facts.module !== "esm" && cjs) facts.module = "cjs";
   facts.calls = [...calls.values()];
+  facts.uses = [...uses.values()];
   // Imports are referenced by index, so keep that valid while sorting by position.
   const order = facts.imports.map((_, i) => i).sort((a, b) => facts.imports[a].s - facts.imports[b].s || facts.imports[a].e - facts.imports[b].e);
   const moved = new Map(order.map((old, now) => [old, now]));
