@@ -294,5 +294,5 @@ test("an undated revision does not replace a dated one, and an evaluation label 
 test("the rollback example of the guide: the copy of the index undoes an import, and the import can run again", (t) => {
   const store = openStore(tmpStore(t)), file = path.join(store.root, "index.json"), copy = path.join(store.root, "index.before.json"), texts = () => listCandidates(store).map((c) => c.text);
   run(store, one("a.md", "old text")); fs.copyFileSync(file, copy); run(store, one("a.md", "new text"), { id: "syn-2" }); assert.deepEqual(texts(), ["new text"]);
-  fs.renameSync(copy, file); assert.deepEqual(texts(), ["old text"]); assert.equal(run(store, one("a.md", "new text"), { id: "syn-2" }).corrected, 1); assert.deepEqual(texts(), ["new text"]);
+  fs.renameSync(copy, file); assert.deepEqual(texts(), ["old text"]); fs.renameSync(file, copy); assert.deepEqual(texts(), [], "the first import is undone"); fs.renameSync(copy, file); assert.equal(run(store, one("a.md", "new text"), { id: "syn-2" }).corrected, 1); assert.deepEqual(texts(), ["new text"]);
 });

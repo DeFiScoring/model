@@ -38,7 +38,7 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 - Every `view()` checks the signature, manifest, object digests, notice, grant and exclusions again. Nothing is trusted because it was checked before.
 - A record names one use grant. `embedding` is a separate right from `rag`.
 - A revoked record removes everything that depends on it. Other records stay.
-- Revoking a source reaches every record below it, through `lineage`. `buildNotice()` needs all records that were ever released for that.
+- Revoking a source reaches every record below it, through `lineage`. `buildNotice()` needs all records that were ever released for that. Pass them as `records` for single IDs too. Then an ID that no release holds is refused. Without them it is accepted and revokes nothing.
 - `revoked()` reads every generation on disk, so a descendant stays withdrawn after a later release without it. Keep old generations: when one is lost, `revoked()` refuses until it is restored.
 - `outdated()` lists released records whose source was corrected or withheld, or has other labels or parents now. For new labels, only that version of the record is revoked, so it can be admitted again. Nothing revokes them automatically: put them in the next notice. After the notice, give `revoked()` to the impact map before you activate the new version, because the list no longer has the ID after that.
 - `admit()` compares the candidate with the source store as it is now.

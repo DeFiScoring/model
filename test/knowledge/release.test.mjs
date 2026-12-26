@@ -337,5 +337,5 @@ test("a revocation with a misspelled field is refused and not signed as an empty
 test("a notice needs text for each ID and digest, and takes no unknown argument", (t) => {
   const ch = channel(t), D = `sha256:${"a".repeat(64)}`, one = (o) => code(() => ch.notice({ records: [{ record_id: "doc.x", reason_code: "incorrect", ...o }] }));
   for (const o of [{ record_id: null }, { record_id: ["doc.x"] }, { record_id: true }, { digest: [D] }]) assert.equal(one(o), "notice_malformed", JSON.stringify(o));
-  assert.equal(one({ digest: D }), null); assert.equal(code(() => ch.notice({}, { adds: { records: [] } })), "revocation_malformed"); assert.equal(code(() => ch.notice({})), null, "a renewal revokes nothing new");
+  assert.equal(one({ digest: D }), null); const { records } = channel(t).ready(three); assert.equal(code(() => ch.notice({ records: [{ record_id: "doc.typo", reason_code: "incorrect" }] }, { records })), "revocation_matches_nothing"); assert.equal(code(() => ch.notice({ records: [{ record_id: records[0].record_id, reason_code: "incorrect" }] }, { records })), null); assert.equal(code(() => ch.notice({}, { adds: { records: [] } })), "revocation_malformed"); assert.equal(code(() => ch.notice({})), null, "a renewal revokes nothing new");
 });

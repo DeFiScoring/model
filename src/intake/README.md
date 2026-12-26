@@ -72,4 +72,4 @@ npm run dsi -- intake import DIR --approved
 mv "$DSI_HOME/research/index.before.json" "$DSI_HOME/research/index.json"
 ```
 
-The same import can run again later. Released knowledge does not change. Use `outdated()` to compare it with the restored store.
+Before the first import there is no `index.json` to copy. To undo that import, move `index.json` away. The same import can run again later. Released knowledge does not change. Use `outdated()` to compare it with the restored store.

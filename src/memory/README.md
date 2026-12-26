@@ -88,6 +88,6 @@ The measured revision, commands and counts are in [ACCEPTANCE.md](../../intake/c
 
 ## Who decided
 
-A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `openMemory()`. It checks the proof and returns the decision, or throws. The purpose is `experience_admit`. Without it, the store can be read and admits nothing. Tests pass `simulated: true`. One store holds either simulated or signed entries, and the other kind is refused with `mixed_store`. Such an entry has the trust `simulated`, and `advice()` leaves it out.
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `openMemory()`. It checks the proof and returns the decision, or throws. The purpose is `experience_admit`. Without it, the store can be read and admits nothing. Tests pass `simulated: true`. One store holds either simulated or signed entries, and the other kind is refused with `mixed_store`. That also holds after a withdrawal. If a simulated entry got into a real store, start a new one in new directories with a new watermark, and admit the signed entries again. Such an entry has the trust `simulated`, and `advice()` leaves it out.
 
 The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.

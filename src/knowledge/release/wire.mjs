@@ -111,6 +111,7 @@ export function outdated(records, candidates) {
 /**
  * The next notice, for the offline signing ceremony. add: { records: [{ record_id, reason_code, digest? }], sources, generations }.
  * Without add the notice only renews the earlier ones, because each expires after two days at most.
+ * Pass records for single IDs too: only then is an ID that no release holds refused.
  * A source reaches every record below it. For that, records has to contain every record that was ever released.
  */
 export function buildNotice({ previous = null, channel, issued_at, expires_at, add = {}, min_generation = 1, rollback_to = null, records = [], ...rest }) {
@@ -120,6 +121,8 @@ export function buildNotice({ previous = null, channel, issued_at, expires_at, a
   // An entry that was made once keeps its first reason.
   const revoked_records = [...(p?.revoked_records ?? [])], revoked_generations = [...(p?.revoked_generations ?? [])];
   const revoke = (record_id, reason_code, one = null) => { if (!revoked_records.some((r) => r.record_id === record_id && r.digest === one)) revoked_records.push({ digest: one, reason_code, record_id }); };
+  // With the released records at hand, an ID that none of them has is a typing error.
+  if (records.length && add.records?.some((r) => !records.some((x) => x.record_id === r.record_id))) fail("revocation_matches_nothing", "no released record has this ID");
   for (const r of add.records ?? []) revoke(r.record_id, r.reason_code, r.digest);
   if (add.sources?.length && !records.length) fail("revocation_needs_records", "a source cannot be found without the records");
   for (const { source_id, reason_code } of add.sources ?? []) {
