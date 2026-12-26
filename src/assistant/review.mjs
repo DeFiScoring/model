@@ -47,5 +47,5 @@ export function applyReviews(answer, decisions, { authenticate = null, author_id
   }
   const { receipt, ...old } = answer, abstained = !kept.length && !old.facts.length;
   const body = { ...old, status: abstained ? "abstained" : old.status, abstention_reason: abstained ? old.abstention_reason ?? "no_claim_was_supported" : old.abstention_reason, answered_by: abstained ? null : old.answered_by, claims: kept, claims_to_review: kept.filter((c) => c.support === "needs_review").length, rejected_claims: rejected, refused_reviews: refused };
-  return { ...body, receipt: answerReceipt(body, { query, input_digests: receipt.input_digests, ctx }) };
+  return { ...body, receipt: answerReceipt(body, { query, input_digests: receipt.input_digests, ctx, role: receipt.author.role }) };
 }

@@ -67,6 +67,8 @@ const equal = (a, b) => a.dim === b.dim && bases(a).some((x) => bases(b).some((y
 /* --- texts that hold digits and are compared by their own rule ------------- */
 export const ADDRESS = /\b0x[\da-f]{2,64}(?:(?:…|\.{2,3})[\da-f]{2,40})?/gi;
 export const VERSION = /(?<![\w.])(?:v|version |release )(\d+(?:\.\d+)*)(?![\w]|\.\d)/gi;
+/** A number with two or more dots is a version, with or without the word: 1.4.0. */
+const BARE = /(?<![\w.])\d+\.\d+\.\d+(?:\.\d+)*(?![\w]|\.\d)/g, RANGE = /[\^~]\s?\d|[<>]=?\s?\d|\b\d+(?:\.\d+)*\.x\b|\b(?:or later|and later|or newer|or earlier|and earlier|and above|and below|through|range)\b/i;
 export const CLOCK = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?\s?(UTC|GMT|Z|CET|CEST|BST|EST|EDT|PST|PDT|JST|SGT|IST|[+-]\d\d:?\d\d)?(?![\d:])/g;
 const ZONE = { UTC: 0, GMT: 0, Z: 0, CET: 60, CEST: 120, BST: 60, EST: -300, EDT: -240, PST: -480, PDT: -420, JST: 540, SGT: 480, IST: 330 };
 const clocks = (s) => [...s.matchAll(CLOCK)].map((m) => ({ minute: Number(m[1]) * 60 + Number(m[2]), offset: !m[3] ? null : m[3] in ZONE ? ZONE[m[3]] : (m[3][0] === "-" ? -1 : 1) * (Number(m[3].slice(1, 3)) * 60 + Number(m[3].slice(-2))) }));
@@ -75,6 +77,9 @@ export function clockCheck(claim, cited) {
   for (const c of clocks(claim)) {
     if (have.some((h) => h.minute === c.minute && (h.offset === c.offset || c.offset === null))) continue;
     if (c.offset !== null && have.some((h) => h.offset !== null && (h.minute - h.offset - c.minute + c.offset) % 1440 === 0)) return { question: "value_was_converted" };
+    // The source names another zone, for example "Tokyo (UTC+9)".
+    const zones = [...cited.matchAll(/\bUTC\s?([+-]\d{1,2})\b/g)].map((m) => Number(m[1]) * 60);
+    if (c.offset === null && have.some((h) => h.offset !== null && zones.some((z) => (h.minute - h.offset + z - c.minute) % 1440 === 0))) return { question: "value_was_converted" };
     if (have.some((h) => h.minute === c.minute && h.offset === null)) return { question: "time_zone_not_in_evidence" };
     return { reason: "time_of_day_differs" };
   }
@@ -82,13 +87,24 @@ export function clockCheck(claim, cited) {
 }
 
 const trim = (v) => v.replace(/(?:\.0+)+$/, "");
-export const versions = (s) => [...s.matchAll(VERSION)].map((m) => trim(m[1]));
+/** Names such as v3Router and swap_v2 carry a version too. */
+const IN_NAME = /(?:(?<![A-Za-z\d])v|(?<=[a-z\d])V)(\d+)(?=[A-Z_])|_v(\d+)\b/g;
+export const versions = (s) => [...s.matchAll(VERSION)].map((m) => trim(m[1])).concat([...s.matchAll(IN_NAME)].map((m) => m[1] ?? m[2]));
 /** v1.4 and v1.4.0 are one version. A longer number in the claim says more than the evidence. A shorter one leaves something out. */
 export function versionCheck(claim, quote, cited) {
   const inQuote = versions(quote), known = inQuote.length ? inQuote : versions(cited), said = versions(claim);
   let question = null;
+  // A version that the source does not name can still lie in a range that it gives. Whether it does is for the reader.
+  for (const [v] of claim.replace(VERSION, " ").matchAll(BARE)) {
+    if (new RegExp(`(?<![\\d.])${trim(v).replaceAll(".", "\\.")}(?:\\.0)*(?!\\d|\\.\\d)`).test(cited)) continue;
+    const line = v.split(".").slice(0, 2).join("\\.");
+    if (!RANGE.test(cited) && !new RegExp(`(?<![\\d.])${line}(?![\\d.])`).test(cited)) return { reason: "other_version" };
+    question = "version_needs_a_reader";
+  }
+  // A claim that compares two versions takes them from the whole passage.
+  const both = new Set(said).size > 1 ? versions(cited) : [];
   for (const v of said) {
-    if (known.includes(v)) continue;
+    if (known.includes(v) || both.includes(v)) continue;
     // "1.4.0" can stand in the source without the word version.
     if (!inQuote.length && new RegExp(`(?<![\\d.])${v.replaceAll(".", "\\.")}(?:\\.0)*(?![\\d]|\\.\\d)`).test(cited) && v.includes(".")) { question = "version_needs_a_reader"; continue; }
     if (known.some((k) => k.startsWith(`${v}.`))) { question = "version_shortened"; continue; }
@@ -130,6 +146,13 @@ function origin(q, quoted, cited, text, days) {
     return q.dim ? { question: "unit_not_in_evidence" } : { ok: true };
   }
   if (q.dim === "ratio" && known.some((k) => !k.dim && cmp(k.value, int(1)) <= 0 && bases(q).some((b) => same(b, mul(k.value, int(10000)))))) return { question: "value_was_converted" };
+  // A bare number, and the unit in a comment of the same passage: "// seconds".
+  if (q.dim === "time" && known.some((k) => !k.dim && [...body.matchAll(/\b(milliseconds|seconds|minutes|hours|days)\b/gi)].some((m) => bases(q).some((b) => same(b, mul(k.value, int(unitOf(m[1])[3][0]))))))) return { question: "value_was_converted" };
+  if (q.dim === "time") {
+    const c = clocks(body), about = ABOUT.test(q.before) || /\babout\b/i.test(q.before.slice(-20));
+    if (c.some((a) => c.some((b) => a !== b && a.offset === b.offset && bases(q).some((x) => same(x, int(BigInt((a.minute - b.minute + 1440) % 1440) * 60000000n)))))) return { question: "value_was_calculated" };
+    for (const n of known) for (const t of known) if (["blocks", "slots", "epochs"].includes(n.dim) && t.dim === "time" && /\b(?:per|a|each|every)\b/i.test(t.after.slice(0, 12)) && bases(q).some((x) => { const y = mul(n.value, bases(t)[0]); return same(x, y) || (about && cmp(mul(abs(sub(x, y)), int(20)), y) <= 0); })) return { question: "value_was_calculated" };
+  }
   // Amounts in the smallest unit of a token, when the source says how many decimals it has.
   for (const m of body.matchAll(/\bdecimals?\b\W{0,12}(\d{1,2})\b|\b(\d{1,2})[- ]decimals?\b|\b(?:1e|10\s?(?:\*\*|\^)\s?)(\d{1,2})\b/gi)) {
     const f = int(ten(m[1] ?? m[2] ?? m[3]));
@@ -147,21 +170,25 @@ function origin(q, quoted, cited, text, days) {
     if ((q.scaled || q.digits > 0) && pairs.some(([a, b]) => cmp(mul(abs(sub(a, b)), int(2)), mul(step, int(q.sizes[0]))) <= 0 && !same(a, b))) return { question: "value_was_rounded" };
   }
   // One step of arithmetic on numbers of the quote, when the claim says that it is one.
-  const src = (quoted.length ? quoted : known).slice(0, 10), want = bases(q), hit = (x) => x !== null && want.some((w) => same(w, x));
+  for (const list of known.length <= 8 && quoted.length ? [quoted, known] : [quoted.length ? quoted : known]) if (calculated(q, list.slice(0, 10), text)) return { question: "value_was_calculated" };
+  if (q.dim === "time" && days.length > 1 && days.some((a) => days.some((b) => a > b && bases(q).some((w) => same(w, int(BigInt(a - b) * DAY)))))) return { question: "value_was_calculated" };
+  return null;
+}
+function calculated(q, src, text) {
+  const want = bases(q), hit = (x) => x !== null && want.some((w) => same(w, x));
   for (const [i, a] of src.entries()) for (const [j, b] of src.entries()) {
     if (i === j) continue;
     const alike = a.dim === b.dim, a0 = bases(a)[0], b0 = bases(b)[0], fits = alike && (a.dim === q.dim || (!q.dim && !q.word));
     // 40% to 50% is ten percentage points. As a percentage of the start it is 25.
     const points = q.dim !== "ratio" || q.unit === "bps" || /\b(?:points?|pp|ppts?)\b/i.test(text.claim);
-    if (fits && ((points && CUE.difference.test(text.claim) && hit(sub(a0, b0))) || (CUE.sum.test(text.claim) && i < j && hit(add(a0, b0))))) return { question: "value_was_calculated" };
+    if (fits && ((points && CUE.difference.test(text.claim) && hit(sub(a0, b0))) || (CUE.sum.test(text.claim) && i < j && hit(add(a0, b0))))) return true;
     if (!CUE.ratio.test(text.claim) && !CUE.sum.test(text.claim) && !(q.dim === "ratio" && CUE.difference.test(text.claim))) continue;
-    if (alike && !q.dim && div(a0, b0) && same(div(a0, b0), q.value)) return { question: "value_was_calculated" };
-    if (alike && q.dim === "ratio" && b0.n !== 0n && (hit(mul(div(a0, b0), int(10000))) || hit(mul(abs(div(sub(a0, b0), b0)), int(10000))))) return { question: "value_was_calculated" };
-    if (i < j && (!a.dim || !b.dim) && (a.dim ?? b.dim) === q.dim && hit(mul(a0, b0))) return { question: "value_was_calculated" };
+    if (alike && !q.dim && div(a0, b0) && same(div(a0, b0), q.value)) return true;
+    if (alike && q.dim === "ratio" && b0.n !== 0n && (hit(mul(div(a0, b0), int(10000))) || hit(mul(abs(div(sub(a0, b0), b0)), int(10000))))) return true;
+    if (i < j && (!a.dim || !b.dim) && (a.dim ?? b.dim) === q.dim && hit(mul(a0, b0))) return true;
   }
-  if (src.length > 2 && CUE.sum.test(text.claim) && src.every((k) => k.dim === src[0].dim) && src[0].dim === q.dim && hit(src.map((k) => bases(k)[0]).reduce(add))) return { question: "value_was_calculated" };
-  if (q.dim === "time" && days.length > 1 && days.some((a) => days.some((b) => a > b && hit(int(BigInt(a - b) * DAY))))) return { question: "value_was_calculated" };
-  return null;
+  if (src.length > 2 && CUE.sum.test(text.claim) && src.every((k) => k.dim === src[0].dim) && src[0].dim === q.dim && hit(src.map((k) => bases(k)[0]).reduce(add))) return true;
+  return false;
 }
 /** The longest list in the text: [a, b, c], "a, b and c", or lines with bullets. */
 function listSizes(s) {
@@ -169,13 +196,32 @@ function listSizes(s) {
   for (const m of s.matchAll(/[[({]([^\][(){}]{3,400})[\])}]/g)) out.add(m[1].split(",").filter((x) => x.trim()).length);
   for (const m of s.matchAll(/((?:[^\s,.;:]+(?: [^\s,.;:]+){0,4}, ){1,12})(?:and |or )?[^\s,.;:]+/g)) out.add(m[1].split(", ").length);
   for (const m of s.matchAll(/((?:[^\s,.;:]+(?: [^\s,.;:]+){0,4}, )*)[^\s,.;:]+ (?:and|or) [^\s,.;:]+/g)) out.add(m[1].split(", ").length + 1);
+  for (const m of s.matchAll(/:([^:.\n]*;[^:.\n]*)/g)) out.add(m[1].split(";").filter((x) => x.trim()).length);
   const bullets = s.match(/^\s*(?:[-*]|\d+[.)]) /gm)?.length ?? 0;
   if (bullets) out.add(bullets);
   return out;
 }
 
+/** "Of the two wstETH markets": two lines of the source name wstETH. */
+function namedLines(q, cited) {
+  const lines = cited.split(/\n|; /);
+  return (q.after.match(/[\p{L}\p{N}_-]{4,}/gu) ?? []).slice(0, 2).some((w) => lines.filter((l) => new RegExp(`(?<![\\w])${w.replace(/s$/, "")}`, "i").test(l)).length === Number(q.value.n));
+}
+/**
+ * Rows such as "rETH market: borrow cap 2,500". The claim names one row, and the number stands only in another one.
+ * A row is named by the words that not every row has.
+ */
+function otherRow(claim, cited, q) {
+  const rows = cited.split("\n").map((l) => /^[\s\-*|>"'`]*([A-Za-z_][\w ./()-]{0,40}?)["'`]?\s*(?:[:|]|=(?![=>]))\s*(.*)$/.exec(l)).filter(Boolean).map((m) => ({ words: m[1].match(/[\w.-]+/g) ?? [], amounts: amounts(`${m[1]}: ${m[2]}`) })).filter((r) => r.amounts.length);
+  if (rows.length < 2) return false;
+  const own = rows.map((r) => ({ ...r, words: r.words.filter((w) => w.length > 1 && !rows.every((x) => x.words.includes(w))) })).filter((r) => r.words.length);
+  const named = (r) => r.words.every((w) => new RegExp(`(?<![\\w])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`).test(claim)), has = (r) => r.amounts.some((k) => equal(k, q) || (same(k.value, q.value) && (!k.dim || !q.dim)));
+  const with_number = own.filter(has);
+  return with_number.length > 0 && !with_number.some(named) && own.some((r) => named(r) && !has(r) && r.amounts.some((k) => k.dim === q.dim));
+}
+
 /* --- limits ------------------------------------------------------------------ */
-const LEAST = /\b(?:at least|minimum|min|no less than|not less than|no fewer than|or more|or higher|or later|and up|floor|lower bound|starts at)\b|>=|≥/i, MOST = /\b(?:at most|maximum|max|no more than|not more than|up to|cannot exceed|never exceeds?|or less|or fewer|cap(?:s|ped)?|ceiling|upper bound|limit(?:s|ed)? to)\b|<=|≤|(?:^|[_a-z])max(?:[_A-Z]|$)/i;
+const LEAST = /\b(?:at least|minimum|min|no less than|not less than|no fewer than|or more|or higher|or later|and up|floor|lower bound|starts at)\b|>=|≥/i, MOST = /\b(?:at most|maximum|max|no more than|not more than|up to|cannot exceed|never exceeds?|or less|or fewer|(?:not|n't)(?: \w+){1,5} above|cap(?:s|ped)?|ceiling|upper bound|limit(?:s|ed)? to)\b|<=|≤|(?:^|[_a-z])max(?:[_A-Z]|$)/i;
 const DEFAULT = /\bdefaults?\b|default/i, TURNED = /\b(?:not|never|no|fail\w*|revert\w*|reject\w*|refus\w*|block\w*|liquidat\w*|den(?:y|ies|ied)|disallow\w*|forbid\w*|below|above|under|over|exceed\w*|less|more|unless|until|throws?|errors?|stops?|paus\w*|skip\w*|ignor\w*)\b|[<>]/i;
 const SINCE = /\b(?:since|from|starting at|as of|after)(?: (?:block|epoch|slot))?\s*#?\s*$/i, UNTIL = /\b(?:until|till|up to|through|ending at)(?: (?:block|epoch|slot))?\s*#?\s*$/i;
 /** The words next to an amount, inside its own statement. */
@@ -199,8 +245,10 @@ function boundCheck(claim, cited, q, known) {
  * Returns { reason } or { questions }.
  */
 export function numberCheck(claim, quote, cited, { mask, days = [] }) {
-  const clear = (s) => mask(s).replace(ADDRESS, (x) => " ".repeat(x.length)).replace(CLOCK, (x) => " ".repeat(x.length)).replace(VERSION, (x) => " ".repeat(x.length));
-  const said = clear(claim), body = clear(cited), mine = amounts(said), known = amounts(body), quoted = amounts(clear(quote)).filter((x) => !x.article), questions = new Set(), text = { claim: said, cited };
+  const clear = (s) => mask(s).replace(ADDRESS, (x) => " ".repeat(x.length)).replace(CLOCK, (x) => " ".repeat(x.length)).replace(VERSION, (x) => " ".repeat(x.length)).replace(BARE, (x) => " ".repeat(x.length));
+  // "a minute and a half", "two and a half hours"
+  const spoken = claim.replace(new RegExp(`\\b(an?|${WORD}) (hour|minute|day|week|month|year)s? and a half\\b`, "gi"), (_, n, u) => `${/^an?$/i.test(n) ? 1 : wordValue(n)}.5 ${u}s`).replace(new RegExp(`\\b(${WORD}) and a half\\b`, "gi"), (_, n) => `${wordValue(n)}.5`).replace(/\bhalf an hour\b/gi, "30 minutes");
+  const said = clear(spoken), body = clear(cited), mine = amounts(said), known = amounts(body), quoted = amounts(clear(quote)).filter((x) => !x.article), questions = new Set(), text = { claim: said, cited };
   const literal = new Set((cited.match(/(?<![[(,\d])\d{1,3}(?:,\d{3})+(?:\.\d+)*(?![\d\]),])|\d+(?:\.\d+)*/g) ?? []).map((x) => x.replaceAll(",", "")));
   const spent = said.split("");
   for (const q of mine) {
@@ -211,13 +259,15 @@ export function numberCheck(claim, quote, cited, { mask, days = [] }) {
     let r = origin(q, quoted, known, text, days);
     if (!r && q.word && !q.dim && new RegExp(`\\b${own}\\b`, "i").test(cited)) r = { ok: true };
     if (!r && !q.dim && !q.scaled && !q.word && literal.has(own.replaceAll(",", ""))) r = { ok: true };
-    if (!r && !q.dim && q.value.d === 1n && q.value.n <= 20n && (listSizes(quote).has(Number(q.value.n)) || listSizes(cited).has(Number(q.value.n)))) r = { question: "count_needs_a_reader" };
+    if (!r && !q.dim && q.value.d === 1n && q.value.n <= 20n && (listSizes(quote).has(Number(q.value.n)) || listSizes(cited).has(Number(q.value.n)) || (q.word && q.value.n > 1n && namedLines(q, cited)))) r = { question: "count_needs_a_reader" };
     if (!r) return { reason: q.dim && known.some((k) => same(k.value, q.value)) ? "unit_differs" : "unsupported_number" };
     if (r.reason) return r;
     if (r.question) questions.add(r.question);
     // The claim gives a value to a name. The source gives that name another one.
     const own_name = q.name && known.filter((k) => k.name === q.name);
     if (own_name?.length && !own_name.some((k) => origin(q, [k], [k], text, []))) return { reason: "source_shows_another_value" };
+    if (otherRow(said, body, q)) return { reason: "number_belongs_to_another_row" };
+    if (/\b(?:exactly|precisely)\s*[$€]?$/i.test(q.before)) { const like = known.filter((k) => equal(k, q) || same(k.value, q.value)); if (like.length && like.every((k) => ABOUT.test(k.before))) return { reason: "precision_overstated" }; }
     const b = boundCheck(said, body, q, known);
     if (b?.reason) return b;
     if (b) questions.add(b.question);
@@ -227,7 +277,9 @@ export function numberCheck(claim, quote, cited, { mask, days = [] }) {
   for (const [w] of left.matchAll(/\b(?:half|halve[sd]|doubled?|doubles|twice|tripled?|triples|thrice|dozens|hundreds|thousands|millions|billions|trillions?)\b/gi)) {
     if (new RegExp(`\\b${w}\\b`, "i").test(cited)) continue;
     const f = FACTOR[w.toLowerCase()], v = f && frac(BigInt(f[0]), BigInt(f[1]));
-    if (!v || !quoted.some((a) => quoted.some((b) => a !== b && a.dim === b.dim && b.value.n !== 0n && (same(div(bases(a)[0], bases(b)[0]), v) || same(div(bases(b)[0], bases(a)[0]), v))))) return { reason: "unsupported_number" };
+    const near = ABOUT.test(left.slice(0, left.search(new RegExp(`\\b${w}\\b`))));
+    const is = (x) => same(x, v) || (near && cmp(mul(abs(sub(x, v)), int(20)), v) <= 0);
+    if (!v || !known.slice(0, 12).some((a) => known.slice(0, 12).some((b) => a !== b && a.dim === b.dim && b.value.n !== 0n && a.value.n !== 0n && (is(div(bases(a)[0], bases(b)[0])) || is(div(bases(b)[0], bases(a)[0])))))) return { reason: "unsupported_number" };
     questions.add("value_was_calculated");
   }
   // Digits inside a name, such as ERC20.

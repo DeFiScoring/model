@@ -8,8 +8,8 @@
 // "literal": the claim repeats one whole statement of the evidence, or states a value that the source assigns.
 // Everything else needs a reader. A rule that finds nothing wrong is no proof that a claim is right.
 import { claimProblem } from "./claims.mjs";
-import { dates, days, maskCompared, role, sameDate } from "./dates.mjs";
-import { ADDRESS, clockCheck, numberCheck, orderCheck, versionCheck } from "./quantities.mjs";
+import { dates, days, derivedDates, maskCompared, role, sameDate } from "./dates.mjs";
+import { ADDRESS, amounts, clockCheck, numberCheck, orderCheck, versionCheck } from "./quantities.mjs";
 import { normalValue, statedValues } from "./values.mjs";
 
 const squash = (s) => s.replace(/\s+/g, " ").trim();
@@ -34,7 +34,7 @@ function deadCode(quote, passages) {
 
 /* --- chain, address, version -------------------------------------------- */
 const CHAINS = [["ethereum", /\bethereum\b|(?<!\b(?:base|op|optimism|arbitrum|polygon|avalanche|scroll|linea|zksync|unichain|mantle|blast|gnosis|solana|one|bnb|c-chain) )\bmainnet\b|\bchain[_ ]?(?:id)?\b\W{0,4}1\b(?![.,]?\d)/i], ["base", /\bBase\b(?! (?:fee|rate|url|class|case|unit|currency|asset|layer|amount|path|price)s?\b)|\bbase (?:mainnet|chain|network)\b|["'`]base["'`]|\b8453\b/], ["arbitrum", /\barbitrum\b|\b42161\b/i], ["optimism", /\bOptimism\b|\bOP mainnet\b|["'`]optimism["'`]|\bchain[_ ]?id\b\W{0,4}10\b/], ["polygon", /\bpolygon\b|\bchain[_ ]?(?:id)?\b\W{0,4}137\b/i], ["avalanche", /\bavalanche\b|\b43114\b/i], ["bnb", /\bbnb (?:smart )?chain\b|\bbsc\b/i], ["gnosis", /\bgnosis\b/i], ["scroll", /\bScroll\b|["'`]scroll["'`]/], ["linea", /\blinea\b/i], ["zksync", /\bzksync\b/i], ["unichain", /\bunichain\b/i], ["mantle", /\bMantle\b/], ["blast", /\bBlast\b(?! radius)/], ["solana", /\bsolana\b/i], ["sepolia", /\bsepolia\b/i], ["holesky", /\bholesky\b/i], ["hoodi", /\bhoodi\b/i], ["fuji", /\bfuji\b/i], ["amoy", /\bamoy\b/i]];
-const TESTNET = /\b(?:sepolia|holesky|hoodi|goerli|fuji|amoy|testnet|devnet)\b/i;
+const TESTNET = /\b(?:sepolia|holesky|hoodi|goerli|fuji|amoy|testnet|test network|devnet|(?:mainnet|local) fork|rehears\w+|dry run)\b/i;
 const chains = (s) => new Set(CHAINS.filter(([, re]) => re.test(s)).map(([n]) => n));
 /** An address can be shortened in the claim, as 0x12ab…9fcd. It must then fit one address of the source. */
 function addressIn(a, cited) {
@@ -51,7 +51,7 @@ function placeCheck(claim, quote, cited, statement) {
   }
   const said = chains(claim), inQuote = chains(statement), inText = chains(cited);
   // "Base Sepolia" is a testnet. A claim about it must not turn into one about the main chain.
-  if (has(TESTNET, quote) && !has(TESTNET, claim)) return { reason: "testnet_left_out" };
+  if (has(TESTNET, quote) && !has(TESTNET, claim) && !has(/\b(?:fork|test|simulat\w+)\b/i, claim)) return { reason: "testnet_left_out" };
   for (const c of said) {
     if (inQuote.size ? !inQuote.has(c) : inText.size && !inText.has(c)) return { reason: "other_chain" };
     if (!inText.has(c)) return { reason: "chain_not_in_evidence" };
@@ -71,7 +71,11 @@ function timeCheck(claim, quote, cited, statement) {
   const known = dates(cited);
   for (const d of dates(claim)) {
     const same = known.filter((k) => sameDate(k, d)), mine = role(d), theirs = same.map(role);
-    if (!same.length) return { reason: "date_not_in_evidence" };
+    if (!same.length) {
+      const spans = amounts(maskCompared(cited)).filter((q) => (q.unit === "d" || q.unit === "wk") && q.value.d === 1n && q.value.n < 4000n).map((q) => Number(q.value.n) * (q.unit === "wk" ? 7 : 1));
+      if (derivedDates(cited, spans).some((k) => sameDate(k, d))) return { question: "value_was_calculated" };
+      return { reason: "date_not_in_evidence" };
+    }
     if ((START.test(d.before) && same.every((k) => END.test(k.before))) || (END.test(d.before) && same.every((k) => START.test(k.before)))) return { reason: "time_direction_differs" };
     if (mine && theirs.length && theirs.every((r) => r && r !== mine)) return { reason: "date_has_another_role" };
   }
@@ -94,15 +98,18 @@ const AI = /\b(?:the (?:local |small |compact |language )?(?:model|assistant|net
 const ABILITY = /\b(?:can|could|able|capab\w*|supports?|supported|understands?|reasons?|knows?|solves?|outperforms?|beats?|better|best|accura\w*|reliab\w*|qualified|approved|correct\w*|perfect\w*|human|expert\w*|detects?|identif\w*|predicts?|writes?|speaks?|fluent\w*|handles?|remembers?|learns?|trained|matches|surpass\w*|suitable|ready|competent|proficient|excels?|masters?|never|always)\b/i;
 const HEDGE = /\b(?:may|might|could|possibly|perhaps|likely|probably|appears?|seems?|suggests?|planned|plans?|proposed?|proposal|expected|intends?|intended|todo|draft|estimated?|assum(?:e|es|ed|ption|ing)|hypothes\w+|would|roughly|approximately|about|around|if|unless|when|except|provided|only|partial(?:ly)?|some|most|many|few|several|sample|subset|excluding|limited|out of scope|not covered)\b/i;
 const NEG = /\b(?:not|never|no|none|nor|neither|without|cannot|\w+n't|isn’t|doesn’t)\b/i;
-const NEG_LIKE = /\b(?:not|never|no|none|nor|neither|without|cannot|\w+n't|false|null|undefined|only|fails?|failed|refuses?|refused|rejects?|rejected|den(?:y|ies|ied)|disabled?|missing|absent|lacks?|empty|unknown|unavailable|excludes?|excluded|forbids?|forbidden|omits?|skips?|skipped|ignores?|ignored|blocks|blocked|un\w{4,}|in(?:valid|complete|eligible)|zero|out of scope|except)\b/i;
+const NEG_LIKE = /\b(?:nobody|nothing|not|never|no|none|nor|neither|without|cannot|\w+n't|false|null|undefined|only|fails?|failed|refuses?|refused|rejects?|rejected|den(?:y|ies|ied)|disabled?|missing|absent|lacks?|empty|unknown|unavailable|excludes?|excluded|forbids?|forbidden|omits?|skips?|skipped|ignores?|ignored|blocks|blocked|un\w{4,}|in(?:valid|complete|eligible)|zero|out(?:side)? (?:of )?(?:the |their |its )?scope|except|pending|awaiting|yet to|outside)\b/i;
 const EVERY = /\b(?:all|every|always|any|each|entire|whole|everything|everyone|anyone|in every case|universally|across the board)\b/i;
 const DISAGREE = /\b(?:disagree\w*|conflict\w*|contradict\w*|differ\w*|whereas|while|but|however|although|dispute[sd]?|contested|inconsistent|mixed|unresolved|not agree|on the other hand|versus)\b/i;
-const FACT_OF_RUN = /\b(?:in use|in service|operational|online|activated?|available to (?:users|customers|everyone)|goes? out|receiv(?:es|ing) traffic|serv(?:es|ing) (?:users|customers|traffic|requests)|rolled out|users (?:can|see|get|are)|customers (?:can|see|get|are)|running in|runs in production|has been released|is released|went out|turned on|switched on)\b/i;
+const FACT_OF_RUN = /\b(?:in use|in service|operational|online|activated?|available to (?:users|customers|everyone)|goes? out|receiv(?:es|ing) traffic|serv(?:es|ing) (?:users|customers|traffic|requests)|rolled out|users (?:can|see|get|are)|customers (?:can|see|get|are)|running in|runs in production|production (?:already |now )?(?:uses|runs|has)|has been released|is released|went out|turned on|switched on)\b/i;
 const words = (re, s) => new Set(all(re, s).map((m) => m[0].toLowerCase()));
 
 function strengthCheck(claim, quote, cited, contested) {
-  if (has(CAUSE, claim) && !has(CAUSE, quote)) return { reason: "cause_not_in_evidence" };
-  for (const w of words(ABSOLUTE, claim)) if (!quote.toLowerCase().includes(w)) return { reason: "assurance_overstated" };
+  // "The analysis does not show that it caused the rise" denies a cause.
+  const denied = /\b(?:not|no|cannot|never|unclear|\w+n't)\b[^.;,]{0,60}$/i;
+  if (has(CAUSE, claim) && !has(CAUSE, quote) && all(CAUSE, claim).some((m) => !denied.test(claim.slice(0, m.index)))) return { reason: "cause_not_in_evidence" };
+  // A "Safe" inside a sentence is the name of a wallet. "No critical findings" can stand in the passage outside the quote.
+  for (const w of words(ABSOLUTE, claim.replace(/(?<=[a-z,] )Safe\b/g, "wallet"))) if (!quote.toLowerCase().includes(w) && !(/^no /.test(w) && cited.toLowerCase().includes(w))) return { reason: "assurance_overstated" };
   if (has(AUDIT, claim) && !has(AUDIT, quote)) return { reason: "assurance_overstated" };
   // Saying that a model cannot do something claims no ability, when the source says so too.
   if (has(AI, claim) && has(ABILITY, claim) && !(has(/\b(?:cannot|can't|can not|not able|unable)\b/i, claim) && has(NEG, quote))) for (const w of words(ABILITY, claim)) if (!words(ABILITY, quote).has(w)) return { reason: "model_ability_not_in_evidence" };

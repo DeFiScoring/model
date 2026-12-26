@@ -34,13 +34,21 @@ const CLASSES = ["public", "internal", "confidential", "restricted"];
 /** The most sensitive class among the passages. An unknown class counts as restricted. */
 const highest = (items) => items.map((x) => x.evidence.classification).reduce((a, b) => (CLASSES.includes(b) ? CLASSES[Math.max(CLASSES.indexOf(a), CLASSES.indexOf(b))] : "restricted"), "public");
 
+/** What a role adds to the rules. It changes the emphasis and never the checks. */
+const DUTY = Object.freeze({
+  "repository-analyst": "",
+  "protocol-specialist": "You explain how a protocol works. Name the protocol, its version and the chain when the evidence names them.",
+  "financial-mathematician": "You explain figures that a tested program has computed. Do not calculate. Repeat each figure with its unit and its date, and say which inputs it depends on.",
+});
+export const ANSWER_ROLES = Object.freeze(Object.keys(DUTY));
+
 /** Labels E1, E2... so that the model never has to copy a digest. A fence inside the text cannot close its block. */
-export function buildMessages(question, items) {
+export function buildMessages(question, items, role = "repository-analyst") {
   const blocks = items.map((x) => {
     const c = x.evidence.citations[0], where = c.kind === "git" ? `${c.path} lines ${c.start_line}-${c.end_line}` : "research document";
     return `<evidence label="${x.label}" status="${x.proposal ? "PROPOSAL" : "ADMITTED"}" source="${where}">\n${x.text.replaceAll("</evidence", "<\\/evidence").replace(/\n$/, "")}\n</evidence>`;
   });
-  return [{ role: "system", content: RULES }, { role: "user", content: `${blocks.join("\n\n")}\n\nQuestion: ${question}` }];
+  return [{ role: "system", content: DUTY[role] ? `${RULES}\n${DUTY[role]}` : RULES }, { role: "user", content: `${blocks.join("\n\n")}\n\nQuestion: ${question}` }];
 }
 
 /**
@@ -48,13 +56,15 @@ export function buildMessages(question, items) {
  * @param source evidence port: search() and verify()
  * @param facts null, or the port of facts.mjs, which answers questions about the repository without a model
  * @param infer null, or async ({ messages, schema }) -> gateway result
+ * @param role the specialist that answers, one of ANSWER_ROLES
  * @param ctx { started_at, clock() -> ISO time, revision_time, environment }
  */
-export async function ask(query, { source, facts = null, infer, ctx }) {
+export async function ask(query, { source, facts = null, infer, ctx, role = MODEL.role }) {
   const { question, repo, revision, release, as_of = null } = query;
   if (typeof question !== "string" || !question.trim() || question.length > 2000) fail("usage", "bad_question");
   if (!/^[0-9a-f]{40}$/.test(revision ?? "")) fail("usage", "full_revision_required");
   if (typeof release !== "string" || !release) fail("usage", "release_required", 'use "none" when no research release applies');
+  if (!ANSWER_ROLES.includes(role)) fail("usage", "unknown_role");
   if (as_of !== null && Number.isNaN(utcMillis(as_of))) fail("usage", "bad_as_of");
   if (as_of !== null && !(utcMillis(ctx.revision_time) <= utcMillis(as_of))) fail("refused", "revision_after_as_of");
 
@@ -91,7 +101,7 @@ export async function ask(query, { source, facts = null, infer, ctx }) {
   else if (!items.length) abstention = "no_verified_evidence";
   else if (!infer) abstention = "no_model_available";
   else {
-    const r = await infer({ messages: buildMessages(question, items), schema: OUTPUT_SCHEMA, classification: highest(items) });
+    const r = await infer({ messages: buildMessages(question, items, role), role, schema: OUTPUT_SCHEMA, classification: highest(items) });
     tool_proposals = r.tool_proposals?.length ?? 0;
     if (!r.ok) abstention = `inference_${r.error.code}`;
     else {
@@ -118,11 +128,11 @@ export async function ask(query, { source, facts = null, infer, ctx }) {
     support_check: known ? "Each line is a fact of the repository index with the source lines that show it. The index does not see every link." : "Fixed rules compared each claim with its quote. A claim marked for review may still be wrong: a person has to compare it with the cited lines.",
     model_run: run, tool_calls_executed: 0, tool_proposals_ignored: tool_proposals,
   };
-  return { ...body, receipt: answerReceipt(body, { query, input_digests: items.map((x) => x.evidence.content_digest), ctx }) };
+  return { ...body, receipt: answerReceipt(body, { query, input_digests: items.map((x) => x.evidence.content_digest), ctx, role }) };
 }
 
 /** The receipt of an answer body. A claim that still needs a reader leaves it incomplete, so it can never say "passed" for an unread conclusion. */
-export function answerReceipt(body, { query, input_digests, ctx, verifier = TOOL }) {
+export function answerReceipt(body, { query, input_digests, ctx, role = MODEL.role, verifier = TOOL }) {
   const outcome = (id, o, d = null) => ({ id, argv: null, required: true, outcome: o, exit_code: null, output_digest: d });
   const { claims, rejected_claims, facts, evidence } = body, index = facts.length > 0;
   const checks = [
@@ -135,7 +145,7 @@ export function answerReceipt(body, { query, input_digests, ctx, verifier = TOOL
   for (const c of checks) counts[c.outcome]++;
   return assertContract("receipt", {
     schema: "dsi.receipt.v1", id: `receipt.ask.${digest(body).slice(0, 16)}`, task_id: `task.ask.${digest(query).slice(0, 16)}`, subject: { kind: "packet", digest: digest(body) }, repo: body.repo, base_sha: body.revision,
-    author: index ? INDEX : MODEL, verifier, independent: false, checks, counts, result: counts.failed ? "failed" : counts.not_run ? "incomplete" : "passed",
+    author: index ? INDEX : { ...MODEL, role }, verifier, independent: false, checks, counts, result: counts.failed ? "failed" : counts.not_run ? "incomplete" : "passed",
     input_digests: [...new Set([digest(query), ...input_digests])], output_digests: [digest(body)], environment: ctx.environment,
     limitations: index ? ["The index cannot see every link."] : ["The model is unqualified.", "Fixed rules compared the claims with their quotes. They do not prove that a claim is right."], started_at: ctx.started_at, finished_at: ctx.clock(),
   });
