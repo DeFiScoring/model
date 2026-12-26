@@ -21,7 +21,7 @@ const hold = (s, id, o = {}) => s.lease(`task.${id}`, { worktree: WT, actor: wri
 const wait = (s, id, o = {}) => leaseWhenFree(s, `task.${id}`, { worktree: WT, actor: writer, ttlMs: 60000, waitMs: 20000, clock: tick, ...o });
 const sleep = (n) => new Promise((ok) => setTimeout(ok, n));
 /** Waits until n tasks stand in the queue, seen from the place that a new one would get. */
-const queued = async (s, n) => { for (let i = 0; i < 2000; i++) { if (s.turn("task.a", { worktree: WT, actor: writer, ticket: Number.MAX_SAFE_INTEGER }, tick()).ahead >= n) return; await sleep(2); } assert.fail("nobody waits"); };
+const queued = async (s, n, clock = tick) => { for (let i = 0; i < 2000; i++) { if (s.turn("task.a", { worktree: WT, actor: writer, ticket: Number.MAX_SAFE_INTEGER }, clock()).ahead >= n) return; await sleep(2); } assert.fail("nobody waits"); };
 
 test("waiting tasks get the worktree in the order in which they asked", async (t) => {
   const { s, add } = open(t), order = []; add("a", "b", "c", "d"); hold(s, "a");
@@ -79,10 +79,14 @@ test("a killed waiter does not block the queue for longer than its place is vali
   assert.equal(s.get("task.b").state, "scoped");
 });
 test("a long wait keeps its place", async (t) => {
-  const { s, add } = open(t); add("a", "b", "c"); hold(s, "a");
-  const order = [], go = (id, o) => wait(s, id, o).then(() => { order.push(id); s.cancel(`task.${id}`, lead, tick()); });
-  const b = go("b", { holdMs: 150 }); await queued(s, 1); await sleep(400); const c = go("c"); await queued(s, 2);
-  s.cancel("task.a", lead, tick()); await Promise.all([b, c]);
+  // This clock stands still while the machine does. Otherwise a pause of 150 ms ends the place, which is right but not the question here.
+  let passed = 0, last = performance.now(); const start = Date.now(), clock = () => { const n = performance.now(); passed += Math.min(n - last, 10); last = n; return new Date(start + Math.floor(passed)).toISOString(); };
+  const { s, add } = open(t); add("a", "b", "c"); hold(s, "a", { now: clock() });
+  const order = [], go = (id, o) => wait(s, id, { clock, ...o }).then(() => { order.push(id); s.cancel(`task.${id}`, lead, clock()); });
+  const b = go("b", { holdMs: 150 }); await queued(s, 1, clock);
+  for (const from = passed; passed < from + 400; clock()) await sleep(5);
+  const c = go("c"); await queued(s, 2, clock);
+  s.cancel("task.a", lead, clock()); await Promise.all([b, c]);
   assert.deepEqual(order, ["b", "c"]);
 });
 test("a refusal that waiting cannot change is given at once", async (t) => {

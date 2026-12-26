@@ -19,7 +19,13 @@ export function satisfies(version, range) {
 }
 /** [{ by, range, fits }] for every installed package that names `name` and does not clearly accept `to`. */
 export function conflicts(files, { package: name, from, to }) {
-  let lock, manifest; try { lock = JSON.parse(files.get("package-lock.json")); manifest = JSON.parse(files.get("package.json")); } catch { return [{ by: "package-lock.json", range: null, fits: null }]; }
+  let lock, manifest;
+  // Without a lock file nobody knows what other packages ask for. When there is no other package, nothing can refuse.
+  if (!files.has("package-lock.json")) try {
+    const m = JSON.parse(files.get("package.json")), all = Object.assign({}, m.dependencies, m.devDependencies, m.optionalDependencies, m.peerDependencies);
+    if (Object.keys(all).length === 1 && Object.hasOwn(all, name) && !m.overrides && !m.workspaces) return all[name] === from ? [] : [{ by: "package.json", range: all[name], fits: satisfies(from, all[name]) ? null : false }];
+  } catch { /* The next line reports a manifest that cannot be read. */ }
+  try { lock = JSON.parse(files.get("package-lock.json")); manifest = JSON.parse(files.get("package.json")); } catch { return [{ by: "package-lock.json", range: null, fits: null }]; }
   const here = lock.packages?.[`node_modules/${name}`]?.version;
   if (here !== from || !(name in { ...manifest.dependencies, ...manifest.devDependencies })) return [{ by: "package.json", range: here ?? null, fits: false }];
   return Object.entries(lock.packages).filter(([p]) => p !== "").flatMap(([p, x]) => ["dependencies", "peerDependencies"].flatMap((k) => (Object.hasOwn(x[k] ?? {}, name) ? [{ by: p.replace(/^.*node_modules\//, ""), range: x[k][name], fits: satisfies(to, x[k][name]) }] : []))).filter((x) => x.fits !== true).sort((a, b) => compare(a.by, b.by));

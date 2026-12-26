@@ -12,7 +12,7 @@ import { isEnvelope } from "../authority/envelope.mjs";
 import { Ledger } from "../authority/ledger.mjs";
 
 export const CARRIER = "dsi.operations-approval.v1";
-const SUBJECT = Object.freeze({ patch: "patch", release: "evidence", task: "task" });
+const SUBJECT = Object.freeze({ patch: "patch", release: "evidence", task: "task", evidence: "evidence" });
 const TIME = Object.freeze({ decision_expired: "expired", decision_not_yet_valid: "not_yet_valid" });
 const statementOf = (e) => { try { return JSON.parse(Buffer.from(e.payload, "base64").toString("utf8")); } catch { return null; } };
 const quiet = (f) => { try { return f(); } catch { return null; } };
@@ -20,11 +20,13 @@ const quiet = (f) => { try { return f(); } catch { return null; } };
 /**
  * What must be signed. #47 has no operation for a release, a rollback, a restart or a closed workflow, so `task_resolve` stands
  * for all of them. input_digest names which one, so an approval for a task of the scheduler (#16) never fits here.
+ * A review with the subject `evidence` is a reviewer's answer to a question. It never counts as a review of the patch.
  * about: { task_id, issue, repo, revision, question }, or null for a decision about the whole ledger. `question` counts how often the
  * workflow was stopped, so a second question about the same release after a "no" is a new one.
  */
 export function approvalRequest({ kind, subject_kind, subject, epoch, about = null, authors = [] }, host) {
   if (!Object.hasOwn(SUBJECT, subject_kind) || !["review", "human-approval"].includes(kind)) fail("usage", "unknown_approval");
+  if (subject_kind === "evidence" && kind !== "review") fail("usage", "unknown_approval");
   const review = kind === "review", { purpose, actor, ...whole } = host, { task_id, issue, repo, revision } = about ?? { ...whole, task_id: "task.operations-ledger" };
   return {
     operation: review ? "task_review" : "task_resolve", audience: "scheduler", purpose, actor, task_id, issue, repo, revision,

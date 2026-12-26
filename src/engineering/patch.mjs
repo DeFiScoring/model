@@ -2,6 +2,7 @@
 import { compare, digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { inScope } from "../contracts/index.mjs";
+import { restricted } from "./restricted.mjs";
 
 const split = (text) => (text === "" ? [] : text.split(/(?<=\n)/));
 
@@ -77,7 +78,8 @@ export function unified(path, before, after, context = 3) {
 export const changedLines = (before, after) => hunks(before ?? "", after).reduce((n, h) => n + (h.to - h.from) + h.lines.length, 0);
 
 /** Files that decide whether a patch is good. A patch that touches one of them could approve itself. */
-const VERIFIER = [/(?:^|\/)(?:test|tests|__tests__)\//, /\.(?:test|spec)\.[cm]?[jt]sx?$/, /^\.github\//, /(?:^|\/)package(?:-lock)?\.json$/, /(?:^|\/)\.npmrc$/, /(?:^|\/)eslint\.config\./, /^contracts\//];
+const VERIFIER = [/(?:^|\/)(?:test|tests|__tests__)\//, /\.(?:test|spec)\.[cm]?[jt]sx?$/, /^\.github\//, /(?:^|\/)package(?:-lock)?\.json$/, /(?:^|\/)\.npmrc$/, /(?:^|\/)eslint\.config\./, /^contracts\//,
+  /(?:^|\/)(?:tsconfig[^/]*|jsconfig)\.json$/, /(?:^|\/)(?:vitest|vite|jest|mocha|playwright|babel|c8|nyc)\.config\./, /(?:^|\/)\.(?:eslintrc|mocharc|babelrc|c8rc|nycrc)(?:\.|$)/, /(?:^|\/)(?:fixtures?|__snapshots__)\//, /^scripts\/(?:check|test|verify|lint|ci)\b/].map((re) => new RegExp(re, "i"));
 export const isVerifier = (path) => VERIFIER.some((re) => re.test(path));
 
 /** @param changes Map path → new text. @returns the patch document. Its digest names these exact bytes. */
@@ -101,6 +103,7 @@ export function patchProblems(patch, task, tree) {
   if (patch.files.reduce((n, f) => n + changedLines(tree.files.get(f.path) ?? null, f.after), 0) > task.budget.max_changed_lines) p.add("too_many_lines");
   for (const f of patch.files) {
     if (!inScope(f.path, task.scope.write) || inScope(f.path, task.scope.exclude)) p.add("outside_write_scope");
+    if (restricted(f.path)) p.add("restricted_file");
     if (f.before_blob !== (tree.blobs.get(f.path) ?? null)) p.add("stale_file");
     if (f.mode !== (tree.modes.get(f.path) ?? "100644")) p.add("changes_file_mode");
     if (f.diff !== unified(f.path, tree.files.get(f.path) ?? null, f.after)) p.add("diff_does_not_match_content");
