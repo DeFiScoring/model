@@ -92,6 +92,8 @@ test("only an owner outside the work, verified, can authorize exactly this recor
   assert.equal(authorize(r, { ...ok, authors: ["owner-1"] }).ok, false); assert.equal(why({ verifyDecision: undefined }), "decision_unverified"); assert.equal(why({ verifyDecision: () => 1 }), "decision_unverified"); assert.equal(why({ verifyDecision: () => { throw new Error("x"); } }), "decision_unverified");
   // A second name of an author is still the author. A name that nobody registered could be one.
   assert.equal(why({ identityOf: (id) => ({ "owner-1": "Ada", builder: "ada ", evaluator: "bo" })[id] }), "decider_not_independent");
+  for (const [a, b] of [["Jos\u00e9", "Jose\u0301"], ["ada", "ada\u200b"], ["Ada  Lin", "ada lin"]]) assert.equal(why({ identityOf: (id) => ({ "owner-1": a, builder: b, evaluator: "bo" })[id] }), "decider_not_independent");
+  for (const x of ["\u200b", " ", 7, {}, Promise.resolve("a")]) assert.equal(why({ identityOf: (id) => (id === "builder" ? x : id) }), "identity_unregistered");
   for (const gone of ["owner-1", "builder", "evaluator"]) assert.equal(why({ identityOf: (id) => (id === gone ? null : id) }), "identity_unregistered");
   for (const f of [undefined, null, () => { throw new Error("x"); }]) assert.equal(why({ identityOf: f }), "identities_unchecked");
   assert.equal(why({ authors: ["owner-1"] }), "decider_not_independent"); assert.equal(why({ authors: [] }), "authors_unknown"); assert.equal(why({ decision: approval({ ...r, scope: "all" }) }), "decision_subject_changed");

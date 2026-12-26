@@ -259,7 +259,7 @@ function judge({ dictionary, registry, developmentDigest, subject, level, scope,
   // The shared Decision contract covers the whole assessment, including its scope.
   const others = [evidence.operator, evidence.evaluator, subject, registry.implementation_role, registry.custodian_role, ...builders];
   const allowed = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject: body, at: now });
-  const why = !allowed.ok ? `decision_${allowed.reason}` : decision.decided_by.role !== "human-owner" ? "decision_not_by_owner" : !isIdentity(decision.decided_by.id) || others.includes(decision.decided_by.id) ? "decider_not_independent" : typeof verifyDecision !== "function" ? "decision_unverified" : deciderProblem(identityOf, decision.decided_by.id, [evidence.operator, evidence.evaluator, ...builders]);
+  const why = !allowed.ok ? `decision_${allowed.reason}` : decision.decided_by.role !== "human-owner" ? "decision_not_by_owner" : !isIdentity(decision.decided_by.id) || others.includes(decision.decided_by.id) ? "decider_not_independent" : typeof verifyDecision !== "function" ? "decision_unverified" : deciderProblem(identityOf, decision.decided_by.id, [evidence.operator, evidence.evaluator, registry.implementation_role, registry.custodian_role, ...builders]);
   let verified = false;
   if (!why) { try { verified = verifyDecision(JSON.parse(canonicalJson(decision))) === true; } catch { verified = false; } }
   const { digest: _d, ...rest } = body;

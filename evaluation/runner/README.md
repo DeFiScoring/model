@@ -83,6 +83,8 @@ The tool is `eval-answers/solver.py`. It was written for exactly these public ca
 
 **Sixth set, on finality.** `external/anomalies-sixth.mjs` holds 78 tapes in 26 families. An agent wrote it without the classifier, its settings, `DEFINITIONS.md` or its tests. Written down before the first run, after comparing the frozen labels with `DEFINITIONS.md` at commit `9863a972`: no verdict differs, but the start of a stall does. The set starts it after about two missing steps, the definition after more than two. So `epoch_stall`, `irregular_stall` and `long_lag_stall` can show missed ticks at the start without a fault. The labels stay as they are.
 
+Added after the run, from a second reviewer: "no verdict differs" was too strong. In `shared_upstream_stall` only one upstream reports, and the definition can be read as an abstention or as no verdict. The set does not accept `none` there, and this family is the one that was not found.
+
 First scores of the sixth set:
 
 | | `main` at `3cf2387` | Finality rule at `9863a972`, not merged |
@@ -92,7 +94,7 @@ First scores of the sixth set:
 | Settled ticks right | 1,898 of 2,054 | 1,930 of 2,054 |
 | False alarms in 17,228 quiet ticks | 114 | 10 |
 
-Two gaps are the same in both. When both nodes share one upstream and finality stops, the verdict is `none`, not an abstention (`shared_upstream_stall`). When finality records are missing for a while, `chain_incident` is given in some ticks (`quiet_finality_records_missing`). With a short history all 974 quiet ticks are abstentions. The tapes are synthetic, so these counts are no error rates for real networks.
+Two gaps are the same in both. When both nodes share one upstream and finality stops, the verdict is `none`, not an abstention (`shared_upstream_stall`). When finality records are missing for a while, `chain_incident` is given in some ticks (`quiet_finality_records_missing`: 12 on `main`, 10 with the new rule). The other 102 alarms on `main` come from `quiet_late_finality_records`. Alarms in the short unscored stretches are not counted. With a short history all 974 quiet ticks are abstentions. The tapes are synthetic, so these counts are no error rates for real networks.
 
 | Version | Incident families found in full | Quiet families without a false alarm | Settled ticks right |
 |---|---|---|---|

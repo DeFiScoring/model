@@ -47,8 +47,10 @@ export function record({ track, target, scope, status, reasons, subject = null, 
 export function deciderProblem(identityOf, decider, others) {
   if (typeof identityOf !== "function") return "identities_unchecked";
   let ids; try { ids = [decider, ...others].map((id) => identityOf(id)); } catch { return "identities_unchecked"; }
-  if (!ids.every((x) => typeof x === "string" && x.trim())) return "identity_unregistered";
-  const [me, ...rest] = ids.map((x) => x.trim().toLowerCase());
+  // Spelling never makes two people out of one: composed letters, invisible characters, case and spaces do not count.
+  const plain = ids.map((x) => (typeof x === "string" ? x.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim().toLowerCase() : ""));
+  if (!plain.every(Boolean)) return "identity_unregistered";
+  const [me, ...rest] = plain;
   return rest.includes(me) ? "decider_not_independent" : null;
 }
 /** A person's decision about exactly this provisional record. authors: everyone who built, ran or evaluated it. */

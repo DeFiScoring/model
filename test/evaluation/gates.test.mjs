@@ -98,6 +98,10 @@ test("complete synthetic evidence reaches a pending decision at most, and qualif
     [approval(a, { decided_at: "2026-05-01T00:00:00Z", expires_at: "2026-05-02T00:00:00Z" }), () => true, "decision_decision_expired"], [{ outcome: "allow" }, () => true, "decision_invalid_decision"], [by({ kind: "model" }), () => true, "decision_invalid_decision"]]) {
     const r = run(d, v); assert.equal(r.status, "met_pending_decision"); assert.equal(r.reason, why);
   }
+  for (const other of ["operator", "evaluator", "builder", w.registry.custodian_role, w.registry.implementation_role].filter((x) => x !== "operator" || x === w.evidence.operator)) {
+    assert.equal(assess({ ...w, decision: ok, verifyDecision: () => true, identityOf: (id) => (["owner-1", other].includes(id) ? "ada" : id) }).reason, "decider_not_independent", other);
+    assert.equal(assess({ ...w, decision: ok, verifyDecision: () => true, identityOf: (id) => (id === other ? null : id) }).reason, "identity_unregistered", other);
+  }
   for (const [identityOf, why] of [[(id) => (id === "owner-1" ? "evaluator" : id), "decider_not_independent"], [(id) => (id === "builder" ? null : id), "identity_unregistered"], [undefined, "identities_unchecked"]]) assert.equal(assess({ ...w, decision: ok, verifyDecision: () => true, identityOf }).reason, why);
   assert.equal(assess({ ...w, scope: "wider scope", decision: ok, verifyDecision: () => true, identityOf: named }).reason, "decision_subject_changed");
 });
