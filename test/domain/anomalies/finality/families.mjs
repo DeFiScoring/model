@@ -24,6 +24,8 @@ export const KINDS = Object.freeze(["quiet", "stall", "one_update_missing", "two
 
 /** Outside the published counts: the whole chain slows to a quarter, and finality keeps pace with it. */
 export const CHAIN_SLOWS = "chain_slows";
+/** Outside the counts too: the chain is healthy and nobody reports its final block for a while. */
+export const MARKS_MISSING = "marks_missing";
 
 export function finalityScenario({ rhythm, kind, seed, start = "2026-01-10T00:00:00Z", lasts = 20, ticks = RHYTHMS[rhythm].ticks }) {
   const R = { ...RHYTHMS[rhythm], ticks }, t0 = time(start) - R.calibration * TICK, origin = t0 - 40 * Math.max(R.step, R.depth), unit = Math.max(R.step, TICK) / TICK;
@@ -45,7 +47,7 @@ export function finalityScenario({ rhythm, kind, seed, start = "2026-01-10T00:00
   const mark = (r, n) => { const b = block(n); return { ...r, block: b, effective_at: b.time }; };
   const plan = {
     providers: { "feed.a": "up.one", "feed.b": "up.two", "feed.c": "up.three" }, ...(kind === "nodes_share_upstream" ? { sources: { "node.x": "up.same", "node.y": "up.same" } } : {}),
-    heads: (h, x) => mark(h, head(x.t)), finals: (f, x) => mark(f, final(x.t, x.source)),
+    heads: (h, x) => mark(h, head(x.t)), finals: (f, x) => (kind === MARKS_MISSING && x.t >= stop && x.t < end ? null : mark(f, final(x.t, x.source))),
     reading: (o, x) => { const k = x.provider; (kept[k] ??= new Map()).set(x.i, o); const old = kept[k].get(first(x.i)) ?? o; return { ...old, block: block(head(x.t)), id: o.id, collected_at: o.collected_at, first_known_at: o.first_known_at }; },
     // Two nodes with one upstream are one report, so nothing about the chain follows.
     labels: ["stall", "stall_then_halt"].includes(kind) ? [{ subject: "market.one", from, to, category: "chain_incident", causes: ["finality_stall", "chain_halt"] }] : kind === "half_speed" ? [{ subject: "market.one", from, to: R.ticks, category: "chain_incident", causes: ["finality_stall"] }] : [],

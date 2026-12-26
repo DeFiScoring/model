@@ -21,12 +21,12 @@ const need = (ok, code) => { if (!ok) throw new FixedError(code); }, time = (x) 
 const U64_MAX = comet.U64_MAX;
 
 /** Why a reading cannot be used, or null. A stale price is the only one that still carries a value. */
-export function readingProblem(r, ctx, { price = false } = {}) {
+export function readingProblem(r, ctx, { price = false, zero = false } = {}) {
   if (!r || typeof r !== "object") return "missing";
   if (r.status !== "observed") return typeof r.reason === "string" && r.reason ? r.reason : "missing";
   if (typeof r.value !== "bigint") return "malformed";
   if (r.block !== ctx.block) return "other_block";
-  if (r.value < 0n || (price && r.value === 0n)) return "not_positive";
+  if (r.value < 0n || (price && !zero && r.value === 0n)) return "not_positive";
   if (!price) return null;
   if (!time(r.updated_at)) return "malformed";
   return r.updated_at > ctx.as_of ? "future" : ctx.as_of - r.updated_at > ctx.max_price_age ? "stale" : null;
@@ -71,11 +71,11 @@ export function cometPosition(p, ctx) {
  */
 export function morphoPosition(p, ctx) {
   need(typeof p.lltv === "bigint" && p.lltv > 0n && p.lltv < WAD, "bad_factor");
-  const { unread, take } = reader(ctx), m = p.market, shares = take("shares", p.shares), collateral = take("collateral", p.collateral), assets = take("market.borrowAssets", m.borrowAssets), all = take("market.borrowShares", m.borrowShares), last = take("market.last_update", m.last_update), rate = take("market.rate", m.rate), price = take("price", p.price, { price: true });
+  const { unread, take } = reader(ctx), m = p.market, shares = take("shares", p.shares), collateral = take("collateral", p.collateral), assets = take("market.borrowAssets", m.borrowAssets), all = take("market.borrowShares", m.borrowShares), last = take("market.last_update", m.last_update), rate = take("market.rate", m.rate), price = take("price", p.price, { price: true, zero: true });
   if (last.current !== null) need(last.current <= BigInt(ctx.as_of), "time_reversed");
   const verdict = (k) => {
     if (shares[k] === 0n) return NO_DEBT;
-    const backed = (at) => mulDiv(mulDiv(collateral[k], at, blue.PRICE_SCALE, "floor"), p.lltv, WAD, "floor"), limit = collateral[k] === null ? [0n, null] : [backed(price[k] ?? 1n), price[k] === null && collateral[k] !== 0n ? null : backed(price[k] ?? 1n)];
+    const backed = (at) => mulDiv(mulDiv(collateral[k], at, blue.PRICE_SCALE, "floor"), p.lltv, WAD, "floor"), limit = collateral[k] === null ? [0n, null] : [backed(price[k] ?? 0n), price[k] === null && collateral[k] !== 0n ? null : backed(price[k] ?? 0n)]; // the contract accepts a price of zero, so an unread one can be zero
     // Any share above zero is a debt of at least one unit, because debt rounds up.
     let debt = [shares[k] === null ? 0n : 1n, null];
     if (shares[k] !== null && assets[k] !== null && all[k] !== null) {

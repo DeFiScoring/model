@@ -12,15 +12,15 @@ const known = (id) => { const n = network(id); if (n.replay === "unsupported") t
 /**
  * Is this endpoint the network that its label says? recorded and answered: { chain_id, blocks: [{ position, hash }] }.
  * A chain ID alone proves little: a fork or a test copy can keep it. Shared final blocks decide.
- *   same             the ID agrees, and so does at least one final block
+ *   same             the ID agrees, and so does the newest final block that we recorded
  *   other_history    the ID agrees and a final block does not
  *   other_network    another ID
- *   unproven         no recorded block was answered
+ *   unproven         the newest recorded block was not answered. Older ones prove little: a fork shares them, and always the first one.
  */
 export function confirmNetwork(id, recorded, answered) {
   known(id); need(word(recorded?.chain_id) && word(answered?.chain_id), "chain_id_required"); const want = new Map(recorded.blocks.map((b) => { need(pos(b.position) && word(b.hash), "bad_block"); return [b.position, b.hash]; })); need(want.size === recorded.blocks.length, "block_listed_twice");
   const agree = [], differ = []; for (const b of answered.blocks) { need(pos(b.position) && word(b.hash), "bad_block"); if (want.has(b.position)) (want.get(b.position) === b.hash ? agree : differ).push(b.position); }
-  const by = (a, b) => a - b, state = recorded.chain_id !== answered.chain_id ? "other_network" : differ.length ? "other_history" : agree.length ? "same" : "unproven";
+  const by = (a, b) => a - b, state = recorded.chain_id !== answered.chain_id ? "other_network" : differ.length ? "other_history" : agree.length && agree.includes(Math.max(...want.keys())) ? "same" : "unproven";
   return { network: id, state, usable: state === "same", agree: agree.sort(by), differ: differ.sort(by) };
 }
 

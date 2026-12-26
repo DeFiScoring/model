@@ -12,7 +12,8 @@ test("a range that touches zero does not say that losses add up", () => { const 
 // The figures in the module's README.
 test("the published comparison is what the code gives", () => {
   assert.deepEqual(Object.values(all).map((c) => [c.level, whole(c.together), whole(c.added_up), c.verdict, c.only_a_range, c.longest_cascade]), [["mild", 0, 0, "adds_up", 0, 10], ["middle", 34_370, 35_381, "less_together", 6, 17], ["severe", 293_791, 190_925, "more_together", 8, 17]]);
-  const s = all.severe; assert.deepEqual([whole(pair(s, "collateral_fall", "concentration").together), pair(s, "collateral_fall", "concentration").verdict], [501_951, "more_together"]); assert.deepEqual([whole(pair(s, "collateral_fall", "shared_feed").together), pair(s, "collateral_fall", "shared_feed").verdict], [96_800, "less_together"]); assert.deepEqual([whole(pair(s, "collateral_fall", "thin_market").together), pair(s, "collateral_fall", "thin_market").verdict], [[0, 728_860], "unknown"]);
+  const m = pair(all.middle, "collateral_fall", "thin_market"); assert.deepEqual([whole(m.together), m.verdict], [[119_688, 153_334], "more_together"], "the least that is certain is already more than the sum");
+  const s = all.severe; assert.deepEqual([whole(pair(s, "collateral_fall", "concentration").together), pair(s, "collateral_fall", "concentration").verdict], [501_951, "more_together"]); assert.deepEqual([whole(pair(s, "collateral_fall", "shared_feed").together), pair(s, "collateral_fall", "shared_feed").verdict], [96_800, "less_together"]); assert.deepEqual([whole(pair(s, "collateral_fall", "thin_market").together), pair(s, "collateral_fall", "thin_market").verdict], [[59_221, 728_860], "unknown"]);
   assert.deepEqual([one(s, "concentration"), one(s, "stable_fall")].map((f) => [whole(f.alone), whole(f.last_of_all)]), [[0, 161_891], [35_100, 18_313]], "alone and last give different orders"); assert.equal(Math.round(num(pair(s, "collateral_fall", "shared_feed").hidden_debt)), 788_000);
 });
 test("the comparison is complete, repeatable, and carries no probability", () => {
@@ -28,7 +29,7 @@ test("bounds and verdicts are consistent for every pair", () => {
   let unknown = 0; for (const c of Object.values(all)) for (const p of c.pairs) {
     const [lo, hi] = [num(p.together.lower), num(p.together.upper)], [d0, d1] = [num(p.beyond_the_sum.lower), num(p.beyond_the_sum.upper)], alone = p.pair.map((n) => one(c, n).alone), sum = [num(alone[0].lower) + num(alone[1].lower), num(alone[0].upper) + num(alone[1].upper)];
     assert.ok(lo >= 0 && lo <= hi && hi <= 1.7e6); assert.ok(Math.abs(d0 - (lo - sum[1])) < 1e-6 && Math.abs(d1 - (hi - sum[0])) < 1e-6); assert.equal(p.verdict, d0 > 0 ? "more_together" : d1 < 0 ? "less_together" : d0 === 0 && d1 === 0 ? "adds_up" : "unknown"); if (p.verdict === "unknown") { unknown++; assert.equal(p.together.exact, false, "only a range can leave it open"); }
-  } assert.equal(unknown, 2);
+  } assert.equal(unknown, 1);
 });
 test("convergence: more rounds change nothing, and a finer grid only widens a range", () => {
   for (const fall of ["0.12", "0.25", "0.4"]) { const s = system({ largest: "0.25" }), run = (max_rounds) => { const { input_digest: _digest, ...r } = cascade({ ...s, shock: { prices: { ether: fall, receipt: fall }, depth_lost: "0.6" }, max_rounds }); return r; }; assert.deepEqual(run(60), run(600)); }

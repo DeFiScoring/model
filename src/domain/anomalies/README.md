@@ -114,7 +114,23 @@ Development scenarios, 7 rhythms, 8 kinds and 5 seeds each (`finality/study.mjs`
 - **The new rule is two ticks slower on fast chains.** The floor of three minutes causes that.
 - **All 5 false alarms** come from one layer-2 family with irregular delays, in which two updates are missing.
 - **Sets 1 to 4 give the same counts as before**, and the slowest find on the older development set is 18 ticks instead of 16. Set 5 now gives 20 of 20 families and 1,707 of 1,773 ticks. **That is a regression check, not a score**, because the change was made after its result was known.
-- **The new rule has no independent score.** That needs a set written without knowledge of it.
+- **Two nodes with one upstream** are one report. Their stall is withheld since 26 December, on 1,313 of the quiet ticks. Before that nothing was said.
+
+**Set 6 is the independent score of this rule.** Session 06 had it written by an agent that had not read the classifier, its settings, the definitions or these tests. Tapes, labels and scoring were frozen before the first run (78 tapes, 26 families, all about finality, [pull request 80](https://github.com/DeFiScoring/model/pull/80)).
+
+| Set 6 | Old rule, `3cf2387` | New rule, `9863a97` | After the two fixes below |
+|---|---|---|---|
+| Incident families found in full | 13 of 14 | 13 of 14 | 14 of 14 |
+| Quiet families without an alarm | 10 of 12 | 11 of 12 | 12 of 12 |
+| Right ticks inside incidents, after the start | 1,898 of 2,054 | 1,930 of 2,054 | 2,022 of 2,054 |
+| Quiet ticks with a false alarm | 114 of 17,228 | 10 of 17,228 | 0 of 17,228 |
+
+**Only the middle column is a score of the new rule.** The last one is a regression check, because the set was known by then. It led to two fixes:
+
+- A stall that only one lineage reports read `none`. It is `insufficient_evidence` now, as the definitions ask.
+- When nobody reported the final block for a while, the silence itself counted as waiting. The rule now looks at the last moment that the mark was reported.
+
+974 of the quiet ticks are abstentions, all on tapes with a short history. An AI wrote and scored the set. That is not a human review.
 
 After all fixes, the finality rule included (**tuned**):
 

@@ -17,6 +17,7 @@ export function loanToValue(collateral, debts) {
 }
 /** Raw units of `asset` that can still be borrowed. Each collateral carries `factor`, a fraction as a string. */
 export function borrowCapacity(collateral, debts, asset) {
+  valueOf({ ...asset, units: 0n }); // refuses a price or decimals that cannot be
   const room = R.sub(R.sum(collateral.map((x) => { const f = R.parse(x.factor); need(f.n >= 0n && !R.lt(R.ONE, f), "factor_between_0_and_1"); return R.mul(valueOf(x), f); })), R.sum(debts.map(valueOf)));
   if (room.n <= 0n) return 0n; return R.floor(R.div(R.mul(room, R.rat(10n ** BigInt(asset.decimals))), R.rat(asset.price, 10n ** BigInt(asset.price_decimals))));
 }

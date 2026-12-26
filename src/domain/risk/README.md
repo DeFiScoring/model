@@ -70,7 +70,7 @@ Every figure comes from an invented system with chosen ranges. It shows how the 
 | Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 12,250 | 0 to 189,995 | fall |
 | Concentration | largest holder 5% to 60%, fall 5% to 30% | 96,396 | 0 to 666,421 * | largest holder |
 
-\* At some points no bid is left for a collateral. There the shortfall is only known to lie between zero and the figure used.
+\* At some points no bid is left for a collateral. There the shortfall is only known to lie between the gap of the borrowers who hold none of it and the figure used.
 
 - Total debt is about 1.4 million. Amounts are in the quote currency.
 - **Corners can mislead.** For the stablecoin run the lowest value lies inside the range, so the laboratory also evaluates a grid.
@@ -92,8 +92,9 @@ At the severe level:
 |---|---|---|
 | Collateral falls, one large borrower | 501,951 | 346,126 more. The large borrower alone costs nothing |
 | Collateral falls, both crypto feeds stop | 96,800 | 59,025 less, while 788,000 of bad debt is hidden |
-| Collateral falls, bids disappear | 0 to 728,860 | Cannot be decided |
+| Collateral falls, bids disappear | 59,221 to 728,860 | Cannot be decided |
 
+- **A range can still decide.** At the middle level the same pair costs 119,688 to 153,334, and the two losses alone add up to 35,381. So it costs more together, whatever the collateral without bids is worth.
 - **The order of importance is not fixed.** Alone, the stablecoin fall costs 35,100 and concentration nothing. As the last stress added to all others, concentration costs 161,891 and the stablecoin fall 18,313.
 - **A lower loss is not always better.** A stopped feed prevents sales, so the first measure falls while the hidden debt rises. Both are given.
 - **More stresses can cost less.** They share the same bids and the same borrowers, so a loss is not counted twice.

@@ -6,7 +6,7 @@ import { FixedError, mulDiv, u256 } from "../../lending/fixed.mjs";
 export const A_PRECISION = 100n, FEE_SCALE = 10n ** 10n;
 const ONE = 10n ** 18n, need = (ok, code) => { if (!ok) throw new FixedError(code); }, near = (x, y) => (x > y ? x - y : y - x) <= 1n;
 function read({ balances, rates, amp }) {
-  need(Array.isArray(balances) && balances.length >= 2 && balances.length <= 8 && rates?.length === balances.length, "two_to_eight_coins"); need([...balances, ...rates].every((x) => typeof x === "bigint" && x >= 0n) && rates.every((x) => x > 0n), "bad_balance"); need(typeof amp === "bigint" && amp > A_PRECISION, "bad_amplification");
+  need(Array.isArray(balances) && balances.length >= 2 && balances.length <= 8 && rates?.length === balances.length, "two_to_eight_coins"); need([...balances, ...rates].every((x) => typeof x === "bigint" && x >= 0n) && rates.every((x) => x > 0n), "bad_balance"); need(typeof amp === "bigint" && amp >= A_PRECISION, "bad_amplification");
   return balances.map((x, i) => mulDiv(x, rates[i], ONE, "floor"));
 }
 /** `amp` is the stored amplification, with its factor of 100. A pool that lost one coin has no invariant. */

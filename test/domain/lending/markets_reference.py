@@ -12,12 +12,25 @@ from math import ceil, floor
 W, IX = 10**18, 10**15
 def ints(o): return {k: ints(v) if isinstance(v, dict) else [ints(x) for x in v] if isinstance(v, list) else int(v) for k, v in o.items()}
 
+def room(p, can):
+    """Searches for the largest new loan that the contract's own check accepts, step by step."""
+    ix, price, scale = p["borrowIndex"], p["base"]["price"], p["base"]["scale"]; debt = floor(F(p["principal"] * ix, IX))
+    def allowed(x): return floor(F(floor(F(ceil(F((debt + x) * IX, ix)) * ix, IX)) * price, scale)) <= can
+    if not allowed(1): return 0
+    low, high = 1, 2
+    while allowed(high): low, high = high, high * 2
+    while high - low > 1:
+        mid = (low + high) // 2
+        if allowed(mid): low = mid
+        else: high = mid
+    return low
+
 def comet(p):
     debt = floor(F(p["principal"] * p["borrowIndex"], IX)); owed = floor(F(debt * p["base"]["price"], p["base"]["scale"]))
     values = [(floor(F(a["balance"] * a["price"], a["scale"])), a) for a in p["assets"]]
     can, liq = (sum(floor(F(v * a[f], W)) for v, a in values) for f in ("borrowFactor", "liquidateFactor"))
     bad = p["principal"] > 0 and liq < owed
-    out = dict(debt=debt, debtValue=owed, collateral=sum(v for v, _ in values), borrowing=can, liquidation=liq, liquidatable=bad, capacity=max(0, floor(F((can - owed) * p["base"]["scale"], p["base"]["price"]))))
+    out = dict(debt=debt, debtValue=owed, collateral=sum(v for v, _ in values), borrowing=can, liquidation=liq, liquidatable=bad, capacity=room(p, can))
     if bad:
         credit = sum(floor(F(v * a["liquidationFactor"], W)) for v, a in values); left = floor(F(credit * p["base"]["scale"], p["base"]["price"])) - debt
         out["absorb"] = dict(credit=credit, supplied=max(0, left), shortfall=max(0, -left))

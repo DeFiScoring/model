@@ -45,6 +45,7 @@ An unread value is never zero, and it is not always a reason to say nothing. `ob
 | Borrow index (Compound III) | Liquidation, when the principal alone is too much. An index is never below one |
 | Rate or last accrual (Morpho Blue) | Liquidation, when the debt without interest is too much |
 | Price of worthless or absent collateral | Everything |
+| Price in Morpho Blue | Nothing about safety, because that contract accepts a price of zero. Compound III refuses one |
 | Debt | Nothing, except when the debt was read as zero |
 
 - **Old prices.** Neither contract checks the age of a price, so there are two verdicts: `contract` uses the price, `current` counts it as unread.

@@ -50,6 +50,7 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config, ga
   }
   if (chain.stalled) findings.push({ category: "chain_incident", cause: "chain_halt", certainty: chain.stalled.groups.length > 2 ? "high" : "limited", evidence: chain.stalled.evidence });
   else if (chain.finality && !chain.finality.sure) findings.push({ category: "insufficient_evidence", cause: "finality_rhythm_not_established", alternatives: ["chain_incident"], evidence: chain.finality.evidence });
+  else if (chain.finality?.alone) findings.push({ category: "insufficient_evidence", cause: "finality_seen_by_one_source", alternatives: ["chain_incident", "provider_incident"], evidence: chain.finality.evidence });
   else if (chain.finality) findings.push({ category: "chain_incident", cause: "finality_stall", certainty: chain.finality.groups.length > 2 ? "high" : "limited", evidence: chain.finality.evidence });
   if (chain.conflict) findings.push({ category: "unknown", cause: "chain_state_conflict", alternatives: ["chain_incident", "provider_incident"], evidence: chain.conflict });
 
@@ -149,7 +150,7 @@ function readChain(net, cal, lineage, heights, { T, K, hold, floor, missed, gaps
   };
   if (!net) return out;
   out.head = out.headAt(T);
-  const stalled = [], late = [];
+  const stalled = [], late = [], judged = [];
   for (const s of sources) {
     const group = lineage("source", s), h = lastBy(s, "head", T), f = lastBy(s, "finalized", T), polled = (x) => x.seen.findLast((t) => t <= T) ?? -Infinity;
     for (const x of net.sources[s].finalized) if (x.known <= K) out.finalized.push({ hash: x.block.hash, evidence: cite(x, "finalized_mark") });
@@ -159,15 +160,18 @@ function readChain(net, cal, lineage, heights, { T, K, hold, floor, missed, gaps
     // Finality stalls when old marks are still reported. No report at all says nothing about it.
     // It stalls when the mark stays while the chain makes enough blocks for the missing updates, or when it falls ever further behind.
     const F = cal.finality; if (!f || !F || T - polled(f) > cal.stall_ms) continue;
-    const then = net.sources[s].head.findLast((y) => y.known <= f.rise)?.top ?? (net.sources[s].lost.head === undefined ? h.top : -1), stays = T - f.rise > F.wait_ms && h.top - then >= missed * F.step_blocks;
-    if (stays || h.top - f.top > F.lag) late.push({ group, evidence: [cite(h, "chain_head"), cite(f, "finalized_mark")] });
+    // Judged at the last moment that the mark was reported. What the head did after that says nothing about a mark that nobody asked for.
+    const asked = polled(f), topAt = (t) => net.sources[s].head.findLast((y) => y.known <= t)?.top, top = topAt(asked) ?? h.top, then = topAt(f.rise) ?? (net.sources[s].lost.head === undefined ? h.top : -1), stays = asked - f.rise > F.wait_ms && top - then >= missed * F.step_blocks;
+    judged.push(group); if (stays || top - f.top > F.lag) late.push({ group, evidence: [cite(h, "chain_head"), cite(f, "finalized_mark")] });
   }
   const groups = (xs) => uniq(xs.map((x) => x.group));
   if (groups(stalled).length >= 2 && !out.advancing.length) {
     const top = Math.max(...stalled.map((x) => x.number)), beyond = heights.filter((x) => x.number > top + floor);
     if (beyond.length) out.conflict = [...stalled, ...beyond].map((x) => x.evidence); else out.stalled = { groups: groups(stalled), evidence: stalled.map((x) => x.evidence) };
   }
-  if (groups(late).length >= 2) out.finality = { groups: groups(late), sure: cal.finality.sure, evidence: late.flatMap((x) => x.evidence) };
+  // One lineage alone may be the reason itself. When another one reports ordinary finality there is nothing to say, and when there is no other one, that is what is missing.
+  const alone = groups(late).length === 1 && uniq(judged).length === 1;
+  if (groups(late).length >= 2 || alone) out.finality = { groups: groups(late), alone, sure: cal.finality.sure, evidence: late.flatMap((x) => x.evidence) };
   // Confirmed per removed block, never per event: two reports that name different
   // blocks do not confirm each other. A confirmed orphan stays unusable for good.
   const by = new Map();

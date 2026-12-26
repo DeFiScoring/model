@@ -51,7 +51,7 @@ test("Morpho: the limit is included, and interest is added before the check", ()
   const price = 125n * 10n ** 24n, m = { borrowAssets: 100n * USDC - 1n, borrowShares: 100n * USDC * 10n ** 6n - 10n ** 6n, lltv: pct(80) }, p = { shares: m.borrowShares + 10n ** 6n, collateral: WAD };
   assert.deepEqual(blue.position(p, m, price), { debt: 100n * USDC, value: 125n * USDC, limit: 100n * USDC, liquidatable: false, health: { numerator: 100n * USDC, denominator: 100n * USDC }, capacity: 0n });
   assert.equal(blue.position(p, blue.accrue(m, 10n ** 9n, 3600n), price).liquidatable, true); assert.equal(blue.position({ shares: 0n, collateral: 0n }, m, price).liquidatable, false);
-  for (const bad of [null, 0n, undefined]) assert.throws(() => blue.position(p, m, bad), /missing_price/); assert.throws(() => blue.position({ shares: null, collateral: 1n }, m, price), /missing_balance/); assert.throws(() => blue.accrue(m, 1n, -1n), /time_reversed/);
+  for (const bad of [null, -1n, undefined]) assert.throws(() => blue.position(p, m, bad), /missing_price/); assert.throws(() => blue.position({ shares: null, collateral: 1n }, m, price), /missing_balance/); assert.throws(() => blue.accrue(m, 1n, -1n), /time_reversed/);
 });
 test("Morpho: the incentive, a partial liquidation and bad debt", () => {
   // 1 / (1 - 0.3 x 0.2) = 1.0638297...; at 38.5% the cap of 1.15 holds.
@@ -62,6 +62,18 @@ test("Morpho: the incentive, a partial liquidation and bad debt", () => {
   assert.equal(r.repaid, 84_600_001n); assert.equal(r.badDebt, 15_399_999n);
   assert.equal(blue.liquidate(p, m, price, { seize: WAD / 2n }).badDebt, 0n, "collateral is left, so nothing is written off");
   assert.deepEqual(blue.liquidate(p, m, 126n * 10n ** 24n, { seize: 1n }), { liquidated: false }); assert.throws(() => blue.liquidate(p, m, price, { seize: 1n, repayShares: 1n }), /one_amount/); assert.throws(() => blue.liquidate(p, m, price, {}), /one_amount/); assert.throws(() => blue.liquidate(p, m, price, { seize: 2n * WAD }), /exceeds_position/);
+});
+test("Morpho: a price of zero is an answer, and it makes every debt liquidatable", () => {
+  const m = { borrowAssets: 100n, borrowShares: 100_000_000n, lltv: pct(50) }, p = { shares: 100_000_000n, collateral: 200n }; assert.deepEqual([blue.position(p, m, 0n).limit, blue.position(p, m, 0n).liquidatable, blue.position({ shares: 0n, collateral: 200n }, m, 0n).liquidatable], [0n, true, false]);
+  // Collateral that is worth nothing repays nothing, so the suppliers carry all of it. 10^8 shares of 10^8 + 10^6, times 101, is 100 exactly.
+  const r = blue.liquidate(p, m, 0n, { seize: 200n }); assert.deepEqual([r.repaid, r.repaidShares, r.badDebt, r.shares, r.market.borrowAssets, r.market.borrowShares], [0n, 0n, 100n, 0n, 0n, 0n]);
+  assert.throws(() => blue.liquidate(p, m, 0n, { repayShares: 1n }), /division_by_zero/, "the contract divides by the price here and stops"); assert.throws(() => blue.liquidate({ ...p, shares: 100_000_001n }, m, 0n, { seize: 1n }), /inconsistent_market/);
+});
+test("Comet: what can be borrowed counts the rounding of the new principal", () => {
+  const at = (principal, borrowIndex, limit, price = 1n) => comet.account({ principal, borrowIndex, base: { price, scale: 1n }, assets: [{ balance: limit, price: 1n, scale: 1n, borrowFactor: WAD, liquidateFactor: WAD, liquidationFactor: WAD }] }).capacity;
+  assert.equal(at(0n, 2n * comet.INDEX_SCALE, 1n), 0n, "borrowing one makes a principal of one, which is a debt of two"); assert.equal(at(0n, 2n * comet.INDEX_SCALE, 3n), 2n); assert.equal(at(1n, 2n * comet.INDEX_SCALE, 4n), 2n); assert.equal(at(0n, comet.INDEX_SCALE, 7n, 2n), 3n); assert.equal(at(5n, comet.INDEX_SCALE, 4n), 0n);
+  const p = { principal: 1n, borrowIndex: comet.INDEX_SCALE, base: { price: 1n, scale: 1n }, assets: [] }; for (const borrowIndex of [comet.INDEX_SCALE - 1n, comet.U64_MAX + 1n, 5, undefined]) assert.throws(() => comet.account({ ...p, borrowIndex }), /bad_index/); assert.equal(comet.account({ ...p, borrowIndex: comet.U64_MAX }).liquidatable, true);
+  const seized = (liquidationFactor) => comet.absorb({ ...p, principal: 100n, assets: [{ balance: 100n, price: 1n, scale: 1n, borrowFactor: 0n, liquidateFactor: 0n, liquidationFactor }] }); for (const f of [2n * WAD, WAD + 1n, -1n, undefined]) assert.throws(() => seized(f), /bad_factor/); assert.equal(seized(WAD).shortfall, 0n); assert.equal(seized(0n).shortfall, 100n);
 });
 test("amounts: every change of decimals is exact or names its direction", () => {
   assert.equal(toUnits("1.5", 6), 1_500_000n); assert.equal(fromUnits(1_500_000n, 6), "1.5"); assert.equal(fromUnits(5n, 0), "5"); assert.equal(toUnits("0.0000019", 6, "floor"), 1n); assert.equal(toUnits("0.0000011", 6, "ceil"), 2n);
@@ -79,7 +91,7 @@ function cometCase(r) {
   return { ...p, principal: debt > 0n ? comet.principalOf(debt, p.borrowIndex) : 1n };
 }
 function morphoCase(r) {
-  const borrowAssets = BigInt(r.int(1, 2 ** 45)), m = { borrowAssets, borrowShares: borrowAssets * BigInt(r.int(9 * 10 ** 5, 10 ** 6)), lltv: factor(r) }, shares = m.borrowShares / BigInt(r.int(1, 9)) + 1n, price = BigInt(r.int(1, 10 ** 9)) * 10n ** BigInt(r.int(20, 34)), rate = BigInt(r.int(0, 10 ** 10)), seconds = BigInt(r.int(0, 10 ** 6));
+  const borrowAssets = BigInt(r.int(1, 2 ** 45)), m = { borrowAssets, borrowShares: borrowAssets * BigInt(r.int(9 * 10 ** 5, 10 ** 6)), lltv: factor(r) }, part = m.borrowShares / BigInt(r.int(1, 9)) + 1n, shares = part < m.borrowShares ? part : m.borrowShares, price = BigInt(r.int(1, 10 ** 9)) * 10n ** BigInt(r.int(20, 34)), rate = BigInt(r.int(0, 10 ** 10)), seconds = BigInt(r.int(0, 10 ** 6));
   const debt = blue.toAssetsUp(shares, blue.accrue(m, rate, seconds)), collateral = (((debt * WAD) / m.lltv) * blue.PRICE_SCALE) / price + BigInt(r.int(-2, 2));
   return { market: m, position: { shares, collateral: collateral > 0n ? collateral : 1n }, price, rate, seconds, part: BigInt(r.int(1, 4)) };
 }

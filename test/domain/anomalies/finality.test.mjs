@@ -5,7 +5,7 @@ import { finalityRhythm } from "../../../src/domain/anomalies/calibrate.mjs";
 import { configure } from "../../../src/domain/anomalies/config.mjs";
 import { runScenario, score } from "../../../src/domain/anomalies/evaluate.mjs";
 import { LIMITS } from "../../../src/domain/anomalies/state.mjs";
-import { CHAIN_SLOWS, KINDS, RHYTHMS, finalityScenario } from "./finality/families.mjs";
+import { CHAIN_SLOWS, KINDS, MARKS_MISSING, RHYTHMS, finalityScenario } from "./finality/families.mjs";
 
 const config = configure(), MIN = 60_000;
 /** One node, asked every minute. `moves` lists the minutes at which the final block goes up by `size`; the head grows by `pace` a minute. */
@@ -34,7 +34,7 @@ for (const name of Object.keys(RHYTHMS)) test(`${name}: a stall is found or with
   if (name === "few_updates") { assert.equal(l.detected, false); assert.ok(l.abstained > 0); assert.deepEqual([...stall.causes], ["insufficient_evidence/finality_rhythm_not_established"]); }
   else { assert.ok(l.detected); assert.deepEqual([...stall.causes], ["chain_incident/finality_stall"]); assert.ok(l.latency_ticks <= Math.max(4, Math.ceil(3 * RHYTHMS[name].step / MIN)) + 2, `${l.latency_ticks}`); }
   if (name === "irregular_votes") return; // the next test
-  for (const kind of ["quiet", "one_update_missing", "two_updates_missing", "one_node_stuck", "nodes_share_upstream"]) { const r = result(name, kind); assert.ok(r.quiet.alarmed <= (kind === "two_updates_missing" && RHYTHMS[name].late ? 2 : 0), `${kind} ${r.quiet.alarmed}`); assert.equal(r.quiet.abstained, 0); }
+  for (const kind of ["quiet", "one_update_missing", "two_updates_missing", "one_node_stuck"]) { const r = result(name, kind); assert.ok(r.quiet.alarmed <= (kind === "two_updates_missing" && RHYTHMS[name].late ? 2 : 0), `${kind} ${r.quiet.alarmed}`); assert.equal(r.quiet.abstained, 0); }
 });
 test("irregular updates: a long ordinary wait still raises a rare false alarm, which is a known limit", () => {
   let alarmed = 0, ticks = 0; for (let i = 0; i < 12; i++) { const x = finalityScenario({ rhythm: "irregular_votes", kind: "quiet", seed: `limit-${i}` }), q = score(x, runScenario(x)).quiet; alarmed += q.alarmed; ticks += q.ticks; } assert.ok(alarmed / ticks < 0.01, `${alarmed}/${ticks}`);
@@ -47,8 +47,15 @@ test("finality at half speed is found by the growing distance, and a halt takes 
   assert.deepEqual([...result("fixed_depth", "stall_then_halt").causes].sort(), ["chain_incident/chain_halt", "chain_incident/finality_stall"]);
 });
 test("a wider allowance finds the same stall later", () => { const at = (n) => result("fixed_depth", "stall", { finality_missed: n }).labels[0].latency_ticks; assert.ok(at(2) < at(5)); assert.equal(KINDS.length, 8); });
+test("a stall that one lineage alone reports is withheld, and ends when finality moves again", () => {
+  for (const name of ["epochs", "certificates", "fixed_depth", "slow_blocks"]) { const r = result(name, "nodes_share_upstream"); assert.equal(r.quiet.alarmed, 0); assert.ok(r.quiet.abstained > 0, name); assert.deepEqual([...r.causes], ["insufficient_evidence/finality_seen_by_one_source"]); }
+  assert.deepEqual([...result("few_updates", "nodes_share_upstream").causes], ["insufficient_evidence/finality_rhythm_not_established"]);
+});
 test("a chain that slows down while finality keeps pace has no finality stall: too few blocks were made", () => {
   for (const name of ["epochs", "rollup_on_epochs", "certificates", "few_updates"]) { const { causes } = result(name, CHAIN_SLOWS); assert.ok(![...causes].some((c) => c.includes("finality")), `${name}: ${[...causes]}`); }
+});
+test("finality that nobody reports for a while is not a stall", () => {
+  for (const name of Object.keys(RHYTHMS)) for (const seed of ["test-1", "b", "c"]) { const x = finalityScenario({ rhythm: name, kind: MARKS_MISSING, seed }), usual = finalityScenario({ rhythm: name, kind: "quiet", seed }), q = (s) => score(s, runScenario(s)).quiet; assert.ok(q(x).alarmed <= q(usual).alarmed, `${name} ${seed}`); assert.equal(q(x).abstained, 0); }
 });
 test("the limits are exact: at a limit it is still ordinary, one step later it is not", () => {
   assert.equal(rhythm(every(1).filter((i) => i < 50 || i > 54)).wait_ms, 7 * MIN, "a wait of six minutes is exactly half above the limit of four, and belongs to the tail");

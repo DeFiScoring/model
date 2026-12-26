@@ -57,7 +57,9 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 | Changed expected values are noticed | "changing any one expected number makes this checker fail" |
 | A failed read stays a failed read | "a failed read never looks like a fall of the health factor", "property: a verdict holds for every value of the unread fields, and none is withheld without need" |
 
-**Open:** a review of the formulas by an independent mathematician or protocol specialist. The Python versions have the same author as the code, so they find slips and not misreadings of a contract.
+**Checked by another session:** an agent that did not write this code worked out 10,198 cases before it read the functions. It found ten defects in #21, #23 and #24. All are fixed, each with a test: "Morpho: a price of zero is an answer, and it makes every debt liquidatable", "Comet: what can be borrowed counts the rounding of the new principal", "no bid for one collateral: the gap of everybody who holds none of it is still certain" and others.
+
+**Open:** a review by a person who knows the mathematics or the protocols. That check was made by an AI and did not look at deployed contracts, integer limits or source digests. The Python versions here have the same author as the code.
 
 ## #24 Risk
 
@@ -93,7 +95,9 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 | A correction replaces the explanation and keeps the first one | "a correction keeps the first verdict and adds the recomputed one" |
 | Zero spread, a wrong time, another schema, a confirmed fork | "zero dispersion uses the floor: below it nothing, above it a change", "a reading whose time disagrees with its own block is a clock error", "an unknown schema is harmless only while independent sources confirm the value", "a reported reorganization counts only from two independent sources" |
 
-**Open:** the finality rule was changed after the fifth independent set showed the gap. It has no independent score. A sixth set, frozen before its author reads the rule, was asked for.
+**Scored independently:** a sixth set, frozen before its author saw the rule, found 13 of 14 incident families and 11 of 12 quiet ones at `9863a97`. Two fixes followed, tested by "finality that nobody reports for a while is not a stall" and "a stall that one lineage alone reports is withheld, and ends when finality moves again".
+
+**Open:** a score of those two fixes on tapes that were unknown when they were made, and any test on recorded data.
 
 ## All seven
 

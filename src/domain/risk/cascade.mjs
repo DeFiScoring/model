@@ -71,13 +71,15 @@ export function cascade(s) {
   const remaining = R.sum(accounts.map((a) => a.debt)), mark = (a) => R.sum([...a.coll].map(([k, c]) => R.mul(c.q, assets.get(k).bids[0]?.price ?? R.ZERO)));
   const short = accounts.filter((a) => R.lt(mark(a), a.debt)), gap = R.sum(short.map((a) => R.sub(a.debt, mark(a))));
   const unmarked = [...assets].filter(([k, m]) => !m.bids.length && accounts.some((a) => a.debt.n > 0n && a.coll.get(k)?.q.n > 0n)).map(([k]) => k).sort(compare);
+  // A borrower who holds nothing of an unmarked asset has a known gap, whatever that asset is worth.
+  const certain = R.sum(short.filter((a) => !unmarked.some((k) => a.coll.get(k)?.q.n > 0n)).map((a) => R.sub(a.debt, mark(a))));
   const left = open(), stuckColl = new Map(); for (const a of left) a.was_eligible = true; for (const a of left) for (const [k, c] of a.coll) stuckColl.set(k, R.add(stuckColl.get(k) ?? R.ZERO, c.q));
   const sale = R.sum([...stuckColl].map(([k, q]) => takeBids(assets.get(k).bids, q).proceeds)), leftDebt = R.sum(left.map((a) => a.debt)), str = R.toString;
   return deepFreeze({
     schema: "dsi-cascade/1", evidence_class: "deterministic_calculation", input_digest: digest(s), state: settled ? "settled" : "not_converged", rounds,
     debt: { at_start: str(start_debt), eligible_at_shock: str(initially), eligible_at_any_time: str(R.sum(accounts.filter((a) => a.was_eligible).map((a) => R.add(a.debt, a.repaid)))), repaid: str(R.sum(accounts.map((a) => a.repaid))), still_eligible: str(leftDebt), remaining: str(remaining) },
     // Before the cascade settles the final shortfall is only known to lie in this range.
-    shortfall: settled && !unmarked.length ? { value: str(gap), basis: "best remaining bid" } : { value: null, reason: settled ? `no_bid:${unmarked.join(",")}` : "not_converged", bounds: { lower: "0", upper: str(settled ? gap : remaining) } }, // `gap` already takes collateral without a bid as worthless
+    shortfall: settled && !unmarked.length ? { value: str(gap), basis: "best remaining bid" } : { value: null, reason: settled ? `no_bid:${unmarked.join(",")}` : "not_converged", bounds: { lower: str(settled ? certain : R.ZERO), upper: str(settled ? gap : remaining) } }, // `gap` already takes collateral without a bid as worthless
     stuck: { accounts: left.map((a) => a.id).sort(compare), joint_sale_proceeds: str(sale), joint_sale_shortfall: str(R.max(R.ZERO, R.sub(leftDebt, sale))) },
     assets: Object.fromEntries([...assets].sort(([a], [b]) => compare(a, b)).map(([k, m]) => [k, { best_bid: m.bids.length ? str(m.bids[0].price) : null, last_price: str(m.market), oracle_price: str(m.oracle), sold: str(m.sold), depth_left: str(R.sum(m.bids.map((l) => l.size))) }])),
     accounts: accounts.map((a) => ({ id: a.id, eligible_at_any_time: a.was_eligible, repaid: str(a.repaid), debt: str(a.debt) })),
