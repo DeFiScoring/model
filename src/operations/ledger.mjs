@@ -9,7 +9,8 @@ import { chmodSync, existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { canonical, compare, digest, sha256 } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
-import { problems } from "../contracts/index.mjs";
+import { problems, utcMillis } from "../contracts/index.mjs";
+import { judge } from "./reviews.mjs";
 import { check, LIMITS, STATES } from "./states.mjs";
 import { OPERATIONS, SETTLED_MS } from "./operations.mjs";
 
@@ -48,7 +49,7 @@ function apply(v, { seq, type, at, body: b }) {
     if (b.event === "escalate") { v.escalated_from = v.state; v.reason = f.reason; v.escalations += 1; v.escalated_seq = seq; }
     if (b.event === "propose_branch") { v.branch = f.branch; v.head = v.base_sha; }
     if (b.event === "prepare_commit" || b.event === "revise") {
-      Object.assign(v, { head: f.head, patch_digest: f.patch_digest, files: f.files, reruns: 0, failure: null, release_digest: null, receipt: null, asked_at: null, reopened: 0 });
+      Object.assign(v, { candidate_at: at, head: f.head, patch_digest: f.patch_digest, files: f.files, reruns: 0, failure: null, release_digest: null, receipt: null, asked_at: null, reopened: 0 });
       v.candidates.push(f.patch_digest); if (b.event === "revise") v.round += 1;
     }
     if (b.event === "pass_tests" || b.event === "fail_tests") v.receipt = f.receipt;
@@ -70,7 +71,7 @@ function apply(v, { seq, type, at, body: b }) {
 const blank = (id) => ({ id, seq: 0, state: null, ops: {}, live: [], residue: [], observed: [], candidates: [], round: 0, reruns: 0, reopened: 0, releases: 0, escalations: 0, reviewers: [], lease: null, history_lost: false, rolling_back: null, escalated_from: null, escalated_seq: null, reason: null, failure: null, analysis: null, branch: null, head: null, patch_digest: null, files: [], pull: null, receipt: null, verdict: null, release: null, release_digest: null, asked_at: null });
 
 export class Ledger {
-  #db; #views = new Map(); #seen = new Map(); #authority;
+  #db; #read = { seq: 0, hash: ZERO }; #views = new Map(); #seen = new Map(); #authority;
   /** dir and anchorDir must be separate and must not be backed up together. Without an authority nothing can be approved. */
   constructor({ dir, anchorDir, authority = null }) {
     this.#authority = authority;
@@ -108,10 +109,24 @@ export class Ledger {
   /** True when this file is not the one that the anchor saw last. */
   restored() { const [f, l] = [this.#floor(), this.#last()]; return f.seq !== l.seq || f.hash !== l.hash; }
 
+  /**
+   * Checks every event that this process has not checked yet against its own hash and the one before it. The anchor holds only the last
+   * hash, so it does not show a changed row. A row that was checked earlier is read again only by a new process.
+   */
+  #intact() {
+    let { seq, hash } = this.#read;
+    if (seq && this.#hashAt(seq) !== hash) { seq = 0; hash = ZERO; }
+    for (const e of this.#db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq").iterate(seq)) {
+      if (e.seq !== seq + 1 || e.prev !== hash || hashOf(e) !== e.hash) fail("drift", "ledger_damaged");
+      ({ seq, hash } = e);
+    }
+    this.#read = { seq, hash };
+  }
   #tx(fn, { allowRestored = false } = {}) {
     try { this.#db.exec("BEGIN IMMEDIATE"); } catch { fail("unavailable", "ledger_busy"); }
     try {
       if (!allowRestored && this.restored()) fail("drift", "history_was_restored");
+      if (!allowRestored) this.#intact();
       const out = fn();
       this.#db.exec("COMMIT");
       this.#authority?.settle?.(true);
@@ -149,7 +164,7 @@ export class Ledger {
     return v;
   }
   /** A copy: changing it changes nothing. */
-  view(wf) { return structuredClone(this.#view(wf)); }
+  view(wf) { if (!this.restored()) this.#intact(); return structuredClone(this.#view(wf)); }
 
   /** halted: nobody may start an effect. generation: approvals given before the last adoption are void. */
   status() {
@@ -178,8 +193,9 @@ export class Ledger {
   /**
    * Tries a transition. A denial changes nothing and is thrown with its reason.
    * signed: { envelope, action } for a transition that a person decides.
+   * envelopes: the signed reviews behind an approved verdict. The ledger judges them itself, so no caller can claim one.
    */
-  transition(wf, fence, event, given, now, { signed = null } = {}) {
+  transition(wf, fence, event, given, now, { signed = null, envelopes = [] } = {}) {
     return this.#tx(() => {
       const v = this.#view(wf);
       this.#held(v, fence, now);
@@ -191,6 +207,11 @@ export class Ledger {
       const facts = approval ? { ...given, approval } : given;
       const c = check(v, event, facts);
       if (!c.ok) fail("refused", c.reason, event);
+      if (given.verdict?.status === "approved") {
+        if (!this.#authority) fail("refused", "no_authority");
+        const own = judge({ view: v, envelopes, threads: [], authority: this.#authority, epoch: this.#floor().generation, now });
+        if (own.status !== "approved" || digest(own.accepted) !== digest(given.verdict.accepted ?? null)) fail("refused", "review_claimed");
+      }
       this.#append(wf, "transition", now, { event, from: v.state, to: c.to, facts }, s?.ref ?? null);
       return c.to;
     });
@@ -200,7 +221,7 @@ export class Ledger {
     return this.#tx(() => {
       const v = this.#view(wf);
       this.#running(); this.#held(v, fence, now);
-      const spec = OPERATIONS[kind] ?? fail("refused", "operation_disabled");
+      const spec = (Object.hasOwn(OPERATIONS, kind) && OPERATIONS[kind]) || fail("refused", "operation_disabled");
       if (STATES[v.state] === "terminal") fail("refused", "workflow_is_finished");
       if (v.state === "escalated" && !(v.rolling_back && spec.reverses)) fail("refused", "workflow_is_escalated");
       const o = v.ops[key];
@@ -218,6 +239,7 @@ export class Ledger {
   /** Asked right before sending: may this worker still send this attempt? Null, or the reason why not. */
   refusal(wf, fence, key, attempt, now) {
     if (this.restored()) return "history_was_restored";
+    this.#intact();
     if (this.status().halted) return "emergency_stop";
     if (!this.holds(wf, fence, now)) return "lease_lost";
     const o = this.#view(wf).ops[key];
@@ -268,6 +290,8 @@ export class Ledger {
     const code = this.#authority.verify(envelope, { kind: "human-approval", subject_kind: action === "release" ? "release" : "task", subject, action, epoch: st.generation, now, about: v && aboutOf(v), ...(action === "release" ? { exclude: { id: v.author.id, person: v.author_person } } : {}) });
     if (code) fail("refused", `approval_${code}`);
     const d = envelope.decision;
+    // An answer from before the question, for example one that was signed before a "no" and a restart, answers another one.
+    if (action === "release" && utcMillis(d.decided_at) < v.asked_at) fail("refused", "approval_before_the_question");
     return { ref: `approval:${d.id}`, approval: { verified: true, by: d.decided_by.id, by_kind: d.decided_by.kind, outcome: d.outcome, digest: digest(envelope), simulated: true } };
   }
   #allowed(envelope, action, v, now) { const s = this.#signed(envelope, action, v, now); if (s.approval.outcome !== "allow") fail("refused", "person_allowed_it"); return s; }

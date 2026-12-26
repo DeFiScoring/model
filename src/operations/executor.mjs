@@ -1,6 +1,7 @@
 // Carries out one operation at most once: announce it in the ledger, send it, record the outcome.
 // When the outcome is unclear it looks before it does anything else. See OPERATIONS for what may be sent again.
 import { fail } from "../lib/errors.mjs";
+import { MockAuthority } from "./authority.mjs";
 import { AuthorityPort } from "./port.mjs";
 import { GitHubSimulator, TransportError } from "./simulator.mjs";
 import { marker, operationKey, OPERATIONS, SETTLED_MS } from "./operations.mjs";
@@ -33,7 +34,7 @@ export class Executor {
   /** crash(point, kind) may throw to imitate a process that dies. It is null outside tests. */
   constructor({ ledger, transport, authority, clock, actor, crash = null }) {
     if (Object.getPrototypeOf(transport ?? {}) !== GitHubSimulator.prototype || Object.hasOwn(transport, "send") || transport.kind !== "simulation") fail("refused", "live_transport_disabled");
-    if (authority?.kind !== "mock" && Object.getPrototypeOf(authority ?? {}) !== AuthorityPort.prototype) fail("refused", "authority_integration_pending");
+    if (![MockAuthority.prototype, AuthorityPort.prototype].includes(Object.getPrototypeOf(authority ?? {}))) fail("refused", "authority_integration_pending");
     Object.assign(this, { ledger, transport, authority, clock, actor, crash: crash ?? (() => {}) });
     this.look = (wf, key, kind, args) => lookup(transport, wf, key, kind, args, actor.id);
   }

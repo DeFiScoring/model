@@ -41,7 +41,7 @@ export class Engine {
     }
     return this.#fences.get(wf);
   }
-  #go(wf, event, facts) { const to = this.ledger.transition(wf, this.#fence(wf), event, facts, this.clock.now()); return { status: STATES[to] === "open" ? "advanced" : "stopped", state: to }; }
+  #go(wf, event, facts) { const to = this.ledger.transition(wf, this.#fence(wf), event, facts, this.clock.now(), { envelopes: facts.verdict?.status === "approved" ? this.transport.reviews(this.ledger.view(wf).pull) : [] }); return { status: STATES[to] === "open" ? "advanced" : "stopped", state: to }; }
   #do(v, kind, args) { return this.exec.perform(v.id, this.#fence(v.id), kind, args); }
   #judge(v) { return judge({ view: v, envelopes: this.transport.reviews(v.pull), threads: this.transport.pull(v.pull)?.threads ?? [{ id: "pull_request_gone", resolved: false }], authority: this.authority, epoch: this.ledger.status().generation, now: this.clock.now() }); }
   #gate(v) { return gate(this.transport.checks(v.head, this.required), { head: v.head, required: this.required }); }
@@ -261,7 +261,7 @@ export class Engine {
     if (envelope?.decision?.outcome !== "allow") return { status: "stopped", state: this.ledger.transition(wf, fence, "escalate", { reason: "person_declined_release" }, now, { signed }) };
     // Something changed since the last step. The approval is not used, and a person looks again.
     try { this.#guardRemote(v); this.#guardGround(v); } catch (e) { if (e instanceof Escalation) return this.#go(wf, "escalate", { reason: e.reason }); throw e; }
-    return { status: "stopped", state: this.ledger.transition(wf, fence, "complete", { verdict: this.#judge(v), ci: this.#gate(v), release_digest: v.release_digest }, now, { signed }) };
+    return { status: "stopped", state: this.ledger.transition(wf, fence, "complete", { verdict: this.#judge(v), ci: this.#gate(v), release_digest: v.release_digest }, now, { signed, envelopes: this.transport.reviews(v.pull) }) };
   }
   /** Before a person decides about a stopped workflow: find out what really happened to every unclear operation. */
   async inspect(wf) {
