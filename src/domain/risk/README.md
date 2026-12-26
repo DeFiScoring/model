@@ -14,7 +14,8 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 | `mechanics/` | Pools, vaults, staking receipts, stablecoins, bridges, oracles, upgrades, deployments and portfolio ratios |
 | `laboratory.mjs` | Nine stresses on one invented lending system, and one shock followed to its lenders |
 | `comparison.mjs` | Six stresses on that system, alone and in all 64 combinations |
-| `scenario.mjs` | Reproducible scenario records; sensitivity |
+| `scenario.mjs` | Reproducible scenario records, also for the stresses and their comparison |
+| `sensitivity.mjs` | One parameter at a time, and all corners |
 
 ## When there is no number
 

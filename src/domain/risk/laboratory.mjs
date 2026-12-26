@@ -6,7 +6,7 @@ import * as R from "../replay/lib/rational.mjs";
 import { compare, deepFreeze, digest } from "../replay/lib/canonical.mjs";
 import { cascade } from "./cascade.mjs";
 import { clear } from "./contagion.mjs";
-import { sensitivity } from "./scenario.mjs";
+import { sensitivity } from "./sensitivity.mjs";
 import { delayEffect } from "./mechanics/oracle.mjs";
 import { redemptionRun } from "./mechanics/stablecoin.mjs";
 
