@@ -173,8 +173,10 @@ export function createScheduler({ ledger, openStore, verifiers, host, returnSubj
   }
   function resolveRequest(id, effects = {}) {
     const task = store.get(id); const sealed = candidateOf(id, task); const subject = sealed.digest ? sealed : { kind: 'task', digest: digest(returnSubject(task, effects)) };
+    // Whoever reviewed does not settle the disagreement either, under any name. The authority compares identities.
+    const judged = [...new Set([...authorsOf(id), ...store.reviews(id).map((r) => r.reviewer)])];
     // The statement about unfinished writes is part of what the person signs.
-    return { operation: 'task_resolve', ...base(task), input_digest: digest({ subject, state: digest(task), effects }), patch_digest: patchOf(task, subject), subject, authors: authorsOf(id) };
+    return { operation: 'task_resolve', ...base(task), input_digest: digest({ subject, state: digest(task), effects }), patch_digest: patchOf(task, subject), subject, authors: judged };
   }
   function adoptRequest(context) {
     const d = digest(store.rollback() ?? stop('nothing_was_restored'));

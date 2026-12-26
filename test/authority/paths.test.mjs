@@ -1,7 +1,7 @@
 // Which code acts on somebody's decision, and that a decision for one
 // consequence is useless for every other.
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as adapters from '../../src/authority/adapters.mjs';
 import { checkDecision } from '../../src/authority/decision.mjs';
@@ -20,7 +20,8 @@ test('every place that acts on a decision is listed with what it needs', () => {
   const listed = new Set(paths.map((p) => p.file)); assert.equal(listed.size, paths.length);
   assert.deepEqual(found.filter((f) => !listed.has(f)), [], 'add the file to src/authority/decisions.v1.json, or ask the owner of #47');
   for (const p of paths) {
-    assert.ok(existsSync(new URL(p.file, root)) ? found.includes(p.file) : Number.isInteger(p.pending), `${p.file} is gone or no longer acts on a decision`);
+    // pending: the pull request that brings the file, or that makes an existing file act on a decision.
+    assert.ok(found.includes(p.file) || Number.isInteger(p.pending), `${p.file} is gone or no longer acts on a decision`);
     assert.ok(['signed', 'simulated', 'policy', 'git', 'report'].includes(p.needs), p.file);
     // Whatever needs a signature has an operation and an adapter, or says what is missing.
     if (p.needs === 'signed') assert.ok((Object.hasOwn(OPERATIONS, p.operation ?? '') && typeof adapters[p.adapter] === 'function') || p.open, p.file);

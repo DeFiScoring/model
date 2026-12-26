@@ -84,6 +84,16 @@ test('scheduler: only a person settles a disagreement, once', needs(39, 'src/orc
   assert.equal((await s.resolve(a.id, { envelope: e })).status, 'refused');
 });
 
+test('scheduler: a reviewer does not settle their own disagreement under a second name', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  // owner-1 reviewed as "sec-human", which the policy knows as the same person.
+  const o = await scheduler(t, { policy: { principals: { 'sec-human': { identity: 'owner-1', kind: 'human', roles: ['security-reviewer'], status: 'active' } } } }); const { w, s } = o; const a = o.seal('a');
+  const review = (kind, how, x = null) => s.review(a.id, kind, { envelope: w.approve(s.reviewRequest(a.id, kind, x), how), receipt: x });
+  assert.equal((await review('verification', TOOL, a.signed)).status, 'done'); assert.equal((await review('security', { by: 'sec-human', role: 'security-reviewer', d: { outcome: 'deny' } })).status, 'done');
+  const settle = (by) => s.resolve(a.id, { envelope: w.approve(s.resolveRequest(a.id), { by }) });
+  for (const by of ['owner-1', 'owner-1b']) { const out = await settle(by); assert.deepEqual([out.status, out.code, s.store.get(a.id).state], ['refused', 'reviewer_is_author', 'awaiting_human'], by); }
+  assert.equal((await settle('owner-2')).status, 'done'); assert.equal(s.store.get(a.id).state, 'verified');
+});
+
 test('scheduler: a person signs what happened to an unfinished write, and nobody can state it otherwise', needs(39, 'src/orchestration/store.mjs'), async (t) => {
   for (const happened of [true, false]) {
     const o = await scheduler(t); const { samples } = await load('test/support/samples.mjs'); const { w, s } = o; const id = 'task.crash';

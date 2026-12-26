@@ -19,6 +19,7 @@
     { "file": "src/operations/reviews.mjs", "owner": 51, "needs": "signed", "operation": "task_review", "adapter": null, "without": "refused", "open": "Asks the port as well." },
     { "file": "src/operations/port.mjs", "owner": 51, "needs": "signed", "operation": "task_resolve", "adapter": null, "without": "refused", "open": "Does not see a stop that is announced but not yet recorded." },
     { "file": "src/engineering/app/workbench.mjs", "owner": 17, "needs": "simulated", "operation": null, "adapter": null, "without": "accepted", "open": "Its own reviews are unsigned, and its store takes them. Synthetic repositories only." },
+    { "file": "src/engineering/app/evaluation/run.mjs", "owner": 17, "needs": "simulated", "operation": null, "adapter": null, "without": "refused", "open": "A scripted reviewer answers with a throwaway key. The report says that it is a simulation.", "pending": 91 },
     { "file": "src/engineering/command.mjs", "owner": 17, "needs": "simulated", "operation": null, "adapter": null, "without": "accepted", "open": "The store is opened without a check. Reviews are marked as unchecked." },
     { "file": "src/orchestration/command.mjs", "owner": 16, "needs": "simulated", "operation": null, "adapter": null, "without": "accepted", "open": "The same store without a check. It refuses to settle a task or adopt a restored store." }
   ]
