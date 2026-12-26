@@ -33,7 +33,47 @@ Exit code 5 means that it abstained.
 | History | "When did `readEntry` change?" It reads each version from Git and cites that commit |
 | Differing values | "Do the code and the docs disagree about `TTL_S`?" It lists the values side by side and picks no side |
 
-`--backend FILE` names a local server. The file must set `"allow_unqualified": true`, and `dsi inference enable` must have been run. Fields are listed in `backend.mjs`.
+`--backend FILE` names one local server. The file must set `"allow_unqualified": true`, and `dsi inference enable` must have been run. Fields are listed in `backend.mjs`.
+
+## Several routes: `--routed`
+
+```bash
+node src/cli/dsi.mjs ask --routed --backends FILE --website DIR --revision FULL_SHA --release none "QUESTION"
+```
+
+`climb()` from `src/routing` works through: index → local author model → review by a model of another family → abstain. All steps share one budget (`--tokens`, `--seconds`), and a step without a token count is charged in full. Without `--backends` only the index can answer. The result `dsi.routed-answer.v1` names each step, its cost and why it stopped.
+
+FILE is a list of `{ id, use, family, config }`. `use` is `author` or `challenger`, and `config` is a backend file as above, with `"allow_unqualified": true`. A real router needs signed qualifications. None exists, so FILE selects a development router, and the output says that the run is unqualified.
+
+`specialists.mjs` holds five development adapters:
+
+| Specialist | What it does |
+|---|---|
+| Repository analyst, protocol researcher | Answer with checked claims. They use the same instructions and checks. Only the role profile and the kind of task that the router sees differ |
+| Financial explainer | The same, but it can also read results that a tested program computed (`computedSource`). A figure of its own is withheld |
+| Coding engineer | Returns proposed edits as data. Each has to fit the given file exactly once and stay in scope, outside tests and other verifiers. Nothing is written or run. It is reached through the port below and not through `ask` |
+| Independent challenger | Sees claims, quotes and cited text. An objection withholds the claim. Its agreement changes nothing |
+
+`engineering-port.mjs` gives the engineering application (#17) two calls: `explain` and `proposeEdits`. A person's signed approval names the model file and the limit on calls and tokens, and it is checked before every call. The port returns data and offers no way to write, run or merge. `src/engineering` does not call it yet.
+
+## Speed
+
+The first search of a revision stores its word index under `DSI_HOME/code-index`. It holds words, counts and positions, and no passage text. The chosen passages are cut again from Git and verified as before.
+
+It is keyed by repository, commit, code index, exclusion list and the rule files, so a change of any of them builds a new one. A damaged file is rebuilt. **Research and answers are never stored**: each question opens the signed release again, so a new release or a revocation counts at once. Model identity is checked for each call.
+
+Measured on 4 cores with `benchmarks/scaling/search.mjs`: 45 comparisons with and without the stored index for each corpus, and no answer differed.
+
+| Corpus | Passages | Without, p50 / p95 | First question, p50 / p95 | Later, p50 / p95 | Same process, p50 / p95 | Peak memory, later |
+|---|---|---|---|---|---|---|
+| Made up, 500 files | 3,000 | 465 / 488 ms | 477 / 493 ms | 277 / 324 ms | 16 / 19 ms | 94 MB |
+| Made up, 2,000 files | 12,000 | 1.02 / 1.12 s | 0.92 / 0.92 s | 316 / 352 ms | 23 / 33 ms | 114 MB |
+| Made up, 6,000 files | 36,000 | 2.23 / 2.28 s | 2.02 / 2.03 s | 411 / 438 ms | 39 / 53 ms | 151 MB |
+| Website, 6,013 files | 48,719 | 10.5 / 13.2 s | 8.4 / 8.5 s | 1.10 / 1.60 s | 112 / 553 ms | 345 MB |
+
+Three runs without the index and for the first question, 20 later ones, 45 in one process. "First question" builds the index.
+
+The whole command on the website took 22 to 24 s and 970 MB before this change, or 15 s with PR 67 as it was then. It now takes 1.2 s and 260 MB, and 8.3 s for the first question of a revision. What is left is mostly reading the 6,013-file code index (0.6 s).
 
 ## What is checked outside the model
 
@@ -54,14 +94,21 @@ Exit code 5 means that it abstained.
 
 `review.mjs` makes a packet for each open claim and applies signed decisions. Only an authenticated person settles a claim. Agreement of a second model is counted and changes nothing. One objection, also from a model, withholds the claim.
 
-**How well it works.** Another agent wrote 130 synthetic claims without seeing the rules. First run, before any change:
+Numbers, units, dates, clock times, versions and addresses are compared by value (`quantities.mjs`, `dates.mjs`). "300 seconds" supports "5 minutes", but the claim still goes to a reader with the question whether the conversion fits. A number from another table row, a missing scale such as "USD thousands", a default shown as a limit, or a date with another meaning is withheld.
 
-| | Withheld | Needs review | Literal |
-|---|---|---|---|
-| 90 unsupported claims | 42 (earlier rules: 15) | 48 | 0 |
-| 40 supported claims | 9 (earlier rules: 7) | 24 | 7 |
+**How well it works.** Three synthetic sets were written by separate agents that had not seen the rules. The table shows the first run of each set, before any change made because of it. Nobody has reviewed the labels.
 
-So the rules catch about half of the wrong claims, and 9 of 40 correct ones are lost, mostly because a number was converted or rounded in words. No wrong claim was accepted as literal. The other half needs a reader. One rule was corrected afterwards, so the set, `test/assistant/claim-cases.v1.json`, no longer measures unseen claims. Nobody has reviewed its labels.
+| Set | Unsupported claims withheld | Unsupported, left to a reader | Supported claims kept | Earlier rules on the same set: withheld, kept |
+|---|---|---|---|---|
+| 1, 90 and 40 claims | 42 | 48 | 31 | 15, 33 |
+| 2, 70 and 70 claims | 40 | 30 | 38 | 40, 29 |
+| 3, 45 and 45 claims | 19 | 26 | 25 | 20, 18 |
+
+- No unsupported claim was accepted as literal in any set.
+- **The typed checks keep more supported claims, and they do not catch more unsupported ones.** On set 3 they withheld one fewer.
+- About 55% of the supported claims in sets 2 and 3 were kept. The rest is lost, which costs answers and not correctness.
+- Reader workload on set 3: 51 of 90 claims, and all 51 come with at least one open question.
+- Set 2 was used for tuning afterwards. Its later result, 58 of 70 kept, says nothing about unseen claims. The rules were not changed after set 3.
 
 ## Research
 
@@ -78,6 +125,6 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 ## Open
 
 - No real model has answered a question. Answer quality is unmeasured.
-- Retrieval takes about 23 s for each question on the website repository, because it splits the whole repository into words on every start. That belongs to #12. Index answers take about 1 s.
 - For a question about the as-of cache, the right file was third of five passages. Ranking on real code needs work in #12.
 - The index does not see every call, so "nothing found" is an abstention and not a "no".
+- The labels of the claim sets need a person's review, and supported claims are still lost too often.

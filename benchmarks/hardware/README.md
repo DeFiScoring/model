@@ -1,6 +1,6 @@
 # Model and hardware qualification (#6)
 
-**No candidate has been run. No candidate is qualified.** Revisions, file sizes, digests, licence tags and configurations come from the publishers' repositories on Hugging Face, read on 2026-12-24. On 2026-12-25 every pinned revision, file size and digest still matched. No weight file was downloaded. Host figures still come from secondary sources, because vendor pages were unreachable. Nobody has reviewed the licences, so every trial of a real model is refused.
+**No candidate has been run. No candidate is qualified.** Revisions, file sizes, digests, licence tags and configurations come from the publishers' repositories on Hugging Face, read on 2026-12-24. On 2026-12-26 every pinned revision, file digest and licence tag still matched, and no repository is gated. No weight file was downloaded. Host figures still come from secondary sources, because vendor pages were unreachable. Nobody has reviewed the licences, so every trial of a real model is refused.
 
 ## Shortlist
 
@@ -20,6 +20,31 @@ By estimate, all six fit a 64 GB Mac mini and a 96 GB GPU, one at a time. On a 3
 **DeepSeek is out of reach of the desktop hosts.** The published files are 167 GB (V4-Flash), 510 GB (V4.1-Flash) and 893 GB (V4-Pro). Only a 512 GB machine might hold V4-Flash; its cache size is unknown.
 
 Not screened: GLM, Kimi, Nemotron, Mistral Small 4 119B and Mistral's newer preview models. The list is kept short because each entry needs a licence review and a full trial.
+
+## Which to try first, by task
+
+This is an order for trials, based on size, family and published configuration. **No quality was measured.**
+
+| Task | First | Then |
+|---|---|---|
+| Compact triage | Qwen3.5-9B | none |
+| Structured extraction | Qwen3.5-9B, with a schema | Devstral Small 2 24B |
+| Coding | Qwen3.8-27B | Qwen3.6-35B-A3B |
+| Protocol reasoning | Qwen3.8-27B | Gemma 4 31B |
+| Quantitative explanation | Qwen3.8-27B. Tools compute the numbers | Gemma 4 31B |
+| Independent review | Devstral Small 2 24B or Gemma 4 31B, because the author is a Qwen | none |
+
+Qwen3.5-9B comes first overall: it is the smallest, and its estimate of 9.1 GB fits a machine with 16 GB.
+
+**What a first real trial needs**
+
+1. A person reviews the licence and sets `reviewed`. All six carry an Apache-2.0 tag.
+2. A person approves the download, 5.6 GB for Qwen3.5-9B.
+3. A host. The container used here has 4 processor cores, 16.9 GB of memory and no accelerator. That can hold only the 9B model, slowly.
+4. An energy meter, or acceptance that energy stays unknown.
+5. The blind evaluation of #4 and Session 06's runner. This repository cannot qualify a model by itself.
+
+`inventory` found no installed runtime and no approved weights here. The only `llama-server` is a local build used with random weights.
 
 ## Runtimes
 
@@ -92,6 +117,28 @@ node benchmarks/hardware/runtime.mjs SPEC.json
 | Task success, cost per correct task, energy | Unknown |
 
 The bench found four faults that the stand-in server had hidden: the unbounded prompt cache, an untyped error when a server dies during an answer, a length check that counted an emoji as two characters, and a server that outlived a crashed parent. All four are fixed.
+
+## Reliability with the real server
+
+```bash
+node benchmarks/hardware/reliability.mjs SPEC.json
+```
+
+15 of 15 checks passed on 2026-12-26 with random weights. Full result: `reliability-synthetic.v1.json`.
+
+| Check | Measured |
+|---|---|
+| Memory | 345 MB in use with all slots filled to about 90%, below the 1.8 GB reserved. A reservation of 4 MB was refused |
+| Context limit | A longer prompt is refused as `context_exceeded` and not shortened. The next request works |
+| Tokens | The same prompt counts 920 tokens alone, among four at once, and repeated |
+| Streaming | Pieces equal the final text. None arrived after a stop |
+| Schema | 4 of 8 valid. The 4 with room for 4 tokens were marked as cut off |
+| Cancel while reading a prompt | Server busy for 0.96 to 1.02 s more. With `forget`: gone after 7 to 12 ms, ready again after about 0.4 s for this small model |
+| Prompt text | Still in the server's memory after the answer. Gone with `forget` |
+| Crash | The running request fails as `backend_error` and the next one works. Repeated crashes stop the restarts |
+| Eviction | A model in use stays, an idle one makes room. No process is left after closing |
+
+A real model takes seconds to load, so `forget` costs more there.
 
 ## Limits
 

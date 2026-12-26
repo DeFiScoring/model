@@ -41,7 +41,7 @@ The payload scan refuses common secrets and personal details. It cannot recogniz
 
 ## Open
 
-- `climb()` is not connected to a command. `dsi ask` has the same order for its tool and its one local model, but no second model to try.
+- `dsi ask --routed` uses `climb()` with a development router. Without a signed qualification the real router refuses every model.
 - No comparison has been run with a real model. The tests use synthetic rows, and the code marks such results as synthetic and keeps the current policy.
 - Embedding and reranking have no candidate yet.
 - The one-use record for approvals lives in memory. It has to become durable before any real transport is considered.

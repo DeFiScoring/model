@@ -86,6 +86,32 @@ node benchmarks/scaling/cli.mjs stress
 node benchmarks/scaling/cli.mjs throughput
 ```
 
+```bash
+node benchmarks/scaling/search.mjs 500 2000 6000
+```
+
+```bash
+node benchmarks/scaling/specialists.mjs
+```
+
+## One model or bounded specialists
+
+Eleven made-up questions, with 18,000 tokens and 60 s for each in every arm. **Simulated**: the author and the challenger are scripts that make mistakes at a rate that was chosen, not measured. Each row holds 220 answers. Full result: `specialists-simulated.v1.json`.
+
+| Assumed: author wrong, challenger misses | Arm | Right | With a wrong claim | Abstained | Tokens |
+|---|---|---|---|---|---|
+| 30%, 30% | One model | 130 | 46 | 64 | 57,877 |
+| | One model with the index | 181 | 31 | 28 | 50,981 |
+| | Routed specialists | 172 | 9 | 59 | 78,573 |
+| 30%, 80% | One model with the index | 181 | 31 | 28 | 50,981 |
+| | Routed specialists | 158 | 19 | 63 | 78,573 |
+
+- Most of the gain in right answers comes from the index and not from the specialists.
+- A challenger trades answers for fewer wrong claims, at about 1.5 times the tokens. A weak one removes less and still costs right answers.
+- Whether a real model makes such mistakes is **unmeasured**. So the recommendation stays: one model with the index, and a challenger only where a wrong claim is costly.
+
+With the real server and random weights, 11 questions took 0.44 s at p50 for one model, 0.30 s with the index and 0.32 s routed. Every answer was unusable, as expected, and the server refused 5 for broken text. So no challenger ran, and its time is not in these figures.
+
 ## When this changes
 
 `decide` returns "buy" only with measured inputs, equal quality, a named bottleneck, lower cost or a stated benefit, and software fixes already tried. Token rate is not an input. A person still has to approve any purchase.
