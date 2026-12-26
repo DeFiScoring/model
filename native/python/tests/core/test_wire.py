@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from dsi_intelligence.core.canonical import canonical, digest, pretty
+from dsi_intelligence.core.canonical import canonical, digest, loads, pretty
 from dsi_intelligence.core.contracts import decision_allows, in_scope, problems
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.strict import parse
@@ -35,6 +35,13 @@ def test_documents() -> None:
             with pytest.raises(DsiError) as e:
                 parse(c["text"].encode("utf-8", "surrogatepass"))
             assert e.value.code == c["strict"], c["name"]
+            # A stored document is read as the legacy version did, so an old digest can be repeated.
+            old = loads(c["text"])
+            if c["canonical"] is None:
+                with pytest.raises(TypeError):
+                    canonical(old)
+                continue
+            assert (canonical(old), digest(old)) == (c["canonical"], c["digest"]), c["name"]
             continue
         value = parse(c["text"].encode())
         assert (canonical(value), digest(value), pretty(value)) == (c["canonical"], c["digest"], c["pretty"]), c["name"]

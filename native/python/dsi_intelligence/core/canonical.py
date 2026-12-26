@@ -150,7 +150,10 @@ def _indent(v: Any, pad: str) -> str:
 
 
 def loads(text: str | bytes) -> Any:
-    """Strict JSON. NaN and Infinity are refused, and 1.0 is the integer 1, so equal documents are equal values."""
+    """Reads a stored document as the legacy implementation did: every number is a double, and 1.0 is the integer 1.
+
+    NaN and Infinity are refused. New documents go through `strict.parse`, which refuses what two languages read differently.
+    """
 
     def real(s: str) -> int | float:
         f = float(s)
@@ -159,4 +162,7 @@ def loads(text: str | bytes) -> Any:
     def constant(_: str) -> Any:
         raise ValueError("not JSON")
 
-    return json.loads(text, parse_float=real, parse_constant=constant)
+    try:
+        return json.loads(text, parse_float=real, parse_int=real, parse_constant=constant)
+    except RecursionError:
+        raise ValueError("nested too deep") from None

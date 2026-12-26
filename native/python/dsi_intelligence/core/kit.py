@@ -10,7 +10,7 @@ import regex
 
 from .canonical import digest
 from .errors import refuse
-from .jsre import SPACE, js
+from .jsre import js
 
 DIGEST = js(r"^[0-9a-f]{64}$")
 #: Opaque key of one source. It is never a Drive URL or file ID.
@@ -48,10 +48,11 @@ def decision_from(authenticate: Authenticate | None, envelope: Any, context: dic
 
 
 def trim(s: str) -> str:
-    return _TRIM.sub("", s)
+    """Removes the white space of ECMAScript, which is another set than that of str.strip()."""
+    return s.strip(_BLANK)
 
 
-_TRIM = regex.compile(f"\\A[{SPACE}]+|[{SPACE}]+\\Z")
+_BLANK = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
 
 def same_identity(a: object, b: object) -> bool:

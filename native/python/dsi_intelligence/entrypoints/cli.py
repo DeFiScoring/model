@@ -60,10 +60,14 @@ def similar(name: object, names: Iterable[str]) -> list[str]:
 _ORDINARY = re.compile(r"-{0,2}[a-z]{1,20}(?:-[a-z]{1,20}){0,4}", re.ASCII)
 
 
+# A bar inside brackets separates two options of one form, and not two forms.
+_FORMS = re.compile(r" \| (?![^\[]*\])")
+
+
 def _usage(mod: ModuleType) -> str:
     """The summary of one command with one form of use on each line."""
     head, sep, forms = mod.SUMMARY.partition(": ")
-    body = f"{head}\n\n" + "\n".join(f"  {x}" for x in forms.split(" | ")) if sep else head
+    body = f"{head}\n\n" + "\n".join(f"  {x}" for x in _FORMS.split(forms)) if sep else head
     return f"dsi-intelligence {mod.NAME}\n\n{body}\n"
 
 

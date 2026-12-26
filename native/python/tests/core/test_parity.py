@@ -101,6 +101,18 @@ def test_times_agree() -> None:
         assert utc_ms(s) == t["ok"], repr(s)
 
 
+def test_ignored_case_means_the_same() -> None:
+    patterns = [r"\bsk\w+", r"\W", r"[^s]k", r"(?<sk>k)s", r"é\S", r"s{2,}|k?é", r"\D\Bk", r"(?:^|\/)holdouts?\/", r"\s*Key"]
+    letters = "sSkKſ\u212aiIıİéÉ_ /1"
+    texts = ["".join(R.choice(letters) for _ in range(R.randrange(7))) + R.choice(["", "ks", "Skſ", "holdouts/", "Key"]) for _ in range(600)]
+    src = 'const c=JSON.parse(require("fs").readFileSync(0));process.stdout.write(JSON.stringify(c.map(([p,s])=>{const m=new RegExp(p,"i").exec(s);return m?m[0]:null})))'
+    calls = [(p, s) for p in patterns for s in texts]
+    r = json.loads(subprocess.run(["node", "-e", src], input=json.dumps(calls).encode(), capture_output=True, check=True).stdout)
+    for (p, s), t in zip(calls, r, strict=True):
+        m = js(p, "i").search(s)
+        assert (m[0] if m else None) == t, (p, s)
+
+
 def test_regular_expressions_mean_the_same() -> None:
     patterns = [r"^\w+$", r"\bfoo\b", r"^[\w.-]+$", r"[^\s]+", r"[\S\n]x", r"[\s\S]", r"\d+(?:\.\d+)?$", r"(?<!\w)[-+]?\d", r"(?<=[a-z]{1,3} )x", r"[\W]", r"[\D_]", r"\B1", r".x", r"[^\w]é", r"\p{L}{2,}", r"[a&&b]", r"[[a]"]
     texts = [text() + R.choice(["foo", "x", "1.5", " foo\n", "\n", "é", "&", "["]) for _ in range(400)]

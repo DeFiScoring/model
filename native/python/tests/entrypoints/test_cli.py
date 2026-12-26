@@ -77,3 +77,10 @@ def test_options_are_strict() -> None:
 def test_the_installed_command_starts_without_node() -> None:
     r = subprocess.run([sys.executable, "-m", "dsi_intelligence", "--version"], capture_output=True, text=True, env={"PATH": "/nonexistent"}, check=False)
     assert r.returncode == 0 and r.stdout.startswith("dsi-intelligence 0.1.0 (Python 3.")
+
+
+def test_help_keeps_the_options_of_one_form_together() -> None:
+    from types import SimpleNamespace
+
+    text = cli._usage(SimpleNamespace(NAME="x", SUMMARY="Does: x a [--b | --c FILE] | x d"))  # type: ignore[arg-type]
+    assert text == "dsi-intelligence x\n\nDoes\n\n  x a [--b | --c FILE]\n  x d\n"
