@@ -2,12 +2,12 @@
   "schema": "dsi.compat-map.v1",
   "product": {
     "repo": "DeFiScoring/website",
-    "baseline": "fe8ebacdc4711d25e405d65d59e47bca9daf757d"
+    "baseline": "5d69a302276261c9610a2e5e92947ff46d3a3e5b"
   },
   "pull_requests": [
     {
       "number": 1418,
-      "head": "29d893008e2bae6d504c9ef8cf1dd8e7067efcf1"
+      "head": "b9d2011badf3f828250c4eac08936b3b25d2f72c"
     }
   ],
   "licence": {
@@ -1474,6 +1474,12 @@
       "path": "worker/lib/ingest-contract.js",
       "consumers": [
         22
+      ]
+    },
+    {
+      "path": "worker/lib/lending/aave-liquidation.js",
+      "consumers": [
+        23
       ]
     },
     {
