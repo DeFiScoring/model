@@ -1,96 +1,107 @@
-"""Asks one local native process, one request at a time, with a deadline and a bound on every line. No shell and no retry."""
+"""Asks one local program one question. The process group ends on every path, which is also how a call is cancelled. No shell and no retry."""
 
 from __future__ import annotations
 
 import os
 import selectors
+import signal
 import subprocess
 import time
 from collections.abc import Mapping, Sequence
-from types import TracebackType
-from typing import Any, Self
+from typing import Any
 
-from ..core.canonical import canonical
 from ..core.errors import DsiError, fail
-from .messages import NativeError, read_answer, request
+from .messages import MAX_LINE, REQUEST, RESPONSE, read, request, write
 
 
-class Process:
-    def __init__(self, argv: Sequence[str], *, env: Mapping[str, str] | None = None, cwd: str | None = None, max_line_bytes: int = 8 * 1024 * 1024) -> None:
-        if isinstance(argv, str) or not argv or not os.path.isabs(argv[0]):
-            fail("usage", "program_path_not_absolute")
-        self._max, self._buffer, self._n, self._dead = max_line_bytes, bytearray(), 0, False
+def call(argv: Sequence[str], command: str, value: Any, *, deadline_ms: int, revision: str | None = None, env: Mapping[str, str] | None = None, cwd: str = "/") -> Any:
+    message = request(command, value, revision=revision, deadline_ms=deadline_ms)
+    line = write(REQUEST, message)
+    if isinstance(argv, str) or not argv or not os.path.isabs(argv[0]):
+        fail("usage", "program_path_not_absolute")
+    end = time.monotonic() + deadline_ms / 1000
+    try:
+        # Standard error is thrown away, because it can hold private data. The environment is only what the caller names.
+        child = subprocess.Popen(list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(env or {}), cwd=cwd, start_new_session=True)
+    except OSError:
+        fail("unavailable", "peer_not_started")
+    try:
+        got = _exchange(child, line, end)
+        _await_end(child, end)
+    finally:
+        # The child is not reaped before this, so its number cannot belong to another group.
         try:
-            # Standard error is thrown away, because it can hold private data.
-            self._child = subprocess.Popen(list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(env or {}), cwd=cwd)
-        except OSError:
-            fail("unavailable", "process_did_not_start")
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        status = child.wait()
+        _close(child)
+    answer = _only_line(got)
+    if answer["id"] != message["id"] or answer["input_digest"] != message["input_digest"]:
+        fail("usage", "answer_for_another_request")
+    if status != 0:
+        fail("unavailable", "peer_failed")
+    if answer["error"] is not None:
+        raise DsiError(answer["error"]["kind"], answer["error"]["code"])
+    return answer["output"]
 
-    def __enter__(self) -> Self:
-        return self
 
-    def __exit__(self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None) -> None:
-        self.close()
-
-    def close(self) -> None:
-        self._dead = True
-        self._child.kill()
-        self._child.wait()
-        for pipe in (self._child.stdin, self._child.stdout):
+def _close(child: subprocess.Popen[bytes]) -> None:
+    for pipe in (child.stdin, child.stdout):
+        try:
             if pipe is not None:
-                try:
-                    pipe.close()
-                except BrokenPipeError:
-                    pass
+                pipe.close()
+        except BrokenPipeError:
+            pass
 
-    def ask(self, method: str, value: Any, *, revision: str = "", timeout_ms: int = 10_000) -> Any:
-        if self._dead:
-            fail("unavailable", "process_ended")
-        self._n += 1
-        message = request(f"request.{self._n}", method, value, revision=revision, timeout_ms=timeout_ms)
-        line = canonical(message).encode() + b"\n"
-        if len(line) > self._max:
-            fail("usage", "request_too_large")
-        try:
-            return read_answer(self._exchange(line, time.monotonic() + timeout_ms / 1000), message)
-        except NativeError:
-            raise
-        except DsiError:
-            # After a missing or foreign answer nobody knows to which request the next line belongs.
-            self.close()
-            raise
 
-    def _exchange(self, line: bytes, end: float) -> bytes:
-        assert self._child.stdin is not None and self._child.stdout is not None  # noqa: S101
-        source, target = self._child.stdout.fileno(), self._child.stdin.fileno()
-        os.set_blocking(target, False)
-        rest = memoryview(line)
-        with selectors.DefaultSelector() as ready:
-            ready.register(source, selectors.EVENT_READ)
-            ready.register(target, selectors.EVENT_WRITE)
-            while (at := self._buffer.find(b"\n")) < 0:
-                left = end - time.monotonic()
-                if left <= 0:
-                    fail("unavailable", "deadline_exceeded")
-                for key, _ in ready.select(left):
-                    if key.fd == target:
-                        try:
-                            rest = rest[os.write(target, rest[:65536]) :]
-                        except BrokenPipeError:
-                            fail("unavailable", "process_closed_its_input")
-                        if not rest:
-                            ready.unregister(target)
-                    else:
-                        part = os.read(source, 65536)
-                        if not part:
-                            fail("unavailable", "process_ended")
-                        self._buffer += part
-                if len(self._buffer) > self._max and self._buffer.find(b"\n", 0, self._max) < 0:
-                    fail("unavailable", "response_too_large")
-        if rest:
-            fail("internal", "answer_before_the_request")
-        answer = bytes(self._buffer[:at])
-        del self._buffer[: at + 1]
-        if self._buffer:
-            fail("internal", "unexpected_output")
-        return answer
+def _only_line(got: bytes) -> dict[str, Any]:
+    if not got:
+        fail("unavailable", "peer_gave_no_answer")
+    line, newline, rest = got.partition(b"\n")
+    if len(line) >= MAX_LINE:
+        fail("usage", "message_too_large")
+    if not newline:
+        fail("usage", "message_truncated")
+    answer = read(RESPONSE, line)
+    if rest:
+        fail("usage", "answer_repeated")
+    return answer
+
+
+def _await_end(child: subprocess.Popen[bytes], end: float) -> None:
+    while os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is None:
+        if time.monotonic() >= end:
+            fail("unavailable", "deadline_exceeded")
+        time.sleep(0.001)
+
+
+def _exchange(child: subprocess.Popen[bytes], line: bytes, end: float) -> bytes:
+    """Everything that the program writes until it closes its output, but not more than one line can hold."""
+    assert child.stdin is not None and child.stdout is not None  # noqa: S101
+    source, target = child.stdout.fileno(), child.stdin.fileno()
+    os.set_blocking(target, False)
+    rest, got = memoryview(line), bytearray()
+    with selectors.DefaultSelector() as ready:
+        ready.register(source, selectors.EVENT_READ)
+        ready.register(target, selectors.EVENT_WRITE)
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                fail("unavailable", "deadline_exceeded")
+            for key, _ in ready.select(left):
+                if key.fd == target:
+                    try:
+                        rest = rest[os.write(target, rest[:65536]) :]
+                    except BrokenPipeError:  # A program that ends early is judged by its answer.
+                        rest = rest[:0]
+                    if not rest:
+                        ready.unregister(target)
+                        child.stdin.close()
+                else:
+                    part = os.read(source, 65536)
+                    got += part
+                    if not part:
+                        return bytes(got)
+                    if len(got) > MAX_LINE:
+                        fail("usage", "answer_repeated" if b"\n" in got[:MAX_LINE] else "message_too_large")

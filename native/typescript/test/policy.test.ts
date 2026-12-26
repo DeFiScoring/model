@@ -21,11 +21,11 @@ test("no JavaScript, no compiled file and no package folder is tracked", () => {
 });
 
 test("only the process transport touches Node, and nothing opens a network connection", () => {
-  assert.ok(sources.length >= 12);
+  assert.ok(sources.length >= 13);
   for (const [name, text] of sources) {
     const modules = [...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1] ?? "");
     const outside = modules.filter((m) => !m.startsWith("./") && !m.startsWith("../../../contracts/schemas/"));
-    assert.deepEqual(outside, name === "process.ts" ? ["node:child_process", "node:stream", "node:string_decoder"] : [], name);
+    assert.deepEqual(outside, name === "process.ts" ? ["node:child_process"] : [], name);
     assert.doesNotMatch(
       code(text),
       /(?<!async )\bfetch\s*\((?!request: Request\))|WebSocket|XMLHttpRequest|\bimport\(|\beval\(|new Function|globalThis\.process|process\.env/,

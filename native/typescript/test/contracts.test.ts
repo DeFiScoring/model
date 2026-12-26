@@ -7,6 +7,7 @@ import {
   type Budget,
   type Check,
   CONTRACTS,
+  type ContractName,
   type Decision,
   type Evidence,
   formProblems,
@@ -22,7 +23,7 @@ import {
 import { Schemas } from "../src/schema.ts";
 import { read, refused } from "./support.ts";
 
-const samples = read("native/python/eval/tests/vectors/contract-samples.v1.json") as JsonObject;
+const samples = (read("migration/contracts/vectors/contracts.v1.json") as JsonObject)["samples"] as JsonObject;
 const schema = (name: string) => read(`contracts/schemas/${name}.v1.schema.json`) as JsonObject;
 const sample = (name: string): JsonObject => samples[name] as JsonObject;
 
@@ -34,6 +35,29 @@ test("the samples are well formed, and a change is seen", async () => {
     for (const wrong of [null, [], "x", 1, true]) assert.equal(isWellFormed(name, wrong), false);
   }
   await refused("invalid_task", () => assertWellFormed("task", { ...sample("task"), goal: "SECRET".repeat(1000) }));
+});
+
+test("the shared changes give the same problems of form", () => {
+  const cases = (read("migration/contracts/vectors/contracts.v1.json") as JsonObject)["cases"] as readonly JsonObject[];
+  assert.ok(cases.length > 80);
+  for (const { contract, name, changes, problems } of cases) {
+    let value = structuredClone(sample(contract as string)) as Json;
+    for (const [pointer, change] of Object.entries(changes as JsonObject)) {
+      const path = pointer.split("/").slice(1);
+      const last = path.pop();
+      if (last === undefined) {
+        value = change;
+        continue;
+      }
+      const parent = path.reduce((v, k) => v[k] as Record<string, Json>, value as Record<string, Json>);
+      if (typeof change === "object" && change !== null && "$delete" in change) delete parent[last];
+      else if (Array.isArray(parent)) parent.splice(Number(last), Number.POSITIVE_INFINITY, change);
+      else parent[last] = change;
+    }
+    // The rules between fields belong to the native side.
+    const form = (problems as readonly string[]).filter((p) => p.startsWith("schema:"));
+    assert.deepEqual(formProblems(contract as ContractName, value), form, `${contract} ${name}`);
+  }
 });
 
 test("the types name exactly the fields of the schemas", () => {

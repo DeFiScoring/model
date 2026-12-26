@@ -5,7 +5,7 @@
  * (`compat/int-map.v1.json`) knows Workers, so this shows how one could sit in front of the client. It decides nothing about
  * permission: it hands the caller's proof to `authenticate`, and without that function it refuses every request.
  */
-import type { Client, Operation } from "./client.ts";
+import type { Client, Command } from "./client.ts";
 import { AdapterError, type Kind } from "./errors.ts";
 import { canonical, type Json, parse } from "./json.ts";
 
@@ -21,10 +21,10 @@ const STATUS: Readonly<Record<Kind, number>> = {
 
 export interface HandlerOptions {
   readonly client: Client;
-  // biome-ignore lint/suspicious/noExplicitAny: the operations of one table have different types, and each one checks its own input and output.
-  readonly operations: readonly Operation<any, any>[];
-  /** Asks the native authority whether this proof is good for this operation. It never throws the proof into a message. */
-  readonly authenticate?: (proof: string, operation: string) => Promise<boolean>;
+  // biome-ignore lint/suspicious/noExplicitAny: the commands of one table have different types, and each one checks its own input and output.
+  readonly commands: readonly Command<any, any>[];
+  /** Asks the native authority whether this proof is good for this command. It never throws the proof into a message. */
+  readonly authenticate?: (proof: string, command: string) => Promise<boolean>;
   readonly deadlineMs: number;
   readonly maxBodyBytes?: number;
 }
@@ -38,7 +38,7 @@ const HEADERS = {
 const reply = (status: number, body: Json) => new Response(canonical(body), { status, headers: HEADERS });
 const refusal = (status: number, code: string) => reply(status, { error: code });
 
-async function readBody(request: Request, limit: number): Promise<string> {
+async function readBody(request: Request, limit: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = request.body?.getReader();
@@ -49,7 +49,7 @@ async function readBody(request: Request, limit: number): Promise<string> {
     // The length in the header is only a claim, so the bytes count.
     if (size > limit) {
       await reader?.cancel();
-      throw new AdapterError("usage", "document_too_large");
+      throw new AdapterError("usage", "message_too_large");
     }
     chunks.push(part.value);
   }
@@ -59,31 +59,27 @@ async function readBody(request: Request, limit: number): Promise<string> {
     all.set(c, at);
     at += c.byteLength;
   }
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(all);
-  } catch {
-    throw new AdapterError("usage", "not_utf8");
-  }
+  return all;
 }
 
 export function handler(options: HandlerOptions): { fetch(request: Request): Promise<Response> } {
   if (options.client.transportKind !== "mock") throw new AdapterError("refused", "handler_is_mock_only");
-  const operations = new Map(options.operations.map((o) => [`/v0/${o.name}`, o]));
+  const commands = new Map(options.commands.map((o) => [`/v1/${o.name}`, o]));
   const { authenticate } = options;
   return {
     async fetch(request) {
       try {
-        const operation = operations.get(new URL(request.url).pathname);
-        if (!operation) return refusal(404, "operation_unknown");
+        const command = commands.get(new URL(request.url).pathname);
+        if (!command) return refusal(404, "unknown_command");
         if (request.method !== "POST") return refusal(405, "method_not_allowed");
         const proof = /^Bearer ([\x21-\x7e]{1,4096})$/.exec(request.headers.get("authorization") ?? "")?.[1];
         if (!authenticate || !proof) return refusal(401, "not_authenticated");
-        if ((await authenticate(proof, operation.name)) !== true) return refusal(403, "not_allowed");
+        if ((await authenticate(proof, command.name)) !== true) return refusal(403, "not_allowed");
         if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
           return refusal(415, "content_type_not_json");
         }
         const input = parse(await readBody(request, options.maxBodyBytes ?? 256 * 1024));
-        const output: Json = await options.client.call(operation, input, { deadlineMs: options.deadlineMs, signal: request.signal });
+        const output: Json = await options.client.call(command, input, { deadlineMs: options.deadlineMs, signal: request.signal });
         return reply(200, { mode: "mock", output });
       } catch (error) {
         // An unknown error can hold anything, so only its class leaves.
