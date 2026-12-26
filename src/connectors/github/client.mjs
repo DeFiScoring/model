@@ -7,7 +7,7 @@ import { utcMillis } from "../../contracts/index.mjs";
 const HOST = "https://api.github.com";
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 const ENDPOINTS = [
-  /^$/, /^\/git\/ref\/heads\/[\w./-]+$/, /^\/issues\/\d+$/, /^\/pulls$/, /^\/pulls\/\d+$/, /^\/pulls\/\d+\/files$/,
+  /^$/, /^\/git\/ref\/heads\/[\w./-]+$/, /^\/git\/commits\/[0-9a-f]{40}$/, /^\/issues\/\d+$/, /^\/pulls$/, /^\/pulls\/\d+$/, /^\/pulls\/\d+\/files$/,
   /^\/commits\/[0-9a-f]{40}\/check-runs$/, /^\/actions\/runs$/, /^\/actions\/runs\/\d+\/jobs$/, /^\/actions\/runs\/\d+\/artifacts$/,
 ];
 const PARAMS = new Set(["state", "per_page", "page", "filter", "head_sha", "after", "before"]);
@@ -65,7 +65,8 @@ export function createClient({ repo, transport, cache = new Map(), maxPages = 30
    */
   async function list(value, key = null) {
     const items = new Map();
-    const visited = new Set();
+    const visited = new Set(), pages = new Map();
+    const idOf = (row) => String(row.id ?? row.number ?? row.filename);
     let url = value;
     let total = null;
     let reason = null;
@@ -80,13 +81,19 @@ export function createClient({ repo, transport, cache = new Map(), maxPages = 30
       if (!Array.isArray(rows)) { reason = "unexpected_shape"; break; }
       if (key && Number.isInteger(r.body.total_count)) { if (total !== null && total !== r.body.total_count) reason = "total_changed"; total = r.body.total_count; }
       for (const row of rows) {
-        const id = String(row.id ?? row.number ?? row.filename);
+        const id = idOf(row);
         if (items.has(id)) reason ??= "list_changed_between_pages";
         items.set(id, row);
       }
+      pages.set(href, rows.map(idOf).join());
       url = nextLink(r.link);
     }
     if (!reason && total !== null && total !== items.size) reason = "short_of_total";
+    // An entry that disappears moves the others forward, so one can slip between two pages. Then an earlier page looks different now.
+    if (!reason && total === null) for (const [href, ids] of [...pages].slice(0, -1)) {
+      let again; try { again = (await get(href)).body; } catch (e) { if (e.code === "rate_limited") throw e; again = null; }
+      if (!Array.isArray(again) || again.map(idOf).join() !== ids) { reason = "list_changed_between_pages"; break; }
+    }
     return { items: [...items.values()], complete: reason === null, reason };
   }
 
@@ -111,9 +118,16 @@ export const httpTransport = ({ token = null, fetch: f = globalThis.fetch, clock
   return { status: r.status, headers: Object.fromEntries([...r.headers].filter(([k]) => KEEP.has(k))), body: await r.text(), at: clock().toISOString() };
 };
 
-/** Records each exchange, without request headers, so that no credential reaches the file. */
-export const recordingTransport = (inner, log) => async (req) => {
-  const r = await inner(req);
+/** Answers of an earlier recording, for conditional requests. */
+export const cacheFrom = (log) => new Map(log.filter((e) => e.status === 200 && e.headers?.etag).map((e) => [e.url, { etag: e.headers.etag, body: typeof e.body === "string" ? e.body : JSON.stringify(e.body), link: e.headers.link ?? null }]));
+
+/**
+ * Records each exchange, without request headers, so that no credential reaches the file. An answer "not modified"
+ * is recorded with the body it stands for, so that the new recording can be replayed alone.
+ */
+export const recordingTransport = (inner, log, cache = new Map()) => async (req) => {
+  const r = await inner(req), old = r.status === 304 ? cache.get(req.url) : null;
+  if (old) { log.push({ url: req.url, conditional: true, revalidated: true, status: 200, headers: { etag: old.etag, ...(old.link ? { link: old.link } : {}) }, body: old.body, at: r.at }); return r; }
   log.push({ url: req.url, conditional: "if-none-match" in req.headers, status: r.status, headers: r.headers ?? {}, body: r.body, at: r.at });
   return r;
 };
