@@ -23,6 +23,11 @@ export function saveIndex(dir, built) {
   return file;
 }
 
+const intact = new WeakSet();
+const freeze = (v) => { if (v !== null && typeof v === "object") { for (const k in v) freeze(v[k]); Object.freeze(v); } return v; };
+/** True for an index whose bytes loadIndex() has checked. It is frozen, so it still holds the same content. */
+export const isIntact = (built) => intact.has(built);
+
 export function loadIndex(dir, repo, commit) {
   let raw;
   try { raw = readFileSync(fileOf(dir, repo, commit), "utf8"); } catch (e) { if (e.code === "ENOENT") fail("unavailable", "index_missing", "build it first"); throw e; }
@@ -32,5 +37,6 @@ export function loadIndex(dir, repo, commit) {
   const built = JSON.parse(body);
   // Other rules give other answers, so an index of an older extractor never answers a query.
   if (built.index.extractor.digest !== EXTRACTOR.digest) fail("drift", "index_not_reusable", "the extractor changed, run a full build");
+  intact.add(freeze(built));
   return built;
 }

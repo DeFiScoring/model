@@ -3,7 +3,7 @@
   "max_bytes": 1048576,
   "comment": "Rules run in this order and the first match names the exclusion. An excluded file keeps its path and reason only. Its content is never parsed.",
   "exclude": [
-    { "reason": "restricted-heldout", "patterns": ["^(?:test/)?evaluation/", "(?:^|/)(?:heldout|held-out|holdout|eval-answers|blind)/", "^tools/intel/bench/", "^tools/intel/replay/data/", "(?:^|/)answer-key[^/]*$"] },
+    { "reason": "restricted-heldout", "patterns": ["^(?:test/)?evaluation/", "(?:^|/)(?:held[-_]?out|holdouts?|eval-answers|blind)/", "^tools/intel/bench/", "^tools/intel/replay/data/", "(?:^|/)answer[-_]key[^/]*$"] },
     { "reason": "secret-file", "patterns": ["(?:^|/)\\.env(?:$|[._-])", "(?:^|/)\\.dev\\.vars", "(?:^|/)\\.(?:npmrc|netrc|pgpass|htpasswd)$", "(?:^|/)id_(?:rsa|dsa|ecdsa|ed25519)", "\\.(?:pem|key|p12|pfx|jks|keystore|kdbx|p8)$"] },
     { "reason": "dependency", "patterns": ["(?:^|/)node_modules/", "(?:^|/)vendor/"] },
     { "reason": "generated", "patterns": ["^(?:dist|_site|coverage|\\.wrangler)/", "(?:^|/)package-lock\\.json$", "\\.min\\.(?:js|css)$", "\\.map$"] }

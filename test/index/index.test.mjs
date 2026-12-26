@@ -5,7 +5,7 @@ import path from "node:path";
 import { syntheticRepo, tempDir } from "../support/repo.mjs";
 import { buildIndex, updateIndex } from "../../src/index/index.mjs";
 import { cite, findSymbols, impact, requireRevision, resolveCitation } from "../../src/index/query.mjs";
-import { DEFAULT_POLICY } from "../../src/index/policy.mjs";
+import { DEFAULT_POLICY, compilePolicy } from "../../src/index/policy.mjs";
 import { loadIndex, saveIndex } from "../../src/index/store.mjs";
 import { measure } from "../../src/index/measure.mjs";
 import { main } from "../../src/cli/dsi.mjs";
@@ -290,4 +290,17 @@ test("the CLI builds, updates and answers from a private store", async (t) => {
   assert.equal((await run(b, "cite", "src/plugin.js:0-6")).out[0].start_line, 1);
   assert.equal((await run(b, "impact", "absent.js")).code, 2);
   assert.equal((await run(b, "nope")).code, 2);
+});
+
+test("a loaded index is frozen and checked once, and a changed copy is still refused", (t) => {
+  const repo = syntheticRepo(t); repo.commit({ "src/a.js": "export const a = 1;\n" }); const dir = tempDir(t), one = buildIndex({ repo: repo.dir, name: "example/app", rev: "HEAD" }); saveIndex(dir, one);
+  const loaded = loadIndex(dir, "example/app", one.index.commit); assert.throws(() => { loaded.index.files["src/a.js"].blob = "x"; }, TypeError); assert.throws(() => { loaded.facts["src/b.js"] = {}; }, TypeError); assert.throws(() => { loaded.digest = "x"; }, TypeError);
+  repo.commit({ "src/a.js": "export const a = 2;\n" }); assert.equal(updateIndex(loaded, { repo: repo.dir, rev: "HEAD" }).digest, buildIndex({ repo: repo.dir, name: "example/app", rev: "HEAD" }).digest);
+  const copy = structuredClone(loaded); copy.facts["src/a.js"].symbols = []; assert.throws(() => updateIndex(copy, { repo: repo.dir, rev: "HEAD" }), { code: "index_corrupt" });
+});
+
+test("other spellings of held-out directories are left out too", () => {
+  const p = compilePolicy(), why = (path) => p.excluded({ validPath: true, mode: "100644", type: "blob", path, bytes: 1 });
+  for (const path of ["holdouts/a.mjs", "pkg/held_out/a.mjs", "HeldOut/a.mjs", "test/holdout/a.mjs", "docs/answer_key.md"]) assert.equal(why(path), "restricted-heldout", path);
+  for (const path of ["src/holdouts.mjs", "src/withheld/output.mjs"]) assert.equal(why(path), null, path);
 });

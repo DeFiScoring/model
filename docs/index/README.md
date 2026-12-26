@@ -21,7 +21,7 @@ dsi index impact --repo DIR --name OWNER/REPO --rev REV src/store.js#latest
 
 ## Updates
 
-An update parses changed blobs only and then links every file again, so it must equal a full build. `delta.invalidated` lists each file that reaches a change through any edge in the old or new graph. It is wide on purpose. A changed extractor or policy, or a damaged index, is refused with `index_not_reusable`. Build it again then.
+An update parses changed blobs only and then links every file again, so it must equal a full build. An index from the store is checked once, while it is read, and is frozen after that. `delta.invalidated` lists each file that reaches a change through any edge in the old or new graph. It is wide on purpose. A changed extractor or policy, or a damaged index, is refused with `index_not_reusable`. Build it again then.
 
 Impact has no depth limit unless you set one. When a limit leaves something out, the answer says so in `cut`.
 

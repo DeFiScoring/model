@@ -5,6 +5,7 @@ import { listTree, readBlobs, resolveCommit } from "../git/objects.mjs";
 import { DEFAULT_POLICY, compilePolicy } from "./policy.mjs";
 import { EXTRACTOR, extractFacts } from "./facts.mjs";
 import { link } from "./link.mjs";
+import { isIntact } from "./store.mjs";
 
 export { EXTRACTOR };
 
@@ -90,7 +91,8 @@ function relinked(old, next) {
 export function updateIndex(previous, { repo, rev, policy = DEFAULT_POLICY }) {
   const old = previous.index;
   if (old.extractor.digest !== EXTRACTOR.digest || old.policy_digest !== compilePolicy(policy).digest) fail("drift", "index_not_reusable", "the extractor or policy changed, run a full build");
-  if (digest(old) !== previous.digest || digest(previous.facts) !== previous.facts_digest) fail("drift", "index_corrupt");
+  // The digests take as long as the rest of an update, so an index that was checked while it was read is not checked again.
+  if (!isIntact(previous) && (digest(old) !== previous.digest || digest(previous.facts) !== previous.facts_digest)) fail("drift", "index_corrupt");
   const commit = resolveCommit(repo, rev);
   const next = assemble(old.repo, commit, collect(repo, commit, policy, { files: old.files, facts: previous.facts }));
   const all = new Set([...Object.keys(old.files), ...Object.keys(next.index.files)]);
