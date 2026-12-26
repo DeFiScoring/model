@@ -1,7 +1,8 @@
-"""Asks the installed authority for what an analyst may and may not do. It runs with the interpreter of the Python part.
+"""Opens a session at the installed authority for a synthetic analyst. It runs with the interpreter of the Python part.
 
-guard.py FOLDER AUTHORITY prints one JSON object: the name of each request and "allow" or the code of its refusal. All keys and people are
-synthetic, they are made for this run, and they approve nothing outside FOLDER.
+guard.py FOLDER AUTHORITY prints one JSON object: the name of each request of the analyst and "allow" or the code of its refusal.
+guard.py FOLDER AUTHORITY GATEWAY takes the pin of a model server and writes FOLDER/authority.json for `dsi ask --authority`.
+All keys and people are synthetic, they are made for this run, and they approve nothing outside FOLDER.
 """
 
 import base64
@@ -9,6 +10,7 @@ import json
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,7 @@ from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.wire import call
 
 Json = dict[str, Any]
+PLACES = (("state", "authority"), ("anchor", "anchor"), ("policy", "policy.json"))
 SESSION = "application/vnd.dsi.session-request.v1+json"
 ACTOR = {"id": "analyst", "role": "repository-analyst", "kind": "model"}
 TOOLS = {n: {"version": "1.0.0", "digest": digest(f"synthetic-tool:{n}")} for n in ("repo-reader", "worktree-editor", "pr-submitter", "model-gateway")}
@@ -51,11 +54,15 @@ def trust(owner: Ed25519PrivateKey, analyst: Ed25519PrivateKey) -> Json:
     return {**policy, "operations": {"knowledge_admit": rule}}
 
 
-def main(folder: Path, program: str) -> None:
+Ask = Callable[[str, Json], Any]
+
+
+def opened(folder: Path, program: str, gateway: Json) -> tuple[Ask, str]:
+    """A new authority in the folder with these tools, and the session of the analyst."""
     key = Ed25519PrivateKey.generate()
-    for name, value in (("policy", trust(Ed25519PrivateKey.generate(), key)), ("tools", TOOLS)):
+    for name, value in (("policy", trust(Ed25519PrivateKey.generate(), key)), ("tools", {**TOOLS, **gateway})):
         (folder / f"{name}.json").write_text(json.dumps(value))
-    places = [x for n, p in (("state", "authority"), ("anchor", "anchor"), ("policy", "policy.json")) for x in (f"--{n}", str(folder / p))]
+    places = [x for n, p in PLACES for x in (f"--{n}", str(folder / p))]
     subprocess.run([program, "init", *places], check=True, stdout=subprocess.DEVNULL, timeout=30)
 
     def ask(command: str, value: Json) -> Any:
@@ -67,7 +74,21 @@ def main(folder: Path, program: str) -> None:
     body = canonical(wish).encode()
     signature = key.sign(f"DSSEv1 {len(SESSION)} {SESSION} {len(body)} ".encode() + body)
     envelope = {"payloadType": SESSION, "payload": text(body), "signatures": [{"keyid": "key-analyst", "sig": text(signature)}]}
-    session = ask("session.open", {"envelope": envelope})["session"]
+    return ask, ask("session.open", {"envelope": envelope})["session"]
+
+
+def write_session(folder: Path, program: str, gateway: Json) -> None:
+    """The file for the assistant. It holds the token, so only its owner may read it."""
+    _, session = opened(folder, program, gateway)
+    who = {"role": ACTOR["role"], "actor": ACTOR["id"], "purpose": "answer", "task_id": "task.read", "session": session}
+    places = {name: str(folder / place) for name, place in (*PLACES, ("tools", "tools.json"))}
+    file = folder / "authority.json"
+    file.touch(0o600)
+    file.write_text(json.dumps({"program": program, **places, "sessions": [who]}))
+
+
+def ask_everything(folder: Path, program: str) -> None:
+    ask, session = opened(folder, program, {})
 
     def permission(**over: Any) -> Json:
         p: Json = {"schema": "dsi.permission.v1", "id": "request.one", "actor": ACTOR, "task_id": "task.read", "purpose": "answer", "operation": "repo_read"}
@@ -102,4 +123,7 @@ def main(folder: Path, program: str) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), sys.argv[2])
+    if len(sys.argv) > 3:
+        write_session(Path(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3]))
+    else:
+        ask_everything(Path(sys.argv[1]), sys.argv[2])
