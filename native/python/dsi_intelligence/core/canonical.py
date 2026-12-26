@@ -7,6 +7,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
+from json.encoder import encode_basestring
 from typing import Any
 
 MAX_SAFE = 2**53 - 1
@@ -45,6 +46,8 @@ def utf8(s: str) -> bytes:
 
 def quote(s: str) -> str:
     """JSON string without escapes that are not needed."""
+    if s.isascii():
+        return encode_basestring(s)
     # Two halves of one character are one character, however they were joined.
     if _ESCAPE.search(s) is None:
         return f'"{s}"'
@@ -86,43 +89,37 @@ def _shortest(v: float) -> tuple[str, int]:
 
 def canonical(value: Any) -> str:
     """Deterministic JSON: sorted keys, no whitespace. Raises on values that JSON would silently drop or change."""
-    out: list[str] = []
-    _write(value, out)
-    return "".join(out)
-
-
-def _write(v: Any, out: list[str]) -> None:
-    if v is None:
-        out.append("null")
-    elif v is True:
-        out.append("true")
-    elif v is False:
-        out.append("false")
-    elif isinstance(v, str):
-        out.append(quote(v))
-    elif isinstance(v, int | float):
-        out.append(number(v))
-    elif isinstance(v, list | tuple):
-        out.append("[")
-        for i, x in enumerate(v):
-            if i:
-                out.append(",")
-            _write(x, out)
-        out.append("]")
-    elif isinstance(v, Mapping):
-        out.append("{")
-        for i, k in enumerate(_keys(v)):
-            out.append(f"{',' if i else ''}{quote(k)}:")
-            _write(v[k], out)
-        out.append("}")
-    else:
-        raise TypeError(f"canonical: unsupported {type(v).__name__}")
+    # Every store digests with this, so the common exact types come first and the general checks last.
+    t = type(value)
+    if t is str:
+        return quote(value)
+    if value is None:
+        return "null"
+    if t is int:
+        return number(value)
+    if t is dict:
+        return "{" + ",".join([f"{quote(k)}:{canonical(value[k])}" for k in _keys(value)]) + "}"
+    if t is list or isinstance(value, list | tuple):
+        return "[" + ",".join([canonical(x) for x in value]) + "]"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, str):
+        return quote(value)
+    if isinstance(value, int | float):
+        return number(value)
+    if isinstance(value, Mapping):
+        return canonical(dict(value))
+    raise TypeError(f"canonical: unsupported {t.__name__}")
 
 
 def _keys(v: Mapping[str, Any]) -> list[str]:
-    if not all(isinstance(k, str) for k in v):
-        raise TypeError("canonical: only text keys")
-    return sorted(v, key=u16)
+    try:
+        ascii_only = "".join(v).isascii()
+    except TypeError:
+        raise TypeError("canonical: only text keys") from None
+    return sorted(v) if ascii_only else sorted(v, key=u16)
 
 
 def digest(value: Any) -> str:
