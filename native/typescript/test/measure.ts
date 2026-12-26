@@ -2,16 +2,16 @@
 // Run: npm run measure
 import { performance } from "node:perf_hooks";
 import { Client, canonicalDigest } from "../src/index.ts";
-import { any, peer } from "./support.ts";
+import { any, service } from "./support.ts";
 
 const round = (n: number) => Math.round(n * 100) / 100;
-for (const inFlight of [4, 8]) {
-  const client = new Client({ transport: peer("serve"), maxInFlight: inFlight });
+for (const inFlight of [2, 4]) {
+  const client = new Client({ transport: service(), maxInFlight: inFlight });
   const times: number[] = [];
   let failed = 0;
   let next = 0;
-  const calls = inFlight * 500;
-  await client.call(canonicalDigest, { value: "warm" }, { deadlineMs: 10_000 });
+  const calls = inFlight * 30;
+  await client.call(canonicalDigest, { text: "1" }, { deadlineMs: 10_000 });
   const start = performance.now();
   await Promise.all(
     Array.from({ length: inFlight }, async () => {
@@ -21,7 +21,7 @@ for (const inFlight of [4, 8]) {
         // Every tenth call is refused by the service, because a refusal costs time too.
         const call = client.call(
           n % 10 === 9 ? any("unknown") : canonicalDigest,
-          { value: { n, text: "x".repeat(1000) } },
+          { text: JSON.stringify({ n, text: "x".repeat(1000) }) },
           { deadlineMs: 10_000 },
         );
         await call.catch(() => failed++);
@@ -30,7 +30,6 @@ for (const inFlight of [4, 8]) {
     }),
   );
   const seconds = (performance.now() - start) / 1000;
-  await client.close();
   times.sort((a, b) => a - b);
   const at = (q: number) => round(times[Math.ceil(times.length * q) - 1] ?? Number.NaN);
   process.stdout.write(

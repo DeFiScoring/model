@@ -1,26 +1,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canonical, digest, type Json, type JsonObject, parse } from "../src/index.ts";
+import { canonical, digest, isDecimalText, isIntegerText, isUint256Text, type Json, type JsonObject, parse } from "../src/index.ts";
 import { read, refused } from "./support.ts";
 
-test("every shared vector gives the same bytes and the same digest", async () => {
-  const cases = (read("native/python/eval/tests/vectors/canonical.v1.json") as JsonObject)["cases"] as readonly JsonObject[];
-  assert.ok(cases.length > 30);
-  for (const c of cases) {
-    const value = parse(c["json"] as string);
-    assert.equal(canonical(value), c["canonical"], String(c["name"]));
-    assert.equal(await digest(value), c["digest"], String(c["name"]));
+test("the shared documents give the same text and the same digest, or the same refusal", async () => {
+  const { accepted, refused: bad } = read("migration/contracts/vectors/documents.v1.json") as Record<"accepted" | "refused", JsonObject[]>;
+  assert.ok(accepted.length + bad.length > 60);
+  for (const c of [...accepted, ...bad]) {
+    const data = typeof c["text"] === "string" ? new TextEncoder().encode(c["text"]) : Buffer.from(c["base64"] as string, "base64");
+    if (c["strict"] !== null) await refused(c["strict"] as string, () => parse(data));
+    else {
+      assert.equal(canonical(parse(data)), c["canonical"], String(c["name"]));
+      assert.equal(await digest(parse(data)), c["digest"], String(c["name"]));
+    }
+  }
+});
+
+test("the shared amounts keep their form", () => {
+  const cases = (read("migration/contracts/vectors/exact.v1.json") as JsonObject)["cases"] as readonly JsonObject[];
+  assert.ok(cases.length > 20);
+  for (const { text, integer_string, decimal_string, uint256 } of cases) {
+    assert.deepEqual(
+      [isIntegerText(text), isDecimalText(text), isUint256Text(text)],
+      [integer_string, decimal_string, uint256],
+      String(text),
+    );
   }
 });
 
 test("a document is read strictly", async () => {
   for (const [text, code] of [
-    ['{"a":1,"a":2}', "duplicate_key"],
-    ['{"a":1,"\\u0061":2}', "duplicate_key"],
-    ['{"__proto__":1,"__proto__":2}', "duplicate_key"],
+    ['{"a":1,"a":2}', "duplicate_name"],
+    ['{"a":1,"\\u0061":2}', "duplicate_name"],
+    ['{"__proto__":1,"__proto__":2}', "duplicate_name"],
     ["9007199254740992", "unsafe_integer"],
     ["-9007199254740993", "unsafe_integer"],
-    ["1e999", "non_finite_number"],
+    ["1e999", "number_out_of_range"],
     ["NaN", "malformed_json"],
     ["01", "malformed_json"],
     ["1.", "malformed_json"],
@@ -37,11 +52,10 @@ test("a document is read strictly", async () => {
     ["", "malformed_json"],
     ["\u00a01", "malformed_json"],
     ["nul", "malformed_json"],
-    ["[".repeat(100_000), "nested_too_deeply"],
+    ["[".repeat(100_000), "nested_too_deep"],
   ] as const) {
     await refused(code, () => parse(text));
   }
-  await refused("document_too_large", () => parse("[1,2]", { maxChars: 3 }));
 });
 
 test("it agrees with JSON.parse on everything that both accept", () => {
@@ -62,7 +76,8 @@ test("it agrees with JSON.parse on everything that both accept", () => {
     return Object.fromEntries(Array.from({ length: next(5) }, () => [`k${next(9)}`, make(depth + 1)]));
   };
   for (let i = 0; i < 3000; i++) {
-    const text = JSON.stringify(make(0), null, next(3));
+    const text = JSON.stringify(make(0), null, next(3)).toWellFormed();
+    if (/\\ud[89a-f]/.test(text)) continue; // A lone surrogate is refused, and the shared vectors cover it.
     assert.deepEqual(parse(text), JSON.parse(text));
   }
 });
@@ -88,5 +103,5 @@ test("what JSON cannot hold is refused", async () => {
     new Array(1),
     Symbol("x"),
   ];
-  for (const v of bad) await refused(typeof v === "number" ? "non_finite_number" : "unsupported_type", () => canonical(v as Json));
+  for (const v of bad) await refused(typeof v === "number" ? "number_out_of_range" : "not_json", () => canonical(v as Json));
 });

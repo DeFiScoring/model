@@ -7,18 +7,39 @@ const refuse = (code: string): never => {
   throw new AdapterError("usage", code);
 };
 
-const NUMBER = /-?(?:0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/y;
+const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: JSON forbids raw control characters in a text, so this pattern has to name them.
 const PLAIN = /[^"\\\u0000-\u001f]*/y;
 const SHORT: Readonly<Record<string, string>> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
 
+const MAX_DEPTH = 64;
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+function decode(data: Uint8Array): string {
+  try {
+    return decoder.decode(data);
+  } catch {
+    return refuse("invalid_utf8");
+  }
+}
+
+/** One number, or a refusal when a double cannot hold what the text says. */
+function exact(text: string): number {
+  const digits = (text.split(/e/i)[0] ?? "").replace(/[-.]/g, "").replace(/^0+|0+$/g, "");
+  const value = Number(text);
+  if (!Number.isFinite(value) || (value === 0 && digits !== "")) return refuse("number_out_of_range");
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) return refuse("unsafe_integer");
+  if (digits.length > 17) return refuse("inexact_number");
+  return value === 0 ? 0 : value;
+}
+
 /**
- * Reads one JSON document strictly. `JSON.parse` keeps the last of two equal keys and rounds large integers without a word.
- * Here both are refused, so a digest never hides a changed value.
+ * Reads one JSON document by the strict rules of `migration/contracts/README.md`. `JSON.parse` keeps the last of two equal
+ * names and rounds large integers without a word. Here everything is refused that two languages could read in different ways.
  */
-export function parse(text: string, limits: { readonly maxChars?: number; readonly maxDepth?: number } = {}): Json {
-  if (text.length > (limits.maxChars ?? 8 * 1024 * 1024)) refuse("document_too_large");
-  const maxDepth = limits.maxDepth ?? 200;
+export function parse(data: string | Uint8Array): Json {
+  const text = typeof data === "string" ? data : decode(data);
+  if (text.startsWith("\ufeff")) refuse("byte_order_mark");
   let at = 0;
 
   const space = () => {
@@ -37,7 +58,7 @@ export function parse(text: string, limits: { readonly maxChars?: number; readon
       out += run;
       at += run.length;
       const c = text.charAt(at++);
-      if (c === '"') return out;
+      if (c === '"') return out.isWellFormed() ? out : refuse("lone_surrogate");
       if (c !== "\\") refuse("malformed_json");
       const e = text.charAt(at++);
       if (e === "u") {
@@ -53,10 +74,7 @@ export function parse(text: string, limits: { readonly maxChars?: number; readon
     const m = NUMBER.exec(text);
     if (!m) return refuse("malformed_json");
     at += m[0].length;
-    const value = Number(m[0]);
-    if (!Number.isFinite(value)) refuse("non_finite_number");
-    if (m[1] === undefined && m[2] === undefined && !Number.isSafeInteger(value)) refuse("unsafe_integer");
-    return value;
+    return exact(m[0]);
   };
   const word = (literal: string, value: Json): Json => {
     if (!text.startsWith(literal, at)) refuse("malformed_json");
@@ -91,7 +109,7 @@ export function parse(text: string, limits: { readonly maxChars?: number; readon
     for (;;) {
       space();
       const key = string();
-      if (Object.hasOwn(out, key)) refuse("duplicate_key");
+      if (Object.hasOwn(out, key)) refuse("duplicate_name");
       space();
       expect(":");
       // defineProperty, because assignment to "__proto__" would change the prototype and lose the key.
@@ -104,9 +122,9 @@ export function parse(text: string, limits: { readonly maxChars?: number; readon
     }
   };
   const value = (depth: number): Json => {
-    if (depth > maxDepth) refuse("nested_too_deeply");
     space();
     const c = text.charAt(at);
+    if ((c === "{" || c === "[") && depth >= MAX_DEPTH) refuse("nested_too_deep");
     let out: Json;
     if (c === "{") out = object(depth + 1);
     else if (c === "[") out = list(depth + 1);
@@ -126,33 +144,26 @@ export function parse(text: string, limits: { readonly maxChars?: number; readon
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The canonical bytes of DSI: sorted keys, no white space. It refuses what JSON would drop or change without a word. */
+/** The canonical text of DSI: names in the order of their UTF-16 code units, no white space. It refuses what `parse` refuses. */
 export function canonical(value: Json): string {
-  if (value === null || typeof value === "boolean" || typeof value === "string") return JSON.stringify(value);
+  if (value === null || typeof value === "boolean") return String(value);
+  if (typeof value === "string") return value.isWellFormed() ? JSON.stringify(value) : refuse("lone_surrogate");
   if (typeof value === "number") {
-    if (!Number.isFinite(value)) return refuse("non_finite_number");
-    return JSON.stringify(value);
+    if (!Number.isFinite(value)) return refuse("number_out_of_range");
+    // A whole number beyond 2^53 - 1 has lost digits already. Large amounts travel as text.
+    return Number.isInteger(value) && !Number.isSafeInteger(value) ? refuse("unsafe_integer") : JSON.stringify(value);
   }
   if (Array.isArray(value))
-    return `[${Array.from(value as readonly Json[], (v) => canonical(v === undefined ? refuse("unsupported_type") : v)).join(",")}]`;
-  if (typeof value !== "object") return refuse("unsupported_type");
+    return `[${Array.from(value as readonly Json[], (v) => canonical(v === undefined ? refuse("not_json") : v)).join(",")}]`;
+  if (typeof value !== "object") return refuse("not_json");
   const proto: unknown = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return refuse("unsupported_type");
+  if (proto !== Object.prototype && proto !== null) return refuse("not_json");
   const object = value as JsonObject;
   const row = (k: string) => {
     const v = object[k];
-    return `${JSON.stringify(k)}:${canonical(v === undefined ? refuse("unsupported_type") : v)}`;
+    return `${canonical(k)}:${canonical(v === undefined ? refuse("not_json") : v)}`;
   };
   return `{${Object.keys(object).sort(compare).map(row).join(",")}}`;
-}
-
-/**
- * Refuses whole numbers beyond 2^53 - 1. A number in this language is a double, so such a value has lost digits already.
- * `canonical()` cannot know that, so the client asks this before it sends anything. Large amounts travel as text.
- */
-export function assertExactIntegers(value: Json): void {
-  if (typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value)) refuse("unsafe_integer");
-  if (value !== null && typeof value === "object") for (const v of Object.values(value)) assertExactIntegers(v);
 }
 
 const encoder = new TextEncoder();

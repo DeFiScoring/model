@@ -1,27 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Client, canonicalDigest, digest, handler, MockTransport } from "../src/index.ts";
+import { Client, canonicalDigest, digest, handler, MockTransport, sha256 } from "../src/index.ts";
 import { ProcessTransport } from "../src/process.ts";
 import { refused } from "./support.ts";
 
-const mock = new MockTransport(async (r) => ({ output: { digest: await digest((r.input as { value: number }).value) } }));
+const mock = new MockTransport(async (r) => {
+  const { text } = r.input as { text: string };
+  return { output: { canonical: text, digest: await sha256(text) } };
+});
 const client = new Client({ transport: mock });
 const seen: string[] = [];
 const options = {
   client,
-  operations: [canonicalDigest],
+  commands: [canonicalDigest],
   deadlineMs: 1000,
   maxBodyBytes: 1000,
-  authenticate: async (proof: string, operation: string) => {
-    seen.push(operation);
+  authenticate: async (proof: string, command: string) => {
+    seen.push(command);
     return proof === "good";
   },
 };
-const ask = (path = "/v0/canonical.digest", init: RequestInit = {}) =>
+const ask = (path = "/v1/canonical.digest", init: RequestInit = {}) =>
   new Request(`https://dsi.invalid${path}`, {
     method: "POST",
     headers: { authorization: "Bearer good", "content-type": "application/json" },
-    body: '{"value":1}',
+    body: '{"text":"1"}',
     ...init,
   });
 
@@ -30,7 +33,7 @@ test("an answer says that it is a mock", async () => {
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("x-dsi-mode"), "mock");
   assert.equal(r.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await r.json(), { mode: "mock", output: { digest: await digest(1) } });
+  assert.deepEqual(await r.json(), { mode: "mock", output: { canonical: "1", digest: await digest(1) } });
 });
 
 test("everything else is refused before the client is asked", async () => {
@@ -39,18 +42,18 @@ test("everything else is refused before the client is asked", async () => {
   const json = { authorization: "Bearer good", "content-type": "application/json" };
   const { authenticate: _, ...open } = options;
   for (const [status, code, answer] of [
-    [404, "operation_unknown", h.fetch(ask("/v0/score.wallet"))],
-    [404, "operation_unknown", h.fetch(ask("/v1/canonical.digest"))],
-    [405, "method_not_allowed", h.fetch(new Request("https://dsi.invalid/v0/canonical.digest"))],
+    [404, "unknown_command", h.fetch(ask("/v1/score.wallet"))],
+    [404, "unknown_command", h.fetch(ask("/v2/canonical.digest"))],
+    [405, "method_not_allowed", h.fetch(new Request("https://dsi.invalid/v1/canonical.digest"))],
     [401, "not_authenticated", h.fetch(ask(undefined, { headers: { "content-type": "application/json" } }))],
     [401, "not_authenticated", h.fetch(ask(undefined, { headers: { ...json, authorization: "Basic good" } }))],
     [401, "not_authenticated", handler(open).fetch(ask())],
     [403, "not_allowed", h.fetch(ask(undefined, { headers: { ...json, authorization: "Bearer SECRET" } }))],
     [415, "content_type_not_json", h.fetch(ask(undefined, { headers: { ...json, "content-type": "text/plain" } }))],
-    [400, "document_too_large", h.fetch(ask(undefined, { body: `{"value":"${"x".repeat(2000)}"}` }))],
-    [400, "duplicate_key", h.fetch(ask(undefined, { body: '{"value":1,"value":2}' }))],
-    [400, "not_utf8", h.fetch(ask(undefined, { body: new Uint8Array([0x22, 0xff, 0x22]) }))],
-    [400, "input_form_invalid", h.fetch(ask(undefined, { body: '{"value":1,"role":"human-owner"}' }))],
+    [400, "message_too_large", h.fetch(ask(undefined, { body: `{"text":"${"x".repeat(2000)}"}` }))],
+    [400, "duplicate_name", h.fetch(ask(undefined, { body: '{"text":1,"text":2}' }))],
+    [400, "invalid_utf8", h.fetch(ask(undefined, { body: new Uint8Array([0x22, 0xff, 0x22]) }))],
+    [400, "input_form_invalid", h.fetch(ask(undefined, { body: '{"text":"1","role":"human-owner"}' }))],
   ] as const) {
     const r = await answer;
     const text = await r.text();
@@ -78,5 +81,4 @@ test("a failing check of the proof refuses and leaks nothing", async () => {
 test("a real transport is refused", async () => {
   const real = new Client({ transport: new ProcessTransport({ program: "/bin/cat" }) });
   await refused("handler_is_mock_only", () => handler({ ...options, client: real }));
-  await real.close();
 });
