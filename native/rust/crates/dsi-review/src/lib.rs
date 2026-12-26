@@ -10,10 +10,12 @@ use std::borrow::Cow;
 pub mod bundle;
 pub mod candidate;
 pub mod checks;
+pub mod command;
 pub mod evidence;
 pub mod office;
 mod pattern;
 pub mod receipt;
+pub mod service;
 pub mod submit;
 pub mod verify;
 

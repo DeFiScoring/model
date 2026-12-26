@@ -127,6 +127,29 @@
     "incomplete_failed_foreign_or_old_evidence_is_never_ready"
    ],
    "status": "tested"
+  },
+  {
+   "id": "R12",
+   "threat": "A caller of the service chooses the plan, the key, the repository or the runner, or gets to know the plan.",
+   "control": "The host names them when it starts the process. A message with any other field is refused. Key and plan files must be readable for their owner only. No answer holds a part of the plan.",
+   "residual": "Whoever starts the process as the same user can read both files. Run it as another user than the agents.",
+   "tests": [
+    "a_message_cannot_choose_the_plan_the_key_the_repository_or_the_verifier",
+    "the_program_refuses_a_key_or_plan_that_others_can_read_and_a_key_of_somebody_else",
+    "a_failed_patch_gets_reasons_but_nothing_of_the_plan"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R13",
+   "threat": "A service that is already running goes on after a stop or with an old trust policy.",
+   "control": "It asks the authority before each answer and again before the answer leaves.",
+   "residual": "A policy that is adopted after that moment does not call a receipt back. A draft asks again.",
+   "tests": [
+    "a_stop_and_a_new_policy_end_a_service_that_is_already_running",
+    "a_receipt_does_not_leave_when_the_policy_changes_while_the_cases_run"
+   ],
+   "status": "tested"
   }
  ]
 }
