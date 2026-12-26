@@ -27,10 +27,20 @@ export function failuresOf(runs) {
   return out.sort((a, b) => compare(a.digest, b.digest));
 }
 
-const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ETIMEDOUT", "ENOSPC", "EMFILE", "ENOMEM", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
+const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ETIMEDOUT", "EADDRINUSE", "EPIPE", "ENOSPC", "EDQUOT", "EIO", "EROFS", "EACCES", "EPERM", "EMFILE", "ENOMEM", "CERT_HAS_EXPIRED", "UND_ERR_CONNECT_TIMEOUT", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
 
 /** A system error comes from Node itself. An error with the same code that a test makes on purpose starts in a file of the repository. */
-const fromSystem = (s, runs) => ENVIRONMENT.has(s.code) && runs.some((r) => r.tests.some((t) => t.name === s.test && !(/^\s+at .*$/m.exec(t.error?.stack ?? "") && frames(/^\s+at .*$/m.exec(t.error.stack)[0]).length)));
+const firstFrame = (stack) => /^\s+at .*$/m.exec(stack ?? "")?.[0] ?? "";
+const fromSystem = (s, runs) => runs.some((r) => r.tests.some((t) => t.name === s.test && [t.error, ...(t.error?.causes ?? [])].some((e) => ENVIRONMENT.has(e?.code) && !frames(firstFrame(e.stack)).length)));
+
+/** Why a test file gave no result at all: something is not installed, or a file of the repository is missing or cannot be read. */
+function brokenBy(run) {
+  const err = run.stderr ?? "", own = /Cannot find module '([^'\n]+)'/.exec(err)?.[1], at = /^(?:file:\/\/)?([^\s:]+):\d+$/m.exec(err)?.[1] ?? null;
+  if (/ERR_MODULE_NOT_FOUND|Cannot find (?:package|module)/.test(err)) return own && !own.startsWith("/") && !own.includes("node_modules/") && /[./]/.test(own) ? [TESTISH.test(own) ? "test_or_fixture" : "broken_code", "own_module_missing"] : ["environment", "module_not_found"];
+  if (/^SyntaxError: The requested module .* does not provide an export/m.test(err)) return ["broken_code", "export_missing"];
+  if (/^SyntaxError\b/m.test(err)) return [at && TESTISH.test(at) ? "test_or_fixture" : "broken_code", "syntax_error"];
+  return ["environment", run.reason];
+}
 
 /** CI evidence that cannot stand for this commit. Shape: the `ci` part of a GitHub packet (#15). */
 export function ciProblem(ci, base) {
@@ -50,8 +60,8 @@ export function classify({ runs, ci = null }) {
   const say = (kind, reason, signatures = []) => ({ kind, reason, signatures, evidence });
   if (runs.length < 3) return say("unknown", "too_few_repeats");
   if (runs.every((r) => r.state === "broken")) {
-    const missing = runs.every((r) => /ERR_MODULE_NOT_FOUND|Cannot find package/.test(r.stderr ?? ""));
-    return say("environment", missing ? "module_not_found" : runs[0].reason);
+    const why = runs.map(brokenBy);
+    return why.every((w) => digest(w) === digest(why[0])) ? say(...why[0]) : say("environment", runs[0].reason);
   }
   const sets = runs.map((r) => failuresOf([r]));
   const keys = sets.map((s) => digest(s.map((x) => x.digest)));

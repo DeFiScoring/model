@@ -82,8 +82,22 @@ const VERIFIER = [/(?:^|\/)(?:test|tests|__tests__)\//, /\.(?:test|spec)\.[cm]?[
   /(?:^|\/)(?:tsconfig[^/]*|jsconfig)\.json$/, /(?:^|\/)(?:vitest|vite|jest|mocha|playwright|babel|c8|nyc)\.config\./, /(?:^|\/)\.(?:eslintrc|mocharc|babelrc|c8rc|nycrc)(?:\.|$)/, /(?:^|\/)(?:fixtures?|__snapshots__)\//, /^scripts\/(?:check|test|verify|lint|ci)\b/].map((re) => new RegExp(re, "i"));
 export const isVerifier = (path) => VERIFIER.some((re) => re.test(path));
 
+/** Starts the question that belongs to every patch. No list of checks shows that nothing else changed, so somebody must read the change. */
+export const WHOLE = "Did you read the whole change?";
+/** @param edges of the code index, to name the files that use the changed ones. Empty when nobody has an index */
+export function wholeChange({ patch, edges = [] }) {
+  const changed = patch.files.map((f) => f.path).filter((p) => !isVerifier(p)), users = [...new Set(edges.filter((e) => changed.includes(e.to?.path) && !changed.includes(e.from.path) && !isVerifier(e.from.path)).map((e) => e.from.path))].sort(compare);
+  const some = (l) => `${l.slice(0, 5).join(", ")}${l.length > 5 ? ` and ${l.length - 5} more` : ""}`;
+  return `${WHOLE} It is in ${changed.length ? some(changed) : "test files only"}. ${users.length ? `${some(users)} ${users.length > 1 ? "use" : "uses"} it and ${users.length > 1 ? "were" : "was"} not compared with the old code. ` : ""}Checks and tests cannot show that nothing else changed.`;
+}
+
 /** @param changes Map path → new text. @returns the patch document. Its digest names these exact bytes. */
 export function makePatch({ repo, base, tree, changes }) {
+  for (const [p, after] of changes) {
+    if (/(?:^|\/)\.{0,2}(?:\/|$)|[\u0000-\u001f\u007f\\]/.test(p)) fail("refused", "patch_path_unclear");
+    // Without a text the file would go away. A patch here can only change or add files, so a rename is refused as well.
+    if (typeof after !== "string" && (after !== undefined || tree.files.has(p))) fail("refused", "patch_deletes_a_file");
+  }
   const files = [...changes].filter(([p, after]) => tree.files.get(p) !== after).sort((a, b) => compare(a[0], b[0])).map(([path, after]) => {
     const before = tree.files.get(path) ?? null;
     return { path, before_blob: tree.blobs.get(path) ?? null, mode: tree.modes.get(path) ?? "100644", after, changed_lines: changedLines(before, after), diff: unified(path, before, after) };

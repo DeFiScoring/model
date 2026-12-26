@@ -101,6 +101,12 @@ const RULES = {
 const GUARDS = [["throw_statement", "throw"], ["try_statement", "try"], ["await_expression", "await"]];
 const guards = (text, language) => withSyntax(text, language, (root) => { const n = Object.fromEntries(GUARDS.map(([t]) => [t, 0])); for (const x of walk(root)) if (Object.hasOwn(n, x.type)) n[x.type] += 1; return n; });
 
+/** The conditions that decide whether the code throws. A changed one can switch a guard off, although every `throw` is still there. */
+const conditions = (text, language) => withSyntax(text, language, (root) => [...walk(root)].filter((n) => n.type === "throw_statement").flatMap((n) => {
+  for (let p = n.parent, below = n; p && !FUNCTION.has(p.type); below = p, p = p.parent) if (p.type === "if_statement") return [`${field(p, "alternative")?.id === below.id ? "else of " : ""}${field(p, "condition").text.replace(/\s+/g, " ")}`];
+  return [];
+}));
+
 /** test: { path, text } of the regression test, or null. @returns [{ id, level, path, line, text }] in a fixed order */
 export function inspect({ family, inputs = {}, patch, tree, test = null }) {
   const known = pairsOf(test), out = [];
@@ -116,6 +122,11 @@ export function inspect({ family, inputs = {}, patch, tree, test = null }) {
       }
     });
     if (old) for (const [type, word] of GUARDS) if (now[type] < old[type]) out.push({ id: "guard_removed", level: "question", path: f.path, line: null, text: `The file has ${old[type] - now[type]} fewer \`${word}\` than before. Is that meant?` });
+    if (before !== null) {
+      const left = conditions(f.after, language), gone = conditions(before, language).filter((c) => { const i = left.indexOf(c); if (i >= 0) left.splice(i, 1); return i < 0; });
+      // A `throw` that is gone is already named above.
+      if (gone.length > old.throw_statement - now.throw_statement) for (const c of gone) out.push({ id: "guard_changed", level: "question", path: f.path, line: null, text: `The code no longer throws under the condition \`${c.slice(0, 120)}\`. Is every case that it refused still refused?` });
+    }
   }
   const seen = new Set();
   return out.sort((a, b) => compare(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || compare(a.id, b.id) || compare(a.text, b.text)).filter((x) => { const k = JSON.stringify(x); return !seen.has(k) && seen.add(k); });

@@ -1,5 +1,7 @@
 // From an issue snapshot to a dossier: which revision, which code, who owns it, who else works on it, what to do, and whether
 // the failure really happens. The dossier is "ready" or "stopped" with every reason. It starts nothing.
+import { sanitize } from "../../connectors/github/sanitize.mjs";
+import { secretKind } from "../../intake/kit.mjs";
 import { compare, digest } from "../../lib/canonical.mjs";
 import { DsiError, fail } from "../../lib/errors.mjs";
 import { resolveCommit } from "../../git/objects.mjs";
@@ -41,6 +43,8 @@ function conflictsOf({ request, issue, snapshot, report, ownership }) {
   return out;
 }
 
+const secret = (text) => secretKind(text) !== null || sanitize(text, 4000).redactions.some((r) => !["ansi", "hidden_characters", "control_characters", "html_comment", "email", "home_path"].includes(r));
+
 /** Does it really fail here? Tests run in the replica. Documents are only read. */
 function reproduce({ clone, name, request, tree, built, ci }) {
   const f = family(request.family);
@@ -59,7 +63,10 @@ function reproduce({ clone, name, request, tree, built, ci }) {
   const good = request.good ? readTree(clone, request.good) : null, changed = new Map();
   if (good) for (const [p, text] of tree.files) if (good.files.has(p) && good.files.get(p) !== text) changed.set(p, hunks(text, good.files.get(p)));
   const suspects = localize({ repo: clone, index: built.index, edges: edgesWith(built, testFile, d.files.get(testFile), target.test), tree, failure: target, error: ran.find((t) => t.name === target.test).error, changed, limit: 10 });
-  return { ...out, stop: null, target, known, suspects, failing_cases: f.cases.filter((c) => known.some((s) => s.test === request.cases[c])) };
+  // The message comes from a program and can hold a secret. The digest still names the exact failure.
+  if ([...titles, ...known.map((s) => s.test)].some(secret)) return { ...out, stop: "secret_in_a_test_name" };
+  const clean = (s) => (secret(s.message ?? "") ? { ...s, message: sanitize(s.message, 4000).text } : s);
+  return { ...out, stop: null, target: clean(target), known: known.map(clean), suspects, failing_cases: f.cases.filter((c) => known.some((s) => s.test === request.cases[c])) };
 }
 
 /**

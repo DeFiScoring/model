@@ -85,6 +85,10 @@ An independent review of the code found ways to pass that neither suite tries, f
 
 Both suites are development sets now, so this shows only that the repairs broke nothing here. An earlier version of the repairs refused every `Number(…)` in financial code. That stopped four correct candidates, so it is a question now.
 
+## Since each patch has a question
+
+Every patch now asks whether somebody read the whole change, so no patch ends as `complete` without an answer. This includes the correct ones. The table above is older. The application is an aid for a reviewer, and it accepts nothing alone.
+
 ## Limits
 
 - The suite is public, so nobody can call it held out for a model. A private evaluation belongs to [#28](https://github.com/DeFiScoring/model/issues/28).
