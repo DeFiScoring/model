@@ -1,0 +1,177 @@
+{
+  "cancel": {
+    "answer": {
+      "attempts": 3,
+      "caller_free_ms_max": 0.4,
+      "cancelled": 3,
+      "server_idle_ms_max": 11.1
+    },
+    "prompt": {
+      "attempts": 3,
+      "caller_free_ms_max": 1,
+      "cancelled": 3,
+      "server_idle_ms_max": 1151.9
+    }
+  },
+  "concurrency": [
+    {
+      "at_once": 1,
+      "first_token_ms_p50": 68.2,
+      "latency_ms_max": 145.5,
+      "latency_ms_p50": 129.1,
+      "output_tokens_per_s": 455.5,
+      "requests": 8,
+      "wall_ms": 1018.6
+    },
+    {
+      "at_once": 2,
+      "first_token_ms_p50": 85.5,
+      "latency_ms_max": 425.5,
+      "latency_ms_p50": 302.5,
+      "output_tokens_per_s": 363,
+      "requests": 8,
+      "wall_ms": 1215
+    },
+    {
+      "at_once": 4,
+      "first_token_ms_p50": 173.5,
+      "latency_ms_max": 818.5,
+      "latency_ms_p50": 558.2,
+      "output_tokens_per_s": 448,
+      "requests": 8,
+      "wall_ms": 1142.9
+    }
+  ],
+  "context": [
+    {
+      "first_token_ms_p50": 71.4,
+      "first_token_same_prefix_ms_p50": 17.2,
+      "output_tokens": [
+        32,
+        32,
+        32
+      ],
+      "output_tokens_per_s_p50": 1033.2,
+      "prompt_tokens": 500,
+      "prompt_tokens_per_s_p50": 7629.9,
+      "wall_ms_p50": 101.4
+    },
+    {
+      "first_token_ms_p50": 306.8,
+      "first_token_same_prefix_ms_p50": 41,
+      "output_tokens": [
+        32,
+        32,
+        32
+      ],
+      "output_tokens_per_s_p50": 840.3,
+      "prompt_tokens": 1500,
+      "prompt_tokens_per_s_p50": 5025.1,
+      "wall_ms_p50": 344.7
+    },
+    {
+      "first_token_ms_p50": 1221.4,
+      "first_token_same_prefix_ms_p50": 92.6,
+      "output_tokens": [
+        32,
+        32,
+        32
+      ],
+      "output_tokens_per_s_p50": 273.8,
+      "prompt_tokens": 3500,
+      "prompt_tokens_per_s_p50": 2870.2,
+      "wall_ms_p50": 1334.6
+    }
+  ],
+  "cost_per_correct_task": null,
+  "digest": "5f2c5e7719f5a2a6f5b775c7d912bae61a3336d2194ad112498db32f4d1c1e8d",
+  "energy_wh": null,
+  "load": {
+    "evictions": 5,
+    "page_cache": "warm",
+    "server_ready_ms_p50": 167.7,
+    "switch_ms_p50": 223.9
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "kernel": "6.18.44-fc-v5705",
+    "memory_bytes": 16868499456
+  },
+  "memory": {
+    "growth_over_24_prompts_bytes": 0,
+    "peak_bytes": 342913024,
+    "reserved_bytes": 1800000000,
+    "swap_bytes": 0
+  },
+  "models": [
+    {
+      "batch_tokens": 512,
+      "context_tokens": 4096,
+      "extra": [
+        "--threads=4"
+      ],
+      "model_id": "random-27m",
+      "parallel": 4,
+      "prompt_cache_mb": 0,
+      "runtime_sha256": "950750711fc4e18e29395d1c970b2057cc1f94dfda1c4661e2a6a507411beb0e",
+      "weights_sha256": "8b8b17efd677f0f68995b2ec8117213a148a28badd23c9aa8b49de303cd45851"
+    },
+    {
+      "batch_tokens": 512,
+      "context_tokens": 2048,
+      "extra": [
+        "--threads=4"
+      ],
+      "model_id": "random-tiny",
+      "parallel": 1,
+      "prompt_cache_mb": 0,
+      "runtime_sha256": "950750711fc4e18e29395d1c970b2057cc1f94dfda1c4661e2a6a507411beb0e",
+      "weights_sha256": "8cf689e31e4a0a9d08095f15cfe3ea50fad9e8d6087671181376ca733b4fd578"
+    }
+  ],
+  "restart": {
+    "answering_again_ms": 236.2,
+    "new_pid": true,
+    "running_request": "backend_error",
+    "tokens_out": 4
+  },
+  "same_token_budget": {
+    "four_calls": {
+      "tokens": 3532,
+      "wall_ms_p50": 679.5
+    },
+    "one_call": {
+      "tokens": 3532,
+      "wall_ms_p50": 1285.8
+    },
+    "quality": null
+  },
+  "schema": "dsi.runtime-bench.v1",
+  "structured": {
+    "room_for_256_tokens": {
+      "attempts": 18,
+      "backend_error": 0,
+      "cut_off": 0,
+      "invalid": 2,
+      "valid": 16
+    },
+    "room_for_8_tokens": {
+      "attempts": 18,
+      "backend_error": 0,
+      "cut_off": 18,
+      "invalid": 0,
+      "valid": 0
+    }
+  },
+  "supervisor": {
+    "crashes": 1,
+    "evictions": 5,
+    "hits": 0,
+    "loads": 7,
+    "refused": 0
+  },
+  "synthetic": true,
+  "task_success": null,
+  "weights": "random"
+}

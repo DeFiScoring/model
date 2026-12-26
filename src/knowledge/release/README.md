@@ -38,7 +38,7 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 - Every `view()` checks the signature, manifest, object digests, notice, grant and exclusions again. Nothing is trusted because it was checked before.
 - A record names one use grant. `embedding` is a separate right from `rag`.
 - A revoked record removes everything that depends on it. Other records stay.
-- Revoking a source reaches every record below it, through `lineage`. `buildNotice()` needs all records that were ever released for that.
+- Revoking a source reaches every record below it, through `lineage`. `buildNotice()` needs all records that were ever released for that. Pass them as `records` for single IDs too. Then an ID that no release holds is refused. Without them it is accepted and revokes nothing.
 - `revoked()` reads every generation on disk, so a descendant stays withdrawn after a later release without it. Keep old generations: when one is lost, `revoked()` refuses until it is restored.
 - `outdated()` lists released records whose source was corrected or withheld, or has other labels or parents now. For new labels, only that version of the record is revoked, so it can be admitted again. Nothing revokes them automatically: put them in the next notice. After the notice, give `revoked()` to the impact map before you activate the new version, because the list no longer has the ID after that.
 - `admit()` compares the candidate with the source store as it is now.
@@ -55,8 +55,23 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 - A person with write access to both the store and the watermark can roll both back. A notice expires after two days at most, which limits this.
 - Rollback: a signed notice with `rollback_to` returns to a stored release. Without a target, nothing is served.
 
+## Rollback example
+
+Revoke the bad generation, and name the stored one to return to:
+
+```js
+const notice = buildNotice({
+  previous, channel, issued_at, expires_at,
+  add: { generations: [{ generation: 2, reason_code: "incorrect" }] },
+  rollback_to: { generation: 1, manifest_sha256 },
+});
+store.applyNotice(sign(notice));
+```
+
+The tests of "rollback" in `test/knowledge/release.test.mjs` run this.
+
 ## Who decided
 
-A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` takes the decision as given and the record says `decision_checked: false`. That field is a note for the reader and no proof. Such a record can only go into a test release: `buildRelease()` needs `simulated: true` and the channel `synthetic`, and a store of any other channel refuses the record. The signer still has to use `buildProvenRelease()`, because someone with the release key could write `true` into the field. `principal(name)` maps the free-text `exported_by` and `granted_by` to registered IDs. Without it, the self-review check compares spellings only.
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` refuses. Tests pass `simulated: true`, and the record then says `decision_checked: false`. That field is a note for the reader and no proof. Such a record can only go into a test release: `buildRelease()` needs `simulated: true` and the channel `synthetic`, and a store of any other channel refuses the record. The signer still has to use `buildProvenRelease()`, because someone with the release key could write `true` into the field. `principal(name)` maps the free-text `exported_by`, `granted_by` and the rights `reviewer` to registered IDs. The exporter can be neither of the two reviewers. Without it, the self-review check compares spellings only.
 
-`buildProvenRelease()` builds every other release. It asks `standing()` of the authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) about each record, so a decision that was withdrawn later stops the release. That call comes with #62. Until then no such release can be built. `admit()` will refuse by default as soon as the adapter of #62 passes `authenticate`.
+`buildProvenRelease()` builds every other release. It asks `standing()` of the authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) about each record, so a decision that was withdrawn later stops the release.

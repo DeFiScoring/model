@@ -20,8 +20,8 @@ export const ENTRY_POINTS = Object.freeze({
 
 const IMPORT = /(?:^|\n)\s*(?:import|export)\s(?:[^;'"]*?from\s*)?["'](\.[^"']+)["']/g;
 
-/** Approved modules, plus the pinned commit. Throws before anything runs when one file is refused. */
-export async function loadUpstream(names, { repo, lock, reviews, at, driftedPaths = [] }) {
+/** Approved modules, plus the pinned commit. Throws before anything runs when one file is refused. Without `driftedPaths` nobody compared the revisions, so everything is refused. */
+export async function loadUpstream(names, { repo, lock, reviews, at, driftedPaths = null }) {
   if (!repo) fail("unavailable", "website_clone_required");
   const files = new Map();
   const todo = names.map((n) => (Object.hasOwn(ENTRY_POINTS, n) ? ENTRY_POINTS[n] : fail("usage", "unknown_entry_point")));

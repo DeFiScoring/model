@@ -9,7 +9,8 @@ State of 2026-12-26. All inputs are synthetic. A difference on a synthetic input
 | `7c638794f5a8fa9101e690931517721b9c13602c` | Website `main` of 25 December. The failed-read defects were found here |
 | `fe8ebacdc4711d25e405d65d59e47bca9daf757d` | Website `main` earlier on 26 December. Same results |
 | `20c862eb6628e5eee81782a7945ea31152b3c5e4` | Website `main` later on 26 December. Same results |
-| `2db143105007a28dc3436fd4d4101f3b92deee35` | Website `main` in the afternoon of 26 December. **Section 1 describes this one** |
+| `2db143105007a28dc3436fd4d4101f3b92deee35` | Website `main` in the afternoon of 26 December. Fork classifier, position math and observation contract were checked here |
+| `d740b7258cf955ba16dcd1bbd9726634cf62a8a4` | Website `main` later on 26 December. **Section 1 describes this one.** The served readers and the alert check were run again. Of the other checked files only the replay module changed |
 
 ## 1. What still holds on current `main`
 
@@ -19,10 +20,10 @@ State of 2026-12-26. All inputs are synthetic. A difference on a synthetic input
 |---|---|---|---|
 | Compound V3: a failed read counted as zero | **Fixed** by `10593990` for the score and the `/api/defi` page | Defect | Yes |
 | Morpho: a failed read hid the debt | **Fixed** in the same commit | Defect | Yes |
-| The daily alert check uses incomplete reads | **Open**, and one case now stays silent (below) | Defect | Yes, by the scheduled handler |
+| The daily alert check uses incomplete reads | **Fixed** by `5f6bf421c` (below) | Defect | Yes, by the scheduled handler |
 | Morpho health factor leaves out interest since the last update | **Open** | Approximation | Yes |
 | Zero-threshold collateral in `position-math.js` | **Fixed** by `49921e48`. 2,000 of 2,000 cases equal V3.0. Before, 652 had a wrong average and 189 another verdict | Defect | No |
-| Zero-threshold collateral in the replay module | **Fixed.** 2,000 of 2,000 cases equal V3.0 | Defect | No |
+| Zero-threshold collateral in the replay module | **Fixed at `2db14310`.** 2,000 of 2,000 cases equal V3.0. The module was rewritten since, with rules for each contract version. That version was not checked | Defect | No |
 | A source that went back to a block we hold, with nothing above it | **Open.** 233 of 2,000 cases, 94 of them below a finalized block | Missing field: the height of the source | No |
 | Late older source revision becomes current | **Open** | Missing field: the revision of the source | The contract is reached, but only the `fixture` adapter is registered |
 | Aave rounding by version | **By design.** V3.0 and v3.7 differ in 317 of 2,000 cases placed at the boundary | Version difference | No |
@@ -32,22 +33,20 @@ Also fixed on 25 December: replacement at the same or a lower height, replacemen
 
 ### The alert check
 
-`liveLendingHealth` in `worker/handlers/cron.js` reads Aave V3 and Compound V3 for health-factor and liquidation alerts. It did not change with the fix. The Compound reader now marks an incomplete read, but this function does not look at the mark.
+`liveLendingHealth` in `worker/handlers/cron.js` reads Aave V3 and Compound V3 for health-factor and liquidation alerts. At `2db14310` it did not look at the mark of an incomplete read. **It now does.**
 
 Smallest case: debt 1,790 and two collaterals of 1,000 at 90%, so the health factor is 1.0056. The last saved value is 1.02. One read fails.
 
-| What fails | Alert check on 25 December | On current `main` | What the inputs support |
+| What fails | At `2db14310` | At `d740b725` | What the inputs support |
 |---|---|---|---|
 | Nothing | 1.0056 | 1.0056 | 1.0056 |
 | Every read | saved value 1.02 | saved value 1.02 | saved value 1.02 |
-| **One collateral balance** | 0.50, a false alarm | **no value. The code reads this as "no leveraged positions" and does not use the saved value** | saved value 1.02, or unknown |
-| The same, and an Aave position at 3 | 0.50 | 3, given as live | 3 on one market, unknown on the other |
-| The Compound account | no borrower. The empty list is kept for an hour | the same | unknown, nothing kept |
-| One of several chains | the other chains only. The short list is kept for six hours | the same | partial |
+| **One collateral balance** | no value, read as "no leveraged positions" | saved value 1.02 | saved value 1.02, or unknown |
+| The same, and an Aave position at 3 | 3, given as live | 3, marked partial | 3 on one market, unknown on the other |
+| The Compound account | no borrower. The empty list was kept for an hour | unknown, nothing kept | unknown, nothing kept |
+| One of several chains | the other chains only. The short list was kept for six hours | the other chains, marked partial, nothing kept | partial |
 
-**Impact:** a borrower near liquidation can get no alert while a read fails, or for up to six hours after it. This needs a failed read at the time of the check. How often that happens is not known, and no real request was made.
-
-**Recommended correction:** treat `readFailed`, `collateralRead === false` and a debt without a health factor as unknown. Then use the lower of the live and the saved value and label it partial. Keep a position list only when every read succeeded.
+**What remains:** a partial figure can prove "below the limit" and never "safe", which is right. In the fourth row the rule for a limit of 1.1 therefore stays quiet with the reason `partial_health_factor`, although the saved value of 1.02 is below that limit. A person is not told that the check could not be made. Whether to use the saved value there is a choice for the website's owners.
 
 ### Zero-threshold collateral in `position-math.js`
 
@@ -96,9 +95,9 @@ These hold for generated rates up to about 25% a year. For 2,000 accounts placed
 | Evidence | Digest |
 |---|---|
 | Coverage comparison, all revisions | `c21c23665c0de99ea062dc4eafa5d05b8def4551fd34b668787dce2030e3fc3d` |
-| Recheck of the earlier findings, current `main` | `c27d82be88c67b4daf4742e263abb637dbf5dda498228ef3daaa85a13480fca3` |
-| Served readers, 23 cases and 2,000 accounts, current `main` | `33ccd0d2b54118e824fea57976bc19f032ced88cffd04716aec124969ada9027` |
-| The same at `7c638794` | `8f48df68415be05697e28bc867a0838b7e15c6d9b475173a36d33fa9addf4910` |
+| Recheck of the earlier findings, `2db14310` | `c27d82be88c67b4daf4742e263abb637dbf5dda498228ef3daaa85a13480fca3` |
+| Served readers, 23 cases and 2,000 accounts, `d740b725` | `34c49bd8e82622d30b2724a2659a91d6b1d04b264aa9892a93da647e5102653f` |
+| The same at `7c638794` | `eac0eadb45eed4fd6176460b29a8c5284bc3c42c6dc818eb88537c3846ae817a` |
 
 ## 3. First check: coverage calculator and website PR 1582
 
