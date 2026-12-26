@@ -48,9 +48,9 @@ dsi-recovery backup --out "$BACKUPS/2026-01-01" --anchor "$ANCHOR" --revision CO
 | Code index, retrieval index | No | Rebuild from pinned sources |
 | Runner | No | Disposable |
 | Anchor, watermarks | Separately | See above. Name other ones with `--floor` |
-| Keys, blind evaluation store | Never by this tool | Separate custody |
+| Signing keys, blind evaluation store | Never by this tool | Separate custody |
 
-Backups are not encrypted. Keep them on an encrypted disk. How long to keep them is an open owner decision. A store of plain files is not copied at one moment, so stop its writers first.
+A backup of the research store holds `source-key.bin`, which hides the source that an ID stands for. Without it, the same sources would get new IDs. So a backup is as private as the store itself. Backups are not encrypted. Keep them on an encrypted disk. How long to keep them is an open owner decision. A store of plain files is not copied at one moment, so stop its writers first.
 
 ## Restore
 
@@ -70,12 +70,41 @@ The target must be a new folder. The state in use is not changed.
 
 3. Read the result. `withheld` counts records that were withdrawn, or that rest on one. They are not on the restored disk. `lost_audit_entries` is the loss window.
 4. Rebuild every index under `rebuild` from the restored stores. Never copy an old index: it can hold withdrawn text.
-5. Point DSI at the new folder. It is halted.
-6. Start again with a signature: `dsi-authority resume`. Old sessions, leases and approvals stay void.
+5. Check the private Python stores, see [below](#private-python-stores). Go on only if nothing is refused.
+6. Point DSI at the new folder. It is halted.
+7. Start again with a signature: `dsi-authority resume`. Old sessions, leases and approvals stay void.
 
 After an interruption, run the same command again. It removes its own unfinished folder first. Once a restore has reached the anchor, the old state no longer opens.
 
-Stores with their own watermark also need their current signed notice before they serve. This tool has not been tested with them.
+A signed release store lies outside `DSI_HOME`. It checks itself when it is opened, and needs its current signed notice.
+
+### Private Python stores
+
+These are `attempts`, `research` and `verified` in `DSI_HOME`. Save each one with the kind `files`, and name the watermarks:
+
+```bash
+dsi-recovery backup --out "$BACKUPS/2026-01-01" --anchor "$ANCHOR" --floor "$DSI_HOME/watermarks" --revision COMMIT --store authority:authority="$DSI_HOME/authority" --store attempts:files="$DSI_HOME/attempts" --store research:files="$DSI_HOME/research" --store verified:files="$DSI_HOME/verified"
+```
+
+`restore` cannot tell how old they are. It refuses them until you name each one with `--unchecked`:
+
+```bash
+dsi-recovery restore --backup DIR --to "$STATE-restored" --anchor "$ANCHOR" --unchecked attempts --unchecked research --unchecked verified
+```
+
+Then compare the copy with the watermarks that stayed on the machine, before anything uses it. The command comes with [#172](https://github.com/DeFiScoring/model/pull/172):
+
+```bash
+dsi-intelligence restored check "$STATE-restored" --watermarks "$DSI_HOME/watermarks"
+```
+
+| Exit code | Do |
+|---|---|
+| 0 | Go on |
+| 1 | A person reads what is `unproven` and decides. A copy with research always ends here: import the newest export again |
+| 3 | Do not use the copy. Take a newer backup. Never edit or copy a watermark to get past this |
+
+The emergency stop of inference can be older in the copy. Run `dsi-intelligence inference stop` on the copy first, and enable it again after the check.
 
 ## Update and downgrade
 

@@ -1,7 +1,7 @@
 //! What an operator does when something is lost, damaged or wrong: stop everything, save and restore the local state, and
 //! move it from the JavaScript version to this one. Stopping needs no approval. Starting again always needs a person.
 //!
-//! A backup never holds the anchor, a watermark, a key or the blind store. The anchor decides what a restored copy may
+//! A backup never holds the anchor, a watermark, a signing key or the blind store. The anchor decides what a restored copy may
 //! still do, so it has to survive separately.
 pub mod backup;
 pub mod command;

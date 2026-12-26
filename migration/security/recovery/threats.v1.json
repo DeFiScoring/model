@@ -142,7 +142,7 @@
       "id": "V13",
       "threat": "A plain store brings back withdrawn text that nobody checked.",
       "control": "It needs a check of its owner, or a person names it as unchecked.",
-      "residual": "Then the person carries it.",
+      "residual": "Then the person carries it. For the private Python stores the runbook names a second command, and nothing forces an operator to run it.",
       "tests": [
         "plain_files_need_a_check_or_a_word_and_unfinished_writes_do_not_come_back",
         "records_with_missing_parents_cycles_and_candidates_are_withheld"
