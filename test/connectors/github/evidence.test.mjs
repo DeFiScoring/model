@@ -137,5 +137,5 @@ test("a list that shifts while its pages load is incomplete", async () => {
 });
 
 test("a run without a workflow path never matches and does not crash", async () => {
-  const w = own(); w.runs = w.runs.map((r) => ({ ...r, path: null })); const { ci } = (await snap(w, { pull: 5 })).snapshot; assert.notEqual(ci.result, "passed");
+  const w = own(); w.runs = w.runs.map((r) => ({ ...r, path: null })); const { ci } = await snap(w, { pull: 5 }); assert.notEqual(ci.result, "passed");
 });
