@@ -32,6 +32,40 @@
     {
       "state": "ported",
       "legacy": {
+        "test/support/samples.mjs": "170e323070266b7d3d8de22f259da59f056e573e"
+      },
+      "native": [
+        "migration/contracts/vectors/contracts.v1.json"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-contracts/tests/vectors.rs"
+      ],
+      "differences": [
+        "The samples and their changed copies are fixed vectors, so each language reads the same bytes."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/support/measure.mjs": "8b98a1427176fdc3d689c67d540919ed44031940",
+        "test/support/measure.test.mjs": "96f3076af02ebd509a5aa33af65192e115d4878c"
+      },
+      "native": [
+        "migration/cli/growth.py"
+      ],
+      "tests": [
+        "migration/test_growth.py"
+      ],
+      "differences": [
+        "It times whole commands of the installed program: a full index, an update and the drift of a lock. The GitHub, scheduler and repair measurements belong to their own parts.",
+        "Temporary folders replace the list of cleanups."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
         "test/support/no-network.mjs": "7bb429ebc59ce12079a986a55be0c0f68506487f"
       },
       "native": [
