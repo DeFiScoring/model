@@ -152,6 +152,8 @@ export class Engine {
   async _tests_running(v) {
     this.crash("during_verification", "verify");
     const receipt = await this.tools.verify(v);
+    // One person can have two accounts. An account that the registry does not know is only compared by its name.
+    if (this.registry.some((r) => r.id.toLowerCase() === receipt?.verifier?.id?.toLowerCase() && r.person === v.author_person)) throw new Escalation("verifier_is_the_author");
     // A run that could not finish says nothing about the candidate.
     if (receipt?.result === "incomplete") throw new Escalation("verification_incomplete");
     const event = receipt?.result === "passed" ? "pass_tests" : "fail_tests";

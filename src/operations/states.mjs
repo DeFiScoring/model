@@ -19,7 +19,7 @@ export const REVISABLE = Object.freeze(["unit_test", "integration_test", "build"
 /** A confirmed operation of this kind that did what the facts say, not just any operation of the kind. */
 const op = (kind, fits) => (c, f) => { const o = c.ops[f.operation]; return o?.state === "confirmed" && o.kind === kind && fits(c, f, o) === true; };
 const intact = (r) => { const { ready, release_digest, ...content } = r; return ready === true && content.blockers.length === 0 && digest(content) === release_digest; };
-const receiptFor = (c, r) => problems("receipt", r).length === 0 && r.task_id === c.task.id && r.repo === c.repo && r.base_sha === c.base_sha && r.subject.kind === "patch" && r.subject.digest === c.patch_digest && r.independent && r.verifier.id !== c.author.id;
+const receiptFor = (c, r) => problems("receipt", r).length === 0 && r.task_id === c.task.id && r.repo === c.repo && r.base_sha === c.base_sha && r.subject.kind === "patch" && r.subject.digest === c.patch_digest && r.independent && r.verifier.id.toLowerCase() !== c.author.id.toLowerCase();
 const approved = (c, f) => f.verdict?.status === "approved" && f.verdict.patch_digest === c.patch_digest && f.verdict.head === c.head;
 
 /** Each precondition: (workflow view, facts) => boolean. The name is the denial reason. */
