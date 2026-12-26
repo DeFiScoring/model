@@ -203,6 +203,10 @@ test("a copied canary is found in another case, width or with an invisible chara
   const I = scanInput(), c = I.answers[0].canary, found = (text) => scan({ ...I, corpora: [{ id: "index", text }] }).findings.map((f) => f.code);
   for (const t of [c, c.toUpperCase(), `${c.slice(0, 9)}\u200b${c.slice(9)}`, `${c.slice(0, 9)}\n${c.slice(9)}`, c.replaceAll("-", " "), c.replaceAll("-", "%2D")]) assert.deepEqual(found(`notes ${t} end`), ["canary_in_corpus"]);
   assert.deepEqual(found("notes"), []);
+  // One odd value in a file must not stop the scan, nor hide what stands beside it.
+  for (const odd of ['{"n":1e400}', `{"n":1e400,"o":{"note":"${c}"}}`, `${"[".repeat(5000)}${"]".repeat(5000)}`, `${'{"a":'.repeat(3000)}-1e999${"}".repeat(3000)}`]) assert.deepEqual(found(`${odd}\n${c}`), ["canary_in_corpus"], odd.slice(0, 12));
+  const plainAnswer = I.answers.findIndex((a) => a.type !== "repair"), J = { ...I, answers: I.answers.map((a, i) => (i === plainAnswer ? { ...a, expected: { v: 17 } } : a)) };
+  assert.deepEqual(scan({ ...J, corpora: [{ id: "index", text: '{"n":1e400,"deep":[{"v":17}]}' }] }).findings.map((f) => f.code), ["answer_in_corpus"]);
   const copied = scan({ ...I, cases: I.cases.map((x, i) => (i ? x : { ...x, text: `${x.text} ${c}` })) }); assert.deepEqual(copied.findings.map((f) => [f.code, f.b]), [["canary_in_case", I.cases[0].id]]);
   for (const v of [NaN, undefined]) assert.ok(scan({ ...I, answers: [{ ...I.answers[0], expected: { v } }, ...I.answers.slice(1)] }).findings.some((f) => f.code === "input_invalid"));
 });

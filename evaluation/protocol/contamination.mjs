@@ -97,7 +97,8 @@ function corpusView(text) {
   const walk = (v, depth) => {
     if (depth > depthLimit) return;
     if (typeof v === "string") { strings.push(v); return; }
-    if (v && typeof v === "object") { values.add(digest(v)); for (const x of Object.values(v)) walk(x, depth + 1); }
+    // A value without a canonical form (1e400, or nested too deeply) equals no answer. Its parts still count.
+    if (v && typeof v === "object") { try { values.add(digest(v)); } catch { /* no canonical form */ } for (const x of Object.values(v)) walk(x, depth + 1); }
   };
   for (const v of jsonValues(text)) walk(v, 0);
   // Quoted strings in prose or logs, and escaped text without its quotes.
