@@ -96,6 +96,21 @@ Nothing here installs a schedule. An operator can call the command from cron, wi
 
 `priority` counts risk and affected claims double and adds uncertainty, age and ease of checking. The weights are a judgment. The number only orders the queue.
 
+## Rollback example
+
+Try a run with `--dry-run` first. It writes nothing. To undo what a run added to the queue, move the queue and its watermark away together:
+
+```bash
+mv "$DSI_HOME/research/queue" "$DSI_HOME/research/queue.old"
+mv "$DSI_HOME/watermarks/research-queue.json" "$DSI_HOME/watermarks/research-queue.old.json"
+```
+
+Then run with a **new `--at`**. The old time returns the stored receipt and leaves the queue empty.
+
+The new queue does not know what was withdrawn or closed before. Pass the full `withdrawn` list again. Knowledge is not touched, because a run admits nothing.
+
+The measured revision, commands and counts are in [ACCEPTANCE.md](../../intake/catalog/ACCEPTANCE.md).
+
 ## Limitations
 
 - Titles are known for 11 of the 18 questions, because only those are public in this repository. The other seven are `null`.

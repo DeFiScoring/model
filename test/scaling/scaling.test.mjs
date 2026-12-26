@@ -126,3 +126,9 @@ test("the committed report is assumed, defers, and leaves unknown hosts unknown"
   assert.equal(machineFor(h[0], c, s), null);
   assert.equal(decodeCeiling(c[0], h[0]), null);
 });
+
+test("the throughput bench finishes every task and every answer, so its rates count real work", async () => {
+  const { answers, reservations } = await import("../../benchmarks/scaling/throughput.mjs");
+  const r = await reservations(20), a = await answers(4, 6);
+  assert.deepEqual([r.done, a.done], [20, 4]);
+});

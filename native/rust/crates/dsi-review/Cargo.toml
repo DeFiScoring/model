@@ -20,8 +20,8 @@ regex.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-getrandom = "=0.4.4"
-rusqlite = { version = "=0.40.2", features = ["bundled"] }
+getrandom.workspace = true
+rusqlite.workspace = true
 tempfile.workspace = true
 
 [lints]
