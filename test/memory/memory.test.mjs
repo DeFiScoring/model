@@ -32,7 +32,7 @@ function submission(x, { at = "2026-01-10T00:00:00Z", receipts = x.kind === "rep
   return { experience: x, receipts, at, decision: { ...structuredClone(samples.decision), subject: { kind: "evidence", digest: digest(experienceSubject(x, receipts)) }, decided_at: "2026-01-05T00:00:00Z", expires_at: "2027-01-01T00:00:00Z", ...decision } };
 }
 function setup(t, { base = tempDir(t), state = { sequence: 1, withdrawn: [] }, impact = createImpactMap(), ...o } = {}) {
-  const open = (p = {}) => openMemory({ attempts: path.join(base, "attempts"), verified: path.join(base, "verified"), watermarks: path.join(base, "marks"), impact, revocations: () => state, exclusion: exclusionList({ version: "none" }), now: () => Date.parse("2026-01-02T00:00:00Z"), ...o, ...p });
+  const open = (p = {}) => openMemory({ simulated: true, attempts: path.join(base, "attempts"), verified: path.join(base, "verified"), watermarks: path.join(base, "marks"), impact, revocations: () => state, exclusion: exclusionList({ version: "none" }), now: () => Date.parse("2026-01-02T00:00:00Z"), ...o, ...p });
   return { base, state, impact, open, m: open() };
 }
 const ask = (m, o = {}) => m.lookup({ fingerprint: FP, as_of: "2026-02-01T00:00:00Z", ...o });
@@ -41,7 +41,7 @@ test("a reproduced and approved repair is found with its evidence", (t) => {
   const { m } = setup(t); m.recordAttempt(attempt());
   assert.equal(m.admit(submission(repair("exp.clock", {}, { failed_attempts: ["attempt.timeout"] }))).status, "admitted");
   const { hits: [h], ambiguous } = ask(m, { environment: ENV });
-  assert.equal(h.body.cause.id, "cause.wall-clock"); assert.equal(h.receipt_digests.length, 3); assert.deepEqual([h.trust, h.status, h.environment_matches, ambiguous], ["reviewed", "current", true, false]); assert.ok(h.counterevidence.length);
+  assert.equal(h.body.cause.id, "cause.wall-clock"); assert.equal(h.receipt_digests.length, 3); assert.deepEqual([h.trust, h.status, h.environment_matches, ambiguous], ["simulated", "current", true, false]); assert.ok(h.counterevidence.length);
   assert.equal(m.admit(submission(repair("exp.clock", {}, { failed_attempts: ["attempt.timeout"] }))).status, "duplicate"); assert.equal(code(() => m.admit(submission(repair("exp.clock")))), "experience_changed");
 });
 test("a model conclusion stays an unverified attempt and never appears as experience", (t) => {
@@ -205,7 +205,7 @@ test("with an authenticator, only a proven decision admits an experience", (t) =
   assert.equal(code(() => m.admit({ ...x, decision: { proof: "no", decision: x.decision } })), "signature_invalid");
   assert.equal(m.admit({ ...x, decision: { proof: "ok", decision: x.decision } }).status, "admitted");
   assert.equal(ask(m).hits[0].authenticated, true); assert.deepEqual([...new Set(calls)], ["experience_admit"]);
-  const plain = setup(t).m; plain.admit(submission(repair())); assert.equal(ask(plain).hits[0].authenticated, false, "an unsigned decision is marked");
+  const plain = setup(t).m; plain.admit(submission(repair())); assert.deepEqual([ask(plain).hits[0].authenticated, ask(plain).hits[0].trust], [false, "simulated"]); assert.equal(code(() => setup(t, { simulated: false }).m.admit(submission(repair()))), "authentication_required"); assert.equal(code(() => setup(t, { simulated: "yes" }).m.admit(submission(repair()))), "authentication_required");
   for (const answer of [undefined, null, Promise.resolve(x.decision)]) assert.equal(code(() => setup(t, { authenticate: () => answer }).m.admit(x)), "decision_not_authenticated");
   assert.equal(code(() => setup(t, { authenticate: "yes" }).m.admit(x)), "authenticator_malformed");
 });

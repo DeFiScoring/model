@@ -113,7 +113,9 @@ export function outdated(records, candidates) {
  * A source reaches every record below it. For that, records has to contain every record that was ever released.
  */
 export function buildNotice({ previous = null, channel, issued_at, expires_at, add = {}, min_generation = 1, rollback_to = null, records = [] }) {
-  const p = previous?.notice;
+  const p = previous?.notice, listed = { records: "record_id", sources: "source_id", generations: "generation" };
+  // A misspelled field would give a valid notice that revokes nothing.
+  if (add === null || typeof add !== "object" || Object.entries(add).some(([k, xs]) => !Object.hasOwn(listed, k) || !Array.isArray(xs) || xs.some((x) => x?.[listed[k]] === undefined || x.reason_code === undefined))) fail("revocation_malformed");
   // An entry that was made once keeps its first reason.
   const revoked_records = [...(p?.revoked_records ?? [])], revoked_generations = [...(p?.revoked_generations ?? [])];
   const revoke = (record_id, reason_code, one = null) => { if (!revoked_records.some((r) => r.record_id === record_id && r.digest === one)) revoked_records.push({ digest: one, reason_code, record_id }); };

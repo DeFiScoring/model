@@ -55,12 +55,13 @@ const evidenceOf = (citation, text) => [{ digest: `sha256:${citation.text_digest
  * decision_id is the position of the decision in the private admission log. resolve(citation) returns the cited
  * text from the source store, and current(candidate) returns the candidate as the store has it now. Both come from
  * the intake module: resolveCitation() and currentCandidate().
- * authenticate: see decisionFrom(). The release signature does not replace it, because it signs what is already admitted.
+ * authenticate: see decisionFrom(). Without it nothing is admitted, except with simulated: true, which is for tests. The release signature does not replace it, because it signs what is already admitted.
  * The record says in decision_checked whether it was there. That is a note for the reader and no proof: gate.mjs asks the ledger.
  * principal(name) returns the registered ID of a person, or null. Without it, the self-review check compares spellings.
  */
-export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, current, authenticate = null, principal = null, at }) {
+export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, current, authenticate = null, simulated = false, principal = null, at }) {
   checkGrant(grant);
+  const who = (name) => (principal === null ? name : principal(name) ?? fail("person_not_registered"));
   if (excluded(exclusion, c)) fail("evaluation_material");
   if (c.access_class === "withheld") fail("access_class_withheld");
   if (sha256(c.text) !== c.passage_digest) fail("passage_digest_mismatch");
@@ -72,12 +73,14 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
   if (resolve(c.citation) !== c.text) fail("citation_does_not_resolve");
   if (![c.citation.source_id, c.parent_source_id].includes(grant.source_id)) fail("grant_for_other_source");
   if (!grant.rights.storage || !(utcMs(at) >= utcMs(grant.issued_at) && utcMs(at) < utcMs(grant.expires_at))) fail("grant_not_in_force");
+  if (authenticate === null && simulated !== true) fail("authentication_required");
   const subject = admissionSubject({ candidate: c, grant, framing });
   decision = decisionFrom(authenticate, decision, { purpose: "knowledge_admit", subject, at });
   const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject, at });
   if (!v.ok) fail("not_admitted", v.reason);
-  const who = (name) => (principal === null ? name : principal(name) ?? fail("person_not_registered"));
   if ([c.exported_by, grant.granted_by].some((name) => sameIdentity(who(decision.decided_by.id), who(name)))) fail("self_review", "the admission");
+  // Who exported a source cannot be the one who checked its rights.
+  if (sameIdentity(who(grant.reviewer), who(c.exported_by))) fail("self_review", "the rights review");
   const record = {
     schema: "intel.knowledge-record", version: 1, class: "admitted-knowledge", kind: framing.kind, title: framing.title,
     record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: evidenceOf(c.citation, c.text),

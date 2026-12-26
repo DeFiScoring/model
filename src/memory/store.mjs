@@ -14,10 +14,11 @@ const plain = (id) => nodeOf(id.trim().replace(/^(?:sha256:)?([0-9a-f]{64}|[0-9a
  * attempts, verified: directories, storeDir("attempts") and storeDir("verified") in use. watermarks: a directory outside both.
  * impact: the shared map from src/knowledge/release/impact.mjs.
  * now: the clock that dates entries and attempts. Both count from the day they were written down, whatever date they state.
- * authenticate: checks who made a decision, see decisionFrom(). Without it, entries are marked authenticated: false.
+ * authenticate: checks who made a decision, see decisionFrom(). Without it the store can be read, and admits nothing.
+ * simulated: true admits without the check, for tests. Such an entry has the trust "simulated" and is never advice.
  * revocations: { sequence, withdrawn } read from the release store on every call. Without it, nothing is returned.
  */
-export function openMemory({ attempts, verified, watermarks, impact, revocations, exclusion, authenticate = null, faults, now: clock = () => Date.now() }) {
+export function openMemory({ attempts, verified, watermarks, impact, revocations, exclusion, authenticate = null, simulated = false, faults, now: clock = () => Date.now() }) {
   if (path.resolve(attempts) === path.resolve(verified)) fail("usage", "stores_must_be_separate");
   const tried = openJournal({ dir: attempts, watermark: path.join(watermarks, "attempts.json"), faults }), proven = openJournal({ dir: verified, watermark: path.join(watermarks, "verified.json"), faults });
   const cited = (x) => (x.body.citations ?? []).flatMap((c) => (c.kind === "document" ? [c.source_id, c.object_digest, c.text_digest] : [`${c.repo}@${c.commit}`, c.span_sha256]));
@@ -89,7 +90,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     },
 
     admit({ experience, receipts, decision, at }) {
-      const ok = admitExperience({ experience, receipts, decision, exclusion, authenticate, at }), state = load();
+      const ok = admitExperience({ experience, receipts, decision, exclusion, authenticate, simulated, at }), state = load();
       // Asked again under the lock, because another process can add the same ID in the meantime.
       const isNew = (events) => {
         const have = events.find((e) => e.type === "admit" && e.experience.id === experience.id);
@@ -153,7 +154,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
         if (knownAt(e) > time || utcMs(x.valid_from) > time) continue;
         if (!state.live(nodeOf(x.id)) || nowExcluded(x, exclusion)) { withheld++; continue; }
         const status = statuses.get(x.id), note = state.notes.find((n) => n.type === "revert" && n.id === x.id && utcMs(n.at) <= time);
-        const out = { id: x.id, node: nodeOf(x.id), kind: x.kind, status, trust: "reviewed", authenticated: e.authenticated === true, admitted_at: e.at, scope: x.scope, counterevidence: x.counterevidence, body: x.body, receipt_digests: e.receipt_digests, decision_digest: e.decision_digest, environment_matches: environment === null || x.kind !== "repair" ? null : digest(environment) === digest(x.body.environment), ...(note ? { reverted: { by: note.reverted_by, reason: note.reason } } : {}) };
+        const out = { id: x.id, node: nodeOf(x.id), kind: x.kind, status, trust: e.authenticated === true ? "reviewed" : "simulated", authenticated: e.authenticated === true, admitted_at: e.at, scope: x.scope, counterevidence: x.counterevidence, body: x.body, receipt_digests: e.receipt_digests, decision_digest: e.decision_digest, environment_matches: environment === null || x.kind !== "repair" ? null : digest(environment) === digest(x.body.environment), ...(note ? { reverted: { by: note.reverted_by, reason: note.reason } } : {}) };
         (status === "current" ? hits : history).push(out);
       }
       const causes = new Set(hits.filter((h) => h.kind === "repair").map((h) => h.body.cause.id));
