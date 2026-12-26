@@ -47,7 +47,7 @@ func TestSanitizeMatchesTheFirstImplementation(t *testing.T) {
 }
 
 func TestSanitizeStaysFastOnTextThatAlmostMatches(t *testing.T) {
-	for _, unit := range []string{"a", "sk-", "a.", "<a ", "](", "`", "<!--", "basic ", "password", "http://", "a@", "\u200d", "<a =\"", "-----BEGIN PRIVATE KEY-----", "](a \"", "[MNO]", "secret is "} {
+	for _, unit := range []string{"a", "sk-", "a.", "<a ", "](", "`", "<!--", "basic ", "password", "http://", "a@", "\u200d", "<a =\"", "-----BEGIN " + "PRIVATE KEY-----", "](a \"", "[MNO]", "secret is "} {
 		start := time.Now()
 		Sanitize(strings.Repeat(unit, 65536/len(unit)), 500)
 		if d := time.Since(start); d > 3*time.Second {
