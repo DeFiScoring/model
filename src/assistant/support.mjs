@@ -216,7 +216,8 @@ export function judgeSupport(claim, evidence) {
   const cited = claim.evidence.map((l) => evidence.get(l)), quote = squash(claim.quote), text = squash(claim.text);
   // The passages that hold the quote decide. Another cited passage can add words, but it is not what was quoted.
   const passages = cited.map((e) => e.text), body = passages.join("\n"), contested = cited.some((e) => e.contested.length > 0);
-  if (!contested && literalSupport(text, passages)) return { verdict: "literal", questions: [] };
+  const unchecked = cited.some((e) => e.unchecked === true);
+  if (!contested && !unchecked && literalSupport(text, passages)) return { verdict: "literal", questions: [] };
   const questions = new Set(), statement = statementOf(quote, passages);
   for (const r of [deadCode(quote, passages), placeCheck(text, quote, body, statement), versionCheck(text, statement, body), timeCheck(text, quote, body, statement), clockCheck(text, body), orderCheck(maskCompared(text)), numberCheck(text, quote, body, { mask: maskCompared, days: days(quote) }), strengthCheck(text, quote, body, contested)]) {
     if (r?.reason) return withheld(r.reason);
@@ -227,6 +228,7 @@ export function judgeSupport(claim, evidence) {
   if ([...digits(text)].some((n) => !digits(quote).has(n))) questions.add("number_not_in_quote");
   if (signsDiffer(text, body)) questions.add("sign_or_bound_differs");
   if (newWords(text, body)) questions.add("words_not_in_source");
+  if (unchecked) questions.add("approval_not_checked");
   if (contested) questions.add("sources_disagree");
   questions.add("does_the_claim_follow");
   return { verdict: "needs_review", questions: [...questions].sort() };

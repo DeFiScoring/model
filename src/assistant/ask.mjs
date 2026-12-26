@@ -91,7 +91,7 @@ export async function ask(query, { source, facts = null, infer, ctx, role = MODE
     }
   }
   const label = new Map(items.map((x) => [x.evidence.id, x.label]));
-  const evidence = new Map(items.map((x) => [x.label, { text: x.text, contested: (x.conflicts_with ?? []).map((id) => label.get(id)).filter(Boolean) }]));
+  const evidence = new Map(items.map((x) => [x.label, { text: x.text, unchecked: x.evidence.trust === "unreviewed", contested: (x.conflicts_with ?? []).map((id) => label.get(id)).filter(Boolean) }]));
   for (const x of items) for (const l of evidence.get(x.label).contested) if (!evidence.get(l).contested.includes(x.label)) evidence.get(l).contested.push(x.label);
 
   const shown = (known?.facts ?? []).filter((f) => items.some((x) => x.evidence.id === f.evidence));

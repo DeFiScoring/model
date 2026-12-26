@@ -55,11 +55,13 @@ export function createRetrievalEvidence({ retriever, clone, now, limit = 6 }) {
       // Some passages support an answer only together with another one, which may have been left out above.
       const supports = (p) => p.supported && (!p.support_needs || kept.some((x) => p.support_needs.includes(x.p.id)));
       if (!kept.some(({ p }) => supports(p))) return none("retrieval_insufficient_evidence");
+      // Nobody checked who approved this record. Only the synthetic channel releases such records.
+      if (kept.some(({ p }) => p.source.kind !== "git" && p.decision_checked !== true)) gaps.add("research_approval_not_checked");
       const items = kept.map(({ p, id }) => {
         const code = p.source.kind === "git";
         return {
           evidence: assertContract("evidence", {
-            schema: "dsi.evidence.v1", id, kind: code ? "source-code" : "research", trust: code ? "deterministic" : "reviewed", admission: "admitted", classification: code ? "public" : classOf(p.access_class),
+            schema: "dsi.evidence.v1", id, kind: code ? "source-code" : "research", trust: code ? "deterministic" : p.decision_checked === true ? "reviewed" : "unreviewed", admission: "admitted", classification: code ? "public" : classOf(p.access_class),
             summary: code ? "Source lines at a pinned commit." : "A passage of a signed research release.", content_digest: sha256(p.text), citations: [p.source], produced_by: TOOL, produced_at: now, parents: [],
           }),
           text: p.text, proposal: p.kind === "proposal" ? { ref: "research-proposal" } : null,

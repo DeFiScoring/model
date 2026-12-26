@@ -12,7 +12,7 @@ const RELEASE = { generation: 3, manifest_sha256: "d".repeat(64) };
 
 function doc(id, text, o = {}) {
   const h = sha256(text);
-  return { id, kind: "doc", text, state: "verified", supported: true, injection_suspect: false, source: { schema: "dsi.citation.v1", kind: "document", source_id: `src.${id}`, revision: "rev_1", object_digest: h, text_digest: h, locator: { start_char: 0, end_char: text.length } }, ...o };
+  return { id, kind: "doc", text, state: "verified", supported: true, injection_suspect: false, decision_checked: true, source: { schema: "dsi.citation.v1", kind: "document", source_id: `src.${id}`, revision: "rev_1", object_digest: h, text_digest: h, locator: { start_char: 0, end_char: text.length } }, ...o };
 }
 /** Follows the interface of the retrieval module. The real module is not part of this branch. */
 function stub(passages, o = {}) {
@@ -127,4 +127,11 @@ test("a request with one restricted passage is restricted as a whole", async (t)
   const f = setup(t, [doc("d1", "The reviewed limit is 300 seconds.", { access_class: "public" }), doc("d2", "The other limit is 20 seconds.", { access_class: "restricted" })]);
   await ask({ question: "q", repo: REPO, revision: f.revision, release: releaseId(RELEASE), as_of: null }, { source: f.source, infer: async (q) => { seen = q.classification; return { ok: true, json: { claims: [], uncertainty: [], missing: [] }, run: {}, tool_proposals: [] }; }, ctx: { started_at: NOW, clock: () => NOW, revision_time: "2026-01-01T00:00:00.000Z", environment: samples.receipt.environment } });
   assert.equal(seen, "restricted");
+});
+
+test("research whose approval nobody checked is unreviewed, and a claim on it always goes to a reader", async (t) => {
+  const text = "The reviewed limit is 300 seconds.", said = { text, evidence: ["E1"], quote: text };
+  const get = async (o) => { const f = setup(t, [doc("d1", text, o)]), a = await f.go([said]), found = await f.source.search({ question: "q", revision: f.revision, release: releaseId(RELEASE), as_of: NOW }); return [found.items[0].evidence.trust, a.claims[0].support, a.receipt.result, a.gaps.includes("research_approval_not_checked")]; };
+  assert.deepEqual(await get({ decision_checked: true }), ["reviewed", "literal", "passed", false]);
+  for (const o of [{ decision_checked: undefined }, { decision_checked: false }, { decision_checked: "true" }]) assert.deepEqual(await get(o), ["unreviewed", "needs_review", "incomplete", true]);
 });

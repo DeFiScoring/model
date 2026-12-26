@@ -118,7 +118,7 @@ Numbers, units, dates, clock times, versions and addresses are compared by value
 
 ## Research
 
-A release is named `GENERATION:MANIFEST_SHA256`, so an answer pins the research that it read. Superseded, rejected and suspicious findings are left out and listed as gaps. A document is resolved again before the model sees it, so a passage withdrawn in the meantime is dropped.
+A release is named `GENERATION:MANIFEST_SHA256`, so an answer pins the research that it read. Superseded, rejected and suspicious findings are left out and listed as gaps. A document is resolved again before the model sees it, so a passage withdrawn in the meantime is dropped. A record whose approval nobody checked is `unreviewed`: the answer names the gap `research_approval_not_checked`, and a claim that cites it always goes to a reader.
 
 ## Demo
 
