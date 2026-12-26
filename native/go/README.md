@@ -21,6 +21,7 @@ You need Go 1.27, a C compiler and Git. After `go mod download` everything runs 
 | `internal/planning` | Backlog reconciliation, specifications, task proposals and schedules for a person to decide. Command `plan` | `src/planning` |
 | `internal/orchestration` | Durable tasks, fenced leases, fair dispatch, separate reviews. Every write needs the authority. Command `tasks` | `src/orchestration` |
 | `internal/worktree` | One directory for each lease, and the checked hand-over of its changes | The part of `src/isolation` that is not isolation |
+| `internal/repair` | From a failing test to a candidate patch that two reviewers saw. Command `repair` | `src/engineering/repair` |
 
 ## Rules
 
