@@ -26,6 +26,7 @@ export function checkMap(map, { count = CAPABILITY_COUNT } = {}) {
   for (const c of map.capabilities) {
     if (!/^INT-\d{3}$/.test(c.id)) fail("usage", "bad_capability_id", c.id);
     if (seen.has(c.id)) fail("usage", "duplicate_identifier", c.id);
+    if (!Number.isSafeInteger(c.website_issue) || c.website_issue < 1) fail("usage", "bad_website_issue", c.id);
     if (issues.has(c.website_issue)) fail("usage", "duplicate_issue", String(c.website_issue));
     if (!c.artifacts.length || new Set(c.artifacts).size !== c.artifacts.length) fail("usage", "bad_artifacts", c.id);
     seen.add(c.id);
@@ -34,6 +35,9 @@ export function checkMap(map, { count = CAPABILITY_COUNT } = {}) {
   for (let i = 1; i <= count; i++) if (!seen.has(`INT-${String(i).padStart(3, "0")}`)) fail("usage", "missing_identifier", `INT-${String(i).padStart(3, "0")}`);
   if (seen.size !== count) fail("usage", "unexpected_identifier");
   if (new Set(map.pull_requests.map((p) => p.number)).size !== map.pull_requests.length) fail("usage", "duplicate_pull_request");
+  if (!["unreviewed", "cleared", "refused"].includes(map.licence?.disposition)) fail("usage", "bad_licence");
+  if (new Set(map.related.map((r) => r.path)).size !== map.related.length) fail("usage", "duplicate_related_path");
+  for (const x of map.extra_interfaces ?? []) for (const id of x.implemented_by ?? []) if (!seen.has(id)) fail("usage", "unknown_identifier", id);
   return map;
 }
 
@@ -42,7 +46,8 @@ const isFile = (e) => e?.type === "blob" && (e.mode === "100644" || e.mode === "
 function declaredStatus(text) {
   try {
     const s = JSON.parse(text).status;
-    return typeof s === "string" ? s : "undeclared";
+    // The lock is public. A status is one word, and anything else in that field stays upstream.
+    return s === undefined ? "undeclared" : typeof s === "string" && /^[a-z][a-z0-9_-]{0,40}$/i.test(s) ? s : "unreadable";
   } catch { return "unreadable"; }
 }
 
@@ -78,7 +83,8 @@ export function buildLock(repo, map, options) {
       Object.assign(row, { presence: "present", blob: e.oid, sha256: sha256(bytes), bytes: bytes.length });
       if (row.role === "contract") row.declared_status = declaredStatus(bytes.toString("utf8"));
     } else {
-      row.presence = prs.length ? "unmerged" : e ? "unsupported" : "missing";
+      // A pull request that only deletes the path, or makes it a link, brings no file.
+      row.presence = pending.some((pr) => pr.changed.get(p)) ? "unmerged" : e ? "unsupported" : "missing";
     }
     artifacts[p] = row;
   }
