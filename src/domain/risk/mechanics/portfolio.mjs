@@ -1,5 +1,6 @@
 // Ratios of one position or portfolio. Exact fractions, no rounding unless a
 // raw token amount comes out. See METHODS["portfolio-ratios"].
+import { refusal } from "../../replay/lib/refuse.mjs";
 import * as R from "../../replay/lib/rational.mjs";
 import { compare } from "../../replay/lib/canonical.mjs";
 
@@ -26,7 +27,7 @@ export function borrowCapacity(collateral, debts, asset) {
  */
 export function factorLoss(positions, shocks) {
   const names = Object.keys(shocks).sort(compare), size = Object.fromEntries(names.map((f) => { const s = R.parse(shocks[f]); need(s.n >= 0n && !R.lt(R.ONE, s), "shock_between_0_and_1"); return [f, s]; }));
-  const lossWith = (fs) => positions.map((p) => { const v = R.parse(p.value); need(v.n >= 0n, "negative_value"); for (const k of Object.keys(p.factors)) need(names.includes(k), `factor_without_shock:${k}`); const part = R.sum(fs.filter((f) => Object.hasOwn(p.factors, f)).map((f) => R.mul(R.parse(p.factors[f]), size[f]))); return { id: p.id, loss: R.mul(v, R.max(R.ZERO, R.min(R.ONE, part))) }; });
+  const lossWith = (fs) => positions.map((p) => { const v = R.parse(p.value); need(v.n >= 0n, "negative_value"); for (const k of Object.keys(p.factors)) if (!names.includes(k)) throw refusal(RangeError, "factor_without_shock", k); const part = R.sum(fs.filter((f) => Object.hasOwn(p.factors, f)).map((f) => R.mul(R.parse(p.factors[f]), size[f]))); return { id: p.id, loss: R.mul(v, R.max(R.ZERO, R.min(R.ONE, part))) }; });
   const all = lossWith(names), total = R.sum(all.map((x) => x.loss)), each = names.map((f) => [f, R.sum(lossWith([f]).map((x) => x.loss))]);
   return { total: R.toString(total), by_position: Object.fromEntries(all.map((x) => [x.id, R.toString(x.loss)])), by_factor_alone: Object.fromEntries(each.map(([f, x]) => [f, R.toString(x)])), largest_factor_alone: each.length ? R.toString(each.map(([, x]) => x).reduce(R.max)) : "0" };
 }

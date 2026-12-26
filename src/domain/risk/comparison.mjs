@@ -2,6 +2,7 @@
 // combination. It answers one question: may the losses of separate stresses be
 // added up? There is no probability here. How often two of them come together
 // is not known, and nothing is said about it.
+import { refusal } from "../replay/lib/refuse.mjs";
 import * as R from "../replay/lib/rational.mjs";
 import { compare, deepFreeze, digest } from "../replay/lib/canonical.mjs";
 import { cascade } from "./cascade.mjs";
@@ -41,7 +42,7 @@ const sign = ([a, b]) => (a.n > 0n ? "more_together" : b.n < 0n ? "less_together
 
 /** All 64 combinations at one level. */
 export function compareStresses(level) {
-  if (!Object.hasOwn(LEVELS, level)) throw new RangeError(`unknown_level:${level}`);
+  if (!Object.hasOwn(LEVELS, level)) throw refusal(RangeError, "unknown_level", level);
   const x = LEVELS[level], at = new Map(), key = (on) => [...on].sort(compare).join("+"); let ranges = 0, rounds = 0;
   for (let m = 0; m < 1 << NAMES.length; m++) { const on = NAMES.filter((_, i) => m & (1 << i)), s = scenario(on, x), r = cascade(s); if (r.state !== "settled") throw new RangeError("not_converged"); const v = range(r); if (!R.eq(v[0], v[1])) ranges++; rounds = Math.max(rounds, r.rounds.length); at.set(key(on), { loss: v, debt: P(r.debt.at_start), hidden: hiddenDebt(s) }); }
   const none = at.get("").loss, loss = (on) => at.get(key(on)).loss, alone = Object.fromEntries(NAMES.map((n) => [n, loss([n])])), without = (n) => NAMES.filter((k) => k !== n), all = at.get(key(NAMES));

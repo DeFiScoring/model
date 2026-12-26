@@ -12,7 +12,7 @@
 import { digest, deepFreeze, canonical, compare } from "../replay/lib/canonical.mjs";
 import { instant } from "../replay/lib/evidence.mjs";
 
-export class RecordError extends TypeError { constructor(code, where) { super(`${code}:${where}`); this.code = code; } }
+export class RecordError extends TypeError { constructor(code, where) { super(code); this.code = code; this.where = where ?? null; } }
 const E = {
   proxy: ["none", "direct", "beacon", "unknown"],
   stage: ["proposed", "queued", "executed", "cancelled", "paused", "unpaused"],

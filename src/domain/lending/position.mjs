@@ -20,7 +20,7 @@ import { WAD, RAY, BPS, mulDiv, u256 } from "./fixed.mjs";
 import { profile as getProfile } from "./profiles.mjs";
 
 export class SnapshotError extends TypeError {
-  constructor(code, where) { super(where ? `${code}:${where}` : code); this.code = code; this.where = where ?? null; }
+  constructor(code, where) { super(code); this.code = code; this.where = where ?? null; }
 }
 const UINT = /^(0|[1-9]\d*)$/;
 const uint = (v, where) => { if (typeof v !== "string" || !UINT.test(v)) throw new SnapshotError("expected_uint_string", where); return u256(BigInt(v)); };

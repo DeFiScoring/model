@@ -1,6 +1,7 @@
 // What a set of holdings depends on. A price feed, a bridge, an issuer or an
 // admin key can hurt a holding without backing it, so exposure.mjs, which
 // follows backing, does not see them. See METHODS["dependency-exposure"].
+import { refusal } from "../../replay/lib/refuse.mjs";
 import * as R from "../../replay/lib/rational.mjs";
 import { compare } from "../../replay/lib/canonical.mjs";
 
@@ -15,7 +16,7 @@ const need = (ok, code) => { if (!ok) throw new RangeError(code); };
 export function dependencyExposure(holdings, links, incomplete = []) {
   need(new Set(holdings.map((h) => h.id)).size === holdings.length, "holding_listed_twice"); const next = new Map(), known = new Set(holdings.map((h) => h.asset));
   for (const l of links) { need(KINDS.includes(l.kind), "unknown_kind"); need(typeof l.from === "string" && l.from && typeof l.to === "string" && l.to && l.from !== l.to, "bad_link"); known.add(l.from).add(l.to); (next.get(l.from) ?? next.set(l.from, []).get(l.from)).push(l); }
-  for (const x of incomplete) need(known.has(x), `not_in_the_graph:${x}`); const open = new Set(incomplete), by = new Map(), unsure = []; let total = R.ZERO;
+  for (const x of incomplete) if (!known.has(x)) throw refusal(RangeError, "not_in_the_graph", x); const open = new Set(incomplete), by = new Map(), unsure = []; let total = R.ZERO;
   for (const h of holdings) {
     const value = R.parse(h.value); need(value.n >= 0n, "negative_value"); total = R.add(total, value); const kinds = new Map(), queue = [h.asset], seen = new Set(queue);
     while (queue.length) { const x = queue.shift(); for (const l of next.get(x) ?? []) { (kinds.get(l.to) ?? kinds.set(l.to, new Set()).get(l.to)).add(l.kind); if (!seen.has(l.to)) { seen.add(l.to); queue.push(l.to); } } }

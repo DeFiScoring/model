@@ -3,6 +3,7 @@
 // Rules were read from the source and written again from their arithmetic.
 // No contract code is copied. A deployed contract can run other code: use
 // deployment.mjs to find out which release a contract ran at a given block.
+import { refusal } from "../../replay/lib/refuse.mjs";
 import { deepFreeze } from "../../replay/lib/canonical.mjs";
 
 const npm = (name, version, sha256) => ({ registry: "https://registry.npmjs.org", name, version, tarball_sha256: sha256, read_on: "2026-12-25" });
@@ -49,5 +50,5 @@ export const UNSUPPORTED = deepFreeze({
 /** The method, or an error that names the reason. */
 export function method(id) {
   if (Object.hasOwn(METHODS, id)) return METHODS[id];
-  throw new RangeError(Object.hasOwn(UNSUPPORTED, id) ? `unsupported_variant:${id}` : `unknown_method:${id}`);
+  throw refusal(RangeError, Object.hasOwn(UNSUPPORTED, id) ? "unsupported_variant" : "unknown_method", id);
 }
