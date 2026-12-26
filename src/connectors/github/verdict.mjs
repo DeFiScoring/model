@@ -31,9 +31,6 @@ export function verdict({ sha, event, required, runs, complete = true }) {
   }
   if (!complete) gaps.add("runs_incomplete");
   if (!required.length) gaps.add("required_checks_unknown");
-  // The caller names the required checks and can forget one. A failure anywhere else is said, but it decides nothing here.
-  const newest = new Map(); for (const { run } of mine) if (!(newest.get(run.path)?.run_number > run.run_number)) newest.set(run.path, run);
-  for (const run of newest.values()) if (["failure", "timed_out", "startup_failure"].includes(run.conclusion) && mine.find((m) => m.run === run).jobs.items.some((j) => j.run_attempt === run.run_attempt && ["failure", "timed_out"].includes(j.conclusion) && !required.some((r) => r.name === j.name && r.workflow === (run.path ?? "").split("@")[0]))) gaps.add("check_failed_that_is_not_listed_as_required");
 
   const checks = required.map(({ name, workflow }) => {
     const base = { name: line(name), workflow };
@@ -56,6 +53,9 @@ export function verdict({ sha, event, required, runs, complete = true }) {
   });
   const states = checks.map((c) => c.state);
   const result = states.includes("failed") ? "failed" : !gaps.size && states.length && states.every((s) => s === "passed") ? "passed" : "incomplete";
+  // The caller names the required checks and can forget one. A failure anywhere else is said, but it decides nothing here.
+  const newest = new Map(); for (const { run } of mine) if (!(newest.get(run.path)?.run_number > run.run_number)) newest.set(run.path, run);
+  for (const run of newest.values()) if (["failure", "timed_out", "startup_failure"].includes(run.conclusion) && mine.find((m) => m.run === run).jobs.items.some((j) => j.run_attempt === run.run_attempt && ["failure", "timed_out"].includes(j.conclusion) && !required.some((r) => r.name === j.name && r.workflow === (run.path ?? "").split("@")[0]))) gaps.add("check_failed_that_is_not_listed_as_required");
   // The same commit gave two answers. That is evidence of a flaky or environmental failure, not of a fix.
   const mixed = [...new Set(attempts.filter((a) => a.state === "failed" && attempts.some((b) => b.check === a.check && b.workflow === a.workflow && b.event === a.event && b.state === "passed")).map((a) => a.check))].sort(compare);
   attempts.sort((a, b) => a.run_id - b.run_id || a.attempt - b.attempt || compare(a.check, b.check));
