@@ -11,6 +11,7 @@ import { WAD } from "../../../src/domain/lending/fixed.mjs";
 import { change, cometPosition, morphoPosition, positions, readingProblem } from "../../../src/domain/lending/observed.mjs";
 import { oraclePrice } from "../../../src/domain/lending/morpho-oracle.mjs";
 import { VERSIONS, methodFor } from "../../../src/domain/lending/versions.mjs";
+import * as R from "../../../src/domain/replay/lib/rational.mjs";
 import { prng } from "../../../evaluation/network-coverage/generate.mjs";
 
 const ctx = { block: 100, as_of: 10_000, max_price_age: 3_600 }, pct = (n) => (BigInt(n) * WAD) / 100n, E8 = 10n ** 8n, USDC = 10n ** 6n;
@@ -101,6 +102,30 @@ test("property: the same for Morpho", () => {
   assert.ok(sure > 300 && open > 300, `${sure} ${open}`);
 });
 
+const text = (h) => (h === null ? null : R.toString(R.rat(h.numerator, h.denominator))), seen = (v) => [v.liquidatable, v.health.lower, v.health.upper];
+test("property: amounts of a few units, where every rounding step shows, give the reference's exact health", () => {
+  let near = 0; const S = 1000n, odd = (r) => big(r, 1, 97);
+  for (let i = 0; i < 3000; i++) {
+    const r = prng(`uneven:${i}`), leg = (k) => asset({ id: `x${k}`, balance: ok(odd(r)), price: px(odd(r)), scale: 7n, liquidateFactor: WAD * 5n / 7n }), p = comp(odd(r) * 9n, [leg(0), leg(1)], { borrow_index: ok(comet.INDEX_SCALE + big(r, 0, 10 ** 9) * 10n ** 6n), base: { price: px(odd(r)), scale: 13n } });
+    const want = comet.account({ principal: p.principal.value, borrowIndex: p.borrow_index.value, base: { scale: 13n, price: p.base.price.value }, assets: p.assets.map((a) => ({ ...a, borrowFactor: 0n, liquidationFactor: WAD, balance: a.balance.value, price: a.price.value })) }); assert.deepEqual(seen(cometPosition(p, ctx).current), [want.liquidatable, text(want.health), text(want.health)], `comet ${i}`);
+    const m = morpho(0n, { shares: ok(odd(r) * S * 1000n), collateral: ok(odd(r) * S), price: px(odd(r) * blue.PRICE_SCALE / 7n), lltv: WAD * 5n / 7n }, { borrowAssets: ok(odd(r) * S), borrowShares: ok(odd(r) * S * 1000n) }), w = blue.position({ shares: m.shares.value, collateral: m.collateral.value }, { borrowAssets: m.market.borrowAssets.value, borrowShares: m.market.borrowShares.value, lltv: m.lltv }, m.price.value);
+    assert.deepEqual(seen(morphoPosition(m, ctx).current), [w.liquidatable, text(w.health), text(w.health)], `morpho ${i}`); if (want.liquidation - want.debtValue < 5n && want.debtValue - want.liquidation < 5n) near++;
+  }
+  assert.ok(near > 10, `${near} close to the limit`);
+});
+test("the ends of each allowed range, and just outside", () => {
+  for (const c of [{ ...ctx, block: -1 }, { ...ctx, block: 1.5 }, { ...ctx, block: undefined }, { ...ctx, as_of: -1 }, { ...ctx, as_of: 1.5 }, { ...ctx, as_of: undefined }, { ...ctx, max_price_age: -1 }, { ...ctx, max_price_age: undefined }]) assert.throws(() => cometPosition(comp(1n, []), c), /context_required/);
+  const zero = { block: 0, as_of: 0, max_price_age: 0 }, at = (value, o = {}) => ok(value, { block: 0, ...o }); assert.equal(cometPosition(comp(1n, [], { principal: at(1n), borrow_index: at(comet.INDEX_SCALE), base: { price: at(E8, { updated_at: 0 }), scale: USDC } }), zero).state, "complete", "block, time and age zero are numbers like others");
+  const f = (liquidateFactor) => cometPosition(comp(1000n * USDC, [asset({ liquidateFactor })]), ctx).current; assert.deepEqual(seen(f(WAD)), [false, "1", "1"]); for (const x of [-1n, WAD + 1n, 1]) assert.throws(() => f(x), /bad_factor/);
+  const at_index = (i) => cometPosition(comp(1n, [asset()], { borrow_index: ok(i) }), ctx).current.liquidatable; assert.equal(at_index(comet.U64_MAX), false); for (const i of [comet.U64_MAX + 1n, comet.INDEX_SCALE - 1n]) assert.throws(() => at_index(i), /bad_index/);
+  for (const lltv of [WAD, 1, -1n]) assert.throws(() => morphoPosition(morpho(1n, { lltv }), ctx), /bad_factor/); assert.throws(() => cometPosition(comp(1n, [asset({ scale: 1 })]), ctx), /bad_scale/); assert.throws(() => cometPosition(comp(1n, [], { base: { price: px(1n), scale: 1 } }), ctx), /bad_scale/);
+  assert.deepEqual(cometPosition(comp(1n, [asset()], { base: { price: px(0n), scale: USDC } }), ctx).unread, [{ field: "base.price", reason: "not_positive" }]);
+});
+test("the lowest health factor of several positions, when one of them has no number at all", () => {
+  const blank = { id: "u", current: { liquidatable: null, health: { lower: null, upper: null } } }, half = { id: "h", current: { liquidatable: false, health: { lower: "2", upper: null } } };
+  assert.deepEqual(positions([good("a", "3"), good("b", "3/2"), blank], all).lowest_health, { exact: null, at_most: "3/2" }); assert.deepEqual(positions([good("a", "3"), half], all).lowest_health, { exact: null, at_most: "3" }, "2 is possible for the second one"); assert.deepEqual([positions([good("a", "3"), half], all).state, positions([good("a", "3"), blank], all).state], ["no_breach", "undetermined"]);
+});
+
 test("Morpho oracle by hand: decimals, a cross price and a vault", () => {
   const usd = (n, decimals = 8) => ({ answer: BigInt(n) * 10n ** BigInt(decimals), decimals });
   // 2,000 loan tokens of 6 decimals for one collateral token of 18: 2000 x 10^(36 + 6 - 18).
@@ -114,6 +139,10 @@ test("Morpho oracle: what precision can be lost, and what is refused", () => {
   // 36 + 0 - 18 - 18 leaves a scale of one: a price of 2/3 becomes nothing.
   const thin = oraclePrice({ decimals: 18, feeds: [{ answer: 2n, decimals: 18 }], vault: null }, { decimals: 0, feeds: [{ answer: 3n, decimals: 0 }], vault: null }); assert.deepEqual([thin.price, thin.scale_factor, thin.exact, thin.lost_ppb], [0n, 1n, "2/3", 1_000_000_000n]);
   assert.equal(oraclePrice({ decimals: 18, feeds: [{ answer: 0n, decimals: 8 }], vault: null }, { decimals: 6, feeds: [], vault: null }).price, 0n, "a zero answer is passed on by the contract"); assert.throws(() => blue.position({ shares: 1n, collateral: 1n }, { borrowAssets: 1n, borrowShares: 1n, lltv: pct(80) }, 0n), /missing_price/, "and the reference refuses to judge with it");
+  const with_ = (o, f = []) => () => oraclePrice({ decimals: 0, feeds: f, vault: null, ...o }, { decimals: 0, feeds: [], vault: null }); assert.throws(with_({ decimals: -1 }), /bad_decimals/); assert.throws(with_({ decimals: 78 }), /bad_decimals/); for (const d of [-1, 78, 0.5]) assert.throws(with_({}, [{ answer: 1n, decimals: d }]), /bad_decimals/); assert.throws(with_({}, [{ answer: 1, decimals: 8 }]), /negative_answer/);
+  for (const [sample, assets] of [[1, 1n], [1n, 1], [1n, -1n], [-1n, 1n]]) assert.throws(with_({ vault: { sample, assets } }), /bad_vault_rate/); assert.equal(with_({ vault: { sample: 1n, assets: 0n } })().price, 0n);
+  // 77 is the largest number of decimals: 10^78 does not fit in 256 bits.
+  assert.equal(oraclePrice({ decimals: 77, feeds: [], vault: null }, { decimals: 77, feeds: [], vault: null }).price, 10n ** 36n); assert.equal(oraclePrice({ decimals: 0, feeds: [{ answer: 10n ** 77n, decimals: 77 }], vault: null }, { decimals: 41, feeds: [], vault: null }).price, 10n ** 77n);
   // The scale is cut first when the vault sample does not divide it: 10^0 x 1 / 3 is 0.
   assert.equal(oraclePrice({ decimals: 36, feeds: [], vault: { sample: 3n, assets: 9n } }, { decimals: 0, feeds: [], vault: null }).price, 0n); assert.equal(oraclePrice({ decimals: 35, feeds: [], vault: { sample: 3n, assets: 9n } }, { decimals: 0, feeds: [], vault: null }).price, 27n, "10/3 is cut to 3 before it is multiplied by 9; the exact price is 30");
   const b = { decimals: 18, feeds: [], vault: null }; for (const [x, y, code] of [[{ ...b, decimals: 37 }, { ...b, decimals: 0 }, /scale_below_one/], [b, { ...b, feeds: [{ answer: 0n, decimals: 8 }] }, /quote_is_zero/], [{ ...b, feeds: [{ answer: -1n, decimals: 8 }] }, b, /negative_answer/], [{ ...b, feeds: [1, 1, 1] }, b, /at_most_two_feeds/], [{ ...b, vault: { sample: 0n, assets: 1n } }, b, /bad_vault_rate/], [{ ...b, decimals: 1.5 }, b, /bad_decimals/]]) assert.throws(() => oraclePrice(x, y), code);

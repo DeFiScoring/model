@@ -95,7 +95,7 @@ export function morphoPosition(p, ctx) {
 export function positions(list, searched, which = "current") {
   need(["contract", "current"].includes(which), "unknown_verdict"); need(new Set(list.map((p) => p.id)).size === list.length, "position_listed_twice"); need(searched.length > 0 && searched.every((s) => typeof s.complete === "boolean"), "search_result_required");
   const ids = (v) => list.filter((p) => p[which].liquidatable === v).map((p) => p.id).sort(compare), breached = ids(true), undetermined = ids(null), unanswered = searched.filter((s) => !s.complete).map((s) => s.id).sort(compare);
-  const lows = list.filter((p) => p[which].liquidatable !== false || p[which].health.lower !== null || p[which].health.upper !== null).map((p) => p[which].health), exact = unanswered.length === 0 && lows.every((h) => h.lower !== null && h.lower === h.upper);
+  const lows = list.filter((p) => p[which].liquidatable !== false || p[which].health.lower !== null).map((p) => p[which].health), exact = unanswered.length === 0 && lows.every((h) => h.lower !== null && h.lower === h.upper);
   const highest = lows.map((h) => h.upper).filter((x) => x !== null).map(R.parse); // the lowest health factor is at most this
   return { state: breached.length ? "breach" : undetermined.length || unanswered.length ? "undetermined" : "no_breach", breached, undetermined, unanswered, lowest_health: { exact: exact && lows.length ? R.toString(highest.reduce(R.min)) : null, at_most: highest.length ? R.toString(highest.reduce(R.min)) : null }, pooled_health: null };
 }

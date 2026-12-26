@@ -14,7 +14,7 @@ import { METHODS, UNSUPPORTED, method } from "../../../src/domain/risk/mechanics
 import { prng } from "../../../evaluation/network-coverage/generate.mjs";
 
 const ONE = 10n ** 18n, big = (r, a, b) => BigInt(r.int(a, b)), refuses = (cases) => { for (const [i, [f, re]] of cases.entries()) assert.throws(f, re, `case ${i}`); };
-const pool = (balances, amp = 10_000n) => ({ balances, rates: balances.map(() => ONE), amp }), wide = (...xs) => pool(xs.map((x) => BigInt(x) * ONE));
+const FEE = stable.FEE_SCALE, pool = (balances, amp = 10_000n) => ({ balances, rates: balances.map(() => ONE), amp }), wide = (...xs) => pool(xs.map((x) => BigInt(x) * ONE));
 
 test("a method or a variant that is not covered is refused by name", () => {
   assert.equal(method("stable-pool"), METHODS["stable-pool"]); for (const id of Object.keys(UNSUPPORTED)) { assert.ok(!Object.hasOwn(METHODS, id)); assert.throws(() => method(id), { message: "unsupported_variant", detail: id }); } assert.throws(() => method("constructor"), /unknown_method/); assert.ok(Object.values(UNSUPPORTED).every((x) => x.endsWith(".")));
@@ -35,6 +35,13 @@ test("stable pool: a balanced pool has D equal to its sum, and a depeg is not in
   const mixed = { balances: [100n * ONE, 100n * 10n ** 6n], rates: [ONE, 10n ** 30n], amp: 10_000n }; assert.equal(stable.invariant(mixed), 200n * ONE, "6 decimals are scaled");
   // With 101 of the first coin, 200 (101 + y) + 200 = 200 x 200 + 200^3 / (4 x 101 y) gives y = 99.00009901.
   assert.equal(stable.swap(mixed, 0, 1, ONE, { fee: 0n }).out, 999_900n, "one coin of 18 decimals for just under one of 6");
+});
+test("stable pool: every division cuts down, shown with a few units", () => {
+  // Rates of 1/2 and 1/3 (cut): 7 units are 3 and 3 units are 0, so nothing is left to trade with.
+  const half = ONE / 2n, small = { balances: [7n, 9n], rates: [half, half], amp: 10_000n }; assert.equal(stable.invariant(small), stable.invariant({ balances: [3n, 4n], rates: [ONE, ONE], amp: 10_000n }), "7/2 is 3 and 9/2 is 4"); assert.equal(stable.marketValue(small, [half, half]), 3n, "3/2 is 1 and 4/2 is 2"); assert.throws(() => stable.invariant({ ...small, balances: [1n, 9n] }), /coin_missing/);
+  assert.equal(stable.virtualPrice(wide(1, 1), 3n * ONE), 666_666_666_666_666_666n); const p = wide(1_000, 1_000); assert.deepEqual(stable.swap({ ...p, rates: [half, ONE] }, 0, 1, 2n * ONE + 1n, { fee: 0n }).out, stable.swap({ ...p, rates: [half, ONE] }, 0, 1, 2n * ONE, { fee: 0n }).out, "half a unit more in is nothing");
+  assert.equal(stable.swap(p, 0, 1, 1n, { fee: 0n }).out, 0n, "the unit that is held back takes it all"); assert.throws(() => stable.swap(wide(1_000, 1_000), 0, 1, 1n, { fee: FEE + 1n }), /bad_fee/); assert.equal(stable.swap(p, 0, 1, ONE, { fee: FEE }).out, 0n, "a fee of everything");
+  const none = { balances: [ONE, ONE], rates: [ONE, ONE], amp: 100n }; assert.throws(() => stable.invariant(none), /bad_amplification/); assert.ok(stable.invariant({ ...none, amp: 101n }) > 0n); assert.equal(stable.invariant(pool(Array(8).fill(ONE))), 8n * ONE); for (const n of [1, 9]) assert.throws(() => stable.invariant(pool(Array(n).fill(ONE))), /two_to_eight_coins/);
 });
 test("stable pool: fees, the part that leaves, and coins", () => {
   const p = wide(1_000, 1_000), free = stable.swap(p, 0, 1, 10n * ONE, { fee: 0n }), paid = stable.swap(p, 0, 1, 10n * ONE, { fee: 10n ** 8n, adminFee: 5n * 10n ** 9n }), fee = free.out / 100n;
