@@ -61,6 +61,8 @@ test("a specification says who owns the change, how it is released and what cann
 test("other words for a duplicate or a replacement are found, and the same words about code are not", () => {
   const found = (line) => { const s = backlog([issue(14), issue(15, { body: `${line}\n\n${issue(15).body}` })]); return s.issues.find((x) => x.number === 15).parsed.relations.map((r) => [r.kind, r.number]); };
   for (const s of ["Superseded by **#14**.", "Replaced by #14", "This issue was replaced by #14.", "Obsolete, see #14"]) assert.deepEqual(found(s), [["superseded_by", 14]], s);
+  for (const s of ["Obsoleted by #14", "Superseded by GH-14", "Superseded: #14", "Closed in favour of #14", "In favor of #14.", "#14 supersedes this issue.", "This is now obsolete, see #14", "Now obsolete see #14", "Has been replaced by #14", "Moved to #14", "Status: superseded by #14", "[#14](https://github.com/example/ledger/issues/14) replaces this."]) assert.deepEqual(found(s), [["superseded_by", 14]], s);
+  for (const s of ["If this is superseded by #14, close it.", "Is this superseded by #14?", "This may be superseded by #14.", "> Superseded by #14", "ADR-3 is superseded by #14.", "Not superseded by #14.", "The files moved to #14.", "#14 does not replace this.", "#14 replaces this parser.", "Superseded by GH-14x", "May be a duplicate of #14.", "It should be the same as #14."]) assert.deepEqual(found(s), [], s);
   for (const s of ["dup of #14", "Dupe: #14", "Same as #14"]) assert.deepEqual(found(s), [["duplicate_of", 14]], s);
   for (const s of ["The old store was replaced by #14.", "It is not the same as #14.", "Same as #14, but for the queue.", "The format is the same as #14 uses."]) assert.deepEqual(found(s), [], s);
 });
