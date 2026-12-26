@@ -1,4 +1,6 @@
 import os
+import subprocess
+import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
@@ -269,14 +271,18 @@ class AgainstTheOldCode(unittest.TestCase):
         self.same([{"module": FOLDER + "delivery.mjs", "export": "noticeKey", "args": [RULE, e]} for e in entries], [notice_key(RULE, e) for e in entries])
 
 
-CLONE = os.environ.get("DSI_WEBSITE_CHECKOUT")
+CLONE = os.environ.get("DSI_WEBSITE_REPO")
+BLOB = "ecafce5bd6b2eb8812e8250eff9fd203f48cb93f"  # worker/lib/alert-state.js in compat/website.lock.json
 
 
 class PinnedProduct(unittest.TestCase):
-    @unittest.skipUnless(CLONE and legacy.available(), "set DSI_WEBSITE_CHECKOUT to run")
+    @unittest.skipUnless(CLONE and legacy.available(), "set DSI_WEBSITE_REPO to run")
     def test_the_product_state_machine_gives_the_same_events(self):
-        file = Path(CLONE).resolve() / "worker/lib/alert-state.js"
-        self.assertEqual(sha256(file.read_bytes()), "b786cf6d24023c77b72292230c3bc8c1b955c0c66b549f506be633f3cae3bdcc")
+        source = subprocess.run(["git", "-C", CLONE, "cat-file", "blob", BLOB], capture_output=True, check=True).stdout
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        file = folder / "alert-state.mjs"
+        file.write_bytes(source)
+        self.assertEqual(sha256(source), "b786cf6d24023c77b72292230c3bc8c1b955c0c66b549f506be633f3cae3bdcc")
 
         def number(v):
             return None if v is None else float(Fraction(v))  # every value here is a small dyadic fraction
