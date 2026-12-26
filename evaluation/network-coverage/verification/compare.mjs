@@ -14,7 +14,7 @@ import { RAY, WAD, account, exact } from "./aave.mjs";
 import { current, forkState } from "./history.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), lock = (name) => JSON.parse(readFileSync(join(here, name), "utf8"));
-/** `before` is the revision of the first report. `current` is website main on 2026-12-25. */
+/** `before` is the revision of the first report. `current` is website main on 2026-12-26. */
 const LOCKS = { before: lock("lock.json"), current: lock("lock.current.json") };
 const ONE = 100_000_000n;
 
@@ -73,11 +73,14 @@ export const MINIMAL = Object.freeze([
 const forkFull = (c) => { const by = new Map(c.source.map((h) => [h.number, h])); return forkState({ stored: c.stored, source: (n) => by.get(n) ?? null, head: c.incoming.number, finalized: c.finalized }); };
 const forkRef = (c) => forkFull(c).kind;
 
+/** The recommended correction for the position module, tried on its input: zero-threshold collateral is left out before the average, as releases before v3.6 do. */
+const corrected = (legs) => legs.filter((l) => l.lt !== 0);
+
 export function verify(repo, { seed = "verify-20261224", runs = 2000, revision = "before" } = {}) {
   const LOCK = LOCKS[revision], then = revision === "before";
   const make = (k, f) => Array.from({ length: runs }, (_, i) => f(prng(`${seed}:${k}:${i}`)));
   const A = make("lending", boundaryAccount), P = make("position", (r) => boundaryAccount(r, { plainUnits: true })), F = make("fork", forkCase);
-  const jobs = [...MINIMAL.map((m) => m.job), ...A.map((l) => ["lending", manifest(l)]), ...P.map((l) => ["position", plain(l)]), ...F.map((c) => ["fork", c])], out = runUpstream(repo, LOCK, jobs), t = {};
+  const jobs = [...MINIMAL.map((m) => m.job), ...A.map((l) => ["lending", manifest(l)]), ...P.map((l) => ["position", plain(l)]), ...F.map((c) => ["fork", c]), ...P.map((l) => ["position", plain(corrected(l))])], out = runUpstream(repo, LOCK, jobs), t = {};
   let at = 0;
   const count = (area, k) => { (t[area] ??= {})[k] = (t[area][k] ?? 0) + 1; };
   const minimal = Object.fromEntries(MINIMAL.map((m) => { const o = out[at++]; return [m.id, { reference: m.ref ? m.ref() : forkRef(m.job[1]), website: o.ok ? String(m.got(o.ok)) : `error: ${o.error}` }]; }));
@@ -113,6 +116,7 @@ export function verify(repo, { seed = "verify-20261224", runs = 2000, revision =
     else if (got === "same" && c.incoming.hash === `a${c.incoming.number}`) count("fork", then ? `missed_${want}_at_or_above_incoming` : `source_went_back_to_a_held_block_${want}`);
     else count("fork", then && got === "same" && full.first_replaced >= c.incoming.number ? `missed_${want}_at_or_above_incoming` : "unexplained");
   }
+  for (const legs of P) count("position_with_the_correction", out[at++].ok?.health_factor?.protocol_wad === text(account(legs, "v3.0").hf) ? "equals_v3.0" : "unexplained");
   const body = { schema: "dsi.coverage-verification/1", commit: LOCK.commit, seed, runs, input_digest: digest(jobs), minimal, generated: t };
   return { ...body, unexplained: Object.values(t).reduce((a, x) => a + (x.unexplained ?? 0), 0) + MINIMAL.filter((m) => minimal[m.id].website !== (then ? m.site : m.now ?? m.site)).length, digest: digest(body) };
 }

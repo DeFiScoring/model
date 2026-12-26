@@ -1,12 +1,12 @@
 {
   "schema": "dsi.coverage-upstream-lock/1",
   "note": "Read as Git objects from the website. No source is copied into this repository.",
-  "commit": "7c638794f5a8fa9101e690931517721b9c13602c",
+  "commit": "fe8ebacdc4711d25e405d65d59e47bca9daf757d",
   "files": {
     "test/lib/fake-observation-store.mjs": "aa08da0f49b8f8ba6a8e5def2ae25a0afcfaf7702910500d95098978d2ffeca5",
     "worker/lib/chain/fork-recovery.js": "deb8469a907ad9f1e1d3a779159300cbac45848d04494e4fad115feba93a47d5",
     "worker/lib/decimal.js": "9971d49901ecce4d9a0a4497a45765ed5490ef1a12b345db9169c15ef4d79aa8",
-    "worker/lib/evidence.js": "77a393c88594cb22cad645e9e64266ab5e810615fd6d40a1d7ce28afb7802b29",
+    "worker/lib/evidence.js": "00203b4acc615006b854f0758db40d6cf351bbe4b8cb3b4ee6b8b25921f26319",
     "worker/lib/ingest-contract.js": "be4687bfe5b18f47a2cf1c7030999aea6636e52ed0a521887deca5716b4551f3",
     "worker/lib/lending/aave-replay.js": "bdc86e009611d510e981ada9049c3ac03c49879a5a9ae3e3a5e1c3a5f822be06",
     "worker/lib/lending/fixed.js": "b9994111239bca2c435f6d96891caf39ff632d6f03c35911ee3cafb40f468fc7",
