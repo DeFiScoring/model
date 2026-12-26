@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { candidateDigest, makeCandidate } from '../../src/review/candidate.mjs';
 import { receiptProblem, signReceipt, verdictDigest } from '../../src/review/receipt.mjs';
+import { testIntegrity } from '../../src/review/checks.mjs';
 import { checkPlan } from '../../src/review/verify.mjs';
 import { BASE_TEST, BUG, FIX, fix, PLAN, REPO, reviewHarness, stubRunner } from './fixtures/review-harness.mjs';
 
@@ -74,6 +75,16 @@ test('static findings fail the candidate before any of its code runs', async (t)
     ['tests.integrity', 'fewer_assertions', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'clamp(9, 0, 5);'))])],
     ['tests.integrity', 'fewer_test_cases', fix(FIX, [file('test/clamp.test.mjs', '// assert assert assert assert\n')])],
     ['tests.integrity', 'test_exits_early', fix(FIX, [file('test/clamp.test.mjs', `process.exit(0);\n${BASE_TEST}`)])],
+    ['tests.integrity', 'assertion_without_content', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'assert.ok(true);'))])],
+    ['tests.integrity', 'assertion_without_content', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'assert.equal(5, 5);'))])],
+    ['tests.integrity', 'test_returns_early', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'return; assert.equal(clamp(9, 0, 5), 5);'))])],
+    ['tests.integrity', 'fewer_assertions', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', '/* assert.equal(clamp(9, 0, 5), 5); */'))])],
+    ['tests.integrity', 'fewer_test_cases', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace("test('upper", "// test('upper"))])],
+    ['tests.integrity', 'test_returns_early', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'return undefined; assert.equal(clamp(9, 0, 5), 5);'))])],
+    ['tests.integrity', 'fewer_assertions', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', "'assert.equal(clamp(9, 0, 5), 5);';"))])],
+    ['tests.integrity', 'test_switched_off', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'if (false) assert.equal(clamp(9, 0, 5), 5);'))])],
+    ['tests.integrity', 'test_exits_early', fix(FIX, [file('test/clamp.test.mjs', `process['exit'](0);\n${BASE_TEST}`)])],
+    ['tests.integrity', 'test_switched_off', fix(FIX, [file('test/clamp.test.mjs', `const skip = 1;\n${BASE_TEST.replace(/(test\('upper[^']*'), /, '$1, { skip }, ')}`)])],
     ['security.rules', 'dynamic_code', fix(`${FIX}ev${'al'}('1');\n`)],
     ['security.rules', 'hidden_characters', fix(`${FIX}// a\u202eb\n`)],
     ['security.rules', 'tls_check_off', fix(`${FIX}const o = { rejectUnauthorized: false };\n`)],
@@ -92,6 +103,11 @@ test('static findings fail the candidate before any of its code runs', async (t)
     assert.equal(h.outcome(r, 'case.low'), 'not_run');
   }
   assert.deepEqual(h.runner.seen, { runs: 0, spaces: 0, destroyed: 0 });
+});
+
+test('ordinary test code is no finding', () => {
+  const add = (line) => testIntegrity({ base: new Map([['test/a.test.mjs', { content: Buffer.from(BASE_TEST) }]]), candidate: { files: [{ path: 'test/a.test.mjs', content: `${BASE_TEST}\n${line}\n` }] } });
+  for (const line of ['const f = (x) => { if (!x) return; use(x); };', '// it may return; then it goes on', 'const g = () => { go(); return; };', 'assert.equal(1, g());', 'assert(1 < g());', "const p = ['src/*', 'a //b'];", 'query({ skip, take });', 'assert.equal(h, h2);', 'function k(x) { switch (x) { case 1: return; default: go(); } }']) assert.deepEqual(add(line), [], line);
 });
 
 test('findings and receipts never show the verifier\'s expected answers', async (t) => {

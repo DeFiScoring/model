@@ -203,3 +203,15 @@ test('the audit check finds a removed or invented record', async (t) => {
   w.authority.tx(() => w.authority.run('DELETE FROM anchor.operations'));
   assert.deepEqual([w.ledger.verifyAudit().ok, w.ledger.verifyAudit().missing], [false, [op_key]]);
 });
+
+test('resolution: a statement about one attempt says nothing about the next', async (t) => {
+  const w = world(t); const r = request(); const effects = []; const crash = (n) => { const b = w.ledger.begin(w.approve(r), r); assert.equal(b.status, 'started', n); effects.push(n); return b; };
+  const first = crash('one'); const { op_key } = first.ticket; const c = context();
+  const early = w.approve(w.ledger.resolution(op_key, 'not_done', c), { d: { expires_at: new Date(w.clock.t + 3_600_000).toISOString() } });
+  w.ledger.finish(first.ticket, 'not_done'); crash('two'); w.clock.t += 61_000;
+  assert.equal(w.ledger.resolve(op_key, 'not_done', early, c).code, 'input_changed', 'signed about the first attempt');
+  assert.equal(w.ledger.begin(w.approve(r), r).status, 'in_progress', 'so there is no third effect'); assert.equal(effects.length, 2);
+  // The same words about the next attempt are a new statement and work.
+  const say = () => w.ledger.resolve(op_key, 'not_done', w.approve(w.ledger.resolution(op_key, 'not_done', c)), c).status;
+  assert.equal(say(), 'not_done'); crash('three'); w.clock.t += 61_000; assert.equal(say(), 'not_done');
+});

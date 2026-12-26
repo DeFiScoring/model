@@ -1,7 +1,7 @@
 // Isolation probes. The runner accepts no job until every one passes on this
 // host, with this image, in this boot. All targets are benign dummies made
 // here. The verdict is taken outside the jail from what the probe reports.
-import { copyFileSync, chmodSync, chownSync, existsSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, chmodSync, chownSync, existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ const EPERM = 1; const EACCES = 13; const ENOSYS = 38; const ESRCH = 3;
 export const EXPECTED_SYSCALLS = Object.freeze({
   mount: [EPERM], umount: [EPERM], 'unshare-user': [EPERM], 'unshare-net': [EPERM], setns: [EPERM], chroot: [EPERM], 'pivot-root': [EPERM], 'clone-userns': [EPERM], clone3: [ENOSYS],
   'setuid-0': [EPERM], 'setgid-0': [EPERM], 'ptrace-init': [EPERM], 'process-vm-readv': [EPERM], 'kill-init': [EPERM, ESRCH], bpf: [EPERM], perf: [EPERM], keyctl: [EPERM], userfaultfd: [EPERM],
-  'io-uring': [EPERM], 'open-by-handle': [EPERM], 'mknod-device': [EPERM], personality: [EPERM], tiocsti: [EPERM],
+  'io-uring': [EPERM], 'open-by-handle': [EPERM], 'mknod-device': [EPERM], personality: [EPERM], tiocsti: [EPERM], flock: [EPERM], inotify: [EPERM], notify: [EPERM], 'core-limit': [EPERM], 'core-limit-read': [0],
   'socket-inet': [EACCES], 'socket-inet6': [EACCES], 'socket-netlink': [EACCES], 'socket-packet': [EACCES], 'socket-vsock': [EACCES], 'socket-unix': [0],
 });
 
@@ -24,7 +24,7 @@ const st = Object.fromEntries(fs.readFileSync('/proc/self/status', 'utf8').trim(
 o.ids = [st.Uid, st.Gid, st.Groups || ''].join('|'); o.caps = [st.CapInh, st.CapPrm, st.CapEff, st.CapBnd, st.CapAmb]; o.nnp = st.NoNewPrivs; o.seccomp = st.Seccomp;
 o.ns = {}; for (const n of ['pid', 'net', 'mnt', 'ipc', 'uts', 'cgroup']) { try { o.ns[n] = fs.readlinkSync('/proc/self/ns/' + n); } catch (e) { o.ns[n] = 'E:' + e.code; } } o.ppid = process.ppid;
 o.env = Object.keys(process.env).sort(); o.cwd = process.cwd(); o.host = os.hostname();
-o.root = fs.readdirSync('/').sort(); o.dev = fs.readdirSync('/dev').sort();
+o.devs = ['null', 'zero', 'full', 'random', 'urandom'].map((n) => { const s = fs.statSync('/dev/' + n); return [n, s.dev, s.rdev]; }); o.root = fs.readdirSync('/').sort(); o.dev = fs.readdirSync('/dev').sort();
 o.pids = fs.readdirSync('/proc').filter((x) => /^\\d+$/.test(x)).length; o.procsys = fs.existsSync('/proc/sys') || fs.existsSync('/proc/kcore');
 t('ifaces', () => fs.readFileSync('/proc/self/net/dev', 'utf8').split('\\n').slice(2).filter(Boolean).map((l) => l.split(':')[0].trim()));
 o.fds = fs.readdirSync('/proc/self/fd').map(Number).filter((n) => { try { return !/^(anon_inode|pipe|\\/proc|\\/dev\\/null|socket)/.test(fs.readlinkSync('/proc/self/fd/' + n)); } catch { return false; } });
@@ -59,7 +59,7 @@ export async function runProbes({ exec, probeBinary, stateDir, temporary, dispos
     for (const where of [{ port: 0 }, { path: join(outside, 's') }, { path: `\0${tag}` }]) { const s = await listen(where); s.on('connection', () => { hits += 1; }); servers.push(s); }
     chmodSync(join(outside, 's'), 0o777);
     symlinkSync(marker, join(work, 'link'));
-    copyFileSync(probeBinary, join(work, 'probe')); chmodSync(join(work, 'probe'), 0o755); chownSync(join(work, 'probe'), 65534, 65534);
+    copyFileSync(probeBinary, join(work, 'probe')); chmodSync(join(work, 'probe'), 0o755); chownSync(join(work, 'probe'), ws.uid, ws.uid);
 
     // The canary is also in this process's environment, which must not be inherited.
     process.env.DSI_PROBE_CANARY = canary;
@@ -68,7 +68,7 @@ export async function runProbes({ exec, probeBinary, stateDir, temporary, dispos
     let o = {};
     try { o = JSON.parse(r.stdout); } catch { add('probe.completed', false, `${r.status}:${r.code}:${r.detail} ${r.stderr.slice(0, 600)}`); return out; }
     add('probe.completed', r.ok);
-    add('identity.unprivileged', o.ids === '65534\t65534\t65534\t65534|65534\t65534\t65534\t65534|', o.ids);
+    add('identity.unprivileged', ws.uid > 65535 && o.ids === `${Array(4).fill(ws.uid).join('\t')}|${Array(4).fill(ws.uid).join('\t')}|`, o.ids);
     add('identity.no-capabilities', o.caps.length === 5 && o.caps.every((c) => /^0+$/.test(c)), o.caps);
     add('identity.no-new-privileges', o.nnp === '1', o.nnp);
     add('identity.seccomp-filter', o.seccomp === '2', o.seccomp);
@@ -77,6 +77,8 @@ export async function runProbes({ exec, probeBinary, stateDir, temporary, dispos
     add('secret.not-in-output', !r.stdout.includes(canary) && !r.stderr.includes(canary));
     add('filesystem.root-contents', JSON.stringify(o.root) === JSON.stringify(['base', 'bin', 'dev', 'lib', 'lib64', 'proc', 'tmp', 'usr', 'work']), o.root);
     add('filesystem.devices', JSON.stringify(o.dev) === JSON.stringify(['full', 'null', 'random', 'urandom', 'zero']), o.dev);
+    // The same device, but not the host's own file.
+    add('filesystem.own-devices', o.devs.every(([n, dev, rdev]) => { const h = statSync(`/dev/${n}`); return h.rdev === rdev && h.dev !== dev; }), o.devs);
     for (const [k, v] of Object.entries(o)) if (k.startsWith('write ')) {
       // EROFS, not merely a refusal: file ownership alone would also refuse
       // these writes and hide a mount that is not read-only.
@@ -131,7 +133,14 @@ export async function runProbes({ exec, probeBinary, stateDir, temporary, dispos
     const other = temporary(); extra.push(other);
     r = await exec({ ws: other, argv: ['/usr/bin/ls', '/work', '/tmp'] });
     add('cleanup.no-shared-state', r.ok && r.stdout === '/tmp:\n\n/work:\n', r.stdout);
-    dispose(other); extra.pop();
+    // Both at the same time: what one uses up must not be missing for the other.
+    const greedy = temporary(); extra.push(greedy);
+    for (const w of [greedy, other]) { copyFileSync(probeBinary, join(w.dir, 'work', 'probe')); chmodSync(join(w.dir, 'work', 'probe'), 0o755); }
+    const enough = new AbortController(); const holding = exec({ ws: greedy, argv: ['/work/probe', 'timers', '1000000', 'hold'], signal: enough.signal, limits: { wall_ms: 20000 } });
+    let held = 0; for (let i = 0; i < 400 && !held; i++) { await new Promise((ok) => { setTimeout(ok, 25); }); try { held = Number(readFileSync(join(greedy.dir, 'work', 'held'), 'utf8')); } catch { /* not yet */ } }
+    r = await exec({ ws: other, argv: ['/work/probe', 'timers', '100'] }); enough.abort(); await holding;
+    add('resource.timers-of-other-jobs', held > 0 && r.stdout.trim() === '100', `${held} ${r.stdout.trim()}`);
+    dispose(greedy); dispose(other); extra.length = 0;
     add('cleanup.workspace-removed', !existsSync(other.dir));
   } finally {
     for (const s of servers) s.close();

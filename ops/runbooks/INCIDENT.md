@@ -11,7 +11,7 @@ sudo node ops/runbooks/dsi-ops.mjs stop --authority DIR --anchor DIR --by YOU --
 | Result | Meaning |
 |---|---|
 | Exit 0, `"halted": true` | Every session, grant and lease has ended. Every job is dead |
-| Exit 1, `"halted": false` | Jobs are dead, but the halt was not recorded. New work could start |
+| Exit 1, `"halted": false` | Jobs are dead, but the halt was not recorded. Run it again. With `"announced": true`, everything that asks the broker is refused meanwhile. Otherwise it could go on |
 | Exit 1, `survived` not empty | A job is still running |
 | Exit 1, `switches_thrown` too low | A service switch could not be set |
 
@@ -57,16 +57,45 @@ A withdrawal is permanent and survives every restore. Records that depend on a w
 | `anchor_rolled_back` | The anchor is older than the state | Find the newer anchor |
 | `anchor_missing` | No anchor | Stop. Look for its copy |
 | `authority_corrupt` | A file is damaged | Restore a backup |
-| `clock_invalid` | The clock went back | Correct the clock |
+| `clock_invalid` | The clock went back, or it ran ahead before and was corrected | Correct the clock. If it had run ahead, see [below](#the-clock-ran-ahead) |
+| `halted`, but `status` says `"halted": false` | A stop died halfway | Run `stop` again |
+| `audit_broken`, or `audit.ok: false` | Somebody changed the audit | Stop. Keep a copy of both directories. Then restore a backup from before the change. A restart is refused |
+| `authority_busy` | Another process holds the lock. Nothing is damaged. A stop is announced all the same. Find the process, end it, and repeat |
+| `store_needs_a_check` | A backup holds plain files, and nobody checks their rights | Let the owner of that store look at it, then repeat with `--unchecked NAME` |
 | `probe_failed`, `runner_changed` | Isolation is not intact | Run no jobs. Throw the VM away |
 | `submission_outcome_unknown` | A draft may exist | Look at the target by hand before anyone signs again |
+
+For any other code: `npm run dsi -- authority explain CODE`.
+
+## The clock ran ahead
+
+Everything is refused with `clock_invalid`, although the clock is right again. `status` shows how far ahead it was in `clock_ahead_ms`. For a few minutes, just wait. Otherwise:
+
+1. Run `stop` as above. A clock reset works only while everything is halted.
+2. Correct the clock, and compare it with a second source.
+3. Ask for what has to be signed. Write the present time in UTC:
+
+   ```bash
+   node ops/runbooks/dsi-ops.mjs clock-request --authority DIR --anchor DIR --to 2026-01-31T12:00:00Z
+   ```
+
+4. The owner checks the time and signs `subject` and `epoch`, as for a restart. The host's clock must be within 5 minutes of the signed time.
+5. Use it:
+
+   ```bash
+   node ops/runbooks/dsi-ops.mjs clock-reset --authority DIR --anchor DIR --to 2026-01-31T12:00:00Z --principals FILE --decision FILE
+   ```
+
+6. Everything is still halted. Resume with a second signature, as in [README.md](README.md#resume).
+
+No old session, grant, lease or approval comes back. Withdrawals stay. Never edit the time in the files by hand.
 
 ## Who decides
 
 | Decision | Who |
 |---|---|
 | Stop, withdraw | Anyone who operates DSI |
-| Resume, submit | The owner, with a signature |
+| Resume, confirm the time, submit | The owner, with a signature |
 | Merge, deploy | The owner, outside DSI |
 
 Names, contacts and response times are open owner decisions. Do not put them in this public repository.

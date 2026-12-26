@@ -18,6 +18,7 @@ import { LIMIT_KEYS, loadPolicy, NEVER_OPERATIONS } from './policy.mjs';
 import { hasExactKeys, isCount, isId, REVISION } from './shapes.mjs';
 
 export const CODES = Object.freeze([
+  'not_halted', 'clock_not_ahead', 'clock_not_confirmed', 'audit_broken',
   'allowed',
   // request and session
   'request_malformed', 'session_unknown', 'session_expired', 'session_revoked', 'session_stale_epoch', 'session_mismatch', 'request_expired', 'request_not_yet_valid', 'request_lifetime',
@@ -46,6 +47,8 @@ const add = (a, b, sign = 1) => Object.fromEntries(LIMIT_KEYS.map((k) => [k, a[k
 const isLimits = (v) => hasExactKeys(v, LIMIT_KEYS) && Object.values(v).every(isCount);
 class Deny extends Error { constructor(code) { super(code); this.code = code; } }
 const deny = (code) => { throw new Deny(code); };
+/** A signed clock reset names a time. The clock of this host has to agree with it by then. */
+const CLOCK_AGREES_MS = 300_000;
 
 /** What an approval signs: every field that defines the effect of a permission request. */
 export function requestBinding(permission) {
@@ -64,7 +67,8 @@ const costOf = (p) => ({ calls: p.budget.max_steps, bytes: p.max_bytes, tokens: 
 export class Broker {
   #a; #p; #principals; #tools; #approvals; #listeners = new Set();
   /**
-   * principals: { [actor]: { kind: 'model'|'tool'|'human', roles: [], approves?: [], public_key? } }
+   * principals: { [actor]: { kind: 'model'|'tool'|'human', roles: [], approves?: [], public_key?, names?: [] } }
+   *             names: every registered name of the same person or model. A withdrawal and a duty cover all of them.
    * tools:      { [name]: { version, digest } }  pinned by the host
    * approvals:  optional { problem(approval, context), decision(approval) }. The authority module (#47) gives one, and
    *             then its envelope is the only accepted approval. Without it, dsi.signed-decision.v1 is used.
@@ -79,23 +83,34 @@ export class Broker {
     }
   }
 
+  /** Every name of whoever is called `actor`. */
+  #names(actor) { return [...new Set([actor, ...((Object.hasOwn(this.#principals, actor) ? this.#principals[actor].names : null) ?? [])])]; }
+  /** True when this person or model was withdrawn under any name, or the key that they signed with. */
+  withdrawn(actor, key_id = null) { return this.#names(actor).some((n) => this.#a.isRevoked('actor', n)) || (key_id !== null && this.#a.isRevoked('signing-key', key_id)); }
+  /** Who held the duty to write for a task, by name. */
+  writersOf(task_id) { return this.#a.all("SELECT actor FROM duties WHERE task_id = ? AND duty = 'write' ORDER BY actor", task_id).map((d) => d.actor); }
+  /** Halted, or somebody is stopping everything right now. */
+  stopped() { return this.#a.stopping() || this.#a.meta().halted === 1; }
+
   // Caller-supplied names are written to the audit only when registered.
   #known(map, k) { return typeof k === 'string' && Object.hasOwn(map, k) ? k : 'unrecognised'; }
 
   // Runs fn in one transaction. A denial rolls back what fn did, then is
   // audited in its own transaction, so a refusal never consumes an approval.
-  #decide(event, fields, fn) {
+  #decide(event, fields, fn, options = {}) {
     const base = { event, ...fields };
     try {
       return this.#a.tx((now, meta) => {
         const seen = meta.last_seen_ms;
-        if (!isCount(now) || now < seen - this.#p.clock.max_backward_ms) deny('clock_invalid');
-        this.#a.observeTime(now);
-        const out = fn(Math.max(now, seen), meta);
-        return { decision: 'allow', code: 'allowed', audit_id: this.#a.audit({ at: Math.max(now, seen), ...base, ...out.audit, code: 'allowed' }), ...out.result };
-      });
+        const back = options.turnsClockBack === true;
+        if (!isCount(now) || (!back && now < seen - this.#p.clock.max_backward_ms)) deny('clock_invalid');
+        if (!back) this.#a.observeTime(now);
+        const at = back ? now : Math.max(now, seen);
+        const out = fn(at, meta);
+        return { decision: 'allow', code: 'allowed', audit_id: this.#a.audit({ at, ...base, ...out.audit, code: 'allowed' }), ...out.result };
+      }, options);
     } catch (e) {
-      const code = e instanceof Deny ? e.code : 'authority_unavailable';
+      const code = e instanceof Deny || e?.code === 'halted' ? e.code : 'authority_unavailable';
       let audit_id = null;
       try {
         audit_id = this.#a.tx((now, meta) => {
@@ -104,7 +119,7 @@ export class Broker {
           if (code !== 'clock_invalid' && isCount(now)) this.#a.observeTime(now);
           return this.#a.audit({ at: Math.max(meta.last_seen_ms, code !== 'clock_invalid' && isCount(now) ? now : 0), ...base, code });
         });
-      } catch { /* the authority is unusable: still a denial */ }
+      } catch { if (code === 'halted') this.#a.noteRefusal({ ...base, code }); /* else the authority is unusable: still a denial */ }
       return { decision: 'deny', code, audit_id };
     }
   }
@@ -112,7 +127,7 @@ export class Broker {
   #actorOk(actor) {
     const p = Object.hasOwn(this.#principals, actor) ? this.#principals[actor] : null;
     if (!p) deny('actor_unknown');
-    if (this.#a.isRevoked('actor', actor)) deny('actor_revoked');
+    if (this.withdrawn(actor)) deny('actor_revoked');
     return p;
   }
 
@@ -127,7 +142,7 @@ export class Broker {
       const r = Object.hasOwn(this.#p.roles, role) ? this.#p.roles[role] : deny('role_unknown');
       if (!who.roles?.includes(role)) deny('role_not_held');
       if (!r.purposes.includes(purpose)) deny('purpose_not_allowed');
-      const held = this.#a.all('SELECT duty FROM duties WHERE task_id = ? AND actor = ?', task_id, actor).map((d) => d.duty);
+      const held = this.#names(actor).flatMap((n) => this.#a.all('SELECT duty FROM duties WHERE task_id = ? AND actor = ?', task_id, n)).map((d) => d.duty);
       if (this.#p.conflicting_duties.some((pair) => pair.includes(r.duty) && held.some((h) => h !== r.duty && pair.includes(h)))) deny('separation_of_duties');
       this.#a.run('INSERT OR IGNORE INTO duties VALUES (?, ?, ?)', task_id, actor, r.duty);
       const token = randomBytes(32).toString('hex');
@@ -239,7 +254,7 @@ export class Broker {
         if (why) deny(why);
         if (p.approval_digest !== approvalDigest(r.approval)) deny('approval_mismatch');
         const { id, decided_by, expires_at } = this.#approvals.decision(r.approval);
-        if (this.#a.isRevoked('actor', decided_by.id)) deny('approver_not_authorized');
+        if (this.withdrawn(decided_by.id)) deny('approver_not_authorized');
         if (this.#a.isRevoked('approval', id)) deny('approval_revoked');
         if (this.#a.get('SELECT 1 x FROM approvals_used WHERE approval_id = ?', id)) deny('approval_reused');
         this.#a.run('INSERT INTO approvals_used VALUES (?, ?, ?)', id, binding, now);
@@ -264,7 +279,7 @@ export class Broker {
     const at = this.#a.meta().last_seen_ms; const utc = (ms) => new Date(ms).toISOString();
     return {
       schema: 'dsi.decision.v1', id: d.audit_id, kind: 'permission', subject: { kind: 'permission', digest: digest(permission) }, outcome: d.decision, reason: d.code,
-      decided_by: { id: 'capability-broker', role: 'security-reviewer', kind: 'tool' }, policy_digest: this.policyDigest, evidence_ids: [],
+      decided_by: { id: 'capability-broker', role: 'capability-broker', kind: 'tool' }, policy_digest: this.policyDigest, evidence_ids: [],
       decided_at: utc(at), expires_at: utc(d.grant?.expires_at ?? at + 1),
     };
   }
@@ -300,13 +315,14 @@ export class Broker {
 
   /** Cheap read-only poll for running work; no audit entry. */
   check(grantId, now = Date.now()) {
-    try {
+    if (this.#a.stopping()) return { ok: false, code: 'halted' };
+    try { return this.#a.read(() => {
       const meta = this.#a.meta(); const f = this.#a.floor();
       if (meta.generation !== f.generation || meta.epoch !== f.epoch) return { ok: false, code: 'authority_unavailable' };
       if (now < meta.last_seen_ms - this.#p.clock.max_backward_ms) return { ok: false, code: 'clock_invalid' };
       this.#liveGrant(grantId, 'redeemed', Math.max(now, meta.last_seen_ms), meta);
       return { ok: true, code: 'allowed' };
-    } catch (e) { return { ok: false, code: e instanceof Deny ? e.code : 'authority_unavailable' }; }
+    }); } catch (e) { return { ok: false, code: e instanceof Deny ? e.code : 'authority_unavailable' }; }
   }
 
   /**
@@ -324,22 +340,30 @@ export class Broker {
       this.#a.run('UPDATE sessions SET used = ?, reserved = ? WHERE session_ref = ?', canonical(used), canonical(add(JSON.parse(s.reserved), JSON.parse(g.cost), -1)), s.session_ref);
       this.#a.run("UPDATE grants SET state = 'settled' WHERE grant_id = ?", grantId);
       return { audit: { used: actual }, result: { used } };
-    });
+    }, { whileStopping: true });
   }
 
   // ------------------------------------------------------------ revocation
   onRevoke(fn) { this.#listeners.add(fn); return () => this.#listeners.delete(fn); }
   #notify(e) { for (const fn of this.#listeners) { try { fn(e); } catch { /* one listener cannot stop the others */ } } }
 
-  /** Emergency stop. Needs no approval: stopping is always allowed. */
+  /** Refuses everything at once, in every process, before the halt is durable. halt() completes it. */
+  announceHalt() { this.#a.announceStop(); }
+  /** Emergency stop. Needs no approval: stopping is always allowed. If it fails halfway, everything stays refused until it is repeated. */
   halt({ by, reason }) {
+    try { this.announceHalt(); } catch { /* a full disk: the halt itself may still work */ }
+    let stops = [];
     const r = this.#admin('halt', { by, reason: sha256(String(reason)) }, () => {
+      // Whoever asks after this moment has to finish their own stop.
+      stops = this.#a.stops();
       this.#a.run('UPDATE meta SET halted = 1');
       this.#a.bumpEpoch();
       this.#a.run("UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed')");
       this.#a.run("UPDATE leases SET state = 'released' WHERE state = 'active'");
       this.#a.run('UPDATE sessions SET revoked = 1');
     });
+    this.#a.endStop(stops);
+    this.#recordRefusals();
     this.#notify({ kind: 'halt' });
     return r;
   }
@@ -369,7 +393,42 @@ export class Broker {
       const at = Math.max(isCount(now) ? now : 0, meta.last_seen_ms);
       fn(at);
       return { audit_id: this.#a.audit({ at, event, ...fields, by: String(fields.by).slice(0, 128), code: 'done' }) };
-    });
+    }, { whileStopping: true });
+  }
+
+  // A stop has succeeded without this. Whatever stays behind is shown in the status and taken along next time.
+  #recordRefusals() { try { this.#a.recordRefusals(); } catch { /* see above */ } }
+
+  /**
+   * What a human signs after the clock of this host ran ahead and was corrected. `to` is the right time, as a UTC text,
+   * so the person states it. Bound to the epoch and to the time that is remembered, so usable once.
+   */
+  clockBinding(to) {
+    const { epoch, last_seen_ms } = this.#a.read(() => this.#a.meta());
+    return { epoch, policy_digest: this.policyDigest, subject: { kind: 'permission', digest: digest({ operation: 'clock_reset', epoch, ahead: last_seen_ms, to: String(to), policy: this.policyDigest }) } };
+  }
+  /** Works only while halted, and leaves everything halted: work starts again with resume() and its own signature. */
+  resetClock(approval, { to }) {
+    return this.#decide('clock.reset', {}, (now, meta) => {
+      const right = utcMillis(to);
+      if (!meta.halted) deny('not_halted');
+      if (!Number.isFinite(right) || Math.abs(now - right) > CLOCK_AGREES_MS) deny('clock_not_confirmed');
+      if (now >= meta.last_seen_ms - this.#p.clock.max_backward_ms) deny('clock_not_ahead');
+      const e = this.clockBinding(to);
+      const who = this.#signedBy(approval, 'clock_reset', e, now, meta);
+      this.#a.turnBack(now);
+      return { audit: { approver: who, from: meta.last_seen_ms }, result: {} };
+    }, { turnsClockBack: true });
+  }
+  /** A person's signature for the authority itself. Each one counts once. */
+  #signedBy(approval, operation, { subject }, now, meta) {
+    const why = this.#approvals.problem(approval, { epoch: meta.epoch, now, expected: { actor: null, operation, subject_kind: 'permission', binding: subject.digest } });
+    if (why) deny(why);
+    const { id, decided_by } = this.#approvals.decision(approval);
+    if (this.withdrawn(decided_by.id)) deny('approver_not_authorized');
+    if (this.#a.get('SELECT 1 x FROM approvals_used WHERE approval_id = ?', id)) deny('approval_reused');
+    this.#a.run('INSERT INTO approvals_used VALUES (?, ?, ?)', id, subject.digest, now);
+    return decided_by.id;
   }
 
   /** What a human signs to resume: bound to this epoch, so usable once. */
@@ -379,17 +438,16 @@ export class Broker {
   }
 
   resume(approval) {
+    this.#recordRefusals();
     return this.#decide('resume', {}, (now, meta) => {
       const e = this.resumeBinding();
-      const why = this.#approvals.problem(approval, { epoch: meta.epoch, now, expected: { actor: null, operation: 'authority_resume', subject_kind: 'permission', binding: e.subject.digest } });
-      if (why) deny(why);
-      const { id, decided_by } = this.#approvals.decision(approval);
-      if (this.#a.isRevoked('actor', decided_by.id)) deny('approver_not_authorized');
-      if (!meta.halted || this.#a.get('SELECT 1 x FROM approvals_used WHERE approval_id = ?', id)) deny('approval_reused');
-      this.#a.run('INSERT INTO approvals_used VALUES (?, ?, ?)', id, e.subject.digest, now);
+      const who = this.#signedBy(approval, 'authority_resume', e, now, meta);
+      if (!meta.halted) deny('approval_reused');
+      // Work does not start again on a history that somebody changed. A restore is the way out.
+      if (!this.#a.verifyAudit().ok) deny('audit_broken');
       this.#a.run('UPDATE meta SET halted = 0');
       this.#a.bumpEpoch();
-      return { audit: { approver: decided_by.id }, result: {} };
+      return { audit: { approver: who }, result: {} };
     });
   }
 

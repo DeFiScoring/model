@@ -24,7 +24,7 @@ async function submission(t) {
   const ledger = Ledger.install({ authority: h.authority, policy: trustPolicy(keys, { principals: { 'agent-a': model('agent-a', ['python-ml-engineer', SUBMITTER]), 'agent-b': model('agent-b', ['independent-code-reviewer']), 'agent-c': model('agent-c', [SUBMITTER]) } }) });
   const broker = new Broker({ authority: h.authority, principals: ledger.trust.brokerPrincipals(), tools: TOOLS, approvals: ledger.brokerApprovals() });
   const github = new MockGitHub({ heads: { [REPO]: { main: h.sha } } }); const approve = signer({ ledger, clock: h.clock, keys });
-  const bundle = buildBundle(parts, { verifiers: h.verifiers, now: h.clock.t }); let n = 0;
+  const bundle = buildBundle(parts, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn }); let n = 0;
   const prepare = (o = {}, actor = 'agent-c') => {
     n += 1; const session = broker.openSession({ actor, role: SUBMITTER, purpose: 'submit', task_id: 'task-1', ttl_ms: 600_000 });
     const p = submissionPermission({ bundle, who: { actor: { id: actor, role: SUBMITTER, kind: 'model' }, task_id: 'task-1', purpose: 'submit' }, tool: { name: 'pr-submitter', ...TOOLS['pr-submitter'] }, id: `submit.n${n}`, requested_at: h.utc(h.clock.t), expires_at: h.utc(h.clock.t + 60_000) });
@@ -36,13 +36,16 @@ async function submission(t) {
 }
 
 test('submission: one signature covers ledger and broker, once', async (t) => {
-  const { ledger, broker, github, prepare, submit } = await submission(t); const s = prepare();
+  const { h, ledger, broker, github, bundle, parts, prepare, submit } = await submission(t); const s = prepare();
   // The broker alone does not accept it: the ledger has to start the operation first.
   assert.equal(broker.authorize({ permission: s.permission, session: s.session, lease: null, approval: s.envelope }).code, 'approval_mismatch');
   const out = await submit(s);
   assert.deepEqual([out.status, out.result, out.assurance, out.scope, out.qualified], ['done', { status: 'submitted', number: 1 }, 'human-approval', 'simulated', false]);
   assert.equal((await submit(s)).status, 'already_done');
   assert.equal((await submit(prepare())).status, 'already_done', 'another approval for the same bundle');
+  const asked = submissionRequest({ bundle, parts, permission: s.permission, issue: 18 });
+  assert.equal(ledger.standing(asked), null, 'the evidence report of #18 can rely on it');
+  h.authority.announceStop(); assert.equal(ledger.standing(asked), 'halted'); h.authority.endStop(h.authority.stops());
   assert.equal(broker.authorize({ permission: s.permission, session: s.session, lease: null, approval: s.envelope }).decision, 'deny');
   assert.equal(github.pulls.length, 1);
   assert.equal(ledger.verifyAudit().ok, true);
@@ -139,4 +142,6 @@ test('receipt keys come from the same policy', (t) => {
   assert.deepEqual(Object.keys(keys), ['model-reviewer', 'tool-verifier', 'tool-security'], 'a key that speaks for several people signs no receipt');
   assert.equal(keys['tool-verifier'].public_key, w.keys.tool.pem);
   assert.deepEqual(directKeys(w.ledger.trust, w.clock.t + 31 * 86_400_000), {});
+  const { key_id } = keys['tool-verifier']; const b = w.broker(); assert.equal(b.withdrawn('tool-verifier', key_id), false);
+  b.revoke({ kind: 'signing-key', id: key_id, by: 'owner-1', reason: 'stolen' }); assert.deepEqual([b.withdrawn('tool-verifier', key_id), b.withdrawn('tool-verifier')], [true, false]);
 });

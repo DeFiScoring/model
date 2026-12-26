@@ -1,41 +1,65 @@
 # Trust map: what each approval relies on
 
-State of the open pull requests on 24 December 2026, read for #47. "Unsigned" means that any caller can write the decision.
+State of `main` at `3cf2387` on 26 December 2026, plus the changes of #47 in the pull request that updates this file.
 
-| Operation | Code | Who says who decided | Reuse | Withdrawal | State |
-|---|---|---|---|---|---|
-| Broker request, restart | `policy/capabilities` (40) | Signature | Once, durable | Read on every call | Durable, with anchor |
-| Open a broker session | the same | **The caller names the actor** | – | Read on every call | Durable |
-| Signed release, notice | `src/knowledge/release` (44) | Signature by a release key | By generation | By notice | Durable, with watermark |
-| Admit knowledge | `record.mjs` `admit` (44) | **Unsigned** | **Until it expires** | **None for the reviewer** | Caller stores it |
-| Rights grant for a source | `record.mjs` `checkGrant` (44) | **Unsigned names** | Reusable by design | By notice | Inside the record |
-| Admit experience | `src/memory/admission.mjs` (44) | **Unsigned** | One entry per ID | By impact map | Durable |
-| Close a research gap | `src/research/queue.mjs` (44) | **Unsigned**, kind must be `human` | One close per gap | None | Durable |
-| Review a task, resolve, adopt | `src/orchestration/store.mjs` (39) | By the `authenticate` option. Without it, reviews are **unsigned** and marked so | One review of each kind | None after acceptance | Durable, with anchor |
-| Verification receipt, submission | `src/review` (40) | Signature | Once, through the broker | Through the broker | Durable |
-| Hosted transfer, stub | `src/routing/hosted.mjs` (37) | **Unsigned** | **Once per process, in memory** | None | **Memory only** |
-| Model call | `src/inference/grants.mjs` (37) | Broker | Per grant | Polled while running | Durable in the broker |
-| Import an upstream file | `src/compat/gate.mjs` (34) | **Unsigned**, but in a reviewed file in Git | Reusable by design | By a commit | Git |
-| Accept a qualification | `evaluation/protocol/gates.mjs` (42) | By the `verifyDecision` option. Without it, the result stays pending | Reusable for the same assessment | None | Report only |
-| Reviews and receipt of a patch | `src/engineering/review.mjs` (41) | **Unsigned.** The caller names the reviewer | – | – | The task store keeps them |
-| Evaluation runs | `evaluation/runner` (42) | **Names in configuration** | – | – | Report only |
+[`src/authority/decisions.v1.json`](../../src/authority/decisions.v1.json) lists every place that acts on a decision. A test searches the source for them and fails on one that is not listed.
 
-## What #47 changes
+## Which decisions need an identity
 
-| Service | Adapter | A direct call without the ledger |
+| Decision | Needs | Operation |
+|---|---|---|
+| Submit a pull request | A person's signature | `pr_submit` |
+| Grant rights to a source | A person's signature | `rights_grant` |
+| Admit knowledge, admit an experience | A person's signature | `knowledge_admit`, `experience_admit` |
+| Close a research gap | A person's signature | `gap_close` |
+| Review a patch or evidence | A signature of a registered reviewer | `task_review` |
+| Abstain from a review | The same. It never counts as a review | `review_abstain` |
+| Settle a task, adopt a restored task store | A person's signature | `task_resolve`, `store_adopt` |
+| Send something to a hosted model | A person's signature. Stub only | `hosted_send` |
+| Recommend a release | A person's signature | `release_decide` |
+| Restart, roll back or close a workflow | A person's signature, one operation each | `workflow_restart`, `workflow_rollback`, `workflow_close` |
+| Restart the whole lifecycle, adopt its restored ledger | A person's signature, one operation each | `lifecycle_restart`, `lifecycle_adopt` |
+| State how an interrupted operation ended | A signature of a person who did not run it, for one attempt | `operation_resolve` |
+| Restart after a stop, confirm the time | A person's signature, one each | `authority_resume`, `clock_reset` |
+| Change who is trusted | A person's signature under the old policy | `trust_policy_update` |
+| **Stop, withdraw a right** | **Nothing.** Taking rights away must never wait | – |
+| Import an upstream file | The reviewed file in Git | – |
+| Qualify a model or skill | A check that nobody has yet. Test identities must never lead to "qualified" | – |
+
+The policy in force names the reviewers and purposes for each operation. An operation that it does not name is refused, so none of these is enabled by default.
+
+Without an identity, a decision may only appear in tests and in the simulated lifecycle, whose results say so.
+
+## Why separate operations
+
+Before, `task_resolve` stood for release, rollback, restart, close and adoption. A digest kept them apart, so one could not be used for another. Two things were still missing. The person signed a name that did not say what would happen. And the policy could not give rollback and release to different people. A test now tries a signature for each operation against all others.
+
+## Today on `main`
+
+| Service | Adapter | A direct call with a decision that the caller wrote |
 |---|---|---|
 | Broker | `ledger.brokerApprovals()` | Refused |
-| Submission | `submitBundle` | The broker refuses it |
-| Scheduler | `createScheduler` | Refused |
-| Knowledge, memory | `createAdmission` | **Still possible** |
-| Hosted stub | `createHostedGate` | **Still possible**, with a stub transport only |
-| Qualification | None, on purpose. Test identities must never lead to "qualified" | Stays pending |
+| Submission | `submitBundle` | Refused by the broker |
+| Task store | `createScheduler` | Refused if the adapter opened the store. Otherwise reviews are accepted and marked. Settling and adopting are refused |
+| Knowledge | `createAdmission` | **Accepted, and the record does not say so** |
+| Memory | `createAdmission` | Refused if the store uses the adapter's `authenticate`. Otherwise accepted and marked |
+| Research gap | `createResearch` | The same |
+| Hosted stub | `createHostedGate` | Reaches no transport if the adapter opened it. Otherwise it reaches the stub |
+| Rights grant | `createRights` | `createAdmission({ ready })` refuses an unsigned or withdrawn grant. Without it: accepted |
+| Lifecycle | `AuthorityPort` of #51 | Refused. The mock authority accepts keys that anybody can derive, and says so |
+| Qualification | None, on purpose | Stays pending |
+| `dsi ask` | None | A fixed local rule, signed by nobody. It says `kind: tool` |
+
+`createAdmission` does not record an admission as done if the service never asked who decided.
+
+Who opens a broker session is still **named by the caller** (threat D13). No code authenticates actors.
 
 ## Requests to other owners
 
-1. **#8, #27:** let only the adapter call `admit()`, or accept an `authenticate` function as the task store does.
-2. **#28 and the hosted stub:** the same for `createHosted().send()`. The consent record in memory can then go.
-3. **#8:** `exported_by` and `granted_by` are free text. The adapter needs a mapping to registered people.
-4. **#17:** the verifier and the security reviewer need their own keys. Each signs what `verifyPatch` or `securityReview` returns before it goes to the scheduler.
-5. **#16:** nothing to change. `authenticate` is the right port.
-6. **Whoever builds the host:** authenticate the actor before `openSession`. No code does that today (threat D13).
+1. **#8:** `admit()` should refuse without `authenticate`, unless the call says that it is a simulation. The record should say which it was. The release gate should ask `ledger.standing(request)`, because `outcome()` does not notice a reviewer who was withdrawn later.
+2. **#27, #30:** the same default for the memory store and the research queue.
+3. **#28, #29:** an `authenticate` option for `createHosted().send()`.
+4. **#51:** use the operations above instead of `task_resolve`. `halted()` should also ask `authority.stopping()`. `verify()` should read everything in one `authority.read()`.
+5. **#17:** the application passes unsigned reviews. That fits its synthetic work only. Anything else needs `createScheduler`.
+6. **#13, #4:** compare registered identities instead of names.
+7. **Whoever builds the host:** authenticate the actor before `openSession`.
