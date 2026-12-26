@@ -105,11 +105,11 @@ test("an emergency stop blocks every new effect, records outcomes and ends only 
 test("a caller cannot claim an approval, choose its subject or use it twice", async (t) => {
   const k = setup(t, { human: "silent" }); const l = k.ledger(); const e = k.engine(l); const { world: w } = k; k.start(e);
   const v = await k.until(e, "decision_pending"); const now = w.clock.now(); const f = l.acquire(k.wf, "worker.1", 1e6, now);
-  const facts = { verdict: { status: "approved", head: v.head, patch_digest: v.patch_digest }, ci: { accepted: true, sha: v.head }, release_digest: v.release_digest };
+  const facts = { verdict: v.verdict, ci: { accepted: true, sha: v.head }, release_digest: v.release_digest }, envelopes = w.github.reviews(v.pull);
   const claim = { verified: true, by_kind: "human", outcome: "allow" };
   assert.throws(() => l.transition(k.wf, f, "complete", { ...facts, approval: claim }, now), { code: "approval_claimed" });
   assert.throws(() => l.transition(k.wf, f, "complete", facts, now), { code: "evidence_missing_approval" });
-  const go = (envelope, action = "release") => l.transition(k.wf, f, "complete", facts, now, { signed: { envelope, action } });
+  const go = (envelope, action = "release") => l.transition(k.wf, f, "complete", facts, now, { signed: { envelope, action }, envelopes, threads: [] });
   const R = ["release", v.release_digest];
   for (const [envelope, code] of [
     [w.approve(...R, "allow", { key: "stranger.sam" }), "approval_bad_signature"], [w.approve(...R, "allow", { epoch: 9 }), "approval_from_an_earlier_epoch"], [w.approve(...R, "allow", { back: 7_200_000, life: 3_600_000 }), "approval_expired"],

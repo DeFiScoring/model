@@ -1,6 +1,7 @@
 // An incident report from the ledger. It states what was recorded. What it does not know, it lists as open.
 import { digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
+import { sanitize } from "../connectors/github/sanitize.mjs";
 
 const iso = (ms) => new Date(ms).toISOString();
 const CONFIDENCE = ["unknown", "low", "medium", "high"];
@@ -35,6 +36,8 @@ export function buildIncident(ledger, wf, { cause = null, reproduction = null, r
     if (b.event === "fail_ci") return `CI failure of kind ${b.facts.analysis.kind}`;
     return b.event === "escalate" ? `Stopped: ${b.facts.reason}` : "Tests did not pass";
   };
+  // What people write into a report can hold a key or an address. The digest covers the cleaned text.
+  const clean = (x) => (typeof x === "string" ? sanitize(x, 2000).text : Array.isArray(x) ? x.map(clean) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, clean(y)])) : x);
   const report = {
     schema: "dsi.incident.v1", workflow: wf, simulation: true, reported_at: iso(at), state: v.state, revision: { repo: v.repo, base: v.base_sha, head: v.head },
     window: { first_symptom: iso(trouble[0].at), last_event: iso(events.at(-1).at) },
@@ -42,9 +45,9 @@ export function buildIncident(ledger, wf, { cause = null, reproduction = null, r
     timeline: events.map((e) => ({ seq: e.seq, at: iso(e.at), what: TEXT[e.type](e.body) })),
     analysis: v.analysis ? { kind: v.analysis.kind, confidence: v.analysis.confidence, first_failure: v.analysis.first_failure, alternatives: v.analysis.alternatives, missing_evidence: v.analysis.missing_evidence } : null,
     reproduction: { proposed: v.analysis?.reproduction ?? null, ran: reproduction?.ran === true, runs: reproduction?.runs ?? 0, failures: reproduction?.failures ?? 0 },
-    root_cause: { statement: cause?.statement ?? null, confidence, evidence },
-    remediation, regression_tests, effects: { still_in_place: v.live.map(({ kind, target }) => ({ kind, target })), visible_after_rollback: v.residue.map((r) => r.kind), unknown: unknown.map((o) => o.kind) },
-    corrective_actions: { done: actions.filter((a) => a.done).map((a) => a.what), open },
+    root_cause: { statement: clean(cause?.statement ?? null), confidence, evidence },
+    remediation: clean(remediation), regression_tests: clean(regression_tests), effects: { still_in_place: v.live.map(({ kind, target }) => ({ kind, target })), visible_after_rollback: v.residue.map((r) => r.kind), unknown: unknown.map((o) => o.kind) },
+    corrective_actions: { done: clean(actions.filter((a) => a.done).map((a) => a.what)), open: clean(open) },
   };
   return { ...report, digest: digest(report) };
 }

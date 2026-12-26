@@ -74,6 +74,9 @@ A person decides after `inspect()`, which waits until a late request can no long
 - One code reviewer and one security reviewer, chosen by expertise. They must be different people, and neither can be the author or another account of the author.
 - A review counts for one patch digest. A new commit, an expired signature, a lost right or a reopened thread ends the approval, also after CI and in the release state.
 - An objection by any registered reviewer counts, also if somebody else was assigned. It holds until that reviewer signs something newer or the patch changes. Time does not end it, and neither does a restored ledger. Losing the right to review does.
+- Another open pull request for the same issue or files stops the work before a commit is prepared, before the release and before the decision. A pull request that does not say which files it changes counts as one that could touch them.
+- A person counts as the same person in any letter case.
+- The ledger refuses a receipt that finished in the future. It needs the threads of the pull request for an approval. Threads carry no signature, so the ledger believes its caller on them.
 - A reviewer who abstains, loses the right or does not answer in 8 hours is replaced once. If nobody is left, a person decides.
 
 ### Who checks the signatures
@@ -85,9 +88,15 @@ A person decides after `inspect()`, which waits until a late request can no long
 | Keys | Anyone can derive them | Made for one run and kept in memory |
 | Status | Not qualified | **Not qualified.** Test identities only, and no independent review |
 
+`operations evaluate --previous REPORT` compares with an earlier report of the same workflows. It fails when time or memory grew by more than half, when there are more retries or lost effects, or when an outcome changed.
+
 `operations evaluate --authority test` runs everything with the authority. The default is `mock`. The executor refuses anything else, also a class that is derived from the port.
 
 - An approval names the task, issue, repository, base revision, step and ledger generation. An approval for a release also names which question it answers: after a "no" and a restart, the same release needs a new signature.
+- An approval for a release must be signed after the question was asked, with either authority.
+- The ledger judges the signed reviews itself, and refuses an approved verdict that they do not carry. It cannot check CI in the same way, because CI results are not signed. It believes the engine there.
+- Each event is checked against its hash when a process first reads it. A changed row stops the work with `ledger_damaged`. Somebody who can write the ledger and the anchor can still replace both.
+- The verifier may not be the author, in any spelling or through a second account that the reviewer registry knows. An account that is in no registry is only compared by name.
 - A halt at the authority stops every effect and ends all approvals. Objections stay.
 - After a crash between the two records, `port.recover(ledger)` asks the ledger what happened.
 

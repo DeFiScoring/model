@@ -6,9 +6,10 @@ import { DsiError, fail } from "../lib/errors.mjs";
 import { problems } from "../contracts/index.mjs";
 import { analyze, gate } from "./ci.mjs";
 import { Escalation, Executor } from "./executor.mjs";
+import { buildIncident } from "./incident.mjs";
 import { marker, operationKey } from "./operations.mjs";
 import { buildRelease } from "./release.mjs";
-import { judge, selectReviewers } from "./reviews.mjs";
+import { judge, same, selectReviewers } from "./reviews.mjs";
 import { LIMITS, PRECONDITIONS, STATES } from "./states.mjs";
 
 export const WAIT = Object.freeze({ dependency: 24 * 3600_000, review: 8 * 3600_000, ci: 2 * 3600_000, decision: 48 * 3600_000 });
@@ -41,15 +42,20 @@ export class Engine {
     }
     return this.#fences.get(wf);
   }
-  #go(wf, event, facts) { const to = this.ledger.transition(wf, this.#fence(wf), event, facts, this.clock.now()); return { status: STATES[to] === "open" ? "advanced" : "stopped", state: to }; }
+  #go(wf, event, facts) { const to = this.ledger.transition(wf, this.#fence(wf), event, facts, this.clock.now(), facts.verdict?.status === "approved" ? this.#said(this.ledger.view(wf).pull) : {}); return { status: STATES[to] === "open" ? "advanced" : "stopped", state: to }; }
   #do(v, kind, args) { return this.exec.perform(v.id, this.#fence(v.id), kind, args); }
-  #judge(v) { return judge({ view: v, envelopes: this.transport.reviews(v.pull), threads: this.transport.pull(v.pull)?.threads ?? [{ id: "pull_request_gone", resolved: false }], authority: this.authority, epoch: this.ledger.status().generation, now: this.clock.now() }); }
+  /** What reviewers said on the pull request. */
+  #said(pull) { return { envelopes: this.transport.reviews(pull), threads: this.transport.pull(pull)?.threads ?? [{ id: "pull_request_gone", resolved: false }] }; }
+  #judge(v) { return judge({ view: v, ...this.#said(v.pull), authority: this.authority, epoch: this.ledger.status().generation, now: this.clock.now() }); }
   #gate(v) { return gate(this.transport.checks(v.head, this.required), { head: v.head, required: this.required }); }
 
   /** An event arrived. Returns false for a repeat. Either way nothing is taken from its payload. */
   deliver(wf, { delivery, type, payload = null }) { return this.ledger.observe(wf, { delivery, type, payload_digest: digest(payload) }, this.clock.now()); }
 
-  /** One step. { status: "advanced" | "waiting" | "stopped", state } */
+  /** What a person needs after a stop: the recorded facts, the open questions and no guess about the cause. */
+  incident(wf) { return buildIncident(this.ledger, wf, { at: this.clock.now() }); }
+
+  /** One step. { status: "advanced" | "waiting" | "stopped", state }. A step that stops the workflow also returns `incident`. */
   async step(wf) {
     const v = this.ledger.view(wf);
     if (STATES[v.state] !== "open") return { status: "stopped", state: v.state };
@@ -59,7 +65,7 @@ export class Engine {
       this.#guardRemote(v);
       return await this[`_${v.state}`](v);
     } catch (e) {
-      if (e instanceof Escalation) return this.#go(wf, "escalate", { reason: e.reason });
+      if (e instanceof Escalation) return { ...this.#go(wf, "escalate", { reason: e.reason }), incident: this.incident(wf) };
       if (e instanceof DsiError && e.code === "emergency_stop") return { status: "stopped", state: v.state };
       throw e;
     }
@@ -86,6 +92,7 @@ export class Engine {
     if (this.#dependencies(v).some((d) => d.state !== "done")) throw new Escalation("dependency_disappeared");
     if (this.transport.issue(v.issue)?.state !== "open") throw new Escalation("issue_not_open");
     if (this.transport.branchHead(v.base_branch) !== v.base_sha) throw new Escalation("base_moved");
+    if (this.#competing(v).length) throw new Escalation("competing_pull_request");
   }
   /** The branch and the pull request must be as this workflow left them. Somebody else's change is never overwritten. */
   #guardRemote(v) {
@@ -109,10 +116,14 @@ export class Engine {
     if (base_head !== v.base_sha) return this.#abort(v, "base_moved");
     return this.#go(v.id, "verify_scope", { task: v.task, issue_open: true, base_head, snapshot_digest: digest({ issue, base_head }) });
   }
+  /** Other open pull requests for this issue or these files. One that does not say what it changes can touch anything. */
+  #competing(v) {
+    const touches = (p) => typeof p !== "string" || v.task.scope.write.some((w) => (w.endsWith("/") ? p.startsWith(w) : p === w));
+    return this.transport.openPulls().filter((p) => p.number !== v.pull && (p.issue === v.issue || !Array.isArray(p.paths) || p.paths.some(touches))).map((p) => p.number);
+  }
   _scope_verified(v) {
     const owners = v.task.scope.write.map((path) => ({ path, issue: this.ownership(path) }));
-    const touches = (p) => v.task.scope.write.some((w) => (w.endsWith("/") ? p.startsWith(w) : p === w));
-    const competing = this.transport.openPulls().filter((p) => (p.issue === v.issue || (p.paths ?? []).some(touches))).map((p) => p.number);
+    const competing = this.#competing(v);
     if (owners.some((o) => o.issue !== v.issue)) throw new Escalation("path_owned_by_another_issue");
     if (competing.length) throw new Escalation("competing_pull_request");
     return this.#go(v.id, "verify_ownership", { owners, competing, ownership_digest: digest(owners) });
@@ -152,6 +163,8 @@ export class Engine {
   async _tests_running(v) {
     this.crash("during_verification", "verify");
     const receipt = await this.tools.verify(v);
+    // One person can have two accounts. An account that the registry does not know is only compared by its name.
+    if (this.registry.some((r) => r.id.toLowerCase() === receipt?.verifier?.id?.toLowerCase() && same(r.person, v.author_person))) throw new Escalation("verifier_is_the_author");
     // A run that could not finish says nothing about the candidate.
     if (receipt?.result === "incomplete") throw new Escalation("verification_incomplete");
     const event = receipt?.result === "passed" ? "pass_tests" : "fail_tests";
@@ -259,7 +272,7 @@ export class Engine {
     if (envelope?.decision?.outcome !== "allow") return { status: "stopped", state: this.ledger.transition(wf, fence, "escalate", { reason: "person_declined_release" }, now, { signed }) };
     // Something changed since the last step. The approval is not used, and a person looks again.
     try { this.#guardRemote(v); this.#guardGround(v); } catch (e) { if (e instanceof Escalation) return this.#go(wf, "escalate", { reason: e.reason }); throw e; }
-    return { status: "stopped", state: this.ledger.transition(wf, fence, "complete", { verdict: this.#judge(v), ci: this.#gate(v), release_digest: v.release_digest }, now, { signed }) };
+    return { status: "stopped", state: this.ledger.transition(wf, fence, "complete", { verdict: this.#judge(v), ci: this.#gate(v), release_digest: v.release_digest }, now, { signed, ...this.#said(v.pull) }) };
   }
   /** Before a person decides about a stopped workflow: find out what really happened to every unclear operation. */
   async inspect(wf) {
