@@ -120,7 +120,6 @@ class Costs(Case):
 @unittest.skipUnless(legacy.available(), "needs Node and the old code")
 class AgainstLegacy(Case):
     def test_the_parts_agree_with_the_calculation_of_the_runtime(self):
-        """Only events without the cases that pull request 68 corrected: each review follows completed work."""
         rng, cases = random.Random(119), []  # noqa: S311
         for _ in range(200):
             events = []
@@ -129,7 +128,7 @@ class AgainstLegacy(Case):
                     settle(task, i, outcome=rng.choice(["completed", "failed"]), wall_ms=rng.randrange(1, 9_000_000), energy_wh=rng.randrange(500)) for i in range(rng.randrange(3))
                 ]
                 events += [
-                    settle(task, 9, wall_ms=rng.randrange(1, 9_000_000)),
+                    settle(task, 9, outcome=rng.choice(["completed", "failed"]), wall_ms=rng.randrange(1, 9_000_000)),
                     review(task, rng.choice(["w", "r"]), rng.choice(["accepted", "rejected"]), review_minutes=rng.randrange(90)),
                 ]
             cases.append((events, RATES, {"writers": WRITERS}))
@@ -139,6 +138,14 @@ class AgainstLegacy(Case):
             mine = cost_report(events, rates, options["writers"])
             self.assertEqual(mine.pop("unsettled_attempts"), 0)
             old["ok"].pop("unsettled_attempts", None)
+            if mine["parts_micros"] != old["ok"]["parts_micros"]:
+                # The old code adds hours as doubles. An amount that ends in exactly one half can come out one unit lower.
+                exact = sum(Fraction(e["wall_ms"]) for e in events if e["kind"] == "settle") * rates["amortization_micros_per_hour"] / 3_600_000
+                self.assertEqual((exact % 1, mine["parts_micros"]["amortization"] - old["ok"]["parts_micros"]["amortization"]), (Fraction(1, 2), 1))
+                for changed in ("total_micros", "per_accepted_micros"):
+                    self.assertIn((mine.pop(changed) or 0) - (old["ok"].pop(changed) or 0), (0, 1))
+                mine["parts_micros"].pop("amortization")
+                old["ok"]["parts_micros"].pop("amortization")
             self.assertEqual(mine, old["ok"])
 
 
