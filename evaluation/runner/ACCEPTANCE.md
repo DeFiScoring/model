@@ -53,7 +53,7 @@ All were repeated at `046a76a`, and no acceptance criterion is unmet. "Figures" 
 | #18 | Figures, rollback (101), run record | Without a list of identities, a writer with a second name can verify their own work (confirmed). 9 of 10 weakened tests pass the integrity check. |
 | #19 | A command for the figures, rollback (105) | A reworded copy without a recorded origin counts as independent. |
 | #22 | Checkpoint size, run record. The rollback line breaks other tests. | |
-| #23 | Run record. The rollback line breaks other tests. | A position that fails only at price 0 gets no liquidation price. |
+| #23 | Run record. The rollback line breaks other tests. | A position that fails only at price 0 gets no liquidation price (106). |
 | #30 | Figures, rollback (105) | Only synthetic sources were tried. |
 
 ## Incomplete, engineering work required
@@ -68,26 +68,27 @@ All were repeated at `046a76a`, and no acceptance criterion is unmet. "Figures" 
 | #13 | An unsupported claim can pass (confirmed). Research releases are not connected. | 68 |
 | #15 | Repeated: a competing pull request is lost without a gap when a comment sign stands in a link title (confirmed). Some secrets stay in the text. | 102 |
 | #17 | A model that reviews can answer the question that a person should answer (confirmed). An environment error passed on as text still gets a patch. The guide lacks a run record. | 99 |
-| #20 | Repeated: a claim about one component, or about another revision and compiler, is shown as valid for the deployment (confirmed). | |
-| #21 | Repeated: both criteria hold. The website's conformance interface is not used, although the work steps ask for it. Three time and source fields are dropped silently. | |
-| #24 | Repeated: a loss is shown as 0 to 0 where 800 is without backing, because the depth of the order book is ignored (confirmed). | |
+| #20 | Repeated: a claim about one component, or about another revision and compiler, is shown as valid for the deployment (confirmed). | 106 |
+| #21 | Repeated: both criteria hold. The website's conformance interface is not used, although the work steps ask for it. Three time and source fields are dropped silently. | 106 |
+| #24 | Repeated: a loss is shown as 0 to 0 where 800 is without backing, because the depth of the order book is ignored (confirmed). | 106 |
 | #27 | Repeated: without an authenticator, a decision that the caller wrote is stored, and search shows the entry as `reviewed` (confirmed). | 105 |
 | #47 | Repeated: the ledger holds. Memory, the task store and the hosted stub accept unsigned decisions without it (confirmed). | 101 |
 | #49 | Repeated: "Superseded in favour of #2" and five other wordings are not sent to review (confirmed). No person has judged a report about a real backlog. | 103 |
 | #51 | Not repeated on `main`. A faulty registry can hide who is behind an account (confirmed). Any role may verify. | 100 |
 
-Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check. AI reviewers tried these heads against the findings above:
+Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check. AI reviewers tried these heads against the findings above. A later commit was not tried:
 
 | Pull request | Fixed | Still open |
 |---|---|---|
-| 68 at `2db3d26` | Sizing. A task rejected and later accepted. An open reservation makes the cost unknown. A failing backend, or one that reports far too few tokens, leads to abstention. | None of 23 unsupported claims was withheld at `c46c5a2`; all were marked for a reader. A claim that repeats a text constant of a test passes. Its newest commit was not tried, and it conflicts with `main`. |
+| 68 at `b376b04` | Sizing, cost and research releases. A task that never ran no longer counts as accepted, and its cost is unknown. A claim that loses a sign or a bound goes to a reader. No conflict with `main`. | 3 of 41 fresh wrong claims pass as literal, because a neighbouring sentence or comment changes the meaning. Held-out files are known by name only. The website's contract suite waits for a licence review by a person. |
 | 99 at `2bd4146` | Only a registered person who is not the author can answer the question about the whole change. The draft names who answered. | |
-| 100 at `cdfdd76` | A registry with a missing person or a repeated ID is refused. Late additions do not count. A rival that names a directory is seen. | Any role may verify. A fork that changes only a workflow file does not stop the run. |
-| 101 at `8398105` | No high or medium fault found in fourteen attacks on settling and adopting, eleven kinds of damaged tables and 400,000 texts. Hex and percent-encoded secrets are removed. Rollback notes and figures. At `ba1bcfe`: no verification without a list of identities. | 11 of 30 new guards have no test. `submitBundle()` passes no list of identities, so a second name can sometimes submit. An unlisted author is noticed by two of four functions. |
+| 100 at `5af6dce` | A registry with a missing person or a repeated ID is refused. Late additions do not count. A rival that names a directory is seen. | Any role may verify. A fork that changes only a workflow file does not stop the run. |
+| 101 at `f5d28b9` | No high or medium fault found. Withdrawals are read back. 26 of 30 forms of hidden secrets are removed. All four functions refuse an unlisted author or a missing identity. Rollback notes and figures. | Two contradicting statements of one signer in the same millisecond both count as done. A quote inside a regular expression can hide a removed assertion. Several guards have no test. |
 | 102 at `5b4d391` | A comment sign in a link title marks the text as cut. More kinds of secret are removed. | Two unusual file names still block a packet. |
 | 103 at `6f85ce0` | All 13 wordings of a second list go to review, and 10 of 11 sentences that mean something else stay silent, as on `main`. A quoted line stays out on purpose. | No person has judged a report about a real backlog. |
 | 104 at `86ce944` | The lock is rebuilt exactly, holds 72 rows and 437 files with no wrong digest, and matches the website of 2026-12-26. | |
-| 105 at `17f4c6d` | Memory and knowledge refuse unsigned decisions. The exporter cannot review the rights. Figures and rollback examples. | The rollback example of #30 does not work as written, and a revocation with the ID `null` is signed and revokes nothing (both confirmed). |
+| 105 at `ad99534` | Memory and knowledge refuse unsigned decisions. A revocation without a proper ID is refused. The rollback examples work as written. All 12 recorded digests came out the same. | One simulated entry closes a memory store for signed ones. A revocation of an unknown ID is accepted without a warning. Without a register, look-alike names of the exporter pass. |
+| 106 at `b6c8e08` | #20: 4,000 random registers gave no wrong verdict. #21: the website's conformance kit runs. #23: a price of 0. #24: all 11,925 settled random systems lie inside the bounds for the sellers that the module counts. | #24: an exact loss of 0 is still given on a thin order book, for example while the price feed stands still (confirmed). #21: the kit also passes a source that serves orphans, and it runs outside the import gate. |
 
 **Unseen work for #17.** An agent that had not seen the application wrote 29 private challenges with 85 patches and froze them before the first run (digest `ffee3738d3857aa05e00fc5fdb5aeb5603e5aa5ffe93c1c813ed7302e2f9e12a`). The owner gets totals only.
 
