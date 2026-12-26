@@ -70,25 +70,27 @@ export const experienceSubject = (x, receipts) => ({ schema: "dsi.experience-sub
 
 const outcomeOf = (r, test) => r.checks.find((c) => c.id === test.check_id && canonical(c.argv) === canonical(test.argv))?.outcome;
 /**
- * receipts for a repair, in this order:
+ * Throws unless the receipts prove the repair. receipts for a repair, in this order:
  *   before    the test on the unfixed commit. It must fail there.
  *   after     the patch on the same commit, run by an independent verifier. Everything must pass.
  *   fixture   the regression fixture with its negative example. Everything must pass.
- * authenticate: see decisionFrom() in src/intake/kit.mjs.
  */
+export function assertReproduced(x, receipts, at) {
+  for (const r of receipts) assertContract("receipt", r);
+  const [before, after, fixture] = receipts, b = x.body, no = (why) => fail("refused", "not_reproduced", why);
+  if (receipts.length !== 3) no("three receipts are required");
+  if (receipts.some((r) => r.repo !== x.repo || r.base_sha !== b.pre_fix_sha)) no("a receipt is for another commit");
+  if (outcomeOf(before, b.test) !== "failed") no("the test did not fail before the fix");
+  if (after.subject.kind !== "patch" || after.subject.digest !== b.patch_digest || after.result !== "passed" || outcomeOf(after, b.test) !== "passed") no("the fix did not pass");
+  if (fixture.subject.kind !== "replay" || fixture.subject.digest !== b.fixture_digest || fixture.result !== "passed") no("the regression fixture did not pass");
+  // Who wrote the patch cannot verify it, and cannot verify the fixture for it either, whoever wrote that one.
+  for (const r of [after, fixture]) if (!r.independent || r.verifier.kind === "model" || [r.author.id, after.author.id, x.proposed_by.id].some((id) => sameIdentity(r.verifier.id, id))) fail("refused", "not_independent");
+  if (receipts.some((r) => !(utcMs(r.finished_at) <= utcMs(at)))) no("a receipt is from the future");
+}
+/** authenticate: see decisionFrom() in src/intake/kit.mjs. */
 export function admitExperience({ experience: x, receipts = [], decision, exclusion, authenticate = null, at }) {
   checkExperience(x, exclusion);
-  for (const r of receipts) assertContract("receipt", r);
-  if (x.kind === "repair") {
-    const [before, after, fixture] = receipts, b = x.body, no = (why) => fail("refused", "not_reproduced", why);
-    if (receipts.length !== 3) no("three receipts are required");
-    if (receipts.some((r) => r.repo !== x.repo || r.base_sha !== b.pre_fix_sha)) no("a receipt is for another commit");
-    if (outcomeOf(before, b.test) !== "failed") no("the test did not fail before the fix");
-    if (after.subject.kind !== "patch" || after.subject.digest !== b.patch_digest || after.result !== "passed" || outcomeOf(after, b.test) !== "passed") no("the fix did not pass");
-    if (fixture.subject.kind !== "replay" || fixture.subject.digest !== b.fixture_digest || fixture.result !== "passed") no("the regression fixture did not pass");
-    for (const r of [after, fixture]) if (!r.independent || r.verifier.kind === "model" || sameIdentity(r.verifier.id, r.author.id) || sameIdentity(r.verifier.id, x.proposed_by.id)) fail("refused", "not_independent");
-    if (receipts.some((r) => utcMs(r.finished_at) > utcMs(at))) no("a receipt is from the future");
-  }
+  if (x.kind === "repair") assertReproduced(x, receipts, at); else for (const r of receipts) assertContract("receipt", r);
   const subject = experienceSubject(x, receipts);
   decision = decisionFrom(authenticate, decision, { purpose: "experience_admit", subject, at });
   const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject, at });

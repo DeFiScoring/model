@@ -12,8 +12,16 @@ const pos = (n) => Number.isSafeInteger(n) && n >= 1;
 const link = (p) => hasExactly(p, ["generation", "manifest_sha256"]) && pos(p.generation) && HEX.test(p.manifest_sha256);
 const ascending = (a) => a.every((x, i) => !i || compare(a[i - 1], x) < 0);
 
-/** Objects are content-addressed, so equal records always give equal bytes. */
-export function buildRelease({ channel, generation, previous = null, records, created_at, expires_at, release_id }) {
+/**
+ * A release for tests. It asks nobody whether the records were admitted, so it exists only in the channel "synthetic".
+ * Every other release comes from buildProvenRelease() in gate.mjs.
+ */
+export function buildRelease({ simulated = false, ...release }) {
+  if (simulated !== true || release.channel !== "synthetic") fail("admission_not_proven", "use buildProvenRelease()");
+  return assembleRelease(release);
+}
+/** Objects are content-addressed, so equal records always give equal bytes. Only for buildRelease() and gate.mjs: it checks no admission. */
+export function assembleRelease({ channel, generation, previous = null, records, created_at, expires_at, release_id }) {
   const objects = new Map(), entries = [];
   const ids = new Set(records.map((r) => r.record_id));
   for (const r of records) {

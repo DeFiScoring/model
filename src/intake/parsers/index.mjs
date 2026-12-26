@@ -3,13 +3,13 @@
 // Every parsed document has one normalized text. A segment is a character range
 // of that text, so a citation can be resolved and re-hashed. Spreadsheet rows
 // also carry their native tab and range.
-import { fail, injectionSuspect, normalizeText, present, secretInPart, sha256 } from "../kit.mjs";
+import { fail, injectionSuspect, normalizeText, present, secretInPart, secretKind, sha256 } from "../kit.mjs";
 import { DsiError } from "../../lib/errors.mjs";
 import { readZip } from "../zip.mjs";
 import { parseDocx, parseXlsx, colName } from "./ooxml.mjs";
 import { parseCsv, isFormulaLike } from "./csv.mjs";
 
-export const PARSER_VERSION = "dsi-parse/4";
+export const PARSER_VERSION = "dsi-parse/5";
 export const LIMITS = Object.freeze({ max_text_chars: 20_000_000, max_segments: 200_000, chunk_chars: 2400 });
 const TEXT_EXT = new Set(["md", "markdown", "txt", "json", "jsonl", "yaml", "yml", "toml", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sql", "py", "sol", "vy", "rs", "go", "css", "html", "sh"]);
 export const extOf = (n) => (/\.([a-z0-9]{1,10})$/i.exec(n)?.[1] ?? "").toLowerCase();
@@ -73,6 +73,17 @@ function flow(units) {
 }
 const lines = (raw) => flow(normalizeText(raw.replace(/^\ufeff/, "")).split("\n").map((l) => ({ text: l, heading: /^#{1,6} /.test(l) })));
 
+/** A JSON file has to be valid. Its strings are checked as a program would read them, so an escape cannot hide a credential or an order. */
+function jsonText(raw, ext) {
+  const text = raw.replace(/^\ufeff/, "");
+  try { for (const l of ext === "jsonl" ? text.split("\n").filter((x) => x.trim()) : [text]) JSON.parse(l); } catch { fail("json_malformed"); }
+  // Read from the text and not from the parsed value, because a parser drops the first of two equal keys.
+  const strings = (text.match(/"[^"\\]*(?:\\.[^"\\]*)*"/g) ?? []).filter((x) => x.includes("\\")).map((x) => JSON.parse(x));
+  if (strings.some((s) => secretKind(s))) fail("secret_like_value");
+  return { ...lines(raw), suspect: strings.some((s) => injectionSuspect(s)) };
+}
+const textDoc = (raw, name) => (["json", "jsonl"].includes(extOf(name)) ? jsonText(raw, extOf(name)) : lines(raw));
+
 /** A row as `header: value` lines. A formula is recorded beside the displayed value. */
 const rowText = (header, cells) => cells.filter((c) => c.v !== "" || present(c.f))
   .map((c) => `${header.get(c.c) || colName(c.c)}: ${normalizeText(c.v)}${present(c.f) ? ` [formula ${normalizeText(c.f)}]` : ""}`).join("\n");
@@ -116,7 +127,7 @@ export function parseMember({ name, bytes, limits }) {
   // The original is stored too, so a credential in a part that is not imported still refuses the file.
   const left = { archives: NESTED.archives, bytes: NESTED.bytes }, noSecret = (data) => { if (secretInside(data, limits, left)) fail("secret_like_value"); };
   let tabs, notes = {};
-  if (media === "text") add(lines(decode(bytes)));
+  if (media === "text") add(textDoc(decode(bytes), name));
   else if (media === "csv") {
     // The row number is the position in the file. Empty rows count.
     const rows = parseCsv(decode(bytes)).map((r, i) => ({ r: i + 1, cells: r.map((v, j) => ({ c: j + 1, v, f: null })) })).filter((r) => r.cells.some((c) => c.v.trim()));
@@ -141,12 +152,13 @@ export function parseMember({ name, bytes, limits }) {
       if (/(^|\/)(node_modules|\.git)\//.test(m.name)) { skip("generated_tree"); continue; }
       if (mediaOf(m.name) !== "text") { skip(mediaOf(m.name) ? "nested_container" : "unsupported_type"); continue; }
       const data = m.bytes(); // a corrupt member refuses the archive
-      try { add(lines(decode(data)), m.name, data); notes.members++; } catch (e) { if (!(e instanceof DsiError)) throw e; skip(e.code); }
+      try { add(textDoc(decode(data), m.name), m.name, data); notes.members++; } catch (e) { if (!(e instanceof DsiError) || e.code === "secret_like_value") throw e; skip(e.code); }
     }
   }
   for (const d of documents) {
     d.segments = d.segments.flatMap((s) => split(d.text, s));
-    for (const s of d.segments) if (injectionSuspect(d.text.slice(s.start, s.end))) s.injection_suspect = true;
+    for (const s of d.segments) if (d.suspect || injectionSuspect(d.text.slice(s.start, s.end))) s.injection_suspect = true;
+    delete d.suspect;
   }
   const kept = documents.filter((d) => d.segments.length);
   if (kept.reduce((n, d) => n + d.segments.length, 0) > LIMITS.max_segments || kept.reduce((n, d) => n + d.text.length, 0) > LIMITS.max_text_chars) fail("text_over_limits");
