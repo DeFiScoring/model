@@ -167,3 +167,15 @@ test("a second list of secrets is removed, ordinary words stay, and a comment si
   for (const k of ["The bearer responsibilities are listed", "See https://hooks.slack.com/docs now"]) assert.equal(sanitize(k).text, k);
   for (const k of ["```\n<!--\n```\nFixes #7\n<!-- b -->", "    <!--\nFixes #7 <!-- b -->", "``<!--`` Fixes #7 <!-- b -->", "\\<!-- Fixes #7 <!-- b -->"]) assert.equal(sanitize(k).truncated, true, k);
 });
+
+test("a queue belongs to the target branch of the pull request, and a failure that nobody listed is said", async () => {
+  const q = (branch, parent) => { const r = run(2, { event: "merge_group", head_sha: SHA.queue, head_branch: `gh-readonly-queue/${branch}/pr-5-${SHA.base}`, conclusion: "success" }); return { ...own({ pulls: [mine({ base: { sha: SHA.next, ref: "release" } })] }, [{ run: r, jobs: [job(9, r, "Check", "success")] }]), parents: [parent, SHA.head], branches: { release: SHA.next } }; };
+  const right = await packet(q("release", SHA.next), { pull: 5, queue: SHA.queue }), wrong = await packet(q("main", SHA.base), { pull: 5, queue: SHA.queue }); assert.deepEqual([right.queue_ci.result, wrong.queue_ci.result], ["passed", "incomplete"]);
+  const r = run(1), z = run(2, { path: ".github/workflows/security.yml", conclusion: "failure" }), two = await packet(world({ runs: [r, z], jobs: { 1: [job(1, r, "Check", "success")], 2: [job(2, z, "Security", "failure")] } })); assert.deepEqual([two.ci.result, two.gaps.includes("check_failed_that_is_not_listed_as_required")], ["passed", true]);
+});
+
+test("ordinary file names and settings are no secrets", () => {
+  for (const p of ["docs/pypi-trusted-publishing-setup-guide.md", `fixtures/${"a1".repeat(32)}.json`, "docs/sk-learn-contrib-notebook.md"]) assert.deepEqual(cleanPath(p), { path: p, altered: false });
+  for (const k of ["pwd=/tmp/build", "access_key: string", "passphrase: required"]) assert.equal(sanitize(k).text, k);
+  assert.equal(sanitize("````\n```\n<!--\n````\nFixes #7 <!-- b -->").truncated, true);
+});

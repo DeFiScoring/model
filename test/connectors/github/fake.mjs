@@ -32,6 +32,7 @@ export function transport(w, calls = []) {
     let r = null;
     if (p === "") r = { body: { full_name: REPO, private: false, default_branch: "main" } };
     else if (p === "/git/ref/heads/main") r = { body: { object: { sha: w.base } } };
+    else if ((m = /^\/git\/ref\/heads\/(.+)$/.exec(p)) && w.branches?.[m[1]]) r = { body: { object: { sha: w.branches[m[1]] } } };
     else if ((m = /^\/git\/commits\/([0-9a-f]{40})$/.exec(p))) r = { body: { sha: m[1], parents: (w.parents ?? [SHA.base, SHA.head]).map((sha) => ({ sha })) } };
     else if ((m = /^\/issues\/(\d+)$/.exec(p))) r = Number(m[1]) === w.issue.number ? { body: w.issue } : null;
     else if (p === "/pulls") r = page(url, w.pulls.map(({ files, ...x }) => x)); // eslint-disable-line no-unused-vars

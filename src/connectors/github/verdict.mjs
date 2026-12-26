@@ -31,6 +31,9 @@ export function verdict({ sha, event, required, runs, complete = true }) {
   }
   if (!complete) gaps.add("runs_incomplete");
   if (!required.length) gaps.add("required_checks_unknown");
+  // The caller names the required checks and can forget one. A failure anywhere else is said, but it decides nothing here.
+  const newest = new Map(); for (const { run } of mine) if (!(newest.get(run.path)?.run_number > run.run_number)) newest.set(run.path, run);
+  for (const run of newest.values()) if (["failure", "timed_out", "startup_failure"].includes(run.conclusion) && mine.find((m) => m.run === run).jobs.items.some((j) => j.run_attempt === run.run_attempt && ["failure", "timed_out"].includes(j.conclusion) && !required.some((r) => r.name === j.name && r.workflow === (run.path ?? "").split("@")[0]))) gaps.add("check_failed_that_is_not_listed_as_required");
 
   const checks = required.map(({ name, workflow }) => {
     const base = { name: line(name), workflow };

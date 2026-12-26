@@ -80,14 +80,16 @@ export async function collect(client, { issue, pull = null, required = [], artif
     if (!own) fail("usage", "queue_needs_a_pull_request");
     const q = await runsOf(SHA.test(queue) ? queue : fail("usage", "bad_queue_commit"));
     queueCi = verdict({ sha: queue, event: "merge_group", required, ...q });
-    const branches = q.runs.map(({ run }) => run).filter((r) => r.event === "merge_group" && r.head_sha === queue).map((r) => /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]{40}$/.exec(r.head_branch ?? "")?.[1]);
+    const branches = q.runs.map(({ run }) => run).filter((r) => r.event === "merge_group" && r.head_sha === queue).map((r) => /^gh-readonly-queue\/(.+)\/pr-(\d+)-[0-9a-f]{40}$/.exec(r.head_branch ?? ""));
     // The branch names only the pull request, and an older head of it has the same name. A merge commit names the head itself.
     // A queue that squashes or rebases leaves no such trace, so its result stays unproven.
+    if (!/^[\w./-]{1,200}$/.test(own.base_ref)) fail("unavailable", "bad_branch_name");
+    const target = own.base_ref === branch ? base : sha((await client.get(`/git/ref/heads/${own.base_ref}`)).object?.sha);
     const { parents } = await client.get(`/git/commits/${queue}`), loose = [];
-    if (!branches.length || branches.some((n) => Number(n) !== pull)) loose.push("queue_commit_not_bound_to_pull_request");
+    if (!branches.length || branches.some((m) => m?.[1] !== own.base_ref || Number(m[2]) !== pull)) loose.push("queue_commit_not_bound_to_pull_request");
     if (!Array.isArray(parents) || !parents.some((p) => p?.sha === own.head_sha)) loose.push("queue_commit_not_bound_to_head");
     // Without the current base as the other parent, the queue tested this head together with something else.
-    if (queue === own.head_sha || !Array.isArray(parents) || !parents.some((p) => p?.sha === base)) loose.push("queue_commit_has_another_base");
+    if (queue === own.head_sha || !Array.isArray(parents) || !parents.some((p) => p?.sha === target)) loose.push("queue_commit_has_another_base");
     if (loose.length) { queueCi.gaps = [...new Set([...queueCi.gaps, ...loose])].sort(compare); if (queueCi.result === "passed") queueCi.result = "incomplete"; }
   }
   const kept = [];
