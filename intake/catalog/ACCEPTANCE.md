@@ -34,12 +34,12 @@ To repeat it, run `npm ci` and `npm run check`. Each row names the test that fai
 
 | Item | Value |
 |---|---|
-| Revision | `548953d6e64cbfb1548a284c88c821e789698fab` |
+| Revision | Tests: `8f11fd50cc9252a164621d0a8d10ff61483d63cb`. Times: `548953d6e64cbfb1548a284c88c821e789698fab` |
 | Environment | Node 22.24.0, Linux, 4 cores. `npm ci`, `package-lock.json` SHA-256 `9e1bb419…2e65c` |
 | Fixtures | Synthetic, made by the test code. Nothing was exported or downloaded |
-| All tests, with a clone of the website | 2,539 passed, 0 failed, 0 skipped |
-| Lint, ownership | 0 problems, 815 files |
-| Per area | intake 53, catalog 24, knowledge 56, retrieval 70, protocols 53, memory 50, research 55. All passed |
+| All tests, with a clone of the website | 2,540 passed, 0 failed, 0 skipped |
+| Lint, ownership | 0 problems, 814 files |
+| Per area | intake 53, catalog 24, knowledge 56, retrieval 71, protocols 53, memory 50, research 55. All passed |
 | Deviation | With an old website clone, 4 tests of `test/evaluation/network-coverage` fail with `unknown_revision`. Fetch the current website `main` first |
 
 ```bash
