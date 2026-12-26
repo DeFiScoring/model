@@ -1,0 +1,37 @@
+# The workspace of all Rust crates. #108 owns this file and Cargo.lock. See README.md before you add a crate.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+repository = "https://github.com/DeFiScoring/model"
+
+# One exact version of each dependency for the whole workspace.
+[workspace.dependencies]
+dsi-contracts = { path = "crates/dsi-contracts" }
+ed25519-dalek = { version = "=3.0.0", default-features = false }
+regex = { version = "=1.13.2", default-features = false, features = ["std"] }
+rustix = { version = "=1.1.7", default-features = false, features = ["std", "process"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+sha2 = { version = "=0.11.3", default-features = false }
+tempfile = "=3.27.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+float_arithmetic = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+overflow-checks = true
+debug = "line-tables-only"
