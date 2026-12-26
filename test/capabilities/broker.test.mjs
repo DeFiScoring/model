@@ -23,7 +23,7 @@ test('decision vectors', async (t) => {
       assert.match(d.audit_id, /^audit-\d+-[0-9a-f]{12}$/);
       if (d.decision === 'deny') assert.deepEqual(Object.keys(d).sort(), ['audit_id', 'code', 'decision', 'record']);
       if (d.code === 'request_malformed' && problems('permission', r.permission).length) assert.equal(d.record, null);
-      else if (d.record) { assert.deepEqual(problems('decision', d.record), []); assert.equal(d.record.reason, d.code); }
+      else if (d.record) { assert.deepEqual(problems('decision', d.record), []); assert.deepEqual([d.record.reason, d.record.decided_by.role], [d.code, 'capability-broker']); }
     });
   }
 });

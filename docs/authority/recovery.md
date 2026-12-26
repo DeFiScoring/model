@@ -12,7 +12,8 @@ Exit code 0 means that nothing is open. `next` in the report names the step.
 |---|---|
 | `wait` | An operation runs, or its process died. Wait for its deadline |
 | `reconcile_or_resolve`, and the target can be asked | `ledger.reconcile(op_key, probe, { by })`. The probe asks the target what happened |
-| The same, and nobody can ask | A person who did not run it signs `ledger.resolution(op_key, state, context)`. Then `ledger.resolve(…)` |
+| The same, and nobody can ask | A person who did not run it signs `ledger.resolution(op_key, state, context)`. Then `ledger.resolve(…)`. The statement counts for this attempt only |
+| `authentication_missing` | The service stored something without checking who decided. Nobody can sign that afterwards. Remove it, record `not_done`, and start again |
 | `incident` | It was recorded as not done and then reported success. Check for a second effect by hand |
 | `doubtful` is not empty | A withdrawn key or reviewer approved these effects. Check each one |
 | `halted` | Follow [the incident guide](../../ops/runbooks/INCIDENT.md). A person signs the restart |

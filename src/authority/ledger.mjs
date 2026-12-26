@@ -33,6 +33,9 @@ const utc = (ms) => new Date(ms).toISOString();
 const safeDigest = (v) => { try { return digest(v ?? null); } catch { return null; } };
 const codeOf = (e) => (e instanceof DsiError && /^[a-z][a-z0-9_]{0,79}$/.test(e.code) ? e.code : 'effect_failed');
 
+/** The code of a record whose service has not asked who decided. */
+const UNASKED = 'authentication_missing';
+
 export class Ledger {
   #a; #trust; #backward = loadPolicy().policy.clock.max_backward_ms;
 
@@ -69,14 +72,14 @@ export class Ledger {
         return fn(Math.max(raw, meta.last_seen_ms), meta);
       });
     } catch (e) {
-      const code = e instanceof Refusal ? e.code : 'authority_unavailable'; let audit_id = null;
+      const code = e instanceof Refusal || e?.code === 'halted' ? e.code : 'authority_unavailable'; let audit_id = null;
       try {
         audit_id = this.#a.tx((raw, meta) => {
           const good = code !== 'clock_invalid' && isCount(raw);
           if (good) this.#a.observeTime(raw);
           return this.#a.audit({ at: Math.max(meta.last_seen_ms, good ? raw : 0), event, ...fields, code });
         });
-      } catch { /* nothing can be recorded: still a refusal */ }
+      } catch { if (code === 'halted') this.#a.noteRefusal({ event, ...fields, code }); /* else nothing can be recorded: still a refusal */ }
       return { status: 'refused', code, audit_id };
     }
   }
@@ -122,11 +125,28 @@ export class Ledger {
     if (r.epoch !== meta.epoch) return 'authority_epoch_changed';
     if (!this.#current()) return 'trust_policy_changed';
     if (now >= r.deadline) return 'operation_deadline';
+    return this.#withdrawn(r) ?? (this.#trust.aliasesOf(r.actor).some((id) => this.#a.isRevoked('actor', id)) ? 'actor_withdrawn' : null);
+  }
+  // Whether the signature behind a record has been withdrawn, by revocation or by a newer trust policy.
+  #withdrawn(r) {
     const key = this.#trust.keyOf(r.keyid);
-    if (this.#a.isRevoked('signing-key', r.keyid) || this.#a.isRevoked('actor', key.issuer)) return 'key_withdrawn';
-    if (this.#trust.aliasesOf(r.reviewer).some((id) => this.#a.isRevoked('actor', id))) return 'reviewer_withdrawn';
-    if (this.#trust.aliasesOf(r.actor).some((id) => this.#a.isRevoked('actor', id))) return 'actor_withdrawn';
+    if (key?.status !== 'active' || this.#a.isRevoked('signing-key', r.keyid) || this.#a.isRevoked('actor', key.issuer)) return 'key_withdrawn';
+    if (this.#trust.principal(r.reviewer)?.status !== 'active' || this.#trust.aliasesOf(r.reviewer).some((id) => this.#a.isRevoked('actor', id))) return 'reviewer_withdrawn';
     return this.#a.isRevoked('approval', r.decision_id) ? 'decision_revoked' : null;
+  }
+  /**
+   * For a decision that others rely on later, such as a rights grant: null while it is recorded as done and nobody has
+   * withdrawn it. Uses nothing up. The executor who recorded it does not matter any more.
+   */
+  standing(request) {
+    if (this.#a.stopping()) return 'halted';
+    return this.#a.read(() => {
+      const r = isRequest(request) ? this.#last(operationKey(request)) : null; const meta = this.#a.meta(); const floor = this.#a.floor();
+      if (meta.generation !== floor.generation || meta.epoch !== floor.epoch) return 'authority_unavailable';
+      if (meta.halted) return 'halted';
+      if (!this.#current()) return 'trust_policy_changed';
+      return r?.state !== 'done' || r.conflict ? 'not_recorded' : this.#withdrawn(r);
+    });
   }
   /** Null while the effect may still happen, else a code. Call it immediately before the point of no return. */
   check(ticket) {
@@ -139,6 +159,12 @@ export class Ledger {
     const at = Math.max(isCount(raw) ? raw : 0, meta.last_seen_ms);
     const cur = this.#a.get('SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt);
     if (cur.state === 'done' || cur.state === state) return cur.state;
+    // The service has not asked who decided, or nobody knows that it did. Even if the effect is there, it must never count as
+    // signed. Somebody has to remove it and record "not_done".
+    const unasked = cur.code === UNASKED;
+    if (unasked && state === 'done') state = 'unknown';
+    if (cur.state === state) return state;
+    if (unasked && state === 'unknown') code = UNASKED;
     // Before the deadline the executor may still be about to act, so nobody else may say that it did not.
     if (found && state === 'not_done' && cur.state === 'started' && at < cur.deadline) return 'in_progress';
     // The effect did happen although somebody had recorded that it did not.
@@ -154,7 +180,7 @@ export class Ledger {
     if (!r) throw new DsiError('refused', 'operation_unknown');
     if (state !== 'done' && r.state !== 'started') return r.state;
     const what = { result_digest: state === 'done' ? safeDigest(result) : null, code, by: 'executor' };
-    return this.#a.tx((now, meta) => this.#record(r, state, what, now, meta));
+    return this.#a.tx((now, meta) => this.#record(r, state, what, now, meta), { whileStopping: true });
   }
 
   /**
@@ -163,8 +189,13 @@ export class Ledger {
    * Real external effects are refused before the decision is used.
    */
   async run(envelope, request, effect, { faults = () => {} } = {}) {
+    // effect.asks: the service has to check the decision itself. Until perform() calls confirm(), the record says that it did not.
     if (!['local', 'simulated'].includes(effect?.scope)) return { status: 'refused', code: 'real_effect_not_authorized', audit_id: null };
-    const b = this.begin(envelope, request);
+    const b = this.#tx('operation.begin', this.#fields(request), (now, meta) => {
+      const x = this.#begin(envelope, request, now, meta);
+      if (x.status === 'started' && effect.asks) this.#a.run('UPDATE anchor.operations SET code = ? WHERE op_key = ? AND attempt = ?', UNASKED, x.ticket.op_key, x.ticket.attempt);
+      return x;
+    });
     if (b.status !== 'started') return b;
     const { ticket: t, decision, assurance } = b; const base = { op_key: t.op_key, assurance, scope: effect.scope, qualified: false };
     faults('begun');
@@ -172,15 +203,17 @@ export class Ledger {
     if (why) { this.finish(t, 'not_done', { code: why }); return { status: 'not_done', code: why, ...base }; }
     let state; let result = null; let code = null; const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), Math.max(0, t.deadline - this.#a.meta().last_seen_ms)); timer.unref();
-    try { result = await effect.perform({ check: () => this.check(t), idempotency_key: t.op_key, signal: stop.signal, decision }); state = 'done'; } catch (e) {
+    try { result = await effect.perform({ check: () => this.check(t), idempotency_key: t.op_key, signal: stop.signal, decision, confirm: () => this.#confirm(t) }); state = 'done'; } catch (e) {
       code = codeOf(e);
       try { state = await effect.probe?.(); } catch { state = 'unknown'; }
       if (!['done', 'not_done'].includes(state)) state = 'unknown';
     } finally { clearTimeout(timer); }
     faults('performed');
-    try { this.finish(t, state, { result, code }); } catch { return { status: 'unknown', code: 'outcome_not_recorded', ...base }; }
+    try { const recorded = this.finish(t, state, { result, code }); if (state === 'done' && recorded === 'unknown') { state = recorded; code = UNASKED; } } catch { return { status: 'unknown', code: 'outcome_not_recorded', ...base }; }
     return { status: state, code, ...(state === 'done' ? { result } : {}), ...base };
   }
+
+  #confirm(ticket) { this.#a.tx(() => { const r = this.#row(ticket); if (r?.state === 'started') this.#a.run('UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt); }, { whileStopping: true }); }
 
   /** After a crash or a lost reply: ask the target what happened. Never repeats the effect. */
   async reconcile(op_key, probe, { by }) {
@@ -189,12 +222,12 @@ export class Ledger {
     if (!['started', 'unknown'].includes(r.state)) return { status: r.state };
     let found; try { found = await probe(); } catch { found = 'unknown'; }
     if (!['done', 'not_done'].includes(found)) return { status: r.state, code: 'outcome_still_unknown' };
-    return { status: this.#a.tx((now, meta) => this.#record(r, found, { code: 'reconciled', by: sha256(String(by)), found: true }, now, meta)) };
+    return { status: this.#a.tx((now, meta) => this.#record(r, found, { code: 'reconciled', by: sha256(String(by)), found: true }, now, meta), { whileStopping: true }) };
   }
 
-  /** What a person signs to state the outcome of an operation that nobody can probe. */
+  /** What a person signs to state the outcome of an operation that nobody can probe. It names the attempt: a later one can have ended differently. */
   resolution(op_key, state, context) {
-    const input_digest = digest({ schema: 'dsi.operation-resolution.v1', op_key, state });
+    const attempt = this.#last(String(op_key))?.attempt ?? 0; const input_digest = digest({ schema: 'dsi.operation-resolution.v2', op_key, attempt, state });
     return { operation: 'operation_resolve', audience: 'authority', ...context, input_digest, patch_digest: null, subject: { kind: 'receipt', digest: input_digest } };
   }
   /** Both records change in one transaction, so a crash leaves no half-used statement. */
@@ -202,12 +235,15 @@ export class Ledger {
     const request = this.resolution(op_key, state, context);
     return this.#tx('operation.resolve', this.#fields(request), (now, meta) => {
       const r = this.#last(String(op_key));
+      // Another attempt can have begun since the request was built.
+      if (this.resolution(op_key, state, context).input_digest !== request.input_digest) refuse('operation_not_open');
       if (!r || !['done', 'not_done'].includes(state) || !['started', 'unknown'].includes(r.state)) refuse('operation_not_open');
       // Whoever ran the operation does not also certify how it ended.
       const b = this.#begin(envelope, { ...request, authors: [...new Set([...request.authors, r.actor])] }, now, meta);
       if (b.status !== 'started') return b;
       const recorded = this.#record(r, state, { code: 'resolved_by_person', by: b.decision.decided_by.id, found: true }, now, meta);
       if (recorded === 'in_progress') refuse('operation_still_running');
+      if (recorded !== state) refuse('authentication_missing');
       this.#record(b.ticket, 'done', { by: 'ledger' }, now, meta);
       return { status: recorded };
     });
@@ -234,7 +270,7 @@ export class Ledger {
   /**
    * The `approvals` port of the capability broker. The broker then accepts the same envelope as the ledger, but only
    * for an operation that the ledger has started, so one signature covers both and neither can be used alone.
-   * resume: the request fields for a restart. The ledger is halted then, so the decision is checked directly and
+   * resume: the request fields for a restart or a clock reset. The ledger is halted then, so the decision is checked directly and
    * the new epoch makes it single use.
    */
   brokerApprovals({ resume = null } = {}) {
@@ -243,9 +279,9 @@ export class Ledger {
       decision: (e) => statement(e).decision,
       problem: (e, { expected, permission = null, epoch, now }) => {
         if (e === null || e === undefined) return 'approval_required';
-        if (expected.operation === 'authority_resume') {
+        if (['authority_resume', 'clock_reset'].includes(expected.operation)) {
           if (!resume || !this.#current()) return 'approver_not_authorized';
-          const request = { operation: 'authority_resume', audience: 'authority', ...resume, input_digest: expected.binding, patch_digest: null, subject: { kind: 'permission', digest: expected.binding } };
+          const request = { audience: 'authority', ...resume, operation: expected.operation, input_digest: expected.binding, patch_digest: null, subject: { kind: 'permission', digest: expected.binding } };
           return checkDecision(e, request, this.#context(now, { epoch })).code === null ? null : 'approval_mismatch';
         }
         if (safeDigest(e) === null || permission === null) return 'approval_malformed';
@@ -263,7 +299,8 @@ export class Ledger {
   outcome(request) { const r = isRequest(request) ? this.#last(operationKey(request)) : null; return r ? { status: r.state, op_key: r.op_key, attempt: r.attempt } : { status: 'none' }; }
 
   /** For an operator. Digests, codes and registered names only. */
-  report() {
+  report() { const seen = this.#a.read(() => this.#report()); return { ...seen, stopping: this.#a.stopping(), audit: this.verifyAudit(), qualified: false }; }
+  #report() {
     const meta = this.#a.meta();
     const rows = this.#a.all('SELECT * FROM anchor.operations ORDER BY started_at, op_key, attempt');
     const counts = { started: 0, done: 0, not_done: 0, unknown: 0 };
@@ -274,25 +311,35 @@ export class Ledger {
     }));
     // Decisions that a key or a reviewer made before being withdrawn. A person has to look at these effects.
     const doubtful = rows.filter((r) => r.state !== 'not_done' && (this.#a.isRevoked('signing-key', r.keyid) || this.#trust.aliasesOf(r.reviewer).some((id) => this.#a.isRevoked('actor', id)))).map((r) => r.op_key);
-    return { trust_epoch: this.#trust.epoch, trust_digest: this.#trust.digest, trust_current: this.#current(), environment: this.#trust.policy.environment, halted: meta.halted === 1, epoch: meta.epoch, counts, open, doubtful, audit: this.verifyAudit(), qualified: false };
+    return { trust_epoch: this.#trust.epoch, trust_digest: this.#trust.digest, trust_current: this.#current(), environment: this.#trust.policy.environment, halted: meta.halted === 1, epoch: meta.epoch, counts, open, doubtful };
   }
 
   /** Every record has its audit entries, and every audited start or end has its record. */
   verifyAudit() {
-    const chain = this.#a.verifyAudit(); const missing = []; const lost = [];
-    if (!chain.ok) return { ok: false, chain, missing, lost };
-    const seen = new Map(this.#a.all('SELECT seq, hash, body FROM audit').map((r) => [`audit-${r.seq}-${r.hash.slice(0, 12)}`, JSON.parse(r.body)]));
-    const inGap = (id) => { const n = Number(id.split('-')[1]); return chain.gaps.some((g) => n > g.after && n <= g.after + g.lost); };
-    const used = new Set();
-    for (const r of this.#a.all('SELECT * FROM anchor.operations')) {
-      for (const id of [r.begin_audit, r.end_audit]) {
-        if (id === null) { if (r.state !== 'started') missing.push(r.op_key); continue; }
-        const b = seen.get(id);
-        if (!b) (inGap(id) ? lost : missing).push(r.op_key); else if (b.op !== r.op_key || b.attempt !== r.attempt) missing.push(r.op_key);
-        used.add(`${r.op_key}:${r.attempt}`);
+    const missing = []; const lost = []; const seen = new Map();
+    const compare = () => {
+      const inGap = (id) => { const n = Number(id.split('-')[1]); return gaps.some((g) => n > g.after && n <= g.after + g.lost); };
+      const used = new Set();
+      for (const r of this.#a.all('SELECT * FROM anchor.operations')) {
+        for (const id of [r.begin_audit, r.end_audit]) {
+          if (id === null) { if (r.state !== 'started') missing.push(r.op_key); continue; }
+          const b = seen.get(id);
+          if (!b) (inGap(id) ? lost : missing).push(r.op_key); else if (b.op !== r.op_key || b.attempt !== r.attempt) missing.push(r.op_key);
+          used.add(`${r.op_key}:${r.attempt}`);
+        }
       }
-    }
-    for (const b of seen.values()) if (typeof b.attempt === 'number' && !used.has(`${b.op}:${b.attempt}`)) missing.push(b.op);
+      for (const b of seen.values()) if (!used.has(`${b.op}:${b.attempt}`)) missing.push(b.op);
+    };
+    const gaps = [];
+    const chain = this.#a.verifyAudit({
+      row: (r) => {
+        const b = JSON.parse(r.body);
+        if (b.event === 'recovered') gaps.push({ after: r.seq - b.lost_audit_entries - 1, lost: b.lost_audit_entries });
+        if (typeof b.attempt === 'number') seen.set(`audit-${r.seq}-${r.hash.slice(0, 12)}`, { op: b.op, attempt: b.attempt });
+      },
+      last: compare,
+    });
+    if (!chain.ok) return { ok: false, chain, missing: [], lost: [] };
     return { ok: missing.length === 0, chain, missing: [...new Set(missing)], lost: [...new Set(lost)] };
   }
 }
