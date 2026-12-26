@@ -32,7 +32,6 @@ The program is `dsi-recovery`. Backups keep the format `dsi.backup.v1`, so a bac
 |---|---|---|
 | Drills | A command of the operator program | Tests, so the program has no code that breaks things on purpose |
 | Jail of the first run | Has Node | Has a shell, so the digest of the patch receipt is a new one. Answer and denial have the old digests |
-| Name of a job folder that is being made | Anything that begins with `new-` | Only what a runner gives. Anything else is refused and stays |
 | Option that is given twice | The last one counts | Refused |
 
 ## Times
