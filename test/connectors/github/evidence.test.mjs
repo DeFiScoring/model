@@ -84,6 +84,11 @@ test("a merge queue result is a second verdict, bound to the queue commit and th
   const failed = await ask(q({}, "failure")); assert.deepEqual([failed.ci.result, failed.queue_ci.result], ["passed", "failed"]); assert.ok(failed.gaps.includes("queue_ci_failed"));
   const push = await ask(q({ event: "push" })); assert.equal(push.queue_ci.result, "incomplete");
   assert.deepEqual(invalidations(good, await snap(q({}, "failure"), { pull: 5, queue: SHA.queue }), PLAN), ["queue_ci_changed"]);
+  // The queue tested an older head, or squashed: its branch still names the pull request.
+  for (const parents of [[SHA.base, SHA.other], [SHA.base], null]) {
+    const old = { ...q(), parents: parents ?? [] }, late = await ask(old); assert.deepEqual([late.queue_ci.result, late.gaps.filter((g) => g.startsWith("queue_"))], ["incomplete", ["queue_ci_not_proven", "queue_commit_not_bound_to_head"]]);
+  }
+  const again = await snap(q({ head_sha: SHA.next }), { pull: 5, queue: SHA.next }); assert.deepEqual(invalidations(good, again, PLAN), ["queue_commit_changed"]); assert.deepEqual(invalidations(good, await snap(q(), { pull: 5 }), PLAN), ["queue_commit_changed"]);
   await assert.rejects(snap(world(), { queue: SHA.queue }), { code: "queue_needs_a_pull_request" }); await assert.rejects(snap(own(), { pull: 5, queue: "main" }), { code: "bad_queue_commit" });
 });
 
@@ -138,4 +143,13 @@ test("a list that shifts while its pages load is incomplete", async () => {
 
 test("a run without a workflow path never matches and does not crash", async () => {
   const w = own(); w.runs = w.runs.map((r) => ({ ...r, path: null })); const { ci } = await snap(w, { pull: 5 }); assert.notEqual(ci.result, "passed");
+});
+
+test("more kinds of secrets and characters that split them are removed, and a visible comment is no silent cut", () => {
+  const x = "A1b2C3d4E5f6G7h8", keys = [`glpat-${x}zz`, `npm_${x}${x}${x}`, `sk_live_${x}`, `xapp-1-${x}`, `ya29.${x}${x}`, `Bearer ${x}${x}`, `https://hooks.slack.com/services/T0/B0/${x}`];
+  for (const k of keys) for (const split of ["", "\u034f", "\u3164", "\ufe0f", "\u200b"]) { const out = sanitize(`use ${k.slice(0, -4)}${split}${k.slice(-4)} now`); assert.ok(!out.text.includes(x.slice(0, 12)), `${k} ${out.text}`); }
+  assert.equal(sanitize("the bearer of this letter is here").text, "the bearer of this letter is here");
+  for (const text of ["Use `<!--` here. Fixes #7", "Use `<!--` and `-->`. Fixes #7", "a <!-- b\nFixes #7"]) assert.equal(sanitize(text).truncated, true, text);
+  for (const text of ["a <!-- b --> c", "`code` <!-- b -->\n`x`", "plain"]) assert.equal(sanitize(text).truncated, false, text);
+  const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-"]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
 });
