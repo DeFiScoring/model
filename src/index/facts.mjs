@@ -9,7 +9,7 @@ import { digest, sha256 } from "../lib/canonical.mjs";
 const SOURCES = ["facts.mjs", "js.mjs", "sql.mjs", "link.mjs", "index.mjs", "policy.mjs"];
 export const EXTRACTOR = Object.freeze({ name: "dsi-index", version: "1", js: JS_PARSER, digest: digest([JS_PARSER, ...SOURCES.map((f) => sha256(readFileSync(new URL(f, import.meta.url))))]) });
 
-const EMPTY = { module: null, symbols: [], imports: [], exports: [], calls: [], unresolved_member_calls: 0, routes: [], route_refs: [], queries: [], paths: [], tests: [], schema: [], npm_runs: [], errors: [] };
+const EMPTY = { module: null, symbols: [], imports: [], exports: [], calls: [], uses: [], unresolved_member_calls: 0, routes: [], route_refs: [], queries: [], paths: [], tests: [], schema: [], npm_runs: [], errors: [] };
 
 function markdown(text) {
   const facts = { symbols: [], paths: pathMentions(text).map((m) => ({ value: m.value, basis: "text", s: m.index, e: m.index + m.value.length })) };
@@ -60,7 +60,7 @@ function locator(text) {
   return ({ s, e, ...rest }) => ({ ...rest, span: { start: byte(s), end: byte(e), line: lineAt(s), end_line: lineAt(Math.max(s, e - 1)) } });
 }
 
-const POSITIONED = ["symbols", "imports", "calls", "routes", "route_refs", "queries", "paths", "tests", "schema", "npm_runs", "errors"];
+const POSITIONED = ["symbols", "imports", "calls", "uses", "routes", "route_refs", "queries", "paths", "tests", "schema", "npm_runs", "errors"];
 
 /** @returns facts, or { unreadable: reason } when the bytes are not UTF-8 text. */
 export function extractFacts(path, language, bytes) {

@@ -43,3 +43,10 @@ test("the import gate refuses while no approval is recorded", async () => {
   assert.equal(r.code, EXIT.refused);
   assert.match(r.out, /review_missing/);
 });
+
+test("a key typed in the wrong place is not printed back", async () => {
+  const key = `ghp_${"a1".repeat(18)}`, say = async (...args) => { let text = ""; const code = await main(args, { out: (s) => { text += s; }, err: (s) => { text += s; } }); return [code, text]; };
+  for (const args of [[key], ["help", key], ["index", "build", `--${key}`], ["index", "build", `--repo-${key}=x`], ["index", "build", "--repo", "x", key], ["index", "build", `-${key}`], ["github", "packet", `--x=it's ${key}`], ["plan", "report", `--it's-${key}`], ["compat", "gate", "--rev", "x", "--y", key]]) { const [code, text] = await say(...args); assert.equal(code, 2, args[0].slice(0, 6)); assert.ok(!text.includes("a1a1"), text); }
+  assert.match((await say("index", "build", "--rpeo", "x"))[1], /'--rpeo'/);
+  assert.match((await say("indx"))[1], /unknown command: indx/);
+});

@@ -2,6 +2,8 @@
 // The result is a proposal. Nothing here writes to a repository, a branch or GitHub.
 import { compare, digest } from "../lib/canonical.mjs";
 import { DsiError, fail } from "../lib/errors.mjs";
+import { sanitize } from "../connectors/github/sanitize.mjs";
+import { TERMINAL_STATES } from "../contracts/index.mjs";
 import { ancestorCheck } from "./revisions.mjs";
 import { buildIndex } from "../index/index.mjs";
 import { cite } from "../index/query.mjs";
@@ -13,7 +15,15 @@ import { remember, similar } from "./history.mjs";
 import { edgesWith, localize } from "./localize.mjs";
 import { hunks, makePatch, patchDigest } from "./patch.mjs";
 import { readTree, runTestFile, withReplica } from "./replica.mjs";
+import { ROUNDS, repeated } from "./repeat.mjs";
+import { writerFiles, writerView } from "./restricted.mjs";
 import { securityReview, verifyPatch } from "./review.mjs";
+
+/** Text from a test or a log can hold a secret. The patch and the digests stay as they are. */
+const cleaned = (v) => (typeof v === "string" ? sanitize(v, 4000).text : Array.isArray(v) ? v.map(cleaned) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /digest$|_sha$|^id$|^path$|^file$/.test(k) ? x : cleaned(x)])) : v);
+const TEXTS = ["classification", "failure", "other_failures", "hypotheses", "similar_failures", "suspects", "alternatives", "residual_risks"];
+/** The whole repair, with a report that shows no secret from a failing test. */
+export async function repair(options) { const r = await attempt(options); return { ...r, ...Object.fromEntries(TEXTS.map((k) => [k, cleaned(r[k])])) }; }
 
 const REPEATS = 3;
 const TEST_FILE = /^(?:[\w.-]+\/)*tests?\/(?:[\w.-]+\/)*[\w.-]+\.test\.mjs$/;
@@ -30,8 +40,11 @@ export function diagnose({ repo, name, base, good = null, testFile, regression =
   const problem = ciProblem(ci, tree.commit);
   if (problem) return stop("evidence", problem);
   if (good !== null && !ancestorCheck(repo, good, tree.commit)) return stop("evidence", "good_revision_is_not_an_ancestor");
-  const runs = Array.from({ length: REPEATS }, () => withReplica(name, files, (dir) => run(dir, testFile)));
-  return { tree, files, runs, classification: classify({ runs, ci }) };
+  const more = (n) => Array.from({ length: n }, () => withReplica(name, files, (dir) => run(dir, testFile)));
+  let runs = more(REPEATS), classification = classify({ runs, ci });
+  // A random failure often looks steady three times. A test that hangs is not asked again, because each run costs its full time limit.
+  if (classification.kind === "code" && runs.every((r) => r.state === "failed")) { runs = [...runs, ...more(ROUNDS - REPEATS)]; classification = classify({ runs, ci }); }
+  return { tree, files, runs, classification };
 }
 
 /** Competing explanations. The repair result supports one or none of them. It proves none. */
@@ -50,16 +63,16 @@ function hypotheses(suspects, hints) {
  *   signatures refuses them.
  * @returns a `dsi.repair-report.v1`. `status` is stopped, abstained, or the final task state.
  */
-export async function repair({ repo, name, base, good = null, testFile, testName = null, regression = null, ci = null, workflow = ".github/workflows/ci.yml", scope, budget, store, actors, historyDir = null, clock, run, taskId = null, sign = (value) => value }) {
+async function attempt({ repo, name, base, good = null, testFile, testName = null, regression = null, ci = null, workflow = ".github/workflows/ci.yml", scope, budget, store, actors, historyDir = null, clock, run, taskId = null, sign = (value) => value }) {
   const d = diagnose({ repo, name, base, good, testFile, regression, ci, run });
   const { tree } = d;
   const report = {
     schema: "dsi.repair-report.v1", repo: name, base_sha: tree.commit, good_sha: null, test_file: testFile, workflow: tree.blobs.has(workflow) ? { path: workflow, blob: tree.blobs.get(workflow) } : null,
     classification: { kind: d.classification.kind, reason: d.classification.reason, evidence: d.classification.evidence }, failure: null, other_failures: [], suspects: [], hypotheses: [], similar_failures: [],
-    status: "stopped", task_id: null, patch: null, patch_digest: null, method: null, receipt: null, security_findings: [], alternatives: [], residual_risks: [], unrun_tests: [],
+    status: "stopped", task_id: null, patch: null, patch_digest: null, method: null, receipt: null, security_findings: [], alternatives: [], residual_risks: [], unrun_tests: [], repeated: null,
   };
   const known = d.classification.signatures;
-  const save = (outcome, extra = {}) => { if (historyDir && known.length) remember(historyDir, { signature: report.failure ?? known[0], classification: d.classification.kind, outcome, base_sha: tree.commit, at: clock(), ...extra }); };
+  const save = (outcome, extra = {}) => { if (historyDir && known.length) remember(historyDir, { signature: cleaned(report.failure ?? known[0]), classification: d.classification.kind, outcome, base_sha: tree.commit, at: clock(), ...extra }); };
   if (d.classification.kind !== "code") { save("stopped"); return report; }
 
   const target = testName === null ? known[0] : known.find((s) => s.test === testName) ?? fail("usage", "test_did_not_fail");
@@ -76,7 +89,11 @@ export async function repair({ repo, name, base, good = null, testFile, testName
     similar_failures: hints.map((h) => ({ similarity: h.similarity, exact: h.exact, outcome: h.outcome, files: h.files, patch_digest: h.patch_digest, method: h.method })), hypotheses: hypotheses(suspects, hints), status: "abstained",
   });
 
-  const id = taskId ?? `task.repair.${digest([tree.commit, target.digest]).slice(0, 16)}`;
+  // The same repair can be asked again after the first one ended. What a dead run left is taken back when its lease is over.
+  store.sweep(clock());
+  const tasks = new Map(store.list().map((t) => [t.id, t.state])), first = `task.repair.${digest([tree.commit, target.digest]).slice(0, 16)}`;
+  let id = taskId ?? first;
+  for (let n = 2; taskId === null && ["proposed", "scoped", ...TERMINAL_STATES].includes(tasks.get(id)); n++) { if (!TERMINAL_STATES.includes(tasks.get(id))) store.cancel(id, actors.lead, clock()); id = `${first}.${n}`; }
   report.task_id = id;
   const now = clock();
   store.propose({
@@ -92,7 +109,11 @@ export async function repair({ repo, name, base, good = null, testFile, testName
       store, id, writer: actors.writer, worktree: `replica.${tree.commit.slice(0, 12)}`, ttlMs: 600000, clock,
       steps: {
         tools: [{ id: "generate", run: () => {
-          method = propose({ name, tree: { ...tree, files: d.files }, good: goodTree, testFile, target: { ...target, base: known }, suspects, scope, budget });
+          method = propose({ name, tree: { ...writerView(tree), files: writerFiles(d.files) }, good: writerView(goodTree), testFile, target: { ...target, base: known }, suspects, scope, budget });
+          // A random failure can stop at any time, also when an unrelated line changes. What does not hold every time is not even listed.
+          const holds = ({ changes }) => { const r = repeated({ name, before: d.files, after: new Map([...d.files, ...changes]), testFile, target, ...(run ? { run } : {}) }); if (report.repeated === null || !r.ok) report.repeated = r; return r.ok; };
+          if (method?.alternatives) method = { ...method, alternatives: method.alternatives.filter(holds) };
+          if (method?.method && !holds(method)) method = null;
           if (!method?.method) return { facts: { found: false } };
           // The new regression test is part of the patch, so that a reviewer sees it fail first.
           const changes = new Map([...method.changes, ...(regression === null ? [] : [[testFile, regression]])]);
@@ -109,7 +130,9 @@ export async function repair({ repo, name, base, good = null, testFile, testName
   } catch (e) {
     if (!(e instanceof DsiError) || e.kind !== "abstained") throw e;
     store.cancel(id, actors.lead, clock());
-    save("abstained");
+    if (report.repeated && report.repeated.before_failed < report.repeated.rounds) Object.assign(report, { status: "stopped", classification: { ...report.classification, kind: "flaky", reason: "result_changes_without_a_change" }, hypotheses: [] });
+    save(report.status);
+    if (report.status === "stopped") { report.residual_risks = ["The test gives different answers for the same code, so no patch can be judged by it. Make the test decide first."]; return report; }
     report.alternatives = (method?.alternatives ?? []).map((a) => ({ method: a.method, diff: makePatch({ repo: name, base: tree.commit, tree, changes: a.changes }).files.map((f) => f.diff).join("") }));
     report.residual_risks = [report.alternatives.length ? "The listed edits pass the test, but the test does not show that any of them is right. A person must choose, or add a stricter test." : "No small repair was found. The failure is still there."];
     return report;
