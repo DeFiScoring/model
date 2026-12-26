@@ -15,7 +15,7 @@ test("every kind of the graph is used, and every relation shows its source, loca
 });
 test("effective time and first-known time are separate, and nothing from the future shows", () => {
   assert.ok(!/impl-one-2|audit-2|impl-next/.test(JSON.stringify([...view(11).entities.values(), view(11).relations, view(11).scheduled, view(11).excluded])));
-  assert.deepEqual(view(13).scheduled.map((x) => [x.relation_id, x.from]), [["r-impl-next", D(15)]]); assert.deepEqual(implOf(view(13)), ["impl-one-1"]); assert.deepEqual(implOf(view(17)), ["impl-one-2"]);
+  assert.deepEqual(view(13).scheduled.map((x) => [x.relation_id, x.from]), [["r-gov-what", D(15)], ["r-impl-next", D(15)]]); assert.deepEqual(implOf(view(13)), ["impl-one-1"]); assert.deepEqual(implOf(view(17)), ["impl-one-2"]);
   assert.deepEqual(implOf(view(10, {}, 17)), ["impl-one-1"], "what held on day 10, as known on day 17"); assert.ok(!view(17, {}, 11).entities.has("impl-one-2"));
 });
 test("an overlap of announcement and observation is a conflict until it is corrected", () => {

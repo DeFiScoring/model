@@ -11,7 +11,7 @@ import { checkAddress } from "./dossier.mjs";
 /** kind -> whether an entity of it lives on one network. The same name on two networks is two entities. */
 export const KINDS = Object.freeze({
   network: true, protocol: false, protocol_version: false, deployment: true, contract: true, token: true, oracle: true, price_feed: true, governance: false, bridge: false,
-  lending_market: true, liquidity_pool: true, vault: true, audit: false, incident: false, correction: false, methodology: false,
+  lending_market: true, liquidity_pool: true, vault: true, audit: false, incident: false, correction: false, methodology: false, governance_action: false,
 });
 const VENUE = ["lending_market", "liquidity_pool", "vault"], PRODUCT = ["protocol", "protocol_version", "deployment", ...VENUE], ONCHAIN = ["deployment", "contract", "token", "oracle", "price_feed", "bridge", ...VENUE];
 const rule = (from, to, o = {}) => Object.freeze({ from, to, single: false, depends: false, structure: false, ...o });
@@ -22,7 +22,7 @@ export const PREDICATES = Object.freeze({
   governed_by: rule(["protocol", "deployment", "contract"], ["governance"], { single: true, depends: true }), priced_by: rule(["token", ...VENUE], ["oracle"], { depends: true }), reads_from: rule(["oracle", "price_feed"], ["price_feed"], { depends: true }),
   accepts_collateral: rule(["lending_market"], ["token"], { depends: true }), lends: rule(["lending_market"], ["token"], { depends: true }), holds: rule(["liquidity_pool", "vault"], ["token"], { depends: true }), allocates_to: rule(["vault"], VENUE, { depends: true }),
   wraps: rule(["token"], ["token"], { single: true, depends: true }), bridged_through: rule(["token"], ["bridge"], { depends: true }), connects: rule(["bridge"], ["network"], { depends: true }),
-  covers: rule(["audit"], ["protocol_version", "deployment", "contract"]), affected: rule(["incident"], [...PRODUCT, ...ONCHAIN]), corrects: rule(["correction"], ["incident", "audit", "methodology", ...PRODUCT]), supersedes: rule(["audit", "methodology", "protocol_version"], ["audit", "methodology", "protocol_version"]), applies_to: rule(["methodology"], [...PRODUCT, "token", "network"]),
+  covers: rule(["audit"], ["protocol_version", "deployment", "contract"]), affected: rule(["incident"], [...PRODUCT, ...ONCHAIN]), corrects: rule(["correction"], ["incident", "audit", "methodology", ...PRODUCT]), supersedes: rule(["audit", "methodology", "protocol_version"], ["audit", "methodology", "protocol_version"]), decided_by: rule(["governance_action"], ["governance"], { single: true }), changes: rule(["governance_action"], [...PRODUCT, ...ONCHAIN]), applies_to: rule(["methodology"], [...PRODUCT, "token", "network"]),
 });
 /** How we know a relation. `unverified` is an idea to check. It is no part of the graph. */
 export const EVIDENCE_STATUS = Object.freeze(["observed", "documented", "reported", "inferred", "unverified"]);

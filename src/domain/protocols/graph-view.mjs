@@ -6,16 +6,37 @@ import { checkGraph, graphDigest, PREDICATES } from "./graph.mjs";
 const group = (rs, key) => { const m = new Map(); for (const r of rs) { const k = key(r), l = m.get(k); if (l) l.push(r); else m.set(k, [r]); } return m; };
 
 /**
+ * source ID -> name of its origin. Sources of one upstream group are one origin. So are sources with the same bytes,
+ * whatever group somebody wrote down for them, and everything that such a copy connects.
+ */
+function originsOf(sources) {
+  const up = new Map(), root = (x) => { while (up.has(x)) x = up.get(x); return x; }, first = new Map();
+  for (const s of sources) {
+    const a = root(s.upstream_group), b = root(first.get(s.digest) ?? s.upstream_group);
+    first.set(s.digest, s.upstream_group);
+    // The smaller name wins, so the order of the sources does not matter.
+    if (a !== b) up.set(...(compare(a, b) < 0 ? [b, a] : [a, b]));
+  }
+  return new Map(sources.map((s) => [s.id, root(s.upstream_group)]));
+}
+
+/** Sources that were withdrawn, by their own ID or that of their record, or because they hold the same bytes as one. */
+function withdrawnSources(graph, withdrawn) {
+  const named = new Set(withdrawn), bytes = new Set(graph.sources.filter((s) => named.has(s.id) || named.has(s.record_id)).map((s) => s.digest));
+  return new Set(graph.sources.filter((s) => bytes.has(s.digest)).map((s) => s.id));
+}
+/**
  * when: { at, known_at }. withdrawn: IDs of sources or knowledge records that were revoked.
+ * A copy with the same bytes falls with them. hidden: records that this reader may not see. Their copies are not touched.
  * Nothing learned after known_at appears, not even as a reason. A change that was known but is not in force yet is
  * listed under scheduled.
  */
-export function asOfGraph(graph, { at, known_at }, { withdrawn = [] } = {}) {
+export function asOfGraph(graph, { at, known_at }, { withdrawn = [], hidden = [] } = {}) {
   checkGraph(graph);
   const time = utcMs(at), now = utcMs(known_at);
   if (Number.isNaN(time) || Number.isNaN(now)) fail("as_of_required", "at and known_at");
-  const gone = new Set(withdrawn), sources = new Map(graph.sources.filter((s) => utcMs(s.first_known_at) <= now && !gone.has(s.id) && !gone.has(s.record_id)).map((s) => [s.id, s]));
-  const known = graph.relations.filter((r) => utcMs(r.known_at) <= now), replaced = new Set(known.map((r) => r.replaces).filter(Boolean)), current = [], hypotheses = [], scheduled = [], excluded = [];
+  const gone = withdrawnSources(graph, withdrawn), unseen = new Set(hidden), sources = new Map(graph.sources.filter((s) => utcMs(s.first_known_at) <= now && !gone.has(s.id) && !unseen.has(s.record_id)).map((s) => [s.id, s]));
+  const known = graph.relations.filter((r) => utcMs(r.known_at) <= now), origins = originsOf([...sources.values()]), replaced = new Set(known.map((r) => r.replaces).filter(Boolean)), current = [], hypotheses = [], scheduled = [], excluded = [];
   for (const r of known) {
     const live = r.sources.filter((x) => sources.has(x.source_id)), drop = (reason) => excluded.push({ relation_id: r.id, subject: r.subject, predicate: r.predicate, object: r.object, reason, source_ids: r.sources.map((x) => x.source_id) });
     if (replaced.has(r.id)) drop("replaced");
@@ -24,7 +45,7 @@ export function asOfGraph(graph, { at, known_at }, { withdrawn = [] } = {}) {
     else if (utcMs(r.effective.from) > time) scheduled.push({ relation_id: r.id, subject: r.subject, predicate: r.predicate, object: r.object, from: r.effective.from });
     else if (r.effective.to !== null && utcMs(r.effective.to) <= time) drop("ended");
     else if (utcMs(r.review_expires_at) <= now) drop("review_expired");
-    else (r.evidence_status === "unverified" ? hypotheses : current).push({ ...r, sources: live.map((x) => { const { upstream_group, revision, digest, citation, record_id } = sources.get(x.source_id); return { ...x, upstream_group, revision, digest, citation, record_id }; }), independent_groups: [...new Set(live.map((x) => sources.get(x.source_id).upstream_group))].sort(compare) });
+    else (r.evidence_status === "unverified" ? hypotheses : current).push({ ...r, sources: live.map((x) => { const { upstream_group, revision, digest, citation, record_id } = sources.get(x.source_id); return { ...x, upstream_group, revision, digest, citation, record_id }; }), independent_groups: [...new Set(live.map((x) => origins.get(x.source_id)))].sort(compare) });
   }
   const conflicts = [...group(current.filter((r) => PREDICATES[r.predicate].single), (r) => `${r.subject} ${r.predicate}`)].filter(([, rs]) => new Set(rs.map((r) => r.object)).size > 1).map(([slot, rs]) => ({ slot, relation_ids: rs.map((r) => r.id).sort(compare) })), disputed = new Set(conflicts.flatMap((c) => c.relation_ids));
   for (const r of current) if (disputed.has(r.id)) r.disputed = true;
@@ -104,9 +125,36 @@ export function auditScope(view, contract) {
 /** Incidents are history, and a correction changes what an incident report means. Current exposure needs its own evidence. */
 export const incidentHistory = (view, id) => answer(view, id, () => ({ incidents: (view.to.get(id) ?? []).filter((r) => r.predicate === "affected").map((r) => ({ incident: r.subject, relation_id: r.id, corrections: (view.to.get(r.subject) ?? []).filter((x) => x.predicate === "corrects").map((x) => x.subject), current_exposure: "unknown" })) }));
 
+/**
+ * How many independent origins state this. Several relations can say the same, and their origins are counted once.
+ * "corroborated" needs two origins. It is an upper limit, because a copy that nobody recorded as one still counts.
+ */
+export function supportFor(view, { subject, predicate, object }) {
+  const same = view.relations.filter((r) => r.subject === subject && r.predicate === predicate && r.object === object), origins = [...new Set(same.flatMap((r) => r.independent_groups))].sort(compare);
+  return same.length ? { status: "ok", relation_ids: same.map((r) => r.id), sources: new Set(same.flatMap((r) => r.sources.map((s) => s.source_id))).size, origins, support: origins.length > 1 ? "corroborated" : "single_origin", disputed: same.some((r) => r.disputed === true) } : abstain("not_stated");
+}
+/** What several entities have in common below them: a bridge, an oracle, a token or a contract that can reach all of them. */
+export function sharedDependencies(view, ids) {
+  const each = ids.map((id) => dependenciesOf(view, id)), bad = each.find((x) => x.status !== "ok");
+  if (bad || new Set(ids).size < 2) return bad ?? abstain("two_entities_needed");
+  const by = new Map();
+  each.forEach((x, i) => { for (const d of x.dependencies) by.set(d.entity, [...(by.get(d.entity) ?? []), { of: ids[i], path: d.path }]); });
+  return { status: "ok", shared: [...by].filter(([, v]) => v.length > 1).sort((a, b) => b[1].length - a[1].length || compare(a[0], b[0])).map(([entity, v]) => ({ entity, kind: view.entities.get(entity).kind, reaches: v })) };
+}
+/**
+ * Every value that one slot had, by effective time, as it was known at known_at. For contract versions, governance or
+ * prices over time. A relation that was replaced or that lost its sources is left out, because it is no history.
+ */
+export function timelineOf(graph, { subject, predicate, known_at }, { withdrawn = [] } = {}) {
+  if (!Object.hasOwn(PREDICATES, predicate)) fail("unknown_predicate");
+  const v = asOfGraph(graph, { at: known_at, known_at }, { withdrawn }), rows = [...v.relations, ...v.hypotheses, ...v.scheduled, ...v.excluded.filter((x) => ["ended", "review_expired"].includes(x.reason))].map((x) => x.relation_id ?? x.id);
+  const list = graph.relations.filter((r) => rows.includes(r.id) && r.subject === subject && r.predicate === predicate).sort((a, b) => utcMs(a.effective.from) - utcMs(b.effective.from) || compare(a.id, b.id));
+  return list.length ? { status: "ok", steps: list.map((r) => ({ relation_id: r.id, object: r.object, ...r.effective, known_at: r.known_at, evidence_status: r.evidence_status, state: v.scheduled.some((x) => x.relation_id === r.id) ? "scheduled" : v.excluded.find((x) => x.relation_id === r.id)?.reason ?? (r.evidence_status === "unverified" ? "hypothesis" : "current") })) } : abstain("not_stated");
+}
+
 /** Relations that lose every source, in the form that the research gaps read. */
 export function invalidated(graph, { withdrawn, cause, at }) {
-  const gone = new Set(withdrawn), dead = new Set(graph.sources.filter((s) => gone.has(s.id) || gone.has(s.record_id)).map((s) => s.id));
+  const dead = withdrawnSources(graph, withdrawn);
   return graph.relations.filter((r) => r.sources.length && r.sources.every((x) => dead.has(x.source_id))).map((r) => ({ relation_id: r.id, subject: r.subject, cause, at, source_ids: r.sources.map((x) => x.source_id).sort(compare) }));
 }
 
@@ -119,8 +167,8 @@ export function graphEntities(graph, { withdrawn = () => [] } = {}) {
   const views = new Map(), base = graphDigest(graph);
   const linked = [...new Set(graph.sources.map((s) => s.record_id).filter(Boolean))];
   const viewAt = (as_of, available) => {
-    const gone = [...new Set([...withdrawn(), ...(available ? linked.filter((id) => !available.has(id)) : [])])].sort(compare), key = JSON.stringify([as_of, gone]);
-    if (!views.has(key)) { if (views.size > 32) views.clear(); views.set(key, asOfGraph(graph, { at: as_of, known_at: as_of }, { withdrawn: gone })); }
+    const gone = [...withdrawn()].sort(compare), hidden = available ? linked.filter((id) => !available.has(id)) : [], key = JSON.stringify([as_of, gone, hidden]);
+    if (!views.has(key)) { if (views.size > 32) views.clear(); views.set(key, asOfGraph(graph, { at: as_of, known_at: as_of }, { withdrawn: gone, hidden })); }
     return views.get(key);
   };
   const recordsIn = (view, id) => [...new Set(partsOf(view, id).flatMap((x) => [...(view.from.get(x) ?? []), ...(view.to.get(x) ?? [])]).flatMap((r) => r.sources.map((s) => s.record_id)).filter(Boolean))].sort(compare);
