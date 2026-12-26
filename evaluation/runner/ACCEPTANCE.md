@@ -11,7 +11,7 @@ Measured at `3cf2387` (`main`) on 2026-12-26. The issue text decides what counts
 | Incomplete, engineering work required | 26 | #2, #3, #6 to #13, #15 to #24, #27, #30, #47, #48, #49, #51 |
 | Blocked by an outside or human prerequisite | 7 | #5, #14, #28, #29, #31, #32, #46 |
 
-**Who checked.** Four AI reviewers worked in clean checkouts. None of them wrote the code that they checked. This is AI verification, not human approval. The sessions that own the issues have the steps to reproduce each finding. Findings from a review are marked "confirmed" when a second AI session also found them in the code.
+**Who checked.** Several separate AI reviewers worked in clean checkouts. None of them wrote the code that they checked. This is AI verification, not human approval. The sessions that own the issues have the steps to reproduce each finding. Findings from a review are marked "confirmed" when a second AI session also found them in the code.
 
 ## Implemented, independent review required
 
@@ -60,7 +60,9 @@ The four that belong to this session count as implemented only once the pull req
 | #19 | Copies under two upstream names count as two origins. Figures. | 67 |
 | #20 | Figures. Invalidation takes four times as long for twice the fan-out. | |
 | #21 | Figures. The website's conformance interface is not used. | |
-| #22, #23, #24 | Figures only. #24 also has an open joint with replay. | |
+| #22 | Figures. | |
+| #23 | A Morpho price of 0 is refused, although the oracle module calls it a real answer (confirmed). Figures. | |
+| #24 | The lower limit of a shortfall is always 0 as soon as one collateral has no bid, so a certain loss is not shown (confirmed). An open joint with replay. Figures. | |
 | #27 | Withdrawing a record can leave search hits (confirmed). | 67 |
 | #30 | Closing accepts an unsigned decision and says so in the record. Figures. | 67 |
 | #47 | The signed path is optional for knowledge, memory and the hosted adapter. | 62 |
@@ -80,6 +82,8 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 | 75 at `40ca5ee` | An import without a compared revision is refused. | An old revision is accepted without a word about its age. |
 | 79 at `283c275`, with 76 to 78 | 5 of 21 wrong patches stop without a person. The other 16 wait for answers of a person. | The 3 right patches raise questions too, so a question says little. 2 right patches are still refused. |
 | 81 at `f661b62` | Aliases and destructuring in one file. Long chains. | A root file named `constructor`. `import * as`. A cut by low confidence is not reported. |
+
+**Calculations of #21, #23 and #24.** A reviewer who wrote none of the code fixed 10,198 expected values before reading the calculation code, then ran the unmerged commit `9863a972`. The arithmetic matches except for the zero price above. Eight smaller faults went to the owner, among them a network check that accepts a match on the first block alone. A few one-line functions were seen by accident beforehand. Deployed contracts were not checked.
 
 ## Decisions for a person
 
