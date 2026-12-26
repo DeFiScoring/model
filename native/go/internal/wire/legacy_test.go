@@ -2,9 +2,10 @@ package wire
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/DeFiScoring/model/contracts"
 )
 
 // The vectors hold what the first implementation gave at the revision in "source".
@@ -99,21 +100,9 @@ func TestContractProblemsMatchTheFirstImplementation(t *testing.T) {
 	}
 }
 
-func TestCopiesEqualTheSharedContracts(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "..", "contracts")
-	files, err := filepath.Glob("schemas/*.json")
-	if err != nil || len(files) != 7 {
-		t.Fatal(files, err)
-	}
-	shared, _ := filepath.Glob(filepath.Join(root, "schemas", "*.json"))
-	if len(shared) != len(files) {
-		t.Errorf("contracts has %d schemas, the copy has %d", len(shared), len(files))
-	}
-	for _, f := range append(files, "exit-codes.v1.json") {
-		a, err1 := os.ReadFile(f)
-		b, err2 := os.ReadFile(filepath.Join(root, f))
-		if err1 != nil || err2 != nil || string(a) != string(b) {
-			t.Errorf("%s differs from contracts/", f)
-		}
+func TestEverySharedSchemaIsLoaded(t *testing.T) {
+	files, err := contracts.Files.ReadDir("schemas")
+	if err != nil || len(files) != len(Contracts)+1 {
+		t.Errorf("contracts has %d schemas and this package knows %d: %v", len(files), len(Contracts)+1, err)
 	}
 }

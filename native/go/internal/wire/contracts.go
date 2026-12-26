@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"embed"
 	"fmt"
 	"math"
 	"regexp"
@@ -10,12 +9,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-)
 
-// The schemas are copies of contracts/schemas. A test compares them byte for byte, because go:embed cannot leave the module.
-//
-//go:embed schemas/*.json
-var schemaFiles embed.FS
+	"github.com/DeFiScoring/model/contracts"
+)
 
 // Contracts are the names that Problems knows.
 var Contracts = []string{"task", "evidence", "citation", "permission", "decision", "receipt"}
@@ -27,7 +23,7 @@ var ServiceRoles, SpecialistRoles []string
 
 func init() {
 	for _, name := range append([]string{"common"}, Contracts...) {
-		b, err := schemaFiles.ReadFile("schemas/" + name + ".v1.schema.json")
+		b, err := contracts.Files.ReadFile("schemas/" + name + ".v1.schema.json")
 		if err != nil {
 			panic(err)
 		}

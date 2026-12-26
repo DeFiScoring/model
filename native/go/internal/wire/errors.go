@@ -1,10 +1,11 @@
 package wire
 
 import (
-	_ "embed"
 	"errors"
 	"io"
 	"regexp"
+
+	"github.com/DeFiScoring/model/contracts"
 )
 
 func isEOF(err error) bool { return errors.Is(err, io.EOF) }
@@ -23,9 +24,6 @@ const (
 	Internal    Kind = "internal"
 )
 
-//go:embed exit-codes.v1.json
-var exitFile []byte
-
 // Exit maps a kind to its process exit code. "ok" is 0.
 var Exit = func() map[Kind]int {
 	var doc struct {
@@ -35,7 +33,11 @@ var Exit = func() map[Kind]int {
 			Meaning string `json:"meaning"`
 		} `json:"codes"`
 	}
-	if err := Decode(exitFile, &doc); err != nil || doc.Schema != "dsi.exit-codes.v1" {
+	file, err := contracts.Files.ReadFile("exit-codes.v1.json")
+	if err != nil {
+		panic(err)
+	}
+	if err := Decode(file, &doc); err != nil || doc.Schema != "dsi.exit-codes.v1" {
 		panic("wire: exit codes are damaged")
 	}
 	out := map[Kind]int{}
