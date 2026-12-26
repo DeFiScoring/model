@@ -147,7 +147,7 @@ fn a_process_killed_at_any_moment_leaves_a_whole_state() {
 
 #[test]
 fn processes_that_write_without_a_pause_all_get_their_turn() {
-    let h = H::at(now());
+    let h = common::State0::on(&common::fast_disk(), now());
     let mut ps: Vec<_> = (0..4).map(|_| other(&h, json!({ "do": "rush", "ms": 1500 }))).collect();
     for p in &mut ps {
         assert_eq!(p.line(), "ready");
@@ -217,7 +217,7 @@ fn a_hundred_simultaneous_duplicates_have_exactly_one_recorded_effect() {
         }
         counts
     });
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "effect\n");
+    assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "effect\n", "{counts:?}");
     assert_eq!((counts["done"], counts.values().sum::<i32>()), (1, 100), "{counts:?}");
     assert!(counts.keys().all(|k| ["done", "already_done", "in_progress"].contains(&k.as_str())), "every other delivery learns the state: {counts:?}");
     assert_eq!(w.ledger().report().unwrap()["counts"], json!({ "started": 0, "done": 1, "not_done": 0, "unknown": 0 }));
@@ -304,6 +304,25 @@ fn the_audit_check_lets_writers_in_between_its_parts() {
         between += i32::from(v["length"].as_i64().unwrap() > before);
     }
     assert!(between > 0, "at least one check saw a write that came after its start");
+}
+
+#[test]
+fn an_operation_that_has_begun_does_not_give_up_because_the_store_is_busy() {
+    let w = W::new();
+    let (r, e) = (request(), w.approve(&request()));
+    let mut holder = None;
+    let mut x = act(|_| {
+        let db = w.db();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        holder = Some(thread::spawn(move || {
+            thread::sleep(Duration::from_millis(10_500));
+            db.execute_batch("ROLLBACK").unwrap();
+        }));
+        Ok(json!({}))
+    });
+    // One wait for the lock ends after ten seconds. The effect is there, so its record has to follow.
+    assert_eq!(say(&w.ledger().run(&e, Some(&r), &mut x)), "done");
+    holder.unwrap().join().unwrap();
 }
 
 #[test]

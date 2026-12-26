@@ -99,6 +99,12 @@ impl Hands {
     }
 }
 
+/// For tests that measure the order of waiters and not the disk: memory where the system has it.
+pub fn fast_disk() -> std::path::PathBuf {
+    let memory = std::path::PathBuf::from("/dev/shm");
+    if memory.is_dir() { memory } else { std::env::temp_dir() }
+}
+
 /// A new authority in its own folder.
 pub struct State0 {
     pub root: TempDir,
@@ -108,7 +114,10 @@ pub struct State0 {
 }
 impl State0 {
     pub fn new(start: i64) -> Self {
-        let root = tempfile::Builder::new().prefix("dsi-authority-").tempdir().unwrap();
+        Self::on(&std::env::temp_dir(), start)
+    }
+    pub fn on(disk: &std::path::Path, start: i64) -> Self {
+        let root = tempfile::Builder::new().prefix("dsi-authority-").tempdir_in(disk).unwrap();
         let dirs = Dirs::new(root.path().join("authority"), root.path().join("anchor"));
         let clock = Hands::at(start);
         let a = Some(Authority::create(&dirs, clock.clock()).unwrap());
