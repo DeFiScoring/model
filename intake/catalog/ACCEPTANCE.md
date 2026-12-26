@@ -14,7 +14,7 @@ To repeat it, run `npm ci` and `npm run check`. Each row names the test that fai
 | #7: a replay adds nothing, a correction keeps both versions | `test/intake/importer.test.mjs`: "replaying an export adds nothing", "a correction preserves both versions and only the latest is served" | A real export |
 | #7: unsupported, withheld and corrupt members are counted and not searchable | "withheld, held, unsupported and corrupt members are counted, stored nowhere and not searchable" | PDF is refused until #14 has a qualified sandbox |
 | #8: a changed byte, missing licence, self-review or unverified generation gives no text | `test/knowledge/release.test.mjs` and `test/knowledge/prepare.test.mjs` | A real grant, signing key, exclusion list and authenticated reviewer |
-| #8: only a proven admission is released | "a decision that was withdrawn later, or an answer that is no answer, proves no admission", "a record from an unsigned decision says so, and is released only in the synthetic channel", "a store of a real channel refuses an unchecked record, also from a valid signature" | #62 on `main`. Then `admit()` and `openMemory()` refuse unsigned decisions by default |
+| #8: only a proven admission is released | "a decision that the caller wrote admits nothing, and the exporter cannot be the one who checked the rights", "a decision that was withdrawn later, or an answer that is no answer, proves no admission", "a record from an unsigned decision says so, and is released only in the synthetic channel", "a store of a real channel refuses an unchecked record, also from a valid signature" | A real decision from a registered person |
 | #8: revoking a parent removes its descendants and nothing else | `test/knowledge/release.test.mjs`, `test/research/maintenance.test.mjs` | A first real release to revoke |
 
 ## Then: #12, #19, #27 and #30
@@ -30,18 +30,41 @@ To repeat it, run `npm ci` and `npm run check`. Each row names the test that fai
 | #30: each gap has a role, evidence and a closing criterion | `test/research/research.test.mjs` | Review of the gap table by the research owner |
 | #30: a second run adds nothing, withdrawn material is excluded at once | "the same run is done once, and the next run adds only what is new" | A run on real snapshots |
 
-## Time at one, two and four times the size
+## Reproduction record
 
-Synthetic data on one machine. `view()` and `lookup()` are medians of 9 runs, the others one run.
+| Item | Value |
+|---|---|
+| Revision | `548953d6e64cbfb1548a284c88c821e789698fab` |
+| Environment | Node 22.24.0, Linux, 4 cores. `npm ci`, `package-lock.json` SHA-256 `9e1bb419…2e65c` |
+| Fixtures | Synthetic, made by the test code. Nothing was exported or downloaded |
+| All tests, with a clone of the website | 2,539 passed, 0 failed, 0 skipped |
+| Lint, ownership | 0 problems, 815 files |
+| Per area | intake 53, catalog 24, knowledge 56, retrieval 70, protocols 53, memory 50, research 55. All passed |
+| Deviation | With an old website clone, 4 tests of `test/evaluation/network-coverage` fail with `unknown_revision`. Fetch the current website `main` first |
 
-| Step | 100 | 200 | 400 |
-|---|---|---|---|
-| #7, #8: import and admit all passages | 0.5 s | 1.5 s | 5.2 s |
-| #8: activate a release | 58 ms | 76 ms | 186 ms |
-| #8: `view()`, which verifies every file again | 8 ms | 14 ms | 27 ms |
-| #27: `lookup()` | 4 ms | 10 ms | 20 ms |
+```bash
+DSI_WEBSITE_REPO=DIR DSI_WEBSITE_CHECKOUT=DIR npm run check
+```
 
-Import grows with the size. Admission grows faster, because each one reads and checks the whole intake index again. That is about 13 ms for one admission at 400 passages, and a person decides each one.
+## Time at a fixed and at doubled size
+
+Medians of 9 runs, except import, the notice and the view after it, which ran once. One shared machine, so compare only runs on one machine. No issue sets a limit, and none is claimed.
+
+```bash
+node --import ./test/support/no-network.mjs test/research/measure.mjs
+npm run dsi -- retrieval scale
+```
+
+| Step | Size | Twice the size |
+|---|---|---|
+| #7: import, 100 and 200 files | 1.1 MB in 208.2 ms, 5.2 MB/s | 2.2 MB in 473.6 ms, 4.6 MB/s |
+| #8: revocation, 200 and 400 records | notice 2.2 ms, next view 17.6 ms | notice 1.5 ms, next view 25.4 ms |
+| #12: query, 2,000 and 4,000 passages | p95 44.5 ms, found in the first 5: 0.97 | p95 59 ms, found in the first 5: 0.96 |
+| #19: view, 2,401 and 4,801 relations | 36.5 ms | 72.9 ms |
+| #27: replay, 200 and 400 entries | 9.5 ms | 24.1 ms |
+| #30: compare, 1,000 and 2,000 sources | 21.1 ms | 37.2 ms, 18.6 ms for each 1,000 |
+
+One admission takes about 13 ms at 400 passages and grows with the size, because it reads and checks the whole intake index again. A person decides each one.
 
 ## What each open point needs
 
