@@ -102,7 +102,7 @@ def test_a_manifest_lists_every_entry_with_its_permitted_uses_and_holds_no_text(
 
 
 def test_a_leaked_answer_leaves_retrieval_with_its_whole_family_and_the_report_names_no_case(tmp_path: Path) -> None:
-    ch, store, view = view_of(tmp_path)
+    ch, _, view = view_of(tmp_path)
     m = corpus_manifest(view=view, chunks=CODE)
     report = report_of(scan(scan_input(view=view, chunks=CODE)), m)
     assert len(report["contaminated"]) == 1
