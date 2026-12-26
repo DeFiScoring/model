@@ -91,6 +91,9 @@ test("a patch that deletes, renames or leaves the repository is a refusal with a
 test("a secret in the name or the message of a test does not reach the task, the report or the dossier", async (t) => {
   const key = `s${"k-"}SYNTHETICSECRET0000000000`, { args, store } = seeded(t), regression = REGRESSION.replace("a narrative names", `${key} names`);
   const { patch, ...report } = await repair({ ...args, taskId: "task.secret", regression }); assert.ok(patch); assert.ok(report.questions[0].text.startsWith(WHOLE)); assert.ok(!JSON.stringify([report, store.get("task.secret")]).includes(key));
+  // A question names an exported function, and its name can look like a key.
+  const name2 = `AK${"IA"}SYNTHETIC0000000`, extra = `export const ${name2} = (run) => describeSource(run);\n`, b = seeded(t, { "src/provenance.mjs": BROKEN["src/provenance.mjs"] + extra }, { "src/provenance.mjs": GOOD["src/provenance.mjs"] + extra }), asked = await repair(b.args);
+  assert.equal(asked.status, "verified"); assert.ok(asked.questions.some((q) => /no test that ran calls it/.test(q.text))); assert.ok(!JSON.stringify(asked.questions).includes(name2));
   const s = setup(t, "node_service"), { path, content } = s.input.request.test, name = Object.values(s.input.request.cases)[0];
   const named = s.prepare({ request: { ...s.input.request, cases: Object.fromEntries(Object.entries(s.input.request.cases).map(([k, v]) => [k, v === name ? `${v} ${key}` : v])), test: { path, content: content.replaceAll(name, `${name} ${key}`) } } }).dossier;
   assert.deepEqual([named.status, named.reasons.map((r) => r.reason)], ["stopped", ["secret_in_a_test_name"]]);
