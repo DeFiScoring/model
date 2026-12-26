@@ -35,7 +35,7 @@ node test/integration/stack/cli.mjs verify --git . --report /tmp/stack.report.js
 | 4 | The manifest was changed |
 | 5 | Nothing failed, but something is missing: a stale website lock, a check that did not run, a subset |
 
-`verify` returns 4 when a tip or base moved, a branch or pull request went away, or a new pull request was opened. Make a new manifest then. A report is never patched.
+`verify` returns the code of the result for a report that still holds, so a failed report never looks like a success. It returns 4 when a tip or base moved, a branch or pull request went away, or a new pull request was opened. Make a new manifest then. A report is never patched.
 
 ## What a report holds
 
@@ -46,7 +46,11 @@ node test/integration/stack/cli.mjs verify --git . --report /tmp/stack.report.js
 - the static audit of the combined tree, the Node floor and the state of the website lock;
 - time, bytes and peak memory. They are outside the digest, because they differ between two runs. Peak memory is the sum over all processes of a check and counts shared pages more than once.
 
-The result is calculated from these facts, and `verify` calculates it again. A stub, a single branch or a skipped test therefore cannot be labelled a pass.
+The result is calculated from these facts, and `verify` calculates it again. A pass needs each scenario below by name, every other check, and facts that agree with each other. So an empty scenario file, a single branch or a skipped test cannot be labelled a pass by accident.
+
+**The digest is not a signature.** Somebody who writes a false report can also write its digest. Compare the digest with one from another place (`verify --expect DIGEST`), or repeat the rehearsal: the same manifest gives the same digest. Times and memory are not covered at all.
+
+With no open pull request, `manifest` describes `main` alone, and a rehearsal then checks the integrated revision.
 
 ## Scenarios
 
@@ -80,9 +84,19 @@ The result is calculated from these facts, and `verify` calculates it again. A s
 
 It is a proposal inside this test area. The owner of #25 decides whether to adopt it.
 
+## Scenario files
+
+The combined tree runs its own scenario files, and any pull request could replace them. So the report compares them with the files of the harness that runs. This covers the scenarios, the program that is loaded before them and every test file that they reach. With another digest the result is `incomplete` with `scenarios_differ_from_this_harness`, and the command names each file that differs.
+
+An honest pull request can change these files too. Then a person reads the listed files and runs the rehearsal again with `--scenarios DIGEST`. The report then says `stated` and lists the files, and both commands print this. Take the digest from your own reading, never from the author of the pull request.
+
+The scenarios run directly after the installation, before any other code of a branch, and the files are compared before and after. So another test file cannot swap them.
+
+This does not protect against product code that changes the test runner. The review of that code has to find it. The joints are found by looking at the text, so they show what is missing and prove no connection.
+
 ## Open joints
 
-`joints.mjs` checks places where two areas are each complete but do not meet yet, and the report lists them. An open joint does not fail a rehearsal, because the code that exists does work together. It does mean that a person cannot use that path yet, so do not read a passed rehearsal as a finished product.
+`joints.mjs` checks places where two areas are each complete but do not meet yet, and the report lists them. A comment does not count as a connection. An open joint does not fail a rehearsal, because the code that exists does work together. It does mean that a person cannot use that path yet, so do not read a passed rehearsal as a finished product.
 
 See [merge-plan.md](merge-plan.md) for the order, the blockers and the rollback.
 
