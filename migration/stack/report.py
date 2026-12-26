@@ -11,8 +11,9 @@ from graph import StackError, manifest_problem
 SCHEMA = "dsi.native-stack-rehearsal.v1"
 TESTS = ("rust-tests", "go-tests", "python-tests", "evaluator-tests", "typescript-tests", "migration-tests", "scenarios")
 CHECKS = ("rust-lock", "rust-lint", "go-lint", "python-lint", "contracts", "command-line", "ledger", "install", "ownership", "website-lock", "website-current", *TESTS)
-"""A pass needs each of these. The names are those of the scenarios of the JavaScript version."""
+"""A pass needs each of these. All but the first have the names of the JavaScript version."""
 SCENARIOS = (
+    "1-2: indexed code answers a question of dsi, with a verified citation and a scripted model",
     "1-3: approved research and indexed code answer one question with verified citations",
     "3: restricted research reaches no model under the shipped policy",
     "3: ordinary research is labelled internal and is answered under the shipped policy",

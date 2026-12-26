@@ -214,7 +214,7 @@ class ReportTest(unittest.TestCase):
             (self.check("go-tests", counts={**some, "passed": 0}), "incomplete", ["no_test_ran:go-tests"]),
             (self.check("go-tests", counts={"passed": 3}), "incomplete", ["test_counts_malformed:go-tests"]),
             (self.check("go-tests", counts={**some, "passed": True}), "incomplete", ["test_counts_malformed:go-tests"]),
-            (self.check("scenarios", names=SCENARIOS[1:]), "incomplete", ["scenario_missing:1-3"]),
+            (self.check("scenarios", names=SCENARIOS[1:]), "incomplete", ["scenario_missing:1-2"]),
             ({"audit": {}}, "incomplete", ["audit_missing"]),
             ({"audit": {"problems": [{"code": "duplicate_crate", "detail": ""}]}}, "failed", ["audit:duplicate_crate"]),
         ]

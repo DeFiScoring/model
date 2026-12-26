@@ -50,4 +50,14 @@ A pass approves nothing and qualifies nothing. A person reviews and merges.
 
 ## Scenarios
 
-`report.py` names eleven end-to-end scenarios, the same as in the JavaScript version. `scenarios.py` has one of them so far: a changed website file makes the lock stale. Until the others are here, no rehearsal can pass.
+`report.py` names twelve end-to-end scenarios. Eleven are those of the JavaScript version. No rehearsal can pass until all are here. `scenarios.py` has these:
+
+| Scenario | Goes through |
+|---|---|
+| 1-2: a question about indexed code gets one claim with a verified citation, and an invented quote gets none | `dsi`, the index of Go, the assistant of Python, a scripted model on a local port |
+| 3: restricted research reaches no model | The same, with a signed synthetic release |
+| 12: a changed website file makes the lock stale | `dsi` |
+
+```bash
+python3 migration/stack/scenarios.py --dsi PREFIX/bin/dsi
+```
