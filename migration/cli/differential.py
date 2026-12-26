@@ -41,9 +41,15 @@ def without_notes(text: str) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def without_index_digest(argv: list[str], text: str) -> str:
-    """The digest of an index covers the name of the program that made it, so it differs on purpose. The counts stay."""
-    return re.sub(r'^  "digest": "[0-9a-f]{64}",\n', "", text, flags=re.M) if argv[:1] == ["index"] and argv[1:2] in (["build"], ["update"]) else text
+def comparable(argv: list[str], text: str) -> str:
+    """Leaves out what differs on purpose. Every other byte has to be the same."""
+    if argv[:1] == ["index"] and argv[1:2] in (["build"], ["update"]):
+        # The digest covers the name of the program that made the index. The counts stay.
+        return re.sub(r'^  "digest": "[0-9a-f]{64}",\n', "", text, flags=re.M)
+    if argv[:1] == ["retrieval"]:
+        # Measured milliseconds. Every score, count and row stays.
+        return re.sub(r'^( +"p(?:50|95)": )[0-9.]+', r"\1-", text, flags=re.M)
+    return text
 
 
 def error_code(text: str) -> tuple[str, str]:
@@ -119,6 +125,7 @@ def stories(folder: Path) -> list[list[list[str]]]:
     (folder / "empty.json").write_text("{}")
     (folder / "none").mkdir()
     bad, empty = str(folder / "bad.json"), str(folder / "empty.json")
+    backlog = ["--backlog", str(HERE / "backlog.v1.json"), "--at", "2027-02-05T00:00:00Z"]
     index = [["index", "build", *repo], ["index", "build", *repo], ["index", "find", *repo, "twice"], ["index", "find", *repo, "nothing"]]
     index += [["index", "impact", *repo, "src/a.mjs"], ["index", "impact", *repo, "--from", one], ["index", "cite", *repo, "src/a.mjs"], ["index", "cite", *repo, "gone"]]
     return [
@@ -138,6 +145,14 @@ def stories(folder: Path) -> list[list[list[str]]]:
         [["authority", "explain", code] for code in ("policy_expired", "session_not_open", "nope")],
         [["authority", "check-policy", bad], ["authority", "check-policy", empty], ["authority", "status"]],
         [["github", "check", "--request", empty], ["github", "record", "--request", bad], ["github", "packet", "--request", empty]],
+        *([["plan", action, *form]] for action in ("records", "report", "schedule", "changes") for form in (backlog, [*backlog, "--markdown"])),
+        *([["plan", "spec", *form]] for form in ([*backlog, "--issue", "3"], ["--title", "One title", "--kind", "bug"], ["--title", "One title", "--markdown"])),
+        *([["plan", "related", *backlog, "--issue", n]] for n in ("3", "99", "x")),
+        [["plan", "records", *backlog, "issues"], ["plan", "schedule", *backlog, "--writers", "1"], ["plan", "schedule", *backlog, "--writers", "0"]],
+        [["plan", "history", *repo], ["plan", "history"], ["plan", "impact", *repo, "src/a.mjs"], ["plan", "impact", *repo], ["plan", "report", "--backlog", bad]],
+        [["tasks", "list"], ["tasks", "show", "task.none"], ["tasks", "cancel", "task.none"], ["tasks", "cancel", "task.none", "--actor", "owner"], ["tasks", "list"]],
+        [["tasks", "profile", work, *write] for work in ("architecture", "python-implementation", "nope") for write in ([], ["--write"])],
+        [["repair", "--repo", str(folder / "repo")], ["repair", *repo[:4], "--base", two, "--test", "gone.test.mjs", "--write", "src/"]],
         *([[name], [name, "nope"], [name, "--nope"], [name, "--nope=1", "x"]] for name in NATIVE),
     ]  # fmt: skip
 
@@ -158,16 +173,18 @@ def main() -> int:
     programs = a.dsi.resolve().parent.parent / "libexec/dsi"
     ready = {c["name"]: c["program"] == "dsi" or (programs / c["program"]).exists() for c in COMMANDS if c["legacy"] and c["state"] == "native"}
     absent = [name for name, here in ready.items() if not here]
+    # The synthetic questions of this command are in the checkout of the Python part, and not in an installed package.
+    beside = {"retrieval": HERE.parent.parent}
     with tempfile.TemporaryDirectory() as folder:
         cases = [[], ["help"], ["--help"], ["taks"], ["zzzzzz"], ["help", "taks"], ["ownership"], ["ownership", "--base", "HEAD~3"], ["ownership", "--base", "none"]]
         cases += [form for name in names for form in (["help", name], [name, "--help"])]
         cases += contract_cases(Path(folder)) + compat_cases(legacy, a.website.resolve())
 
         def compare(argv: list[str], homes: tuple[Path, Path] | None = None) -> str | None:
-            was, now = run(old, argv, legacy, homes and homes[0]), run(new, argv, legacy, homes and homes[1])
+            was, now = run(old, argv, legacy, homes and homes[0]), run(new, argv, beside.get(argv[0] if argv else "", legacy), homes and homes[1])
             helps = not argv or "help" in argv or "--help" in argv
             text = without_notes(now.out) if helps and now.out else now.out
-            same = (was.code, without_index_digest(argv, was.out)) == (now.code, without_index_digest(argv, text)) and same_error(was.err, now.err)
+            same = (was.code, comparable(argv, was.out)) == (now.code, comparable(argv, text)) and same_error(was.err, now.err)
             return None if same else f"{' '.join(argv)[:120]}\n  was {was.code} {was.out[:300]!r} {was.err[:200]!r}\n  now {now.code} {now.out[:300]!r} {now.err[:200]!r}"
 
         def follow(item: tuple[int, list[list[str]]]) -> list[str | None]:

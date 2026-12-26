@@ -57,6 +57,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | Subject | JavaScript | Native |
 |---|---|---|
 | `index build`, `index update` | A digest over the index | Another digest, because the index names the program that made it. The counts are the same |
+| `retrieval` | Its measured milliseconds | Other times. Every score is the same |
 | Help | Lists the commands | Adds which ones are not ported, and `serve` |
 | Text after the code of an error | Text of Node | Own text. Kind, code and exit code are the same in the comparison |
 | JSON files | A name twice: the last one counts | Refused, see [the rules](../contracts/README.md) |
