@@ -135,19 +135,31 @@ const DOUBTFUL = /\b(?:reject\w*|wrong\w*|false\w*|untrue|incorrect\w*|mistake\w
 /** The next sentence can take back the one before it: "This is no longer true.", "But only on Base.", "It was changed in May." */
 const POINTS_BACK = /^\s*["'(]?(?:this|that|these|those|the (?:above|previous|last|former)|but|however|though|although|except|unless|until|only|or|not|no longer|if)\b/i;
 const takesBack = (next) => POINTS_BACK.test(next) || (/^\s*(?:it|they)\b/i.test(next) && (DOUBTFUL.test(next) || /\b(?:was|were|had|used|ended|changed|stopped)\b/i.test(next)));
-/** Whole sentences that stand on their own: nothing before or after them, and no heading above them, that could turn the meaning around. */
+/**
+ * Whole sentences that stand on their own: nothing before or after them, and no heading above them, that could turn the meaning
+ * around. After a question, a lead-in with a colon, a fragment or a doubtful sentence, the rest of the paragraph does not count.
+ */
 function statements(text) {
-  const out = [], parts = text.split(/(?<=[.!?;:])\s+|\n\s*\n|\n(?=\s*(?:[-*+#|>]|\d+[.)]\s|\/\/))/).filter((x) => x.trim());
-  let doubt = false, lead = false;
-  parts.forEach((part, i) => {
-    if (/^\s*#{1,6}\s/.test(part)) { doubt = DOUBTFUL.test(part); lead = false; return; }
-    // A passage can begin or end in the middle of a sentence.
-    const whole = /[.!]["')*`]*\s*$/.test(part) && !(i === 0 && /^\s*\p{Ll}/u.test(part));
-    if (whole && !DEPENDENT.test(part) && !doubt && !lead && !takesBack(parts[i + 1] ?? "")) out.push(wording(part));
-    lead = /:\s*$/.test(part) || (part.length < 80 && DOUBTFUL.test(part));
-  });
+  const out = [];
+  let heading = false, lead = false, first = true;
+  for (const paragraph of text.split(/\n\s*\n/)) {
+    const parts = paragraph.split(/(?<=[.!?;:])\s+|\n(?=\s*(?:[-*+#|>]|\d+[.)]\s|\/\/))/).filter((x) => x.trim());
+    let doubt = lead;
+    parts.forEach((part, i) => {
+      if (/^\s*#{1,6}\s/.test(part)) { heading = DOUBTFUL.test(part); doubt = lead = false; first = false; return; }
+      const next = parts[i + 1] ?? "", short = (x) => x.trim().split(/\s+/).length < 3;
+      // A passage can begin or end in the middle of a sentence.
+      const whole = /[.!]["')*`]*\s*$/.test(part) && !(first && /^\s*\p{Ll}/u.test(part));
+      if (whole && !DEPENDENT.test(part) && !heading && !doubt && !(next && (short(next) || takesBack(next)))) out.push(wording(part));
+      lead = /[:?]["')]*\s*$/.test(part);
+      doubt ||= lead || short(part) || (part.length < 80 && DOUBTFUL.test(part));
+      first = false;
+    });
+  }
   return out;
 }
+/** Comments say what a value is for: "Example, do not use". One that casts doubt makes every value of the passage unclear. */
+const doubtfulComment = (text) => all(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?:^|\s)(?:\/\/|#|--)[^\n]*/, text).some(([c]) => DOUBTFUL.test(c));
 /** The source without its comments. A value that stands only in a comment is not set. */
 const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, " ").split("\n").filter((l) => !/^\s*(?:\/\/|--|\*|#(?!#*\s+\S.*$)|#\s*[\w$.]+\s*[:=])/.test(l)).map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
 const CONTROL = /\b(?:if|else|elif|switch|case|for|while|do|catch|except|try|finally|when|function|def)\b|=>|\?/;
@@ -190,7 +202,7 @@ function literalSupport(claim, cited) {
   if (!m) return false;
   const raw = m[2].replace(/^`|`$/g, ""), want = normalValue(raw) ?? JSON.stringify(raw), code = cited.map(uncommented);
   const given = new Set(code.flatMap((t) => statedValues(Buffer.from(t), m[1]).map((v) => v.value)));
-  return given.size === 1 && given.has(want) && code.every((t) => !t.includes(m[1]) || setsPlainly(t, m[1]));
+  return given.size === 1 && given.has(want) && !cited.some((t) => t.includes(m[1]) && doubtfulComment(t)) && code.every((t) => !t.includes(m[1]) || setsPlainly(t, m[1]));
 }
 
 /** A number of the claim that the source has only with another sign, comparison or "about" mark. */
