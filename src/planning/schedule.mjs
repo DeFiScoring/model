@@ -4,6 +4,7 @@
 import { compare, digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { cycles, order as byId, topological } from "./graph.mjs";
+import { overlappingPairs } from "./scopes.mjs";
 import { covers } from "./text.mjs";
 
 export const PLAN = "dsi.work-plan.v1";
@@ -59,24 +60,32 @@ export function schedule(given_list, { max_writers = 3, done = [], external = {}
   const [low, likely, high] = [0, 1, 2].map((w) => criticalPath(free, go, w));
 
   // List scheduling: the longest remaining path first. Conflicting or surplus writers wait.
-  const ended = new Map(), begun = new Map(), reasons = new Map(), left = new Set(go);
-  let running = [], now = 0, turn = 0;
+  const ended = new Map(), begun = new Map(), reasons = new Map(), users = new Map(go.map((id) => [id, []])), missing = new Map();
+  for (const id of go) { missing.set(id, new Set(by.get(id).deps).size); for (const d of new Set(by.get(id).deps)) users.get(d).push(id); }
+  const first = (a, b) => likely.tail.get(b) - likely.tail.get(a) || byId(a, b);
+  let ready = go.filter((id) => missing.get(id) === 0).sort(first), left = go.length, running = [], now = 0, turn = 0;
   const turns = new Map();
-  while (left.size || running.length) {
-    const ready = [...left].filter((id) => by.get(id).deps.every((d) => ended.has(d))).sort((a, b) => likely.tail.get(b) - likely.tail.get(a) || byId(a, b));
+  while (left || running.length) {
     turn++;
+    let writers = running.filter((r) => writes(by.get(r))).length;
+    const waiting = [];
     for (const id of ready) {
-      const x = by.get(id), clash = running.map((r) => ({ with: r, ...(conflict(x, by.get(r)) ?? {}) })).find((c) => c.reason);
-      if (clash) { if (!reasons.has(id)) reasons.set(id, { reason: clash.reason, with: clash.with, paths: clash.paths }); continue; }
-      if (writes(x) && running.filter((r) => writes(by.get(r))).length >= max_writers) { if (!reasons.has(id)) reasons.set(id, { reason: "writer_limit", with: null, paths: [] }); continue; }
-      begun.set(id, now); turns.set(id, turn); left.delete(id); running.push(id);
+      const x = by.get(id);
+      // With every writer busy, an item that already has its reason only keeps waiting.
+      if (reasons.has(id) && writes(x) && writers >= max_writers) { waiting.push(id); continue; }
+      const clash = running.map((r) => ({ with: r, ...(conflict(x, by.get(r)) ?? {}) })).find((c) => c.reason);
+      if (clash) { if (!reasons.has(id)) reasons.set(id, { reason: clash.reason, with: clash.with, paths: clash.paths }); waiting.push(id); continue; }
+      if (writes(x) && writers >= max_writers) { if (!reasons.has(id)) reasons.set(id, { reason: "writer_limit", with: null, paths: [] }); waiting.push(id); continue; }
+      begun.set(id, now); turns.set(id, turn); left--; running.push(id); if (writes(x)) writers++;
     }
     now = Math.min(...running.map((id) => begun.get(id) + by.get(id).hours[1]));
-    for (const id of running) if (begun.get(id) + by.get(id).hours[1] <= now) ended.set(id, now);
+    const freed = [];
+    for (const id of running) if (begun.get(id) + by.get(id).hours[1] <= now) { ended.set(id, now); for (const u of users.get(id)) if (missing.set(u, missing.get(u) - 1).get(u) === 0) freed.push(u); }
     running = running.filter((id) => !ended.has(id));
+    ready = freed.length ? [...waiting, ...freed].sort(first) : waiting;
   }
   const conflicts = [], looped = new Set(loops.flat());
-  for (let i = 0; i < items.length; i++) for (const y of items.slice(i + 1)) { const c = conflict(items[i], y); if (c && c.reason === "same_files") conflicts.push({ a: items[i].id, b: y.id, ...c }); }
+  for (const [i, j] of overlappingPairs(items.map((x) => x.write ?? []))) { const c = conflict(items[i], items[j]); if (c && c.reason === "same_files") conflicts.push({ a: items[i].id, b: items[j].id, ...c }); }
   // Items of one group start together. Work without a duration still ends before the next group.
   const groups = Map.groupBy(go, (id) => turns.get(id));
   const plan = {

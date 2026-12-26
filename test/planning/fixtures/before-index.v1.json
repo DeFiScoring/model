@@ -1,0 +1,54 @@
+{
+  "schema": "dsi.planner-reference.v1",
+  "revision": "194aad0cae70daed2ab85dbfd0430785fda4b456",
+  "seeds": {
+    "1": {
+      "report": "01066af1ee030e7d112300f4b1cdc98a1a763d2fb3e419308e4e8c83ba159ff1",
+      "lexical 0": "22c8e7a9e3b506dc940b5ed9de53240e9bb800ac88972eec155a816261bf6148",
+      "lexical 0.3": "de0a77ccb2d4794771241d42792b3a789e69b4434dfd5c53eaae53c990114cea",
+      "lexical 0.6": "3982b7db6118626b5c2f45c1510eea6bf9861917db14a52f36b6a2fda5d06d8d",
+      "structural 0": "6a7055a6357cbe80164dd56800725863fef5448c95666175e66361039d32b274",
+      "structural 0.3": "0e613851c237212d36224e7cc2895a814beeb9dbc0ad527ed2f16cc40f29671e",
+      "structural 0.6": "657eff50005bebddfbf92209aa92f9d2c0877b2f1797b33d8d1f5eaff94a6092",
+      "plan 1": "65d32219ed712650cfaaf6d1729bffa7d5474e05ae3b8c517d4824ffdbfadfb9",
+      "plan 4": "56f63b9dc022546aed14f81eb159b350bffab0fa0bf60987840dea65f1482680",
+      "plan 99": "9a1259f1bb1ae70247b516da46a02fe5ea74eb7ec3bcbdd5c96ce47315e97e85"
+    },
+    "2": {
+      "report": "01abd3c560cd334b7ff082c95876cf456c56e39d4e7a51b851273d88c173ce46",
+      "lexical 0": "1d3d4208238c467f3d4c12478c5c3ca89138dcad084b3f90f34e21cc169ad83b",
+      "lexical 0.3": "1728baa7f56ac548f9a302b40f3a8a743cc34c49077a4e652951f89306f2d120",
+      "lexical 0.6": "7b55523d9c873754f6a9d6e09aa8556d3e48e8c5f81dbebc31c5abd15226bc7e",
+      "structural 0": "9011c8b467d75fee21a0cdda8cb23bbe67909a3cda357b0a972de2cba52965c4",
+      "structural 0.3": "9605a1b5d345ae2bf0a4464c2f4d4c5aba6479fdc90c98f3fe0d416ba011f694",
+      "structural 0.6": "f957c3ab5fdd5af10e434b1aecf1bde9be26d487d755d749e914501778a6721d",
+      "plan 1": "14e2d2673f9473744df273a48fdda4274bf53d0bfce0e1da172c6b3e18d06763",
+      "plan 4": "43e35e85fe6516bc85611a7a613fdd93525915c1c48a2fb63d4c02202a73f7ea",
+      "plan 99": "04e39fdc45220e426d1e050236cbdb6915c3162b1693d11d3c157ac39e59231b"
+    },
+    "3": {
+      "report": "9f42d4d046abaafc2b5da4a2cc0f9461b4afb7d90bc3b74f0b3c81ac15e7e46f",
+      "lexical 0": "c0f5fc13f631459ff8a2a3ae854bc58da306eaab8a693d323f68a17e724059b9",
+      "lexical 0.3": "12bec18bcc74569f003b9a03bcb55411b5f4c8ff330348fcb74946f3c40f2af4",
+      "lexical 0.6": "d9526e5a16e5e3e656b65a99ccc111c6413ff50f480abbecb69c48eff41313f1",
+      "structural 0": "e11a5107d0e63bb978d3033abd588afd843a725e78e5d275bccaaea0f2051acf",
+      "structural 0.3": "045ed943a36989877d8c55d9eb606d07328181ce1dee4265520c466a61d9e27f",
+      "structural 0.6": "676d705bddf4ba8d537cfa2151bb1df575bc50285e3df895a89e8a1a5a2fc21c",
+      "plan 1": "afc1dba76fbc0ef17660ffc457354b05122a721cf3856947392892e2ac7a5c90",
+      "plan 4": "de1b8b9f09a4288150b02a55b093fec67f1fd1bdb39223ea1f71d03384c55ead",
+      "plan 99": "81a52a0d290fa28e1436054572ed5b978c8959ab11c20f30200a31035614d531"
+    },
+    "6": {
+      "report": "b0b59d2d808f19deaff0c73813c9e9f29108b29924b1bb81b92f8e441075f09e",
+      "lexical 0": "4e9d2ee39c5833e6c04a3d1df7121db95a54890081dc8b2925272830b59063fa",
+      "lexical 0.3": "5488a8e34736d334f0102f1e33e6e54732eec717a8416b56b629643e14c1fa09",
+      "lexical 0.6": "9da44a87e64c7bf4c36eb6c661cb3a992b6cb7272e5ce11db4fad578ea4fa9ef",
+      "structural 0": "841e7732b1cebf0945cc0b8dd837e6f46ddd0e5770f765132f2e8b5134ef78a5",
+      "structural 0.3": "16e82fb4714a643b60d8ec8ea5a354a616550dfecf47e466f9c82a9dcdadabfc",
+      "structural 0.6": "52fc5a49020631af277dd81c619193843ed3047a8ac8d26495bdb7469c24a313",
+      "plan 1": "2d89eeee985a23f16bd6136662727440a58564be3eae7ab8a2f562157583adab",
+      "plan 4": "3ef7251cf4e4aff40c3a0c0c1a75a0803854108f3764f01d98ced8c02ec20c8d",
+      "plan 99": "9a3fcaaced22379ce9e40f1d5b120592cacfd4737e700ad7c55d9c97b9750ff9"
+    }
+  }
+}

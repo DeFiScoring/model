@@ -146,3 +146,22 @@ test("gap report: the day limit is inclusive, one day is allowed, and the item c
   const e = CHECKLIST[0].evidence[0], g = (d, asOf, maxAgeDays) => gapReport({ deployment_id: "pool", held: { [e]: d }, asOf, maxAgeDays }), of = (r) => r.gaps.find((x) => x.evidence === e)?.state ?? null;
   assert.equal(of(g(D(1), D(2), 1)), null); assert.equal(of(g(D(1), "2026-01-02T00:00:01Z", 1)), "stale"); assert.equal(of(g(D(2), D(2), 1)), null); assert.equal(of(g(D(3), D(2), 1)), "verified_after_as_of"); assert.equal(g(D(1), D(2), 1).checked, CHECKLIST.flatMap((c) => c.evidence).length); assert.throws(() => g(D(1), D(2), 0), /max_age_required/);
 });
+// ---- gaps found by the full mutation run -------------------------------------
+test("retracted steps and steps of other subjects never count", () => {
+  const p = (id, stage, o = {}) => change({ id, stage, surface: "parameter", effective_at: D(7), known_at: D(7), ...o }); assert.equal(ask(reg(p("a", "paused", { confidence: "retracted" })), 20).pause_state, "not_recorded"); assert.deepEqual(ask(reg(p("b", "proposed", { subject_id: "elsewhere" })), 20).pending_changes, []); assert.deepEqual(ask(reg(p("c", "proposed", { confidence: "retracted" })), 20).pending_changes, []);
+});
+test("the last pause wins in any order of recording", () => {
+  const p = (id, d, stage) => change({ id, stage, surface: "parameter", effective_at: D(d), known_at: D(30) }), xs = [p("m", 8, "paused"), p("a", 9, "unpaused"), p("z", 10, "paused"), p("c", 11, "unpaused")]; for (const order of [xs, [...xs].reverse(), [xs[2], xs[0], xs[3], xs[1]]]) { assert.equal(ask(reg(...order), 20, 30).pause_state, "unpaused"); assert.equal(ask(reg(...order), 10, 30).pause_state, "paused"); }
+});
+test("reasons of one state are ordered by cause and record, not by arrival", () => { const xs = [incident({ id: "i2" }), incident({ id: "i1" }), incident({ id: "i3", effective_at: D(3), known_at: D(12) })]; const a = ask(reg(...xs), 20), b = ask(reg(...[...xs].reverse()), 20); assert.deepEqual(a.reasons, b.reasons); assert.deepEqual(a.reasons.map((x) => x.record_id), ["i1", "i2", "i3"]); });
+test("exact instants of a code change", () => {
+  assert.deepEqual(causes(ask(reg(change({ effective_at: D(1), known_at: D(6), new_code_hash: H("a") })), 20)), [], "a change in the moment of deployment is consistent, and its code was reviewed");
+  const back = (d) => reg(change({ id: "x", effective_at: D(3), known_at: D(3) }), change({ id: "back", effective_at: D(d), known_at: D(d), new_code_hash: H("a") })); assert.deepEqual(causes(ask(back(5), 20)), [], "back at the moment of the review"); const late = ask(back(6), 20); assert.deepEqual(late.reasons.map((x) => [x.cause, x.record_id]), [["reverted_to_reviewed_code", "back"]]);
+  assert.deepEqual(causes(ask(reg(change({ id: "x", effective_at: D(3), known_at: D(3) }), change({ id: "y", effective_at: D(4), known_at: D(4), new_code_hash: H("a") }), change({ id: "same", effective_at: D(12), known_at: D(12), new_code_hash: H("a") })), 20)), [], "the same code again is no change");
+});
+test("an assumption about the contract itself is not a dependency, and known old changes stay old", () => {
+  assert.deepEqual([...dependencyClosure(reg().asKnown(D(20)), "pool", ["pool", "oracle"]).keys()], ["oracle"]); assert.deepEqual(causes(ask(reg(change({ id: "o1", subject_id: "oracle", surface: "oracle", effective_at: D(2), known_at: D(2) }), change({ id: "o2", subject_id: "oracle", surface: "oracle", effective_at: D(3), known_at: D(3) })), 20)), []);
+});
+test("a beacon behind a beacon is judged by its code", () => {
+  const r = createRegister(); [dep({ proxy: "beacon", beacon_id: "b1", code_hash: null, depends_on: [] }), dep({ id: "b1", proxy: "beacon", beacon_id: "b2", code_hash: null, depends_on: [] }), dep({ id: "b2", depends_on: [] }), claim({ assumes: [] })].forEach((x) => r.add(x)); assert.equal(ask(r, 9).state, "applies"); r.add(change({ subject_id: "b2" })); assert.deepEqual(causes(ask(r, 20)), ["implementation_changed"]);
+});

@@ -8,6 +8,7 @@ It cannot merge, deploy, publish or force a push, because those operations do no
 npm run dsi -- operations evaluate --variants 2 --random 100
 npm run dsi -- operations states
 npm run dsi -- operations ci --input FILE
+npm run dsi -- operations evaluate --authority test
 node test/operations/interop.mjs
 ```
 
@@ -23,6 +24,7 @@ node test/operations/interop.mjs
 | `executor.mjs` | Sends an operation at most once and clears up unclear outcomes |
 | `simulator.mjs` | The in-memory GitHub with its faults |
 | `reviews.mjs`, `authority.mjs` | Reviewer choice, judgement of reviews, and the stand-in for the authorization of #47 |
+| `port.mjs` | Connects the authorization of #47 with test identities |
 | `ci.mjs` | Accepts or refuses CI and explains the first failure |
 | `release.mjs`, `incident.mjs` | Release candidate bundles and incident reports |
 | `workflow.mjs` | Takes one step at a time |
@@ -74,7 +76,20 @@ A person decides after `inspect()`, which waits until a late request can no long
 - An objection by any registered reviewer counts, also if somebody else was assigned. It holds until that reviewer signs something newer or the patch changes. Time does not end it, and neither does a restored ledger. Losing the right to review does.
 - A reviewer who abstains, loses the right or does not answer in 8 hours is replaced once. If nobody is left, a person decides.
 
-**Integration pending.** #47 owns authorization. Its code is in an open pull request and accepts test identities only. Until it is merged, `MockAuthority` checks real Ed25519 signatures in the format of #40, with keys that anyone can derive. The executor accepts nothing else, so the real one cannot be connected by accident.
+### Who checks the signatures
+
+| | `MockAuthority` | `AuthorityPort` |
+|---|---|---|
+| Checks | Ed25519 in the format of #40 | The authority of [#47](https://github.com/DeFiScoring/model/issues/47): trust policy, revocations, epochs, halt |
+| A person's approval | Used once in this ledger | Also consumed at the authority. If the step fails, the authority records `not_done` and a new approval is needed |
+| Keys | Anyone can derive them | Made for one run and kept in memory |
+| Status | Not qualified | **Not qualified.** Test identities only, and no independent review |
+
+`operations evaluate --authority test` runs everything with the authority. The default is `mock`. The executor refuses anything else, also a class that is derived from the port.
+
+- An approval names the task, issue, repository, base revision, step and ledger generation. An approval for a release also names which question it answers: after a "no" and a restart, the same release needs a new signature.
+- A halt at the authority stops every effect and ends all approvals. Objections stay.
+- After a crash between the two records, `port.recover(ledger)` asks the ledger what happened.
 
 ## CI
 
@@ -101,8 +116,9 @@ A reproduction is only proposed. Its command comes from a fixed table, never fro
 
 Known gaps:
 
-- #47 has no operation for a release decision, a rollback or closing a workflow. `task_resolve` is the nearest one. This has to be settled before the mock can go.
-- #47 knows no abstention in a review.
+- #47 has no operation for a release decision, a rollback, a restart or closing a workflow. `AuthorityPort` uses `task_resolve` for all of them and names the step in `input_digest`. The owner of #47 has to accept that or add operations.
+- #47 has no operation for the simulated effects either. A local table grants them.
+- #47 knows no abstention in a review. With the authority, a reviewer who abstains counts as silent and is replaced after 8 hours.
 - The broker of #40 wants its policy digest in each approval. The simulated person leaves it empty.
 - The task store of #39, the repair engine of #41 and the evaluator of #42 are not connected.
 
@@ -128,6 +144,8 @@ Measured on 24 December 2026: Node 22.24.0, Linux container, 4 processors, 16 GB
 - **Left out of "effects found":** workflows whose ledger was restored from an old copy. There, 8 effects are missing from the record, as they must be.
 - **Repeatable:** two runs gave the same `outcome_digest`, `3cb806c6e19d02307cf72bc3c5b82b2908d21a82bf8122091e91e297fe089158`. Random seeds 5000, 7000 and 20000, 200 workflows each, start with `4c4f3ca6`, `20fcb401` and `31589c46`.
 - **Where the time goes:** about 70% is the safe write of both files for each event. SQLite's other journal modes gained at most 13%, so the setting stayed.
+
+**With the authority of #47** (25 December 2026, same machine): all 92 scenarios end as predicted. 300 random workflows (seeds 50000 to 50299) end as with the mock: 60 completed, 223 rolled back, 3 aborted, 14 waiting for a person. No unauthorized, duplicate or orphaned effect. p50 is 99 to 101 ms with three runs side by side.
 
 How to read this:
 

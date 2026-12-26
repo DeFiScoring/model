@@ -8,6 +8,7 @@ Research code for [#46](https://github.com/DeFiScoring/model/issues/46). It answ
 | Coverage shares | [`coverage.mjs`](../../evaluation/network-coverage/coverage.mjs) |
 | Comparison with the website calculator | [`upstream/compare.mjs`](../../evaluation/network-coverage/upstream/compare.mjs) |
 | Lending, chain-replacement and revision references | [`verification/`](../../evaluation/network-coverage/verification) |
+| The served Compound and Morpho readers, with failed reads | [`live/`](../../evaluation/network-coverage/live) |
 | Network evidence | [`networks.v1.json`](../../evaluation/network-coverage/networks.v1.json), shown in [network-evidence.md](network-evidence.md) |
 | Results | [findings.md](findings.md) |
 
@@ -49,7 +50,11 @@ DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/upstream/compare.mjs
 ```
 
 ```bash
-DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/verification/compare.mjs
+DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/verification/compare.mjs current
+```
+
+```bash
+DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/live/compare.mjs
 ```
 
 ```bash
@@ -60,7 +65,7 @@ DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/bench.mjs
 node evaluation/network-coverage/mutate.mjs
 ```
 
-Without `DSI_WEBSITE_REPO` the two comparison tests are skipped, which is not a pass.
+Without `DSI_WEBSITE_REPO` the comparison tests are skipped, which is not a pass.
 
 ## Limits
 

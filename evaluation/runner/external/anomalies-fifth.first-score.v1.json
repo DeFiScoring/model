@@ -1,0 +1,197 @@
+{
+ "schema": "dsi.external-first-score/1",
+ "note": "First and only independent score on this set. Tapes, labels and rules were committed in bf5d9cf before the first run. They have since been published, so a later score is a regression check.",
+ "scores": [
+  {
+   "schema": "dsi.external-score/1",
+   "subject": "src/domain/anomalies",
+   "set_digest": "42216dc07bb1051664458bdb2cfbf6e34817bf034235c557467436477449dfda",
+   "output_digest": "2c5ed88a35587a07dbf5ead99a5ecb4631f483c1e97f0741a44ffb59c9a808f5",
+   "families": {
+    "incident": 20,
+    "quiet": 10
+   },
+   "incident_families_all_found": {
+    "k": 19,
+    "n": 20,
+    "rate": 0.95,
+    "ci95": [
+     0.7639,
+     0.9911
+    ]
+   },
+   "quiet_families_without_alarm": {
+    "k": 10,
+    "n": 10,
+    "rate": 1,
+    "ci95": [
+     0.7225,
+     1
+    ]
+   },
+   "labels_found": [
+    102,
+    108
+   ],
+   "settled_ticks": {
+    "n": 1773,
+    "right": 1583,
+    "wrong": 0,
+    "abstained": 0,
+    "missed": 190
+   },
+   "quiet_ticks": {
+    "n": 14607,
+    "alarms": 1,
+    "abstained": 0,
+    "unheard": 0
+   },
+   "subject_commit": "194aad0cae70daed2ab85dbfd0430785fda4b456",
+   "not_perfect": [
+    {
+     "family": "creeping_error",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 0,
+     "ticks": 96,
+     "right": 96,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 414,
+     "alarms": 1,
+     "quiet_abstained": 0,
+     "unheard": 0,
+     "alarm_kinds": [
+      "provider_incident"
+     ]
+    },
+    {
+     "family": "flapping",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 1,
+     "ticks": 102,
+     "right": 36,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 66,
+     "quiet_ticks": 408,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "unheard": 0
+    },
+    {
+     "family": "finality_stops",
+     "labels": 6,
+     "found": 0,
+     "ticks": 124,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 124,
+     "quiet_ticks": 386,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "unheard": 0
+    }
+   ]
+  },
+  {
+   "schema": "dsi.external-score/1",
+   "subject": "src/domain/anomalies",
+   "set_digest": "42216dc07bb1051664458bdb2cfbf6e34817bf034235c557467436477449dfda",
+   "output_digest": "17de6e775137f022006850ce0da7ebf414e7fa3d36fec523f2b291cde4735c22",
+   "families": {
+    "incident": 20,
+    "quiet": 10
+   },
+   "incident_families_all_found": {
+    "k": 19,
+    "n": 20,
+    "rate": 0.95,
+    "ci95": [
+     0.7639,
+     0.9911
+    ]
+   },
+   "quiet_families_without_alarm": {
+    "k": 10,
+    "n": 10,
+    "rate": 1,
+    "ci95": [
+     0.7225,
+     1
+    ]
+   },
+   "labels_found": [
+    102,
+    108
+   ],
+   "settled_ticks": {
+    "n": 1773,
+    "right": 1583,
+    "wrong": 0,
+    "abstained": 0,
+    "missed": 190
+   },
+   "quiet_ticks": {
+    "n": 14607,
+    "alarms": 1,
+    "abstained": 0,
+    "unheard": 0
+   },
+   "subject_commit": "6bc4bf162a18dc82747332484dec1c58b73d7d53",
+   "not_perfect": [
+    {
+     "family": "creeping_error",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 0,
+     "ticks": 96,
+     "right": 96,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 414,
+     "alarms": 1,
+     "quiet_abstained": 0,
+     "unheard": 0,
+     "alarm_kinds": [
+      "provider_incident"
+     ]
+    },
+    {
+     "family": "flapping",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 1,
+     "ticks": 102,
+     "right": 36,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 66,
+     "quiet_ticks": 408,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "unheard": 0
+    },
+    {
+     "family": "finality_stops",
+     "labels": 6,
+     "found": 0,
+     "ticks": 124,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 124,
+     "quiet_ticks": 386,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "unheard": 0
+    }
+   ]
+  }
+ ],
+ "after_the_score": "finality_stops: the classifier reports a stall only when the final block lags about 40 blocks more than usual. The tapes stop after 16 to 28 ticks. With a longer stall it reported one after 41 ticks. DEFINITIONS.md gives no limit."
+}

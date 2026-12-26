@@ -14,30 +14,30 @@
         "restatement:same_outcome_new_evidence": 219,
         "shared_upstream_failure": 27
       },
-      "digest": "3603154270b767b70a7814be267b363a9e34d879051c4383525bf394e3efa5a6",
+      "digest": "4b88b1be2f0e66ada4452ff34ac558ed587260bd49ec07938ab7b9e5a79b9bef",
       "peak_buffer": 257,
-      "peak_retained_mb": 3.3,
-      "peak_rss_mb": 274,
+      "peak_retained_mb": 3.2,
+      "peak_rss_mb": 261,
       "peak_slots": 10240,
       "records": 100016,
-      "records_per_second": 7109,
+      "records_per_second": 5040,
       "refused": {},
       "restarts": 0,
       "restatements": 220,
-      "seconds": 14.069796109999999,
+      "seconds": 19.843898830000022,
       "snapshot_bytes": 0,
       "subjects": 20,
       "tenth_seconds": [
-        1.234,
-        1.363,
-        1.282,
-        1.296,
-        1.381,
-        1.404,
-        1.308,
-        1.447,
-        1.75,
-        1.602
+        2.63,
+        1.888,
+        1.85,
+        1.927,
+        1.979,
+        1.828,
+        1.84,
+        2.278,
+        1.666,
+        1.958
       ],
       "verdicts": 23820
     },
@@ -50,30 +50,30 @@
         "restatement:same_outcome_new_evidence": 451,
         "shared_upstream_failure": 41
       },
-      "digest": "33dd526982e4199923014f7fed6161a846165e8733c7ade9a62ecd2a16ad3deb",
+      "digest": "3a4e2cfebac53d80c8713470657bdef764baaf2712af97a94df0d7ded30f8d43",
       "peak_buffer": 258,
       "peak_retained_mb": 3,
-      "peak_rss_mb": 271,
+      "peak_rss_mb": 280,
       "peak_slots": 10240,
       "records": 200042,
-      "records_per_second": 7431,
+      "records_per_second": 4393,
       "refused": {},
       "restarts": 0,
       "restatements": 453,
-      "seconds": 26.92160836900003,
+      "seconds": 45.53514900899995,
       "snapshot_bytes": 0,
       "subjects": 20,
       "tenth_seconds": [
-        2.342,
-        2.675,
-        2.651,
-        2.79,
-        2.614,
-        2.873,
-        2.71,
-        2.787,
-        2.918,
-        2.563
+        4.684,
+        3.626,
+        4.923,
+        5.296,
+        5.011,
+        4.878,
+        3.381,
+        5.313,
+        4.123,
+        4.301
       ],
       "verdicts": 47640
     },
@@ -86,30 +86,30 @@
         "restatement:same_outcome_new_evidence": 219,
         "shared_upstream_failure": 27
       },
-      "digest": "3603154270b767b70a7814be267b363a9e34d879051c4383525bf394e3efa5a6",
+      "digest": "4b88b1be2f0e66ada4452ff34ac558ed587260bd49ec07938ab7b9e5a79b9bef",
       "peak_buffer": 257,
       "peak_retained_mb": 12.3,
-      "peak_rss_mb": 402,
+      "peak_rss_mb": 407,
       "peak_slots": 10240,
       "records": 100016,
-      "records_per_second": 7383,
+      "records_per_second": 5060,
       "refused": {},
       "restarts": 10,
       "restatements": 220,
-      "seconds": 13.547127269000049,
+      "seconds": 19.76451707200004,
       "snapshot_bytes": 8002765,
       "subjects": 20,
       "tenth_seconds": [
-        1.459,
-        1.292,
-        1.337,
-        1.569,
-        1.368,
-        1.246,
-        1.296,
-        1.357,
-        1.302,
-        1.322
+        2.524,
+        1.986,
+        2.082,
+        1.858,
+        2.047,
+        2.12,
+        1.867,
+        1.617,
+        1.898,
+        1.765
       ],
       "verdicts": 23820
     },
@@ -120,8 +120,8 @@
       },
       "digest": "3ba567004587941d583544724a244bd14aaeec160a950b4349e40ccbeb2c74eb",
       "records": 111185,
-      "records_per_second": 171960,
-      "seconds": 0.646574357,
+      "records_per_second": 155794,
+      "seconds": 0.7136652569999996,
       "verdicts": 24080
     },
     "estimators": {
@@ -268,7 +268,8 @@
     "frozen.sets": [
       "frozen evaluation ba9f67d34a36b35b386a7030c4f86a6654e733f5c9fa70beff08b4bd874b32ad",
       "frozen confirmation 50ab0dcfc543623355052d888bd8e35a62f54ea7f6bd8c8b9c407a3ee5a02b77",
-      "frozen third 0726ec18c90a71b649fe06d549a5f44fc30926d3eb09d2397ca3823e4a93b6e9"
+      "frozen third 0726ec18c90a71b649fe06d549a5f44fc30926d3eb09d2397ca3823e4a93b6e9",
+      "frozen fourth 49a500ba46b69e59cbf28d08fac00e45a048ec55c0b3ee0da1685536855d10a0"
     ],
     "score.confirmation.mad": {
       "by_category": {
@@ -456,7 +457,7 @@
         "same": 48
       },
       "method": "mad",
-      "output_digest": "90761e3258e4f175f22d3aedc81f9f7ff803254ac84e8e5154189f820b195bc6",
+      "output_digest": "0668370e85d044461259f9d10afa27eb44c36c5920254d94e4ace65f9536a425",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -835,20 +836,20 @@
         "legitimate_change": {
           "precision": {
             "ci95": [
-              0.407,
-              0.766
+              0.805,
+              0.938
             ],
-            "k": 15,
-            "n": 25,
-            "rate": 0.6
+            "k": 79,
+            "n": 89,
+            "rate": 0.888
           },
           "recall": {
             "ci95": [
-              0.796,
+              0.839,
               1
             ],
-            "k": 15,
-            "n": 15,
+            "k": 20,
+            "n": 20,
             "rate": 1
           }
         },
@@ -875,20 +876,20 @@
         "provider_incident": {
           "precision": {
             "ci95": [
-              0.966,
-              1
+              0.934,
+              0.99
             ],
-            "k": 110,
-            "n": 110,
-            "rate": 1
+            "k": 147,
+            "n": 151,
+            "rate": 0.974
           },
           "recall": {
             "ci95": [
-              0.966,
+              0.975,
               1
             ],
-            "k": 110,
-            "n": 110,
+            "k": 150,
+            "n": 150,
             "rate": 1
           }
         },
@@ -928,21 +929,21 @@
       "by_certainty": {
         "high": {
           "ci95": [
-            0.929,
-            0.987
+            0.936,
+            0.982
           ],
-          "k": 155,
-          "n": 160,
-          "rate": 0.969
+          "k": 254,
+          "n": 263,
+          "rate": 0.966
         },
         "limited": {
           "ci95": [
-            0.765,
-            0.952
+            0.774,
+            0.954
           ],
-          "k": 40,
-          "n": 45,
-          "rate": 0.889
+          "k": 42,
+          "n": 47,
+          "rate": 0.894
         }
       },
       "by_family": {
@@ -957,6 +958,11 @@
         "halt_with_repeats": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 5 max 5",
         "harmless_format_change": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
         "incomplete_reading": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 1 max 1",
+        "irregular_blocks": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "irregular_source": "found 0/0, alarms right 0/1, false alarms in quiet ticks 7/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "irregular_source_stops": "found 10/10, alarms right 7/10, false alarms in quiet ticks 14/386, wrong ticks 0/414, abstained 0/414, corrected right 0/0, delay median 4 max 6",
+        "known_outage_then_outage": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 4 max 4",
+        "late_batch_correction": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/680, wrong ticks 0/60, abstained 0/60, corrected right 60/60, delay median 2 max 2",
         "late_correction": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/695, wrong ticks 0/45, abstained 0/45, corrected right 0/0, delay median 1 max 1",
         "low_activity": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
         "market_jump": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/710, wrong ticks 0/30, abstained 0/30, corrected right 0/0, delay median 1 max 1",
@@ -979,7 +985,10 @@
         "shared_upstream_error": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 2 max 2",
         "shared_upstream_outage": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/466, wrong ticks 0/214, abstained 0/214, corrected right 0/0, delay median 4 max 4",
         "slow_blocks": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/800, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "slow_blocks_old_answer": "found 10/10, alarms right 10/10, false alarms in quiet ticks 0/488, wrong ticks 0/192, abstained 0/192, corrected right 0/0, delay median 5 max 5",
         "sparse_history": "found 10/10, alarms right 0/0, false alarms in quiet ticks 0/10, wrong ticks 0/790, abstained 790/790, corrected right 0/0, delay median 1 max 1",
+        "sparse_source_wrong": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/545, wrong ticks 0/255, abstained 0/255, corrected right 0/0, delay median 6 max 6",
+        "spread_grows": "found 5/5, alarms right 64/64, false alarms in quiet ticks 0/533, wrong ticks 0/267, abstained 0/267, corrected right 0/0, delay median 2 max 8",
         "stale_feed": "found 5/5, alarms right 5/15, false alarms in quiet ticks 0/633, wrong ticks 5/107, abstained 0/107, corrected right 0/0, delay median 3 max 4",
         "timestamp_error": "found 5/5, alarms right 5/5, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 0/107, corrected right 0/0, delay median 1 max 1",
         "two_wrong_come_back": "found 5/5, alarms right 0/0, false alarms in quiet ticks 0/633, wrong ticks 0/107, abstained 102/107, corrected right 0/0, delay median 2 max 2",
@@ -993,58 +1002,58 @@
         "later": 60,
         "median_lead_ticks": -1,
         "only_other": 0,
-        "only_ours": 169,
+        "only_ours": 214,
         "same": 24
       },
       "method": "mad",
-      "output_digest": "1c7db8fa76a83417ee62504209b16a3c281fb142af661044f651847fab5e1f29",
+      "output_digest": "9d1c0ef65441705bcab44a4f6f2ee673e82371cc1dafa5f2b5c1a7482ce641ca",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
-            0.26,
-            0.283
+            0.21,
+            0.229
           ],
           "k": 1589,
-          "n": 5854,
-          "rate": 0.271
+          "n": 7256,
+          "rate": 0.219
         },
         "abstention_in_quiet": {
           "ci95": [
-            0,
-            0.001
+            0.005,
+            0.007
           ],
-          "k": 10,
-          "n": 23448,
-          "rate": 0
+          "k": 170,
+          "n": 28146,
+          "rate": 0.006
         },
         "alarm_ticks_after_end": 157,
         "cause_named": {
           "ci95": [
-            0.985,
+            0.987,
             1
           ],
-          "k": 255,
-          "n": 255,
+          "k": 300,
+          "n": 300,
           "rate": 1
         },
         "correction_accuracy": {
           "ci95": [
-            0.839,
+            0.954,
             1
           ],
-          "k": 20,
-          "n": 20,
+          "k": 80,
+          "n": 80,
           "rate": 1
         },
         "false_negative_rate": 0,
         "false_positive_rate": {
           "ci95": [
             0,
-            0
+            0.001
           ],
-          "k": 0,
-          "n": 23448,
-          "rate": 0
+          "k": 21,
+          "n": 28146,
+          "rate": 0.001
         },
         "found_only_beside": 0,
         "latency_ticks": {
@@ -1053,39 +1062,39 @@
         },
         "precision": {
           "ci95": [
-            0.913,
+            0.926,
             0.973
           ],
-          "k": 195,
-          "n": 205,
-          "rate": 0.951
+          "k": 296,
+          "n": 310,
+          "rate": 0.955
         },
         "recall": {
           "ci95": [
-            0.985,
+            0.987,
             1
           ],
-          "k": 255,
-          "n": 255,
+          "k": 300,
+          "n": 300,
           "rate": 1
         },
         "tick_precision": {
           "ci95": [
-            0.995,
-            0.999
+            0.991,
+            0.995
           ],
-          "k": 3679,
-          "n": 3689,
-          "rate": 0.997
+          "k": 4789,
+          "n": 4820,
+          "rate": 0.994
         },
         "time_right": {
           "ci95": [
-            0.892,
-            0.907
+            0.871,
+            0.886
           ],
-          "k": 5268,
-          "n": 5854,
-          "rate": 0.9
+          "k": 6378,
+          "n": 7256,
+          "rate": 0.879
         },
         "wrong_ticks": {
           "ci95": [
@@ -1093,11 +1102,11 @@
             0.003
           ],
           "k": 10,
-          "n": 5854,
-          "rate": 0.002
+          "n": 7256,
+          "rate": 0.001
         }
       },
-      "scenarios": 200,
+      "scenarios": 240,
       "schema": "dsi.anomaly-evaluation/1",
       "set": "dev"
     },
@@ -1144,12 +1153,12 @@
           },
           "recall": {
             "ci95": [
-              0.357,
-              0.802
+              0.258,
+              0.658
             ],
             "k": 9,
-            "n": 15,
-            "rate": 0.6
+            "n": 20,
+            "rate": 0.45
           }
         },
         "model_revision": {
@@ -1181,12 +1190,12 @@
           },
           "recall": {
             "ci95": [
-              0.136,
-              0.284
+              0.099,
+              0.212
             ],
             "k": 22,
-            "n": 110,
-            "rate": 0.2
+            "n": 150,
+            "rate": 0.147
           }
         },
         "shared_upstream_failure": {
@@ -1235,7 +1244,7 @@
       },
       "lead_over_simple": null,
       "method": "simple",
-      "output_digest": "558ab339cb6cb5ed098f70798441ced644aafffc4ff5f189f661884195222d52",
+      "output_digest": "f658808aff4c3925cb228299d29c028489b8c02b835110d8637baef2766048c7",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -1243,7 +1252,7 @@
             0.001
           ],
           "k": 0,
-          "n": 5854,
+          "n": 7256,
           "rate": 0
         },
         "abstention_in_quiet": {
@@ -1252,7 +1261,7 @@
             0
           ],
           "k": 0,
-          "n": 23448,
+          "n": 28146,
           "rate": 0
         },
         "alarm_ticks_after_end": 75,
@@ -1267,22 +1276,22 @@
         },
         "correction_accuracy": {
           "ci95": [
-            0.531,
-            0.888
+            0.862,
+            0.973
           ],
-          "k": 15,
-          "n": 20,
-          "rate": 0.75
+          "k": 75,
+          "n": 80,
+          "rate": 0.938
         },
-        "false_negative_rate": 0.878,
+        "false_negative_rate": 0.897,
         "false_positive_rate": {
           "ci95": [
-            0.029,
-            0.033
+            0.024,
+            0.028
           ],
           "k": 722,
-          "n": 23448,
-          "rate": 0.031
+          "n": 28146,
+          "rate": 0.026
         },
         "found_only_beside": 0,
         "latency_ticks": {
@@ -1300,12 +1309,12 @@
         },
         "recall": {
           "ci95": [
-            0.087,
-            0.167
+            0.074,
+            0.143
           ],
           "k": 31,
-          "n": 255,
-          "rate": 0.122
+          "n": 300,
+          "rate": 0.103
         },
         "tick_precision": {
           "ci95": [
@@ -1318,24 +1327,24 @@
         },
         "time_right": {
           "ci95": [
-            0.07,
-            0.083
+            0.056,
+            0.067
           ],
           "k": 446,
-          "n": 5854,
-          "rate": 0.076
+          "n": 7256,
+          "rate": 0.061
         },
         "wrong_ticks": {
           "ci95": [
-            0.159,
-            0.179
+            0.128,
+            0.144
           ],
           "k": 988,
-          "n": 5854,
-          "rate": 0.169
+          "n": 7256,
+          "rate": 0.136
         }
       },
-      "scenarios": 200,
+      "scenarios": 240,
       "schema": "dsi.anomaly-evaluation/1",
       "set": "dev"
     },
@@ -1532,7 +1541,7 @@
         "same": 30
       },
       "method": "mad",
-      "output_digest": "0cdcf1f4f22b39ad048e80adb21debdd9f5b27f43e423813ea67f9c74fee1260",
+      "output_digest": "0d6eb66ced437af73a12cada82570960b031eb9f4f330809f180bb5a4550c90d",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -1874,6 +1883,515 @@
       "schema": "dsi.anomaly-evaluation/1",
       "set": "evaluation"
     },
+    "score.fourth.mad": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.879,
+              1
+            ],
+            "k": 28,
+            "n": 28,
+            "rate": 1
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.594,
+              0.804
+            ],
+            "k": 49,
+            "n": 69,
+            "rate": 0.71
+          },
+          "recall": {
+            "ci95": [
+              0.926,
+              1
+            ],
+            "k": 48,
+            "n": 48,
+            "rate": 1
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": [
+              0.839,
+              1
+            ],
+            "k": 20,
+            "n": 20,
+            "rate": 1
+          },
+          "recall": {
+            "ci95": [
+              0.862,
+              1
+            ],
+            "k": 24,
+            "n": 24,
+            "rate": 1
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0.758,
+              1
+            ],
+            "k": 12,
+            "n": 12,
+            "rate": 1
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": [
+            0.766,
+            0.894
+          ],
+          "k": 105,
+          "n": 125,
+          "rate": 0.84
+        },
+        "limited": {
+          "ci95": [
+            0.806,
+            1
+          ],
+          "k": 16,
+          "n": 16,
+          "rate": 1
+        }
+      },
+      "by_family": {
+        "batches_for_some_values": "found 12/12, alarms right 4/4, false alarms in quiet ticks 0/848, wrong ticks 0/64, abstained 0/64, corrected right 4/40, delay median 1 max 2",
+        "correction_withdrawn": "found 4/4, alarms right 4/6, false alarms in quiet ticks 0/869, wrong ticks 0/43, abstained 0/43, corrected right 37/43, delay median 2 max 2",
+        "dark_inside_silence": "found 4/4, alarms right 0/0, false alarms in quiet ticks 0/871, wrong ticks 0/41, abstained 29/41, corrected right 0/0, delay median 4 max 4",
+        "fast_chain_one_feed_behind": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/716, wrong ticks 0/148, abstained 0/148, corrected right 0/0, delay median 1 max 1",
+        "move_between_sparse_updates": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/408, wrong ticks 0/24, abstained 0/24, corrected right 0/0, delay median 1 max 1",
+        "new_model_during_move": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/759, wrong ticks 0/105, abstained 28/105, corrected right 0/0, delay median 1 max 8",
+        "one_restates_its_past": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/204, wrong ticks 0/756, abstained 0/756, corrected right 0/0, delay median 1 max 1",
+        "outage_inside_silence": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/807, wrong ticks 0/105, abstained 0/105, corrected right 0/0, delay median 2 max 2",
+        "pow_chain_halts": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/218, wrong ticks 0/218, abstained 0/218, corrected right 0/0, delay median 21 max 21",
+        "pow_mirrors_keep_old_block": "found 8/8, alarms right 4/4, false alarms in quiet ticks 0/280, wrong ticks 0/152, abstained 0/152, corrected right 0/0, delay median 1 max 1",
+        "quiet_always_volatile": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_bursts": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_correction_batches": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_fast_blocks": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_known_models_alternate": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_longest_silence": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_pow_long_wait": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/480, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_random_gaps": "found 0/0, alarms right 0/9, false alarms in quiet ticks 9/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_steady_trend": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_ten_minute_readings": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/480, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_three_known_levels": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "quiet_uneven_blocks": "found 0/0, alarms right 0/0, false alarms in quiet ticks 0/960, wrong ticks 0/0, abstained 0/0, corrected right 0/0, delay median null max null",
+        "random_gaps_then_outage": "found 8/8, alarms right 4/13, false alarms in quiet ticks 11/634, wrong ticks 0/230, abstained 0/230, corrected right 0/0, delay median 1 max 2",
+        "sparse_source_wrong": "found 4/4, alarms right 17/17, false alarms in quiet ticks 0/744, wrong ticks 0/168, abstained 0/168, corrected right 0/0, delay median 9 max 9",
+        "split_here_move_there": "found 8/8, alarms right 4/4, false alarms in quiet ticks 0/762, wrong ticks 0/102, abstained 74/102, corrected right 0/0, delay median 1 max 2",
+        "step_then_half_back": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/816, wrong ticks 0/48, abstained 0/48, corrected right 0/0, delay median 1 max 1",
+        "three_ways_then_one_apart": "found 8/8, alarms right 4/4, false alarms in quiet ticks 0/809, wrong ticks 0/103, abstained 49/103, corrected right 0/0, delay median 2 max 2",
+        "trend_speeds_up": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/842, wrong ticks 0/70, abstained 0/70, corrected right 0/0, delay median 1 max 1",
+        "twin_stays_right": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/824, wrong ticks 0/88, abstained 0/88, corrected right 0/0, delay median 2 max 2",
+        "two_second_chain_halts": "found 8/8, alarms right 8/8, false alarms in quiet ticks 0/720, wrong ticks 0/144, abstained 0/144, corrected right 0/0, delay median 4 max 4",
+        "two_upstreams_in_turn": "found 16/16, alarms right 16/16, false alarms in quiet ticks 0/630, wrong ticks 0/196, abstained 0/196, corrected right 0/0, delay median 2 max 2",
+        "volatility_stays_high": "found 4/4, alarms right 4/4, false alarms in quiet ticks 0/585, wrong ticks 0/375, abstained 0/375, corrected right 0/0, delay median 1 max 1"
+      },
+      "lead_over_simple": {
+        "both": 44,
+        "earlier": 10,
+        "later": 16,
+        "median_lead_ticks": 0,
+        "only_other": 0,
+        "only_ours": 92,
+        "same": 18
+      },
+      "method": "mad",
+      "output_digest": "1f8c2ebb799320d0f64b0ee12f9c0b485d2487cf10a5ed7728877219e58c9ba8",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0.049,
+            0.065
+          ],
+          "k": 180,
+          "n": 3180,
+          "rate": 0.057
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0.018,
+            0.021
+          ],
+          "k": 469,
+          "n": 23906,
+          "rate": 0.02
+        },
+        "alarm_ticks_after_end": 55,
+        "cause_named": {
+          "ci95": [
+            0.097,
+            0.216
+          ],
+          "k": 20,
+          "n": 136,
+          "rate": 0.147
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.389,
+            0.599
+          ],
+          "k": 41,
+          "n": 83,
+          "rate": 0.494
+        },
+        "false_negative_rate": 0,
+        "false_positive_rate": {
+          "ci95": [
+            0.001,
+            0.001
+          ],
+          "k": 20,
+          "n": 23906,
+          "rate": 0.001
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 21,
+          "median": 2
+        },
+        "precision": {
+          "ci95": [
+            0.791,
+            0.906
+          ],
+          "k": 121,
+          "n": 141,
+          "rate": 0.858
+        },
+        "recall": {
+          "ci95": [
+            0.973,
+            1
+          ],
+          "k": 136,
+          "n": 136,
+          "rate": 1
+        },
+        "tick_precision": {
+          "ci95": [
+            0.989,
+            0.995
+          ],
+          "k": 2723,
+          "n": 2743,
+          "rate": 0.993
+        },
+        "time_right": {
+          "ci95": [
+            0.906,
+            0.925
+          ],
+          "k": 2912,
+          "n": 3180,
+          "rate": 0.916
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 0,
+          "n": 3180,
+          "rate": 0
+        }
+      },
+      "scenarios": 128,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "fourth"
+    },
+    "score.fourth.simple": {
+      "by_category": {
+        "chain_incident": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.242
+            ],
+            "k": 0,
+            "n": 12,
+            "rate": 0
+          }
+        },
+        "legitimate_change": {
+          "precision": {
+            "ci95": [
+              0.556,
+              0.858
+            ],
+            "k": 22,
+            "n": 30,
+            "rate": 0.733
+          },
+          "recall": {
+            "ci95": [
+              0.605,
+              0.898
+            ],
+            "k": 22,
+            "n": 28,
+            "rate": 0.786
+          }
+        },
+        "model_revision": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0,
+              0.242
+            ],
+            "k": 0,
+            "n": 12,
+            "rate": 0
+          }
+        },
+        "provider_incident": {
+          "precision": {
+            "ci95": [
+              0.024,
+              0.078
+            ],
+            "k": 10,
+            "n": 231,
+            "rate": 0.043
+          },
+          "recall": {
+            "ci95": [
+              0.149,
+              0.388
+            ],
+            "k": 12,
+            "n": 48,
+            "rate": 0.25
+          }
+        },
+        "shared_upstream_failure": {
+          "precision": {
+            "ci95": null,
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "recall": {
+            "ci95": [
+              0.067,
+              0.359
+            ],
+            "k": 4,
+            "n": 24,
+            "rate": 0.167
+          }
+        },
+        "unknown": {
+          "precision": null,
+          "recall": {
+            "ci95": [
+              0,
+              0.242
+            ],
+            "k": 0,
+            "n": 12,
+            "rate": 0
+          }
+        }
+      },
+      "by_certainty": {
+        "high": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        },
+        "limited": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "lead_over_simple": null,
+      "method": "simple",
+      "output_digest": "eb230692a50d4b46d04c29adfc64bac99a96490ccdbee1710d6ca5b742f28c4f",
+      "overall": {
+        "abstention_in_incidents": {
+          "ci95": [
+            0,
+            0.001
+          ],
+          "k": 0,
+          "n": 3180,
+          "rate": 0
+        },
+        "abstention_in_quiet": {
+          "ci95": [
+            0,
+            0
+          ],
+          "k": 0,
+          "n": 23906,
+          "rate": 0
+        },
+        "alarm_ticks_after_end": 89,
+        "cause_named": {
+          "ci95": [
+            0,
+            0.092
+          ],
+          "k": 0,
+          "n": 38,
+          "rate": 0
+        },
+        "correction_accuracy": {
+          "ci95": [
+            0.483,
+            0.69
+          ],
+          "k": 49,
+          "n": 83,
+          "rate": 0.59
+        },
+        "false_negative_rate": 0.721,
+        "false_positive_rate": {
+          "ci95": [
+            0.081,
+            0.088
+          ],
+          "k": 2009,
+          "n": 23906,
+          "rate": 0.084
+        },
+        "found_only_beside": 0,
+        "latency_ticks": {
+          "max": 27,
+          "median": 1
+        },
+        "precision": {
+          "ci95": [
+            0.088,
+            0.168
+          ],
+          "k": 32,
+          "n": 261,
+          "rate": 0.123
+        },
+        "recall": {
+          "ci95": [
+            0.211,
+            0.36
+          ],
+          "k": 38,
+          "n": 136,
+          "rate": 0.279
+        },
+        "tick_precision": {
+          "ci95": [
+            0.179,
+            0.209
+          ],
+          "k": 517,
+          "n": 2671,
+          "rate": 0.194
+        },
+        "time_right": {
+          "ci95": [
+            0.161,
+            0.188
+          ],
+          "k": 554,
+          "n": 3180,
+          "rate": 0.174
+        },
+        "wrong_ticks": {
+          "ci95": [
+            0.039,
+            0.053
+          ],
+          "k": 145,
+          "n": 3180,
+          "rate": 0.046
+        }
+      },
+      "scenarios": 128,
+      "schema": "dsi.anomaly-evaluation/1",
+      "set": "fourth"
+    },
     "score.third.ewma": {
       "by_category": {
         "chain_incident": {
@@ -2031,7 +2549,7 @@
         "same": 12
       },
       "method": "ewma",
-      "output_digest": "a82a98352f0376baa56327b01c7edf738274e41e2a1c5ff45c1f69f615bce8d8",
+      "output_digest": "ee617c8188710653e8e64cbe6b931870d9c38d4dfc094660722878f9617e44b3",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -2292,7 +2810,7 @@
         "same": 12
       },
       "method": "fixed",
-      "output_digest": "8ef5eaec9dee5f029fe22f55fd13f05a53b6cfdaa13780210b4077b68a8e26b5",
+      "output_digest": "b2de4ddb603a263ae4f2a4ebb898c17271cd35fe94121d47d91a35a85971a2a9",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -2553,7 +3071,7 @@
         "same": 12
       },
       "method": "iqr",
-      "output_digest": "215d8b3fd5ea1ec04eedf6be578c7e9bb5a5e863f97775737ad96219cc38e15e",
+      "output_digest": "760f38f9f00213961086ce81fcf2a3e942207a98b95c27e1161d2dbe181a034e",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -2846,7 +3364,7 @@
         "same": 12
       },
       "method": "mad",
-      "output_digest": "6a8c3548fe6f1fb6eed4cb6ced4b963a21d1e83088d5bd57c5a16973c3311109",
+      "output_digest": "45774be8e43f287478976931a903c995cc62857a109713108677d99899f8c551",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -3345,7 +3863,7 @@
         "same": 12
       },
       "method": "std",
-      "output_digest": "b5ece6580f269c8f44cad671cae652ebac5b62605a6857fd76d425b8461e30db",
+      "output_digest": "daacd1ff348d5d0cf3eb1bca9021f9d8347da196d286b28fa3b6d792f33413c3",
       "overall": {
         "abstention_in_incidents": {
           "ci95": [
@@ -3503,8 +4021,13 @@
       "failed": 0,
       "passed": 28,
       "skipped": 0
+    },
+    "test.waits": {
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0
     }
   },
-  "receipt": "receipt.anomalies.77e7b4cb586d",
+  "receipt": "receipt.anomalies.6035045800ef",
   "schema": "dsi.anomaly-measurements/1"
 }

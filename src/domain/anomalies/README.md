@@ -39,30 +39,51 @@ npm run dsi -- anomalies bench --events 100000 --restarts 10
 
 ## Results
 
-Three frozen sets were written by a separate agent that did not see the classifier. **Only the first score on a set is independent.** After each score the classifier was fixed, so every later number on that set is tuned and too good.
+Four frozen sets were written by separate agents that did not see the classifier. **Only the first score on a set is independent.** After each score the classifier was fixed, so every later number on that set is tuned and too good.
 
-| First score on each set | Set 1, `e4b7b49` | Set 2, `3b0990a` | Set 3, `759fa61` |
-|---|---|---|---|
-| Families, tapes, incidents | 34, 170, 230 | 27, 108, 176 | 30, 120, 216 |
-| Incidents found | 210/230 | 164/176 | 212/216 |
-| Alarms that were right | 217/235 | 132/155 | 178/280 |
-| False-positive ticks in quiet time | 542/24,169 | 18/14,759 | 168/20,838 |
-| Wrong verdicts during incidents | 0/3,731 | 24/3,385 | 32/3,979 |
-| Corrected ticks recomputed right | 54/54 | 52/52 | 48/60 |
-| Simple monitor: found, alarms right | 42/230, 42/136 | 44/176, 36/145 | 25/216, 28/316 |
+| First score on each set | Set 1, `e4b7b49` | Set 2, `3b0990a` | Set 3, `759fa61` | Set 4, `194aad0` |
+|---|---|---|---|---|
+| Families, tapes, incidents | 34, 170, 230 | 27, 108, 176 | 30, 120, 216 | 32, 128, 136 |
+| Incidents found | 210/230 | 164/176 | 212/216 | 132/136 |
+| Alarms that were right | 217/235 | 132/155 | 178/280 | 113/150 |
+| False-positive ticks in quiet time | 542/24,169 | 18/14,759 | 168/20,838 | 40/23,906 |
+| Wrong verdicts during incidents | 0/3,731 | 24/3,385 | 32/3,979 | 0/3,180 |
+| Corrected ticks recomputed right | 54/54 | 52/52 | 48/60 | 41/83 |
+| Simple monitor: found, alarms right | 42/230, 42/136 | 44/176, 36/145 | 25/216, 28/316 | 38/136, 32/261 |
 
-**A new set still finds new weaknesses.** Expect that of real data as well. 86 of the 102 wrong alarms on set 3 came from one family: a chain with one block every four minutes, where most answers are repeats.
+**A new set still finds new weaknesses.** Expect that of real data as well.
+
+- **Set 3:** 86 of the 102 wrong alarms came from one family, a chain with one block every four minutes, where most answers are repeats.
+- **Set 4:** 35 of the 37 wrong alarms came from two families in which a source reads after random waits. All 4 missed incidents were mirrors that served an old block on a slow chain. The full result is in [`fourth.first-score.v1.json`](../../../test/domain/anomalies/evaluation/fourth.first-score.v1.json).
+
+After the first score on set 4, new development families were written for these conditions, and the fixes were chosen on those. The largest effect was on a chain with random block times: 394 of 800 quiet ticks were called a halt, and none are now.
+
+**Set 5 is the first independent score of the fixed version.** Session 06 wrote its tapes, labels and scorer without reading the classifier, and committed them before the first run (90 tapes, 30 families, [pull request 69](https://github.com/DeFiScoring/model/pull/69), commits `bf5d9cf` and `2c23443`). Its author had read the definitions, helper code of set 4 and one result. The rules differ from the table above, so the numbers cannot be compared with it.
+
+| Set 5 at `6bc4bf1` | Result |
+|---|---|
+| Incident families found in full | 19 of 20 (95% interval 76% to 99%) |
+| Quiet families without an alarm | 10 of 10 (72% to 100%) |
+| Ticks inside incidents, after the start, that were right | 1,583 of 1,773. The other 190 read `none`, and no cause was wrong |
+| Quiet ticks with a false alarm | 1 of 14,607 |
+
+The version before the fixes scores the same, so set 5 **does not show that the fixes help**. It found two weaknesses, and nothing was changed for them:
+
+- **A short finality stall is not reported.** The limit is never below 40 blocks (`finality_floor_blocks`), so stalls of 16 to 28 blocks read `none` in all 124 ticks.
+- **An endpoint that fails 3 ticks in 5** is found every time, but 66 of 102 ticks read `none`.
 
 After all fixes (**tuned**):
 
-| | Development | Set 1 | Set 2 | Set 3 |
-|---|---|---|---|---|
-| Incidents found | 255/255 | 210/230 | 176/176 | 216/216 |
-| Alarms that were right | 195/205 | 217/225 | 144/152 | 182/194 |
-| False-positive ticks in quiet time | 0/23,448 | 0/24,169 | 0/14,759 | 0/20,838 |
-| Abstained during incidents | 1,589/5,854 | 384/3,731 | 1,055/3,385 | 777/3,979 |
-| Median and longest delay in ticks | 2, 16 | 2, 17 | 1, 10 | 2, 12 |
+| | Development | Set 1 | Set 2 | Set 3 | Set 4 |
+|---|---|---|---|---|---|
+| Incidents found | 300/300 | 210/230 | 176/176 | 216/216 | 136/136 |
+| Alarms that were right | 296/310 | 217/225 | 144/152 | 182/194 | 121/141 |
+| False-positive ticks in quiet time | 21/28,146 | 0/24,169 | 0/14,759 | 0/20,838 | 20/23,906 |
+| Abstained during incidents | 1,589/7,256 | 384/3,731 | 1,055/3,385 | 777/3,979 | 180/3,180 |
+| Median and longest delay in ticks | 2, 16 | 2, 17 | 1, 10 | 2, 12 | 2, 21 |
 
+- Two weaknesses of set 4 were left as they are. After a correction, only 41 of 83 old ticks get the expected new verdict. Both families behind that restate values in batches or twice. And 469 of 23,906 quiet ticks are abstentions, most of them during the longest silence on a tape.
+- A source with random waits still raises some false alarms: 9 of 960 ticks in set 4.
 - Set 1 was scored again with the later, stricter scorer. Its 20 missed incidents are two families whose labels no longer match the clarified definitions. The labels were not changed.
 - An incident counts as found when a verdict names its category in time, or abstains when the label is an abstention.
 - The verdict is a category and not a probability. As a stand-in for calibration, alarms with certainty `high` were right in 134/211 cases on the first score of set 3 (138/138 after the fixes), and `limited` ones in 44/69 (44/56).
@@ -89,12 +110,12 @@ On 4 cores, one thread, with `--expose-gc`. `measurements.v1.json` has the exact
 
 | Run | Records | Records per second | Time | Memory in use, peak |
 |---|---|---|---|---|
-| Default | 100,016 | 7,100 | 14 s | 3 MB |
-| Double | 200,042 | 7,400 | 27 s | 3 MB |
-| Ten crashes | 100,016 | 7,400 | 14 s | 12 MB |
+| Default | 100,016 | 9,000 | 11 s | 3 MB |
+| Double | 200,042 | 8,500 | 23 s | 3 MB |
+| Ten crashes | 100,016 | 8,600 | 12 s | 12 MB |
 | Simple monitor, same tape | 111,185 | 180,000 | 1 s | not measured, it holds the whole tape |
 
-Peak process memory was 271 to 402 MB. Other work ran on the machine at the same time; an earlier run on an idle machine was about 20% faster. At most 10,240 readings were stored, and at most 258 records waited in the buffer.
+Peak process memory was 233 to 372 MB. At most 10,240 readings were stored, and at most 258 records waited in the buffer.
 
 Doubling the events doubles the time and leaves the memory in use the same. Ten simulated crashes, each restored from a snapshot, give the same output digest as an uninterrupted run. The larger memory there is the snapshot text itself, about 8 MB, and the engine that it replaces.
 
@@ -125,12 +146,9 @@ The rules find the incidents in all sets, and the remaining errors come from mis
 - A correction is recomputed only for the last 40 verdicts of a subject.
 - The replay runs in one thread. The simple monitor is much faster, because it reads one feed and explains nothing.
 
-## Neighbouring modules
-
-The adapters take the modules of #21, #22, #25 and #26 as arguments and import none of them. `integration/neighbours.test.mjs` runs all eight adapter tests against the real modules on `main`. The receipt requires that check, so a skipped test there is not a pass.
-
 ## Still needed from others
 
+- **#25, #26, #21 and #22** are on `main` now. `integration/neighbours.test.mjs` tests the adapters against them.
 - **An independent reviewer** has to repeat the receipt.
 - **Real use** needs cleared calibration data, a decision on thresholds and a person's approval. None of that is part of #50.
 
@@ -140,7 +158,7 @@ The adapters take the modules of #21, #22, #25 and #26 as arguments and import n
 node test/domain/anomalies/receipt.mjs --compare test/domain/anomalies/receipts
 ```
 
-This runs every test, score and replay again and compares the digests. It takes about 4 minutes on four cores. `measurements.v1.json` has the results for each family.
+This runs every test, score and replay again and compares the digests. It takes about 5 minutes on four cores. `measurements.v1.json` has the results for each family.
 
 ```bash
 node test/domain/anomalies/mutation/mutate.mjs --per-file 14
