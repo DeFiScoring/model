@@ -122,7 +122,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     entries({ as_of }) {
       const time = utcMs(as_of), state = load(), statuses = statusesAt(state, time);
       if (Number.isNaN(time)) fail("usage", "as_of_required");
-      return [...state.entries.values()].filter((e) => utcMs(e.at) <= time).map((e) => ({ id: e.experience.id, kind: e.experience.kind, repo: e.experience.repo, parents: e.experience.parents, base: e.experience.body.pre_fix_sha ?? null, revision: e.experience.body.post_fix_sha ?? null, argv: e.experience.body.test?.argv ?? [], status: state.live(nodeOf(e.experience.id)) ? statuses.get(e.experience.id) : "withdrawn" })).sort((a, b) => compare(a.id, b.id));
+      return [...state.entries.values()].filter((e) => utcMs(e.at) <= time).map((e) => ({ id: e.experience.id, kind: e.experience.kind, repo: e.experience.repo, parents: e.experience.parents, supersedes: e.experience.supersedes, base: e.experience.body.pre_fix_sha ?? null, revision: e.experience.body.post_fix_sha ?? null, argv: e.experience.body.test?.argv ?? [], status: state.live(nodeOf(e.experience.id)) ? statuses.get(e.experience.id) : "withdrawn" })).sort((a, b) => compare(a.id, b.id));
     },
     /** Applies new revocations to everything derived and returns the memories and plans that changed. */
     refresh: () => load().changed,

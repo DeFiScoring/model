@@ -54,7 +54,7 @@ npm run dsi -- research maintain SCOPE.json --at 2026-02-01T00:00:00Z --dry-run
 
 ```json
 {"schema": "dsi.maintenance-scope.v1", "id": "scope.nightly",
- "inputs": {"before": "last.json", "after": "now.json", "reliability": "check.json", "withdrawn": "revoked.json", "release": "release.json", "plans": "plans.json"},
+ "inputs": {"before": "last.json", "after": "now.json", "reliability": "check.json", "withdrawn": "revoked.json", "exclusion": "exclusion.json", "release": "release.json", "plans": "plans.json"},
  "history": {"clone": "CHECKOUT", "repo": "owner/name", "branch": "main"},
  "limits": {"max_gaps": 500, "max_input_bytes": 20000000}}
 ```
@@ -69,12 +69,12 @@ npm run dsi -- research maintain SCOPE.json --at 2026-02-01T00:00:00Z --dry-run
 | `release` | Lists records whose admission no longer holds, as proposals |
 
 - Every input is optional except the limits. A step without its input says `not_run`.
-- `withdrawn` is a list of IDs, or `{ "sequence": 3, "withdrawn": [...] }`. `history` and `plans` need the second form when memory exists, because an older state would bring revoked material back.
+- `withdrawn` is a list of IDs, or `{ "sequence": 3, "withdrawn": [...] }`. `history` and `plans` need the second form when memory exists, because an older state would bring revoked material back. `plans` also needs the `exclusion` list of the evaluation owner.
 - **`--dry-run` writes nothing**, not even an empty directory, and prints the same receipt.
 - The same scope, inputs and time are one run. When it is complete, a repetition returns the stored receipt.
 - After an interruption, start the same command again. Finished steps are not repeated. A step that was cut off runs again and adds nothing twice. Ctrl-C and SIGTERM stop the run between two steps.
 - A failed step is named, the others go on, and the command fails. More gaps than `max_gaps` fail the step and store none of them.
-- `history` reads only commits after the last run, unless an entry was added since then. When the branch was rewritten, it fails. After someone has looked, use a new scope `id`, which reads the whole branch.
+- `history` reads only commits after the last run. It reads the whole branch when an entry was added, when the scope names something else, or when the last run met a commit that it did not know. `reverted` is new in this run, and `all_reverted` is the state. When the branch was rewritten, it fails. After someone has looked, use a new scope `id`, which reads the whole branch.
 - The run admits nothing, releases nothing and writes nowhere outside `DSI_HOME`. Receipts hold IDs, counts and digests. They are in `DSI_HOME/research/maintenance`.
 
 Nothing here installs a schedule. An operator can call the command from cron, with the directories of that machine:

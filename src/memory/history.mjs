@@ -66,7 +66,7 @@ export function syncHistory(memory, { clone, repo, branch, since = null, at, dry
   }
   const was = new Map(before.map((e) => [e.id, e.status]));
   if (dry_run) {
-    const gone = new Set(reverted), next = () => before.filter((e) => !gone.has(e.id) && e.status === "current" && e.parents.some((p) => gone.has(p)));
+    const gone = new Set(reverted), next = () => before.filter((e) => !gone.has(e.id) && e.status === "current" && e.parents.some((p) => p !== e.supersedes && gone.has(p)));
     for (let more = next(); more.length; more = next()) for (const e of more) gone.add(e.id);
     return { head, reverted, dependents: [...gone].filter((id) => !reverted.includes(id)), check, unresolved };
   }

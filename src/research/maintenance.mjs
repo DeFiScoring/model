@@ -18,7 +18,7 @@ import { QUESTIONS } from "./questions.mjs";
 import { reliabilityFindings } from "./reliability.mjs";
 import { diffSnapshots } from "./snapshot.mjs";
 
-export const INPUTS = Object.freeze(["before", "after", "reliability", "withdrawn", "release", "plans"]);
+export const INPUTS = Object.freeze(["before", "after", "reliability", "withdrawn", "exclusion", "release", "plans"]);
 const text = (x) => typeof x === "string" && x.length > 0 && x.length <= 1000, whole = (n, max) => Number.isSafeInteger(n) && n > 0 && n <= max;
 
 /** The scope names every file and repository that a run may read. Nothing is searched for, and nothing has a default. */
@@ -69,14 +69,17 @@ export function maintenanceSteps({ scope, inputs, queue, memory, worklist = null
     ["history", ({ dry_run, last }) => {
       if (!scope.history) return NOT_GIVEN;
       if (!memory) return { status: "not_run", reason: "no_memory" };
-      const known = digest(memory.entries({ as_of: at }).map((e) => e.id));
-      // Only new commits are read. An entry that was added since then can rest on an older revert, so then all are read.
-      const since = last?.entries === known ? last.head : null, { head, reverted, dependents, check, unresolved } = syncHistory(memory, { ...scope.history, since, at, dry_run });
-      return { status: "done", since, head, entries: known, reverted, dependents, check, unresolved };
+      const known = digest([scope.history, memory.entries({ as_of: at }).map((e) => e.id)]);
+      // Only new commits are read. Everything is read again when an entry was added, when the scope names something else,
+      // or when the last run met a commit that it did not know. Otherwise a revert could be missed for ever.
+      const since = last?.basis === known && !last.unresolved.length && !last.check.some((c) => c.reason === "source_commit_unknown") ? last.head : null, { head, reverted, dependents, check, unresolved } = syncHistory(memory, { ...scope.history, since, at, dry_run });
+      return { status: "done", since, head, basis: known, reverted, dependents, check, unresolved, all_reverted: memory.entries({ as_of: at }).filter((e) => e.repo === scope.history.repo && e.status === "reverted").map((e) => e.id) };
     }],
     ["plans", () => {
       if (!inputs.plans) return NOT_GIVEN;
       if (!memory) return { status: "not_run", reason: "no_memory" };
+      // Without the list nobody knows which entries may still be shown, and then every plan would look stale.
+      if (!inputs.exclusion) return { status: "not_run", reason: "no_exclusion_list" };
       if (!Array.isArray(inputs.plans)) fail("usage", "plan_malformed");
       const access = openAccess(memory), plans = inputs.plans.map((p) => access.checkPlan({ plan_id: p?.plan_id, memory_ids: p?.memory_ids, as_of: at }));
       return { status: "done", checked: plans.length, stale: plans.filter((p) => p.status === "stale") };
@@ -112,8 +115,9 @@ export async function runMaintenance({ scope, input_digests, steps, at, journal 
       if (done) return done.result;
       const last = entries.findLast((e) => e.type === "step" && e.scope === scope.id && e.name === name && e.result.status === "done")?.result ?? null;
       let result;
-      // A step that cannot run does not stop the others. It is tried again the next time.
-      try { result = fn({ dry_run, last }); } catch (e) { if (!(e instanceof DsiError)) throw e; result = { status: "failed", kind: e.kind, code: e.code }; }
+      // A step that cannot run does not stop the others. It is tried again the next time. A message could hold text of
+      // an input, so only its kind is written down.
+      try { result = fn({ dry_run, last }); } catch (e) { result = { status: "failed", ...(e instanceof DsiError ? { kind: e.kind, code: e.code } : { kind: "internal", code: "unexpected_error", error: e?.name ?? "unknown" }) }; }
       if (!dry_run) journal.append({ type: "step", run, scope: scope.id, name, result });
       return result;
     };

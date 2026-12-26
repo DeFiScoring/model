@@ -36,7 +36,7 @@ A decision or a review finding needs a citation and the same approval. If it cit
 
 - `advice({ repo, as_of, paths, fingerprint, kind, environment, replay })` returns current entries that an authenticated person approved. `status` is `ok`, `ambiguous` or `none`, and `none` means that nothing is proven.
 - `not_advice` holds the rest and the reason: ended entries with their status and cause but without the repair, entries that nobody authenticated, entries for another environment, and counts.
-- `checkPlan({ plan_id, memory_ids, as_of })` says `stale` as soon as one entry was reverted, replaced, withdrawn, expired or is unknown. A plan has to keep the IDs that it was built on. Check it again right before the work starts.
+- `checkPlan({ plan_id, memory_ids, as_of })` says `stale` as soon as one entry was reverted, replaced, withdrawn, expired, is unknown, was approved by nobody that was authenticated, or may not be shown any more. A plan has to keep the IDs that it was built on. Check it again right before the work starts.
 - `lookup()` is the call below, so `priorExperience()` in `src/planning` takes the object as it is.
 
 ## Reading

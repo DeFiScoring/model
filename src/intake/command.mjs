@@ -116,7 +116,7 @@ export async function run(argv, io) {
   if (action === "inventory") { const { report, ok } = inventory(store.root, input, now, by); return say(report, ok); }
   if (action === "review") return say(refresh(files()));
   if (action === "decide") {
-    const f = files(), review = checkReview(json(read(input)), inventoried(f).draft);
+    const f = files(), review = checkReview(json(read(input)), inventoried(f).draft, log().entries());
     if (Date.parse(review.decided_at) > Date.parse(now) + 300_000) fail("refused", "review_from_future");
     // A review that makes no valid manifest is refused before it is written down.
     const event = { review, at: now };
@@ -131,6 +131,8 @@ export async function run(argv, io) {
     return say({ ...s, review_queue: queue?.counts ?? null, private_files: ["intake-status.json"] });
   }
   if (action === "history") return say({ schema: "dsi.source-history.v1", candidate_id: input, versions: sourceHistory(store.loadIndex(), input) });
+  // The log decides, and not a file that was written before the last review.
+  if (values.approved) refresh(files());
   const base = path.resolve(input), own = path.join(base, "manifest.json"), file = values.approved ? path.join(store.root, "approved-manifest.json") : path.resolve(values.manifest ?? own);
   return say(importExport({ store, manifestBytes: read(file), files: readExport(base, { all: file !== own }), imported_at: now }));
 }

@@ -22,7 +22,7 @@ Put each download in its own folder under `DSI_HOME/research/inbox`. All lists b
 
 | Step | Command | Result |
 |---|---|---|
-| 1 | `dsi intake discover` | Which folders are new, changed or already imported. It opens nothing |
+| 1 | `dsi intake discover` | Which folders are new, changed or already imported. It stores nothing but this list |
 | 2 | `dsi intake inventory DIR --exported-by NAME` | Changes since the last time, and a draft manifest with every file on hold |
 | 3 | `dsi intake review` | `review-queue.json` with files that need a person, and `review-template.json` to fill in |
 | 4 | `dsi intake decide REVIEW.json` | Records the decisions for exactly these bytes |
@@ -32,7 +32,8 @@ Put each download in its own folder under `DSI_HOME/research/inbox`. All lists b
 
 - The reviewer is not the exporter. A changed file closes itself until someone reviews the new bytes, and the old version stays.
 - **Opening a file grants no use.** It may then be read by the import. Search, embedding and training each need a grant.
-- Evaluation files cannot be opened.
+- Evaluation files cannot be opened. A file that one review marked as evaluation material stays closed, whatever a later review says.
+- The decision with the latest date counts. A reviewer who later exports the same file has not reviewed that export.
 - The reviewer's name is a claim here. The admission in #8 is what has to be authenticated.
 
 ## Rules

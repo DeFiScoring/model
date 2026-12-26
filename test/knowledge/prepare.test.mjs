@@ -40,7 +40,7 @@ test("a file that can be read has no right to any use until someone grants it", 
 test("the worklist says what each passage still needs", (t) => {
   const { prepare, candidates, all } = desk(t), [c] = candidates(), id = recordId(c), of = (o) => prepare(o).lines.find((l) => l.record_id === id);
   assert.equal(of({}).status, "needs_decision"); assert.deepEqual(of({ grants: [], framings: {} }).blockers, ["no_grant", "no_framing"]); assert.deepEqual(of({ grants: [...all.grants, { ...grantFor(c.citation.source_id), grant_id: "grant-2" }] }).blockers, ["several_grants"]);
-  assert.deepEqual(of({ grants: [grantFor(c.citation.source_id, { rights: { storage: false, indexing: false, rag: false, embedding: false } })] }).blockers, ["storage_not_granted"]); assert.deepEqual(of({ at: "2030-01-01T00:00:00Z" }).blockers, ["grant_not_in_force"]); assert.deepEqual(of({ framings: { [id]: { ...framingFor(), note: "x" } } }).blockers, ["framing_malformed"]);
+  assert.deepEqual(of({ grants: [grantFor(c.citation.source_id, { rights: { storage: false, indexing: false, rag: false, embedding: false } })] }).blockers, ["storage_not_granted"]); assert.deepEqual(of({ at: "2030-01-01T00:00:00Z" }).blockers, ["grant_not_in_force", "review_expired"]); assert.deepEqual(of({ framings: { [id]: { ...framingFor(), note: "x" } } }).blockers, ["framing_malformed"]);
   const held = of({ exclusion: exclusionList({ version: "x", ids: [c.candidate_id] }) }); assert.deepEqual(held.blockers, ["evaluation_material"]); assert.ok(!("source_id" in held)); assert.deepEqual(prepare({ exclusion: null }).counts, { blocked: 2 }); assert.ok(!JSON.stringify(prepare()).includes("Bridges"));
 });
 test("a decision for the old subject admits nothing and is named as such", async (t) => {
@@ -70,4 +70,10 @@ test("the command prints counts, keeps the list private and blocks everything wi
   const r = await run({ ...USE }); assert.equal(r.code, 1); assert.deepEqual(r.report.blockers, { evaluation_material: 2 }); assert.ok(r.report.exclusion.startsWith("missing"));
   assert.deepEqual((await run({ ...USE, exclusion: { version: "x" } })).report.blockers, { no_grant: 2, no_framing: 2 }); assert.deepEqual((await run({ ...USE })).report.rights.training, { unknown: 2 }); assert.ok(fs.existsSync(path.join(base, "research", "release-worklist.json")));
   await assert.rejects(run({ ...USE, key: 1 }), { code: "invalid_arguments" }); await assert.rejects(command.run(["prepare", file], {}), { code: "invalid_arguments" });
+});
+test("an admission ends with its review date, and one that fits the source again counts again", async (t) => {
+  const { prepare, candidates, input, log, all } = desk(t), o = office(t, log), c = candidates()[0], id = recordId(c), of = (w) => w.lines.find((l) => l.record_id === id), other = framingFor({ title: "New title" }), swapped = { framings: { ...all.framings, [id]: other } };
+  await o.admit(input(c)); await o.admit(input(c, { framing: other })); assert.equal(log.entries().length, 2);
+  for (const [w, title] of [[prepare(), framingFor().title], [prepare(swapped), "New title"]]) { assert.equal(of(w).status, "admitted"); assert.deepEqual(releasable(w, log).map((r) => r.title), [title]); }
+  const late = framingFor({ review_expires_at: AT }), w = prepare({ framings: { ...all.framings, [id]: late } }); assert.deepEqual(of(w).blockers, ["review_expired"]); assert.deepEqual(w.propose_withdrawal.map((x) => x.reason), ["review_expired"]);
 });

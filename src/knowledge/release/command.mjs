@@ -15,7 +15,7 @@ export const name = "release";
 export const summary = "What a knowledge release still needs: release prepare INPUT.json --at TIME";
 const INPUT = ["grants", "framings", "exclusion", "purpose", "audience", "decisions"];
 
-/** Reads the store and the admission log and writes neither. input: the content of INPUT.json. */
+/** Changes no record and no admission. Opening a store that does not exist creates its empty directories. input: the content of INPUT.json. */
 export function worklistFrom(input, { env, at }) {
   const { grants = [], framings = {}, exclusion, purpose, audience, decisions = [] } = input ?? {};
   if (Object.keys(input ?? {}).some((k) => !INPUT.includes(k)) || !Array.isArray(grants) || !Array.isArray(decisions) || framings === null || typeof framings !== "object" || typeof purpose !== "string" || typeof audience !== "string") fail("usage", "invalid_arguments", `input: ${INPUT.join(", ")}`);

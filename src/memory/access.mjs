@@ -40,10 +40,14 @@ export function openAccess(memory) {
         },
       };
     },
-    /** A plan is stale as soon as one entry was reverted, replaced, withdrawn, expired or is unknown. Then it has to be made again. */
+    /**
+     * A plan is stale as soon as one entry was reverted, replaced, withdrawn or expired, is unknown, was approved by
+     * nobody that was authenticated, or may not be shown any more. Then it has to be made again.
+     */
     checkPlan({ plan_id, memory_ids, as_of }) {
       if (typeof plan_id !== "string" || !Array.isArray(memory_ids) || memory_ids.some((x) => typeof x !== "string")) fail("usage", "plan_malformed");
-      const now = new Map(memory.entries({ as_of }).map((e) => [e.id, e.status])), reasons = [...new Set(memory_ids)].sort(compare).map((id) => ({ id, status: now.get(id) ?? "unknown" })).filter((x) => x.status !== "current");
+      const now = new Map(memory.entries({ as_of }).map((e) => [e.id, e.status])), { hits } = lookup({ as_of }), shown = new Map(hits.map((h) => [h.id, h.authenticated === true && h.trust === "reviewed" ? "current" : "not_authenticated"]));
+      const reasons = [...new Set(memory_ids)].sort(compare).map((id) => ({ id, status: now.get(id) === "current" ? shown.get(id) ?? "withheld" : now.get(id) ?? "unknown" })).filter((x) => x.status !== "current");
       return { plan_id, status: reasons.length ? "stale" : "current", reasons };
     },
   });

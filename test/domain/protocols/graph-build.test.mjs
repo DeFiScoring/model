@@ -53,6 +53,21 @@ test("a relation without its words, with a dead source or with a false observati
 });
 test("an address has to be in its record, and an earlier relation cannot be changed or dropped", () => {
   const real = `0x${"ab".repeat(20)}`, at = (text) => ({ passages: [p("doc.one", `${text} first version of Alpha`)], entities: [...entities, entity("c", "contract", "C", { network: "eip155:1", address: { value: real, source_id: "doc.one" } })] }); assert.ok(build(at(real.toUpperCase().replace("0X", "0x"))).graph); assert.deepEqual(why(at("No address.")), ["address_not_in_record"]);
-  const previous = build().graph; assert.ok(build({ previous }).graph); assert.deepEqual(why({ previous, assertions: [says({ review_expires_at: "2026-10-01T00:00:00Z" })] }), ["history_rewritten"]); assert.deepEqual(why({ previous, assertions: [] }), ["history_rewritten"]);
+  const previous = build().graph; assert.ok(build({ previous }).graph); assert.deepEqual(why({ previous, assertions: [says({ review_expires_at: "2026-10-01T00:00:00Z" })] }), ["history_rewritten"]); assert.deepEqual(build({ previous, assertions: [], entities: [] }).graph.relations, previous.relations, "what was said stays");
   assert.ok(build({ previous, assertions: [says(), says({ id: "r-two", replaces: "r-one", known_at: D(4) })] }).graph);
+});
+test("a withdrawn copy still connects its groups", () => {
+  const x = edit((g_, s, r) => { r("swap-v").sources.push({ source_id: "s-method", locator: "line 1" }); r("swap-v").known_at = D(6); for (const [id, group] of [["s-link-a", s("s-swap").upstream_group], ["s-link-b", s("s-method").upstream_group]]) g_.sources.push({ ...s("s-method"), id, upstream_group: group, digest: "e".repeat(64), record_id: `doc.${id}` }); });
+  for (const o of [{}, { withdrawn: ["s-link-a"] }, { hidden: ["doc.s-link-a"] }]) assert.equal(supportFor(view(x, 25, o), CLAIM).support, "single_origin", JSON.stringify(o));
+  assert.equal(sharedDependencies(view(syntheticGraph(), 20), ["market-one", "market-one"]).code, "two_entities_needed");
+});
+test("a replaced record, one whose review ends earlier and a longer number are no evidence", () => {
+  assert.deepEqual(why({ passages: [passages[0], { ...passages[1], supersedes: ["doc.one"] }] }), ["source_state_not_usable"]); assert.deepEqual(why({ passages: [{ ...passages[0], review_expires_at: D(10) }] }), ["review_outlasts_its_sources"]);
+  const real = `0x${"ab".repeat(20)}`, c = (text, o = {}) => ({ passages: [p("doc.one", `${text} first version of Alpha`, o)], entities: [...entities, entity("c", "contract", "C", { network: "eip155:1", address: { value: real, source_id: "doc.one" } })] });
+  assert.deepEqual(why(c(`Transaction ${real}${"cd".repeat(12)}.`)), ["address_not_in_record"]); assert.deepEqual(why({ ...c(`At ${real}.`, { source_state: "rejected" }), assertions: [] }), ["source_state_not_usable"]);
+});
+test("a graph goes on after a source was withdrawn, and its origin is not forgotten", () => {
+  const shared = passages.map((x) => ({ ...x, lineage: [x.citation.source_id, root] })), previous = build({ passages: shared }).graph, next = build({ previous, passages: [{ ...passages[1] }, p("doc.three", "Another text says that Alpha V1 is a version of Alpha.", { lineage: [passages[0].citation.source_id] })], entities: [], assertions: [says({ id: "r-two", support: [{ record_id: "doc.two", quote: "lists Alpha V1 as a version" }], known_at: D(4) })] });
+  assert.deepEqual(next.problems, []); assert.deepEqual(next.weakened, [{ relation_id: "r-one", source_id: "doc.one", reason: "not_released" }]); assert.deepEqual(next.graph.relations.map((r) => r.id), ["r-one", "r-two"]);
+  assert.deepEqual(view(next.graph, 5, { withdrawn: ["doc.one"] }).relations.map((r) => r.id), ["r-two"]); assert.deepEqual(why({ previous, passages: [{ ...passages[0], digest: "f".repeat(64) }], assertions: [], entities: [] }), ["record_text_changed"]); assert.deepEqual(why({ assertions: [says(), says()] }), ["assertion_listed_twice"]);
 });

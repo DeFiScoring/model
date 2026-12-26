@@ -14,16 +14,20 @@ const tally = (xs) => { const n = {}; for (const x of xs) n[x] = (n[x] ?? 0) + 1
  * index: the index of the intake store. Every entry gets one status and the next step.
  */
 export function classifyExports(found, index) {
-  const done = new Set(index.snapshots.map((s) => s.snapshot_id));
+  const done = new Set(index.snapshots.map((s) => s.snapshot_id)), stored = new Set(Object.values(index.records).flatMap((r) => r.versions.map((v) => v.object_digest)));
   const entries = found.map(({ name, kind, files }) => {
     if (kind === "special") return { name, status: "refused", code: "export_special_file" };
     if (kind === "file") return { name, status: "loose_file", next: /\.xlsx$/i.test(name) ? "register or inventory" : "inventory" };
     if (!files.size) return { name, status: "empty" };
     const manifest = files.get("manifest.json");
-    if (!manifest) return { name, status: "download", files: files.size, next: "inventory" };
+    if (!manifest) {
+      // A plain download is recognised by its bytes, because its manifest stays in the private store.
+      const known = [...files.values()].filter((b) => stored.has(sha256(b))).length;
+      return known === files.size ? { name, status: "imported", files: files.size } : { name, status: known ? "changed" : "download", files: files.size, next: "inventory" };
+    }
     const snapshot_id = `snp_${sha256(manifest).slice(0, 32)}`;
-    if (done.has(snapshot_id)) return { name, status: "imported", snapshot_id };
     try { verifyBundle(manifest, new Map([...files].filter(([p]) => p !== "manifest.json"))); } catch (e) { if (!(e instanceof DsiError)) throw e; return { name, status: "invalid", code: e.code }; }
+    if (done.has(snapshot_id)) return { name, status: "imported", snapshot_id };
     return { name, status: "ready", snapshot_id, files: files.size - 1, next: "import" };
   }).sort((a, b) => compare(a.name, b.name));
   return { schema: "dsi.export-discovery.v1", counts: tally(entries.map((e) => e.status)), entries };
@@ -32,40 +36,44 @@ export function classifyExports(found, index) {
 const ITEM = ["source_key", "sha256", "disposition", "access_class", "source_state", "reason"], OPTIONAL = ["tabs", "attribution", "original_ids", "supersedes", "family", "eval_holdout"];
 /**
  * A review names every file by its key and digest. It is stored as given, so that a later question finds who opened
- * what and why. draft: the manifest from the last inventory, in which everything is on hold.
+ * what and why. draft: the manifest from the last inventory, in which everything is on hold. log: earlier reviews.
  */
-export function checkReview(review, draft) {
+export function checkReview(review, draft, log = []) {
   const bad = (what) => fail("review_malformed", what);
   if (!hasExactly(review, ["schema", "reviewer", "decided_at", "items"]) || review.schema !== "dsi.intake-review.v1" || typeof review.reviewer !== "string" || !review.reviewer.trim() || !isUtc(review.decided_at) || !Array.isArray(review.items) || !review.items.length) bad("fields");
   if (sameIdentity(review.reviewer, draft.exported_by)) fail("self_review", "the exporter cannot open a file");
-  const byKey = new Map(draft.members.map((m) => [m.source_key, m])), seen = new Set();
+  const byKey = new Map(draft.members.map((m) => [m.source_key, m])), seen = new Set(), closed = evaluationKeys(log);
   for (const x of review.items) {
     if (!isObj(x) || ITEM.some((k) => !Object.hasOwn(x, k)) || Object.keys(x).some((k) => ![...ITEM, ...OPTIONAL].includes(k))) bad("item fields");
-    if (!DIGEST.test(x.sha256) || !["import", "hold"].includes(x.disposition) || !ACCESS.includes(x.access_class) || !SOURCE_STATES.includes(x.source_state) || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 500) bad("item");
+    if (!DIGEST.test(x.sha256) || !["import", "hold"].includes(x.disposition) || !ACCESS.includes(x.access_class) || !SOURCE_STATES.includes(x.source_state) || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 500 || (present(x.eval_holdout) && typeof x.eval_holdout !== "boolean")) bad("item");
     if (seen.has(x.source_key)) bad("one file is listed twice");
     seen.add(x.source_key);
     const m = byKey.get(x.source_key);
     if (!m) fail("review_of_unknown_file");
     if (m.sha256 !== x.sha256) fail("review_of_other_bytes", "the file changed after it was reviewed");
-    if (x.disposition === "import" && (x.eval_holdout === true || m.eval_holdout === true || evaluationPath(m.path))) fail("evaluation_material", "a file of the evaluation stays closed");
+    if (x.disposition === "import" && (x.eval_holdout === true || m.eval_holdout === true || closed.has(x.source_key) || evaluationPath(m.path))) fail("evaluation_material", "a file of the evaluation stays closed");
   }
   return review;
 }
 
-/** The last decision about each source. log: [{ review, at }] in the order in which it was written. */
+/** Sources that any review ever named as evaluation material. A later review that leaves this out does not open them. */
+const evaluationKeys = (log) => new Set(log.flatMap(({ review }) => review.items.filter((i) => i.eval_holdout === true).map((i) => i.source_key)));
+/** The last decision about each source, by the time of the decision. log: [{ review, at }] in the order in which it was written. */
 function decisions(log) {
   const last = new Map();
-  for (const { review, at } of log) for (const item of review.items) last.set(item.source_key, { ...item, reviewer: review.reviewer, decided_at: review.decided_at, logged_at: at });
+  for (const { review, at } of [...log].sort((a, b) => utcMs(a.review.decided_at) - utcMs(b.review.decided_at))) for (const item of review.items) last.set(item.source_key, { ...item, reviewer: review.reviewer, decided_at: review.decided_at, logged_at: at });
   return last;
 }
-const statusOf = (m, d) => (!d ? "to_review" : d.sha256 !== m.sha256 ? "changed_since_review" : d.disposition === "import" ? "opened" : "kept_closed");
+/** Someone who reviewed a file and later exported it has not reviewed that export independently. */
+const own = (d, draft) => sameIdentity(d.reviewer, draft.exported_by);
+const statusOf = (m, d, draft) => (!d || own(d, draft) ? "to_review" : d.sha256 !== m.sha256 ? "changed_since_review" : d.disposition === "import" ? "opened" : "kept_closed");
 
 /** What a person still has to look at, most useful first. report and change come from the last inventory. */
 export function reviewQueue({ draft, report, change, log }) {
-  const last = decisions(log), needed = new Map(report.lines.flatMap((l) => l.paths.map((p) => [p, l.id]))), status = new Map(change.lines.map((l) => [l.path, l.status])), same = new Map(change.duplicates.flatMap((g) => g.map((p) => [p, g.filter((x) => x !== p)])));
+  const last = decisions(log), closed = evaluationKeys(log), needed = new Map(report.lines.flatMap((l) => l.paths.map((p) => [p, l.id]))), status = new Map(change.lines.map((l) => [l.path, l.status])), same = new Map(change.duplicates.flatMap((g) => g.map((p) => [p, g.filter((x) => x !== p)])));
   const items = draft.members.map((m) => ({
-    source_key: m.source_key, path: m.path, sha256: m.sha256, bytes: m.bytes, status: statusOf(m, last.get(m.source_key)), change: status.get(m.path) ?? "added", required_export: needed.get(m.path) ?? null, same_content_as: same.get(m.path) ?? [],
-    ...(m.eval_holdout ? { evaluation_material: true } : {}), ...(last.has(m.source_key) ? { last_review: { reviewer: last.get(m.source_key).reviewer, decided_at: last.get(m.source_key).decided_at, disposition: last.get(m.source_key).disposition } } : {}),
+    source_key: m.source_key, path: m.path, sha256: m.sha256, bytes: m.bytes, status: statusOf(m, last.get(m.source_key), draft), change: status.get(m.path) ?? "added", required_export: needed.get(m.path) ?? null, same_content_as: same.get(m.path) ?? [],
+    ...(m.eval_holdout || closed.has(m.source_key) ? { evaluation_material: true } : {}), ...(last.has(m.source_key) ? { last_review: { reviewer: last.get(m.source_key).reviewer, decided_at: last.get(m.source_key).decided_at, disposition: last.get(m.source_key).disposition } } : {}),
   }));
   const rank = (x) => (x.evaluation_material ? 8 : 0) + (x.status === "changed_since_review" ? 0 : x.status === "to_review" ? 2 : 4) + (x.required_export ? 0 : 1);
   items.sort((a, b) => rank(a) - rank(b) || compare(a.path, b.path));
@@ -82,10 +90,11 @@ export const reviewTemplate = (queue) => ({
  * loosen a label for a second export of the same time.
  */
 export function approvedManifest({ draft, log }) {
-  const last = decisions(log), used = [];
+  const last = decisions(log), closed = evaluationKeys(log), used = [];
   const members = draft.members.map((m) => {
     const d = last.get(m.source_key);
-    if (!d || d.sha256 !== m.sha256) return m;
+    if (closed.has(m.source_key)) return { ...m, eval_holdout: true };
+    if (!d || d.sha256 !== m.sha256 || own(d, draft)) return m;
     used.push(d);
     return { ...m, disposition: d.disposition, access_class: d.access_class, source_state: d.source_state, ...Object.fromEntries(OPTIONAL.filter((k) => present(d[k])).map((k) => [k, d[k]])) };
   });

@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { pretty, sha256 } from "../lib/canonical.mjs";
 import { EXIT, fail } from "../lib/errors.mjs";
 import { stateRoot, storeDir } from "../lib/state-dir.mjs";
+import { exclusionList } from "../knowledge/release/exclusion.mjs";
 import { createImpactMap } from "../knowledge/release/impact.mjs";
 import { worklistFrom } from "../knowledge/release/command.mjs";
 import { openJournal } from "../memory/journal.mjs";
@@ -35,8 +36,8 @@ async function maintain(file, { at, dry_run, io }) {
   // Opening a store creates its directory. A dry run leaves the disk as it is, so it only opens what is there.
   const may = (dir) => !dry_run || fs.existsSync(path.join(dir, "journal.jsonl")), given = inputs.withdrawn ?? [], ids = Array.isArray(given) ? given : given?.withdrawn;
   const queue = may(dirs.queue) ? openQueue({ dir: dirs.queue, watermark: mark("research-queue.json"), withdrawn: () => ids }) : null;
-  const memory = fs.existsSync(path.join(dirs.verified, "journal.jsonl")) ? openMemory({ attempts: dirs.attempts, verified: dirs.verified, watermarks: path.join(root, "watermarks"), impact: createImpactMap(), exclusion: null, revocations: () => (Array.isArray(given) ? null : given) }) : null;
-  const journal = may(dirs.log) ? openJournal({ dir: dirs.log, watermark: mark("maintenance.json") }) : null, worklist = inputs.release && fs.existsSync(path.join(root, "research")) ? () => worklistFrom(inputs.release, { env, at }).worklist : null;
+  const memory = fs.existsSync(path.join(dirs.verified, "journal.jsonl")) ? openMemory({ attempts: dirs.attempts, verified: dirs.verified, watermarks: path.join(root, "watermarks"), impact: createImpactMap(), exclusion: inputs.exclusion ? exclusionList(inputs.exclusion) : null, revocations: () => (Array.isArray(given) ? null : given) }) : null;
+  const journal = may(dirs.log) ? openJournal({ dir: dirs.log, watermark: mark("maintenance.json") }) : null, worklist = inputs.release && fs.existsSync(path.join(root, "research", "objects")) ? () => worklistFrom(inputs.release, { env, at }).worklist : null;
   const stop = new AbortController(), halt = () => stop.abort(), signals = ["SIGINT", "SIGTERM"];
   for (const s of signals) process.once(s, halt);
   try {

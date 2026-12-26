@@ -19,6 +19,12 @@ function originsOf(sources) {
   }
   return new Map(sources.map((s) => [s.id, root(s.upstream_group)]));
 }
+/** The same groups, each named after one that the reader can see. A copy that is gone still connects its groups. */
+function visibleOrigins(sources, shown) {
+  const all = originsOf(sources), name = new Map();
+  for (const s of sources) if (shown.has(s.id)) { const o = all.get(s.id), had = name.get(o); if (had === undefined || compare(s.upstream_group, had) < 0) name.set(o, s.upstream_group); }
+  return new Map([...shown.keys()].map((id) => [id, name.get(all.get(id))]));
+}
 
 /** Sources that were withdrawn, by their own ID or that of their record, or because they hold the same bytes as one. */
 function withdrawnSources(graph, withdrawn) {
@@ -36,7 +42,7 @@ export function asOfGraph(graph, { at, known_at }, { withdrawn = [], hidden = []
   const time = utcMs(at), now = utcMs(known_at);
   if (Number.isNaN(time) || Number.isNaN(now)) fail("as_of_required", "at and known_at");
   const gone = withdrawnSources(graph, withdrawn), unseen = new Set(hidden), sources = new Map(graph.sources.filter((s) => utcMs(s.first_known_at) <= now && !gone.has(s.id) && !unseen.has(s.record_id)).map((s) => [s.id, s]));
-  const known = graph.relations.filter((r) => utcMs(r.known_at) <= now), origins = originsOf([...sources.values()]), replaced = new Set(known.map((r) => r.replaces).filter(Boolean)), current = [], hypotheses = [], scheduled = [], excluded = [];
+  const known = graph.relations.filter((r) => utcMs(r.known_at) <= now), origins = visibleOrigins(graph.sources.filter((s) => utcMs(s.first_known_at) <= now), sources), replaced = new Set(known.map((r) => r.replaces).filter(Boolean)), current = [], hypotheses = [], scheduled = [], excluded = [];
   for (const r of known) {
     const live = r.sources.filter((x) => sources.has(x.source_id)), drop = (reason) => excluded.push({ relation_id: r.id, subject: r.subject, predicate: r.predicate, object: r.object, reason, source_ids: r.sources.map((x) => x.source_id) });
     if (replaced.has(r.id)) drop("replaced");
@@ -134,9 +140,10 @@ export function supportFor(view, { subject, predicate, object }) {
   return same.length ? { status: "ok", relation_ids: same.map((r) => r.id), sources: new Set(same.flatMap((r) => r.sources.map((s) => s.source_id))).size, origins, support: origins.length > 1 ? "corroborated" : "single_origin", disputed: same.some((r) => r.disputed === true) } : abstain("not_stated");
 }
 /** What several entities have in common below them: a bridge, an oracle, a token or a contract that can reach all of them. */
-export function sharedDependencies(view, ids) {
+export function sharedDependencies(view, wanted) {
+  const ids = [...new Set(wanted)];
   const each = ids.map((id) => dependenciesOf(view, id)), bad = each.find((x) => x.status !== "ok");
-  if (bad || new Set(ids).size < 2) return bad ?? abstain("two_entities_needed");
+  if (bad || ids.length < 2) return bad ?? abstain("two_entities_needed");
   const by = new Map();
   each.forEach((x, i) => { for (const d of x.dependencies) by.set(d.entity, [...(by.get(d.entity) ?? []), { of: ids[i], path: d.path }]); });
   return { status: "ok", shared: [...by].filter(([, v]) => v.length > 1).sort((a, b) => b[1].length - a[1].length || compare(a[0], b[0])).map(([entity, v]) => ({ entity, kind: view.entities.get(entity).kind, reaches: v })) };

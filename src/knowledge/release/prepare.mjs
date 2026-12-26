@@ -35,7 +35,7 @@ export function rightsReport({ candidates, grants, purpose, audience, at }) {
  */
 export function prepareRelease({ candidates, grants, framings, exclusion, log = null, decisions = [], at }) {
   if (!isUtc(at)) fail("as_of_required");
-  const admitted = new Map((log?.records() ?? []).map((r) => [r.record_id, r])), texts = new Map(), now = new Set();
+  const admitted = new Map((log?.records() ?? []).map((r) => [r.record_id, r])), logged = log?.entries().map((e) => e.record) ?? [], texts = new Map(), now = new Set();
   for (const c of candidates) texts.set(c.passage_digest, [...(texts.get(c.passage_digest) ?? []), recordId(c)]);
   const lines = candidates.map((candidate) => {
     const record_id = recordId(candidate), blockers = [], same = texts.get(candidate.passage_digest).filter((x) => x !== record_id);
@@ -50,9 +50,12 @@ export function prepareRelease({ candidates, grants, framings, exclusion, log = 
     if (usable.length > 1) blockers.push("several_grants");
     const framing = Object.hasOwn(framings, record_id) ? framings[record_id] : null, input = { candidate, grant: usable[0], framing };
     if (framing === null) blockers.push("no_framing"); else if (usable.length) { const why = codeOf(() => admissionSubject(input)); if (why) blockers.push(why); }
+    if (typeof framing?.review_expires_at === "string" && utcMs(framing.review_expires_at) <= utcMs(at)) blockers.push("review_expired");
     if (blockers.length) return line("blocked", admitted.has(record_id) ? { admitted_before: true } : {});
     const subject_digest = digest(admissionSubject(input)), old = admitted.get(record_id);
-    if (old && digest(subjectOfRecord(old)) === subject_digest) return line("admitted", { subject_digest });
+    // The source can return to a state that was admitted before. That decision was made for exactly this subject.
+    const match = logged.findLast((r) => r.record_id === record_id && digest(subjectOfRecord(r)) === subject_digest);
+    if (match) return line("admitted", { subject_digest, decision_digest: match.data.decision_digest });
     const v1 = decisions.some((d) => decisionVersion(d, input) === "v1");
     return line("needs_decision", { subject_digest, ...(old ? { reason: "changed_since_admission" } : v1 ? { reason: "decision_for_old_subject" } : {}) });
   });
@@ -63,4 +66,4 @@ export function prepareRelease({ candidates, grants, framings, exclusion, log = 
   return { ...body, digest: digest(canonical(body)) };
 }
 /** The records that a release can contain now: admitted, and still current and permitted. */
-export const releasable = (worklist, log) => { const ok = new Set(worklist.lines.filter((l) => l.status === "admitted").map((l) => l.record_id)); return log.records().filter((r) => ok.has(r.record_id)); };
+export const releasable = (worklist, log) => { const ok = new Map(worklist.lines.filter((l) => l.status === "admitted").map((l) => [l.record_id, l.decision_digest])); return [...new Map(log.entries().map((e) => e.record).filter((r) => ok.get(r.record_id) === r.data.decision_digest).map((r) => [r.record_id, r])).values()]; };

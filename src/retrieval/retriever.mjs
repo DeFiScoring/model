@@ -9,7 +9,7 @@ import { utcMs } from "../intake/kit.mjs";
 import { excluded } from "../knowledge/release/exclusion.mjs";
 import { possibleConflicts } from "./contradictions.mjs";
 import { filterProblem, matches } from "./filters.mjs";
-import { answerForm, namesIn, partsOfQuestion, withSubject } from "./question.mjs";
+import { answerForm, partsOfQuestion, withSubject } from "./question.mjs";
 import { buildIndex, fuse, literals } from "./rank.mjs";
 import { pinOf, vectorProblem, vectorRank } from "./vectors.mjs";
 
@@ -73,19 +73,19 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     return index;
   }
 
-  async function rankPool(name, docs, query, scope, degraded, signal, named) {
-    const index = indexOf(name, docs), lists = {}, names = cfg.names ? namesIn(query) : [], form = cfg.answer_form ? answerForm(query) : null, strict = cfg.names && cfg.arms.includes("exact") && literals(query).length > 0;
+  async function rankPool(name, docs, { text: query, search: wide, names: asked }, scope, degraded, signal, named) {
+    const index = indexOf(name, docs), lists = {}, names = cfg.names ? asked : [], form = cfg.answer_form ? answerForm(query) : null, strict = cfg.names && cfg.arms.includes("exact") && literals(query).length > 0;
     for (const arm of cfg.arms) {
       // What the graph links to a named entity. This helps the order and never supports an answer by itself.
       if (arm === "entity") { lists.entity = name === "documents" ? docs.flatMap((d, i) => (named.has(d.id) ? [{ i, score: 1 }] : [])).sort((a, b) => index.coverage(query, b.i) - index.coverage(query, a.i) || (docs[a.i].id < docs[b.i].id ? -1 : 1)) : []; continue; }
-      if (arm !== "learned") { lists[arm] = index[arm](query); continue; }
+      if (arm !== "learned") { lists[arm] = index[arm](wide); continue; }
       const problem = vectorProblem(vectors[name], embedder, scope);
       if (problem) degraded.add(`${name}:${problem}`);
-      else lists.learned = await vectorRank({ index: vectors[name], embedder, query, docs, query_prefix: embedder.query_prefix, signal });
+      else lists.learned = await vectorRank({ index: vectors[name], embedder, query: wide, docs, query_prefix: embedder.query_prefix, signal });
     }
     let ranked = fuse(docs, lists, { constant: cfg.rrf, depth: cfg.depth });
     if (reranker && ranked.length) {
-      const head = ranked.slice(0, cfg.rerank_depth), scores = await reranker.score(query, head.map((x) => docs[x.i].text), { signal });
+      const head = ranked.slice(0, cfg.rerank_depth), scores = await reranker.score(wide, head.map((x) => docs[x.i].text), { signal });
       if (!Array.isArray(scores) || scores.length !== head.length || !scores.every(Number.isFinite)) degraded.add(`${name}:reranker_malformed`);
       else ranked = [...head.map((x, n) => ({ ...x, s: scores[n] })).sort((a, b) => b.s - a.s || b.score - a.score).map(({ s, ...x }, r) => ({ ...x, rerank: s, score: 1 / (cfg.rrf + r + 1) })), ...ranked.slice(cfg.rerank_depth).map((x, r) => ({ ...x, score: 1 / (cfg.rrf + head.length + r + 1) }))];
     }
@@ -101,25 +101,37 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
 
   /**
    * Code often only has the name, and a document has the explanation. Together they support an answer that neither
-   * supports alone. Only current passages of the final result count, so both halves reach the reader.
+   * supports alone. Only current passages of the final result count, so both halves reach the reader. Both halves have
+   * to belong to the same part of the question.
    */
   function joinSupport(kept, byId) {
-    const now = kept.filter((x) => !HISTORICAL.includes(byId.get(x.id).state)), named = now.filter((x) => x.named), explains = now.filter((x) => x.explains);
-    if (cfg.min_rerank !== null || !named.length || !explains.length) return kept;
-    const partners = (x) => (named.includes(x) ? explains : explains.includes(x) ? named : []).map((y) => y.id);
-    return kept.map((x) => (!x.supported && partners(x).length ? { ...x, supported: true, needs: partners(x) } : x));
+    const now = kept.filter((x) => !HISTORICAL.includes(byId.get(x.id).state));
+    const partners = (x, n) => (cfg.min_rerank !== null || !now.includes(x) ? [] : now.filter((y) => (x.by[n].named ? y.by[n].explains : x.by[n].explains && y.by[n].named)).map((y) => y.id));
+    return kept.map((x) => {
+      const alone = x.by.map((b) => b.supported), pairs = x.by.map((_, n) => (alone[n] ? [] : partners(x, n))), needs = [...new Set(pairs.flat())];
+      return { ...x, supported: alone.some(Boolean) || needs.length > 0, parts: x.by.flatMap((_, n) => (alone[n] || pairs[n].length ? [n] : [])), ...(!alone.some(Boolean) && needs.length ? { needs } : {}) };
+    });
   }
-  /** The best of every part in turn, up to k. A passage that supports one part supports the answer to that part only. */
-  function interleave(found, k) {
-    const out = new Map();
+  const NOT = Object.freeze({ supported: false, named: false, explains: false }), flags = ({ supported, named, explains }) => ({ supported, named, explains });
+  /**
+   * The best of every part in turn, up to k. by[n] says what a passage does for part n, so support for one part is
+   * never taken for support of another. The cap for each source and the merging of copies hold for the whole result.
+   */
+  function interleave(found, byId, k) {
+    const out = new Map(), texts = new Map(), sources = new Map(), of = (x) => out.get(x.id) ?? (byId.get(x.id).claim ? undefined : out.get(texts.get(copyKey(byId.get(x.id)))));
+    const join = (had, x, n) => { had.by[n] = flags(x); const copies = [...new Set([...(had.copies ?? []), x.id, ...(x.copies ?? [])])].filter((id) => id !== had.id); if (copies.length) had.copies = copies; };
     for (let r = 0; r < k; r++) for (const [n, list] of found.entries()) {
-      const x = list[r], had = x && out.get(x.id);
-      if (!x || (!had && out.size === k)) continue;
-      if (had) { had.supported ||= x.supported; if (x.supported) had.parts.push(n); } else out.set(x.id, { ...x, parts: x.supported ? [n] : [] });
+      const x = list[r], had = x && of(x);
+      if (!x || had) { if (had) join(had, x, n); continue; }
+      const p = byId.get(x.id), s = sourceOf(p.citation);
+      if (out.size === k || (sources.get(s) ?? 0) >= cfg.max_per_source) continue;
+      sources.set(s, (sources.get(s) ?? 0) + 1);
+      out.set(x.id, { ...x, by: found.map((_, m) => (m === n ? flags(x) : NOT)) });
+      if (!p.claim) texts.set(copyKey(p), x.id);
     }
-    // A passage below the cut can still support a part.
-    for (const [n, list] of found.entries()) for (const x of list) { const had = out.get(x.id); if (had && x.supported && !had.parts.includes(n)) { had.supported = true; had.parts.push(n); } }
-    return [...out.values()];
+    // A passage that was taken for one part can also say something about another, further down in its list.
+    for (const [n, list] of found.entries()) for (const x of list) { const had = of(x); if (had) join(had, x, n); }
+    return [...out.values()].map((x) => ({ ...x, supported: x.by.some((b) => b.supported) }));
   }
   /** Two passages are copies only when the reader has to treat them alike. */
   const copyKey = (p) => digest([p.pool, p.state, p.digest, p.confidence ?? null, p.access_class ?? null, p.injection_suspect === true, p.supersedes ?? []]);
@@ -147,10 +159,10 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
    */
   function opposing(taken, docs, byId, ranked) {
     const claims = new Map(), score = new Map((ranked ?? []).map((x) => [x.id, x.score])), more = [], cut = [];
-    for (const x of taken) { const { claim, stance } = byId.get(x.id); if (claim) { const c = claims.get(claim) ?? { stances: new Set(), supported: false }; c.stances.add(stance); c.supported ||= x.supported; claims.set(claim, c); } }
+    for (const x of taken) { const { claim, stance } = byId.get(x.id); if (claim) { const c = claims.get(claim) ?? { stances: new Set(), by: x.by.map(() => NOT) }; c.stances.add(stance); c.by = c.by.map((b, n) => (x.by[n].supported ? { ...NOT, supported: true } : b)); claims.set(claim, c); } }
     for (const [claim, c] of claims) {
       const others = docs.filter((d) => d.claim === claim && !c.stances.has(d.stance)).sort((a, b) => (score.get(b.id) ?? 0) - (score.get(a.id) ?? 0) || (a.id < b.id ? -1 : 1)), n = {};
-      for (const d of others) if ((n[d.stance] = (n[d.stance] ?? 0) + 1) > cfg.max_opposing) cut.push(d.id); else more.push({ id: d.id, score: 0, ranks: {}, supported: c.supported, pool: d.pool });
+      for (const d of others) if ((n[d.stance] = (n[d.stance] ?? 0) + 1) > cfg.max_opposing) cut.push(d.id); else more.push({ id: d.id, score: 0, ranks: {}, supported: c.by.some((b) => b.supported), by: c.by, pool: d.pool });
     }
     return { more, cut };
   }
@@ -205,7 +217,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const docs = [...pools.documents, ...pools.code], byId = new Map(docs.map((d) => [d.id, d]));
     if (byId.size !== docs.length) return refused("duplicate_passage_id", base);
     const key = digest({ pinned: pinned(), query, k, filters, entities: entities ? [entities.state(), named] : null, as_of, base, notice: view?.notice ?? null, eligible: docs.map((d) => [d.id, d.state, ...searched(d), d.claim ?? null, d.stance ?? null, copyKey(d)]) }), linked = new Set(named.records);
-    const degraded = new Set(), parts = cfg.parts ? withSubject(partsOfQuestion(query)) : [query];
+    const degraded = new Set(), parts = withSubject(cfg.parts ? partsOfQuestion(query) : [query]);
     let entry = cache.get(key);
     if (entry && impact && !impact.isLive(entry.node)) entry = undefined;
     const cached = entry !== undefined;
@@ -218,9 +230,9 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
         signal?.throwIfAborted();
         found.push(merge(lists, byId, k)); ranked.push(...(lists.documents ?? []));
       }
-      const best = parts.length > 1 ? interleave(found, k) : found[0], { more, cut } = opposing(best, pools.documents, byId, ranked), all = [...best, ...more];
+      const best = parts.length > 1 ? interleave(found, byId, k) : found[0].map((x) => ({ ...x, by: [flags(x)] })), { more, cut } = opposing(best, pools.documents, byId, ranked), all = [...best, ...more];
       // A model can order equal candidates differently next time, so the node also names what was found.
-      entry = { taken: all, cut, node: `cache:${key}:${digest(all.map((x) => x.id)).slice(0, 16)}` };
+      entry = { taken: all, cut, answered: found.map((l) => l.some((x) => x.supported && !HISTORICAL.includes(byId.get(x.id).state))), node: `cache:${key}:${digest(all.map((x) => x.id)).slice(0, 16)}` };
       if (cfg.cache_size > 0 && !degraded.size && all.length) {
         if (cache.size >= cfg.cache_size) cache.delete(cache.keys().next().value);
         cache.set(key, entry);
@@ -244,7 +256,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const passages = kept.map((x) => present(x, byId.get(x.id), claims, live, byId)), current = passages.filter((p) => p.supported && !HISTORICAL.includes(p.state));
     const result = {
       ...base, passages, evidence: { passages: current.length, origins: originsOf(current.flatMap((p) => [p, ...(p.copies ?? [])]).map((p) => byId.get(p.id))) }, possible_conflicts: possibleConflicts(passages.filter((p) => !HISTORICAL.includes(p.state))),
-      ...(entities ? { entities: { matched: named.entities, ambiguous: named.ambiguous } } : {}), ...(Object.keys(filters).length ? { filtered } : {}), ...(parts.length > 1 ? { parts: partsOfQuestion(query).map((text, n) => { const by = current.filter((p) => kept.find((x) => x.id === p.id).parts?.includes(n) || kept.find((x) => x.id === p.id).needs).map((p) => p.id); return { query: text, status: by.length ? "supported" : "insufficient_evidence", passages: by }; }) } : {}), excluded: out, cached, degraded: [...degraded].sort(),
+      ...(entities ? { entities: { matched: named.entities, ambiguous: named.ambiguous } } : {}), ...(Object.keys(filters).length ? { filtered } : {}), ...(parts.length > 1 ? { parts: parts.map(({ text }, n) => { const by = current.filter((p) => kept.find((x) => x.id === p.id).parts.includes(n)).map((p) => p.id); return { query: text, status: by.length ? "supported" : entry.answered[n] ? "not_shown" : "insufficient_evidence", passages: by }; }) } : {}), excluded: out, cached, degraded: [...degraded].sort(),
     };
     // A rejected or superseded finding is history. It cannot support an answer by itself.
     if (!current.length) return { ...refused(docs.length ? "insufficient_evidence" : "no_eligible_evidence"), ...result, passages: [], possible_conflicts: [], unsupported: passages.map((p) => p.id) };

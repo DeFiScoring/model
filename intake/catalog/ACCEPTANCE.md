@@ -25,7 +25,7 @@ To repeat it, run `npm ci` and `npm run check`. Each row names the test that fai
 | #19: an as-of query shows evidence for every edge and nothing from the future | `test/domain/protocols/graph.test.mjs`, `graph-build.test.mjs` | Verified protocol sources. The graph holds two invented protocols |
 | #19: sources with one upstream are not independent, unsupported deployments abstain | "copies with the same bytes are one origin, whatever group was written down for them" | A person who knows the real origins |
 | #27: model conclusions never become facts, superseded repairs are history | `test/memory/`, "advice is current and authenticated, and history never shows the repair" | A real accepted repair with three receipts and an authenticated review |
-| #27: a revoked input removes every derived hit and makes plans stale | "a withdrawn incident report ends the advice and every plan on it" | The planner has to keep the memory IDs and call `checkPlan()` |
+| #27: a revoked input removes every derived hit and makes plans stale | "a withdrawn incident report ends the advice and every plan on it" | The planner (Session 01) has to keep the memory IDs and call `checkPlan()` |
 | #30: each gap has a role, evidence and a closing criterion | `test/research/research.test.mjs` | Review of the gap table by the research owner |
 | #30: a second run adds nothing, withdrawn material is excluded at once | "the same run is done once, and the next run adds only what is new" | A run on real snapshots |
 

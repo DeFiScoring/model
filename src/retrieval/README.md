@@ -25,9 +25,9 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - When a passage belongs to a disputed claim, the other side is returned too. They are packed together or not at all.
 - At most `max_opposing` passages are added for each missing side. If the other side exists but this reader may not see it, or its review has expired, the passage has `other_side: "not_available"`.
 - Naming a function does not support an answer by itself. The rest of the question needs support too, in the same passage or in one that uses every part of the name side by side. Both halves have to be current and in the result, and the pack drops the support when one half does not fit.
-- A passage supports an answer only when it uses every name in the question. Names are capitals inside a sentence, versions such as "V3" and numbered things such as "audit 2".
+- A passage supports an answer only when it uses every name in that part of the question. Names are capitals inside a sentence, versions such as "V3" and numbered things such as "audit 2".
 - It also has to have the form of the answer: a number for "how many", a date for "when", an actor for "who", and the same ordinal for "the second audit". These rules can only cause an abstention.
-- "What does X charge, and who can change it?" is searched as two questions. `parts` then lists each one as `supported` or `insufficient_evidence`. A passage that supports one part does not support the other.
+- "What does X charge, and who can change it?" is searched as two questions. `parts` then lists each one as `supported`, `insufficient_evidence`, or `not_shown` when `k` was too small for its passage. A passage that supports one part does not support the other. A part without a name takes the names of the part next to it.
 - With `min_rerank`, the reranker alone decides what supports an answer. A passage that it did not score supports nothing.
 - A passage that this reader may not see counts only from its own `valid_from` date.
 - Text whose correction was revoked stays superseded.
@@ -102,7 +102,7 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 - **On unseen questions it answers more, and it does not refuse better.** 4 of 11 questions without an answer still get one. The gain in refusals on the first half did not carry over.
 - No arm did better. Exact matching adds nothing to words on the unseen half. The hashed arm changes no answer there and costs twice the time. It is the only local hybrid that was run, because no learned model was available for this run.
 - Conflicts are marked only between passages that carry the same claim ID. The others are missed.
-- After the unseen half was opened, one rule was extended ("which exchange" needs the word "exchange"), because the older set above requires every refusal. No number of this table changed, apart from the times.
+- After the unseen half was opened, one rule was extended ("which exchange" needs the word "exchange"), because the older set above requires every refusal. A code review then found that compound questions could borrow evidence from another part, and that was fixed. No number of this table changed, apart from the times.
 - **Both halves are spent.** The next change needs new questions.
 
 ### Time and memory

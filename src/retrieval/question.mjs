@@ -14,10 +14,15 @@ export function partsOfQuestion(query) {
   return out.length > 1 && out.length <= MAX_PARTS ? out : [query];
 }
 
-/** A later part often leaves the subject out: "Why did X stop, and how much was lost?". It gets the names of the part before. */
+/**
+ * One part often leaves the subject out: "Why did X stop, and how much was lost?". It gets the names of the part before.
+ * The first part has none before it, so it gets those of the next part that has any.
+ */
 export function withSubject(parts) {
-  let last = [];
-  return parts.map((p) => { const own = namesIn(p); if (own.length) { last = own; return p; } return last.length ? `${p} ${last.map((n) => n.join(" ")).join(" ")}` : p; });
+  let last = parts.map(namesIn).find((n) => n.length) ?? [];
+  // The borrowed names are searched for and required. They are no words that a passage covers, because then a passage
+  // about the name alone would seem to answer.
+  return parts.map((text) => { const own = namesIn(text); if (own.length) last = own; return { text, names: last, search: own.length || !last.length ? text : `${text} ${last.map((n) => n.join(" ")).join(" ")}` }; });
 }
 
 const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December", PLAIN = new RegExp(`^(?:I|A|${WH}|${MONTHS})$`, "iu");
