@@ -101,4 +101,6 @@ These modules are read as code. Whether a live route uses each result was not tr
 - Fixtures are synthetic. No real account was reconstructed.
 - `src/domain/risk/mechanics/deployment.mjs` picks a calculation from a #19 dossier. Only a synthetic dossier exists so far.
 
+Exact revision, commands and counts: [last recorded run](../replay/README.md#last-recorded-run).
+
 Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).

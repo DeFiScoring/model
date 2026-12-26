@@ -116,6 +116,23 @@ This check found two scans over all records. A ledger with 6,400 events took 2.6
 - The website comparison needs a clone of the website, so it cannot run inside the isolated runner of #14 (open pull request #40). There it is not run, which is not a pass.
 - The in-memory store cannot show how D1, R2 or KV behave under real concurrency or consistency limits.
 
+## Last recorded run
+
+Revision `d34b35f2a61937aecb990e07a35648cf8cd0567a`, 26 December 2026, Node 22.24.0, Python 3.13.18, after `npm ci`. Run by the author's session, so it is not the independent repeat that the issues ask for.
+
+| Command | Result |
+|---|---|
+| `DSI_WEBSITE_REPO=DIR DSI_WEBSITE_CHECKOUT=DIR npm run check` | 2,553 passed, 0 failed, 0 skipped |
+| The tests in `test/domain/assurance`, without a website clone | 46 passed |
+| `test/domain/chains` | 77 passed, 2 skipped |
+| `test/domain/lending` | 104 passed, 1 skipped |
+| `test/domain/replay` | 63 passed |
+| `test/domain/risk` | 128 passed |
+| `test/domain/chains/upstream/conformance.mjs` at website `d740b725` | 320 of 320 checks, output digest `cd9b8be3cbfad5e4c190ff1466070be427bc48da6dadff79bfd998265c0062bf` |
+| `mutate.mjs --per-file 999` on the changed files of `risk`, `assurance` and `chains` | 487 changes, 20 not noticed, 1 stopped by the time limit. Each of the 20 was read and has no effect on a result |
+
+A skipped test needs the website clone. It is not a pass.
+
 ## Taking a module out
 
 To undo a change, revert its pull request. Nothing stored has to be converted, and no product route uses these modules.

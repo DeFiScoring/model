@@ -46,4 +46,6 @@ Last verified 24 December 2026. Commits are in `checklist.mjs`.
 - Records are trusted as entered. Signature and publisher checks belong to the knowledge release (#8).
 - All fixtures are synthetic. No real protocol was assessed.
 
+Exact revision, commands and counts: [last recorded run](../replay/README.md#last-recorded-run).
+
 Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).

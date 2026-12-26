@@ -67,4 +67,6 @@ A header keeps the time of the block, when it was seen and which version of the 
 - Base-specific differences from the OP Stack specification were not verified independently.
 - Polygon history before milestones is unsupported, because the activation height was not verified.
 
+Exact revision, commands and counts: [last recorded run](../replay/README.md#last-recorded-run).
+
 Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).

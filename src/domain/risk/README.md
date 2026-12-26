@@ -126,4 +126,6 @@ At the severe level:
 - The replay contract of #25 expects a `score` and a `grade`. These modules produce neither, so they are not registered there.
 - Nothing was calibrated on real data. Issue #25 owns validation.
 
+Exact revision, commands and counts: [last recorded run](../replay/README.md#last-recorded-run).
+
 Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).
