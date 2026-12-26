@@ -4,7 +4,7 @@
     "kind": "model",
     "role": "data-integrity-analyst"
   },
-  "base_sha": "57d95865b3c13cce1b05705ae79318415f428ec7",
+  "base_sha": "18048c87d77703df0bdeefc1c3eb38323b1ec333",
   "checks": [
     {
       "argv": [
@@ -93,7 +93,7 @@
       "exit_code": 0,
       "id": "check.test.finality",
       "outcome": "passed",
-      "output_digest": "26133ade732c4abb53b1028c7d487830cbd32b91c7b30532132dcddd7872c3e8",
+      "output_digest": "fedb62c5593ab6d6f38accd602b1640525b27764f6c3c194237e748e68123217",
       "required": true
     },
     {
@@ -549,12 +549,12 @@
     "platform": "linux x64",
     "runtime": "node v22.24.0"
   },
-  "finished_at": "2026-12-26T11:58:35.190Z",
-  "id": "receipt.anomalies.57d95865b3c1",
+  "finished_at": "2026-12-26T14:31:46.265Z",
+  "id": "receipt.anomalies.18048c87d777",
   "independent": false,
   "input_digests": [
-    "80b81bbc3a12b1ff220abcaa526f7a7b3574db2f25c3f71ea2febbba657d9523",
-    "d96821c8944dd35094cabda8c9ccc1b2ac7d7556d40b38fdeb317e590611e8c0"
+    "8522396252decd8671f2d0eec60e8a206f86dbacc2ce43a1d9f6caf0ba86e4f7",
+    "96c059c0e937d53b89783c9ed77e5136db1a4b71abaecbf6fd35bbb447862a45"
   ],
   "limitations": [
     "Synthetic data only.",
@@ -567,7 +567,6 @@
     "0361c2493ca82e9c881c209998969509fb0bcd5433f165738e2601f41a558632",
     "0ec57ad0b77ab3e7a1d71eead67f4480d9446cf995b06186382d705b36c87f7d",
     "24fd19f4a84478df58f69736c7b5363c5b106b393effcac23cdc2bd4ab70835b",
-    "26133ade732c4abb53b1028c7d487830cbd32b91c7b30532132dcddd7872c3e8",
     "27ed1156782ac8ee1d57787b498c0d76ea2479f09fdb99a50b2a304c3e74aed0",
     "2c6fb36de3887f04267dcc7409ee9a3433633c8700207ef4cab5400ccad99845",
     "2eff0af1469d5a2952548bc8175e1685098d7d685d83f8a26d869c42a82f4299",
@@ -596,14 +595,15 @@
     "d640ccb21e516bc108f0c526989ac1fb188b341448b5ae5f8f6b46226ac68750",
     "e381397de5ab44187d3459f29792ece80e0037f15b38d2eea50cc270460f7d2e",
     "e8fa3a636fb638ac4d77a873f6bc671e2b2c03aa7a9d2886e3bd2d6a7447bffe",
-    "f33e1849710e120c2e15afc816c26eaedde996d8e4f1a4634b80c4e47695d37a"
+    "f33e1849710e120c2e15afc816c26eaedde996d8e4f1a4634b80c4e47695d37a",
+    "fedb62c5593ab6d6f38accd602b1640525b27764f6c3c194237e748e68123217"
   ],
   "repo": "DeFiScoring/model",
   "result": "passed",
   "schema": "dsi.receipt.v1",
-  "started_at": "2026-12-26T11:55:10.373Z",
+  "started_at": "2026-12-26T14:27:52.091Z",
   "subject": {
-    "digest": "d96821c8944dd35094cabda8c9ccc1b2ac7d7556d40b38fdeb317e590611e8c0",
+    "digest": "96c059c0e937d53b89783c9ed77e5136db1a4b71abaecbf6fd35bbb447862a45",
     "kind": "replay"
   },
   "task_id": "task.issue.50",
