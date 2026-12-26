@@ -47,7 +47,7 @@ pub struct Revision {
 
 /// Git as a pure reader of objects: no hooks, filters, replacement objects, lazy fetches, configuration of the host or
 /// network.
-fn git(repo: &Path, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>> {
+pub(crate) fn git(repo: &Path, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>> {
     let run = || -> io::Result<Option<Vec<u8>>> {
         let mut safe = std::ffi::OsString::from("safe.directory=");
         safe.push(repo);

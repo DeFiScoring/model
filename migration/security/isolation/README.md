@@ -42,6 +42,7 @@ There are 89 probes, as in the reference. One of them is stricter. The tests rem
 | Sweep beside a runner that makes or removes a job | Could take it for one that crashed | Every folder names its owner at any moment |
 | A cgroup that cannot be read | Counts as empty | An error |
 | Output held open after the end | Waited without a limit | Refused after ten seconds |
+| Commit in the evidence | The checkout has to be that commit, without changes | Also, the program has to be built from it |
 | Variables | `NODE_OPTIONS`, `LD_*` refused | Also `BASH_ENV`, `ENV`, `GLIBC_*`, `GCONV_*` and `PYTHONSTARTUP` |
 
 ## Times
@@ -63,8 +64,10 @@ Preparing a runner with all probes takes 3 seconds. The supervisor used at most 
 On a machine that you will throw away:
 
 ```bash
-sudo dsi-isolation probe --runner /var/lib/dsi-runner --disposable-vm "your name" --revision FULL_COMMIT_ID
+sudo dsi-isolation probe --runner /var/lib/dsi-runner --disposable-vm "your name" --revision FULL_COMMIT_ID --checkout DIR
 ```
+
+`DIR` has to be a clean checkout of exactly that commit, and the program has to be built from it. Otherwise nothing runs. The check covers this crate and `Cargo.lock`, not the source of the other DSI crates.
 
 It prints every probe with kernel, image and revision, and no host name. That is a self-test and not an independent qualification.
 

@@ -139,6 +139,16 @@
    "residual": "Programs need such locks for their own files, so they are allowed.",
    "tests": [],
    "status": "unqualified"
+  },
+  {
+   "id": "I14",
+   "threat": "Evidence names a commit whose code never ran.",
+   "control": "The checkout has to be that commit without changes, and the program compares its own source with it.",
+   "residual": "The source of the other DSI crates is not compared.",
+   "tests": [
+    "evidence_names_only_the_commit_that_this_program_was_built_from"
+   ],
+   "status": "tested"
   }
  ]
 }

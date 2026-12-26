@@ -4,6 +4,7 @@ mod common;
 use common::{Repo, disposable, setup, temporary};
 use dsi_isolation::host::Facts;
 use dsi_isolation::limits::Limits;
+use dsi_isolation::revision::{check, source};
 use dsi_isolation::runner::{Disposable, Runner, host_refusals};
 use dsi_isolation::tree::{ChangeLimits, Entry, Files, harvest, read_revision, tree_digest};
 use serde_json::json;
@@ -127,4 +128,50 @@ fn the_digest_of_a_tree_covers_path_mode_and_content() {
     assert_eq!(one("a.txt", "a", false), "d5116d0232234793035a9582b9dfeda63500fcb96c5d8ed7f55aa9cfbd9c276a");
     let all = [one("a.txt", "a", false), one("b.txt", "a", false), one("a.txt", "b", false), one("a.txt", "a", true)];
     assert_eq!(std::collections::BTreeSet::from(all).len(), 4);
+}
+
+/// Evidence about another commit, a changed checkout or an older program would be about code that never ran.
+#[test]
+fn evidence_names_only_the_commit_that_this_program_was_built_from() {
+    let own: Vec<_> = source().collect();
+    // Nothing of this crate is left out.
+    let mut there = vec!["native/rust/Cargo.lock".to_owned(), "native/rust/Cargo.toml".into(), "native/rust/crates/dsi-isolation/Cargo.toml".into()];
+    for folder in ["native", "src", "src/bin"] {
+        for f in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(folder)).unwrap().map(|f| f.unwrap()) {
+            if f.path().is_file() {
+                there.push(format!("native/rust/crates/dsi-isolation/{folder}/{}", f.file_name().into_string().unwrap()));
+            }
+        }
+    }
+    let mut named: Vec<_> = own.iter().map(|x| x.0.clone()).collect();
+    named.sort();
+    there.sort();
+    assert_eq!(named, there);
+
+    let same: Vec<_> = own.iter().map(|(p, text)| (p.as_str(), Some(*text))).collect();
+    let repo = Repo::new(&[&same, &[("native/rust/crates/dsi-isolation/src/runner.rs", Some("// other"))], &same, &[("native/rust/Cargo.lock", None)]]);
+    let ask = |sha: &str| check(&repo.path(), sha).map_err(|e| (e.code, e.kind.exit()));
+    let go = |i: usize| repo.git(&["checkout", "-q", &repo.shas[i]]);
+    let refused = |code: &str, exit: u8| Err((code.to_owned(), exit));
+    go(0);
+    assert_eq!(ask(&repo.shas[0]), Ok(()));
+    assert_eq!(ask(&repo.shas[2]), refused("revision_is_not_the_checkout", 4), "the same content, but another commit");
+    for sha in ["HEAD", "main", &repo.shas[0][..12], ""] {
+        assert_eq!(ask(sha), refused("revision_not_pinned", 3));
+    }
+    std::fs::write(repo.path().join("new"), "").unwrap();
+    assert_eq!(ask(&repo.shas[0]), refused("revision_is_not_the_checkout", 4));
+    std::fs::remove_file(repo.path().join("new")).unwrap();
+    for i in [1, 3] {
+        go(i);
+        assert_eq!(ask(&repo.shas[i]), refused("program_is_not_the_revision", 4));
+    }
+    assert_eq!(check(temporary().path(), &repo.shas[0]).unwrap_err().code, "revision_not_checkable");
+    // The command checks it before it prepares anything.
+    let (state, at) = (temporary(), repo.path());
+    let dir = state.path().join("runner");
+    let argv = ["probe", "--runner", dir.to_str().unwrap(), "--disposable-vm", "x", "--revision", &repo.shas[3], "--checkout", at.to_str().unwrap()];
+    assert_eq!(dsi_isolation::command::run(&argv.map(str::to_owned)).unwrap_err().code, "program_is_not_the_revision");
+    assert!(!dir.exists());
+    assert_eq!(dsi_isolation::command::run(&argv[..7].iter().map(|x| (*x).to_owned()).collect::<Vec<_>>()).unwrap_err().code, "command_usage");
 }
