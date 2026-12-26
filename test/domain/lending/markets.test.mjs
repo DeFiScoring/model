@@ -117,8 +117,9 @@ test("the liquidation price is exact: liquidatable at it and not one unit above"
   for (let i = 0; i < 400; i++) {
     const r = prng(`boundary:${i}`), c = cometCase(r), at = (price) => comet.account({ ...c, assets: [{ ...c.assets[0], price }, ...c.assets.slice(1)] }).liquidatable, now = c.assets[0].price, x = liquidationPrice(at, now);
     if (x.already) assert.equal(at(now), true); else if (x.at === null) assert.equal(at(1n), false); else { found++; assert.equal(at(x.at), true); assert.equal(at(x.at + 1n), false); }
-    const m = morphoCase(r), mk = blue.accrue(m.market, m.rate, m.seconds), y = liquidationPrice((p) => blue.position(m.position, mk, p).liquidatable, m.price * 2n); if (y.at) { found++; assert.equal(blue.position(m.position, mk, y.at).liquidatable, true); assert.equal(blue.position(m.position, mk, y.at + 1n).liquidatable, false); }
+    const m = morphoCase(r), mk = blue.accrue(m.market, m.rate, m.seconds), y = liquidationPrice((p) => blue.position(m.position, mk, p).liquidatable, m.price * 2n, { lowest: 0n }); if (y.at === null) assert.equal(blue.position(m.position, mk, 0n).liquidatable, false); else if (y.at !== undefined) { found++; assert.equal(blue.position(m.position, mk, y.at).liquidatable, true); assert.equal(blue.position(m.position, mk, y.at + 1n).liquidatable, false); }
   }
+  const only = (p) => p === 0n; assert.deepEqual(liquidationPrice(only, 9n, { lowest: 0n }), { at: 0n }, "safe at 1 and not at 0"); assert.deepEqual(liquidationPrice(only, 9n), { at: null }); for (const lowest of [2n, -1n, 0]) assert.throws(() => liquidationPrice(only, 9n, { lowest }), /bad_lowest_price/);
   assert.ok(found > 300); assert.equal(fallPpm(1000n * E8, 750n * E8), 250_000n); assert.throws(() => liquidationPrice(() => true, null), /missing_price/);
 });
 test("more collateral, a higher price or less debt never makes a Comet or Morpho position worse", () => {

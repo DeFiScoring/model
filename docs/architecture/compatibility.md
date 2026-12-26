@@ -18,7 +18,7 @@ DSI depends on interfaces in `DeFiScoring/website`. This record pins them so tha
 | `unmerged` | The code exists only in a named open pull request |
 | `missing` | No code was found at the pinned revision or in those pull requests |
 
-At `2db143105007`, no upstream contract declares itself accepted, so no row is `implemented`. That is about review status, not about whether code exists: all 72 rows have both code and a test file.
+At `d740b7258cf9`, no upstream contract declares itself accepted, so no row is `implemented`. That is about review status, not about whether code exists: all 72 rows have both code and a test file.
 
 ## Import gate
 
@@ -35,14 +35,10 @@ The gate refuses every file today. It blocks only the file asked about. Reading 
 
 ## Rebuild
 
-Discovery reads Git objects. It does not check out, import or run anything upstream. The clone needs the pinned commit and the pull request head:
+Discovery reads Git objects. It does not check out, import or run anything upstream. The clone needs the pinned commit, and the head of each pull request that the map names. It names none now.
 
 ```bash
 git clone https://github.com/DeFiScoring/website ../website
-```
-
-```bash
-git -C ../website fetch origin refs/pull/1418/head
 ```
 
 ```bash
@@ -73,6 +69,6 @@ That is about 12,000 and 13,500 files per second, from 10 runs. A map change bui
 ## Limits of this audit
 
 - The map was curated from upstream file headers, contracts and documentation at the pinned revision. The website issue texts were not read, so titles for INT-031 to INT-072 are summaries.
-- "Pending" covers only pull request 1418. Pull requests 1414 and 1417 are in the pinned revision now. It was derived from Git ancestry. Other open website pull requests were not surveyed.
+- No pull request is pending in the map: 1414, 1417 and 1418 are in the pinned revision. Other open website pull requests were not surveyed.
 - The presence of a test file is recorded. Upstream tests were not run.
 - The research documents in Drive were not available to this session, so nothing here was reconciled with them.

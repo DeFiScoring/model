@@ -2,14 +2,14 @@
 // Wire-compatible with intel.release-manifest v1 and intel.revocation-notice v1.
 import { canonical, compare, fail, hasExactly, sha256, utcMs } from "../../intake/kit.mjs";
 import { parseCanonical } from "./envelope.mjs";
-import { checkRecord, RECORD_ID, recordId } from "./record.mjs";
+import { checkRecord, matches, RECORD_ID, recordId } from "./record.mjs";
 
 const DAY = 86_400_000;
 export const LIMITS = Object.freeze({ manifest_validity_ms: 30 * DAY, notice_validity_ms: 2 * DAY, skew_ms: 300_000, objects: 5000, object_bytes: 256 * 1024, total_bytes: 64 * 1024 * 1024, entries: 10_000 });
 const REASONS = ["poisoned", "secret-leak", "rights-withdrawn", "incorrect", "superseded", "compromised-key", "other"];
 const CHANNEL = /^[a-z][a-z0-9-]{1,63}$/, HEX = /^[0-9a-f]{64}$/, SHA = /^sha256:[0-9a-f]{64}$/;
 const pos = (n) => Number.isSafeInteger(n) && n >= 1;
-const link = (p) => hasExactly(p, ["generation", "manifest_sha256"]) && pos(p.generation) && HEX.test(p.manifest_sha256);
+const link = (p) => hasExactly(p, ["generation", "manifest_sha256"]) && pos(p.generation) && matches(HEX, p.manifest_sha256);
 const ascending = (a) => a.every((x, i) => !i || compare(a[i - 1], x) < 0);
 
 /**
@@ -40,7 +40,7 @@ export function assembleRelease({ channel, generation, previous = null, records,
 export function checkManifest(m, { channel, at }) {
   const bad = (what) => fail("manifest_malformed", what);
   if (!hasExactly(m, ["channel", "created_at", "expires_at", "generation", "objects", "previous", "record_schema", "release_id", "schema", "version"]) || m.schema !== "intel.release-manifest" || m.version !== 1) bad("fields");
-  if (!CHANNEL.test(m.channel) || !pos(m.generation) || !/^rel_[A-Za-z0-9_-]{4,60}$/.test(m.release_id) || canonical(m.record_schema) !== '{"schema":"intel.knowledge-record","version":1}') bad("header");
+  if (!matches(CHANNEL, m.channel) || !pos(m.generation) || !matches(/^rel_[A-Za-z0-9_-]{4,60}$/, m.release_id) || canonical(m.record_schema) !== '{"schema":"intel.knowledge-record","version":1}') bad("header");
   if (m.channel !== channel) fail("wrong_channel");
   if (m.previous !== null && !(link(m.previous) && m.previous.generation < m.generation)) bad("previous");
   const from = utcMs(m.created_at), to = utcMs(m.expires_at);
@@ -51,7 +51,7 @@ export function checkManifest(m, { channel, at }) {
   if (!Array.isArray(m.objects) || m.objects.length > LIMITS.objects) bad("objects");
   let total = 0;
   for (const o of m.objects) {
-    if (!hasExactly(o, ["admission", "class", "digest", "record_id", "size"]) || !SHA.test(o.digest) || !RECORD_ID.test(o.record_id) || o.class !== "admitted-knowledge" || !hasExactly(o.admission, ["candidate_id", "decision_id"])) bad("object");
+    if (!hasExactly(o, ["admission", "class", "digest", "record_id", "size"]) || !matches(SHA, o.digest) || !matches(RECORD_ID, o.record_id) || o.class !== "admitted-knowledge" || !hasExactly(o.admission, ["candidate_id", "decision_id"])) bad("object");
     if (!pos(o.size) || o.size > LIMITS.object_bytes || (total += o.size) > LIMITS.total_bytes) bad("object size");
   }
   if (!ascending(m.objects.map((o) => o.digest)) || new Set(m.objects.map((o) => o.record_id)).size !== m.objects.length) bad("objects are not sorted and unique");
@@ -64,9 +64,9 @@ const entriesOf = (n) => new Set([...n.revoked_generations.map((g) => canonical(
 export function checkNotice(n, { channel, at }) {
   const bad = (what) => fail("notice_malformed", what);
   if (!hasExactly(n, ["channel", "expires_at", "issued_at", "min_generation", "previous_notice_sha256", "revoked_generations", "revoked_records", "rollback_to", "schema", "sequence", "version"]) || n.schema !== "intel.revocation-notice" || n.version !== 1) bad("fields");
-  if (!CHANNEL.test(n.channel) || !pos(n.sequence) || !pos(n.min_generation)) bad("header");
+  if (!matches(CHANNEL, n.channel) || !pos(n.sequence) || !pos(n.min_generation)) bad("header");
   if (n.channel !== channel) fail("wrong_channel");
-  if ((n.sequence === 1) !== (n.previous_notice_sha256 === null) || (n.previous_notice_sha256 !== null && !HEX.test(n.previous_notice_sha256))) bad("previous");
+  if ((n.sequence === 1) !== (n.previous_notice_sha256 === null) || (n.previous_notice_sha256 !== null && !matches(HEX, n.previous_notice_sha256))) bad("previous");
   const from = utcMs(n.issued_at), to = utcMs(n.expires_at);
   if (!(from < to)) bad("dates");
   if (to - from > LIMITS.notice_validity_ms) fail("notice_validity_too_long");
@@ -74,7 +74,7 @@ export function checkNotice(n, { channel, at }) {
   if (at >= to) fail("notice_expired");
   if (!Array.isArray(n.revoked_generations) || !Array.isArray(n.revoked_records) || n.revoked_generations.length + n.revoked_records.length > LIMITS.entries) bad("lists");
   if (n.revoked_generations.some((g) => !hasExactly(g, ["generation", "reason_code"]) || !pos(g.generation) || !REASONS.includes(g.reason_code))) bad("generation entry");
-  if (n.revoked_records.some((r) => !hasExactly(r, ["digest", "reason_code", "record_id"]) || !RECORD_ID.test(r.record_id) || (r.digest !== null && !SHA.test(r.digest)) || !REASONS.includes(r.reason_code))) bad("record entry");
+  if (n.revoked_records.some((r) => !hasExactly(r, ["digest", "reason_code", "record_id"]) || !matches(RECORD_ID, r.record_id) || (r.digest !== null && !matches(SHA, r.digest)) || !REASONS.includes(r.reason_code))) bad("record entry");
   if (n.revoked_generations.some((g, i) => i && g.generation <= n.revoked_generations[i - 1].generation) || n.revoked_records.some((r, i) => i && byRecord(n.revoked_records[i - 1], r) >= 0)) bad("lists are not sorted and unique");
   if (n.rollback_to !== null && !(link(n.rollback_to) && !generationRevoked(n, n.rollback_to.generation))) bad("rollback target");
   return n;
@@ -110,13 +110,19 @@ export function outdated(records, candidates) {
 
 /**
  * The next notice, for the offline signing ceremony. add: { records: [{ record_id, reason_code, digest? }], sources, generations }.
+ * Without add the notice only renews the earlier ones, because each expires after two days at most.
+ * Pass records for single IDs too: only then is an ID that no release holds refused.
  * A source reaches every record below it. For that, records has to contain every record that was ever released.
  */
-export function buildNotice({ previous = null, channel, issued_at, expires_at, add = {}, min_generation = 1, rollback_to = null, records = [] }) {
-  const p = previous?.notice;
+export function buildNotice({ previous = null, channel, issued_at, expires_at, add = {}, min_generation = 1, rollback_to = null, records = [], ...rest }) {
+  const p = previous?.notice, listed = { records: "record_id", sources: "source_id", generations: "generation" };
+  // A misspelled field would give a valid notice that revokes nothing.
+  if (Object.keys(rest).length || add === null || typeof add !== "object" || Object.entries(add).some(([k, xs]) => !Object.hasOwn(listed, k) || !Array.isArray(xs) || xs.some((x) => x?.[listed[k]] === undefined || x.reason_code === undefined))) fail("revocation_malformed");
   // An entry that was made once keeps its first reason.
   const revoked_records = [...(p?.revoked_records ?? [])], revoked_generations = [...(p?.revoked_generations ?? [])];
   const revoke = (record_id, reason_code, one = null) => { if (!revoked_records.some((r) => r.record_id === record_id && r.digest === one)) revoked_records.push({ digest: one, reason_code, record_id }); };
+  // With the released records at hand, an ID that none of them has is a typing error.
+  if (records.length && add.records?.some((r) => !records.some((x) => x.record_id === r.record_id))) fail("revocation_matches_nothing", "no released record has this ID");
   for (const r of add.records ?? []) revoke(r.record_id, r.reason_code, r.digest);
   if (add.sources?.length && !records.length) fail("revocation_needs_records", "a source cannot be found without the records");
   for (const { source_id, reason_code } of add.sources ?? []) {
