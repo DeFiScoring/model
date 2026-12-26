@@ -59,7 +59,9 @@ class Today(unittest.TestCase):
         now = snapshot(readers=PATH_RULES, per_family=5)
         r = regressions(BASE, now)
         self.assertEqual((r["regressions"], r.get("not_checked"), r["criteria_changed"], r["criteria_renewed"], r["differs"]), ([], None, [], ["solver"], []))
-        self.assertEqual((r["status"], now["tool_arm"], now["problems"]), ("no_regression", BASE["tool_arm"], BASE["problems"]))
+        # The baseline holds one exposure: `dsi ask --path` could read the answers. Main closed it, and it must not open again.
+        self.assertEqual((r["status"], now["tool_arm"], now["problems"]), ("no_regression", BASE["tool_arm"], []))
+        self.assertEqual(r["resolved"], BASE["problems"])
 
 
 class Faults(unittest.TestCase):
