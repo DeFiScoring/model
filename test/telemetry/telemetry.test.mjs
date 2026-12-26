@@ -213,6 +213,35 @@ test("cost counts retries and rejected work, and only an independent review acce
   assert.deepEqual([unknown.accepted, unknown.per_accepted_micros, unknown.per_accepted_status, unknown.missing], [0, null, "unknown", ["writers"]]);
 });
 
+test("work that was reserved and never settled makes the cost unknown", () => {
+  const events = [{ kind: "reserve", task_id: "a", attempt: 0, reservation_id: "a:0" }, { ...settle("a", 1), reservation_id: "a:1" }, { ...review("a", "r", "accepted"), attempt: 1 }], opts = { writers: { a: ["w"] } };
+  const r = costReport(events, rates, opts);
+  assert.deepEqual([r.unsettled_attempts, r.total_micros, r.per_accepted_status, r.missing], [1, null, "unknown", ["unsettled_attempts"]]);
+  assert.equal(costReport([...events, { ...settle("a", 0, { outcome: "orphaned" }), reservation_id: "a:0" }], rates, opts).per_accepted_status, "known");
+});
+
+test("a rejected attempt that is repaired counts as one accepted task with the cost of both", () => {
+  const writers = { a: ["w"] }, at = (attempt, decision, actor = "r1") => ({ ...review("a", actor, decision), attempt });
+  const events = [settle("a", 0), at(0, "rejected"), settle("a", 1), at(1, "accepted")], r = costReport(events, rates, { writers });
+  assert.deepEqual([r.attempts, r.accepted, r.per_accepted_micros === r.total_micros, r.per_accepted_status], [2, 1, true, "known"]);
+  assert.deepEqual(acceptedTasks([at(0, "accepted"), at(1, "rejected")], { writers }), []);
+  assert.deepEqual(acceptedTasks([at(1, "accepted"), at(1, "rejected", "r2")], { writers }), []);
+  assert.deepEqual(acceptedTasks([at(1, "accepted"), review("a", "r2", "rejected")], { writers }), [], "a rejection of the whole task stays");
+  assert.deepEqual(acceptedTasks([at(0, "rejected"), at(1, "accepted", "w")], { writers }), []);
+  const nobody = costReport(events, rates, { writers: { a: [] } });
+  assert.deepEqual([nobody.accepted, nobody.per_accepted_status, nobody.missing], [0, "unknown", ["writers"]]);
+});
+
+test("one reviewer can review two attempts, and cannot change a review", () => {
+  const ledger = openLedger(), m = make({ ledger });
+  m.review({ task_id: "t", attempt: 0, actor: "r", decision: "rejected" });
+  m.review({ task_id: "t", attempt: 1, actor: "r", decision: "accepted" });
+  assert.deepEqual(acceptedTasks(ledger.events(), { writers: { t: ["w"] } }), [], "no attempt has run");
+  for (const attempt of [0, 1]) m.settle(m.reserve(want("t", { attempt })).reservation_id, { outcome: "completed", tokens_in: 1, tokens_out: 1 });
+  assert.deepEqual(acceptedTasks(ledger.events(), { writers: { t: ["w"] } }), ["t"]);
+  assert.throws(() => m.review({ task_id: "t", attempt: 1, actor: "r", decision: "rejected" }), { code: "event_conflict" });
+});
+
 test("a missing input makes cost unknown and zero acceptances make it undefined", () => {
   const events = [settle("a", 0, { energy_wh: undefined }), review("a", "r", "accepted")];
   const r = costReport(events, rates, { writers: { a: ["w"] } });
@@ -227,4 +256,15 @@ test("percentiles use nearest rank and report missing values", () => {
   assert.equal(percentile([5, 1, 3], 50), 3);
   assert.equal(percentile(Array.from({ length: 100 }, (_, i) => i + 1), 95), 95);
   assert.equal(costReport([settle("a", 0, { ttft_ms: null }), settle("b", 0, { ttft_ms: 4 })], rates).latency_ms.ttft.missing, 1);
+});
+
+test("an acceptance of work that never ran, or failed, is not counted and makes the cost per task unknown", () => {
+  const writers = { a: ["w"], b: ["w"] }, of = (task, attempt) => ({ ...review(task, "r", "accepted"), ...(attempt === undefined ? {} : { attempt }) });
+  const get = (...events) => { const r = costReport(events, rates, { writers }); return [r.accepted, r.per_accepted_micros, r.per_accepted_status, r.missing]; };
+  assert.deepEqual(get(settle("a", 0), of("a", 0), of("b", 0)), [1, null, "unknown", ["accepted_work"]]);
+  assert.deepEqual(get(settle("a", 0), of("a", 7)), [0, null, "unknown", ["accepted_work"]]);
+  for (const outcome of ["failed", "orphaned"]) assert.deepEqual(get(settle("a", 0, { outcome }), of("a", 0)), [0, null, "unknown", ["accepted_work"]]);
+  assert.deepEqual(get(settle("a", 0), settle("a", 1, { outcome: "failed" }), of("a")), [0, null, "unknown", ["accepted_work"]]);
+  assert.equal(get(settle("a", 0, { outcome: "failed" }), settle("a", 1), of("a"))[0], 1);
+  assert.equal(get(settle("a", 0), { ...of("a", 0), actor: "W" })[0], 0, "a writer under another spelling is still the writer");
 });

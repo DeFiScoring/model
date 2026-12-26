@@ -32,11 +32,14 @@ export async function submitBundle({ ledger, envelope, issue, now, faults, ...ar
   if (!bundle.ready) return { status: 'refused', code: 'bundle_not_ready' };
   return ledger.run(envelope, submissionRequest({ bundle, parts, permission, issue }), {
     scope: 'simulated',
-    perform: ({ check }) => { const why = check(); if (why) stop(why); return submitDraft({ ...args, now, bundle_digest: bundle.bundle_digest, approval: envelope }); },
+    perform: ({ check }) => { const why = check(); if (why) stop(why); return submitDraft({ ...args, identityOf: ledger.trust.identityOf, now, bundle_digest: bundle.bundle_digest, approval: envelope }); },
     // The mock answers at once and completely. A real service can lag, and then an empty answer proves nothing.
     probe: async () => ((await transport.findByHead(...head)).some((p) => p.bundle_digest === bundle.bundle_digest) ? 'done' : 'not_done'),
   }, { faults });
 }
+
+/** What the task store writes down when a person has settled a task. */
+const SETTLED = ['human_returned', 'human_approved', 'human_denied'];
 
 /** Lets an envelope through only during one synchronous call, and only the one that the ledger has just accepted. */
 function doorway() {
@@ -116,7 +119,8 @@ export function createResearch({ ledger, open, closureSubject, authorsOf }) {
   const door = doorway();
   const queue = open((envelope, { purpose, subject }) => {
     const a = door.open(); if (a === null) stop('authenticator_context_missing');
-    return purpose === 'gap_close' && digest(envelope) === a.envelope && digest(subject) === a.subject ? a.decision : stop('envelope_not_authorized');
+    if (purpose !== 'gap_close' || digest(envelope) !== a.envelope || digest(subject) !== a.subject) stop('envelope_not_authorized');
+    a.confirm(); a.asked = true; return a.decision;
   });
   const at = () => iso(ledger.authority.meta().last_seen_ms);
   const closedWith = (gap_id, record_ids) => queue.list({ at: at(), status: 'closed' }).some((i) => i.gap.id === gap_id && digest([...i.record_ids].sort()) === digest([...record_ids].sort()));
@@ -131,7 +135,11 @@ export function createResearch({ ledger, open, closureSubject, authorsOf }) {
     close(input, envelope, context) {
       const request = requestFor(input, context);
       return ledger.run(envelope, request, {
-        scope: 'local', perform: ({ decision }) => door.within({ envelope: digest(envelope), subject: request.input_digest, decision }, () => { queue.close({ ...input, decision: envelope, at: at() }); return { closed: input.gap_id }; }),
+        scope: 'local', asks: true, perform: ({ decision, confirm }) => {
+          const visit = { envelope: digest(envelope), subject: request.input_digest, decision, confirm, asked: false };
+          door.within(visit, () => queue.close({ ...input, decision: envelope, at: at() }));
+          return visit.asked ? { closed: input.gap_id } : stop('authentication_missing');
+        },
         probe: () => (closedWith(input.gap_id, input.record_ids) ? 'done' : 'not_done'),
       });
     },
@@ -154,12 +162,18 @@ export function createScheduler({ ledger, openStore, verifiers, host, returnSubj
       if ((key_id && authority.isRevoked('signing-key', key_id)) || trust.aliasesOf(id).some((n) => authority.isRevoked('actor', n))) stop('verifier_withdrawn');
       return envelope.receipt;
     }
-    return digest(envelope) === allowed.envelope ? allowed.decision : stop('envelope_not_authorized');
+    if (digest(envelope) !== allowed.envelope) stop('envelope_not_authorized');
+    allowed.confirm(); allowed.asked = true; return allowed.decision;
   });
   // Synchronous on purpose: no other call can see this context.
   // The store compares names. Two names of one person are still one reviewer.
   const newReviewer = (id, kind, by) => { if (store.reviews(id).some((r) => r.kind !== kind && ledger.trust.identityOf(r.reviewer) === ledger.trust.identityOf(by))) stop('reviewer_counted_twice'); };
-  const within = (envelope, decision, fn) => { allowed = { envelope: digest(envelope), decision }; try { return fn(); } finally { allowed = null; } };
+  const within = (envelope, { decision, confirm }, fn) => {
+    const mine = { envelope: digest(envelope), decision, confirm, asked: false }; allowed = mine;
+    try { const out = fn(); return mine.asked ? out : stop('authentication_missing'); } finally { allowed = null; }
+  };
+  // The store refuses before it commits, so after a refusal nothing of this call is there, whatever others did meanwhile.
+  const watched = (fn) => { const seen = { refused: false }; return { seen, fn: (...a) => { try { return fn(...a); } catch (e) { seen.refused = e?.kind === 'refused'; throw e; } } }; };
   const base = (task) => ({ audience: 'scheduler', purpose: host.purpose, actor: host.actor, task_id: task.id, issue: host.issueOf(task.id), repo: task.target.repo, revision: task.target.base_sha });
   const candidateOf = (id, task) => ({ kind: task.mode === 'write' ? 'patch' : 'evidence', digest: store.candidate(id)?.digest ?? null });
   // From the store's own history, so a caller cannot leave an author out.
@@ -183,16 +197,18 @@ export function createScheduler({ ledger, openStore, verifiers, host, returnSubj
     return { operation: 'store_adopt', audience: 'scheduler', purpose: host.purpose, actor: host.actor, ...context, input_digest: d, patch_digest: null, subject: { kind: 'evidence', digest: d } };
   }
   const now = () => iso(ledger.authority.meta().last_seen_ms);
-  const run = (envelope, request, fn, probe) => ledger.run(envelope, request, { scope: 'local', perform: ({ decision }) => within(envelope, decision, () => fn(now(), decision)), probe });
+  const run = (envelope, request, fn, probe) => ledger.run(envelope, request, { scope: 'local', asks: true, perform: (x) => within(envelope, x, () => fn(now(), x.decision)), probe });
   return Object.freeze({
     store, reviewRequest, resolveRequest, adoptRequest,
     review: (id, kind, { envelope, receipt = null }) => run(envelope, reviewRequest(id, kind, receipt), (at, decision) => { newReviewer(id, kind, decision.decided_by.id); return store.review(id, kind, { decision: envelope, receipt }, at); },
       () => (store.reviews(id).some((r) => r.kind === kind && digest(r.decision) === digest(envelope)) ? 'done' : 'not_done')),
     resolve(id, { envelope, effects = {} }) {
-      const before = store.events(id).length;
-      return run(envelope, resolveRequest(id, effects), (at) => store.resolve(id, envelope, at, { effects }), () => (store.events(id).length > before ? 'done' : 'not_done'));
+      const before = store.events(id).length; const w = watched((at, decision) => { w.seen.at = at; w.seen.by = decision.decided_by.id; return store.resolve(id, envelope, at, { effects }); });
+      // Only a settlement by this signer in this moment is this one. Somebody else can have settled the task meanwhile.
+      return run(envelope, resolveRequest(id, effects), w.fn, () => (!w.seen.refused && store.events(id).slice(before).some((e) => SETTLED.includes(e.type) && e.actor === w.seen.by && e.at === w.seen.at) ? 'done' : 'not_done'));
     },
-    adopt: (envelope, context) => run(envelope, adoptRequest(context), (at) => store.adoptRestored(envelope, at), () => (store.rollback() ? 'not_done' : 'done')),
+    // The store does not say who adopted it. If this call failed without a refusal, a person has to say how it ended.
+    adopt(envelope, context) { const w = watched((at) => store.adoptRestored(envelope, at)); return run(envelope, adoptRequest(context), w.fn, () => (w.seen.refused || store.rollback() ? 'not_done' : 'unknown')); },
   });
 }
 
