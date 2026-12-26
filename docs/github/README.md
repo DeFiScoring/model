@@ -20,7 +20,7 @@ A `dsi.github-request.v1` file has `repo`, `issue`, `scope` (`read`, `write`, `e
 - `pull`: the plan's own pull request. CI then binds to its head and to `pull_request` runs. Without it, CI binds to the default branch and `push` runs.
 - `required`: checks as `{ "name", "workflow" }`. A job name alone is not enough, because any workflow can use it.
 - `artifacts`: artifact names whose digest may be recorded. Content is never downloaded. A name that no run has is the gap `artifact_missing`.
-- `queue`: the commit of a merge queue. Its `merge_group` result is a second verdict, `queue_ci`. The branch of the run must name the pull request. The queue commit must have the current head as a parent. A queue that squashes or rebases does not show this, so its result stays unproven (`queue_commit_not_bound_to_head`). Its other parent must be the current base. A queue that put another pull request in between, or a base that moved since, gives `queue_commit_has_another_base`.
+- `queue`: the commit of a merge queue. Its `merge_group` result is a second verdict, `queue_ci`. The branch of the run must name the pull request and its target branch. The queue commit must have the current head as a parent. A queue that squashes or rebases does not show this, so its result stays unproven (`queue_commit_not_bound_to_head`). Its other parent must be the current base. A queue that put another pull request in between, or a base that moved since, gives `queue_commit_has_another_base`.
 - `ownership`: a path to an ownership file.
 
 ## Rules
@@ -53,6 +53,8 @@ This has no network time. Every open pull request adds requests to a live record
 - The packet and request formats are provisional until #2 and #16 review them.
 - Issue links come from the pull request title and body, up to 65,536 characters. A longer text is cut and blocks the plan. Links made in the GitHub sidebar are not seen.
 - Required checks come from the request. This client does not read branch protection.
+- A failed check that you did not list as required gives `check_failed_that_is_not_listed_as_required`. It does not change the verdict.
+- A comment sign in a code span over several lines, or in an HTML attribute, can still hide the text after it.
 - Sanitizing matches known secret formats. It cannot find every secret, so recordings stay private.
 - All tests use synthetic answers. The new fields have not been compared with a live recording.
 - Packets of the earlier version have no `queue_ci`, so build them again. Rollback: revert the commit and build the packets again. Recordings stay readable in both directions.
