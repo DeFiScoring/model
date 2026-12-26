@@ -2,6 +2,7 @@ package index
 
 import (
 	"context"
+	json "encoding/json/v2"
 	"math"
 	"os"
 	"regexp"
@@ -16,13 +17,13 @@ import (
 // Command is "index".
 var Command = wire.Command{
 	Name:    "index",
-	Summary: "Code index: index build|update|find|impact|cite|measure --repo DIR --name OWNER/REPO --rev REV [--from REV] [--confidence N] [TARGET...]",
+	Summary: "Code index: index build|update|find|impact|cite|measure|map|history|report --repo DIR --name OWNER/REPO --rev REV [--from REV] [--confidence N] [--by directory|owner] [--depth N] [--format json|mermaid] [--commits N] [--since UTC] [--limit N] [TARGET...]",
 	Run:     run,
 }
 
 var (
-	actions    = []string{"build", "update", "find", "impact", "cite", "measure"}
-	flags      = []string{"repo", "name", "rev", "from", "confidence"}
+	actions    = []string{"build", "update", "find", "impact", "cite", "measure", "map", "history", "report"}
+	flags      = []string{"repo", "name", "rev", "from", "confidence", "by", "depth", "format", "commits", "since", "limit"}
 	citeTarget = regexp.MustCompile(`^(.+):(\d+)-(\d+)$`)
 )
 
@@ -60,7 +61,7 @@ func run(ctx context.Context, args []string, io wire.IO) (int, error) {
 		return 0, err
 	}
 	if len(targets) == 0 || !slices.Contains(actions, targets[0]) {
-		return 0, wire.Fail(wire.Usage, "unknown_action", "build, update, find, impact, cite or measure")
+		return 0, wire.Fail(wire.Usage, "unknown_action", strings.Join(actions, ", "))
 	}
 	action, targets := targets[0], targets[1:]
 	for _, k := range []string{"repo", "name", "rev"} {
@@ -97,6 +98,14 @@ func run(ctx context.Context, args []string, io wire.IO) (int, error) {
 		return 0, err
 	}
 	x := built.Index
+	switch action {
+	case "map":
+		return mapAction(ctx, repo, x, v, targets, io, answer)
+	case "history":
+		return historyAction(ctx, repo, x, v, targets, answer)
+	case "report":
+		return reportAction(ctx, repo, x, v, targets, answer)
+	}
 	if len(targets) == 0 && action != "measure" {
 		return 0, wire.Fail(wire.Usage, "target_required")
 	}
@@ -121,13 +130,9 @@ func run(ctx context.Context, args []string, io wire.IO) (int, error) {
 			Symbols []foundSymbol `json:"symbols"`
 		}{commit, hits}, exit)
 	case "impact":
-		o := DefaultImpact
-		if text, ok := v["confidence"]; ok {
-			n, err := strconv.ParseFloat(text, 64)
-			if err != nil || math.IsNaN(n) || n < 0 || n > 1 {
-				return 0, wire.Fail(wire.Usage, "bad_confidence")
-			}
-			o.MinConfidence = n
+		o, err := impactOptions(v)
+		if err != nil {
+			return 0, err
 		}
 		r, err := Impact(x, targets, o)
 		if err != nil {
@@ -218,4 +223,156 @@ func buildAction(ctx context.Context, repo gitread.Repo, dir, action, commit str
 		s.Unresolved[g.Type+":"+g.Reason]++
 	}
 	return s, nil
+}
+
+func impactOptions(v map[string]string) (ImpactOptions, error) {
+	o := DefaultImpact
+	if text, ok := v["confidence"]; ok {
+		n, err := strconv.ParseFloat(text, 64)
+		if err != nil || math.IsNaN(n) || n < 0 || n > 1 {
+			return o, wire.Fail(wire.Usage, "bad_confidence")
+		}
+		o.MinConfidence = n
+	}
+	return o, nil
+}
+
+func number(v map[string]string, name string, into *int) error {
+	if text, ok := v[name]; ok {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 {
+			return wire.Fail(wire.Usage, "bad_"+name)
+		}
+		*into = n
+	}
+	return nil
+}
+
+const ownershipFile = "contracts/ownership.v1.json"
+
+// mapOptions reads the ownership file at the commit of the index, when there is one. A damaged file is refused and not ignored.
+func mapOptions(ctx context.Context, repo gitread.Repo, x *Index, v map[string]string) (MapOptions, error) {
+	o := DefaultMap
+	switch v["by"] {
+	case "", "directory":
+	case "owner":
+		o.ByOwner = true
+	default:
+		return o, wire.Fail(wire.Usage, "bad_by")
+	}
+	if err := number(v, "depth", &o.Depth); err != nil {
+		return o, err
+	}
+	if f, ok := x.Files[ownershipFile]; ok {
+		data, err := readBlob(ctx, repo, f.Blob)
+		if err != nil {
+			return o, err
+		}
+		o.Owners = &wire.Ownership{}
+		if json.Unmarshal(data, o.Owners) != nil {
+			return o, wire.Fail(wire.Usage, "bad_ownership")
+		}
+		if err := o.Owners.Check(); err != nil {
+			return o, err
+		}
+	}
+	return o, nil
+}
+
+func mapAction(ctx context.Context, repo gitread.Repo, x *Index, v map[string]string, targets []string, io wire.IO, answer func(any, int) (int, error)) (int, error) {
+	if len(targets) > 0 {
+		return 0, wire.Fail(wire.Usage, "unexpected_target")
+	}
+	format, limit := v["format"], DefaultMermaid
+	if format != "" && format != "json" && format != "mermaid" {
+		return 0, wire.Fail(wire.Usage, "bad_format")
+	}
+	if err := number(v, "limit", &limit); err != nil {
+		return 0, err
+	}
+	o, err := mapOptions(ctx, repo, x, v)
+	if err != nil {
+		return 0, err
+	}
+	m, err := Map(x, o)
+	if err != nil {
+		return 0, err
+	}
+	if format != "mermaid" {
+		return answer(m, 0)
+	}
+	text, err := m.Mermaid(limit)
+	if err != nil {
+		return 0, err
+	}
+	_, err = io.Out.Write([]byte(text))
+	return 0, err
+}
+
+func readHistory(ctx context.Context, repo gitread.Repo, x *Index, v map[string]string) (*History, error) {
+	l := DefaultHistory
+	if err := number(v, "commits", &l.Commits); err != nil {
+		return nil, err
+	}
+	if err := number(v, "limit", &l.List); err != nil {
+		return nil, err
+	}
+	if text, ok := v["since"]; ok {
+		if l.Since, ok = wire.UTCMillis(text); !ok || l.Since <= 0 {
+			return nil, wire.Fail(wire.Usage, "bad_since")
+		}
+	}
+	return ReadHistory(ctx, repo, x, l)
+}
+
+// historyAction exits like "find" when no commit was found for any target. The gaps then say whether that means anything.
+func historyAction(ctx context.Context, repo gitread.Repo, x *Index, v map[string]string, targets []string, answer func(any, int) (int, error)) (int, error) {
+	for _, t := range targets {
+		if _, _, err := place(x, t); err != nil {
+			return 0, err
+		}
+	}
+	h, err := readHistory(ctx, repo, x, v)
+	if err != nil {
+		return 0, err
+	}
+	if len(targets) == 0 {
+		o, err := h.Overview()
+		if err != nil {
+			return 0, err
+		}
+		return answer(o, 0)
+	}
+	f, err := h.Files(targets)
+	if err != nil {
+		return 0, err
+	}
+	exit := wire.Exit[wire.Abstained]
+	if slices.ContainsFunc(f.Files, func(f FileHistory) bool { return f.Total > 0 }) {
+		exit = 0
+	}
+	return answer(f, exit)
+}
+
+func reportAction(ctx context.Context, repo gitread.Repo, x *Index, v map[string]string, targets []string, answer func(any, int) (int, error)) (int, error) {
+	if len(targets) == 0 {
+		return 0, wire.Fail(wire.Usage, "target_required")
+	}
+	impact, err := impactOptions(v)
+	if err != nil {
+		return 0, err
+	}
+	areas, err := mapOptions(ctx, repo, x, v)
+	if err != nil {
+		return 0, err
+	}
+	h, err := readHistory(ctx, repo, x, v)
+	if err != nil {
+		return 0, err
+	}
+	r, err := Report(x, h, targets, impact, areas)
+	if err != nil {
+		return 0, err
+	}
+	return answer(r, 0)
 }

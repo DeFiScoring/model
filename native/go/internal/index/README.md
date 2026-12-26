@@ -42,3 +42,53 @@ Time and peak memory, both on the same machine with 4 processors. Other work ran
 `go test -run '^$' -bench Index ./internal/index` in `native/go` times both sizes again, without the store.
 
 On the same day the built program and `dsi index` each indexed two commits that were not used while this was written: `315d506cc887fe0871a93ced8a59ce8870487e5a` of this repository and `d740b7258cf955ba16dcd1bbd9726634cf62a8a4` of the website. Everything in the stored files is equal except the extractor and the digests that follow from it.
+
+## Architecture map, history and change report
+
+The JavaScript version has none of these. Each answer names the commit and has a digest, and is advice that permits nothing.
+
+```bash
+dsi-engineering index map     --repo DIR --name OWNER/REPO --rev REV [--by directory|owner] [--depth N] [--format json|mermaid] [--limit BYTES]
+dsi-engineering index history --repo DIR --name OWNER/REPO --rev REV [--commits N] [--since UTC] [--limit N] [PATH[#SYMBOL]...]
+dsi-engineering index report  --repo DIR --name OWNER/REPO --rev REV [--commits N] [--since UTC] [--limit N] [--confidence N] PATH[#SYMBOL]...
+```
+
+**Map.** An area is a directory (two levels, unless `--depth` says otherwise) or the issue that owns the files in `contracts/ownership.v1.json`. For each area it lists files, roles, symbols, entry points, tables, owners and dependencies with the number and lowest confidence of the edges.
+
+- `dependencies_complete` is false when an unresolved reference, an excluded file or a syntax error can hide a dependency. An empty list then proves nothing. Most areas of a real repository are incomplete, because calls through a value are never resolved.
+- A client depends on the handler of the route that it uses. A `tested-by` edge is no dependency of the code on its test. Two areas that share a table are not shown as dependent, but both list the table.
+- Cycles follow imports, calls and uses only. A document that names a file makes no cycle.
+- An entry point is a route, a file that a manifest runs or a file that a workflow runs. Other ways to start code are not known.
+- `without_tests` lists areas with source files in which no test imports or calls a file directly.
+- The Mermaid text has a size limit. Its last box says how many areas and dependencies were left out.
+
+**History.** It reads commits from the object database, at most 2,000 unless `--commits` says otherwise.
+
+- `complete` is true only when every reachable commit was read. A limit and a shallow clone are gaps with a count. The oldest commits of a shallow clone are never shown as the origin of their files.
+- A rename counts only when Git finds the same content and no other file of the commit has it. A rename with an edit is a delete and an add, so the history of the file ends there.
+- A merge counts for a file only when it differs from every parent. It never counts for files that change together. Neither does a commit with more than 30 files.
+- The history of a symbol is the history of its file.
+- An answer has no field for authors or addresses. Subjects are cleaned like GitHub text, and names of people that the history knows are replaced. A name that stands nowhere else, such as a first name alone, can remain. The subject is withheld when the commit touched a held-out or secret file.
+
+**Report.** `facts` comes from the edges alone. `statistics` counts the past. A file that often changed together can add a test under `more_tests`, and it can never remove one from `tests_to_run`.
+
+### Checks
+
+26 December 2026, on `49567db85ca88c7311200e70c33b6c842ade472b` of this repository (R) and website commit `a76ae67c40f6171a22bb0bbcb54da8df5bf349c5` (W):
+
+| Check | R | W |
+|---|---|---|
+| Areas, dependencies between them, cycles of areas, cycles of files | 85, 392, 2, 0 | 101, 790, 2, 3 |
+| Dependencies and cycles against a second program that reads the stored index | 0 differences | 0 differences |
+| Order and changed files of every commit against `git log`, 432 and 655 commits | 0 differences in 2,393 | 0 differences in 2,077 |
+| History of single files against `git log --follow -M100%`, without merges | 144 of 144 equal | 153 of 153 equal |
+
+W is a shallow clone, so 67 commits at its edge are gaps and not part of the comparison.
+
+Milliseconds, 40 runs, 4 processors with much other work (load 12 to 43). Twice the load is the same index with a second copy of every file for the map, and all commits instead of half of them for the others. The time to load the index is not included.
+
+| | R p50 / p95 | R twice | W p50 / p95 | W twice |
+|---|---|---|---|---|
+| Map | 51 / 76 | 75 / 104 | 234 / 375 | 440 / 553 |
+| History of the repository | 91 / 122 | 140 / 187 | 365 / 443 | 525 / 693 |
+| Report on one file | 119 / 150 | 158 / 218 | 298 / 379 | 414 / 553 |

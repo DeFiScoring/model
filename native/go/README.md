@@ -16,7 +16,7 @@ You need Go 1.27, a C compiler and Git. After `go mod download` everything runs 
 | `internal/gitread` | Read-only access to Git objects, until `dsi-git` (#109) serves them | `src/git` |
 | `internal/bridge` | Bounded calls to the Rust authority and the Python services | New |
 | `internal/jsre` | The old text rules with their exact meaning | The regular expressions of Node |
-| `internal/index` | Code index: symbols, dependencies, citations, change impact. Command `index`. [Details](internal/index/README.md) | `src/index` |
+| `internal/index` | Code index: symbols, dependencies, citations, change impact, architecture map, commit history. Command `index`. [Details](internal/index/README.md) | `src/index` |
 | `internal/githubsnapshot` | Read-only GitHub snapshots, CI verdicts and work packets, without secrets. Command `github` | `src/connectors/github` |
 
 ## Rules
