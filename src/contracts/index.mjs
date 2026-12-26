@@ -24,7 +24,7 @@ export function utcMillis(value) {
 }
 
 /** The path rule of common.v1. A directory may end in "/". */
-const PLAIN = /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*\/\/)[^\u0000-\u001f\u007f\\]+$/;
+const PLAIN = /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*\/\/)[^\u0000-\u001f\u007f\u2028\u2029\\]+$/;
 /**
  * True when a path is inside a scope: an exact path, or a prefix that ends in "/". A path such as `src/a/../../b` is in no scope,
  * so ask about the allowed scope too and never only whether a path is excluded.

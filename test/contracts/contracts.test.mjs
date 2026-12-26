@@ -33,6 +33,12 @@ test("paths and scopes cannot escape the repository", () => {
   for (const path of ["src/app/a.mjs", "src/app/a..b.mjs", "src/app/.env", "src/app/[id].ts", "src/app/b/"]) assert.equal(inScope(path, ["src/app/"]), true, path);
 });
 
+test("the schema and inScope refuse the same paths, also with a line separator", () => {
+  const bad = ["a/../b", "a/./b", "a//b", "/a", "a\\b", "a\u0007", "a/\u2028/../../../etc/x", "a/\u2029/../../b", "a\u2028", "..", "a/.."];
+  for (const path of bad) { const task = structuredClone(samples.task); task.scope.write = [path]; assert.ok(problems("task", task).length, JSON.stringify(path)); assert.equal(inScope(path, ["a/", path]), false, JSON.stringify(path)); }
+  for (const path of ["a/b.mjs", "a/b/", "a/Größe.md", "a/❤️.md"]) { const task = structuredClone(samples.task); task.scope.write = [path]; assert.deepEqual(problems("task", task), [], path); assert.equal(inScope(path, ["a/"]), true, path); }
+});
+
 test("impossible dates and reversed ranges are refused", () => {
   has("decision", with_("decision", { decided_at: "2026-02-30T00:00:00Z" }), "impossible_date");
   has("decision", with_("decision", { expires_at: "2025-01-01T00:00:00Z" }), "time_range_reversed");
