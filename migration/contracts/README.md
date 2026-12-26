@@ -32,8 +32,8 @@ The answers come from the JavaScript version at the commit in `oracle`. `message
 
 ## Values
 
-1. **Digest.** SHA-256 over canonical JSON: UTF-8, names in the order of their UTF-16 code units, no space, numbers as in ECMAScript. The bytes are those of the JavaScript version, so every stored digest, receipt and signature stays valid.
-2. **Reading.** A new document is refused when two languages could read it in different ways: a name twice, an integer beyond 2^53 - 1, a number that loses digits, a lone surrogate, a byte order mark, bytes that are not UTF-8, or more than 64 levels.
+1. **Digest.** SHA-256 over canonical JSON: UTF-8, names in the order of their UTF-16 code units, no space, numbers as in ECMAScript. Two shortest texts can be equally near to a double. Then the last digit is even, which the vector `fraction-tie` tests. The bytes are those of the JavaScript version, so every stored digest, receipt and signature stays valid.
+2. **Reading.** A new document is refused when two languages could read it in different ways: a name twice, an integer beyond 2^53 - 1, a number that loses digits, a lone surrogate, a byte order mark, bytes that are not UTF-8, or more than 64 levels. When a document has two of these faults, which code comes first is not part of the contract.
 3. **Old documents.** The JavaScript version accepted some of these. `parse_legacy` in Rust reads them in the old way, only to repeat an old digest. It cannot read a lone surrogate and refuses it. A store that holds one needs its own migration step.
 4. **Amounts.** An exact amount is text in the form of [`exact.v1`](../../contracts/schemas/exact.v1.schema.json). Each value has one spelling. An amount is never a JSON number.
 5. **Null and missing** are different, also in a digest.
