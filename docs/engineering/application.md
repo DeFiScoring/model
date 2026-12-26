@@ -110,6 +110,7 @@ The model gets one prompt and returns one JSON object. Generation, execution and
 - An edit must fit exactly once in a file that it was shown. Anything else makes the whole answer unusable.
 - Time, tokens and rounds have limits. `taskFor` gives a task no tokens unless the host asks for them.
 - The digests of the request, the answer, the model and each shown file are sealed with the candidate and stand in the draft. The draft says that a model which is not qualified wrote it.
+- The writer never gets evaluation content or files that hold secrets, and a patch for such a file is refused. The verifier runs with every file.
 - The writer and the verifier must have different identities. What the model says about its own patch is not evidence.
 
 A candidate cannot change its regression test, any existing test, a package file, a workflow or a contract.

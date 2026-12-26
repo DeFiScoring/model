@@ -15,7 +15,7 @@ The report goes to standard output. Nothing is written to the repository. Exit c
 ## Steps
 
 1. **Check the evidence.** CI evidence for another commit, or from a canceled run, stops the work before anything runs.
-2. **Reproduce.** The test runs three times on the unchanged base. A new regression test is added to the copy only. A test that exists cannot be replaced.
+2. **Reproduce.** The test runs three times on the unchanged base, and seven times more when it fails each time. A repair must then fail before and pass after in ten rounds. A new regression test is added to the copy only. A test that exists cannot be replaced.
 3. **Classify.** `code` is the only class that continues. The others are `flaky`, `environment`, `test_or_fixture`, `evidence`, `none` and `unknown`. Each comes with its runs as evidence and no patch.
 4. **Localize.** Suspects are ranked by stack position, reach from the failing test, lines changed since the good commit, and names in the assertion difference. Each one has its reasons and a citation.
 5. **Repair.** With a good commit, the smallest set of changed regions that must be taken back is found by testing. Without one, one-token edits are tried. A property that takes its value from another name can be chosen if no other edit passes. Operator edits are only listed for a person, because one can fit the test by chance.
