@@ -3,9 +3,15 @@
 mod common;
 use common::jail::{clean, setup, temporary};
 use common::{FIX, World, file, why};
+use dsi_contracts::process::{Program, Request, call};
 use dsi_isolation::limits::Limits;
 use dsi_isolation::runner::{Runner, system_clock};
 use dsi_review::receipt::{receipt_problem, verdict_digest};
+use ed25519_dalek::pkcs8::EncodePrivateKey;
+use serde_json::{Value, json};
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 #[test]
 fn the_fix_passes_and_a_second_clean_runner_agrees() {
@@ -48,4 +54,47 @@ fn patches_that_try_to_cheat_fail() {
         assert_eq!((why(&v, "case.low").as_str(), &v.receipt()["result"]), (want, &serde_json::json!("failed")), "{name}");
     }
     assert!(clean(&r));
+}
+
+/// The program as another language uses it: a process that gets one line and gives one line.
+#[test]
+fn another_program_gets_a_receipt_from_the_real_jail_and_a_draft_from_a_process_without_a_key() {
+    let dir = temporary();
+    let w = World::at(system_clock()());
+    let at = |n: &str| w.w.path(n);
+    // The host registers the runner that it has probed.
+    let (version, digest) = Runner::prepare(setup(&dir.path().join("probed"))).unwrap().tool_pin();
+    let secret = |name: &str, text: &str| {
+        std::fs::write(at(name), text).unwrap();
+        std::fs::set_permissions(at(name), std::fs::Permissions::from_mode(0o600)).unwrap();
+    };
+    secret("policy.json", &w.w.policy.to_string());
+    secret("tools.json", &json!({ "sandbox-runner": { "version": version, "digest": digest } }).to_string());
+    secret("key.pem", &w.keys["agent-b"].to_pkcs8_pem(Default::default()).unwrap());
+    secret("plan.json", &common::plan().to_string());
+    let (repo, runner) = (w.repo.path(), dir.path().join("runner"));
+    let path = Path::new(env!("CARGO_BIN_EXE_dsi-review"));
+    let ask = |more: &[&str], command: &str, input: Value| {
+        let args = [&["serve", command, "--state", "authority", "--anchor", "anchor", "--policy", "policy.json"], more].concat();
+        let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
+        let m = Request { id: "one".into(), command: command.into(), revision: None, input, deadline_ms: 60_000 };
+        call(&Program { path, args: &args, env: &[], dir: &at(".") }, &m)
+    };
+    let own = ["--tools", "tools.json", "--key", "key.pem", "--verifier", "agent-b", "--plan", "plan.json", "--repo", repo.to_str().unwrap(), "--runner"];
+    let own = [&own[..], &[runner.to_str().unwrap(), "--disposable-vm", "synthetic-test-operator"]].concat();
+    let (c, who) = (w.fixed(), w.who("agent-b"));
+    let order = json!({ "session": who.session, "purpose": who.purpose, "task": w.task, "candidate": c.to_value(), "author": common::actor("agent-a"), "reviews": w.reviews(&c) });
+    let v = ask(&own, "verify", order.clone()).unwrap();
+    assert_eq!((&v["result"], &v["candidate_digest"]), (&json!("passed"), &json!(c.digest())));
+    let draft = json!({
+        "task": w.task, "candidate": order["candidate"], "envelope": v["envelope"], "risks": v["risks"], "title": "Respect the lower bound", "rationale": "clamp ignored lo.",
+        "reproduction": "Run the tests.", "rollback": "Revert the commit.", "repo": c.repo(), "base_branch": "main",
+    });
+    let b = ask(&[], "bundle", draft).unwrap();
+    assert_eq!((&b["ready"], &b["content"]["candidate_digest"]), (&json!(true), &json!(c.digest())));
+    assert_eq!(std::fs::read_dir(runner.join("jobs")).unwrap().count(), 0);
+    assert!(dsi_isolation::host::mounts_under(&runner).is_empty());
+    // Another runner than the registered one does not verify.
+    secret("tools.json", &json!({ "sandbox-runner": { "version": version, "digest": "0".repeat(64) } }).to_string());
+    assert!(ask(&own, "verify", order).is_err());
 }

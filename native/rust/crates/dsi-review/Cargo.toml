@@ -16,7 +16,9 @@ dsi-authority = { path = "../dsi-authority" }
 dsi-contracts.workspace = true
 dsi-isolation = { path = "../dsi-isolation" }
 dsi-policy = { path = "../dsi-policy" }
+ed25519-dalek = { workspace = true, features = ["pem", "pkcs8"] }
 regex.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 serde_json.workspace = true
 
 [dev-dependencies]

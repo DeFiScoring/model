@@ -24,6 +24,32 @@ Reference: `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the head of [#101](https:
 5. The verifier signs a receipt. It approves nothing.
 6. A draft needs a person's approval for exactly its digest. Only a mock in memory can receive it.
 
+## For other programs
+
+`dsi-review serve` answers in the shared process protocol, see `migration/contracts/README.md`.
+
+| Process | Commands | Has |
+|---|---|---|
+| `serve bundle` | `bundle` | The authority and the trust policy. No key, no plan and no jail |
+| `serve verify` | `verify`, `bundle` | Also the key, the plan, the repository and the jail. Needs root on a disposable VM |
+
+```bash
+sudo dsi-review serve verify --state DIR --anchor DIR --policy FILE --tools FILE --key FILE --verifier NAME --plan FILE --repo DIR --runner DIR --disposable-vm NAME
+```
+
+- **Host:** names every file and folder. A message cannot. Start one process for each plan and repository, as another user than the agents.
+- **Key and plan:** regular files that only their owner can read (`chmod 600`), and no links. The key is Ed25519 in PKCS #8 PEM and has to be registered for `--verifier`.
+- **Tools:** `{ "sandbox-runner": { "version": "2", "digest": DIGEST } }`. `DIGEST` is `qualification.runner_digest` of `dsi-isolation probe`. It changes with each start of the host, so register it again.
+
+| Command | Input | Output |
+|---|---|---|
+| `verify` | `session`, `purpose`, `task`, `candidate` (`dsi.candidate.v1`), `author` (`id`, `role`, `kind`), `reviews` | `envelope`, `result`, `candidate_digest`, `verdict_digest`, `findings` by check, `risks` |
+| `bundle` | `task`, `candidate`, `envelope`, `risks`, `title`, `rationale`, `reproduction`, `rollback`, `repo`, `base_branch` | `content`, `digest`, `blockers`, `ready` |
+
+All fields are needed, and no other one is accepted. `session` comes from `session.open` of `dsi-authority`, signed by the verifier. `reviews` maps `review.code` and `review.security` to signed decisions, and may be empty. Then the result is `incomplete`.
+
+An answer without an error is no pass: read `result`, and `ready` of the draft. A draft still needs a person's approval for exactly its digest. The service has no command to submit.
+
 ## Tests
 
 | Command in `native/rust` | Needs |

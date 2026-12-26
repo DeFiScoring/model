@@ -209,9 +209,11 @@ dependencies = [
  "dsi-contracts",
  "dsi-isolation",
  "dsi-policy",
+ "ed25519-dalek",
  "getrandom",
  "regex",
  "rusqlite",
+ "rustix",
  "serde_json",
  "tempfile",
 ]
