@@ -12,24 +12,33 @@ STATES = {"ported", "kept", "replaced", "pending", "not_ported"}
 _TEST = re.compile(r"""^\s*(?:test|it)\(\s*(["'`])((?:\\.|(?!\1).)*)\1""", re.M)
 
 
+COMPARED = "315d506cc887fe0871a93ced8a59ce8870487e5a"  # main, the version that the port is compared with
+SCRIPTS = (".mjs", ".js", ".cjs")
+
+
 def legacy_text(path):
-    """The file at the baseline, so a later deletion of the JavaScript does not break the check."""
-    baseline = loads((ROOT / "migration/legacy-inventory.v1.json").read_bytes())["baseline"]
-    revision = baseline if isinstance(baseline, str) else baseline.get("commit") or baseline.get("revision")
-    shown = subprocess.run(["git", "show", f"{revision}:{path}"], capture_output=True, cwd=ROOT, check=False)
+    """The file at the compared revision, so a later deletion of the JavaScript does not break the check."""
+    shown = subprocess.run(["git", "show", f"{COMPARED}:{path}"], capture_output=True, cwd=ROOT, check=False)
     return shown.stdout.decode() if shown.returncode == 0 else (ROOT / path).read_text("utf-8")
+
+
+def tracked():
+    """Files of this checkout. The inventory is older and does not know the ones that came later."""
+    return subprocess.run(["git", "ls-files", "-z"], capture_output=True, cwd=ROOT, check=True).stdout.decode().split("\0")
 
 
 class ParityMap(unittest.TestCase):
     def test_every_file_and_every_test_has_a_row(self):
         inventory = loads((ROOT / "migration/legacy-inventory.v1.json").read_bytes())["files"]
+        known, now = {row[0] for row in inventory}, tracked()
         for file in sorted((HERE / "parity").glob("*.v1.json")):
             doc = loads(file.read_bytes())
             wanted = {row[0] for row in inventory if row[2] == doc["issue"] and any(row[0].startswith(p) for p in doc["covers"])}
             rows = {r["legacy"]: r for r in doc["files"]}
             with self.subTest(file.name):
-                self.assertEqual(sorted(wanted - set(rows)), [], "files without a row")
-                self.assertEqual(sorted(set(rows) - wanted), [], "rows for files that are not in the inventory")
+                later = {p for p in now if p.endswith(SCRIPTS) and p not in known and any(p.startswith(c) for c in doc["covers"])}
+                self.assertEqual(sorted((wanted | later) - set(rows)), [], "files without a row")
+                self.assertEqual(sorted(p for p in set(rows) - wanted if p in known or p not in now), [], "rows for files that do not belong here")
                 for legacy, row in rows.items():
                     self.assertIn(row["state"], STATES, legacy)
                     if row["state"] in ("ported", "replaced"):
