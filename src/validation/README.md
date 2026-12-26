@@ -12,6 +12,7 @@ Replays a frozen model version on the information available at a past time and c
 | `robustness.mjs` | Boundaries, one-unit sensitivity, mutation tests, stability between versions |
 | `walk-forward.mjs` | Time-ordered evaluation with a label embargo and baselines |
 | `packet.mjs` | Governance packet, provenance check and unsupported conclusions |
+| `thresholds/` | Second exact reference for concentration limits, and its comparison with the website |
 | `wallet-credit-reference.mjs`, `upstream.mjs` | Independent check of the served wallet model |
 
 ## Interface for domain models (#22 to #24)
@@ -40,6 +41,21 @@ At website commit `a76ae67c`, model 2026.11, 20,000 synthetic wallets (seed `wal
 - The largest difference is 50 points, and 33 of the 73 change the grade.
 
 The sample aims at thresholds on purpose, so these counts are not a rate for real wallets. Nothing is changed here. The website's owner decides whether an exact tie should be defined.
+
+## Finding: portfolio concentration at exact thresholds
+
+`thresholds/` checks models 2026.11 and 2026.12 at website commit `7c638794` against a second reference in whole cents. All portfolios are synthetic and aim at the limits, so no count is a rate for real portfolios.
+
+```bash
+node src/validation/thresholds/product.mjs /path/to/website
+```
+
+- **Pillar bands, both versions.** A share exactly on a limit can land in the wrong band. For portfolios up to $100,000 with 500,000 exact ties per limit: 17,815 wrong at 40%, 94,947 at 60%, 17,815 at 80% and 218,614 at 95%. One cent beside a limit, none is wrong.
+- **Penalty, 2026.11.** It starts at 80.05%, not at 80%. At exactly 80.05%, 911 of 1,050 cases differ from rounding half up, by up to 50 points. The methodology does not say which rounding rule applies.
+- **Penalty, 2026.12.** The exact tie is fixed. One cent above 80% can still escape the penalty in portfolios of $1bn or more (3 of 4 sizes tested, 50 points).
+- **Base score and coverage.** 98,208 base scores and 32 coverage cases agree. The product computes the base score inside a larger function, so that check repeats its expression.
+
+The website's owner decides whether and how to define the tie. Nothing is changed here.
 
 ## Limits
 

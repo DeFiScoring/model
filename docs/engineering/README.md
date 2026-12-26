@@ -4,6 +4,8 @@
 
 It runs only synthetic repositories, named `example/...`. Real code needs the qualified runner of [#14](https://github.com/DeFiScoring/model/issues/14).
 
+[From an issue to a checked draft](application.md) describes the complete simulated workflow. [Acceptance evidence](acceptance.md) lists what is shown and what is open for each issue.
+
 ```bash
 npm run dsi -- repair --repo DIR --name example/NAME --base REV --good REV --test test/x.test.mjs --regression NEW_TEST_FILE --write src/ --write test/
 ```

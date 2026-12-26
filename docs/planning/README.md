@@ -16,6 +16,7 @@ npm run dsi -- plan report --backlog FILE --repo DIR --name OWNER/REPO --rev REV
 | `schedule --writers N` | Order, critical path, file conflicts and reviews |
 | `changes` | Local diffs for issues, and milestone proposals |
 | `impact TARGET...` | Files that can feel a change. Needs an index |
+| `related --issue N` | The issues to read before work on N starts, best first, with the reason |
 | `history` | Classes of past defects and the files repaired most often |
 | `bench --seed N --records N` | The measurements below |
 
@@ -71,21 +72,44 @@ The three methods for duplicates, over the same 1,000 issues:
 
 Word weights use the same limit here. A limit chosen for them alone gave 0.59 precision and 0.25 recall on development data.
 
-| Records | Normalize | Reconcile | Schedule | Peak memory |
-|---|---|---|---|---|
-| 1,640 | 191 ms | 1,480 ms | 242 ms | 134 MiB |
-| 6,560 | 796 ms | 10,426 ms | 2,998 ms | 196 MiB |
+### Related issues
 
-These are single runs in one cloud container. Time grows faster than the number of records, because issues are compared in pairs.
+`related` ranks issues for one issue: first those that name the same file or symbol, or whose title contains the words of that name, then those that name connected code (needs an index), then similar words. It calls nothing a duplicate, because two faults in one place look the same as one fault in two wordings.
+
+Share of duplicates whose original is among the first issues to read. The ranking was chosen on development data. No setting was changed after the test seeds ran, and seeds 21 to 23 were used here for the first time.
+
+| Seed | All: first 1 / 3 / 5 | Fully reworded: first 1 / 3 / 5 |
+|---|---|---|
+| 11 | 0.74 / 0.95 / 1.00 | 0.32 / 0.84 / 1.00 |
+| 12 | 0.82 / 0.92 / 0.98 | 0.43 / 0.76 / 0.95 |
+| 13 | 0.73 / 0.92 / 0.99 | 0.40 / 0.80 / 0.97 |
+| 21 | 0.74 / 0.93 / 1.00 | 0.33 / 0.75 / 1.00 |
+| 22 | 0.78 / 0.93 / 1.00 | 0.41 / 0.79 / 1.00 |
+| 23 | 0.78 / 0.97 / 0.99 | 0.50 / 0.91 / 0.95 |
+
+On development data, words alone put 4 to 6% of the reworded originals among the first five. In this backlog a duplicate always concerns the same component, and components have about five issues each. A real backlog can be less tidy.
+
+### Time and memory
+
+`node test/planning/measure.mjs 3280 3 OTHER_CHECKOUT` compares two checkouts. "Before" is revision `194aad0`. Median of 3 processes on Node 22.24.0 with 4 processors, in one container.
+
+| Records | | Normalize | Reconcile | Schedule | Peak memory |
+|---|---|---|---|---|---|
+| 1,640 | Before | 145 ms | 997 ms | 162 ms | 132 MiB |
+| 1,640 | Now | 145 ms | 316 ms | 36 ms | 129 MiB |
+| 6,560 | Before | 433 ms | 6,929 ms | 2,155 ms | 205 MiB |
+| 6,560 | Now | 438 ms | 1,487 ms | 212 ms | 211 MiB |
+
+The findings, scores and plans are the same byte for byte. The time went into two Git processes for each merged pull request, long sums for unlikely pairs, and comparing every path with every other. Now one Git call lists the history, a bound rejects unlikely pairs early, and an index proposes the paths to compare. `fixtures/before-index.v1.json` holds digests from the old code, and a test compares them.
 
 `test/planning/fixtures/frozen.v1.json` holds 32 cases. Their author worked from a written specification and had not seen the code. A digest in the test protects them.
 
 ## Limits
 
-- Reworded duplicates are mostly missed. This is the case where a model could help. Compare it on these seeds first.
+- The report misses most reworded duplicates. Use `related` for the issue you work on. This is the case where a model could help. Compare it on these seeds first.
 - The synthetic backlog uses the issue form of this repository. Dependencies written as free text are not found, so the perfect dependency score does not carry over.
 - Reviewer effort is the number of findings and pairs to read. Nobody measured the time of a person.
 - "Closes #1, #2" counts as closing both, as in the GitHub connector (#15).
 - A cited value with a unit is not compared with code.
 - Defect classes come from words in commit subjects.
-- Verified engineering memory (#27) is not connected.
+- `experience.mjs` reads verified engineering memory (#27). It returns only authenticated, current entries about the same files, and counts what it left out. No command opens a memory yet, because no authenticated entries exist.

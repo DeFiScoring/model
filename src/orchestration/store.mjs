@@ -14,12 +14,13 @@ CREATE TABLE IF NOT EXISTS meta (one INTEGER PRIMARY KEY CHECK (one = 1), store 
 CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, not_before INTEGER NOT NULL DEFAULT 0, started_ms INTEGER, runner TEXT, candidate TEXT, candidate_body TEXT, context TEXT, comparison TEXT) STRICT;
 CREATE TABLE IF NOT EXISTS fences (worktree TEXT PRIMARY KEY, token INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS locks (task_id TEXT PRIMARY KEY, worktree TEXT NOT NULL UNIQUE) STRICT;
+CREATE TABLE IF NOT EXISTS waiters (seq INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL UNIQUE, worktree TEXT NOT NULL, until INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS authors (task_id TEXT NOT NULL, actor TEXT NOT NULL, PRIMARY KEY (task_id, actor)) STRICT;
 CREATE TABLE IF NOT EXISTS effects (task_id TEXT NOT NULL, key TEXT NOT NULL, input TEXT NOT NULL, token INTEGER NOT NULL, result TEXT, PRIMARY KEY (task_id, key)) STRICT;
 CREATE TABLE IF NOT EXISTS reviews (task_id TEXT NOT NULL, kind TEXT NOT NULL, reviewer TEXT NOT NULL, outcome TEXT NOT NULL, decision TEXT NOT NULL, receipt TEXT, authenticated INTEGER NOT NULL, PRIMARY KEY (task_id, kind)) STRICT;
 CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, type TEXT NOT NULL, detail TEXT NOT NULL) STRICT;
 `;
-const DEFAULTS = Object.freeze({ maxAttempts: 3, backoffMs: 1000, maxChildren: 4, maxRunning: 4, maxTokens: 200000 });
+const DEFAULTS = Object.freeze({ maxAttempts: 3, backoffMs: 1000, maxChildren: 4, maxRunning: 4, maxTokens: 200000, maxWaiting: 64 });
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const overlaps = (a, b) => inScope(a, [b]) || inScope(b, [a]);
 const ms = (now) => { const n = utcMillis(now); return Number.isNaN(n) ? fail("usage", "invalid_time") : n; };
@@ -70,8 +71,17 @@ export class TaskStore {
   close() { this.#db.close(); }
 
   #meta() { return this.#one("SELECT store, generation, fence_floor FROM meta"); }
-  #locked(fn) {
-    this.#db.exec("BEGIN IMMEDIATE");
+  #locked(fn) { return this.#within("BEGIN IMMEDIATE", fn); }
+  /** Takes the write lock now or says that it is busy. SQLite itself sleeps up to 100 ms between tries, in no order. */
+  #atOnce(fn) {
+    const patient = () => this.#db.exec("PRAGMA busy_timeout = 10000");
+    this.#db.exec("PRAGMA busy_timeout = 0");
+    try { return this.#locked(() => { patient(); return fn(); }); } catch (e) { if (e.errcode === 5) fail("unavailable", "store_is_busy"); throw e; } finally { patient(); }
+  }
+  /** Reads from one moment. Without this, two reads can see the state before and after a change of another process. */
+  #look(fn) { return this.#within("BEGIN DEFERRED", fn); }
+  #within(begin, fn) {
+    this.#db.exec(begin);
     try { const out = fn(); this.#db.exec("COMMIT"); return out; } catch (e) { if (this.#db.isTransaction) this.#db.exec("ROLLBACK"); throw e; }
   }
   /** Compares database and anchor under the write lock, and moves the anchor up to what is committed. */
@@ -105,8 +115,9 @@ export class TaskStore {
 
   /** What a person approves to take a restored database into use. Null when nothing was rolled back. */
   rollback() {
-    const m = this.#meta() ?? { store: null, generation: 0 };
+    // The anchor first: it never names more than what is committed, so another writer in between looks like no rollback.
     const a = readAnchor(this.#anchor);
+    const m = this.#meta() ?? { store: null, generation: 0 };
     return a && (a.store !== m.store || a.generation > m.generation) ? { restored: { store: m.store, generation: m.generation }, anchor: a } : null;
   }
   /**
@@ -124,6 +135,7 @@ export class TaskStore {
       const floor = subject.anchor.generation + 1;
       this.#run("UPDATE meta SET generation = ?, fence_floor = MAX(fence_floor, ?)", floor, floor);
       this.#run("DELETE FROM locks");
+      this.#run("DELETE FROM waiters");
       for (const { id } of this.#all("SELECT id FROM tasks")) {
         const row = this.#row(id);
         if (!TERMINAL_STATES.includes(row.doc.state)) this.#toHuman(row, now, "restored_from_backup", decision.decided_by.id);
@@ -140,7 +152,7 @@ export class TaskStore {
     if (ms(now) < ms(row.doc.updated_at)) fail("drift", "clock_moved_back");
     row.doc = assertContract("task", { ...row.doc, ...change, updated_at: now });
     this.#run("UPDATE tasks SET doc = ? WHERE id = ?", canonical(row.doc), row.id);
-    if (TERMINAL_STATES.includes(row.doc.state)) this.#run("DELETE FROM locks WHERE task_id = ?", row.id);
+    if (TERMINAL_STATES.includes(row.doc.state)) { this.#run("DELETE FROM locks WHERE task_id = ?", row.id); this.#run("DELETE FROM waiters WHERE task_id = ?", row.id); }
     this.#event(row.id, now, actor, type, { state: row.doc.state, ...detail });
     return row.doc;
   }
@@ -194,7 +206,7 @@ export class TaskStore {
     });
   }
 
-  #ready(row, now) {
+  #ready(row, now, looking = false) {
     if (row.doc.state !== "scoped") fail("refused", "wrong_state", row.doc.state);
     if (ms(now) < row.not_before) fail("refused", "retry_too_soon");
     for (const d of row.doc.depends_on) {
@@ -202,7 +214,7 @@ export class TaskStore {
       if (s !== "verified") fail("refused", TERMINAL_STATES.includes(s) ? "dependency_failed" : "dependency_not_finished", d);
     }
     if (row.doc.parent && TERMINAL_STATES.includes(this.#row(row.doc.parent).doc.state)) fail("refused", "parent_is_finished");
-    const active = this.#all("SELECT doc FROM tasks").map((r) => JSON.parse(r.doc)).filter((t) => ["leased", "running"].includes(t.state));
+    const active = this.#held().filter((r) => !(looking && this.#due(r, now))).map((r) => r.doc);
     if (active.length >= this.#limits.maxRunning) fail("unavailable", "no_free_slot");
     if (active.reduce((n, t) => n + t.budget.max_tokens, row.doc.budget.max_tokens) > this.#limits.maxTokens) fail("unavailable", "token_reserve_exhausted");
   }
@@ -211,27 +223,76 @@ export class TaskStore {
     this.#run("UPDATE tasks SET attempts = ?, not_before = ? WHERE id = ?", attempts, ms(now) + this.#limits.backoffMs * 2 ** (attempts - 1), row.id);
   }
 
-  /** Leases a worktree to one writer. Each grant has a higher fencing token, so an older holder can be recognized. */
-  lease(id, { worktree, actor, ttlMs }, now) {
+  #held() { return this.#all("SELECT * FROM tasks WHERE json_extract(doc, '$.state') IN ('leased', 'running') ORDER BY id").map((r) => ({ ...r, doc: JSON.parse(r.doc) })); }
+  /** Why a held task ends or goes back to the queue at this time, or null. A sealed candidate waits for its reviews. */
+  #due(row, now) {
+    if (row.candidate) return null;
+    if (row.doc.state === "running" && ms(now) - row.started_ms > row.doc.budget.max_wall_ms) return "wall";
+    return row.doc.mode === "write" && ms(now) >= ms(row.doc.lease.expires_at) ? "lease" : null;
+  }
+  /**
+   * Refuses when the task cannot have the worktree now. It only reads, so a waiter can ask without the write lock.
+   * looking: work that the next sweep would end counts as ended. The grant itself never assumes that.
+   */
+  #free(row, worktree, actor, now, ticket, looking = false) {
+    if (row.doc.mode !== "write") fail("refused", "read_only_task_has_no_lease");
+    if (actor.role !== row.doc.profile) fail("refused", "wrong_profile");
+    this.#ready(row, now, looking);
+    if (this.#one("SELECT 1 FROM waiters WHERE worktree = ? AND until > ? AND seq < ? AND task_id <> ?", worktree, ms(now), ticket ?? Number.MAX_SAFE_INTEGER, row.id)) fail("refused", "worktree_is_awaited");
+    for (const lock of this.#all("SELECT task_id, worktree FROM locks")) {
+      const other = this.#row(lock.task_id);
+      if (looking && this.#due(other, now)) continue;
+      if (lock.worktree === worktree) fail("refused", "worktree_is_leased");
+      if (other.doc.target.repo === row.doc.target.repo && other.doc.scope.write.some((a) => row.doc.scope.write.some((b) => overlaps(a, b)))) fail("refused", "scope_has_a_writer");
+    }
+  }
+
+  /**
+   * Leases a worktree to one writer. Each grant has a higher fencing token, so an older holder can be recognized.
+   * Tasks that wait in the queue of the worktree go first. leaseWhenFree() in queue.mjs waits there.
+   */
+  lease(id, { worktree, actor, ttlMs, ticket = null }, now) {
     this.sweep(now);
     return this.#tx(() => {
       const row = this.#row(id);
-      if (row.doc.mode !== "write") fail("refused", "read_only_task_has_no_lease");
-      if (actor.role !== row.doc.profile) fail("refused", "wrong_profile");
-      this.#ready(row, now);
-      for (const lock of this.#all("SELECT task_id, worktree FROM locks")) {
-        if (lock.worktree === worktree) fail("refused", "worktree_is_leased");
-        const other = this.#row(lock.task_id).doc;
-        if (other.target.repo === row.doc.target.repo && other.scope.write.some((a) => row.doc.scope.write.some((b) => overlaps(a, b)))) fail("refused", "scope_has_a_writer");
-      }
+      this.#free(row, worktree, actor, now, ticket);
       const token = Math.max(this.#one("SELECT token FROM fences WHERE worktree = ?", worktree)?.token ?? 0, this.#meta().fence_floor) + 1;
       this.#run("INSERT INTO fences VALUES (?, ?) ON CONFLICT (worktree) DO UPDATE SET token = excluded.token", worktree, token);
       this.#run("INSERT INTO locks VALUES (?, ?)", id, worktree);
+      this.#run("DELETE FROM waiters WHERE task_id = ?", id);
       this.#run("INSERT OR IGNORE INTO authors VALUES (?, ?)", id, actor.id.toLowerCase());
       this.#attempt(row, now);
       const lease = { worktree, holder: actor.id, fencing_token: token, expires_at: new Date(ms(now) + ttlMs).toISOString() };
       this.#save(row, now, { state: "leased", lease }, actor.id, "leased", { token, worktree });
       return lease;
+    });
+  }
+
+  /**
+   * A place in the queue of a worktree, valid until `until`. A place is no permission: it only decides who goes first.
+   * It is not part of the protected history, so it costs one commit and no new generation.
+   */
+  enqueue(id, { worktree, actor, holdMs }, now) {
+    return this.#atOnce(() => {
+      this.#current();
+      const row = this.#row(id);
+      if (row.doc.mode !== "write") fail("refused", "read_only_task_has_no_lease");
+      if (actor.role !== row.doc.profile) fail("refused", "wrong_profile");
+      if (row.doc.state !== "scoped") fail("refused", "wrong_state", row.doc.state);
+      this.#run("DELETE FROM waiters WHERE until <= ?", ms(now));
+      if (this.#one("SELECT 1 FROM waiters WHERE task_id = ?", id)) fail("refused", "task_is_waiting");
+      if (this.#one("SELECT COUNT(*) AS n FROM waiters WHERE worktree = ?", worktree).n >= this.#limits.maxWaiting) fail("unavailable", "queue_is_full");
+      return Number(this.#run("INSERT INTO waiters (task_id, worktree, until) VALUES (?, ?, ?)", id, worktree, ms(now) + holdMs).lastInsertRowid);
+    });
+  }
+  /** Keeps a place. False when it ran out and somebody removed it. */
+  stay(ticket, holdMs, now) { return this.#locked(() => Number(this.#run("UPDATE waiters SET until = ? WHERE seq = ?", ms(now) + holdMs, ticket).changes) === 1); }
+  leave(ticket) { this.#locked(() => this.#run("DELETE FROM waiters WHERE seq = ?", ticket)); }
+  /** Looks without the write lock. ahead: how many go first. refusal: the reason why lease() would refuse now, or null. */
+  turn(id, { worktree, actor, ticket }, now) {
+    return this.#look(() => {
+      const { n: ahead } = this.#one("SELECT COUNT(*) AS n FROM waiters WHERE worktree = ? AND until > ? AND seq < ?", worktree, ms(now), ticket);
+      try { this.#free(this.#row(id), worktree, actor, now, ticket, true); return { ahead, refusal: null }; } catch (e) { if (!(e instanceof DsiError)) throw e; return { ahead, refusal: e }; }
     });
   }
 
@@ -427,16 +488,21 @@ export class TaskStore {
     });
   }
 
-  /** Ends tasks past their wall budget and reclaims expired leases. The task keeps its checkpoint. After the last attempt a person decides. */
+  /**
+   * Ends tasks past their wall budget and reclaims expired leases. The task keeps its checkpoint. After the last
+   * attempt a person decides. When nothing is due it only reads, so waiting tasks do not hold up the others.
+   */
   sweep(now) {
+    if (this.rollback()) fail("drift", "store_rolled_back", "a person must adopt it");
+    if (!this.#look(() => this.#held().some((r) => this.#due(r, now)))) return [];
     return this.#tx(() => {
       const out = [];
-      for (const { id } of this.#all("SELECT id FROM tasks")) {
-        const row = this.#row(id);
-        if (row.doc.state === "running" && !row.candidate && ms(now) - row.started_ms > row.doc.budget.max_wall_ms) { this.#end(row, now, "expired", "wall_budget_exhausted", "store"); out.push(id); continue; }
-        if (row.doc.mode !== "write" || row.candidate || !["leased", "running"].includes(row.doc.state) || ms(now) < ms(row.doc.lease.expires_at)) continue;
-        out.push(id);
-        this.#run("DELETE FROM locks WHERE task_id = ?", id);
+      for (const row of this.#held()) {
+        const why = this.#due(row, now);
+        if (!why) continue;
+        out.push(row.id);
+        if (why === "wall") { this.#end(row, now, "expired", "wall_budget_exhausted", "store"); continue; }
+        this.#run("DELETE FROM locks WHERE task_id = ?", row.id);
         if (row.attempts >= this.#limits.maxAttempts) this.#toHuman(row, now, "retries_exhausted", "store");
         else this.#save(row, now, { state: "scoped", lease: null }, "store", "lease_expired");
       }

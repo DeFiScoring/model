@@ -11,7 +11,7 @@
 ## Use
 
 - `node test/domain/anomalies/evaluation/freeze.mjs` rebuilds the manifests of all sets and fails if a byte changed.
-- `--write` writes the manifest of the third set only. Do this only for a deliberate new version, and give the reason in the pull request.
+- `--write` writes the manifest of the fourth set only. Do this only for a deliberate new version, and give the reason in the pull request.
 
 ## How to read a label
 
@@ -182,3 +182,71 @@ Judgement calls:
 - `reorg_leaves_one_behind`: the wrong provider is a further finding during the 10 ticks of the reorganization, because the chain has precedence.
 
 **Used.** The first score was taken at `759fa61`. The classifier was changed afterwards because of it, so this set no longer counts as independent either. The first scores of all three sets are in [`src/domain/anomalies/README.md`](../../../../src/domain/anomalies/README.md).
+
+# Fourth set
+
+32 families, 4 seeds each, 128 tapes, in `fourth.mjs` and `fourth.v1.json`. Scenarios start between 2027-01-04 and 2027-03-27, and no two tapes share a time. Each tape has 90 to 640 calibration ticks before its start and 120 ticks after it. Written on 2026-12-25.
+
+**Why it exists.** The results on the first three sets have been used, so none of them is independent any more. This set asks about eight areas: block times, activity that comes and goes, shared upstreams, late corrections, real changes, few observations, conflicts and revisions. 12 of the 32 families are quiet, because false alarms are the main worry.
+
+**Who wrote it.** A separate Claude agent, not the author of the classifier. The classifier, its README and all results had been removed from its checkout. It read `DEFINITIONS.md`, `observation.mjs`, `world()` with the helpers around it in `synthetic.mjs`, the first three sets, this file, `freeze.mjs` and the rules of the repository. A search for names also printed the signatures of the helpers below the development families in `synthetic.mjs`, and the onset and length ranges of the development scenarios. It did not see a development family. It knows from this file and from `DEFINITIONS.md` which rules changed after the third set.
+
+**This is not a blind test.** The tapes and labels are public in this repository. The set loses its independence once its results have been used to change the classifier.
+
+**Which definitions.** The labels follow `DEFINITIONS.md` with the section "Added after the third set was scored".
+
+**Without the incident.** `fourthScenario({ family, seed, incident: false })` builds the same tape without its incident and without labels, as in the third set. After a halt, the blocks of the two tapes differ.
+
+| Family | Label | Why |
+|---|---|---|
+| `pow_chain_halts` | `chain_incident` | Blocks come at random, 10 minutes apart on average. Then there is none for more than an hour |
+| `two_second_chain_halts` | `chain_incident` | A chain with a block every 2 seconds stops for 12 to 22 ticks |
+| `fast_chain_one_feed_behind` | `provider_incident` | Blocks every 0.4 seconds. One provider reads blocks that are 4 to 8 ticks old, in a calm market |
+| `outage_inside_silence` | `provider_incident` | The others affirm `no_activity`. One provider says that its endpoint is down |
+| `dark_inside_silence` | `unknown` | In a silent period nobody affirms the silence any more, while the chain advances |
+| `pow_mirrors_keep_old_block` | `shared_upstream_failure` | On a chain with random waits, two mirrors keep one old block while others read new ones |
+| `two_upstreams_in_turn` | `shared_upstream_failure` twice | The two mirrors of one upstream are wrong. A few ticks after they recover, the two mirrors of another one are down |
+| `twin_stays_right` | `provider_incident` | One of two mirrors is wrong. The other one agrees with the independent sources |
+| `batches_for_some_values` | `provider_incident`, two parts corrected to `none` | One provider is wrong for 16 ticks. The first 10 values are corrected in two batches, 40 ticks later and more. The last 6 never are |
+| `correction_withdrawn` | `provider_incident`, corrected to `provider_incident` | A wrong value is corrected, and then a second correction brings it back. `corrected_at` is the second |
+| `volatility_stays_high` | `legitimate_change` to the end | All sources swing by 1.5 to 3 percent on every tick, from the onset on |
+| `step_then_half_back` | `legitimate_change` twice, 6 ticks each | All sources rise by 3 to 5 percent and later lose half of it |
+| `trend_speeds_up` | `legitimate_change` | All sources rise by 100 ppm in a tick, then by 4,000 to 6,000. The label starts at the fast part and ends 6 ticks after its last step |
+| `sparse_source_wrong` | `provider_incident` | One source reports every eighth tick beside three dense ones. 4 to 6 of its readings are wrong |
+| `move_between_sparse_updates` | `legitimate_change` for 6 ticks | Three dense sources move. The fourth reports every twelfth tick and shows the move 7 to 11 ticks later |
+| `random_gaps_then_outage` | `provider_incident` | Every source skips about 4 of 10 ticks at random, but never more than 4 in a row. Then one stops |
+| `three_ways_then_one_apart` | `unknown`, then `provider_incident` | Three sources give three values. Then one of them returns, and the other is alone |
+| `split_here_move_there` | `unknown` on one subject, `legitimate_change` on the other | Three independent sources against three on one subject. On the other one all six move together |
+| `new_model_during_move` | `model_revision` on one subject, `legitimate_change` on the other | Everybody moves. At the same tick one source changes its model on one subject, and it goes back later |
+| `one_restates_its_past` | `model_revision` to the end | One of three sources moves to a new model and restates 18 to 34 past values of each subject under it |
+| `quiet_fast_blocks` | none | A block every 0.4 seconds. Sources read 5 and 10 blocks apart |
+| `quiet_pow_long_wait` | none | Random waits. One of them has 95 percent of the length of the longest one in calibration |
+| `quiet_uneven_blocks` | none | A block every 4 to 10 ticks. One node hears of each one up to 90 seconds late |
+| `quiet_bursts` | none | Busy for 4 to 10 ticks, then silent for 5 to 20, always affirmed |
+| `quiet_longest_silence` | none | All sources affirm `no_activity` for 42 ticks or more. No silence in calibration is longer than 20 |
+| `quiet_correction_batches` | none | Every 40 ticks one source restates its last 30 readings by at most 300 ppm |
+| `quiet_steady_trend` | none | The level rises by 180 ppm in every tick |
+| `quiet_always_volatile` | none | All sources swing together by up to 6,000 ppm each way |
+| `quiet_ten_minute_readings` | none | Every source reports every tenth tick |
+| `quiet_random_gaps` | none | Every source skips about 4 of 10 ticks at random |
+| `quiet_three_known_levels` | none | Three sources always differ, by 5,000 and 9,000 ppm |
+| `quiet_known_models_alternate` | none | One source changes between two models every 40 ticks. Calibration has both |
+
+Every quiet tape shows the same behaviour in calibration. The one exception is the length of the silence in `quiet_longest_silence`.
+
+One family accepts a second category:
+
+- `pow_mirrors_keep_old_block`, until the second new block: `shared_upstream_failure` or `none`. The pair is only one reading apart, and one reading apart is not reported.
+
+Judgement calls:
+
+- `pow_chain_halts` and `two_second_chain_halts`: the label starts at the first tick at which the wait is longer than every wait in calibration. Before that, nothing separates a halt from an ordinary wait, so those ticks are `none`. The third set started such a label at the first head that did not grow, which is the same rule on a regular chain.
+- `random_gaps_then_outage`: the same rule for one source. The label starts when its gap is longer than every gap it had in calibration, and ends with its next reading.
+- `quiet_longest_silence`: the length is new, but every source affirms it. The definitions ask for no more.
+- `dark_inside_silence`: the market was silent before, but silence is not low activity unless a provider says so.
+- `volatility_stays_high`: the whole rest of the tape is labelled, as in the first set, because the calibration window ends before the first decision and every tick is a new change.
+- `twin_stays_right`: the shared label needs every provider behind the upstream, so this is a provider fault.
+- `split_here_move_there`: each side has three sources that agree. That is a conflict, and a conflict comes before a real change.
+- `new_model_during_move`: the model has precedence over the real change. The label ends with the rollback, because the old model has a calibration.
+- `one_restates_its_past`: the past ticks were `none` and carry no label. A recomputation of them may give `model_revision`, which the format cannot say for a tick without a label.
+- `sparse_source_wrong` and `outage_inside_silence`: the label is one episode. Ticks between two sparse readings carry it too.

@@ -16,12 +16,14 @@ export function dryRun() {
     optionResult({ ...base, option: "prompt-constraint", comparison: comparison(0.01, [-0.01, 0.03]) }),
     optionResult({ ...base, option: "deterministic-tool", comparison: comparison(0.12, [0.06, 0.18]) }),
     optionResult({ ...base, option: "retrieval", comparison: comparison(0.14, [0.07, 0.2]) }),
+    optionResult({ ...base, option: "context-assembly", comparison: comparison(0.02, [-0.02, 0.06]) }),
+    optionResult({ ...base, option: "specialist-routing", comparison: comparison(0.03, [-0.01, 0.07]) }),
     optionResult({ ...base, option: "adapter", comparison: comparison(0.2, [0.12, 0.28]), by_kind: kept(1) }),
   ];
   const record = { id: "rec-1", origin: "synthetic", split: "development", author: "writer", admitted_by: "reviewer", admission: "admitted", classification: "synthetic", content_digest: digest("text"), licence: "own work", consent: "not_required", revoked_at: null, parents: [], rights: [{ purpose: "retrieve", granted: true, reference: "example", expires_at: LATER }] };
   const adapter = buildProposal({
     gap, hypothesis: "An adapter reduces citations of stale sources.", metric: "accuracy", min_effect: 0.05, option: "adapter", control: { changes_weights: false, config_digest: digest("control") },
-    options_tried: results.slice(0, 3).map((r) => ({ option: r.option, result: r.digest })), rights_trace: trace([record], ["rec-1"], { purpose: "train-experiment", now: NOW }),
+    options_tried: results.slice(0, 5).map((r) => ({ option: r.option, result: r.digest })), rights_trace: trace([record], ["rec-1"], { purpose: "train-experiment", now: NOW }),
     split: { fresh_families: 0, assigned_before_index: false, held_by: null, fresh_digest: null }, contamination: null, budget: { compute_hours: 0, cost_usd: 0, approved: false }, reproducibility: null,
     guards: { mandatory_failures_allowed: 0, no_regression_kinds: ["domain-calculation", "chain-reconstruction", "security"] }, rollback_owner: null, author: "session-03-validation",
   });

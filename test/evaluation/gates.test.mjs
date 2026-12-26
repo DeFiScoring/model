@@ -54,6 +54,7 @@ test("a dictionary cannot be hollowed out, even with an approval", () => {
     "development evidence": (d) => { d.evidence.split = "development"; }, "synthetic evidence": (d) => { d.evidence.accepted_source_kinds.push("synthetic"); }, "no sources": (d) => { d.sources = []; }, "free-text source state": (d) => { d.sources[0].read = "Not read"; },
   };
   for (const [name, change] of Object.entries(cases)) { const d = acceptedDictionary(change); assert.ok(dictionaryProblems(d).length, name); assert.equal(assess({ ...world(), dictionary: d }).status, "refused", name); }
+  for (const over of [{ role: "maintainer" }, { reference: "" }, { at: "yesterday" }]) { const d = acceptedDictionary(); Object.assign(d.owner_approval, over); assert.ok(dictionaryProblems(d).includes("accepted_without_owner_approval"), JSON.stringify(over)); }
   const edited = acceptedDictionary(); edited.gate_sets.supervised[0].target = 0.6; assert.ok(dictionaryProblems(edited).includes("approval_for_other_dictionary"));
 });
 const rows = (n, bad = 0, sib = 1) => Array.from({ length: n * sib }, (_, i) => ({ case: `c${i}`, family: `f${i % n}`, outcome: i < bad ? "fail" : "pass" }));

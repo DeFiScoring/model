@@ -4,6 +4,7 @@
 
 - `profiles.v1.json`: 16 responsibilities. A profile names work, whether it can write and which reviews it can give. It grants nothing.
 - `store.mjs`: durable state in SQLite, one transaction per change.
+- `queue.mjs`: waits for a worktree in order.
 - `run.mjs`: runs one write task: deterministic tools, one writer, a verifier, then a security reviewer. The caller supplies the steps.
 - `dsi tasks list|show|cancel|profile`
 
@@ -36,16 +37,35 @@
 - **One profile by default.** Fan-out needs a stated comparison and two to four read-only tasks. Different or missing answers go to a person.
 - **Abstention.** Work that no profile covers is refused as unsupported. It is not sent to the nearest profile.
 
-## Queue delay
+## Waiting for a worktree
 
-`node test/orchestration/measure.mjs [PROCESSES] [RUNS]` starts real processes that all want one worktree. Each keeps it for 10 ms and tries again every 2 ms. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds. 5 runs.
+`lease()` answers at once. `leaseWhenFree()` in `queue.mjs` waits in order, and `runTask({ waitMs })` uses it.
 
-| | 8 processes | 16 processes | Growth |
-|---|---|---|---|
-| Wait of one process | 119 (14 to 349) | 457 (10 to 1147) | 3.8 |
-| Wait of the last process | 346 (243 to 349) | 946 (746 to 1147) | 2.7 |
+- **Order.** Each waiting task has a numbered place. While somebody waits, a caller without a place is refused with `worktree_is_awaited`.
+- **One writer.** A place is no permission. Only `lease()` grants, in the same single transaction as before.
+- **Quiet.** A waiter looks without the write lock. It looks less often when more tasks are ahead, and at least every 100 ms.
+- **Bounded.** `waitMs` limits the wait, and `maxWaiting` (64) limits the queue. Refusals that waiting cannot change are given at once.
+- **Stops.** Canceling the task, the caller's `signal`, or a code from `stopped()` ends the wait. `stopped()` is asked before every look and directly before the grant. For the authority of #47, pass `() => (authority.meta().halted ? "halted" : null)`.
+- **Crashes.** The lease of a dead holder expires as before. A dead waiter loses its place after `holdMs` (3 seconds).
+- **Restore.** Places are not part of the protected history. Adopting a restored store empties the queue.
 
-The delay grows faster than the number of processes. Every attempt takes the database lock, also one that finds the worktree taken. There is no queue order either, so a process can wait much longer than one that came later. This is acceptable for a few writers. More need a longer pause between attempts, or a queue.
+### Measured
+
+`node test/orchestration/measure.mjs 1,2,4,8,16,32 5 queue` starts real processes that all want one worktree. Each leases it four times and keeps it for 10 ms. "Before" is revision `194aad0`, where a caller asks again every 2 ms: `node test/orchestration/measure.mjs 1,2,4,8,16 3 retry OTHER_CHECKOUT`. Median of 5 runs now, of 3 runs before, and of a single run before with 32 processes. Node 22.24.0, 4 processors, one container.
+
+| Processes | Wait, p95, ms: before → now | Longest wait, ms | Grants per second | Most tasks that overtook one task | Peak MiB of one process |
+|---|---|---|---|---|---|
+| 1 | 6 → 7 | 6 → 7 | 69 → 65 | 0 → 0 | 68 → 68 |
+| 2 | 67 → 27 | 67 → 27 | 66 → 59 | 3 → 0 | 69 → 70 |
+| 4 | 221 → 68 | 221 → 68 | 57 → 59 | 9 → 0 | 69 → 70 |
+| 8 | 1666 → 139 | 1736 → 155 | 18 → 57 | 21 → 0 | 73 → 68 |
+| 16 | 2494 → 311 | 3316 → 348 | 18 → 52 | 43 → 2 | 83 → 70 |
+| 32 | 7795 → 648 | 8907 → 735 | 14 → 51 | 95 → 8 | 85 → 70 |
+
+- The delay now grows in step with the number of processes. Before, one process took the worktree again and again while others starved, so its median wait was only 5 ms.
+- With one or two processes the queue costs about a tenth of the throughput.
+- Two causes were removed. Each refused attempt had written to disk twice, also when no lease had expired. And SQLite sleeps up to 100 ms between tries for its lock, in no order, so joining the queue now tries again every millisecond.
+- Tasks that ask within a few milliseconds of each other can still join in another order. That is the overtaking that remains.
 
 ## Limits
 

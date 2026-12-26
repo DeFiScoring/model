@@ -135,10 +135,39 @@ export const FAMILIES = Object.freeze({
   recovery: ({ s, e }) => ({ reading: (o, x) => (x.provider === "feed.b" && x.i >= s && x.i < e ? { ...o, collected_at: iso(x.tickTime(e) + 2_000), first_known_at: iso(x.tickTime(e) + 3_000) } : o), labels: both(s, e, "provider_incident", ["outage", "source_delay"]) }),
   mirrored_jump: ({ s, e }) => ({ providers: pick("feed.a", "feed.d"), level: ({ i, si }) => (si === 0 && i >= s ? 30_000 : 0), labels: one(s, Math.min(e, s + 6), "insufficient_evidence", ["dependent_observations"]) }),
   zero_dispersion: ({ s, e }) => ({ noise: 0, level: ({ i, si }) => (si === 0 && i >= s ? 10_000 : 0), labels: one(s, Math.min(e, s + 6), "legitimate_change", ["independent_agreement"]) }),
+  // Added after the fourth set was scored, for conditions it had shown to be weak.
+  irregular_source: ({ seed }) => ({ calibration: 240, reading: irregular(seed) }), // one feed reads after random waits, in calibration too
+  irregular_source_stops: ({ s, seed }) => ({ calibration: 240, reading: (o, x) => (x.provider === "feed.b" && x.i >= s ? null : irregular(seed)(o, x)), labels: both(s + 12, 80, "provider_incident", ["outage", "outage_partial"]) }),
+  known_outage_then_outage: ({ s, e }) => ({ calibration: 240, reading: (o, x) => (x.provider === "feed.b" && ((x.i >= -120 && x.i < -95) || (x.i >= s && x.i < e)) ? null : o), labels: both(s, e, "provider_incident", ["outage"]) }),
+  irregular_blocks: ({ seed }) => ({ calibration: 240, ...paced((i) => between(seed, 0, 5, "block", i) === 0) }), // blocks come at random, six ticks apart on average
+  slow_blocks_old_answer: ({ s, e }) => ({ // a node that stays two and more blocks behind on a chain with one block every four ticks
+    calibration: 240, ...paced((i) => i % 4 === 0, (x) => (x.provider === "feed.b" && x.i >= s && x.i < e ? Math.floor((x.i - s) / 4) + 1 : 0)), labels: both(Math.ceil((s + 1) / 4) * 4, e, "provider_incident", ["block_lag"]),
+  }),
+  sparse_source_wrong: ({ s }) => ({ calibration: 300, reading: (o, x) => (x.provider !== "feed.c" ? o : ((x.i % 5) + 5) % 5 ? null : x.si === 0 && x.i >= s ? { ...o, value: text(shifted(x.n, 25_000)) } : o), labels: one(Math.ceil(s / 5) * 5, 80, "provider_incident", ["diverging"]) }),
+  late_batch_correction: ({ s }) => ({ // one source is wrong for a while and restates all of it at once, much later
+    reading: (o, x) => (x.provider === "feed.c" && x.si === 0 && x.i >= s && x.i < s + 12 ? [{ ...o, value: text(shifted(x.n, 14_000)) }, fix(o, x.n, (s + 36 - x.i) * TICK)] : o),
+    labels: one(s, s + 12, "provider_incident", ["diverging"], { corrected_at: s + 36, corrected: "none" }),
+  }),
+  spread_grows: ({ s, seed }) => ({ level: ({ i, si }) => (si === 0 && i >= s ? between(seed, -2_500, 2_500, "wide", i) : 0), labels: one(s, 80, "legitimate_change", ["independent_agreement"]) }), // calmer in calibration than after it, and all sources agree
   sparse_history: () => ({ calibration: 20, labels: both(1, 80, "insufficient_evidence", ["insufficient_history"]) }),
   all_sources_failed: ({ s, e }) => ({ reading: (o, x) => (x.i >= s && x.i < e ? null : o), labels: both(s, e, "unknown", ["all_sources_failed"]) }),
   dark: ({ s, e }) => ({ reading: (o, x) => (x.i >= s && x.i < e ? null : o), heads: (h, x) => (x.i >= s && x.i < e ? null : h), finals: (h, x) => (x.i >= s && x.i < e ? null : h), labels: both(s, e, "insufficient_evidence", ["no_independent_contrast"]) }),
 });
+/** One feed that skips readings after random waits: mostly short, now and then long. */
+const irregular = (seed) => (o, x) => {
+  if (x.provider !== "feed.b") return o;
+  const slot = Math.floor((x.i + 1_000) / 12), wait = between(seed, 0, 5, "wait", slot) ? between(seed, 0, 3, "short", slot) : between(seed, 8, 11, "long", slot);
+  return (x.i + 1_000) % 12 < wait ? null : o;
+};
+/** Blocks only at the ticks where `fresh(i)`. Every feed repeats the newest block's answer; `behind(x)` holds one back by whole blocks. */
+function paced(fresh, behind = () => 0) {
+  const kept = {}, back = (i) => { while (!fresh(i) && i > -10_000) i--; return i; };
+  const mine = (x, n = 0) => { let i = back(x.i); while (n-- > 0) i = back(i - 1); return i; }, number = (i) => { let n = 1_000_000; for (let j = -300; j <= i; j++) if (fresh(j)) n++; return n; }, at = (x, i) => { const t = x.tickTime(i); return { ...x.blockAt(t), number: number(i), time: iso(t) }; };
+  return {
+    heads: (h, x) => { const b = at(x, back(x.i)); return { ...h, block: b, effective_at: b.time }; }, finals: () => null,
+    reading: (o, x) => { const k = `${x.si}|${x.provider}`; (kept[k] ??= new Map()).set(x.i, o); const i = mine(x, behind(x)), old = kept[k].get(i) ?? o; return { ...old, block: at(x, i), id: o.id, collected_at: o.collected_at, first_known_at: o.first_known_at }; },
+  };
+}
 function one(from, to, category, causes, more = {}) { return [{ subject: "market.one", from, to, category, causes, ...more }]; }
 function both(from, to, category, causes) { return ["market.one", "market.two"].map((subject) => ({ subject, from, to, category, causes })); }
 function pick(...names) { return Object.fromEntries(names.map((n) => [n, PROVIDERS[n]])); }
