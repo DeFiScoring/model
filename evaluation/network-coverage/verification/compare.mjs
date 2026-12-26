@@ -58,7 +58,7 @@ const tie = [leg("collateral", 1, 5000), leg("collateral", 2, 5001), leg("debt",
 /** One small input per question. `ref` is what the named rules require, `site` is what the first revision gives, and `now` what the current one gives where it changed. */
 export const MINIMAL = Object.freeze([
   { id: "zero_threshold_replay", site: "0", now: "8000000000000000000", job: ["lending", manifest(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor_wad },
-  { id: "zero_threshold_position", site: "0", job: ["position", plain(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor.protocol_wad },
+  { id: "zero_threshold_position", site: "0", now: "8000000000000000000", job: ["position", plain(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor.protocol_wad },
   { id: "truncated_average_replay", site: "2000000000000000000", job: ["lending", manifest(tie)], ref: () => account(tie, "v3.0").hf.toString(), got: (o) => o.health_factor_wad },
   { id: "observed_with_zero_threshold_shock", site: "computed", now: "invalid_input", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "observed", shocks: { lt_bps: 0 } })], ref: () => "invalid_input", got: (o) => o.outcome },
   { id: "threshold_shock_above_one", site: "computed", now: "invalid_input", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "hypothetical", shocks: { lt_bps: 20_000 } })], ref: () => "invalid_input", got: (o) => o.outcome },
@@ -94,11 +94,9 @@ export function verify(repo, { seed = "verify-20261224", runs = 2000, revision =
     return (((sum * avg + 5000n) / 10_000n) * WAD + debt / 2n) / debt;
   };
   const text = (x) => (x === null ? null : x.toString());
-  /** Since the fix, the replay module leaves a zero threshold out, as V3.0 does. */
-  const averagesZero = (area) => then || area === "position";
   const judge = (area, legs, hf) => {
     const a = account(legs, "v3.0"), b = account(legs, "v3.7");
-    if (hf !== text(averagesZero(area) ? predict(legs) : a.hf)) return count(area, "unexplained");
+    if (hf !== text(then ? predict(legs) : a.hf /* both modules leave a zero threshold out now, as V3.0 does */)) return count(area, "unexplained");
     count(area, hf === text(a.hf) ? "equals_v3.0" : "zero_threshold_averaged_in");
     if ((hf !== null && BigInt(hf) < WAD) !== a.liquidatable) count(area, "verdict_differs_from_v3.0");
     if (a.liquidatable !== b.liquidatable) count(area, "v3.0_and_v3.7_verdicts_differ");

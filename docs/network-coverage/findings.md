@@ -8,11 +8,12 @@ State of 2026-12-26. All inputs are synthetic. A difference on a synthetic input
 | `63b52140a13e7120e976744206e263e5ac4e7c6d` | Website PR 1582 before its merge |
 | `7c638794f5a8fa9101e690931517721b9c13602c` | Website `main` of 25 December. The failed-read defects were found here |
 | `fe8ebacdc4711d25e405d65d59e47bca9daf757d` | Website `main` earlier on 26 December. Same results |
-| `20c862eb6628e5eee81782a7945ea31152b3c5e4` | Website `main` later on 26 December. **Section 1 describes this one** |
+| `20c862eb6628e5eee81782a7945ea31152b3c5e4` | Website `main` later on 26 December. Same results |
+| `2db143105007a28dc3436fd4d4101f3b92deee35` | Website `main` in the afternoon of 26 December. **Section 1 describes this one** |
 
 ## 1. What still holds on current `main`
 
-"Served" means that an entry point reaches the code through imports. Both were traced: `worker/index.js` (251 modules) and `worker/analysis-workflow-entry.js` (41 modules).
+"Served" means that an entry point reaches the code through imports. Both were traced: `worker/index.js` (254 modules) and `worker/analysis-workflow-entry.js` (42 modules).
 
 | Finding | On current `main` | Kind | Served |
 |---|---|---|---|
@@ -20,14 +21,14 @@ State of 2026-12-26. All inputs are synthetic. A difference on a synthetic input
 | Morpho: a failed read hid the debt | **Fixed** in the same commit | Defect | Yes |
 | The daily alert check uses incomplete reads | **Open**, and one case now stays silent (below) | Defect | Yes, by the scheduled handler |
 | Morpho health factor leaves out interest since the last update | **Open** | Approximation | Yes |
-| Zero-threshold collateral in `position-math.js` | **Open.** Wrong average in 652 of 2,000 cases, other verdict in 189 | Defect | No |
+| Zero-threshold collateral in `position-math.js` | **Fixed** by `49921e48`. 2,000 of 2,000 cases equal V3.0. Before, 652 had a wrong average and 189 another verdict | Defect | No |
 | Zero-threshold collateral in the replay module | **Fixed.** 2,000 of 2,000 cases equal V3.0 | Defect | No |
 | A source that went back to a block we hold, with nothing above it | **Open.** 233 of 2,000 cases, 94 of them below a finalized block | Missing field: the height of the source | No |
 | Late older source revision becomes current | **Open** | Missing field: the revision of the source | The contract is reached, but only the `fixture` adapter is registered |
 | Aave rounding by version | **By design.** V3.0 and v3.7 differ in 317 of 2,000 cases placed at the boundary | Version difference | No |
 | Coverage input checks | **Fixed**, except that one network with two families and a rank that contradicts the cap are accepted | Defect | No, a research script |
 
-Also fixed on 25 December: replacement at the same or a lower height, replacement of finalized history in those cases, zero and oversized threshold shocks, and debt below the smallest unit. On 26 December `position-math.js` began to round its displayed percentages once instead of twice, and the replay module to refuse a manifest that does not name its pool, provider, code hash and ABI. Neither changes a finding here.
+Also fixed on 25 December: replacement at the same or a lower height, replacement of finalized history in those cases, zero and oversized threshold shocks, and debt below the smallest unit. On 26 December `position-math.js` began to round its displayed percentages once instead of twice, and the replay module to refuse a manifest that does not name its pool, provider, code hash and ABI. Neither changes a finding here. In the afternoon two modules began to show a health factor below 1 as at most 0.99 (0.9999 with four places), and the fork classifier to quarantine a replacement when the finalized height is unknown.
 
 ### The alert check
 
@@ -50,11 +51,11 @@ Smallest case: debt 1,790 and two collaterals of 1,000 at 90%, so the health fac
 
 ### Zero-threshold collateral in `position-math.js`
 
-Smallest case: collateral of 100 at 80%, collateral of 2,000,000 at a zero threshold, debt of 10. **Intended:** Aave V3.0, whose rounding the module states, leaves the second one out: health factor 8. The module gives a protocol value of 0. Its exact fraction (8) and its relation to the threshold ("above") are right, so one result contradicts itself.
+**Fixed at `2db14310`.** Smallest case: collateral of 100 at 80%, collateral of 2,000,000 at a zero threshold, debt of 10. Aave V3.0, whose rounding the module states, leaves the second one out: health factor 8. The module gave a protocol value of 0 and now gives 8.
 
-**Impact:** none on a product route. Tests, qualification scripts and the financial-invariants tool use it.
+**Impact before the fix:** none on a product route. Tests, qualification scripts and the financial-invariants tool use it.
 
-**Recommended correction:** leave collateral with a zero threshold out of the total and the average. With that applied to the input, all 2,000 cases equal V3.0. From v3.6 the contract counts such collateral in the total, so loan-to-value needs the version as well.
+**What remains:** from v3.6 the contract counts such collateral in the total, so loan-to-value needs the version as well.
 
 ### The two missing fields
 
@@ -94,9 +95,9 @@ These hold for generated rates up to about 25% a year. For 2,000 accounts placed
 
 | Evidence | Digest |
 |---|---|
-| Coverage comparison, all revisions | `0334f508373b3c88d91e5b58520751a563c04ef6d9d73e83293fe71d79dbb32b` |
-| Recheck of the earlier findings, current `main` | `0e99891fca848a9b6d73742bd732534d98ccf8624e5a8ea123ae4bce73e15a1f` |
-| Served readers, 23 cases and 2,000 accounts, current `main` | `c1a94c7cab4c184df107568b0ea819ba2c166ee0191a62e010fb90ea9504fc6a` |
+| Coverage comparison, all revisions | `c21c23665c0de99ea062dc4eafa5d05b8def4551fd34b668787dce2030e3fc3d` |
+| Recheck of the earlier findings, current `main` | `c27d82be88c67b4daf4742e263abb637dbf5dda498228ef3daaa85a13480fca3` |
+| Served readers, 23 cases and 2,000 accounts, current `main` | `33ccd0d2b54118e824fea57976bc19f032ced88cffd04716aec124969ada9027` |
 | The same at `7c638794` | `8f48df68415be05697e28bc867a0838b7e15c6d9b475173a36d33fa9addf4910` |
 
 ## 3. First check: coverage calculator and website PR 1582

@@ -1,15 +1,15 @@
 {
   "schema": "dsi.coverage-upstream-lock/1",
   "note": "Read as Git objects from the website. No source is copied into this repository.",
-  "commit": "20c862eb6628e5eee81782a7945ea31152b3c5e4",
+  "commit": "2db143105007a28dc3436fd4d4101f3b92deee35",
   "files": {
     "test/lib/fake-observation-store.mjs": "aa08da0f49b8f8ba6a8e5def2ae25a0afcfaf7702910500d95098978d2ffeca5",
-    "worker/lib/chain/fork-recovery.js": "b29b5a5c49f092af6fd9c122ca0eebe1a9bb0c987b3a3fafc6b4db84a17880ce",
-    "worker/lib/decimal.js": "9971d49901ecce4d9a0a4497a45765ed5490ef1a12b345db9169c15ef4d79aa8",
+    "worker/lib/chain/fork-recovery.js": "ec35909fc92904a2a96d7ce917986661b4b06cc7fa2cf687d4fe0879cbb0e574",
+    "worker/lib/decimal.js": "57e91a4ccb372c184175f92ac6faad1f1059402ce7ab88d17d1fe06eb7e1cd9f",
     "worker/lib/evidence.js": "00203b4acc615006b854f0758db40d6cf351bbe4b8cb3b4ee6b8b25921f26319",
     "worker/lib/ingest-contract.js": "be4687bfe5b18f47a2cf1c7030999aea6636e52ed0a521887deca5716b4551f3",
-    "worker/lib/lending/aave-replay.js": "9496fd257c175ea06509dbb2542cec7b8cc7d12737ea446654134fb59de87366",
+    "worker/lib/lending/aave-replay.js": "3e79ce11bfe4de39a2a75384d0f6042f88e18ad5c24c1c30ce2a1d3862c0fbee",
     "worker/lib/lending/fixed.js": "b9994111239bca2c435f6d96891caf39ff632d6f03c35911ee3cafb40f468fc7",
-    "worker/lib/position-math.js": "390e77c90919a969053934737e11baedb58700a6de45c4c033cd02066092665f"
+    "worker/lib/position-math.js": "3a89727d160a636312e9d86052cf0bc5bffb1b216d5be96e2571671056059757"
   }
 }
