@@ -193,7 +193,7 @@ test("a question, a note, a fragment or a comment beside a statement sends it to
   const is = (want, source, text, quote) => assert.equal(judge(source, text, quote).verdict, want, source);
   const open = "Withdrawals are open.";
   for (const s of ["Is it true? Withdrawals are open. No.", "Is it true? Withdrawals are open.", "Withdrawals are open. No.", "TODO: write that. Withdrawals are open.", "Myth. Withdrawals are open.", "Some say this: it works well. Withdrawals are open.", "Some say this:\n\nWithdrawals are open.", "Is it true?\n\nWithdrawals are open."]) is("needs_review", s, open, open);
-  for (const s of ["// Example, do not use\nlimit: 5", "# example\nlimit: 5", "/* old */\nlimit: 5", "limit: 5 // only for tests", "limit: 5 # not used"]) is("needs_review", s, "`limit` is 5.", "limit: 5");
+  for (const s of ["// Example, do not use\nlimit: 5", "# example\nlimit: 5", "/* old */\nlimit: 5", "limit: 5 // only for tests", "limit: 5 # not used", "limit: 5\n// limit is overridden by the environment", "/* Limit comes from the host */\nlimit: 5"]) is("needs_review", s, "`limit` is 5.", "limit: 5");
   for (const s of [open, "The vault is on Base. Withdrawals are open. Fees are paid daily.", "Is it true?\n\nWe looked.\n\nWithdrawals are open."]) is("literal", s, open, open);
   is("literal", "// set by hand\nlimit: 5", "`limit` is 5.", "limit: 5");
 });
