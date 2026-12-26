@@ -10,9 +10,20 @@ This explains which route a task would take. Exit code 5 means abstain. **Every 
 
 1. An installed deterministic tool wins. Financial mathematics has only a tool route, so no model computes a figure.
 2. Otherwise the qualified local model with the lowest measured cost per accepted task wins.
-3. Each route is checked for rights, risk, registration, revocation, digest, qualification and its expiry, context and memory. The answer lists the first gate that failed for each route.
+3. Each route is checked for rights, risk, registration, revocation, digest, qualification and its expiry, context, memory, needed features and latency. A task with a latency limit refuses a model whose latency was never measured. The answer lists the first gate that failed for each route.
 4. An independent review must come from another model family than the author.
 5. No route means abstain. A hosted model is never considered here.
+
+## One task, several steps
+
+`climb()` in `ladder.mjs` works through the routes under one budget of tokens and time:
+
+deterministic tool → cheapest qualified model → next qualified model → independent review → abstain
+
+- A clear "not found" from a tool is final. Only a tool that does not cover the question hands it on.
+- A step without a token count is charged in full. The budget covers the whole task, so more steps never spend more.
+- When a review is required and no reviewer of another family exists, the model does not run at all.
+- A review without objection still leaves the answer to a person.
 
 An alias such as `latest` is refused. So is a policy or qualification older than one already used, when the caller passes the newest version it has seen.
 
@@ -30,6 +41,7 @@ The payload scan refuses common secrets and personal details. It cannot recogniz
 
 ## Open
 
+- `dsi ask --routed` uses `climb()` with a development router. Without a signed qualification the real router refuses every model.
 - No comparison has been run with a real model. The tests use synthetic rows, and the code marks such results as synthetic and keeps the current policy.
 - Embedding and reranking have no candidate yet.
 - The one-use record for approvals lives in memory. It has to become durable before any real transport is considered.
