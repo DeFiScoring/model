@@ -19,11 +19,12 @@ test("pinned code cannot connect, write, start a process, read elsewhere or see 
 });
 
 test("the website calculator before and after PR 1582", { skip: !process.env.DSI_WEBSITE_REPO && "set DSI_WEBSITE_REPO to a website clone that has both locked commits" }, () => {
-  const r = compare(process.env.DSI_WEBSITE_REPO, { runs: 400 }), { base, pr1582 } = r.upstream;
+  const r = compare(process.env.DSI_WEBSITE_REPO, { runs: 400 }), { base, pr1582, main } = r.upstream;
   assert.equal(base.disagree + pr1582.disagree, 0); assert.ok(base.agree > 300 && base.agree === pr1582.agree); assert.equal(pr1582.only_reference_declines, 0);
   // Every problem that issue 46 names is reproduced on the base and stopped by the change.
   assert.equal(base.defects.negative_cap, "share 2.5"); assert.equal(base.defects.blank_cap, "share 1"); assert.equal(base.defects.repeated_asset, "share 0.769231");
   const open = DEFECTS.map((d) => d.id).filter((id) => pr1582.defects[id] !== "refused");
   assert.deepEqual(open, ["same_asset_other_case", "misspelled_class", "unknown_home_other_case", "network_with_two_families", "bad_retrieval_time", "rank_contradicts_cap"]);
+  assert.equal(main.disagree, 0); assert.equal(main.agree, base.agree); assert.deepEqual(DEFECTS.map((d) => d.id).filter((id) => main.defects[id] !== "refused"), ["network_with_two_families", "rank_contradicts_cap"], "what current main still accepts");
   for (const d of DEFECTS) assert.match(r.reference.defects[d.id], /^(refused|withheld|rank_conflict)/, d.id);
 });

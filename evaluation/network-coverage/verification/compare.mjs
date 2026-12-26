@@ -1,7 +1,7 @@
 // Re-tests the differences reported with model PR 52 against the pinned
 // website modules, using the references in this directory and no code from that PR.
 //
-//   DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/verification/compare.mjs
+//   DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/verification/compare.mjs [current|before]
 //
 // Exit 1: a result that no stated rule explains. Exit 2: the comparison did not run.
 import { readFileSync } from "node:fs";
@@ -13,10 +13,12 @@ import { runLimited, withPinned } from "../upstream/launch.mjs";
 import { RAY, WAD, account, exact } from "./aave.mjs";
 import { current, forkState } from "./history.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url)), LOCK = JSON.parse(readFileSync(join(here, "lock.json"), "utf8"));
+const here = dirname(fileURLToPath(import.meta.url)), lock = (name) => JSON.parse(readFileSync(join(here, name), "utf8"));
+/** `before` is the revision of the first report. `current` is website main on 2026-12-25. */
+const LOCKS = { before: lock("lock.json"), current: lock("lock.current.json") };
 const ONE = 100_000_000n;
 
-const runUpstream = (repo, jobs) => withPinned(repo, LOCK.commit, LOCK.files, (dir) => runLimited(join(here, "child.mjs"), [dir], { read: [dir], input: JSON.stringify(jobs) }));
+const runUpstream = (repo, LOCK, jobs) => withPinned(repo, LOCK.commit, LOCK.files, (dir) => runLimited(join(here, "child.mjs"), [dir], { read: [dir], input: JSON.stringify(jobs) }));
 
 export const leg = (side, scaled, lt, over = {}) => ({ side, scaled: BigInt(scaled), index: RAY, decimals: 8, price: ONE, ...(side === "collateral" ? { lt } : {}), ...over });
 function manifest(legs) {
@@ -53,17 +55,17 @@ const feed = (...xs) => ({ envelope, deliveries: xs.map(([value, s]) => ({ value
 
 const zeroLeg = [leg("collateral", 100n * ONE, 8000), leg("collateral", 2_000_000n * ONE, 0), leg("debt", 10n * ONE)];
 const tie = [leg("collateral", 1, 5000), leg("collateral", 2, 5001), leg("debt", 1)];
-/** One small input per question. `ref` is what the named rules require, and `site` is what the pinned revision gives. */
+/** One small input per question. `ref` is what the named rules require, `site` is what the first revision gives, and `now` what the current one gives where it changed. */
 export const MINIMAL = Object.freeze([
-  { id: "zero_threshold_replay", site: "0", job: ["lending", manifest(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor_wad },
+  { id: "zero_threshold_replay", site: "0", now: "8000000000000000000", job: ["lending", manifest(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor_wad },
   { id: "zero_threshold_position", site: "0", job: ["position", plain(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor.protocol_wad },
   { id: "truncated_average_replay", site: "2000000000000000000", job: ["lending", manifest(tie)], ref: () => account(tie, "v3.0").hf.toString(), got: (o) => o.health_factor_wad },
-  { id: "observed_with_zero_threshold_shock", site: "computed", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "observed", shocks: { lt_bps: 0 } })], ref: () => "invalid_input", got: (o) => o.outcome },
-  { id: "threshold_shock_above_one", site: "computed", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "hypothetical", shocks: { lt_bps: 20_000 } })], ref: () => "invalid_input", got: (o) => o.outcome },
-  { id: "debt_below_one_base_unit", site: "error: Division by zero", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", 1, 0, { decimals: 9 })])], ref: () => "computed", got: (o) => o.outcome },
-  { id: "same_height_replacement", site: "same", job: ["fork", fork(b102, [held[0], held[1], b102], 100)], got: (o) => KIND[o.kind] },
-  { id: "same_height_replacement_finalized", site: "same", job: ["fork", fork(b102, [held[0], held[1], b102], 102)], got: (o) => KIND[o.kind] },
-  { id: "lower_height_replacement_finalized", site: "same", job: ["fork", fork(header(101, "b101", "a100"), [held[0], header(101, "b101", "a100")], 101)], got: (o) => KIND[o.kind] },
+  { id: "observed_with_zero_threshold_shock", site: "computed", now: "invalid_input", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "observed", shocks: { lt_bps: 0 } })], ref: () => "invalid_input", got: (o) => o.outcome },
+  { id: "threshold_shock_above_one", site: "computed", now: "invalid_input", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "hypothetical", shocks: { lt_bps: 20_000 } })], ref: () => "invalid_input", got: (o) => o.outcome },
+  { id: "debt_below_one_base_unit", site: "error: Division by zero", now: "computed", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", 1, 0, { decimals: 9 })])], ref: () => "computed", got: (o) => o.outcome },
+  { id: "same_height_replacement", site: "same", now: "replaced", job: ["fork", fork(b102, [held[0], held[1], b102], 100)], got: (o) => KIND[o.kind] },
+  { id: "same_height_replacement_finalized", site: "same", now: "finalized_replaced", job: ["fork", fork(b102, [held[0], held[1], b102], 102)], got: (o) => KIND[o.kind] },
+  { id: "lower_height_replacement_finalized", site: "same", now: "finalized_replaced", job: ["fork", fork(header(101, "b101", "a100"), [held[0], header(101, "b101", "a100")], 101)], got: (o) => KIND[o.kind] },
   { id: "next_block_reveals_replacement", site: "replaced", job: ["fork", fork(header(103, "b103", "b102"), [held[0], held[1], b102, header(103, "b103", "b102")], 100)], got: (o) => KIND[o.kind] },
   { id: "next_block_reveals_finalized", site: "finalized_replaced", job: ["fork", fork(header(103, "b103", "b102"), [held[0], held[1], b102, header(103, "b103", "b102")], 102)], got: (o) => KIND[o.kind] },
   { id: "old_value_returns_later", site: "latest 100", job: ["ingest", feed(["100", 1], ["101", 2], ["100", 3])], ref: () => current([["100", 1], ["101", 2], ["100", 3]].map(([value, known]) => ({ value, known })), 9).status, got: (o) => `latest ${o.latest}` },
@@ -71,10 +73,11 @@ export const MINIMAL = Object.freeze([
 const forkFull = (c) => { const by = new Map(c.source.map((h) => [h.number, h])); return forkState({ stored: c.stored, source: (n) => by.get(n) ?? null, head: c.incoming.number, finalized: c.finalized }); };
 const forkRef = (c) => forkFull(c).kind;
 
-export function verify(repo, { seed = "verify-20261224", runs = 2000 } = {}) {
+export function verify(repo, { seed = "verify-20261224", runs = 2000, revision = "before" } = {}) {
+  const LOCK = LOCKS[revision], then = revision === "before";
   const make = (k, f) => Array.from({ length: runs }, (_, i) => f(prng(`${seed}:${k}:${i}`)));
   const A = make("lending", boundaryAccount), P = make("position", (r) => boundaryAccount(r, { plainUnits: true })), F = make("fork", forkCase);
-  const jobs = [...MINIMAL.map((m) => m.job), ...A.map((l) => ["lending", manifest(l)]), ...P.map((l) => ["position", plain(l)]), ...F.map((c) => ["fork", c])], out = runUpstream(repo, jobs), t = {};
+  const jobs = [...MINIMAL.map((m) => m.job), ...A.map((l) => ["lending", manifest(l)]), ...P.map((l) => ["position", plain(l)]), ...F.map((c) => ["fork", c])], out = runUpstream(repo, LOCK, jobs), t = {};
   let at = 0;
   const count = (area, k) => { (t[area] ??= {})[k] = (t[area][k] ?? 0) + 1; };
   const minimal = Object.fromEntries(MINIMAL.map((m) => { const o = out[at++]; return [m.id, { reference: m.ref ? m.ref() : forkRef(m.job[1]), website: o.ok ? String(m.got(o.ok)) : `error: ${o.error}` }]; }));
@@ -88,9 +91,11 @@ export function verify(repo, { seed = "verify-20261224", runs = 2000 } = {}) {
     return (((sum * avg + 5000n) / 10_000n) * WAD + debt / 2n) / debt;
   };
   const text = (x) => (x === null ? null : x.toString());
+  /** Since the fix, the replay module leaves a zero threshold out, as V3.0 does. */
+  const averagesZero = (area) => then || area === "position";
   const judge = (area, legs, hf) => {
     const a = account(legs, "v3.0"), b = account(legs, "v3.7");
-    if (hf !== text(predict(legs))) return count(area, "unexplained");
+    if (hf !== text(averagesZero(area) ? predict(legs) : a.hf)) return count(area, "unexplained");
     count(area, hf === text(a.hf) ? "equals_v3.0" : "zero_threshold_averaged_in");
     if ((hf !== null && BigInt(hf) < WAD) !== a.liquidatable) count(area, "verdict_differs_from_v3.0");
     if (a.liquidatable !== b.liquidatable) count(area, "v3.0_and_v3.7_verdicts_differ");
@@ -103,13 +108,16 @@ export function verify(repo, { seed = "verify-20261224", runs = 2000 } = {}) {
   }
   for (const c of F) {
     const o = out[at++], full = forkFull(c), want = full.kind, got = KIND[o.ok?.kind];
-    if (got === want) count("fork", "same"); else count("fork", got === "same" && full.first_replaced >= c.incoming.number ? `missed_${want}_at_or_above_incoming` : "unexplained");
+    if (got === want) count("fork", "same"); 
+    // The incoming header is one we hold, and the source has nothing above it. The function is not told that, so it cannot know.
+    else if (got === "same" && c.incoming.hash === `a${c.incoming.number}`) count("fork", then ? `missed_${want}_at_or_above_incoming` : `source_went_back_to_a_held_block_${want}`);
+    else count("fork", then && got === "same" && full.first_replaced >= c.incoming.number ? `missed_${want}_at_or_above_incoming` : "unexplained");
   }
   const body = { schema: "dsi.coverage-verification/1", commit: LOCK.commit, seed, runs, input_digest: digest(jobs), minimal, generated: t };
-  return { ...body, unexplained: Object.values(t).reduce((a, x) => a + (x.unexplained ?? 0), 0) + MINIMAL.filter((m) => minimal[m.id].website !== m.site).length, digest: digest(body) };
+  return { ...body, unexplained: Object.values(t).reduce((a, x) => a + (x.unexplained ?? 0), 0) + MINIMAL.filter((m) => minimal[m.id].website !== (then ? m.site : m.now ?? m.site)).length, digest: digest(body) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!process.env.DSI_WEBSITE_REPO) { console.error("not run: set DSI_WEBSITE_REPO to a clone of the website that has the locked commit"); process.exit(2); }
-  try { const r = verify(process.env.DSI_WEBSITE_REPO); console.log(JSON.stringify(r, null, 2)); process.exitCode = r.unexplained ? 1 : 0; } catch (e) { console.error(`not run: ${e.message}`); process.exit(2); }
+  try { const r = verify(process.env.DSI_WEBSITE_REPO, { revision: process.argv[2] ?? "current" }); console.log(JSON.stringify(r, null, 2)); process.exitCode = r.unexplained ? 1 : 0; } catch (e) { console.error(`not run: ${e.message}`); process.exit(2); }
 }

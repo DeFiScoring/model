@@ -8,6 +8,10 @@ Rebuilds Aave-V3-style accounts from an offline snapshot, twice: exactly over ra
 | `position.mjs` | `reconstruct(snapshot, profile)`: collateral, debt, health factor, bounds when a price is missing |
 | `events.mjs` | `scaledBalances(tape)`: balances from an event tape |
 | `fixed.mjs` | uint256 arithmetic with an explicit rounding mode |
+| `units.mjs` | Token decimals. An inexact conversion needs a rounding mode, or it is refused |
+| `comet.mjs` | Compound III: rates, accrual, account, health, borrowing capacity, liquidation |
+| `morpho.mjs` | Morpho Blue: accrual with the Taylor series, virtual shares, health, liquidation, bad debt |
+| `boundary.mjs` | `liquidationPrice(...)`: the exact price at which a verdict changes |
 
 ## The release matters
 
@@ -20,7 +24,17 @@ From v3.6, enabled collateral with a zero threshold counts toward total collater
 
 A health factor of exactly 1 is not liquidatable. A missing, stale, future or non-positive price makes the account `undetermined`, with a bound when one side is still known. A bound settles the liquidation verdict only when rounding in that release could not reverse it.
 
+## Compound III and Morpho Blue
+
+Each module exports `METHOD` with units, rounding, assumptions and the exact source.
+
+- **Compound III** rounds every division down, the debt too. `isLiquidatable` reads the stored index and `absorb` adds interest first, so the two can disagree. The asset limit is 24 in the source read here.
+- **Morpho Blue** rounds debt up and adds interest before every decision. A health factor from stored totals is too high: see [the findings](../../../docs/network-coverage/findings.md).
+- **`liquidationPrice`** needs a verdict that changes once as the price falls. That does not hold for Aave up to v3.4, where more collateral can make an account liquidatable.
+
 ## Evidence
+
+- `test/domain/lending/markets_reference.py`: a second implementation for Compound III and Morpho. Both agree on 4,000 generated cases.
 
 - `test/domain/lending/golden.v1.json`: 18 hand-derived cases, committed before the implementation and before the website adapter was opened. Case 009 was wrong and is corrected; its `errata` entry records the change.
 - `test/domain/lending/reference.py`: a second implementation on Python fractions. Both agree on 2,090 jobs.
@@ -31,6 +45,8 @@ A health factor of exactly 1 is not liquidatable. A missing, stale, future or no
 ```
 DSI_WEBSITE_REPO=DIR node test/domain/lending/upstream/compare.mjs
 ```
+
+This is the first comparison, with an older website revision. For the current state see [the findings](../../../docs/network-coverage/findings.md).
 
 It reads Git objects at `a76ae67c40f6171a22bb0bbcb54da8df5bf349c5`, checks ten SHA-256 digests and stops on drift. The website modules run in a separate process that cannot write files, start processes, see environment variables or open connections. Each divergence must equal what a named rule predicts, or the run fails. Exit 2 means that the comparison did not run.
 
@@ -57,6 +73,6 @@ These modules are read as code. Whether a live route uses each result was not tr
 - Efficiency modes, isolation mode and siloed borrowing must be resolved into each leg first.
 - Contract source was read, not executed. No fork test was run.
 - Fixtures are synthetic. No real account was reconstructed.
-- Issue #19 dossiers do not exist yet, so nothing ties a snapshot to a reviewed deployment.
+- `src/domain/risk/mechanics/deployment.mjs` picks a calculation from a #19 dossier. Only a synthetic dossier exists so far.
 
 Rollback: remove this directory and `test/domain/lending/`. Nothing else imports them.

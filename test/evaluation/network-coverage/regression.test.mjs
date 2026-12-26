@@ -120,3 +120,9 @@ test("the differences reported with PR 52, against the pinned website", { skip: 
   const same = Object.entries(r.minimal).filter(([, m]) => m.reference === m.website).map(([k]) => k);
   assert.deepEqual(same, ["truncated_average_replay", "next_block_reveals_replacement", "next_block_reveals_finalized"]);
 });
+
+test("the same questions against website main of 2026-12-25: what is fixed and what is not", { skip: !process.env.DSI_WEBSITE_REPO && "set DSI_WEBSITE_REPO to a website clone that has the locked commit" }, () => {
+  const r = verify(process.env.DSI_WEBSITE_REPO, { runs: 300, revision: "current" }); assert.equal(r.unexplained, 0);
+  const open = Object.entries(r.minimal).filter(([, m]) => m.reference !== m.website).map(([k]) => k); assert.deepEqual(open, ["zero_threshold_position", "old_value_returns_later"]);
+  assert.equal(r.generated.lending["equals_v3.0"], 300); assert.ok(r.generated.lending["v3.0_and_v3.7_verdicts_differ"] > 0, "a version difference remains");
+});

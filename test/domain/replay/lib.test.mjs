@@ -26,3 +26,13 @@ test("times are strict UTC; independence never counts an unknown upstream", () =
   assert.equal(instant("2026-01-01T00:00:00.5Z") - instant("2026-01-01T00:00:00Z"), 500); for (const bad of ["2026-02-30T00:00:00Z", "2026-01-01", "2026-01-01T00:00:00+01:00", 5, null, "2026-01-01T24:00:00Z"]) assert.equal(isInstant(bad), false, String(bad)); assert.equal(knownAt({ known_at: "2026-01-02T00:00:00Z" }, "2026-01-02T00:00:00Z"), true); assert.equal(knownAt({ known_at: "2026-01-02T00:00:01Z" }, "2026-01-02T00:00:00Z"), false);
   assert.deepEqual(independence([{ id: "a", upstream_group: "u" }, { id: "b", upstream_group: "u" }, { id: "c" }]), { independent_groups: 1, groups: ["u"], unknown_upstream: ["c"] }); assert.deepEqual(Object.keys(DOSSIER_CLASS).sort(), [...EVIDENCE_CLASSES].sort()); assert.throws(() => { deepFreeze({ a: { b: 1 } }).a.b = 2; }, TypeError);
 });
+// ---- gaps found by the full mutation run -------------------------------------
+test("rational: equal values compare equal, and zero has no sign", async () => {
+  const R = await import("../../../src/domain/replay/lib/rational.mjs"), a = R.parse("1/2"), b = R.parse("0.50"); assert.deepEqual([R.cmp(a, b), R.lt(a, b), R.eq(a, b), R.eq(a, R.parse("1/3")), R.eq(a, R.parse("3/2"))], [0, false, true, false, false]); assert.equal(R.toFixed(R.ZERO, 2, "floor"), "0.00"); assert.equal(R.toFixed(R.parse("-0.001"), 2, "halfUp"), "0.00");
+});
+test("instant: only UTC with a Z, never a date object or an offset", async () => {
+  const { instant } = await import("../../../src/domain/replay/lib/evidence.mjs"); for (const bad of ["2026-01-01T00:00:00", "2026-01-01T00:00:00+00:00", "2026-01-01", new Date(0), 0, null]) assert.throws(() => instant(bad), /invalid_instant/, String(bad)); assert.equal(instant("2026-01-01T00:00:00Z"), instant("2026-01-01T00:00:00.000Z"));
+});
+test("shrinking removes blocks as well as single items, and forAll runs as often as asked", async () => {
+  const { shrinkList, forAll: all } = await import("../../../src/domain/replay/lib/prng.mjs"); assert.deepEqual(shrinkList([1], () => true), []); assert.deepEqual(shrinkList([1, 2, 3, 4], (x) => x.length % 2 === 0), [], "no single item can go"); let runs = 0; all({ seed: 1, runs: 7, gen: () => 1, prop: () => { runs++; return true; } }); assert.equal(runs, 7);
+});
