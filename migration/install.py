@@ -31,10 +31,13 @@ def text(argv: list[str], cwd: Path) -> str:
 
 
 def rust(root: Path, release: Path) -> None:
+    """`dsi` is for people. The other programs, such as the authority host, are started by programs."""
     where = root / "native/rust"
-    subprocess.run(["cargo", "build", "--locked", "--release", "--bin", "dsi"], cwd=where, check=True)
-    target = json.loads(text(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], where))["target_directory"]
-    shutil.copy2(Path(target) / "release/dsi", release / "bin/dsi")
+    subprocess.run(["cargo", "build", "--locked", "--release", "--bins"], cwd=where, check=True)
+    workspace = json.loads(text(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], where))
+    for target in (t for package in workspace["packages"] for t in package["targets"] if "bin" in t["kind"]):
+        name = target["name"]
+        shutil.copy2(Path(workspace["target_directory"]) / "release" / name, release / ("bin" if name == "dsi" else "libexec/dsi") / name)
 
 
 def go(root: Path, release: Path) -> None:
