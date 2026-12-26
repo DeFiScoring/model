@@ -7,8 +7,8 @@ import { utcMs } from "../intake/kit.mjs";
 import { admitExperience, checkAttempt, nodeOf, nowExcluded } from "./admission.mjs";
 import { openJournal } from "./journal.mjs";
 
-/** One digest or commit has one spelling here: lower case and without "sha256:". Every other ID is kept as it is. */
-const plain = (id) => nodeOf(id.replace(/^(?:sha256:)?([0-9a-f]{64}|[0-9a-f]{40})$/i, (_, hex) => hex.toLowerCase()).replace(/@([0-9a-f]{40})$/i, (x) => x.toLowerCase()));
+/** One digest or commit has one spelling here: lower case and without "sha256:". Spaces around an ID never count. */
+const plain = (id) => nodeOf(id.trim().replace(/^(?:sha256:)?([0-9a-f]{64}|[0-9a-f]{40})$/i, (_, hex) => hex.toLowerCase()).replace(/@([0-9a-f]{40})$/i, (x) => x.toLowerCase()));
 
 /**
  * attempts, verified: directories, storeDir("attempts") and storeDir("verified") in use. watermarks: a directory outside both.

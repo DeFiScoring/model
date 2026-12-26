@@ -223,8 +223,8 @@ test("the author of the patch cannot verify the fixture, whoever wrote that one"
 test("an entry that was written down in June is not known in February, whatever date it states", (t) => {
   const { m } = setup(t, { now: () => Date.parse("2026-06-01T00:00:00Z") }); m.admit(submission(repair())); assert.deepEqual([ask(m).hits, ask(m).history, m.entries({ as_of: "2026-02-01T00:00:00Z" })], [[], [], []]); assert.equal(ask(m, { as_of: "2026-06-02T00:00:00Z" }).hits.length, 1);
 });
-test("a digest or a commit in upper case or with its prefix names the same input", (t) => {
-  const x = repair(), b = x.body; for (const input of [b.patch_digest.toUpperCase(), `sha256:${b.patch_digest}`, b.pre_fix_sha.toUpperCase(), `${REPO}@${b.post_fix_sha.toUpperCase()}`]) {
+test("a digest or a commit in upper case, with its prefix or with spaces around it names the same input", (t) => {
+  const x = repair(), b = x.body; for (const input of [b.patch_digest.toUpperCase(), `sha256:${b.patch_digest}`, ` ${b.patch_digest}\n`, " doc.input ", b.pre_fix_sha.toUpperCase(), `${REPO}@${b.post_fix_sha.toUpperCase()}`]) {
     const { m } = setup(t); m.admit(submission(x)); assert.equal(m.withdraw({ input, reason: "wrong", at: "2026-01-11T00:00:00Z" }).known, true, input); assert.deepEqual(ask(m).hits, [], input);
     const listed = setup(t); listed.m.admit(submission(x)); Object.assign(listed.state, { sequence: 2, withdrawn: [input] }); assert.deepEqual(ask(listed.m).hits, [], input);
   }
