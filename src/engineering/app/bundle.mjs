@@ -4,6 +4,7 @@ import { digest, sha256 } from "../../lib/canonical.mjs";
 import { fail } from "../../lib/errors.mjs";
 import { code, safe } from "../../planning/text.mjs";
 import { family } from "./families.mjs";
+import { WHOLE } from "../patch.mjs";
 import { QUESTION, sealOf } from "./workbench.mjs";
 
 export const BUNDLE = "dsi.engineering-bundle.v1";
@@ -38,6 +39,8 @@ const claims = (parts) => Object.entries(CLAIMS).flatMap(([kind, f]) => { const 
 /** What a person signed, and for what. The ledger checked each one against the exact release or question before it counted. */
 const approvals = (v, events) => events.flatMap((e) => { const a = e.body?.facts?.approval ?? e.body?.approval; return a ? [{ step: e.body.event ?? e.type, outcome: a.outcome, by: a.by, digest: a.digest, simulated: true, at: new Date(e.at).toISOString(), release_digest: v.release?.release_digest ?? null, patch_digest: v.patch_digest, head: v.head }] : []; });
 const asked = (v) => (v.receipt?.limitations ?? []).filter((l) => l.startsWith(QUESTION)).map((l) => l.slice(QUESTION.length));
+/** A patch whose receipt does not ask for the whole change was not made by this application, or somebody took the question out. */
+const neverAsked = (v) => v.receipt !== null && v.receipt !== undefined && !asked(v).some((t) => t.startsWith(WHOLE));
 /** The name of a question: its text and the exact patch. An answer for another patch answers nothing. */
 export const questionId = (view, text) => digest({ patch: view.patch_digest, text });
 /** What a reviewer signs to answer a question. It holds the question, which names the patch, and the reason. */
@@ -64,7 +67,7 @@ export function buildBundle(parts) {
   const { view: v, dossier, dossier_digest, patch, events, integration, origin = null, answers = [], signer = null } = parts, { undo } = dossier.request.inputs ?? {};
   if (v.task.evidence_ids[0] !== `dossier.${dossier_digest}` || digest(dossier) !== dossier_digest) fail("drift", "dossier_of_another_workflow");
   if (patch && sealOf(patch) !== v.patch_digest) fail("drift", "patch_of_another_candidate");
-  const own = claims(parts), blockers = [...(patch ? [] : ["no_candidate"]), ...Object.keys(CLAIMS).filter((k) => !own.some((c) => c.kind === k)).map((k) => `not_${k}`), ...(COMPLETE.includes(v.state) ? [] : [`state_${v.state}`]), ...(openQuestions(v, answers, signer).length ? ["questions_not_answered"] : [])];
+  const own = claims(parts), blockers = [...(patch ? [] : ["no_candidate"]), ...Object.keys(CLAIMS).filter((k) => !own.some((c) => c.kind === k)).map((k) => `not_${k}`), ...(COMPLETE.includes(v.state) ? [] : [`state_${v.state}`]), ...(openQuestions(v, answers, signer).length ? ["questions_not_answered"] : []), ...(neverAsked(v) ? ["whole_change_not_asked"] : [])];
   const steps = events.filter((e) => e.type === "transition").map((e) => ({ at: new Date(e.at).toISOString(), event: e.body.event, to: e.body.to, reason: e.body.facts.reason ?? null }));
   const content = {
     schema: BUNDLE, workflow: v.id, draft: true, simulation: true, qualified: false, authorizes: "nothing", authority: integration, state: v.state, stopped_because: v.reason,
@@ -81,7 +84,7 @@ export function buildBundle(parts) {
 /** Claims that the parts do not support, and a digest that does not fit. An empty list means that each claim has its evidence. */
 export function claimProblems(bundle, parts) {
   const { ready, bundle_digest, ...content } = bundle, real = new Map(claims(parts).map((c) => [c.kind, c]));
-  return [...bundle.claims.filter((c) => { const r = real.get(c.kind); return !r || digest(r) !== digest(c); }).map((c) => `unsupported_${c.kind}`), ...(digest(content) === bundle_digest ? [] : ["bundle_digest"]), ...(ready && real.size !== Object.keys(CLAIMS).length ? ["ready_without_evidence"] : []), ...(ready && openQuestions(parts.view, parts.answers, parts.signer).length ? ["ready_with_open_questions"] : [])];
+  return [...bundle.claims.filter((c) => { const r = real.get(c.kind); return !r || digest(r) !== digest(c); }).map((c) => `unsupported_${c.kind}`), ...(digest(content) === bundle_digest ? [] : ["bundle_digest"]), ...(ready && real.size !== Object.keys(CLAIMS).length ? ["ready_without_evidence"] : []), ...(ready && openQuestions(parts.view, parts.answers, parts.signer).length ? ["ready_with_open_questions"] : []), ...(ready && neverAsked(parts.view) ? ["ready_without_the_whole_change"] : [])];
 }
 
 /** With the headings of the pull request template. Text from the issue is escaped. */

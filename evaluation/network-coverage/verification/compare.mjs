@@ -14,7 +14,7 @@ import { RAY, WAD, account, exact } from "./aave.mjs";
 import { current, forkState } from "./history.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), lock = (name) => JSON.parse(readFileSync(join(here, name), "utf8"));
-/** `before` is the revision of the first report. `current` is website main on 2026-12-25. */
+/** `before` is the revision of the first report. `current` is website main on 2026-12-26. */
 const LOCKS = { before: lock("lock.json"), current: lock("lock.current.json") };
 const ONE = 100_000_000n;
 
@@ -22,7 +22,7 @@ const runUpstream = (repo, LOCK, jobs) => withPinned(repo, LOCK.commit, LOCK.fil
 
 export const leg = (side, scaled, lt, over = {}) => ({ side, scaled: BigInt(scaled), index: RAY, decimals: 8, price: ONE, ...(side === "collateral" ? { lt } : {}), ...over });
 function manifest(legs) {
-  const m = { schema: "aave-replay-manifest/1", chain_id: 1, market: "synthetic", implementation: { id: "synthetic", code_hash: "x", valid_from_block: 0, valid_to_block: 9 }, reserves: {}, oracle_rounds: {}, governance: [], events: [], reads: [], headers: { 1: "h1", 2: "h2" }, cutoff: { block: 2, hash: "h2" }, ranges: [[2, 2]], start_state: { block: 1, hash: "h1", available: true, indices: {}, accounts: { a: {} } } };
+  const m = { schema: "aave-replay-manifest/1", chain_id: 1, market: "synthetic", pool: "p", addresses_provider: "a", abi: { digest: "x" }, implementation: { id: "synthetic", code_hash: "x", valid_from_block: 0, valid_to_block: 9 }, reserves: {}, oracle_rounds: {}, governance: [], events: [], reads: [], headers: { 1: "h1", 2: "h2" }, cutoff: { block: 2, hash: "h2" }, ranges: [[2, 2]], start_state: { block: 1, hash: "h1", available: true, indices: {}, accounts: { a: {} } } };
   legs.forEach((l, i) => {
     const k = `r${i}`, x = String(l.index);
     m.reserves[k] = { asset_mode: "standard", decimals: l.decimals, lt_bps: l.lt ?? 0 }; m.start_state.indices[k] = { liquidity_index: x, variable_borrow_index: x }; m.oracle_rounds[k] = { price: String(l.price), block: 1 };
@@ -58,7 +58,7 @@ const tie = [leg("collateral", 1, 5000), leg("collateral", 2, 5001), leg("debt",
 /** One small input per question. `ref` is what the named rules require, `site` is what the first revision gives, and `now` what the current one gives where it changed. */
 export const MINIMAL = Object.freeze([
   { id: "zero_threshold_replay", site: "0", now: "8000000000000000000", job: ["lending", manifest(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor_wad },
-  { id: "zero_threshold_position", site: "0", job: ["position", plain(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor.protocol_wad },
+  { id: "zero_threshold_position", site: "0", now: "8000000000000000000", job: ["position", plain(zeroLeg)], ref: () => account(zeroLeg, "v3.0").hf.toString(), got: (o) => o.health_factor.protocol_wad },
   { id: "truncated_average_replay", site: "2000000000000000000", job: ["lending", manifest(tie)], ref: () => account(tie, "v3.0").hf.toString(), got: (o) => o.health_factor_wad },
   { id: "observed_with_zero_threshold_shock", site: "computed", now: "invalid_input", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "observed", shocks: { lt_bps: 0 } })], ref: () => "invalid_input", got: (o) => o.outcome },
   { id: "threshold_shock_above_one", site: "computed", now: "invalid_input", job: ["position", plain([leg("collateral", ONE, 8000), leg("debt", ONE)], { basis: "hypothetical", shocks: { lt_bps: 20_000 } })], ref: () => "invalid_input", got: (o) => o.outcome },
@@ -73,11 +73,14 @@ export const MINIMAL = Object.freeze([
 const forkFull = (c) => { const by = new Map(c.source.map((h) => [h.number, h])); return forkState({ stored: c.stored, source: (n) => by.get(n) ?? null, head: c.incoming.number, finalized: c.finalized }); };
 const forkRef = (c) => forkFull(c).kind;
 
+/** The recommended correction for the position module, tried on its input: zero-threshold collateral is left out before the average, as releases before v3.6 do. */
+const corrected = (legs) => legs.filter((l) => l.lt !== 0);
+
 export function verify(repo, { seed = "verify-20261224", runs = 2000, revision = "before" } = {}) {
   const LOCK = LOCKS[revision], then = revision === "before";
   const make = (k, f) => Array.from({ length: runs }, (_, i) => f(prng(`${seed}:${k}:${i}`)));
   const A = make("lending", boundaryAccount), P = make("position", (r) => boundaryAccount(r, { plainUnits: true })), F = make("fork", forkCase);
-  const jobs = [...MINIMAL.map((m) => m.job), ...A.map((l) => ["lending", manifest(l)]), ...P.map((l) => ["position", plain(l)]), ...F.map((c) => ["fork", c])], out = runUpstream(repo, LOCK, jobs), t = {};
+  const jobs = [...MINIMAL.map((m) => m.job), ...A.map((l) => ["lending", manifest(l)]), ...P.map((l) => ["position", plain(l)]), ...F.map((c) => ["fork", c]), ...P.map((l) => ["position", plain(corrected(l))])], out = runUpstream(repo, LOCK, jobs), t = {};
   let at = 0;
   const count = (area, k) => { (t[area] ??= {})[k] = (t[area][k] ?? 0) + 1; };
   const minimal = Object.fromEntries(MINIMAL.map((m) => { const o = out[at++]; return [m.id, { reference: m.ref ? m.ref() : forkRef(m.job[1]), website: o.ok ? String(m.got(o.ok)) : `error: ${o.error}` }]; }));
@@ -91,11 +94,9 @@ export function verify(repo, { seed = "verify-20261224", runs = 2000, revision =
     return (((sum * avg + 5000n) / 10_000n) * WAD + debt / 2n) / debt;
   };
   const text = (x) => (x === null ? null : x.toString());
-  /** Since the fix, the replay module leaves a zero threshold out, as V3.0 does. */
-  const averagesZero = (area) => then || area === "position";
   const judge = (area, legs, hf) => {
     const a = account(legs, "v3.0"), b = account(legs, "v3.7");
-    if (hf !== text(averagesZero(area) ? predict(legs) : a.hf)) return count(area, "unexplained");
+    if (hf !== text(then ? predict(legs) : a.hf /* both modules leave a zero threshold out now, as V3.0 does */)) return count(area, "unexplained");
     count(area, hf === text(a.hf) ? "equals_v3.0" : "zero_threshold_averaged_in");
     if ((hf !== null && BigInt(hf) < WAD) !== a.liquidatable) count(area, "verdict_differs_from_v3.0");
     if (a.liquidatable !== b.liquidatable) count(area, "v3.0_and_v3.7_verdicts_differ");
@@ -113,6 +114,7 @@ export function verify(repo, { seed = "verify-20261224", runs = 2000, revision =
     else if (got === "same" && c.incoming.hash === `a${c.incoming.number}`) count("fork", then ? `missed_${want}_at_or_above_incoming` : `source_went_back_to_a_held_block_${want}`);
     else count("fork", then && got === "same" && full.first_replaced >= c.incoming.number ? `missed_${want}_at_or_above_incoming` : "unexplained");
   }
+  for (const legs of P) count("position_with_the_correction", out[at++].ok?.health_factor?.protocol_wad === text(account(legs, "v3.0").hf) ? "equals_v3.0" : "unexplained");
   const body = { schema: "dsi.coverage-verification/1", commit: LOCK.commit, seed, runs, input_digest: digest(jobs), minimal, generated: t };
   return { ...body, unexplained: Object.values(t).reduce((a, x) => a + (x.unexplained ?? 0), 0) + MINIMAL.filter((m) => minimal[m.id].website !== (then ? m.site : m.now ?? m.site)).length, digest: digest(body) };
 }

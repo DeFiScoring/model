@@ -12,7 +12,7 @@ async function ready(t) {
   const h = reviewHarness(t); const c = h.candidate(); const r = await h.verify(c); const parts = h.parts(c, r);
   const github = new MockGitHub({ heads: { [REPO]: { main: h.sha }, 'synthetic-owner/other': { main: h.sha } } });
   const sub = h.submitter();
-  const bundle = () => buildBundle(parts, { verifiers: h.verifiers, now: h.clock.t });
+  const bundle = () => buildBundle(parts, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn });
   let n = 0;
   const signed = (b = bundle(), who = sub.who) => {
     n += 1;
@@ -29,15 +29,15 @@ test('a verified candidate becomes one deterministic, ready draft', async (t) =>
   assert.deepEqual([b.ready, b.blockers, b.draft], [true, [], true]);
   assert.equal(b.bundle_digest, bundle().bundle_digest);
   for (const s of ['## Change', '## Reproduction', '## Evidence', '## Open risks', '## Rollback', b.candidate_digest, h.sha, 'It approves nothing']) assert.ok(b.body.includes(s), s);
-  const loud = buildBundle({ ...parts, rationale: 'Thanks @octocat. Fixes #12. <!-- hidden --> closes synthetic-owner/x#3' }, { verifiers: h.verifiers, now: h.clock.t });
+  const loud = buildBundle({ ...parts, rationale: 'Thanks @octocat. Fixes #12. <!-- hidden --> closes synthetic-owner/x#3' }, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn });
   assert.doesNotMatch(loud.body, /@octocat|Fixes #|<!--|closes synthetic/);
-  assert.throws(() => buildBundle({ ...parts, rationale: `key ghp_${'A1b2'.repeat(9)}` }, { verifiers: h.verifiers, now: h.clock.t }), { code: 'bundle_text_sensitive' });
-  assert.throws(() => buildBundle({ ...parts, title: 'a\u202eb' }, { verifiers: h.verifiers, now: h.clock.t }), { code: 'bundle_text_invalid' });
+  assert.throws(() => buildBundle({ ...parts, rationale: `key ghp_${'A1b2'.repeat(9)}` }, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn }), { code: 'bundle_text_sensitive' });
+  assert.throws(() => buildBundle({ ...parts, title: 'a\u202eb' }, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn }), { code: 'bundle_text_invalid' });
 });
 
 test('incomplete, failed, foreign or old evidence is never ready', async (t) => {
   const { h, c, r, parts } = await ready(t); const now = h.clock.t;
-  const blocked = (over, at = now) => { const b = buildBundle({ ...parts, ...over }, { verifiers: h.verifiers, now: at }); assert.equal(b.ready, false); return b.blockers; };
+  const blocked = (over, at = now) => { const b = buildBundle({ ...parts, ...over }, { verifiers: h.verifiers, now: at, withdrawn: h.withdrawn }); assert.equal(b.ready, false); return b.blockers; };
   const missing = await h.verify(c, { reviews: {} });
   assert.deepEqual(blocked({ envelope: missing.envelope }), ['check_review_code', 'check_review_security', 'checks_not_all_passed', 'verification_incomplete']);
   const rejected = await h.verify(c, { reviews: { ...h.reviewsFor(c), 'review.security': h.review('security', c, { outcome: 'deny' }) } });
@@ -57,7 +57,7 @@ test('incomplete, failed, foreign or old evidence is never ready', async (t) => 
 
 test('a required case that did not run keeps the bundle from being ready', async (t) => {
   const h = reviewHarness(t, { runner: stubRunner(() => ({ status: 'refused', exit_code: null, stdout: '', usage: null })) }); const c = h.candidate(); const r = await h.verify(c);
-  const b = buildBundle(h.parts(c, r), { verifiers: h.verifiers, now: h.clock.t });
+  const b = buildBundle(h.parts(c, r), { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn });
   assert.deepEqual(b.blockers, ['checks_not_all_passed', 'verification_incomplete']);
 });
 
@@ -77,7 +77,7 @@ test('submission: nothing is sent when anything changed', async (t) => {
   await assert.rejects(submit(s, { bundle_digest: '0'.repeat(64) }), { code: 'bundle_changed' });
   await assert.rejects(submit(s, { parts: { ...parts, title: 'Another title' } }), { code: 'bundle_changed' });
   const altered = { ...parts, candidate: h.candidate(fix(`${FIX} `)) };
-  await assert.rejects(submit(s, { parts: altered, bundle_digest: buildBundle(altered, { verifiers: h.verifiers, now: h.clock.t }).bundle_digest }), { code: 'bundle_not_ready' });
+  await assert.rejects(submit(s, { parts: altered, bundle_digest: buildBundle(altered, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn }).bundle_digest }), { code: 'bundle_not_ready' });
   const other = signed(); other.permission.inputs[0].digest = '1'.repeat(64);
   await assert.rejects(submit(other), { code: 'permission_for_another_bundle' });
   await assert.rejects(submit({ ...s, approval: null }), { message: 'broker_denied: approval_required' });

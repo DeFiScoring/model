@@ -88,9 +88,11 @@ Some findings can be right or wrong. They become questions for the reviewers, wi
 
 The verifier also runs the old and the new code with varied inputs of the tests, in the same sealed copy as a test. Each difference that no test covers is a question with an example: another answer, a new error, or a changed object of the caller. When the two cannot be compared, for example because a test passes a function, that is a question too. So are classes, default exports, lists of exports and every changed file after the sixth. What the code prints is not compared, and only inputs near those of the tests are tried.
 
+**Each patch has at least one question: did the reviewer read the whole change?** No list of checks shows that nothing else changed. A draft whose receipt lacks this question is not ready either (`whole_change_not_asked`).
+
 **A draft with an open question is not ready.** An accepted reviewer must **sign** an answer to each question for exactly this patch, with a reason (`answerSubject`). An approval alone is no answer, and neither is a name. The application does not judge whether an answer is right.
 
-These checks see one file at a time. A disguised copy of an answer, for example `total % 21 === 0`, passes them.
+These checks see one file at a time. A disguised copy of an answer, for example `total % 21 === 0`, passes them, and only a reader of the whole change can find it.
 
 ## Claims
 

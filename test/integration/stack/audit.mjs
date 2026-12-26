@@ -1,13 +1,14 @@
 // Static checks on the combined tree for faults that no single branch can show. Files are read as text and never run.
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { extractFacts } from "../../../src/index/facts.mjs";
 import { compare, sha256 } from "../../../src/lib/canonical.mjs";
 import { floorOf, satisfies } from "./rehearse.mjs";
 
 const ROOTS = "{src,policy,evaluation,intake,benchmarks,ops}/**/*.mjs";
 const posix = (p) => p.split(path.sep).join("/");
-const STATIC = /(?:^|\n)\s*(?:import|export)\s[\w$\s{},*]*?from\s*["']([^"']+)["']|(?:^|\n)\s*import\s*["']([^"']+)["']/g;
-const DYNAMIC = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
+/** Imports that the syntax tree shows. A file that is written down as text inside a template imports nothing. */
+const importsOf = (file, text) => (extractFacts(file, "javascript", Buffer.from(text)).imports ?? []).filter((i) => i.specifier !== null && ["static", "reexport", "dynamic"].includes(i.kind)).map((i) => [i.specifier, i.kind === "dynamic"]);
 
 /** The strongly connected groups of a graph { node: [node] } with more than one member, or a member that needs itself. */
 export function cycles(graph) {
@@ -55,8 +56,7 @@ export function audit(dir) {
   for (const f of files) {
     const text = read(f);
     graph[f] = [];
-    for (const [re, lazy] of [[STATIC, false], [DYNAMIC, true]]) for (const m of text.matchAll(re)) {
-      const spec = m[1] ?? m[2];
+    for (const [spec, lazy] of importsOf(f, text)) {
       if (spec.startsWith(".")) {
         const to = posix(path.normalize(path.join(path.dirname(f), spec)));
         if (!existsSync(path.join(dir, to))) { add("missing_module", `${f} -> ${to}`); continue; }

@@ -9,11 +9,12 @@ import { buildIndex } from "../index/index.mjs";
 import { cite } from "../index/query.mjs";
 import { profileFor } from "../orchestration/profiles.mjs";
 import { runTask } from "../orchestration/run.mjs";
+import { behaviour } from "./app/behaviour.mjs";
 import { ciProblem, classify } from "./failure.mjs";
 import { propose } from "./generate.mjs";
 import { remember, similar } from "./history.mjs";
 import { edgesWith, localize } from "./localize.mjs";
-import { hunks, makePatch, patchDigest } from "./patch.mjs";
+import { hunks, makePatch, patchDigest, wholeChange } from "./patch.mjs";
 import { readTree, runTestFile, withReplica } from "./replica.mjs";
 import { ROUNDS, repeated } from "./repeat.mjs";
 import { writerFiles, writerView } from "./restricted.mjs";
@@ -21,7 +22,7 @@ import { securityReview, verifyPatch } from "./review.mjs";
 
 /** Text from a test or a log can hold a secret. The patch and the digests stay as they are. */
 const cleaned = (v) => (typeof v === "string" ? sanitize(v, 4000).text : Array.isArray(v) ? v.map(cleaned) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /digest$|_sha$|^id$|^path$|^file$/.test(k) ? x : cleaned(x)])) : v);
-const TEXTS = ["classification", "failure", "other_failures", "hypotheses", "similar_failures", "suspects", "alternatives", "residual_risks"];
+const TEXTS = ["classification", "failure", "other_failures", "hypotheses", "similar_failures", "suspects", "alternatives", "residual_risks", "questions"];
 /** The whole repair, with a report that shows no secret from a failing test. */
 export async function repair(options) { const r = await attempt(options); return { ...r, ...Object.fromEntries(TEXTS.map((k) => [k, cleaned(r[k])])) }; }
 
@@ -68,8 +69,8 @@ async function attempt({ repo, name, base, good = null, testFile, testName = nul
   const { tree } = d;
   const report = {
     schema: "dsi.repair-report.v1", repo: name, base_sha: tree.commit, good_sha: null, test_file: testFile, workflow: tree.blobs.has(workflow) ? { path: workflow, blob: tree.blobs.get(workflow) } : null,
-    classification: { kind: d.classification.kind, reason: d.classification.reason, evidence: d.classification.evidence }, failure: null, other_failures: [], suspects: [], hypotheses: [], similar_failures: [],
-    status: "stopped", task_id: null, patch: null, patch_digest: null, method: null, receipt: null, security_findings: [], alternatives: [], residual_risks: [], unrun_tests: [], repeated: null,
+    classification: { kind: d.classification.kind, reason: d.classification.reason, evidence: d.classification.evidence, tests: d.classification.signatures.slice(0, 10).map(({ test, error, code }) => ({ test, error, code })) }, failure: null, other_failures: [], suspects: [], hypotheses: [], similar_failures: [],
+    status: "stopped", task_id: null, patch: null, patch_digest: null, method: null, receipt: null, security_findings: [], alternatives: [], residual_risks: [], unrun_tests: [], repeated: null, questions: [],
   };
   const known = d.classification.signatures;
   const save = (outcome, extra = {}) => { if (historyDir && known.length) remember(historyDir, { signature: cleaned(report.failure ?? known[0]), classification: d.classification.kind, outcome, base_sha: tree.commit, at: clock(), ...extra }); };
@@ -97,7 +98,7 @@ async function attempt({ repo, name, base, good = null, testFile, testName = nul
   report.task_id = id;
   const now = clock();
   store.propose({
-    schema: "dsi.task.v1", id, parent: null, title: `Repair ${testFile}`.slice(0, 200), goal: `Make "${target.test.slice(0, 200)}" pass without a change to any other test.`, profile: profileFor("javascript-implementation", "write"), mode: "write", state: "proposed",
+    schema: "dsi.task.v1", id, parent: null, title: `Repair ${testFile}`.slice(0, 200), goal: `Make "${cleaned(target.test).slice(0, 200)}" pass without a change to any other test.`, profile: profileFor("javascript-implementation", "write"), mode: "write", state: "proposed",
     target: { repo: name, base_sha: tree.commit }, scope, depends_on: [], evidence_ids: [], missing_evidence: ci ? [] : ["ci_evidence"], budget, lease: null, checkpoint: null, terminal_reason: null, created_at: now, updated_at: now,
   }, actors.lead, now);
   store.accept(id, actors.lead, clock());
@@ -144,6 +145,8 @@ async function attempt({ repo, name, base, good = null, testFile, testName = nul
     ...(method.reverted ? [`The patch takes back ${method.reverted.kept} of ${method.reverted.of} changed regions since the last good commit. Check that nobody relied on them.`] : ["The patch comes from an edit rule. Check that it matches the intended behavior.", ...(method.complete ? [] : ["The search stopped at its run limit, so another edit can pass too."])]),
     ...verification.receipt.limitations,
   ];
+  // Tests that stay green do not show that everything else stayed the same. These are questions for a reviewer, and the state does not depend on them.
+  report.questions = [{ path: null, text: wholeChange({ patch, edges: index.edges }) }, ...behaviour({ name, tree, patch, tests: [testFile, ...verification.tests.affected.slice(0, 4)] }).found];
   const touched = patch.files.map((f) => f.path);
   for (const h of report.hypotheses) {
     if (!h.path) continue;

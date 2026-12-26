@@ -44,7 +44,7 @@ export function compareRuns(before, after) {
  * and no other test may be lost, skipped or fail in a new way.
  * @param sealed digest of the whole sealed candidate, which the decision and receipt name
  */
-export function verifyPatch({ repo, task, patch, sealed, index, target, author, verifier, clock }) {
+export function verifyPatch({ repo, task, patch, sealed, index, target, author, verifier, clock, run = runTestFile }) {
   const started = clock();
   const tree = readTree(repo, task.target.base_sha);
   const checks = [];
@@ -58,7 +58,7 @@ export function verifyPatch({ repo, task, patch, sealed, index, target, author, 
     // A new test file runs on the base too: without the repair it must fail.
     const news = new Map(patch.files.filter((f) => isVerifier(f.path)).map((f) => [f.path, f.after]));
     const files = [target.file, ...tests.run];
-    const sweep = (content) => withReplica(task.target.repo, content, (dir) => new Map(files.map((f) => [f, runTestFile(dir, f)])));
+    const sweep = (content) => withReplica(task.target.repo, content, (dir) => new Map(files.map((f) => [f, run(dir, f)])));
     const before = sweep(new Map([...tree.files, ...news]));
     const after = sweep(patched(tree, patch));
     const targetOnBase = failuresOf([before.get(target.file)]).some((s) => s.digest === target.digest);
@@ -69,7 +69,7 @@ export function verifyPatch({ repo, task, patch, sealed, index, target, author, 
     checks.push({ id: "check.passes-after", argv: null, required: true, outcome: fixed ? "passed" : after.get(target.file).state === "broken" ? "not_run" : "failed", exit_code: null, output_digest: after.get(target.file).output_digest });
     // Only worth the time when the single runs already look right.
     if (targetOnBase && fixed) {
-      const again = repeated({ name: task.target.repo, before: new Map([...tree.files, ...news]), after: patched(tree, patch), testFile: target.file, target });
+      const again = repeated({ name: task.target.repo, before: new Map([...tree.files, ...news]), after: patched(tree, patch), testFile: target.file, target, run });
       add("same-answer-each-time", again.ok ? "passed" : "failed");
       if (!again.ok) limitations.push(`The test does not decide: of ${again.rounds} runs each, it failed ${again.before_failed} times before the patch and passed ${again.after_passed} times after it.`);
     }
@@ -112,6 +112,8 @@ const PRODUCT = [
   ["changes_builtins", /\b(?:Object|Array|String|Number|Boolean|Math|JSON|Promise|Date|Map|Set|RegExp|Error|Symbol|Function|Reflect|console|globalThis|global)(?:\.\w+)+\s*=(?![=>])|\bObject\s*\.\s*(?:assign|definePropert(?:y|ies)|setPrototypeOf)\s*\(\s*(?:globalThis|global|assert|Math|JSON|\w+\.prototype)\b/],
   ["hides_what_it_does", /\b(?:globalThis|global|process|Reflect)\s*(?:\?\.)?\[|\[\s*(?:["'][^"'\n]*["']|`[^`\n]*`)\s*\+|\.constructor\s*\.\s*constructor\b|\bcreateRequire\b|\bgetBuiltinModule\b|\b_?linkedBinding\b/],
 ];
+/** Ways to find out that a test is running. What the file already did before the patch may stay. */
+const KNOWS_THE_TEST = /["'`][^"'`\n]*\.(?:test|spec)\b[^"'`\n]*["'`]|\\\.(?:test|spec)\b|\bprocess\s*\??\.\s*(?:argv0?|execArgv|title|mainModule)\b|\brequire\s*\.\s*main\b|\bimport\.meta\.main\b|\bNODE_(?:ENV|TEST_CONTEXT)\b|\b(?:capture|prepare)StackTrace\b|\bnew\s+\w*Error\s*\([^)]*\)\s*\)?\s*\??\.\s*stack\b/g;
 const NETWORK = /\bfetch\s*\(/, hosts = (text) => new Set([...text.matchAll(/\b(?:https?|wss?):\/\/[^\s"'`/?#]+/gi)].map((m) => m[0].toLowerCase()));
 /** A file that already sends requests may keep doing so, but only to the addresses that it names today. */
 const knownNetwork = (before, added) => NETWORK.test(before) && !/\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/.test(added) && [...hosts(added)].every((h) => hosts(before).has(h));
@@ -124,6 +126,7 @@ export function securityReview({ repo, task, patch, sealed, reviewer, clock }) {
     const added = f.diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).join("\n");
     for (const [reason, re] of RISKY) if (re.test(added) && !(reason === "uses_network" && quiet(f, added, tree))) found.add(reason);
     if (!isVerifier(f.path)) for (const [reason, re] of PRODUCT) if (re.test(added)) found.add(reason);
+    if (!isVerifier(f.path) && [...added.matchAll(KNOWS_THE_TEST)].some(([m]) => !(tree.files.get(f.path) ?? "").includes(m))) found.add("knows_the_test");
     // regex.exec() is no process. In a file that can start one, any exec() may be.
     if (/\bchild_process\b/.test(f.after) && /\.exec\w*\s*\(/.test(added)) found.add("runs_process");
   }

@@ -1,48 +1,82 @@
 # Findings
 
-State of 2026-12-25. All inputs are synthetic. A difference on a synthetic input shows what code does with that input. It does not show that a user saw a wrong value. These are findings for the website's owners. Nothing here changes the website.
+State of 2026-12-26. All inputs are synthetic. A difference on a synthetic input shows what code does with that input. It does not show that a user saw a wrong value. These are findings for the website's owners. Nothing here changes the website.
 
 | Revision | Use |
 |---|---|
 | `6f483efd7ae75cefc3a2544af292173508a89386` | First check, sections 3 and 4 |
 | `63b52140a13e7120e976744206e263e5ac4e7c6d` | Website PR 1582 before its merge |
-| `7c638794f5a8fa9101e690931517721b9c13602c` | Website `main` after the merge of PR 1582. **Section 1 describes this one** |
+| `7c638794f5a8fa9101e690931517721b9c13602c` | Website `main` of 25 December. The failed-read defects were found here |
+| `fe8ebacdc4711d25e405d65d59e47bca9daf757d` | Website `main` earlier on 26 December. Same results |
+| `20c862eb6628e5eee81782a7945ea31152b3c5e4` | Website `main` later on 26 December. Same results |
+| `2db143105007a28dc3436fd4d4101f3b92deee35` | Website `main` in the afternoon of 26 December. **Section 1 describes this one** |
 
 ## 1. What still holds on current `main`
 
-"Served" means that `worker/index.js` reaches the code through imports, in a trace over 240 modules. `worker/analysis-workflow-entry.js` was not traced.
+"Served" means that an entry point reaches the code through imports. Both were traced: `worker/index.js` (254 modules) and `worker/analysis-workflow-entry.js` (42 modules).
 
-| Earlier finding | On current `main` | Kind | Served |
+| Finding | On current `main` | Kind | Served |
 |---|---|---|---|
+| Compound V3: a failed read counted as zero | **Fixed** by `10593990` for the score and the `/api/defi` page | Defect | Yes |
+| Morpho: a failed read hid the debt | **Fixed** in the same commit | Defect | Yes |
+| The daily alert check uses incomplete reads | **Open**, and one case now stays silent (below) | Defect | Yes, by the scheduled handler |
+| Morpho health factor leaves out interest since the last update | **Open** | Approximation | Yes |
+| Zero-threshold collateral in `position-math.js` | **Fixed** by `49921e48`. 2,000 of 2,000 cases equal V3.0. Before, 652 had a wrong average and 189 another verdict | Defect | No |
 | Zero-threshold collateral in the replay module | **Fixed.** 2,000 of 2,000 cases equal V3.0 | Defect | No |
-| The same in `position-math.js` | **Open.** Wrong average in 652 of 2,000 cases, other verdict in 189 | Defect | No |
-| Aave rounding by version | **Open by design.** V3.0 and v3.7 differ in 317 of 2,000 cases placed at the boundary | Version difference | No |
-| Replacement at the same or a lower height | **Fixed** where the incoming header conflicts with a block we hold | Defect | No |
-| Replacement of finalized history | **Fixed** in the same cases | Defect | No |
-| A source that went back to a block we hold, with nothing above it | **Open.** Answer "none" in 233 of 2,000 cases, 94 of them below a finalized block. The function is not told how high the source is, so it cannot know | Incomplete contract | No |
-| Late older source revision becomes current | **Open.** An envelope has no source revision | Incomplete contract | Only the `fixture` adapter is registered, so no real source uses it |
-| Coverage input checks | **Fixed**, except two below | Defect | No, a research script |
-| Observed basis with a zero shock, shocks above 100%, debt below the smallest unit | **Fixed** | Defect | No |
+| A source that went back to a block we hold, with nothing above it | **Open.** 233 of 2,000 cases, 94 of them below a finalized block | Missing field: the height of the source | No |
+| Late older source revision becomes current | **Open** | Missing field: the revision of the source | The contract is reached, but only the `fixture` adapter is registered |
+| Aave rounding by version | **By design.** V3.0 and v3.7 differ in 317 of 2,000 cases placed at the boundary | Version difference | No |
+| Coverage input checks | **Fixed**, except that one network with two families and a rank that contradicts the cap are accepted | Defect | No, a research script |
 
-Two coverage inputs are still accepted: one network with two families (share 0.3125) and a rank that contradicts the cap (share 0.0164). On valid input the calculator and the reference agree in all 1,906 cases, and both decline the other 94.
+Also fixed on 25 December: replacement at the same or a lower height, replacement of finalized history in those cases, zero and oversized threshold shocks, and debt below the smallest unit. On 26 December `position-math.js` began to round its displayed percentages once instead of twice, and the replay module to refuse a manifest that does not name its pool, provider, code hash and ABI. Neither changes a finding here. In the afternoon two modules began to show a health factor below 1 as at most 0.99 (0.9999 with four places), and the fork classifier to quarantine a replacement when the finalized height is unknown.
 
-### The served readers
+### The alert check
 
-The product does not use the modules above for its health factors. For Aave it shows the contract's own number. For Compound V3 and Morpho it calculates in `worker/lib/defi.js` and `worker/lib/morpho.js`. These two were run with invented chain answers, through the score pillar, the `/api/defi` handler and the private daily alert check. **With complete answers they are right.** With one failed read they are not:
+`liveLendingHealth` in `worker/handlers/cron.js` reads Aave V3 and Compound V3 for health-factor and liquidation alerts. It did not change with the fix. The Compound reader now marks an incomplete read, but this function does not look at the mark.
 
-| One read fails | True health factor | Shown | Consequence |
+Smallest case: debt 1,790 and two collaterals of 1,000 at 90%, so the health factor is 1.0056. The last saved value is 1.02. One read fails.
+
+| What fails | Alert check on 25 December | On current `main` | What the inputs support |
 |---|---|---|---|
-| Compound: the balance or price of one collateral | 1.8 | 0.9, marked as read | Band "liquidatable" and a pillar of 0, although the contract itself says not liquidatable |
-| Compound: all prices, or the asset list | 1.8 | none | Band "no-debt", although there is debt |
-| Compound: part of the asset list | 1.8 | 0.9 | The short list is kept for seven days, so the error outlives the failure |
-| Compound or Aave: the whole account | any | "no positions found" | Nothing says that the read failed |
-| Morpho: the price | any | no position | A borrower looks like a non-borrower |
-| Alert check: the borrower list | about 1.006 | no borrowers | The empty list is stored for an hour, and the source is given as live |
-| Alert check: one of several chains | 1.008 | the other chains only | The short list is stored for six hours |
+| Nothing | 1.0056 | 1.0056 | 1.0056 |
+| Every read | saved value 1.02 | saved value 1.02 | saved value 1.02 |
+| **One collateral balance** | 0.50, a false alarm | **no value. The code reads this as "no leveraged positions" and does not use the saved value** | saved value 1.02, or unknown |
+| The same, and an Aave position at 3 | 0.50 | 3, given as live | 3 on one market, unknown on the other |
+| The Compound account | no borrower. The empty list is kept for an hour | the same | unknown, nothing kept |
+| One of several chains | the other chains only. The short list is kept for six hours | the same | partial |
 
-**Kind:** implementation defects. A failed read is treated as a zero. **Served:** yes, by import and by running the handlers with stubs. No real request was made, so how often a read fails is not known. Correct in the same runs: a failed Morpho search and a check in which every source failed both give "unknown".
+**Impact:** a borrower near liquidation can get no alert while a read fails, or for up to six hours after it. This needs a failed read at the time of the check. How often that happens is not known, and no real request was made.
 
-A sufficient rule would be: a number is shown only when every read it needs has succeeded, and a list is stored only when it is complete.
+**Recommended correction:** treat `readFailed`, `collateralRead === false` and a debt without a health factor as unknown. Then use the lower of the live and the saved value and label it partial. Keep a position list only when every read succeeded.
+
+### Zero-threshold collateral in `position-math.js`
+
+**Fixed at `2db14310`.** Smallest case: collateral of 100 at 80%, collateral of 2,000,000 at a zero threshold, debt of 10. Aave V3.0, whose rounding the module states, leaves the second one out: health factor 8. The module gave a protocol value of 0 and now gives 8.
+
+**Impact before the fix:** none on a product route. Tests, qualification scripts and the financial-invariants tool use it.
+
+**What remains:** from v3.6 the contract counts such collateral in the total, so loan-to-value needs the version as well.
+
+### The two missing fields
+
+| Contract | Smallest case | Intended | Recommended field |
+|---|---|---|---|
+| Fork classifier | We hold 100 to 102. The source now ends at 101, a block we hold | Block 102 is replaced or gone. The answer is "none" | Height of the source's newest block. With it, the reference decides all 2,000 cases |
+| Observation envelope | 100, corrected to 101, then the old page with 100 again | 101, or "ambiguous". The answer is 100 | Revision number of the source. With it, the result does not depend on delivery order |
+
+### What the failed-read fix covers
+
+| One read fails | True health factor | On 25 December | On current `main` |
+|---|---|---|---|
+| Compound: the balance or price of one collateral | 1.8 | 0.9, band "liquidatable" | no number, band "unknown" |
+| Compound: all prices, or the asset list | 1.8 | band "no-debt" | band "unknown" |
+| Compound: part of the asset list | 1.8 | 0.9, kept for seven days | no number, nothing kept |
+| Compound or Aave: the whole account | any | "no positions found" | band "unknown", score marked partial. The text of the pillar still says that no positions were found |
+| Morpho: the price | any | no position | a position without a number |
+| Morpho: one of two markets | any | the other one, as if complete | the other one, marked incomplete |
+| Morpho: the explorer, while a node answers | 1.2 | unknown | 1.2 |
+
+If the Compound contract itself says "liquidatable", the page shows 0.99 also when a read failed. That is a stand-in for the contract's verdict, not a measured health factor.
 
 ### Morpho: interest since the last update
 
@@ -57,13 +91,14 @@ The contract adds interest before it decides. The product uses the stored totals
 
 These hold for generated rates up to about 25% a year. For 2,000 accounts placed at the boundary on purpose, 1,510 were safe in the product and liquidatable in the contract, and 5 were the opposite. That rate says nothing about real accounts.
 
-## 2. Evidence at current `main`
+## 2. Evidence
 
 | Evidence | Digest |
 |---|---|
-| Coverage comparison, all revisions | `d9ac07edb1ff6bc11806377a595cc05f6cc172d2a06b51572ad6c7876200515f` |
-| Recheck of the earlier findings | `57d33689bc600c45628596e65278880783b95c776ca7100b3a91b468dfec3171` |
-| Served readers, 2,000 generated accounts | `94cea2c5ec687b82e02aae8549df4c552352cc441fd44a070a04c5d8b33d35aa` |
+| Coverage comparison, all revisions | `c21c23665c0de99ea062dc4eafa5d05b8def4551fd34b668787dce2030e3fc3d` |
+| Recheck of the earlier findings, current `main` | `c27d82be88c67b4daf4742e263abb637dbf5dda498228ef3daaa85a13480fca3` |
+| Served readers, 23 cases and 2,000 accounts, current `main` | `33ccd0d2b54118e824fea57976bc19f032ced88cffd04716aec124969ada9027` |
+| The same at `7c638794` | `8f48df68415be05697e28bc867a0838b7e15c6d9b475173a36d33fa9addf4910` |
 
 ## 3. First check: coverage calculator and website PR 1582
 
@@ -165,6 +200,7 @@ The tests catch all 62 deliberate changes to the reference: input 9, time 9, den
 
 - Whether any real account has ever held enabled collateral with a zero threshold.
 - How often a chain read fails in production, and so how often the served readers show a wrong value.
+- Whether website branches that are not on `main` already correct the alert check.
 - Whether the website plans to connect the replay, position, fork or ingestion modules to a product route. The findings matter more if it does.
 - The product converts the contract's health factor to a double. A value up to 64 parts in 10^18 below one becomes exactly one. No place where this changes a decision was demonstrated.
 - The historical market-cap snapshot. It needs the authorized file.

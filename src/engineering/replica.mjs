@@ -64,7 +64,7 @@ export function runTestFile(dir, file, { timeoutMs = LIMITS.timeoutMs } = {}) {
   const summary = rows.filter((x) => x.type === "test:summary").at(-1)?.counts;
   const tests = rows.filter((x) => x.type !== "test:summary").map((x) => ({
     name: x.name, state: x.skipped ? "skipped" : x.type === "test:pass" ? "passed" : "failed",
-    error: x.error && { ...x.error, message: clean(x.error.message), stack: clean(x.error.stack) },
+    error: x.error && { ...x.error, message: clean(x.error.message), stack: clean(x.error.stack), ...(x.error.causes ? { causes: x.error.causes.map((c) => ({ code: c.code, stack: clean(c.stack) })) } : {}) },
   })).sort((a, b) => compare(a.name, b.name));
   const failed = tests.filter((t) => t.state === "failed").length;
   const passed = tests.filter((t) => t.state === "passed").length;

@@ -29,10 +29,11 @@ function byNumber(items, gaps, gap) {
   return [...map.values()].sort((a, b) => a.number - b.number);
 }
 
+/** `cut` and `cleaned` come from an earlier reader, which has already changed the text. Reading the rest again cannot show that. */
 function issueRecord(repo, x) {
-  const title = clean(x.title, 300), body = clean(x.body, MAX_TEXT);
+  const title = clean(x.title, 300), body = clean(x.body, MAX_TEXT), cut = x.cut === true, cleaned = x.cleaned === true;
   return {
-    number: x.number, title: title.text.replace(/\s+/g, " "), body: body.text, body_sha256: sha256(body.text), source_sha256: sha256(String(x.body ?? "")), altered: String(x.body ?? "") !== body.text, truncated: body.truncated || title.truncated, redactions: [...new Set([...title.redactions, ...body.redactions])].sort(compare),
+    number: x.number, title: title.text.replace(/\s+/g, " "), body: body.text, body_sha256: sha256(body.text), source_sha256: sha256(String(x.body ?? "")), altered: cleaned || String(x.body ?? "") !== body.text, truncated: cut || body.truncated || title.truncated, redactions: [...new Set([...(x.redactions ?? []).map((r) => line(r, 60)), ...title.redactions, ...body.redactions])].sort(compare),
     state: x.state === "open" ? "open" : x.state === "closed" ? "closed" : fail("usage", "bad_issue_state"), state_reason: ["completed", "not_planned", "reopened", "duplicate"].includes(x.state_reason) ? x.state_reason : null,
     assigned: Array.isArray(x.assignees) ? x.assignees.length > 0 : null, labels: [...new Set((x.labels ?? []).map((l) => line(typeof l === "string" ? l : l?.name, 100)))].filter(Boolean).sort(compare),
     milestone: x.milestone?.title ? line(x.milestone.title, 200) : null, created_at: time(x.created_at), updated_at: time(x.updated_at), closed_at: time(x.closed_at),
@@ -51,7 +52,7 @@ function pullRecord(repo, x) {
   }
   const stated = Number.isSafeInteger(x.changed_files) ? x.changed_files : null;
   return {
-    number: x.number, title: title.text.replace(/\s+/g, " "), body: body.text, body_sha256: sha256(body.text), truncated: body.truncated,
+    number: x.number, title: title.text.replace(/\s+/g, " "), body: body.text, body_sha256: sha256(body.text), truncated: x.cut === true || body.truncated,
     state: x.merged_at ? "merged" : x.state === "open" ? "open" : "closed", draft: x.draft === true, created_at: time(x.created_at), updated_at: time(x.updated_at), closed_at: time(x.closed_at), merged_at: time(x.merged_at),
     head_sha: sha(x.head?.sha), base_sha: sha(x.base?.sha), base_ref: x.base?.ref ? line(x.base.ref) : null, head_ref: x.head?.ref ? line(x.head.ref) : null, merge_commit_sha: x.merged_at ? sha(x.merge_commit_sha) : null,
     // The API gives no repository for a head whose fork or branch was deleted.
@@ -93,8 +94,8 @@ export function fromConnector(snapshots) {
   if (!first || snapshots.some((s) => s?.schema !== "dsi.github-snapshot.v1" || s.repo !== first.repo)) fail("usage", "bad_input", "github snapshots");
   const newest = snapshots.map((s) => s.observed_at).sort(compare).at(-1), latest = [...snapshots].sort((a, b) => compare(a.observed_at, b.observed_at)).at(-1);
   return {
-    repo: first.repo, observed_at: newest, issues: { complete: false, items: snapshots.map((s) => s.issue).filter(Boolean) },
-    pulls: { complete: false, items: latest.pulls.map((p) => ({ number: p.number, title: p.title, state: "open", draft: p.draft, links: p.links, head: { sha: p.head_sha }, base: { sha: p.base_sha, ref: p.base_ref }, files: { complete: p.paths_complete, items: p.paths.map((f) => ({ filename: f })) } })) },
+    repo: first.repo, observed_at: newest, issues: { complete: false, items: snapshots.map((s) => s.issue).filter(Boolean).map((x) => ({ ...x, cut: x.truncated !== false, cleaned: x.exact !== true })) },
+    pulls: { complete: false, items: latest.pulls.map((p) => ({ number: p.number, title: p.title, state: "open", draft: p.draft, links: p.links, cut: p.text_complete !== true, head: { sha: p.head_sha }, base: { sha: p.base_sha, ref: p.base_ref }, files: { complete: p.paths_complete, items: p.paths.map((f) => ({ filename: f })) } })) },
   };
 }
 

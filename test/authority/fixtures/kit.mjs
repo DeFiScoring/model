@@ -44,7 +44,7 @@ export function trustPolicy(keys, over = {}) {
       'issuer-tool': { principals: ['tool-verifier'], audiences: ['scheduler', 'review'], keys: [keyEntry('key-tool', keys.tool.x)] },
       'issuer-security': { principals: ['tool-security'], audiences: ['scheduler', 'review'], keys: [keyEntry('key-security', keys.security.x)] },
     },
-    operations: Object.fromEntries(Object.keys(OPERATIONS).map((o) => [o, { reviewer_roles: OPERATIONS[o].kind === 'review' ? ['independent-code-reviewer', 'test-simulation-engineer', 'security-reviewer'] : ['human-owner'], purposes: ['delivery', 'recovery', 'submit'], max_age_ms: 3_600_000, max_run_ms: 60_000 }])),
+    operations: Object.fromEntries(Object.keys(OPERATIONS).map((o) => [o, { reviewer_roles: !OPERATIONS[o].person ? ['independent-code-reviewer', 'test-simulation-engineer', 'security-reviewer'] : ['human-owner'], purposes: ['delivery', 'recovery', 'submit'], max_age_ms: 3_600_000, max_run_ms: 60_000 }])),
     ...over.top,
   };
 }

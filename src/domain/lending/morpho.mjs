@@ -32,7 +32,8 @@ export function accrue(market, rate, seconds) {
 /** position: { shares, collateral }. The market must already be accrued to the moment of the question. */
 export function position({ shares, collateral }, market, price) {
   if (![shares, collateral].every((x) => typeof x === "bigint" && x >= 0n)) throw new FixedError("missing_balance");
-  if (typeof price !== "bigint" || price <= 0n) throw new FixedError("missing_price");
+  // Zero is an answer that the contract accepts: the collateral is then worth nothing.
+  if (typeof price !== "bigint" || price < 0n) throw new FixedError("missing_price");
   if (!(market.lltv > 0n && market.lltv < WAD)) throw new FixedError("bad_factor");
   const debt = toAssetsUp(shares, market), value = down(collateral, price, PRICE_SCALE), limit = down(value, market.lltv, WAD);
   return { debt, value, limit, liquidatable: shares > 0n && limit < debt, health: debt === 0n ? null : { numerator: limit, denominator: debt }, capacity: limit > debt ? limit - debt : 0n };
@@ -42,6 +43,7 @@ export function incentive(lltv) { const x = down(WAD, WAD, WAD - down(CURSOR, WA
 /** One liquidation call, by collateral to seize or by shares to repay. Exactly one must be above zero. */
 export function liquidate({ shares, collateral }, market, price, { seize = 0n, repayShares = 0n }) {
   if ((seize === 0n) === (repayShares === 0n) || seize < 0n || repayShares < 0n) throw new FixedError("one_amount_required");
+  if (shares > market.borrowShares) throw new FixedError("inconsistent_market"); // a position is a part of its market
   if (!position({ shares, collateral }, market, price).liquidatable) return { liquidated: false };
   const factor = incentive(market.lltv);
   if (seize > 0n) repayShares = toSharesUp(up(up(seize, price, PRICE_SCALE), WAD, factor), market);

@@ -117,14 +117,18 @@ export function removePartials(path) {
  * Restores into a new directory `target`. The state in use is not touched.
  * The result is halted: only a person can resume it. `checks` maps a store
  * name to (dir, authority) => void and runs on each store before the switch.
+ * A store of plain files has no rights of its own, so it needs a check, or its
+ * name in `unchecked`. That says: somebody else decides what may come back.
  */
-export function restoreBackup({ backup, target, anchorDir, checks = {}, now = Date.now, faults = () => {} }) {
+export function restoreBackup({ backup, target, anchorDir, checks = {}, unchecked = [], now = Date.now, faults = () => {} }) {
   if (existsSync(target)) fail('refused', 'restore_target_exists');
   if (inside(target, anchorDir) || inside(anchorDir, target)) fail('refused', 'restore_beside_anchor');
   if (!existsSync(join(anchorDir, 'anchor.sqlite'))) fail('unavailable', 'anchor_missing');
   const { manifest, digest: id } = verifyBackup(backup);
   if (!registered(anchorDir, id)) fail('refused', 'backup_not_registered');
   if (manifest.stores.filter((s) => s.kind === 'authority').length !== 1) fail('refused', 'backup_without_authority');
+  const open = manifest.stores.filter((s) => s.kind === 'files' && !Object.hasOwn(checks, s.name)).map((s) => s.name);
+  if (open.some((n) => !unchecked.includes(n))) fail('refused', 'store_needs_a_check', open.filter((n) => !unchecked.includes(n)).join(', '));
   const need = manifest.stores.flatMap((s) => s.files).reduce((n, f) => n + f.bytes, 0);
   const fs = statfsSync(dirname(resolve(target)));
   if (fs.bavail * fs.bsize < need * 1.2) fail('unavailable', 'disk_full');
@@ -145,12 +149,15 @@ export function restoreBackup({ backup, target, anchorDir, checks = {}, now = Da
       faults('recovered');
       const withheld = {};
       for (const s of manifest.stores.filter((x) => x.kind === 'evidence')) {
-        const dir = join(tmp, s.name); const parts = partition(readEvidence(dir), authority);
+        const dir = join(tmp, s.name);
+        // A write that never finished. Nothing reads it, but it can hold text that was withdrawn since.
+        for (const n of readdirSync(dir).filter((x) => x.startsWith('.tmp-'))) unlinkSync(join(dir, n));
+        const parts = partition(readEvidence(dir), authority);
         for (const rid of parts.withheld.keys()) unlinkSync(join(dir, `${sha256(rid).slice(0, 32)}.json`));
         withheld[s.name] = parts.withheld.size;
       }
       for (const [name, check] of Object.entries(checks)) check(join(tmp, name), authority);
-      const result = { schema: 'dsi.restore.v1', backup: id, backup_created_at: manifest.created_at, restored_at: new Date(now()).toISOString(), lost_audit_entries: authority.lostAuditEntries, withheld, rebuild: manifest.rebuild, halted: true };
+      const result = { schema: 'dsi.restore.v1', backup: id, backup_created_at: manifest.created_at, restored_at: new Date(now()).toISOString(), lost_audit_entries: authority.lostAuditEntries, withheld, unchecked: open, rebuild: manifest.rebuild, halted: true };
       writeFileSync(join(tmp, 'restore.json'), canonical(result), { mode: 0o600 }); sync(join(tmp, 'restore.json'));
       authority.close(); authority = null;
       faults('before-switch');

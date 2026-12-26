@@ -118,7 +118,9 @@ test("a rename is followed only from the cited commit", (t) => {
 });
 test("hostile text takes linear time", () => {
   const n = 39000, texts = [`Depends on ${"[".repeat(n / 2)}${"a".repeat(n / 2)}] #1`, `Depends on ${"[a".repeat(900)}${" #1".repeat(9000)}`, `# a${" ".repeat(n)}x`, `# ${"#".repeat(n)}x`, "`".repeat(n), "` ".repeat(n / 2), `\`${"A".repeat(n)}`, "<!--".repeat(n / 4), "duplicate of ".repeat(3000), "not ".repeat(n / 4), "- ".repeat(n / 2), `Closes ${"#1, ".repeat(9000)}`, "# a\n".repeat(9000), "owned paths ".repeat(3000), "https://github.com/".repeat(2000), "a.".repeat(n / 2)];
-  for (const x of texts) { const at = performance.now(); parse(x); statedLinks(REPO, "T", x); assert.ok(performance.now() - at < 1500, `${x.slice(0, 20)}: ${Math.round(performance.now() - at)} ms`); }
+  // Processor time, so a busy machine changes nothing. Quadratic work on these texts takes about 900 ms.
+  const used = () => process.cpuUsage().user / 1000;
+  for (const x of texts) { const at = used(); parse(x); statedLinks(REPO, "T", x); assert.ok(used() - at < 400, `${x.slice(0, 20)}: ${Math.round(used() - at)} ms`); }
 });
 test("documents: units, types and two wrong values", (t) => {
   const r = repository(t, { "src/a.mjs": "export const MAX_WAIT_MS = 1000;\nexport const RATIO_S = 1500;\nexport const MAX_ROWS = 300;\nexport const MIN_ROWS = 2;\nexport const MAX_COLS = 7;\n", "docs/a.md": "# A\n\n`MAX_WAIT_MS` is 1,000 ms. `RATIO_S` is 1.5 seconds.\n\n| Name | Type | Default |\n|---|---|---|\n| `MAX_ROWS` | `number` | 300 |\n| `MIN_ROWS` | `number` | 3 |\n", "docs/b.md": "# B\n\n`MAX_ROWS` is 301. `MIN_ROWS` is 4.\n\n| Name | Type | Rows |\n|---|---|---|\n| `MAX_COLS` | 1 | 2 |\n" });

@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { buildLock, checkMap, drift } from "../../src/compat/lock.mjs";
+import { run } from "../../src/compat/command.mjs";
 import { importGate, reviewSubject } from "../../src/compat/gate.mjs";
 import { renderMatrix } from "../../src/compat/render.mjs";
 import { digest, pretty } from "../../src/lib/canonical.mjs";
@@ -56,6 +57,47 @@ test("a capability with a missing declared file or unaccepted contract is not im
   const f = fixture(t);
   f.map.capabilities[0].artifacts.push("docs/intel/none.md");
   assert.equal(f.build().capabilities[0].state, "provisional");
+  f.map.capabilities[0].artifacts.pop(); assert.equal(f.build().capabilities[0].state, "implemented");
+  for (const [text, status] of [['{"status":"provisional"}', "provisional"], ['{}', "undeclared"], ["{", "unreadable"], ['{"status":7}', "unreadable"]]) {
+    f.map.product.baseline = f.r.commit({ [C]: text }); const row = f.build().capabilities[0];
+    assert.deepEqual([row.state, row.declared_statuses], ["provisional", [status]], text);
+  }
+});
+
+test("text of an upstream file never reaches the lock, the matrix or the drift report", (t) => {
+  const f = fixture(t), marker = "SYNTHETIC-SECRET-MARKER do not copy", before = f.build();
+  f.map.product.baseline = f.r.commit({ [C]: JSON.stringify({ status: marker, note: marker }), [M]: `// ${marker}\n`, "tools/intel/lib/gone.mjs": marker });
+  const lock = f.build(); assert.ok(!(pretty(lock) + renderMatrix(lock) + pretty(drift(f.r.dir, before, f.map.product.baseline))).includes("SECRET-MARKER"));
+  assert.deepEqual(lock.capabilities[0].declared_statuses, ["unreadable"]);
+});
+
+test("a merged pull request leaves the pending list, and an unrelated one is refused", (t) => {
+  const f = fixture(t);
+  f.r.git("merge", "-q", "--no-edit", "pending"); f.map.product.baseline = f.r.git("rev-parse", "HEAD").trim();
+  const lock = f.build(); assert.deepEqual([lock.pull_requests[0].merged, lock.capabilities[2].pending_prs, lock.capabilities[2].state], [true, [], "provisional"]);
+  f.r.git("checkout", "-q", "--orphan", "alone"); f.map.pull_requests[0].head = f.r.commit({ "x.txt": "x" });
+  assert.throws(f.build, { code: "unrelated_pull_request" });
+});
+
+test("a link is never a file, and a pull request that deletes a path does not provide it", (t) => {
+  const f = fixture(t), link = "tools/intel/lib/gone.mjs"; mkdirSync(path.dirname(path.join(f.r.dir, link)), { recursive: true });
+  symlinkSync("b.mjs", path.join(f.r.dir, link)); f.r.git("add", "-A"); f.r.git("commit", "-q", "-m", "link"); f.map.product.baseline = f.r.git("rev-parse", "HEAD").trim();
+  assert.deepEqual([f.build().artifacts[link].presence, f.build().capabilities[3].state], ["unsupported", "missing"]);
+  f.r.git("checkout", "-q", "-B", "pending"); f.map.pull_requests[0].head = f.r.commit({ [link]: null });
+  assert.deepEqual([f.build().artifacts[link].presence, f.build().artifacts[link].pending_prs], ["unsupported", [7]]);
+});
+
+test("the command refuses an approved file that drifted or was not compared, and verify reports a difference", (t) => {
+  const f = fixture(t), lock = f.build(), at = (n) => path.join(f.r.dir, `${n}.out`), files = { map: at("map"), lock: at("lock"), reviews: at("reviews"), matrix: at("matrix") };
+  const sha256 = lock.artifacts[C].sha256, day = 86_400_000, iso = (d) => new Date(Date.now() + d * day).toISOString();
+  const decision = { ...samples.decision, subject: { kind: "contract", digest: digest(reviewSubject(C, sha256, "cleared")) }, decided_at: iso(-1), expires_at: iso(1) };
+  for (const [k, v] of Object.entries({ map: pretty(f.map), lock: pretty(lock), matrix: renderMatrix(lock), reviews: pretty({ reviews: [{ path: C, sha256, licence: "cleared", decision }] }) })) writeFileSync(files[k], v);
+  const dsi = (...argv) => { let out = ""; const exit = run([...argv, "--website", f.r.dir], { out: (s) => { out += s; } }, { files, options: { count: 4 } }); return { exit, out }; }, reason = (r) => JSON.parse(r.out)[0].reason;
+  const plain = dsi("gate", C); assert.deepEqual([plain.exit, reason(plain)], [3, "drift_not_checked"]);
+  const same = dsi("gate", C, "--rev", f.base); assert.deepEqual([same.exit, reason(same)], [0, "approved"]); assert.deepEqual([JSON.parse(same.out)[0].compared_commit, JSON.parse(plain.out)[0].compared_commit], [f.base, null]);
+  assert.throws(() => dsi("gate", C, "--rev", f.base, "--rev", f.base), { code: "one_revision_only" });
+  const next = f.r.commit({ [C]: '{"status":"accepted" }' }), moved = dsi("gate", C, "--rev", next); assert.deepEqual([moved.exit, reason(moved)], [3, "upstream_drift"]);
+  assert.equal(dsi("verify").exit, 0); writeFileSync(files.matrix, "other"); const differs = dsi("verify"); assert.deepEqual([differs.exit, differs.out.split(" ")[0]], [4, "differs"]);
 });
 
 test("refuses duplicate, absent and surplus identifiers", (t) => {
@@ -66,6 +108,10 @@ test("refuses duplicate, absent and surplus identifiers", (t) => {
   assert.throws(change((c) => { c.pop(); }), { code: "missing_identifier" });
   assert.throws(change((c) => { c.push({ ...c[0], id: "INT-005", website_issue: 1 }); }), { code: "unexpected_identifier" });
   assert.throws(change((c) => { c[0].artifacts.push(M); }), { code: "bad_artifacts" });
+  assert.throws(change((c) => { delete c[1].website_issue; }), { code: "bad_website_issue" });
+  const whole = (fn) => { const m = structuredClone(map); fn(m); return () => checkMap(m, { count: 4 }); };
+  assert.throws(whole((m) => { delete m.licence; }), { code: "bad_licence" }); assert.throws(whole((m) => { m.related.push(m.related[0]); }), { code: "duplicate_related_path" });
+  assert.throws(whole((m) => { m.extra_interfaces = [{ implemented_by: ["INT-999"] }]; }), { code: "unknown_identifier" });
 });
 
 test("a same-path byte change drifts only the capability that uses it", (t) => {
@@ -88,7 +134,7 @@ test("import needs a current approval of the same bytes, and one refusal does no
     const sha256 = lock.artifacts[path].sha256;
     return { path, sha256, licence, decision: { ...samples.decision, subject: { kind: "contract", digest: digest(reviewSubject(path, sha256, licence)) } } };
   };
-  const gate = (rows, path = C, o = {}) => importGate(lock, { reviews: rows }, path, { at, ...o });
+  const gate = (rows, path = C, o = {}) => importGate(lock, { reviews: rows }, path, { at, driftedPaths: [], ...o });
   assert.equal(gate([entry(C)]).allowed, true);
   assert.equal(gate([]).reason, "review_missing");
   assert.equal(gate([entry(C)], C, { driftedPaths: [C] }).reason, "upstream_drift");
@@ -97,6 +143,7 @@ test("import needs a current approval of the same bytes, and one refusal does no
   assert.equal(gate([{ ...entry(C), sha256: "0".repeat(64) }]).reason, "review_is_for_other_bytes");
   assert.equal(gate([{ ...entry(M), path: C, sha256: lock.artifacts[C].sha256 }]).reason, "subject_changed");
   assert.equal(gate([entry(C)], C, { at: "2027-01-01T00:00:00Z" }).reason, "decision_expired");
+  assert.equal(gate([entry(C)], C, { driftedPaths: null }).reason, "drift_not_checked", "nobody compared the revisions");
   assert.equal(gate([], "tools/intel/lib/c.mjs").reason, "artifact_unmerged");
   assert.equal(gate([], "tools/intel/lib/gone.mjs").reason, "artifact_missing");
   assert.equal(gate([], "constructor").reason, "not_in_lock");

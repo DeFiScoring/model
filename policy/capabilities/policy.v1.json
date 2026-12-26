@@ -853,13 +853,11 @@
     "documentation-evidence-editor": {
       "duty": "submit",
       "purposes": [
-        "handoff",
-        "submit"
+        "handoff"
       ],
       "operations": [
         "receipt_read",
-        "handoff_write",
-        "pr_submit"
+        "handoff_write"
       ],
       "workspaces": {
         "receipts": [
@@ -870,6 +868,28 @@
         ],
         "handoff": [
           "write"
+        ]
+      },
+      "clearance": "internal",
+      "limits": {
+        "calls": 200,
+        "bytes": 8388608,
+        "tokens": 0,
+        "wall_ms": 600000
+      }
+    },
+    "pr-submitter": {
+      "duty": "submit",
+      "purposes": [
+        "submit"
+      ],
+      "operations": [
+        "receipt_read",
+        "pr_submit"
+      ],
+      "workspaces": {
+        "receipts": [
+          "read"
         ]
       },
       "clearance": "internal",

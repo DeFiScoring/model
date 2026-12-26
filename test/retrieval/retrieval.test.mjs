@@ -145,7 +145,7 @@ test("development set: every citation resolves, every unanswerable question is r
   const p = devPools(), set = { queries: DEV.queries, revision: REVISION, as_of: DEV.as_of }, go = () => evaluate(createRetriever(p), set), a = await go(), b = await go();
   assert.deepEqual(a.rows, b.rows); assert.equal(a.invalid_citations, 0); assert.equal(a.correct_abstentions, a.unanswerable);
   assert.equal(a.by_kind.exact.answered_recall, 1); assert.ok(a.by_kind.direct.answered_recall >= 0.9);
-  assert.equal(a.by_kind.paraphrase.answered_recall, 0, "known gap: paraphrases need a learned model");
+  assert.equal(a.by_kind.paraphrase.answered_recall, 0.1, "known gap: 9 of 10 paraphrases need a learned model");
 });
 test("the bench names what it did not run", async () => {
   const out = []; assert.equal(await command.run(["bench"], { out: (s) => out.push(s) }), 0);

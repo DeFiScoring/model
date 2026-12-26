@@ -25,12 +25,17 @@ const FORBIDDEN = [
 ];
 const PRIVATE_PATH = /(?:^|\/)(?:\.dsi|private|holdout)\/|\.private\.json$|(?:^|\/)\.env/;
 
+// Node takes a package from the nearest such directory, so a committed one replaces a locked dependency. `npm ci` keeps it, and the linter skips it.
+// A file system can ignore the letter case.
+const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/i;
+
 /** @param files [{ path, mode, text }] */
 export function checkFiles(ownership, files) {
   const found = [];
   for (const f of files) {
     if (ownerOf(ownership, f.path) === null) found.push({ path: f.path, problem: "no_owner" });
     if (PRIVATE_PATH.test(f.path)) found.push({ path: f.path, problem: "private_path" });
+    if (INSTALLED.test(f.path)) found.push({ path: f.path, problem: "installed_package" });
     if (f.mode === "120000" || f.mode === "160000") found.push({ path: f.path, problem: "symlink_or_submodule" });
     for (const [problem, re] of FORBIDDEN) if (re.test(f.text)) found.push({ path: f.path, problem });
   }

@@ -22,3 +22,17 @@ export function exitWindow(paths, { exit_seconds, notice_seconds }) {
   const tooShort = least !== null && least.delay < needed;
   return { state: tooShort ? "cannot_leave_in_time" : unknown.length ? "unknown" : "can_leave_in_time", needed, shortest: least && { id: least.id, delay: least.delay }, spare: least && least.delay - needed, unknown, without_delay: known.filter((p) => p.delay === 0).map((p) => p.id) };
 }
+/**
+ * Who a change of parameters hurts. `eligible(account, parameters)` is the protocol's own test.
+ * `exposed` can be liquidated the moment the change takes effect, although no price moved.
+ */
+export function parameterChange(accounts, eligible, before, after) {
+  need(new Set(accounts.map((a) => a.id)).size === accounts.length, "account_listed_twice"); const out = { exposed: [], relieved: [], already: [], unknown: [] };
+  for (const a of accounts) { const then = eligible(a, before), now = eligible(a, after); if (then === null || now === null) out.unknown.push(a.id); else if (then && now) out.already.push(a.id); else if (now) out.exposed.push(a.id); else if (then) out.relieved.push(a.id); }
+  for (const k of Object.keys(out)) out[k].sort(compare); return out;
+}
+/** The least repayment that keeps an account safe, or null when not even full repayment does. `eligibleWith(debt)` must not turn true as debt falls. */
+export function repaymentToStaySafe(debt, eligibleWith) {
+  need(typeof debt === "bigint" && debt >= 0n, "debt_required"); if (!eligibleWith(debt)) return 0n; if (eligibleWith(0n)) return null; let safe = 0n, unsafe = debt;
+  while (unsafe - safe > 1n) { const mid = (safe + unsafe) / 2n; if (eligibleWith(mid)) unsafe = mid; else safe = mid; } return debt - safe;
+}
