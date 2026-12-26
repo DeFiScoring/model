@@ -20,7 +20,7 @@ export function dryRun() {
     optionResult({ ...base, option: "specialist-routing", comparison: comparison(0.03, [-0.01, 0.07]) }),
     optionResult({ ...base, option: "adapter", comparison: comparison(0.2, [0.12, 0.28]), by_kind: kept(1) }),
   ];
-  const record = { id: "rec-1", origin: "synthetic", split: "development", author: "writer", admitted_by: "reviewer", admission: "admitted", classification: "synthetic", content_digest: digest("text"), licence: "own work", consent: "not_required", revoked_at: null, parents: [], rights: [{ purpose: "retrieve", granted: true, reference: "example", expires_at: LATER }] };
+  const record = { id: "rec-1", origin: "synthetic", split: "development", author: "writer", admitted_by: "reviewer", admission: "admitted", classification: "synthetic", content_digest: digest("text"), licence: "own-work", consent: "not_required", revoked_at: null, parents: [], rights: [{ purpose: "retrieve", granted: true, reference: "example", expires_at: LATER }] };
   const adapter = buildProposal({
     gap, hypothesis: "An adapter reduces citations of stale sources.", metric: "accuracy", min_effect: 0.05, option: "adapter", control: { changes_weights: false, config_digest: digest("control") },
     options_tried: results.slice(0, 5).map((r) => ({ option: r.option, result: r.digest })), rights_trace: trace([record], ["rec-1"], { purpose: "train-experiment", now: NOW }),

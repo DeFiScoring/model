@@ -1,0 +1,350 @@
+{
+ "schema": "dsi.external-first-score/1",
+ "note": "First and only independent scores on this set. Tapes, labels and rules were committed in fb86800 before the first run, the difference from the definitions in the commit after it. The set is public now, so a later score is a regression check.",
+ "scores": [
+  {
+   "schema": "dsi.external-score/1",
+   "subject": "src/domain/anomalies",
+   "set_digest": "195d58a8bca45c4259be71c58576a07348de2be54f906ada2cbd1011a4343f84",
+   "output_digest": "cabe87842c25047e44cc5bc26ad301cf6651daf0b1ba8f9cde03f78cd3697e79",
+   "families": {
+    "incident": 14,
+    "quiet": 12
+   },
+   "incident_families_all_found": {
+    "k": 13,
+    "n": 14,
+    "rate": 0.9286,
+    "ci95": [
+     0.6853,
+     0.9873
+    ]
+   },
+   "quiet_families_without_alarm": {
+    "k": 10,
+    "n": 12,
+    "rate": 0.8333,
+    "ci95": [
+     0.552,
+     0.953
+    ]
+   },
+   "labels_found": [
+    90,
+    96
+   ],
+   "settled_ticks": {
+    "n": 2054,
+    "right": 1898,
+    "wrong": 0,
+    "abstained": 0,
+    "missed": 156
+   },
+   "quiet_ticks": {
+    "n": 17228,
+    "alarms": 114,
+    "abstained": 974,
+    "tolerated": 0,
+    "unheard": 0
+   },
+   "digest": "6b352bf93bcd29ddeaa434421227e2c0fc3262529684837d4f7c982a53f8aff4",
+   "subject_commit": "3cf2387ce80285349d18102180e1afedbbb6ccbc",
+   "not_perfect": [
+    {
+     "family": "epoch_stall",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 5,
+     "ticks": 240,
+     "right": 230,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 10,
+     "quiet_ticks": 392,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "long_lag_stall",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 6,
+     "ticks": 370,
+     "right": 358,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 12,
+     "quiet_ticks": 366,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "slowdown",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 9,
+     "ticks": 170,
+     "right": 138,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 32,
+     "quiet_ticks": 370,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "short_history_stall",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 0,
+     "ticks": 124,
+     "right": 124,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 374,
+     "alarms": 0,
+     "quiet_abstained": 374,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "shared_upstream_stall",
+     "labels": 6,
+     "found": 0,
+     "latency_max": null,
+     "ticks": 102,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 102,
+     "quiet_ticks": 396,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "quiet_finality_records_missing",
+     "labels": 0,
+     "found": 0,
+     "latency_max": null,
+     "ticks": 0,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 600,
+     "alarms": 12,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": [
+      "chain_incident"
+     ]
+    },
+    {
+     "family": "quiet_late_finality_records",
+     "labels": 0,
+     "found": 0,
+     "latency_max": null,
+     "ticks": 0,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 600,
+     "alarms": 102,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": [
+      "chain_incident"
+     ]
+    },
+    {
+     "family": "quiet_short_history_epochs",
+     "labels": 0,
+     "found": 0,
+     "latency_max": null,
+     "ticks": 0,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 600,
+     "alarms": 0,
+     "quiet_abstained": 600,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    }
+   ]
+  },
+  {
+   "schema": "dsi.external-score/1",
+   "subject": "src/domain/anomalies",
+   "set_digest": "195d58a8bca45c4259be71c58576a07348de2be54f906ada2cbd1011a4343f84",
+   "output_digest": "3f5fc3a66f286b7e2657f4fdcaede29e73fa71a46dfefbca11b00d2bc99e7664",
+   "families": {
+    "incident": 14,
+    "quiet": 12
+   },
+   "incident_families_all_found": {
+    "k": 13,
+    "n": 14,
+    "rate": 0.9286,
+    "ci95": [
+     0.6853,
+     0.9873
+    ]
+   },
+   "quiet_families_without_alarm": {
+    "k": 11,
+    "n": 12,
+    "rate": 0.9167,
+    "ci95": [
+     0.6461,
+     0.9851
+    ]
+   },
+   "labels_found": [
+    90,
+    96
+   ],
+   "settled_ticks": {
+    "n": 2054,
+    "right": 1930,
+    "wrong": 0,
+    "abstained": 0,
+    "missed": 124
+   },
+   "quiet_ticks": {
+    "n": 17228,
+    "alarms": 10,
+    "abstained": 974,
+    "tolerated": 0,
+    "unheard": 0
+   },
+   "digest": "10a267ad6de8e40d2dd6dcb36c63eb61349674c4639a1b13d054cea48dbec3f9",
+   "subject_commit": "9863a9729a51b8d13353f2b0876f5a6525aaf37b",
+   "not_perfect": [
+    {
+     "family": "epoch_stall",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 5,
+     "ticks": 240,
+     "right": 230,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 10,
+     "quiet_ticks": 392,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "long_lag_stall",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 6,
+     "ticks": 370,
+     "right": 358,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 12,
+     "quiet_ticks": 366,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "short_history_stall",
+     "labels": 6,
+     "found": 6,
+     "latency_max": 1,
+     "ticks": 124,
+     "right": 124,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 374,
+     "alarms": 0,
+     "quiet_abstained": 374,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "shared_upstream_stall",
+     "labels": 6,
+     "found": 0,
+     "latency_max": null,
+     "ticks": 102,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 102,
+     "quiet_ticks": 396,
+     "alarms": 0,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    },
+    {
+     "family": "quiet_finality_records_missing",
+     "labels": 0,
+     "found": 0,
+     "latency_max": null,
+     "ticks": 0,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 600,
+     "alarms": 10,
+     "quiet_abstained": 0,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": [
+      "chain_incident"
+     ]
+    },
+    {
+     "family": "quiet_short_history_epochs",
+     "labels": 0,
+     "found": 0,
+     "latency_max": null,
+     "ticks": 0,
+     "right": 0,
+     "wrong": 0,
+     "abstained": 0,
+     "missed": 0,
+     "quiet_ticks": 600,
+     "alarms": 0,
+     "quiet_abstained": 600,
+     "tolerated": 0,
+     "unheard": 0,
+     "alarm_kinds": []
+    }
+   ]
+  }
+ ]
+}
