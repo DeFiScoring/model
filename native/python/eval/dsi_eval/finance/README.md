@@ -40,7 +40,7 @@ Each file is JSON Lines in UTF-8: one object per line, at most 1 MiB. The order 
 {"schema":"dsi.finance-result/1","id":"aave.seizure/2","input_digest":"6e13…","unsupported":"no seizure in this engine"}
 ```
 
-**`dsi.finance-expected/1`** has the fields `id`, `input_digest` and `output` of a result.
+**`dsi.finance-expected/1`** has the fields `id`, `input_digest` and `output` of a result. Its `shortfall` has another form, see [the shortfall range](#the-shortfall-range).
 
 `output` is one of:
 
@@ -77,6 +77,29 @@ The docstring of each file in `oracle/` says where its formulas come from. Gener
 
 The two cascades differ on purpose. `stress.cascade` is a textbook rule in which liquidators also sell at a loss. `stress.break_even_cascade` follows the rules of the risk laboratory. It was written from their description, not blind, and is weaker evidence.
 
+### The shortfall range
+
+Changed on 26 December, after pull request 106. **The answer to `stress.break_even_cascade` has one more field, `shortfall`. An engine that does not give it differs.** The cases, their digests and all other families are unchanged, so the schema versions are too.
+
+The engine gives all four parts and nothing else:
+
+```json
+"shortfall":{"value":null,"lower":"0","upper":"800","left_out":{"accounts":0,"debt":"0"}}
+```
+
+| Part | Meaning | Checked |
+|---|---|---|
+| `lower` | Unpaid debt when every remaining unit is worth the best remaining bid. Without a bid, only debt without units counts | Equal |
+| `upper` | Unpaid debt when everybody who may have to sell sells all units into the remaining bids | Not below the exact worst case. More is allowed and reported |
+| `value` | The number, when `lower` and `upper` are equal; otherwise null | Follows from the two ends that the engine gives |
+| `left_out` | Borrowers with debt who do not have to sell, and their debt | Equal |
+
+A borrower may have to sell when units × price × threshold is below the debt at the price of the feed or of the market, or when the units, sold alone into the remaining bids, bring less than the debt.
+
+The oracle gives `{"lower","worst_case","left_out"}`. `worst_case` is the exact largest loss over all orders of the sellers. It can be found for up to 12 sellers. With more, `worst_case` is null, `upper` is only checked against `lower`, and the case is `unsupported` with the reason `oracle:more_than_12_sellers`. The generated cases have at most 6 borrowers.
+
+When the state is `not_converged`, the oracle gives null and `value` has to be null. The other parts must be there, and are not judged.
+
 ## The judgement
 
 `judge` prints one `dsi.finance-judgement/1` object.
@@ -91,6 +114,7 @@ The two cascades differ on purpose. `stress.cascade` is a textbook rule in which
 | `invalid` | Lines that are no result, two results for one case, answers for another input |
 | `unexpected` | Results for cases that do not exist |
 | `other_reason` | Both sides give no number, with different reasons. This counts as agreement |
+| `shortfall_ranges` | How many upper ends are `exact`, `loose` or `not_judged`, and the loosest one as a share of the debt that is left |
 | `cases_sha256`, `results_sha256` | Digests of the bytes that were read |
 
 ## Limits

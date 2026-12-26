@@ -121,6 +121,12 @@ def cascade_call(q):
     return {"module": RISK + "cascade.mjs", "export": "cascade", "args": [scenario]}
 
 
+def range_of(raw):
+    """The old shortfall in the format of an engine's answer."""
+    ends = raw.get("bounds") or {"lower": raw["value"], "upper": raw["value"]}
+    return {"value": raw["value"], "lower": ends["lower"], "upper": ends["upper"], "left_out": raw["left_out"]}
+
+
 def cascade_result(_, a):
     x, debt = a["assets"]["x"], a["debt"]
     return ok(
@@ -131,6 +137,7 @@ def cascade_result(_, a):
         oracle_price=x["oracle_price"],
         depth_left=x["depth_left"],
         joint_sale_shortfall=a["stuck"]["joint_sale_shortfall"],
+        shortfall=range_of(a["shortfall"]),
     )
 
 
