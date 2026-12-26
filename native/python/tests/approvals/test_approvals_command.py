@@ -137,3 +137,11 @@ def test_a_malformed_input_and_an_unknown_person_or_passage_are_refused(desk: De
     blind = {**k, "exclusion": None}
     code, out = desk.apply("knowledge", blind, desk.world.approve(desk.ask("knowledge", blind)))
     assert (code, out["status"]) == (EXIT["refused"], "not_done") and desk.log() == []
+
+
+def test_whoever_granted_the_rights_cannot_admit_the_passage(desk: Desk) -> None:
+    desk.apply("rights", desk.rights, desk.world.approve(desk.ask("rights", desk.rights)))
+    asked = desk.ask("knowledge", desk.knowledge)
+    assert sorted(asked["authors"]) == ["host-1", "owner-2"]
+    code, out = desk.apply("knowledge", desk.knowledge, desk.world.approve(asked, by="owner-2"))
+    assert (code, out["code"]) == (EXIT["refused"], "reviewer_is_author") and desk.log() == []
