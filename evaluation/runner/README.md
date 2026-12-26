@@ -81,6 +81,8 @@ The tool is `eval-answers/solver.py`. It was written for exactly these public ca
 
 **Independent check of the anomaly classifier (#50).** `external/anomalies-fifth.mjs` holds 90 synthetic tapes in 30 families, with their own generator, labels and scoring rules. All were committed before the first run, and the classifier's code had not been read. The same session knew its definitions and the descriptions of earlier sets.
 
+**Sixth set, on finality.** `external/anomalies-sixth.mjs` holds 78 tapes in 26 families. An agent wrote it without the classifier, its settings, `DEFINITIONS.md` or its tests. Written down before the first run, after comparing the frozen labels with `DEFINITIONS.md` at commit `9863a972`: no verdict differs, but the start of a stall does. The set starts it after about two missing steps, the definition after more than two. So `epoch_stall`, `irregular_stall` and `long_lag_stall` can show missed ticks at the start without a fault. The labels stay as they are.
+
 | Version | Incident families found in full | Quiet families without a false alarm | Settled ticks right |
 |---|---|---|---|
 | `main` at `194aad0` | 19 of 20 (95% interval 76 to 99%) | 10 of 10 (72 to 100%) | 1,583 of 1,773 |
