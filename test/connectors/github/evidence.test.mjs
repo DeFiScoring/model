@@ -152,7 +152,7 @@ test("more kinds of secrets and characters that split them are removed, and a vi
   assert.equal(sanitize("the bearer of this letter is here").text, "the bearer of this letter is here");
   for (const text of ["Use `<!--` here. Fixes #7", "Use `<!--` and `-->`. Fixes #7", "a <!-- b\nFixes #7"]) assert.equal(sanitize(text).truncated, true, text);
   for (const text of ["a <!-- b --> c", "`code` <!-- b -->\n`x`", "plain"]) assert.equal(sanitize(text).truncated, false, text);
-  const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-", "sk-", "xapp-", "pypi-", "SG.", "\u200d", "\u200c", "<!--"]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
+  const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-", "sk-", "xapp-", "pypi-", "SG.", "\u200d", "\u200c", "<!--", "<a", "<a <!--", "`\n<!--", "\n ", "sk-a-1-", "pypi-a_"]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
 });
 
 test("a packet is checked against the same pull request, and an unusual file name of a rival blocks the plan", async () => {
@@ -181,13 +181,17 @@ test("ordinary file names and settings are no secrets", () => {
 });
 
 test("names in other scripts, emoji and ordinary words stay, and the same characters elsewhere do not", () => {
-  for (const p of ["test/SG.NetworkInterfaceGroups.json", "docs/glpat-rotation-runbook-draft.md", "docs/xapp-directory-listing.md", "docs/\u{1f468}\u200d\u{1f469}\u200d\u{1f467}.md", "docs/\u{1f3f3}\ufe0f\u200d\u{1f308}.md", "docs/1\ufe0f\u20e3.md", "docs/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.md"]) assert.deepEqual(cleanPath(p), { path: p, altered: false }, p);
+  for (const p of ["docs/pypi-setup-guide-2026-edition.md", "docs/sk-learn-1-5-migration-notes.md", "docs/xapp-listing-v2.md", "test/SG.NetworkInterfaceGroups.json", "docs/glpat-rotation-runbook-draft.md", "docs/xapp-directory-listing.md", "docs/\u{1f468}\u200d\u{1f469}\u200d\u{1f467}.md", "docs/\u{1f3f3}\ufe0f\u200d\u{1f308}.md", "docs/1\ufe0f\u20e3.md", "docs/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.md"]) assert.deepEqual(cleanPath(p), { path: p, altered: false }, p);
   for (const p of ["docs/a\u200db.md", "docs/a\u200cb.md", "docs/a\ufe0f.md", "docs/1\ufe0f.md"]) assert.equal(cleanPath(p).altered, true, JSON.stringify(p));
+  for (const k of ["sk-1234-5678-9012-3456-7890", `glpat-${"a1b2".repeat(5)}`, `sk-learn-${"9".repeat(16)}`, "xapp-1-a012-345-abcdef"]) assert.ok(!sanitize(`x ${k} y`).text.includes(k), k);
   for (const k of [`SG.${"aB3".repeat(7)}.${"xY7".repeat(14)}`, `glpat-${"aBcd".repeat(5)}`, "xapp-1-A012-345-abcdef", `sk-${"aBcD".repeat(6)}`]) assert.ok(!sanitize(`x ${k} y`).text.includes(k), "a key without a digit is found too");
 });
 
 test("a comment sign that GitHub may show marks the text as cut, and an ordinary template comment does not", () => {
   for (const x of ["`a\n<!--` Fixes #7 <!-- b -->", '<a title="<!--">x</a> Fixes #7 <!-- b -->', "<https://x.example/<!--> Fixes #7 <!-- b -->"]) assert.equal(sanitize(x).truncated, true, x);
+  // An arrow later in the text is enough to end what looks like a comment.
+  for (const x of ['<img alt="<!--"> Fixes #7\n\nflow a --> b', "`a\n<!--` Fixes #7\n\nflow a --> b", "<https://x.example/<!--> Fixes #7, a --> b"]) assert.equal(sanitize(x).truncated, true, x);
+  for (const x of ["A stray ` here\n\n<!-- b -->\n`x`", "a ` b\n<!-- c --> d", "a < b <!-- c --> d", "<b>x</b> <!-- c --> d"]) assert.equal(sanitize(x).truncated, false, x);
   const plain = sanitize("<!-- Say Fixes #1 -->\nFixes #7\n<!-- end -->"); assert.deepEqual([plain.text, plain.truncated], ["Fixes #7", false]);
 });
 
