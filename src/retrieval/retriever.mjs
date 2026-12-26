@@ -64,6 +64,8 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     if (had?.key === key) return had.index;
     const index = buildIndex(docs);
     indexes.set(name, { key, index });
+    // A code port that holds only the likely passages brings the word statistics of its whole pool.
+    if (name === "code" && code.ranker) Object.assign(index, code.ranker(docs));
     return index;
   }
 

@@ -45,7 +45,7 @@ function run({ id, argv, tap, text }) {
     } catch { output = stable = null; }
     const failed = e !== null || output === null, outcome = failed ? "failed" : tap && output.skipped > 0 ? "skipped" : "passed";
     process.stderr.write(`${outcome} ${id}\n`);
-    done({ output, check: { id: `check.${id}`, argv: ["node", ...argv], required: id !== "test.neighbours", outcome, exit_code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, output_digest: stable === null ? null : digest(stable) } });
+    done({ output, check: { id: `check.${id}`, argv: ["node", ...argv], required: true, outcome, exit_code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, output_digest: stable === null ? null : digest(stable) } });
   }));
 }
 
@@ -68,7 +68,7 @@ if (v.compare) {
     author: { id: "actor.session.04", role: "data-integrity-analyst", kind: "model" }, verifier: { id: "actor.receipt.script", role: "test-simulation-engineer", kind: "tool" }, independent: false,
     checks, counts: { passed: count("passed"), failed: count("failed"), skipped: count("skipped"), not_run: 0 }, result, input_digests: [digest(code), digest(measured)].sort(compare), output_digests: [...new Set(checks.map((c) => c.output_digest).filter(Boolean))].sort(compare),
     environment: { platform: `${os.platform()} ${os.arch()}`, runtime: `node ${process.version}`, isolation: "none", network: "denied" },
-    limitations: ["Synthetic data only.", "The author ran this. An independent person has not repeated it yet.", "The evaluation sets are public, so none of them is a blind test.", "check.test.neighbours needs the modules of pull requests 42 and 52. While they are not merged it is skipped, and that is not a pass.", "Times and memory are in measurements.v1.json. They belong to one machine and no digest covers them."],
+    limitations: ["Synthetic data only.", "The author ran this. An independent person has not repeated it yet.", "The evaluation sets are public, so none of them is a blind test.", "Times and memory are in measurements.v1.json. They belong to one machine and no digest covers them."],
     started_at, finished_at: new Date().toISOString(),
   });
   writeFileSync(path.join(v.write, "receipt.v1.json"), pretty(receipt));

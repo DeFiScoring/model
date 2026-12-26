@@ -1,6 +1,6 @@
 {
  "schema": "dsi.routing-policy.v1",
- "version": 1,
+ "version": 2,
  "status": "proposed",
  "note": "No model is qualified, so every model route abstains today. Candidates are named in benchmarks/hardware/candidates.v1.json.",
  "routes": [
@@ -31,7 +31,8 @@
   {
    "id": "local.triage",
    "kinds": [
-    "triage"
+    "triage",
+    "extraction"
    ],
    "executor": "model",
    "max_classification": "internal",

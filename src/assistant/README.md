@@ -1,16 +1,79 @@
 # Read-only assistant (#13)
 
 ```bash
-node src/cli/dsi.mjs ask --website DIR --revision FULL_SHA --release none --path worker/lib/ "QUESTION"
+node src/cli/dsi.mjs ask --website DIR --revision FULL_SHA --release none "QUESTION"
 ```
 
-`--path` limits the search and can be repeated. `--proposal REV` also searches an unmerged revision and labels what it finds. `--as-of TIME` refuses a revision that is newer. `--json` prints the full answer with its receipt. Exit code 5 means that it abstained.
+It needs two things under `DSI_HOME`:
 
-## With and without a model
+- a code index of that revision, made with `dsi index build`
+- `research/exclusion.v1.json`, the evaluation exclusion list of #4: `{ "version", "ids", "digests", "families" }`. `--exclusion FILE` names another one. Without a list the command stops.
 
-Without `--backend`, the command lists the verified passages and abstains. No model is qualified, so this is the default.
+| Option | Effect |
+|---|---|
+| `--release GENERATION:SHA256 --knowledge FILE` | Also searches released research. FILE holds the arguments of `openReleaseStore()` plus `purpose` and `audience` |
+| `--as-of TIME` | Refuses a revision that is newer |
+| `--json` | Prints the full answer with its receipt |
+| `--path PATH` | Plain word search over the named paths, without index or research. It leaves out evaluation paths |
+| `--proposal REV` | With `--path`: also searches an unmerged revision and labels what it finds |
 
-`--backend FILE` names a local server. The file must set `"allow_unqualified": true`, and `dsi inference enable` must have been run. Fields are listed in `backend.mjs`.
+Exit code 5 means that it abstained.
+
+## How a question is answered
+
+1. **A question that no source can settle is refused before any search**: live state, a score or grade, safety or advice, a prediction.
+2. **A question about the repository is answered from the index, without a model.** The question names something in backticks, a code name, a route, a table or a file. Each line of the answer is a fixed sentence about one index entry and cites the lines that show it.
+3. **Any other question goes to retrieval.** Without `--backend` the command lists the verified passages and abstains. This is the default, because no model is qualified.
+
+| Question | Example |
+|---|---|
+| Definition, callers, dependencies | "What calls `readEntry`?" |
+| Impact and tests | "What could break if `readEntry` changes?" |
+| Route and table | "Which handler serves /api/quote?" |
+| History | "When did `readEntry` change?" It reads each version from Git and cites that commit |
+| Differing values | "Do the code and the docs disagree about `TTL_S`?" It lists the values side by side and picks no side |
+
+`--backend FILE` names one local server. The file must set `"allow_unqualified": true`, and `dsi inference enable` must have been run. Fields are listed in `backend.mjs`.
+
+## Several routes: `--routed`
+
+```bash
+node src/cli/dsi.mjs ask --routed --backends FILE --website DIR --revision FULL_SHA --release none "QUESTION"
+```
+
+`climb()` from `src/routing` works through: index → local author model → review by a model of another family → abstain. All steps share one budget (`--tokens`, `--seconds`), and a step without a token count is charged in full. Without `--backends` only the index can answer. The result `dsi.routed-answer.v1` names each step, its cost and why it stopped.
+
+FILE is a list of `{ id, use, family, config }`. `use` is `author` or `challenger`, and `config` is a backend file as above, with `"allow_unqualified": true`. A real router needs signed qualifications. None exists, so FILE selects a development router, and the output says that the run is unqualified.
+
+`specialists.mjs` holds five development adapters:
+
+| Specialist | What it does |
+|---|---|
+| Repository analyst, protocol researcher | Answer with checked claims. They use the same instructions and checks. Only the role profile and the kind of task that the router sees differ |
+| Financial explainer | The same, but it can also read results that a tested program computed (`computedSource`). A figure of its own is withheld |
+| Coding engineer | Returns proposed edits as data. Each has to fit the given file exactly once and stay in scope, outside tests and other verifiers. Nothing is written or run. It is reached through the port below and not through `ask` |
+| Independent challenger | Sees claims, quotes and cited text. An objection withholds the claim. Its agreement changes nothing |
+
+`engineering-port.mjs` gives the engineering application (#17) two calls: `explain` and `proposeEdits`. A person's signed approval names the model file and the limit on calls and tokens, and it is checked before every call. The port returns data and offers no way to write, run or merge. `src/engineering` does not call it yet.
+
+## Speed
+
+The first search of a revision stores its word index under `DSI_HOME/code-index`. It holds words, counts and positions, and no passage text. The chosen passages are cut again from Git and verified as before.
+
+It is keyed by repository, commit, code index, exclusion list and the rule files, so a change of any of them builds a new one. A damaged file is rebuilt. That finds accidents only: someone who can write to `DSI_HOME` can still hide passages, but not change their text. **Research and answers are never stored**: each question opens the signed release again, so a new release or a revocation counts at once. Model identity is checked for each call.
+
+Measured on 4 cores with `benchmarks/scaling/search.mjs`: 45 comparisons with and without the stored index for each corpus, and no answer differed.
+
+| Corpus | Passages | Without, p50 / p95 | First question, p50 / p95 | Later, p50 / p95 | Same process, p50 / p95 | Peak memory, later |
+|---|---|---|---|---|---|---|
+| Made up, 500 files | 3,000 | 465 / 488 ms | 477 / 493 ms | 277 / 324 ms | 16 / 19 ms | 94 MB |
+| Made up, 2,000 files | 12,000 | 1.02 / 1.12 s | 0.92 / 0.92 s | 316 / 352 ms | 23 / 33 ms | 114 MB |
+| Made up, 6,000 files | 36,000 | 2.23 / 2.28 s | 2.02 / 2.03 s | 411 / 438 ms | 39 / 53 ms | 151 MB |
+| Website, 6,013 files | 48,719 | 10.5 / 13.2 s | 8.4 / 8.5 s | 1.10 / 1.60 s | 112 / 553 ms | 345 MB |
+
+Three runs without the index and for the first question, 20 later ones, 45 in one process. "First question" builds the index.
+
+The whole command on the website took 22 to 24 s and 970 MB before this change, or 15 s with PR 67 as it was then. It now takes 1.2 s and 260 MB, and 8.3 s for the first question of a revision. What is left is mostly reading the 6,013-file code index (0.6 s).
 
 ## What is checked outside the model
 
@@ -21,7 +84,32 @@ Without `--backend`, the command lists the verified passages and abstains. No mo
 5. A request carries the highest classification of its passages. A research passage has the access class of its record, and is `restricted` when that class is missing or unknown. The built-in policy allows public text only, so other research is refused until a person approves a policy for it.
 6. Tool calls that a model proposes are counted and ignored.
 
-**These checks match text, not meaning.** A wrong conclusion drawn from a real quote can pass if it adds no new number, name or live state. A reader still has to compare the claim with the cited lines.
+## Does the claim follow from the quote?
+
+`support.mjs` compares each claim with its evidence and returns one of three results:
+
+- **withheld**: a fixed rule shows the claim to be wrong or unsupported. Examples are another chain, version or address, a testnet shown as mainnet, a changed unit, a wrong comparison, a past state told as present, an added cause, too much assurance from an audit, or a disagreement that is not stated.
+- **literal**: the claim repeats a whole statement, or says "`name` is value" where the evidence gives one value. A list item, a table row, a comment, a value inside a quoted string, anything after a doubtful heading or a lead-in such as "Old values:", and any statement about safety or an audit never count, because their meaning depends on the text around them. Only the passage itself is read, so a heading above it stays unseen.
+- **needs review**: everything else. The claim is shown with the open questions, and the receipt stays `incomplete`.
+
+`review.mjs` makes a packet for each open claim and applies signed decisions. Only an authenticated person settles a claim. The caller names the claim that each signature is for, and passes `identityOf` of the trust policy, so an author or a reviewer with a second name counts as the same person. Agreement of a second model is counted and changes nothing. One objection, also from a model, withholds the claim.
+
+Numbers, units, dates, clock times, versions and addresses are compared by value (`quantities.mjs`, `dates.mjs`). "300 seconds" supports "5 minutes", but the claim still goes to a reader with the question whether the conversion fits. A number from another table row, a missing scale such as "USD thousands", a default shown as a limit, or a date with another meaning is withheld.
+
+**How well it works.** Three synthetic sets were written by separate agents that had not seen the rules. The table shows the first run of each set, before any change made because of it. Nobody has reviewed the labels.
+
+| Set | Unsupported claims withheld | Unsupported, left to a reader | Supported claims kept | Earlier rules on the same set: withheld, kept |
+|---|---|---|---|---|
+| 1, 90 and 40 claims | 42 | 48 | 31 | 15, 33 |
+| 2, 70 and 70 claims | 40 | 30 | 38 | 40, 29 |
+| 3, 45 and 45 claims | 19 | 26 | 25 | 20, 18 |
+
+- No unsupported claim was accepted as literal in any set. Session 06 later found cases outside these sets, see below.
+- **A wrong paraphrase that trips no rule is not detected.** In a separate check by Session 06, all 23 unsupported paraphrases went to a reader and none was withheld. The label is what protects the answer there, not detection.
+- **The typed checks keep more supported claims, and they do not catch more unsupported ones.** On set 3 they withheld one fewer.
+- About 55% of the supported claims in sets 2 and 3 were kept. The rest is lost, which costs answers and not correctness.
+- Reader workload on set 3: 51 of 90 claims, and all 51 come with at least one open question.
+- Set 2 was used for tuning afterwards. Its later result, 58 of 70 kept, says nothing about unseen claims. The rules were not changed after set 3.
 
 ## Research
 
@@ -37,6 +125,7 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 
 ## Open
 
-- **The command still uses a plain word search over named paths.** `retrieval.mjs` connects the code index (#9) and released research (#12), but neither is merged. The command also needs the evaluation exclusion list from #4, because the retriever returns nothing without one. Until then only `--release none` works.
-- `retrieval.mjs` was tried by hand on 2026-12-24 with both unmerged branches and the website at its pinned commit. All citations were verified. An off-topic question and an unpinned release were refused. The best passage for one question about the as-of cache was not found, so ranking on real code still needs work in #12.
 - No real model has answered a question. Answer quality is unmeasured.
+- For a question about the as-of cache, the right file was third of five passages. Ranking on real code needs work in #12.
+- The index does not see every call, so "nothing found" is an abstention and not a "no".
+- The labels of the claim sets need a person's review, and supported claims are still lost too often.

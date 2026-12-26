@@ -53,6 +53,8 @@ export function footprint(c, { context_tokens, requests }) {
   const bad = checkCandidate(c);
   if (bad.length) return { ok: false, reason: bad.some((b) => b.endsWith("weights_smaller_than_total_parameters")) ? "sized_from_active_parameters" : "invalid_candidate" };
   if (!pos(c.weights_bytes.v)) return { ok: false, reason: "weights_unknown" };
+  /* Without the total nobody can see whether the size was worked out from the active parameters only. */
+  if (!pos(c.parameters.total.v)) return { ok: false, reason: "total_parameters_unknown" };
   const kv = pos(c.kv_bytes_per_token.v) ? (c.kv_bytes_per_token.v * context_tokens + (c.kv_fixed_bytes_per_request?.v ?? 0)) * requests : null;
   const overhead = Math.ceil(RUNTIME_OVERHEAD.fixed_bytes + c.weights_bytes.v * RUNTIME_OVERHEAD.share_of_weights);
   const known = c.weights_bytes.v + overhead + (kv ?? 0);

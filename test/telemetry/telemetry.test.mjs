@@ -213,6 +213,33 @@ test("cost counts retries and rejected work, and only an independent review acce
   assert.deepEqual([unknown.accepted, unknown.per_accepted_micros, unknown.per_accepted_status, unknown.missing], [0, null, "unknown", ["writers"]]);
 });
 
+test("work that was reserved and never settled makes the cost unknown", () => {
+  const events = [{ kind: "reserve", task_id: "a", attempt: 0, reservation_id: "a:0" }, { ...settle("a", 1), reservation_id: "a:1" }, { ...review("a", "r", "accepted"), attempt: 1 }], opts = { writers: { a: ["w"] } };
+  const r = costReport(events, rates, opts);
+  assert.deepEqual([r.unsettled_attempts, r.total_micros, r.per_accepted_status, r.missing], [1, null, "unknown", ["unsettled_attempts"]]);
+  assert.equal(costReport([...events, { ...settle("a", 0, { outcome: "orphaned" }), reservation_id: "a:0" }], rates, opts).per_accepted_status, "known");
+});
+
+test("a rejected attempt that is repaired counts as one accepted task with the cost of both", () => {
+  const writers = { a: ["w"] }, at = (attempt, decision, actor = "r1") => ({ ...review("a", actor, decision), attempt });
+  const events = [settle("a", 0), at(0, "rejected"), settle("a", 1), at(1, "accepted")], r = costReport(events, rates, { writers });
+  assert.deepEqual([r.attempts, r.accepted, r.per_accepted_micros === r.total_micros, r.per_accepted_status], [2, 1, true, "known"]);
+  assert.deepEqual(acceptedTasks([at(0, "accepted"), at(1, "rejected")], { writers }), []);
+  assert.deepEqual(acceptedTasks([at(1, "accepted"), at(1, "rejected", "r2")], { writers }), []);
+  assert.deepEqual(acceptedTasks([at(1, "accepted"), review("a", "r2", "rejected")], { writers }), [], "a rejection of the whole task stays");
+  assert.deepEqual(acceptedTasks([at(0, "rejected"), at(1, "accepted", "w")], { writers }), []);
+  const nobody = costReport(events, rates, { writers: { a: [] } });
+  assert.deepEqual([nobody.accepted, nobody.per_accepted_status, nobody.missing], [0, "unknown", ["writers"]]);
+});
+
+test("one reviewer can review two attempts, and cannot change a review", () => {
+  const ledger = openLedger(), m = make({ ledger });
+  m.review({ task_id: "t", attempt: 0, actor: "r", decision: "rejected" });
+  m.review({ task_id: "t", attempt: 1, actor: "r", decision: "accepted" });
+  assert.deepEqual(acceptedTasks(ledger.events(), { writers: { t: ["w"] } }), ["t"]);
+  assert.throws(() => m.review({ task_id: "t", attempt: 1, actor: "r", decision: "rejected" }), { code: "event_conflict" });
+});
+
 test("a missing input makes cost unknown and zero acceptances make it undefined", () => {
   const events = [settle("a", 0, { energy_wh: undefined }), review("a", "r", "accepted")];
   const r = costReport(events, rates, { writers: { a: ["w"] } });

@@ -4,7 +4,7 @@
     "kind": "model",
     "role": "data-integrity-analyst"
   },
-  "base_sha": "6035045800ef818f64a160874440868a47f3ad43",
+  "base_sha": "e56a9163042b1a0b7b1bdbf090d5e28903c8ea96",
   "checks": [
     {
       "argv": [
@@ -184,7 +184,7 @@
       "id": "check.test.neighbours",
       "outcome": "passed",
       "output_digest": "b223e3bd799c1fb6a8b96dd9208cff4ebb87f3b263a084bbc6d8e2a06d44e53f",
-      "required": false
+      "required": true
     },
     {
       "argv": [
@@ -534,18 +534,17 @@
     "platform": "linux x64",
     "runtime": "node v22.24.0"
   },
-  "finished_at": "2026-12-25T22:22:37.162Z",
-  "id": "receipt.anomalies.6035045800ef",
+  "finished_at": "2026-12-26T12:19:35.074Z",
+  "id": "receipt.anomalies.e56a9163042b",
   "independent": false,
   "input_digests": [
-    "a9d4555e1fe1eb760780d2f076099b367876efb450bead31d9c2476a69a8a571",
+    "379a68b0a687f55f00a09ac1ba237986413983671b339f4cc84264b70352d0bf",
     "ea4dfecaf03f5b523259c7b0e51d56c660565c35290555b9a27a133db9f158ad"
   ],
   "limitations": [
     "Synthetic data only.",
     "The author ran this. An independent person has not repeated it yet.",
     "The evaluation sets are public, so none of them is a blind test.",
-    "check.test.neighbours needs the modules of pull requests 42 and 52. While they are not merged it is skipped, and that is not a pass.",
     "Times and memory are in measurements.v1.json. They belong to one machine and no digest covers them."
   ],
   "output_digests": [
@@ -585,7 +584,7 @@
   "repo": "DeFiScoring/model",
   "result": "passed",
   "schema": "dsi.receipt.v1",
-  "started_at": "2026-12-25T22:09:54.509Z",
+  "started_at": "2026-12-26T12:15:29.975Z",
   "subject": {
     "digest": "ea4dfecaf03f5b523259c7b0e51d56c660565c35290555b9a27a133db9f158ad",
     "kind": "replay"

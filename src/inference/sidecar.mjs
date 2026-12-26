@@ -10,14 +10,18 @@ import { resolveInside, sha256File } from "./preflight.mjs";
 
 const int = (n, lo, hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
 
-export function sidecarArgs({ dialect, model_path, port, socket, alias, context_tokens, parallel = 1, extra = [] }) {
-  if (!path.isAbsolute(model_path) || (socket ? !/^\/.{1,100}\.sock$/.test(socket) : !int(port, 1024, 65535)) || !int(context_tokens, 1, 10_000_000) || !int(parallel, 1, 64)) throw new InferenceError("invalid_request", "sidecar");
+export function sidecarArgs({ dialect, model_path, port, socket, alias, context_tokens, parallel = 1, batch_tokens = 512, prompt_cache_mb = 0, extra = [] }) {
+  if (!path.isAbsolute(model_path) || (socket ? !/^\/.{1,100}\.sock$/.test(socket) : !int(port, 1024, 65535)) || !int(context_tokens, 1, 10_000_000) || !int(parallel, 1, 64) || !int(batch_tokens, 32, 8192) || !int(prompt_cache_mb, 0, 1_000_000)) throw new InferenceError("invalid_request", "sidecar");
   if (extra.some((a) => !/^--(threads|n-gpu-layers|flash-attn|cache-type-k|cache-type-v|embeddings|reasoning|chat-template-args|kv-bits)(=[A-Za-z0-9._:{}",-]+)?$/.test(a))) throw new InferenceError("invalid_request", "sidecar option not allowed");
   const flat = extra.flatMap((a) => { const i = a.indexOf("="); return i < 0 ? [a] : [a.slice(0, i), a.slice(i + 1)]; });
   if (dialect === "llama.cpp") {
-    /* --ctx-size is the total over all slots. --fit off: fail, do not shrink. */
+    /* --ctx-size is the total over all slots. --fit off: fail, do not shrink.
+     * --cache-ram: by default the server keeps up to 8 GiB of earlier prompts beside its slots. That is outside the memory
+     * reservation and holds text of finished tasks, so it is off unless the caller reserves for it.
+     * --batch-size: the server looks at new and cancelled requests between batches. It also looks for a closed
+     * connection only once a second, so a cancelled prompt can keep the processor busy for about that long. */
     return ["--model", model_path, "--alias", alias, ...(socket ? ["--host", socket] : ["--host", "127.0.0.1", "--port", String(port)]), "--ctx-size", String(context_tokens * parallel),
-      "--parallel", String(parallel), "--fit", "off", "--no-context-shift", "--no-ui", "--offline", "--jinja", "--no-slots", ...flat];
+      "--parallel", String(parallel), "--fit", "off", "--no-context-shift", "--no-ui", "--offline", "--jinja", "--no-slots", "--cache-ram", String(prompt_cache_mb), "--batch-size", String(batch_tokens), ...flat];
   }
   if (dialect === "mlx-lm" && !socket) {
     return ["-m", "mlx_lm.server", "--model", model_path, "--host", "127.0.0.1", "--port", String(port), "--decode-concurrency", String(parallel), "--prompt-concurrency", String(parallel), ...flat];
@@ -31,7 +35,7 @@ export function sidecarEnv(env = process.env) {
   return out;
 }
 
-export async function startSidecar({ dialect, binary, binary_sha256, model_root, model_file, port, socket, alias, context_tokens, parallel, extra, startup_ms = 120_000, on_log = () => {} }) {
+export async function startSidecar({ dialect, binary, binary_sha256, model_root, model_file, port, socket, alias, context_tokens, parallel, batch_tokens, prompt_cache_mb, extra, startup_ms = 120_000, on_log = () => {} }) {
   /* spawn() would search PATH for a bare name, so the file that was hashed might not be the one that runs. */
   let program = null;
   try { if (path.isAbsolute(binary)) program = fs.realpathSync(binary); } catch { /* absent */ }
@@ -45,9 +49,13 @@ export async function startSidecar({ dialect, binary, binary_sha256, model_root,
   /* A stopped server leaves its socket file behind and the next one cannot bind to it. */
   if (socket && fs.lstatSync(socket, { throwIfNoEntry: false })?.isSocket()) fs.unlinkSync(socket);
   const t0 = performance.now();
-  const child = spawn(program, sidecarArgs({ dialect, model_path, port, socket, alias, context_tokens, parallel, extra }), { env: sidecarEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(program, sidecarArgs({ dialect, model_path, port, socket, alias, context_tokens, parallel, batch_tokens, prompt_cache_mb, extra }), { env: sidecarEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  /* A server that outlives this process keeps its memory and its endpoint. This covers a normal end and an uncaught error.
+   * It cannot cover a signal that ends this process at once: run it in a container or a systemd unit for that. */
+  const orphan = () => { child.kill("SIGKILL"); };
+  process.once("exit", orphan);
   let exited = null;
-  const exit = new Promise((r) => { child.once("exit", (c, s) => { exited = { code: c, signal: s }; r(exited); }); child.once("error", () => { exited = { code: null, signal: "spawn_error" }; r(exited); }); });
+  const exit = new Promise((r) => { child.once("exit", (c, s) => { process.removeListener("exit", orphan); exited = { code: c, signal: s }; r(exited); }); child.once("error", () => { process.removeListener("exit", orphan); exited = { code: null, signal: "spawn_error" }; r(exited); }); });
   child.stdout.on("data", on_log); child.stderr.on("data", on_log);
   async function stop({ grace_ms = 5000 } = {}) {
     if (exited) return exited;

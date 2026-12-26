@@ -124,8 +124,10 @@ export function createMeter({ ledger, pools, task_budget, run_budget, owner = `r
     },
     resume({ actor, reason }) { write({ event_id: `resume:${crypto.randomUUID()}`, kind: "resume", actor, reason }); },
     onHalt(f) { listeners.add(f); return () => listeners.delete(f); },
-    review({ task_id, actor, decision, review_minutes = null }) {
-      return write({ event_id: `review:${task_id}:${actor}`, kind: "review", task_id, actor, decision, review_minutes });
+    /** attempt: the attempt that was reviewed. Without it the review is about the whole task, and one reviewer can give only one. */
+    review({ task_id, attempt, actor, decision, review_minutes = null }) {
+      const of = attempt === undefined ? {} : { attempt };
+      return write({ event_id: `review:${task_id}:${attempt === undefined ? "" : `${attempt}:`}${actor}`, kind: "review", task_id, ...of, actor, decision, review_minutes });
     },
     snapshot: () => ({
       halted, run: { ...run }, run_breach: runBreach, open: open.size, breached: Object.fromEntries(breached),

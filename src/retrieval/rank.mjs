@@ -7,12 +7,17 @@ const FNV = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = 
 
 /** Drops a plural or verb ending, so that "reorganizations" meets "reorganization". It is deliberately small. */
 const stem = (w) => (/^\p{Ll}{5,}$/u.test(w) ? w.replace(/(?:ies)$/, "y").replace(/(?:ing|ed|es|s)$/, (e, at) => (at >= 4 && !/ss$/.test(w) ? "" : e)).replace(/e$/, "") : w);
+const SPLIT = new Map();
 /** Lower-case words. An identifier also gives its parts: `reserveFactor_bps` -> reservefactor_bps, reserve, factor, bps. */
 export function words(text) {
   const out = [];
   for (const w of text.normalize("NFKC").match(/[\p{L}\p{N}_$]+/gu) ?? []) {
-    const parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2").split(/[\s_$]+/).filter(Boolean).map((p) => p.toLowerCase());
+    const known = SPLIT.get(w);
+    if (known) { for (const p of known) out.push(p); continue; }
+    const at = out.length, parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2").split(/[\s_$]+/).filter(Boolean).map((p) => p.toLowerCase());
     for (const p of parts.length > 1 ? [w.toLowerCase(), ...parts] : parts) if (!STOP.has(p) && (p.length > 1 || /\p{N}/u.test(p))) out.push(stem(p));
+    // Source code repeats its names, so most words were split before. Long tokens are data, and the limit bounds the memory.
+    if (w.length <= 64) { if (SPLIT.size >= 200_000) SPLIT.clear(); SPLIT.set(w, out.slice(at)); }
   }
   return out;
 }
@@ -70,3 +75,5 @@ export function fuse(docs, lists, { constant = 60, depth = 50 } = {}) {
   for (const [arm, list] of Object.entries(lists)) list.slice(0, depth).forEach(({ i }, r) => { const e = out.get(i) ?? { i, score: 0, ranks: {} }; e.score += 1 / (constant + r + 1); e.ranks[arm] = r + 1; out.set(i, e); });
   return [...out.values()].sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id));
 }
+/** For a stored index, which has to split and match exactly as this file does. */
+export { bounded, searchable };

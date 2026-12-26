@@ -8,6 +8,7 @@ import { gitRead, listTree, readBlobs, resolveCommit } from "../git/objects.mjs"
 import { assertContract, inScope } from "../contracts/index.mjs";
 import { compare, digest, sha256 } from "../lib/canonical.mjs";
 import { DsiError, fail } from "../lib/errors.mjs";
+import { evaluationPath } from "../intake/kit.mjs";
 
 const TOOL = Object.freeze({ id: "tool.git-evidence", role: "repository-analyst", kind: "tool" });
 const TEXT_FILE = /\.(?:m?js|cjs|ts|json|md|sql|toml|ya?ml|txt|sh|css|html)$/;
@@ -54,7 +55,7 @@ export function createGitEvidence({ clone, repo, scope, proposals = [], now, lim
       for (const { ref, commit } of [{ ref: null, commit: revision }, ...proposals.map((p) => ({ ref: p.ref, commit: resolveCommit(clone, p.commit) }))]) {
         const tree = listTree(clone, commit).filter((f) => f.type === "blob" && f.validPath && f.mode !== "120000" && inScope(f.path, scope));
         if (!tree.length) gaps.push("scope_has_no_files");
-        const files = tree.filter((f) => TEXT_FILE.test(f.path) && f.bytes > 0 && f.bytes <= max_file_bytes);
+        const files = tree.filter((f) => TEXT_FILE.test(f.path) && !evaluationPath(f.path) && f.bytes > 0 && f.bytes <= max_file_bytes);
         if (files.length < tree.length) gaps.push("files_skipped");
         const blobs = readBlobs(clone, files.map((f) => f.oid));
         for (const f of files) {

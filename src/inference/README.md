@@ -12,6 +12,7 @@
 | `providers/scripted.mjs` | Deterministic test backend. It runs no model |
 | `preflight.mjs` | Compares the running server with its manifest and writes a smoke receipt |
 | `sidecar.mjs` | Starts a server from a pinned binary, offline |
+| `supervisor.mjs` | Loads models on demand within one memory budget, evicts idle ones, restarts crashed ones and stops one that exceeds its reservation |
 | `embedder.mjs` | Embedder for the retrieval index (#12) |
 
 ## Rules it enforces
@@ -25,11 +26,18 @@
 - A success without token counts or a ledger entry is returned as a failure.
 - A cancelled request keeps its memory reserved until the backend has stopped.
 - Tool calls from a model are returned as data with `executable: false`. Nothing runs them.
+- `on_text` passes the answer on while it is written. It is an unchecked preview, it is refused together with a schema, and nothing arrives after a stop.
+- `llama-server` keeps up to 8 GiB of earlier prompts outside its slots by default. The sidecar turns this off (`prompt_cache_mb: 0`), because that memory is not reserved and holds text of finished tasks.
+- `memory_of(server)` lets the supervisor compare real memory with the reservation, after loading and after each use. A server above it is stopped and refused until `reset()`. This is a check at those moments and not a limit in between. Use `MemoryMax=` for that.
+- **`llama-server` keeps the text of the last prompt in memory until the slot is used again.** `release({ forget: true })` stops the process after its last user, so the text goes with it and a cancelled prompt stops at once. The next request loads the model again. Use it for restricted text. No caller sets it yet.
 - Every run is marked `unqualified`. Matching digests show which model ran, not how good it is.
 
 ## Known gaps
 
-- The capability broker (#3) is not merged. The gateway ran against its branch by hand: a normal run, a wrong purpose, another task and a halt during work gave the expected results. The committed tests use a stand-in.
+- The gateway ran against the capability broker (#3) by hand before that was merged: a normal run, a wrong purpose, another task and a halt during work gave the expected results. The committed tests use a stand-in.
 - The website modules have not run here. The import gate refuses them until a person records a licence review, so conformance with INT-049 and INT-053 is untested.
 - MLX-LM and vLLM adapters are tested against a stand-in server only. They report no build, template or context size, so their preflight is `incomplete`.
-- The real `llama-server` check used random weights. See `benchmarks/hardware`.
+- The real `llama-server` ran with random weights only. See `benchmarks/hardware`.
+- `llama-server` looks for a closed connection once a second. A cancelled caller is free at once, but the server works on for about a second, unless the lease is released with `forget`.
+- The supervisor is not connected to a command yet. It was used with the real server in the runtime bench.
+- If this process is killed outright, a model server can outlive it. Run both in one container or systemd unit.

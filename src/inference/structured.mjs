@@ -30,8 +30,10 @@ export function validateAgainst(v, s, at = "$", out = []) {
   if (s.const !== undefined && JSON.stringify(v) !== JSON.stringify(s.const)) out.push(`${at}: const`);
   if (s.enum !== undefined && !s.enum.some((e) => JSON.stringify(e) === JSON.stringify(v))) out.push(`${at}: enum`);
   if (typeof v === "string") {
-    if (s.minLength !== undefined && v.length < s.minLength) out.push(`${at}: minLength`);
-    if (s.maxLength !== undefined && v.length > s.maxLength) out.push(`${at}: maxLength`);
+    // JSON Schema counts characters. `length` counts UTF-16 units and gives 2 for an emoji.
+    const n = [...v].length;
+    if (s.minLength !== undefined && n < s.minLength) out.push(`${at}: minLength`);
+    if (s.maxLength !== undefined && n > s.maxLength) out.push(`${at}: maxLength`);
   }
   if (typeof v === "number") {
     if (s.minimum !== undefined && v < s.minimum) out.push(`${at}: minimum`);
