@@ -31,7 +31,9 @@ fn age(f: &Path, by: i64) {
     fs::File::options().write(true).open(f).unwrap().set_modified(t).unwrap();
 }
 fn waiting() -> (tempfile::TempDir, PathBuf) {
-    let root = tempfile::tempdir().unwrap();
+    // In memory where the system has it. These tests measure the order, and a slow disk can hold up whoever keeps a ticket fresh.
+    let memory = PathBuf::from("/dev/shm");
+    let root = tempfile::tempdir_in(if memory.is_dir() { memory } else { std::env::temp_dir() }).unwrap();
     let dir = root.path().join("waiting");
     fs::create_dir(&dir).unwrap();
     (root, dir)

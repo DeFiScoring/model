@@ -692,14 +692,15 @@ impl<'a> Ledger<'a> {
             op_key: t.op_key.clone(),
             assurance: accepted.assurance,
         };
-        if let Some(why) = self.check(&t) {
+        // The store can be busy for a while. That is no refusal, and giving up would use up the approval for nothing.
+        let busy = "authority_busy";
+        if let Some(why) = self.insist(&t, || self.check(&t), |r| r.as_ref().is_some_and(|r| r.code == busy)) {
             return match self.finish(&t, State::NotDone, None, Some(why.code)) {
                 Ok(_) => ended(State::NotDone, Some(why.code), None),
                 Err(_) => ended(State::Unknown, Some("outcome_not_recorded"), None),
             };
         }
-        let left = self.a.meta().map_or(0, |m| t.deadline - m.last_seen_ms).max(0).unsigned_abs();
-        let act = Act { ledger: self, ticket: &t, decision: accepted.decision(), ends: Instant::now() + Duration::from_millis(left) };
+        let act = Act { ledger: self, ticket: &t, decision: accepted.decision(), ends: Instant::now() + self.left(&t) };
         let (mut state, mut code, mut result) = match effect.perform(&act) {
             Ok(v) => (State::Done, None, Some(v)),
             Err(e) => {
@@ -709,12 +710,27 @@ impl<'a> Ledger<'a> {
             }
         };
         let result_digest = result.as_ref().and_then(|v| digest(v).ok());
-        match self.finish(&t, state, result_digest.as_deref(), code.as_deref()) {
+        let recorded = self.insist(&t, || self.finish(&t, state, result_digest.as_deref(), code.as_deref()), |r| r.as_ref().is_err_and(|e| e.code == busy));
+        match recorded {
             Err(_) => return ended(State::Unknown, Some("outcome_not_recorded"), None),
             Ok(State::Unknown) if state == State::Done => (state, code, result) = (State::Unknown, Some(UNASKED.to_owned()), None),
             Ok(_) => {}
         }
         ended(state, code.as_deref(), result.take())
+    }
+
+    fn left(&self, t: &Ticket) -> Duration {
+        Duration::from_millis(self.a.meta().map_or(0, |m| t.deadline - m.last_seen_ms).max(0).unsigned_abs())
+    }
+    /// Asks again while the store is busy, until the time of the operation is over.
+    fn insist<T>(&self, t: &Ticket, mut ask: impl FnMut() -> T, busy: impl Fn(&T) -> bool) -> T {
+        let ends = Instant::now() + self.left(t);
+        loop {
+            let answer = ask();
+            if !busy(&answer) || Instant::now() >= ends {
+                return answer;
+            }
+        }
     }
 
     /// After a crash or a lost reply: records what a probe of the target has found. Never repeats the effect. None means
