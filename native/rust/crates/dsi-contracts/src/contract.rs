@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
-use crate::canonical::{compare, digest};
+use crate::canonical::{canonical, compare, digest};
 use crate::error::{DsiError, Kind, Result, fail};
 use crate::schema::{Registry, is_plain_path};
 use crate::time::utc_millis;
@@ -191,6 +191,10 @@ pub fn problems(name: &str, value: &Value) -> Result<Vec<String>> {
             "process-request" => message(value, "input", &mut found)?,
             "process-response" => message(value, "output", &mut found)?,
             _ => {}
+        }
+        // A value that has no digest, such as an integer beyond 2^53 - 1, cannot be signed or cited. A strict reader refuses it already.
+        if let Err(e) = canonical(value) {
+            found.0.insert(format!("rule:{}", e.code));
         }
     }
     let mut out: Vec<_> = found.0.into_iter().collect();
