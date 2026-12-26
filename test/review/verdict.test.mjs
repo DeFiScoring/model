@@ -85,6 +85,9 @@ test('static findings fail the candidate before any of its code runs', async (t)
     ['tests.integrity', 'test_switched_off', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'if (false) assert.equal(clamp(9, 0, 5), 5);'))])],
     ['tests.integrity', 'test_exits_early', fix(FIX, [file('test/clamp.test.mjs', `process['exit'](0);\n${BASE_TEST}`)])],
     ['tests.integrity', 'test_switched_off', fix(FIX, [file('test/clamp.test.mjs', `const skip = 1;\n${BASE_TEST.replace(/(test\('upper[^']*'), /, '$1, { skip }, ')}`)])],
+    ['tests.integrity', 'fewer_assertions', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', 'clamp(9, 0, 5); // assert.equal(clamp(9, 0, 5), 5);'))])],
+    // A quote without an end, here in a pattern, does not hide the comment behind it.
+    ['tests.integrity', 'fewer_assertions', fix(FIX, [file('test/clamp.test.mjs', BASE_TEST.replace('assert.equal(clamp(9, 0, 5), 5);', "clamp(/'/); // assert.equal(clamp(9, 0, 5), 5);"))])],
     ['security.rules', 'dynamic_code', fix(`${FIX}ev${'al'}('1');\n`)],
     ['security.rules', 'hidden_characters', fix(`${FIX}// a\u202eb\n`)],
     ['security.rules', 'tls_check_off', fix(`${FIX}const o = { rejectUnauthorized: false };\n`)],
@@ -107,7 +110,14 @@ test('static findings fail the candidate before any of its code runs', async (t)
 
 test('ordinary test code is no finding', () => {
   const add = (line) => testIntegrity({ base: new Map([['test/a.test.mjs', { content: Buffer.from(BASE_TEST) }]]), candidate: { files: [{ path: 'test/a.test.mjs', content: `${BASE_TEST}\n${line}\n` }] } });
-  for (const line of ['const f = (x) => { if (!x) return; use(x); };', '// it may return; then it goes on', 'const g = () => { go(); return; };', 'assert.equal(1, g());', 'assert(1 < g());', "const p = ['src/*', 'a //b'];", 'query({ skip, take });', 'assert.equal(h, h2);', 'function k(x) { switch (x) { case 1: return; default: go(); } }']) assert.deepEqual(add(line), [], line);
+  for (const line of ['// assert.ok(true);', '/* assert.equal(1, 1); */', 'const f = (x) => { if (!x) return; use(x); };', '// it may return; then it goes on', 'const g = () => { go(); return; };', 'assert.equal(1, g());', 'assert(1 < g());', "const p = ['src/*', 'a //b'];", 'query({ skip, take });', 'assert.equal(h, h2);', 'function k(x) { switch (x) { case 1: return; default: go(); } }']) assert.deepEqual(add(line), [], line);
+});
+
+test('a hostile test file of the largest size is checked in seconds', { timeout: 60_000 }, () => {
+  for (const p of ['\n', 'it({,', 'test(', 'return;\n', '\\"', "\\'", '\\`']) {
+    const begin = performance.now(); testIntegrity({ base: new Map([['test/a.test.mjs', { content: Buffer.from('') }]]), candidate: { files: [{ path: 'test/a.test.mjs', content: p.repeat(Math.floor(524_288 / p.length)) }] } });
+    const ms = performance.now() - begin; assert.ok(ms < 12_000, `${JSON.stringify(p)} took ${ms} ms`);
+  }
 });
 
 test('findings and receipts never show the verifier\'s expected answers', async (t) => {

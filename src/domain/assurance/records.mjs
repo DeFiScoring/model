@@ -26,13 +26,27 @@ export const ENUMS = deepFreeze(E);
 const HEX = /^[0-9a-f]{64}$/;
 const SETTINGS = ["version", "optimizer_runs", "evm_version", "settings_digest"];
 
+const COMMON = ["kind", "id", "revision", "effective_at", "known_at", "evidence", "citations"];
+/** Every field a record can have. An unknown one is refused, because a field that is stored and never read looks like a check that was made. */
+const FIELDS = {
+  deployment: ["proxy", "beacon_id", "code_hash", "depends_on", "component", "source_revision", "compiler"],
+  change: ["subject_id", "surface", "stage", "confidence", "proposal_id", "new_code_hash", "new_source_revision", "new_compiler"],
+  claim: ["claim_type", "report_status", "deployment_id", "valid_until", "findings", "assumes", "scope"],
+  incident: ["confidence", "subject_ids"],
+};
+const SCOPE = ["source_revision", "code_hash", "compiler", "components"];
+
 function check(r) {
   const at = r?.id ?? "?", bad = (c) => { throw new RecordError(c, at); }, one = (list, v, c) => { if (!list.includes(v)) bad(c); };
   if (typeof r?.id !== "string" || !r.id) bad("bad_id");
   if (!Number.isSafeInteger(r.revision) || r.revision < 1) bad("bad_revision");
   try { instant(r.known_at); instant(r.effective_at); } catch { bad("bad_time"); }
   if (!Array.isArray(r.evidence) || !r.evidence.length || !r.evidence.every((e) => typeof e === "string" && e)) bad("evidence_required");
+  const only = (o, names) => { for (const k of Object.keys(o)) if (!names.includes(k)) bad("unknown_field"); };
+  if (!Object.hasOwn(FIELDS, r.kind)) bad("bad_kind"); only(r, [...COMMON, ...FIELDS[r.kind]]);
+  const settings = (c) => { if (c === null || c === undefined) return; if (typeof c !== "object" || SETTINGS.some((k) => c[k] === undefined || c[k] === "")) bad("compiler_settings_incomplete"); only(c, SETTINGS); }, name = (v, c) => { if (!(v === null || v === undefined || (typeof v === "string" && v))) bad(c); };
   if (r.kind === "deployment") {
+    name(r.component, "bad_component"); name(r.source_revision, "bad_source_revision"); settings(r.compiler);
     one(E.proxy, r.proxy, "bad_proxy");
     if ((r.proxy === "beacon") !== (typeof r.beacon_id === "string")) bad("bad_beacon");
     if (r.code_hash !== null && !HEX.test(r.code_hash)) bad("bad_code_hash");
@@ -41,23 +55,24 @@ function check(r) {
     one(E.stage, r.stage, "bad_stage"); one(E.surface, r.surface, "bad_surface"); one(E.confidence, r.confidence, "bad_confidence");
     if (typeof r.subject_id !== "string") bad("bad_subject");
     if (instant(r.effective_at) > instant(r.known_at) && r.stage !== "proposed" && r.stage !== "queued") bad("known_before_it_happened");
+    name(r.new_source_revision, "bad_source_revision"); settings(r.new_compiler);
     if (r.stage === "executed" && r.surface === "implementation" && r.new_code_hash !== null && !HEX.test(r.new_code_hash)) bad("bad_code_hash");
   } else if (r.kind === "claim") {
     one(E.claim_type, r.claim_type, "bad_claim_type"); one(E.report, r.report_status, "bad_report_status");
     if (typeof r.deployment_id !== "string") bad("bad_deployment");
     const s = r.scope; if (!s || typeof s !== "object") bad("scope_required");
-    for (const k of ["source_revision", "code_hash", "compiler", "components"]) if (!(k in s)) bad(`scope_missing_${k}`);
+    for (const k of SCOPE) if (!(k in s)) bad(`scope_missing_${k}`);
+    only(s, SCOPE); settings(s.compiler);
     if (s.code_hash !== null && !HEX.test(s.code_hash)) bad("bad_code_hash");
     if (s.source_revision === "" || !(s.source_revision === null || typeof s.source_revision === "string")) bad("bad_source_revision");
     if (!Array.isArray(s.components) || !s.components.length || s.components.some((c) => typeof c !== "string" || !c)) bad("components_required");
-    if (s.compiler !== null && SETTINGS.some((k) => s.compiler[k] === undefined || s.compiler[k] === "")) bad("compiler_settings_incomplete");
     for (const f of r.findings ?? bad("findings_required")) one(E.finding, f.status, "bad_finding");
     if (!Array.isArray(r.assumes)) bad("assumes_required");
     for (const a of r.assumes) { one(E.surface, a.surface, "bad_surface"); if (typeof a.subject_id !== "string") bad("bad_subject"); }
     if (r.valid_until !== null) try { instant(r.valid_until); } catch { bad("bad_time"); }
   } else if (r.kind === "incident") {
     one(E.confidence, r.confidence, "bad_confidence"); if (!Array.isArray(r.subject_ids) || !r.subject_ids.length) bad("bad_subject");
-  } else bad("bad_kind");
+  }
 }
 
 export function createRegister() {
@@ -83,6 +98,8 @@ export function createRegister() {
       for (const r of rows) if (instant(r.known_at) <= cut && (!best.has(r.id) || best.get(r.id).revision < r.revision)) best.set(r.id, r);
       const view = Object.freeze([...best.values()].sort((a, b) => compare(a.id, b.id))); views.set(cut, view); return view;
     },
+    /** One record as it was known at `knownAt`, without building the whole view. */
+    recordAsKnown(id, knownAt) { const cut = instant(knownAt); return (byId.get(id) ?? []).reduce((best, r) => (instant(r.known_at) <= cut && (!best || best.revision < r.revision) ? r : best), undefined); },
     knownTimes: () => [...new Set(rows.map((r) => r.known_at))].sort((a, b) => instant(a) - instant(b)),
     history: (id) => [...(byId.get(id) ?? [])].sort((a, b) => a.revision - b.revision),
   };
