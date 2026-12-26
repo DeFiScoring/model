@@ -110,7 +110,7 @@ const RISKY = [
 const PRODUCT = [
   ["changes_the_checks", /["'](?:node:)?(?:assert(?:\/strict)?|test)["']|["'](?:vitest|jest|chai|expect|@jest\/\w+)["']|["'][^"'\n]*(?:\/|^)(?:tests?|__tests__)\/[^"'\n]*["']|\bassert(?:\.\w+)*\s*=(?![=>])/],
   ["changes_builtins", /\b(?:Object|Array|String|Number|Boolean|Math|JSON|Promise|Date|Map|Set|RegExp|Error|Symbol|Function|Reflect|console|globalThis|global)(?:\.\w+)+\s*=(?![=>])|\bObject\s*\.\s*(?:assign|definePropert(?:y|ies)|setPrototypeOf)\s*\(\s*(?:globalThis|global|assert|Math|JSON|\w+\.prototype)\b/],
-  ["hides_what_it_does", /\b(?:globalThis|global|process|Reflect)\s*(?:\?\.)?\[|\[\s*(?:["'][^"'\n]*["']|`[^`\n]*`)\s*\+|\.constructor\s*\.\s*constructor\b|\bcreateRequire\b/],
+  ["hides_what_it_does", /\b(?:globalThis|global|process|Reflect)\s*(?:\?\.)?\[|\[\s*(?:["'][^"'\n]*["']|`[^`\n]*`)\s*\+|\.constructor\s*\.\s*constructor\b|\bcreateRequire\b|\bgetBuiltinModule\b|\b_?linkedBinding\b/],
 ];
 const NETWORK = /\bfetch\s*\(/, hosts = (text) => new Set([...text.matchAll(/\b(?:https?|wss?):\/\/[^\s"'`/?#]+/gi)].map((m) => m[0].toLowerCase()));
 /** A file that already sends requests may keep doing so, but only to the addresses that it names today. */

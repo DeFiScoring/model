@@ -112,6 +112,8 @@ test("the security review refuses risky additions", (t) => {
   assert.deepEqual(secure(make(FIX)), []);
   const plus = (s) => secure(make({ ...FIX, "src/provenance.mjs": `${GOOD["src/provenance.mjs"]}${s}\n` }));
   assert.deepEqual(plus('import { execSync } from "node:child_process";'), ["runs_process"]);
+  for (const name of ['"child".concat("_process")', '["child", "process"].join("_")', '["f", "s"].join("")']) assert.deepEqual(plus(`const m = ${name}; process.getBuiltinModule(m).execSync("id");`), ["hides_what_it_does"], name);
+  assert.deepEqual(plus("const { getBuiltinModule: load } = process;"), ["hides_what_it_does"]);
   assert.deepEqual(plus("eval(text);"), ["runs_text_as_code"]);
   assert.deepEqual(plus('await fetch("x");'), ["uses_network"]);
   assert.deepEqual(plus("process.exit(0);"), ["controls_process"]);
