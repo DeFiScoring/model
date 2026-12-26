@@ -51,3 +51,11 @@ func TestSanitizeStaysFastOnTextThatAlmostMatches(t *testing.T) {
 		Sanitize(strings.Repeat(unit, 65536/len(unit)), 500)
 	})
 }
+
+func TestASecretRightAfterAForeignLetterIsFound(t *testing.T) {
+	for _, before := range []string{"\u0130", "\u017f", "\u00e9", "\u5b57"} {
+		if got := Sanitize(before+"Bearer "+strings.Repeat("ab1", 8), 500).Text; got != before+"[bearer]" {
+			t.Errorf("%q", got)
+		}
+	}
+}
