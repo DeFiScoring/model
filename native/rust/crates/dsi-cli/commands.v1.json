@@ -1,0 +1,171 @@
+{
+  "schema": "dsi.commands.v1",
+  "note": "Every command of the JavaScript version at the baseline, in the order of its help. A pending command is refused and never passed to JavaScript.",
+  "programs": {
+    "dsi": "rust",
+    "dsi-engineering": "go",
+    "dsi-intelligence": "python"
+  },
+  "commands": [
+    {
+      "name": "ask",
+      "summary": "Read-only question: ask --revision SHA --release ID|none --path PATH [--as-of T] [--proposal REV] [--backend FILE] [--json] QUESTION",
+      "issue": 119,
+      "legacy": "src/assistant/command.mjs",
+      "program": "dsi-intelligence",
+      "state": "pending"
+    },
+    {
+      "name": "authority",
+      "summary": "Approvals: authority check-policy FILE | status --state DIR --anchor DIR --policy FILE | explain CODE",
+      "issue": 114,
+      "legacy": "src/authority/command.mjs",
+      "program": "dsi",
+      "state": "pending"
+    },
+    {
+      "name": "compat",
+      "summary": "Website compatibility: compat lock|verify|drift|gate [--website DIR] [--rev REV] [PATH...]. gate allows a file only with --rev",
+      "issue": 109,
+      "legacy": "src/compat/command.mjs",
+      "program": "dsi",
+      "state": "native"
+    },
+    {
+      "name": "github",
+      "summary": "Read-only GitHub evidence: github record|packet|check --request FILE [--recording FILE] [--previous FILE] [--packet FILE] [--tasks FILE] [--at UTC] [--allow-network]",
+      "issue": 121,
+      "legacy": "src/connectors/github/command.mjs",
+      "program": "dsi-engineering",
+      "state": "pending"
+    },
+    {
+      "name": "contract",
+      "summary": "Validate a JSON file: dsi contract <task|evidence|citation|permission|decision|receipt> FILE",
+      "issue": 108,
+      "legacy": "src/contracts/command.mjs",
+      "program": "dsi",
+      "state": "native"
+    },
+    {
+      "name": "anomalies",
+      "summary": "Offline anomaly replay: families | run FAMILY [--seed S] | replay FILE | bench [--events N] [--restarts N] [--baseline]",
+      "issue": 113,
+      "legacy": "src/domain/anomalies/command.mjs",
+      "program": "dsi",
+      "state": "pending"
+    },
+    {
+      "name": "engineer",
+      "summary": "From an issue to a checked draft, in a simulation: engineer families | template FAMILY | check --request FILE | prepare --request FILE --backlog FILE --ownership FILE --repo DIR --name example/NAME --head REV [--from REV] [--sources FILE] | evaluate [--authority mock|test] [--only TEXT] [--part I/N]",
+      "issue": 123,
+      "legacy": "src/engineering/app/command.mjs",
+      "program": "dsi-engineering",
+      "state": "pending"
+    },
+    {
+      "name": "repair",
+      "summary": "Failing test to candidate patch, synthetic repositories only: repair --repo DIR --name example/NAME --base REV --test FILE --write SCOPE [--good REV] [--regression FILE] [--test-name NAME]",
+      "issue": 123,
+      "legacy": "src/engineering/command.mjs",
+      "program": "dsi-engineering",
+      "state": "pending"
+    },
+    {
+      "name": "index",
+      "summary": "Code index: index build|update|find|impact|cite|measure --repo DIR --name OWNER/REPO --rev REV [--from REV] [TARGET...]",
+      "issue": 121,
+      "legacy": "src/index/command.mjs",
+      "program": "dsi-engineering",
+      "state": "pending"
+    },
+    {
+      "name": "intake",
+      "summary": "Offline research intake: intake discover [DIR] | intake register FILE.xlsx | intake inventory DIR --exported-by NAME | intake review | intake decide REVIEW.json | intake import DIR [--approved | --manifest FILE] | intake status | intake history CANDIDATE",
+      "issue": 117,
+      "legacy": "src/intake/command.mjs",
+      "program": "dsi-intelligence",
+      "state": "pending"
+    },
+    {
+      "name": "release",
+      "summary": "What a knowledge release still needs: release prepare INPUT.json --at TIME",
+      "issue": 117,
+      "legacy": "src/knowledge/release/command.mjs",
+      "program": "dsi-intelligence",
+      "state": "pending"
+    },
+    {
+      "name": "operations",
+      "summary": "Simulated engineering lifecycle: dsi operations <states|evaluate|ci>. It reaches no real service",
+      "issue": 123,
+      "legacy": "src/operations/command.mjs",
+      "program": "dsi-engineering",
+      "state": "pending"
+    },
+    {
+      "name": "tasks",
+      "summary": "Task state: tasks list|show ID|cancel ID --actor ID|profile WORK [--write]",
+      "issue": 122,
+      "legacy": "src/orchestration/command.mjs",
+      "program": "dsi-engineering",
+      "state": "pending"
+    },
+    {
+      "name": "plan",
+      "summary": "Offline planning: plan records|report|spec|schedule|changes|impact|history|related|bench [--backlog FILE] [--repo DIR --name OWNER/REPO --rev REV [--index FILE]] [--ownership FILE] [--reference OWNER/REPO=DIR@REV] [--issue N] [--limit N] [--kind K] [--at UTC] [--writers N] [--markdown] [TARGET...]",
+      "issue": 122,
+      "legacy": "src/planning/command.mjs",
+      "program": "dsi-engineering",
+      "state": "pending"
+    },
+    {
+      "name": "ownership",
+      "summary": "Check that every staged file has an owner and no private data. --base REV lists the issues a branch touches",
+      "issue": 109,
+      "legacy": "src/repo/command.mjs",
+      "program": "dsi",
+      "state": "native"
+    },
+    {
+      "name": "research",
+      "summary": "Research gaps from two offline snapshots: research plan BEFORE.json AFTER.json --at TIME [--withdrawn FILE.json] | research check INPUT.json --at TIME [--withdrawn FILE.json] | research maintain SCOPE.json --at TIME [--dry-run]",
+      "issue": 118,
+      "legacy": "src/research/command.mjs",
+      "program": "dsi-intelligence",
+      "state": "pending"
+    },
+    {
+      "name": "retrieval",
+      "summary": "Compare retrieval arms on the synthetic development set: retrieval bench [--website DIR] [--models FILE.json] [--rows] | retrieval scenarios [--rows] | retrieval independent [--rows] | retrieval scale [--passages N]",
+      "issue": 118,
+      "legacy": "src/retrieval/command.mjs",
+      "program": "dsi-intelligence",
+      "state": "pending"
+    },
+    {
+      "name": "route",
+      "summary": "Explain which local route a task would take: route --kind KIND [--risk low] [--classification public] [--context N] [--registry FILE] [--budget-bytes N]",
+      "issue": 119,
+      "legacy": "src/routing/command.mjs",
+      "program": "dsi-intelligence",
+      "state": "pending"
+    },
+    {
+      "name": "inference",
+      "summary": "Emergency stop for local inference: inference status|stop|enable",
+      "issue": 119,
+      "legacy": "src/telemetry/command.mjs",
+      "program": "dsi-intelligence",
+      "state": "pending"
+    },
+    {
+      "name": "serve",
+      "summary": "Answer requests of other programs on standard input, see migration/contracts/README.md",
+      "issue": 109,
+      "legacy": null,
+      "program": "dsi",
+      "state": "native"
+    }
+  ]
+}

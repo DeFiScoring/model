@@ -12,7 +12,7 @@ use crate::time::utc_millis;
 /// The contracts for documents.
 pub const CONTRACTS: [&str; 6] = ["task", "evidence", "citation", "permission", "decision", "receipt"];
 /// The contracts of the process protocol.
-pub const MESSAGES: [&str; 2] = ["process-request", "process-response"];
+pub const MESSAGES: [&str; 4] = ["process-request", "process-response", "cli-call", "cli-result"];
 /// Roles of the control plane. Every other role except `human-owner` is a specialist.
 pub const SERVICE_ROLES: [&str; 3] = ["capability-broker", "verification-runner", "pr-submitter"];
 /// The states that a task never leaves.
@@ -21,8 +21,10 @@ pub const TERMINAL_STATES: [&str; 3] = ["verified", "rejected", "expired"];
 macro_rules! schemas {
     ($($name:literal),*) => { [$(($name, include_str!(concat!("../../../../../contracts/schemas/", $name)))),*] };
 }
-static FILES: [(&str, &str); 10] = schemas![
+static FILES: [(&str, &str); 12] = schemas![
     "citation.v1.schema.json",
+    "cli-call.v1.schema.json",
+    "cli-result.v1.schema.json",
     "common.v1.schema.json",
     "decision.v1.schema.json",
     "evidence.v1.schema.json",

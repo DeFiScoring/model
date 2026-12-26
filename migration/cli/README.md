@@ -1,0 +1,62 @@
+# Command line
+
+Part of #109. The native `dsi` replaces `src/cli`, `src/git`, `src/compat` and `src/repo`.
+
+## Build and run
+
+```
+cd native/rust && cargo build --locked --release --bin dsi
+target/release/dsi help
+DSI_WEBSITE_REPO=DIR target/release/dsi compat verify
+```
+
+It needs Git and no Node. `ownership` and `compat` work anywhere inside a checkout of this repository.
+
+## Where each command goes
+
+[`commands.v1.json`](../../native/rust/crates/dsi-cli/commands.v1.json) lists every command of the JavaScript version, its issue and its program. It is part of `dsi`, so the list and the behaviour cannot differ.
+
+| Program | Language | Commands |
+|---|---|---|
+| `dsi` | Rust | `contract`, `compat`, `ownership`, `serve` (native now), `authority` (#114), `anomalies` (#113) |
+| `dsi-intelligence` | Python | `intake`, `release` (#117), `research`, `retrieval` (#118), `ask`, `route`, `inference` (#119) |
+| `dsi-engineering` | Go | `github`, `index` (#121), `tasks`, `plan` (#122), `engineer`, `repair`, `operations` (#123) |
+
+- A command that is not ported ends with exit code 6 and `command_not_ported`. It never starts JavaScript. Use the JavaScript version for it until its issue is done.
+- An unknown command ends with exit code 2.
+- To turn a command on, its issue changes `state` to `native` and #109 reviews that.
+
+### Programs in other languages
+
+`dsi` starts `libexec/dsi/PROGRAM serve`, next to its own `bin` directory, and sends one request of the [process protocol](../contracts/README.md):
+
+- command `cli.run`, input [`dsi.cli-call.v1`](../../contracts/schemas/cli-call.v1.schema.json), output [`dsi.cli-result.v1`](../../contracts/schemas/cli-result.v1.schema.json)
+- the working directory of the caller, and only `PATH`, `HOME`, `DSI_HOME`, `XDG_STATE_HOME` and `DSI_WEBSITE_REPO` from its environment
+- at most one hour and 8 MiB. The texts appear when the command ends
+
+A missing, late or wrong program is a failure. An exit code from a program is no authorization.
+
+`dsi serve` answers `contract.problems` and `canonical.digest` for the other languages.
+
+## Checks
+
+| Command, from the top of the repository | What it shows |
+|---|---|
+| `cargo test --locked` in `native/rust` | Behaviour and refusals |
+| `python3 migration/cli/differential.py --legacy DIR --dsi PROGRAM --website DIR` | Same text and exit code as the JavaScript version |
+| `python3 migration/cli/measure.py --legacy DIR --dsi PROGRAM --website DIR` | Time and memory |
+
+`--legacy` is a clean checkout of the baseline commit after `npm ci`.
+
+## Differences on purpose
+
+| Subject | JavaScript | Native |
+|---|---|---|
+| Help | Lists the commands | Adds which ones are not ported, and `serve` |
+| Text after the code of an error | Text of Node | Own text. Kind, code and exit code are the same in the comparison |
+| JSON files | A name twice: the last one counts | Refused, see [the rules](../contracts/README.md) |
+| Repository | The one that holds the program | The one that holds the working directory |
+
+## Rollback
+
+Use `node src/cli/dsi.mjs`. Both versions read the same files and write the same bytes, so nothing has to be converted.

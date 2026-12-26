@@ -87,6 +87,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-cli"
+version = "0.1.0"
+dependencies = [
+ "dsi-compat",
+ "dsi-contracts",
+ "dsi-git",
+ "dsi-testkit",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
+name = "dsi-compat"
+version = "0.1.0"
+dependencies = [
+ "dsi-contracts",
+ "dsi-git",
+ "dsi-testkit",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "dsi-contracts"
 version = "0.1.0"
 dependencies = [
@@ -95,6 +118,21 @@ dependencies = [
  "rustix",
  "serde_json",
  "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "dsi-git"
+version = "0.1.0"
+dependencies = [
+ "dsi-contracts",
+ "dsi-testkit",
+]
+
+[[package]]
+name = "dsi-testkit"
+version = "0.1.0"
+dependencies = [
  "tempfile",
 ]
 
