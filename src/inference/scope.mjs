@@ -11,6 +11,8 @@ export const newScope = (fields = {}) => ({ error: null, evidence: {}, work: nul
 export const currentScope = () => als.getStore();
 export const runInScope = (scope, fn) => als.run(scope, fn);
 export const note = (fields) => { const s = als.getStore(); if (s) Object.assign(s.evidence, fields); };
+/** Passes a piece of text on while the answer is still being written. The gateway decides whether anyone may see it. */
+export const emit = (text) => { als.getStore()?.on_text?.(text); };
 
 export function scoped(provider) {
   const p = {

@@ -9,13 +9,24 @@ import { Escalation, Executor } from "./executor.mjs";
 import { buildIncident } from "./incident.mjs";
 import { marker, operationKey } from "./operations.mjs";
 import { buildRelease } from "./release.mjs";
-import { judge, same, selectReviewers } from "./reviews.mjs";
+import { judge, plain, same, selectReviewers } from "./reviews.mjs";
 import { LIMITS, PRECONDITIONS, STATES } from "./states.mjs";
 
 export const WAIT = Object.freeze({ dependency: 24 * 3600_000, review: 8 * 3600_000, ci: 2 * 3600_000, decision: 48 * 3600_000 });
 const LEASE_MS = 30 * 60_000;
 const prefixOf = (wf) => `dsi/${wf.slice(3)}/`;
 export const patchDigest = ({ repo, base_sha, files }) => digest({ schema: "dsi.candidate.v1", repo, base_sha, files: files.map(({ path, mode, digest: d }) => ({ path, mode, digest: d })).sort((a, b) => compare(a.path, b.path)) });
+
+/**
+ * A copy of the registry, so a later change of the list does not count. Without the person behind an account, or with one ID twice,
+ * nobody can tell whether the author verifies or reviews their own work.
+ */
+function registered(list) {
+  const word = (x) => typeof x === "string" && plain(x) !== "";
+  if (!Array.isArray(list) || list.some((r) => !word(r?.id) || !word(r.person) || !word(r.role))) fail("usage", "registry_not_valid");
+  if (new Set(list.map((r) => plain(r.id))).size !== list.length) fail("usage", "registry_has_an_id_twice");
+  return list.map((r) => ({ ...r }));
+}
 
 export class Engine {
   #fences = new Map();
@@ -24,7 +35,7 @@ export class Engine {
    * registry: reviewers and verifiers, each with the person behind the account. required: CI checks as { name, workflow }. ownership(path) returns the issue that owns a path.
    */
   constructor({ ledger, transport, authority, clock, actor, holder, tools, registry, required, ownership, tree = [], notes = {}, crash = null }) {
-    Object.assign(this, { ledger, transport, authority, clock, actor, holder, tools, registry, required, ownership, tree, notes, crash: crash ?? (() => {}) });
+    Object.assign(this, { ledger, transport, authority, clock, actor, holder, tools, registry: registered(registry), required, ownership, tree, notes, crash: crash ?? (() => {}) });
     this.exec = new Executor({ ledger, transport, authority, clock, actor, crash });
   }
 
@@ -118,7 +129,8 @@ export class Engine {
   }
   /** Other open pull requests for this issue or these files. One that does not say what it changes can touch anything. */
   #competing(v) {
-    const touches = (p) => typeof p !== "string" || v.task.scope.write.some((w) => (w.endsWith("/") ? p.startsWith(w) : p === w));
+    // A pull request can name a directory above or below a path of this one, with or without the last slash.
+    const dir = (p) => `${p.replace(/\/+$/, "")}/`, touches = (p) => typeof p !== "string" || /^[./\s]*$/.test(p) || v.task.scope.write.some((w) => dir(p).startsWith(dir(w)) || dir(w).startsWith(dir(p)));
     return this.transport.openPulls().filter((p) => p.number !== v.pull && (p.issue === v.issue || !Array.isArray(p.paths) || p.paths.some(touches))).map((p) => p.number);
   }
   _scope_verified(v) {
