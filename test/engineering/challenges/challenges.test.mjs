@@ -20,6 +20,8 @@ test("the suite covers each kind of problem and each family, and its oracles tel
 test("the suite still has the bytes that were fixed before the first run", () => {
   const lines = readFileSync(path.join(SUITE, "FROZEN.txt"), "utf8").trim().split("\n").map((l) => l.split(/\s+/)); assert.equal(lines.length, 12);
   for (const [hash, name] of lines) assert.equal(sha256(readFileSync(path.join(SUITE, name))), hash, name);
+  const second = path.join(SUITE, "second"), fixed = readFileSync(path.join(second, "FROZEN.txt"), "utf8").trim().split("\n").map((l) => l.split(/\s+/)); assert.equal(fixed.length, 12);
+  for (const [hash, name] of fixed) assert.equal(sha256(readFileSync(path.join(second, name))), hash, name);
 });
 
 test("the answers stay out of the code index and out of the application", () => {

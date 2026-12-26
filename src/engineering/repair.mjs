@@ -13,7 +13,7 @@ import { remember, similar } from "./history.mjs";
 import { edgesWith, localize } from "./localize.mjs";
 import { hunks, makePatch, patchDigest } from "./patch.mjs";
 import { readTree, runTestFile, withReplica } from "./replica.mjs";
-import { repeated } from "./repeat.mjs";
+import { ROUNDS, repeated } from "./repeat.mjs";
 import { writerFiles, writerView } from "./restricted.mjs";
 import { securityReview, verifyPatch } from "./review.mjs";
 
@@ -32,8 +32,11 @@ export function diagnose({ repo, name, base, good = null, testFile, regression =
   const problem = ciProblem(ci, tree.commit);
   if (problem) return stop("evidence", problem);
   if (good !== null && !ancestorCheck(repo, good, tree.commit)) return stop("evidence", "good_revision_is_not_an_ancestor");
-  const runs = Array.from({ length: REPEATS }, () => withReplica(name, files, (dir) => run(dir, testFile)));
-  return { tree, files, runs, classification: classify({ runs, ci }) };
+  const more = (n) => Array.from({ length: n }, () => withReplica(name, files, (dir) => run(dir, testFile)));
+  let runs = more(REPEATS), classification = classify({ runs, ci });
+  // A random failure often looks steady three times. A test that hangs is not asked again, because each run costs its full time limit.
+  if (classification.kind === "code" && runs.every((r) => r.state === "failed")) { runs = [...runs, ...more(ROUNDS - REPEATS)]; classification = classify({ runs, ci }); }
+  return { tree, files, runs, classification };
 }
 
 /** Competing explanations. The repair result supports one or none of them. It proves none. */

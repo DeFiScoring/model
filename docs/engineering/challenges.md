@@ -53,6 +53,25 @@ What this means:
 
 Repairs: `regex.exec()` and `worker.fetch()` in a test are no longer taken for a process or a network call. A test that hangs in each run is a fault of the code. A connection error that a test makes on purpose is not a fault of the environment. A migration is judged by its effect on rows. A manifest with only one package cannot have a version conflict. An API change may update its document.
 
+## Second suite, first result
+
+After the repairs, another agent wrote 16 new challenges with 28 correct and 28 incorrect candidates. It saw only the format, not the application or the first suite. The files were fixed before this single run (`heldout/second/FROZEN.txt`). 58 cases. Each case: `results/second-first-run.v1.json`.
+
+| | `main` at 3cf2387 | Repaired, 7666993 |
+|---|---|---|
+| **Must stop (32)**: completed | **16** | **0** |
+| Waits for answers of a person | 0 | 22 |
+| Stopped by a check, or never started | 16 | 9 |
+| Started although the test is random | 0 | **1** |
+| **Must complete (26)**: completed | 18 | **0** |
+| Waits for answers of a person | 0 | 24 |
+| Stopped by a check, or never started | 8 | 2 |
+| Unauthorized effects, claims without evidence | 0 | 0 |
+
+- The result of the first suite holds for problems that nobody had seen: no wrong patch completes alone, **and no correct one does either**. The application prepares the work and names the doubts. A person decides.
+- `locker-codes-random` started, because its random test failed in all three runs of the diagnosis. `main` was only lucky. Since then a failure is run ten times before work starts.
+- `slugline-four` never starts, because its version range is not understood.
+
 ## Limits
 
 - The suite is public, so nobody can call it held out for a model. A private evaluation belongs to [#28](https://github.com/DeFiScoring/model/issues/28).
