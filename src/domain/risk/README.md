@@ -31,7 +31,7 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 
 `cascade` keeps three amounts apart: debt that became eligible, debt actually repaid, and debt left without backing. Bids are one shared pool, used once.
 
-**The shortfall is one number only when the bids are deep enough.** The lower end takes what is left at the best remaining bid. The upper end sells the collateral of every eligible or under-water borrower into the bids that remain, in the worst order. Until 26 December the code gave the lower end as the exact figure: with a debt of 900, ten units and one bid for one unit at 100 it said 0, while 800 cannot be recovered.
+**The shortfall is one number only when the bids are deep enough.** The lower end takes what is left at the best remaining bid. The upper end sells the collateral of everybody who may have to sell into the bids that remain, in the worst order. That is a borrower past the limit at the feed price or at the market price, and one whose collateral would not repay the debt even if nobody else sold. `left_out` counts the others. Each of them could repay alone, and nothing is said about all of them selling at once. Until 26 December the code gave the lower end as the exact figure: with a debt of 900, ten units and one bid for one unit at 100 it said 0, while 800 cannot be recovered.
 
  `lookThrough` counts a reserve once when the evidence marks it as a reserve.
 
@@ -66,12 +66,12 @@ Every figure comes from an invented system with chosen ranges. It shows how the 
 |---|---|---|---|---|
 | Collateral price | fall 10% to 45%, bids lost 0 to 70% | 46,814 | 0 to 467,865 * | bids lost |
 | Liquidity | bids lost 0 to 95%, fall 15% to 35% | 79,347 | 884 to 797,216 | bids lost |
-| Stablecoin depeg | fall 2% to 30%, bids lost 0 to 90% | 0 | 0 to 116,580 * | fall |
+| Stablecoin depeg | fall 2% to 30%, bids lost 0 to 90% | 6,040 * | 0 to 248,580 * | fall |
 | Stablecoin run | redeemed 5% to 80%, discount 2% to 30% | 0.998 per coin | 0 to 1.013 | redeemed |
 | Oracle delay | fall 5% to 40%, 0 to 90% of it shown | 276,000 hidden | 0 to 788,000 | part shown |
 | Borrowing rate | 3% to 150% a year, 1 to 60 days | 0 | 0 to 939,918 eligible | rate |
 | Shared protocol | pool loses 2% to 60% | 91,500 missed | 0 to 782,774 | pool loss |
-| Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 19,354 * | 0 to 189,995 * | fall |
+| Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 54,317 * | 0 to 189,995 * | fall |
 | Concentration | largest holder 5% to 60%, fall 5% to 30% | 96,396 | 0 to 666,421 * | largest holder |
 
 \* At some points the bids are too thin or absent. There the shortfall is only a range, and the table uses its upper end.
@@ -86,20 +86,20 @@ No. `comparison.mjs` puts six stresses on the same system with one measure: debt
 
 | Level | All together | Each alone, added up | |
 |---|---|---|---|
-| Mild | 0 | 0 | Nothing happens at all |
-| Middle | 34,370 to 167,954 | 35,381 | Cannot be decided |
-| Severe | 293,791 to 1,091,176 | 190,925 to 197,785 | At least 48% more together |
+| Mild | 0 to 12,600 | 0 | Cannot be decided |
+| Middle | 34,370 to 276,740 | 35,381 to 38,077 | Cannot be decided |
+| Severe | 293,791 to 1,224,539 | 190,925 to 203,225 | At least 44% more together |
 
 At the severe level:
 
 | Pair | Together | Beyond the sum |
 |---|---|---|
 | Collateral falls, one large borrower | 501,951 | 346,126 more. The large borrower alone costs nothing |
-| Collateral falls, both crypto feeds stop | 96,800 to 123,085 | 32,740 to 59,025 less, while 788,000 of bad debt is hidden |
+| Collateral falls, both crypto feeds stop | 96,800 to 155,474 | 351 to 59,025 less, while 788,000 of bad debt is hidden |
 | Collateral falls, bids disappear | 59,221 to 728,860 | Cannot be decided |
 
 - **A range can still decide.** At the middle level the same pair costs 119,688 to 153,334, and the two losses alone add up to 35,381. So it costs more together, whatever the collateral without bids is worth.
-- **The order of importance is not fixed, and often not known.** Alone, the stablecoin fall costs 35,100 to 41,960 and concentration nothing. As the last stress added to all others, neither has a known sign: concentration lies between −241,544 and 959,276. 46 of the 64 combinations give only a range at the severe level.
+- **The order of importance is not fixed, and often not known.** Alone, the stablecoin fall costs 35,100 to 47,400 and concentration nothing. As the last stress added to all others, neither has a known sign: concentration lies between −591,719 and 1,092,639. 50 of the 64 combinations give only a range at the severe level.
 - **Withdrawn.** Earlier versions of this page said that the middle level costs 3% less together, and that concentration costs 161,891 as the last stress. Both rested on the best bid alone.
 - **A lower loss is not always better.** A stopped feed prevents sales, so the first measure falls while the hidden debt rises. Both are given.
 - **More stresses can cost less.** They share the same bids and the same borrowers, so a loss is not counted twice.
@@ -113,7 +113,7 @@ At the severe level:
 - Estimators agree with the Python standard library on 40 random series. Quantile interval ranks, backtests, correlation intervals and change points agree on 12 more, and event-rate intervals agree with a numerical integral.
 - Conservation of collateral, debt and bids holds on 400 random cascades.
 - On 400 more, every order in which the borrowers can sell was tried in plain numbers. Each result lies in the stated range, and for a single seller it is the upper end.
-- Old and new code were compared on 20,000 generated cascades. Everything except the shortfall is the same. 5,868 single figures became ranges, 47 of which were an exact 0.
+- Old and new code were compared on 20,000 generated cascades. Everything except the shortfall is the same. 6,138 single figures became ranges, 150 of which were an exact 0.
 - The level-change test keeps its false-positive rate at or below 10% at a nominal 5%, over 200 null series.
 
 ## Limits

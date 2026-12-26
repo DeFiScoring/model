@@ -33,7 +33,7 @@ Each module exports `METHOD` with units, rounding, assumptions and the exact sou
 
 - **Compound III** rounds every division down, the debt too. `isLiquidatable` reads the stored index and `absorb` adds interest first, so the two can disagree. The asset limit is 24 in the source read here.
 - **Morpho Blue** rounds debt up and adds interest before every decision. A health factor from stored totals is too high: see [the findings](../../../docs/network-coverage/findings.md).
-- **`liquidationPrice`** starts at a price of 1. Give `{ lowest: 0n }` for Morpho Blue, which accepts a price of 0. It needs a verdict that changes once as the price falls. That does not hold for Aave up to v3.4, where more collateral can make an account liquidatable.
+- **`liquidationPrice`** starts at a price of 1. Give `{ lowest: 0n }` for Morpho Blue, which accepts a price of 0. Without it, a Morpho position that breaks only at 0 gives `{ at: null }`. It needs a verdict that changes once as the price falls. That does not hold for Aave up to v3.4, where more collateral can make an account liquidatable.
 
 ## When a read fails
 

@@ -6,8 +6,10 @@ import * as R from "../replay/lib/rational.mjs";
 import { cascade } from "./cascade.mjs";
 import { clear, iterate } from "./contagion.mjs";
 import { simulatedBreach } from "./hypotheses.mjs";
+import { assessStress } from "./laboratory.mjs";
+import { compareStresses } from "./comparison.mjs";
 
-const RUNNERS = Object.freeze({ "cascade/1": (i) => cascade(i), "clearing/1": (i) => clear(i), "clearing-bounds/1": (i) => iterate(i.network, i.limits), "simulated-breach/1": (i, seed) => simulatedBreach({ ...i.parameters, seed }, i.gate) });
+const RUNNERS = Object.freeze({ "cascade/1": (i) => cascade(i), "stress/1": (i) => assessStress(i.stress, { points: i.points }), "stress-comparison/1": (i) => compareStresses(i.level), "clearing/1": (i) => clear(i), "clearing-bounds/1": (i) => iterate(i.network, i.limits), "simulated-breach/1": (i, seed) => simulatedBreach({ ...i.parameters, seed }, i.gate) });
 const SEEDED = new Set(["simulated-breach/1"]);
 const HEX = /^[0-9a-f]{64}$/;
 

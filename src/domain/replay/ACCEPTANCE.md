@@ -70,6 +70,7 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 | Every scenario can be repeated from evidence, seed and assumptions | "a scenario record reproduces from evidence, seed and assumptions; tampering shows" |
 | Shared exposure is counted once | "correlated collateral: wrappers resolve to one backing that is counted once", "dependencies: one holding counts once for each thing it reaches" |
 | Thin tails, unknown dependence and no convergence give a range or no answer | "sparse tails abstain and report only the worst observation", "dependence: unknown stays the full range, known marginals give sharp bounds", "round limit: the shortfall is a range, not a number", "thin bids: collateral that cannot be sold at the best bid does not count as full backing", "property: the range holds every order in which borrowers can sell into the bids" |
+| The stresses can be repeated as records | "a stress and a comparison are scenario records that can be run again" |
 | Constant prices, gaps, illiquid venues, frozen governance | "constant prices are degenerate, not zero risk", "gaps: no return across a gap, counted missing, and drawdown becomes a lower bound", "illiquid venue: eligible debt stays unpaid when no bid breaks even", "governance freeze: debt is eligible and nothing is repaid" |
 | One oracle behind several markets, extreme leverage | "common oracle: two feed names with one upstream are one group; unknown upstream is flagged", "extreme leverage ends in a shortfall, not in negative collateral" |
 | Separate stresses are compared without a probability | "bounds and verdicts are consistent for every pair", "the comparison is complete, repeatable, and carries no probability" |
@@ -125,7 +126,9 @@ An agent that did not write this code went through every criterion on `046a76a`,
 | #23 | A Morpho position that breaks only at a price of 0 had no liquidation price | `lowest` states the lowest price that the contract accepts |
 | #20 | 6,400 claims with one upgrade each took 5.4 s | 0.3 s |
 
-Each has a test that fails with the code of `046a76a`. The new code has not been audited by that session yet.
+Each has a test that fails with the code of `046a76a`.
+
+The session then checked the new code at `b6c8e08`, with expected values fixed before it was read. For #20, #21 and #23 one reviewer found no unmet criterion. For #24 one gap was left: the bids were called deep enough although a late feed hid a borrower past the limit, or a borrower just inside it held more than the bids can take. That is fixed, tested by "thin bids: a late feed or a debt just inside the limit does not make the bids deep". **This last fix has not been checked by another session.**
 
 ## Repeat the checks
 

@@ -68,7 +68,10 @@ export function cascade(s) {
   }
 
   // What is left has no single value. At best every unit is worth the best remaining bid. At worst it must be
-  // sold into the remaining bids, by every borrower who is eligible or under water, in the worst order.
+  // sold into the remaining bids, by every borrower who may have to sell, in the worst order. That is a borrower
+  // past the limit at the feed price or at the market price, which a late feed hides, and one whose collateral
+  // would not repay the debt even if nobody else sold. The others are counted in `left_out`: each of them could
+  // repay alone, and nothing is said about all of them selling at once.
   // The shortfall is one number only when both agree. Without a bid there is no mark at all.
   const remaining = R.sum(accounts.map((a) => a.debt)), mark = (a) => R.sum([...a.coll].map(([k, c]) => R.mul(c.q, assets.get(k).bids[0]?.price ?? R.ZERO)));
   const short = accounts.filter((a) => R.lt(mark(a), a.debt)), gap = R.sum(short.map((a) => R.sub(a.debt, mark(a))));
@@ -76,13 +79,15 @@ export function cascade(s) {
   // A borrower who holds nothing of an unmarked asset has a known gap, whatever that asset is worth.
   const certain = R.sum(short.filter((a) => !unmarked.some((k) => a.coll.get(k)?.q.n > 0n)).map((a) => R.sub(a.debt, mark(a))));
   const left = open(), stuckColl = new Map(); for (const a of left) a.was_eligible = true; for (const a of left) for (const [k, c] of a.coll) stuckColl.set(k, R.add(stuckColl.get(k) ?? R.ZERO, c.q));
-  const upper = forcedSale([...new Set([...left, ...short])], assets), exact = settled && !unmarked.length && R.eq(gap, upper);
+  const worth = (a, f) => R.sum([...a.coll].map(([k, c]) => f(assets.get(k), c))), past = (a) => R.lt(worth(a, (m, c) => R.mul(R.mul(c.q, m.market), c.lt)), a.debt), stranded = (a) => R.lt(worth(a, (m, c) => takeBids(m.bids, c.q).proceeds), a.debt);
+  const owing = accounts.filter((a) => a.debt.n > 0n), sellers = owing.filter((a) => eligible(a) || past(a) || stranded(a)), out = owing.filter((a) => !sellers.includes(a)), left_out = { accounts: out.length, debt: R.toString(R.sum(out.map((a) => a.debt))) };
+  const upper = forcedSale(sellers, assets), exact = settled && !unmarked.length && R.eq(gap, upper);
   const sale = R.sum([...stuckColl].map(([k, q]) => takeBids(assets.get(k).bids, q).proceeds)), leftDebt = R.sum(left.map((a) => a.debt)), str = R.toString;
   return deepFreeze({
     schema: "dsi-cascade/1", evidence_class: "deterministic_calculation", input_digest: digest(s), state: settled ? "settled" : "not_converged", rounds,
     debt: { at_start: str(start_debt), eligible_at_shock: str(initially), eligible_at_any_time: str(R.sum(accounts.filter((a) => a.was_eligible).map((a) => R.add(a.debt, a.repaid)))), repaid: str(R.sum(accounts.map((a) => a.repaid))), still_eligible: str(leftDebt), remaining: str(remaining) },
     // Before the cascade settles the final shortfall is only known to lie in this range.
-    shortfall: exact ? { value: str(gap), basis: "the best remaining bid, which is deep enough" } : { value: null, reason: !settled ? "not_converged" : unmarked.length ? `no_bid:${unmarked.join(",")}` : "bids_too_thin", bounds: { lower: str(settled ? certain : R.ZERO), upper: str(settled ? upper : remaining) } },
+    shortfall: exact ? { value: str(gap), basis: "the best remaining bid, which is deep enough for everybody who may have to sell", left_out } : { value: null, reason: !settled ? "not_converged" : unmarked.length ? `no_bid:${unmarked.join(",")}` : "bids_too_thin", bounds: { lower: str(settled ? certain : R.ZERO), upper: str(settled ? upper : remaining) }, left_out: settled ? left_out : { accounts: 0, debt: "0" } },
     stuck: { accounts: left.map((a) => a.id).sort(compare), joint_sale_proceeds: str(sale), joint_sale_shortfall: str(R.max(R.ZERO, R.sub(leftDebt, sale))) },
     assets: Object.fromEntries([...assets].sort(([a], [b]) => compare(a, b)).map(([k, m]) => [k, { best_bid: m.bids.length ? str(m.bids[0].price) : null, last_price: str(m.market), oracle_price: str(m.oracle), sold: str(m.sold), depth_left: str(R.sum(m.bids.map((l) => l.size))) }])),
     accounts: accounts.map((a) => ({ id: a.id, eligible_at_any_time: a.was_eligible, repaid: str(a.repaid), debt: str(a.debt) })),

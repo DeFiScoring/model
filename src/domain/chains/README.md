@@ -54,8 +54,10 @@ DSI_WEBSITE_REPO=DIR node test/domain/chains/upstream/conformance.mjs
 Synthetic tapes of Ethereum, Bitcoin, Solana and Base go through the website's own `defineAdapter` and `runConformance`, read from Git objects at `d740b7258cf955ba16dcd1bbd9726634cf62a8a4`. Both files are byte for byte those of the revision that #21 names.
 
 - 320 of 320 checks pass: before a fork, after it, after a restart, and after a missing header or log set arrives.
+- **The 320 checks do not test orphans or gaps.** A source that serves replaced blocks or incomplete logs passes them too. That evidence is in `test/domain/chains/source.test.mjs`, which needs no website, and in the extra questions of this run:
 - After the fork, both replaced blocks are refused as `orphaned`. While a part is missing, a range over it is refused. A conflict with finalized history refuses everything.
 - A source without protocol finality answers `unsupported` for a finalized head.
+- The two files have no import review, and `dsi compat gate` refuses them. They run only in this check, in a limited process that cannot write or connect. CI has no website clone, so it skips the check.
 
 A header keeps the time of the block, when it was seen and which version of the source gave it, also through a checkpoint. The first sighting is kept. A message with a field that the replay does not read is refused.
 
