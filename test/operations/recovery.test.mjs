@@ -204,10 +204,18 @@ test("a crash during the very first start can be repaired by starting again", (t
 });
 
 test("the writer cannot verify its own work under another spelling or a second account", async (t) => {
-  for (const [id, reason] of [["WRITER", "verification_not_valid"], ["second", "verifier_is_the_author"]]) {
-    const k = setup(t), l = k.ledger(), name = id === "second" ? "account.two" : k.world.author.id.toUpperCase(), plain = k.world.tools.verify;
+  for (const [id, reason] of [["WRITER", "verification_not_valid"], ["second", "verifier_is_the_author"], ["unknown", "verifier_not_registered"]]) {
+    const k = setup(t), l = k.ledger(), name = id === "second" ? "account.two" : id === "unknown" ? "somebody.new" : k.world.author.id.toUpperCase(), plain = k.world.tools.verify;
     k.world.tools.verify = async (v) => { const r = await plain(v); return { ...r, verifier: { ...r.verifier, id: name } }; };
     const e = k.engine(l, { registry: [...k.world.registry, { id: "Account.Two", person: "wes", role: "independent-code-reviewer", expertise: [] }] }); k.start(e);
     await k.until(e, "escalated"); assert.equal(l.view(k.wf).reason, reason);
   }
+});
+
+test("the person who ran the tests does not review as well", async (t) => {
+  // The verifier has a second account that would be the best reviewer.
+  const both = [{ id: "reviewer.vic2", person: "Vic", role: "independent-code-reviewer", kind: "model", expertise: ["src/", "test/"], load: -99 }];
+  const k = setup(t), l = k.ledger(), e = k.engine(l, { registry: [...k.world.registry, ...both] }); k.start(e);
+  await k.until(e, "review_requested"); const { reviewers } = l.view(k.wf);
+  assert.equal(reviewers.length, 2); assert.ok(!reviewers.some((r) => r.id === "reviewer.vic2"), JSON.stringify(reviewers));
 });

@@ -21,7 +21,7 @@ export class Engine {
   #fences = new Map();
   /**
    * tools: { prepare(view), verify(view) } stand for the writer (#17) and the verifier (#18). Their output is checked, not trusted.
-   * registry: reviewers. required: CI checks as { name, workflow }. ownership(path) returns the issue that owns a path.
+   * registry: reviewers and verifiers, each with the person behind the account. required: CI checks as { name, workflow }. ownership(path) returns the issue that owns a path.
    */
   constructor({ ledger, transport, authority, clock, actor, holder, tools, registry, required, ownership, tree = [], notes = {}, crash = null }) {
     Object.assign(this, { ledger, transport, authority, clock, actor, holder, tools, registry, required, ownership, tree, notes, crash: crash ?? (() => {}) });
@@ -160,11 +160,14 @@ export class Engine {
   async _branch_proposed(v) { return this.#go(v.id, "prepare_commit", await this.#candidate(v)); }
   _commit_prepared(v) { return this.#go(v.id, "start_tests", { head: this.transport.branchHead(v.branch) }); }
   _revised_candidate(v) { return this._commit_prepared(v); }
+  #verifier(receipt) { return this.registry.find((r) => receipt?.verifier?.id !== undefined && same(r.id, receipt.verifier.id)) ?? null; }
   async _tests_running(v) {
     this.crash("during_verification", "verify");
     const receipt = await this.tools.verify(v);
-    // One person can have two accounts. An account that the registry does not know is only compared by its name.
-    if (this.registry.some((r) => r.id.toLowerCase() === receipt?.verifier?.id?.toLowerCase() && same(r.person, v.author_person))) throw new Escalation("verifier_is_the_author");
+    // One person can have two accounts, so an account that nobody registered is not accepted. The author's own ID fails with the receipt.
+    const by = receipt?.verifier?.id, known = this.#verifier(receipt);
+    if (known && same(known.person, v.author_person)) throw new Escalation("verifier_is_the_author");
+    if (by !== undefined && !known && !same(by, v.author.id)) throw new Escalation("verifier_not_registered");
     // A run that could not finish says nothing about the candidate.
     if (receipt?.result === "incomplete") throw new Escalation("verification_incomplete");
     const event = receipt?.result === "passed" ? "pass_tests" : "fail_tests";
@@ -183,7 +186,9 @@ export class Engine {
     const { operation, number } = await this.#do(v, "create_draft_pull", { branch: v.branch, base: v.base_branch, title: v.task.title.replace(/[@#<>`]/g, " ").slice(0, 120), body: `Simulated draft for issue ${v.issue}. A person must review and merge it.` });
     return this.#go(v.id, "open_draft", { operation, pull: number });
   }
-  #reviewers(v, excluded = []) {
+  #reviewers(v, without = []) {
+    // Who ran the tests does not review as well.
+    const tested = this.#verifier(v.receipt), excluded = [...without, ...(tested ? [tested.person] : [])];
     const r = selectReviewers({ registry: this.registry, author: { id: v.author.id, person: v.author_person }, paths: v.files.map((f) => f.path), excluded, keep: v.reviewers.map((x) => x.id), isRevoked: (id) => this.authority.isRevoked(id) });
     if (r.missing.length) throw new Escalation("reviewer_missing");
     return r.reviewers;
