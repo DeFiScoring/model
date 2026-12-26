@@ -28,6 +28,7 @@ const PLAIN = /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*\/\/)[^\u0000-\u001f\u00
 /**
  * True when a path is inside a scope: an exact path, or a prefix that ends in "/". A path such as `src/a/../../b` is in no scope,
  * so ask about the allowed scope too and never only whether a path is excluded.
+ * A name without the final "/" is one file, never a directory. An excluded directory therefore needs the "/".
  */
 export const inScope = (path, scopes) => typeof path === "string" && PLAIN.test(path) && scopes.some((s) => (s.endsWith("/") ? path.startsWith(s) : path === s));
 
