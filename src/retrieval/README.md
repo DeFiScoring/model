@@ -49,7 +49,7 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 
 ## Comparison
 
-51 synthetic questions, k = 5. 17 of them have no answer in the set, and 8 of those are near misses: a passage has the right words but not the answer. The first six columns come from `npm run dsi -- retrieval bench --website DIR`. The website column runs the website's own retriever from a checkout.
+51 synthetic questions, k = 5. 17 of them have no answer in the set, and 8 of those are near misses: a passage has the right words but not the answer. The first six columns come from `npm run dsi -- retrieval bench`. The website column is an earlier run of the website's own retriever. It cannot be repeated: the import gate refuses that file (`review_missing`), so the option that ran it was removed. It can come back once a person has reviewed the file.
 
 | | Exact | Lexical | Hashed | Exact + lexical (default) | All three | Website |
 |---|---|---|---|---|---|---|
@@ -107,7 +107,7 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 
 ### Time and memory
 
-`npm run dsi -- retrieval scale` with documents of 120 words, 1% of them changed. One machine, one run.
+`npm run dsi -- retrieval scale` also gives `found_at_5`, the share of 100 passages that a search for four of their own words finds: 0.97 at 2,000 passages and 0.96 at 4,000. The table is an earlier run with documents of 120 words, 1% of them changed. One machine, one run.
 
 | Passages | Index from nothing | After the change | Index memory | Query p50 / p95 |
 |---|---|---|---|---|
@@ -146,6 +146,18 @@ To repeat the run, start two local servers and pass `--models FILE.json`:
 ## Token budget
 
 `estimateTokens()` is meant to be too high. Compared with the Qwen3 tokenizer on the first 4,000 bytes of 538 website files, it was 1.1 to 2.2 times the real count and never below it. The earlier rule of three bytes for each token was too low for 88 of 150 JSON files. Pass `count_tokens` when the limit is hard.
+
+## Rollback example
+
+Retrieval stores nothing. To go back to the behaviour before the question rules, switch them off:
+
+```js
+createRetriever({ ...pools, config: { parts: false, names: false, answer_form: false } });
+```
+
+Indexes are built again from the release and the code pool, so there is nothing to restore.
+
+The measured revision, commands and counts are in [ACCEPTANCE.md](../../intake/catalog/ACCEPTANCE.md).
 
 ## Limitations
 

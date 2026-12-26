@@ -75,7 +75,8 @@ impl Args {
         Ok(&self.words[1..])
     }
     fn need(&self, name: &str) -> Result<&str> {
-        self.options.get(name).map(String::as_str).ok_or_else(|| DsiError::with(Kind::Usage, "option_required", format!("--{name}")))
+        let code = if ["state", "anchor", "policy"].contains(&name) { "state_anchor_and_policy_required" } else { "option_required" };
+        self.options.get(name).map(String::as_str).ok_or_else(|| DsiError::with(Kind::Usage, code, format!("--{name}")))
     }
     fn json(&self, file: &str) -> Result<Value> {
         let path = self.dir.join(file);
@@ -83,7 +84,8 @@ impl Args {
         if std::fs::metadata(&path).map_err(unreadable)?.len() > MAX_FILE {
             return fail(Kind::Usage, "file_too_large");
         }
-        parse(&std::fs::read(&path).map_err(unreadable)?)
+        // The parser also refuses what is JSON but has two meanings. Its reason goes into the detail.
+        parse(&std::fs::read(&path).map_err(unreadable)?).map_err(|e| DsiError::with(Kind::Usage, "file_is_not_json", e.code))
     }
     fn dirs(&self) -> Result<Dirs> {
         Ok(Dirs::new(self.dir.join(self.need("state")?), self.dir.join(self.need("anchor")?)))

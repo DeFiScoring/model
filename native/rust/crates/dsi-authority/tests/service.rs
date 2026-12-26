@@ -126,7 +126,8 @@ fn check_policy_names_the_place_and_never_the_value() {
     assert_eq!((exit, &v["ok"], v.to_string().contains("production")), (3, &json!(false), false));
     std::fs::write(w.path("p.json"), r#"{"password": "hunter2hunter2"#).unwrap();
     let (exit, _, err) = cli(&w, &["check-policy", "p.json"]);
-    assert_eq!((exit, err.contains("hunter2")), (2, false));
+    // The codes of the JavaScript version.
+    assert_eq!((exit, err.contains("hunter2"), err.contains("file_is_not_json")), (2, false, true), "{err}");
     std::fs::write(w.path("p.json"), "[".repeat(2_000_000)).unwrap();
     assert_eq!(cli(&w, &["check-policy", "p.json"]).0, 2);
     assert_eq!(cli(&w, &["check-policy", "none"]).0, 6);
@@ -159,6 +160,8 @@ fn a_mistake_in_the_command_line_is_refused_and_does_nothing() {
         let argv: Vec<&str> = c.iter().map(String::as_str).collect();
         assert_eq!(cli(&w, &argv).0, 2, "{c:?}");
     }
+    let (_, _, err) = cli(&w, &["status"]);
+    assert!(err.contains("state_anchor_and_policy_required"), "{err}");
     assert_eq!(cli(&w, &store(&w, &["revoke", "weather", "x"], &["--by", "op", "--reason", "x"])).0, 3);
     assert_eq!((w.a().meta().unwrap().generation, w.a().stopping()), (before, false));
     assert_eq!((cli(&w, &["explain", "halted"]).0, cli(&w, &["explain", "hunter2"]).0), (0, 2));
