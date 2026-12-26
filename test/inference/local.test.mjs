@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { importGate, reviewSubject } from "../../src/compat/gate.mjs";
@@ -22,11 +23,14 @@ test("website modules load only when every imported file is approved", async (t)
   const artifacts = Object.fromEntries(Object.entries(src).map(([p, x]) => [p, { presence: "present", sha256: sha256(x), blob: r.git("rev-parse", `HEAD:${p}`) }]));
   const lock = { product: { commit }, artifacts };
   const approve = (p) => ({ path: p, sha256: artifacts[p].sha256, licence: "cleared", decision: { ...samples.decision, subject: { kind: "contract", digest: digest(reviewSubject(p, artifacts[p].sha256, "cleared")) } } });
-  const o = { repo: r.dir, lock, at: "2026-01-02T00:00:00Z" };
+  const o = { repo: r.dir, lock, at: "2026-01-02T00:00:00Z", driftedPaths: [] };
   await assert.rejects(loadUpstream(["runtime"], { ...o, reviews: { reviews: [] } }), { code: "upstream_import_refused" });
   await assert.rejects(loadUpstream(["runtime"], { ...o, reviews: { reviews: [approve(main)] } }), { code: "upstream_import_refused" });
   assert.equal(existsSync(canary), false);
-  const ok = await loadUpstream(["runtime"], { ...o, reviews: { reviews: [approve(main), approve(dep)] } });
+  const reviews = { reviews: [approve(main), approve(dep)] }, refused = (driftedPaths, reason, p = main) => assert.rejects(loadUpstream(["runtime"], { ...o, reviews, driftedPaths }), (e) => e.code === "upstream_import_refused" && e.message.endsWith(`${p} ${reason}`));
+  await refused(undefined, "drift_not_checked"); await refused(null, "drift_not_checked"); await refused([dep], "upstream_drift", dep);
+  assert.equal(existsSync(canary), false, "nothing ran before the refusal");
+  const ok = await loadUpstream(["runtime"], { ...o, reviews });
   t.after(() => rmSync(ok.root, { recursive: true, force: true }));
   assert.equal(ok.runtime.value, 2);
   assert.equal(ok.commit, commit);
@@ -46,6 +50,7 @@ test("a schema keyword that is not enforced is refused", () => {
   assert.equal(schemaProblems([]).length, 1);
   assert.deepEqual(validateAgainst({ a: ["x", 1] }, { properties: { a: { items: { type: "string" } } } }), ["$.a[1]: expected string"]);
   assert.deepEqual(validateAgainst(1.5, { type: "integer" }), ["$: expected integer"]);
+  assert.deepEqual([validateAgainst("😀😀", { maxLength: 2 }), validateAgainst("😀", { minLength: 2 })], [[], ["$: minLength"]], "characters are counted, not UTF-16 units");
   assert.deepEqual(validateAgainst("__proto__", { enum: ["a"] }), ["$: enum"]);
 });
 
@@ -96,10 +101,12 @@ test("a sidecar is offline, bound to loopback and started only from the expected
   const a = sidecarArgs({ dialect: "llama.cpp", model_path: "/m/x.gguf", port: 9000, alias: "tiny", context_tokens: 8192, parallel: 2, extra: ["--threads=4"] });
   assert.equal(a[a.indexOf("--host") + 1], "127.0.0.1");
   assert.equal(a[a.indexOf("--ctx-size") + 1], "16384");
+  // Without this the server keeps gigabytes of earlier prompts outside the reservation.
+  assert.equal(a[a.indexOf("--cache-ram") + 1], "0"); assert.equal(a[a.indexOf("--batch-size") + 1], "512");
   assert.ok(a.includes("--offline") && a[a.indexOf("--fit") + 1] === "off");
   assert.equal(sidecarArgs({ dialect: "llama.cpp", model_path: "/m/x", socket: "/s/a.sock", alias: "t", context_tokens: 1 }).includes("--port"), false);
   const bad = (o) => assert.throws(() => sidecarArgs({ dialect: "llama.cpp", model_path: "/m/x", port: 9000, alias: "t", context_tokens: 1, ...o }), { code: "invalid_request" });
-  bad({ extra: ["--host=0.0.0.0"] }); bad({ extra: ["--threads=4 --host x"] }); bad({ model_path: "org/model" }); bad({ dialect: "vllm" }); bad({ port: 80 });
+  bad({ extra: ["--host=0.0.0.0"] }); bad({ extra: ["--threads=4 --host x"] }); bad({ model_path: "org/model" }); bad({ dialect: "vllm" }); bad({ port: 80 }); bad({ prompt_cache_mb: -1 }); bad({ batch_tokens: 1e9 }); bad({ extra: ["--cache-ram=8192"] });
   const env = sidecarEnv({ PATH: "/bin", HF_TOKEN: "x", HTTPS_PROXY: "y" });
   assert.equal(env.HF_HUB_OFFLINE, "1"); assert.ok(!("HF_TOKEN" in env) && !("HTTPS_PROXY" in env));
   const root = tempDir(t); writeFileSync(path.join(root, "m"), "w");
@@ -112,4 +119,18 @@ test("a sidecar is offline, bound to loopback and started only from the expected
   const hang = `#!${process.execPath}\nconst a = process.argv; require("http").createServer(() => {}).listen(a[a.indexOf("--host") + 1]);\n`;
   writeFileSync(path.join(root, "hang"), hang, { mode: 0o700 });
   await assert.rejects(startSidecar({ ...base, binary: path.join(root, "hang"), binary_sha256: sha256(hang), startup_ms: 600 }), { code: "timeout" });
+});
+
+test("a server does not outlive a process that ends with an error", async (t) => {
+  const root = tempDir(t), sock = path.join(root, "s.sock"), pidFile = path.join(root, "pid");
+  const server = `#!${process.execPath}\nconst a = process.argv; require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); require("http").createServer((q, r) => r.end()).listen(a[a.indexOf("--host") + 1]);\n`;
+  writeFileSync(path.join(root, "m"), "w"); writeFileSync(path.join(root, "server"), server, { mode: 0o700 });
+  const target = { dialect: "llama.cpp", binary: path.join(root, "server"), binary_sha256: sha256(server), model_root: root, model_file: "m", socket: sock, alias: "t", context_tokens: 1 };
+  const code = `import { startSidecar } from ${JSON.stringify(new URL("../../src/inference/sidecar.mjs", import.meta.url).href)}; await startSidecar(${JSON.stringify(target)}); throw new Error("x");`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 20_000 });
+  assert.equal(r.status, 1);
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  const gone = () => { try { process.kill(pid, 0); return false; } catch { return true; } };
+  for (let i = 0; i < 100 && !gone(); i++) await new Promise((x) => setTimeout(x, 20));
+  assert.ok(gone());
 });
