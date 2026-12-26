@@ -17,9 +17,13 @@ if (!isMainThread) {
   // The effect is a real append, counted outside the ledger.
   const effect = { scope: 'simulated', perform: async ({ idempotency_key }) => { appendFileSync(file, `${idempotency_key}\n`); return { ok: true }; } };
   Atomics.add(g, 0, 1); Atomics.notify(g, 0); Atomics.wait(g, 1, 0);
-  const t = performance.now(); let status;
-  if (mode === 'baseline') { authority.tx((at) => authority.audit({ at, event: 'baseline', code: 'done' })); status = 'baseline'; } else ({ status } = await ledger.run(envelope, request(), effect));
-  parentPort.postMessage({ status, ms: performance.now() - t }); authority.close();
+  const t = performance.now(); let status; let waits = 0;
+  if (mode === 'baseline') { authority.tx((at) => authority.audit({ at, event: 'baseline', code: 'done' })); status = 'baseline'; } else {
+    // On a busy machine the wait for the lock can reach its limit of 10 s. That is a refusal without an effect, and the
+    // caller delivers again. Any other refusal is reported as it is.
+    for (;;) { const out = await ledger.run(envelope, request(), effect); ({ status } = out); if (out.code !== 'authority_busy' || waits === 10) break; waits += 1; }
+  }
+  parentPort.postMessage({ status, waits, ms: performance.now() - t }); authority.close();
 }
 
 const rank = (list, q) => list[Math.min(list.length - 1, Math.ceil(q * list.length) - 1)];
@@ -35,7 +39,7 @@ export async function contend(w, { workers = 100, mode = 'duplicate' } = {}) {
   const out = await Promise.all(jobs); const ms = out.map((o) => o.ms).sort((a, b) => a - b); const counts = {};
   for (const o of out) counts[o.status] = (counts[o.status] ?? 0) + 1;
   const round = (n) => Math.round(n * 10) / 10;
-  return { mode, workers, counts, effects: existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').length : 0, p50_ms: round(rank(ms, 0.5)), p95_ms: round(rank(ms, 0.95)), max_ms: round(ms.at(-1)), total_ms: round(performance.now() - t) };
+  return { mode, workers, counts, lock_waits_at_limit: out.reduce((n, o) => n + (o.waits ?? 0), 0), effects: existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').length : 0, p50_ms: round(rank(ms, 0.5)), p95_ms: round(rank(ms, 0.95)), max_ms: round(ms.at(-1)), total_ms: round(performance.now() - t) };
 }
 
 if (isMainThread && process.argv[1] && SELF === realpathSync(process.argv[1])) {
