@@ -34,12 +34,12 @@ To repeat it, run `npm ci` and `npm run check`. Each row names the test that fai
 
 | Item | Value |
 |---|---|
-| Revision | Tests: `8f11fd50cc9252a164621d0a8d10ff61483d63cb`. Times: `548953d6e64cbfb1548a284c88c821e789698fab` |
+| Revision | `efc3c9018c6dae47fcce20af33f8305af5f6eb20` |
 | Environment | Node 22.24.0, Linux, 4 cores. `npm ci`, `package-lock.json` SHA-256 `9e1bb419…2e65c` |
 | Fixtures | Synthetic, made by the test code. Nothing was exported or downloaded |
-| All tests, with a clone of the website | 2,540 passed, 0 failed, 0 skipped |
+| All tests, with a clone of the website | 2,543 passed, 0 failed, 0 skipped |
 | Lint, ownership | 0 problems, 814 files |
-| Per area | intake 53, catalog 24, knowledge 56, retrieval 71, protocols 53, memory 50, research 55. All passed |
+| Per area | intake 54, catalog 24, knowledge 57, retrieval 71, protocols 53, memory 50, research 56. All passed |
 | Deviation | With an old website clone, 4 tests of `test/evaluation/network-coverage` fail with `unknown_revision`. Fetch the current website `main` first |
 
 ```bash
@@ -57,12 +57,23 @@ npm run dsi -- retrieval scale
 
 | Step | Size | Twice the size |
 |---|---|---|
-| #7: import, 100 and 200 files | 1.1 MB in 208.2 ms, 5.2 MB/s | 2.2 MB in 473.6 ms, 4.6 MB/s |
-| #8: revocation, 200 and 400 records | notice 2.2 ms, next view 17.6 ms | notice 1.5 ms, next view 25.4 ms |
-| #12: query, 2,000 and 4,000 passages | p95 44.5 ms, found in the first 5: 0.97 | p95 59 ms, found in the first 5: 0.96 |
-| #19: view, 2,401 and 4,801 relations | 36.5 ms | 72.9 ms |
-| #27: replay, 200 and 400 entries | 9.5 ms | 24.1 ms |
-| #30: compare, 1,000 and 2,000 sources | 21.1 ms | 37.2 ms, 18.6 ms for each 1,000 |
+| #7: import, 100 and 200 files, every tenth a workbook | 1 MB, unpacked 1.3 MB, 298.4 ms, 4.5 MB/s unpacked | 2.1 MB, unpacked 2.7 MB, 627 ms, 4.3 MB/s unpacked |
+| #8: revocation, 200 and 400 records | notice 5 ms, next view 13.5 ms | notice 2.8 ms, next view 34.4 ms |
+| #12: query, 2,000 and 4,000 passages | p95 46 ms, found in the first 5: 0.97 | p95 86 ms, found in the first 5: 0.96 |
+| #19: view, 2,401 and 4,801 relations | 34.7 ms | 69.2 ms |
+| #27: replay, 200 and 400 entries | 11.2 ms | 19.9 ms |
+| #30: compare, 1,000 and 2,000 sources | 24.7 ms, 24.7 ms for each 1,000 | 52.8 ms, 26.4 ms for each 1,000 |
+
+Input → output of the same runs, the first 16 characters of each SHA-256. A second run gave the same ones. Another zlib version can change the first:
+
+| Step | Size | Twice the size |
+|---|---|---|
+| #7 | `c0910797205a9650` → `236351bc98f1fe63` | `f08b5d93f964a9c3` → `7021ea6519370224` |
+| #8 | `3689724f21cad786` → `b3d81c5e2b841998` | `77054eda27513e89` → `a86f1b49099638e2` |
+| #12 | `7004ec5a0cce6383` → `0efcaa4d8b1c0cbb` | `9a9e9ad2bcb842bd` → `8166b8a6fa581a9b` |
+| #19 | `57384049e5ab900a` → `f05291f0041ea7d3` | `ad27a5fb42f50a19` → `0e99a58c2744eede` |
+| #27 | `be82d359c93ea226` → `18029922db36228a` | `4868fd910c5a4f03` → `564998f807ee4d46` |
+| #30 | `8a5d83dc0bcbabcf` → `cbfffccd1662b55c` | `f44571607b08fee9` → `9f8336063142e37f` |
 
 One admission takes about 13 ms at 400 passages and grows with the size, because it reads and checks the whole intake index again. A person decides each one.
 
