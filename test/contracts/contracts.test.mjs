@@ -29,6 +29,14 @@ test("paths and scopes cannot escape the repository", () => {
   assert.equal(inScope("src/a.mjs", ["src/"]), true);
   assert.equal(inScope("src-other/a.mjs", ["src/"]), false);
   assert.equal(inScope("src/a.mjs.bak", ["src/a.mjs"]), false);
+  for (const path of ["src/app/../../.github/ci.yml", "src/app/..", "src/app/./a", "src/app//a", "src/app/a\\..\\b", "src/app/a\0", "/src/app/a", "", null, ["src/app/a"]]) assert.equal(inScope(path, ["src/app/", "/", "", "src/app/.."]), false, JSON.stringify(path));
+  for (const path of ["src/app/a.mjs", "src/app/a..b.mjs", "src/app/.env", "src/app/[id].ts", "src/app/b/"]) assert.equal(inScope(path, ["src/app/"]), true, path);
+});
+
+test("the schema and inScope refuse the same paths, also with a line separator", () => {
+  const bad = ["a/../b", "a/./b", "a//b", "/a", "a\\b", "a\u0007", "a/\u2028/../../../etc/x", "a/\u2029/../../b", "a\u2028", "..", "a/.."];
+  for (const path of bad) { const task = structuredClone(samples.task); task.scope.write = [path]; assert.ok(problems("task", task).length, JSON.stringify(path)); assert.equal(inScope(path, ["a/", path]), false, JSON.stringify(path)); }
+  for (const path of ["a/b.mjs", "a/b/", "a/Größe.md", "a/❤️.md"]) { const task = structuredClone(samples.task); task.scope.write = [path]; assert.deepEqual(problems("task", task), [], path); assert.equal(inScope(path, ["a/"]), true, path); }
 });
 
 test("impossible dates and reversed ranges are refused", () => {
