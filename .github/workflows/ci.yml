@@ -31,6 +31,10 @@ jobs:
         shell: bash
         run: |
           if git ls-files | grep -iE '(^|/)node_modules(/|$)'; then exit 1; fi
+      - name: Enforce JavaScript migration inventory
+        run: |
+          python3 -m unittest discover -s migration -p 'test_*.py'
+          python3 migration/check_legacy.py
       - run: npm ci
       - run: npm run check
 
