@@ -7,7 +7,7 @@ import { compare, digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 
 const RISKS = ["low", "medium", "high"];
-const CLASSES = ["public", "internal", "restricted"];
+const CLASSES = ["public", "internal", "confidential", "restricted"];
 const HEX64 = /^[0-9a-f]{64}$/;
 const upTo = (order, value, ceiling) => order.includes(value) && order.includes(ceiling) && order.indexOf(value) <= order.indexOf(ceiling);
 
@@ -20,7 +20,7 @@ export function checkPolicy(p) {
 
 /**
  * registry: [{ candidate, model_id, digest, qualification_version, revoked, qualified: { kind: { evidence_ref, expires_at } },
- *              max_context_tokens, required_bytes, cost_per_accepted_micros | null }]
+ *              max_context_tokens, required_bytes, cost_per_accepted_micros | null, features?: [name], latency_ms_p95?: { kind: ms } }]
  * tools: names of deterministic tools that are installed.
  * min_policy_version, min_qualification: { model_id: version } are the newest ones already used; older ones are refused.
  */
@@ -30,13 +30,15 @@ export function createRouter({ policy, registry, tools = [], min_policy_version 
   const policy_digest = digest(policy);
 
   /**
-   * task: { kind, risk, classification, context_tokens, model_id?, author_family? }
+   * task: { kind, risk, classification, context_tokens, model_id?, author_family?, needs?: [feature], max_latency_ms?, exclude?: [route id] }
+   * needs and max_latency_ms are checked against measured values. An unmeasured one refuses the route.
    * at: contract time. budget_bytes: memory that one machine has free for a model.
    */
   function choose(task, { at, budget_bytes = null }) {
     const now = utcMillis(at), considered = [], usable = [];
     if (Number.isNaN(now)) fail("usage", "bad_time");
     for (const r of policy.routes.filter((x) => x.kinds.includes(task.kind))) {
+      if (task.exclude?.includes(r.id)) continue;
       const no = (gate) => considered.push({ route: r.id, eligible: false, gate });
       if (!upTo(CLASSES, task.classification, r.max_classification)) { no("rights"); continue; }
       if (!upTo(RISKS, task.risk, r.risk_ceiling)) { no("risk"); continue; }
@@ -51,7 +53,8 @@ export function createRouter({ policy, registry, tools = [], min_policy_version 
         : !(m.qualification_version >= (min_qualification[m.model_id] ?? 0)) ? "qualification_downgrade"
         : !q?.evidence_ref ? "not_qualified_for_task" : !(now < utcMillis(q.expires_at)) ? "qualification_expired"
         : !(task.context_tokens <= m.max_context_tokens) ? "context" : budget_bytes === null || !Number.isSafeInteger(m.required_bytes) ? "memory_unknown"
-        : m.required_bytes > budget_bytes ? "memory" : null;
+        : m.required_bytes > budget_bytes ? "memory" : (task.needs ?? []).some((f) => !m.features?.includes(f)) ? "capability"
+        : task.max_latency_ms === undefined ? null : !Number.isFinite(m.latency_ms_p95?.[task.kind]) ? "latency_unknown" : m.latency_ms_p95[task.kind] > task.max_latency_ms ? "latency" : null;
       considered.push({ route: r.id, eligible: gate === null, gate });
       if (gate === null) usable.push({ route: r, model: m });
     }
@@ -69,7 +72,7 @@ export function createRouter({ policy, registry, tools = [], min_policy_version 
     usable.sort((a, b) => (cost(a) === cost(b) ? 0 : cost(a) - cost(b)) || (a.model?.required_bytes ?? 0) - (b.model?.required_bytes ?? 0) || compare(a.route.id, b.route.id));
     return { ...base, decision: "route", reason: usable[0].model === null ? "deterministic_tool" : "lowest_cost_qualified", ...pick(usable[0]) };
   }
-  const pick = (u) => ({ route: u.route.id, executor: u.route.executor, model_id: u.model?.model_id ?? null, model_digest: u.model?.digest ?? null });
+  const pick = (u) => ({ route: u.route.id, executor: u.route.executor, family: u.route.family ?? null, model_id: u.model?.model_id ?? null, model_digest: u.model?.digest ?? null });
   return Object.freeze({ choose, policy_digest });
 }
 
