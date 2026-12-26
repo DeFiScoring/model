@@ -66,7 +66,7 @@ Each document has one normalized text. A passage is a range of it, so `resolve_c
 - A parse has 60 seconds. A workbook with 900,000 filled cells took 20 seconds here before it was refused as too large. A slower machine can run into the limit with a file that another one reads. The file then counts as `refused` (`parser_timeout`) and is never partly read.
 - Original IDs and states come from the source. `verified` in a source is a claim by that source, not an admission.
 - Every test uses synthetic files. No real export has been read.
-- Rollback: see below. Nothing outside the research store changes.
+- Rollback: see below. Outside the research store, an import changes only `DSI_HOME/watermarks/research-index.json`.
 
 ## Rollback example
 
@@ -79,3 +79,5 @@ mv "$DSI_HOME/research/index.before.json" "$DSI_HOME/research/index.json"
 ```
 
 Before the first import there is no `index.json` to copy. To undo that import, move `index.json` away. The same import can run again later. Released knowledge does not change. Use `outdated()` to compare it with the restored store.
+
+The watermark still names the index that was undone. Until the next import, [`restored check`](../recovery/README.md) refuses a backup of this store.

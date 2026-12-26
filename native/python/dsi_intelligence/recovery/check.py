@@ -13,8 +13,8 @@ from typing import Any
 from ..core.canonical import loads, sha256
 from ..core.errors import DsiError, fail, refuse
 from ..core.journal import read_journal
-from ..core.kit import is_digest
-from ..intake.store import read_index
+from ..core.kit import has_exactly, is_digest
+from ..intake.store import index_digest, read_index
 
 #: Folder in the state directory -> its watermark file. These are the places that the commands use.
 JOURNALS = {
@@ -46,12 +46,29 @@ def _object(root: Path, name: Any) -> bytes:
     return data if sha256(data) == name else refuse("object_corrupt")
 
 
-def _research(root: Path) -> dict[str, Any] | None:
-    """The index and every file that it names. A newer index can have held or withdrawn a passage, and nothing here can tell."""
+def _age(digest: str | None, mark: Path) -> tuple[str, str | None]:
+    """A newer index can have held or withdrawn a passage, so only the newest one counts."""
+    if not mark.exists():
+        return "unproven", "no_watermark"
+    seen = loads(mark.read_bytes())
+    if not has_exactly(seen, ["index", "next"]) or not all(v is None or is_digest(v) for v in seen.values()):
+        refuse("watermark_malformed")
+    if digest == (seen["next"] or seen["index"]):
+        return "current", None
+    # An import stopped between its two marks. Either this is the newest index, or a copy from before that import.
+    return ("unproven", "import_unfinished") if seen["next"] and digest == seen["index"] else refuse("index_not_the_newest")
+
+
+def _research(root: Path, mark: Path) -> dict[str, Any] | None:
+    """The index, its age and every file that it names."""
     if not (root / "index.json").exists():
         if (root / "objects").exists() and any(p.is_file() for p in (root / "objects").rglob("*")):
             refuse("index_missing")
-        return None
+        if not mark.exists():
+            return None
+        state, code = _age(None, mark)
+        return {"state": state, "code": code, "entries": 0}
+    state, code = _age(index_digest(root), mark)
     versions = [v for r in read_index(root)["records"].values() for v in r["versions"]]
     seen: set[str] = set()
     # The bytes of a source that was held, withheld or refused were never stored.
@@ -63,7 +80,7 @@ def _research(root: Path) -> dict[str, Any] | None:
             seen.add(v["documents_digest"])
             for d in json.loads(_object(root, v["documents_digest"])):
                 _object(root, d["text_digest"])
-    return {"state": "unproven", "code": "no_watermark", "entries": len(versions)}
+    return {"state": state, "code": code, "entries": len(versions)}
 
 
 def _checked(check: Any, *args: Any) -> dict[str, Any] | None:
@@ -81,7 +98,7 @@ def check_restored(home: str | Path, watermarks: str | Path) -> dict[str, Any]:
     if not root.is_dir() or not marks.is_dir():
         fail("usage", "folder_missing", "the restored folder and the folder of the kept watermarks")
     found = {f: _checked(_journal, root, marks, f, name) for f, name in JOURNALS.items()}
-    found["research"] = _checked(_research, root / "research")
+    found["research"] = _checked(_research, root / "research", marks / "research-index.json")
     for f in _WITHOUT_WATERMARK:
         found[f] = {"state": "unproven", "code": "no_watermark", "entries": None} if (root / f).exists() else None
     stores = [{"store": f, **r} for f, r in sorted(found.items()) if r is not None]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import shutil
 from pathlib import Path
@@ -16,9 +17,9 @@ from moved_home import files_of
 from dsi_intelligence.core.canonical import canonical
 from dsi_intelligence.core.errors import EXIT, DsiError
 from dsi_intelligence.core.journal import Journal
-from dsi_intelligence.intake.store import open_store
+from dsi_intelligence.intake.store import index_digest, open_store
 from dsi_intelligence.recovery import command
-from dsi_intelligence.recovery.check import JOURNALS
+from dsi_intelligence.recovery.check import JOURNALS, check_restored
 
 FIXTURE = Path(__file__).parent / "fixtures" / "moved-home.v1.json"
 #: The fixture has two stores elsewhere, because its tests open them by hand.
@@ -26,6 +27,10 @@ PLACES = {
     "queue/journal.jsonl": "research/queue/journal.jsonl", "marks/q.json": "watermarks/research-queue.json",
     "marks/attempts.json": "watermarks/attempts.json", "marks/verified.json": "watermarks/verified.json",
 }
+
+
+class Crash(Exception):
+    pass
 
 
 class Machine:
@@ -165,6 +170,66 @@ def test_a_source_whose_bytes_were_never_stored_is_no_damage(machine: Machine) -
     assert absent == ["held", "withheld"]
     machine.backup()
     assert line(machine.check()[1], "research") == ("unproven", "no_watermark")
+
+
+def test_the_index_of_the_last_import_is_the_only_current_one(machine: Machine) -> None:
+    research, mark = machine.home / "research", machine.marks / "research-index.json"
+    before = (research / "index.json").read_bytes()
+
+    def restored(faults: Any = lambda _: None, name: str = "a") -> Any:
+        shutil.rmtree(machine.copy, ignore_errors=True)
+        with contextlib.suppress(Crash):
+            import_members(open_store(research, watermark=mark, faults=faults), [{"path": f"{name}.md", "data": f"Synthetic {name}."}])
+        machine.backup()
+        return line(machine.check()[1], "research")
+
+    def crash(at: str) -> Any:
+        def fault(step: str) -> None:
+            if step == at:
+                raise Crash
+        return fault
+
+    # The digest says which index it was, and the store reads it as before.
+    assert restored() == ("current", None)
+    assert json.loads(mark.read_text()) == {"index": index_digest(research), "next": None}
+    index = machine.copy / "research" / "index.json"
+    index.write_bytes(before)
+    assert line(machine.check()[1], "research") == ("refused", "index_not_the_newest")
+    shutil.rmtree(machine.copy / "research")
+    assert line(machine.check()[1], "research") == ("refused", "index_not_the_newest")
+    # Between the marks: the new index is in place, or a copy could still be from before.
+    old = (research / "index.json").read_bytes()
+    assert restored(crash("renamed"), "b") == ("current", None)
+    index.write_bytes(old)
+    assert line(machine.check()[1], "research") == ("unproven", "import_unfinished")
+    index.write_bytes(before)
+    assert line(machine.check()[1], "research") == ("refused", "index_not_the_newest")
+    assert restored(name="c") == ("current", None)
+    for text, code in (("{", "store_unreadable"), ("{}", "watermark_malformed"), ('{"index":"x","next":null}', "watermark_malformed")):
+        mark.write_text(text)
+        assert line(machine.check()[1], "research") == ("refused", code)
+
+
+def test_the_first_import_that_stopped_and_a_mark_inside_the_store(tmp_path: Path) -> None:
+    root, mark = tmp_path / "research", tmp_path / "marks" / "research-index.json"
+    store = open_store(root, watermark=mark)
+    write = store._write_atomic
+
+    def stop(file: Path, data: bytes) -> None:
+        if file.name == "index.json":
+            raise Crash
+        write(file, data)
+
+    store._write_atomic = stop  # type: ignore[method-assign]
+    with pytest.raises(Crash):
+        import_members(store, [{"path": "a.md", "data": "Synthetic."}])
+    assert json.loads(mark.read_text())["index"] is None
+    (tmp_path / "copy" / "research").mkdir(parents=True)
+    out = check_restored(tmp_path / "copy", mark.parent)
+    assert line(out, "research") == ("unproven", "import_unfinished")
+    for inside in (root, root / "mark.json"):
+        with pytest.raises(DsiError, match="watermark_inside_store"):
+            open_store(root, watermark=inside)
 
 
 def test_an_empty_copy_is_not_a_pass_and_folders_are_named(tmp_path: Path) -> None:
