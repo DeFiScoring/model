@@ -64,6 +64,15 @@ After `uses` was added, the same commit was measured again on 26 December 2026. 
 
 Incremental and full builds were equal again.
 
+Since then, an index that was checked while it was read is not checked again. Three runs each, in turn, reading and updating the index of the same commit:
+
+| | Before `uses` | With `uses` | With one check |
+|---|---|---|---|
+| Read and update | 3.0 to 3.2 s | 3.6 to 3.9 s | 2.9 to 3.1 s |
+| Peak memory | about 510 MiB | about 640 MiB | about 740 MiB |
+
+The one check costs memory, because the whole index is frozen. A full build takes 14.2 to 14.6 s, and took 12.9 to 13.6 s before `uses`.
+
 ### At twice the load
 
 `node test/index/measure.mjs [FILES] [RUNS]` times a full build, and an update after one changed file. It also checks that both give the same index. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds. 5 runs.
