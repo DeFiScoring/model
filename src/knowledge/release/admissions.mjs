@@ -37,12 +37,13 @@ export function openAdmissionLog({ dir, watermark }) {
 /**
  * The parts that createAdmission() of src/authority/adapters.mjs asks for. A record is written down inside the effect of
  * the ledger. After a crash, probe() finds out whether it was, so that the decision is not used for nothing.
+ * This log is for real admissions, so `simulated` in the input has no effect.
  * input also has `context` and `authors`, the registered names of the exporter and of who gave the grant.
  */
 export const loggedAdmission = (log) => ({
   operation: "knowledge_admit", subjectOf: admissionSubject, authorsOf: (input) => input.authors,
   admit(input) {
-    const record = admit({ ...input, decision_id: log.next() });
+    const record = admit({ ...input, simulated: false, decision_id: log.next() });
     log.add({ record, context: { ...input.context, authors: input.authors } });
     return record;
   },

@@ -71,6 +71,18 @@ test("a crash between the two records is cleared up by asking the lifecycle", as
   }
 });
 
+test("an announced stop counts before it is durable", async (t) => {
+  // Another process can hold the lock of the authority, so the durable halt comes later. Only the announcement is made here.
+  const { w, e, v } = await at(t, "tests_passed"), n = w.github.effects.length, now = w.clock.now(), ask = () => w.authority.authorize({ actor: w.engineActor.id, operation: "create_draft_pull", workflow: v.id, key: "k", attempt: 1 }, now);
+  assert.equal(ask().decision, "allow"); w.broker.announceHalt(); assert.equal(w.trusted.authority.meta().halted, 0);
+  assert.equal(w.authority.halted(), true); assert.deepEqual([ask().decision, ask().code], ["deny", "authority_halted"]);
+  await e.run(v.id); assert.equal(w.github.effects.length, n, "no effect leaves");
+  // A new review waits. An objection from before stays, and a person's approval is refused by the authority itself.
+  const c = await at(t, "review_requested"), about = { task_id: c.v.task.id, issue: c.v.issue, repo: c.v.repo, revision: c.v.base_sha }, exclude = { id: c.v.author.id, person: c.v.author_person }, what = { kind: "review", subject_kind: "patch", subject: c.v.patch_digest };
+  const x = c.w.sign("reviewer.ada", what), check = (o = {}) => c.w.authority.verify(x, { ...what, epoch: 1, now: c.w.clock.now(), about, exclude, ...o });
+  assert.equal(check(), null); c.w.broker.announceHalt(); assert.deepEqual([check(), check({ historic: true })], ["authority_halted", null]);
+});
+
 test("a halt at the authority stops every effect, ends approvals and keeps objections", async (t) => {
   const { w, l, e, v } = await at(t, "tests_passed"), n = w.github.effects.length; w.broker.halt({ by: "owner.ola", reason: "exercise" });
   assert.deepEqual(await e.step(v.id), { status: "stopped", state: "tests_passed" }); assert.equal(w.github.effects.length, n);
