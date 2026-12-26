@@ -30,8 +30,8 @@ export function literals(query) {
 /** Words that ask where something is or what it says. They describe the question, so a passage does not have to contain them. */
 const LOOKUP = new Set(["show", "say", "find", "defined", "definition", "function", "located", "implemented", "mention", "describe", "explain"].map(stem));
 const order = (docs, scores) => scores.map((score, i) => ({ i, score })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id));
-export const searchable = (d) => `${d.title ?? ""}\n${d.citation.path ?? ""}\n${(d.original_ids ?? []).join(" ")}\n${d.text}`;
-export const bounded = (hay, needle) => { for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) if (!/[\p{L}\p{N}_]/u.test(hay[at - 1] ?? " ") && !/[\p{L}\p{N}_]/u.test(hay[at + needle.length] ?? " ")) return true; return false; };
+const searchable = (d) => `${d.title ?? ""}\n${d.citation.path ?? ""}\n${(d.original_ids ?? []).join(" ")}\n${d.text}`;
+const bounded = (hay, needle) => { for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) if (!/[\p{L}\p{N}_]/u.test(hay[at - 1] ?? " ") && !/[\p{L}\p{N}_]/u.test(hay[at + needle.length] ?? " ")) return true; return false; };
 
 function trigrams(text, dim) {
   const v = new Float64Array(dim);
@@ -75,3 +75,5 @@ export function fuse(docs, lists, { constant = 60, depth = 50 } = {}) {
   for (const [arm, list] of Object.entries(lists)) list.slice(0, depth).forEach(({ i }, r) => { const e = out.get(i) ?? { i, score: 0, ranks: {} }; e.score += 1 / (constant + r + 1); e.ranks[arm] = r + 1; out.set(i, e); });
   return [...out.values()].sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id));
 }
+/** For a stored index, which has to split and match exactly as this file does. */
+export { bounded, searchable };

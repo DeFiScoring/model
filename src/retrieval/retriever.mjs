@@ -23,7 +23,6 @@ const trustOf = (p) => (p.pool === "code" ? "deterministic" : "reviewed");
  * documents: { store, purpose, audience } from openReleaseStore().
  * code: { revision, chunks(), recheck?(ids) } with chunks { id, text, digest, citation, title?, valid_from? }, or null.
  * embedder, vectors, reranker: optional ports. reranker.score(query, texts, { signal }) returns one number per text.
- * code.ranker(docs): optional. Returns an index as buildIndex() does, when the port holds the statistics of a larger pool.
  * exclusion: the evaluation exclusion port. Without it, nothing is eligible.
  */
 export function createRetriever({ documents = null, code = null, exclusion, embedder = null, vectors = {}, reranker = null, config = {}, impact = null }) {
@@ -65,11 +64,13 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     if (had?.key === key) return had.index;
     const index = buildIndex(docs);
     indexes.set(name, { key, index });
+    // A code port that holds only the likely passages brings the word statistics of its whole pool.
+    if (name === "code" && code.ranker) Object.assign(index, code.ranker(docs));
     return index;
   }
 
   async function rankPool(name, docs, query, scope, degraded, signal) {
-    const index = (name === "code" && code.ranker?.(docs)) || indexOf(name, docs), lists = {};
+    const index = indexOf(name, docs), lists = {};
     for (const arm of cfg.arms) {
       if (arm !== "learned") { lists[arm] = index[arm](query); continue; }
       const problem = vectorProblem(vectors[name], embedder, scope);

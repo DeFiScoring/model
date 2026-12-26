@@ -11,7 +11,7 @@ import { excluded } from "../knowledge/release/exclusion.mjs";
 import { compare, digest, sha256 } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
 import { codePool } from "../retrieval/code-pool.mjs";
-import { bounded, buildIndex, literals, searchable, words } from "../retrieval/rank.mjs";
+import { bounded, literals, searchable, words } from "../retrieval/rank.mjs";
 
 const FORMAT = 1, ARMS = ["exact", "lexical"];
 const COLUMNS = ["file", "start", "length", "at", "doc", "count"];
@@ -84,7 +84,8 @@ export function loadCache(dir, key, index) {
 }
 
 /**
- * The code port of createRetriever() for one question: { revision, chunks(), ranker(docs) }.
+ * The code port of createRetriever() for one question: { revision, chunks(), ranker(docs) }. ranker replaces the two functions
+ * of buildIndex() that use statistics of the whole pool.
  * read(paths) returns a Map from path to the bytes of that blob, as for codePool().
  */
 export function questionPort({ cache, index, read, query, depth = 50 }) {
@@ -139,11 +140,10 @@ export function questionPort({ cache, index, read, query, depth = 50 }) {
   return {
     revision: index.commit, chunks: () => chunks,
     ranker(docs) {
-      const local = buildIndex(docs), bags = docs.map((d) => { const m = new Map(); let n = 0; for (const w of words(searchable(d))) { m.set(w, (m.get(w) ?? 0) + 1); n++; } return { m, n }; });
+      const bags = docs.map((d) => { const m = new Map(); let n = 0; for (const w of words(searchable(d))) { m.set(w, (m.get(w) ?? 0) + 1); n++; } return { m, n }; });
       return {
-        ...local,
         lexical(q) { const qs = [...new Set(words(q))]; return docs.map((d, i) => ({ i, score: qs.reduce((s, w) => { const f = bags[i].m.get(w) ?? 0; return f ? s + idf(w) * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * bags[i].n / mean)) : s; }, 0) })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id)); },
-        coverage(q, i) { const qs = [...new Set(words(q))], all = qs.reduce((s, w) => s + idf(w), 0); return all ? qs.reduce((s, w) => s + (bags[i].m.has(w) ? idf(w) : 0), 0) / all : 0; },
+        coverage(q, i, absent = 1) { const qs = [...new Set(words(q))], all = qs.reduce((s, w) => s + idf(w) * (find(w) < 0 ? absent : 1), 0); return all ? qs.reduce((s, w) => s + (bags[i].m.has(w) ? idf(w) : 0), 0) / all : 0; },
       };
     },
   };
