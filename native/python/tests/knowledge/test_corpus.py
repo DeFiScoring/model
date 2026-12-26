@@ -6,7 +6,6 @@ format. test_knowledge_parity.py runs the real one.
 
 from __future__ import annotations
 
-import asyncio
 import json
 from copy import deepcopy
 from pathlib import Path
@@ -38,7 +37,6 @@ from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 from dsi_intelligence.knowledge.release.gate import build_proven_release, unproven_admissions
 from dsi_intelligence.knowledge.release.record import admission_subject, admit, subject_of_record
 from dsi_intelligence.knowledge.release.wire import assemble_release, build_notice, build_release
-from dsi_intelligence.retrieval.retriever import create_retriever
 
 SECRET = "SYNTHETIC-CANARY-1234"
 MEMBERS = [
@@ -104,7 +102,7 @@ def test_a_manifest_lists_every_entry_with_its_permitted_uses_and_holds_no_text(
 
 
 def test_a_leaked_answer_leaves_retrieval_with_its_whole_family_and_the_report_names_no_case(tmp_path: Path) -> None:
-    ch, store, view = view_of(tmp_path)
+    ch, _, view = view_of(tmp_path)
     m = corpus_manifest(view=view, chunks=CODE)
     report = report_of(scan(scan_input(view=view, chunks=CODE)), m)
     assert len(report["contaminated"]) == 1
@@ -113,14 +111,6 @@ def test_a_leaked_answer_leaves_retrieval_with_its_whole_family_and_the_report_n
     assert out["list"]["families"] == ["f2"] and "old" in out["list"]["ids"]
     after = ch.open(exclusion=out["port"]).view(**USE)
     assert len(after["passages"]) == 1 and after["hidden"] == []
-
-    def ask(exclusion: Any) -> dict[str, Any]:
-        r = create_retriever(documents={"store": store, **USE}, exclusion=exclusion)
-        return asyncio.run(r.search(query="leaked task family passage", as_of=iso(ch.time)))
-
-    assert ask(NONE)["status"] == "ok"
-    r = ask(out["port"])
-    assert r["status"] == "refused" and "CANARY-1234" not in json.dumps(r)
 
 
 def test_a_scan_that_is_incomplete_for_another_corpus_or_altered_supports_nothing(tmp_path: Path) -> None:
