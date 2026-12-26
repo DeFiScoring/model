@@ -158,6 +158,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-isolation"
+version = "0.1.0"
+dependencies = [
+ "dsi-authority",
+ "dsi-contracts",
+ "dsi-policy",
+ "getrandom",
+ "rusqlite",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "dsi-policy"
 version = "0.1.0"
 dependencies = [

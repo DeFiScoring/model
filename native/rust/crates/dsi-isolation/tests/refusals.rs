@@ -1,0 +1,130 @@
+//! What is refused before anything runs. These tests need neither root nor a VM.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod common;
+use common::{Repo, disposable, setup, temporary};
+use dsi_isolation::host::Facts;
+use dsi_isolation::limits::Limits;
+use dsi_isolation::runner::{Disposable, Runner, host_refusals};
+use dsi_isolation::tree::{ChangeLimits, Entry, Files, harvest, read_revision, tree_digest};
+use serde_json::json;
+use std::os::unix::fs::{PermissionsExt, symlink};
+
+fn good() -> Facts {
+    Facts { platform: "linux".into(), arch: "x86_64".into(), kernel: "k".into(), boot_id: Some("b".into()), uid: 0, cgroup: Some(2), vm: true, swap: false }
+}
+
+#[test]
+fn an_unsafe_host_is_refused_and_never_relaxed() {
+    assert!(host_refusals(&good(), &disposable()).is_empty());
+    let dir = temporary();
+    let state = dir.path().join("state");
+    let g = good;
+    let cases = [
+        (Facts { platform: "macos".into(), ..g() }, "not_linux"),
+        (Facts { arch: "aarch64".into(), ..g() }, "arch_unsupported"),
+        (Facts { uid: 1000, ..g() }, "not_root"),
+        (Facts { cgroup: None, ..g() }, "cgroup_unavailable"),
+        (Facts { vm: false, ..g() }, "not_a_virtual_machine"),
+        (Facts { cgroup: Some(1), swap: true, ..g() }, "swap_uncontrolled"),
+    ];
+    for (facts, code) in cases {
+        assert_eq!(host_refusals(&facts, &disposable()), [code]);
+        let e = Runner::prepare(dsi_isolation::runner::Setup { facts, ..setup(&state) }).err().unwrap();
+        assert_eq!((e.code.as_str(), e.detail.as_str()), ("host_refused", code));
+    }
+    for (by, yes) in [("", true), ("x", false), ("a name\n", true)] {
+        let d = Disposable { attested_by: by.into(), vm_is_disposable: yes };
+        assert_eq!(host_refusals(&good(), &d), ["vm_disposability_unattested"], "{by:?}");
+    }
+    assert!(!state.exists(), "a refusal leaves nothing behind");
+}
+
+#[test]
+fn limits_outside_their_range_are_refused() {
+    let bad = [
+        json!({ "memory_bytes": 1 }),
+        json!({ "processes": 1e6 }),
+        json!({ "cpu_ms": -1 }),
+        json!({ "tmp_bytes": 65536.5 }),
+        json!({ "wall_ms": "100" }),
+        json!({ "cpu_millicores": null }),
+    ];
+    for b in bad {
+        assert_eq!(Limits::from_value(&b).unwrap_err().code, "limit_out_of_range", "{b}");
+    }
+    assert_eq!(Limits::from_value(&json!({ "network": true })).unwrap_err().code, "limit_unknown");
+    assert_eq!(Limits::from_value(&json!({ "processes": 20 })).unwrap(), Limits { processes: 20, ..Limits::default() });
+    assert_eq!(Limits { wall_ms: i64::MAX, ..Limits::default() }.checked().unwrap_err().detail, "wall_ms");
+}
+
+#[test]
+fn a_hostile_repository_runs_nothing_while_it_is_read() {
+    let r = Repo::new(&[
+        &[("a.txt", Some("original")), (".gitattributes", Some("a.txt filter=x export-subst\n")), (".env", Some("SYNTHETIC=1"))],
+        &[("a.txt", Some("replacement"))],
+    ]);
+    let flag = r.path().join("ran");
+    let touch = format!("touch {}", flag.display());
+    for k in ["filter.x.smudge", "core.fsmonitor", "core.sshCommand"] {
+        r.git(&["config", k, &touch]);
+    }
+    r.git(&["replace", &r.shas[0], &r.shas[1]]);
+    let rev = read_revision(&r.path(), &r.shas[0]).unwrap();
+    assert_eq!(rev.files["a.txt"].content, b"original", "replacement objects are ignored");
+    assert_eq!(rev.masked, [".env"]);
+    assert!(!flag.exists() && !rev.files.contains_key(".env"));
+    for sha in ["main", "HEAD", &r.shas[0][..12], "", "-h"] {
+        assert_eq!(read_revision(&r.path(), sha).unwrap_err().code, "revision_not_pinned", "{sha}");
+    }
+    let tree = r.git(&["rev-parse", "HEAD^{tree}"]);
+    assert_eq!(read_revision(&r.path(), &tree).unwrap_err().code, "revision_not_commit");
+    assert_eq!(read_revision(&r.path(), &"0".repeat(40)).unwrap_err().code, "git_read_failed");
+    symlink("/etc/passwd", r.path().join("link")).unwrap();
+    r.git(&["add", "link"]);
+    r.git(&["commit", "-qm", "link"]);
+    assert_eq!(read_revision(&r.path(), &r.git(&["rev-parse", "HEAD"])).unwrap_err().code, "tree_entry_unsupported");
+}
+
+#[test]
+fn unsafe_output_is_refused() {
+    let base: Files = [("a.txt".to_owned(), Entry::new(b"a".to_vec(), false)), ("gone.txt".to_owned(), Entry::new(b"x".to_vec(), false))].into();
+    type Make = fn(&std::path::Path);
+    let cases: [(&str, Make); 8] = [
+        ("output_symlink", |d| symlink("/etc/passwd", d.join("l")).unwrap()),
+        ("output_special_file", |d| std::fs::hard_link(d.join("a.txt"), d.join("h")).unwrap()),
+        ("output_special_file", |d| {
+            std::fs::write(d.join("s"), "x").unwrap();
+            std::fs::set_permissions(d.join("s"), std::fs::Permissions::from_mode(0o4755)).unwrap();
+        }),
+        ("output_binary", |d| std::fs::write(d.join("b"), [0, 255]).unwrap()),
+        ("output_binary", |d| std::fs::write(d.join("b"), "a\0b").unwrap()),
+        ("output_too_large", |d| (0..60).for_each(|i| std::fs::write(d.join(format!("f{i}")), "x").unwrap())),
+        ("output_too_large", |d| std::fs::write(d.join("big"), "x".repeat(600_000)).unwrap()),
+        ("output_path_refused", |d| {
+            std::fs::create_dir(d.join(".git")).unwrap();
+            std::fs::write(d.join(".git/config"), "x").unwrap();
+        }),
+    ];
+    for (code, make) in cases {
+        let d = temporary();
+        std::fs::write(d.path().join("a.txt"), "a").unwrap();
+        make(d.path());
+        assert_eq!(harvest(d.path(), &base, &[], ChangeLimits::default()).unwrap_err().code, code);
+    }
+    let d = temporary();
+    std::fs::write(d.path().join("a.txt"), "a").unwrap();
+    std::fs::write(d.path().join("n"), "new").unwrap();
+    std::fs::set_permissions(d.path().join("n"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let got: Vec<_> = harvest(d.path(), &base, &[], ChangeLimits::default()).unwrap().iter().map(dsi_isolation::tree::Change::to_value).collect();
+    assert_eq!(got, [json!({ "path": "gone.txt", "mode": null, "content": null }), json!({ "path": "n", "mode": "100755", "content": "new" })]);
+    assert_eq!(harvest(d.path(), &base, &["n", "gone.txt"], ChangeLimits::default()).unwrap(), []);
+}
+
+#[test]
+fn the_digest_of_a_tree_covers_path_mode_and_content() {
+    let one = |p: &str, c: &str, x: bool| tree_digest(&[(p.to_owned(), Entry::new(c.as_bytes().to_vec(), x))].into()).unwrap();
+    // Made with treeDigest() of src/isolation/worktree.mjs at the reference revision.
+    assert_eq!(one("a.txt", "a", false), "d5116d0232234793035a9582b9dfeda63500fcb96c5d8ed7f55aa9cfbd9c276a");
+    let all = [one("a.txt", "a", false), one("b.txt", "a", false), one("a.txt", "b", false), one("a.txt", "a", true)];
+    assert_eq!(std::collections::BTreeSet::from(all).len(), 4);
+}

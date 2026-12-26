@@ -1,0 +1,45 @@
+[package]
+name = "dsi-isolation"
+description = "Runs untrusted commands in a disposable Linux jail and gives back a screened text diff. It refuses when a control is missing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# Tests that need root on a disposable Linux VM. With the feature a host that cannot run them fails. Without it they are
+# not compiled, so nobody can take them for passed.
+jail-tests = []
+
+[dependencies]
+dsi-authority = { path = "../dsi-authority" }
+dsi-contracts.workspace = true
+dsi-policy = { path = "../dsi-policy" }
+getrandom = "=0.4.4"
+rustix = { workspace = true, features = ["fs", "mount", "system"] }
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "jail"
+required-features = ["jail-tests"]
+
+[[test]]
+name = "leased"
+required-features = ["jail-tests"]
+
+[[example]]
+name = "supervisor"
+required-features = ["jail-tests"]
+
+[[example]]
+name = "measure"
+required-features = ["jail-tests"]

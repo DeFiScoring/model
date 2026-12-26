@@ -51,3 +51,33 @@ jobs:
           # An ignored test is not a pass, and neither is a run without tests.
           sys.exit(1 if failed or ignored or filtered or not passed else 0)
           PY
+
+  isolation:
+    name: Rust isolation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: native/rust
+    env:
+      RUST_VERSION: 1.97.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy && rustup default "$RUST_VERSION"
+      - run: cargo fetch --locked
+      - name: Lint and build offline
+        env:
+          CARGO_NET_OFFLINE: "true"
+        run: |
+          cargo clippy --locked -p dsi-isolation --all-targets --features jail-tests -- -D warnings
+          cargo test --locked --release -p dsi-isolation --features jail-tests --no-run
+      - name: Test the real jail as root
+        run: |
+          # This machine is thrown away. The feature makes a host that cannot run the jail fail.
+          sudo env -i PATH="$PATH" HOME=/root CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_NET_OFFLINE=true \
+            cargo test --locked --release -p dsi-isolation --features jail-tests --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/jail.txt"
+          grep -q "test every_probe_passes_here_and_nothing_is_left ... ok" "$RUNNER_TEMP/jail.txt"
+          ! grep -E "^test result: .* [1-9][0-9]* (failed|ignored|filtered out)" "$RUNNER_TEMP/jail.txt"
