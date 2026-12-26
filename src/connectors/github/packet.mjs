@@ -35,18 +35,27 @@ function gapsOf(s) {
   const g = new Set(s.ci.gaps);
   if (!s.pulls_complete) g.add("open_pull_requests_incomplete");
   if (s.pulls.some((p) => p.number !== s.pull && !p.paths_complete)) g.add("changed_paths_incomplete");
+  if (s.pulls.some((p) => p.number !== s.pull && !p.text_complete)) g.add("pull_request_text_incomplete");
+  // GitHub runs the workflow file of the pull request itself. A pass then says less than it seems.
+  const own = s.pulls.find((p) => p.number === s.pull);
+  if (own && !own.paths_complete) g.add("own_changed_paths_incomplete");
+  if (own && s.ci.checks.some((c) => own.paths.includes(c.workflow))) g.add("required_workflow_changed_by_this_pull_request");
+  if (!s.artifacts_complete) g.add("artifacts_incomplete");
+  if (s.artifacts_missing.length) g.add("artifact_missing");
+  if (s.queue_ci) { for (const x of s.queue_ci.gaps) g.add(`queue_${x}`.replace("queue_queue_", "queue_")); if (s.queue_ci.result !== "passed") g.add(s.queue_ci.result === "failed" ? "queue_ci_failed" : "queue_ci_not_proven"); }
   if (s.moved) g.add("revision_moved_during_snapshot");
   if (s.issue.truncated) g.add("issue_text_truncated");
   if (s.ci.result !== "passed") g.add(s.ci.result === "failed" ? "ci_failed" : "ci_not_proven");
   return [...g].sort(compare);
 }
 /** Gaps that hide a possible competitor or a moved base. With one of these there is no plan. */
-const BLOCKING = new Set(["open_pull_requests_incomplete", "changed_paths_incomplete", "revision_moved_during_snapshot"]);
+const BLOCKING = new Set(["open_pull_requests_incomplete", "changed_paths_incomplete", "pull_request_text_incomplete", "revision_moved_during_snapshot"]);
 
-export function buildPacket(snapshot, { scope, profile, budget, maxAgeMs, at, ownership = null, tasks = [] }) {
+/** @param unknown gaps that only the caller can know, such as active_tasks_unknown */
+export function buildPacket(snapshot, { scope, profile, budget, maxAgeMs, at, ownership = null, tasks = [], unknown = [] }) {
   const age = utcMillis(at) - utcMillis(snapshot.observed_at);
   if (!(age >= 0)) fail("usage", "snapshot_from_the_future");
-  const gaps = gapsOf(snapshot);
+  const gaps = [...new Set([...gapsOf(snapshot), ...unknown])].sort(compare);
   const list = conflicts(snapshot, { scope, issue: snapshot.issue.number, ownership, tasks });
   const blocked = [
     ...(age > maxAgeMs ? ["stale_snapshot"] : []), ...(snapshot.issue.state !== "open" ? ["issue_not_open"] : []),
@@ -69,7 +78,7 @@ export function buildPacket(snapshot, { scope, profile, budget, maxAgeMs, at, ow
   const packet = {
     schema: "dsi.github-packet.v1", repo: snapshot.repo, issue: snapshot.issue.number, base_branch: snapshot.branch, pull: own && { number: own.number, head_sha: own.head_sha, from_fork: own.from_fork },
     snapshot_digest: source, observed_at: snapshot.observed_at, status: blocked.length ? "blocked" : "ready", blocked_by: blocked,
-    requested_write: scope.write, excluded: scope.exclude, conflicts: list, gaps, ci: snapshot.ci, evidence, task,
+    requested_write: scope.write, excluded: scope.exclude, conflicts: list, gaps, ci: snapshot.ci, queue_ci: snapshot.queue_ci, artifacts: snapshot.artifacts, artifacts_missing: snapshot.artifacts_missing, evidence, task,
   };
   return Object.freeze({ packet: freeze(packet), digest: digest(packet) });
 }
@@ -81,6 +90,8 @@ function freeze(v) { if (v && typeof v === "object") { Object.values(v).forEach(
 export function invalidations(packet, fresh, { at, maxAgeMs, ownership = null, tasks = [] }) {
   const r = new Set();
   if (packet.repo !== fresh.repo || packet.issue !== fresh.issue.number) fail("usage", "snapshot_of_another_issue");
+  // A blocked packet never had a plan, so there is nothing that could still be valid.
+  if (packet.status !== "ready") r.add("packet_is_blocked");
   if (utcMillis(fresh.observed_at) < utcMillis(packet.observed_at)) r.add("older_snapshot");
   if (!(utcMillis(at) - utcMillis(fresh.observed_at) <= maxAgeMs)) r.add("stale_snapshot");
   if (packet.base_branch.sha !== fresh.branch.sha || packet.base_branch.name !== fresh.branch.name) r.add("base_moved");
@@ -95,5 +106,7 @@ export function invalidations(packet, fresh, { at, maxAgeMs, ownership = null, t
   if (digest(conflicts({ ...fresh, pull: packet.pull?.number ?? null }, { scope, issue: packet.issue, ownership, tasks })) !== digest(packet.conflicts)) r.add("conflicts_changed");
   for (const g of gapsOf(fresh)) if (BLOCKING.has(g)) r.add(g);
   if (packet.ci.result !== fresh.ci.result && packet.ci.sha === fresh.ci.sha) r.add("ci_changed");
+  if (packet.queue_ci?.sha === fresh.queue_ci?.sha && packet.queue_ci?.result !== fresh.queue_ci?.result) r.add("queue_ci_changed");
+  if (digest(packet.artifacts) !== digest(fresh.artifacts)) r.add("artifacts_changed");
   return [...r].sort(compare);
 }

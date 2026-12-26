@@ -111,9 +111,16 @@ export const httpTransport = ({ token = null, fetch: f = globalThis.fetch, clock
   return { status: r.status, headers: Object.fromEntries([...r.headers].filter(([k]) => KEEP.has(k))), body: await r.text(), at: clock().toISOString() };
 };
 
-/** Records each exchange, without request headers, so that no credential reaches the file. */
-export const recordingTransport = (inner, log) => async (req) => {
-  const r = await inner(req);
+/** Answers of an earlier recording, for conditional requests. */
+export const cacheFrom = (log) => new Map(log.filter((e) => e.status === 200 && e.headers?.etag).map((e) => [e.url, { etag: e.headers.etag, body: typeof e.body === "string" ? e.body : JSON.stringify(e.body), link: e.headers.link ?? null }]));
+
+/**
+ * Records each exchange, without request headers, so that no credential reaches the file. An answer "not modified"
+ * is recorded with the body it stands for, so that the new recording can be replayed alone.
+ */
+export const recordingTransport = (inner, log, cache = new Map()) => async (req) => {
+  const r = await inner(req), old = r.status === 304 ? cache.get(req.url) : null;
+  if (old) { log.push({ url: req.url, conditional: true, revalidated: true, status: 200, headers: { etag: old.etag, ...(old.link ? { link: old.link } : {}) }, body: old.body, at: r.at }); return r; }
   log.push({ url: req.url, conditional: "if-none-match" in req.headers, status: r.status, headers: r.headers ?? {}, body: r.body, at: r.at });
   return r;
 };

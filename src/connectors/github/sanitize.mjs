@@ -40,5 +40,18 @@ export function sanitize(value, max = 500) {
   return { text: points.slice(0, max).join(""), redactions: [...redactions].sort(), truncated };
 }
 
+/**
+ * A repository path without hidden characters and secrets. Each segment is cleaned alone, so the directory stays right.
+ * `altered` tells the caller that the real path differs, so a comparison with it proves nothing.
+ */
+export function cleanPath(value) {
+  const path = value.split("/").map((part) => {
+    let text = part.replace(ANSI, "").replace(HIDDEN, "").replace(CONTROL, "");
+    for (const [name, re, to = `[${name}]`] of SECRETS) if (["token", "credential", "hex_key"].includes(name)) text = text.replace(re, to);
+    return text;
+  }).join("/");
+  return { path, altered: path !== value };
+}
+
 /** One line of sanitized text for a title, a name or a label. */
 export const line = (value, max = 200) => sanitize(typeof value === "string" ? value.replace(/\s+/g, " ") : value, max).text;
