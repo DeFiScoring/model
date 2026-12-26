@@ -29,8 +29,9 @@ class Answer(NamedTuple):
     err: str
 
 
-def run(program: list[str], argv: list[str], cwd: Path) -> Answer:
-    done = subprocess.run([*program, *argv], cwd=cwd, env=environment(), stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+def run(program: list[str], argv: list[str], cwd: Path, home: Path | None = None) -> Answer:
+    env = environment() | ({"DSI_HOME": str(home)} if home else {})
+    done = subprocess.run([*program, *argv], cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     return Answer(done.returncode, done.stdout.decode(), done.stderr.decode())
 
 
@@ -40,9 +41,16 @@ def without_notes(text: str) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def error_code(text: str) -> str:
+def error_code(text: str) -> tuple[str, str]:
     """Kind and code of an error. The rest of the line is for people and can differ."""
-    return ":".join(part.strip() for part in text.split("\n")[0].split(":")[:2])
+    kind, _, rest = text.split("\n")[0].partition(":")
+    return kind, rest.split(":")[0].strip()
+
+
+def same_error(was: str, now: str) -> bool:
+    """Node itself wrote some of the old texts. They hold a sentence and no code, and then only the kind counts."""
+    old, new = error_code(was), error_code(now)
+    return old == new or (old[0] == new[0] and " " in old[1])
 
 
 def contract_cases(folder: Path) -> list[list[str]]:
@@ -73,6 +81,65 @@ def compat_cases(legacy: Path, website: Path) -> list[list[str]]:
     ]  # fmt: skip
 
 
+def small_repository(folder: Path) -> tuple[str, str]:
+    """A repository with two commits. The dates are fixed, so both versions see the same IDs."""
+    repo = folder / "repo"
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+    env = environment() | {"GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
+    commits = []
+    for files in (
+        {
+            "src/a.mjs": "export function twice(n) {\n  return n * 2;\n}\n",
+            "src/b.mjs": 'import { twice } from "./a.mjs";\nexport const four = twice(2);\n',
+            "README.md": "# Small\n",
+        },
+        {"src/a.mjs": "export function twice(n) {\n  return n + n;\n}\n", "src/c.ts": "export type Pair = [number, number];\n"},
+    ):
+        if not repo.exists():
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        for name, text in files.items():
+            (repo / name).parent.mkdir(exist_ok=True)
+            (repo / name).write_text(text)
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-qm", "x"], check=True, env=env)
+        commits.append(subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip())
+    return commits[0], commits[1]
+
+
+def stories(folder: Path) -> list[list[list[str]]]:
+    """Command lines that belong together. Each list starts with an empty private directory."""
+    one, two = small_repository(folder)
+    repo = ["--repo", str(folder / "repo"), "--name", "example/small", "--rev", two]
+    (folder / "bad.json").write_text("{")
+    (folder / "empty.json").write_text("{}")
+    (folder / "none").mkdir()
+    bad, empty = str(folder / "bad.json"), str(folder / "empty.json")
+    index = [["index", "build", *repo], ["index", "build", *repo], ["index", "find", *repo, "twice"], ["index", "find", *repo, "nothing"]]
+    index += [["index", "impact", *repo, "src/a.mjs"], ["index", "impact", *repo, "--from", one], ["index", "cite", *repo, "src/a.mjs"], ["index", "cite", *repo, "gone"]]
+    return [
+        index,
+        [["index", "update", *repo, "--from", one], ["index", "find", *repo, "Pair"]],
+        [["index", "find", *repo, "twice"], ["index", "build", *repo[:-1], "none"]],
+        [["inference", "status"], ["inference", "stop"], ["inference", "status"], ["inference", "enable"], ["inference", "status"]],
+        [["intake", "status"], ["intake", "review"], ["intake", "discover", str(folder / "none")], ["intake", "history", "x"], ["intake", "decide", bad]],
+        [["intake", "import", str(folder / "none")], ["intake", "register", empty], ["intake", "status"]],
+        [["release", "prepare", empty, "--at", "2026-01-01T00:00:00Z"], ["release", "prepare", bad, "--at", "2026-01-01T00:00:00Z"], ["release", "prepare", empty]],
+        [["research", action, empty, "--at", "2026-01-01T00:00:00Z"] for action in ("check", "maintain", "plan")],
+        [["research", "plan", empty, empty, "--at", "2026-01-01T00:00:00Z"], ["research", "check", empty, "--at", "now"]],
+        [["route", "--kind", kind] for kind in ("summary", "repair", "explain", "code", "nope")],
+        [["route", "--kind", "explain", "--risk", "high"], ["route", "--kind", "explain", "--classification", "secret"], ["route", "--kind", "explain", "--context", "-1"]],
+        [["ask", "--revision", two, "--release", "none", "--path", "README.md", "What is this?"], ["ask", "--revision", "x", "--release", "none", "y"]],
+        [["retrieval", "scenarios"]], [["retrieval", "independent"]], [["retrieval", "bench"]], [["retrieval", "bench", "--rows"]],
+        [["authority", "explain", code] for code in ("policy_expired", "session_not_open", "nope")],
+        [["authority", "check-policy", bad], ["authority", "check-policy", empty], ["authority", "status"]],
+        [["github", "check", "--request", empty], ["github", "record", "--request", bad], ["github", "packet", "--request", empty]],
+        *([[name], [name, "nope"], [name, "--nope"], [name, "--nope=1", "x"]] for name in NATIVE),
+    ]  # fmt: skip
+
+
+NATIVE = [c["name"] for c in COMMANDS if c["legacy"] and c["state"] == "native" and c["name"] not in ("contract", "compat", "ownership")]
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     p.add_argument("--legacy", type=Path, required=True)
@@ -87,20 +154,28 @@ def main() -> int:
         cases += [form for name in names for form in (["help", name], [name, "--help"])]
         cases += contract_cases(Path(folder)) + compat_cases(legacy, a.website.resolve())
 
-        def compare(argv: list[str]) -> str | None:
-            was, now = run(old, argv, legacy), run(new, argv, legacy)
+        def compare(argv: list[str], homes: tuple[Path, Path] | None = None) -> str | None:
+            was, now = run(old, argv, legacy, homes and homes[0]), run(new, argv, legacy, homes and homes[1])
             helps = not argv or "help" in argv or "--help" in argv
             text = without_notes(now.out) if helps and now.out else now.out
-            same = (was.code, was.out, error_code(was.err)) == (now.code, text, error_code(now.err))
+            same = (was.code, was.out) == (now.code, text) and same_error(was.err, now.err)
             return None if same else f"{' '.join(argv)[:120]}\n  was {was.code} {was.out[:300]!r} {was.err[:200]!r}\n  now {now.code} {now.out[:300]!r} {now.err[:200]!r}"
 
+        def follow(item: tuple[int, list[list[str]]]) -> list[str | None]:
+            number, story = item
+            homes = (Path(folder) / f"old-{number}", Path(folder) / f"new-{number}")
+            return [compare(argv, homes) for argv in story]
+
+        # A command that is not connected yet is refused, and the last lines below count that.
+        told = [story for story in stories(Path(folder)) if story[0][0] in NATIVE]
         with ThreadPoolExecutor(4) as pool:
             differ = [d for d in pool.map(compare, cases) if d]
+            differ += [d for found in pool.map(follow, enumerate(told)) for d in found if d]
     for d in differ:
         print(d)
     waiting = [c["name"] for c in COMMANDS if c["state"] == "pending"]
     refused = [n for n in waiting if run(new, [n], legacy).code == 6]
-    print(f"command lines: {len(cases)}, {len(differ)} differ")
+    print(f"command lines: {len(cases) + sum(map(len, told))}, {len(differ)} differ")
     print(f"commands: {len(names) - len(waiting)} of {len(names)} native, {len(refused)} of {len(waiting)} others refused")
     return 1 if differ or len(refused) != len(waiting) else 0
 
