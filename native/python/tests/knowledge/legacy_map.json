@@ -43,7 +43,8 @@
     "tests/knowledge/test_corpus.py::test_a_manifest_lists_every_entry_with_its_permitted_uses_and_holds_no_text"
    ],
    "a leaked answer leaves retrieval with its whole family, and the report names no case": [
-    "tests/knowledge/test_corpus.py::test_a_leaked_answer_leaves_retrieval_with_its_whole_family_and_the_report_names_no_case"
+    "tests/knowledge/test_corpus.py::test_a_leaked_answer_leaves_retrieval_with_its_whole_family_and_the_report_names_no_case",
+    "tests/knowledge/test_contamination_in_search.py::test_a_search_refuses_when_only_a_leaked_answer_would_match"
    ],
    "a scan that is incomplete, for another corpus or altered supports nothing": [
     "tests/knowledge/test_corpus.py::test_a_scan_that_is_incomplete_for_another_corpus_or_altered_supports_nothing"
