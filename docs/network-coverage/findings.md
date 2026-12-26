@@ -7,11 +7,12 @@ State of 2026-12-26. All inputs are synthetic. A difference on a synthetic input
 | `6f483efd7ae75cefc3a2544af292173508a89386` | First check, sections 3 and 4 |
 | `63b52140a13e7120e976744206e263e5ac4e7c6d` | Website PR 1582 before its merge |
 | `7c638794f5a8fa9101e690931517721b9c13602c` | Website `main` of 25 December. The failed-read defects were found here |
-| `fe8ebacdc4711d25e405d65d59e47bca9daf757d` | Website `main` of 26 December. **Section 1 describes this one** |
+| `fe8ebacdc4711d25e405d65d59e47bca9daf757d` | Website `main` earlier on 26 December. Same results |
+| `20c862eb6628e5eee81782a7945ea31152b3c5e4` | Website `main` later on 26 December. **Section 1 describes this one** |
 
 ## 1. What still holds on current `main`
 
-"Served" means that an entry point reaches the code through imports. Both were traced: `worker/index.js` (243 modules) and `worker/analysis-workflow-entry.js` (41 modules).
+"Served" means that an entry point reaches the code through imports. Both were traced: `worker/index.js` (251 modules) and `worker/analysis-workflow-entry.js` (41 modules).
 
 | Finding | On current `main` | Kind | Served |
 |---|---|---|---|
@@ -26,7 +27,7 @@ State of 2026-12-26. All inputs are synthetic. A difference on a synthetic input
 | Aave rounding by version | **By design.** V3.0 and v3.7 differ in 317 of 2,000 cases placed at the boundary | Version difference | No |
 | Coverage input checks | **Fixed**, except that one network with two families and a rank that contradicts the cap are accepted | Defect | No, a research script |
 
-Also fixed on 25 December: replacement at the same or a lower height, replacement of finalized history in those cases, zero and oversized threshold shocks, and debt below the smallest unit.
+Also fixed on 25 December: replacement at the same or a lower height, replacement of finalized history in those cases, zero and oversized threshold shocks, and debt below the smallest unit. On 26 December `position-math.js` began to round its displayed percentages once instead of twice, and the replay module to refuse a manifest that does not name its pool, provider, code hash and ABI. Neither changes a finding here.
 
 ### The alert check
 
@@ -93,9 +94,9 @@ These hold for generated rates up to about 25% a year. For 2,000 accounts placed
 
 | Evidence | Digest |
 |---|---|
-| Coverage comparison, all revisions | `51de97fc3b6bab27e444cf7a9e8e129c1000c243c65c5d9725ec2f20a815e864` |
-| Recheck of the earlier findings, current `main` | `74751be04b378b75efe788733ea57533066c31812faff29b2e3b05d7d0590873` |
-| Served readers, 23 cases and 2,000 accounts, current `main` | `842b6e34d583ec03042f1c8ffa565bfee6700bed2a74cc8c4050e71b1749ced5` |
+| Coverage comparison, all revisions | `0334f508373b3c88d91e5b58520751a563c04ef6d9d73e83293fe71d79dbb32b` |
+| Recheck of the earlier findings, current `main` | `0e99891fca848a9b6d73742bd732534d98ccf8624e5a8ea123ae4bce73e15a1f` |
+| Served readers, 23 cases and 2,000 accounts, current `main` | `c1a94c7cab4c184df107568b0ea819ba2c166ee0191a62e010fb90ea9504fc6a` |
 | The same at `7c638794` | `8f48df68415be05697e28bc867a0838b7e15c6d9b475173a36d33fa9addf4910` |
 
 ## 3. First check: coverage calculator and website PR 1582

@@ -1,0 +1,125 @@
+# Acceptance evidence for issues 20, 21, 22, 23, 24, 46 and 50
+
+**None of these issues can be closed yet.** Each asks a second person to repeat the checks from a clean checkout, and that has not happened. A merged pull request does not replace it.
+
+Everything here runs on invented data. Nothing was measured on a live network, a real account or a real market. Quoted text is the name of a test. `acceptance.test.mjs` fails when a quoted test no longer exists.
+
+## #20 Assurance
+
+| Asked for | Shown by |
+|---|---|
+| An upgrade ends the old assurance and keeps historical answers | "an executed upgrade invalidates the claim and leaves the earlier answer unchanged", "property: later knowledge never changes an as-of answer, and only a clean claim is shown as verified" |
+| A scope mismatch or a disputed incident is never shown as verified | "a mismatched or unidentifiable deployment is never verified", "incidents: disputed blocks, confirmed needs review, a corrected date keeps both answers" |
+| Unexecuted proposal | "an unexecuted proposal changes nothing and is listed" |
+| Withdrawn report | "a withdrawn report stops applying from the day that is known" |
+| Dependency change | "dependency change: declared assumptions invalidate, undeclared ones need review, older ones do not count" |
+
+**Open:** reviewed records of real protocols, which need an approved intake. The three research documents were not accessible. The dossiers of #19 are not reviewed.
+
+## #21 Chains
+
+| Asked for | Shown by |
+|---|---|
+| No orphan supports a current claim | "property: no orphaned observation supports a current claim, on every network, through restarts and late messages" |
+| A disagreement about a final block stops the projection | "two different finalized hashes at one height halt", "providers: a fork is not decided by majority, and a finalized conflict is worse" |
+| Each network has its own rules, or is stated as unsupported | "nine networks, each research-only, with product decisions unchanged and sources pinned", "Solana: the regime follows the epoch, and an unknown epoch is an error" |
+| Nothing is rebuilt from a stream alone | "a log stream without headers supports nothing" |
+| Replayed logs and a wrong chain | "replayed messages add nothing; a different log set for one block halts", "identity: a shared final block decides, not the label" |
+| Late layer-2 batch | "L2: batch delay, L1 inclusion and L1 reorg" |
+| Skipped slot, depth change, gap, deep fork | "Solana: skipped slots are proven by parent links; an unlinked slot is a gap", "Bitcoin: depth is policy, has no default and never reads as finalized", "missing header or log set is a gap, never an empty block", "deep forks: the limit is inclusive, and a branch below the start is an unknown ancestor" |
+
+**Open:** finality evidence from a real network, and cost, latency and service terms of a real provider. Both need approved access.
+
+## #22 Ingestion
+
+| Asked for | Shown by |
+|---|---|
+| A repeat has no second effect | "duplicates, attempt replay, attempt reuse and conflicting revisions", "property: every fault plan converges on the fault-free ledger" |
+| A partial crawl keeps the last complete cohort, with its age | "cohorts: a partial crawl keeps the last complete cohort and shows its age" |
+| An as-of answer does not see a later correction | "as-of reads never see a later correction, and the original stays in history" |
+| A stale failure is never a fresh zero | "cache: errors are not misses, failures are never values, future knowledge is not served" |
+| Reorg, timeout, one feed under two names, interrupted checkpoint | "reorg: orphaned rows vanish from the moment it is known, the replacement counts once", "exhausted retries stop with a reason and leave the checkpoint where it was", "identical upstream feeds are one source; disagreement is disputed", "an injected crash comes after exactly that many writes, and counts as a try" |
+| Late revision, missing manifest | "an older restatement that arrives late does not replace the newer one", "a cohort counts subjects that read as values, not rows" |
+| Smallest failing seed | "a seeded checkpoint defect is caught and reduced to one fault" |
+
+**Open:** the behaviour of the real stores under concurrency.
+
+## #23 Lending
+
+| Asked for | Shown by |
+|---|---|
+| Exactly one at the boundary, below one after a one-cent move, a separate state without debt | Golden cases 001, 002 and 003 |
+| Integer results match exactly | "Python and JavaScript references agree on every golden case and 2,000 generated snapshots", "a second implementation agrees on 4,000 generated cases at the boundary" |
+| A healthy account never hides a breach in another | Golden case 014, "several positions: never pooled, and a market that did not answer is not an empty market" |
+| Threshold plus and minus one unit, 6, 8 and 18 decimals, rounding ties, a missing price | Golden cases 005, 008, 010, 015 and 016 |
+| Reordered events | "events: arrival order and duplicates have no economic effect" |
+| Changed expected values are noticed | "changing any one expected number makes this checker fail" |
+| A failed read stays a failed read | "a failed read never looks like a fall of the health factor", "property: a verdict holds for every value of the unread fields, and none is withheld without need" |
+
+**Open:** a review of the formulas by an independent mathematician or protocol specialist. The Python versions have the same author as the code, so they find slips and not misreadings of a contract.
+
+## #24 Risk
+
+| Asked for | Shown by |
+|---|---|
+| Every scenario can be repeated from evidence, seed and assumptions | "a scenario record reproduces from evidence, seed and assumptions; tampering shows" |
+| Shared exposure is counted once | "correlated collateral: wrappers resolve to one backing that is counted once", "dependencies: one holding counts once for each thing it reaches" |
+| Thin tails, unknown dependence and no convergence give a range or no answer | "sparse tails abstain and report only the worst observation", "dependence: unknown stays the full range, known marginals give sharp bounds", "round limit: the shortfall is a range, not a number" |
+| Constant prices, gaps, illiquid venues, frozen governance | "constant prices are degenerate, not zero risk", "gaps: no return across a gap, counted missing, and drawdown becomes a lower bound", "illiquid venue: eligible debt stays unpaid when no bid breaks even", "governance freeze: debt is eligible and nothing is repaid" |
+| One oracle behind several markets, extreme leverage | "common oracle: two feed names with one upstream are one group; unknown upstream is flagged", "extreme leverage ends in a shortfall, not in negative collateral" |
+| Separate stresses are compared without a probability | "bounds and verdicts are consistent for every pair", "the comparison is complete, repeatable, and carries no probability" |
+
+**Open:** a mathematical review. Any use as a probability needs real, held-out data, which is #25.
+
+## #46 Network coverage
+
+| Asked for | Shown by |
+|---|---|
+| Malformed input never gives a plausible share | "inputs that cannot support the calculation are refused, without repeating them" |
+| Shares are bounded and match a separate calculation | "properties hold on 400 generated snapshots", "the separate Python implementation agrees on every case" |
+| A recommendation has a date, confidence and rights, and activates nothing | "a record that scores, activates, overstates or hides a gap is refused", "the result carries its provenance and grants nothing" |
+| A late correction | "a later correction never changes what was known earlier" |
+
+**Open:** the authorized historical market-cap file, without which the product's figure cannot be repeated, and a sourced comparison of adoption between the networks.
+
+## #50 Anomalies
+
+| Asked for | Shown by |
+|---|---|
+| Later data and mirrors confirm nothing | "no future information: cutting the tape at T leaves every verdict up to T unchanged", "a mirror cannot corroborate, not even when it starts to claim another upstream" |
+| Too little history gives "unknown" | "without calibration for a subject there is no attribution", "few updates support an abstention, fewer support nothing" |
+| A correction replaces the explanation and keeps the first one | "a correction keeps the first verdict and adds the recomputed one" |
+| Zero spread, a wrong time, another schema, a confirmed fork | "zero dispersion uses the floor: below it nothing, above it a change", "a reading whose time disagrees with its own block is a clock error", "an unknown schema is harmless only while independent sources confirm the value", "a reported reorganization counts only from two independent sources" |
+
+**Open:** the finality rule was changed after the fifth independent set showed the gap. It has no independent score. A sixth set, frozen before its author reads the rule, was asked for.
+
+## All seven
+
+| Asked for | Shown by |
+|---|---|
+| Submitted values do not appear in errors | `refusals.test.mjs` in this area, "inputs that cannot support the calculation are refused, without repeating them", "malformed observations are refused by the field at fault, without echoing content" |
+| No outside effect | "domain modules import only each other and the shared digest: no files, network, processes, clock or unseeded randomness" |
+| Comparison with the pinned website | "the lending readers that the product serves, before and after the website's fix". It needs a clone and is skipped without one, which is not a pass |
+| Time and size at one and two times the work | [Module guide](README.md#time-at-one-and-two-times-the-work) |
+
+## Repeat the checks
+
+Use a clean checkout and a person who wrote none of it.
+
+```bash
+npm ci
+```
+
+```bash
+DSI_WEBSITE_REPO=DIR npm run check
+```
+
+```bash
+node test/domain/replay/workload.mjs --blocks 4000 --cases 3000 --against origin/main
+```
+
+```bash
+node --expose-gc test/domain/replay/performance.mjs
+```
+
+Record the revision, the versions, the counts of passed, failed and skipped tests, and each difference from this page.

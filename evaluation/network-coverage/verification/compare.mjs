@@ -22,7 +22,7 @@ const runUpstream = (repo, LOCK, jobs) => withPinned(repo, LOCK.commit, LOCK.fil
 
 export const leg = (side, scaled, lt, over = {}) => ({ side, scaled: BigInt(scaled), index: RAY, decimals: 8, price: ONE, ...(side === "collateral" ? { lt } : {}), ...over });
 function manifest(legs) {
-  const m = { schema: "aave-replay-manifest/1", chain_id: 1, market: "synthetic", implementation: { id: "synthetic", code_hash: "x", valid_from_block: 0, valid_to_block: 9 }, reserves: {}, oracle_rounds: {}, governance: [], events: [], reads: [], headers: { 1: "h1", 2: "h2" }, cutoff: { block: 2, hash: "h2" }, ranges: [[2, 2]], start_state: { block: 1, hash: "h1", available: true, indices: {}, accounts: { a: {} } } };
+  const m = { schema: "aave-replay-manifest/1", chain_id: 1, market: "synthetic", pool: "p", addresses_provider: "a", abi: { digest: "x" }, implementation: { id: "synthetic", code_hash: "x", valid_from_block: 0, valid_to_block: 9 }, reserves: {}, oracle_rounds: {}, governance: [], events: [], reads: [], headers: { 1: "h1", 2: "h2" }, cutoff: { block: 2, hash: "h2" }, ranges: [[2, 2]], start_state: { block: 1, hash: "h1", available: true, indices: {}, accounts: { a: {} } } };
   legs.forEach((l, i) => {
     const k = `r${i}`, x = String(l.index);
     m.reserves[k] = { asset_mode: "standard", decimals: l.decimals, lt_bps: l.lt ?? 0 }; m.start_state.indices[k] = { liquidity_index: x, variable_borrow_index: x }; m.oracle_rounds[k] = { price: String(l.price), block: 1 };

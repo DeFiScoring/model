@@ -1,7 +1,7 @@
 {
   "schema": "dsi.coverage-upstream-lock/1",
   "note": "Read as Git objects from the website. No source is copied into this repository.",
-  "commit": "fe8ebacdc4711d25e405d65d59e47bca9daf757d",
+  "commit": "20c862eb6628e5eee81782a7945ea31152b3c5e4",
   "files": {
     "worker/handlers/cron.js": "e22df5d0ed386bbe14b450014f29e959b8411386c6b58a1fb3b01aaf32f41ccb",
     "worker/handlers/defi.js": "e3d12b289773857755a002d9fb12c644e6f519e8f37fe70d98a2c0f12f0e3c3b",
