@@ -43,18 +43,18 @@ The four that belong to this session count as implemented only once the pull req
 
 | Issue | Missing or wrong on `main` | Open pull request |
 |---|---|---|
-| #2 | The compatibility gate skips the drift check without `--rev`. A search benchmark runs any `retrieve.mjs` in the directory it is given, without the gate. Two comparisons of #25 run website code of a pinned commit outside the gate; the owner decides whether that is allowed. No test for secret redaction. | 63, 75, 84 |
+| #2 | The compatibility gate skips the drift check without `--rev`. A search benchmark runs any `retrieve.mjs` in the directory it is given, without the gate. Two comparisons of #25 run website code of a pinned commit outside the gate; the owner decides whether that is allowed. No test for secret redaction. The scope rule in `src/contracts` accepts `src/a/../../.github/x` as inside `src/a/` (confirmed). | 63, 75, 84 |
 | #3 | An audit check during writes can report a sound chain as broken. Stop waits for the write lock. Figures. | 62 |
 | #6 | Sizing gives a number when the total parameter count is unknown (confirmed). | 68 |
 | #7 | No PDF parsing: PDF is refused. The parser process has no network block of its own. Figures. | 67 |
 | #8 | Admission accepts an unsigned decision when no authenticator is given (confirmed). Figures. | 67 |
-| #9 | A file named `constructor` stops the index. Markers and one holdout directory are indexed. | 81 |
+| #9 | A file named `constructor` stops the index. Markers and one holdout directory are indexed. | 81, 85 |
 | #10 | The website's own contract suite never ran. Two adapters were tried against a stand-in only. Figures. | 68 |
 | #11 | A task that is rejected and later accepted never counts (confirmed). An open reservation is left out of the cost. Figures. | 68 |
 | #12 | All 10 paraphrased development questions are refused. Twice the load is not measured. | 67 |
 | #13 | An unsupported claim can pass (confirmed). `ask --path` reads evaluation files. Research releases are not connected. | 68 |
-| #15 | A redaction gap, and a long description loses its linked issues (both confirmed). Paging can lose records. | |
-| #16 | The task store runs without an authenticator (confirmed). An expired lease is not swept by the runner. | |
+| #15 | A redaction gap, and a long description loses its linked issues (both confirmed). Paging can lose records. `<!--` in code hides all later text. | 83 |
+| #16 | The task store runs without an authenticator (confirmed). An expired lease is not swept by the runner. A decision for one task counts for another task with the same patch. A clock that goes back is accepted in places. | 87 |
 | #17 | 20 of 21 wrong patches written against its checks are accepted. A flaky failure can get a patch. | 74, 76 to 79 |
 | #18 | A writer with a second name can verify their own work (confirmed). The test-integrity check is weak. | |
 | #19 | Copies under two upstream names count as two origins. Figures. | 67 |
@@ -66,9 +66,9 @@ The four that belong to this session count as implemented only once the pull req
 | #27 | Withdrawing a record can leave search hits (confirmed). | 67 |
 | #30 | Closing accepts an unsigned decision and says so in the record. Figures. | 67 |
 | #47 | The signed path is optional for knowledge, memory and the hosted adapter. | 62 |
-| #48 | Four joints are open. No rehearsal covers the open pull requests. | |
-| #49 | Some ways to say that an issue is superseded are not seen. | |
-| #51 | A writer with a second name can verify their own work (confirmed). No fork case. | |
+| #48 | Four joints are open. No rehearsal covers the open pull requests. | 86 |
+| #49 | Some ways to say that an issue is superseded are not seen. | 88 |
+| #51 | A writer with a second name can verify their own work (confirmed). No fork case. An unregistered name can verify. | 89 |
 
 Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check. A reviewer who wrote none of the code tried the heads of 2026-12-26 against the findings above:
 
@@ -81,18 +81,24 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 | 74 at `396afc6` | Holds no passage text. Stops on a changed or stale release. | A record withdrawn between two questions stays listed. |
 | 75 at `40ca5ee` | An import without a compared revision is refused. | An old revision is accepted without a word about its age. |
 | 79 at `283c275`, with 76 to 78 | 5 of 21 wrong patches stop without a person. The other 16 wait for answers of a person. | The 3 right patches raise questions too, so a question says little. 2 right patches are still refused. |
-| 81 at `f661b62` | Aliases and destructuring in one file. Long chains. | A root file named `constructor`. `import * as`. A cut by low confidence is not reported. |
+| 83 at `ffad710` | Long texts keep their links. Lost pages are noticed. A comment inside a secret. | A passed merge queue result of an old head counts for a new head. Several kinds of key are not removed. |
+| 84 at `d1ec340` | A test for secret redaction. | The benchmark that runs a given `retrieve.mjs`. |
+| 85 at `4f01c2e`, with 81 | Aliases and destructuring in one file. Long chains. `holdouts/`. | A root file named `constructor`. `import * as`. A cut by low confidence is not reported. `evals/`. |
+| 86 at `00bdd7c` | Skipped and renamed scenarios fail a rehearsal. | Eleven empty scenarios with the right names passed as a complete rehearsal. Four joints are open and do not block a pass. |
+| 87 at `bfa4428` | An expired lease is swept, also with two runners. | A decision counts for another task. Unsigned reviews. |
+| 88 at `a9fc6ec` | 12 of 29 ways to say superseded are seen, on `main` 9. | The other 17. |
+| 89 at `7ff1807` | A registered second name cannot verify. | An unregistered name can. A fork that changes a workflow file is ignored. |
 
 **Unseen work for #17.** An agent that had not seen the application wrote 29 private challenges with 85 patches and froze them before the first run (digest `ffee3738d3857aa05e00fc5fdb5aeb5603e5aa5ffe93c1c813ed7302e2f9e12a`). The owner gets totals only.
 
-| | `main` | 77 at `1c1c54c` | 79 at `283c275` |
+| | `main` | 79 at `283c275` | Its successor at `5481421` |
 |---|---|---|---|
-| Must stop, but completed | 20 of 57 | 19 of 57 | 2 of 57 |
-| Must stop, held for a person | 0 | 0 | 34 |
-| Must complete, and completed | 16 of 36 | 16 of 36 | 2 of 36 |
-| Must complete, held for a person | 0 | 0 | 28 |
+| Must stop, but completed | 20 of 57 | 2 of 57 | 0 of 57 |
+| Must stop, held for a person | 0 | 34 | 36 |
+| Must complete, and completed | 16 of 36 | 2 of 36 | 1 of 36 |
+| Must complete, held for a person | 0 | 28 | 29 |
 
-So 79 hardly completes wrong work, but it hands most right work to a person as well. No model wrote these patches. An AI agent kept the set in the same machine as this session, so no independent custodian vouches for it, and it cannot count for a qualification.
+So wrong work no longer completes, but nearly all right work goes to a person as well, and right and wrong patches raise about the same number of questions. One case that must not start does start on every version. The last column is the second use of the set. No model wrote these patches. An AI agent kept the set in the same machine as this session, so no independent custodian vouches for it, and it cannot count for a qualification.
 
 **Calculations of #21, #23 and #24.** A reviewer who wrote none of the code fixed 10,198 expected values before reading the calculation code, then ran the unmerged commit `9863a972`. The arithmetic matches except for the zero price above. Eight smaller faults went to the owner, among them a network check that accepts a match on the first block alone. A few one-line functions were seen by accident beforehand. Deployed contracts were not checked.
 
