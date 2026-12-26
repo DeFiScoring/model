@@ -6,13 +6,13 @@ Independent agents reviewed each issue at `main` 3cf2387ce80285349d18102180e1afe
 
 "Review" is the verdict at 3cf2387. "Repair" names the commit that answers it, with its test.
 
-**A second review followed on 26 December 2026.** Sessions 02 and 06 attacked the repairs. Their findings and the answers are under each issue. The last repairs have been tested by their author only, so the review has to be repeated once more.
+**A second review followed on 26 December 2026.** Sessions 02 and 06 attacked the repairs. Their findings and the answers are under each issue. A third round found more, and its repairs are named there too. The last repairs have been tested by their author only, so the review has to be repeated once more.
 
 ## #2 Bootstrap and website lock
 
 Repairs: 40ca5ee in https://github.com/DeFiScoring/model/pull/75, and d1ec340 in https://github.com/DeFiScoring/model/pull/84.
 
-Second review: the shared function `inScope` took `src/app/../../x` for a path inside `src/app/`. Repaired in b52ce05, https://github.com/DeFiScoring/model/pull/95. The gate did not say how old its comparison was, and of two `--rev` the last one won. Repaired in 57561ca.
+Second review: the shared function `inScope` took `src/app/../../x` for a path inside `src/app/`. Repaired in b52ce05, https://github.com/DeFiScoring/model/pull/95. The gate did not say how old its comparison was, and of two `--rev` the last one won. Repaired in 57561ca. Third round: a line separator hid a `..` from the path rule, also in the schema. Repaired in c60dbef. An exclude rule still compares the exact letter case.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -65,7 +65,7 @@ Second review: a file named `constructor` stopped the build, the confidence limi
 
 Repairs: ffad710 in https://github.com/DeFiScoring/model/pull/83. Tests are in `test/connectors/github/evidence.test.mjs`.
 
-Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed.
+Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed. Third round: a queue run against an older base still passed, and a packet could be checked without its pull request. Repaired in 63cf8c1.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -99,7 +99,7 @@ Second review, serious: a merge queue run of an older head still counted after a
 
 Repairs: 13dbb36 in https://github.com/DeFiScoring/model/pull/88. Tests are in `test/planning/connector.test.mjs`.
 
-Second review: several phrasings for a replaced issue were missed, and conditions and questions were counted. Repaired in d6c8e03.
+Second review: several phrasings for a replaced issue were missed, and conditions and questions were counted. Repaired in d6c8e03. Third round: that repair lost statements that `main` reads, such as "Superseded by #2, so this can be closed." Repaired in c81e4b9. 480 generated sentences show no further loss.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -125,7 +125,7 @@ Second review: several phrasings for a replaced issue were missed, and condition
 
 Repairs: bfa4428 in https://github.com/DeFiScoring/model/pull/87. Tests are in `test/orchestration/trust.test.mjs`.
 
-Second review, serious: a review decision counted for another task with the same patch. Repaired in a3bda86 and d89743b. An overdue review, a clock that goes back and unclear file entries are refused since b0210f1. Still open: one person with two names is only known to the adapter in https://github.com/DeFiScoring/model/pull/62.
+Second review, serious: a review decision counted for another task with the same patch. Repaired in a3bda86 and d89743b. An overdue review, a clock that goes back and unclear file entries are refused since b0210f1. Third round, serious: the digest of a patch does not name its task, so an approval of a person could settle two tasks. Since cf504fe the signature check is told the task, repository and base, and the store refuses a used decision for other work. Still open: a check that ignores the task, and one person with two names is only known to the adapter in https://github.com/DeFiScoring/model/pull/62.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -157,7 +157,7 @@ Second review: Session 06 ran 93 private cases against 5481421. The author has n
 | 57 where the work must stop | **0** (`main`: 20) | 36 | 11 | 10 |
 | 36 where the work should complete | **1** | 29 | 4 | 2 |
 
-So no wrong patch completed, but almost every correct one needs a person too. Wrong and correct patches raise equally many questions, so the questions do not separate them yet. One of the 11 stopped cases only started and was not stopped by a check. a048169 counts such cases on their own. Loading a process module through `getBuiltinModule` is refused since a6c5f96.
+So no wrong patch completed, but almost every correct one needs a person too. A repeat at a6c5f96 gave the same end for every case. Wrong and correct patches raise equally many questions, so the questions do not separate them yet. One of the 11 stopped cases only started and was not stopped by a check. a048169 counts such cases on their own. Loading a process module through `getBuiltinModule` is refused since a6c5f96.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -183,7 +183,7 @@ So no wrong patch completed, but almost every correct one needs a person too. Wr
 
 Repairs: 00bdd7c in https://github.com/DeFiScoring/model/pull/86. Tests are in `test/integration/stack/stack.test.mjs`.
 
-Second review, serious: empty scenarios with the right names gave a pass. Repaired in cfccd17: the scenario files must equal those of the harness. An open joint is listed and does not stop a pass, which is on purpose.
+Second review, serious: empty scenarios with the right names gave a pass. Repaired in cfccd17: the scenario files must equal those of the harness. Third round, serious: the program that is loaded before the tests could replace them too. Since dada959 the comparison covers it and every test file that the scenarios reach. Product code that changes the test runner is left to the review. An open joint is listed and does not stop a pass, which is on purpose.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -207,7 +207,7 @@ Second review, serious: empty scenarios with the right names gave a pass. Repair
 
 Repairs: 7ff1807 in https://github.com/DeFiScoring/model/pull/89. Tests are in `test/operations/claims.test.mjs` and `guards.test.mjs`.
 
-Second review, serious: another pull request that opened after the start was ignored. Repaired in 3a2c32e. A receipt from the future, unknown threads, an authority with its own answers and one person in two spellings are refused since 59a06f6. Still open: a verifier that the registry does not know is compared by name only.
+Second review, serious: another pull request that opened after the start was ignored. Repaired in 3a2c32e. A receipt from the future, unknown threads, an authority with its own answers and one person in two spellings are refused since 59a06f6. Third round: one person in two spellings could fill both review roles. Repaired in 4a84374. Still open: a verifier that the registry does not know is compared by name only.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
