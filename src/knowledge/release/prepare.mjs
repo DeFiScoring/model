@@ -1,6 +1,6 @@
 // Prepares a release for the people who decide: what each source permits, what each passage still needs, and what an
 // admitted record lost since. It decides nothing, admits nothing and signs nothing.
-import { canonical, compare, digest, fail, isUtc, utcMs } from "../../intake/kit.mjs";
+import { canonical, compare, digest, fail, isUtc, utcMs, sameIdentity } from "../../intake/kit.mjs";
 import { DsiError } from "../../lib/errors.mjs";
 import { decisionVersion } from "./admissions.mjs";
 import { excluded } from "./exclusion.mjs";
@@ -48,6 +48,7 @@ export function prepareRelease({ candidates, grants, framings, exclusion, log = 
     if (!usable.length) blockers.push(own.length ? problems[0] : "no_grant");
     // Which of two grants applies is a decision, so it is not made here.
     if (usable.length > 1) blockers.push("several_grants");
+    if (usable.length === 1 && sameIdentity(usable[0].reviewer, candidate.exported_by)) blockers.push("exporter_reviewed_rights");
     const framing = Object.hasOwn(framings, record_id) ? framings[record_id] : null, input = { candidate, grant: usable[0], framing };
     if (framing === null) blockers.push("no_framing"); else if (usable.length) { const why = codeOf(() => admissionSubject(input)); if (why) blockers.push(why); }
     if (typeof framing?.review_expires_at === "string" && utcMs(framing.review_expires_at) <= utcMs(at)) blockers.push("review_expired");

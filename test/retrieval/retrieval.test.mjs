@@ -235,3 +235,7 @@ test("a document passage carries the access class of its record, and a code pass
   const { documents } = make([doc("x", "The bridge locks collateral.")]), unlabelled = { ...documents, store: { ...documents.store, view: (o) => { const v = documents.store.view(o); return { ...v, passages: v.passages.map(({ access_class: _a, ...q }) => q) }; } } };
   assert.equal((await ask(createRetriever({ documents: unlabelled, exclusion: NONE }), "bridge collateral")).passages[0].access_class, null, "a missing class is not hidden");
 });
+test("the benchmark runs no file from a website checkout, because the import gate has not allowed one", async () => {
+  await assert.rejects(command.run(["bench", "--website", "/nowhere"], { out() {} }), { code: "ERR_PARSE_ARGS_UNKNOWN_OPTION" });
+  for (const f of fs.readdirSync(new URL("../../src/retrieval/", import.meta.url), { recursive: true }).filter((x) => x.endsWith(".mjs"))) assert.doesNotMatch(fs.readFileSync(new URL(`../../src/retrieval/${f}`, import.meta.url), "utf8"), /\bimport\(/, f);
+});
