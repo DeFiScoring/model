@@ -25,7 +25,7 @@ export function submissionPermission({ bundle, who, tool, id, requested_at, expi
  */
 export async function submitDraft({ parts, bundle_digest, verifiers, transport, broker, permission, session, approval, now }) {
   if (!(transport instanceof MockGitHub) || transport.kind !== 'mock') stop('refused', 'live_transport_disabled');
-  const bundle = buildBundle(parts, { verifiers, now });
+  const bundle = buildBundle(parts, { verifiers, now, withdrawn: (id) => broker.withdrawn(id) });
   if (bundle.bundle_digest !== bundle_digest) stop('drift', 'bundle_changed');
   if (!bundle.ready) stop('refused', 'bundle_not_ready', bundle.blockers.join(','));
   if (permission.operation !== 'pr_submit' || permission.inputs.length !== 1 || permission.inputs[0].digest !== bundle.bundle_digest) stop('refused', 'permission_for_another_bundle');

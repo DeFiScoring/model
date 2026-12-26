@@ -1,0 +1,18 @@
+{
+  "schema": "dsi.decision-paths.v1",
+  "$comment": "Every place outside this module that acts on somebody's decision. A test finds these places in the source and refuses one that is not listed. needs: signed = only through the authority; simulated = may run without, because the result says that it is a simulation; policy = a fixed local rule, no person; git = the reviewed file in Git is the evidence; report = the result authorizes nothing. without: what a direct call with a decision that the caller wrote does today. open: what is still missing, or null.",
+  "paths": [
+    { "file": "src/knowledge/release/record.mjs", "owner": 8, "needs": "signed", "operation": "knowledge_admit", "adapter": "createAdmission", "without": "accepted", "open": "The record does not say that nobody checked the decision." },
+    { "file": "src/memory/admission.mjs", "owner": 27, "needs": "signed", "operation": "experience_admit", "adapter": "createAdmission", "without": "accepted_and_marked", "open": "The default has to become a refusal." },
+    { "file": "src/memory/store.mjs", "owner": 27, "needs": "signed", "operation": "experience_admit", "adapter": "createAdmission", "without": "accepted_and_marked", "open": "The default has to become a refusal." },
+    { "file": "src/research/queue.mjs", "owner": 30, "needs": "signed", "operation": "gap_close", "adapter": "createResearch", "without": "accepted_and_marked", "open": "The default has to become a refusal." },
+    { "file": "src/orchestration/store.mjs", "owner": 16, "needs": "signed", "operation": "task_review", "adapter": "createScheduler", "without": "accepted_and_marked", "open": "Resolving and adopting are refused without a check. Reviews are not." },
+    { "file": "src/engineering/repair.mjs", "owner": 17, "needs": "signed", "operation": "task_review", "adapter": "createScheduler", "without": "refused", "open": null },
+    { "file": "src/routing/hosted.mjs", "owner": 29, "needs": "signed", "operation": "hosted_send", "adapter": "createHostedGate", "without": "accepted_stub_only", "open": "The stub has no check of its own." },
+    { "file": "src/inference/grants.mjs", "owner": 10, "needs": "policy", "operation": null, "adapter": null, "without": "refused", "open": "dsi ask uses a fixed local rule instead of the broker." },
+    { "file": "src/compat/gate.mjs", "owner": 2, "needs": "git", "operation": null, "adapter": null, "without": "accepted", "open": null },
+    { "file": "evaluation/protocol/record.mjs", "owner": 4, "needs": "report", "operation": null, "adapter": null, "without": "refused", "open": "The check is the caller's. Nobody may pass one that accepts test identities." },
+    { "file": "evaluation/protocol/gates.mjs", "owner": 4, "needs": "report", "operation": null, "adapter": null, "without": "pending", "open": null },
+    { "file": "src/assistant/review.mjs", "owner": 13, "needs": "signed", "operation": null, "adapter": null, "without": "accepted_and_marked", "open": "The authority has no operation for a review of a claim.", "pending": 68 }
+  ]
+}

@@ -34,7 +34,7 @@ export function approvalProblem(a, { principals, expected, epoch, now, maxAgeMs,
   const d = a.decision;
   const who = Object.hasOwn(principals, d.decided_by.id) ? principals[d.decided_by.id] : null;
   if (!who || who.kind !== 'human' || d.decided_by.role !== 'human-owner' || !who.approves?.includes(expected.operation)) return 'approver_not_authorized';
-  if (d.decided_by.id === expected.actor) return 'approver_is_actor';
+  if (d.decided_by.id === expected.actor || who.names?.includes(expected.actor)) return 'approver_is_actor';
   if (!decisionSignatureValid(a, who.public_key)) return 'approval_signature';
   if (d.kind !== 'human-approval' || d.outcome !== 'allow' || d.subject.kind !== expected.subject_kind || d.subject.digest !== expected.binding || d.policy_digest !== policyDigest) return 'approval_mismatch';
   if (a.epoch !== epoch) return 'approval_stale_epoch';

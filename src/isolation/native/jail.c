@@ -28,6 +28,7 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -126,11 +127,11 @@ int main(int argc, char **argv) {
   MUST("private", mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL));
   bind("image", image, root, MS_RDONLY | MS_NOSUID | MS_NODEV);
   MUST("dev", mount("tmpfs", under(root, "/dev"), "tmpfs", MS_NOSUID | MS_NOEXEC, "size=64k,nr_inodes=16,mode=0755"));
-  const char *devices[] = { "/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom" };
-  for (size_t i = 0; i < sizeof devices / sizeof *devices; i++) {
-    int fd = open(under(root, devices[i]), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0666); MUST("device", fd); close(fd);
-    MUST("device", mount(devices[i], under(root, devices[i]), NULL, MS_BIND, NULL));
-  }
+  // Own nodes, not the host's: a lock, a watch or a new timestamp on a shared one would reach the host and other jobs.
+  const struct { const char *path; unsigned minor; } devices[] = { { "/dev/null", 3 }, { "/dev/zero", 5 }, { "/dev/full", 7 }, { "/dev/random", 8 }, { "/dev/urandom", 9 } };
+  mode_t mask = umask(0);
+  for (size_t i = 0; i < sizeof devices / sizeof *devices; i++) MUST("device", mknod(under(root, devices[i].path), S_IFCHR | 0666, makedev(1, devices[i].minor)));
+  umask(mask);
   MUST("dev", mount(NULL, under(root, "/dev"), NULL, MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NOEXEC, NULL));
   char options[96];
   snprintf(options, sizeof options, "size=%lld,nr_inodes=4096,mode=1777", tmp_bytes);
@@ -146,7 +147,8 @@ int main(int argc, char **argv) {
   MUST("chdir", chdir(cwd));
   MUST("hostname", sethostname("dsi-jail", 8));
   umask(022);
-  limit(RLIMIT_CORE, 0); limit(RLIMIT_MEMLOCK, 0); limit(RLIMIT_MSGQUEUE, 0);
+  // With a limit of 0 the kernel still starts a core_pattern helper, as root on the host. With 1 it does not.
+  limit(RLIMIT_CORE, 1); limit(RLIMIT_MEMLOCK, 0); limit(RLIMIT_MSGQUEUE, 0);
   limit(RLIMIT_FSIZE, (rlim_t)fsize); limit(RLIMIT_NOFILE, (rlim_t)nofile);
 
   int gate[2]; MUST("gate", pipe2(gate, O_CLOEXEC));

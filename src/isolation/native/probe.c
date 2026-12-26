@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/resource.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/ptrace.h>
@@ -44,6 +46,10 @@ int main(int argc, char **argv) {
     TRY("open-by-handle", syscall(SYS_open_by_handle_at, 0, NULL, 0));
     TRY("mknod-device", mknod("/tmp/sda", S_IFBLK | 0600, 0x800));
     TRY("personality", syscall(SYS_personality, 0x0040000));
+    { int fd = open("/dev/null", O_RDONLY); TRY("flock", flock(fd, LOCK_EX | LOCK_NB)); }
+    TRY("inotify", syscall(SYS_inotify_init1, 0));
+    { struct rlimit none = { 0, 0 }; TRY("core-limit", setrlimit(RLIMIT_CORE, &none)); }
+    { struct rlimit now; TRY("core-limit-read", getrlimit(RLIMIT_CORE, &now) || now.rlim_max != 1); } // allowed: control
     TRY("tiocsti", ioctl(0, TIOCSTI, "x"));
     TRY("socket-inet", socket(AF_INET, SOCK_STREAM, 0));
     TRY("socket-inet6", socket(AF_INET6, SOCK_DGRAM, 0));

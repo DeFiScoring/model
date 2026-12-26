@@ -20,13 +20,23 @@ export const OPERATIONS = Object.freeze({
   store_adopt: op('scheduler', ['evidence']),
   gap_close: op('research', ['evidence'], { kind: 'review', person: true }),
   hosted_send: op('hosted', ['permission']),
-  // Simulated lifecycle only (#51). Nothing here releases or deploys anything.
+  // Says that a reviewer will not judge this. A separate operation, so it can never be read as a review.
+  review_abstain: op('scheduler', ['patch', 'evidence'], { kind: 'review', outcomes: ['abstain'] }),
+  // Simulated lifecycle only (#51). Nothing here releases or deploys anything. One operation for each consequence: the
+  // person who signs sees which one it is, and the policy can give each to other people.
   release_decide: op('operations', ['release'], { outcomes: ['allow', 'deny'] }),
-  workflow_resolve: op('operations', ['task']),
+  workflow_restart: op('operations', ['task']),
+  workflow_rollback: op('operations', ['task']),
+  workflow_close: op('operations', ['task']),
+  lifecycle_restart: op('operations', ['task']),
+  lifecycle_adopt: op('operations', ['task']),
   authority_resume: op('authority', ['permission']),
+  clock_reset: op('authority', ['permission']),
   operation_resolve: op('authority', ['receipt']),
   trust_policy_update: op('authority', ['contract']),
 });
+/** The operation for each step of the simulated lifecycle that a person decides, by the name that #51 uses. */
+export const LIFECYCLE = Object.freeze({ release: 'release_decide', resume: 'workflow_restart', rollback: 'workflow_rollback', close: 'workflow_close', resume_all: 'lifecycle_restart', adopt: 'lifecycle_adopt' });
 /** What a decision is worth. It follows from the registered principal, never from the decision itself. */
 export const ASSURANCE = Object.freeze({ human: 'human-approval', model: 'model-review', tool: 'automated-check' });
 const DAY = 86_400_000;
@@ -75,12 +85,13 @@ export function loadTrustPolicy(value) {
   const keys = new Map();
   for (const [issuer, iss] of Object.entries(policy.issuers)) for (const k of iss.keys) keys.set(k.keyid, { ...k, issuer, key: publicKeyFrom(k.public_key), from: utcMillis(k.not_before), to: utcMillis(k.not_after) });
   const principal = (id) => (typeof id === 'string' && Object.hasOwn(policy.principals, id) ? policy.principals[id] : null);
+  const aliasesOf = (id) => { const x = principal(id)?.identity.toLowerCase(); return x ? Object.keys(policy.principals).filter((k) => policy.principals[k].identity.toLowerCase() === x) : [id]; };
   return Object.freeze({
     policy, digest: digest(policy), epoch: policy.epoch, principal,
     keyOf: (id) => keys.get(id) ?? null,
     identityOf: (id) => principal(id)?.identity.toLowerCase() ?? null,
-    aliasesOf: (id) => { const x = principal(id)?.identity.toLowerCase(); return x ? Object.keys(policy.principals).filter((k) => policy.principals[k].identity.toLowerCase() === x) : [id]; },
+    aliasesOf,
     /** Registrations for the capability broker, so that one file names everybody. Approvals go through the ledger. */
-    brokerPrincipals: () => Object.fromEntries(Object.entries(policy.principals).filter(([, w]) => w.status === 'active').map(([id, w]) => [id, w.kind === 'human' ? { kind: 'human', roles: [], approves: [] } : { kind: w.kind, roles: [...w.roles] }])),
+    brokerPrincipals: () => Object.fromEntries(Object.entries(policy.principals).filter(([, w]) => w.status === 'active').map(([id, w]) => [id, w.kind === 'human' ? { kind: 'human', roles: [], approves: [], names: aliasesOf(id) } : { kind: w.kind, roles: [...w.roles], names: aliasesOf(id) }])),
   });
 }

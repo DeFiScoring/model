@@ -24,7 +24,7 @@ async function submission(t) {
   const ledger = Ledger.install({ authority: h.authority, policy: trustPolicy(keys, { principals: { 'agent-a': model('agent-a', ['python-ml-engineer', SUBMITTER]), 'agent-b': model('agent-b', ['independent-code-reviewer']), 'agent-c': model('agent-c', [SUBMITTER]) } }) });
   const broker = new Broker({ authority: h.authority, principals: ledger.trust.brokerPrincipals(), tools: TOOLS, approvals: ledger.brokerApprovals() });
   const github = new MockGitHub({ heads: { [REPO]: { main: h.sha } } }); const approve = signer({ ledger, clock: h.clock, keys });
-  const bundle = buildBundle(parts, { verifiers: h.verifiers, now: h.clock.t }); let n = 0;
+  const bundle = buildBundle(parts, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn }); let n = 0;
   const prepare = (o = {}, actor = 'agent-c') => {
     n += 1; const session = broker.openSession({ actor, role: SUBMITTER, purpose: 'submit', task_id: 'task-1', ttl_ms: 600_000 });
     const p = submissionPermission({ bundle, who: { actor: { id: actor, role: SUBMITTER, kind: 'model' }, task_id: 'task-1', purpose: 'submit' }, tool: { name: 'pr-submitter', ...TOOLS['pr-submitter'] }, id: `submit.n${n}`, requested_at: h.utc(h.clock.t), expires_at: h.utc(h.clock.t + 60_000) });
@@ -45,7 +45,7 @@ test('submission: one signature covers ledger and broker, once', async (t) => {
   assert.equal((await submit(prepare())).status, 'already_done', 'another approval for the same bundle');
   const asked = submissionRequest({ bundle, parts, permission: s.permission, issue: 18 });
   assert.equal(ledger.standing(asked), null, 'the evidence report of #18 can rely on it');
-  h.authority.announceStop(); assert.equal(ledger.standing(asked), 'halted'); h.authority.endStop();
+  h.authority.announceStop(); assert.equal(ledger.standing(asked), 'halted'); h.authority.endStop(h.authority.stops());
   assert.equal(broker.authorize({ permission: s.permission, session: s.session, lease: null, approval: s.envelope }).decision, 'deny');
   assert.equal(github.pulls.length, 1);
   assert.equal(ledger.verifyAudit().ok, true);

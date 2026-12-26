@@ -76,7 +76,7 @@ export class Ledger {
           if (good) this.#a.observeTime(raw);
           return this.#a.audit({ at: Math.max(meta.last_seen_ms, good ? raw : 0), event, ...fields, code });
         });
-      } catch { /* nothing can be recorded: still a refusal */ }
+      } catch { if (code === 'halted') this.#a.noteRefusal({ event, ...fields, code }); /* else nothing can be recorded: still a refusal */ }
       return { status: 'refused', code, audit_id };
     }
   }
@@ -209,9 +209,9 @@ export class Ledger {
     return { status: this.#a.tx((now, meta) => this.#record(r, found, { code: 'reconciled', by: sha256(String(by)), found: true }, now, meta), { whileStopping: true }) };
   }
 
-  /** What a person signs to state the outcome of an operation that nobody can probe. */
+  /** What a person signs to state the outcome of an operation that nobody can probe. It names the attempt: a later one can have ended differently. */
   resolution(op_key, state, context) {
-    const input_digest = digest({ schema: 'dsi.operation-resolution.v1', op_key, state });
+    const attempt = this.#last(String(op_key))?.attempt ?? 0; const input_digest = digest({ schema: 'dsi.operation-resolution.v2', op_key, attempt, state });
     return { operation: 'operation_resolve', audience: 'authority', ...context, input_digest, patch_digest: null, subject: { kind: 'receipt', digest: input_digest } };
   }
   /** Both records change in one transaction, so a crash leaves no half-used statement. */
@@ -219,6 +219,8 @@ export class Ledger {
     const request = this.resolution(op_key, state, context);
     return this.#tx('operation.resolve', this.#fields(request), (now, meta) => {
       const r = this.#last(String(op_key));
+      // Another attempt can have begun since the request was built.
+      if (this.resolution(op_key, state, context).input_digest !== request.input_digest) refuse('operation_not_open');
       if (!r || !['done', 'not_done'].includes(state) || !['started', 'unknown'].includes(r.state)) refuse('operation_not_open');
       // Whoever ran the operation does not also certify how it ended.
       const b = this.#begin(envelope, { ...request, authors: [...new Set([...request.authors, r.actor])] }, now, meta);
@@ -251,7 +253,7 @@ export class Ledger {
   /**
    * The `approvals` port of the capability broker. The broker then accepts the same envelope as the ledger, but only
    * for an operation that the ledger has started, so one signature covers both and neither can be used alone.
-   * resume: the request fields for a restart. The ledger is halted then, so the decision is checked directly and
+   * resume: the request fields for a restart or a clock reset. The ledger is halted then, so the decision is checked directly and
    * the new epoch makes it single use.
    */
   brokerApprovals({ resume = null } = {}) {
@@ -260,9 +262,9 @@ export class Ledger {
       decision: (e) => statement(e).decision,
       problem: (e, { expected, permission = null, epoch, now }) => {
         if (e === null || e === undefined) return 'approval_required';
-        if (expected.operation === 'authority_resume') {
+        if (['authority_resume', 'clock_reset'].includes(expected.operation)) {
           if (!resume || !this.#current()) return 'approver_not_authorized';
-          const request = { operation: 'authority_resume', audience: 'authority', ...resume, input_digest: expected.binding, patch_digest: null, subject: { kind: 'permission', digest: expected.binding } };
+          const request = { audience: 'authority', ...resume, operation: expected.operation, input_digest: expected.binding, patch_digest: null, subject: { kind: 'permission', digest: expected.binding } };
           return checkDecision(e, request, this.#context(now, { epoch })).code === null ? null : 'approval_mismatch';
         }
         if (safeDigest(e) === null || permission === null) return 'approval_malformed';

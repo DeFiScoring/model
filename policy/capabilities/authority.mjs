@@ -11,24 +11,33 @@
 // grant, lease and unused approval in the restored copy, and stays halted
 // until a human resumes it. The anchor must not live in the same backup set.
 import { DatabaseSync } from 'node:sqlite';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, rmSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { canonical, sha256 } from '../../src/lib/canonical.mjs';
 import { DsiError } from '../../src/lib/errors.mjs';
+import { pause, Queue, RefusalLog } from './side-files.mjs';
 
 export const SCHEMA_VERSION = 1;
 const ZERO = '0'.repeat(64);
 
 export class AuthorityError extends DsiError {
-  constructor(code) { super(/rolled_back|schema/.test(code) ? 'drift' : /missing|corrupt/.test(code) ? 'unavailable' : 'refused', code); }
+  constructor(code) { super(/rolled_back|schema/.test(code) ? 'drift' : /missing|corrupt|broken|disk|unavailable/.test(code) ? 'unavailable' : 'refused', code); }
 }
+
+/** A full or failing disk is not a damaged file, and the operator does something else about it. */
+const diskProblem = (e) => (e?.errcode === 13 || e?.code === 'ENOSPC' ? 'disk_full' : [10, 14].includes(e?.errcode & 255) ? 'authority_unavailable' : 'authority_corrupt');
 
 const DB_FILE = 'authority.sqlite';
 const ANCHOR_FILE = 'anchor.sqlite';
 // Exists only while somebody is stopping everything. A file needs no database
-// lock, so it works at once however many writers are waiting.
+// lock, so it works at once however many writers are waiting. Each request has
+// its own file: finishing one stop must not end a later one.
 const STOP_FILE = 'stopping';
+const QUEUE_DIR = 'waiting';
+const REFUSED_FILE = 'refused';
 const AUDIT_BATCH = 500;
+const BUSY_MS = 10_000;
 
 const DDL = `
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL, generation INTEGER NOT NULL, epoch INTEGER NOT NULL, halted INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL);
@@ -49,7 +58,7 @@ function attach(dir, anchorDir) {
   const db = new DatabaseSync(join(dir, DB_FILE));
   // Rollback-journal mode, not WAL: SQLite commits attached files atomically
   // only in rollback-journal mode.
-  db.exec('PRAGMA busy_timeout = 10000; PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; PRAGMA trusted_schema = OFF;');
+  db.exec(`PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; PRAGMA trusted_schema = OFF;`);
   db.prepare('ATTACH DATABASE ? AS anchor').run(join(anchorDir, ANCHOR_FILE));
   db.exec('PRAGMA anchor.journal_mode = DELETE; PRAGMA anchor.synchronous = FULL;');
   return db;
@@ -71,7 +80,7 @@ export function createAuthority({ dir, anchorDir, now = Date.now }) {
   db.prepare('INSERT INTO meta VALUES (1, ?, 1, 1, 0, ?)').run(SCHEMA_VERSION, t);
   db.prepare('INSERT INTO anchor.floor VALUES (1, 1, 1, 0, 0, ?, ?)').run(ZERO, t);
   db.exec('COMMIT');
-  return new Authority(db, now, join(anchorDir, STOP_FILE));
+  return new Authority(db, now, anchorDir);
 }
 
 export function openAuthority({ dir, anchorDir, now = Date.now }) {
@@ -87,12 +96,22 @@ export function openAuthority({ dir, anchorDir, now = Date.now }) {
     if (e instanceof AuthorityError) throw e;
     throw new AuthorityError('authority_corrupt');
   }
-  return new Authority(db, now, join(anchorDir, STOP_FILE));
+  return new Authority(db, now, anchorDir);
+}
+
+/** Runs fn without waiting for a lock. False when somebody holds it. */
+function atOnce(db, fn) {
+  db.exec('PRAGMA busy_timeout = 0');
+  try { fn(); return true; } catch (e) { if (e?.errcode === 5) return false; throw e; } finally { db.exec(`PRAGMA busy_timeout = ${BUSY_MS}`); }
 }
 
 /** Reads that belong together. Without this, another process can commit between two of them. */
 function snapshot(db, fn) {
-  db.exec('BEGIN');
+  // The lock is taken here, in short steps. SQLite's own waiting grows to 100 ms and then keeps missing its chance.
+  for (const end = performance.now() + BUSY_MS; !atOnce(db, () => { db.exec('BEGIN'); try { db.prepare('SELECT 1 FROM main.meta, anchor.floor').get(); } catch (e) { db.exec('ROLLBACK'); throw e; } });) {
+    if (performance.now() >= end) throw new AuthorityError('authority_busy');
+    pause(1);
+  }
   try { return fn(); } finally { try { db.exec('ROLLBACK'); } catch { /* already rolled back by SQLite */ } }
 }
 
@@ -134,15 +153,39 @@ export function recoverAuthority({ dir, anchorDir, now = Date.now }) {
     db.exec("UPDATE sessions SET revoked = 1; UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed'); UPDATE leases SET state = 'released';");
     db.prepare('UPDATE meta SET generation = ?, epoch = ?, halted = 1, last_seen_ms = ?').run(generation, epoch, seen);
     db.prepare('UPDATE anchor.floor SET generation = ?, epoch = ?, last_seen_ms = ?').run(generation, epoch, seen);
+    let prev = ZERO; let seq = 0;
+    for (const r of db.prepare('SELECT * FROM audit ORDER BY seq').iterate()) { if (follows(r, prev, seq) === null) throw new AuthorityError('audit_broken'); prev = r.hash; seq = r.seq; }
+    // The same length with other entries, or more than the anchor knows, is no older copy.
+    if (seq > floor.audit_seq || (seq === floor.audit_seq && prev !== floor.audit_hash)) throw new AuthorityError('audit_broken');
     const lost = floor.audit_seq - (db.prepare('SELECT MAX(seq) n FROM audit').get().n ?? 0);
     appendAudit(db, { at: Math.max(now(), seen), event: 'recovered', code: 'recovered', lost_audit_entries: lost, prior_audit_hash: floor.audit_hash }, floor.audit_seq + 1);
     db.exec('COMMIT');
-    return Object.assign(new Authority(db, now, join(anchorDir, STOP_FILE)), { lostAuditEntries: lost });
+    return Object.assign(new Authority(db, now, anchorDir), { lostAuditEntries: lost });
   } catch (e) {
     db?.close();
     if (e instanceof AuthorityError) throw e;
-    throw new AuthorityError('authority_corrupt');
+    throw new AuthorityError(diskProblem(e));
   }
+}
+
+/** Writes one stop request. Needs no usable authority, only the folder of the anchor. */
+export function announceStop(anchorDir) { writeFileSync(join(anchorDir, `${STOP_FILE}-${randomBytes(8).toString('hex')}`), '', { flag: 'wx', mode: 0o600 }); }
+
+/** One entry of the chain after `prev` and `seq`. Returns the lost entries before it, or null when it does not fit. */
+function follows(r, prev, seq) {
+  if (r.prev !== prev || sha256(`${r.seq}\n${r.prev}\n${r.body}`) !== r.hash) return null;
+  const b = JSON.parse(r.body);
+  // Somebody changed the entries before this one. Nothing after it makes that good.
+  if (b.event === 'audit.broken') return null;
+  if (r.seq === seq + 1) return 0;
+  // Only a recovery entry may follow a gap, and it states the size.
+  return b.event === 'recovered' && b.lost_audit_entries === r.seq - seq - 1 ? b.lost_audit_entries : null;
+}
+
+/** The newest entry is not the one that the anchor remembers. The next entry would hide that, so it is asked before. */
+function auditHeadChanged(db) {
+  const f = db.prepare('SELECT audit_seq, audit_hash FROM anchor.floor').get(); const last = db.prepare('SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1').get() ?? { seq: 0, hash: ZERO };
+  return last.seq !== f.audit_seq || last.hash !== f.audit_hash;
 }
 
 function appendAudit(db, event, forceSeq) {
@@ -156,8 +199,8 @@ function appendAudit(db, event, forceSeq) {
 }
 
 export class Authority {
-  #db; #now; #stopFile; #depth = 0; #reading = false;
-  constructor(db, now, stopFile) { this.#db = db; this.#now = now; this.#stopFile = stopFile; }
+  #db; #now; #anchorDir; #queue; #refused; #depth = 0; #reading = false;
+  constructor(db, now, anchorDir) { this.#db = db; this.#now = now; this.#anchorDir = anchorDir; this.#queue = new Queue(join(anchorDir, QUEUE_DIR)); this.#refused = new RefusalLog(join(anchorDir, REFUSED_FILE)); }
   close() { this.#db.close(); }
   get(sql, ...a) { return this.#db.prepare(sql).get(...a); }
   all(sql, ...a) { return this.#db.prepare(sql).all(...a); }
@@ -172,10 +215,28 @@ export class Authority {
   read(fn) { return this.#depth ? fn() : snapshot(this.#db, () => { this.#depth = 1; this.#reading = true; try { return fn(); } finally { this.#depth = 0; this.#reading = false; } }); }
 
   /** True from the moment somebody asks for a stop until the halt is durable. A stop that died halfway leaves it true. */
-  stopping() { return existsSync(this.#stopFile); }
-  announceStop() { closeSync(openSync(this.#stopFile, 'w', 0o600)); }
-  /** Only after the halt has committed. */
-  endStop() { rmSync(this.#stopFile, { force: true }); }
+  stopping() { return this.stops().length > 0; }
+  /** The open stop requests. A folder that cannot be read counts as one. */
+  stops() { try { return readdirSync(this.#anchorDir).filter((n) => n.startsWith(STOP_FILE)); } catch { return ['unreadable']; } }
+  announceStop() { announceStop(this.#anchorDir); }
+  /** Only after the halt has committed, and only for the requests that were there before it. */
+  endStop(stops) { for (const n of stops) rmSync(join(this.#anchorDir, n), { force: true }); }
+
+  /** Remembers a refusal that could not go into the audit, because a stop is announced and nothing may wait. */
+  noteRefusal(entry) { this.#refused.note({ at: this.#now(), ...entry }); }
+  refusalsPending() { return this.#refused.pending(); }
+  /** Takes those refusals into the audit, each batch once, also after a crash halfway. */
+  recordRefusals() {
+    this.#refused.take(({ entries, unreadable, more, more_is_exact }, text) => {
+      const batch = sha256(text);
+      if (this.read(() => this.get("SELECT 1 x FROM audit WHERE json_extract(body, '$.event') = 'stop.refusals' AND json_extract(body, '$.batch') = ?", batch))) return;
+      this.tx(() => {
+        const at = this.meta().last_seen_ms;
+        for (const e of entries) this.audit({ ...e, at, refused_at: e.at, during_stop: true });
+        this.audit({ at, event: 'stop.refusals', batch, entries: entries.length, unreadable, only_counted: more, only_counted_is_exact: more_is_exact, code: 'recorded' });
+      }, { whileStopping: true });
+    });
+  }
 
   /**
    * One write transaction over both files. `fn` receives the time. While somebody is stopping everything, only the
@@ -184,7 +245,8 @@ export class Authority {
   tx(fn, { whileStopping = false } = {}) {
     if (this.#depth) throw new AuthorityError('nested_transaction');
     if (!whileStopping && this.stopping()) throw new AuthorityError('halted');
-    this.#db.exec('BEGIN IMMEDIATE');
+    // Whoever stops, withdraws or records goes first.
+    if (!this.#queue.take(() => atOnce(this.#db, () => this.#db.exec('BEGIN IMMEDIATE')), { ms: BUSY_MS, urgent: whileStopping })) throw new AuthorityError('authority_busy');
     this.#depth = 1;
     try {
       // Another process may have replaced a file since open().
@@ -192,6 +254,13 @@ export class Authority {
       if (m.generation !== f.generation || m.epoch !== f.epoch) throw new AuthorityError('authority_rolled_back');
       // The wait for the lock can be long. Ask again.
       if (!whileStopping && this.stopping()) throw new AuthorityError('halted');
+      if (auditHeadChanged(this.#db)) {
+        if (!whileStopping) throw new AuthorityError('audit_broken');
+        // Stopping and withdrawing still work. The damage is written down for good, and everything halts.
+        const f0 = this.floor(); const last = this.get('SELECT MAX(seq) n FROM audit').n ?? 0;
+        this.run('UPDATE meta SET halted = 1');
+        appendAudit(this.#db, { at: m.last_seen_ms, event: 'audit.broken', expected_entry: f0.audit_seq, expected_hash: f0.audit_hash, found_entry: last, code: 'halted' }, Math.max(f0.audit_seq, last) + 1);
+      }
       const out = fn(this.#now(), m);
       this.run('UPDATE meta SET generation = generation + 1');
       this.run('UPDATE anchor.floor SET generation = generation + 1');
@@ -207,6 +276,18 @@ export class Authority {
   observeTime(t) {
     this.run('UPDATE meta SET last_seen_ms = MAX(last_seen_ms, ?)', t);
     this.run('UPDATE anchor.floor SET last_seen_ms = MAX(last_seen_ms, ?)', t);
+  }
+  /**
+   * Turns the remembered time back to t. Only for a clock that ran ahead, only while halted, and always with a new
+   * epoch, so that nothing that had expired or was used counts again. The caller has checked the signature.
+   */
+  turnBack(t) {
+    if (!this.meta().halted) throw new AuthorityError('not_halted');
+    this.run('UPDATE meta SET last_seen_ms = ?', t);
+    this.run('UPDATE anchor.floor SET last_seen_ms = ?', t);
+    // The ledger (#47) keeps its records here. An open one waits for its own running time, not for the wrong year.
+    if (this.get("SELECT 1 x FROM anchor.sqlite_master WHERE name = 'operations'")) this.run("UPDATE anchor.operations SET deadline = MIN(deadline, ? + MAX(0, deadline - started_at)) WHERE state IN ('started', 'unknown')", t);
+    this.bumpEpoch();
   }
   bumpEpoch() {
     this.run('UPDATE meta SET epoch = epoch + 1');
@@ -229,13 +310,8 @@ export class Authority {
     const batch = () => {
       const rows = this.all('SELECT * FROM audit WHERE seq > ? ORDER BY seq LIMIT ?', seq, AUDIT_BATCH);
       for (const r of rows) {
-        if (r.prev !== prev || sha256(`${r.seq}\n${r.prev}\n${r.body}`) !== r.hash) return { ok: false, at: r.seq };
-        if (r.seq !== seq + 1) {
-          // Only a recovery entry may follow a gap, and it states the size.
-          const b = JSON.parse(r.body);
-          if (b.event !== 'recovered' || b.lost_audit_entries !== r.seq - seq - 1) return { ok: false, at: r.seq };
-          gaps.push({ after: seq, lost: b.lost_audit_entries });
-        }
+        const lost = follows(r, prev, seq); if (lost === null) return { ok: false, at: r.seq };
+        if (lost) gaps.push({ after: seq, lost });
         prev = r.hash; seq = r.seq; row(r);
       }
       if (rows.length === AUDIT_BATCH) return null;

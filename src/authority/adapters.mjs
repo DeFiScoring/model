@@ -28,7 +28,7 @@ export function submissionRequest({ bundle, parts, permission, issue }) {
 export async function submitBundle({ ledger, envelope, issue, now, faults, ...args }) {
   const { parts, permission, transport, verifiers } = args;
   if (!(transport instanceof MockGitHub)) return { status: 'refused', code: 'live_transport_disabled' };
-  const bundle = buildBundle(parts, { verifiers, now }); const head = [bundle.repo, bundle.head_branch];
+  const bundle = buildBundle(parts, { verifiers, now, withdrawn: (id) => args.broker.withdrawn(id) }); const head = [bundle.repo, bundle.head_branch];
   if (!bundle.ready) return { status: 'refused', code: 'bundle_not_ready' };
   return ledger.run(envelope, submissionRequest({ bundle, parts, permission, issue }), {
     scope: 'simulated',
@@ -38,24 +38,48 @@ export async function submitBundle({ ledger, envelope, issue, now, faults, ...ar
   }, { faults });
 }
 
+/** Lets an envelope through only during one synchronous call, and only the one that the ledger has just accepted. */
+function doorway() {
+  let allowed = null;
+  return {
+    open: () => allowed,
+    within(value, fn) { allowed = value; try { return fn(); } finally { allowed = null; } },
+  };
+}
+
 /**
  * Knowledge release (#8) and engineering memory (#27). admit(input) is the module's own admission function and
  * subjectOf(input) its own subject. authorsOf(input) gives the registered names of everyone who made or granted the
  * material. probe(input) tells after a failure whether something was stored; without it the outcome is unknown.
  * ready(input) can name a reason to refuse, for example a rights grant that nobody signed. It is asked before the
  * decision is used and again right before the effect.
+ * admit() receives the envelope and `authenticate`, and has to ask it. A service that takes its check when it is opened,
+ * like the memory store, gets the `authenticate` of the returned object there. Any other call of that check is refused,
+ * and so is an admission that never asked.
  * context: { purpose, actor, task_id, issue, repo, revision }
  */
 export function createAdmission({ ledger, operation, admit, subjectOf, authorsOf, probe = null, ready = () => null }) {
   const audience = { knowledge_admit: 'knowledge', experience_admit: 'memory' }[operation] ?? stop('operation_unknown');
   const requestFor = (input, context) => { const d = digest(subjectOf(input)); return { operation, audience, ...context, input_digest: d, patch_digest: null, subject: { kind: 'evidence', digest: d }, authors: authorsOf(input) }; };
+  const door = doorway();
+  const authenticate = (envelope, { purpose, subject }) => {
+    const a = door.open(); if (a === null) stop('authenticator_context_missing');
+    if (purpose !== operation || digest(envelope) !== a.envelope || digest(subject) !== a.subject) stop('envelope_not_authorized');
+    a.asked = true; return a.decision;
+  };
   return Object.freeze({
-    requestFor,
+    requestFor, authenticate,
     async admit(input, envelope, context) {
       const why = ready(input); if (why) return { status: 'refused', code: why };
-      let started = false;
-      const perform = ({ decision }) => { const now = ready(input); if (now) stop(now); started = true; return admit({ ...input, decision }); };
-      return ledger.run(envelope, requestFor(input, context), { scope: 'local', perform, probe: () => (started ? probe?.(input) : 'not_done') });
+      let started = false; const request = requestFor(input, context);
+      const perform = async ({ decision }) => {
+        const now = ready(input); if (now) stop(now); started = true;
+        const visit = { envelope: digest(envelope), subject: request.input_digest, decision, asked: false };
+        const out = await door.within(visit, () => admit({ ...input, decision: envelope, authenticate }));
+        // The service took the material without checking who decided. That must not be recorded as a signed admission.
+        return visit.asked ? out : stop('authentication_missing');
+      };
+      return ledger.run(envelope, request, { scope: 'local', perform, probe: () => (started ? probe?.(input) : 'not_done') });
     },
   });
 }
@@ -82,15 +106,6 @@ export function createRights({ ledger, checkGrant, personOf }) {
       const why = ledger.standing(request); return why === 'not_recorded' ? 'grant_not_signed' : why;
     },
   });
-}
-
-/** Lets an envelope through only during one synchronous call, and only the one that the ledger has just accepted. */
-function doorway() {
-  let allowed = null;
-  return {
-    open: () => allowed,
-    within(value, fn) { allowed = value; try { return fn(); } finally { allowed = null; } },
-  };
 }
 
 /**
@@ -136,6 +151,8 @@ export function createScheduler({ ledger, openStore, verifiers, host }) {
     return digest(envelope) === allowed.envelope ? allowed.decision : stop('envelope_not_authorized');
   });
   // Synchronous on purpose: no other call can see this context.
+  // The store compares names. Two names of one person are still one reviewer.
+  const newReviewer = (id, kind, by) => { if (store.reviews(id).some((r) => r.kind !== kind && ledger.trust.identityOf(r.reviewer) === ledger.trust.identityOf(by))) stop('reviewer_counted_twice'); };
   const within = (envelope, decision, fn) => { allowed = { envelope: digest(envelope), decision }; try { return fn(); } finally { allowed = null; } };
   const base = (task) => ({ audience: 'scheduler', purpose: host.purpose, actor: host.actor, task_id: task.id, issue: host.issueOf(task.id), repo: task.target.repo, revision: task.target.base_sha });
   const candidateOf = (id, task) => ({ kind: task.mode === 'write' ? 'patch' : 'evidence', digest: store.candidate(id)?.digest ?? null });
@@ -158,10 +175,10 @@ export function createScheduler({ ledger, openStore, verifiers, host }) {
     return { operation: 'store_adopt', audience: 'scheduler', purpose: host.purpose, actor: host.actor, ...context, input_digest: d, patch_digest: null, subject: { kind: 'evidence', digest: d } };
   }
   const now = () => iso(ledger.authority.meta().last_seen_ms);
-  const run = (envelope, request, fn, probe) => ledger.run(envelope, request, { scope: 'local', perform: ({ decision }) => within(envelope, decision, () => fn(now())), probe });
+  const run = (envelope, request, fn, probe) => ledger.run(envelope, request, { scope: 'local', perform: ({ decision }) => within(envelope, decision, () => fn(now(), decision)), probe });
   return Object.freeze({
     store, reviewRequest, resolveRequest, adoptRequest,
-    review: (id, kind, { envelope, receipt = null }) => run(envelope, reviewRequest(id, kind, receipt), (at) => store.review(id, kind, { decision: envelope, receipt }, at),
+    review: (id, kind, { envelope, receipt = null }) => run(envelope, reviewRequest(id, kind, receipt), (at, decision) => { newReviewer(id, kind, decision.decided_by.id); return store.review(id, kind, { decision: envelope, receipt }, at); },
       () => (store.reviews(id).some((r) => r.kind === kind && digest(r.decision) === digest(envelope)) ? 'done' : 'not_done')),
     resolve(id, { envelope, effects = {} }) {
       const before = store.events(id).length;
@@ -172,20 +189,24 @@ export function createScheduler({ ledger, openStore, verifiers, host }) {
 }
 
 /**
- * The hosted fallback stub. hosted is createHosted() with a stub transport and consentSubject its own subject. The
- * ledger adds what the stub keeps only in memory: that a consent was used, also after a restart.
+ * The hosted fallback stub. open(guard) returns createHosted({ transport: guard(stub), ... }) and consentSubject is its
+ * own subject. The ledger adds what the stub keeps only in memory: that a consent was used, also after a restart. The
+ * guarded transport carries nothing outside send(), so a direct call with an unsigned decision reaches nobody.
  */
-export function createHostedGate({ ledger, hosted, consentSubject }) {
+export function createHostedGate({ ledger, open, consentSubject }) {
+  const door = doorway();
+  const guard = (transport) => Object.freeze({ stub: transport?.stub === true, send: (x) => (door.open() === null ? stop('authenticator_context_missing') : transport.send(x)) });
+  const hosted = open(guard);
   const requestFor = (request, context) => { const d = digest(consentSubject(request)); return { operation: 'hosted_send', audience: 'hosted', ...context, input_digest: d, patch_digest: null, subject: { kind: 'permission', digest: d } }; };
   return Object.freeze({
-    requestFor,
+    requestFor, hosted,
     async send(request, envelope, context, options) {
       let sent = null;
       const out = await ledger.run(envelope, requestFor(request, context), {
         scope: 'simulated',
         async perform({ check, decision }) {
           const why = check(); if (why) { sent = false; stop(why); }
-          const r = await hosted.send(request, { ...options, decision, at: iso(ledger.authority.meta().last_seen_ms) });
+          const r = await door.within({}, () => hosted.send(request, { ...options, decision, at: iso(ledger.authority.meta().last_seen_ms) }));
           ({ sent } = r);
           // A reply that broke its limits still means that the data left.
           if (!r.ok && !r.sent) stop(r.code);

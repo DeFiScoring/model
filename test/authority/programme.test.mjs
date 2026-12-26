@@ -27,7 +27,7 @@ test('rights: the reviewer named in a grant signs it, and a withdrawal ends it',
   const wider = { ...grant, purposes: [...grant.purposes, 'marketing'] };
   assert.equal(rights.problem(wider, done.request), 'grant_not_signed'); assert.equal((await rights.grant(wider, e, c)).code, 'input_changed');
 
-  const stored = []; const gate = createAdmission({ ledger: w.ledger, operation: 'knowledge_admit', admit: (x) => { stored.push(x.grant.grant_id); return { ok: true }; }, subjectOf: (x) => ({ text: x.text, grant: x.grant }), authorsOf: () => ['owner-2'], probe: () => 'not_done', ready: (x) => rights.problem(x.grant, x.rights) });
+  const stored = []; const gate = createAdmission({ ledger: w.ledger, operation: 'knowledge_admit', admit: (x) => { x.authenticate(x.decision, { purpose: 'knowledge_admit', subject: { text: x.text, grant: x.grant } }); stored.push(x.grant.grant_id); return { ok: true }; }, subjectOf: (x) => ({ text: x.text, grant: x.grant }), authorsOf: () => ['owner-2'], probe: () => 'not_done', ready: (x) => rights.problem(x.grant, x.rights) });
   const use = (text, x = {}) => { const input = { text, grant, rights: done.request, ...x }; return gate.admit(input, w.approve(gate.requestFor(input, c)), c); };
   assert.equal((await use('one', { rights: null })).code, 'grant_not_signed');
   assert.equal((await use('one')).status, 'done');
@@ -43,6 +43,18 @@ test('rights: a withdrawal between the signature check and the effect still stop
   const gate = createAdmission({ ledger: w.ledger, operation: 'knowledge_admit', admit: () => { stored += 1; }, subjectOf: (x) => x, authorsOf: () => ['owner-2'], ready: () => (asked++ ? 'reviewer_withdrawn' : null) });
   const out = await gate.admit({ text: 'x' }, w.approve(gate.requestFor({ text: 'x' }, c)), c);
   assert.deepEqual([out.status, out.code, stored], ['not_done', 'reviewer_withdrawn', 0]);
+});
+
+test('admission: a service that does not ask who decided is not recorded as signed', async (t) => {
+  const w = world(t); const c = ctx(); const seen = [];
+  const make = (admit, probe) => createAdmission({ ledger: w.ledger, operation: 'experience_admit', admit, subjectOf: (x) => x, authorsOf: () => ['owner-2'], probe });
+  const use = (gate, text) => gate.admit({ text }, w.approve(gate.requestFor({ text }, c)), c);
+  const silent = await use(make(() => 'stored'), 'one'); assert.deepEqual([silent.status, silent.code], ['unknown', 'authentication_missing']);
+  const ask = (over = {}) => (x) => { seen.push(x.authenticate(x.decision, { purpose: 'experience_admit', subject: { text: x.text }, ...over }).id); return 'stored'; };
+  assert.equal((await use(make(ask({ purpose: 'knowledge_admit' }), () => 'not_done'), 'two')).code, 'envelope_not_authorized');
+  assert.equal((await use(make(ask({ subject: { text: 'other' } }), () => 'not_done'), 'three')).code, 'envelope_not_authorized');
+  const good = make(ask()); assert.equal((await use(good, 'four')).status, 'done'); assert.equal(seen.length, 1);
+  assert.throws(() => good.authenticate(w.approve(good.requestFor({ text: 'four' }, c)), { purpose: 'experience_admit', subject: { text: 'four' } }), { code: 'authenticator_context_missing' });
 });
 
 test('research: only a signed decision of a person who did not write the answer closes a gap, once', async (t) => {

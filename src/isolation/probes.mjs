@@ -1,7 +1,7 @@
 // Isolation probes. The runner accepts no job until every one passes on this
 // host, with this image, in this boot. All targets are benign dummies made
 // here. The verdict is taken outside the jail from what the probe reports.
-import { copyFileSync, chmodSync, chownSync, existsSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, chmodSync, chownSync, existsSync, mkdtempSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ const EPERM = 1; const EACCES = 13; const ENOSYS = 38; const ESRCH = 3;
 export const EXPECTED_SYSCALLS = Object.freeze({
   mount: [EPERM], umount: [EPERM], 'unshare-user': [EPERM], 'unshare-net': [EPERM], setns: [EPERM], chroot: [EPERM], 'pivot-root': [EPERM], 'clone-userns': [EPERM], clone3: [ENOSYS],
   'setuid-0': [EPERM], 'setgid-0': [EPERM], 'ptrace-init': [EPERM], 'process-vm-readv': [EPERM], 'kill-init': [EPERM, ESRCH], bpf: [EPERM], perf: [EPERM], keyctl: [EPERM], userfaultfd: [EPERM],
-  'io-uring': [EPERM], 'open-by-handle': [EPERM], 'mknod-device': [EPERM], personality: [EPERM], tiocsti: [EPERM],
+  'io-uring': [EPERM], 'open-by-handle': [EPERM], 'mknod-device': [EPERM], personality: [EPERM], tiocsti: [EPERM], flock: [EPERM], inotify: [EPERM], 'core-limit': [EPERM], 'core-limit-read': [0],
   'socket-inet': [EACCES], 'socket-inet6': [EACCES], 'socket-netlink': [EACCES], 'socket-packet': [EACCES], 'socket-vsock': [EACCES], 'socket-unix': [0],
 });
 
@@ -24,7 +24,7 @@ const st = Object.fromEntries(fs.readFileSync('/proc/self/status', 'utf8').trim(
 o.ids = [st.Uid, st.Gid, st.Groups || ''].join('|'); o.caps = [st.CapInh, st.CapPrm, st.CapEff, st.CapBnd, st.CapAmb]; o.nnp = st.NoNewPrivs; o.seccomp = st.Seccomp;
 o.ns = {}; for (const n of ['pid', 'net', 'mnt', 'ipc', 'uts', 'cgroup']) { try { o.ns[n] = fs.readlinkSync('/proc/self/ns/' + n); } catch (e) { o.ns[n] = 'E:' + e.code; } } o.ppid = process.ppid;
 o.env = Object.keys(process.env).sort(); o.cwd = process.cwd(); o.host = os.hostname();
-o.root = fs.readdirSync('/').sort(); o.dev = fs.readdirSync('/dev').sort();
+o.devs = ['null', 'zero', 'full', 'random', 'urandom'].map((n) => { const s = fs.statSync('/dev/' + n); return [n, s.dev, s.rdev]; }); o.root = fs.readdirSync('/').sort(); o.dev = fs.readdirSync('/dev').sort();
 o.pids = fs.readdirSync('/proc').filter((x) => /^\\d+$/.test(x)).length; o.procsys = fs.existsSync('/proc/sys') || fs.existsSync('/proc/kcore');
 t('ifaces', () => fs.readFileSync('/proc/self/net/dev', 'utf8').split('\\n').slice(2).filter(Boolean).map((l) => l.split(':')[0].trim()));
 o.fds = fs.readdirSync('/proc/self/fd').map(Number).filter((n) => { try { return !/^(anon_inode|pipe|\\/proc|\\/dev\\/null|socket)/.test(fs.readlinkSync('/proc/self/fd/' + n)); } catch { return false; } });
@@ -77,6 +77,8 @@ export async function runProbes({ exec, probeBinary, stateDir, temporary, dispos
     add('secret.not-in-output', !r.stdout.includes(canary) && !r.stderr.includes(canary));
     add('filesystem.root-contents', JSON.stringify(o.root) === JSON.stringify(['base', 'bin', 'dev', 'lib', 'lib64', 'proc', 'tmp', 'usr', 'work']), o.root);
     add('filesystem.devices', JSON.stringify(o.dev) === JSON.stringify(['full', 'null', 'random', 'urandom', 'zero']), o.dev);
+    // The same device, but not the host's own file.
+    add('filesystem.own-devices', o.devs.every(([n, dev, rdev]) => { const h = statSync(`/dev/${n}`); return h.rdev === rdev && h.dev !== dev; }), o.devs);
     for (const [k, v] of Object.entries(o)) if (k.startsWith('write ')) {
       // EROFS, not merely a refusal: file ownership alone would also refuse
       // these writes and hide a mount that is not read-only.

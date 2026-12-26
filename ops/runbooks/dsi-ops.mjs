@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Operator command. It prints JSON and uses the shared exit codes. It takes
 // every path as an option, so it never guesses which state it works on.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createAuthority, openAuthority } from '../../policy/capabilities/authority.mjs';
+import { announceStop, createAuthority, openAuthority } from '../../policy/capabilities/authority.mjs';
 import { Broker } from '../../policy/capabilities/broker.mjs';
 import { DsiError, EXIT } from '../../src/lib/errors.mjs';
 import { hostFacts, IsolationError } from '../../src/isolation/host.mjs';
@@ -26,6 +27,9 @@ const adminBroker = (authority, principals = {}) => new Broker({ authority, prin
 /** What to keep from a qualification: enough to compare two hosts, and nothing that names this one. */
 function isolationEvidence(runner, revision) {
   if (!/^[0-9a-f]{40}$/.test(revision)) usage('--revision is a full commit ID');
+  // The evidence is about the code that ran, so the checkout has to be exactly that revision.
+  const git = (...a) => { try { return execFileSync('git', ['-C', fileURLToPath(new URL('../..', import.meta.url)), ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { throw new DsiError('unavailable', 'revision_not_checkable'); } };
+  if (git('rev-parse', 'HEAD') !== revision || git('status', '--porcelain') !== '') throw new DsiError('drift', 'revision_is_not_the_checkout');
   const { backend, image, seccomp, jail_source, kernel, cgroup } = runner.identity;
   return { schema: 'dsi.isolation-evidence.v1', revision, backend, image, seccomp, jail_source, kernel, cgroup, arch: process.arch, node: process.versions.node, probes: runner.qualification.probes.map((p) => ({ id: p.id, pass: p.pass })), independent: false };
 }
@@ -35,11 +39,13 @@ const COMMANDS = {
   init: (o) => { need(o, 'authority', 'anchor'); createAuthority({ dir: o.authority, anchorDir: o.anchor }).close(); return ['ok', { created: true }]; },
   status: (o) => withAuthority(o, (a) => { const s = status(a); return [s.audit.ok ? 'ok' : 'drift', s]; }),
   async stop(o) {
-    need(o, 'by', 'reason'); let r; const what = { by: o.by, reason: o.reason, switches: o.switch ?? [] };
+    need(o, 'by', 'reason', 'authority', 'anchor'); let r; const what = { by: o.by, reason: o.reason, switches: o.switch ?? [], stateDir: o.runner ?? null };
+    // Before the authority is opened: that can wait for a lock or fail, and running work has to stop now.
+    let announced = false; try { announceStop(o.anchor); announced = true; } catch { /* reported below */ }
     try { r = await withAuthority(o, (a) => emergencyStop({ broker: adminBroker(a), ...what })); } catch (e) {
       // No usable authority: still end the jobs, and say that nothing was recorded.
       if (e.kind === 'usage') throw e;
-      r = { ...await emergencyStop(what), authority: e.code ?? 'unusable' };
+      r = { ...await emergencyStop(what), announced, authority: e.code ?? 'unusable' };
     }
     return [r.ok ? 'ok' : 'failed', r];
   },
@@ -50,13 +56,20 @@ const COMMANDS = {
     const d = adminBroker(a, read(o.principals)).resume(read(o.decision));
     return [d.decision === 'allow' ? 'ok' : 'refused', d];
   }),
+  // After the clock ran ahead. Stop first, correct the clock, then a person signs exactly this.
+  'clock-request': (o) => withAuthority(o, (a) => { need(o, 'to'); return ['ok', { to: o.to, ...adminBroker(a).clockBinding(o.to) }]; }),
+  'clock-reset': (o) => withAuthority(o, (a) => {
+    need(o, 'to', 'principals', 'decision'); const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
+    const d = adminBroker(a, read(o.principals)).resetClock(read(o.decision), { to: o.to });
+    return [d.decision === 'allow' ? 'ok' : 'refused', d];
+  }),
   backup(o) {
     need(o, 'out', 'anchor', 'revision');
     const stores = (o.store ?? []).map((s) => { const [, name, kind, dir] = /^([^:=]+):([^=]+)=(.+)$/.exec(s) ?? usage('--store NAME:KIND=DIR'); if (!['authority', 'evidence', 'files'].includes(kind)) usage('store kind'); return { name, kind, dir }; });
     return ['ok', createBackup({ stores, derived: o.rebuild ?? [], floors: o.floor ?? [], out: o.out, anchorDir: o.anchor, revision: o.revision })];
   },
   verify: (o) => { need(o, 'backup'); const r = verifyBackup(o.backup); return ['ok', { digest: r.digest, created_at: r.manifest.created_at, revision: r.manifest.revision, stores: r.manifest.stores.map((s) => s.name), rebuild: r.manifest.rebuild }]; },
-  restore: (o) => { need(o, 'backup', 'to', 'anchor'); removePartials(o.to); return ['ok', restoreBackup({ backup: o.backup, target: o.to, anchorDir: o.anchor })]; },
+  restore: (o) => { need(o, 'backup', 'to', 'anchor'); removePartials(o.to); return ['ok', restoreBackup({ backup: o.backup, target: o.to, anchorDir: o.anchor, unchecked: o.unchecked ?? [] })]; },
   sweep: (o) => { need(o, 'runner'); const r = new Runner(o.runner, hostFacts(), Date.now); return ['ok', { ...r.sweep(), left: r.leftovers() }]; },
   async isolation(o) {
     need(o, 'runner'); const no = hostRefusals(hostFacts(), attest(o)); if (no.length) return ['unavailable', { qualified: false, refused: no }];
@@ -77,7 +90,7 @@ const COMMANDS = {
   },
 };
 const S = { type: 'string' }; const M = { type: 'string', multiple: true };
-const OPTIONS = { authority: S, anchor: S, by: S, reason: S, kind: S, id: S, principals: S, decision: S, out: S, revision: S, store: M, rebuild: M, floor: M, switch: M, backup: S, to: S, runner: S, 'disposable-vm': S, only: S };
+const OPTIONS = { authority: S, anchor: S, by: S, reason: S, kind: S, id: S, principals: S, decision: S, out: S, revision: S, store: M, rebuild: M, floor: M, switch: M, unchecked: M, backup: S, to: S, runner: S, 'disposable-vm': S, only: S };
 
 export async function main(argv, out = (s) => process.stdout.write(s)) {
   const [name, ...rest] = argv; const print = (v) => out(`${JSON.stringify(v, null, 2)}\n`);

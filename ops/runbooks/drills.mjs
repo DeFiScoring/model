@@ -13,6 +13,7 @@ import { hostFacts, mountTmpfs, unmountUnder } from '../../src/isolation/host.mj
 import { openLeasedWorktree } from '../../src/isolation/leased-job.mjs';
 import { hostRefusals, prepareRunner, Runner } from '../../src/isolation/runner.mjs';
 import { AUTHORITY_DRILLS } from './authority-drills.mjs';
+import { LOAD_DRILLS } from './load-drills.mjs';
 import { createBackup, removePartials, restoreBackup, verifyBackup } from './backup.mjs';
 import { emergencyStop, status } from './emergency.mjs';
 import { answerFrom, putEvidence, readEvidence } from './evidence-store.mjs';
@@ -209,6 +210,7 @@ export const DRILLS = {
     } finally { child.kill('SIGKILL'); unmountUnder(root); }
   },
   ...AUTHORITY_DRILLS,
+  ...LOAD_DRILLS,
 };
 
 async function runningJob(root, disposable) {

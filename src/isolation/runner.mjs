@@ -73,6 +73,8 @@ export async function prepareRunner({ stateDir, disposable, imageDigest = null, 
   const refusals = hostRefusals(facts, disposable);
   if (refusals.length) throw new IsolationError('host_refused', refusals.join(','));
   if (!isAbsolute(stateDir) || normalize(stateDir) !== stateDir || /[\s,\\]/.test(stateDir)) throw new IsolationError('state_dir_invalid');
+  // The probes listen on a socket below it, and the kernel cuts such a path at 107 bytes.
+  if (Buffer.byteLength(stateDir) > 88) throw new IsolationError('state_dir_invalid', 'too_long');
   mkdirSync(join(stateDir, 'jobs'), { recursive: true, mode: 0o700 });
   const st = lstatSync(stateDir);
   if (!st.isDirectory() || st.uid !== 0) throw new IsolationError('state_dir_invalid');

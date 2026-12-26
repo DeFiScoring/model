@@ -40,7 +40,7 @@ export function open({ dirs, who = people(), tools = {}, now = Date.now, create 
     schema: 'dsi.decision.v1', id, kind: 'human-approval', subject, outcome: 'allow', reason: 'synthetic_drill', decided_by: { id: 'owner', role: 'human-owner', kind: 'human' },
     policy_digest: broker.policyDigest, evidence_ids: [], decided_at: utc(now()), expires_at: utc(now() + ms),
   }, authority.meta().epoch, who.ownerKey);
-  return { authority, broker, who, session, request, approve: (p, id) => human({ kind: 'permission', digest: requestBinding(p) }, id), resume: (id = 'approval.resume') => broker.resume(human(broker.resumeBinding().subject, id, 60_000)) };
+  return { authority, broker, who, session, request, human, approve: (p, id) => human({ kind: 'permission', digest: requestBinding(p) }, id), resume: (id = 'approval.resume') => broker.resume(human(broker.resumeBinding().subject, id, 60_000)) };
 }
 
 export const evidence = (id, over = {}) => {

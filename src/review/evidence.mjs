@@ -6,7 +6,7 @@ import { digest } from '../lib/canonical.mjs';
 import { DsiError } from '../lib/errors.mjs';
 import { candidateDigest } from './candidate.mjs';
 import { receiptProblem, verdictDigest } from './receipt.mjs';
-import { REQUIRED_REVIEWS, reviewOutcome, sameName } from './verify.mjs';
+import { keyMark, REQUIRED_REVIEWS, reviewOutcome, sameName } from './verify.mjs';
 
 export const KINDS = Object.freeze({
   'automated-test': 'A registered verifier ran it and signed the receipt.',
@@ -19,17 +19,19 @@ export const KINDS = Object.freeze({
 /**
  * receipts: signed receipts for this candidate, the first one is the main one.
  * reviews: { 'review.code'?, 'review.security'? }, checked again here and not taken from the receipt.
+ * withdrawn(name): whether the authority has withdrawn somebody, for example broker.withdrawn(name). Required.
  * approval: { ledger, request } with the ledger of src/authority and the pr_submit request of this patch, or null. The
  * ledger is asked. What a caller says about an approval counts for nothing.
  */
-export function evidenceReport({ candidate, receipts, verifiers, reviews = {}, reviewers = {}, author, epoch, approval = null, identityOf = sameName, now }) {
+export function evidenceReport({ candidate, receipts, verifiers, reviews = {}, reviewers = {}, author, epoch, approval = null, identityOf = sameName, withdrawn, now }) {
+  if (typeof withdrawn !== 'function') throw new DsiError('usage', 'withdrawal_check_required');
   const subject = candidateDigest(candidate); const items = []; const missing = new Set();
   const good = [];
   for (const e of receipts) {
     const why = receiptProblem(e, verifiers) ?? (e.receipt.subject.kind !== 'patch' || e.receipt.subject.digest !== subject ? 'receipt_for_another_patch' : e.receipt.author.id !== author.id ? 'receipt_names_another_author' : null);
     if (why) { items.push({ kind: 'automated-test', by: null, counts: false, code: why, digest: null }); continue; }
     const r = e.receipt; const me = identityOf(r.verifier.id);
-    const own = !me || me === identityOf(author.id) ? 'verifier_is_author' : r.result === 'passed' ? null : `verification_${r.result}`;
+    const own = !me || me === identityOf(author.id) ? 'verifier_is_author' : withdrawn(r.verifier.id) ? 'identity_withdrawn' : r.result === 'passed' ? null : `verification_${r.result}`;
     items.push({ kind: 'automated-test', by: r.verifier.id, counts: own === null, code: own, digest: digest(e) });
     if (own === null) good.push({ me, verdict: verdictDigest(r), verifier: r.verifier });
   }
@@ -39,10 +41,10 @@ export function evidenceReport({ candidate, receipts, verifiers, reviews = {}, r
   if (!reproduced) missing.add('second-verifier');
   if (good.some((g) => g.verdict !== good[0].verdict)) missing.add('verifiers-disagree');
 
-  const taken = new Set(); const verifier = good[0]?.verifier ?? author;
+  const taken = new Set(good.map((g) => keyMark(verifiers[g.verifier.id].public_key))); const verifier = good[0]?.verifier ?? author;
   for (const [id, role] of Object.entries(REQUIRED_REVIEWS)) {
     if (!reviews[id]) { missing.add(id); continue; }
-    const r = reviewOutcome(reviews[id], role, { reviewers, author, verifier, subject, epoch, now, identityOf, taken });
+    const r = reviewOutcome(reviews[id], role, { reviewers, author, verifier, subject, epoch, now, identityOf, withdrawn, taken });
     const by = reviews[id]?.decision?.decided_by?.id; const known = typeof by === 'string' && Object.hasOwn(reviewers, by) ? by : null; const ok = r.outcome === 'passed';
     const code = r.findings[0]?.code ?? null;
     // A valid objection is worth as much as a valid yes.

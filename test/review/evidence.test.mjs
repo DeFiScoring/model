@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 import { digest } from '../../src/lib/canonical.mjs';
+import { buildBundle } from '../../src/review/bundle.mjs';
 import { evidenceReport, handoff, KINDS } from '../../src/review/evidence.mjs';
 import { signReceipt } from '../../src/review/receipt.mjs';
 import { fix, PLAN, reviewHarness, stubRunner } from './fixtures/review-harness.mjs';
@@ -15,7 +16,7 @@ async function setup(t) {
   const h = reviewHarness(t); const c = h.candidate(); const r = await h.verify(c, { identityOf }); const second = key(); const reviews = h.reviewsFor(c);
   const verifiers = { ...h.verifiers, 'agent-c': { role: 'independent-code-reviewer', kind: 'model', public_key: second.public_key } };
   const again = signReceipt({ ...r.envelope.receipt, verifier: { ...r.envelope.receipt.verifier, id: 'agent-c' } }, second.privateKey);
-  const report = (over = {}) => evidenceReport({ candidate: c, receipts: [r.envelope], verifiers, reviews, reviewers: h.reviewers, author: h.author, epoch: h.authority.meta().epoch, identityOf, now: h.clock.t, ...over });
+  const report = (over = {}) => evidenceReport({ candidate: c, receipts: [r.envelope], verifiers, reviews, reviewers: h.reviewers, author: h.author, epoch: h.authority.meta().epoch, identityOf, withdrawn: h.withdrawn, now: h.clock.t, ...over });
   return { h, c, r, again, second, reviews, report };
 }
 const kinds = (x) => x.evidence.map((i) => [i.kind, i.counts, i.code]);
@@ -76,4 +77,27 @@ test('handoff: digests and the revision, never the plan', async (t) => {
   assert.deepEqual([x.base_sha, x.inputs.plan, x.qualified], [h.task.target.base_sha, digest(PLAN), false]);
   const text = JSON.stringify(x); for (const secret of [PLAN.canary, PLAN.cases[0].expect.stdout.trim(), 'clamp']) assert.ok(!text.includes(secret), secret);
   assert.throws(() => handoff(report(), { task: { ...h.task, target: { ...h.task.target, base_sha: 'b'.repeat(40) } }, plan: PLAN, toolPin: h.runner.toolPin() }), { code: 'handoff_does_not_match' });
+});
+
+test('review: whoever was withdrawn no longer counts, in the verdict, the report and the bundle', async (t) => {
+  const { h, c, r, report } = await setup(t); const gone = (id) => h.broker.revoke({ kind: 'actor', id, by: 'owner-1', reason: 'left' });
+  gone('reviewer-code'); const v = await h.verify(c, { identityOf }); assert.deepEqual([h.outcome(v, 'review.code'), v.findings['review.code'][0].code], ['failed', 'identity_withdrawn']);
+  assert.deepEqual(kinds(report())[1], ['model-review', false, 'identity_withdrawn']);
+  const bundle = () => buildBundle(h.parts(c, r), { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn }); assert.equal(bundle().ready, true);
+  gone('agent-b'); assert.deepEqual(kinds(report())[0], ['automated-test', false, 'identity_withdrawn']); assert.deepEqual(bundle().blockers, ['identity_withdrawn']);
+  await assert.rejects(h.verify(c, { identityOf }), { code: 'verifier_withdrawn' });
+  assert.throws(() => report({ withdrawn: undefined }), { code: 'withdrawal_check_required' });
+});
+
+test('review: one key is one signer, under whatever names', async (t) => {
+  const h = reviewHarness(t); const c = h.candidate(); const both = (key, k) => ({ reviewers: Object.fromEntries(Object.entries(h.reviewers).map(([id, w]) => [id, { ...w, public_key: key }])), reviews: { 'review.code': h.review('code', c, {}, k), 'review.security': h.review('security', c, {}, k) } });
+  const same = await h.verify(c, both(h.keys.code.public_key, h.keys.code.privateKey)); assert.deepEqual([h.outcome(same, 'review.code'), h.outcome(same, 'review.security')], ['passed', 'failed']);
+  const own = await h.verify(c, both(h.keys.verifier.public_key, h.keys.verifier.privateKey)); assert.deepEqual([h.outcome(own, 'review.code'), own.findings['review.code'][0].code], ['failed', 'reviewer_counted_twice']);
+});
+
+test('review: a wrongly named author is refused, and nothing is signed after a stop', async (t) => {
+  const h = reviewHarness(t); const c = h.candidate(); h.open('python-ml-engineer', { actor: 'agent-a' });
+  await assert.rejects(h.verify(c, { author: { ...h.author, id: 'agent-c' } }), { code: 'author_is_not_the_writer' });
+  assert.equal((await h.verify(c)).envelope.receipt.result, 'passed'); h.broker.announceHalt();
+  await assert.rejects(h.verify(h.candidate([{ path: '.github/x.yml', mode: '100644', content: 'x\n' }])), { code: 'broker_denied', detail: 'halted' });
 });
