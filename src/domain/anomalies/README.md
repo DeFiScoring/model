@@ -174,6 +174,10 @@ Doubling the events doubles the time and leaves the memory in use the same. Ten 
 
 After seed 2, more tests were added. They catch 4 of the 15 survivors. A few of the others change nothing that can be seen, such as the order of equal values. The rest are exact limits that no test covers, for example exactly 30 finality samples. The whole run was not repeated after that.
 
+On 26 December the lines of the finality rule were checked alone: 39 changes, 32 caught, 7 survived. New tests catch two of the seven. One of them was a real gap: nothing tested that a stall also needs enough new blocks. Without that condition, a chain that slows to a quarter of its speed raises 15 to 29 false alarms per tape on three of the rhythms. With it, two of the three raise none, and irregular votes raise 0 and 3 on two tapes. Of the other five, four decide events at exactly the same millisecond or a block count exactly at the limit. The last one concerns a stall that outlasts the stored history: the distance to the head reports the same stall.
+
+The same scenario shows two limits that were left as they are. A chain with a block every ten minutes that slows to one in forty is reported as halted. On a chain with a block every 30 seconds, slowing down can be reported as repeated deliveries by the providers.
+
 ## Classifier training is not needed
 
 The rules find the incidents in all sets, and the remaining errors come from missing evidence or from the wording of a definition. A trained classifier would not add evidence. Nothing was trained. Look at this again only when real, cleared incident data shows a family that the rules miss repeatedly.

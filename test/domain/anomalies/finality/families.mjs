@@ -22,21 +22,25 @@ export const RHYTHMS = Object.freeze({
 /** A stall lasts at least six updates and 20 ticks. One or two missing updates carry no label: by the definition in DEFINITIONS.md they are ordinary. */
 export const KINDS = Object.freeze(["quiet", "stall", "one_update_missing", "two_updates_missing", "half_speed", "one_node_stuck", "stall_then_halt", "nodes_share_upstream"]);
 
-export function finalityScenario({ rhythm, kind, seed, start = "2026-01-10T00:00:00Z" }) {
-  const R = RHYTHMS[rhythm], t0 = time(start) - R.calibration * TICK, origin = t0 - 40 * Math.max(R.step, R.depth), unit = Math.max(R.step, TICK) / TICK;
-  const from = Math.round(between(seed, 20, 30, "from", rhythm)), long = Math.max(20, Math.ceil(unit * 6)), to = Math.min(R.ticks - 1, from + long), at = (i) => time(start) + i * TICK;
-  const number = (t) => 5_000_000 + Math.floor((t - origin) / R.block), block = (n) => ({ number: n, hash: `0x${sha256(`${seed}|${rhythm}|${n}`).slice(0, 40)}`, time: iso(origin + (n - 5_000_000) * R.block) });
+/** Outside the published counts: the whole chain slows to a quarter, and finality keeps pace with it. */
+export const CHAIN_SLOWS = "chain_slows";
+
+export function finalityScenario({ rhythm, kind, seed, start = "2026-01-10T00:00:00Z", lasts = 20, ticks = RHYTHMS[rhythm].ticks }) {
+  const R = { ...RHYTHMS[rhythm], ticks }, t0 = time(start) - R.calibration * TICK, origin = t0 - 40 * Math.max(R.step, R.depth), unit = Math.max(R.step, TICK) / TICK;
+  const from = Math.round(between(seed, 20, 30, "from", rhythm)), long = Math.max(lasts, Math.ceil(unit * 6)), to = Math.min(R.ticks - 1, from + long), at = (i) => time(start) + i * TICK;
+  const stop = at(from), end = at(to), slows = kind === CHAIN_SLOWS, paced = (t) => (slows && t > stop ? stop + (t - stop) / 4 : t), made = (t) => (slows && t > stop ? stop + (t - stop) * 4 : t);
+  const number = (t) => 5_000_000 + Math.floor((t - origin) / R.block), block = (n) => ({ number: n, hash: `0x${sha256(`${seed}|${rhythm}|${n}`).slice(0, 40)}`, time: iso(made(origin + (n - 5_000_000) * R.block)) });
   // Newest final height at time t in the ordinary case: the last update that was not skipped and has arrived.
   const usual = (t) => { let k = Math.floor((t - origin - R.depth) / R.step); while (between(seed, 1, 100, "skip", rhythm, k) <= R.skip || origin + k * R.step + R.depth + (R.late ? between(seed, 0, R.late, "late", rhythm, k) : 0) > t) k--; return number(origin + k * R.step); };
-  const stop = at(from), end = at(to);
   const final = (t, node) => {
+    if (slows) return usual(paced(t));
     if (kind === "stall" || kind === "nodes_share_upstream" || kind === "stall_then_halt") return t >= stop && t < end ? usual(stop) : usual(t);
     if (kind === "one_node_stuck") return node === "node.x" && t >= stop && t < end ? usual(stop) : usual(t);
     if (kind.endsWith("_missing")) { const late = (kind.startsWith("one") ? 1 : 2) * Math.max(R.step, TICK); return t >= stop && t < stop + late ? usual(stop) : usual(t); }
     if (kind === "half_speed") return t >= stop ? usual(stop + (t - stop) / 2) : usual(t);
     return usual(t);
   };
-  const halt = kind === "stall_then_halt" ? at(from + Math.ceil(long / 2)) : Infinity, head = (t) => number(Math.min(t, t < end ? halt : Infinity));
+  const halt = kind === "stall_then_halt" ? at(from + Math.ceil(long / 2)) : Infinity, head = (t) => number(paced(Math.min(t, t < end ? halt : Infinity)));
   const kept = {}, first = (i) => { while (i > -R.calibration && head(at(i)) === head(at(i - 1))) i--; return i; };
   const mark = (r, n) => { const b = block(n); return { ...r, block: b, effective_at: b.time }; };
   const plan = {

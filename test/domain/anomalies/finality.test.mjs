@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { finalityRhythm } from "../../../src/domain/anomalies/calibrate.mjs";
 import { configure } from "../../../src/domain/anomalies/config.mjs";
 import { runScenario, score } from "../../../src/domain/anomalies/evaluate.mjs";
-import { KINDS, RHYTHMS, finalityScenario } from "./finality/families.mjs";
+import { LIMITS } from "../../../src/domain/anomalies/state.mjs";
+import { CHAIN_SLOWS, KINDS, RHYTHMS, finalityScenario } from "./finality/families.mjs";
 
 const config = configure(), MIN = 60_000;
 /** One node, asked every minute. `moves` lists the minutes at which the final block goes up by `size`; the head grows by `pace` a minute. */
@@ -46,3 +47,14 @@ test("finality at half speed is found by the growing distance, and a halt takes 
   assert.deepEqual([...result("fixed_depth", "stall_then_halt").causes].sort(), ["chain_incident/chain_halt", "chain_incident/finality_stall"]);
 });
 test("a wider allowance finds the same stall later", () => { const at = (n) => result("fixed_depth", "stall", { finality_missed: n }).labels[0].latency_ticks; assert.ok(at(2) < at(5)); assert.equal(KINDS.length, 8); });
+test("a chain that slows down while finality keeps pace has no finality stall: too few blocks were made", () => {
+  for (const name of ["epochs", "rollup_on_epochs", "certificates", "few_updates"]) { const { causes } = result(name, CHAIN_SLOWS); assert.ok(![...causes].some((c) => c.includes("finality")), `${name}: ${[...causes]}`); }
+});
+test("the limits are exact: at a limit it is still ordinary, one step later it is not", () => {
+  assert.equal(rhythm(every(1).filter((i) => i < 50 || i > 54)).wait_ms, 7 * MIN, "a wait of six minutes is exactly half above the limit of four, and belongs to the tail");
+  const at = (n) => result(n, "stall").labels[0].latency_ticks; assert.equal(at("fixed_depth"), 4); assert.equal(at("certificates"), 4);
+});
+test("a stall is still reported when it outlasts the stored head history", () => {
+  const ticks = LIMITS.heads + 60, x = finalityScenario({ rhythm: "certificates", kind: "stall", seed: "test-1", lasts: ticks, ticks }), verdicts = runScenario(x).events.filter((e) => e.kind === "verdict").slice(-20, -1); // the last tick is the recovery
+  assert.deepEqual([...new Set(verdicts.map((e) => e.cause))], ["finality_stall"]);
+});

@@ -35,7 +35,7 @@ const survivors = [], timeouts = []; let killed = 0, healthy = false, baseline =
 await Promise.all(Array.from({ length: Number(v.jobs) }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "dsi-mutate-"));
   try {
-    for (const d of ["src", "test", "contracts", "intake", "compat", "package.json"]) cpSync(path.join(root, d), path.join(dir, d), { recursive: true });
+    for (const d of ["src", "test", "contracts", "intake", "compat", "policy", "package.json"]) cpSync(path.join(root, d), path.join(dir, d), { recursive: true });
     symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"));
     // Unchanged code has to pass first, or no kill means anything. One copy is checked for all of them.
     baseline ??= run(dir, Number(v.jobs)).then((x) => { healthy = x === "passed"; });

@@ -61,19 +61,20 @@ function check(r) {
 }
 
 export function createRegister() {
-  const rows = [], views = new Map(); // one view for each moment asked about, until the next record
+  const rows = [], byId = new Map(), views = new Map(); // one view for each moment asked about, until the next record
   return {
     /** Append one revision. The same revision again is a no-op; different content under it is refused. */
     add(record) {
       check(record);
-      const same = rows.filter((r) => r.id === record.id), dup = same.find((r) => r.revision === record.revision);
+      const same = byId.get(record.id) ?? [], dup = same.find((r) => r.revision === record.revision);
       if (dup) { if (canonical(dup) !== canonical(record)) throw new RecordError("revision_conflict", record.id); return digest(record); }
       if (same.some((r) => r.kind !== record.kind)) throw new RecordError("kind_changed", record.id);
       for (const r of same) if ((r.revision < record.revision) !== (instant(r.known_at) <= instant(record.known_at))) throw new RecordError("revision_order_conflicts_with_known_at", record.id);
       // A deployment revision corrects the record. Something that happened later is a change record.
       if (record.kind === "deployment" && same.some((r) => instant(r.effective_at) < instant(record.effective_at))) throw new RecordError("record_a_change_instead", record.id);
       const id = digest(record); // before storing, so that a value it refuses is never kept
-      rows.push(deepFreeze(structuredClone(record))); views.clear();
+      const row = deepFreeze(structuredClone(record)); rows.push(row); views.clear();
+      if (byId.has(row.id)) byId.get(row.id).push(row); else byId.set(row.id, [row]);
       return id;
     },
     /** Latest revision of each record that was known at `knownAt`. */
@@ -83,6 +84,6 @@ export function createRegister() {
       const view = Object.freeze([...best.values()].sort((a, b) => compare(a.id, b.id))); views.set(cut, view); return view;
     },
     knownTimes: () => [...new Set(rows.map((r) => r.known_at))].sort((a, b) => instant(a) - instant(b)),
-    history: (id) => rows.filter((r) => r.id === id).sort((a, b) => a.revision - b.revision),
+    history: (id) => [...(byId.get(id) ?? [])].sort((a, b) => a.revision - b.revision),
   };
 }
