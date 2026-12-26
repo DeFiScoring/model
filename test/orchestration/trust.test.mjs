@@ -126,7 +126,7 @@ test("four guards that no test covered: retry limit, read-only writes, another r
 });
 
 test("a decision for one task never counts for another with the same patch", (t) => {
-  const s = open(t), a = task("a", { scope: { read: ["src/"], write: ["src/a/"], exclude: [] } }), b = task("b", { scope: { read: ["src/"], write: ["src/a/"], exclude: [] } }), c = seal(s, a), given = secure(c);
+  const s = open(t), a = task("a", { scope: { read: ["src/"], write: ["src/a/"], exclude: [] } }), b = task("b", { scope: { read: ["src/"], write: ["src/a/"], exclude: [] }, target: { ...a.target, base_sha: "d".repeat(40) } }), c = seal(s, a), given = secure(c);
   s.review(a.id, "security", given, at(3)); s.review(a.id, "verification", verify(a, c), at(3)); assert.equal(seal(s, b), c, "both tasks have the same candidate");
   assert.throws(() => s.review(b.id, "security", structuredClone(given), at(3)), code("decision_of_another_task")); assert.throws(() => s.review(b.id, "verification", verify(a, c), at(3)), code("receipt_for_another_candidate"));
 });

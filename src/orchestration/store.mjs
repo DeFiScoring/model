@@ -448,8 +448,9 @@ export class TaskStore {
       if (decision.subject.kind !== (row.doc.mode === "write" ? "patch" : "evidence") || decision.subject.digest !== row.candidate) fail("drift", "review_of_another_candidate");
       if (ms(now) < ms(decision.decided_at) || ms(now) >= ms(decision.expires_at)) fail("drift", "review_not_current");
       if (kind === "verification" && decision.outcome === "allow") this.#receipt(row, receipt, who);
-      // The same patch can belong to two tasks with another base or scope. A decision counts for the one that it was made for.
-      if (row.doc.mode === "write" && this.#one("SELECT 1 FROM reviews WHERE task_id <> ? AND decision = ?", id, canonical(given.decision))) fail("refused", "decision_of_another_task");
+      // The same patch can belong to two tasks. A decision made for one base and scope says nothing about another.
+      const used = this.#all("SELECT t.doc FROM reviews r JOIN tasks t ON t.id = r.task_id WHERE r.task_id <> ? AND r.decision = ?", id, canonical(given.decision)).map((r) => JSON.parse(r.doc));
+      if (row.doc.mode === "write" && used.some((d) => canonical([d.target, d.scope]) !== canonical([row.doc.target, row.doc.scope]))) fail("refused", "decision_of_another_task");
       this.#run("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?, ?)", id, kind, who.id, decision.outcome, canonical(given.decision), given.receipt ? canonical(given.receipt) : null, this.#authenticate ? 1 : 0);
       this.#event(id, now, who.id, "reviewed", { kind, outcome: decision.outcome });
       const all = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
