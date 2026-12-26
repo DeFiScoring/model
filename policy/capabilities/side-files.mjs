@@ -69,34 +69,34 @@ export class RefusalLog {
       else if (size(`${this.#file}.more`) < MAX_MORE) appendFileSync(`${this.#file}.more`, '.', { mode: 0o600 });
     } catch { /* still a refusal */ }
   }
-  #taken() { const dir = dirname(this.#file); const start = `${basename(this.#file)}.taken-`; try { return readdirSync(dir).filter((n) => n.startsWith(start) && !n.endsWith('.more')).sort().map((n) => join(dir, n)); } catch { return []; } }
-  pending() { return existsSync(this.#file) || this.#taken().length > 0; }
+  #dir() { return dirname(this.#file); }
+  #is(name) { return name.startsWith(`${basename(this.#file)}.taken-`) || name.startsWith(`${basename(this.#file)}.more.taken-`); }
+  #taken() { try { return readdirSync(this.#dir()).filter((n) => this.#is(n)).sort(); } catch { return []; } }
+  pending() { return existsSync(this.#file) || existsSync(`${this.#file}.more`) || this.#taken().length > 0; }
   /**
-   * record({ batch, entries, unreadable, more, more_is_exact }) has to be durable when it returns, and has to ignore a
-   * batch that it has seen. Files that a crash left behind, or that another process is taking right now, come first.
+   * Takes both files over, each by itself, so that a crash in between loses neither. record(name, read) has to be durable
+   * when it returns. It calls read(from) with the place up to which it already has this file, and returns `until`.
    */
   take(record) {
-    if (existsSync(this.#file)) {
-      const taken = `${this.#file}.taken-${randomBytes(12).toString('hex')}`;
-      try {
-        if (existsSync(`${this.#file}.more`)) renameSync(`${this.#file}.more`, `${taken}.more`);
-        renameSync(this.#file, taken);
-      } catch (e) { if (e.code !== 'ENOENT') throw e; /* another process was faster */ }
+    for (const f of [this.#file, `${this.#file}.more`]) {
+      try { renameSync(f, `${f}.taken-${randomBytes(12).toString('hex')}`); } catch (e) { if (e.code !== 'ENOENT') throw e; /* nothing there, or another process was faster */ }
     }
-    for (const taken of this.#taken()) {
-      let done = 0;
-      // Somebody may have opened the file before it was renamed and write to it only now. So look again before it goes.
-      for (;;) {
-        let raw; try { raw = readFileSync(taken); } catch (e) { if (e.code === 'ENOENT') break; throw e; }
-        if (raw.length === done) { rmSync(`${taken}.more`, { force: true }); rmSync(taken, { force: true }); break; }
-        const entries = []; let unreadable = 0; const more = done ? 0 : size(`${taken}.more`);
-        for (const line of raw.subarray(done).toString('utf8').split('\n').filter(Boolean)) {
-          let e = null; try { e = JSON.parse(line); } catch { /* counted below */ }
-          if (e !== null && typeof e === 'object' && !Array.isArray(e) && Number.isSafeInteger(e.at) && typeof e.event === 'string') entries.push(e); else unreadable += 1;
-        }
-        record({ batch: `${basename(taken).split('-').at(-1)}-${done}`, entries, unreadable, more, more_is_exact: more < MAX_MORE });
-        done = raw.length;
+    let failed = null;
+    for (const name of this.#taken()) { try { this.#one(name, record); } catch (e) { failed ??= e; /* one odd file does not keep the others out */ } }
+    if (failed) throw failed;
+  }
+  #one(name, record) {
+    const file = join(this.#dir(), name); const counted = name.startsWith(`${basename(this.#file)}.more.`);
+    const read = (from) => {
+      const raw = readFileSync(file); const out = { entries: [], unreadable: 0, only_counted: counted ? raw.length - from : 0, exact: !counted || raw.length < MAX_MORE, until: raw.length };
+      if (!counted) for (const line of raw.subarray(from).toString('utf8').split('\n').filter(Boolean)) {
+        let e = null; try { e = JSON.parse(line); } catch { /* counted below */ }
+        if (e !== null && typeof e === 'object' && !Array.isArray(e) && Number.isSafeInteger(e.at) && typeof e.event === 'string') out.entries.push(e); else out.unreadable += 1;
       }
-    }
+      return out;
+    };
+    // Somebody may have opened the file before it was renamed and write to it only now. So look again before it goes.
+    try { while (record(name, read) !== statSync(file).size); } catch (e) { if (e.code === 'ENOENT') return; /* another process has finished it */ throw e; }
+    rmSync(file, { force: true });
   }
 }

@@ -79,10 +79,22 @@ test('stop: odd lines in the refusal log are counted and never keep the rest out
   const [b] = events(h.authority, 'stop.refusals'); assert.deepEqual([b.entries, b.unreadable, h.authority.refusalsPending()], [1, 6, false]);
 });
 
-test('stop: a line that arrives while the log is taken over is not lost', (t) => {
-  const h = harness(t); const log = new RefusalLog(join(h.dirs.anchorDir, 'refused')); log.note({ at: 1, event: 'a' }); const seen = [];
-  log.take(({ batch, entries }) => { if (!seen.length) writeFileSync(join(h.dirs.anchorDir, readdirSync(h.dirs.anchorDir).find((n) => n.startsWith('refused.taken-'))), '{"at":2,"event":"b"}\n', { flag: 'a' }); seen.push([batch, entries.map((e) => e.event).join()]); });
-  assert.deepEqual(seen.map((s) => s[1]), ['a', 'b']); assert.notEqual(seen[0][0], seen[1][0]); assert.equal(log.pending(), false);
+test('stop: a line that arrives while the log is taken over is recorded once, also when the first taker died', (t) => {
+  for (const dies of [false, true]) {
+    const h = harness(t); h.authority.announceStop(); h.authority.noteRefusal({ event: 'authorize', code: 'halted', n: 1 }); const dir = h.dirs.anchorDir; let first = true;
+    const tx = h.authority.tx.bind(h.authority);
+    // A writer that opened the file earlier writes right after the first batch is durable.
+    h.authority.tx = (...a) => { const out = tx(...a); if (first) { first = false; writeFileSync(join(dir, readdirSync(dir).find((n) => n.startsWith('refused.taken-'))), '{"at":2,"event":"authorize","code":"halted","n":2}\n', { flag: 'a' }); if (dies) throw new Error('crash'); } return out; };
+    if (dies) assert.throws(() => h.authority.recordRefusals(), /crash/); else h.authority.recordRefusals();
+    h.authority.recordRefusals(); const n = h.authority.all('SELECT body FROM audit').map((x) => JSON.parse(x.body)).filter((e) => e.during_stop).map((e) => e.n); assert.deepEqual(n, [1, 2]); assert.equal(h.authority.refusalsPending(), false);
+  }
+});
+
+test('stop: refusals that were only counted survive a crash, and an odd file keeps nothing else out', (t) => {
+  const h = harness(t); h.authority.announceStop(); const dir = h.dirs.anchorDir; writeFileSync(join(dir, 'refused.more'), '.......'); assert.equal(h.authority.refusalsPending(), true);
+  mkdirSync(join(dir, 'refused.taken-000')); h.authority.noteRefusal({ event: 'authorize', code: 'halted' }); h.broker.halt({ by: 'owner-1', reason: 'drill' });
+  const all = events(h.authority, 'stop.refusals'); assert.deepEqual([all.reduce((a, e) => a + e.entries, 0), all.reduce((a, e) => a + e.only_counted, 0)], [1, 7]);
+  assert.equal(h.authority.refusalsPending(), true, 'the odd one stays visible'); h.authority.stopping(); assert.equal(h.authority.meta().halted, 1);
 });
 
 test('stop: several processes take the same refusals over, and each is recorded once', { timeout: 60_000 }, async (t) => {
@@ -98,6 +110,6 @@ test('stop: several processes take the same refusals over, and each is recorded 
 test('stop: the refusal log has a limit, and beyond it the refusals are counted', (t) => {
   const h = harness(t); h.authority.announceStop(); const long = 'x'.repeat(3000); for (let i = 0; i < 100; i++) h.authority.noteRefusal({ event: 'authorize', code: 'halted', long });
   writeFileSync(join(h.dirs.anchorDir, 'refused'), 'half a li', { flag: 'a' });
-  h.broker.halt({ by: 'owner-1', reason: 'drill' }); const [b] = events(h.authority, 'stop.refusals');
-  assert.equal(b.entries + b.only_counted, 100); assert.ok(b.only_counted > 0); assert.deepEqual([b.unreadable, b.only_counted_is_exact], [1, true]);
+  h.broker.halt({ by: 'owner-1', reason: 'drill' }); const all = events(h.authority, 'stop.refusals'); const sum = (k) => all.reduce((n, e) => n + e[k], 0);
+  assert.equal(sum('entries') + sum('only_counted'), 100); assert.ok(sum('only_counted') > 0); assert.deepEqual([sum('unreadable'), all.every((e) => e.only_counted_is_exact)], [1, true]);
 });

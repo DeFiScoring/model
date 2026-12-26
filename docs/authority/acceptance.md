@@ -6,10 +6,10 @@
 |---|---|
 | Test identity | A key that a test made in memory. It proves that the code checks signatures. It proves nothing about a person |
 | Automated check | The tests in this repository, also in CI. The author of the code wrote most of them |
-| Independent agent review | An agent without part in the code attacked it, twice. It is a model, not a person |
+| Independent agent review | An agent without part in the code attacked it three times. It is a model, not a person |
 | Human approval | **None yet** |
 
-The two reviews looked at `37a0ba2` and `9f33213`. They found 13 and 12 defects. All but the listed limits are fixed, each fix has a test. The pull request names the revision that was tested and its results.
+The reviews looked at `37a0ba2`, `9f33213` and `441c345`. They found 13, 12 and 6 defects, each time fewer and harder to reach. All but the documented limits are fixed, and each fix has a test. Nobody has reviewed the fixes of the third round. The pull request names the revision that was tested and its results.
 
 ## #3 Capability policy
 

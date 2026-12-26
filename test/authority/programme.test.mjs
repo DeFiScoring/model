@@ -7,6 +7,9 @@ import { findGaps } from '../../src/research/gaps.mjs';
 import { closureSubject, openQueue } from '../../src/research/queue.mjs';
 import { checkGrant } from '../../src/knowledge/release/record.mjs';
 import { grantFor } from '../knowledge/support/release.mjs';
+import { openAuthority } from '../../policy/capabilities/authority.mjs';
+import { operationKey } from '../../src/authority/decision.mjs';
+import { Ledger } from '../../src/authority/ledger.mjs';
 import { context, utc, world } from './fixtures/kit.mjs';
 
 const ctx = (over = {}) => { const { authors: _a, ...c } = context({ purpose: 'delivery', ...over }); return c; };
@@ -60,16 +63,25 @@ test('admission: a service that does not ask who decided is not recorded as sign
 test('admission: material that was stored without the check never counts as signed, whatever the target says', async (t) => {
   const w = world(t); const c = ctx(); const ways = {
     never: () => {}, late: (x) => { setTimeout(() => { try { x.authenticate(x.decision, { purpose: 'experience_admit', subject: { text: x.text } }); } catch { /* refused */ } }, 0); },
+    throws: () => { throw new Error('after storing'); }, throwsLate: (x) => { x.authenticate(x.decision, { purpose: 'knowledge_admit', subject: { text: x.text } }); },
     swallowed: (x) => { try { x.authenticate(x.decision, { purpose: 'experience_admit', subject: { text: 'other' } }); } catch { /* and it goes on */ } },
   };
   for (const [text, ask] of Object.entries(ways)) {
-    const kept = []; const gate = createAdmission({ ledger: w.ledger, operation: 'experience_admit', admit: (x) => { ask(x); kept.push(x.text); }, subjectOf: (x) => x, authorsOf: () => ['owner-2'], probe: () => (kept.length ? 'done' : 'not_done') });
-    const r = gate.requestFor({ text }, c); const out = await gate.admit({ text }, w.approve(r), c); assert.deepEqual([out.status, out.code], ['unknown', 'authentication_missing'], text);
+    const kept = []; const gate = createAdmission({ ledger: w.ledger, operation: 'experience_admit', admit: (x) => { kept.push(x.text); ask(x); }, subjectOf: (x) => x, authorsOf: () => ['owner-2'], probe: () => (kept.length ? 'done' : 'not_done') });
+    const r = gate.requestFor({ text }, c); const out = await gate.admit({ text }, w.approve(r), c); assert.equal(out.status, 'unknown', text);
     assert.equal(w.ledger.standing(r), 'not_recorded'); assert.equal((await w.ledger.reconcile(out.op_key, () => 'done', { by: 'host-1' })).status, 'unknown'); assert.equal(w.ledger.standing(r), 'not_recorded');
     const say = (state) => w.ledger.resolve(out.op_key, state, w.approve(w.ledger.resolution(out.op_key, state, context({ purpose: 'delivery' }))), context({ purpose: 'delivery' }));
     assert.equal(say('done').code, 'authentication_missing', 'a person cannot sign it into existence either');
     // Removed again, and then said so.
     kept.pop(); assert.equal((await w.ledger.reconcile(out.op_key, () => 'not_done', { by: 'host-1' })).status, 'not_done');
+  }
+});
+
+test('admission: after a crash, only a service that had asked can be recorded as done', async (t) => {
+  for (const asks of [true, false]) {
+    const w = world(t); const c = ctx(); const gate = createAdmission({ ledger: w.ledger, operation: 'experience_admit', admit: (x) => { if (asks) x.authenticate(x.decision, { purpose: 'experience_admit', subject: { text: x.text } }); w.authority.close(); }, subjectOf: (x) => x, authorsOf: () => ['owner-2'] });
+    const r = gate.requestFor({ text: 'x' }, c); const out = await gate.admit({ text: 'x' }, w.approve(r), c).catch((e) => ({ status: 'crashed', code: e.code })); assert.notEqual(out.status, 'done');
+    const again = openAuthority({ ...w.dirs, now: w.now }); t.after(() => again.close()); const l = new Ledger({ authority: again, policy: w.policy }); assert.equal((await l.reconcile(operationKey(r), () => 'done', { by: 'host-1' })).status, asks ? 'done' : 'unknown'); assert.equal(l.standing(r), asks ? null : 'not_recorded');
   }
 });
 

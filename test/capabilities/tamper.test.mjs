@@ -40,7 +40,7 @@ for (const [name, damage] of Object.entries(DAMAGE)) {
   });
 }
 
-for (const [name, seq] of [['far too large to read', '1152921504606846976'], ['the largest whole number', '9007199254740991'], ['only a little ahead', '900']]) {
+for (const [name, seq] of [['far too large to read', '1152921504606846976'], ['the largest whole number', '9007199254740991'], ['only a little ahead', '900'], ['negative', '-1'], ['zero', '0'], ['the smallest there is', '-9223372036854775808']]) {
   test(`audit: a planted entry with a number that is ${name} blocks neither a withdrawal nor a stop`, (t) => {
     const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r);
     edit(h, (db) => db.exec(`INSERT INTO audit VALUES (${seq}, 'x', '{}', 'y')`)); assert.equal(h.authority.verifyAudit().ok, false);
@@ -49,6 +49,29 @@ for (const [name, seq] of [['far too large to read', '1152921504606846976'], ['t
     h.broker.halt({ by: 'owner-1', reason: 'damage' }); assert.equal(h.authority.meta().halted, 1);
     assert.equal(h.authority.get('SELECT COUNT(*) n FROM audit_foreign').n, 1, 'kept for the investigation'); assert.equal(h.authority.verifyAudit().ok, false);
     h.authority.close(); assert.throws(() => recoverAuthority({ ...h.dirs, now: () => h.clock.t }), { code: 'audit_broken' });
+  });
+}
+
+const HOSTILE = {
+  'a trigger that aborts': "CREATE TRIGGER \"a\"\"b\" BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'no'); END",
+  'a trigger on the halt': "CREATE TRIGGER x BEFORE UPDATE ON meta BEGIN SELECT RAISE(ABORT, 'no'); END",
+  'an extra column': 'ALTER TABLE audit ADD COLUMN more TEXT',
+  'no audit at all': 'DROP TABLE audit',
+  'a table in the way': "CREATE TABLE audit_foreign (a); INSERT INTO audit VALUES (900, 'x', '{}', 'y')",
+  'a view in the way': "CREATE VIEW audit_foreign AS SELECT 1 a; INSERT INTO audit VALUES (900, 'x', '{}', 'y')",
+};
+for (const [name, sql] of Object.entries(HOSTILE)) {
+  test(`audit: ${name} blocks neither a withdrawal nor a stop, and nothing works afterwards`, (t) => {
+    for (const first of ['revoke', 'halt']) {
+      const h = harness(t); const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r);
+      const before = join(h.root, 'copy'); cpSync(h.dirs.dir, before, { recursive: true }); h.open('repository-analyst'); edit(h, (db) => db.exec(sql));
+      if (first === 'revoke') { h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }); assert.equal(h.authority.isRevoked('actor', 'agent-a'), true); assert.equal(h.broker.check(grant.grant_id).ok, false); }
+      h.broker.halt({ by: 'owner-1', reason: 'damage' }); assert.deepEqual([h.authority.meta().halted, h.authority.stopping()], [1, false]);
+      assert.notEqual(h.resume().code, 'allowed'); assert.notEqual(h.broker.authorize(r).decision, 'allow'); h.authority.close();
+      assert.throws(() => recoverAuthority({ ...h.dirs, now: () => h.clock.t }), (e) => ['audit_broken', 'authority_corrupt', 'authority_unavailable'].includes(e.code));
+      const a = recoverAuthority({ dir: before, anchorDir: h.dirs.anchorDir, now: () => h.clock.t }); t.after(() => a.close()); assert.equal(a.verifyAudit().ok, true); assert.equal(a.isRevoked('actor', 'agent-a'), first === 'revoke');
+      assert.equal(h.resume('resume.restored', new Broker({ authority: a, principals: h.principals, tools: TOOLS })).code, 'allowed');
+    }
   });
 }
 

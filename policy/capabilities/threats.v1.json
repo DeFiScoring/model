@@ -249,14 +249,14 @@
       "id": "D21",
       "category": "audit-tampering",
       "threat": "Somebody with access to the authority file removes or rewrites audit entries, and later entries make the history look sound.",
-      "control": "Before each entry, the newest one is compared with the anchor. A difference refuses all work. A withdrawal or stop still works, records the damage for good and halts. A restart and a recovery refuse a broken history. Entries with foreign numbers move aside, so they block neither.",
+      "control": "Before each entry, the newest one is compared with the anchor. A difference refuses all work. A withdrawal or stop still works, records the damage for good and halts. A restart and a recovery refuse a broken history. Entries with foreign numbers move aside, so they block neither. If the audit table itself is unusable, both go on without it, halt everything and spoil the anchor's digest for this copy.",
       "status": "tested",
       "tests": [
         "test/capabilities/tamper.test.mjs#recovery: a rewritten history of the same length is refused",
         "test/capabilities/tamper.test.mjs#audit: an entry that is no object is reported and never thrown",
         "test/capabilities/tamper.test.mjs#recovery: entries missing from a copy that is as new as the anchor are no ordinary loss"
       ],
-      "residual": "Whoever can also edit the anchor can rewrite both. No copy outside the host exists. A change of an old entry without a new chain is found by the full check, not by each write."
+      "residual": "Whoever can also edit the anchor can rewrite both. No copy outside the host exists. A change of an old entry without a new chain is found by the full check, not by each write. The withdrawal itself then has no audit entry, only its record in the anchor."
     },
     {
       "id": "D22",

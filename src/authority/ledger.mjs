@@ -33,6 +33,9 @@ const utc = (ms) => new Date(ms).toISOString();
 const safeDigest = (v) => { try { return digest(v ?? null); } catch { return null; } };
 const codeOf = (e) => (e instanceof DsiError && /^[a-z][a-z0-9_]{0,79}$/.test(e.code) ? e.code : 'effect_failed');
 
+/** The code of a record whose service has not asked who decided. */
+const UNASKED = 'authentication_missing';
+
 export class Ledger {
   #a; #trust; #backward = loadPolicy().policy.clock.max_backward_ms;
 
@@ -156,8 +159,12 @@ export class Ledger {
     const at = Math.max(isCount(raw) ? raw : 0, meta.last_seen_ms);
     const cur = this.#a.get('SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt);
     if (cur.state === 'done' || cur.state === state) return cur.state;
-    // The effect is there, but nobody checked who decided. It must never count as signed. Remove it, then record "not_done".
-    if (state === 'done' && cur.code === 'authentication_missing') return cur.state;
+    // The service has not asked who decided, or nobody knows that it did. Even if the effect is there, it must never count as
+    // signed. Somebody has to remove it and record "not_done".
+    const unasked = cur.code === UNASKED;
+    if (unasked && state === 'done') state = 'unknown';
+    if (cur.state === state) return state;
+    if (unasked && state === 'unknown') code = UNASKED;
     // Before the deadline the executor may still be about to act, so nobody else may say that it did not.
     if (found && state === 'not_done' && cur.state === 'started' && at < cur.deadline) return 'in_progress';
     // The effect did happen although somebody had recorded that it did not.
@@ -182,8 +189,13 @@ export class Ledger {
    * Real external effects are refused before the decision is used.
    */
   async run(envelope, request, effect, { faults = () => {} } = {}) {
+    // effect.asks: the service has to check the decision itself. Until perform() calls confirm(), the record says that it did not.
     if (!['local', 'simulated'].includes(effect?.scope)) return { status: 'refused', code: 'real_effect_not_authorized', audit_id: null };
-    const b = this.begin(envelope, request);
+    const b = this.#tx('operation.begin', this.#fields(request), (now, meta) => {
+      const x = this.#begin(envelope, request, now, meta);
+      if (x.status === 'started' && effect.asks) this.#a.run('UPDATE anchor.operations SET code = ? WHERE op_key = ? AND attempt = ?', UNASKED, x.ticket.op_key, x.ticket.attempt);
+      return x;
+    });
     if (b.status !== 'started') return b;
     const { ticket: t, decision, assurance } = b; const base = { op_key: t.op_key, assurance, scope: effect.scope, qualified: false };
     faults('begun');
@@ -191,15 +203,17 @@ export class Ledger {
     if (why) { this.finish(t, 'not_done', { code: why }); return { status: 'not_done', code: why, ...base }; }
     let state; let result = null; let code = null; const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), Math.max(0, t.deadline - this.#a.meta().last_seen_ms)); timer.unref();
-    try { result = await effect.perform({ check: () => this.check(t), idempotency_key: t.op_key, signal: stop.signal, decision }); state = 'done'; } catch (e) {
+    try { result = await effect.perform({ check: () => this.check(t), idempotency_key: t.op_key, signal: stop.signal, decision, confirm: () => this.#confirm(t) }); state = 'done'; } catch (e) {
       code = codeOf(e);
       try { state = await effect.probe?.(); } catch { state = 'unknown'; }
       if (!['done', 'not_done'].includes(state)) state = 'unknown';
     } finally { clearTimeout(timer); }
     faults('performed');
-    try { this.finish(t, state, { result, code }); } catch { return { status: 'unknown', code: 'outcome_not_recorded', ...base }; }
+    try { const recorded = this.finish(t, state, { result, code }); if (state === 'done' && recorded === 'unknown') { state = recorded; code = UNASKED; } } catch { return { status: 'unknown', code: 'outcome_not_recorded', ...base }; }
     return { status: state, code, ...(state === 'done' ? { result } : {}), ...base };
   }
+
+  #confirm(ticket) { this.#a.tx(() => { const r = this.#row(ticket); if (r?.state === 'started') this.#a.run('UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt); }, { whileStopping: true }); }
 
   /** After a crash or a lost reply: ask the target what happened. Never repeats the effect. */
   async reconcile(op_key, probe, { by }) {

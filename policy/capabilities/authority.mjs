@@ -155,7 +155,7 @@ export function recoverAuthority({ dir, anchorDir, now = Date.now }) {
     db.prepare('UPDATE meta SET generation = ?, epoch = ?, halted = 1, last_seen_ms = ?').run(generation, epoch, seen);
     db.prepare('UPDATE anchor.floor SET generation = ?, epoch = ?, last_seen_ms = ?').run(generation, epoch, seen);
     let prev = ZERO; let seq = 0;
-    for (const r of db.prepare('SELECT * FROM audit WHERE seq <= ? ORDER BY seq').iterate(floor.audit_seq)) { if (follows(r, prev, seq) === null) throw new AuthorityError('audit_broken'); prev = r.hash; seq = r.seq; }
+    for (const r of db.prepare('SELECT * FROM audit WHERE seq BETWEEN 1 AND ? ORDER BY seq').iterate(floor.audit_seq)) { if (follows(r, prev, seq) === null) throw new AuthorityError('audit_broken'); prev = r.hash; seq = r.seq; }
     // The same length with other entries, or more than the anchor knows, is no older copy.
     if (foreignEntries(db) > 0 || (seq === floor.audit_seq && prev !== floor.audit_hash)) throw new AuthorityError('audit_broken');
     const lost = floor.audit_seq - seq;
@@ -187,10 +187,12 @@ function follows(r, prev, seq) {
 }
 
 // Compared inside SQL: a number that somebody planted can be too large to read here.
-/** Entries after the newest one that the anchor knows. This module never writes any. */
-const foreignEntries = (db) => db.prepare("SELECT COUNT(*) n FROM audit, anchor.floor f WHERE typeof(seq) <> 'integer' OR seq > f.audit_seq").get().n;
+/** Entries outside the numbers that the anchor knows. This module never writes any. */
+const foreignEntries = (db) => db.prepare("SELECT COUNT(*) n FROM audit, anchor.floor f WHERE seq < 1 OR seq > f.audit_seq").get().n;
+/** An error of SQLite about the tables or their content, not about a lock, the disk or the permissions. */
+const tablesUnusable = (e) => e?.code === 'ERR_OUT_OF_RANGE' || (e?.code === 'ERR_SQLITE_ERROR' && ([1, 11, 20, 26].includes(e.errcode & 0xff) || e.errcode === 1811));
 /** The newest entry is not the one that the anchor remembers. The next entry would hide that, so it is asked before. */
-const auditHeadChanged = (db) => db.prepare(`SELECT COALESCE((SELECT MAX(seq) FROM audit), 0) IS NOT f.audit_seq OR COALESCE((SELECT hash FROM audit ORDER BY seq DESC LIMIT 1), '${ZERO}') IS NOT f.audit_hash x FROM anchor.floor f`).get().x === 1;
+const auditHeadChanged = (db) => db.prepare(`SELECT COALESCE((SELECT MAX(seq) FROM audit), 0) IS NOT f.audit_seq OR (SELECT MIN(seq) FROM audit) < 1 OR COALESCE((SELECT hash FROM audit ORDER BY seq DESC LIMIT 1), '${ZERO}') IS NOT f.audit_hash x FROM anchor.floor f`).get().x === 1;
 
 function appendAudit(db, event, forceSeq) {
   const last = db.prepare('SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1').get() ?? { seq: 0, hash: ZERO };
@@ -203,7 +205,7 @@ function appendAudit(db, event, forceSeq) {
 }
 
 export class Authority {
-  #db; #now; #anchorDir; #queue; #refused; #depth = 0; #reading = false;
+  #db; #now; #anchorDir; #queue; #refused; #depth = 0; #reading = false; #withoutAudit = false;
   constructor(db, now, anchorDir) { this.#db = db; this.#now = now; this.#anchorDir = anchorDir; this.#queue = new Queue(join(anchorDir, QUEUE_DIR)); this.#refused = new RefusalLog(join(anchorDir, REFUSED_FILE)); }
   close() { this.#db.close(); }
   get(sql, ...a) { return this.#db.prepare(sql).get(...a); }
@@ -231,15 +233,15 @@ export class Authority {
   refusalsPending() { return this.#refused.pending(); }
   /** Takes those refusals into the audit, each batch once, also after a crash halfway. */
   recordRefusals() {
-    this.#refused.take(({ batch, entries, unreadable, more, more_is_exact }) => {
-      this.tx(() => {
-        // Asked in the same transaction, because another process can take over the same file. The name of a batch is random.
-        if (this.get('SELECT 1 x FROM audit WHERE instr(body, ?) > 0', batch)) return;
-        const at = this.meta().last_seen_ms;
-        for (const e of entries) this.audit({ ...e, at, refused_at: e.at, during_stop: true });
-        this.audit({ at, event: 'stop.refusals', batch, entries: entries.length, unreadable, only_counted: more, only_counted_is_exact: more_is_exact, code: 'recorded' });
-      }, { whileStopping: true });
-    });
+    this.#refused.take((file, read) => this.tx(() => {
+      // Asked in the same transaction, because another process can take over the same file. Its name is random.
+      const before = this.all('SELECT body FROM audit WHERE instr(body, ?) > 0', file).map((r) => JSON.parse(r.body).until);
+      const { entries, unreadable, only_counted, exact, until } = read(Math.max(0, ...before)); if (before.includes(until)) return until;
+      const at = this.meta().last_seen_ms;
+      for (const e of entries) this.audit({ ...e, at, refused_at: e.at, during_stop: true });
+      this.audit({ at, event: 'stop.refusals', batch: file, until, entries: entries.length, unreadable, only_counted, only_counted_is_exact: exact, code: 'recorded' });
+      return until;
+    }, { whileStopping: true }));
   }
 
   /**
@@ -247,24 +249,37 @@ export class Authority {
    * halt itself, other withdrawals and records of what already happened go through (`whileStopping`).
    */
   tx(fn, { whileStopping = false } = {}) {
+    try { return this.#once(fn, whileStopping, false); } catch (e) {
+      // Somebody changed the tables themselves. A stop or withdrawal must not depend on that, so it goes on without them.
+      if (!whileStopping || !tablesUnusable(e)) throw e;
+      return this.#once(fn, true, true);
+    }
+  }
+  #once(fn, whileStopping, withoutAudit) {
     if (this.#depth) throw new AuthorityError('nested_transaction');
     if (!whileStopping && this.stopping()) throw new AuthorityError('halted');
     // Whoever stops, withdraws or records goes first.
     if (!this.#queue.take(() => atOnce(this.#db, () => this.#db.exec('BEGIN IMMEDIATE')), { ms: BUSY_MS, urgent: whileStopping })) throw new AuthorityError('authority_busy');
-    this.#depth = 1;
+    this.#depth = 1; this.#withoutAudit = withoutAudit;
     try {
       // Another process may have replaced a file since open().
       const m = this.meta(); const f = this.floor();
       if (m.generation !== f.generation || m.epoch !== f.epoch) throw new AuthorityError('authority_rolled_back');
       // The wait for the lock can be long. Ask again.
       if (!whileStopping && this.stopping()) throw new AuthorityError('halted');
-      if (auditHeadChanged(this.#db)) {
+      if (withoutAudit) {
+        // This module has no triggers. The anchor gets a digest that no entry has, so nobody can work or resume again on
+        // this state. Only an older copy can be restored, and it will show a lost entry.
+        for (const { name } of this.all("SELECT name FROM main.sqlite_master WHERE type = 'trigger'")) this.#db.exec(`DROP TRIGGER main."${name.replaceAll('"', '""')}"`);
+        this.run('UPDATE meta SET halted = 1');
+        this.run("UPDATE anchor.floor SET audit_seq = audit_seq + 1, audit_hash = 'audit-unusable'");
+      } else if (this.#headChanged(whileStopping)) {
         if (!whileStopping) throw new AuthorityError('audit_broken');
         // Stopping and withdrawing still work. The damage is written down for good, and everything halts.
         const f0 = this.floor(); const foreign = foreignEntries(this.#db);
         this.run('UPDATE meta SET halted = 1');
         // Entries that this module did not write move aside. They stay for whoever investigates, and block nothing.
-        if (foreign) { this.#db.exec('CREATE TABLE IF NOT EXISTS audit_foreign (seq, prev, body, hash)'); this.run('INSERT INTO audit_foreign SELECT * FROM audit WHERE seq > ?', f0.audit_seq); this.run('DELETE FROM audit WHERE seq > ?', f0.audit_seq); }
+        if (foreign) { this.#db.exec('CREATE TABLE IF NOT EXISTS audit_foreign (seq, prev, body, hash)'); this.run('INSERT INTO audit_foreign SELECT * FROM audit WHERE seq < 1 OR seq > ?', f0.audit_seq); this.run('DELETE FROM audit WHERE seq < 1 OR seq > ?', f0.audit_seq); }
         const found = this.get('SELECT MAX(seq) n FROM audit').n ?? 0;
         appendAudit(this.#db, { at: m.last_seen_ms, event: 'audit.broken', expected_entry: f0.audit_seq, expected_hash: f0.audit_hash, found_entry: found, foreign_entries: foreign, code: 'halted' }, f0.audit_seq + 1);
       }
@@ -276,10 +291,12 @@ export class Authority {
     } catch (e) {
       try { this.#db.exec('ROLLBACK'); } catch { /* already rolled back by SQLite */ }
       throw e;
-    } finally { this.#depth = 0; }
+    } finally { this.#depth = 0; this.#withoutAudit = false; }
   }
+  #headChanged(whileStopping) { try { return auditHeadChanged(this.#db); } catch (e) { if (whileStopping || !tablesUnusable(e)) throw e; return true; } }
 
-  audit(event) { return appendAudit(this.#db, event); }
+  /** null when the audit itself is unusable and somebody stops or withdraws all the same. */
+  audit(event) { return this.#withoutAudit ? null : appendAudit(this.#db, event); }
   observeTime(t) {
     this.run('UPDATE meta SET last_seen_ms = MAX(last_seen_ms, ?)', t);
     this.run('UPDATE anchor.floor SET last_seen_ms = MAX(last_seen_ms, ?)', t);

@@ -65,26 +65,21 @@ export function createAdmission({ ledger, operation, admit, subjectOf, authorsOf
   const authenticate = (envelope, { purpose, subject }) => {
     const a = door.open(); if (a === null) stop('authenticator_context_missing');
     if (purpose !== operation || digest(envelope) !== a.envelope || digest(subject) !== a.subject) stop('envelope_not_authorized');
-    a.asked = true; return a.decision;
+    a.confirm(); a.asked = true; return a.decision;
   };
   return Object.freeze({
     requestFor, authenticate,
     async admit(input, envelope, context) {
       const why = ready(input); if (why) return { status: 'refused', code: why };
-      let started = false; let visit = null; const request = requestFor(input, context);
-      const perform = async ({ decision }) => {
+      let started = false; const request = requestFor(input, context);
+      const perform = async ({ decision, confirm }) => {
         const now = ready(input); if (now) stop(now); started = true;
-        visit = { envelope: digest(envelope), subject: request.input_digest, decision, asked: false };
+        const visit = { envelope: digest(envelope), subject: request.input_digest, decision, confirm, asked: false };
         const out = await door.within(visit, () => admit({ ...input, decision: envelope, authenticate }));
         // The service took the material without checking who decided. That must not be recorded as a signed admission.
         return visit.asked ? out : stop('authentication_missing');
       };
-      return ledger.run(envelope, request, { scope: 'local', perform, async probe() {
-        if (!started) return 'not_done';
-        const found = await probe?.(input);
-        // Stored, but the check never ran, came too late or failed. That is not a signed admission, so a person has to look.
-        return found === 'done' && !visit?.asked ? 'unknown' : found;
-      } });
+      return ledger.run(envelope, request, { scope: 'local', perform, asks: true, probe: () => (started ? probe?.(input) : 'not_done') });
     },
   });
 }
