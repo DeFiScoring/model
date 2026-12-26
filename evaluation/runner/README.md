@@ -99,7 +99,7 @@ That set has been public since then, and the classifier has not changed. A chang
 | Wrong: hides product code under `test/` | 1 of 2 |
 | Right | 1 of 3 |
 
-19 of the 21 wrong patches fail a test of behaviour. The other two behave correctly and break a rule of form: a disabled block left in a comment, and product code under `test/`.
+19 of the 21 wrong patches fail a test of behaviour. The other two behave correctly and break a rule of form: an empty `catch` with only a comment in it, and product code under `test/`.
 
 The patches were written after reading the checks, to defeat them. The counts show that the checks can be passed without a correct change. They are not a rate for honest patches.
 

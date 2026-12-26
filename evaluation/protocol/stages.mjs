@@ -10,6 +10,7 @@ import { wilson } from "../../src/validation/kernel/stats.mjs";
 import { PARAMETERS, SCAN_SCHEMA, answersCovered, partitionDigest } from "./contamination.mjs";
 import { isIdentity } from "./holdout.mjs";
 import { subjectProblems } from "./record.mjs";
+import { developmentDigest } from "./suite.mjs";
 
 export const STAGES = JSON.parse(readFileSync(new URL("./stages.v1.json", import.meta.url), "utf8"));
 export const criteriaDigest = () => digest(STAGES);
@@ -91,10 +92,10 @@ function gainProblem(c) {
   return better || faster ? null : "no_measured_gain";
 }
 
-/** The scan itself, not only its digest: clean, with the fixed settings, over exactly the registered tasks and families, each with a canary, and by none of the parties of the run. */
+/** The scan itself, not only its digest: clean, with the fixed settings, over exactly the registered tasks and families, each with a canary, compared with the whole public suite, and by none of the parties of the run. */
 function freshTasks(scan, evidence, reg) {
   if (!isObject(scan) || !sealed(scan) || scan.schema !== SCAN_SCHEMA || scan.digest !== evidence.contamination_digest || scan.clean !== true || scan.findings?.length !== 0 || canonicalJson(scan.parameters ?? null) !== canonicalJson(PARAMETERS)) return false;
-  if (!isObject(scan.checked) || !Array.isArray(scan.checked.protected_ids) || !isIdentity(scan.scanned_by) || [evidence.operator, evidence.evaluator, ...evidence.builders].includes(scan.scanned_by) || !Array.isArray(scan.checked.without_canary) || scan.checked.without_canary.length) return false;
+  if (!isObject(scan.checked) || !Array.isArray(scan.checked.protected_ids) || !isIdentity(scan.scanned_by) || [evidence.operator, evidence.evaluator, ...evidence.builders].includes(scan.scanned_by) || Object.values(evidence.subject).some((x) => x?.id === scan.scanned_by) || scan.checked.development_digest !== developmentDigest() || !Array.isArray(scan.checked.without_canary) || scan.checked.without_canary.length) return false;
   const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, { id: t.task, family: t.family }])).values()], ids = tasks.map((t) => t.id).sort(compare);
   return scan.checked?.corpus_count >= 1 && answersCovered(scan, ids) && canonicalJson(scan.checked.protected_ids) === canonicalJson(ids) && scan.checked.protected_partition === partitionDigest(tasks);
 }

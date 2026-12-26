@@ -12,7 +12,7 @@ import { withoutNotes } from "./notes.mjs";
 export const PARAMETERS = Object.freeze({ near_duplicate: 0.6, containment: 0.8, shingle: 5, min_contained_shingles: 8, min_prompt_shingles: 4, code_window: 14, code_overlap: 0.8, min_answer_chars: 16, protected_split: "heldout", tasks_in_corpus_block: true });
 const P = PARAMETERS;
 export const SCAN_SCHEMA = "dsi.contamination-scan/4";
-export const CODES = Object.freeze(["exact_duplicate", "normalized_duplicate", "renamed_duplicate", "near_duplicate", "shared_prompt", "shared_family", "shared_root_cause", "shared_lineage", "temporal_order", "answer_in_corpus", "canary_in_corpus", "task_in_corpus", "input_invalid", "families_not_independent"]);
+export const CODES = Object.freeze(["canary_in_case", "exact_duplicate", "normalized_duplicate", "renamed_duplicate", "near_duplicate", "shared_prompt", "shared_family", "shared_root_cause", "shared_lineage", "temporal_order", "answer_in_corpus", "canary_in_corpus", "task_in_corpus", "input_invalid", "families_not_independent"]);
 
 // Letters of other scripts that look like Latin ones.
 const LOOKALIKE = new Map(Object.entries({ а: "a", е: "e", о: "o", р: "p", с: "c", у: "y", х: "x", і: "i", ј: "j", ѕ: "s", ԁ: "d", һ: "h", ӏ: "l", в: "b", к: "k", м: "m", н: "h", т: "t", α: "a", ο: "o", ε: "e", ι: "i", κ: "k", ν: "v", ρ: "p", τ: "t", υ: "u", χ: "x" }));
@@ -88,7 +88,9 @@ function jsonValues(text) {
   return out;
 }
 /** A canary is one long token. Blank or short text cannot be searched for. */
-const isCanary = (c) => typeof c === "string" && /^[A-Za-z0-9_-]{16,}$/.test(c);
+const isCanary = (c) => typeof c === "string" && /^[A-Za-z0-9_-]{16,}$/.test(c) && bare(c).length >= 16;
+/** Letters and digits only, so that a line break or another dash does not hide a canary. */
+const bare = (s) => fold(s.replace(/%2d/gi, "-")).replace(/[^a-z0-9]/g, "");
 /** Everything readable in a corpus document: its text, unescaped text, and the strings and values inside JSON. */
 function corpusView(text) {
   const strings = [text], values = new Set(), depthLimit = 200;
@@ -101,7 +103,7 @@ function corpusView(text) {
   // Quoted strings in prose or logs, and escaped text without its quotes.
   for (const m of text.match(/"(?:\\.|[^"\\])*"/g) ?? []) if (m.length > 40 && m.includes("\\")) try { strings.push(JSON.parse(m)); } catch { /* not a JSON string */ }
   if (/\\[nrt"]/.test(text)) strings.push(text.replace(/\\r|\\n|\\t/g, " ").replace(/\\"/g, '"'));
-  return { sh: new Set(strings.flatMap((s) => [...shingles(s)])), raw: fold(strings.join("\n")), norm: ` ${strings.map(normalise).join(" | ")} `, code: new Set(strings.flatMap((s) => [...codeWindows(s)])), skeletons: new Set(strings.map(skeleton)), flat: strings.map((s) => tokens(s).join(" ")).join(" | "), values };
+  return { sh: new Set(strings.flatMap((s) => [...shingles(s)])), raw: bare(strings.join("\n")), norm: ` ${strings.map(normalise).join(" | ")} `, code: new Set(strings.flatMap((s) => [...codeWindows(s)])), skeletons: new Set(strings.map(skeleton)), flat: strings.map((s) => tokens(s).join(" ")).join(" | "), values };
 }
 function answerIn(a, v) {
   if (a.type === "repair") return Object.values(a.reference).some((t) => { const w = codeWindows(t), s = skeleton(t); return v.flat.includes(tokens(t).join(" ")) || v.skeletons.has(s) || (w.size && within(w, v.code) >= P.code_overlap); });
@@ -142,12 +144,14 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
     const ok = okText(a?.id) && ids.has(a.id) && ((a.type === "repair" && a.reference && Object.values(a.reference).length > 0 && Object.values(a.reference).every((t) => typeof t === "string")) || (a.type === "json" && a.expected && typeof a.expected === "object" && isCanonical(a.expected)));
     if (ok) goodAnswers.push(a); else add("input_invalid", okText(a?.id) ? a.id : null, null, "answer");
   }
+  // A private canary in any other case shows that the case was made from it.
+  const plain = good.map((c) => [c.id, bare(c.text)]); for (const a of goodAnswers) if (isCanary(a.canary)) for (const [id, text] of plain) if (id !== a.id && text.includes(bare(a.canary))) add("canary_in_case", a.id, id);
   const docs = list(corpora, "corpora");
   for (const c of docs) {
     if (!okText(c?.id) || !okText(c.text)) { add("input_invalid", okText(c?.id) ? c.id : null, null, "corpus"); continue; }
     const v = corpusView(c.text);
     for (const a of goodAnswers) {
-      if (okText(a.canary) && v.raw.includes(fold(a.canary))) add("canary_in_corpus", a.id, c.id);
+      if (isCanary(a.canary) && v.raw.includes(bare(a.canary))) add("canary_in_corpus", a.id, c.id);
       if (answerIn(a, v)) add("answer_in_corpus", a.id, c.id);
     }
     for (const k of good) if (v.norm.includes(k.f.norm) || (k.f.promptNorm.length >= 40 && v.norm.includes(k.f.promptNorm)) || [[k.f.sh, P.min_contained_shingles], [k.f.promptSh, P.min_prompt_shingles]].some(([s, min]) => s.size >= min && within(s, v.sh) >= P.containment)) add("task_in_corpus", k.id, c.id);
@@ -170,6 +174,6 @@ export const answersCovered = (scan, ids) => Array.isArray(scan?.checked?.answer
 /** Which cases belong together, without the names of the families. records: [{ id, family }] */
 export const partitionDigest = (records) => { const m = new Map(); for (const r of records) m.set(r.family, [...(m.get(r.family) ?? []), r.id]); return digest([...m.values()].map((ids) => ids.sort(compare)).sort((a, b) => compare(a[0], b[0]))); };
 /** A paraphrase shares no text with its case. Only a canary that was copied along gives it away, so every private case needs its own, in its text and with its answer. */
-const withoutCanary = (cases, answers) => { const uses = new Map(), of = new Map(answers.map((a) => [a.id, a.canary])); for (const a of answers) if (isCanary(a.canary)) uses.set(fold(a.canary), (uses.get(fold(a.canary)) ?? 0) + 1); return cases.filter(({ id, text }) => { const c = of.get(id); return !isCanary(c) || uses.get(fold(c)) > 1 || !fold(text).includes(fold(c)); }).map((c) => c.id).sort(compare); };
+const withoutCanary = (cases, answers) => { const uses = new Map(), of = new Map(answers.map((a) => [a.id, a.canary])); for (const a of answers) if (isCanary(a.canary)) uses.set(bare(a.canary), (uses.get(bare(a.canary)) ?? 0) + 1); return cases.filter(({ id, text }) => { const c = of.get(id); return !isCanary(c) || uses.get(bare(c)) > 1 || !bare(text).includes(bare(c)); }).map((c) => c.id).sort(compare); };
 /** Identifies a set of case records by content. */
 export const setDigest = (records) => digest(records.map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])));

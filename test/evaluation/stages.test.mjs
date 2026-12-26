@@ -4,11 +4,14 @@ import { digest, seal } from "../../src/validation/kernel/canonical.mjs";
 import { STAGES, assessStage, register, stageEvidence, stageOf } from "../../evaluation/protocol/stages.mjs";
 import { PARTS, STATUSES, authorize, changed, holds, record, subjectProblems } from "../../evaluation/protocol/record.mjs";
 import { scan } from "../../evaluation/protocol/contamination.mjs";
+import { developmentRecords } from "../../evaluation/protocol/suite.mjs";
 import { D as text, NOW, approval } from "./helpers.mjs";
 
 const T0 = "2026-05-01T00:00:00Z", T1 = "2026-05-02T00:00:00Z", T2 = "2026-05-03T00:00:00Z", D = (x) => digest(x);
 const subject = (over = {}) => ({ ...Object.fromEntries(PARTS.map((k) => [k, { id: `${k}-1`, digest: D(k) }])), ...over });
-const scanOf = (reg, over = () => ({})) => { const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, t])).values()].map((t, i) => text(t.task, "heldout", { family: t.family, root_cause: t.family, lineage: t.task, ...over(t, i) })), canary = (t) => `canary-for-task-${t.id}`; for (const t of tasks) t.text += ` ${canary(t)}`; return scan({ cases: [text("dev", "development"), ...tasks], answers: tasks.map((t) => ({ id: t.id, type: "json", expected: { value: `${t.text} answer` }, canary: canary(t) })), corpora: [{ id: "c", text: "unrelated notes" }], scanned_by: "custodian" }); };
+const seen = new Map();
+/** Each scan compares the tasks with the whole public suite, so equal inputs are scanned once. */
+const scanOf = (reg, over = () => ({})) => { const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, t])).values()].map((t, i) => text(t.task, "heldout", { family: t.family, root_cause: t.family, lineage: t.task, ...over(t, i) })), canary = (t) => `canary-${D(t.id).slice(0, 20)}`; for (const t of tasks) t.text += ` ${canary(t)}`; const key = D(tasks); if (!seen.has(key)) seen.set(key, scan({ cases: [...developmentRecords(), ...tasks], answers: tasks.map((t) => ({ id: t.id, type: "json", expected: { value: `${t.text} answer` }, canary: canary(t) })), corpora: [{ id: "c", text: "unrelated notes" }], scanned_by: "custodian" })); return structuredClone(seen.get(key)); };
 /** An invented, complete package for one stage. change gets the parts before they are sealed. */
 function pack(n, change = () => {}, size = null) {
   const s = stageOf(n), runs = {}, rows = {};
@@ -114,8 +117,9 @@ test("the scan itself must be shown, and must cover the registered tasks and fam
 test("a task has one family in all runs, a canary, and a scan by nobody who took part", () => {
   const why = "not_fresh_independent_tasks";
   fails(1, (x) => { x.reg.runs.after_revocation[0].family = "tf1"; }, "task_in_two_families:t0", "refused");
-  for (const scanned_by of [null, "operator", "evaluator", "builder"]) fails(2, (x) => { x.scan = (s) => seal({ ...s, scanned_by }); }, why, "insufficient");
+  for (const scanned_by of [null, "operator", "evaluator", "builder", "model-1"]) fails(2, (x) => { x.scan = (s) => seal({ ...s, scanned_by }); }, why, "insufficient");
   fails(2, (x) => { x.scan = (s) => seal({ ...s, checked: { ...s.checked, without_canary: ["t0"] } }); }, why, "insufficient");
+  fails(2, (x) => { x.scan = (s) => seal({ ...s, checked: { ...s.checked, development_digest: D("a part of the suite") } }); }, why, "insufficient");
 });
 test("malformed stage input is refused, never thrown and never accepted", () => {
   for (const change of [(x) => { x.reg.runs.first[0] = null; }, (x) => { x.reg.runs.first = null; }, (x) => { x.ev.runs = null; }]) assert.equal(pack(5, (x) => { x.scan = null; change(x); }).status, "refused");

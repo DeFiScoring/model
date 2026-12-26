@@ -213,5 +213,7 @@ test("paired differences cover evidence, diagnosis, acceptance and list errors; 
   // An arm that crashed must not look careful, and a review of nothing accepts nothing.
   const omit = await score(double("omit", (t) => { const e = KEY.get(t.id).expected; if (!e || e.abstain) return null; return { answer: Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Array.isArray(v) && v.every((x) => typeof x === "string") ? v.slice(1) : v])) }; })), crash = await score(double("crash", () => { throw new Error("x"); }));
   const x = cmp(crash, omit); assert.ok(x.false_negatives.difference > 0 && x.false_negatives.unpaired === c.false_negatives.unpaired); assert.equal(x.patch_acceptance.difference, -1);
+  const bad_patch = await score(double("bad_patch", (t) => (KEY.get(t.id).type === "repair" ? { files: { "../x": "1" } } : null))); assert.equal(cmp(bad_patch, crash).patch_acceptance.difference, 0, "a patch that cannot be applied is not accepted");
+  assert.equal(comparisonReport([crash], { baseline: "crash" }).arms[0].results.acceptance.accepted, 0);
   await assert.rejects(go(emptyAnswer(), { permitted_actions: "read-file" }), /permitted_actions/);
 });

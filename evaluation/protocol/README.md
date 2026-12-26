@@ -101,5 +101,5 @@ Procedure for the custodian. Nobody has been named yet, so none of it has been d
 
 - **Nothing here authenticates a person.** A seal shows that content is unchanged, not who made it. Someone who controls every input can produce a consistent false package. The protection against that is the verifier, the custodian and a reviewer outside this code, and none of the three exists yet.
 - Attestations are digests of documents that `assess()` does not read. "L2 held first" is one of them.
-- Contamination checks find copies, renames, containment and close variants. They do not find translations, edits spread through short text, or paraphrases without a canary. Answers under 16 characters are not searched for as text, and the scan reports how many there are.
+- Contamination checks find copies, renames, containment and close variants. They do not find translations, encoded text such as Base64, edits spread through short text, or paraphrases without a canary. Answers under 16 characters are not searched for as text, and the scan reports how many there are.
 - `exec.mjs` is not a sandbox. It runs only the suite's own code and patches a person has read.

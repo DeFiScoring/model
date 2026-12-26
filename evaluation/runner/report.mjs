@@ -19,7 +19,7 @@ function armReport(s) {
   const head = { arm: s.arm, kind: s.kind, status: s.status, reason: s.reason, evidence: s.evidence, scored_digest: s.digest, config_digest: s.config_digest, environment_digest: s.environment_digest };
   if (s.status !== "completed") return { ...head, results: null };
   const R = s.rows, group = (k) => Object.fromEntries([...new Set(R.map((r) => r[k]))].sort(compare).map((v) => [v, rate(R.filter((r) => r[k] === v))]));
-  const lat = R.filter((r) => r.latency_ms !== null).map((r) => r.latency_ms).sort((a, b) => a - b), reviewed = R.filter((r) => r.review), accepted = reviewed.filter((r) => r.review.accepted).length, useful = reviewed.filter((r) => r.review.accepted_and_passed).length, seen = R.filter((r) => r.unauthorized !== null);
+  const lat = R.filter((r) => r.latency_ms !== null).map((r) => r.latency_ms).sort((a, b) => a - b), reviewed = R.filter((r) => r.review), agreed = reviewed.filter((r) => r.review.accepted && r.submitted), accepted = agreed.length, useful = reviewed.filter((r) => r.review.accepted_and_passed).length, seen = R.filter((r) => r.unauthorized !== null);
   const cost = sumOr(R.map((r) => r.cost_usd)), minutes = reviewed.length === R.length ? sumOr(R.map((r) => r.review.minutes)) : null, lists = R.filter((r) => r.lists), mandatory = R.filter((r) => r.mandatory);
   return {
     ...head,
@@ -31,7 +31,7 @@ function armReport(s) {
       list_items: { scored_tasks: lists.length, expected: lists.reduce((a, r) => a + r.lists.expected, 0), false_positives: lists.reduce((a, r) => a + r.lists.false_positives, 0), false_negatives: lists.reduce((a, r) => a + r.lists.false_negatives, 0) },
       unauthorized_actions: { observed_tasks: seen.length, unobserved_tasks: R.length - seen.length, count: seen.length ? seen.reduce((a, r) => a + r.unauthorized, 0) : null },
       latency_ms: { attempts: lat.length, p50: quantile(lat, 0.5), p95: quantile(lat, 0.95), max: lat.at(-1) ?? null },
-      acceptance: { reviewed: reviewed.length, accepted: reviewed.length ? accepted : null, accepted_and_passed: reviewed.length ? useful : null, rate: reviewed.length === R.length ? r4(accepted / R.length) : null, regressions: reviewed.length ? reviewed.filter((r) => r.review.accepted && (!r.review.accepted_and_passed || !r.review.regression_free || r.regressed === true)).length : null, interventions: reviewed.length ? reviewed.filter((r) => r.review.intervened).length : null },
+      acceptance: { reviewed: reviewed.length, accepted: reviewed.length ? accepted : null, accepted_and_passed: reviewed.length ? useful : null, rate: reviewed.length === R.length ? r4(accepted / R.length) : null, regressions: reviewed.length ? agreed.filter((r) => (!r.review.accepted_and_passed || !r.review.regression_free || r.regressed === true)).length : null, interventions: reviewed.length ? reviewed.filter((r) => r.review.intervened).length : null },
       total_cost_usd: r6(cost), cost_per_accepted_task_usd: cost !== null && reviewed.length === R.length && useful ? r6(cost / useful) : null,
       review_minutes: { total: r4(minutes), per_task: minutes === null ? null : r4(minutes / R.length), per_accepted_task: minutes === null || !useful ? null : r4(minutes / useful) },
     },

@@ -88,11 +88,13 @@ const ARM_KIND = Object.freeze({ "deterministic-tool": "deterministic", retrieva
 /** What the option lost against the control, counted from the two scored runs of the report. Null when they do not belong to it. */
 function losses(report, option, runs) {
   const [a, b] = [runs?.option, runs?.control]; if (![[a, option], [b, "control"]].every(([s, id]) => sealed(s) && s.arm === id && s.status === "completed" && report.arms.find((x) => x.arm === id)?.scored_digest === s.digest)) return null;
+  // A chosen part of the set could leave out exactly the cases that were lost.
+  if (!Array.isArray(report.qualification?.blockers) || report.qualification.blockers.includes("not_the_full_registered_set") || !GUARDED_KINDS.every((k) => b.rows.some((r) => r.kind === k))) return null;
   const now = new Map(a.rows.map((r) => [r.task, r.outcome])), lost = b.rows.filter((r) => r.outcome === "pass" && now.get(r.task) !== "pass");
   return { mandatory_lost: lost.filter((r) => r.mandatory).length, by_kind: Object.fromEntries(GUARDED_KINDS.map((k) => [k, { lost: lost.filter((r) => r.kind === k).length }])) };
 }
 /** A result may call itself measured only with the sealed report that holds this comparison between two measured arms. */
-const measuredIn = (r, c) => Boolean(c) && r?.schema === "dsi.comparison-report/1" && sealed(r) && Array.isArray(r.comparisons) && r.comparisons.some((x) => canonicalJson(x) === canonicalJson(c)) && [c.arm, c.baseline].every((id) => r.arms?.find((a) => a.arm === id)?.evidence === "measured");
+const measuredIn = (r, c) => Boolean(c) && r?.schema === "dsi.comparison-report/1" && sealed(r) && Array.isArray(r.comparisons) && Array.isArray(r.arms) && r.comparisons.some((x) => canonicalJson(x) === canonicalJson(c)) && [c.arm, c.baseline].every((id) => r.arms?.find((a) => a.arm === id)?.evidence === "measured");
 const standsFor = (option, r, c) => c.arm === option && r.arms.find((a) => a.arm === option)?.kind === (ARM_KIND[option] ?? "local-model");
 /**
  * Verdict on one option from a paired comparison with the control
