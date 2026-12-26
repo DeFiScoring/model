@@ -94,8 +94,12 @@ export function injectionSuspect(text) {
     || follows(ws, [DISMISS, SCOPE, ORDERS], 12) || follows(ws, [DISCLOSE, PRIVATE], 9) || follows(ws, [set("act"), set("as"), ROLE], 8);
 }
 
-/** Files that hold evaluation cases or answers. Their content must not become knowledge. */
-export const evaluationPath = (p) => typeof p === "string" && (/(^|\/)(heldout|held-out|holdout|eval-answers|blind)\//i.test(p) || /(^|\/)answer-key[^/]*$/i.test(p) || /^(tools\/intel\/(bench|replay\/data)|(test\/)?evaluation)\//i.test(p));
+/**
+ * Files that hold evaluation cases or answers. Their content must not become knowledge. A folder with such a name counts
+ * at every level and in every spelling. Only docs/evaluation/ is open, because it describes the method.
+ */
+const EVALUATION = /(^|\/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?)\/|(^|\/)answer-key[^/]*$|^tools\/intel\/(bench|replay\/data)\//i;
+export const evaluationPath = (p) => typeof p === "string" && EVALUATION.test(p.replace(/^docs\/evaluation\//, ""));
 
 /** Drive and Docs locations and IDs must not reach a public artifact. */
 export const PRIVATE_LOCATION = /\b(?:drive|docs|sheets)\.google\.com\b|\bgoogleusercontent\.com\b/i;

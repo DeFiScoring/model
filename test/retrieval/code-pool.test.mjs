@@ -34,6 +34,6 @@ test("the retriever finds an indexed function, resolves it and leaves out evalua
   const files = { "src/a.mjs": FILE, "x/heldout/a.mjs": FILE }, r = createRetriever({ code: make(files, { "src/a.mjs": [["mulDiv", FN]] }), exclusion: NONE }), x = await r.search({ query: "mulDiv", revision: REV, as_of: "2026-01-01T00:00:00Z" }); assert.equal(x.status, "ok"); assert.ok(x.passages.every((p) => p.source.path === "src/a.mjs")); assert.equal(r.resolve(x.passages[0].source).ok, true); assert.ok(x.excluded.some((e) => e.reason === "evaluation_material"));
 });
 test("both evaluation directories of this repository are evaluation material", () => {
-  for (const p of ["evaluation/protocol/x.json", "test/evaluation/a.test.mjs", "evaluation/protocol/eval-answers/a.json", "Evaluation/protocol/x.md", "Test/Evaluation/case.md", "Tools/Intel/bench/a.json"]) assert.equal(evaluationPath(p), true, p);
+  for (const p of ["evaluation/protocol/x.json", "test/evaluation/a.test.mjs", "evaluation/protocol/eval-answers/a.json", "Evaluation/protocol/x.md", "Test/Evaluation/case.md", "Tools/Intel/bench/a.json", "pkg/evaluation/a.md", "holdouts/a.md", "a/evals/b.md", "evaluations/a.md", "a/held_out/b.md", "docs/evaluation/blind/a.md"]) assert.equal(evaluationPath(p), true, p);
   for (const p of ["src/evaluation.mjs", "docs/evaluation/readme.md", "src/validation/a.mjs"]) assert.equal(evaluationPath(p), false, p);
 });

@@ -7,6 +7,9 @@ import { utcMs } from "../intake/kit.mjs";
 import { admitExperience, checkAttempt, nodeOf, nowExcluded } from "./admission.mjs";
 import { openJournal } from "./journal.mjs";
 
+/** One digest or commit has one spelling here: lower case and without "sha256:". Every other ID is kept as it is. */
+const plain = (id) => nodeOf(id.replace(/^(?:sha256:)?([0-9a-f]{64}|[0-9a-f]{40})$/i, (_, hex) => hex.toLowerCase()).replace(/@([0-9a-f]{40})$/i, (x) => x.toLowerCase()));
+
 /**
  * attempts, verified: directories, storeDir("attempts") and storeDir("verified") in use. watermarks: a directory outside both.
  * impact: the shared map from src/knowledge/release/impact.mjs.
@@ -36,7 +39,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     const attempted = tried.entries().map((e) => e.attempt);
     for (const a of attempted) impact.register({ id: nodeOf(a.id), kind: "memory", parents: [...new Set([...a.parents.map(nodeOf), ...(a.receipt_digest ? [a.receipt_digest] : []), ...stated(a, a)])] });
     for (const e of entries.values()) impact.register({ id: nodeOf(e.experience.id), kind: "memory", parents: inputsOf(e) });
-    const gone = new Set([...now.withdrawn, ...notes.filter((n) => n.type === "withdraw").map((n) => n.input)].map(nodeOf)), changed = impact.withdraw([...gone]);
+    const gone = new Set([...now.withdrawn, ...notes.filter((n) => n.type === "withdraw").map((n) => n.input)].map(plain)), changed = impact.withdraw([...gone]);
     const live = (id) => impact.isLive(id) && !gone.has(id) && !impact.withdrawn().includes(id);
     return { entries, notes, now, changed, live, attempted: new Set(attempted.map((a) => a.id)) };
   }
@@ -116,7 +119,7 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     withdraw({ input, reason, at }) {
       const s = load();
       if (typeof input !== "string" || !input || !reason || Number.isNaN(utcMs(at))) fail("refused", "memory_malformed", "withdrawal");
-      const target = nodeOf(input), own = [...s.entries.keys(), ...s.attempted].map(nodeOf);
+      const target = plain(input), own = [...s.entries.keys(), ...s.attempted].map(nodeOf);
       const known = own.includes(target) || impact.affected([target]).length > 0;
       proven.append({ type: "withdraw", input: target, reason, at, revocation_sequence: s.now.sequence });
       const { changed } = load();

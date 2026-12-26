@@ -7,7 +7,8 @@ import { parseMember } from "../../src/intake/parsers/index.mjs";
 import { digest } from "../../src/lib/canonical.mjs";
 import { corpusManifest, corpusReport as reportFor, exclusionFrom, scanInput } from "../../src/knowledge/release/corpus.mjs";
 import { exclusionList } from "../../src/knowledge/release/exclusion.mjs";
-import { buildRelease } from "../../src/knowledge/release/wire.mjs";
+import { sealEnvelope, TYPES } from "../../src/knowledge/release/envelope.mjs";
+import { assembleRelease, buildNotice, buildRelease } from "../../src/knowledge/release/wire.mjs";
 import { buildProvenRelease, unprovenAdmissions } from "../../src/knowledge/release/gate.mjs";
 import { admissionSubject, admit, subjectOfRecord } from "../../src/knowledge/release/record.mjs";
 import { chunkOf } from "../../src/retrieval/bench/corpus.mjs";
@@ -76,4 +77,10 @@ test("a decision that was withdrawn later, or an answer that is no answer, prove
 test("a record from an unsigned decision says so, and is released only in the synthetic channel", (t) => {
   const { store, records } = channel(t).ready(members.slice(0, 1)), release = { generation: 1, records, created_at: "2026-02-01T00:00:00Z", expires_at: "2026-02-05T00:00:00Z", release_id: "rel_test-1" }; assert.deepEqual(store.view(USE).passages.map((p) => p.decision_checked), [false]);
   for (const o of [{ channel: "synthetic" }, { channel: "production", simulated: true }]) assert.throws(() => buildRelease({ ...release, ...o }), { code: "admission_not_proven" });
+});
+test("a store of a real channel refuses an unchecked record, also from a valid signature", (t) => {
+  const x = channel(t), { records } = x.ready(members.slice(0, 1)), y = channel(t), store = y.open({ channel: "production" }), seal = (type, payload) => sealEnvelope({ type, payload, ...y.signer }), go = (rs, generation) => { const { manifest, objects } = assembleRelease({ channel: "production", generation, records: rs, created_at: iso(y.time), expires_at: iso(y.time + 3_600_000), release_id: `rel_real-${generation}` }); return store.activate({ envelope: seal(TYPES.manifest, manifest), objects }); };
+  store.applyNotice(seal(TYPES.notice, buildNotice({ previous: null, channel: "production", issued_at: iso(y.time), expires_at: iso(y.time + 3_600_000), add: {} })));
+  assert.throws(() => go(records, 1), { code: "admission_not_proven" }); assert.throws(() => store.view(USE), { code: "no_release" });
+  assert.equal(go(records.map((r) => ({ ...r, data: { ...r.data, decision_checked: true } })), 2).records, 1);
 });

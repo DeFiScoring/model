@@ -14,7 +14,7 @@ To repeat it, run `npm ci` and `npm run check`. Each row names the test that fai
 | #7: a replay adds nothing, a correction keeps both versions | `test/intake/importer.test.mjs`: "replaying an export adds nothing", "a correction preserves both versions and only the latest is served" | A real export |
 | #7: unsupported, withheld and corrupt members are counted and not searchable | "withheld, held, unsupported and corrupt members are counted, stored nowhere and not searchable" | PDF is refused until #14 has a qualified sandbox |
 | #8: a changed byte, missing licence, self-review or unverified generation gives no text | `test/knowledge/release.test.mjs` and `test/knowledge/prepare.test.mjs` | A real grant, signing key, exclusion list and authenticated reviewer |
-| #8: only a proven admission is released | "a decision that was withdrawn later, or an answer that is no answer, proves no admission", "a record from an unsigned decision says so, and is released only in the synthetic channel" | #62 on `main`. Then `admit()` and `openMemory()` refuse unsigned decisions by default |
+| #8: only a proven admission is released | "a decision that was withdrawn later, or an answer that is no answer, proves no admission", "a record from an unsigned decision says so, and is released only in the synthetic channel", "a store of a real channel refuses an unchecked record, also from a valid signature" | #62 on `main`. Then `admit()` and `openMemory()` refuse unsigned decisions by default |
 | #8: revoking a parent removes its descendants and nothing else | `test/knowledge/release.test.mjs`, `test/research/maintenance.test.mjs` | A first real release to revoke |
 
 ## Then: #12, #19, #27 and #30
