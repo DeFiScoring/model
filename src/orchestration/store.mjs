@@ -335,6 +335,7 @@ export class TaskStore {
     if (row.doc.state !== "running") fail("refused", "wrong_state", row.doc.state);
     this.#holds(row, actor, token, now);
     if (row.candidate) fail("refused", "candidate_is_sealed");
+    if (ms(now) < ms(row.doc.updated_at)) fail("drift", "clock_moved_back");
     return row;
   }
   /** Wall time counts from the first start, across restarts. */
@@ -402,8 +403,10 @@ export class TaskStore {
 
   /** A candidate that lists files stays inside the scope and the budget of its task. Of any other form the store knows nothing. */
   #inside({ mode, scope, budget }, body) {
-    const paths = Array.isArray(body?.files) ? body.files.map((f) => f?.path).filter((p) => typeof p === "string") : [];
+    const paths = Array.isArray(body?.files) ? body.files.map((f) => (typeof f === "string" ? f : f?.path)) : [];
     if (mode !== "write" || !paths.length) return;
+    // One entry that names its file in another way could hide a change.
+    if (paths.some((p) => typeof p !== "string" || p.split("/").some((x) => ["", ".", ".."].includes(x)))) fail("refused", "candidate_path_unclear");
     if (new Set(paths).size > budget.max_files) fail("refused", "candidate_too_large");
     if (paths.some((p) => !inScope(p, scope.write) || inScope(p, scope.exclude))) fail("refused", "candidate_outside_scope");
   }
@@ -436,6 +439,7 @@ export class TaskStore {
       const row = this.#row(id);
       const need = this.#required(row.doc);
       if (row.doc.state !== "running" || !row.candidate) fail("refused", "nothing_to_review");
+      if (this.#due(row, now) === "review") { this.#end(row, now, "expired", "review_overdue", "store"); return new DsiError("refused", "review_overdue"); }
       if (!need.includes(kind)) fail("refused", "review_not_required");
       if (problems("decision", decision).length || decision.kind !== "review") fail("usage", "invalid_decision");
       const who = decision.decided_by;
@@ -447,6 +451,9 @@ export class TaskStore {
       if (decision.subject.kind !== (row.doc.mode === "write" ? "patch" : "evidence") || decision.subject.digest !== row.candidate) fail("drift", "review_of_another_candidate");
       if (ms(now) < ms(decision.decided_at) || ms(now) >= ms(decision.expires_at)) fail("drift", "review_not_current");
       if (kind === "verification" && decision.outcome === "allow") this.#receipt(row, receipt, who);
+      // The same patch can belong to two tasks. A decision made for one base and scope says nothing about another.
+      const used = this.#all("SELECT t.doc FROM reviews r JOIN tasks t ON t.id = r.task_id WHERE r.task_id <> ? AND r.decision = ?", id, canonical(given.decision)).map((r) => JSON.parse(r.doc));
+      if (row.doc.mode === "write" && used.some((d) => canonical([d.target, d.scope]) !== canonical([row.doc.target, row.doc.scope]))) fail("refused", "decision_of_another_task");
       this.#run("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?, ?)", id, kind, who.id, decision.outcome, canonical(given.decision), given.receipt ? canonical(given.receipt) : null, this.#authenticate ? 1 : 0);
       this.#event(id, now, who.id, "reviewed", { kind, outcome: decision.outcome });
       const all = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
