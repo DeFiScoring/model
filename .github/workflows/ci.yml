@@ -26,6 +26,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # Before any code of the branch runs, because a committed package can replace the one that the checks use.
+      - name: Refuse committed packages
+        shell: bash
+        run: |
+          if git ls-files | grep -iE '(^|/)node_modules(/|$)'; then exit 1; fi
       - run: npm ci
       - run: npm run check
 
