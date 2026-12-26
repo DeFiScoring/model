@@ -1,9 +1,9 @@
 """Transition policy. This is a path guard, not a behavioral parity or security proof."""
 import argparse
 import json
-from pathlib import Path, PurePosixPath
 import subprocess
 import sys
+from pathlib import Path, PurePosixPath
 
 SUFFIXES = {".js", ".mjs", ".cjs", ".jsx", ".es6"}
 LEGACY_ROOT = {"package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc", ".nvmrc", "eslint.config.mjs"}

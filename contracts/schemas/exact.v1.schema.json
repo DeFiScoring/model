@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/exact.v1.schema.json",
+  "title": "Exact amounts",
+  "description": "Text forms of exact numbers. Each value has one spelling. An amount is never a JSON number.",
+  "$defs": {
+    "integer_string": {
+      "description": "At most 78 digits, which holds every 256-bit value.",
+      "type": "string",
+      "pattern": "^(?:0|-?[1-9][0-9]{0,77})$"
+    },
+    "decimal_string": {
+      "description": "An integer, or a fraction that does not end in zero. There is no exponent.",
+      "type": "string",
+      "pattern": "^(?:0|-?[1-9][0-9]{0,77}|-?(?:0|[1-9][0-9]{0,77})\\.[0-9]{0,77}[1-9])$"
+    }
+  }
+}

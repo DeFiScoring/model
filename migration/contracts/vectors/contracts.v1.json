@@ -1,0 +1,1811 @@
+{
+ "schema": "dsi.vectors.contracts.v1",
+ "oracle": "49567db85ca88c7311200e70c33b6c842ade472b",
+ "samples": {
+  "citation": {
+   "schema": "dsi.citation.v1",
+   "kind": "git",
+   "repo": "example/synthetic",
+   "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "path": "src/a.mjs",
+   "blob": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "start_line": 1,
+   "end_line": 2,
+   "start_byte": 0,
+   "end_byte": 20,
+   "span_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "evidence": {
+   "schema": "dsi.evidence.v1",
+   "id": "evidence.one",
+   "kind": "source-code",
+   "trust": "deterministic",
+   "admission": "admitted",
+   "classification": "public",
+   "summary": "Synthetic.",
+   "content_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+   "citations": [
+    {
+     "schema": "dsi.citation.v1",
+     "kind": "git",
+     "repo": "example/synthetic",
+     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "path": "src/a.mjs",
+     "blob": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "start_line": 1,
+     "end_line": 2,
+     "start_byte": 0,
+     "end_byte": 20,
+     "span_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+   ],
+   "produced_by": {
+    "id": "actor.runner",
+    "role": "test-simulation-engineer",
+    "kind": "tool"
+   },
+   "produced_at": "2026-01-01T00:00:00Z",
+   "parents": []
+  },
+  "task": {
+   "schema": "dsi.task.v1",
+   "id": "task.one",
+   "parent": null,
+   "title": "Synthetic",
+   "goal": "Repair a synthetic defect.",
+   "profile": "typescript-cloudflare-engineer",
+   "mode": "write",
+   "state": "scoped",
+   "target": {
+    "repo": "example/synthetic",
+    "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "scope": {
+    "read": [
+     "src/"
+    ],
+    "write": [
+     "src/a.mjs"
+    ],
+    "exclude": []
+   },
+   "depends_on": [],
+   "evidence_ids": [],
+   "missing_evidence": [],
+   "budget": {
+    "max_steps": 10,
+    "max_wall_ms": 60000,
+    "max_tokens": 0,
+    "max_files": 2,
+    "max_changed_lines": 40
+   },
+   "lease": null,
+   "checkpoint": null,
+   "terminal_reason": null,
+   "created_at": "2026-01-01T00:00:00Z",
+   "updated_at": "2026-01-01T00:00:00Z"
+  },
+  "permission": {
+   "schema": "dsi.permission.v1",
+   "id": "permission.one",
+   "actor": {
+    "id": "actor.writer",
+    "role": "typescript-cloudflare-engineer",
+    "kind": "model"
+   },
+   "task_id": "task.one",
+   "purpose": "repair_defect",
+   "operation": "read_git_object",
+   "tool": {
+    "name": "tool.git",
+    "version": "2.50",
+    "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   },
+   "inputs": [],
+   "paths": [
+    "src/"
+   ],
+   "host": null,
+   "max_bytes": 1024,
+   "budget": {
+    "max_steps": 10,
+    "max_wall_ms": 60000,
+    "max_tokens": 0,
+    "max_files": 2,
+    "max_changed_lines": 40
+   },
+   "approval_digest": null,
+   "requested_at": "2026-01-01T00:00:00Z",
+   "expires_at": "2026-01-01T01:00:00Z"
+  },
+  "decision": {
+   "schema": "dsi.decision.v1",
+   "id": "decision.one",
+   "kind": "human-approval",
+   "subject": {
+    "kind": "patch",
+    "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+   },
+   "outcome": "allow",
+   "reason": "reviewed",
+   "decided_by": {
+    "id": "actor.owner",
+    "role": "human-owner",
+    "kind": "human"
+   },
+   "policy_digest": null,
+   "evidence_ids": [],
+   "decided_at": "2026-01-01T00:00:00Z",
+   "expires_at": "2026-01-08T00:00:00Z"
+  },
+  "receipt": {
+   "schema": "dsi.receipt.v1",
+   "id": "receipt.one",
+   "task_id": "task.one",
+   "subject": {
+    "kind": "patch",
+    "digest": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "repo": "example/synthetic",
+   "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "author": {
+    "id": "actor.writer",
+    "role": "typescript-cloudflare-engineer",
+    "kind": "model"
+   },
+   "verifier": {
+    "id": "actor.runner",
+    "role": "test-simulation-engineer",
+    "kind": "tool"
+   },
+   "independent": true,
+   "checks": [
+    {
+     "id": "check.unit",
+     "argv": [
+      "node",
+      "--test"
+     ],
+     "required": true,
+     "outcome": "passed",
+     "exit_code": 0,
+     "output_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ],
+   "counts": {
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "not_run": 0
+   },
+   "result": "passed",
+   "input_digests": [
+    "3333333333333333333333333333333333333333333333333333333333333333"
+   ],
+   "output_digests": [],
+   "environment": {
+    "platform": "linux",
+    "runtime": "node 22",
+    "isolation": "process",
+    "network": "denied"
+   },
+   "limitations": [],
+   "started_at": "2026-01-01T00:00:00Z",
+   "finished_at": "2026-01-01T00:01:00Z"
+  }
+ },
+ "cases": [
+  {
+   "contract": "task",
+   "name": "sample",
+   "changes": {},
+   "problems": []
+  },
+  {
+   "contract": "evidence",
+   "name": "sample",
+   "changes": {},
+   "problems": []
+  },
+  {
+   "contract": "citation",
+   "name": "sample",
+   "changes": {},
+   "problems": []
+  },
+  {
+   "contract": "permission",
+   "name": "sample",
+   "changes": {},
+   "problems": []
+  },
+  {
+   "contract": "decision",
+   "name": "sample",
+   "changes": {},
+   "problems": []
+  },
+  {
+   "contract": "receipt",
+   "name": "sample",
+   "changes": {},
+   "problems": []
+  },
+  {
+   "contract": "task",
+   "name": "unknown-field",
+   "changes": {
+    "/surprise": 1
+   },
+   "problems": [
+    "schema:/:additionalProperties"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "unknown-field",
+   "changes": {
+    "/surprise": 1
+   },
+   "problems": [
+    "schema:/:additionalProperties"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "unknown-field",
+   "changes": {
+    "/surprise": 1
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const"
+   ]
+  },
+  {
+   "contract": "permission",
+   "name": "unknown-field",
+   "changes": {
+    "/surprise": 1
+   },
+   "problems": [
+    "schema:/:additionalProperties"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "unknown-field",
+   "changes": {
+    "/surprise": 1
+   },
+   "problems": [
+    "schema:/:additionalProperties"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "unknown-field",
+   "changes": {
+    "/surprise": 1
+   },
+   "problems": [
+    "schema:/:additionalProperties"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "missing-schema",
+   "changes": {
+    "/schema": {
+     "$delete": true
+    }
+   },
+   "problems": [
+    "schema:/:required"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "missing-schema",
+   "changes": {
+    "/schema": {
+     "$delete": true
+    }
+   },
+   "problems": [
+    "schema:/:required"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "missing-schema",
+   "changes": {
+    "/schema": {
+     "$delete": true
+    }
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const"
+   ]
+  },
+  {
+   "contract": "permission",
+   "name": "missing-schema",
+   "changes": {
+    "/schema": {
+     "$delete": true
+    }
+   },
+   "problems": [
+    "schema:/:required"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "missing-schema",
+   "changes": {
+    "/schema": {
+     "$delete": true
+    }
+   },
+   "problems": [
+    "schema:/:required"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "missing-schema",
+   "changes": {
+    "/schema": {
+     "$delete": true
+    }
+   },
+   "problems": [
+    "schema:/:required"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "next-version",
+   "changes": {
+    "/schema": "dsi.task.v2"
+   },
+   "problems": [
+    "schema:/schema:const"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "next-version",
+   "changes": {
+    "/schema": "dsi.evidence.v2"
+   },
+   "problems": [
+    "schema:/schema:const"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "next-version",
+   "changes": {
+    "/schema": "dsi.citation.v2"
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const",
+    "schema:/schema:const"
+   ]
+  },
+  {
+   "contract": "permission",
+   "name": "next-version",
+   "changes": {
+    "/schema": "dsi.permission.v2"
+   },
+   "problems": [
+    "schema:/schema:const"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "next-version",
+   "changes": {
+    "/schema": "dsi.decision.v2"
+   },
+   "problems": [
+    "schema:/schema:const"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "next-version",
+   "changes": {
+    "/schema": "dsi.receipt.v2"
+   },
+   "problems": [
+    "schema:/schema:const"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "whole-value-null",
+   "changes": {
+    "": null
+   },
+   "problems": [
+    "schema:/:type"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "whole-value-null",
+   "changes": {
+    "": null
+   },
+   "problems": [
+    "schema:/:type"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "whole-value-null",
+   "changes": {
+    "": null
+   },
+   "problems": [
+    "schema:/:oneOf",
+    "schema:/:type"
+   ]
+  },
+  {
+   "contract": "permission",
+   "name": "whole-value-null",
+   "changes": {
+    "": null
+   },
+   "problems": [
+    "schema:/:type"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "whole-value-null",
+   "changes": {
+    "": null
+   },
+   "problems": [
+    "schema:/:type"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "whole-value-null",
+   "changes": {
+    "": null
+   },
+   "problems": [
+    "schema:/:type"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "path-escapes",
+   "changes": {
+    "/path": "a/../../b"
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const",
+    "schema:/path:pattern"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "path-of-directory",
+   "changes": {
+    "/path": "a/"
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const",
+    "schema:/path:pattern"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "path-with-brackets",
+   "changes": {
+    "/path": "src/[id].ts"
+   },
+   "problems": []
+  },
+  {
+   "contract": "citation",
+   "name": "path-longest",
+   "changes": {
+    "/path": "\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80"
+   },
+   "problems": []
+  },
+  {
+   "contract": "citation",
+   "name": "path-too-long",
+   "changes": {
+    "/path": "\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80"
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const",
+    "schema:/path:maxLength"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "lines-reversed",
+   "changes": {
+    "/start_line": 9
+   },
+   "problems": [
+    "rule:line_range_reversed"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "bytes-empty",
+   "changes": {
+    "/end_byte": 0
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/end_byte:minimum",
+    "schema:/kind:const"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "line-is-fraction",
+   "changes": {
+    "/start_line": 1.5
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const",
+    "schema:/start_line:type"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "line-is-text",
+   "changes": {
+    "/start_line": "1"
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const",
+    "schema:/start_line:type"
+   ]
+  },
+  {
+   "contract": "citation",
+   "name": "line-is-zero",
+   "changes": {
+    "/start_line": 0
+   },
+   "problems": [
+    "schema:/:additionalProperties",
+    "schema:/:oneOf",
+    "schema:/:required",
+    "schema:/kind:const",
+    "schema:/start_line:minimum"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "model-output-trusted",
+   "changes": {
+    "/kind": "model-output"
+   },
+   "problems": [
+    "rule:model_output_cannot_be_trusted"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "model-reviews-itself",
+   "changes": {
+    "/produced_by": {
+     "id": "actor.model",
+     "role": "repository-analyst",
+     "kind": "model"
+    }
+   },
+   "problems": [
+    "rule:model_cannot_vouch_for_itself"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "untrusted-admitted",
+   "changes": {
+    "/trust": "untrusted"
+   },
+   "problems": [
+    "rule:untrusted_evidence_admitted"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "no-provenance",
+   "changes": {
+    "/citations": []
+   },
+   "problems": [
+    "rule:admitted_without_provenance"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "own-parent",
+   "changes": {
+    "/parents": [
+     "evidence.one"
+    ]
+   },
+   "problems": [
+    "rule:evidence_is_its_own_parent"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "nested-citation",
+   "changes": {
+    "/citations/0/end_line": 0
+   },
+   "problems": [
+    "schema:/citations/0/end_line:minimum",
+    "schema:/citations/0/kind:const",
+    "schema:/citations/0:additionalProperties",
+    "schema:/citations/0:oneOf",
+    "schema:/citations/0:required"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "nested-rule",
+   "changes": {
+    "/citations/0/start_line": 5
+   },
+   "problems": [
+    "rule:line_range_reversed"
+   ]
+  },
+  {
+   "contract": "evidence",
+   "name": "parents-repeated",
+   "changes": {
+    "/parents": [
+     "evidence.two",
+     "evidence.two"
+    ]
+   },
+   "problems": [
+    "schema:/parents:uniqueItems"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "read-only-writes",
+   "changes": {
+    "/mode": "read-only"
+   },
+   "problems": [
+    "rule:read_only_task_has_write_scope"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "read-only",
+   "changes": {
+    "/mode": "read-only",
+    "/scope/write": []
+   },
+   "problems": []
+  },
+  {
+   "contract": "task",
+   "name": "read-only-with-lease",
+   "changes": {
+    "/mode": "read-only",
+    "/scope/write": [],
+    "/lease": {
+     "worktree": "worktree.one",
+     "holder": "actor.one",
+     "fencing_token": 1,
+     "expires_at": "2026-01-02T00:00:00Z"
+    }
+   },
+   "problems": [
+    "rule:read_only_task_has_lease"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "write-without-scope",
+   "changes": {
+    "/scope/write": []
+   },
+   "problems": [
+    "rule:write_task_without_write_scope"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "running-without-lease",
+   "changes": {
+    "/state": "running"
+   },
+   "problems": [
+    "rule:writer_without_lease"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "running",
+   "changes": {
+    "/state": "running",
+    "/lease": {
+     "worktree": "worktree.one",
+     "holder": "actor.one",
+     "fencing_token": 1,
+     "expires_at": "2026-01-02T00:00:00Z"
+    }
+   },
+   "problems": []
+  },
+  {
+   "contract": "task",
+   "name": "ended-without-reason",
+   "changes": {
+    "/state": "expired"
+   },
+   "problems": [
+    "rule:terminal_reason_mismatch"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "ended-with-lease",
+   "changes": {
+    "/state": "expired",
+    "/terminal_reason": "too_late",
+    "/lease": {
+     "worktree": "worktree.one",
+     "holder": "actor.one",
+     "fencing_token": 1,
+     "expires_at": "2026-01-02T00:00:00Z"
+    }
+   },
+   "problems": [
+    "rule:terminal_task_holds_lease"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "reason-too-early",
+   "changes": {
+    "/terminal_reason": "cancelled"
+   },
+   "problems": [
+    "rule:terminal_reason_mismatch"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "needs-itself",
+   "changes": {
+    "/depends_on": [
+     "task.one"
+    ]
+   },
+   "problems": [
+    "rule:task_depends_on_itself"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "own-parent",
+   "changes": {
+    "/parent": "task.one"
+   },
+   "problems": [
+    "rule:task_depends_on_itself"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "lease-without-token",
+   "changes": {
+    "/lease": {
+     "worktree": "worktree.one"
+    }
+   },
+   "problems": [
+    "schema:/lease:anyOf",
+    "schema:/lease:required",
+    "schema:/lease:type"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "scope-with-star",
+   "changes": {
+    "/scope/read": [
+     "src/**"
+    ]
+   },
+   "problems": [
+    "schema:/scope/read/0:pattern"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "budget-negative",
+   "changes": {
+    "/budget/max_tokens": -1
+   },
+   "problems": [
+    "schema:/budget/max_tokens:minimum"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "budget-as-double",
+   "changes": {
+    "/budget/max_tokens": 5.0
+   },
+   "problems": []
+  },
+  {
+   "contract": "task",
+   "name": "updated-before-created",
+   "changes": {
+    "/updated_at": "2025-12-31T23:59:59.999Z"
+   },
+   "problems": [
+    "rule:time_range_reversed"
+   ]
+  },
+  {
+   "contract": "task",
+   "name": "date-of-lease-impossible",
+   "changes": {
+    "/state": "running",
+    "/lease": {
+     "worktree": "worktree.one",
+     "holder": "actor.one",
+     "fencing_token": 1,
+     "expires_at": "2026-02-30T00:00:00Z"
+    }
+   },
+   "problems": [
+    "rule:impossible_date"
+   ]
+  },
+  {
+   "contract": "permission",
+   "name": "expires-first",
+   "changes": {
+    "/expires_at": "2025-01-01T00:00:00Z"
+   },
+   "problems": [
+    "rule:time_range_reversed"
+   ]
+  },
+  {
+   "contract": "permission",
+   "name": "bad-digest",
+   "changes": {
+    "/tool/digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "problems": [
+    "schema:/tool/digest:pattern"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "date-impossible",
+   "changes": {
+    "/decided_at": "2026-02-30T00:00:00Z"
+   },
+   "problems": [
+    "rule:impossible_date"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "date-malformed",
+   "changes": {
+    "/decided_at": "2026-02-01"
+   },
+   "problems": [
+    "schema:/decided_at:pattern"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "expires-first",
+   "changes": {
+    "/expires_at": "2025-01-01T00:00:00Z"
+   },
+   "problems": [
+    "rule:time_range_reversed"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "approved-by-model",
+   "changes": {
+    "/decided_by": {
+     "id": "actor.model",
+     "role": "repository-analyst",
+     "kind": "model"
+    }
+   },
+   "problems": [
+    "rule:approval_not_by_human"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "permission-by-model",
+   "changes": {
+    "/decided_by": {
+     "id": "actor.model",
+     "role": "repository-analyst",
+     "kind": "model"
+    },
+    "/kind": "permission",
+    "/policy_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "problems": [
+    "rule:permission_decided_by_model"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "permission-without-policy",
+   "changes": {
+    "/kind": "permission",
+    "/decided_by": {
+     "id": "a.b",
+     "role": "capability-broker",
+     "kind": "tool"
+    }
+   },
+   "problems": [
+    "rule:permission_without_policy"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "permission-by-broker",
+   "changes": {
+    "/kind": "permission",
+    "/policy_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "/decided_by": {
+     "id": "a.b",
+     "role": "capability-broker",
+     "kind": "tool"
+    }
+   },
+   "problems": []
+  },
+  {
+   "contract": "decision",
+   "name": "broker-is-human",
+   "changes": {
+    "/decided_by": {
+     "id": "a.b",
+     "role": "capability-broker",
+     "kind": "human"
+    }
+   },
+   "problems": [
+    "schema:/decided_by/kind:const",
+    "schema:/decided_by:if"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "outcome-unknown",
+   "changes": {
+    "/outcome": "maybe"
+   },
+   "problems": [
+    "schema:/outcome:enum"
+   ]
+  },
+  {
+   "contract": "decision",
+   "name": "evidence-repeated",
+   "changes": {
+    "/evidence_ids": [
+     "a.b",
+     "a.b"
+    ]
+   },
+   "problems": [
+    "schema:/evidence_ids:uniqueItems"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "skip-hidden",
+   "changes": {
+    "/checks/1": {
+     "id": "check.two",
+     "argv": null,
+     "required": true,
+     "outcome": "skipped",
+     "exit_code": null,
+     "output_digest": null
+    },
+    "/counts": {
+     "passed": 1,
+     "failed": 0,
+     "skipped": 1,
+     "not_run": 0
+    }
+   },
+   "problems": [
+    "rule:result_does_not_follow_from_checks"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "skip-reported",
+   "changes": {
+    "/checks/1": {
+     "id": "check.two",
+     "argv": null,
+     "required": true,
+     "outcome": "skipped",
+     "exit_code": null,
+     "output_digest": null
+    },
+    "/counts": {
+     "passed": 1,
+     "failed": 0,
+     "skipped": 1,
+     "not_run": 0
+    },
+    "/result": "incomplete"
+   },
+   "problems": []
+  },
+  {
+   "contract": "receipt",
+   "name": "optional-skip",
+   "changes": {
+    "/checks/1": {
+     "id": "check.two",
+     "argv": null,
+     "required": false,
+     "outcome": "skipped",
+     "exit_code": null,
+     "output_digest": null
+    },
+    "/counts": {
+     "passed": 1,
+     "failed": 0,
+     "skipped": 1,
+     "not_run": 0
+    }
+   },
+   "problems": []
+  },
+  {
+   "contract": "receipt",
+   "name": "failure-hidden",
+   "changes": {
+    "/checks/1": {
+     "id": "check.two",
+     "argv": null,
+     "required": true,
+     "outcome": "failed",
+     "exit_code": 1,
+     "output_digest": null
+    },
+    "/counts": {
+     "passed": 1,
+     "failed": 1,
+     "skipped": 0,
+     "not_run": 0
+    }
+   },
+   "problems": [
+    "rule:result_does_not_follow_from_checks"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "counts-wrong",
+   "changes": {
+    "/counts": {
+     "passed": 9,
+     "failed": 0,
+     "skipped": 0,
+     "not_run": 0
+    }
+   },
+   "problems": [
+    "rule:counts_do_not_match_checks"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "own-verifier",
+   "changes": {
+    "/verifier/id": "actor.writer"
+   },
+   "problems": [
+    "rule:verifier_is_author"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "passed-with-exit-1",
+   "changes": {
+    "/checks/0/exit_code": 1
+   },
+   "problems": [
+    "rule:passed_check_with_nonzero_exit"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "check-repeated",
+   "changes": {
+    "/checks/1": {
+     "id": "check.unit",
+     "argv": null,
+     "required": true,
+     "outcome": "passed",
+     "exit_code": 0,
+     "output_digest": null
+    },
+    "/counts": {
+     "passed": 2,
+     "failed": 0,
+     "skipped": 0,
+     "not_run": 0
+    }
+   },
+   "problems": [
+    "rule:duplicate_check_id"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "no-checks",
+   "changes": {
+    "/checks": [],
+    "/counts": {
+     "passed": 0,
+     "failed": 0,
+     "skipped": 0,
+     "not_run": 0
+    }
+   },
+   "problems": [
+    "schema:/checks:minItems"
+   ]
+  },
+  {
+   "contract": "receipt",
+   "name": "nothing-passed",
+   "changes": {
+    "/checks/0/outcome": "not_run",
+    "/counts": {
+     "passed": 0,
+     "failed": 0,
+     "skipped": 0,
+     "not_run": 1
+    }
+   },
+   "problems": [
+    "rule:result_does_not_follow_from_checks"
+   ]
+  }
+ ],
+ "decisions": [
+  {
+   "name": "allowed",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "allowed"
+  },
+  {
+   "name": "first-moment",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-01T00:00:00Z"
+   },
+   "reason": "allowed"
+  },
+  {
+   "name": "last-moment",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-07T23:59:59.999Z"
+   },
+   "reason": "allowed"
+  },
+  {
+   "name": "expired",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-08T00:00:00Z"
+   },
+   "reason": "decision_expired"
+  },
+  {
+   "name": "too-early",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2025-12-31T23:59:59.999Z"
+   },
+   "reason": "not_yet_valid"
+  },
+  {
+   "name": "no-time",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "soon"
+   },
+   "reason": "invalid_time"
+  },
+  {
+   "name": "other-subject",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 2
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "subject_changed"
+  },
+  {
+   "name": "other-subject-kind",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "release",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "subject_changed"
+  },
+  {
+   "name": "other-kind",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "review",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "wrong_decision_kind"
+  },
+  {
+   "name": "abstained",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "abstain",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "not_allowed"
+  },
+  {
+   "name": "denied",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "deny",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.owner",
+     "role": "human-owner",
+     "kind": "human"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "not_allowed"
+  },
+  {
+   "name": "invalid",
+   "decision": {
+    "schema": "dsi.decision.v1",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "subject": {
+     "kind": "patch",
+     "digest": "beafeb299e875322040336efb4482933ccecdef05a23e9f3751c9331a5180093"
+    },
+    "outcome": "allow",
+    "reason": "reviewed",
+    "decided_by": {
+     "id": "actor.model",
+     "role": "repository-analyst",
+     "kind": "model"
+    },
+    "policy_digest": null,
+    "evidence_ids": [],
+    "decided_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2026-01-08T00:00:00Z"
+   },
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "invalid_decision"
+  },
+  {
+   "name": "missing",
+   "decision": null,
+   "ask": {
+    "kind": "human-approval",
+    "subjectKind": "patch",
+    "subject": {
+     "patch": "synthetic",
+     "files": 1
+    },
+    "at": "2026-01-02T00:00:00Z"
+   },
+   "reason": "invalid_decision"
+  }
+ ],
+ "scopes": [
+  {
+   "path": "src/a.mjs",
+   "scopes": [
+    "src/"
+   ],
+   "inside": true
+  },
+  {
+   "path": "src-other/a.mjs",
+   "scopes": [
+    "src/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/a.mjs.bak",
+   "scopes": [
+    "src/a.mjs"
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/a.mjs",
+   "scopes": [
+    "src/a.mjs"
+   ],
+   "inside": true
+  },
+  {
+   "path": "src/a",
+   "scopes": [],
+   "inside": false
+  },
+  {
+   "path": "src/app/../../.github/ci.yml",
+   "scopes": [
+    "src/app/",
+    "/",
+    ""
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/app/..",
+   "scopes": [
+    "src/app/",
+    "src/app/.."
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/app/./a",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/app//a",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/app/a\\..\\b",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/app/a\u0000",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "/src/app/a",
+   "scopes": [
+    "src/app/",
+    "/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "",
+   "scopes": [
+    "",
+    "/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "a/\u2028/../../x",
+   "scopes": [
+    "a/"
+   ],
+   "inside": false
+  },
+  {
+   "path": "a\u2028",
+   "scopes": [
+    "a\u2028"
+   ],
+   "inside": false
+  },
+  {
+   "path": "src/app/a..b.mjs",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": true
+  },
+  {
+   "path": "src/app/.env",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": true
+  },
+  {
+   "path": "src/app/[id].ts",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": true
+  },
+  {
+   "path": "src/app/b/",
+   "scopes": [
+    "src/app/"
+   ],
+   "inside": true
+  },
+  {
+   "path": "a/Gr\u00f6\u00dfe.md",
+   "scopes": [
+    "a/"
+   ],
+   "inside": true
+  },
+  {
+   "path": "a/...",
+   "scopes": [
+    "a/"
+   ],
+   "inside": true
+  },
+  {
+   "path": "src",
+   "scopes": [
+    "src/"
+   ],
+   "inside": false
+  }
+ ]
+}
