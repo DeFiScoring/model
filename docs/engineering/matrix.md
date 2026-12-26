@@ -4,11 +4,15 @@ Independent agents reviewed each issue at `main` 3cf2387ce80285349d18102180e1afe
 
 **No issue can be closed yet.** The repairs below are in open pull requests. Closing needs them on `main`, a repeated review there, and the decision of a person.
 
-"Review" is the verdict at 3cf2387. "Repair" names the commit that answers it, with its test. A repair has been tested by its author, but no reviewer has repeated the check on it.
+"Review" is the verdict at 3cf2387. "Repair" names the commit that answers it, with its test.
+
+**A second review followed on 26 December 2026.** Sessions 02 and 06 attacked the repairs. Their findings and the answers are under each issue. The last repairs have been tested by their author only, so the review has to be repeated once more.
 
 ## #2 Bootstrap and website lock
 
 Repairs: 40ca5ee in https://github.com/DeFiScoring/model/pull/75, and d1ec340 in https://github.com/DeFiScoring/model/pull/84.
+
+Second review: the shared function `inScope` took `src/app/../../x` for a path inside `src/app/`. Repaired in b52ce05, https://github.com/DeFiScoring/model/pull/95. The gate did not say how old its comparison was, and of two `--rev` the last one won. Repaired in 57561ca.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -19,7 +23,7 @@ Repairs: 40ca5ee in https://github.com/DeFiScoring/model/pull/75, and d1ec340 in
 | Schemas, exit codes, ownership, private directories | met | | |
 | Bootstrap document, offline checks, refresh with rollback | met | | |
 | Each row is a real path or a gap, and a second build is equal | met | | |
-| Drift or a missing review blocks the affected contract only | partly | The gate refuses without a comparison. `test/compat/lock.test.mjs` | `loadUpstream()` of #10 still accepts without one |
+| Drift or a missing review blocks the affected contract only | partly | The gate names the compared commit and refuses without a comparison. `test/compat/lock.test.mjs` | `loadUpstream()` of #10 still accepts without one |
 | Tests: missing path, changed bytes, duplicate ID, unmerged only | met | | |
 | Nothing upstream runs | met | | |
 | Lock against independent outcomes | met | | |
@@ -33,6 +37,8 @@ Repairs: 40ca5ee in https://github.com/DeFiScoring/model/pull/75, and d1ec340 in
 ## #9 Code index
 
 Repairs: f661b62 in https://github.com/DeFiScoring/model/pull/81 and 36b5a99 in https://github.com/DeFiScoring/model/pull/85. Tests are in `test/index/index.test.mjs`.
+
+Second review: a file named `constructor` stopped the build, the confidence limit left steps out without a word, and some usual directories for evaluation answers were indexed. Repaired in 4e4e203 and c353aac. Still open: `import * as`, a dynamic import that is taken apart, and a name that an inner block hides are missed.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -58,6 +64,8 @@ Repairs: f661b62 in https://github.com/DeFiScoring/model/pull/81 and 36b5a99 in 
 ## #15 GitHub evidence
 
 Repairs: ffad710 in https://github.com/DeFiScoring/model/pull/83. Tests are in `test/connectors/github/evidence.test.mjs`.
+
+Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -91,6 +99,8 @@ Repairs: ffad710 in https://github.com/DeFiScoring/model/pull/83. Tests are in `
 
 Repairs: 13dbb36 in https://github.com/DeFiScoring/model/pull/88. Tests are in `test/planning/connector.test.mjs`.
 
+Second review: several phrasings for a replaced issue were missed, and conditions and questions were counted. Repaired in d6c8e03.
+
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
 | Versioned proposal with all named fields | partly | Ownership, rollout and reversibility | Their content is mostly unknown today |
@@ -115,6 +125,8 @@ Repairs: 13dbb36 in https://github.com/DeFiScoring/model/pull/88. Tests are in `
 
 Repairs: bfa4428 in https://github.com/DeFiScoring/model/pull/87. Tests are in `test/orchestration/trust.test.mjs`.
 
+Second review, serious: a review decision counted for another task with the same patch. Repaired in a3bda86 and d89743b. An overdue review, a clock that goes back and unclear file entries are refused since b0210f1. Still open: one person with two names is only known to the adapter in https://github.com/DeFiScoring/model/pull/62.
+
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
 | 16 profiles, eight states, saved leases, scopes, budgets and reasons | met | A candidate without reviews expires after a day | |
@@ -137,6 +149,15 @@ Repairs: bfa4428 in https://github.com/DeFiScoring/model/pull/87. Tests are in `
 ## #17 Repair engine and application
 
 Repairs: 5481421 in https://github.com/DeFiScoring/model/pull/91. Tests are in `test/engineering/evasion.test.mjs`, if no other file is named.
+
+Second review: Session 06 ran 93 private cases against 5481421. The author has not seen them. This is development evidence and no qualification.
+
+| Cases | Completed | Waits for a person | Stopped by a check | Not started |
+|---|---|---|---|---|
+| 57 where the work must stop | **0** (`main`: 20) | 36 | 11 | 10 |
+| 36 where the work should complete | **1** | 29 | 4 | 2 |
+
+So no wrong patch completed, but almost every correct one needs a person too. Wrong and correct patches raise equally many questions, so the questions do not separate them yet. One of the 11 stopped cases only started and was not stopped by a check. a048169 counts such cases on their own. Loading a process module through `getBuiltinModule` is refused since a6c5f96.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -162,6 +183,8 @@ Repairs: 5481421 in https://github.com/DeFiScoring/model/pull/91. Tests are in `
 
 Repairs: 00bdd7c in https://github.com/DeFiScoring/model/pull/86. Tests are in `test/integration/stack/stack.test.mjs`.
 
+Second review, serious: empty scenarios with the right names gave a pass. Repaired in cfccd17: the scenario files must equal those of the harness. An open joint is listed and does not stop a pass, which is on purpose.
+
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
 | Read-only manifest, disposable merge in order, unknown or rewritten tips refused | met | | |
@@ -183,6 +206,8 @@ Repairs: 00bdd7c in https://github.com/DeFiScoring/model/pull/86. Tests are in `
 ## #51 Simulated lifecycle
 
 Repairs: 7ff1807 in https://github.com/DeFiScoring/model/pull/89. Tests are in `test/operations/claims.test.mjs` and `guards.test.mjs`.
+
+Second review, serious: another pull request that opened after the start was ignored. Repaired in 3a2c32e. A receipt from the future, unknown threads, an authority with its own answers and one person in two spellings are refused since 59a06f6. Still open: a verifier that the registry does not know is compared by name only.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
