@@ -140,10 +140,11 @@ const RELATIONS = [["duplicate_of", /\b(?:duplicates?|dupe?s?)(?: of)?\b/gi], ["
   ["superseded_by", /\b(?:superseded|obsoleted) by\b/gi], ["superseded_by", OWN("(?:(?:replaced|succeeded) by|(?:superseded|obsolete)[,;:]? (?:see|use)|superseded(?=:)|in favou?r of|(?:moved|continued) (?:to|in))")], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
 
 /** A condition, a guess, a question or a quote does not say what is so. */
-const UNSURE = /\b(?:if|unless|whether|when|once|until|(?<!\b(?:in|since|last|early|late) )may|might|could|should|would|can|perhaps|maybe|possibly)\b/i;
+const LINK = "(?:[ \\t,]+(?:this|it|that|the|a|an|issue|task|ticket|is|was|be|been|being|has|have|now|also|just|already|still|same|all))*[ \\t]*$";
+const UNSURE = new RegExp(`\\b(?:if|unless|whether|when|once|until|(?<!\\b(?:in|since|last|early|late) )may|might|could|should|would|can|perhaps|maybe|possibly)\\b${LINK}`, "i");
 const asserted = (text, c) => text[c.at + c.text.length] !== "?" && !/^[ \t]{0,12}>/.test(text.slice(text.lastIndexOf("\n", c.at - 1) + 1, c.at + 20));
 /** Something else that the sentence is about: another document, or a part of the code. */
-const OTHER = /\b[A-Z]{2,10}-\d{1,6}\b|~~\s*$/;
+const OTHER = /\b[A-Z]{2,10}-\d{1,6}(?:[ \t]+(?:is|was|has been|now|already))*[ \t]*$|~~\s*$/;
 const stated = (before) => { const s = before.slice(-200); return about(s) === "this" && !UNSURE.test(s) && !OTHER.test(s); };
 function relationsOf(repo, bare) {
   const out = [];
