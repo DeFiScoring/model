@@ -116,7 +116,7 @@ Development scenarios, 7 rhythms, 8 kinds and 5 seeds each (`finality/study.mjs`
 - **Sets 1 to 4 give the same counts as before**, and the slowest find on the older development set is 18 ticks instead of 16. Set 5 now gives 20 of 20 families and 1,707 of 1,773 ticks. **That is a regression check, not a score**, because the change was made after its result was known.
 - **The new rule has no independent score.** That needs a set written without knowledge of it.
 
-After all fixes (**tuned**):
+After all fixes, the finality rule included (**tuned**):
 
 | | Development | Set 1 | Set 2 | Set 3 | Set 4 |
 |---|---|---|---|---|---|
@@ -124,7 +124,7 @@ After all fixes (**tuned**):
 | Alarms that were right | 296/310 | 217/225 | 144/152 | 182/194 | 121/141 |
 | False-positive ticks in quiet time | 21/28,146 | 0/24,169 | 0/14,759 | 0/20,838 | 20/23,906 |
 | Abstained during incidents | 1,589/7,256 | 384/3,731 | 1,055/3,385 | 777/3,979 | 180/3,180 |
-| Median and longest delay in ticks | 2, 16 | 2, 17 | 1, 10 | 2, 12 | 2, 21 |
+| Median and longest delay in ticks | 2, 18 | 2, 17 | 1, 10 | 2, 12 | 2, 21 |
 
 - Two weaknesses of set 4 were left as they are. After a correction, only 41 of 83 old ticks get the expected new verdict. Both families behind that restate values in batches or twice. And 469 of 23,906 quiet ticks are abstentions, most of them during the longest silence on a tape.
 - A source with random waits still raises some false alarms: 9 of 960 ticks in set 4.
