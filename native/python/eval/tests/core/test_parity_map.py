@@ -3,6 +3,8 @@
 import re
 import subprocess
 import unittest
+from collections import Counter
+from pathlib import PurePosixPath
 
 from dsi_eval.core.canonical import loads
 from dsi_eval.core.errors import ROOT
@@ -27,16 +29,25 @@ def tracked():
     return subprocess.run(["git", "ls-files", "-z"], capture_output=True, cwd=ROOT, check=True).stdout.decode().split("\0")
 
 
+def owner(path, issues):
+    """The issue that has most files in the closest folder, as migration/ledger.py assigns a file that came later."""
+    for parent in list(PurePosixPath(path).parents)[:-1]:
+        found = Counter(issue for p, issue in issues.items() if p.startswith(f"{parent}/"))
+        if found:
+            return found.most_common(1)[0][0]
+    return None
+
+
 class ParityMap(unittest.TestCase):
     def test_every_file_and_every_test_has_a_row(self):
         inventory = loads((ROOT / "migration/legacy-inventory.v1.json").read_bytes())["files"]
-        known, now = {row[0] for row in inventory}, tracked()
+        known, now = {row[0]: row[2] for row in inventory}, tracked()
         for file in sorted((HERE / "parity").glob("*.v1.json")):
             doc = loads(file.read_bytes())
             wanted = {row[0] for row in inventory if row[2] == doc["issue"] and any(row[0].startswith(p) for p in doc["covers"])}
             rows = {r["legacy"]: r for r in doc["files"]}
             with self.subTest(file.name):
-                later = {p for p in now if p.endswith(SCRIPTS) and p not in known and any(p.startswith(c) for c in doc["covers"])}
+                later = {p for p in now if p.endswith(SCRIPTS) and p not in known and any(p.startswith(c) for c in doc["covers"]) and owner(p, known) == doc["issue"]}
                 self.assertEqual(sorted((wanted | later) - set(rows)), [], "files without a row")
                 self.assertEqual(sorted(p for p in set(rows) - wanted if p in known or p not in now), [], "rows for files that do not belong here")
                 for legacy, row in rows.items():
