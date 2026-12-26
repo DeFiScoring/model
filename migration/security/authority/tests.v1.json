@@ -141,7 +141,7 @@
   },
   {
    "legacy": "test/authority/integration.test.mjs#knowledge: an unsigned or self-made admission is refused, a signed one is admitted once",
-   "moves": "The knowledge service, #118"
+   "moves": "The knowledge service, #117"
   },
   {
    "legacy": "test/authority/integration.test.mjs#memory: an experience is admitted once by a registered person",
@@ -261,7 +261,7 @@
   },
   {
    "legacy": "test/authority/paths.test.mjs#every place that acts on a decision is listed with what it needs",
-   "moves": "Lists service code. Each service brings its own when it is ported."
+   "moves": "Lists service code: #117, #118, #119, #122 and #123 each bring their own part."
   },
   {
    "legacy": "test/authority/paths.test.mjs#a signature for one operation never counts for another, also when everything else is the same",
@@ -329,19 +329,19 @@
   },
   {
    "legacy": "test/authority/programme.test.mjs#research: a queue that never asks who decided does not close a gap with a signature",
-   "moves": "The research service, #117"
+   "moves": "The research service, #118"
   },
   {
    "legacy": "test/authority/programme.test.mjs#research: only a signed decision of a person who did not write the answer closes a gap, once",
-   "moves": "The research service, #117"
+   "moves": "The research service, #118"
   },
   {
    "legacy": "test/authority/programme.test.mjs#research: code keeps a model from closing a gap, whatever the trust policy says",
-   "moves": "The research service, #117"
+   "moves": "The research service, #118"
   },
   {
    "legacy": "test/authority/release.test.mjs#a record that a person admitted through the ledger can be released, and says that it was checked",
-   "moves": "The knowledge service, #118"
+   "moves": "The knowledge service, #117"
   },
   {
    "legacy": "test/authority/release.test.mjs#whoever withdraws the reviewer or the decision later stops the release",

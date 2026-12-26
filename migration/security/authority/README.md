@@ -139,3 +139,30 @@ A halt after that load took 2.8 ms. The process used at most 13 MB.
 - Redaction lowers the harm of a leak and is no boundary. See the module text for what passes.
 - Only test identities work. `environment` must be `test`, as before.
 - The author of the code wrote these tests. #114 asks for an independent security review, and none has happened yet.
+
+## Tests that other issues have to port
+
+These parts of four JavaScript test files drive other services. The parity ledger keeps the files open until each issue names its own test.
+
+| Issue | File below `test/authority` | Test |
+|---|---|---|
+| #117 | `integration.test.mjs` | knowledge: an unsigned or self-made admission is refused, a signed one is admitted once |
+| #117 | `release.test.mjs` | a record that a person admitted through the ledger can be released, and says that it was checked |
+| #117, #118, #119, #122 and #123 each bring their own part | `paths.test.mjs` | every place that acts on a decision is listed with what it needs |
+| #118 | `integration.test.mjs` | memory: an experience is admitted once by a registered person |
+| #118 | `programme.test.mjs` | research: a queue that never asks who decided does not close a gap with a signature |
+| #118 | `programme.test.mjs` | research: only a signed decision of a person who did not write the answer closes a gap, once |
+| #118 | `programme.test.mjs` | research: code keeps a model from closing a gap, whatever the trust policy says |
+| #119 | `integration.test.mjs` | hosted stub: a consent stays used after a restart, and a timeout is not repeated |
+| #122 | `integration.test.mjs` | scheduler: reviews need a signature, for this task, and are recorded as what they are |
+| #122 | `integration.test.mjs` | scheduler: a receipt of a verifier whose key or name was withdrawn counts for nobody |
+| #122 | `integration.test.mjs` | scheduler: two names of one reviewer are still one review |
+| #122 | `integration.test.mjs` | scheduler: only a person settles a disagreement, once |
+| #122 | `integration.test.mjs` | scheduler: a reviewer does not settle their own disagreement under a second name |
+| #122 | `integration.test.mjs` | scheduler: a person signs what happened to an unfinished write, and nobody can state it otherwise |
+| #122 | `integration.test.mjs` | scheduler: a settlement that somebody else overtook is not recorded as this one |
+| #122 | `integration.test.mjs` | scheduler: a settlement by another person does not count for one that failed without a refusal |
+| #122 | `integration.test.mjs` | scheduler: a restored store that somebody else adopted first is not adopted twice |
+| #122 | `integration.test.mjs` | scheduler: a store that was opened without the check never yields a signed review |
+| #122 | `integration.test.mjs` | scheduler: a restored task store is adopted by a signed decision |
+| #122 | `paths.test.mjs` | each step of the lifecycle has its own operation, and the owner can give each to other people |
