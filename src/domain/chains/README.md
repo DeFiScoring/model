@@ -11,6 +11,7 @@ Nine networks, each with its own finality rule, ordering and event identity. All
 | `providers.mjs` | `compareProviders(...)`: agreement, lag, fork, or conflict with finalized history |
 | `history.mjs` | Event names and order, `completeness(...)`, `compareIndexer(...)` |
 | `fleet.mjs` | Several networks side by side, and layer-2 blocks tied to their Ethereum block |
+| `recovery.mjs` | Identity of an endpoint, restart after an outage, joining partial backfills, an indexer that changes its past, and claims that lose their evidence |
 | `REQUIREMENTS.md` | Full node, archive node, RPC and indexer compared, from dated sources |
 | `infrastructure.mjs` | RPC, indexer, full, archive and hybrid sources compared; `monthlyCost(...)` from the caller's prices |
 
@@ -37,6 +38,11 @@ A gap is reported and is never filled. A conflict with finalized history halts t
 - **Completeness.** `pruned`, `missing`, `header_only` and `skipped` are four different answers. Only `complete` and `skipped` mean that nothing is absent.
 - **Indexer rows** are checked one by one: missing, orphaned, invented, altered or repeated. Rows beyond our tip are not judged.
 - **Isolation.** A halt on one network changes no other. In 150 generated runs, four networks were mixed and restarted in any order, with the same result as each alone. The one link is on purpose: a layer-2 block loses its support when its Ethereum block does.
+- **Identity.** `confirmNetwork` needs a shared final block. A chain ID alone is `unproven`, because a fork or a test copy can keep it.
+- **Outages.** `resumePlan` keeps the head only when the provider confirms its hash. Otherwise it goes back to the final block. A contradicted final block stops everything.
+- **Backfills.** `usable_to` ends at the first gap. A complete part behind the gap is counted and is not usable.
+- **Changed history.** `indexerRevision` separates repairs from rewritten final history. Taking out a row of an orphaned block is a repair at any height. A late row for a final block means that the first read was short, and it asks for a person.
+- **Claims.** `claimSupport` withdraws a claim when any block behind it loses support. In 4,000 generated runs over eight networks, with restarts and late messages, no claim rested on a block outside the canonical chain. The test finds that chain in another way.
 
 ## Limits
 
