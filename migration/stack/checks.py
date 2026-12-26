@@ -166,12 +166,21 @@ def environment(home: Path, temporary: Path) -> dict[str, str]:
     return env
 
 
+def checkout(website: Path, tree: Path, target: Path) -> Path:
+    """The website at the commit of the lock. Some suites read its files, and the clone that was given stays untouched."""
+    commit = json.loads((tree / "compat/website.lock.json").read_text())["product"]["commit"]
+    git(tree, "clone", "--quiet", "--shared", "--no-checkout", str(website.resolve()), str(target))
+    git(target, "checkout", "--quiet", "--detach", commit)
+    return target
+
+
 class Checks:
     def __init__(self, tree: Path, work: Path, legacy: Path | None, website: Path | None) -> None:
         self.tree, self.work, self.legacy, self.website = tree, work, legacy, website
         self.temporary = tempfile.TemporaryDirectory(prefix="s", dir="/tmp")  # noqa: S108
         # Without these a suite skips its tests against the frozen version, the website or another part, and a skip is no pass.
-        beside = {"DSI_LEGACY_REPO": legacy, "DSI_WEBSITE_REPO": website, "DSI_WEBSITE_CHECKOUT": website}
+        files = checkout(website, tree, work / "website") if website else None
+        beside = {"DSI_LEGACY_REPO": legacy, "DSI_WEBSITE_REPO": files, "DSI_WEBSITE_CHECKOUT": files}
         beside["DSI_AUTHORITY_BIN"] = tree / "native/rust/target/debug/dsi-authority"
         self.env = environment(work / "home", Path(self.temporary.name))
         self.env |= {"DSI_REQUIRE_NODE": "1", **{name: str(path) for name, path in beside.items() if path}}
