@@ -23,8 +23,13 @@ export function utcMillis(value) {
   return new Date(ms).toISOString() === (value.includes(".") ? value : value.replace("Z", ".000Z")) ? ms : NaN;
 }
 
-/** True when a path is inside a scope: an exact path, or a prefix that ends in "/". */
-export const inScope = (path, scopes) => scopes.some((s) => (s.endsWith("/") ? path.startsWith(s) : path === s));
+/** The path rule of common.v1. A directory may end in "/". */
+const PLAIN = /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*\/\/)[^\u0000-\u001f\u007f\\]+$/;
+/**
+ * True when a path is inside a scope: an exact path, or a prefix that ends in "/". A path such as `src/a/../../b` is in no scope,
+ * so ask about the allowed scope too and never only whether a path is excluded.
+ */
+export const inScope = (path, scopes) => typeof path === "string" && PLAIN.test(path) && scopes.some((s) => (s.endsWith("/") ? path.startsWith(s) : path === s));
 
 const ORDER = { decision: ["decided_at", "expires_at"], permission: ["requested_at", "expires_at"], receipt: ["started_at", "finished_at"], task: ["created_at", "updated_at"] };
 export const TERMINAL_STATES = Object.freeze(["verified", "rejected", "expired"]);
