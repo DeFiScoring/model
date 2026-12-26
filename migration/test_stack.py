@@ -18,7 +18,7 @@ from combine import LOCK, ancestry, combine, git, overlaps  # noqa: E402
 from dsi_wire import digest  # noqa: E402
 from graph import StackError, build_manifest, from_github, manifest_problem, stale_reasons, topological  # noqa: E402
 from joints import COMMANDS, joints  # noqa: E402
-from report import CHECKS, SCENARIOS, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
+from report import CHECKS, SCENARIOS, SHOWN_BY, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
 from scenarios import RUN, commit  # noqa: E402
 
 REPO = "example/stack"
@@ -343,6 +343,22 @@ class TreeTest(unittest.TestCase):
             (root / "migration/cli/differential.py").write_text("b")
             self.assertNotEqual(before, checks.harness(root))
         self.assertIn("migration/cli/differential.py", checks.harness(HERE.parent))
+
+
+class InsideOnePart(unittest.TestCase):
+    def test_a_scenario_counts_only_when_all_its_tests_passed(self) -> None:
+        kill, late = SHOWN_BY[SCENARIOS[8]][1]
+
+        def log(**ends: str) -> str:
+            rows = [(kill, ends["kill"]), (late, ends["late"])]
+            return "\n".join(json.dumps({"Package": n.split()[0], "Test": n.split()[1], "Action": e}) for n, e in rows if e)
+
+        for ends, wanted in (("pass", [SCENARIOS[8]]), ("skip", []), ("fail", []), ("", [])):
+            self.assertEqual(checks.shown(dict.fromkeys(checks.PASSED, log(kill="pass", late=ends)).__getitem__), wanted)
+        self.assertEqual(checks.shown(lambda _: log(kill="pass", late="pass") + "\n" + log(kill="fail", late="")), [])
+
+    def test_the_tests_of_rust_are_read_too(self) -> None:
+        self.assertEqual(checks.cargo_passed("test a::b ... ok\ntest c ... FAILED\ntest d ... ignored\n"), {"a::b"})
 
 
 if __name__ == "__main__":
