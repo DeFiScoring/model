@@ -119,16 +119,17 @@ const ticks = (s, at) => [...s.matchAll(/`([^`\n]{1,300})`/g)].map((m) => ({ val
 /** Paths that the issue says it owns. `unclear` means that a name could not be read, so the list can be too short. */
 function ownership(text, bare, heads) {
   const found = []; let unclear = false;
-  const take = (s, at) => { const t = ticks(s, at); for (const x of t) if (isPath(x.value)) found.push({ path: x.value, start: x.start, end: x.end }); else if (!isSymbol(x.value) || /[/*]/.test(x.value)) unclear = true; return t.length; };
-  for (const c of clauses(bare)) for (const m of c.text.matchAll(/\b(?:proposed (?:\w{1,30} )?(?:ownership|path)|owns|owned paths?|ownership)\b/gi)) {
+  const take = (s, at) => { const t = ticks(s, at); for (const x of t) if (isPath(x.value)) found.push({ path: x.value, start: x.start, end: x.end }); else if (!isSymbol(x.value) || /[/*]/.test(x.value)) unclear = true; return t.at(-1)?.start ?? -1; };
+  // The first statement of a sentence reads all names after it. A later one only needs to know whether a name follows it.
+  for (const c of clauses(bare)) { let last = null; for (const m of c.text.matchAll(/\b(?:proposed (?:\w{1,30} )?(?:ownership|path)|owns|owned paths?|ownership)\b/gi)) {
     const who = about(c.text.slice(0, m.index)); if (who !== "this") continue;
     const from = c.at + m.index + m[0].length, end = c.at + c.text.length;
-    if (take(text.slice(from, end), from)) continue;
-    const items = end === lineEnd(bare, c.at) && !bare.slice(from, end).replace(/[*_:·\s-]/g, "") ? itemsBelow(text, end) : [];
-    for (const i of items) if (!take(i.text, i.start)) unclear = true;
+    last ??= take(text.slice(from, end), from); if (last >= from) continue;
+    const items = end === lineEnd(bare, c.at) && /^[*_:·\s-]*$/.test(bare.slice(from, end)) ? itemsBelow(text, end) : [];
+    for (const i of items) if (take(i.text, i.start) < 0) unclear = true;
     if (!items.length && /^proposed|^owned/i.test(m[0])) unclear = true;
-  }
-  for (const h of heads.filter((x) => /^(?:proposed )?(?:ownership|owned paths?)\s*:?$/i.test(x.name))) if (!take(text.slice(h.start, h.end), h.start)) unclear = true;
+  } }
+  for (const h of heads.filter((x) => /^(?:proposed )?(?:ownership|owned paths?)\s*:?$/i.test(x.name))) if (take(text.slice(h.start, h.end), h.start) < 0) unclear = true;
   return { owned_paths: unique(found, (x) => x.path), unclear };
 }
 
