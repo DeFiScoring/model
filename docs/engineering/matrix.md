@@ -12,7 +12,7 @@ Independent agents reviewed each issue at `main` 3cf2387ce80285349d18102180e1afe
 
 Repairs: 40ca5ee in https://github.com/DeFiScoring/model/pull/75, and d1ec340 in https://github.com/DeFiScoring/model/pull/84.
 
-Second review: the shared function `inScope` took `src/app/../../x` for a path inside `src/app/`. Repaired in b52ce05, https://github.com/DeFiScoring/model/pull/95. The gate did not say how old its comparison was, and of two `--rev` the last one won. Repaired in 57561ca. Third round: a line separator hid a `..` from the path rule, also in the schema. Repaired in c60dbef. An exclude rule still compares the exact letter case.
+Second review: the shared function `inScope` took `src/app/../../x` for a path inside `src/app/`. Repaired in b52ce05, https://github.com/DeFiScoring/model/pull/95. The gate did not say how old its comparison was, and of two `--rev` the last one won. Repaired in 57561ca. Third round: a line separator hid a `..` from the path rule, also in the schema. Repaired in c60dbef. An exclude rule compares the exact letter case, and a directory in it needs its final slash; the task store of #16 also refuses it without the slash.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -183,7 +183,7 @@ So no wrong patch completed, but almost every correct one needs a person too. A 
 
 Repairs: 00bdd7c in https://github.com/DeFiScoring/model/pull/86. Tests are in `test/integration/stack/stack.test.mjs`.
 
-Second review, serious: empty scenarios with the right names gave a pass. Repaired in cfccd17: the scenario files must equal those of the harness. Third round, serious: the program that is loaded before the tests could replace them too. Since dada959 the comparison covers it and every test file that the scenarios reach. Product code that changes the test runner is left to the review. An open joint is listed and does not stop a pass, which is on purpose.
+Second review, serious: empty scenarios with the right names gave a pass. Repaired in cfccd17: the scenario files must equal those of the harness. Third round, serious: the program that is loaded before the tests could replace them too. Since dada959 the comparison covers it and every test file that the scenarios reach. Since 0117bfa the scenarios run before all other code of a branch, so no other test can swap them. Product code that changes the test runner is left to the review. An open joint is listed and does not stop a pass, which is on purpose.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
