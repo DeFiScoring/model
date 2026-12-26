@@ -9,6 +9,12 @@ import { compare, digest, isDigest, seal, utcMs } from "../../src/validation/ker
 export const ORIGINS = Object.freeze(["synthetic", "authored", "public-source"]);
 export const PURPOSES = Object.freeze(["retrieve", "tool-fixture", "prompt-example", "train-experiment"]);
 
+/**
+ * Terms that are known to allow reuse with at most attribution. Any other text, such as "none" or "unknown", is a
+ * refusal. A licence alone is not enough: the right for the purpose is checked separately.
+ */
+export const LICENCES = Object.freeze(["own-work", "CC0-1.0", "CC-BY-4.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"]);
+
 /** Reasons one record, on its own, may not serve the purpose at this time. */
 function ownProblems(r, purpose, now) {
   const p = [];
@@ -19,7 +25,7 @@ function ownProblems(r, purpose, now) {
   if (r.revoked_at !== null) p.push("revoked");
   if (r.consent === "withdrawn") p.push("consent_withdrawn"); else if (r.consent !== "granted" && r.consent !== "not_required") p.push("consent_unknown");
   const g = Array.isArray(r.rights) ? r.rights.filter((x) => x?.purpose === purpose) : [];
-  if (!r.licence) p.push("licence_missing");
+  if (!r.licence) p.push("licence_missing"); else if (!LICENCES.includes(r.licence)) p.push("licence_not_recognised");
   if (!g.some((x) => x.granted === true && x.reference && utcMs(x.expires_at) !== null && utcMs(x.expires_at) > now)) p.push(`right_missing:${purpose}`);
   if (g.some((x) => x.granted !== true)) p.push(`right_refused:${purpose}`);
   return p;
