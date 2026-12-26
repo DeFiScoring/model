@@ -1,0 +1,19 @@
+{
+  "schema": "dsi.migration.stores.v1",
+  "note": "Every private file that the JavaScript version writes below DSI_HOME, and the one program that writes it after the migration. ANCHOR is DSI_ANCHOR_DIR, or DSI_HOME with the ending -anchor.",
+  "stores": [
+    { "path": "authority database and its anchor, at the place that the operator selects", "format": "SQLite", "issue": 114, "writer": "rust", "legacy": "src/authority/ledger.mjs" },
+    { "path": "DSI_HOME/research", "format": "content-addressed files", "issue": 117, "writer": "python", "legacy": "src/intake/store.mjs" },
+    { "path": "DSI_HOME/research/review/journal.jsonl", "format": "hash-chained JSON lines", "issue": 117, "writer": "python", "legacy": "src/intake/command.mjs" },
+    { "path": "DSI_HOME/research/admissions", "format": "hash-chained JSON lines", "issue": 117, "writer": "python", "legacy": "src/knowledge/release/store.mjs" },
+    { "path": "DSI_HOME/research/queue", "format": "hash-chained JSON lines", "issue": 118, "writer": "python", "legacy": "src/research/command.mjs" },
+    { "path": "DSI_HOME/verified", "format": "hash-chained JSON lines", "issue": 118, "writer": "python", "legacy": "src/memory/store.mjs" },
+    { "path": "DSI_HOME/watermarks", "format": "JSON, one file for each journal", "issue": 118, "writer": "python", "legacy": "src/memory/journal.mjs" },
+    { "path": "DSI_HOME/attempts", "format": "JSON lines", "issue": 118, "writer": "python", "legacy": "src/engineering/history.mjs" },
+    { "path": "DSI_HOME/attempts/inference.switch and the ledger of model calls", "format": "file and SQLite", "issue": 119, "writer": "python", "legacy": "src/telemetry/ledger.mjs" },
+    { "path": "DSI_HOME/code-index", "format": "JSON, can be built again", "issue": 121, "writer": "go", "legacy": "src/index/command.mjs" },
+    { "path": "DSI_HOME/github", "format": "JSON snapshots, can be fetched again", "issue": 121, "writer": "go", "legacy": "src/connectors/github/command.mjs" },
+    { "path": "DSI_HOME/tasks/tasks.sqlite and ANCHOR", "format": "SQLite and JSON", "issue": 122, "writer": "go", "legacy": "src/orchestration/store.mjs" },
+    { "path": "operations.sqlite and operations-anchor.sqlite", "format": "SQLite", "issue": 123, "writer": "go", "legacy": "src/operations/ledger.mjs" }
+  ]
+}

@@ -46,7 +46,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | `python3 migration/cli/differential.py --legacy DIR --dsi PROGRAM --website DIR` | Same text and exit code as the JavaScript version |
 | `python3 migration/cli/measure.py --legacy DIR --dsi PROGRAM --website DIR` | Time and memory |
 
-`--legacy` is a clean checkout of the baseline commit after `npm ci`.
+`--legacy` is a clean checkout of the `reference` commit of the [inventory](../legacy-inventory.v1.json) after `npm ci`.
 
 ## Differences on purpose
 

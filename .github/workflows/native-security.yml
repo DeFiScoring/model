@@ -1,0 +1,60 @@
+# Known weaknesses, licences and sources of the native dependencies (#110). A new advisory can fail this without any change here.
+name: Native security
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dependencies:
+    name: Native dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_DENY: 0.22.3
+      CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Rust
+        run: |
+          name="cargo-deny-$CARGO_DENY-x86_64-unknown-linux-musl"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/deny.tar.gz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY/$name.tar.gz"
+          echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/deny.tar.gz" | sha256sum --check --quiet
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-deny" --manifest-path native/rust/Cargo.toml --locked check
+      - name: Go
+        run: |
+          git ls-files 'go.mod' '**/go.mod' | while read -r file; do
+            echo "== $file"
+            (cd "$(dirname "$file")" && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...)
+          done
+      - name: Python
+        run: |
+          git ls-files '**/uv.lock' | while read -r file; do
+            echo "== $file"
+            pipx run uv==0.14.0 export --quiet --locked --all-groups --no-emit-project --project "$(dirname "$file")" --output-file "$RUNNER_TEMP/requirements.txt"
+            pipx run pip-audit==2.10.1 --require-hashes --disable-pip --requirement "$RUNNER_TEMP/requirements.txt"
+          done
+      - name: TypeScript
+        run: |
+          git ls-files 'native/**/package-lock.json' 'migration/**/package-lock.json' | while read -r file; do
+            echo "== $file"
+            (cd "$(dirname "$file")" && npm audit --audit-level=low)
+          done

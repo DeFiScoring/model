@@ -129,16 +129,10 @@ jobs:
           node client.mts verify ../../vectors
       - name: Fetch the frozen JavaScript version
         run: |
-          commit="$(python3 -c 'import json; print(json.load(open("migration/legacy-inventory.v1.json"))["baseline"])')"
+          commit="$(python3 -c 'import json; print(json.load(open("migration/legacy-inventory.v1.json"))["reference"])')"
           git fetch --quiet --depth 5 origin "$commit"
           git worktree add --quiet --detach "$RUNNER_TEMP/legacy" "$commit"
           cd "$RUNNER_TEMP/legacy" && npm ci --ignore-scripts
-      - name: Compare
-        run: |
-          peer=native/rust/target/release/examples/peer
-          python3 migration/contracts/generate.py --legacy "$RUNNER_TEMP/legacy" --check
-          python3 migration/contracts/differential.py --legacy "$RUNNER_TEMP/legacy" --rust "$peer"
-          python3 migration/contracts/interop.py --rust "$peer" --go "$RUNNER_TEMP/peer-go"
       # Anonymous and read-only, like the job "Website lock", which stays. Here the native program does the same without Node.
       - name: Command line and website lock
         run: |
@@ -150,3 +144,9 @@ jobs:
           "$dsi" ownership
           "$dsi" compat verify --website "$website"
           python3 migration/cli/differential.py --legacy "$RUNNER_TEMP/legacy" --dsi "$dsi" --website "$website"
+      - name: Compare
+        run: |
+          peer=native/rust/target/release/examples/peer
+          python3 migration/contracts/generate.py --legacy "$RUNNER_TEMP/legacy" --check
+          python3 migration/contracts/differential.py --legacy "$RUNNER_TEMP/legacy" --rust "$peer"
+          python3 migration/contracts/interop.py --rust "$peer" --go "$RUNNER_TEMP/peer-go"

@@ -1,0 +1,24 @@
+# Checked by the workflow "Native security": cargo deny --locked check
+[graph]
+all-features = true
+# The systems that DSI supports. Packages for other systems are in the lock file and are never built.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+yanked = "deny"
+unmaintained = "all"
+
+[licenses]
+allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Zlib"]
+unused-allowed-license = "allow"
+# The licence of this repository itself is a decision of the owner.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
