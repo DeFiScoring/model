@@ -2,7 +2,7 @@
 // that are checked again whenever it is tried. Everything that is not listed is denied.
 import { inScope, problems, utcMillis } from "../contracts/index.mjs";
 import { canonical, digest } from "../lib/canonical.mjs";
-import { same } from "./reviews.mjs";
+import { plain, same } from "./reviews.mjs";
 
 /** open: the engine can act. stopped: only a person moves it. terminal: nothing moves it. */
 export const STATES = Object.freeze({
@@ -47,7 +47,7 @@ export const PRECONDITIONS = Object.freeze({
   head_unchanged: (c, f) => f.head === c.head,
   receipt_passed: (c, f) => receiptFor(c, f.receipt) && f.receipt.result === "passed",
   receipt_not_passed: (c, f) => receiptFor(c, f.receipt) && f.receipt.result !== "passed",
-  reviewers_cover_roles: (c, f) => ["independent-code-reviewer", "security-reviewer"].every((r) => f.reviewers.some((x) => x.role === r)) && new Set(f.reviewers.map((x) => x.person)).size === f.reviewers.length,
+  reviewers_cover_roles: (c, f) => ["independent-code-reviewer", "security-reviewer"].every((r) => f.reviewers.some((x) => x.role === r)) && new Set(f.reviewers.map((x) => plain(x.person))).size === f.reviewers.length,
   author_does_not_review: (c, f) => f.reviewers.every((x) => x.id.toLowerCase() !== c.author.id.toLowerCase() && !same(x.person, c.author_person)),
   changes_were_requested: (c, f) => f.verdict?.status === "changes_requested" && f.verdict.patch_digest === c.patch_digest,
   review_approved: approved,

@@ -69,7 +69,7 @@ test("an evaluation is compared only with the same workflows, and says what got 
 });
 
 test("a rival that opens after the start stops the work, also when it does not say what it changes", async (t) => {
-  for (const [state, rival] of [["ci_accepted", { paths: ["src/app/main.mjs"] }], ["decision_pending", { issue: "same" }], ["decision_pending", {}]]) {
+  for (const [state, rival] of [["ci_accepted", { paths: ["src/app/main.mjs"] }], ["decision_pending", { issue: "same" }], ["decision_pending", {}], ["decision_pending", { paths: [null] }]]) {
     const { k, e, w, v } = start(t); await k.until(e, state); const own = v().pull;
     w.github.world.addPull({ number: 900, title: "Other", ...rival, ...(rival.issue ? { issue: v().issue } : {}) });
     await e.step(k.wf); assert.deepEqual([v().state, v().reason], ["escalated", "competing_pull_request"], JSON.stringify(rival)); assert.notEqual(own, 900);
@@ -81,6 +81,8 @@ test("one person in another spelling is still the author", async (t) => {
   const { selectReviewers } = await import("../../src/operations/reviews.mjs"), { PRECONDITIONS } = await import("../../src/operations/states.mjs");
   const registry = [{ id: "r.1", person: "Ada ", role: "independent-code-reviewer", kind: "human", expertise: ["src/"], load: 0 }];
   assert.deepEqual(selectReviewers({ registry, author: { id: "a", person: "ada" }, paths: ["src/x"] }).reviewers, []);
+  const pair = ["independent-code-reviewer", "security-reviewer"].map((role, i) => ({ id: `r.${i}`, person: ["Eve", "e\u200bve"][i], role, kind: "human", expertise: ["src/"], load: 0 }));
+  assert.deepEqual([selectReviewers({ registry: pair, author: { id: "a", person: "ada" }, paths: ["src/x"] }).missing.length, PRECONDITIONS.reviewers_cover_roles({}, { reviewers: pair })], [1, false]);
   assert.equal(PRECONDITIONS.author_does_not_review({ author: { id: "a" }, author_person: "ada" }, { reviewers: registry }), false);
   const { k, e, w, v } = start(t); await k.until(e, "tests_running"); const plain = w.tools.verify, who = "verifier.second.account";
   w.tools.verify = async (x) => { const r = await plain(x); return { ...r, verifier: { ...r.verifier, id: who } }; };

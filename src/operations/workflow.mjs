@@ -118,7 +118,7 @@ export class Engine {
   }
   /** Other open pull requests for this issue or these files. One that does not say what it changes can touch anything. */
   #competing(v) {
-    const touches = (p) => v.task.scope.write.some((w) => (w.endsWith("/") ? p.startsWith(w) : p === w));
+    const touches = (p) => typeof p !== "string" || v.task.scope.write.some((w) => (w.endsWith("/") ? p.startsWith(w) : p === w));
     return this.transport.openPulls().filter((p) => p.number !== v.pull && (p.issue === v.issue || !Array.isArray(p.paths) || p.paths.some(touches))).map((p) => p.number);
   }
   _scope_verified(v) {

@@ -6,8 +6,9 @@ import { utcMillis } from "../contracts/index.mjs";
 const STRICT = { deny: 2, abstain: 1, allow: 0 };
 
 export const REQUIRED_ROLES = Object.freeze(["independent-code-reviewer", "security-reviewer"]);
-/** An ID or a person in any letter case, with or without spaces around it. */
-export const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+/** One spelling for an ID or a person: no letter case, no width, no spaces and nothing invisible. */
+export const plain = (s) => String(s).normalize("NFKC").replace(/[\p{Cf}\p{Zs}\s]/gu, "").toLowerCase();
+export const same = (a, b) => plain(a) === plain(b);
 
 /**
  * registry: [{ id, person, role, kind, expertise: [path prefix], load }]. `person` joins the accounts of one person or model.
@@ -15,11 +16,11 @@ export const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim(
  */
 export function selectReviewers({ registry, author, paths, excluded = [], keep = [], isRevoked = () => false }) {
   const score = (r) => paths.filter((p) => r.expertise.some((e) => p.startsWith(e))).length;
-  const free = (r) => r.role !== "human-owner" && !same(r.id, author.id) && !same(r.person, author.person) && !excluded.includes(r.person) && !isRevoked(r.id);
+  const free = (r) => r.role !== "human-owner" && !same(r.id, author.id) && !same(r.person, author.person) && !excluded.some((x) => same(x, r.person)) && !isRevoked(r.id);
   const chosen = [];
   const missing = [];
   for (const role of REQUIRED_ROLES) {
-    const pool = registry.filter((r) => r.role === role && free(r) && score(r) > 0 && !chosen.some((c) => c.person === r.person));
+    const pool = registry.filter((r) => r.role === role && free(r) && score(r) > 0 && !chosen.some((c) => same(c.person, r.person)));
     const kept = pool.find((r) => keep.includes(r.id));
     const best = kept ?? pool.sort((a, b) => score(b) - score(a) || (a.load ?? 0) - (b.load ?? 0) || compare(a.id, b.id))[0];
     if (best) chosen.push({ id: best.id, person: best.person, role }); else missing.push(role);
