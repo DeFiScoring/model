@@ -8,3 +8,11 @@ private/
 holdout/
 *.private.json
 .env*
+
+# Native toolchains and ephemeral adapter outputs
+/native/rust/target/
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/
+/native/typescript/dist/
+/native/typescript/coverage/

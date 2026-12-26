@@ -4,9 +4,13 @@ A local-first engineering and research assistant for DeFi Scoring. It answers qu
 
 **Status: under construction. No capability or model is qualified.** The product website owns production, scoring methods and customer-facing AI. DSI reads pinned revisions of it and has no merge or deployment authority.
 
-## Start
+## Language migration
 
-You need Node 22.18 or later in the 22 line, and Git.
+The owner has directed migration away from JavaScript. The target is Rust for deterministic computation, authority and CLI; Python for AI/research and independent evaluation; Go for engineering infrastructure; TypeScript for isolated integration clients. See the [architecture decision](docs/architecture/language-migration.md), [migration register](migration/README.md) and [migration epic #107](https://github.com/DeFiScoring/model/issues/107). Native implementation and qualification are in progress. Existing JavaScript remains temporarily as behavioral reference until reviewed cutover; no new JavaScript paths.
+
+## Start (temporary legacy reference)
+
+The existing legacy workflow below remains available until its native replacement is verified. For migration guard: `python3 migration/check_legacy.py`. To run legacy checks you need Node 22.18 or later in the 22 line, and Git.
 
 ```bash
 npm ci
