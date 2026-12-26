@@ -349,8 +349,9 @@ impl<'a> Ledger<'a> {
     pub fn authority(&self) -> &Authority {
         self.a
     }
-    /// Another process can adopt a new policy at any time.
-    pub(crate) fn is_current(&self) -> Result<bool> {
+    /// False when another process has adopted a new policy. Whoever decides by [`Ledger::trust`] has to ask first: a key that
+    /// the new policy withdraws still counts in the old one.
+    pub fn is_current(&self) -> Result<bool> {
         let t = self.trust.borrow();
         self.a.exists("SELECT 1 FROM anchor.trust WHERE epoch = ? AND digest = ?", &[&t.epoch, &t.digest])
     }
