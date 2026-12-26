@@ -91,7 +91,7 @@ The owner names a custodian who did not build the evaluated system. The custodia
 Procedure for the custodian. Nobody has been named yet, so none of it has been done:
 
 1. Write the cases without reading the evaluated code, one root cause per family. Two families that share a text, a cause or a lineage count as one, and the scan refuses them as two.
-2. Give each case its own canary: one token of 16 or more letters, digits, `-` or `_`, in the text of the case and with the answer. The scan refuses a blank, short, shared or absent one.
+2. Give each case its own canary: one token with 16 or more letters and digits (`-` and `_` may stand between them), in the text of the case and with the answer. The scan refuses a blank, short, shared or absent one.
 3. Register, close the registry, then name the subject by digest. Do not change either afterwards.
 4. Run every arm in a separate checkout whose readers have never seen the cases. Seal each run before the answers are opened.
 5. Score, then return totals only. A case that a writer has seen is burned: retire its whole family.
