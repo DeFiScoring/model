@@ -9,7 +9,7 @@
     { "path": "DSI_HOME/research/queue", "format": "hash-chained JSON lines", "issue": 118, "writer": "python", "legacy": "src/research/command.mjs" },
     { "path": "DSI_HOME/verified", "format": "hash-chained JSON lines", "issue": 118, "writer": "python", "legacy": "src/memory/store.mjs" },
     { "path": "DSI_HOME/watermarks", "format": "JSON, one file for each journal", "issue": 118, "writer": "python", "legacy": "src/memory/journal.mjs" },
-    { "path": "DSI_HOME/attempts", "format": "JSON lines", "issue": 118, "writer": "python", "legacy": "src/engineering/history.mjs" },
+    { "path": "DSI_HOME/attempts", "format": "JSON lines", "issue": 123, "writer": "go", "legacy": "src/engineering/history.mjs" },
     { "path": "DSI_HOME/attempts/inference.switch and the ledger of model calls", "format": "file and SQLite", "issue": 119, "writer": "python", "legacy": "src/telemetry/ledger.mjs" },
     { "path": "DSI_HOME/code-index", "format": "JSON, can be built again", "issue": 121, "writer": "go", "legacy": "src/index/command.mjs" },
     { "path": "DSI_HOME/github", "format": "JSON snapshots, can be fetched again", "issue": 121, "writer": "go", "legacy": "src/connectors/github/command.mjs" },
