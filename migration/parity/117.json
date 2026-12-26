@@ -1,0 +1,227 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 117,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/intake/kit.mjs": "d462d9a9ef391f6383e0c27ba534de3375fd228f",
+        "src/intake/lock.mjs": "c4f8a5e3a78d2f94efc02de18f5ad681731ae440"
+      },
+      "native": [
+        "native/python/dsi_intelligence/core/kit.py",
+        "native/python/dsi_intelligence/core/lock.py"
+      ],
+      "tests": [
+        "native/python/tests/core/test_core.py",
+        "native/python/tests/core/test_parity.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "intake/catalog/catalog.mjs": "e8ca040797bf376b55075eb6df13efc6e3e946b0",
+        "intake/catalog/inventory.mjs": "f392576e95527244902bfa2db382e208840ba45a",
+        "intake/catalog/reconcile.mjs": "9ae4ef98186348fc1a52c7f858d3fd7148e012a7",
+        "intake/catalog/snapshot.mjs": "6ddd888e72fdcca0beb7073a8ccf5dea6da59e62",
+        "intake/catalog/synthetic.mjs": "98d2ff52874a040250ac40d823f526894a092bc5",
+        "intake/catalog/upstream-bundle.mjs": "13ab5469dd6c818ce133457f895ba4056e35b47b",
+        "test/catalog/catalog.test.mjs": "7553e96722fb1b604aa95b50ca7eb466ab788a9f",
+        "test/catalog/inventory.test.mjs": "1067fcb1f2eb360105204b719e74b2d7f1a52a7b"
+      },
+      "native": [
+        "native/python/dsi_intelligence/intake/catalog/catalog.py",
+        "native/python/dsi_intelligence/intake/catalog/inventory.py",
+        "native/python/dsi_intelligence/intake/catalog/reconcile.py",
+        "native/python/dsi_intelligence/intake/catalog/snapshot.py",
+        "native/python/dsi_intelligence/intake/catalog/synthetic.py",
+        "native/python/dsi_intelligence/intake/catalog/upstream_bundle.py"
+      ],
+      "tests": [
+        "native/python/tests/catalog/legacy_map.json",
+        "native/python/tests/catalog/test_catalog.py",
+        "native/python/tests/catalog/test_inventory.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/intake/command.mjs": "1c67ba6846bf9b0efe3a14879a5881aca8cd3cba",
+        "src/intake/importer.mjs": "95a5d676e50e77828d95fcea916dd00574f13f70",
+        "src/intake/manifest.mjs": "4302b666e31e812e1760578b3ab13788f1bd18c2",
+        "src/intake/operator.mjs": "8e834dd422443d5e677ddcd9749bfe74d8366455",
+        "src/intake/parse-worker.mjs": "dd4143e0578bb3a8589c69a46d6de6152e22e3c9",
+        "src/intake/parsers/csv.mjs": "2233311758c5d1b60c56f11205a4062c5de04e3a",
+        "src/intake/parsers/index.mjs": "f05a6d4b399bf610db4b470402dfaf468ab20aab",
+        "src/intake/parsers/ooxml.mjs": "3e9c8beb0df2bce9f3d0f6a8ca663db2355ae905",
+        "src/intake/restricted.mjs": "ee620735e4990fd7b2e3a0bf8f12d777674f1da9",
+        "src/intake/store.mjs": "ab92d0bf1e739aca3762420072a9404518de2c42",
+        "src/intake/xml.mjs": "94adb822892c390166d9e11c2d273471beb015b2",
+        "src/intake/zip.mjs": "4342070badac14f53908c01eb1ff9f015e068b74",
+        "test/intake/formats.test.mjs": "891d7dc21be2001577cb07f28ae985a71472dd58",
+        "test/intake/importer.test.mjs": "f226042d1368d3743c383bc7a64adb903cadb7c1",
+        "test/intake/operator.test.mjs": "2ababf6aa666f15953616220686ee7b2c597de76",
+        "test/intake/support/export.mjs": "a7acbca7ac11305397df07be6c96fff123acf63f",
+        "test/intake/support/killed-writer.mjs": "cac3c5955448685cc8bc1bb7cfd0d58f3a9d7ef4",
+        "test/intake/support/zip.mjs": "3e3ea0c5ec3f4e782ccfaaf8c0d2654a92f56337"
+      },
+      "native": [
+        "native/python/dsi_intelligence/intake/command.py",
+        "native/python/dsi_intelligence/intake/importer.py",
+        "native/python/dsi_intelligence/intake/manifest.py",
+        "native/python/dsi_intelligence/intake/operator.py",
+        "native/python/dsi_intelligence/intake/parse_worker.py",
+        "native/python/dsi_intelligence/intake/parsers/csv.py",
+        "native/python/dsi_intelligence/intake/parsers/index.py",
+        "native/python/dsi_intelligence/intake/parsers/ooxml.py",
+        "native/python/dsi_intelligence/intake/restricted.py",
+        "native/python/dsi_intelligence/intake/store.py",
+        "native/python/dsi_intelligence/intake/xml.py",
+        "native/python/dsi_intelligence/intake/zip.py"
+      ],
+      "tests": [
+        "native/python/tests/intake/intake_support.py",
+        "native/python/tests/intake/legacy_map.json",
+        "native/python/tests/intake/test_formats.py",
+        "native/python/tests/intake/test_importer.py",
+        "native/python/tests/intake/test_operator.py"
+      ],
+      "differences": [
+        "Manifest identifiers that are not text are refused.",
+        "A damaged index, a sheet without a name and a file name that is not UTF-8 give typed refusals.",
+        "The parse process runs on Linux only.",
+        "Large workbooks are read more slowly, so a very large file can be refused with parser_timeout."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/knowledge/release/admissions.mjs": "a0352d731a2b85ba14520755ed3db25acd379916",
+        "src/knowledge/release/command.mjs": "39a3d4d432b30e17c6ffa8c8acda4c0dd4783400",
+        "src/knowledge/release/corpus.mjs": "6cfebf1616e57d4d2fbd9cf352d41aa685e04555",
+        "src/knowledge/release/envelope.mjs": "6367423de5d6b64eac8e4153b2a884dc4a9fb0da",
+        "src/knowledge/release/exclusion.mjs": "391dc596d546c1dcb275919cbe76aa49d0fcb2cd",
+        "src/knowledge/release/gate.mjs": "fb619184fe7ec869474e2b82b98c48561d8de4c8",
+        "src/knowledge/release/impact.mjs": "f88c07c72f9e2faea72de5e46112386cd6b01c70",
+        "src/knowledge/release/prepare.mjs": "7384b2ff8ba4252b159331e6a81515df09403bf9",
+        "src/knowledge/release/record.mjs": "d97ace790ef82be33a787615a25bd748b98dcf50",
+        "src/knowledge/release/store.mjs": "f4a911974f5220cb6df3c4f4e0219a6e7cf1460f",
+        "src/knowledge/release/wire.mjs": "44c9d34ce71a10401722f9dd3bc96567ceaa0531",
+        "test/knowledge/corpus.test.mjs": "0147e9789cccf5fc38f76ebe8218451ba70e812d",
+        "test/knowledge/prepare.test.mjs": "e401b8873fd0234593762b0ee7c8d4eca10c7e9e",
+        "test/knowledge/release.test.mjs": "fff3263fef4ea12c1fc76c64d25e85e2ad375770",
+        "test/knowledge/support/release.mjs": "4f2b9e72b79e61a5c2296a11e54d10e9a3c777d5"
+      },
+      "native": [
+        "native/python/dsi_intelligence/knowledge/release/admissions.py",
+        "native/python/dsi_intelligence/knowledge/release/command.py",
+        "native/python/dsi_intelligence/knowledge/release/corpus.py",
+        "native/python/dsi_intelligence/knowledge/release/envelope.py",
+        "native/python/dsi_intelligence/knowledge/release/exclusion.py",
+        "native/python/dsi_intelligence/knowledge/release/gate.py",
+        "native/python/dsi_intelligence/knowledge/release/impact.py",
+        "native/python/dsi_intelligence/knowledge/release/prepare.py",
+        "native/python/dsi_intelligence/knowledge/release/record.py",
+        "native/python/dsi_intelligence/knowledge/release/store.py",
+        "native/python/dsi_intelligence/knowledge/release/wire.py"
+      ],
+      "tests": [
+        "native/python/tests/knowledge/knowledge_support.py",
+        "native/python/tests/knowledge/legacy_map.json",
+        "native/python/tests/knowledge/test_contamination_in_search.py",
+        "native/python/tests/knowledge/test_corpus.py",
+        "native/python/tests/knowledge/test_prepare.py",
+        "native/python/tests/knowledge/test_release.py"
+      ],
+      "differences": [
+        "A list with one element does not pass as a text identifier or digest.",
+        "An exclusion list given as one text is refused.",
+        "A scan finding without a readable code is refused.",
+        "Malformed framings and notices give typed refusals.",
+        "Approved website modules are JavaScript, so they are never loaded.",
+        "One test is not ported: it runs the code of the website, which is JavaScript on both sides. Byte equality with the JavaScript version is tested instead."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/domain/protocols/asof.mjs": "807c8fd20d540dbeb7ae4a8a83472ad7f014c7dd",
+        "src/domain/protocols/dossier.mjs": "39f0ae834b477246de0aec12536f91a00123c8e4",
+        "src/domain/protocols/graph-build.mjs": "bd59cfb16496f25f4b54cf0e5d6d3a4d1dce7fe0",
+        "src/domain/protocols/graph-synthetic.mjs": "455ea6f786ae9c0b43aa0ce5474a09ca9e37df0f",
+        "src/domain/protocols/graph-view.mjs": "9891b0585127629ed3587e87f3c168cb94ef97cf",
+        "src/domain/protocols/graph.mjs": "d5c09ce3e8cf4a9e3284a721cf2e7bbd84fde2ba",
+        "src/domain/protocols/origins.mjs": "271a33f2861c5fc3027bd871af0f769b8b0eb17c",
+        "src/domain/protocols/registry.mjs": "4cdac6944e8c047b7fb4d708c881d5e05133e7bc",
+        "src/domain/protocols/synthetic.mjs": "6ffa9e5787bf3ef83d5703a10ec6fe6b10478a4a",
+        "test/domain/protocols/dossier.test.mjs": "195e46928e8646fe80682313c89ca49c998b97f9",
+        "test/domain/protocols/graph-build.test.mjs": "ca5e2e91f4ed4c5a8ff4d6b8c6a18c762a8f5d6e",
+        "test/domain/protocols/graph.test.mjs": "371eb429038e93632da92c7133164cccbec45524"
+      },
+      "native": [
+        "native/python/dsi_intelligence/protocols/asof.py",
+        "native/python/dsi_intelligence/protocols/dossier.py",
+        "native/python/dsi_intelligence/protocols/graph.py",
+        "native/python/dsi_intelligence/protocols/graph_build.py",
+        "native/python/dsi_intelligence/protocols/graph_synthetic.py",
+        "native/python/dsi_intelligence/protocols/graph_view.py",
+        "native/python/dsi_intelligence/protocols/origins.py",
+        "native/python/dsi_intelligence/protocols/registry.py",
+        "native/python/dsi_intelligence/protocols/synthetic.py"
+      ],
+      "tests": [
+        "native/python/tests/protocols/legacy_map.json",
+        "native/python/tests/protocols/test_dossier.py",
+        "native/python/tests/protocols/test_graph.py",
+        "native/python/tests/protocols/test_graph_build.py"
+      ],
+      "differences": [
+        "Malformed dossiers and graphs give typed refusals."
+      ],
+      "review": null
+    }
+  ],
+  "stores": [
+    {
+      "path": "DSI_HOME/research",
+      "native": [
+        "native/python/dsi_intelligence/intake/store.py",
+        "native/python/dsi_intelligence/intake/importer.py"
+      ],
+      "tests": [
+        "native/python/tests/test_moved_stores.py",
+        "native/python/tests/intake/test_intake_parity.py"
+      ],
+      "review": null
+    },
+    {
+      "path": "DSI_HOME/research/review/journal.jsonl",
+      "native": [
+        "native/python/dsi_intelligence/intake/command.py",
+        "native/python/dsi_intelligence/core/journal.py"
+      ],
+      "tests": [
+        "native/python/tests/test_moved_stores.py",
+        "native/python/tests/intake/test_intake_parity.py"
+      ],
+      "review": null
+    },
+    {
+      "path": "DSI_HOME/research/admissions",
+      "native": [
+        "native/python/dsi_intelligence/knowledge/release/admissions.py",
+        "native/python/dsi_intelligence/core/journal.py"
+      ],
+      "tests": [
+        "native/python/tests/test_moved_stores.py",
+        "native/python/tests/knowledge/test_knowledge_fixture.py",
+        "native/python/tests/knowledge/test_prepare_parity.py"
+      ],
+      "review": null
+    }
+  ]
+}

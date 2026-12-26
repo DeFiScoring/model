@@ -17,6 +17,7 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 | `uv run ruff check .` | Lint |
 | `DSI_LEGACY_REPO=DIR uv run pytest` | The same, and compare with the JavaScript reference. Needs Node and a checkout with `npm ci` done |
 | `DSI_AUTHORITY_BIN=FILE uv run pytest tests/approvals` | Approvals against the real `dsi-authority` program |
+| `DSI_LEGACY_REPO=DIR uv run python tests/moved_home.py FILE` | Write the committed private home again that `tests/test_moved_stores.py` opens |
 | `uv build --wheel` | Build the wheel. It carries a copy of `/contracts/schemas` |
 
 ## What is here
