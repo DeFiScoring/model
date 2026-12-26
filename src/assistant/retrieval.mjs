@@ -5,12 +5,13 @@
 import { assertContract } from "../contracts/index.mjs";
 import { digest, sha256 } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
-import { citationProblem } from "./evidence.mjs";
+import { citationProblem, heldOutPath } from "./evidence.mjs";
 
 const TOOL = Object.freeze({ id: "tool.retrieval", role: "documentation-evidence-editor", kind: "tool" });
 /** The class that a reviewer gave the record. A missing or unknown class is restricted, so a gap never widens access. */
 const CLASS = new Map([["public", "public"], ["programme-internal", "internal"]]);
 const classOf = (access) => CLASS.get(access) ?? "restricted";
+// The model cannot be trusted to treat an old finding as history, so it never sees one.
 const HISTORY = ["rejected", "superseded"];
 
 /** One string names one signed release, so an answer and its receipt pin the exact research that was read. */
@@ -40,8 +41,8 @@ export function createRetrievalEvidence({ retriever, clone, now, limit = 6 }) {
 
       const kept = [];
       for (const p of r.passages) {
-        // The model cannot be trusted to treat an old finding as history, so it never sees one.
-        if (HISTORY.includes(p.state)) gaps.add(`${p.state}_finding_left_out`);
+        if (p.source.kind === "git" && heldOutPath(p.source.path)) gaps.add("evaluation_material_left_out");
+        else if (HISTORY.includes(p.state)) gaps.add(`${p.state}_finding_left_out`);
         else if (p.injection_suspect) gaps.add("suspicious_passage_left_out");
         // Shown alone, one side of a dispute would look settled.
         else if (p.disputed && p.other_side === "not_available") gaps.add("disputed_finding_left_out");

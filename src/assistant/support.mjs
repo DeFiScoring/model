@@ -127,49 +127,85 @@ function strengthCheck(claim, quote, cited, contested) {
 }
 
 /* --- literal support --------------------------------------------------------- */
-const tokens = (s) => s.toLowerCase().replace(/[`"'*_]{1,2}(?=\w)|(?<=\w)[`"'*]{1,2}/g, "").match(/[\p{L}\p{N}_$]+(?:[.,]\d+)*/gu) ?? [];
+// A literal claim skips the reader, so this accepts a few exact forms and nothing else. Everything unclear goes to a reader.
+/** The wording as it stands. Signs, comparison marks, units and capitals stay, because each can change the meaning. */
+const wording = (s) => squash(s).replace(/`([^`]*)`/g, "$1").replace(/(?<![\w*])\*\*(?=\S)([^*]+)\*\*(?![\w*])/g, "$1").replace(/[.!]+$/, "").trim().replace(/^./u, (c) => c.toLowerCase());
 const DEPENDENT = /^\s*(?:[-*+#|>]|\d+[.)]\s|\/\/|\/\*|<!--)/;
-const DOUBTFUL = /\b(?:reject\w*|wrong\w*|false\w*|untrue|incorrect\w*|mistake\w*|myths?|not|no|never|\w+n't|deprecated|obsolete|old|former\w*|previous\w*|histor\w*|archiv\w*|removed|ideas?|proposals?|proposed|drafts?|todo|planned|plans?|examples?|hypothe\w+|assum\w+|alternatives?|considered|open questions?|claims?|quotes?)\b/i;
-/** Sentences that stand on their own. The text around a list item, a table row or a comment can turn its meaning around. */
+const DOUBTFUL = /\b(?:reject\w*|wrong\w*|false\w*|untrue|incorrect\w*|mistake\w*|myths?|not|no|never|\w+n't|deprecated|obsolete|outdated|stale|superseded|expired|old|former\w*|previous\w*|histor\w*|archiv\w*|removed|ideas?|proposals?|proposed|drafts?|todo|planned|plans?|examples?|hypothe\w+|assum\w+|suppose|imagine|alternatives?|considered|open questions?|claims?|quotes?|tests?|testing|testnets?|staging|dev|development|local|mocks?|fixtures?|samples?|if|unless|until|when|once|only)\b/i;
+/** The next sentence can take back the one before it: "This is no longer true.", "But only on Base.", "It was changed in May." */
+const POINTS_BACK = /^\s*["'(]?(?:this|that|these|those|the (?:above|previous|last|former)|but|however|though|although|except|unless|until|only|or|not|no longer|if)\b/i;
+const takesBack = (next) => POINTS_BACK.test(next) || (/^\s*(?:it|they)\b/i.test(next) && (DOUBTFUL.test(next) || /\b(?:was|were|had|used|ended|changed|stopped)\b/i.test(next)));
+/** Whole sentences that stand on their own: nothing before or after them, and no heading above them, that could turn the meaning around. */
 function statements(text) {
-  const out = [];
+  const out = [], parts = text.split(/(?<=[.!?;:])\s+|\n\s*\n|\n(?=\s*(?:[-*+#|>]|\d+[.)]\s|\/\/))/).filter((x) => x.trim());
   let doubt = false, lead = false;
-  for (const part of text.split(/(?<=[.!?;:])\s+|\n\s*\n|\n(?=\s*(?:[-*+#|>]|\d+[.)]\s|\/\/))/)) {
-    if (!part.trim()) continue;
-    if (/^\s*#{1,6}\s/.test(part)) { doubt = DOUBTFUL.test(part); lead = false; continue; }
-    if (!DEPENDENT.test(part) && !doubt && !lead) out.push(tokens(part).join(" "));
-    lead = /:\s*$/.test(part) || (part.length < 80 && /\b(?:false|wrong|untrue|incorrect|rejected)\b/i.test(part));
-  }
-  return out.filter(Boolean);
+  parts.forEach((part, i) => {
+    if (/^\s*#{1,6}\s/.test(part)) { doubt = DOUBTFUL.test(part); lead = false; return; }
+    // A passage can begin or end in the middle of a sentence.
+    const whole = /[.!]["')*`]*\s*$/.test(part) && !(i === 0 && /^\s*\p{Ll}/u.test(part));
+    if (whole && !DEPENDENT.test(part) && !doubt && !lead && !takesBack(parts[i + 1] ?? "")) out.push(wording(part));
+    lead = /:\s*$/.test(part) || (part.length < 80 && DOUBTFUL.test(part));
+  });
+  return out;
 }
 /** The source without its comments. A value that stands only in a comment is not set. */
 const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, " ").split("\n").filter((l) => !/^\s*(?:\/\/|--|\*|#(?!#*\s+\S.*$)|#\s*[\w$.]+\s*[:=])/.test(l)).map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
-/** Lines that set something: not inside a quoted string, and not below a heading or lead-in such as "Old values:". */
-function settingLines(text) {
-  const out = [];
-  let doubt = false, lead = 0;
-  for (const line of text.replace(/(["'`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1/g, (all, _q, inside) => (/[\w$.]\s*[:=]\s*\S/.test(inside) ? " " : all)).split("\n")) {
-    if (/^\s*#{1,6}\s/.test(line)) { doubt = DOUBTFUL.test(line); lead = 0; continue; }
-    if (/:\s*$/.test(line) && DOUBTFUL.test(line)) { lead = 1; continue; }
-    if (!line.trim()) { if (lead === 2) lead = 0; continue; }
-    if (lead) lead = 2;
-    if (!doubt && !lead) out.push(line);
+const CONTROL = /\b(?:if|else|elif|switch|case|for|while|do|catch|except|try|finally|when|function|def)\b|=>|\?/;
+const indent = (l) => /^\s*/.exec(l)[0].length;
+const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** True when one line does nothing but set the name to a value, nothing else in the passage changes it, and no block or heading around it limits it. */
+function setsPlainly(text, name) {
+  const n = escaped(name), lines = text.split("\n");
+  if ((text.match(/`/g) ?? []).length % 2 || new RegExp(`(?<![\\w$.])${n}\\s*(?:\\+\\+|--|(?:[-+*/%&|^]|\\*\\*|<<|>>>?|&&|\\|\\||\\?\\?)=)|(?:\\+\\+|--)\\s*${n}(?![\\w$])|\\b(?:let|var)\\s+${n}(?![\\w$])`).test(text)) return false;
+  const line = new RegExp(`^\\s*(?:export\\s+)?(?:const\\s+)?(["']?)${n}\\1\\s*[:=]\\s*(?:"[^"]*"|'[^']*'|-?[\\w.]+(?:\\s*\\*\\s*[\\w.]+)*)\\s*[,;]?\\s*$`);
+  const at = lines.flatMap((l, i) => (line.test(l) ? [i] : []));
+  if (at.length !== 1) return false;
+  const i = at[0];
+  // `name = 5;` without const is a step of a program, and a later step can change it.
+  if (/=[^=].*;\s*$/.test(lines[i]) && !/\bconst\b/.test(lines[i])) return false;
+  const above = lines.slice(0, i);
+  // A template string that opened above and is still open holds text, not settings.
+  if ((above.join("\n").match(/`/g) ?? []).length % 2) return false;
+  let depth = indent(lines[i]);
+  for (let k = i - 1, near = true; k >= 0; k--) {
+    const l = above[k];
+    if (!l.trim()) { near = false; continue; }
+    if (indent(l) < depth) { depth = indent(l); if (CONTROL.test(l) || DOUBTFUL.test(l.replace(/[_-]/g, " "))) return false; }
+    // A heading, a [section] or a lead-in of the same block.
+    if (/^\s*(?:#{1,6}\s|\[)/.test(l)) return !DOUBTFUL.test(l.replace(/[_-]/g, " "));
+    if (/:\s*$/.test(l) && (near || k === i - 2) && DOUBTFUL.test(l)) return false;
+    if (k === i - 1 && CONTROL.test(l) && !/[;}]\s*$/.test(l)) return false;
   }
-  return out.join("\n");
+  // An indented line whose block starts above the passage: nobody can see what limits it.
+  return depth === 0;
 }
 /** "`name` is value", with nothing else in the sentence. */
 const VALUE_ONLY = /^(?:the (?:value|field|constant|flag|setting|column) )?`?([\w$.]+)`?(?: (?:field|flag|value|constant))? (?:is|equals|has the value|is set to) (`[^`]+`|"[^"]*"|-?[\d_,.]*\d|true|false|null)\.?$/i;
 function literalSupport(claim, cited) {
   // Whether something is safe is a judgement. A source that says so is not enough.
   if (has(ABSOLUTE, claim) || has(AUDIT, claim)) return false;
-  const own = tokens(claim).join(" ");
+  const own = wording(claim);
   if (own.split(" ").length >= 3 && cited.some((t) => statements(t).includes(own))) return true;
   const m = VALUE_ONLY.exec(squash(claim));
   if (!m) return false;
-  const raw = m[2].replace(/^`|`$/g, ""), want = normalValue(raw) ?? JSON.stringify(raw);
-  const valuesIn = (read) => new Set(cited.flatMap((t) => statedValues(Buffer.from(read(uncommented(t))), m[1]).map((v) => v.value)));
-  const given = valuesIn((t) => t);
-  return given.size === 1 && valuesIn(settingLines).has(want);
+  const raw = m[2].replace(/^`|`$/g, ""), want = normalValue(raw) ?? JSON.stringify(raw), code = cited.map(uncommented);
+  const given = new Set(code.flatMap((t) => statedValues(Buffer.from(t), m[1]).map((v) => v.value)));
+  return given.size === 1 && given.has(want) && code.every((t) => !t.includes(m[1]) || setsPlainly(t, m[1]));
+}
+
+/** A number of the claim that the source has only with another sign, comparison or "about" mark. */
+const signed = (s) => all(/(?<![\w.,])\d+(?:[.,]\d+)*/, s).map((m) => {
+  const before = s.slice(0, m.index), mark = /(?:(?<!\w)[-+\u2212]|(?:[~\u2248\u2264\u2265]|(?<!=)[<>]=?)\s?)$/.exec(before)?.[0].trim() ?? "";
+  return [m[0].replaceAll(",", ""), mark === "\u2212" ? "-" : mark];
+});
+function signsDiffer(claim, cited) {
+  const there = signed(cited);
+  return signed(claim).some(([n, mark]) => { const same = there.filter(([k]) => k === n); return same.length > 0 && !same.some(([, k]) => k === mark); });
+}
+/** True when most of the longer words of the claim do not occur in the cited passages, not even by their first letters. */
+function newWords(claim, cited) {
+  const long = [...new Set(all(/\p{L}{4,}/u, claim.toLowerCase()).map((m) => m[0]))], low = cited.toLowerCase();
+  return long.length > 0 && long.filter((w) => !low.includes(w.slice(0, 5))).length * 2 > long.length;
 }
 
 /** evidence: Map(label -> { text, contested: [label] }), as in claimProblem(). */
@@ -189,6 +225,8 @@ export function judgeSupport(claim, evidence) {
   }
   const digits = (s) => new Set(all(/\d+(?:[.,]\d+)*/, s).map((m) => m[0].replaceAll(",", "")));
   if ([...digits(text)].some((n) => !digits(quote).has(n))) questions.add("number_not_in_quote");
+  if (signsDiffer(text, body)) questions.add("sign_or_bound_differs");
+  if (newWords(text, body)) questions.add("words_not_in_source");
   if (contested) questions.add("sources_disagree");
   questions.add("does_the_claim_follow");
   return { verdict: "needs_review", questions: [...questions].sort() };

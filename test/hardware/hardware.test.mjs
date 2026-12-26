@@ -147,3 +147,10 @@ test("the runtime bench takes synthetic weights only, and its committed result c
   assert.equal(digest(row), d);
   assert.deepEqual([row.synthetic, row.weights, row.task_success, row.cost_per_correct_task, row.energy_wh, row.same_token_budget.quality], [true, "random", null, null, null, null]);
 });
+
+test("a part of the cache or a context limit that nobody knows is never a fit", () => {
+  const none = { v: null, state: "unknown" }, w = { context_tokens: 100, requests: 1 };
+  assert.equal(fit(model(), host(1e12), w).fits, true);
+  assert.deepEqual([fit(model({ kv_fixed_bytes_per_request: none }), host(1e12), w).fits, fit(model({ kv_fixed_bytes_per_request: none }), host(1e12), w).reason], [null, "kv_unknown"]);
+  assert.deepEqual([fit(model({ max_context_tokens: none }), host(1e12), w).fits, fit(model({ max_context_tokens: none }), host(1e12), w).reason], [null, "context_limit_unknown"]);
+});

@@ -22,6 +22,7 @@ export function readExclusion(file) {
   if (typeof x?.version !== "string" || !x.version || Object.keys(x).some((k) => !["version", "ids", "digests", "families"].includes(k)) || ![x.ids ?? [], x.digests ?? [], x.families ?? []].every(isList)) fail("usage", "bad_exclusion_list");
   return exclusionList(x);
 }
+export const exclusionFor = (file, env) => readExclusion(file ?? path.join(storeDir("research", env), "exclusion.v1.json"));
 const KNOWLEDGE = ["dir", "watermark", "keyring", "channel", "purpose", "audience"];
 /** FILE: { dir, watermark, keyring, channel, purpose, audience }, as for openReleaseStore(). */
 function openKnowledge(file, exclusion, now) {
@@ -36,7 +37,7 @@ function openKnowledge(file, exclusion, now) {
  */
 export function openSources({ clone, repo, revision, release, exclusion_file, knowledge_file, env, clock, now, limit, config, use_cache = true, tick = () => performance.now() }) {
   const timing = {}, timed = (name, f) => { const t = tick(); try { return f(); } finally { timing[name] = (timing[name] ?? 0) + tick() - t; } };
-  const exclusion = readExclusion(exclusion_file ?? path.join(storeDir("research", env), "exclusion.v1.json"));
+  const exclusion = exclusionFor(exclusion_file, env);
   if (release !== "none" && !knowledge_file) fail("unavailable", "release_store_required", "pass --knowledge FILE");
   const dir = storeDir("code-index", env), { index, digest: index_digest } = timed("load_index", () => loadIndex(dir, repo, revision));
   const documents = release === "none" ? null : openKnowledge(knowledge_file, exclusion, clock);

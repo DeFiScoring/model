@@ -170,3 +170,21 @@ test("a value in a string or among old values, and any statement about safety, g
   is("literal", "Old values:\nttl_s: none\n\nmode = \"fast\"", "`mode` is \"fast\".", "mode = \"fast\"");
   is("needs_review", "const a = 'ttl_s = 200'; const ttl_s = 300;", "`ttl_s` is 300.", "const ttl_s = 300;");
 });
+
+test("a sign, a bound, a unit or a retraction is never lost on the way to literal", () => {
+  const is = (want, source, text, quote = source) => { const r = judge(source, text, quote); assert.equal(r.verdict, want, `${source} => ${text}`); return r.questions; };
+  for (const s of ["-5", "\u22125", "> 5", "~5", "\u2264 5", "&gt; 5", "+-5"]) is("needs_review", `The balance change is ${s} units.`, "The balance change is 5 units.");
+  assert.ok(is("needs_review", "The balance change is -5 units.", "The balance change is 5 units.").includes("sign_or_bound_differs"));
+  is("literal", "The balance change is -5 units.", "The balance change is -5 units.");
+  is("needs_review", "The cap is 5 mUSD.", "The cap is 5 MUSD.");
+  is("withheld", "The result is 2**3 units.", "The result is 23 units.");
+  for (const s of ["The next sentence is outdated. The cap is 5 units.", "The cap is 5 units. This is no longer true.", "The cap is 5 units. But only on weekends.", "The cap is 5 units. It was changed in May.", "it is wrong to say\nthe cap is 5 units.", "The cap is 5 units"]) is("needs_review", s, "The cap is 5 units.", "cap is 5 units");
+  assert.ok(is("needs_review", 'route_mode = "fixture"', "Customers already trade through this route.").includes("words_not_in_source"));
+});
+
+test("a value counts as literal only on a line that does nothing but set it, where nothing around limits it", () => {
+  const is = (want, source, text = "`CAP_X` is 5.") => assert.equal(judge(source, text, source.split("\n").find((l) => l.includes("CAP_X")).trim()).verdict, want, source);
+  for (const s of ["if (isTest) CAP_X = 5;", "let CAP_X = 5;", "let CAP_X = 5; CAP_X += 10;", "const CAP_X = 5 minutes", "CAP_X = 5 minutes", "CAP_X = 5;", "if (isTest) {\n  CAP_X = 5\n}", "if isTest:\n  CAP_X = 5", "[test]\nCAP_X = 5", "staging:\n  CAP_X: 5", "limits:\n  dev:\n    CAP_X: 5", "  CAP_X: 5", "CAP_X = 5\nCAP_X++", "CAP_X = 5\nCAP_X = 5", "const s = `\nCAP_X = 5\n`;", "const t = `\nCAP_X = 5", "// only for tests\nx ? y : z\nCAP_X = -5", "return { CAP_X: 5 };"]) is("needs_review", s);
+  for (const s of ["CAP_X = 5", "const CAP_X = 5;", "export const CAP_X = 5;", "[limits]\nCAP_X = 5", "limits:\n  CAP_X: 5", '{\n  "limits": {\n    "CAP_X": 5\n  }\n}']) is("literal", s);
+  is("literal", "CAP_X = -5", "`CAP_X` is -5.");
+});

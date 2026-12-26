@@ -10,7 +10,7 @@ import { ask, render } from "./ask.mjs";
 import { createBackend } from "./backend.mjs";
 import { createGitEvidence } from "./evidence.mjs";
 import { BUDGET, askRouted, checkBackends, developmentRouter, productionRouter } from "./routed.mjs";
-import { openSources } from "./sources.mjs";
+import { exclusionFor, openSources } from "./sources.mjs";
 import { SPECIALISTS } from "./specialists.mjs";
 
 export const name = "ask";
@@ -32,7 +32,7 @@ export async function run(argv, io, { env = process.env, clock = Date.now, provi
   if (v.proposal && !v.path) fail("usage", "proposal_needs_path");
   if (v.routed ? v.backend || v.path : v.backends || v["no-review"] || v.tokens || v.seconds || v["memory-bytes"]) fail("usage", "options_do_not_fit");
   const now = utc(clock());
-  const { source, facts } = v.path ? { source: createGitEvidence({ clone, repo: v.repo, scope: v.path, proposals: (v.proposal ?? []).map((commit) => ({ ref: "proposal", commit })), now }), facts: null }
+  const { source, facts } = v.path ? { source: createGitEvidence({ clone, repo: v.repo, scope: v.path, proposals: (v.proposal ?? []).map((commit) => ({ ref: "proposal", commit })), exclusion: exclusionFor(v.exclusion, env), now }), facts: null }
     : openSources({ clone, repo: v.repo, revision: v.revision, release: v.release, exclusion_file: v.exclusion, knowledge_file: v.knowledge, env, clock, now });
   const revision_time = utc(Number(gitRead(clone, ["show", "-s", "--format=%ct", v.revision]).stdout.toString().trim()) * 1000);
   const readJson = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { throw new DsiError("usage", "bad_backend_file"); } };

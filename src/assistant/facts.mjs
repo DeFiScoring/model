@@ -13,7 +13,7 @@ import { impact } from "../index/query.mjs";
 import { excluded } from "../knowledge/release/exclusion.mjs";
 import { compare, digest, sha256 } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
-import { citationProblem, gitCitation } from "./evidence.mjs";
+import { citationProblem, gitCitation, heldOutPath } from "./evidence.mjs";
 import { interpret } from "./question.mjs";
 import { statedValues } from "./values.mjs";
 
@@ -57,7 +57,7 @@ export function createRepositoryFacts({ index, clone, exclusion, now, limit = 24
       seen.add(r.text);
       if (facts.length === limit) continue;
       const it = item(r.at, r.historical === true), c = it.evidence.citations[0];
-      if (excluded(exclusion, { citation: c, digest: it.evidence.content_digest })) { g.add("evaluation_material_left_out"); continue; }
+      if (heldOutPath(c.path) || excluded(exclusion, { citation: c, digest: it.evidence.content_digest })) { g.add("evaluation_material_left_out"); continue; }
       items.set(it.evidence.id, it);
       facts.push({ text: r.text, basis: r.basis, confidence: r.confidence, evidence: it.evidence.id, ...(r.note ? { note: r.note } : {}) });
     }
