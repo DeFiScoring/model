@@ -18,7 +18,7 @@ Reference: `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the head of [#101](https:
 |---|---|
 | `backup.mjs`, `evidence-store.mjs`, `emergency.mjs` | `src/backup.rs`, `src/files.rs`, `src/evidence.rs`, `src/emergency.rs` |
 | `first-run.mjs`, `synthetic.mjs`, `expected.v1.json` | `src/first_run.rs`, `data/expected.v1.json` |
-| `dsi-ops.mjs` | `src/command.rs`. `init`, `status`, `revoke`, `resume` and `reset-clock` are in `dsi-authority` |
+| `dsi-ops.mjs` | `src/command.rs`. `init`, `status`, `revoke`, `resume` and `reset-clock` are in `dsi-authority`, and `isolation` is `dsi-isolation probe` |
 | `drills.mjs`, `authority-drills.mjs`, `load-drills.mjs` | `tests/restore.rs`, `tests/operator.rs`, `tests/in_jail.rs` |
 | None | `src/migrate.rs` |
 
@@ -33,6 +33,8 @@ The program is `dsi-recovery`. Backups keep the format `dsi.backup.v1`, so a bac
 | Drills | A command of the operator program | Tests, so the program has no code that breaks things on purpose |
 | Jail of the first run | Has Node | Has a shell, so the digest of the patch receipt is a new one. Answer and denial have the old digests |
 | Option that is given twice | The last one counts | Refused |
+| Mistake in the options | Always `bad_arguments` | A code that says what is wrong, with the same exit code |
+| Errors | JSON on standard output | Kind and code on standard error |
 
 ## Times
 
