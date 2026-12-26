@@ -50,6 +50,18 @@ def morpho(q):
             out["liquidate"] = dict(repaid=repaid, repaidShares=pay, badDebt=lost, shares=left)
     return out
 
-RUN = dict(comet=comet, comet_accrue=comet_accrue, quote=quote, morpho=morpho)
+def oracle(q):
+    """The price in whole units first, then the scale, so it does not follow the order of the contract."""
+    def side(s): 
+        n = F(s["assets"], s["sample"] * 10**s["decimals"])
+        for f in s["feeds"]: n *= F(f["answer"], 10**f["decimals"])
+        return n
+    b, k = q["base"], q["quote"]; exact = side(b) / side(k) * 10**36; power = 36 + k["decimals"] + sum(f["decimals"] for f in k["feeds"]) - b["decimals"] - sum(f["decimals"] for f in b["feeds"])
+    top, low = b["assets"], k["assets"]
+    for f in b["feeds"]: top *= f["answer"]
+    for f in k["feeds"]: low *= f["answer"]
+    return dict(price=floor(F(floor(F(10**power * k["sample"], b["sample"])) * top, low)), n=exact.numerator, d=exact.denominator)
+
+RUN = dict(oracle=oracle, comet=comet, comet_accrue=comet_accrue, quote=quote, morpho=morpho)
 def text(x): return {k: text(v) for k, v in x.items()} if isinstance(x, dict) else x if isinstance(x, (bool, str)) or x is None else str(x)
 print(json.dumps([text(RUN[k](ints(v))) for k, v in json.load(sys.stdin)]))
