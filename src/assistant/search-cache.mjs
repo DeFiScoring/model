@@ -2,7 +2,8 @@
 //
 // It holds words, counts and positions. It holds no passage text. For each question it picks the passages that can reach
 // the first ranks, and codePool() cuts exactly those again from Git. So the text, its digest and its citation always
-// come from the pinned commit. A damaged file costs time and never changes an answer.
+// come from the pinned commit. A damaged file is found by its digest and built again. The digest is no signature: whoever can
+// write to DSI_HOME can change the order of the passages or hide some, as with the code index itself, but cannot alter their text.
 //
 // The result is the same as that of the retriever over the whole pool. test/assistant/search-cache.test.mjs compares them.
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";

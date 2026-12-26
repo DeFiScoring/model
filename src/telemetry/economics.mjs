@@ -29,7 +29,10 @@ export function costReport(events, rates = {}, { writers = {} } = {}) {
   const attempts = events.filter((e) => e.kind === "settle");
   const reviews = events.filter((e) => e.kind === "review");
   const accepted = acceptedTasks(events, { writers });
-  const missing = reviews.some((e) => e.decision === "accepted" && !named(writers[e.task_id])) ? ["writers"] : [];
+  /* Work that was reserved and never settled may still run, or its process died. Nobody knows what it cost. */
+  const closed = new Set(attempts.map((e) => e.reservation_id)), open = events.filter((e) => e.kind === "reserve" && !closed.has(e.reservation_id)).length;
+  const missing = open ? ["unsettled_attempts"] : [];
+  if (reviews.some((e) => e.decision === "accepted" && !named(writers[e.task_id]))) missing.push("writers");
   const sum = (xs, f, name) => { let s = 0; for (const x of xs) { const v = f(x); if (v === null || v === undefined) { missing.push(name); return null; } s += v; } return s; };
   const rate = (k) => { if (!Number.isFinite(rates[k])) { missing.push(k); return null; } return rates[k]; };
   const times = (a, b) => (a === null || b === null ? null : Math.round(a * b));
@@ -39,11 +42,11 @@ export function costReport(events, rates = {}, { writers = {} } = {}) {
     services: rate("services_micros"),
     review: times(sum(reviews, (e) => (e.review_minutes === null ? null : e.review_minutes / 60), "review_minutes"), rate("review_micros_per_hour")),
   };
-  const known = Object.values(parts).every((x) => x !== null);
+  const known = open === 0 && Object.values(parts).every((x) => x !== null);
   const total = known ? Object.values(parts).reduce((a, b) => a + b, 0) : null;
   return {
     currency: rates.currency ?? null, parts_micros: parts, total_micros: total, missing: [...new Set(missing)].sort(),
-    attempts: attempts.length, failed_attempts: attempts.filter((e) => e.outcome !== "completed").length,
+    attempts: attempts.length, unsettled_attempts: open, failed_attempts: attempts.filter((e) => e.outcome !== "completed").length,
     tasks: new Set(attempts.map((e) => e.task_id)).size, accepted: accepted.length,
     per_accepted_micros: total === null || missing.includes("writers") || accepted.length === 0 ? null : Math.round(total / accepted.length),
     per_accepted_status: total === null || missing.includes("writers") ? "unknown" : accepted.length === 0 ? "undefined" : "known",

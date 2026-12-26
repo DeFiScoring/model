@@ -52,6 +52,7 @@ function checkRequest(r) {
 const measure = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
 const unfence = (t) => { const m = /^```(?:json)?\n([\s\S]*)\n```$/.exec(t.trim()); return m ? m[1] : t; };
+const MAX_TOKEN_BYTES = 256;
 
 /* models: [{ model_id, provider, digest, synthetic?, shared_bytes, own_bytes_per_token, template_sha256?, tokenizer_sha256? }]
  * registry: website routing entries for the same model ids. */
@@ -135,6 +136,12 @@ export function createGateway({ upstream, providers, models, registry, hardware,
         /* JSON cut off by the token cap reads as malformed; name the real cause. */
         if (out.error.code === "malformed-output" && scope.evidence.finish_reason === "length") stop("truncated");
         stop(FROM_RUNTIME[out.error.code] ?? "backend_error");
+      }
+      /* No tokenizer in use puts this many bytes into one token. A lower count is wrong, and the work is charged in full. */
+      const { usage, text } = out.result;
+      if (usage.output_tokens * MAX_TOKEN_BYTES < Buffer.byteLength(text) || usage.prompt_tokens * MAX_TOKEN_BYTES < job.need.bytes) {
+        scope.evidence.tokens_in = scope.evidence.tokens_out = null;
+        stop("backend_error", "token_counts_too_low");
       }
       job.result = out.result;
       return { text: out.result.text, tokens_in: out.result.usage.prompt_tokens, tokens_out: out.result.usage.output_tokens };

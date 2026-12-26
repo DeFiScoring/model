@@ -213,6 +213,13 @@ test("cost counts retries and rejected work, and only an independent review acce
   assert.deepEqual([unknown.accepted, unknown.per_accepted_micros, unknown.per_accepted_status, unknown.missing], [0, null, "unknown", ["writers"]]);
 });
 
+test("work that was reserved and never settled makes the cost unknown", () => {
+  const events = [{ kind: "reserve", task_id: "a", attempt: 0, reservation_id: "a:0" }, { ...settle("a", 1), reservation_id: "a:1" }, { ...review("a", "r", "accepted"), attempt: 1 }], opts = { writers: { a: ["w"] } };
+  const r = costReport(events, rates, opts);
+  assert.deepEqual([r.unsettled_attempts, r.total_micros, r.per_accepted_status, r.missing], [1, null, "unknown", ["unsettled_attempts"]]);
+  assert.equal(costReport([...events, { ...settle("a", 0, { outcome: "orphaned" }), reservation_id: "a:0" }], rates, opts).per_accepted_status, "known");
+});
+
 test("a rejected attempt that is repaired counts as one accepted task with the cost of both", () => {
   const writers = { a: ["w"] }, at = (attempt, decision, actor = "r1") => ({ ...review("a", actor, decision), attempt });
   const events = [settle("a", 0), at(0, "rejected"), settle("a", 1), at(1, "accepted")], r = costReport(events, rates, { writers });

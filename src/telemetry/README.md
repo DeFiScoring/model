@@ -3,7 +3,7 @@
 - `ledger.mjs` is an append-only, hash-chained event file. Fields are an allowlist, so prompts, answers and paths cannot be written.
 - `meter.mjs` reserves memory, time, tokens and steps before each dispatch and settles once. Its totals are a replay of the ledger, so a restart sees the same numbers.
 - `kill-switch.mjs` stops every process that watches the switch file. A missing file means stopped.
-- `economics.mjs` reports p50, p95 and cost per task accepted by an independent reviewer. A missing input makes the cost unknown, and so does a missing or empty list of the writers of an accepted task. The reviews of the latest reviewed attempt decide, so a task that was rejected and then repaired counts as accepted, with the cost of every attempt.
+- `economics.mjs` reports p50, p95 and cost per task accepted by an independent reviewer. A missing input makes the cost unknown, and so do an attempt that was never settled and a missing or empty list of the writers of an accepted task. The reviews of the latest reviewed attempt decide, so a task that was rejected and then repaired counts as accepted, with the cost of every attempt.
 
 Run `dsi inference stop` for an emergency stop and `dsi inference enable` to allow work again.
 

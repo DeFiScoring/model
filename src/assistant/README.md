@@ -60,7 +60,7 @@ FILE is a list of `{ id, use, family, config }`. `use` is `author` or `challenge
 
 The first search of a revision stores its word index under `DSI_HOME/code-index`. It holds words, counts and positions, and no passage text. The chosen passages are cut again from Git and verified as before.
 
-It is keyed by repository, commit, code index, exclusion list and the rule files, so a change of any of them builds a new one. A damaged file is rebuilt. **Research and answers are never stored**: each question opens the signed release again, so a new release or a revocation counts at once. Model identity is checked for each call.
+It is keyed by repository, commit, code index, exclusion list and the rule files, so a change of any of them builds a new one. A damaged file is rebuilt. That finds accidents only: someone who can write to `DSI_HOME` can still hide passages, but not change their text. **Research and answers are never stored**: each question opens the signed release again, so a new release or a revocation counts at once. Model identity is checked for each call.
 
 Measured on 4 cores with `benchmarks/scaling/search.mjs`: 45 comparisons with and without the stored index for each corpus, and no answer differed.
 
@@ -89,7 +89,7 @@ The whole command on the website took 22 to 24 s and 970 MB before this change, 
 `support.mjs` compares each claim with its evidence and returns one of three results:
 
 - **withheld**: a fixed rule shows the claim to be wrong or unsupported. Examples are another chain, version or address, a testnet shown as mainnet, a changed unit, a wrong comparison, a past state told as present, an added cause, too much assurance from an audit, or a disagreement that is not stated.
-- **literal**: the claim repeats a whole statement, or says "`name` is value" where the evidence gives one value.
+- **literal**: the claim repeats a whole statement, or says "`name` is value" where the evidence gives one value. A list item, a table row, a comment, and a sentence after a doubtful heading or a lead-in such as "It is false that:" never count, because their meaning depends on the text around them. Only the passage itself is read, so a heading above it stays unseen.
 - **needs review**: everything else. The claim is shown with the open questions, and the receipt stays `incomplete`.
 
 `review.mjs` makes a packet for each open claim and applies signed decisions. Only an authenticated person settles a claim. The caller names the claim that each signature is for, and passes `identityOf` of the trust policy, so an author or a reviewer with a second name counts as the same person. Agreement of a second model is counted and changes nothing. One objection, also from a model, withholds the claim.
@@ -104,7 +104,8 @@ Numbers, units, dates, clock times, versions and addresses are compared by value
 | 2, 70 and 70 claims | 40 | 30 | 38 | 40, 29 |
 | 3, 45 and 45 claims | 19 | 26 | 25 | 20, 18 |
 
-- No unsupported claim was accepted as literal in any set.
+- No unsupported claim was accepted as literal in any set. Session 06 later found cases outside these sets, see below.
+- **A wrong paraphrase that trips no rule is not detected.** In a separate check by Session 06, all 23 unsupported paraphrases went to a reader and none was withheld. The label is what protects the answer there, not detection.
 - **The typed checks keep more supported claims, and they do not catch more unsupported ones.** On set 3 they withheld one fewer.
 - About 55% of the supported claims in sets 2 and 3 were kept. The rest is lost, which costs answers and not correctness.
 - Reader workload on set 3: 51 of 90 claims, and all 51 come with at least one open question.

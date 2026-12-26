@@ -143,3 +143,18 @@ test("the three wrong conclusions of the independent review are never settled by
   assert.equal(reason("enabled: false", "The protocol is safe for depositors."), "assurance_overstated");
   assert.equal(judge("a cache failure returns null", "A cache failure never returns null.").verdict, "needs_review");
 });
+
+test("a statement whose surroundings can turn it around is never literal", () => {
+  const not = (source, text, quote) => assert.notEqual(judge(source, text, quote).verdict, "literal", source);
+  not("// swap_open = true", "`swap_open` is true.", "swap_open = true");
+  not("# swap_open: true\nother: 1", "`swap_open` is true.", "swap_open: true");
+  not("/* swap_open = true */", "`swap_open` is true.", "swap_open = true");
+  not("const a = 1; // swap_open = true", "`swap_open` is true.", "swap_open = true");
+  not("## Rejected ideas\n\n- The vault pays out every hour.", "The vault pays out every hour.", "The vault pays out every hour.");
+  not("## Rejected ideas\n\nThe vault pays out every hour.", "The vault pays out every hour.", "The vault pays out every hour.");
+  not("It is false that:\nThe vault pays out every hour.", "The vault pays out every hour.", "The vault pays out every hour.");
+  not("It is false that: The vault pays out every hour.", "The vault pays out every hour.", "The vault pays out every hour.");
+  not("The next sentence is wrong. The vault pays out every hour.", "The vault pays out every hour.", "The vault pays out every hour.");
+  assert.equal(judge("## Payouts\n\nThe vault pays out every hour. It keeps a reserve.", "The vault pays out every hour.", "The vault pays out every hour.").verdict, "literal");
+  assert.equal(judge("// set by hand\nconst swap_open = true;", "`swap_open` is true.", "swap_open = true").verdict, "literal");
+});

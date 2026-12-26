@@ -128,7 +128,22 @@ function strengthCheck(claim, quote, cited, contested) {
 
 /* --- literal support --------------------------------------------------------- */
 const tokens = (s) => s.toLowerCase().replace(/[`"'*_]{1,2}(?=\w)|(?<=\w)[`"'*]{1,2}/g, "").match(/[\p{L}\p{N}_$]+(?:[.,]\d+)*/gu) ?? [];
-const statements = (text) => text.split(/(?<=[.!?;])\s+|\n\s*\n|\n(?=\s*[-*#|])/).map((s) => tokens(s).join(" ")).filter(Boolean);
+const DEPENDENT = /^\s*(?:[-*+#|>]|\d+[.)]\s|\/\/|\/\*|<!--)/;
+const DOUBTFUL = /\b(?:reject\w*|wrong\w*|false\w*|untrue|incorrect\w*|mistake\w*|myths?|not|no|never|\w+n't|deprecated|obsolete|old|former\w*|previous\w*|histor\w*|archiv\w*|removed|ideas?|proposals?|proposed|drafts?|todo|planned|plans?|examples?|hypothe\w+|assum\w+|alternatives?|considered|open questions?|claims?|quotes?)\b/i;
+/** Sentences that stand on their own. The text around a list item, a table row or a comment can turn its meaning around. */
+function statements(text) {
+  const out = [];
+  let doubt = false, lead = false;
+  for (const part of text.split(/(?<=[.!?;:])\s+|\n\s*\n|\n(?=\s*(?:[-*+#|>]|\d+[.)]\s|\/\/))/)) {
+    if (!part.trim()) continue;
+    if (/^\s*#{1,6}\s/.test(part)) { doubt = DOUBTFUL.test(part); lead = false; continue; }
+    if (!DEPENDENT.test(part) && !doubt && !lead) out.push(tokens(part).join(" "));
+    lead = /:\s*$/.test(part) || (part.length < 80 && /\b(?:false|wrong|untrue|incorrect|rejected)\b/i.test(part));
+  }
+  return out.filter(Boolean);
+}
+/** The source without its comments. A value that stands only in a comment is not set. */
+const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, " ").split("\n").filter((l) => !/^\s*(?:\/\/|--|\*|#(?!#*\s+\S.*$)|#\s*[\w$.]+\s*[:=])/.test(l)).map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
 /** "`name` is value", with nothing else in the sentence. */
 const VALUE_ONLY = /^(?:the (?:value|field|constant|flag|setting|column) )?`?([\w$.]+)`?(?: (?:field|flag|value|constant))? (?:is|equals|has the value|is set to) (`[^`]+`|"[^"]*"|-?[\d_,.]*\d|true|false|null)\.?$/i;
 function literalSupport(claim, cited) {
@@ -137,7 +152,7 @@ function literalSupport(claim, cited) {
   const m = VALUE_ONLY.exec(squash(claim));
   if (!m) return false;
   const raw = m[2].replace(/^`|`$/g, ""), want = normalValue(raw) ?? JSON.stringify(raw);
-  const given = new Set(cited.flatMap((t) => statedValues(Buffer.from(t), m[1]).map((v) => v.value)));
+  const given = new Set(cited.flatMap((t) => statedValues(Buffer.from(uncommented(t)), m[1]).map((v) => v.value)));
   return given.size === 1 && given.has(want);
 }
 
