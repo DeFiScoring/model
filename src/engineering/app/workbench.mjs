@@ -14,11 +14,15 @@ import { TaskStore } from "../../orchestration/store.mjs";
 import { propose } from "../generate.mjs";
 import { makePatch, patchProblems, patched } from "../patch.mjs";
 import { environment, readTree } from "../replica.mjs";
-import { securityReview, verifyPatch } from "../review.mjs";
+import { securityReview, selectTests, verifyPatch } from "../review.mjs";
 import { referenceProblems } from "./documents.mjs";
 import { completion, family } from "./families.mjs";
+import { inspect, STRUCTURE } from "./inspect.mjs";
 import { DOSSIER } from "./intake.mjs";
+import { migrationOnRows, stable, unnoticed } from "./probes.mjs";
 
+/** Starts a limitation of the receipt that asks a reviewer something. The bundle lists these on their own. */
+export const QUESTION = "Question for the reviewers: ";
 export const TTL_MS = 5 * 60_000;
 export const filesOf = (patch) => patch.files.map((f) => ({ path: f.path, mode: f.mode, digest: sha256(f.after) }));
 /** The scheduler seals the patch under the same digest that the lifecycle and the reviewers use. */
@@ -150,6 +154,20 @@ export class Workbench {
       checks = [add("patch-limits", !bad.length), add("fails-before", reproduction.references.length > 0), add("passes-after", !left.length)];
       base = { receipt: { schema: "dsi.receipt.v1", id: "", task_id: id, subject: { kind: "patch", digest: sealed }, repo: dossier.repo, base_sha: dossier.base_sha, author, verifier, independent: true, checks: [], input_digests: [sealed], output_digests: [], environment: environment(), limitations: ["No test ran. References were compared with the files of the revision."], started_at: started } };
     }
+    // What a reader would ask about this change. A refusal fails the patch, and a question goes to the reviewers.
+    const found = inspect({ family: request.family, inputs: request.inputs ?? {}, patch, tree, test: request.test?.content ? { path: request.test.path, text: request.test.content } : null }), ask = (x) => `${QUESTION}${x.path ? `${x.path}${x.line ? `:${x.line}` : ""}: ` : ""}${x.text}`;
+    if (f.cases.length) {
+      checks.push(...["syntax", ...STRUCTURE].map((id) => add(`structure-${id}`, !found.some((x) => x.id === id && x.level === "refuse"))));
+      if (request.family === "d1_migration") { const m = migrationOnRows({ tree, patch }); found.push(...m.findings); if (m.status !== "not_run") checks.push(add("migration-on-rows", m.status === "passed")); }
+      if (![...base.receipt.checks, ...checks].some((c) => c.outcome === "failed")) {
+        const file = reproduction.target.file, run = { name: dossier.repo, tree, patch, tests: [file, ...selectTests(this.#cache.get("index"), tree, patch, file).affected.slice(0, 4)] };
+        checks.push(add("same-result-each-time", stable({ name: dossier.repo, files: patched(tree, patch), testFile: file })));
+        const { found: idle, not_checked } = unnoticed(run); found.push(...idle.map((h) => ({ ...h, text: "No test notices when this part of the change is taken out. Is it needed, and is it right?" })), ...(not_checked ? [{ text: `${not_checked} parts of the change were not taken out one by one.` }] : []));
+      }
+    }
+    // The receipt has room for 64. What does not fit is counted, so that nobody takes the list for complete.
+    const room = 60 - base.receipt.limitations.length, asked = [...new Set(found.map((x) => ask(x).slice(0, 500)))];
+    base.receipt.limitations = [...base.receipt.limitations.slice(0, 60), ...asked.slice(0, Math.max(0, room)), ...(asked.length > room ? [`${QUESTION}There are ${asked.length - Math.max(0, room)} more findings that are not listed.`] : [])];
     checks.push(...completion(request.family, { tree, patch }).map((c) => add(`rule-${c.id}`, c.passed)), add("security-scan", !this.#security(id, patch, sealed).findings.length));
     const all = [...base.receipt.checks, ...checks], counts = { passed: 0, failed: 0, skipped: 0, not_run: 0 }; for (const c of all) counts[c.outcome]++;
     const result = counts.failed ? "failed" : counts.not_run || counts.skipped ? "incomplete" : "passed", at = this.#iso();

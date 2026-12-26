@@ -73,6 +73,24 @@ A likely duplicate stops the work until a person has read it. They name it in `r
 
 A rule is a text pattern over the added lines. It can miss a problem and it does not replace tests or reviewers.
 
+## When a patch is complete
+
+Passing tests and text patterns are not enough. For work with a regression test, the verifier also looks at the change in other ways:
+
+| Check | What fails the patch |
+|---|---|
+| `structure-*` | The syntax tree shows an error that disappears, a value that outlives a request in a Worker or a queue job, a `fetch` without a time limit in a service, a cache entry that lives too long, a type check turned off, or an `if` that returns the answer of the test for the input of the test |
+| `migration-on-rows` | The migration fails on tables with made-up rows, loses rows or columns, or stops old code from writing |
+| `same-result-each-time` | Three more runs of the regression test do not agree |
+
+Some findings can be right or wrong. They become questions for the reviewers, with file and line. Examples are a guard that is gone, a promise nobody waits for, a value shared with the test, and **a part of the change that no test notices when it is taken out**.
+
+These checks see one file at a time. A disguised copy of an answer, for example `total % 21 === 0`, passes them.
+
+## Claims
+
+Each claim in the draft has a subject (the exact patch, base and head), evidence with its digest, a strength and a way to check it again. The strength is `observed` when it ran here, and `simulated` when reviewers, CI or signatures were stand-ins. `approvals` lists what a person signed and for which release, patch and head. `unknown` lists open questions and missing sources, so that silence is not taken for a result.
+
 For a dependency upgrade, the application prepares code that works with both versions. A person changes `package.json` and the lock file in a separate pull request.
 
 ## Who writes the patch
@@ -110,7 +128,7 @@ A candidate cannot change its regression test, any existing test, a package file
 One workflow takes about 0.6 seconds (median) and 1.1 seconds (95th percentile).
 
 - **Interruptions.** In twelve workflows the process dies in every state, and at the points of each operation, the writer and the verifier. Each family leaves out one point, because a process that dies after an effect finds it again and never reaches the next point. Together they cover all but one. Between the intent and the answer of a draft release, nobody can tell what happened, so a person decides. A separate workflow covers that.
-- **Hidden test.** The finished files are written to a new directory and tested there with other values. The application never sees this test. A candidate that only repeats the expected answer passes every check of the application, and the hidden test finds it. In real work nobody has such a test, so reviewers must look for this.
+- **Hidden test.** The finished files are written to a new directory and tested there with other values. The application never sees this test. A candidate that repeats the expected answer in a disguised way passes every check of the application, and the hidden test finds it. In real work nobody has such a test, so reviewers must look for this.
 
 ## Limits
 

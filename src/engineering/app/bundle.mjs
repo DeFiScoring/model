@@ -4,20 +4,45 @@ import { digest, sha256 } from "../../lib/canonical.mjs";
 import { fail } from "../../lib/errors.mjs";
 import { code, safe } from "../../planning/text.mjs";
 import { family } from "./families.mjs";
-import { sealOf } from "./workbench.mjs";
+import { QUESTION, sealOf } from "./workbench.mjs";
 
 export const BUNDLE = "dsi.engineering-bundle.v1";
 /** Only in these states have tests, reviews and CI all passed for the same patch. */
 const COMPLETE = Object.freeze(["release_prepared", "decision_pending", "completed_simulation"]);
 const label = (s) => s.replaceAll("_", " ").replaceAll("-", " ");
 
+const candidateOf = (v) => ({ kind: "patch", digest: v.patch_digest, base_sha: v.base_sha, head: v.head });
+/**
+ * strength: `observed` ran here and can run again, `reviewed` is the judgement of somebody else, `simulated` is a stand-in and proves only
+ * that the process works. `recheck` says how a reader finds out alone.
+ */
 const CLAIMS = {
-  reproduced: ({ dossier }) => dossier.reproduction?.stop === null && { text: dossier.reproduction.kind === "test" ? `The failure ${code(dossier.reproduction.target.test)} happened in every run on the base revision.` : `${dossier.reproduction.references.length} references pointed to files that do not exist.`, evidence: digest(dossier.reproduction) },
-  verified: ({ view }) => view.receipt?.result === "passed" && view.receipt.subject.digest === view.patch_digest && { text: `${view.receipt.counts.passed} of ${view.receipt.checks.length} checks passed for this patch.`, evidence: digest(view.receipt) },
-  reviewed: ({ view }) => view.verdict?.status === "approved" && view.verdict.patch_digest === view.patch_digest && { text: `${view.verdict.accepted.length} separate reviewers approved this patch: ${view.verdict.accepted.map((a) => code(a.by)).join(", ")}.`, evidence: digest(view.verdict.accepted.map((a) => a.digest)) },
-  ci_passed: ({ view }) => view.release?.ready === true && view.release.revision.head === view.head && view.release.patch_digest === view.patch_digest && { text: `${view.release.ci.checks.length} required checks passed on this head in the simulation.`, evidence: digest(view.release.ci) },
+  reproduced: ({ dossier }) => dossier.reproduction?.stop === null && {
+    text: dossier.reproduction.kind === "test" ? `The failure ${code(dossier.reproduction.target.test)} happened in every run on the base revision.` : `${dossier.reproduction.references.length} references pointed to files that do not exist.`,
+    subject: { kind: "revision", digest: dossier.base_sha }, strength: "observed", evidence: { type: "reproduction", digest: digest(dossier.reproduction), checks: [] }, recheck: dossier.reproduction.kind === "test" ? `Run ${dossier.reproduction.test_file} on the base revision with the test of the request.` : "Look up each reference on the base revision.",
+  },
+  verified: ({ view: v }) => v.receipt?.result === "passed" && v.receipt.subject.digest === v.patch_digest && {
+    text: `${v.receipt.counts.passed} of ${v.receipt.checks.length} checks passed for this patch.`,
+    subject: candidateOf(v), strength: "observed", evidence: { type: "receipt", id: v.receipt.id, digest: digest(v.receipt), by: v.receipt.verifier.id, checks: v.receipt.checks.filter((c) => c.outcome === "passed").map((c) => c.id) }, recheck: "Apply the patch to the base revision and run the same test files.",
+  },
+  reviewed: ({ view: v, integration }) => v.verdict?.status === "approved" && v.verdict.patch_digest === v.patch_digest && v.verdict.head === v.head && {
+    text: `${v.verdict.accepted.length} separate reviewers approved this patch: ${v.verdict.accepted.map((a) => code(a.by)).join(", ")}.`,
+    subject: candidateOf(v), strength: "simulated", evidence: { type: "decisions", digest: digest(v.verdict.accepted.map((a) => a.digest)), authority: integration ?? null, decisions: v.verdict.accepted.map(({ by, role, digest: d, expires_at }) => ({ by, role, digest: d, expires_at })), checks: [] }, recheck: "Check the signature, the subject and the end date of each decision.",
+  },
+  ci_passed: ({ view: v }) => v.release?.ready === true && v.release.revision.head === v.head && v.release.patch_digest === v.patch_digest && {
+    text: `${v.release.ci.checks.length} required checks passed on this head in the simulation.`,
+    subject: candidateOf(v), strength: "simulated", evidence: { type: "ci", digest: digest(v.release.ci), checks: v.release.ci.checks.map((c) => c.name ?? String(c)) }, recheck: "Run the required checks on the head in the real repository.",
+  },
 };
 const claims = (parts) => Object.entries(CLAIMS).flatMap(([kind, f]) => { const c = f(parts); return c ? [{ kind, ...c }] : []; });
+/** What a person signed, and for what. The ledger checked each one against the exact release or question before it counted. */
+const approvals = (v, events) => events.flatMap((e) => { const a = e.body?.facts?.approval ?? e.body?.approval; return a ? [{ step: e.body.event ?? e.type, outcome: a.outcome, by: a.by, digest: a.digest, simulated: true, at: new Date(e.at).toISOString(), release_digest: v.release?.release_digest ?? null, patch_digest: v.patch_digest, head: v.head }] : []; });
+/** What nobody knows. A reader must not take silence for a result. */
+const unknowns = ({ view: v, dossier }) => [
+  ...(v.receipt?.limitations ?? []).filter((l) => l.startsWith(QUESTION)).map((l) => ({ kind: "question", text: l.slice(QUESTION.length) })),
+  ...(dossier.evidence?.known === false ? [{ kind: "no_sources", text: `No approved source was found for this work: ${label(dossier.evidence.reason)}.` }] : []),
+  ...(dossier.experience?.known === false ? [{ kind: "no_experience", text: `Earlier work on these files is not known: ${label(dossier.experience.reason)}.` }] : []),
+];
 
 /** parts: { view, dossier, dossier_digest, patch, events }. The same parts give the same bytes. */
 export function buildBundle(parts) {
@@ -30,8 +55,8 @@ export function buildBundle(parts) {
     schema: BUNDLE, workflow: v.id, draft: true, simulation: true, qualified: false, authorizes: "nothing", authority: integration, state: v.state, stopped_because: v.reason,
     repo: v.repo, base_sha: v.base_sha, issue: v.issue, family: dossier.request.family, title: v.task.title, dossier_digest, specification_digest: dossier.specification?.digest ?? null,
     patch: patch && { digest: v.patch_digest, files: patch.files.map((x) => ({ path: x.path, before_blob: x.before_blob, after_sha256: sha256(x.after), changed_lines: x.changed_lines, diff: x.diff })) },
-    origin, claims: own, checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
-    limitations: [...new Set([...(v.receipt?.limitations ?? []), ...(origin?.generation ? ["A model that is not qualified wrote this patch."] : []), "Tests are the main evidence. Behavior that no test covers can still be wrong.", "GitHub, CI, reviewers and approvals were simulated."])],
+    origin, claims: own, approvals: approvals(v, events), unknown: unknowns(parts), checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
+    limitations: [...new Set([...(v.receipt?.limitations ?? []).filter((l) => !l.startsWith(QUESTION)), ...(origin?.generation ? ["A model that is not qualified wrote this patch."] : []), "Tests are the main evidence. Behavior that no test covers can still be wrong.", "GitHub, CI, reviewers and approvals were simulated."])],
     rollback: patch ? [`After a merge: revert the merge commit. That restores ${patch.files.filter((x) => x.before_blob).length} changed files and removes ${patch.files.filter((x) => !x.before_blob).length} new ones.`, ...(undo ?? []), `Before a merge: close the draft and delete its branch. Its head is ${v.head}.`] : [],
     undone: v.state === "rolled_back" ? { left_visible: v.residue.map((r) => r.kind) } : null, blockers,
   };
@@ -41,7 +66,7 @@ export function buildBundle(parts) {
 /** Claims that the parts do not support, and a digest that does not fit. An empty list means that each claim has its evidence. */
 export function claimProblems(bundle, parts) {
   const { ready, bundle_digest, ...content } = bundle, real = new Map(claims(parts).map((c) => [c.kind, c]));
-  return [...bundle.claims.filter((c) => { const r = real.get(c.kind); return !r || r.evidence !== c.evidence || r.text !== c.text; }).map((c) => `unsupported_${c.kind}`), ...(digest(content) === bundle_digest ? [] : ["bundle_digest"]), ...(ready && real.size !== Object.keys(CLAIMS).length ? ["ready_without_evidence"] : [])];
+  return [...bundle.claims.filter((c) => { const r = real.get(c.kind); return !r || digest(r) !== digest(c); }).map((c) => `unsupported_${c.kind}`), ...(digest(content) === bundle_digest ? [] : ["bundle_digest"]), ...(ready && real.size !== Object.keys(CLAIMS).length ? ["ready_without_evidence"] : [])];
 }
 
 /** With the headings of the pull request template. Text from the issue is escaped. */
@@ -49,6 +74,6 @@ export function renderBundle(b) {
   const list = (l) => (l.length ? l.map((x) => `- ${x}`) : ["- None."]);
   return ["> Draft from a simulation. It authorizes nothing. A person must review and merge it.", "", "## Issue", "", `Issue ${b.issue}: ${safe(b.title)}`, "", "## Change", "", `${family(b.family).label}. ${b.ready ? "Ready for review." : `**Not ready:** ${b.blockers.map(label).join(", ")}${b.stopped_because ? `. Reason: ${label(b.stopped_because)}` : ""}.`}`, "",
     ...(b.patch ? [...b.patch.files.map((f) => `- ${code(f.path)}: ${f.changed_lines} lines, ${f.before_blob ? "changed" : "new"}`), ""] : []),
-    "## Verification", "", `Base revision: ${code(b.base_sha)}`, "", ...list(b.claims.map((c) => `${c.text} Evidence: ${code(c.evidence)}`)), "", ...(b.checks.length ? ["| Check | Result |", "|---|---|", ...b.checks.map((c) => `| ${code(c.id)} | ${c.outcome} |`), ""] : []),
+    "## Verification", "", `Base revision: ${code(b.base_sha)}`, "", ...list(b.claims.map((c) => `${c.text} (${c.strength}) Evidence: ${c.evidence.type} ${code(c.evidence.digest)}`)), "", ...(b.unknown.length ? ["Not known, or a question for you:", "", ...list(b.unknown.map((u) => safe(u.text))), ""] : []), ...(b.checks.length ? ["| Check | Result |", "|---|---|", ...b.checks.map((c) => `| ${code(c.id)} | ${c.outcome} |`), ""] : []),
     "## Limitations and rollback", "", ...list(b.limitations.map(safe)), "", "A person must do this:", "", ...list(b.person.map(safe)), "", "To undo it:", "", ...list(b.rollback.map(safe)), ""].join("\n");
 }

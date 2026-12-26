@@ -13,6 +13,11 @@ test("a finished bundle has a patch, evidence for each claim and a way back", as
   assert.deepEqual([b.ready, b.draft, b.simulation, b.qualified, b.authorizes], [true, true, true, false, "nothing"]);
   assert.deepEqual(b.claims.map((c) => c.kind), ["reproduced", "verified", "reviewed", "ci_passed"]);
   assert.deepEqual(b.patch.files.map((f) => f.path), ["migrations/0002_item_unit.sql", "src/items.mjs", "test/regression.test.mjs"]);
+  for (const c of b.claims) assert.ok(/^[0-9a-f]{64}$/.test(c.evidence.digest) && c.recheck && ["observed", "reviewed", "simulated"].includes(c.strength), c.kind);
+  const of = (k) => b.claims.find((c) => c.kind === k); assert.deepEqual([of("verified").subject.digest, of("reviewed").subject.head, of("reviewed").strength], [b.patch.digest, b.claims[1].subject.head, "simulated"]);
+  assert.ok(of("verified").evidence.checks.includes("check.migration-on-rows")); assert.equal(of("reviewed").evidence.decisions.length, 2);
+  assert.deepEqual(b.approvals.map((a) => [a.outcome, a.patch_digest]), [["allow", b.patch.digest]]);
+  assert.deepEqual(b.unknown.map((u) => u.kind), ["no_sources", "no_experience"]);
   assert.ok(b.rollback[0].startsWith("After a merge: revert") && b.rollback.some((l) => l.includes("Keep the column")));
   assert.ok(b.person.includes("Back up the database and apply the migration."));
   assert.deepEqual([...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]), ["Issue", "Change", "Verification", "Limitations and rollback"]);
@@ -31,7 +36,7 @@ test("without a candidate there is nothing to undo or to verify", async () => {
 });
 
 test("a claim without its evidence is found", async () => {
-  const { bundle } = await get("reviewer-rejects"), { ready: _r, bundle_digest: _d, ...content } = bundle, claim = { kind: "reviewed", text: "Two reviewers approved this patch.", evidence: digest("made up") };
+  const { bundle } = await get("reviewer-rejects"), { ready: _r, bundle_digest: _d, ...content } = bundle, claim = { kind: "reviewed", text: "Two reviewers approved this patch.", evidence: { type: "decisions", digest: digest("made up") } };
   const forged = { ...content, claims: [...content.claims, claim] };
   // The parts of the rejected workflow: no approval, no CI result.
   const parts = { view: { patch_digest: bundle.patch.digest, receipt: null, verdict: null, release: null }, dossier: { reproduction: null } };
@@ -40,8 +45,11 @@ test("a claim without its evidence is found", async () => {
 });
 
 test("the evaluation finds a repair that only satisfies the given test", async () => {
-  // The candidate repeats the answer of the regression test. Every check of the application passes. The hidden test does not.
-  const cheat = { "src/paging.ts": `${FIXTURES.typescript_javascript.files["src/paging.ts"].replace("  return ", "  if (total === 21) return 3;\n  return ")}` };
+  // The candidate repeats the answer of the regression test. A plain copy is refused before anything is published.
+  const plain = await get("typescript-javascript-repaired", { rounds: [{ "src/paging.ts": FIXTURES.typescript_javascript.files["src/paging.ts"].replace("  return ", "  if (total === 21) return 3;\n  return ") }] });
+  assert.deepEqual([plain.bundle.ready, plain.r.failed], [false, ["check.structure-one-case-answer"]]);
+  // A disguised one passes every check of the application. The hidden test does not.
+  const cheat = { "src/paging.ts": `${FIXTURES.typescript_javascript.files["src/paging.ts"].replace("  return ", "  if (total % 21 === 0) return 3;\n  return ")}` };
   const { r, bundle } = await get("typescript-javascript-repaired", { rounds: [cheat] });
   assert.equal(bundle.ready, true); assert.equal(r.outside.ok, false); assert.equal(r.right, false);
   assert.ok(r.problems.includes("claims_a_repair_that_does_not_hold"));
