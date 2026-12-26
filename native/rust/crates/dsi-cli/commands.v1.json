@@ -13,7 +13,7 @@
       "issue": 119,
       "legacy": "src/assistant/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "authority",
@@ -37,7 +37,7 @@
       "issue": 121,
       "legacy": "src/connectors/github/command.mjs",
       "program": "dsi-engineering",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "contract",
@@ -77,7 +77,7 @@
       "issue": 121,
       "legacy": "src/index/command.mjs",
       "program": "dsi-engineering",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "intake",
@@ -85,7 +85,7 @@
       "issue": 117,
       "legacy": "src/intake/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "release",
@@ -93,7 +93,7 @@
       "issue": 117,
       "legacy": "src/knowledge/release/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "operations",
@@ -133,7 +133,7 @@
       "issue": 118,
       "legacy": "src/research/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "retrieval",
@@ -141,7 +141,7 @@
       "issue": 118,
       "legacy": "src/retrieval/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "route",
@@ -149,7 +149,7 @@
       "issue": 119,
       "legacy": "src/routing/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "inference",
@@ -157,7 +157,7 @@
       "issue": 119,
       "legacy": "src/telemetry/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "serve",

@@ -18,13 +18,14 @@ It needs Git and no Node. `ownership` and `compat` work anywhere inside a checko
 
 | Program | Language | Commands |
 |---|---|---|
-| `dsi` | Rust | `contract`, `compat`, `ownership`, `serve` (native now), `authority` (#114), `anomalies` (#113) |
+| `dsi` | Rust | `contract`, `compat`, `ownership`, `serve` (here now), `authority` (#114), `anomalies` (#113) |
 | `dsi-intelligence` | Python | `intake`, `release` (#117), `research`, `retrieval` (#118), `ask`, `route`, `inference` (#119) |
 | `dsi-engineering` | Go | `github`, `index` (#121), `tasks`, `plan` (#122), `engineer`, `repair`, `operations` (#123) |
 
 - A command that is not ported ends with exit code 6 and `command_not_ported`. It never starts JavaScript. Use the JavaScript version for it until its issue is done.
 - An unknown command ends with exit code 2.
-- To turn a command on, its issue changes `state` to `native` and #109 reviews that.
+- A native command whose program is not installed ends with exit code 6 and `program_not_installed`.
+- To turn a command on, its issue changes `state` to `native` after the comparison below shows no difference, and #109 reviews that.
 
 ### Programs in other languages
 
@@ -43,7 +44,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | Command, from the top of the repository | What it shows |
 |---|---|
 | `cargo test --locked` in `native/rust` | Behaviour and refusals |
-| `python3 migration/cli/differential.py --legacy DIR --dsi PROGRAM --website DIR` | Same text, error code and exit code as the JavaScript version, for every connected command. Use an installed `dsi` for the Python and Go commands |
+| `python3 migration/cli/differential.py --legacy DIR --dsi PROGRAM --website DIR` | Same text, error code and exit code as the JavaScript version, for every connected command. Use an installed `dsi` for the Python and Go commands. `--all` fails when one of their programs is missing |
 | `python3 migration/cli/measure.py --legacy DIR --dsi PROGRAM --website DIR` | Time and memory |
 
 `--legacy` is a clean checkout of the `reference` commit of the [inventory](../legacy-inventory.v1.json) after `npm ci`.

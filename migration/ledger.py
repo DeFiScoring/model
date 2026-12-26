@@ -23,6 +23,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = {".js", ".mjs", ".cjs", ".jsx", ".es6"}
 MANIFESTS = {"package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc", ".nvmrc"}
+# A command is native when its program is in the repository, not only when the list says so.
+PROGRAMS = {
+    "dsi": "native/rust/crates/dsi-cli/src/main.rs",
+    "dsi-engineering": "native/go/cmd/dsi-engineering/main.go",
+    "dsi-intelligence": "native/python/dsi_intelligence/entrypoints/cli.py",
+}
 NEW = ("native/", "migration/", "docs/migration/")
 OID = re.compile(r"[0-9a-f]{40}")
 STATES = ("ported", "kept", "retired", "open", "stale")
@@ -93,7 +99,9 @@ def build(index: dict[str, str], inventory: Any, commands: Any, stores: Any, cla
         files[path] = Row(issue, index.get(path), path not in index)
         if not is_script(path) and path in index:
             files[path].state, files[path].reviewed = "kept", True
-    names: dict[str, tuple[int, bool]] = {c["name"]: (c["issue"], c["state"] == "native") for c in commands["commands"] if c["legacy"]}
+    here = {program for program, file in PROGRAMS.items() if file in index}
+    listed = [c for c in commands["commands"] if c["legacy"]]
+    names: dict[str, tuple[int, bool]] = {c["name"]: (c["issue"], c["state"] == "native" and c["program"] in here) for c in listed}
     kept: dict[str, tuple[int, bool]] = {s["path"]: (s["issue"], False) for s in stores["stores"]}
     seen: set[str] = set()
     for source, document in sorted(claims.items()):
@@ -153,11 +161,7 @@ def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Ro
 
 def is_review(review: Any) -> bool:
     """A place where another person or session wrote down the review. This check cannot tell who wrote it. A person has to."""
-    return (
-        isinstance(review, dict)
-        and str(review.get("url", "")).startswith("https://github.com/DeFiScoring/model/")
-        and OID.fullmatch(str(review.get("revision"))) is not None
-    )
+    return isinstance(review, dict) and str(review.get("url", "")).startswith("https://github.com/DeFiScoring/model/") and OID.fullmatch(str(review.get("revision"))) is not None
 
 
 def load(root: Path) -> Report:
@@ -165,9 +169,7 @@ def load(root: Path) -> Report:
         return json.loads((root / path).read_text(encoding="utf-8"))
 
     claims = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (root / "migration/parity").glob("*.json")}
-    return build(
-        tracked(root), read("migration/legacy-inventory.v1.json"), read("native/rust/crates/dsi-cli/commands.v1.json"), read("migration/stores.v1.json"), claims
-    )
+    return build(tracked(root), read("migration/legacy-inventory.v1.json"), read("native/rust/crates/dsi-cli/commands.v1.json"), read("migration/stores.v1.json"), claims)
 
 
 def table(report: Report) -> str:
@@ -198,9 +200,7 @@ def main() -> int:
     report = load(ROOT)
     if a.fill:
         issue, wanted = int(a.fill[0]), a.fill[1:]
-        entries = {
-            p: r.blob for p, r in report.files.items() if r.issue == issue and r.blob and is_script(p) and any(p == w or p.startswith(w) for w in wanted)
-        }
+        entries = {p: r.blob for p, r in report.files.items() if r.issue == issue and r.blob and is_script(p) and any(p == w or p.startswith(w) for w in wanted)}
         print(json.dumps(entries, indent=2))
         return 0 if entries else 1
     if a.open is not None:
@@ -213,9 +213,7 @@ def main() -> int:
     for text in missing[:50]:
         print(text, file=sys.stderr)
     if a.complete:
-        print(
-            f"{len(missing)} things are missing before a person can decide on the cutover" if missing else "Nothing is missing. A person decides on the cutover"
-        )
+        print(f"{len(missing)} things are missing before a person can decide on the cutover" if missing else "Nothing is missing. A person decides on the cutover")
     return 1 if missing else 0
 
 

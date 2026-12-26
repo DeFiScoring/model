@@ -145,10 +145,14 @@ def main() -> int:
     p.add_argument("--legacy", type=Path, required=True)
     p.add_argument("--dsi", type=Path, required=True)
     p.add_argument("--website", type=Path, required=True)
+    p.add_argument("--all", action="store_true", help="fail when the program of a native command is not installed beside dsi")
     a = p.parse_args()
     legacy = Oracle(a.legacy.resolve()).checkout
     old, new = ["node", str(legacy / "src/cli/dsi.mjs")], [str(a.dsi.resolve())]
     names = [c["name"] for c in COMMANDS if c["legacy"]]
+    programs = a.dsi.resolve().parent.parent / "libexec/dsi"
+    ready = {c["name"]: c["program"] == "dsi" or (programs / c["program"]).exists() for c in COMMANDS if c["legacy"] and c["state"] == "native"}
+    absent = [name for name, here in ready.items() if not here]
     with tempfile.TemporaryDirectory() as folder:
         cases = [[], ["help"], ["--help"], ["taks"], ["zzzzzz"], ["help", "taks"], ["ownership"], ["ownership", "--base", "HEAD~3"], ["ownership", "--base", "none"]]
         cases += [form for name in names for form in (["help", name], [name, "--help"])]
@@ -166,18 +170,19 @@ def main() -> int:
             homes = (Path(folder) / f"old-{number}", Path(folder) / f"new-{number}")
             return [compare(argv, homes) for argv in story]
 
-        # A command that is not connected yet is refused, and the last lines below count that.
-        told = [story for story in stories(Path(folder)) if story[0][0] in NATIVE]
+        # A command without its program is refused, and the last lines below count that.
+        told = [story for story in stories(Path(folder)) if story[0][0] in NATIVE and story[0][0] not in absent]
         with ThreadPoolExecutor(4) as pool:
             differ = [d for d in pool.map(compare, cases) if d]
             differ += [d for found in pool.map(follow, enumerate(told)) for d in found if d]
     for d in differ:
         print(d)
     waiting = [c["name"] for c in COMMANDS if c["state"] == "pending"]
-    refused = [n for n in waiting if run(new, [n], legacy).code == 6]
+    refused = [n for n in waiting + absent if run(new, [n], legacy).code == 6]
     print(f"command lines: {len(cases) + sum(map(len, told))}, {len(differ)} differ")
-    print(f"commands: {len(names) - len(waiting)} of {len(names)} native, {len(refused)} of {len(waiting)} others refused")
-    return 1 if differ or len(refused) != len(waiting) else 0
+    print(f"commands: {len(names) - len(waiting)} of {len(names)} native, {len(absent)} of them without their program here: {' '.join(absent) or 'none'}")
+    print(f"refused: {len(refused)} of {len(waiting) + len(absent)} that cannot run here")
+    return 1 if differ or len(refused) != len(waiting) + len(absent) or (a.all and absent) else 0
 
 
 if __name__ == "__main__":

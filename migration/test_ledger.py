@@ -2,7 +2,7 @@ import copy
 import unittest
 from typing import Any
 
-from ledger import build
+from ledger import PROGRAMS, build
 
 A, B = "a" * 40, "b" * 40
 REVIEW = {"url": "https://github.com/DeFiScoring/model/pull/1", "revision": B}
@@ -11,10 +11,13 @@ INVENTORY = {
     "pending_candidates": [{"path": "src/y/c.mjs", "issue": 111}],
 }
 COMMANDS = {
-    "commands": [{"name": "x", "issue": 109, "state": "native", "legacy": "src/x/a.mjs"}, {"name": "serve", "issue": 109, "state": "native", "legacy": None}]
+    "commands": [
+        {"name": "x", "issue": 109, "program": "dsi", "state": "native", "legacy": "src/x/a.mjs"},
+        {"name": "serve", "issue": 109, "program": "dsi", "state": "native", "legacy": None},
+    ]
 }
 STORES = {"stores": [{"path": "S", "issue": 109}]}
-INDEX = {"src/x/a.mjs": A, "src/x/b.mjs": A, "package.json": A, "docs/x.md": B, "native/x/lib.rs": A, "native/x/test.rs": A}
+INDEX = {"src/x/a.mjs": A, "src/x/b.mjs": A, "package.json": A, "docs/x.md": B, "native/x/lib.rs": A, "native/x/test.rs": A, PROGRAMS["dsi"]: A}
 CLAIM = {"state": "ported", "legacy": {"src/x/a.mjs": A, "src/x/b.mjs": A}, "native": ["native/x/"], "tests": ["native/x/test.rs"], "review": REVIEW}
 DOCUMENT: dict[str, Any] = {
     "schema": "dsi.migration.parity.v1",
@@ -40,9 +43,7 @@ class LedgerTest(unittest.TestCase):
     def test_everything_claimed_and_reviewed(self) -> None:
         r = report()
         self.assertEqual((r.problems, r.complete()), ([], []))
-        self.assertEqual(
-            {p: row.state for p, row in r.files.items()}, {"docs/x.md": "kept", "package.json": "retired", "src/x/a.mjs": "ported", "src/x/b.mjs": "ported"}
-        )
+        self.assertEqual({p: row.state for p, row in r.files.items()}, {"docs/x.md": "kept", "package.json": "retired", "src/x/a.mjs": "ported", "src/x/b.mjs": "ported"})
 
     def test_a_later_fix_makes_a_claim_stale(self) -> None:
         r = report(index={**INDEX, "src/x/a.mjs": B})
@@ -64,6 +65,10 @@ class LedgerTest(unittest.TestCase):
     def test_a_claim_without_review_is_not_complete(self) -> None:
         for review in (None, {}, {"url": "https://example.com", "revision": B}, {"url": REVIEW["url"], "revision": "main"}):
             self.assertEqual(report({"review": review}).complete(), ["src/x/a.mjs: not reviewed", "src/x/b.mjs: not reviewed"])
+
+    def test_a_command_without_its_program_is_not_complete(self) -> None:
+        index = {k: v for k, v in INDEX.items() if k != PROGRAMS["dsi"]}
+        self.assertEqual(report(index=index).complete(), ["command x: not ported"])
 
     def test_refuses_empty_and_wrong_claims(self) -> None:
         wrong: list[tuple[dict[str, Any], str]] = [
