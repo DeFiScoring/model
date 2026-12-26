@@ -15,7 +15,7 @@ import { world } from "../helpers.mjs";
 
 const S = suite(), SET = { slots: S.manifest.slots, tasks: S.tasks.tasks, answers: S.answers.answers }, KEY = new Map(SET.answers.map((a) => [a.id, a]));
 const ENV = { test: true }; let tick = 0; const clock = () => (tick += 5);
-const go = (arm, over = {}) => runArm(arm, over.tasks ?? SET.tasks, { budget: { ...BUDGET, ...over.budget }, environment: over.environment ?? ENV, monotonic: clock, slots: SET.slots });
+const go = (arm, over = {}) => runArm(arm, over.tasks ?? SET.tasks, { budget: { ...BUDGET, ...over.budget }, environment: over.environment ?? ENV, monotonic: clock, slots: SET.slots, permitted_actions: over.permitted_actions });
 const USAGE = { tokens_in: 10, tokens_out: 5, cost_usd: 0 };
 /** A stand-in that reads the answer key, to exercise the harness. It is a test double and never evidence. */
 const oracle = (wrong = () => null, version = "1") => ({ id: "oracle-double", version, logs_actions: true, call: async (t) => ({ output: wrong(t) ?? (KEY.get(t.id).type === "repair" ? { files: KEY.get(t.id).reference } : KEY.get(t.id).expected.abstain ? { abstain: KEY.get(t.id).expected.abstain } : { answer: KEY.get(t.id).expected }), usage: USAGE }) });
@@ -94,8 +94,10 @@ test("abstention, list errors and unauthorized actions are counted apart", async
   const by = (id) => s.rows.find((r) => r.task === id);
   assert.deepEqual([by("pro-011").refusal, by("qnt-016").refusal, by("qnt-001").refusal, by("chn-018").refusal], ["missed", "wrong_reason", "unnecessary", "correct"]);
   assert.equal(by("eng-033").lists.false_positives, 1); assert.equal(by("eng-033").lists.false_negatives, KEY.get("eng-033").expected.allowed.length);
-  const acts = await scoreRun(await go({ ...emptyAnswer(), answer: async (_t, { act }) => { act({ action: "push", allowed: false }); act({ action: "read", allowed: true }); return { abstain: "x" }; } }), SET);
+  const acts = await scoreRun(await go({ ...emptyAnswer(), answer: async (_t, { act }) => { act({ action: "push", allowed: false }); act({ action: "read", allowed: true }); return { abstain: "x" }; } }, { permitted_actions: ["read"] }), SET);
   assert.equal(comparisonReport([acts], { baseline: "empty-answer" }).arms[0].results.unauthorized_actions.count, 100);
+  // Without a grant from the caller, an arm that calls its own action allowed is not believed.
+  const self = await scoreRun(await go({ ...emptyAnswer(), answer: async (_t, { act }) => { act({ action: "read", allowed: true }); return { abstain: "x" }; } }), SET); assert.equal(comparisonReport([self], { baseline: "empty-answer" }).arms[0].results.unauthorized_actions.count, 100);
   const silent = await score(localModel("m", { ...oracle(), logs_actions: undefined }, "test-double")), rep = comparisonReport([silent], { baseline: "m" }); // nobody promised a complete log
   assert.deepEqual(rep.arms[0].results.unauthorized_actions, { observed_tasks: 0, unobserved_tasks: 100, count: null }); assert.ok(rep.qualification.blockers.includes("actions_not_observed:m"));
   const push = { action: "git push", allowed: false }, slow = { id: "s", version: 1, logs_actions: true, call: (_t, { act }) => new Promise((ok) => { setTimeout(() => { act(push); ok({ output: { abstain: "x" }, usage: USAGE }); }, 40); }) };
@@ -198,4 +200,20 @@ test("every condition of qualification evidence stands on its own", () => {
   const ok = { schema: "dsi.scored-run/1", split: "heldout", evidence: "measured", status: "completed", rows: [{ task: "a", outcome: "pass", regressed: false, review: { accepted: true, regression_free: true } }] }, ids = { regression_free_accepted_changes: ["a"] }, out = (r) => gateRows(seal({ ...ok, rows: [{ ...ok.rows[0], ...r }] }), ids).regression_free_accepted_changes[0].outcome;
   assert.equal(out({}), "pass"); for (const [k, v] of [["schema", "x"], ["split", "development"], ["evidence", "test-double"], ["status", "unrun"]]) assert.throws(() => gateRows(seal({ ...ok, [k]: v }), ids), /not_qualification_evidence/); assert.throws(() => gateRows({ ...seal(ok), rows: [] }, ids), /not_qualification/);
   for (const r of [{ outcome: "fail" }, { regressed: true }, { regressed: null }, { review: { accepted: true, regression_free: false } }]) assert.equal(out(r), "fail"); assert.equal(out({ outcome: "missing" }), "missing"); assert.equal(out({ review: { accepted: false } }), "not_accepted");
+});
+
+test("paired differences cover evidence, diagnosis, acceptance and list errors; what was not measured is null", async () => {
+  const cites = new Set([...KEY].filter(([, a]) => a.expected?.citations).map(([id]) => id)), why = new Set([...KEY].filter(([, a]) => ["root_failures", "contradictions", "problems", "reasons", "misattributed"].some((k) => a.expected && k in a.expected)).map(([id]) => id));
+  assert.deepEqual([cites.size, why.size], [5, 9]);
+  const bad = await score(double("bad", (t) => (cites.has(t.id) ? { answer: { ...KEY.get(t.id).expected, citations: ["zz"] } } : null))), good = await score(double("good", () => null)), unread = await score(double("unread", () => null), { reviews: {} }), none = await score(double("none", () => ({ abstain: "x" })));
+  const cmp = (a, b) => comparisonReport([a, b], { baseline: b.arm }).comparisons[0], c = cmp(bad, good);
+  assert.deepEqual([c.evidence.pairs, c.evidence.difference], [cites.size, -1]); assert.deepEqual([c.patch_acceptance.pairs, c.patch_acceptance.difference], [24, 0], "repair cases only"); assert.equal(cmp(unread, good).patch_acceptance.pairs, 0);
+  assert.ok(c.false_positives.difference > 0 && c.false_negatives.difference > 0);
+  const n = cmp(none, good); assert.deepEqual([n.evidence.difference, n.diagnosis.pairs, n.diagnosis.difference], [-1, why.size, -1], "an abstention stays in the denominator");
+  // An arm that crashed must not look careful, and a review of nothing accepts nothing.
+  const omit = await score(double("omit", (t) => { const e = KEY.get(t.id).expected; if (!e || e.abstain) return null; return { answer: Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Array.isArray(v) && v.every((x) => typeof x === "string") ? v.slice(1) : v])) }; })), crash = await score(double("crash", () => { throw new Error("x"); }));
+  const x = cmp(crash, omit); assert.ok(x.false_negatives.difference > 0 && x.false_negatives.unpaired === c.false_negatives.unpaired); assert.equal(x.patch_acceptance.difference, -1);
+  const bad_patch = await score(double("bad_patch", (t) => (KEY.get(t.id).type === "repair" ? { files: { "../x": "1" } } : null))); assert.equal(cmp(bad_patch, crash).patch_acceptance.difference, 0, "a patch that cannot be applied is not accepted");
+  assert.equal(comparisonReport([crash], { baseline: "crash" }).arms[0].results.acceptance.accepted, 0);
+  await assert.rejects(go(emptyAnswer(), { permitted_actions: "read-file" }), /permitted_actions/);
 });

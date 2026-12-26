@@ -28,8 +28,9 @@ function material() {
   for (const [category, kind, n] of MIX) for (let i = 0; i < n; i++) {
     const family = `${kind}-${i}`, answer = { value: words(`${family}:answer`) };
     const e = commit({ task: words(family), answer, family }, { key: KEY, category, kind, mandatory: category !== "engineering", registered_at: BEFORE });
-    entries.push(e); cases.push(D(e.id, "heldout", { family: e.family, root_cause: e.family, lineage: e.id }));
-    answers.push({ id: e.id, type: "json", expected: answer, canary: `canary-${e.id}` });
+    entries.push(e); const canary = `canary-${e.id.replace(/[^A-Za-z0-9]/g, "-")}`;
+    cases.push(D(e.id, "heldout", { text: `${words(e.id)} ${canary}`, family: e.family, root_cause: e.family, lineage: e.id }));
+    answers.push({ id: e.id, type: "json", expected: answer, canary });
   }
   const registry = { schema: "dsi.holdout-registry/2", status: "active", implementation_role: "builder", custodian_role: "custodian", closed_at: BEFORE, notice: "test only", entries };
   const input = { cases: [...developmentRecords(), ...cases], answers, corpora: [{ id: "index", text: "unrelated notes" }], scanned_by: "custodian" };

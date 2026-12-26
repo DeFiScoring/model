@@ -11,8 +11,9 @@
 import { compare, canonicalJson, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
 import { decisionAllows } from "../../src/contracts/index.mjs";
 import { wilson } from "../../src/validation/kernel/stats.mjs";
+import { deciderProblem } from "./record.mjs";
 import { isIdentity, registryProblems } from "./holdout.mjs";
-import { PARAMETERS, answersCovered } from "./contamination.mjs";
+import { PARAMETERS, SCAN_SCHEMA, answersCovered, partitionDigest } from "./contamination.mjs";
 
 export const OUTCOMES = Object.freeze(["pass", "fail", "error", "timeout", "malformed", "abstained", "missing"]);
 const COUNTING = ["rate_max", "zero_count"];
@@ -141,11 +142,14 @@ export function evaluateGate(gate, rows, { accepted_only = false } = {}) {
 const EVIDENCE_KEYS = ["schema", "subject", "level", "split", "source_kind", "measured_at", "evaluator", "operator", "dictionary_digest", "registry_digest", "contamination", "environment_digest", "rows", "digest"];
 
 function scanProblems(c, registry, developmentDigest) {
-  if (!sealed(c) || c.schema !== "dsi.contamination-scan/3" || !isObject(c.checked) || !Array.isArray(c.findings) || typeof c.clean !== "boolean") return ["contamination_scan_missing"];
+  if (!sealed(c) || c.schema !== SCAN_SCHEMA || !isObject(c.checked) || !Array.isArray(c.findings) || typeof c.clean !== "boolean") return ["contamination_scan_missing"];
   const p = [], k = c.checked;
   if (c.clean !== true || c.findings.length) p.push("contaminated");
   if (canonicalJson(c.parameters) !== canonicalJson(PARAMETERS)) p.push("contamination_scan_parameters");
   if (canonicalJson(k.protected_ids) !== canonicalJson(registry.entries.map((e) => e.id).sort(compare))) p.push("contamination_scan_for_other_cases");
+  // The registry decides how many families count. The custodian's scan saw the texts, so both must group the cases alike.
+  if (k.protected_partition !== partitionDigest(registry.entries)) p.push("families_differ_from_scan");
+  if (!Array.isArray(k.without_canary) || k.without_canary.length) p.push("protected_case_without_canary");
   if (k.development_digest !== developmentDigest) p.push("contamination_scan_for_other_development_set");
   if (!Number.isSafeInteger(k.corpus_count) || k.corpus_count < 1 || !answersCovered(c, registry.entries.map((x) => x.id))) p.push("contamination_scan_incomplete");
   if (c.scanned_by !== registry.custodian_role) p.push("contamination_scan_not_by_custodian");
@@ -212,17 +216,18 @@ const refusal = (reason, now) => seal({ schema: "dsi.qualification-assessment/2"
 /**
  * input: { dictionary, registry, developmentDigest, subject, level, scope,
  *          evidence, attestations, builders, now }. `developmentDigest` is the
- * digest of the public suite the private cases were compared with.
+ * digest of the public suite the private cases were compared with. A decision
+ * also needs verifyDecision(decision) and identityOf(name).
  */
 export function assess(all) {
   if (!isObject(all)) return refusal("input_malformed", null);
-  const { decision = null, verifyDecision = null, ...input } = all; let x;
+  const { decision = null, verifyDecision = null, identityOf = null, ...input } = all; let x;
   // Work on a plain copy, so that what is digested is what is judged.
   try { x = JSON.parse(canonicalJson(input)); } catch { return refusal("input_malformed", input?.now); }
-  try { return judge(x, decision, verifyDecision); } catch { return refusal("input_malformed", x.now); }
+  try { return judge(x, decision, verifyDecision, identityOf); } catch { return refusal("input_malformed", x.now); }
 }
 
-function judge({ dictionary, registry, developmentDigest, subject, level, scope, evidence, attestations, builders, now }, decision, verifyDecision) {
+function judge({ dictionary, registry, developmentDigest, subject, level, scope, evidence, attestations, builders, now }, decision, verifyDecision, identityOf) {
   const refusals = dictionaryProblems(dictionary).map((p) => `dictionary:${p}`);
   const L = refusals.length ? null : dictionary.levels.find((l) => l.level === level);
   if (!refusals.length) { if (!L) refusals.push("level_unknown"); else if (!L.gate_set) refusals.push("level_has_no_gates"); }
@@ -254,7 +259,7 @@ function judge({ dictionary, registry, developmentDigest, subject, level, scope,
   // The shared Decision contract covers the whole assessment, including its scope.
   const others = [evidence.operator, evidence.evaluator, subject, registry.implementation_role, registry.custodian_role, ...builders];
   const allowed = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject: body, at: now });
-  const why = !allowed.ok ? `decision_${allowed.reason}` : decision.decided_by.role !== "human-owner" ? "decision_not_by_owner" : !isIdentity(decision.decided_by.id) || others.includes(decision.decided_by.id) ? "decider_not_independent" : typeof verifyDecision !== "function" ? "decision_unverified" : null;
+  const why = !allowed.ok ? `decision_${allowed.reason}` : decision.decided_by.role !== "human-owner" ? "decision_not_by_owner" : !isIdentity(decision.decided_by.id) || others.includes(decision.decided_by.id) ? "decider_not_independent" : typeof verifyDecision !== "function" ? "decision_unverified" : deciderProblem(identityOf, decision.decided_by.id, [evidence.operator, evidence.evaluator, registry.implementation_role, registry.custodian_role, ...builders]);
   let verified = false;
   if (!why) { try { verified = verifyDecision(JSON.parse(canonicalJson(decision))) === true; } catch { verified = false; } }
   const { digest: _d, ...rest } = body;

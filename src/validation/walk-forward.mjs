@@ -1,7 +1,7 @@
 // Walk-forward evaluation with a label embargo. A fold may train on a row only
 // when its label was already known before the test window opened, less the
 // embargo; features must have been known when the prediction was made.
-import { compare as order, seal, utcMs } from "./kernel/canonical.mjs";
+import { compare as order, digest, seal, utcMs } from "./kernel/canonical.mjs";
 import { Q, q, isExact, sum } from "./kernel/rational.mjs";
 import { cohortProblems, eligibleAt } from "./point-in-time.mjs";
 
@@ -103,7 +103,7 @@ export function walkForward({ rows, cohort, plan, predictors, min_events, subjec
   };
   const names = [...new Set(scored.map((x) => x.window))].sort(order);
   return seal({
-    schema: "dsi.walk-forward/1", status: scored.length ? "completed" : "no_usable_fold", problems: [], subject, predictors: Object.keys(all).sort(order), embargo_s: plan.embargo_s,
+    schema: "dsi.walk-forward/1", status: scored.length ? "completed" : "no_usable_fold", problems: [], subject, cohort_digest: digest(cohort), plan_digest: digest(plan), rows_digest: digest(rows), members: cohort.members.length, delisted: cohort.members.filter((m) => m.delisted_at !== null).length, predictors: Object.keys(all).sort(order), embargo_s: plan.embargo_s,
     folds: F.map((f) => ({ start: f.start, train: f.train.length, test: f.test.length, embargoed: f.embargoed, unlabelled: f.test.filter((r) => r.label === null).length, usable: f.usable })),
     overall: report(scored), windows: Object.fromEntries(names.map((w) => [w, report(scored.filter((x) => x.window === w))])),
   });

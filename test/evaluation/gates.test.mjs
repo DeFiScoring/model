@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { scan } from "../../evaluation/protocol/contamination.mjs";
+import { partitionDigest, scan } from "../../evaluation/protocol/contamination.mjs";
 import { commit, opens, registryProblems } from "../../evaluation/protocol/holdout.mjs";
 import { assess, dictionaryProblems, evaluateGate, REQUIRED_GATES } from "../../evaluation/protocol/gates.mjs";
 import { sealed } from "../../src/validation/kernel/canonical.mjs";
@@ -85,10 +85,11 @@ test("gate rules", () => {
   assert.equal(evaluateGate(max, c([0, 0, 0, 0])).status, "pass");
   assert.equal(evaluateGate(max, c([0, 0, 1, 1])).reason, "above_maximum");
 });
+const named = (id) => id;
 test("complete synthetic evidence reaches a pending decision at most, and qualifies only with an authenticated independent decision", () => {
   const w = world(), a = assess(w);
   assert.equal(a.status, "met_pending_decision", a.reason); assert.ok(sealed(a));
-  const ok = approval(a), run = (d, v = () => true) => assess({ ...w, decision: d, verifyDecision: v });
+  const ok = approval(a), run = (d, v = () => true) => assess({ ...w, decision: d, verifyDecision: v, identityOf: named });
   const q = run(ok); assert.equal(q.status, "qualified"); assert.equal(q.scope, "test scope");
   const by = (o) => approval(a, { decided_by: { ...ok.decided_by, ...o } });
   for (const [d, v, why] of [[ok, null, "decision_unverified"], [ok, () => false, "decision_unverified"], [ok, () => "yes", "decision_unverified"], [ok, () => { throw new Error("x"); }, "decision_unverified"],
@@ -97,12 +98,17 @@ test("complete synthetic evidence reaches a pending decision at most, and qualif
     [approval(a, { decided_at: "2026-05-01T00:00:00Z", expires_at: "2026-05-02T00:00:00Z" }), () => true, "decision_decision_expired"], [{ outcome: "allow" }, () => true, "decision_invalid_decision"], [by({ kind: "model" }), () => true, "decision_invalid_decision"]]) {
     const r = run(d, v); assert.equal(r.status, "met_pending_decision"); assert.equal(r.reason, why);
   }
-  assert.equal(assess({ ...w, scope: "wider scope", decision: ok, verifyDecision: () => true }).reason, "decision_subject_changed");
+  for (const other of ["operator", "evaluator", "builder", w.registry.custodian_role, w.registry.implementation_role].filter((x) => x !== "operator" || x === w.evidence.operator)) {
+    assert.equal(assess({ ...w, decision: ok, verifyDecision: () => true, identityOf: (id) => (["owner-1", other].includes(id) ? "ada" : id) }).reason, "decider_not_independent", other);
+    assert.equal(assess({ ...w, decision: ok, verifyDecision: () => true, identityOf: (id) => (id === other ? null : id) }).reason, "identity_unregistered", other);
+  }
+  for (const [identityOf, why] of [[(id) => (id === "owner-1" ? "evaluator" : id), "decider_not_independent"], [(id) => (id === "builder" ? null : id), "identity_unregistered"], [undefined, "identities_unchecked"]]) assert.equal(assess({ ...w, decision: ok, verifyDecision: () => true, identityOf }).reason, why);
+  assert.equal(assess({ ...w, scope: "wider scope", decision: ok, verifyDecision: () => true, identityOf: named }).reason, "decision_subject_changed");
 });
 test("provisional criteria never qualify, even with perfect evidence and an approval", () => {
   const w = world({ dict: dictionary() }), a = assess(w);
   assert.equal(a.status, "met_on_provisional_criteria");
-  assert.equal(assess({ ...w, decision: approval(a), verifyDecision: () => true }).status, "met_on_provisional_criteria");
+  assert.equal(assess({ ...w, decision: approval(a), verifyDecision: () => true, identityOf: named }).status, "met_on_provisional_criteria");
 });
 test("the evidence decides neither which cases count nor their family or kind", () => {
   const refuse = (change, why) => { const a = assess(rework(change)); assert.equal(a.status, "refused", why); assert.ok(a.refusals.some((r) => r.startsWith(why)), `${why} in ${a.refusals}`); };
@@ -119,7 +125,7 @@ test("the evidence decides neither which cases count nor their family or kind", 
   refuse((w) => { R(w)[calc][0].family = "f1"; }, "malformed_row");                                                            // self-declared family
   refuse((w) => { Object.assign(R(w).critical_security_tests[0], { count: 9, passed: false }); }, "malformed_row");
   refuse((w) => { R(w)[calc].push(R(w)[calc][0]); }, "duplicate_case");
-  const one = assess(rework((w) => { for (const e of w.registry.entries) if (e.kind === "security") e.family = w.registry.entries.find((x) => x.kind === "security").family; }));
+  const one = assess(rework((w) => { for (const e of w.registry.entries) if (e.kind === "security") e.family = w.registry.entries.find((x) => x.kind === "security").family; w.evidence.contamination.checked.protected_partition = partitionDigest(w.registry.entries); }));
   assert.equal(one.reason, "critical_security_tests:too_few_families");                                                         // 80 cases of one family
 });
 test("each required fault blocks promotion", () => {
@@ -174,4 +180,33 @@ test("this repository, as it stands, refuses qualification", () => {
   assert.deepEqual(registryProblems(registry), []);
   const a = assess(rework((w) => { w.registry = registry; }, { dict: dictionary() }));
   assert.equal(a.status, "refused"); assert.ok(a.refusals.includes("holdout_registry_not_active"));
+});
+
+// ── attacks found by an independent review ─────────────────────────────────
+test("copies of one text under different family names do not count as independent families", () => {
+  const I = scanInput(), first = {}, kind = new Map(world().registry.entries.map((e) => [e.id, e.kind]));
+  const clones = I.cases.map((c) => { const k = kind.get(c.id); if (!k) return c; first[k] ??= c.text; return { ...c, text: first[k] }; });
+  const s = scan({ ...I, cases: clones }); assert.equal(s.clean, false); assert.ok(s.findings.some((f) => f.code === "families_not_independent"));
+  assert.equal(assess(rework((w) => { w.evidence.contamination = s; })).status, "refused");
+});
+test("the registry and the scan must group the cases into the same families", () => {
+  const I = scanInput(), one = scan({ ...I, cases: I.cases.map((c) => (c.split === "heldout" ? { ...c, family: "one", root_cause: "one", lineage: "one" } : c)) }); assert.equal(one.clean, true);
+  const a = assess(rework((w) => { w.evidence.contamination = one; })); assert.equal(a.status, "refused"); assert.ok(a.refusals.some((r) => r.includes("families_differ_from_scan")), a.refusals.join());
+});
+test("every private case needs its own canary, because a paraphrase leaves no other trace", () => {
+  const I = scanInput(), bad = (change, clean = true) => { const s = scan({ ...I, answers: I.answers.map(change) }); assert.equal(s.clean, clean); const a = assess(rework((w) => { w.evidence.contamination = s; })); assert.equal(a.status, "refused"); assert.ok(a.refusals.some((r) => r.includes("protected_case_without_canary")), a.refusals.join()); };
+  for (const canary of [undefined, "short", " ".repeat(20), "two words are not one token"]) bad((a, i) => (i ? a : { ...a, canary }));
+  bad((a, i) => (i ? a : { ...a, canary: "not-in-the-text-of-the-case" }));
+  bad((a, i) => (i === 1 ? { ...a, canary: I.answers[0].canary } : a), false); // also found as a canary in another case
+});
+test("a copied canary is found in another case, width or with an invisible character", () => {
+  const I = scanInput(), c = I.answers[0].canary, found = (text) => scan({ ...I, corpora: [{ id: "index", text }] }).findings.map((f) => f.code);
+  for (const t of [c, c.toUpperCase(), `${c.slice(0, 9)}\u200b${c.slice(9)}`, `${c.slice(0, 9)}\n${c.slice(9)}`, c.replaceAll("-", " "), c.replaceAll("-", "%2D")]) assert.deepEqual(found(`notes ${t} end`), ["canary_in_corpus"]);
+  assert.deepEqual(found("notes"), []);
+  // One odd value in a file must not stop the scan, nor hide what stands beside it.
+  for (const odd of ['{"n":1e400}', `{"n":1e400,"o":{"note":"${c}"}}`, `${"[".repeat(5000)}${"]".repeat(5000)}`, `${'{"a":'.repeat(3000)}-1e999${"}".repeat(3000)}`]) assert.deepEqual(found(`${odd}\n${c}`), ["canary_in_corpus"], odd.slice(0, 12));
+  const plainAnswer = I.answers.findIndex((a) => a.type !== "repair"), J = { ...I, answers: I.answers.map((a, i) => (i === plainAnswer ? { ...a, expected: { v: 17 } } : a)) };
+  assert.deepEqual(scan({ ...J, corpora: [{ id: "index", text: '{"n":1e400,"deep":[{"v":17}]}' }] }).findings.map((f) => f.code), ["answer_in_corpus"]);
+  const copied = scan({ ...I, cases: I.cases.map((x, i) => (i ? x : { ...x, text: `${x.text} ${c}` })) }); assert.deepEqual(copied.findings.map((f) => [f.code, f.b]), [["canary_in_case", I.cases[0].id]]);
+  for (const v of [NaN, undefined]) assert.ok(scan({ ...I, answers: [{ ...I.answers[0], expected: { v } }, ...I.answers.slice(1)] }).findings.some((f) => f.code === "input_invalid"));
 });
