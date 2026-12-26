@@ -21,7 +21,7 @@ const claims = (parts) => Object.entries(CLAIMS).flatMap(([kind, f]) => { const 
 
 /** parts: { view, dossier, dossier_digest, patch, events }. The same parts give the same bytes. */
 export function buildBundle(parts) {
-  const { view: v, dossier, dossier_digest, patch, events, integration } = parts, { undo } = dossier.request.inputs ?? {};
+  const { view: v, dossier, dossier_digest, patch, events, integration, origin = null } = parts, { undo } = dossier.request.inputs ?? {};
   if (v.task.evidence_ids[0] !== `dossier.${dossier_digest}` || digest(dossier) !== dossier_digest) fail("drift", "dossier_of_another_workflow");
   if (patch && sealOf(patch) !== v.patch_digest) fail("drift", "patch_of_another_candidate");
   const own = claims(parts), blockers = [...(patch ? [] : ["no_candidate"]), ...Object.keys(CLAIMS).filter((k) => !own.some((c) => c.kind === k)).map((k) => `not_${k}`), ...(COMPLETE.includes(v.state) ? [] : [`state_${v.state}`])];
@@ -30,8 +30,8 @@ export function buildBundle(parts) {
     schema: BUNDLE, workflow: v.id, draft: true, simulation: true, qualified: false, authorizes: "nothing", authority: integration, state: v.state, stopped_because: v.reason,
     repo: v.repo, base_sha: v.base_sha, issue: v.issue, family: dossier.request.family, title: v.task.title, dossier_digest, specification_digest: dossier.specification?.digest ?? null,
     patch: patch && { digest: v.patch_digest, files: patch.files.map((x) => ({ path: x.path, before_blob: x.before_blob, after_sha256: sha256(x.after), changed_lines: x.changed_lines, diff: x.diff })) },
-    claims: own, checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
-    limitations: [...new Set([...(v.receipt?.limitations ?? []), "Tests are the main evidence. Behavior that no test covers can still be wrong.", "GitHub, CI, reviewers and approvals were simulated."])],
+    origin, claims: own, checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
+    limitations: [...new Set([...(v.receipt?.limitations ?? []), ...(origin?.generation ? ["A model that is not qualified wrote this patch."] : []), "Tests are the main evidence. Behavior that no test covers can still be wrong.", "GitHub, CI, reviewers and approvals were simulated."])],
     rollback: patch ? [`After a merge: revert the merge commit. That restores ${patch.files.filter((x) => x.before_blob).length} changed files and removes ${patch.files.filter((x) => !x.before_blob).length} new ones.`, ...(undo ?? []), `Before a merge: close the draft and delete its branch. Its head is ${v.head}.`] : [],
     undone: v.state === "rolled_back" ? { left_visible: v.residue.map((r) => r.kind) } : null, blockers,
   };

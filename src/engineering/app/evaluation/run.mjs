@@ -67,7 +67,7 @@ export async function runWorkflow(s, { WorldType = World, onBundle = null } = {}
       return { bench, options: { ...bench.engineOptions({ task }), ownership: (p) => ownerOf(ownership, p) }, close: () => bench.close() };
     };
     const keep = ({ ledger, view, extra, world, died }) => {
-      const { bench } = extra, parts = { view, dossier, dossier_digest: prepared.digest, patch: bench.patch(view), events: ledger.events(view.id), integration: world.authority.kind };
+      const { bench } = extra, parts = { view, dossier, dossier_digest: prepared.digest, patch: bench.patch(view), origin: bench.origin(view), events: ledger.events(view.id), integration: world.authority.kind };
       const bundle = buildBundle(parts), text = renderBundle(bundle), problems = claimProblems(bundle, parts), final = parts.patch && patched(readTree(clone, head), parts.patch);
       const real = view.state === "completed_simulation" ? outside(final, f.oracle) : null;
       if (f.test && final && view.state === "completed_simulation" && final.get(REGRESSION) !== f.test) problems.push("regression_test_changed");

@@ -24,14 +24,14 @@ export const filesOf = (patch) => patch.files.map((f) => ({ path: f.path, mode: 
 /** The scheduler seals the patch under the same digest that the lifecycle and the reviewers use. */
 export const sealOf = (patch) => patchDigest({ repo: patch.repo, base_sha: patch.base_sha, files: filesOf(patch) });
 
-/** Task of the lifecycle for a ready dossier. The budget comes from the family, not from the request. */
-export function taskFor({ dossier, digest: d }, { wf, at }) {
+/** Task of the lifecycle for a ready dossier. The budget comes from the family, not from the request. Without max_tokens no model can write. */
+export function taskFor({ dossier, digest: d }, { wf, at, max_tokens = 0 }) {
   if (dossier.schema !== DOSSIER || dossier.status !== "ready") fail("refused", "dossier_not_ready");
   const f = family(dossier.request.family);
   return assertContract("task", {
     schema: "dsi.task.v1", id: `task.${wf.slice(3)}`, parent: null, title: dossier.issue.title.slice(0, 200) || "Untitled", goal: `${f.label}: meet the acceptance criteria of issue ${dossier.issue.number}.`, profile: profileFor(f.work, "write"), mode: "write", state: "scoped",
     target: { repo: dossier.repo, base_sha: dossier.base_sha }, scope: { read: [...new Set([...dossier.request.write, ...dossier.request.targets.map((t) => t.split("#")[0])])].sort(compare), write: dossier.request.write, exclude: [] }, depends_on: [], evidence_ids: [`dossier.${d}`], missing_evidence: [],
-    budget: { max_steps: 50, max_wall_ms: 3600_000, max_tokens: 0, ...f.limits }, lease: null, checkpoint: null, terminal_reason: null, created_at: at, updated_at: at,
+    budget: { max_steps: 50, max_wall_ms: 3600_000, max_tokens, ...f.limits }, lease: null, checkpoint: null, terminal_reason: null, created_at: at, updated_at: at,
   });
 }
 
@@ -47,9 +47,11 @@ export class Workbench {
   #store; #dir; #cache = new Map();
   /**
    * actors: { lead, writer, verifier, security }. writer(context) → { method, changes: Map path → text } or null.
+   * The writer can be asynchronous. It gets copies, and no clone, verifier or later result. `generation` in its result is sealed with the candidate.
    * stopped() → null or a code. It is asked before every lease. crash(point, kind) imitates a dying process in tests.
    */
   constructor({ dir, anchorDir, clone, actors, writer = searchWriter, clock, stopped = () => null, crash = () => {}, waitMs = 30_000 }) {
+    const ids = Object.values(actors).map((a) => a.id); if (new Set(ids).size !== ids.length) fail("refused", "writer_and_verifier_must_differ");
     Object.assign(this, { clone, actors, writer, clock, stopped, crash, waitMs }); this.#dir = path.join(dir, "dossiers");
     for (const d of [this.#dir, anchorDir]) mkdirSync(d, { recursive: true, mode: 0o700 });
     this.#store = new TaskStore(path.join(dir, "tasks.sqlite"), { anchor: path.join(anchorDir, "tasks-anchor.json"), digestOf: sealOf });
@@ -75,6 +77,9 @@ export class Workbench {
   #round(v) { return v.candidates.lastIndexOf(v.patch_digest); }
   patch(v, round = this.#round(v)) { return round < 0 ? null : this.#store.candidate(this.#id(v, round))?.body ?? null; }
 
+  /** How the current candidate was made: { method, generation? }. */
+  origin(v, round = this.#round(v)) { return round < 0 ? null : this.#store.candidate(this.#id(v, round))?.context ?? null; }
+
   async #prepare(v) {
     const s = this.#store, round = v.candidates.length, id = this.#id(v, round), { lead, writer: actor } = this.actors, now = () => this.#iso();
     if (!s.list().some((t) => t.id === id)) s.propose({ ...v.task, id, state: "proposed", title: `${v.task.title.slice(0, 180)} (round ${round + 1})`, created_at: now(), updated_at: now() }, lead, now());
@@ -87,7 +92,7 @@ export class Workbench {
       // One worktree for each workflow. Overlapping work of other workflows waits as well, because their files overlap.
       const { fencing_token: token } = await leaseWhenFree(s, id, { worktree: `replica.${v.id.slice(3)}`, actor, ttlMs: TTL_MS, waitMs: this.waitMs, clock: now, stopped: this.stopped });
       s.start(id, actor, now(), token);
-      try { this.#write(v, id, round, token); } catch (e) {
+      try { await this.#write(v, id, round, token); } catch (e) {
         // A known refusal gives the lease back. After anything else it has to expire, because nobody knows what is still running.
         if (e instanceof Escalation) s.cancel(id, lead, now()); else if (e instanceof DsiError) s.release(id, actor, token, now());
         throw e;
@@ -95,11 +100,13 @@ export class Workbench {
     }
     return filesOf(s.candidate(id).body);
   }
-  #write(v, id, round, token) {
+  async #write(v, id, round, token) {
     const { dossier, tree, good, files } = this.dossier(v), task = this.#store.get(id), { test } = dossier.request;
     this.crash("while_writing", "writer");
     const feedback = { receipt: v.receipt && { result: v.receipt.result, failed: v.receipt.checks.filter((c) => c.outcome !== "passed").map((c) => c.id) }, objections: v.verdict?.objections ?? [], ci: v.analysis && { kind: v.analysis.kind } };
-    const made = this.writer({ dossier, tree, good, files, round, feedback, budget: task.budget, scope: task.scope });
+    // Copies: a writer cannot change the facts that the verifier uses later.
+    const made = await this.writer({ ...structuredClone({ dossier, tree, good, files, round, feedback, budget: task.budget, scope: task.scope }), task_id: id });
+    const why = this.stopped(); if (why) fail("refused", why);
     if (made?.method === null) throw new Escalation("writer_is_not_sure");
     if (!made?.changes?.size) throw new Escalation("writer_has_no_candidate");
     // The regression test comes from the request. A writer that changes it changes the question.
@@ -107,7 +114,7 @@ export class Workbench {
     const patch = makePatch({ repo: dossier.repo, base: dossier.base_sha, tree, changes: new Map([...made.changes, ...(test?.content ? [[test.path, test.content]] : [])]) });
     const bad = patchProblems(patch, task, tree);
     if (bad.length) throw new Escalation(`candidate_${bad[0]}`);
-    this.#store.submit(id, this.actors.writer, token, patch, this.#iso(), { method: made.method });
+    this.#store.submit(id, this.actors.writer, token, patch, this.#iso(), { method: made.method, ...(made.generation ? { generation: made.generation } : {}) });
     this.crash("after_sealing", "writer");
   }
 

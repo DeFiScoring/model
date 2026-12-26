@@ -79,6 +79,16 @@ For a dependency upgrade, the application prepares code that works with both ver
 
 - `searchWriter` is the deterministic search of #17. When an edit fits the test but nothing shows that it is meant, it stops with `writer_is_not_sure`.
 - `proposals` takes candidates from outside, one for each round. A person or an agent can write them. They get the same checks.
+- `modelWriter` asks one local model through the gateway of #13. `openLocalModel` starts only when the operator sets `allow_unqualified`. No model is qualified.
+
+The model gets one prompt and returns one JSON object. Generation, execution and verification stay apart:
+
+- The prompt holds the target files, the suspects, the regression test, the failure, and released text that is still current. A file that looks like it holds a secret stops the work.
+- The model gets no clone, no tool and no write access. It works on copies, so it cannot change what the verifier uses.
+- An edit must fit exactly once in a file that it was shown. Anything else makes the whole answer unusable.
+- Time, tokens and rounds have limits. `taskFor` gives a task no tokens unless the host asks for them.
+- The digests of the request, the answer, the model and each shown file are sealed with the candidate and stand in the draft. The draft says that a model which is not qualified wrote it.
+- The writer and the verifier must have different identities. What the model says about its own patch is not evidence.
 
 A candidate cannot change its regression test, any existing test, a package file, a workflow or a contract.
 
@@ -105,7 +115,7 @@ One workflow takes about 0.6 seconds (median) and 1.1 seconds (95th percentile).
 ## Limits
 
 - The same author wrote the fixtures, the candidates, the hidden tests and the application. The fixtures are small.
-- No model writes candidates. The correct ones in the evaluation are supplied.
+- No real model has written a candidate. The tests use a scripted backend, which proves the connection and not a model. The correct candidates in the evaluation are supplied.
 - The simulated reviewers follow a script. They do not judge the code.
 - `node:test` files ending in `.mjs` are the only regression tests. Workers, D1, KV and queues are small stand-ins.
 - `prepare` refuses to run code of repositories that are not named `example/...`. Real code needs the qualified runner of [#14](https://github.com/DeFiScoring/model/issues/14).
