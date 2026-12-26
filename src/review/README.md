@@ -37,6 +37,24 @@ Missing evidence is `not_run`. The result is then `incomplete`, never `passed`.
 
 Pass the `files` from `openLeasedWorktree().finish()` to `makeCandidate`. The verification plan belongs to the verifier. Do not give it to the writer. `findings` holds only codes and paths, so it may go back to the writer.
 
+## Kinds of evidence
+
+`evidenceReport()` lists what stands behind a patch and what is missing. It never says "qualified".
+
+| Kind | Counts as |
+|---|---|
+| `automated-test` | A registered verifier ran it and signed the receipt |
+| `model-review` | Nothing. A model says so, unsigned or not independent |
+| `independent-agent-review` | A signed review by a registered model or tool that is neither author nor verifier |
+| `human-review` | The same by a person. A review, not an approval |
+| `human-approval` | Only the ledger of `src/authority` can say so |
+
+`handoff()` gives a second verifier the revision and digests to repeat the verdict. It never holds the plan, because the author could read it there.
+
+## Independence
+
+Pass `identityOf` from the trust policy. Then a second name of the author is still the author, and one person cannot give both reviews. Without it, only names are compared.
+
 Writer, verifier, reviewers and submitter must be different actors. The broker enforces this per task for writer, verifier and submitter.
 
 ## Submission
@@ -53,7 +71,7 @@ Writer, verifier, reviewers and submitter must be different actors. The broker e
 
 - **Real GitHub behaviour.** The mock proves this code, not the service.
 - **Dependencies.** The jail has Node and a few shell tools. A project that needs `node_modules` cannot run its suite yet.
-- **Static rules** find known patterns. Test checks count words, so a weaker assertion with the same count passes. That is what the code review is for.
+- **Static rules** find known patterns. The checks for weakened tests are a hint, not proof: they read text and do not know which assertions run. So a weaker assertion with the same count passes, and so does one inside `try` or in a function that nobody calls. A sound patch can fail too, for example with a new `skip:` field in its test data. That is what the code review is for.
 - **Special-cased patches.** A patch that recognises the verifier's inputs can still pass.
-- **Independence** is by name and key. Two names for one model or person are not detected.
+- **Independence** depends on the registry. Two registrations for one model or person are not detected.
 - **Python and Solidity** patterns exist in the rules, but only JavaScript was exercised.

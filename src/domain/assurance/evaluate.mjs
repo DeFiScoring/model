@@ -19,12 +19,16 @@ const CAUSE = {
 };
 export const CAUSES = Object.freeze({ ...CAUSE });
 
-const executed = (recs, cut) => recs.filter((r) => r.kind === "change" && r.stage === "executed" && r.confidence !== "retracted" && instant(r.effective_at) <= cut)
+/** Records by kind and ID. A frozen view cannot change, so its index is kept: many claims are asked about one view. */
+const indexes = new WeakMap(), index = (recs) => { if (indexes.has(recs)) return indexes.get(recs); const kind = (k) => recs.filter((r) => r.kind === k), x = { byId: new Map(recs.map((r) => [r.id, r])), change: kind("change"), incident: kind("incident"), executed: new Map() }; if (Object.isFrozen(recs)) indexes.set(recs, x); return x; };
+const get = (recs, kind, id) => { const r = index(recs).byId.get(id); return r?.kind === kind ? r : undefined; };
+const executed = (recs, cut) => { const x = index(recs); if (!x.executed.has(cut)) x.executed.set(cut, inOrder(x.change, cut)); return x.executed.get(cut); };
+const inOrder = (changes, cut) => changes.filter((r) => r.stage === "executed" && r.confidence !== "retracted" && instant(r.effective_at) <= cut)
   .sort((a, b) => instant(a.effective_at) - instant(b.effective_at) || compare(a.id, b.id));
 
 /** Code in force over time for one deployment, following a beacon when there is one. */
 export function codeIntervals(recs, deploymentId, cut, seen = new Set()) {
-  const d = recs.find((r) => r.kind === "deployment" && r.id === deploymentId);
+  const d = get(recs, "deployment", deploymentId);
   if (!d || instant(d.effective_at) > cut) return { problem: "deployment_unknown", intervals: [] };
   if (d.proxy === "unknown") return { problem: "proxy_unresolved", intervals: [] };
   const own = executed(recs, cut).filter((c) => c.surface === "implementation" && c.subject_id === deploymentId);
@@ -41,10 +45,10 @@ export function codeIntervals(recs, deploymentId, cut, seen = new Set()) {
 
 /** Everything a deployment, or anything a claim assumes, depends on, directly or not. Cycles end the walk. */
 export function dependencyClosure(recs, deploymentId, assumed = []) {
-  const by = new Map(recs.filter((r) => r.kind === "deployment").map((d) => [d.id, d])), found = new Map(), queue = [[deploymentId, []]];
+  const found = new Map(), queue = [[deploymentId, []]];
   for (const a of assumed) if (a !== deploymentId && !found.has(a)) { found.set(a, []); queue.push([a, []]); }
   while (queue.length) {
-    const [id, path] = queue.shift(), d = by.get(id);
+    const [id, path] = queue.shift(), d = get(recs, "deployment", id);
     for (const next of d ? [...d.depends_on, ...(d.beacon_id ? [d.beacon_id] : [])] : []) if (next !== deploymentId && !found.has(next)) { found.set(next, [...path, id]); queue.push([next, [...path, id]]); }
   }
   return found;
@@ -55,7 +59,7 @@ export function dependencyClosure(recs, deploymentId, assumed = []) {
  * @param knownAt what the reader could know. Leave it out to use effectiveAt.
  */
 export function evaluate(register, { claim_id, effectiveAt, knownAt = effectiveAt }) {
-  const recs = register.asKnown(knownAt), cut = instant(effectiveAt), claim = recs.find((r) => r.kind === "claim" && r.id === claim_id);
+  const recs = register.asKnown(knownAt), cut = instant(effectiveAt), claim = get(recs, "claim", claim_id);
   if (!claim) return deepFreeze({ claim_id, state: "unknown_claim", reasons: [], may_show_as_verified: false });
   const reasons = [], add = (cause, r, extra = {}) => reasons.push({ cause, state: CAUSE[cause], record_id: r?.id ?? null, effective_at: r?.effective_at ?? null, known_at: r?.known_at ?? null, ...extra });
   const start = instant(claim.effective_at), scope = claim.scope;
@@ -77,11 +81,11 @@ export function evaluate(register, { claim_id, effectiveAt, knownAt = effectiveA
   if (code.problem) add(code.problem, claim);
   else if (scope.code_hash === null) add("scope_code_unknown", claim);
   else {
-    const now = code.intervals.at(-1), matches = code.intervals.filter((i) => i.code_hash === scope.code_hash), nowRec = recs.find((r) => r.id === now.by);
+    const now = code.intervals.at(-1), matches = code.intervals.filter((i) => i.code_hash === scope.code_hash), nowRec = index(recs).byId.get(now.by);
     if (now.code_hash === null) add("code_hash_unknown", nowRec);
     else if (now.code_hash !== scope.code_hash) {
       if (!matches.length) add("scope_mismatch", nowRec);
-      else { const after = code.intervals[code.intervals.indexOf(matches.at(-1)) + 1]; add("implementation_changed", recs.find((r) => r.id === after.by)); }
+      else { const after = code.intervals[code.intervals.indexOf(matches.at(-1)) + 1]; add("implementation_changed", index(recs).byId.get(after.by)); }
     } else if (code.intervals.some((i, k) => i.code_hash !== scope.code_hash && k + 1 < code.intervals.length && instant(code.intervals[k + 1].from) > start)) add("reverted_to_reviewed_code", nowRec);
   }
 
@@ -89,8 +93,8 @@ export function evaluate(register, { claim_id, effectiveAt, knownAt = effectiveA
   const reach = dependencyClosure(recs, claim.deployment_id, claim.assumes.map((a) => a.subject_id)), assumed = new Set(claim.assumes.map((a) => `${a.subject_id}|${a.surface}`));
   const relevant = (c) => c.subject_id === claim.deployment_id || reach.has(c.subject_id);
   const facts = (r) => canonical(Object.fromEntries(Object.entries(r).filter(([k]) => !["revision", "known_at", "citations"].includes(k))));
-  const atReview = register.asKnown(claim.effective_at), lateNews = (r) => { const then = atReview.find((x) => x.kind === r.kind && x.id === r.id); return !then || facts(then) !== facts(r); }; // the reviewer could not have read it in this form
-  const beacons = new Set(); for (let d = recs.find((r) => r.id === claim.deployment_id); d?.beacon_id && !beacons.has(d.beacon_id); d = recs.find((r) => r.id === d.beacon_id)) beacons.add(d.beacon_id);
+  const atReview = register.asKnown(claim.effective_at), lateNews = (r) => { const then = get(atReview, r.kind, r.id); return !then || facts(then) !== facts(r); }; // the reviewer could not have read it in this form
+  const beacons = new Set(); for (let d = index(recs).byId.get(claim.deployment_id); d?.beacon_id && !beacons.has(d.beacon_id); d = index(recs).byId.get(d.beacon_id)) beacons.add(d.beacon_id);
   const byCode = (c) => c.surface === "implementation" && (c.subject_id === claim.deployment_id || beacons.has(c.subject_id)); // judged by code hash above
   for (const c of executed(recs, cut)) {
     if (!relevant(c)) continue;
@@ -100,17 +104,17 @@ export function evaluate(register, { claim_id, effectiveAt, knownAt = effectiveA
     else if (byCode(c)) continue;
     else add("undeclared_dependency_changed", c, { surface: c.surface, via: reach.get(c.subject_id) ?? [] });
   }
-  const mine = recs.filter((r) => r.kind === "change" && relevant(r) && r.confidence !== "retracted");
+  const mine = index(recs).change.filter((r) => relevant(r) && r.confidence !== "retracted");
   for (const x of mine) if (x.stage === "cancelled" && x.proposal_id && instant(x.effective_at) <= cut) {
     const e = mine.find((y) => y.stage === "executed" && y.proposal_id === x.proposal_id && instant(y.effective_at) >= instant(x.effective_at) && instant(y.effective_at) <= cut);
     if (e) add("execution_after_cancellation", e);
   }
-  for (const i of recs) if (i.kind === "incident" && i.confidence !== "retracted" && instant(i.effective_at) <= cut && i.subject_ids.some((s) => s === claim.deployment_id || reach.has(s))) {
+  for (const i of index(recs).incident) if (i.confidence !== "retracted" && instant(i.effective_at) <= cut && i.subject_ids.some((s) => s === claim.deployment_id || reach.has(s))) {
     if (i.confidence === "disputed") add("incident_disputed", i);
     else if (instant(i.effective_at) >= start) add("incident_after_review", i);
     else if (lateNews(i)) add("incident_disclosed_after_review", i);
   }
-  const nowDep = recs.find((r) => r.kind === "deployment" && r.id === claim.deployment_id), then = register.asKnown(register.history(claim_id)[0].known_at), thenDep = then.find((r) => r.kind === "deployment" && r.id === claim.deployment_id);
+  const nowDep = get(recs, "deployment", claim.deployment_id), then = register.asKnown(register.history(claim_id)[0].known_at), thenDep = get(then, "deployment", claim.deployment_id);
   const deps = (d) => [...d.depends_on, d.beacon_id ?? ""].sort(compare).join("|"), names = (rs) => [...dependencyClosure(rs, claim.deployment_id, claim.assumes.map((a) => a.subject_id)).keys()].sort(compare).join("|");
   if (nowDep && thenDep && (deps(nowDep) !== deps(thenDep) || names(recs) !== names(then))) add("dependency_record_changed", nowDep);
   if (claim.claim_type === "internal_review") add("not_independent", claim);

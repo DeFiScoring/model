@@ -4,6 +4,8 @@ Checked on 25 December 2026 against `main` at `194aad0cae70daed2ab85dbfd0430785f
 
 **None of these issues can be closed yet.** Each one asks a second person to repeat the checks from a clean checkout. That has not happened. A merged pull request does not replace it.
 
+The [matrix](matrix.md) is newer. It lists every requirement with the verdict of an independent agent, the repairs and what is still open.
+
 | Issue | Criterion | Tests that show it | Still open |
 |---|---|---|---|
 | #2 | Every row resolves or is an explicit gap, and a second build is the same | `test/compat`: "classifies implemented, provisional, unmerged and missing…", "the lock does not depend on map order…" | Independent repeat. The website has no license file |

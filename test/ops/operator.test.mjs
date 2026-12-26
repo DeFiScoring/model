@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { signDecision } from '../../policy/capabilities/approval.mjs';
+import { openAuthority } from '../../policy/capabilities/authority.mjs';
 import { createBackup, removePartials } from '../../ops/runbooks/backup.mjs';
 import { main } from '../../ops/runbooks/dsi-ops.mjs';
 import { partition, putEvidence, readEvidence } from '../../ops/runbooks/evidence-store.mjs';
@@ -97,4 +98,21 @@ test('the runbooks name only commands and drills that exist', async () => {
   const text = readFileSync(new URL('../../ops/runbooks/README.md', import.meta.url), 'utf8') + readFileSync(new URL('../../ops/runbooks/INCIDENT.md', import.meta.url), 'utf8');
   const used = new Set([...text.matchAll(/dsi-ops\.mjs ([a-z-]+)/g)].map((m) => m[1])); assert.ok(used.size >= 9);
   for (const name of used) { let out = ''; await main([name, '--unknown'], (s) => { out += s; }); assert.doesNotMatch(out, /commands:/, name); }
+});
+
+test('stop: works on running processes also when the authority cannot be opened', { timeout: 60_000 }, async (t) => {
+  const { at, run, state } = place(t); await run('init', ...state); const a = openAuthority({ dir: at('authority'), anchorDir: at('anchor') }); t.after(() => a.close());
+  assert.equal(a.stopping(), false); chmodSync(at('authority'), 0o750);
+  const r = await run('stop', ...state, '--by', 'owner', '--reason', 'drill', '--runner', at('none')); assert.deepEqual([r.ok, r.halted, r.announced, r.authority], [false, false, true, 'authority_permissions']);
+  assert.equal(a.stopping(), true, 'a process that was already open refuses from now on'); assert.throws(() => a.tx(() => {}), { code: 'halted' });
+  chmodSync(at('authority'), 0o700); const again = await run('stop', ...state, '--by', 'owner', '--reason', 'drill', '--runner', at('none')); assert.deepEqual([again.halted, a.stopping(), a.meta().halted], [true, false, 1]);
+});
+
+test('restore: plain files need a check or an explicit word, and unfinished writes do not come back', async (t) => {
+  const { at, run, state } = place(t); await run('init', ...state); mkdirSync(at('notes')); writeFileSync(at('notes/a'), 'a'); putEvidence(at('knowledge'), evidence('claim.kept')); writeFileSync(at('knowledge/.tmp-0011'), 'withdrawn text');
+  assert.throws(() => putEvidence(at('knowledge'), evidence('claim.kept', { admission: 'revoked' })), { code: 'withdraw_with_revoke' });
+  await run('backup', '--out', at('backup'), '--anchor', at('anchor'), '--revision', REV, '--store', `authority:authority=${at('authority')}`, '--store', `knowledge:evidence=${at('knowledge')}`, '--store', `notes:files=${at('notes')}`);
+  const restore = (...more) => run('restore', '--backup', at('backup'), '--to', at('restored'), '--anchor', at('anchor'), ...more);
+  assert.equal((await restore()).error, 'store_needs_a_check'); assert.equal(existsSync(at('restored')), false);
+  assert.deepEqual((await restore('--unchecked', 'notes')).unchecked, ['notes']); assert.equal(existsSync(at('restored/knowledge/.tmp-0011')), false);
 });

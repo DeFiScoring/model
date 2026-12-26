@@ -39,11 +39,20 @@ export const debtOf = (principal, borrowIndex) => down(principal, borrowIndex, I
 export const principalOf = (debt, borrowIndex) => mulDiv(debt, INDEX_SCALE, borrowIndex, "ceil");
 
 /**
+ * The most base that can be borrowed on top of `debt`. Borrowing makes a new principal, which rounds up,
+ * so the largest principal within the limit is found first. The market's smallest loan is not checked.
+ */
+function room(debt, borrowing, { price, scale }, borrowIndex) {
+  const debtCap = ((borrowing + 1n) * scale - 1n) / price, principalCap = ((debtCap + 1n) * INDEX_SCALE - 1n) / borrowIndex, most = debtOf(principalCap, borrowIndex);
+  return most > debt ? most - debt : 0n;
+}
+
+/**
  * account: { principal (borrowed, positive), borrowIndex, base: { price, scale }, assets: [{ balance, price, scale, borrowFactor, liquidateFactor, liquidationFactor }] }
  * An unread balance or price must stop the caller. It is refused here and never counted as zero.
  */
 export function account({ principal, borrowIndex, base, assets }) {
-  positive(base.price, "missing_price"); positive(base.scale, "bad_scale"); positive(borrowIndex, "bad_index");
+  positive(base.price, "missing_price"); positive(base.scale, "bad_scale"); if (typeof borrowIndex !== "bigint" || borrowIndex < INDEX_SCALE || borrowIndex > U64_MAX) throw new FixedError("bad_index");
   if (typeof principal !== "bigint" || principal < 0n) throw new FixedError("bad_principal");
   const debt = debtOf(principal, borrowIndex), debtValue = down(debt, base.price, base.scale);
   let collateral = 0n, borrowing = 0n, liquidation = 0n;
@@ -59,11 +68,12 @@ export function account({ principal, borrowIndex, base, assets }) {
     liquidatable: principal > 0n && liquidation < debtValue, collateralized: principal === 0n || borrowing >= debtValue,
     // A ratio for display. The contract compares the two sums and has no health factor.
     health: debtValue === 0n ? null : { numerator: liquidation, denominator: debtValue },
-    capacity: borrowing > debtValue ? down(borrowing - debtValue, base.scale, base.price) : 0n,
+    capacity: room(debt, borrowing, base, borrowIndex),
   };
 }
 /** What `absorb` does: all collateral is seized, and debt that it does not cover is left to the reserves. */
 export function absorb(position) {
+  if (!position.assets.every((x) => typeof x.liquidationFactor === "bigint" && x.liquidationFactor >= 0n && x.liquidationFactor <= WAD)) throw new FixedError("bad_factor");
   const a = account(position);
   if (!a.liquidatable) return { absorbed: false };
   const credit = position.assets.reduce((n, x) => n + (x.balance === 0n ? 0n : down(down(x.balance, x.price, x.scale), x.liquidationFactor, WAD)), 0n);

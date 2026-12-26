@@ -1,6 +1,6 @@
 // Checks the lending readers that the product serves, at a pinned revision.
 //
-//   DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/live/compare.mjs
+//   DSI_WEBSITE_REPO=DIR node evaluation/network-coverage/live/compare.mjs [current|before]
 //
 // All chain answers are invented. A case shows what the code does with an
 // answer. It does not show that a user met it. Exit 1: a result changed from
@@ -15,7 +15,9 @@ import { WAD } from "../../../src/domain/lending/fixed.mjs";
 import { prng } from "../generate.mjs";
 import { runLimited, withPinned } from "../upstream/launch.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url)), LOCK = JSON.parse(readFileSync(join(here, "lock.json"), "utf8"));
+const here = dirname(fileURLToPath(import.meta.url)), lock = (name) => JSON.parse(readFileSync(join(here, name), "utf8"));
+/** `before` is website main of 2026-12-25, where the gaps were found. `current` is main of 2026-12-26. */
+const LOCKS = { before: lock("lock.json"), current: lock("lock.current.json") };
 const USER = "ab".repeat(20).padStart(64, "0");
 // Public contract addresses from the website's registry, for Ethereum and Base.
 const COMET = "0xc3d688b66703497daa19211eedff47f25384cdc3", AAVE = { ethereum: "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2", base: "0xa238dd80c259a72e81d7e4664a9801593f98d1c5" }, BLUE = "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb";
@@ -48,26 +50,41 @@ function blueReads({ shares, collateral }, m, price) {
 }
 const full = cometReads(TWO), book = { borrowAssets: 1000n * USDC, borrowShares: 1000n * USDC * 1_000_000n, lltv: (80n * WAD) / 100n }, mine = { shares: 100n * USDC * 1_000_000n, collateral: WAD };
 const PRICE = 150n * 10n ** 24n; // 150 loan units (6 decimals) for one collateral unit (18 decimals)
-const read = (reads, logs = []) => ({ what: "read", reads, logs }), alert = (reads) => ({ what: "alert", reads });
+const read = (reads, logs = []) => ({ what: "read", reads, logs }), alert = (reads) => ({ what: "alert", reads }), state = (reads, snapshot) => ({ what: "alert_state", reads, snapshot });
 const hf = (x) => (typeof x === "number" ? Number(x.toPrecision(12)) : x ?? null);
 const seen = (p) => ({ position: p.hasPosition, hf: hf(p.healthFactor), ...(p.unknown ? { unknown: true } : {}) });
 
-/** `site` is what the pinned revision gives. `want` is what the inputs support. */
+const page = (x) => ({ band: x.band, complete: x.complete, partial_score: x.partial });
+/** Two Morpho markets with a debt. The second one is worse, and none of its three reads answers. */
+const ID2 = `0x${"2e".repeat(32)}`, TWO_LOGS = [...LOGS, { topics: [LOGS[0].topics[0], ID2, `0x${USER}`] }];
+const secondUnread = Object.fromEntries([`0x93c52062${ID2.slice(2)}${USER}`, `0x5c60e39a${ID2.slice(2)}`, `0x2c3c9157${ID2.slice(2)}`].map((k) => [`${BLUE}:${k}`, null]));
+const AT_LIMIT = cometReads({ ...TWO, principal: 1790n * USDC }), HEALTHY = aaveReads("ethereum", 300n * E8, 80n * E8, 3n * WAD);
+
+/** `site` is what the first revision gives, `now` what the current one gives where it changed. `want` is what the inputs support. */
 export const CASES = Object.freeze([
   { id: "compound_complete", steps: [read(full)], got: ([x]) => ({ ...seen(x.compound), band: x.band }), want: { position: true, hf: 1.8, band: "caution" } },
-  { id: "compound_balance_unread", steps: [read(without(full, KEY.balance))], got: ([x]) => ({ ...seen(x.compound), marked_read: x.compound.collateralRead, contract_says_liquidatable: x.compound.isLiquidatable, band: x.band, pillar: x.pillar.value }), want: "undetermined: one collateral balance is unknown", site: { position: true, hf: 0.9, marked_read: true, contract_says_liquidatable: false, band: "liquidatable", pillar: 0 } },
-  { id: "compound_price_unread", steps: [read(without(full, KEY.prices[1]))], got: ([x]) => ({ ...seen(x.compound), marked_read: x.compound.collateralRead, band: x.band, pillar: x.pillar.value }), want: "undetermined: one collateral price is unknown", site: { position: true, hf: 0.9, marked_read: true, band: "liquidatable", pillar: 0 } },
-  { id: "compound_all_prices_unread", steps: [read(without(full, ...KEY.prices))], got: ([x]) => ({ ...seen(x.compound), band: x.band, pillar: x.pillar.value }), want: "undetermined, with debt", site: { position: true, hf: null, band: "no-debt", pillar: 50 } },
-  { id: "compound_asset_list_unread", steps: [read(without(full, KEY.count))], got: ([x]) => ({ ...seen(x.compound), marked_read: x.compound.collateralRead, band: x.band }), want: "undetermined, with debt", site: { position: true, hf: null, marked_read: false, band: "no-debt" } },
-  { id: "compound_partial_list_is_kept", steps: [read(without(full, KEY.info)), read(full)], got: ([a, b]) => ({ first: hf(a.compound.healthFactor), after_recovery: hf(b.compound.healthFactor), kept_assets: b.kept?.assets, kept_days: b.kept?.seconds / 86400 }), want: "1.8 after the read works again", site: { first: 0.9, after_recovery: 0.9, kept_assets: 1, kept_days: 7 } },
-  { id: "compound_account_unread", steps: [read(without(full, `0xdc4abafd${USER}`, `0x374c49b4${USER}`, `0x70a08231${USER}`))], got: ([x]) => ({ ...seen(x.compound), pillar_real: x.pillar.real, says_none_found: /positions found/.test(x.pillar.text), band: x.band }), want: "unknown", site: { position: false, hf: null, pillar_real: false, says_none_found: true, band: "no-debt" } },
-  { id: "aave_account_unread", steps: [read({ [`${AAVE.ethereum}:0xbf92857c${USER}`]: null })], got: ([x]) => ({ ...seen(x.aave), pillar_real: x.pillar.real, says_none_found: /positions found/.test(x.pillar.text), band: x.band }), want: "unknown", site: { position: false, hf: null, pillar_real: false, says_none_found: true, band: "no-debt" } },
+  { id: "compound_balance_unread", steps: [read(without(full, KEY.balance))], got: ([x]) => ({ ...seen(x.compound), marked_read: x.compound.collateralRead, contract_says_liquidatable: x.compound.isLiquidatable, band: x.band, pillar: x.pillar.value }), want: "undetermined: one collateral balance is unknown", site: { position: true, hf: 0.9, marked_read: true, contract_says_liquidatable: false, band: "liquidatable", pillar: 0 }, now: { position: true, hf: null, marked_read: false, contract_says_liquidatable: null, band: "unknown", pillar: 50 } },
+  { id: "compound_price_unread", steps: [read(without(full, KEY.prices[1]))], got: ([x]) => ({ ...seen(x.compound), marked_read: x.compound.collateralRead, band: x.band, pillar: x.pillar.value }), want: "undetermined: one collateral price is unknown", site: { position: true, hf: 0.9, marked_read: true, band: "liquidatable", pillar: 0 }, now: { position: true, hf: null, marked_read: false, band: "unknown", pillar: 50 } },
+  { id: "compound_all_prices_unread", steps: [read(without(full, ...KEY.prices))], got: ([x]) => ({ ...seen(x.compound), band: x.band, pillar: x.pillar.value }), want: "undetermined, with debt", site: { position: true, hf: null, band: "no-debt", pillar: 50 }, now: { position: true, hf: null, band: "unknown", pillar: 50 } },
+  { id: "compound_asset_list_unread", steps: [read(without(full, KEY.count))], got: ([x]) => ({ ...seen(x.compound), marked_read: x.compound.collateralRead, band: x.band }), want: "undetermined, with debt", site: { position: true, hf: null, marked_read: false, band: "no-debt" }, now: { position: true, hf: null, marked_read: false, band: "unknown" } },
+  { id: "compound_partial_list_is_kept", steps: [read(without(full, KEY.info)), read(full)], got: ([a, b]) => ({ first: hf(a.compound.healthFactor), after_recovery: hf(b.compound.healthFactor), kept_assets: b.kept?.assets, kept_days: b.kept?.seconds / 86400 }), want: "1.8 after the read works again", site: { first: 0.9, after_recovery: 0.9, kept_assets: 1, kept_days: 7 }, now: { first: null, after_recovery: 1.8, kept_assets: 2, kept_days: 7 } },
+  { id: "compound_account_unread", steps: [read(without(full, `0xdc4abafd${USER}`, `0x374c49b4${USER}`, `0x70a08231${USER}`))], got: ([x]) => ({ ...seen(x.compound), pillar_real: x.pillar.real, says_none_found: /positions found/.test(x.pillar.text), band: x.band }), want: "unknown", site: { position: false, hf: null, pillar_real: false, says_none_found: true, band: "no-debt" }, now: { position: false, hf: null, pillar_real: false, says_none_found: true, band: "unknown" } },
+  { id: "aave_account_unread", steps: [read({ [`${AAVE.ethereum}:0xbf92857c${USER}`]: null })], got: ([x]) => ({ ...seen(x.aave), pillar_real: x.pillar.real, says_none_found: /positions found/.test(x.pillar.text), band: x.band }), want: "unknown", site: { position: false, hf: null, pillar_real: false, says_none_found: true, band: "no-debt" }, now: { position: false, hf: null, pillar_real: false, says_none_found: true, band: "unknown" } },
   { id: "morpho_complete", steps: [read(blueReads(mine, book, PRICE), LOGS)], got: ([x]) => ({ ...seen(x.morpho), band: x.band }), want: { position: true, hf: 1.2, band: "risky" } },
-  { id: "morpho_price_unread", steps: [read(blueReads(mine, book, null), LOGS)], got: ([x]) => ({ ...seen(x.morpho), markets_with_debt: x.morpho.marketsWithDebt, pillar_real: x.pillar.real, says_none_found: /positions found/.test(x.pillar.text) }), want: "undetermined, with debt", site: { position: false, hf: null, markets_with_debt: 1, pillar_real: false, says_none_found: true } },
+  { id: "morpho_price_unread", steps: [read(blueReads(mine, book, null), LOGS)], got: ([x]) => ({ ...seen(x.morpho), markets_with_debt: x.morpho.marketsWithDebt, pillar_real: x.pillar.real, says_none_found: /positions found/.test(x.pillar.text) }), want: "undetermined, with debt", site: { position: false, hf: null, markets_with_debt: 1, pillar_real: false, says_none_found: true }, now: { position: true, hf: null, markets_with_debt: 1, pillar_real: true, says_none_found: false } },
   { id: "morpho_search_fails", steps: [read({}, null)], got: ([x]) => seen(x.morpho), want: { position: false, hf: null, unknown: true } },
   { id: "alert_all_unread", steps: [alert({ [`${AAVE.ethereum}:0xbf92857c${USER}`]: null })], got: ([x]) => ({ source: x.source, stored: x.stored }), want: { source: "unknown", stored: null } },
   { id: "alert_compound_unread", steps: [alert(without({}, `0xdc4abafd${USER}`, `0x374c49b4${USER}`, `0x70a08231${USER}`)), alert(cometReads({ ...TWO, principal: 1790n * USDC }))], got: ([a, b]) => ({ first: a.source, stored: JSON.parse(a.stored?.value ?? "null")?.positions?.length ?? null, hours: a.stored?.seconds / 3600, after_recovery: hf(b.healthFactor) }), want: "unknown, nothing stored, then 1.0056", site: { first: "live", stored: 0, hours: 1, after_recovery: null } },
   { id: "alert_one_chain_unread", steps: [alert({ ...aaveReads("ethereum", 300n * E8, 80n * E8, 3n * WAD), [`${AAVE.base}:0xbf92857c${USER}`]: null }), alert({ ...aaveReads("ethereum", 300n * E8, 80n * E8, 3n * WAD), ...aaveReads("base", 300n * E8, 238n * E8, (1008n * WAD) / 1000n) })], got: ([a, b]) => ({ first: a.source, first_hf: hf(a.healthFactor), hours: a.stored?.seconds / 3600, after_recovery: hf(b.healthFactor) }), want: "partial at first, then 1.008", site: { first: "live", first_hf: 3, hours: 6, after_recovery: 3 } },
+  { id: "page_says_what_is_missing", steps: [read(without(full, KEY.balance)), read(blueReads(mine, book, null), LOGS), read({ [`${AAVE.ethereum}:0xbf92857c${USER}`]: null })], got: (xs) => xs.map(page), want: "unknown, incomplete, and a partial score in all three", site: [{ band: "liquidatable", complete: null, partial_score: false }, { band: "no-debt", complete: null, partial_score: false }, { band: "no-debt", complete: null, partial_score: false }], now: [{ band: "unknown", complete: false, partial_score: true }, { band: "unknown", complete: false, partial_score: true }, { band: "unknown", complete: false, partial_score: true }] },
+  { id: "short_answer", steps: [read({ [`${AAVE.ethereum}:0xbf92857c${USER}`]: "0x00" })], got: ([x]) => page(x), want: { band: "unknown", complete: false, partial_score: true }, site: { band: "no-debt", complete: null, partial_score: false }, now: { band: "unknown", complete: false, partial_score: true } },
+  { id: "compound_contract_verdict_stands_alone", steps: [read(without(cometReads({ ...TWO, principal: 1900n * USDC }), KEY.balance))], got: ([x]) => ({ hf: hf(x.compound.healthFactor), marked_read: x.compound.collateralRead, ...page(x) }), want: { hf: 0.99, marked_read: false, band: "liquidatable", complete: false, partial_score: true }, site: { hf: 0.473684210526, marked_read: true, band: "liquidatable", complete: null, partial_score: false }, now: { hf: 0.99, marked_read: false, band: "liquidatable", complete: false, partial_score: true } },
+  { id: "morpho_second_market_unread", steps: [read({ ...blueReads(mine, book, PRICE), ...secondUnread }, TWO_LOGS)], got: ([x]) => ({ hf: hf(x.morpho.healthFactor), ...page(x) }), want: { hf: 1.2, band: "risky", complete: false, partial_score: true }, site: { hf: 1.2, band: "risky", complete: null, partial_score: false }, now: { hf: 1.2, band: "risky", complete: false, partial_score: true } },
+  { id: "morpho_node_answers_for_the_explorer", steps: [{ ...read(blueReads(mine, book, PRICE), null), node_logs: LOGS }], got: ([x]) => seen(x.morpho), want: { position: true, hf: 1.2 }, site: { position: false, hf: null, unknown: true }, now: { position: true, hf: 1.2 } },
+  { id: "alert_state_complete", steps: [state(AT_LIMIT, 1.02)], got: ([x]) => ({ hf: hf(x.health?.healthFactor), source: x.health?.source ?? null }), want: { hf: 1.00558659218, source: "live" } },
+  { id: "alert_state_nothing_answers", steps: [state({ [`${AAVE.ethereum}:0xbf92857c${USER}`]: null }, 1.02)], got: ([x]) => ({ hf: hf(x.health?.healthFactor), source: x.health?.source ?? null }), want: { hf: 1.02, source: "snapshot" } },
+  { id: "alert_state_collateral_unread", steps: [state(without(AT_LIMIT, KEY.balance), 1.02)], got: ([x]) => ({ hf: hf(x.health?.healthFactor), source: x.health?.source ?? null }), want: { hf: 1.02, source: "snapshot" }, site: { hf: 0.502793296089, source: "live" }, now: { hf: null, source: null } },
+  { id: "alert_state_healthy_chain_hides_the_unread_one", steps: [state({ ...HEALTHY, ...without(AT_LIMIT, KEY.balance) }, 1.02)], got: ([x]) => ({ hf: hf(x.health?.healthFactor), source: x.health?.source ?? null }), want: "partial: 3 on one market, unknown on the other", site: { hf: 0.502793296089, source: "live" }, now: { hf: 3, source: "live" } },
 ]);
 
 /** Morpho health against the reference that rounds as the contract does and first adds the interest since the last update. */
@@ -78,7 +95,8 @@ function morphoCase(r) {
   return { shares, collateral: collateral > 0n ? collateral : 1n, market, rate, seconds, price, now };
 }
 
-export function compare(repo, { seed = "live-20261225", runs = 2000 } = {}) {
+export function compare(repo, { seed = "live-20261225", runs = 2000, revision = "current" } = {}) {
+  const LOCK = LOCKS[revision], expected = (c) => (revision === "current" ? c.now : undefined) ?? c.site ?? c.want;
   const M = Array.from({ length: runs }, (_, i) => morphoCase(prng(`${seed}:morpho:${i}`)));
   const jobs = [...CASES.map((c) => ["read", { steps: c.steps }]), ...M.map((c) => ["morpho", { collateral: String(c.collateral), borrowShares: String(c.shares), totalBorrowAssets: String(c.market.borrowAssets), totalBorrowShares: String(c.market.borrowShares), lltv: String(c.market.lltv), price: String(c.price) }])];
   const out = withPinned(repo, LOCK.commit, LOCK.files, (dir) => runLimited(join(here, "child.mjs"), [dir], { read: [dir], input: JSON.stringify(jobs) }));
@@ -93,12 +111,12 @@ export function compare(repo, { seed = "live-20261225", runs = 2000 } = {}) {
     t[want ? "website_safe_contract_liquidatable" : "website_liquidatable_contract_safe"]++;
     if (c.seconds === 0n || c.rate === 0n) t.of_those_without_interest++;
   });
-  const changed = CASES.filter((c) => JSON.stringify(cases[c.id].website) !== JSON.stringify(c.site ?? c.want)).map((c) => c.id);
+  const changed = CASES.filter((c) => JSON.stringify(cases[c.id].website) !== JSON.stringify(expected(c))).map((c) => c.id);
   const body = { schema: "dsi.live-lending-check/1", commit: LOCK.commit, seed, runs, input_digest: digest(jobs), cases, morpho_boundary: t, morpho_largest_overstatement_ppm_by_seconds_since_update: over };
   return { ...body, changed, digest: digest(body) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!process.env.DSI_WEBSITE_REPO) { console.error("not run: set DSI_WEBSITE_REPO to a clone of the website that has the locked commit"); process.exit(2); }
-  try { const r = compare(process.env.DSI_WEBSITE_REPO); console.log(JSON.stringify(r, null, 2)); process.exitCode = r.changed.length || r.morpho_boundary.unexplained ? 1 : 0; } catch (e) { console.error(`not run: ${e.message}`); process.exit(2); }
+  try { const r = compare(process.env.DSI_WEBSITE_REPO, { revision: process.argv[2] ?? "current" }); console.log(JSON.stringify(r, null, 2)); process.exitCode = r.changed.length || r.morpho_boundary.unexplained ? 1 : 0; } catch (e) { console.error(`not run: ${e.message}`); process.exit(2); }
 }

@@ -28,13 +28,14 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <grp.h>
 
 #define STATUS_FD 3
-#define COMMAND_ID 65534
+#define FIRST_COMMAND_ID 65536
 #define INIT_ID 65533
 #define MAX_FILTER 1024
 
@@ -88,12 +89,13 @@ static void drop(int id) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 14) { errno = EINVAL; die("usage"); }
+  if (argc < 15) { errno = EINVAL; die("usage"); }
   const char *root = argv[1], *image = argv[2], *base = argv[3], *work = argv[4], *cwd = argv[11];
   int work_ro = strcmp(argv[5], "rw") != 0;
-  long long tmp_bytes = number(argv[6]), fsize = number(argv[7]), nofile = number(argv[8]), envc = number(argv[12]);
-  if (envc > argc - 14) { errno = EINVAL; die("usage"); }
-  char **command = argv + 13 + envc;
+  long long tmp_bytes = number(argv[6]), fsize = number(argv[7]), nofile = number(argv[8]), command_id = number(argv[12]), envc = number(argv[13]);
+  if (command_id < FIRST_COMMAND_ID || command_id > 0x7ffffff0) { errno = EINVAL; die("command-id"); }
+  if (envc > argc - 15) { errno = EINVAL; die("usage"); }
+  char **command = argv + 14 + envc;
 
   // If the supervisor dies, so does everything here.
   pid_t supervisor = getppid();
@@ -126,11 +128,11 @@ int main(int argc, char **argv) {
   MUST("private", mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL));
   bind("image", image, root, MS_RDONLY | MS_NOSUID | MS_NODEV);
   MUST("dev", mount("tmpfs", under(root, "/dev"), "tmpfs", MS_NOSUID | MS_NOEXEC, "size=64k,nr_inodes=16,mode=0755"));
-  const char *devices[] = { "/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom" };
-  for (size_t i = 0; i < sizeof devices / sizeof *devices; i++) {
-    int fd = open(under(root, devices[i]), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0666); MUST("device", fd); close(fd);
-    MUST("device", mount(devices[i], under(root, devices[i]), NULL, MS_BIND, NULL));
-  }
+  // Own nodes, not the host's: a lock, a watch or a new timestamp on a shared one would reach the host and other jobs.
+  const struct { const char *path; unsigned minor; } devices[] = { { "/dev/null", 3 }, { "/dev/zero", 5 }, { "/dev/full", 7 }, { "/dev/random", 8 }, { "/dev/urandom", 9 } };
+  mode_t mask = umask(0);
+  for (size_t i = 0; i < sizeof devices / sizeof *devices; i++) MUST("device", mknod(under(root, devices[i].path), S_IFCHR | 0666, makedev(1, devices[i].minor)));
+  umask(mask);
   MUST("dev", mount(NULL, under(root, "/dev"), NULL, MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NOEXEC, NULL));
   char options[96];
   snprintf(options, sizeof options, "size=%lld,nr_inodes=4096,mode=1777", tmp_bytes);
@@ -146,7 +148,8 @@ int main(int argc, char **argv) {
   MUST("chdir", chdir(cwd));
   MUST("hostname", sethostname("dsi-jail", 8));
   umask(022);
-  limit(RLIMIT_CORE, 0); limit(RLIMIT_MEMLOCK, 0); limit(RLIMIT_MSGQUEUE, 0);
+  // With a limit of 0 the kernel still starts a core_pattern helper, as root on the host. With 1 it does not.
+  limit(RLIMIT_CORE, 1); limit(RLIMIT_MEMLOCK, 0); limit(RLIMIT_MSGQUEUE, 0);
   limit(RLIMIT_FSIZE, (rlim_t)fsize); limit(RLIMIT_NOFILE, (rlim_t)nofile);
 
   int gate[2]; MUST("gate", pipe2(gate, O_CLOEXEC));
@@ -155,13 +158,13 @@ int main(int argc, char **argv) {
     char go; close(gate[1]);
     if (read(gate[0], &go, 1) != 1) _exit(125);
     MUST("setsid", setsid());
-    drop(COMMAND_ID);
+    drop((int)command_id);
     char *none[] = { NULL };
-    char **env = envc ? argv + 13 : none;
-    if (envc) { // terminate the environment list without touching argv[13 + envc]
+    char **env = envc ? argv + 14 : none;
+    if (envc) { // terminate the environment list without touching argv[14 + envc]
       char **copy = calloc((size_t)envc + 1, sizeof *copy);
       if (!copy) die("env");
-      memcpy(copy, argv + 13, (size_t)envc * sizeof *copy);
+      memcpy(copy, argv + 14, (size_t)envc * sizeof *copy);
       env = copy;
     }
     execve(command[0], command, env);

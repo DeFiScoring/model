@@ -1,6 +1,7 @@
 // Nine stresses on one invented lending system. Each gives a range over its
 // stated parameters. There is no probability, no score and no real market here:
 // the system and every parameter range were chosen, not measured.
+import { refusal } from "../replay/lib/refuse.mjs";
 import * as R from "../replay/lib/rational.mjs";
 import { compare, deepFreeze, digest } from "../replay/lib/canonical.mjs";
 import { cascade } from "./cascade.mjs";
@@ -63,7 +64,7 @@ function grid(stress, points) {
 }
 /** One stress with its range, what drives it, and what is not known. */
 export function assessStress(id, { points = 5 } = {}) {
-  if (!Object.hasOwn(STRESSES, id)) throw new RangeError(`unknown_stress:${id}`); if (!Number.isSafeInteger(points) || points < 2 || points > 9) throw new RangeError("two_to_nine_points");
+  if (!Object.hasOwn(STRESSES, id)) throw refusal(RangeError, "unknown_stress", id); if (!Number.isSafeInteger(points) || points < 2 || points > 9) throw new RangeError("two_to_nine_points");
   const x = STRESSES[id], s = sensitivity((v) => upper(x.metric(v)), x.ranges), cells = grid(x, points), known = cells.filter((c) => c.value !== null), pick = (better) => known.reduce((a, c) => (a === null || better(R.cmp(P(c.value), P(a.value))) ? c : a), null), least = pick((c) => c < 0), most = pick((c) => c > 0), inner = (c) => c && !Object.entries(c.at).every(([n, v]) => [x.ranges[n][0], x.ranges[n][2]].some((e) => R.eq(P(e), P(v))));
   const outside = most !== null && s.corners.highest !== null && (R.lt(P(s.corners.highest), P(most.value)) || R.lt(P(least.value), P(s.corners.lowest)));
   return deepFreeze({

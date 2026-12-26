@@ -4,7 +4,15 @@ Issue: #48. This is a proposal for the person who merges. It authorizes nothing.
 
 ## Order
 
-Each step keeps the checks green with everything above it. The rehearsal runs every prefix of this list.
+**All pull requests in this table are merged.** It stays as a record of the first stack.
+
+A rehearsal checks the complete stack at its exact commits. It checks no shorter prefix of a list like this. To check the first few steps alone, use `--only`, and note that such a subset never counts as a pass.
+
+For the pull requests that are open now, make a new manifest. It lists them with their commits, which of them contain others, and which of them change the same files. Three rules then give the order:
+
+1. A pull request that contains another one comes after it.
+2. The website lock and other shared files (#2) go in before their users.
+3. After each merge, make a new manifest and rehearse the rest.
 
 | Step | Pull request | Issue | Why here |
 |---|---|---|---|

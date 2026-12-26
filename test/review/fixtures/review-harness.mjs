@@ -80,5 +80,5 @@ export function reviewHarness(t, { runner = stubRunner(), files = {}, start } = 
     return { broker: b, session: s.session, code: s.code, who: { actor: actor(id, SUBMITTER), task_id: 'task-1', purpose: 'submit' } };
   };
   const approvePermission = (p, over = {}) => signDecision(h.decision({ kind: 'permission', digest: requestBinding(p) }, over), h.authority.meta().epoch, h.owner.privateKey);
-  return { ...h, broker, repoDir, sha: shas[0], git, keys, actor, author, task, candidate, reviewers, review, reviewsFor, verifierWho, verify, verifiers, outcome, parts, submitter, approvePermission, runner };
+  return { ...h, broker, withdrawn: (...a) => broker.withdrawn(...a), repoDir, sha: shas[0], git, keys, actor, author, task, candidate, reviewers, review, reviewsFor, verifierWho, verify, verifiers, outcome, parts, submitter, approvePermission, runner };
 }

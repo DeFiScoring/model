@@ -5,7 +5,7 @@ import { canonical } from "../replay/lib/canonical.mjs";
 import { RAY, mulDiv } from "./fixed.mjs";
 import { profile as getProfile } from "./profiles.mjs";
 
-export class TapeError extends Error { constructor(code, id) { super(id ? `${code}:${id}` : code); this.code = code; this.id = id ?? null; } }
+export class TapeError extends Error { constructor(code, id) { super(code); this.code = code; this.id = id ?? null; } }
 const KINDS = Object.freeze({
   supply:   { side: "collateral", sign: 1n,  directed: "floor" },
   withdraw: { side: "collateral", sign: -1n, directed: "ceil" },

@@ -13,6 +13,7 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 | `hypotheses.mjs` | Level change, anomaly, event rate and simulation, only against a hypothesis declared before the data |
 | `mechanics/` | Pools, vaults, staking receipts, stablecoins, bridges, oracles, upgrades, deployments and portfolio ratios |
 | `laboratory.mjs` | Nine stresses on one invented lending system, and one shock followed to its lenders |
+| `comparison.mjs` | Six stresses on that system, alone and in all 64 combinations |
 | `scenario.mjs` | Reproducible scenario records; sensitivity |
 
 ## When there is no number
@@ -36,14 +37,22 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 
 | File | Answers |
 |---|---|
-| `amm.mjs` | Swap, price impact, pool shares, result against holding |
+| `amm.mjs` | Swap, price impact, pool shares, protocol fee, result against holding, reserve value that a swap cannot raise |
+| `stable-pool.mjs` | Invariant, swap and fees of a pool of similar coins. Its virtual price does not show a depeg |
+| `range.mjs` | What a position in a price range holds and is worth |
 | `shares.mjs` | Vault deposits and redemptions, the donation attack, staking receipts with rewards and slashing |
+| `withdrawal.mjs` | Vault fees, cash that is not there, and a queue that carries a loss and gives no gain |
+| `dependency.mjs` | Value that rests on one feed, bridge, issuer or admin key, each holding counted once |
 | `stablecoin.mjs` | Peg module, backing as a range when a reserve is unverified, a run on reserves |
 | `bridge.mjs` | Locked against minted, on its way, unbacked, paid out before final |
 | `oracle.mjs` | Age of a reading, a price made of several, accounts that a late price hides |
-| `governance.mjs` | State of a scheduled change, and whether users can leave before it |
+| `governance.mjs` | State of a scheduled change, whether users can leave before it, and who a new parameter exposes |
 | `deployment.mjs` | Which release ran at a block, from a #19 dossier. It refuses when that is unknown or disputed |
 | `portfolio.mjs` | Loan to value, borrowing capacity, loss from a shared cause |
+
+**Not covered:** `UNSUPPORTED` in `methods.mjs` names 14 variants, for example swaps across price ranges, hooks, burn-and-mint bridges and token votes. `method()` refuses them.
+
+**Dependencies overlap.** The amounts behind two feeds can be the same holdings, so they must not be added. When the dependencies of a holding are not fully known, each figure is a range.
 
 ## Stress laboratory
 
@@ -61,15 +70,39 @@ Every figure comes from an invented system with chosen ranges. It shows how the 
 | Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 12,250 | 0 to 189,995 | fall |
 | Concentration | largest holder 5% to 60%, fall 5% to 30% | 96,396 | 0 to 666,421 * | largest holder |
 
-\* At some points no bid is left for a collateral. There the shortfall is only known to lie between zero and the figure used.
+\* At some points no bid is left for a collateral. There the shortfall is only known to lie between the gap of the borrowers who hold none of it and the figure used.
 
 - Total debt is about 1.4 million. Amounts are in the quote currency.
 - **Corners can mislead.** For the stablecoin run the lowest value lies inside the range, so the laboratory also evaluates a grid.
 - **Stopped feeds can look harmless.** At the base point the shortfall is smaller when feeds stop than when they work, because no liquidation happens and no bids are used. The debt is still there and is exposed to any further fall.
 
+### May losses be added up?
+
+No. `comparison.mjs` puts six stresses on the same system with one measure: debt left without backing. The sizes were chosen, and nothing is said about how often two of them come together.
+
+| Level | All together | Each alone, added up | |
+|---|---|---|---|
+| Mild | 0 | 0 | Nothing happens at all |
+| Middle | 34,370 | 35,381 | 3% less together |
+| Severe | 293,791 | 190,925 | 54% more together |
+
+At the severe level:
+
+| Pair | Together | Beyond the sum |
+|---|---|---|
+| Collateral falls, one large borrower | 501,951 | 346,126 more. The large borrower alone costs nothing |
+| Collateral falls, both crypto feeds stop | 96,800 | 59,025 less, while 788,000 of bad debt is hidden |
+| Collateral falls, bids disappear | 59,221 to 728,860 | Cannot be decided |
+
+- **A range can still decide.** At the middle level the same pair costs 119,688 to 153,334, and the two losses alone add up to 35,381. So it costs more together, whatever the collateral without bids is worth.
+- **The order of importance is not fixed.** Alone, the stablecoin fall costs 35,100 and concentration nothing. As the last stress added to all others, concentration costs 161,891 and the stablecoin fall 18,313.
+- **A lower loss is not always better.** A stopped feed prevents sales, so the first measure falls while the hidden debt rises. Both are given.
+- **More stresses can cost less.** They share the same bids and the same borrowers, so a loss is not counted twice.
+- **Convergence.** Every cascade ends within 17 of its 60 rounds, and 600 rounds give the same result. Grids of 3, 5 and 9 points give the same ranges, except for the stablecoin run (highest 1.011 instead of 1.013 with 3 points).
+
 ## Evidence
 
-- Mechanics agree with a second Python implementation on 4,000 generated cases (8 kinds), and with hand cases.
+- Mechanics agree with two Python implementations on 6,400 generated cases (14 kinds), and with hand cases. The stable pool is solved there by halving its equation and agrees to 20 units of 10⁻¹⁸.
 
 - Clearing agrees with a Python program that tries every default set, on 400 random networks.
 - Estimators agree with the Python standard library on 40 random series. Quantile interval ranks, backtests, correlation intervals and change points agree on 12 more, and event-rate intervals agree with a numerical integral.

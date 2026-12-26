@@ -20,10 +20,14 @@ const JOINTS = [
   { id: "live-draft-submission", issues: [18, 3], needs: ["policy/capabilities/policy.v1.json"], what: "Drafts go to an in-memory GitHub only. The real destination is switched off on purpose until its owner accepts it.", off: "disabled", connected: (p) => JSON.parse(p).destinations["github-draft-pr"]?.enabled === true },
 ];
 
+/** Source without its comments: a note about a connection is not a connection. A URL keeps its slashes. */
+const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+const read = (file) => (file.endsWith(".mjs") ? code(readFileSync(file, "utf8")) : readFileSync(file, "utf8"));
+
 export function joints(dir) {
   return JOINTS.map(({ id, issues, needs, what, connected, off = "open" }) => {
     const files = needs.map((p) => path.join(dir, p));
-    const state = !files.every((f) => existsSync(f)) ? "unknown" : connected(...files.map((f) => readFileSync(f, "utf8"))) ? "connected" : off;
+    const state = !files.every((f) => existsSync(f)) ? "unknown" : connected(...files.map(read)) ? "connected" : off;
     return { id, issues, state, what };
   });
 }

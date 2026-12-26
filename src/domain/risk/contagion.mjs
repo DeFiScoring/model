@@ -4,17 +4,18 @@
 // `clear` finds the greatest clearing vector exactly. `iterate` is the
 // bounded version: it squeezes the answer between two sequences and says so
 // when they have not met by the iteration limit.
+import { refusal } from "../replay/lib/refuse.mjs";
 import * as R from "../replay/lib/rational.mjs";
 import { deepFreeze, digest } from "../replay/lib/canonical.mjs";
 
 function parse({ nodes, assets, owes }) {
   const n = nodes.length, at = new Map(nodes.map((x, i) => [x, i]));
   if (at.size !== n) throw new RangeError("duplicate_node");
-  const e = nodes.map((x) => { if (!Object.hasOwn(assets, x)) throw new RangeError(`assets_unknown:${x}`); const v = R.parse(assets[x]); if (v.n < 0n) throw new RangeError("negative_assets"); return v; });
+  const e = nodes.map((x) => { if (!Object.hasOwn(assets, x)) throw refusal(RangeError, "assets_unknown", x); const v = R.parse(assets[x]); if (v.n < 0n) throw new RangeError("negative_assets"); return v; });
   const L = nodes.map(() => nodes.map(() => R.ZERO)), seen = new Set();
   for (const o of owes) {
     const i = at.get(o.from), j = at.get(o.to), v = R.parse(o.amount); if (i === undefined || j === undefined || i === j || v.n < 0n) throw new RangeError("bad_obligation");
-    if (seen.has(o.id)) throw new RangeError(`obligation_counted_twice:${o.id}`); seen.add(o.id); L[i][j] = R.add(L[i][j], v);
+    if (seen.has(o.id)) throw refusal(RangeError, "obligation_counted_twice", o.id); seen.add(o.id); L[i][j] = R.add(L[i][j], v);
   }
   const due = L.map(R.sum), share = L.map((r, i) => r.map((x) => (due[i].n === 0n ? R.ZERO : R.div(x, due[i]))));
   return { n, e, L, due, share };

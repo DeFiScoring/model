@@ -29,6 +29,17 @@ test("duplicates, attempt replay, attempt reuse and conflicting revisions", () =
   assert.equal(put(l, 3, item({ value: "99" })).result, "failed"); assert.equal(l.dead()[0].reason, "conflicting_revision"); assert.equal(read(l, 3).value, "10");
   assert.throws(() => put(l, 1, item({ event_id: "z" })), /known_at_went_backwards/);
 });
+test("a delivery that stops after any write leaves nothing behind, and the same delivery then succeeds", () => {
+  const items = [item(), item({ source_revision: 2, value: "12" }), item({ event_id: "e2" }), item({ source_id: "" })], m = { attempt_id: "one", known_at: T(1), items, checkpoint: { stream: "s", cursor: { page: 1 } } }, whole = mk(); whole.deliver(m);
+  for (let i = 0; i < 6; i++) { const l = mk(), empty = mk().economicDigest(); assert.throws(() => l.deliver({ ...m, interruptAfter: i }), /injected/, `${i}`); assert.deepEqual([l.economicDigest(), l.counts(), l.dead(), l.checkpoint("s")], [empty, mk().counts(), [], null]); assert.equal(l.deliver(m).result, "partial"); assert.equal(l.economicDigest(), whole.economicDigest()); assert.deepEqual(l.counts(), { rows: 3, dead: 1, retractions: 0 }); assert.equal(put(l, 1, item({ source_revision: 2, value: "12" })).counts.duplicate, 1); }
+  assert.doesNotThrow(() => mk().deliver({ ...m, interruptAfter: 6 }), "four items, the attempt and the checkpoint are six writes");
+});
+test("changing what was delivered, or what came back, does not change the ledger", () => {
+  const ref = { network: "n", hash: "h1" }, cursor = { page: 1 }, l = mk(), m = { attempt_id: "one", known_at: T(1), items: [item({ chain_ref: ref })], checkpoint: { stream: "s", cursor } }, out = l.deliver(m), before = l.economicDigest();
+  ref.hash = "h2"; cursor.page = 9; out.counts.new = 7; assert.deepEqual(l.checkpoint("s"), { page: 1 }); assert.equal(l.economicDigest(), before);
+  l.retract({ chain_ref: { network: "n", hash: "h1" }, known_at: T(2), reason: "reorg" }); assert.equal(read(l, 3).status, "missing");
+  assert.equal(l.deliver({ ...m, items: [item({ chain_ref: { network: "n", hash: "h1" } })] }).counts.new, 1);
+});
 test("statuses stay distinct: missing, unavailable, stale, withheld, observed zero", () => {
   const l = mk(); assert.equal(read(l, 0).status, "missing");
   put(l, 1, item()); put(l, 6, fail({ event_id: "e2", observed_at: T(5) }));

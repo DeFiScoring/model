@@ -30,6 +30,8 @@ const PEOPLE = [
   // The author's second account, and a specialist for something else.
   person("reviewer.wes2", "independent-code-reviewer", ["src/", "test/", "docs/"], { person: "wes", load: -5 }), person("reviewer.eli", "independent-code-reviewer", ["contracts/"], { load: -9 }),
 ];
+/** Runs the tests. It reviews nothing and signs nothing. */
+const VERIFIER = Object.freeze({ id: "verifier.vic", person: "vic", role: "test-simulation-engineer", kind: "tool", expertise: [], load: 0 });
 const keys = new Map([...PEOPLE.map((p) => p.id), "owner.ola", "stranger.sam"].map((id) => [id, keyFrom(id)]));
 
 export class World {
@@ -42,7 +44,7 @@ export class World {
     this.n = 0; this.signed = []; this.reviewed = new Set(); this.generation = 1; this.people = PEOPLE;
     this.regrant();
     // `expertise` adds paths that the two main reviewers know. Without it nobody can review documents or migrations.
-    this.registry = PEOPLE.filter((p) => !(script.absent ?? []).includes(p.id)).map((p) => (script.expertise && ["reviewer.ada", "reviewer.cyn"].includes(p.id) ? { ...p, expertise: [...p.expertise, ...script.expertise] } : p));
+    this.registry = PEOPLE.filter((p) => !(script.absent ?? []).includes(p.id)).map((p) => (script.expertise && ["reviewer.ada", "reviewer.cyn"].includes(p.id) ? { ...p, expertise: [...p.expertise, ...script.expertise] } : p)).concat(VERIFIER);
     this.tools = { prepare: (v) => this.#patch(v), verify: (v) => this.#receipt(v) };
     for (const [kind, fault, skip = 0] of script.faults ?? []) this.github.world.fault(kind, fault, skip);
   }
