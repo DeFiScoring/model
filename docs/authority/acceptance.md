@@ -6,10 +6,10 @@
 |---|---|
 | Test identity | A key that a test made in memory. It proves that the code checks signatures. It proves nothing about a person |
 | Automated check | The tests in this repository, also in CI. The author of the code wrote most of them |
-| Independent agent review | An agent without part in the code attacked it three times. It is a model, not a person |
+| Independent agent review | An agent without part in the code attacked it four times. It is a model, not a person |
 | Human approval | **None yet** |
 
-The reviews looked at `37a0ba2`, `9f33213` and `441c345`. They found 13, 12 and 6 defects, each time fewer and harder to reach. All but the documented limits are fixed, and each fix has a test. Nobody has reviewed the fixes of the third round. The pull request names the revision that was tested and its results.
+The reviews looked at `37a0ba2`, `9f33213`, `441c345` and `046a76a`. They found 13, 12, 6 and 9 defects. The fourth looked at the fixes of the third on `main`, so finished code still had some. The same agent then checked the fixes of the fourth, and found two of the nine only partly fixed. Then another agent attacked `8398105` and found no serious defect, but five smaller ones and eleven guards without a test. These are fixed too, except for the limits here. Nobody has checked the changes after that. Two limits remain. If one person signs two contradicting settlements, both arrive in the same millisecond and the second one fails without a refusal, both are recorded as done, because the task store does not say which decision it used. And if somebody rebuilds or drops the `meta` table, a stop cannot become durable. New work stays refused as long as the stop file is there, but `halt` reports an error. All but the documented limits are fixed, and each fix has a test. The pull request names the revision that was tested and its results.
 
 ## #3 Capability policy
 
@@ -57,12 +57,16 @@ The reviews looked at `37a0ba2`, `9f33213` and `441c345`. They found 13, 12 and 
 | One signature, one effect, also with many processes and crashes | `test/authority`, own attacks of the agent with 9 processes and random kills | Automated, reviewed by an agent |
 | A signature for one purpose fits no other | `paths.test.mjs` tries each operation against all others | Automated |
 | Every decision path is known | `src/authority/decisions.v1.json`, checked against the source | Automated. The search uses patterns, so it can miss a new style |
-| No path takes unsigned decisions | [Trust map](trust-map.md): knowledge, memory, research and the lifecycle need changes by their owners | **Open** |
+| 100 duplicates at once: one effect, p95 measured | `node test/authority/fixtures/contention.mjs`, three runs: one effect each. p95 4.3, 5.0 and 3.8 s, against 1.8, 1.9 and 1.9 s for 100 plain audit entries at once | Measured on one small VM. **The owner accepts targets** |
+| No path takes unsigned decisions | [Trust map](trust-map.md): knowledge, memory and the lifecycle need changes by their owners | **Open** |
 | Trust policy with real people, keys and issuers | The code refuses anything but test identities | **Owner decides** |
 | Security review by a person | – | **Person needed** |
 
+Under heavy load a delivery can wait 10 s for the lock. It is then refused with `authority_busy`, without an effect, and the caller delivers it again. In three rounds with 44 busy processes on 4 cores this happened to 22, 14 and 49 of 100, always with one effect in total.
+
+To take a change of the ledger back, halt first, then `git revert`. The tables keep their format. An operation that a service never confirmed is marked `authentication_missing`; settle those with `reconcile` before the older code runs, because it can overwrite the mark.
+
 ## What a person does next
 
-1. Merge or reject the open pull request, then repeat the commands above on `main`.
-2. Name the backend for #14 and the owner of the trust policy for #47.
-3. Let an operator run `ops/runbooks/README.md` and a reviewer read `jail.c`, neither of whom took part in the work.
+1. Name the backend for #14 and the owner of the trust policy for #47.
+2. Let an operator run `ops/runbooks/README.md` and a reviewer read `jail.c`, neither of whom took part in the work.

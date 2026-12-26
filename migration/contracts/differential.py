@@ -70,7 +70,10 @@ def pairs(value: Any, rng: random.Random, count: int) -> Iterator[Any]:
 
 
 def number(rng: random.Random) -> str:
-    kind = rng.randrange(5)
+    kind = rng.randrange(6)
+    if kind == 5:
+        # Here two shortest texts are often equally near to the double, and the languages have to choose the same one.
+        return repr(rng.randint(2**30, 2**50) / rng.choice([2, 4, 8, 16, 100, 1000]))
     if kind == 0:
         return str(rng.randint(-(2**53) + 1, 2**53 - 1))
     if kind == 1:
