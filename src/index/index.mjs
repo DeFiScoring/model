@@ -87,7 +87,8 @@ function relinked(old, next) {
 
 /**
  * Moves an index to another revision. Only changed blobs are parsed again, and every edge is linked again
- * from facts, so the result equals a full build. `invalidated` lists each file whose earlier answers are stale.
+ * from facts, so the result equals a full build. `invalidated` lists each file that reaches a change.
+ * It is no list of stale impact answers: a lost edge also changes the answer about the file that it pointed to.
  */
 export function updateIndex(previous, { repo, rev, policy = DEFAULT_POLICY }) {
   const old = previous.index;
