@@ -64,7 +64,7 @@ Nothing is applied, so there is nothing to undo in the repository. Refuse the ca
 |---|---|
 | Base of this version | `af1e7346ee8f2bf71363bbdd567aa8dec5cc074b` |
 | Runtime | Node 22.24.0. Tree-sitter parses the code. @vscode/tree-sitter-wasm 0.3.1, ajv 8.20.0 |
-| Tests of this version | All offline tests: 2101 passed, 0 failed, 0 skipped, 26 December 2026. 108 of them are in `test/engineering` |
+| Tests of this version | All offline tests: 2101 passed, 0 failed, 0 skipped, 26 December 2026. 208 of them are below `test/engineering/` |
 | Fixture | `test/engineering/fixture.mjs`, SHA-256 `d763f8adbe76982e77a9a54323451c1a7daf13bf50c7bcf3c73d29c43d98e8b6` |
 | Origin | Written for this repository. No code of the website or another project was copied |
 | Second review | An independent session repeated the work at the base above and found four ways to a wrong patch with no question. `test/engineering/second-review.test.mjs` holds them, with the smaller findings. Its ten first tests fail on the base. A second round at 9f54f1d led to the question about the whole change |
