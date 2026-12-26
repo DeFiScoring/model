@@ -13,6 +13,7 @@
     { "file": "src/compat/gate.mjs", "owner": 2, "needs": "git", "operation": null, "adapter": null, "without": "accepted", "open": null },
     { "file": "evaluation/protocol/record.mjs", "owner": 4, "needs": "report", "operation": null, "adapter": null, "without": "refused", "open": "The check is the caller's. Nobody may pass one that accepts test identities." },
     { "file": "evaluation/protocol/gates.mjs", "owner": 4, "needs": "report", "operation": null, "adapter": null, "without": "pending", "open": null },
+    { "file": "src/assistant/engineering-port.mjs", "owner": 13, "needs": "signed", "operation": null, "adapter": null, "without": "refused", "open": "The authority has no operation for the use of a local model, so no real check can be passed yet.", "pending": 68 },
     { "file": "src/assistant/review.mjs", "owner": 13, "needs": "signed", "operation": null, "adapter": null, "without": "accepted_and_marked", "open": "The authority has no operation for a review of a claim.", "pending": 68 },
     { "file": "src/operations/ledger.mjs", "owner": 51, "needs": "signed", "operation": "task_resolve", "adapter": null, "without": "refused", "open": "The lifecycle asks the port. It still uses one operation for release, rollback, restart, closing and adoption." },
     { "file": "src/operations/reviews.mjs", "owner": 51, "needs": "signed", "operation": "task_review", "adapter": null, "without": "refused", "open": "Asks the port as well." },
