@@ -190,3 +190,12 @@ fn exit_codes_are_those_of_the_contract() {
     }
     assert_eq!(Kind::from_name("ok"), None);
 }
+
+#[test]
+fn a_contract_value_built_in_code_needs_a_digest() {
+    let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../migration/contracts/vectors/contracts.v1.json")).unwrap();
+    let mut permission = dsi_contracts::json::parse(&file).unwrap()["samples"]["permission"].clone();
+    assert_eq!(dsi_contracts::contract::problems("permission", &permission).unwrap(), [""; 0]);
+    permission["max_bytes"] = Value::from(9_007_199_254_740_992_u64);
+    assert_eq!(dsi_contracts::contract::problems("permission", &permission).unwrap(), ["rule:unsafe_integer"]);
+}

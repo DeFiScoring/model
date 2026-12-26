@@ -12,7 +12,7 @@ test("the lending readers that the product serves, before and after the website'
   assert.equal(old.cases.compound_balance_unread.website.hf, 0.9); assert.equal(now.cases.compound_balance_unread.website.hf, null); assert.equal(now.cases.compound_partial_list_is_kept.website.after_recovery, 1.8);
   assert.equal(at("current").digest, now.digest);
 });
-test("still open: the alert check takes an unread collateral for no leveraged position, and ignores the saved value", { skip: without }, () => {
-  const { cases: c } = at("current", 1); assert.equal(c.alert_state_nothing_answers.website.source, "snapshot"); assert.deepEqual(c.alert_state_collateral_unread.website, { hf: null, source: null });
-  assert.equal(c.alert_state_healthy_chain_hides_the_unread_one.website.hf, 3); assert.equal(c.alert_compound_unread.website.stored, 0); assert.equal(c.alert_one_chain_unread.website.after_recovery, 3);
+test("the alert check uses the saved value or says partial when a read fails, and keeps no list from it", { skip: without }, () => {
+  const { cases: c } = at("current", 1); assert.equal(c.alert_state_nothing_answers.website.source, "snapshot"); assert.deepEqual(c.alert_state_collateral_unread.website, { hf: 1.02, source: "snapshot" });
+  assert.equal(c.alert_state_healthy_chain_hides_the_unread_one.website.partial, true); assert.equal(c.alert_state_healthy_chain_hides_the_unread_one.website.fires, false, "quiet, although the saved value is below the limit"); assert.equal(c.alert_compound_unread.website.stored, null); assert.equal(c.alert_one_chain_unread.website.after_recovery, 1.008);
 });

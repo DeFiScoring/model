@@ -79,7 +79,7 @@ test("admission needs a licence, a grant for this source and an independent revi
   const [c] = listCandidates(ch.intake);
   const go = ({ grant = {}, framing = {}, decision = {}, candidate = c, subject, exclusion = exclusionList({ version: "none" }), resolve = (x) => resolveCitation(ch.intake, x), current = (x) => currentCandidate(ch.intake, x) } = {}) => code(() => {
     const g = grantFor(c.citation.source_id, grant), f = framingFor(framing);
-    admit({ candidate, grant: g, framing: f, decision: decisionFor(subject ?? admissionSubject({ candidate, grant: g, framing: f }), decision), decision_id: 1, exclusion, resolve, current, at: "2026-02-01T00:00:00Z" });
+    admit({ simulated: true, candidate, grant: g, framing: f, decision: decisionFor(subject ?? admissionSubject({ candidate, grant: g, framing: f }), decision), decision_id: 1, exclusion, resolve, current, at: "2026-02-01T00:00:00Z" });
   });
   assert.equal(go(), null);
   for (const licence of [null, "", "unknown"]) assert.equal(go({ grant: { licence } }), "licence_missing");
@@ -95,7 +95,7 @@ test("object, text and passage digests are not interchangeable", (t) => {
   const ch = channel(t); admitAll(ch.intake, [{ path: "a.md", data: "\ufeffLine one\r\nLine two" }]);
   const [c] = listCandidates(ch.intake), { object_digest, text_digest } = c.citation;
   assert.notEqual(object_digest, text_digest);
-  const go = (candidate, current = (x) => x) => { const grant = grantFor(c.citation.source_id), framing = framingFor(); return code(() => admit({ candidate, grant, framing, decision: decisionFor(admissionSubject({ candidate, grant, framing })), decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current, at: "2026-02-01T00:00:00Z" })); };
+  const go = (candidate, current = (x) => x) => { const grant = grantFor(c.citation.source_id), framing = framingFor(); return code(() => admit({ simulated: true, candidate, grant, framing, decision: decisionFor(admissionSubject({ candidate, grant, framing })), decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current, at: "2026-02-01T00:00:00Z" })); };
   assert.equal(go({ ...c, passage_digest: object_digest }), "passage_digest_mismatch");
   assert.equal(go({ ...c, citation: { ...c.citation, object_digest: text_digest, text_digest: object_digest } }), "citation_does_not_resolve");
   assert.equal(go({ ...c, source_state: "verified" }, (x) => currentCandidate(ch.intake, x)), "candidate_not_current");
@@ -267,7 +267,7 @@ test("restoring only the store never brings back an older release", (t) => {
 test("a passage that was withheld or corrected after listing is refused, and its record is reported", (t) => {
   const ch = channel(t), [record] = admitAll(ch.intake, [{ path: "a.md", data: "Now withheld." }]), [c] = listCandidates(ch.intake); assert.deepEqual(outdated([record], listCandidates(ch.intake)), []); assert.equal(record.data.access_class, "programme-internal");
   importExport({ store: ch.intake, parse, ...makeExport([{ path: "a.md", data: "Now withheld.", access_class: "withheld" }], { id: "syn-2", at: "2026-01-12T00:00:00Z" }) });
-  const grant = grantFor(c.citation.source_id), framing = framingFor(); assert.equal(code(() => admit({ candidate: c, grant, framing, decision: decisionFor(admissionSubject({ candidate: c, grant, framing })), decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current: (x) => currentCandidate(ch.intake, x), at: iso(ch.time) })), "candidate_not_current");
+  const grant = grantFor(c.citation.source_id), framing = framingFor(); assert.equal(code(() => admit({ simulated: true, candidate: c, grant, framing, decision: decisionFor(admissionSubject({ candidate: c, grant, framing })), decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current: (x) => currentCandidate(ch.intake, x), at: iso(ch.time) })), "candidate_not_current");
   assert.deepEqual(outdated([record], listCandidates(ch.intake)).map((x) => x.record_id), [record.record_id]);
 });
 test("a revocation can be applied after the old key was revoked, after damage and after a kill", (t) => {
@@ -320,13 +320,22 @@ test("a repair with a wrong signature is replaced by the correct file", (t) => {
 test("an authenticator proves who decided, and registered names catch a second spelling", (t) => {
   const ch = channel(t); admitAll(ch.intake, three.slice(0, 1));
   const [c] = listCandidates(ch.intake), grant = grantFor(c.citation.source_id), framing = framingFor(), decision = decisionFor(admissionSubject({ candidate: c, grant, framing }));
-  const go = (o) => code(() => admit({ candidate: c, grant, framing, decision, decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current: (x) => currentCandidate(ch.intake, x), at: "2026-02-01T00:00:00Z", ...o }));
+  const go = (o) => code(() => admit({ simulated: true, candidate: c, grant, framing, decision, decision_id: 1, exclusion: exclusionList({ version: "none" }), resolve: (x) => resolveCitation(ch.intake, x), current: (x) => currentCandidate(ch.intake, x), at: "2026-02-01T00:00:00Z", ...o }));
   let seen = null; const authenticate = (e, context) => { seen = context; if (e.proof !== true) throw Object.assign(new Error("bad"), { code: "signature_invalid" }); return e.decision; };
   assert.equal(go({ authenticate }), "signature_invalid");
   assert.equal(go({ authenticate, decision: { proof: true, decision } }), null);
   assert.deepEqual([seen.purpose, seen.at], ["knowledge_admit", "2026-02-01T00:00:00Z"]); assert.deepEqual(seen.subject, admissionSubject({ candidate: c, grant, framing }));
-  const ids = { [decision.decided_by.id]: "p.reviewer", [c.exported_by]: "p.exporter", [grant.granted_by]: "p.owner" };
+  const ids = { [decision.decided_by.id]: "p.reviewer", [c.exported_by]: "p.exporter", [grant.granted_by]: "p.owner", [grant.reviewer]: "p.rights" };
   assert.equal(go({ principal: (n) => ids[n] ?? null }), null);
   for (const name of [c.exported_by, grant.granted_by]) assert.equal(go({ principal: (n) => (n === name ? "p.reviewer" : ids[n] ?? null) }), "self_review");
-  assert.equal(go({ principal: () => null }), "person_not_registered");
+  assert.equal(go({ principal: () => null }), "person_not_registered"); assert.equal(go({ principal: (n) => (n === grant.reviewer ? "p.exporter" : ids[n] ?? null) }), "self_review", "the exporter checked the rights"); assert.equal(go({ principal: (n) => (n === grant.reviewer ? null : ids[n] ?? null) }), "person_not_registered");
+});
+test("a revocation with a misspelled field is refused and not signed as an empty notice", (t) => {
+  const ch = channel(t), id = { record_id: "doc.x", reason_code: "incorrect" };
+  for (const add of [{ revoked_records: [id] }, { records: id }, { records: [{ id: "doc.x", reason_code: "incorrect" }] }, { records: [{ record_id: "doc.x", reason: "incorrect" }] }, { sources: [{ source: "src_x", reason_code: "incorrect" }] }, null]) assert.equal(code(() => ch.notice(add)), "revocation_malformed", JSON.stringify(add));
+});
+test("a notice needs text for each ID and digest, and takes no unknown argument", (t) => {
+  const ch = channel(t), D = `sha256:${"a".repeat(64)}`, one = (o) => code(() => ch.notice({ records: [{ record_id: "doc.x", reason_code: "incorrect", ...o }] }));
+  for (const o of [{ record_id: null }, { record_id: ["doc.x"] }, { record_id: true }, { digest: [D] }]) assert.equal(one(o), "notice_malformed", JSON.stringify(o));
+  assert.equal(one({ digest: D }), null); const { records } = channel(t).ready(three); assert.equal(code(() => ch.notice({ records: [{ record_id: "doc.typo", reason_code: "incorrect" }] }, { records })), "revocation_matches_nothing"); assert.equal(code(() => ch.notice({ records: [{ record_id: records[0].record_id, reason_code: "incorrect" }] }, { records })), null); assert.equal(code(() => ch.notice({}, { adds: { records: [] } })), "revocation_malformed"); assert.equal(code(() => ch.notice({})), null, "a renewal revokes nothing new");
 });

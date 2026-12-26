@@ -104,33 +104,8 @@ fn number(n: &Number) -> Result<String> {
     if n.is_u64() {
         return Err(unsafe_integer());
     }
-    n.as_f64().filter(|f| f.is_finite()).map(shortest).ok_or_else(|| DsiError::new(Kind::Usage, "number_out_of_range"))
-}
-
-/// The shortest decimal form of a double, laid out as ECMAScript does.
-fn shortest(f: f64) -> String {
-    if f == 0.0 {
-        return "0".into();
-    }
-    let text = format!("{f:e}");
-    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
-    let (sign, mantissa) = mantissa.strip_prefix('-').map_or(("", mantissa), |m| ("-", m));
-    let digits = mantissa.replace('.', "");
-    let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
-    let point = exponent.parse::<i32>().unwrap_or(0) + 1;
-    let zeros = |n: i32| "0".repeat(usize::try_from(n).unwrap_or(0));
-    let cut = usize::try_from(point).unwrap_or(0).min(digits.len());
-    let body = if (count..=21).contains(&point) {
-        format!("{digits}{}", zeros(point - count))
-    } else if (1..=21).contains(&point) {
-        format!("{}.{}", &digits[..cut], &digits[cut..])
-    } else if (-5..=0).contains(&point) {
-        format!("0.{}{digits}", zeros(-point))
-    } else {
-        let tail = if count > 1 { format!(".{}", &digits[1..]) } else { String::new() };
-        format!("{}{tail}e{}{}", &digits[..1], if point > 0 { "+" } else { "-" }, (point - 1).abs())
-    };
-    format!("{sign}{body}")
+    // Rust's own printer differs: of two shortest texts that are equally near it takes the larger one, ECMAScript the even one.
+    n.as_f64().filter(|f| f.is_finite()).map(|f| ryu_js::Buffer::new().format(f).to_owned()).ok_or_else(|| DsiError::new(Kind::Usage, "number_out_of_range"))
 }
 
 /// JSON with sorted names, two spaces and a final line break, for files that people review in Git.

@@ -60,4 +60,16 @@ Each document has one normalized text. A passage is a character range of it, so 
 - The manifest is not signed. The names of exporter and reviewer are claims by whoever wrote it.
 - The child process cannot write files, start processes or read outside the parser code. Node 22 cannot block its network access. It is containment, not a qualified sandbox, so PDF and third-party parsers wait for #14.
 - Original IDs and states come from the source. `verified` in a source is a claim by that source, not an admission.
-- Rollback: delete the research store and import again. Nothing outside it changes.
+- Rollback: see below. Nothing outside the research store changes.
+
+## Rollback example
+
+`index.json` is the only file that an import changes. Copy it before an import, and put the copy back to undo it:
+
+```bash
+cp "$DSI_HOME/research/index.json" "$DSI_HOME/research/index.before.json"
+npm run dsi -- intake import DIR --approved
+mv "$DSI_HOME/research/index.before.json" "$DSI_HOME/research/index.json"
+```
+
+Before the first import there is no `index.json` to copy. To undo that import, move `index.json` away. The same import can run again later. Released knowledge does not change. Use `outdated()` to compare it with the restored store.
