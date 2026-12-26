@@ -1,25 +1,21 @@
 //! `dsi-isolation probe`: qualifies this host and prints every probe, for a reviewer who repeats the run.
 use crate::host::Facts;
 use crate::image::{default_programs, probe_program};
-use crate::refusal;
 use crate::runner::{Disposable, Runner, Setup, system_clock};
 use dsi_contracts::error::Result;
-use dsi_policy::shapes::is_revision;
 use serde_json::{Value, json};
 use std::path::Path;
 
 /// One line about the command.
 pub const SUMMARY: &str = "Probe the disposable Linux runner on this host";
-const USAGE: &str = "probe --runner DIR --disposable-vm NAME --revision SHA";
+const USAGE: &str = "probe --runner DIR --disposable-vm NAME --revision SHA --checkout DIR";
 
 /// Runs `probe`. The report names the kernel, the image and the revision, and no host.
 pub fn run(argv: &[String]) -> Result<Value> {
     let usage = || dsi_contracts::error::DsiError::with(dsi_contracts::error::Kind::Usage, "command_usage", USAGE);
     let args: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let ["probe", "--runner", dir, "--disposable-vm", by, "--revision", revision] = args.as_slice() else { return Err(usage()) };
-    if !is_revision(revision) {
-        return Err(refusal("revision_not_pinned", ""));
-    }
+    let ["probe", "--runner", dir, "--disposable-vm", by, "--revision", revision, "--checkout", checkout] = args.as_slice() else { return Err(usage()) };
+    crate::revision::check(Path::new(checkout), revision)?;
     let setup = Setup {
         state_dir: Path::new(dir),
         disposable: Disposable { attested_by: (*by).to_owned(), vm_is_disposable: true },
