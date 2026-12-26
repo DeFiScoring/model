@@ -68,12 +68,12 @@ The last column includes the time spent waiting for the lock. Before the check r
 
 | Writers | Writes of the one with least / most, before the queue | With the queue | Longest wait, before | With the queue | Writes per second, before / with | Halt durable after |
 |---|---|---|---|---|---|---|
-| 1 | 1,727 | 1,555 | 11 ms | 11 ms | 576 / 518 | 6 ms |
-| 4 | 1 / 1,362 | 288 / 289 | 3.0 s | 20 ms | 492 / 384 | 6 ms |
-| 8 | 1 / 998 | 132 / 133 | 3.3 s | 42 ms | 490 / 353 | 5 ms |
-| 16 | 1 / 291 | 65 / 65 | 3.5 s | 75 ms | 335 / 347 | 4 ms |
+| 1 | 1,727 | 1,460 | 11 ms | 12 ms | 576 / 487 | 4 ms |
+| 4 | 1 / 1,362 | 260 / 261 | 3.0 s | 21 ms | 492 / 347 | 7 ms |
+| 8 | 1 / 998 | 116 / 116 | 3.3 s | 48 ms | 490 / 309 | 6 ms |
+| 16 | 1 / 291 | 55 / 56 | 3.5 s | 73 ms | 335 / 294 | 3 ms |
 
-Before, a waiter could reach the limit of 10 s and be refused. Eight writers with 100,000 entries gave the same picture: 133 writes each, longest wait 34 ms. No write failed in any run.
+Before, a waiter could reach the limit of 10 s and be refused. Eight writers with 100,000 entries gave the same picture in a run on the version before: 133 writes each, longest wait 34 ms. No write failed in any run.
 
 ## Files
 
