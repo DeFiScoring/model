@@ -6,14 +6,14 @@ import { Ledger } from "../../src/operations/ledger.mjs";
 import { Engine } from "../../src/operations/workflow.mjs";
 import { REQUIRED, TREE, World } from "../../src/operations/evaluation/world.mjs";
 
-export function setup(t, script = {}, seed = 0) {
+export function setup(t, script = {}, seed = 0, WorldType = World) {
   const root = mkdtempSync(path.join(tmpdir(), "dsi-operations-test-"));
   const at = { dir: path.join(root, "ledger"), anchorDir: path.join(root, "anchor") };
-  const world = new World({ id: "kit", ...script }, seed);
+  const world = new WorldType({ id: "kit", ...script }, seed);
   const open = [];
   const ledger = () => { const l = new Ledger({ ...at, authority: world.authority }); open.push(l); return l; };
   const engine = (l, extra = {}) => new Engine({ ledger: l, transport: world.github, authority: world.authority, clock: world.clock, actor: world.engineActor, holder: "worker.1", tools: world.tools, registry: world.registry, required: REQUIRED, ownership: world.ownership, tree: TREE, ...extra });
-  t.after(() => { for (const l of open) try { l.close(); } catch { /* already closed */ } rmSync(root, { recursive: true, force: true }); });
+  t.after(() => { for (const l of open) try { l.close(); } catch { /* already closed */ } world.close?.(); rmSync(root, { recursive: true, force: true }); });
   const start = (e) => { e.start(world.wf, { task: world.task, issue: 7, dependencies: [3, 4], author: world.author, author_person: "wes" }); return world.wf; };
   /** Steps until the workflow is in `state`. People and CI answer as the script says. */
   const until = async (e, state) => {

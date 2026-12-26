@@ -1,17 +1,19 @@
 // Rebuilds the manifests of the frozen evaluation sets and compares them.
-// `--write` writes the manifest of the third set. The first two are only ever compared:
+// `--write` writes the manifest of the fourth set. The first three are only ever compared:
 // their results have been used, so they must not change any more.
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { digest, pretty } from "../../../../src/lib/canonical.mjs";
 import { CONFIRMATION_CASES, confirmationScenario } from "./confirmation.mjs";
 import { CASES, evaluationScenario } from "./families.mjs";
+import { FOURTH_CASES, fourthScenario } from "./fourth.mjs";
 import { THIRD_CASES, thirdScenario } from "./third.mjs";
 
 export const SETS = Object.freeze([
   { name: "evaluation", file: new URL("./manifest.v1.json", import.meta.url), cases: CASES, scenario: evaluationScenario, writable: false },
   { name: "confirmation", file: new URL("./confirmation.v1.json", import.meta.url), cases: CONFIRMATION_CASES, scenario: confirmationScenario, writable: false },
-  { name: "third", file: new URL("./third.v1.json", import.meta.url), cases: THIRD_CASES, scenario: thirdScenario, writable: true },
+  { name: "third", file: new URL("./third.v1.json", import.meta.url), cases: THIRD_CASES, scenario: thirdScenario, writable: false },
+  { name: "fourth", file: new URL("./fourth.v1.json", import.meta.url), cases: FOURTH_CASES, scenario: fourthScenario, writable: true },
 ]);
 
 export function buildManifest(set = SETS[0]) {

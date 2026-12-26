@@ -3,7 +3,9 @@ import { parseArgs } from "node:util";
 import { pretty } from "../lib/canonical.mjs";
 import { EXIT, fail } from "../lib/errors.mjs";
 import { analyze, gate } from "./ci.mjs";
+import { ConnectedWorld } from "./evaluation/connected.mjs";
 import { evaluate } from "./evaluation/run.mjs";
+import { World } from "./evaluation/world.mjs";
 import { PRECONDITIONS, STATES, TRANSITIONS } from "./states.mjs";
 
 export const name = "operations";
@@ -19,8 +21,9 @@ export async function run([what, ...argv], io) {
     return EXIT.ok;
   }
   if (what === "evaluate") {
-    const { values: o } = parseArgs({ args: argv, options: { variants: { type: "string", default: "2" }, random: { type: "string", default: "100" }, first: { type: "string", default: "0" }, baseline: { type: "string", default: "20" } } });
-    const report = await evaluate({ variants: integer(o.variants, "invalid_variants", 100), random: integer(o.random, "invalid_random", 100_000), first: integer(o.first, "invalid_first", 999_999), baseline: integer(o.baseline, "invalid_baseline", 1000) });
+    const { values: o } = parseArgs({ args: argv, options: { authority: { type: "string", default: "mock" }, variants: { type: "string", default: "2" }, random: { type: "string", default: "100" }, first: { type: "string", default: "0" }, baseline: { type: "string", default: "20" } } });
+    if (!["mock", "test"].includes(o.authority)) fail("usage", "expected_mock_or_test");
+    const report = await evaluate({ WorldType: o.authority === "test" ? ConnectedWorld : World, variants: integer(o.variants, "invalid_variants", 100), random: integer(o.random, "invalid_random", 100_000), first: integer(o.first, "invalid_first", 999_999), baseline: integer(o.baseline, "invalid_baseline", 1000) });
     io.out(pretty(report));
     const good = report.workflows > 0 && !report.wrong.length && !report.unauthorized_effects && !report.duplicate_effects && !report.orphaned_effects && !report.completed_without_grounds && report.audit.effects_recorded.n === report.audit.effects_recorded.of;
     return good ? EXIT.ok : EXIT.failed;

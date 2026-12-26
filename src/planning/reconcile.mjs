@@ -6,6 +6,7 @@ import { ownerOf } from "../repo/check.mjs";
 import { cycles } from "./graph.mjs";
 import { contentDigest, locate } from "./records.mjs";
 import { comparable, excluded } from "./repository.mjs";
+import { overlappingPairs, scopeIndex } from "./scopes.mjs";
 import { similarPairs } from "./similar.mjs";
 import { covers } from "./text.mjs";
 
@@ -82,7 +83,7 @@ export function reconcile(snapshot, facts = null, { at = snapshot.observed_at, o
   const separate = (x, a, y, b) => ownership !== null && a !== b && ownerOf(ownership, a) === x && ownerOf(ownership, b) === y;
 
   // Writers. A shared path between a pull request and the issue it serves is not a conflict.
-  for (let i = 0; i < open.length; i++) for (const y of open.slice(i + 1)) for (const a of open[i].parsed.owned_paths) for (const b of y.parsed.owned_paths) if (overlaps(a.path, b.path) && !separate(open[i].number, a.path, y.number, b.path)) add("multiple_writers", "verified", "issues_claim_overlapping_paths", [I(open[i].number), I(y.number), F(a.path.length >= b.path.length ? a.path : b.path)], [at_(open[i], a), at_(y, b)]);
+  for (const [i, j] of overlappingPairs(open.map((x) => x.parsed.owned_paths.map((o) => o.path)))) { const x = open[i], y = open[j]; for (const a of x.parsed.owned_paths) for (const b of y.parsed.owned_paths) if (overlaps(a.path, b.path) && !separate(x.number, a.path, y.number, b.path)) add("multiple_writers", "verified", "issues_claim_overlapping_paths", [I(x.number), I(y.number), F(a.path.length >= b.path.length ? a.path : b.path)], [at_(x, a), at_(y, b)]); }
   const byPath = new Map();
   for (const p of openPulls) for (const f of p.paths) for (const q of new Set([f.path, f.previous])) if (q) (byPath.get(q) ?? byPath.set(q, new Set()).get(q)).add(p.number);
   const shared = new Map();
@@ -92,6 +93,7 @@ export function reconcile(snapshot, facts = null, { at = snapshot.observed_at, o
   for (const p of openPulls) if (!p.paths_complete) add("multiple_writers", "unknown", "changed_files_incomplete", [P(p.number)], [pat(p)]);
 
   // Pull requests that serve an issue
+  const changed = scopeIndex(openPulls.flatMap((p, i) => p.paths.map((f) => [i, f.path])));
   const serving = new Map();
   for (const p of snapshot.pulls) for (const [how, list] of Object.entries(p.links)) for (const n of list) if (issues.has(n)) (serving.get(n) ?? serving.set(n, []).get(n)).push({ p, how });
   for (const x of open) {
@@ -99,7 +101,9 @@ export function reconcile(snapshot, facts = null, { at = snapshot.observed_at, o
     for (const { p, how } of live) add("existing_pull_request", "verified", how === "closes" ? "open_pull_request_says_it_closes_the_issue" : "open_pull_request_refers_to_the_issue", [I(x.number), P(p.number)], [pat(p, "body")], { head: p.head });
     const heads = live.filter((s) => s.how === "closes");
     if (heads.length > 1) add("overlapping_implementation", "verified", "several_open_pull_requests_close_one_issue", [I(x.number), ...heads.map((s) => P(s.p.number))], heads.map((s) => pat(s.p, "body")));
-    for (const p of openPulls) if (!live.some((s) => s.p === p)) {
+    const touching = new Set(x.parsed.owned_paths.flatMap((o) => [...changed.inside(o.path)]));
+    for (const i of [...touching].sort((a, b) => a - b)) if (!live.some((s) => s.p === openPulls[i])) {
+      const p = openPulls[i];
       const hit = p.paths.filter((f) => x.parsed.owned_paths.some((o) => covers(o.path, f.path))).map((f) => f.path);
       if (hit.length) add("existing_pull_request", "probable", "unlinked_pull_request_changes_owned_paths", [I(x.number), P(p.number)], [pat(p), ...x.parsed.owned_paths.slice(0, 1).map((o) => at_(x, o))], { paths: hit.slice(0, 50) });
     }

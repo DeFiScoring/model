@@ -14,6 +14,7 @@ const distinct = (x) => new Set([...(x.parsed?.symbols ?? []).map((s) => s.name)
 const sentences = (x) => new Set(textOf(x).split("\n").slice(1).join("\n").split(/[.!?]\s|\n/).filter((s) => !/\b(?:own(?:s|ed|ership)?|depends|blocked)\b/i.test(s)).map((s) => words(s.replace(/\([^)]*\)/g, " ")).join(" ")).filter((s) => s.split(" ").length >= 5));
 const subjects = (title) => new Set(words(untag(title)));
 
+/** Weighted terms of each item. Term numbers follow the sort order of the words, so every sum has one fixed order. */
 export function vectors(items) {
   const df = new Map(), docs = items.map((x) => {
     const tf = new Map(), title = words(untag(x.title));
@@ -21,15 +22,23 @@ export function vectors(items) {
     for (const w of tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
     return tf;
   });
-  const n = items.length;
-  return { df, rows: docs.map((tf) => {
-    const v = new Map(); let norm = 0;
-    for (const [w, c] of [...tf].sort((a, b) => compare(a[0], b[0]))) { const s = (1 + Math.log(c)) * Math.log(1 + n / df.get(w)); v.set(w, s); norm += s * s; }
+  const names = [...df.keys()].sort(compare), id = new Map(names.map((w, i) => [w, i])), n = items.length;
+  return { df: Int32Array.from(names, (w) => df.get(w)), rows: docs.map((tf) => {
+    const terms = Int32Array.from(tf.keys(), (w) => id.get(w)).sort(), weights = new Float64Array(terms.length); let norm = 0;
+    terms.forEach((t, i) => { const w = names[t], s = (1 + Math.log(tf.get(w))) * Math.log(1 + n / df.get(w)); weights[i] = s; norm += s * s; });
     norm = Math.sqrt(norm) || 1;
-    for (const [w, s] of v) v.set(w, s / norm);
-    return v;
+    for (let i = 0; i < weights.length; i++) weights[i] /= norm;
+    return { terms, weights };
   }) };
 }
+/** Adds in term order, so the result does not depend on which item comes first. */
+function product(a, b) {
+  let dot = 0;
+  for (let i = 0, j = 0; i < a.terms.length && j < b.terms.length;) { const d = a.terms[i] - b.terms[j]; if (d === 0) dot += a.weights[i++] * b.weights[j++]; else if (d < 0) i++; else j++; }
+  return dot;
+}
+function find(sorted, value) { let a = 0, z = sorted.length - 1; while (a < z) { const m = (a + z) >> 1; if (sorted[m] < value) a = m + 1; else z = m; } return a; }
+const lists = (keys) => { const post = new Map(); keys.forEach((l, i) => { for (const k of l) (post.get(k) ?? post.set(k, []).get(k)).push(i); }); return post; };
 const overlap = (a, b) => { if (!a.size && !b.size) return null; let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n); };
 
 /**
@@ -42,22 +51,34 @@ export function similarPairs(items, { method = "structural", min = 0.3 } = {}) {
     const by = new Map(); items.forEach((x, i) => { const k = exactKey(x); (by.get(k) ?? by.set(k, []).get(k)).push(i); });
     return [...by.values()].flatMap((g) => g.flatMap((i, n) => g.slice(n + 1).map((j) => ({ a: items[i].number, b: items[j].number, score: 1 }))));
   }
-  const { df, rows } = vectors(items), post = new Map(), cap = Math.max(20, items.length * 0.1);
-  rows.forEach((v, i) => { for (const w of v.keys()) if (df.get(w) > 1 && df.get(w) <= cap) (post.get(w) ?? post.set(w, []).get(w)).push(i); });
-  const marks = method === "structural" ? items.map(distinct) : null, titles = method === "structural" ? items.map((x) => subjects(x.title)) : null, said = method === "structural" ? items.map(sentences) : null, out = [];
-  for (let i = 0; i < rows.length; i++) {
-    const near = new Set();
-    for (const w of rows[i].keys()) for (const j of post.get(w) ?? []) if (j > i) near.add(j);
+  // Items that share a rare word are candidates. Words in more than a tenth of the items say little and cost most.
+  const { df, rows } = vectors(items), n = items.length, cap = Math.max(20, n * 0.1), rare = (t) => df[t] > 1 && df[t] <= cap, post = lists(rows.map((r) => r.terms.filter(rare)));
+  const common = rows.map((r) => Math.sqrt(r.terms.reduce((sum, t, k) => (rare(t) ? sum : sum + r.weights[k] ** 2), 0)));
+  const structural = method === "structural", marks = structural ? items.map(distinct) : null, marked = structural ? lists(marks) : null, titles = structural ? items.map((x) => subjects(x.title)) : null, said = structural ? items.map(sentences) : null, out = [];
+  const sum = new Float64Array(n), named = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const near = [], { terms, weights } = rows[i], together = [];
+    terms.forEach((t, k) => {
+      if (!rare(t)) return;
+      const l = post.get(t);
+      for (let q = l.length - 1; q >= 0 && l[q] > i; q--) { const j = l[q], r = rows[j]; if (sum[j] === 0) near.push(j); sum[j] += weights[k] * r.weights[find(r.terms, t)]; }
+    });
+    if (marks) for (const m of marks[i]) { const l = marked.get(m); for (let q = l.length - 1; q >= 0 && l[q] > i; q--) if (!named[l[q]]) { named[l[q]] = 1; together.push(l[q]); } }
     for (const j of near) {
-      let dot = 0; const [s, l] = rows[i].size < rows[j].size ? [rows[i], rows[j]] : [rows[j], rows[i]];
-      for (const [w, x] of s) dot += x * (l.get(w) ?? 0);
-      const m = marks && overlap(marks[i], marks[j]);
+      // The common words can add at most the product of their lengths. Most candidates end here.
+      const most = sum[j] + common[i] * common[j] + 1e-9; sum[j] = 0;
+      if (most < min && !named[j]) continue;
+      const dot = product(rows[i], rows[j]), m = marks && overlap(marks[i], marks[j]);
       // Below the limit, only the same sentence about the same files can still count.
       if (dot < min && !(m >= 0.5)) continue;
       let score = dot;
       if (marks) { const t = overlap(titles[i], titles[j]) ?? 0; score = dot * (0.7 + 0.3 * t) * (m === null ? 1 : 0.6 + 0.4 * m); if (m >= 0.5 && said[i].intersection(said[j]).size) score = Math.max(score, 0.75); }
       if (score >= min) out.push({ a: items[i].number, b: items[j].number, score: Math.round(Math.min(1, score) * 1e4) / 1e4 });
     }
+    for (const j of together) named[j] = 0;
   }
   return out.sort((x, y) => y.score - x.score || x.a - y.a || x.b - y.b);
 }
+
+/** at → how alike the words of that item are to every item, from 0 to 1, in the order of the items. */
+export function likeness(items) { const { rows } = vectors(items); return (at) => rows.map((r) => product(rows[at], r)); }

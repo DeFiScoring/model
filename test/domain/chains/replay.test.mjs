@@ -210,3 +210,13 @@ test("position rules: a stated parent height must fit, a slot parent must be ear
 });
 test("Bitcoin: headers that arrive child first are weighed once linked", () => { const b = (hash, position, parent, work) => ({ network: BTC, op: "header", hash, position, parent, work }), r = createReplay({ network: BTC, start: START, maxRewind: 9 }); [b("c4", 104, "c3", 1), b("c3", 103, "c2", 1), b("c2", 102, "c1", 1), b("c1", 101, "g100", 1)].forEach(r.apply); assert.equal(r.canonicalAt(104), "c4"); });
 test("slot classes at the edges of the range", () => { assert.deepEqual(classifySlots([{ slot: 101, parent_slot: 99 }, { slot: 105, parent_slot: 103 }], 100, 103), { 100: "skipped", 101: "block", 102: "unknown", 103: "gap" }); assert.deepEqual(classifySlots([{ slot: 103, parent_slot: 100 }], 100, 102), { 100: "gap", 101: "skipped", 102: "skipped" }); });
+// ---- gaps found by the mutation run -----------------------------------------
+test("a repeated head that finality ruled out moves nothing, with or without a sequence number", () => {
+  const S = (hash, seq) => ({ ...HEAD(hash), seq }), base = [...line("a", 101, 5, "g100"), ...line("b", 103, 2, "a102")];
+  const r = run([...base, HEAD("b104"), HEAD("a105"), FIN(103, "a103"), HEAD("b104")]); assert.deepEqual([r.status().state, r.projection().tip.hash], ["ok", "a105"]);
+  const q = run([...base, S("b104", 5), FIN(103, "a103"), S("b104", 5)]); assert.deepEqual([q.status().state, q.projection().tip.hash], ["ok", "a103"]);
+});
+test("a head announced before its blocks, and then ruled out, falls back to the finalized block", () => {
+  const r = run([...line("a", 101, 5, "g100"), HEAD("a105"), HEAD("b104"), FIN(103, "a103"), ...line("b", 103, 2, "a102")]); assert.deepEqual([r.status().state, r.projection().tip.hash], ["ok", "a103"]);
+});
+test("finality marks that arrive highest first are settled lowest first", () => { for (const marks of [[104, 102, 103], [103, 104, 102], [102, 103, 104]]) { const r = run([...marks.map((p) => FIN(p, `a${p}`)), ...line("a", 101, 2, "g100"), HEAD("a102")]); assert.equal(r.projection({ through: "finalized" }).tip.hash, "a102", marks.join()); } });

@@ -52,3 +52,8 @@ The last two are abstentions.
 - **Repeats** count as a fault only when there are more of them than in the calibration window.
 - **Coming back is not a move.** When at least as many independent sources stayed at the level as came to it, there is no `legitimate_change`.
 - **Levels near zero** use one fixed base for every distance, so that a large wrong value cannot serve as its own base.
+
+## Added after the fourth set was scored
+
+- **Sources and chains with random waits.** When at least three waits in the calibration window exceed the usual limit, long waits are part of the pattern. The limit is then half as much again as the longest one. One or two long waits are treated as faults and change nothing.
+- **Behind the chain** is counted in blocks on a fast chain. On a slow chain the limit is two minutes, measured by its time per block, but never less than one block.

@@ -21,7 +21,7 @@ const tests = readdirSync(path.join(root, T)).filter((f) => f.endsWith(".test.mj
 const CHECKS = [
   ...tests, { id: "test.neighbours", tap: true, argv: [...offline, "--test", "--test-reporter=tap", `${T}/integration/neighbours.test.mjs`] },
   { id: "frozen.sets", text: true, argv: [...offline, `${T}/evaluation/freeze.mjs`] },
-  ...["dev", "evaluation", "confirmation", "third"].flatMap((set) => ["mad", "simple"].map((m) => score(set, m))), ...["iqr", "std", "ewma", "fixed"].map((m) => score("third", m)),
+  ...["dev", "evaluation", "confirmation", "third", "fourth"].flatMap((set) => ["mad", "simple"].map((m) => score(set, m))), ...["iqr", "std", "ewma", "fixed"].map((m) => score("third", m)),
   { id: "estimators", argv: [...offline, `${T}/estimators.mjs`, "--seeds", "5"] },
   bench("events100k"), bench("restarts10", "--restarts", "10"), bench("events200k", "--events", "200000"), bench("simple", "--baseline"),
 ];

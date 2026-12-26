@@ -104,13 +104,14 @@ export function createLedger({ maxAgeSeconds, allowedLicences }) {
   function read({ source_id, partition, subject_id, asOf }) {
     const rows = visible(asOf, (f) => f.source_id === source_id && f.partition === partition && f.subject_id === subject_id);
     if (!rows.length) return deepFreeze({ status: "missing", value: null, reason: "never_observed", as_of: asOf });
-    const latest = rows.reduce((a, b) => (instant(b.fact.observed_at) > instant(a.fact.observed_at) || (b.fact.observed_at === a.fact.observed_at && b.key > a.key) ? b : a));
+    rows.sort((a, b) => instant(b.fact.observed_at) - instant(a.fact.observed_at) || (a.key > b.key ? -1 : 1)); // newest first; two events at one instant are decided by the event key
+    const latest = rows[0];
     const f = latest.fact, age = Math.floor((instant(asOf) - instant(f.observed_at)) / 1000);
     const head = { as_of: asOf, observed_at: f.observed_at, known_at: latest.known_at, age_seconds: age, source_revision: f.source_revision, evidence: latest.fact_digest, raw_digest: f.raw_digest };
     if (!allowedLicences.includes(f.licence)) return deepFreeze({ status: "withheld", value: null, reason: "licence_not_allowed", ...head });
     if (!VALUED.has(f.status)) {
       // A failed read stays a failure. The last real value is offered beside it, labelled with its own age.
-      const prev = rows.filter((r) => VALUED.has(r.fact.status)).sort((a, b) => instant(b.fact.observed_at) - instant(a.fact.observed_at))[0];
+      const prev = rows.find((r) => VALUED.has(r.fact.status));
       return deepFreeze({ status: f.status, value: null, reason: f.reason, ...head, last_known: prev && allowedLicences.includes(prev.fact.licence) ? { value: prev.fact.value, observed_at: prev.fact.observed_at, age_seconds: Math.floor((instant(asOf) - instant(prev.fact.observed_at)) / 1000) } : null });
     }
     if (age > maxAgeSeconds) return deepFreeze({ status: "stale", value: null, reason: "older_than_max_age", ...head, last_known: { value: f.value, observed_at: f.observed_at, age_seconds: age } });

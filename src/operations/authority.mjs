@@ -1,6 +1,6 @@
 // The authorization boundary of the lifecycle, and an isolated stand-in for it.
 //
-// INTEGRATION PENDING. The real verifier belongs to #47. Until then this mock checks real Ed25519 signatures in the
+// MOCK. The real verifier belongs to #47, and port.mjs connects it. This stand-in checks real Ed25519 signatures in the
 // envelope format of #40, with throwaway keys that exist only in memory. A pass here qualifies nothing.
 import { createPublicKey, sign, verify } from "node:crypto";
 import { problems, utcMillis } from "../contracts/index.mjs";
