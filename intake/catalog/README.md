@@ -12,6 +12,8 @@ Turns a read-only capture of the research folder or the Master Register into a p
 | `tab-policy.v1.json` | Dispositions for the tabs whose names are already public |
 | `required-exports.v1.json` | The 16 exports that the owned issues name, by topic. Two topics have no public title yet |
 | `inventory.mjs` | Compares a downloaded folder with that list and with its last inventory, and drafts a manifest with every file on hold |
+| [`EXPORT-REQUEST.md`](EXPORT-REQUEST.md) | What has to be exported, why, and which permission is missing |
+| [`ACCEPTANCE.md`](ACCEPTANCE.md) | Evidence for each criterion of the research issues, and what is still open |
 | `upstream-bundle.mjs` | Writes an export that the website's register importer accepts |
 
 ## Use

@@ -15,6 +15,8 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 | `store.mjs` | Stages, verifies and switches releases, applies notices, and serves passages |
 | `impact.mjs` | Maps a record to every chunk, vector, cache, memory, draft, plan and answer derived from it |
 | `gate.mjs` | Builds a release only when the authority ledger (#47) confirms the admission of every record. `admissionOf()` reads the private admission log |
+| `prepare.mjs` | Says for each passage what is missing before a release, and proposes withdrawals. `dsi release prepare` |
+| `admissions.mjs` | Private log of admissions. It connects them to the authority ledger through `createAdmission()` |
 | `corpus.mjs` | Corpus manifest for the evaluation owner, and exclusions from the report that comes back |
 | `exclusion.mjs` | Port for evaluation exclusions. Without a list from #4, nothing is admitted or served |
 

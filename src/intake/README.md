@@ -16,6 +16,25 @@ Every member ends as `candidate`, `withheld`, `held`, `unsupported`, `corrupt` o
 | ZIP | Text members only. Nested containers are skipped and counted |
 | PDF and everything else | Refused as `unsupported` |
 
+## For an operator
+
+Put each download in its own folder under `DSI_HOME/research/inbox`. All lists below are private files in `DSI_HOME/research`. The commands print counts.
+
+| Step | Command | Result |
+|---|---|---|
+| 1 | `dsi intake discover` | Which folders are new, changed or already imported. It opens nothing |
+| 2 | `dsi intake inventory DIR --exported-by NAME` | Changes since the last time, and a draft manifest with every file on hold |
+| 3 | `dsi intake review` | `review-queue.json` with files that need a person, and `review-template.json` to fill in |
+| 4 | `dsi intake decide REVIEW.json` | Records the decisions for exactly these bytes |
+| 5 | `dsi intake import DIR --approved` | Imports the approved files |
+| 6 | `dsi release prepare INPUT.json --at TIME` | What each passage still needs before a release (#8) |
+| | `dsi intake status`, `dsi intake history CANDIDATE` | State of the store, and all versions of one source |
+
+- The reviewer is not the exporter. A changed file closes itself until someone reviews the new bytes, and the old version stays.
+- **Opening a file grants no use.** It may then be read by the import. Search, embedding and training each need a grant.
+- Evaluation files cannot be opened.
+- The reviewer's name is a claim here. The admission in #8 is what has to be authenticated.
+
 ## Rules
 
 - A JSON or JSON lines file has to be valid. Its decoded strings are searched for credentials and instructions too, because an escape can hide both.
