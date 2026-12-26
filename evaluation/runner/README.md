@@ -96,6 +96,19 @@ First scores of the sixth set:
 
 Two gaps are the same in both. When both nodes share one upstream and finality stops, the verdict is `none`, not an abstention (`shared_upstream_stall`). When finality records are missing for a while, `chain_incident` is given in some ticks (`quiet_finality_records_missing`: 12 on `main`, 10 with the new rule). The other 102 alarms on `main` come from `quiet_late_finality_records`. Alarms in the short unscored stretches are not counted. With a short history all 974 quiet ticks are abstentions. The tapes are synthetic, so these counts are no error rates for real networks.
 
+**Seventh set, on witnesses and gaps.** `external/anomalies-seventh.mjs` holds 54 tapes in 18 families: stalls that one or two independent sources report, and stretches without finality reports. Another agent wrote it. It had read the part on the sixth set above, but not the classifier, its definitions or any commit. The set was committed before its first run.
+
+| First score | `main` at `3cf2387` | `9863a972`, not merged | `18048c87`, not merged |
+|---|---|---|---|
+| Incident families found | 6 of 12 | 6 of 12 | 9 of 12 |
+| Quiet families without an alarm | 4 of 6 | 4 of 6 | 6 of 6 |
+| Settled ticks right | 554 of 2,016 | 578 of 2,016 | 1,246 of 2,016 |
+| False alarms in 9,472 quiet ticks | 46 | 40 | 0 |
+
+At `18048c87` three families fail, all where the sources change after the calibration period. When two sources merge into one, `chain_incident` is still given on that one witness, in all 180 ticks. When one source splits in two, or a second one joins, the verdict stays an abstention. In a gap after a confirmed stall, 98 ticks are `none`; the label wants the incident or an abstention there, and its author was unsure. All 122 abstentions counted against it follow a source that another one had contradicted.
+
+First scores of the fifth set:
+
 | Version | Incident families found in full | Quiet families without a false alarm | Settled ticks right |
 |---|---|---|---|
 | `main` at `194aad0` | 19 of 20 (95% interval 76 to 99%) | 10 of 10 (72 to 100%) | 1,583 of 1,773 |
