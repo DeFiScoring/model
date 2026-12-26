@@ -191,3 +191,16 @@ export async function evaluate({ variants = 2, random = 0, baseline = 0, first =
     outcome_digest: digest(outcome), wrong: rows.filter((r) => !r.right || r.audit.unauthorized.length || r.audit.duplicates.length || r.audit.orphans.length || !r.audit.chain_ok || (!r.adopted && r.audit.unrecorded.length)).map((r) => ({ scenario: r.scenario, seed: r.seed, state: r.state, untrue: r.untrue, path: r.path, incomplete: r.incomplete, expected: r.expected, denied: r.denied, audit: r.audit })),
   };
 }
+
+const SAME = ["schema", "authority", "workflows", "scenarios", "variants", "random"];
+/** What got worse since an earlier report. Two different sets of workflows are not compared. Time and memory may vary by half and a small step. */
+export function regressions(now, before) {
+  const other = SAME.filter((k) => before?.[k] !== now[k]);
+  if (other.length) return { comparable: false, because: other, worse: [] };
+  const slower = (a, b, step) => !(Number.isFinite(a) && Number.isFinite(b)) || a > b * 1.5 + step, worse = [];
+  for (const p of ["p50", "p95"]) if (slower(now.latency_ms[p], before.latency_ms?.[p], 20)) worse.push(`latency_${p}`);
+  if (slower(now.peak_rss_mb, before.peak_rss_mb, 50)) worse.push("peak_rss_mb");
+  for (const k of ["retries", "orphaned_effects", "duplicate_effects", "unauthorized_effects"]) if (!(now[k] <= before[k])) worse.push(k);
+  if (now.outcome_digest !== before.outcome_digest) worse.push("outcome_digest");
+  return { comparable: true, because: [], worse };
+}

@@ -6,6 +6,7 @@ import { DsiError, fail } from "../lib/errors.mjs";
 import { problems } from "../contracts/index.mjs";
 import { analyze, gate } from "./ci.mjs";
 import { Escalation, Executor } from "./executor.mjs";
+import { buildIncident } from "./incident.mjs";
 import { marker, operationKey } from "./operations.mjs";
 import { buildRelease } from "./release.mjs";
 import { judge, selectReviewers } from "./reviews.mjs";
@@ -49,7 +50,10 @@ export class Engine {
   /** An event arrived. Returns false for a repeat. Either way nothing is taken from its payload. */
   deliver(wf, { delivery, type, payload = null }) { return this.ledger.observe(wf, { delivery, type, payload_digest: digest(payload) }, this.clock.now()); }
 
-  /** One step. { status: "advanced" | "waiting" | "stopped", state } */
+  /** What a person needs after a stop: the recorded facts, the open questions and no guess about the cause. */
+  incident(wf) { return buildIncident(this.ledger, wf, { at: this.clock.now() }); }
+
+  /** One step. { status: "advanced" | "waiting" | "stopped", state }. A step that stops the workflow also returns `incident`. */
   async step(wf) {
     const v = this.ledger.view(wf);
     if (STATES[v.state] !== "open") return { status: "stopped", state: v.state };
@@ -59,7 +63,7 @@ export class Engine {
       this.#guardRemote(v);
       return await this[`_${v.state}`](v);
     } catch (e) {
-      if (e instanceof Escalation) return this.#go(wf, "escalate", { reason: e.reason });
+      if (e instanceof Escalation) return { ...this.#go(wf, "escalate", { reason: e.reason }), incident: this.incident(wf) };
       if (e instanceof DsiError && e.code === "emergency_stop") return { status: "stopped", state: v.state };
       throw e;
     }

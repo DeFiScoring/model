@@ -85,6 +85,8 @@ A person decides after `inspect()`, which waits until a late request can no long
 | Keys | Anyone can derive them | Made for one run and kept in memory |
 | Status | Not qualified | **Not qualified.** Test identities only, and no independent review |
 
+`operations evaluate --previous REPORT` compares with an earlier report of the same workflows. It fails when time or memory grew by more than half, when there are more retries or lost effects, or when an outcome changed.
+
 `operations evaluate --authority test` runs everything with the authority. The default is `mock`. The executor refuses anything else, also a class that is derived from the port.
 
 - An approval names the task, issue, repository, base revision, step and ledger generation. An approval for a release also names which question it answers: after a "no" and a restart, the same release needs a new signature.
