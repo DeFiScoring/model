@@ -70,7 +70,7 @@ The four that belong to this session count as implemented only once the pull req
 | #49 | Some ways to say that an issue is superseded are not seen. | 88 |
 | #51 | A writer with a second name can verify their own work (confirmed). No fork case. An unregistered name can verify. | 89 |
 
-Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check. A reviewer who wrote none of the code tried the heads of 2026-12-26 against the findings above:
+Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check. A reviewer who wrote none of the code tried heads of 2026-12-26, some of them three times, against the findings above:
 
 | Pull request | Fixed | Still open |
 |---|---|---|
@@ -81,15 +81,16 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 | 74 at `396afc6` | Holds no passage text. Stops on a changed or stale release. | A record withdrawn between two questions stays listed. |
 | 75 at `57561ca` | An import without a compared revision is refused. The answer names the compared commit. | An old revision is still accepted, as documented. |
 | 79 at `283c275`, with 76 to 78 | 5 of 21 wrong patches stop without a person. The other 16 wait for answers of a person. | The 3 right patches raise questions too, so a question says little. 2 right patches are still refused. |
-| 83 at `a9cf4d0` | Long texts keep their links. Lost pages are noticed. A queue result of an old head or of a changed queue commit is refused. | A queue commit on an old base still passes. A request without `pull` hides a failed check. Several kinds of key are not removed, and some ordinary text is. |
+| 83 at `63cf8c1` | Long texts keep their links. Lost pages are noticed. A queue result counts only for the current head, base and pull request. | The target branch is ignored. Ordinary file names of another pull request can block a packet. Some links still vanish without a gap. |
 | 84 at `d1ec340` | A test for secret redaction. | The benchmark that runs a given `retrieve.mjs`. |
 | 85 at `c353aac`, with 81 | Aliases and destructuring in one file. Long chains. File names such as `constructor`. | `import * as`. Some evaluation directories are indexed, and some ordinary code in `answers/` or `eval/` is left out. |
-| 86 at `cfccd17` | Skipped, renamed and emptied scenario files fail a rehearsal. | A changed preload file in the tested tree replaced all scenarios by empty ones, and the rehearsal passed. Four joints are open and do not block a pass. |
-| 87 at `b0210f1` | An expired lease is swept, also with two runners. An overdue review expires. | One approval of a person verified two tasks with different bases and scopes (confirmed, also on `main`). A clock that goes back after an effect. |
-| 88 at `d6c8e03` | More ways to say superseded. | Worse than `main` on new sentences: 5 of 29 seen, on `main` 18. "Superseded by #2, so this can be closed." is lost (confirmed). |
-| 89 at `59a06f6` | A registered second name cannot verify, in any letter case. A rival that opens later stops the work. | An unregistered name can verify. A fork that changes a workflow file is ignored. |
+| 86 at `dada959` | Skipped, renamed and emptied scenarios and a changed preload fail a rehearsal. | An added test file replaced the scenarios while the other tests ran, and the rehearsal passed. Four joints are open and do not block a pass. |
+| 87 at `8334ae7` | One approval no longer verifies a second task. A clock that goes back is refused. An expired lease is swept. | An approval used first on the wrong task counts when the signature check ignores the task, as documented. Approvals used before an upgrade are not remembered. |
+| 88 at `c81e4b9` | 35 of 36 new sentences seen, on `main` 33, and fewer wrong ones. | "This can be closed as a duplicate of #2." is lost, but read on `main`. |
+| 89 at `4a84374` | A registered second name cannot verify, in any spelling tried but Cyrillic letters. A rival that opens later stops the work. | An unregistered name can verify. A fork that changes a workflow file is ignored. It needs 95 first. |
 | 91 at `a6c5f96`, with 74 and 76 to 79 | 9 of 21 wrong patches stop, and no right one is refused. | Most work, right or wrong, waits for a person. |
-| 95 at `b52ce05` | `..`, `.`, `//` and backslashes are in no scope. | A path with U+2028 still leaves its scope, and the path rule of the contracts has the same gap. An excluded directory without a final `/` does not cover its files. |
+| 94 at `18048c8` | All ten calculation faults that were found. No false alarm on the seventh set. | One witness counts as two when sources merge after calibration. |
+| 95 at `c60dbef` | `..`, `.`, `//`, backslashes and U+2028 are in no scope, in the contracts too. | An excluded directory without a final `/` does not cover its files. |
 
 **Unseen work for #17.** An agent that had not seen the application wrote 29 private challenges with 85 patches and froze them before the first run (digest `ffee3738d3857aa05e00fc5fdb5aeb5603e5aa5ffe93c1c813ed7302e2f9e12a`). The owner gets totals only.
 
