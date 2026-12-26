@@ -95,16 +95,23 @@ export function verifyPatch({ repo, task, patch, sealed, index, target, author, 
 }
 
 const RISKY = [
-  ["runs_process", /\bchild_process\b|\bexec(?:File|Sync)?\s*\(|\bspawn(?:Sync)?\s*\(/], ["runs_text_as_code", /\beval\s*\(|\bnew Function\b|\bnode:vm\b|\bimport\s*\(/],
-  ["uses_network", /\bfetch\s*\(|\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/], ["controls_process", /\bprocess\.(?:exit|exitCode|reallyExit|abort|kill|on|stdout|stderr|binding|dlopen)\b|\btest:(?:pass|summary)\b/], ["reads_environment", /\bprocess\.env\b/], ["touches_files", /\bnode:fs\b/],
+  ["runs_process", /\bchild_process\b|(?<![.\w$])exec(?:File|Sync|FileSync)?\s*\(|\bspawn(?:Sync)?\s*\(/], ["runs_text_as_code", /\beval\s*\(|\bnew Function\b|\bnode:vm\b|\bimport\s*\(/],
+  ["uses_network", /(?<!\basync\s+)\bfetch\s*\(|\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/], ["controls_process", /\bprocess\.(?:exit|exitCode|reallyExit|abort|kill|on|stdout|stderr|binding|dlopen)\b|\btest:(?:pass|summary)\b/], ["reads_environment", /\bprocess\.env\b/], ["touches_files", /\bnode:fs\b/],
   ["contains_secret", /-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:gh[opsur]_|github_pat_|sk-|AKIA)[A-Za-z0-9_-]{16,}/], ["hides_text", /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/], ["silences_check", /eslint-disable|@ts-(?:ignore|nocheck)|\.(?:skip|only|todo)\s*\(|\b(?:skip|todo):\s*true/],
 ];
+const NETWORK = /\bfetch\s*\(/, hosts = (text) => new Set([...text.matchAll(/\b(?:https?|wss?):\/\/[^\s"'`/?#]+/gi)].map((m) => m[0].toLowerCase()));
+/** A file that already sends requests may keep doing so, but only to the addresses that it names today. */
+const knownNetwork = (before, added) => NETWORK.test(before) && !/\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/.test(added) && [...hosts(added)].every((h) => hosts(before).has(h));
+/** A test calls a Worker as worker.fetch(). Tests run without a network, so only the global fetch counts there. */
+const quiet = (f, added, tree) => (isVerifier(f.path) ? !/(?<![.\w$])fetch\s*\(|\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/.test(added) : knownNetwork(tree.files.get(f.path) ?? "", added));
 /** Security review of the added lines. A match is a refusal, because a small repair should need none of these. */
 export function securityReview({ repo, task, patch, sealed, reviewer, clock }) {
-  const found = new Set(patchProblems(patch, task, readTree(repo, task.target.base_sha)));
+  const tree = readTree(repo, task.target.base_sha), found = new Set(patchProblems(patch, task, tree));
   for (const f of patch.files) {
     const added = f.diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).join("\n");
-    for (const [reason, re] of RISKY) if (re.test(added)) found.add(reason);
+    for (const [reason, re] of RISKY) if (re.test(added) && !(reason === "uses_network" && quiet(f, added, tree))) found.add(reason);
+    // regex.exec() is no process. In a file that can start one, any exec() may be.
+    if (/\bchild_process\b/.test(f.after) && /\.exec\w*\s*\(/.test(added)) found.add("runs_process");
   }
   const list = [...found].sort(compare);
   return { decision: decide(reviewer, sealed, list.length ? "deny" : "allow", list[0] ?? "no_risky_change", clock()), findings: list };

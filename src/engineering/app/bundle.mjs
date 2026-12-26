@@ -37,25 +37,36 @@ const CLAIMS = {
 const claims = (parts) => Object.entries(CLAIMS).flatMap(([kind, f]) => { const c = f(parts); return c ? [{ kind, ...c }] : []; });
 /** What a person signed, and for what. The ledger checked each one against the exact release or question before it counted. */
 const approvals = (v, events) => events.flatMap((e) => { const a = e.body?.facts?.approval ?? e.body?.approval; return a ? [{ step: e.body.event ?? e.type, outcome: a.outcome, by: a.by, digest: a.digest, simulated: true, at: new Date(e.at).toISOString(), release_digest: v.release?.release_digest ?? null, patch_digest: v.patch_digest, head: v.head }] : []; });
+const asked = (v) => (v.receipt?.limitations ?? []).filter((l) => l.startsWith(QUESTION)).map((l) => l.slice(QUESTION.length));
+/** The name of a question: its text and the exact patch. An answer for another patch answers nothing. */
+export const questionId = (view, text) => digest({ patch: view.patch_digest, text });
+/**
+ * Questions that no accepted reviewer has answered. An approval alone is no answer, because it does not say that the question was read.
+ * @param answers [{ question: questionId(), by, meant: true, why }]
+ */
+export function openQuestions(view, answers = []) {
+  const people = new Set((view.verdict?.accepted ?? []).map((a) => a.by));
+  return asked(view).filter((text) => !answers.some((a) => a?.question === questionId(view, text) && a.meant === true && people.has(a.by) && typeof a.why === "string" && a.why.trim().length > 0));
+}
 /** What nobody knows. A reader must not take silence for a result. */
 const unknowns = ({ view: v, dossier }) => [
-  ...(v.receipt?.limitations ?? []).filter((l) => l.startsWith(QUESTION)).map((l) => ({ kind: "question", text: l.slice(QUESTION.length) })),
+  ...asked(v).map((text) => ({ kind: "question", id: questionId(v, text), text })),
   ...(dossier.evidence?.known === false ? [{ kind: "no_sources", text: `No approved source was found for this work: ${label(dossier.evidence.reason)}.` }] : []),
   ...(dossier.experience?.known === false ? [{ kind: "no_experience", text: `Earlier work on these files is not known: ${label(dossier.experience.reason)}.` }] : []),
 ];
 
 /** parts: { view, dossier, dossier_digest, patch, events }. The same parts give the same bytes. */
 export function buildBundle(parts) {
-  const { view: v, dossier, dossier_digest, patch, events, integration, origin = null } = parts, { undo } = dossier.request.inputs ?? {};
+  const { view: v, dossier, dossier_digest, patch, events, integration, origin = null, answers = [] } = parts, { undo } = dossier.request.inputs ?? {};
   if (v.task.evidence_ids[0] !== `dossier.${dossier_digest}` || digest(dossier) !== dossier_digest) fail("drift", "dossier_of_another_workflow");
   if (patch && sealOf(patch) !== v.patch_digest) fail("drift", "patch_of_another_candidate");
-  const own = claims(parts), blockers = [...(patch ? [] : ["no_candidate"]), ...Object.keys(CLAIMS).filter((k) => !own.some((c) => c.kind === k)).map((k) => `not_${k}`), ...(COMPLETE.includes(v.state) ? [] : [`state_${v.state}`])];
+  const own = claims(parts), blockers = [...(patch ? [] : ["no_candidate"]), ...Object.keys(CLAIMS).filter((k) => !own.some((c) => c.kind === k)).map((k) => `not_${k}`), ...(COMPLETE.includes(v.state) ? [] : [`state_${v.state}`]), ...(openQuestions(v, answers).length ? ["questions_not_answered"] : [])];
   const steps = events.filter((e) => e.type === "transition").map((e) => ({ at: new Date(e.at).toISOString(), event: e.body.event, to: e.body.to, reason: e.body.facts.reason ?? null }));
   const content = {
     schema: BUNDLE, workflow: v.id, draft: true, simulation: true, qualified: false, authorizes: "nothing", authority: integration, state: v.state, stopped_because: v.reason,
     repo: v.repo, base_sha: v.base_sha, issue: v.issue, family: dossier.request.family, title: v.task.title, dossier_digest, specification_digest: dossier.specification?.digest ?? null,
     patch: patch && { digest: v.patch_digest, files: patch.files.map((x) => ({ path: x.path, before_blob: x.before_blob, after_sha256: sha256(x.after), changed_lines: x.changed_lines, diff: x.diff })) },
-    origin, claims: own, approvals: approvals(v, events), unknown: unknowns(parts), checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
+    origin, claims: own, approvals: approvals(v, events), unknown: unknowns(parts), answers: answers.map(({ question, by, meant, why }) => ({ question, by, meant, why })), checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
     limitations: [...new Set([...(v.receipt?.limitations ?? []).filter((l) => !l.startsWith(QUESTION)), ...(origin?.generation ? ["A model that is not qualified wrote this patch."] : []), "Tests are the main evidence. Behavior that no test covers can still be wrong.", "GitHub, CI, reviewers and approvals were simulated."])],
     rollback: patch ? [`After a merge: revert the merge commit. That restores ${patch.files.filter((x) => x.before_blob).length} changed files and removes ${patch.files.filter((x) => !x.before_blob).length} new ones.`, ...(undo ?? []), `Before a merge: close the draft and delete its branch. Its head is ${v.head}.`] : [],
     undone: v.state === "rolled_back" ? { left_visible: v.residue.map((r) => r.kind) } : null, blockers,
@@ -66,7 +77,7 @@ export function buildBundle(parts) {
 /** Claims that the parts do not support, and a digest that does not fit. An empty list means that each claim has its evidence. */
 export function claimProblems(bundle, parts) {
   const { ready, bundle_digest, ...content } = bundle, real = new Map(claims(parts).map((c) => [c.kind, c]));
-  return [...bundle.claims.filter((c) => { const r = real.get(c.kind); return !r || digest(r) !== digest(c); }).map((c) => `unsupported_${c.kind}`), ...(digest(content) === bundle_digest ? [] : ["bundle_digest"]), ...(ready && real.size !== Object.keys(CLAIMS).length ? ["ready_without_evidence"] : [])];
+  return [...bundle.claims.filter((c) => { const r = real.get(c.kind); return !r || digest(r) !== digest(c); }).map((c) => `unsupported_${c.kind}`), ...(digest(content) === bundle_digest ? [] : ["bundle_digest"]), ...(ready && real.size !== Object.keys(CLAIMS).length ? ["ready_without_evidence"] : []), ...(ready && openQuestions(parts.view, bundle.answers).length ? ["ready_with_open_questions"] : [])];
 }
 
 /** With the headings of the pull request template. Text from the issue is escaped. */

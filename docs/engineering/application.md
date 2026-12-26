@@ -80,10 +80,14 @@ Passing tests and text patterns are not enough. For work with a regression test,
 | Check | What fails the patch |
 |---|---|
 | `structure-*` | The syntax tree shows an error that disappears, a value that outlives a request in a Worker or a queue job, a `fetch` without a time limit in a service, a cache entry that lives too long, a type check turned off, or an `if` that returns the answer of the test for the input of the test |
-| `migration-on-rows` | The migration fails on tables with made-up rows, loses rows or columns, or stops old code from writing |
+| `migration-on-rows` | The migration fails on tables with made-up rows, loses rows or columns, or stops old code from writing. A migration that is not purely additive passes only when rows, numbers, old values, links and rules survive here |
 | `same-result-each-time` | Three more runs of the regression test do not agree |
 
 Some findings can be right or wrong. They become questions for the reviewers, with file and line. Examples are a guard that is gone, a promise nobody waits for, a value shared with the test, and **a part of the change that no test notices when it is taken out**.
+
+The verifier also runs the old and the new code with varied inputs of the tests, in the same sealed copy as a test. Each difference that no test covers is a question with an example: another answer, a new error, or a changed object of the caller. When the two cannot be compared, for example because a test passes a function, that is a question too.
+
+**A draft with an open question is not ready.** An accepted reviewer must answer each question for exactly this patch, with a reason. An approval alone is no answer. The application does not judge whether an answer is right.
 
 These checks see one file at a time. A disguised copy of an answer, for example `total % 21 === 0`, passes them.
 

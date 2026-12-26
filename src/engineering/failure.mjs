@@ -29,6 +29,9 @@ export function failuresOf(runs) {
 
 const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ETIMEDOUT", "ENOSPC", "EMFILE", "ENOMEM", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
 
+/** A system error comes from Node itself. An error with the same code that a test makes on purpose starts in a file of the repository. */
+const fromSystem = (s, runs) => ENVIRONMENT.has(s.code) && runs.some((r) => r.tests.some((t) => t.name === s.test && !(/^\s+at .*$/m.exec(t.error?.stack ?? "") && frames(/^\s+at .*$/m.exec(t.error.stack)[0]).length)));
+
 /** CI evidence that cannot stand for this commit. Shape: the `ci` part of a GitHub packet (#15). */
 export function ciProblem(ci, base) {
   if (!ci) return null;
@@ -56,10 +59,12 @@ export function classify({ runs, ci = null }) {
   if (runs[0].state === "passed") return say(ci?.result === "failed" ? "environment" : "none", ci?.result === "failed" ? "not_reproduced" : "no_failure");
   const all = sets[0];
   if (ci?.mixed_outcomes?.length) return say("flaky", "ci_passed_and_failed_on_this_commit", all);
-  const real = all.filter((s) => !ENVIRONMENT.has(s.code));
+  const real = all.filter((s) => !fromSystem(s, runs));
   if (!real.length) return say("environment", "system_error", all);
   // An error thrown inside the test or its fixture, before product code gave an answer, is not a product defect.
-  const product = real.filter((s) => s.code === "ERR_ASSERTION" || s.at !== null);
+  // A test that never gets its answer is different: it waited for product code, in every run and until its own limit.
+  const late = new Set(runs[0].tests.filter((t) => t.error?.kind === "testTimeoutFailure").map((t) => t.name));
+  const product = real.filter((s) => s.code === "ERR_ASSERTION" || s.at !== null || late.has(s.test));
   if (!product.length) return say("test_or_fixture", "error_outside_product_code", all);
   return say("code", "same_failure_every_run", product);
 }

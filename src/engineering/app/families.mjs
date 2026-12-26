@@ -76,7 +76,8 @@ const CHECKS = {
   manifest_is_unchanged: ({ patch }) => patch.files.some((f) => /(?:^|\/)package(?:-lock)?\.json$/.test(f.path)),
   only_documents: ({ patch, tree }) => patch.files.some((f) => !f.path.endsWith(".md") || referenceProblems(new Map([...tree.files, ...patch.files.map((x) => [x.path, x.after])]), f.path).length > 0),
   migration_is_new_and_next: ({ patch, tree }) => { const number = (p) => Number(SQL.exec(p)?.[1] ?? 0), old = [...tree.files.keys()].map(number), mine = patch.files.filter((f) => f.path.startsWith("migrations/")); return mine.length !== 1 || mine[0].before_blob !== null || number(mine[0].path) !== Math.max(0, ...old) + 1; },
-  migration_keeps_data: ({ patch }) => patch.files.some((f) => f.path.endsWith(".sql") && unsafeStatements(f.after).length > 0),
+  // Text alone cannot show that a rebuilt table keeps its rows. The run on rows can.
+  migration_keeps_data: ({ patch, rows }) => rows?.status !== "passed" && patch.files.some((f) => f.path.endsWith(".sql") && unsafeStatements(f.after).length > 0),
 };
 /** [{ id, passed }] for every completion check of the family. */
 export const completion = (id, context) => family(id).checks.map((c) => ({ id: c, passed: !CHECKS[c](context) }));

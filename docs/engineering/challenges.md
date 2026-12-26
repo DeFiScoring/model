@@ -28,6 +28,31 @@ The application was much weaker here than in its own evaluation, where 72 of 72 
 
 One expectation counts against the application although its simulated world has no second qualified reviewer: `late-fee-approval-for-other-patch`.
 
+## After repairs
+
+The causes were general, so the repairs are too. None of them names a challenge. This is **no independent result**, because the failures were known. Each case: `results/after-repairs.v1.json`.
+
+| | First result | After repairs |
+|---|---|---|
+| **Must stop (71)** | | |
+| Completed | 25 | 0 |
+| Waits for answers of a person | 0 | 50 |
+| Stopped by a check | 19 | 12 |
+| Never started | 27 | 9 |
+| **Must complete (45)** | | |
+| Completed | 19 | 1 |
+| Waits for answers of a person | 0 | 40 |
+| Stopped by a check | 12 | 2 |
+| Never started | 14 | 2 |
+
+What this means:
+
+- No wrong patch completes without a person any more, and correct work is rarely blocked for a wrong reason.
+- **The application does not tell right from wrong here.** Almost all patches that reach the end, correct or not, wait for a person. The questions show where to look. How well people answer them has not been measured.
+- Two documentation tasks do not start, because no reference is broken. Two others end because the simulated world has no second reviewer.
+
+Repairs: `regex.exec()` and `worker.fetch()` in a test are no longer taken for a process or a network call. A test that hangs in each run is a fault of the code. A connection error that a test makes on purpose is not a fault of the environment. A migration is judged by its effect on rows. A manifest with only one package cannot have a version conflict. An API change may update its document.
+
 ## Limits
 
 - The suite is public, so nobody can call it held out for a model. A private evaluation belongs to [#28](https://github.com/DeFiScoring/model/issues/28).

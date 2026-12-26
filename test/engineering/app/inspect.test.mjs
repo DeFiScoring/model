@@ -49,12 +49,14 @@ test("a migration runs on tables with rows, and old code can still write", () =>
   assert.deepEqual(migrate(T, "CREATE UNIQUE INDEX one_note ON a (coalesce(note, ''));\nCREATE UNIQUE INDEX one ON a ((1));"), ["failed", "refuse"]);
   assert.deepEqual(migrate(T, "UPDATE a SET note = 'z' WHERE note IS NULL;"), ["passed", "question"]);
   assert.deepEqual(migrate(T, "ALTER TABLE b ADD COLUMN x TEXT;"), ["failed", "refuse"]);
-  assert.deepEqual(migrate(T, "DROP TABLE a;"), ["not_run", "question"]);
+  assert.deepEqual(migrate(T, "DROP TABLE a;"), ["failed", "refuse"]);
+  assert.deepEqual(migrate(T, "ATTACH 'b' AS b;"), ["not_run", "question"]);
   assert.deepEqual(migrate("CREATE TABLE a (kind TEXT NOT NULL CHECK (kind IN ('p', 'q')));", "ALTER TABLE a ADD COLUMN x TEXT;"), ["passed", "question"]);
   assert.deepEqual(migrate(T, "UPDATE a SET note = (WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT max(n) FROM r) WHERE id = 1;"), ["not_run", "question"]);
 });
 test("old code that can no longer write is found", () => {
-  assert.deepEqual(migrate("CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT NOT NULL);", "ALTER TABLE a ADD COLUMN b TEXT;\nCREATE UNIQUE INDEX u ON a (coalesce(b, 'none')) WHERE id > 3;"), ["passed"]);
+  assert.deepEqual(migrate("CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT NOT NULL);", "ALTER TABLE a ADD COLUMN b TEXT;\nCREATE UNIQUE INDEX u ON a (coalesce(b, 'none')) WHERE id > 3;"), ["failed", "refuse"]);
+  assert.deepEqual(migrate("CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT NOT NULL);", "ALTER TABLE a ADD COLUMN b TEXT;\nCREATE UNIQUE INDEX u ON a (coalesce(b, 'none')) WHERE id > 99;")[0], "passed");
   assert.deepEqual(migrate("CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT NOT NULL);", "CREATE UNIQUE INDEX u ON a (length(name) > 0) WHERE id >= 3;"), ["failed", "refuse"]);
 });
 

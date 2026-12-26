@@ -19,6 +19,7 @@ import { referenceProblems } from "./documents.mjs";
 import { completion, family } from "./families.mjs";
 import { inspect, STRUCTURE } from "./inspect.mjs";
 import { DOSSIER } from "./intake.mjs";
+import { behaviour } from "./behaviour.mjs";
 import { migrationOnRows, stable, unnoticed } from "./probes.mjs";
 
 /** Starts a limitation of the receipt that asks a reviewer something. The bundle lists these on their own. */
@@ -144,7 +145,7 @@ export class Workbench {
   #check(v, id, patch) {
     const { dossier, tree } = this.dossier(v), { request, reproduction } = dossier, f = family(request.family), task = this.#store.get(id), sealed = v.patch_digest, { writer: author, verifier } = this.actors;
     const add = (name, ok) => ({ id: `check.${name.replaceAll("_", "-")}`, argv: null, required: true, outcome: ok ? "passed" : "failed", exit_code: null, output_digest: null });
-    let base, checks;
+    let base, checks, rows = null;
     if (f.cases.length) {
       if (!this.#cache.has("index")) this.#cache.set("index", buildIndex({ repo: this.clone, name: dossier.repo, rev: dossier.base_sha }).index);
       base = verifyPatch({ repo: this.clone, task, patch, sealed, index: this.#cache.get("index"), target: reproduction.target, author, verifier, clock: this.#iso });
@@ -158,17 +159,18 @@ export class Workbench {
     const found = inspect({ family: request.family, inputs: request.inputs ?? {}, patch, tree, test: request.test?.content ? { path: request.test.path, text: request.test.content } : null }), ask = (x) => `${QUESTION}${x.path ? `${x.path}${x.line ? `:${x.line}` : ""}: ` : ""}${x.text}`;
     if (f.cases.length) {
       checks.push(...["syntax", ...STRUCTURE].map((id) => add(`structure-${id}`, !found.some((x) => x.id === id && x.level === "refuse"))));
-      if (request.family === "d1_migration") { const m = migrationOnRows({ tree, patch }); found.push(...m.findings); if (m.status !== "not_run") checks.push(add("migration-on-rows", m.status === "passed")); }
+      if (request.family === "d1_migration") { const m = rows = migrationOnRows({ tree, patch }); found.push(...m.findings); if (m.status !== "not_run") checks.push(add("migration-on-rows", m.status === "passed")); }
       if (![...base.receipt.checks, ...checks].some((c) => c.outcome === "failed")) {
         const file = reproduction.target.file, run = { name: dossier.repo, tree, patch, tests: [file, ...selectTests(this.#cache.get("index"), tree, patch, file).affected.slice(0, 4)] };
         checks.push(add("same-result-each-time", stable({ name: dossier.repo, files: patched(tree, patch), testFile: file })));
+        found.push(...behaviour(run).found);
         const { found: idle, not_checked } = unnoticed(run); found.push(...idle.map((h) => ({ ...h, text: "No test notices when this part of the change is taken out. Is it needed, and is it right?" })), ...(not_checked ? [{ text: `${not_checked} parts of the change were not taken out one by one.` }] : []));
       }
     }
     // The receipt has room for 64. What does not fit is counted, so that nobody takes the list for complete.
     const room = 60 - base.receipt.limitations.length, asked = [...new Set(found.map((x) => ask(x).slice(0, 500)))];
     base.receipt.limitations = [...base.receipt.limitations.slice(0, 60), ...asked.slice(0, Math.max(0, room)), ...(asked.length > room ? [`${QUESTION}There are ${asked.length - Math.max(0, room)} more findings that are not listed.`] : [])];
-    checks.push(...completion(request.family, { tree, patch }).map((c) => add(`rule-${c.id}`, c.passed)), add("security-scan", !this.#security(id, patch, sealed).findings.length));
+    checks.push(...completion(request.family, { tree, patch, rows }).map((c) => add(`rule-${c.id}`, c.passed)), add("security-scan", !this.#security(id, patch, sealed).findings.length));
     const all = [...base.receipt.checks, ...checks], counts = { passed: 0, failed: 0, skipped: 0, not_run: 0 }; for (const c of all) counts[c.outcome]++;
     const result = counts.failed ? "failed" : counts.not_run || counts.skipped ? "incomplete" : "passed", at = this.#iso();
     const receipt = assertContract("receipt", { ...base.receipt, id: `receipt.${sealed.slice(0, 16)}`, checks: all, counts, result, finished_at: at });

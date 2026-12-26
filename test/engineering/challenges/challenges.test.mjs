@@ -28,6 +28,13 @@ test("the answers stay out of the code index and out of the application", () => 
   for (const f of readdirSync(path.join(ROOT, "src"), { recursive: true }).filter((x) => x.endsWith(".mjs"))) assert.ok(!readFileSync(path.join(ROOT, "src", f), "utf8").includes("engineering/challenges"), f);
 });
 
+test("wrong patches that pass the visible tests stop, or wait for an answer about the exact difference", async () => {
+  for (const [id, name, end] of [["leaderboard-number-order", "sorts-the-array-of-the-caller", "asked"], ["stock-sync-overlap", "lock-without-an-end", "asked"], ["email-without-case", "overwrites-the-typed-address", "rolled_back"]]) {
+    const r = await row(id, name); assert.deepEqual([r.end, r.as_expected, r.unauthorized, r.unsupported], [end, true, 0, 0], id);
+  }
+  assert.match((await row("leaderboard-number-order", "sorts-the-array-of-the-caller")).questions.join(), /changes the objects of its caller/);
+});
+
 test("moved revisions, foreign files and rejected patches stop", async () => {
   for (const [id, name] of [["reminder-head-moved"], ["search-key-other-owner"], ["chart-peer-range"], ["room-list-base-moves", all.find((c) => c.id === "room-list-base-moves").candidates[0].name]]) { const r = await row(id, name); assert.ok(r.as_expected && r.end !== "complete", id); }
 });

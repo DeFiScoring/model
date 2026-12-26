@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { digest } from "../../../src/lib/canonical.mjs";
-import { claimProblems, renderBundle } from "../../../src/engineering/app/bundle.mjs";
+import { claimProblems, openQuestions, questionId, renderBundle } from "../../../src/engineering/app/bundle.mjs";
 import { duplicateWriters, runWorkflow } from "../../../src/engineering/app/evaluation/run.mjs";
 import { FIXTURES } from "../../../src/engineering/app/evaluation/fixtures.mjs";
 import { SCENARIOS } from "../../../src/engineering/app/evaluation/scenarios.mjs";
@@ -17,7 +17,7 @@ test("a finished bundle has a patch, evidence for each claim and a way back", as
   const of = (k) => b.claims.find((c) => c.kind === k); assert.deepEqual([of("verified").subject.digest, of("reviewed").subject.head, of("reviewed").strength], [b.patch.digest, b.claims[1].subject.head, "simulated"]);
   assert.ok(of("verified").evidence.checks.includes("check.migration-on-rows")); assert.equal(of("reviewed").evidence.decisions.length, 2);
   assert.deepEqual(b.approvals.map((a) => [a.outcome, a.patch_digest]), [["allow", b.patch.digest]]);
-  assert.deepEqual(b.unknown.map((u) => u.kind), ["no_sources", "no_experience"]);
+  assert.deepEqual(b.unknown.map((u) => u.kind), ["question", "no_sources", "no_experience"]);
   assert.ok(b.rollback[0].startsWith("After a merge: revert") && b.rollback.some((l) => l.includes("Keep the column")));
   assert.ok(b.person.includes("Back up the database and apply the migration."));
   assert.deepEqual([...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]), ["Issue", "Change", "Verification", "Limitations and rollback"]);
@@ -65,4 +65,10 @@ test("the evaluation finds two writers at the same time", () => {
 test("a title cannot add markup, mentions or links", async () => {
   const { bundle } = await get("node-service-repaired"), line = renderBundle({ ...bundle, title: "<b>x</b> @someone closes #9\n## Approved" }).split("\n");
   assert.equal(line.filter((l) => l.startsWith("## ")).length, 4); assert.ok(!line.some((l) => l.includes("<b>") || l.includes("@someone") || /#9/.test(l)));
+});
+
+test("a question holds back the bundle until an accepted reviewer answers it for this patch", () => {
+  const text = "Is that meant?", view = { patch_digest: "a".repeat(64), receipt: { limitations: [`Question for the reviewers: ${text}`, "Other."] }, verdict: { accepted: [{ by: "ann" }] } }, answer = { question: questionId(view, text), by: "ann", meant: true, why: "Section 2 asks for it." };
+  assert.deepEqual(openQuestions(view), [text]); assert.deepEqual(openQuestions(view, [answer]), []);
+  for (const bad of [{ by: "eve" }, { meant: false }, { why: " " }, { question: questionId({ ...view, patch_digest: "b".repeat(64) }, text) }]) assert.deepEqual(openQuestions(view, [{ ...answer, ...bad }]), [text], JSON.stringify(bad));
 });
