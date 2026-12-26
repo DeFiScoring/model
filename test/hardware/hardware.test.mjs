@@ -48,6 +48,8 @@ test("sizing from active parameters and pooling separate machines are refused", 
   const moe = { parameters: { total: est(35e9), active: est(3e9) } };
   assert.equal(footprint(model({ ...moe, weights_bytes: est(1.7e9) }), load).reason, "sized_from_active_parameters");
   assert.equal(footprint(model({ ...moe, weights_bytes: est(20e9) }), load).ok, true);
+  // An unknown total cannot be checked, so it is no fit either.
+  assert.deepEqual(fit(model({ parameters: { total: { v: null, state: "unknown" }, active: est(3e9) }, weights_bytes: est(1.7e9) }), host(64e9), load), { fits: false, reason: "total_parameters_unknown" });
   assert.equal(fit(model(), [host(6e9), host(6e9)], load).reason, "independent_machines_cannot_pool");
 });
 

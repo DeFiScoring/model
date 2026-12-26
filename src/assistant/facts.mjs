@@ -89,8 +89,10 @@ export function createRepositoryFacts({ index, clone, exclusion, now, limit = 24
       const own = nodesOf(ts), keys = new Set(own.map(keyOf)), files = new Set(own.filter((n) => !n.symbol).map((n) => n.path));
       return index.edges.filter((e) => e.type === "tested-by" && (keys.has(keyOf(e.from)) || files.has(e.from.path))).map((e) => ({ text: `${e.to.path} ${sure(e.confidence, "exercises", "appears to exercise")} ${nameOf(e.from)}.`, basis: e.basis, confidence: e.confidence, at: at(e) }));
     },
-    impact(ts) {
-      const starts = nodesOf(ts).map((n) => (n.symbol ? keyOf(n) : n.path)), { reached } = impact(index, starts), between = new Map();
+    impact(ts, _question, gaps) {
+      const starts = nodesOf(ts).map((n) => (n.symbol ? keyOf(n) : n.path)), { reached, cut = 0 } = impact(index, starts), between = new Map();
+      // cut: steps beyond the limit of the index query. A short list must not look complete.
+      if (cut > 0) gaps.push("impact_list_was_cut");
       const idOf = (n) => (n.path ? keyOf(n) : digest(n)), pair = (type, a, b) => [type, ...[a, b].sort()].join("|");
       for (const e of index.edges) between.set(pair(e.type, idOf(e.from), idOf(e.to)), e);
       const fromKey = (k) => { if (k.startsWith("{")) return digest(JSON.parse(k)); return k; };
@@ -174,7 +176,8 @@ export function createRepositoryFacts({ index, clone, exclusion, now, limit = 24
     if (vague && q.workflow !== "definition") return collect(q.workflow, ts, definitions(vague), { gaps: [...gaps, "ambiguous_name"], answers: false, reason: "ambiguous_name" });
     if (q.workflow === "history") { const h = history(ts, as_of); return collect("history", ts, h.rows, { gaps: [...gaps, ...h.gaps] }); }
     const own = new Set(nodesOf(ts).map((n) => n.path)), blind = ["callers", "impact", "tests"].includes(q.workflow) || index.unresolved.some((u) => own.has(u.from.path));
-    return collect(q.workflow, ts, RUN[q.workflow](ts, question), { gaps: [...gaps, ...(blind ? ["index_cannot_see_every_link"] : [])] });
+    const rows = RUN[q.workflow](ts, question, gaps);
+    return collect(q.workflow, ts, rows, { gaps: [...gaps, ...(blind ? ["index_cannot_see_every_link"] : [])] });
   }
 
   return Object.freeze({

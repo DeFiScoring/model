@@ -9,16 +9,19 @@ export function percentile(values, p) {
 const stat = (xs) => { const k = xs.filter((x) => x !== null && x !== undefined); return { n: k.length, missing: xs.length - k.length, p50: percentile(k, 50), p95: percentile(k, 95) }; };
 
 /* A task is accepted when a reviewer other than its writers accepted it and no
- * reviewer rejected it. Without a list of its writers nobody can tell, so it is not counted. */
+ * reviewer rejected it. The reviews of the latest reviewed attempt decide, so a repaired task can still be accepted.
+ * A review that names no attempt is about the whole task, and its rejection stays.
+ * Without a list of its writers nobody can tell who is independent, so the task is not counted. */
+const named = (w) => Array.isArray(w) && w.length > 0;
 export function acceptedTasks(events, { writers = {} } = {}) {
   const by = new Map();
   for (const e of events) if (e.kind === "review") {
-    const s = by.get(e.task_id) ?? { yes: false, no: false };
-    if (e.decision === "rejected") s.no = true;
-    else if (Array.isArray(writers[e.task_id]) && !writers[e.task_id].includes(e.actor)) s.yes = true;
-    by.set(e.task_id, s);
+    by.set(e.task_id, [...(by.get(e.task_id) ?? []), e]);
   }
-  return [...by].filter(([, s]) => s.yes && !s.no).map(([t]) => t).sort();
+  return [...by].filter(([task, all]) => {
+    const last = Math.max(...all.map((e) => e.attempt ?? -1)), now = all.filter((e) => e.attempt === undefined || e.attempt === last);
+    return !now.some((e) => e.decision === "rejected") && now.some((e) => e.decision === "accepted" && named(writers[task]) && !writers[task].includes(e.actor));
+  }).map(([t]) => t).sort();
 }
 
 /* rates: { currency, amortization_micros_per_hour, energy_micros_per_kwh, services_micros, review_micros_per_hour } */
@@ -26,7 +29,7 @@ export function costReport(events, rates = {}, { writers = {} } = {}) {
   const attempts = events.filter((e) => e.kind === "settle");
   const reviews = events.filter((e) => e.kind === "review");
   const accepted = acceptedTasks(events, { writers });
-  const missing = reviews.some((e) => e.decision === "accepted" && !Array.isArray(writers[e.task_id])) ? ["writers"] : [];
+  const missing = reviews.some((e) => e.decision === "accepted" && !named(writers[e.task_id])) ? ["writers"] : [];
   const sum = (xs, f, name) => { let s = 0; for (const x of xs) { const v = f(x); if (v === null || v === undefined) { missing.push(name); return null; } s += v; } return s; };
   const rate = (k) => { if (!Number.isFinite(rates[k])) { missing.push(k); return null; } return rates[k]; };
   const times = (a, b) => (a === null || b === null ? null : Math.round(a * b));

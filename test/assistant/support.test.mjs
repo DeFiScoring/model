@@ -137,3 +137,9 @@ test("dates, clock times, versions and short addresses are compared by value", (
   is(null, `The router is 0x12ab${"0".repeat(32)}9fcd.`, "The router is 0x12ab…9fcd.");
   is("address_not_in_evidence", `The router is 0x12ab${"0".repeat(32)}9fcd.`, "The router is 0x12ab…9fce.");
 });
+
+test("the three wrong conclusions of the independent review are never settled by a rule", () => {
+  assert.equal(reason("enabled: false", "The route serves customers today."), "live_state_not_shown_by_source");
+  assert.equal(reason("enabled: false", "The protocol is safe for depositors."), "assurance_overstated");
+  assert.equal(judge("a cache failure returns null", "A cache failure never returns null.").verdict, "needs_review");
+});
