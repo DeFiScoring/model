@@ -1,0 +1,292 @@
+{
+ "sources": {
+  "src/retrieval/README.md": [
+   "dsi_intelligence/retrieval/README.md"
+  ],
+  "src/retrieval/bench/corpus.mjs": [
+   "dsi_intelligence/retrieval/bench/corpus.py"
+  ],
+  "src/retrieval/bench/dev.v1.json": [
+   "tests/retrieval/fixtures/dev.v1.json"
+  ],
+  "src/retrieval/bench/evaluate.mjs": [
+   "dsi_intelligence/retrieval/bench/scoring.py"
+  ],
+  "src/retrieval/bench/independent.mjs": [
+   "dsi_intelligence/retrieval/bench/independent.py"
+  ],
+  "src/retrieval/bench/independent.v1.json": [
+   "tests/retrieval/fixtures/independent.v1.json"
+  ],
+  "src/retrieval/bench/local-models.mjs": [
+   "dsi_intelligence/retrieval/bench/local_models.py"
+  ],
+  "src/retrieval/bench/scale.mjs": [
+   "dsi_intelligence/retrieval/bench/scale.py"
+  ],
+  "src/retrieval/bench/scenarios.mjs": [
+   "dsi_intelligence/retrieval/bench/scenarios.py"
+  ],
+  "src/retrieval/bench/scenarios.v1.json": [
+   "tests/retrieval/fixtures/scenarios.v1.json"
+  ],
+  "src/retrieval/code-pool.mjs": [
+   "dsi_intelligence/retrieval/code_pool.py"
+  ],
+  "src/retrieval/command.mjs": [
+   "dsi_intelligence/retrieval/command.py"
+  ],
+  "src/retrieval/contradictions.mjs": [
+   "dsi_intelligence/retrieval/contradictions.py"
+  ],
+  "src/retrieval/filters.mjs": [
+   "dsi_intelligence/retrieval/filters.py"
+  ],
+  "src/retrieval/interface.mjs": [
+   "dsi_intelligence/retrieval/interface.py"
+  ],
+  "src/retrieval/pack.mjs": [
+   "dsi_intelligence/retrieval/pack.py"
+  ],
+  "src/retrieval/question.mjs": [
+   "dsi_intelligence/retrieval/question.py"
+  ],
+  "src/retrieval/rank.mjs": [
+   "dsi_intelligence/retrieval/rank.py",
+   "dsi_intelligence/retrieval/text.py",
+   "dsi_intelligence/retrieval/numbers.py"
+  ],
+  "src/retrieval/retriever.mjs": [
+   "dsi_intelligence/retrieval/retriever.py"
+  ],
+  "src/retrieval/vectors.mjs": [
+   "dsi_intelligence/retrieval/vectors.py"
+  ]
+ },
+ "tests": {
+  "test/retrieval/code-pool.test.mjs": {
+   "passages follow outer definitions, and each citation matches the bytes and lines": [
+    "tests/retrieval/test_code_pool.py::test_passages_follow_outer_definitions_and_citations_match_bytes_and_lines"
+   ],
+   "a long file is split at lines and nothing is lost": [
+    "tests/retrieval/test_code_pool.py::test_a_long_file_is_split_at_lines_and_nothing_is_lost"
+   ],
+   "binary files and secret-like passages are left out with a reason": [
+    "tests/retrieval/test_code_pool.py::test_binary_files_and_secret_like_passages_are_left_out_with_a_reason"
+   ],
+   "bytes that do not belong to the index are refused": [
+    "tests/retrieval/test_code_pool.py::test_bytes_that_do_not_belong_to_the_index_are_refused"
+   ],
+   "the retriever finds an indexed function, resolves it and leaves out evaluation files": [
+    "tests/retrieval/test_code_pool.py::test_the_retriever_finds_an_indexed_function_resolves_it_and_leaves_out_evaluation_files"
+   ],
+   "both evaluation directories of this repository are evaluation material": [
+    "tests/retrieval/test_code_pool.py::test_both_evaluation_directories_of_this_repository_are_evaluation_material"
+   ]
+  },
+  "test/retrieval/question.test.mjs": {
+   "a question is cut only where a second question starts": [
+    "tests/retrieval/test_question.py::test_a_question_is_cut_only_where_a_second_question_starts"
+   ],
+   "names are capitals inside a sentence, versions and numbered things": [
+    "tests/retrieval/test_question.py::test_names_are_capitals_inside_a_sentence_versions_and_numbered_things"
+   ],
+   "the form of an answer: a number, a date, an actor, the asked role and the same ordinal": [
+    "tests/retrieval/test_question.py::test_the_form_of_an_answer",
+    "tests/retrieval/test_question.py::test_a_question_without_a_form_asks_for_none"
+   ],
+   "a passage about another number, or without the kind of answer, does not support one": [
+    "tests/retrieval/test_question.py::test_a_passage_about_another_number_or_without_the_kind_of_answer_does_not_support_one"
+   ],
+   "a compound question says which part has no evidence, and one part never carries the other": [
+    "tests/retrieval/test_question.py::test_a_compound_question_says_which_part_has_no_evidence_and_one_part_never_carries_the_other"
+   ],
+   "a revision filter gives that revision or nothing": [
+    "tests/retrieval/test_question.py::test_a_revision_filter_gives_that_revision_or_nothing"
+   ],
+   "the independent set: results on both halves do not fall, and every citation resolves": [
+    "tests/retrieval/test_question.py::test_the_independent_set_results_do_not_fall_and_every_citation_resolves"
+   ],
+   "a pair of code and explanation supports its own part only": [
+    "tests/retrieval/test_question.py::test_a_pair_of_code_and_explanation_supports_its_own_part_only"
+   ],
+   "the first part takes the name of the next one": [
+    "tests/retrieval/test_question.py::test_the_first_part_takes_the_name_of_the_next_one"
+   ],
+   "in a compound result both sides of a dispute, copies, the cap for a source and a small k are visible": [
+    "tests/retrieval/test_question.py::test_in_a_compound_result_disputes_copies_the_source_cap_and_a_small_k_are_visible"
+   ]
+  },
+  "test/retrieval/knowledge.test.mjs": {
+   "an unknown, empty or malformed filter is refused and never ignored": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_an_unknown_empty_or_malformed_filter_is_refused_and_never_ignored"
+   ],
+   "filters narrow by metadata and time, and an unknown value does not match": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_filters_narrow_by_metadata_and_time_and_an_unknown_value_does_not_match"
+   ],
+   "a path filter follows directories and never matches a prefix of a name": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_a_path_filter_follows_directories_and_never_matches_a_prefix_of_a_name"
+   ],
+   "a filter cannot make a dispute look settled": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_a_filter_cannot_make_a_dispute_look_settled"
+   ],
+   "copies of one text are one passage with every citation, and share one origin when one is derived": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_copies_of_one_text_are_one_passage_with_every_citation_and_share_an_origin"
+   ],
+   "both sides of a claim stay visible although their text is the same": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_both_sides_of_a_claim_stay_visible_although_their_text_is_the_same"
+   ],
+   "wording hints find another number or a negation, and stay quiet otherwise": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_wording_hints_find_another_number_or_a_negation_and_stay_quiet_otherwise"
+   ],
+   "an index built from an earlier one ranks exactly like a new one, and nothing of a removed passage stays": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_an_index_built_from_an_earlier_one_ranks_like_a_new_one_and_nothing_of_a_removed_passage_stays"
+   ],
+   "only new and changed passages are embedded again, and a lost right ends the vector": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_only_new_and_changed_passages_are_embedded_again_and_a_lost_right_ends_the_vector"
+   ],
+   "the symbol arm puts the definition first, and the entity filter follows the graph and its time": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_the_symbol_arm_puts_the_definition_first_and_the_entity_filter_follows_the_graph_and_its_time"
+   ],
+   "scenarios: citations resolve, disputes are marked, the contaminated family never shows, and misses stay visible": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_scenarios_resolve_their_citations_mark_disputes_and_never_show_the_contaminated_family"
+   ],
+   "the interface check notices a changed text, a refusal with text and a missing warning field": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_the_interface_check_notices_a_changed_text_a_refusal_with_text_and_a_missing_warning_field"
+   ],
+   "the commands print every setting with one budget, and refuse mixed options": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_the_commands_print_every_setting_with_one_budget_and_refuse_mixed_options"
+   ],
+   "a new title with the same text changes what is found": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_a_new_title_with_the_same_text_changes_what_is_found"
+   ],
+   "an entity that only excluded material mentions is not named": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_an_entity_that_only_excluded_material_mentions_is_not_named"
+   ],
+   "a copy with a warning or another label stays a passage of its own": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_a_copy_with_a_warning_or_another_label_stays_a_passage_of_its_own"
+   ],
+   "wording hints read contractions and units, and the interface check survives broken passages": [
+    "tests/retrieval/test_knowledge_retrieval.py::test_wording_hints_read_contractions_and_units_and_the_interface_check_survives_broken_passages"
+   ]
+  },
+  "test/retrieval/retrieval.test.mjs": {
+   "a released document is found and cited by its own locator, end to end from intake": [
+    "tests/retrieval/test_retrieval.py::test_a_released_document_is_found_and_cited_by_its_own_locator_end_to_end_from_intake"
+   ],
+   "a wrong code revision or release refuses, and chunks of another commit are left out": [
+    "tests/retrieval/test_retrieval.py::test_a_wrong_code_revision_or_release_refuses_and_chunks_of_another_commit_are_left_out"
+   ],
+   "both sides of a source conflict are returned and packed together or not at all": [
+    "tests/retrieval/test_retrieval.py::test_both_sides_of_a_source_conflict_are_returned_and_packed_together_or_not_at_all"
+   ],
+   "a disputing passage does not count as support when nothing in the dispute is relevant": [
+    "tests/retrieval/test_retrieval.py::test_a_disputing_passage_does_not_count_as_support_when_nothing_in_the_dispute_is_relevant"
+   ],
+   "missing support abstains and returns no text": [
+    "tests/retrieval/test_retrieval.py::test_missing_support_abstains_and_returns_no_text"
+   ],
+   "rejected and superseded findings stay visible as history and never support an answer alone": [
+    "tests/retrieval/test_retrieval.py::test_rejected_and_superseded_findings_stay_visible_as_history_and_never_support_an_answer_alone"
+   ],
+   "a question about the past does not see later knowledge, and expired reviews are left out": [
+    "tests/retrieval/test_retrieval.py::test_a_question_about_the_past_does_not_see_later_knowledge_and_expired_reviews_are_left_out"
+   ],
+   "holdout canaries never reach a result, a statistic, a model or a reason text": [
+    "tests/retrieval/test_retrieval.py::test_holdout_canaries_never_reach_a_result_a_statistic_a_model_or_a_reason_text"
+   ],
+   "a cached result is filtered again after a revocation": [
+    "tests/retrieval/test_retrieval.py::test_a_cached_result_is_filtered_again_after_a_revocation"
+   ],
+   "a revocation while the reranker runs removes the passage from the result": [
+    "tests/retrieval/test_retrieval.py::test_a_revocation_while_the_reranker_runs_removes_the_passage_from_the_result"
+   ],
+   "one very long document cannot fill the result, and no pool can crowd out the other": [
+    "tests/retrieval/test_retrieval.py::test_one_very_long_document_cannot_fill_the_result_and_no_pool_can_crowd_out_the_other"
+   ],
+   "stale, foreign and malformed vectors are not used, and the result says so": [
+    "tests/retrieval/test_retrieval.py::test_stale_foreign_and_malformed_vectors_are_not_used_and_the_result_says_so",
+    "tests/retrieval/test_retrieval.py::test_every_malformed_embedding_is_refused"
+   ],
+   "a passage without the embedding right is never sent to the embedder but is still found by its words": [
+    "tests/retrieval/test_retrieval.py::test_a_passage_without_the_embedding_right_is_never_sent_to_the_embedder_but_is_still_found_by_its_words"
+   ],
+   "a malformed reranker answer is ignored and reported; a good one only reorders": [
+    "tests/retrieval/test_retrieval.py::test_a_malformed_reranker_answer_is_ignored_and_reported_and_a_good_one_only_reorders"
+   ],
+   "an aborted search stops": [
+    "tests/retrieval/test_retrieval.py::test_an_aborted_search_stops",
+    "tests/retrieval/test_retrieval.py::test_a_search_stops_while_a_model_runs_and_the_work_of_the_model_ends_too"
+   ],
+   "quoted text cannot close its fence or give orders, and the budget holds with any tokenizer": [
+    "tests/retrieval/test_retrieval.py::test_quoted_text_cannot_close_its_fence_or_give_orders_and_the_budget_holds_with_any_tokenizer"
+   ],
+   "identifiers split into parts and must match whole when quoted or written as names": [
+    "tests/retrieval/test_retrieval.py::test_identifiers_split_into_parts_and_must_match_whole_when_quoted_or_written_as_names"
+   ],
+   "SYN-E1 does not match SYN-E10": [
+    "tests/retrieval/test_retrieval.py::test_syn_e1_does_not_match_syn_e10"
+   ],
+   "development set: every citation resolves, every unanswerable question is refused, results repeat": [
+    "tests/retrieval/test_retrieval.py::test_development_set_every_citation_resolves_every_unanswerable_question_is_refused_and_results_repeat"
+   ],
+   "the bench names what it did not run": [
+    "tests/retrieval/test_retrieval.py::test_the_bench_names_what_it_did_not_run"
+   ],
+   "a git citation shows lines and a document citation never does": [
+    "tests/retrieval/test_retrieval.py::test_a_git_citation_shows_lines_and_a_document_citation_never_does"
+   ],
+   "naming a function is no support for a question about something else": [
+    "tests/retrieval/test_retrieval.py::test_naming_a_function_is_no_support_for_a_question_about_something_else"
+   ],
+   "a dispute shows when the other side is out of reach, and evaluation material disputes nothing": [
+    "tests/retrieval/test_retrieval.py::test_a_dispute_shows_when_the_other_side_is_out_of_reach_and_evaluation_material_disputes_nothing"
+   ],
+   "a revoked correction does not make the old text right again": [
+    "tests/retrieval/test_retrieval.py::test_a_revoked_correction_does_not_make_the_old_text_right_again"
+   ],
+   "a dispute with many passages stays small, and packing never leaves one side alone": [
+    "tests/retrieval/test_retrieval.py::test_a_dispute_with_many_passages_stays_small_and_packing_never_leaves_one_side_alone"
+   ],
+   "an exclusion that lands while the reranker runs is applied": [
+    "tests/retrieval/test_retrieval.py::test_an_exclusion_that_lands_while_the_reranker_runs_is_applied"
+   ],
+   "only a view for embedding can be embedded": [
+    "tests/retrieval/test_retrieval.py::test_only_a_view_for_embedding_can_be_embedded"
+   ],
+   "a changed model misses the cache, and an unstable reranker does not break it": [
+    "tests/retrieval/test_retrieval.py::test_a_changed_model_misses_the_cache_and_an_unstable_reranker_does_not_break_it"
+   ],
+   "a code chunk from the future or with another digest is left out": [
+    "tests/retrieval/test_retrieval.py::test_a_code_chunk_from_the_future_or_with_another_digest_is_left_out"
+   ],
+   "min_rerank lets the reranker decide support, and the score is shown": [
+    "tests/retrieval/test_retrieval.py::test_min_rerank_lets_the_reranker_decide_support_and_the_score_is_shown"
+   ],
+   "local model ports accept only this machine": [
+    "tests/retrieval/test_retrieval.py::test_local_model_ports_accept_only_this_machine"
+   ],
+   "the bench runs local models from a file, and refuses one without a digest": [
+    "tests/retrieval/test_retrieval.py::test_the_bench_runs_local_models_from_a_file_and_refuses_one_without_a_digest"
+   ],
+   "code and a document support an answer together only when both are current, about the name and returned": [
+    "tests/retrieval/test_retrieval.py::test_code_and_a_document_support_an_answer_together_only_when_both_are_current_about_the_name_and_returned"
+   ],
+   "a hidden passage counts only from its own date": [
+    "tests/retrieval/test_retrieval.py::test_a_hidden_passage_counts_only_from_its_own_date"
+   ],
+   "a disputed passage is packed although its text was seen": [
+    "tests/retrieval/test_retrieval.py::test_a_disputed_passage_is_packed_although_its_text_was_seen"
+   ],
+   "with a reranker threshold, a passage that was not scored supports nothing, and the cache can be off": [
+    "tests/retrieval/test_retrieval.py::test_with_a_reranker_threshold_a_passage_that_was_not_scored_supports_nothing_and_the_cache_can_be_off"
+   ],
+   "a document passage carries the access class of its record, and a code passage has none": [
+    "tests/retrieval/test_retrieval.py::test_a_document_passage_carries_the_access_class_of_its_record_and_a_code_passage_has_none"
+   ],
+   "the benchmark runs no file from a website checkout, because the import gate has not allowed one": [
+    "tests/retrieval/test_retrieval.py::test_the_benchmark_runs_no_file_from_a_website_checkout"
+   ]
+  }
+ }
+}
