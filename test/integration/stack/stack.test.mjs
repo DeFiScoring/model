@@ -8,7 +8,7 @@ import { syntheticRepo, tempDir } from "../../support/repo.mjs";
 import { audit, cycles } from "./audit.mjs";
 import { regressions, rehearse, runChecks } from "./checks.mjs";
 import { buildManifest, fromGitHub, manifestProblem, staleReasons, topological } from "./graph.mjs";
-import { ancestry, combine, floorOf, overlaps, readTap, run, satisfies, testGroups, testOutcome } from "./rehearse.mjs";
+import { ancestry, combine, floorOf, overlaps, readTap, run, satisfies, scenarioDigest, testGroups, testOutcome } from "./rehearse.mjs";
 import { joints } from "./joints.mjs";
 import { blockers, REQUIRED_CHECKS, reportProblem, SCENARIOS, seal } from "./report.mjs";
 
@@ -125,7 +125,7 @@ const good = (t) => {
   const manifest = stack(t).make();
   return {
     manifest, merges: manifest.pulls.map(({ number, tip }) => ({ number, tip, outcome: "merged", conflicts: [] })), combined: {}, order_independent: true, overlaps: [], runtime: { node: "v22.16.0", platform: "linux-x64", satisfies: true },
-    lock: { state: "current" }, audit: { problems: [] }, checks: REQUIRED_CHECKS.map((id) => ({ id, outcome: "passed", exit_code: 0, ...(id === "flows" ? { names: [...SCENARIOS] } : {}), ...(["tests", "flows", "isolation"].includes(id) ? { counts: COUNTS } : {}) })),
+    lock: { state: "current" }, scenarios: { expected: "a".repeat(64), tested: "a".repeat(64) }, audit: { problems: [] }, checks: REQUIRED_CHECKS.map((id) => ({ id, outcome: "passed", exit_code: 0, ...(id === "flows" ? { names: [...SCENARIOS] } : {}), ...(["tests", "flows", "isolation"].includes(id) ? { counts: COUNTS } : {}) })),
   };
 };
 
@@ -139,6 +139,8 @@ test("only a complete run of all open pull requests passes, and it still claims 
     [{ merges: g.merges.map((m) => (m.number === 3 ? { ...m, outcome: "conflict" } : m)) }, "failed", ["not_merged:#3"]],
     [{ merges: g.merges.map((m) => (m.number === 3 ? { ...m, tip: g.merges[0].tip } : m)) }, "incomplete", ["merged_another_commit:#3"]],
     [{ merges: [...g.merges, g.merges[0]] }, "incomplete", ["merges_do_not_match_manifest"]],
+    [{ scenarios: { expected: "a".repeat(64), tested: "b".repeat(64) } }, "incomplete", ["scenarios_differ_from_this_harness"]],
+    [{ scenarios: null }, "incomplete", ["scenarios_differ_from_this_harness"]],
     [{ order_independent: false }, "incomplete", ["result_depends_on_merge_order"]],
     [{ lock: { state: "stale" } }, "incomplete", ["compatibility_lock_stale"]],
     [{ runtime: { satisfies: false } }, "incomplete", ["runtime_does_not_satisfy_engines"]],
@@ -211,6 +213,8 @@ test("an open joint is named with its issue, and an absent area is unknown, not 
   const policy = (enabled) => JSON.stringify({ destinations: { "github-draft-pr": { enabled } } });
   const open = state({ "policy/capabilities/policy.v1.json": policy(false), "policy/capabilities/broker.mjs": "export const by = 1;\n", "src/retrieval/retriever.mjs": "export const r = 1;\n", "src/assistant/retrieval.mjs": "const c = p.access_class;\n", "src/assistant/command.mjs": 'fail("unavailable", "release_store_not_connected");\n' });
   assert.deepEqual([open["research-class"], open["live-draft-submission"], open["ask-release"], open["service-roles"]], ["open", "disabled", "open", "open"]);
+  const said = (text) => state({ "src/assistant/backend.mjs": text })["ask-broker"];
+  assert.deepEqual([said("// TODO sessionBroker\nexport const a = 1; // sessionBroker\n"), said("/* sessionBroker\n sessionBroker */\n"), said('const u = "https://x.test"; sessionBroker(u);\n')], ["open", "open", "connected"]);
   const closed = state({ "policy/capabilities/policy.v1.json": policy(true), "src/assistant/command.mjs": "export const ok = 1;\n", "src/retrieval/retriever.mjs": "const c = p.access_class;\n", "src/assistant/retrieval.mjs": "const c = p.access_class;\n" });
   assert.deepEqual([closed["research-class"], closed["live-draft-submission"], closed["ask-release"]], ["connected", "connected", "connected"]);
 });
@@ -220,6 +224,13 @@ test("the Node floor satisfies every branch, or there is none", () => {
   assert.deepEqual(floorOf([">=24", ">=22.16 <23"]), { floor: "24.0.0", compatible: false });
   assert.deepEqual([satisfies("v22.15.1", ">=22.16 <23"), satisfies("v22.16.0", ">=22.16 <23"), satisfies("v23.0.0", ">=22.16 <23"), satisfies("v22.1.0", "~22"), satisfies("v22.1.0", "")], [false, true, false, false, false]);
   assert.deepEqual(["^20.19.0 || ^22.13.0 || >=24", "18 || 20 || >=22", ">= 18", "*", ">=22.18", "^20"].map((r) => satisfies("v22.16.0", r)), [true, true, true, true, false, false]);
+});
+
+test("replaced scenario files are noticed, also when their names stay", (t) => {
+  const real = path.resolve(import.meta.dirname), copy = tempDir(t);
+  for (const f of ["calculation.mjs", "flows.mjs", "flows.test.mjs", "killed-writer.mjs"]) writeFileSync(path.join(copy, f), readFileSync(path.join(real, f)));
+  assert.equal(scenarioDigest(copy), scenarioDigest(real));
+  writeFileSync(path.join(copy, "flows.mjs"), SCENARIOS.map((s) => `test(${JSON.stringify(s)}, () => {});`).join("\n")); assert.notEqual(scenarioDigest(copy), scenarioDigest(real));
 });
 
 test("every test file runs in exactly one group", () => {

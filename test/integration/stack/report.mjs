@@ -53,6 +53,8 @@ export function blockers(r) {
     if (c.outcome === "passed" && (c.exit_code !== 0 || c.counts?.failed || c.counts?.cancelled || c.failed?.length)) out.push(`check_contradicts_itself:${id}`);
   }
   for (const name of SCENARIOS) if (checks.get("flows")?.outcome === "passed" && !checks.get("flows").names?.includes(name)) out.push(`scenario_missing:${name.split(":")[0].slice(0, 40)}`);
+  // The names above come from the combined tree itself, so its scenario files must be the ones that this harness knows.
+  if (!/^[0-9a-f]{64}$/.test(r.scenarios?.expected ?? "") || r.scenarios.tested !== r.scenarios.expected) out.push("scenarios_differ_from_this_harness");
   if (!Array.isArray(r.audit?.problems)) out.push("audit_missing");
   for (const p of Array.isArray(r.audit?.problems) ? r.audit.problems : []) out.push(`audit:${p.code}`);
   return [...new Set(out)].sort(compare);

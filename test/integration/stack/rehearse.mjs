@@ -145,6 +145,10 @@ export function testGroups(dir) {
   return { isolation: all.filter((f) => JAIL.test(f)), flows: all.filter((f) => f === FLOWS), tests: all.filter((f) => !JAIL.test(f) && f !== FLOWS) };
 }
 
+/** The files that decide whether a scenario passed. A pull request could replace them, and then a pass would say nothing. */
+const SCENARIO_FILES = ["calculation.mjs", "flows.mjs", "flows.test.mjs", "killed-writer.mjs"];
+export const scenarioDigest = (dir) => digest(SCENARIO_FILES.map((f) => { const file = path.join(dir, f); return [f, existsSync(file) ? sha256(readFileSync(file)) : null]; }));
+
 const major = (v) => v.replace(/^v/, "").split(".").map(Number);
 const VERSION = /^(>=|<=|>|<|\^)?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/;
 /** The forms of a Node range that package files here use. A form that it does not know is not satisfied. */

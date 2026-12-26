@@ -84,9 +84,13 @@ With no open pull request, `manifest` describes `main` alone, and a rehearsal th
 
 It is a proposal inside this test area. The owner of #25 decides whether to adopt it.
 
+## Scenario files
+
+The combined tree runs its own scenario files, and any pull request could replace them. So the report compares them with the files of the harness that runs. With another digest the result is `incomplete` with `scenarios_differ_from_this_harness`. Then a person reads the change, and the rehearsal runs again from a checkout that has the reviewed files.
+
 ## Open joints
 
-`joints.mjs` checks places where two areas are each complete but do not meet yet, and the report lists them. An open joint does not fail a rehearsal, because the code that exists does work together. It does mean that a person cannot use that path yet, so do not read a passed rehearsal as a finished product.
+`joints.mjs` checks places where two areas are each complete but do not meet yet, and the report lists them. A comment does not count as a connection. An open joint does not fail a rehearsal, because the code that exists does work together. It does mean that a person cannot use that path yet, so do not read a passed rehearsal as a finished product.
 
 See [merge-plan.md](merge-plan.md) for the order, the blockers and the rollback.
 

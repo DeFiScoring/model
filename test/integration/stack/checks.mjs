@@ -7,7 +7,7 @@ import { fail } from "../../../src/lib/errors.mjs";
 import { audit } from "./audit.mjs";
 import { topological } from "./graph.mjs";
 import { joints } from "./joints.mjs";
-import { combine, enginesOf, floorOf, overlaps, readTap, run, satisfies, testGroups, testOutcome, treeDigest } from "./rehearse.mjs";
+import { FLOWS, combine, enginesOf, floorOf, overlaps, readTap, run, satisfies, scenarioDigest, testGroups, testOutcome, treeDigest } from "./rehearse.mjs";
 import { seal } from "./report.mjs";
 
 // Only the install step may reach a registry, so only it gets the proxy settings of this machine.
@@ -102,7 +102,7 @@ export async function rehearse({ manifest, keep = false, ...at }) {
     return seal({
       manifest, merges, combined, order_independent: other.combined.tree === combined.tree, overlaps: overlaps(source, manifest),
       runtime: { node: c.version, platform: `${process.platform}-${process.arch}`, engines, combined: range, ...floorOf(Object.values(engines).filter(Boolean)), satisfies: range !== null && satisfies(c.version, range) },
-      lock: c.lock ?? { state: "unknown" }, joints: joints(dir), audit: { problems, facts }, checks,
+      lock: c.lock ?? { state: "unknown" }, joints: joints(dir), scenarios: { expected: scenarioDigest(import.meta.dirname), tested: scenarioDigest(path.join(dir, path.dirname(FLOWS))) }, audit: { problems, facts }, checks,
     }, { merge_ms: merged_ms, total_ms: Math.round(performance.now() - started), install: c.install, checks: c.measures.sort((a, b) => compare(a.id, b.id)) });
   } finally { if (!keep) rmSync(work, { recursive: true, force: true }); }
 }
