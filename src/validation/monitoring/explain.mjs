@@ -8,8 +8,9 @@
 // by the template; an unusable record has no explanation at all.
 //
 // The record is not trusted either. Every value must be stated by the evidence
-// it cites, and every label and name must be in the caller's glossary, so a
-// record cannot carry a wrong number or a sentence of its own into the text.
+// it cites, with its time, and the caller's glossary fixes the label and unit of
+// every field and the name of every subject. The evidence lies inside the
+// record: whoever writes both can still state a wrong number consistently.
 import { digest, seal, utcMs } from "../kernel/canonical.mjs";
 import { q, isExact } from "../kernel/rational.mjs";
 
@@ -27,14 +28,14 @@ export function renderValue(f) {
 /** The number a reader sees. A comparison must also hold for it. */
 const shown = (f) => q(q(f.value).toFixed(f.decimals, "half_away"));
 
-/** Evidence content states readings by field: { readings: { [field]: { value, unit } } }. Anything else in it is ignored. */
+/** Evidence content states readings by field: { readings: { [field]: { value, unit, at } } }; at is needed for a reading of a series. Anything else in it is ignored. */
 function states(content, field, f) {
   const x = content && typeof content === "object" && Object.hasOwn(content, "readings") && content.readings && Object.hasOwn(content.readings, field) ? content.readings[field] : null;
-  return x !== null && typeof x === "object" && isExact(x.value) && q(x.value).eq(f.value) && x.unit === f.unit;
+  return x !== null && typeof x === "object" && isExact(x.value) && q(x.value).eq(f.value) && x.unit === f.unit && (f.series === undefined || x.at === f.series.at);
 }
 
 /**
- * Why a record cannot support any explanation. glossary: { labels: [text], subjects: { [id]: name } } comes from the
+ * Why a record cannot support any explanation. glossary: { fields: { [field]: { label, unit, series? } }, subjects: { [id]: name } } comes from the
  * caller, not from the record.
  */
 export function recordProblems(r, { tenant, now, glossary = null }) {
@@ -43,13 +44,13 @@ export function recordProblems(r, { tenant, now, glossary = null }) {
   if (r.tenant !== tenant) p.add("other_tenant");
   if (r.status !== "current") p.add(r.status === "withdrawn" ? "withdrawn" : "record_invalid");
   if (t === null || utcMs(r.as_of) === null || utcMs(r.as_of) > t) p.add("time_invalid");
-  const known = (label) => glossary.labels.includes(label);
-  if (!Array.isArray(glossary?.labels) || typeof glossary.subjects !== "object" || glossary.subjects === null) return ["glossary_missing"];
+  if (typeof glossary?.fields !== "object" || glossary.fields === null || typeof glossary.subjects !== "object" || glossary.subjects === null) return ["glossary_missing"];
   if (!Object.hasOwn(glossary.subjects, r.subject) || glossary.subjects[r.subject] !== r.subject_name) p.add("name_not_in_glossary");
   if (typeof r.subject_name !== "string" || !NAME.test(r.subject_name)) p.add("record_invalid");
   if (new Set(fields.map((f) => f.label)).size !== fields.length) p.add("label_not_unique");
   for (const [field, f] of Object.entries(r.fields)) {
-    if (!known(f.label) || (f.series !== undefined && !known(f.series?.name))) p.add("label_not_in_glossary");
+    const g = Object.hasOwn(glossary.fields, field) ? glossary.fields[field] : null;
+    if (!g || f.label !== g.label || f.unit !== g.unit || (f.series !== undefined && f.series?.name !== g.series)) p.add("label_not_in_glossary");
     if (!LABEL.test(f.label ?? "") || !["ratio", "USD", "percent", "points"].includes(f.unit) || !Number.isSafeInteger(f.decimals) || f.decimals < 0) p.add("field_invalid");
     // `series` marks readings of one quantity at different times. Only those can rise or fall.
     if (f.series !== undefined && (!LABEL.test(f.series?.name ?? "") || utcMs(f.series.at) === null || utcMs(f.series.at) > utcMs(r.as_of))) p.add("field_invalid");

@@ -68,7 +68,16 @@ The four that belong to this session count as implemented only once the pull req
 | #49 | Some ways to say that an issue is superseded are not seen. | |
 | #51 | A writer with a second name can verify their own work (confirmed). No fork case. | |
 
-Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check.
+Open pull requests are not counted. A fix counts after it is merged and somebody repeats the check. A reviewer who wrote none of the code tried the heads of 2026-12-26 against the findings above:
+
+| Pull request | Fixed | Still open |
+|---|---|---|
+| 62 at `37a0ba2` | Audit check during writes. Stop refuses work at once. Figures are there. | The signed path stays optional. The stored stop can still fail after a 10-second lock. |
+| 63 at `641a10a` | The refreshed lock is reproduced from a full website clone. | |
+| 67 at `ef59380` | Exact copies count as one origin in the new graph. Search figures are there. | Unsigned admission. Withdrawal by patch digest. `Evaluation/` spelling. 9 of 10 paraphrases. |
+| 74 at `396afc6` | Holds no passage text. Stops on a changed or stale release. | A record withdrawn between two questions stays listed. The patch checks are unchanged: 20 of 21. |
+
+Pull request 68 was not tried again. It has a merge conflict with `main`.
 
 ## Decisions for a person
 

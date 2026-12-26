@@ -8,7 +8,7 @@ import { D as text, NOW, approval } from "./helpers.mjs";
 
 const T0 = "2026-05-01T00:00:00Z", T1 = "2026-05-02T00:00:00Z", T2 = "2026-05-03T00:00:00Z", D = (x) => digest(x);
 const subject = (over = {}) => ({ ...Object.fromEntries(PARTS.map((k) => [k, { id: `${k}-1`, digest: D(k) }])), ...over });
-const scanOf = (reg, over = () => ({})) => { const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, t])).values()].map((t, i) => text(t.task, "heldout", { family: t.family, root_cause: t.family, lineage: t.task, ...over(t, i) })); return scan({ cases: [text("dev", "development"), ...tasks], answers: tasks.map((t) => ({ id: t.id, type: "json", expected: { value: `${t.text} answer` } })), corpora: [{ id: "c", text: "unrelated notes" }] }); };
+const scanOf = (reg, over = () => ({})) => { const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, t])).values()].map((t, i) => text(t.task, "heldout", { family: t.family, root_cause: t.family, lineage: t.task, ...over(t, i) })), canary = (t) => `canary-for-task-${t.id}`; for (const t of tasks) t.text += ` ${canary(t)}`; return scan({ cases: [text("dev", "development"), ...tasks], answers: tasks.map((t) => ({ id: t.id, type: "json", expected: { value: `${t.text} answer` }, canary: canary(t) })), corpora: [{ id: "c", text: "unrelated notes" }], scanned_by: "custodian" }); };
 /** An invented, complete package for one stage. change gets the parts before they are sealed. */
 function pack(n, change = () => {}, size = null) {
   const s = stageOf(n), runs = {}, rows = {};
@@ -43,7 +43,7 @@ test("nothing measured is unrun or blocked, never failed or passed", () => {
 test("counts are over families, the share scales, and the interval shows the weakness", () => {
   const ok = pack(1, (x) => each(x, (r) => { for (const i of [10, 11, 12]) r[i].outcome = "fail"; })); assert.equal(ok.status, "provisional"); assert.ok(ok.runs.baseline.measured.ci95[0] < 0.75, "27 of 30 shows only about 74%");
   fails(1, (x) => { for (const i of [10, 11, 12, 13]) x.ev.runs.after_rename[i].outcome = "fail"; }, "after_rename:too_few_passed:26/30");
-  fails(1, (x) => { x.reg.runs.baseline[1].family = x.reg.runs.baseline[0].family; }, "too_few_families:29/30", "insufficient");
+  fails(1, (x) => { for (const run of Object.values(x.reg.runs)) run[1].family = run[0].family; }, "too_few_families:29/30", "insufficient");
   fails(1, (x) => each(x, (r) => { for (let i = 10; i < 17; i++) r[i].outcome = "fail"; }), "too_few_passed:53/60", "failed", 60);
   fails(2, (x) => { x.ev.runs.baseline.splice(0, 4); }, "too_few_passed:6/10");
 });
@@ -110,4 +110,15 @@ test("the scan itself must be shown, and must cover the registered tasks and fam
   fails(1, (x) => { x.scan = () => scanOf({ runs: { only: x.reg.runs.baseline.slice(1) } }); }, why, "insufficient");
   fails(1, (x) => { x.scan = () => scanOf(x.reg, () => ({ family: "one" })); }, why, "insufficient");
   fails(1, (x) => { x.scan = (s) => seal({ ...s, parameters: { ...s.parameters, protected_split: "none" } }); }, why, "insufficient");
+});
+test("a task has one family in all runs, a canary, and a scan by nobody who took part", () => {
+  const why = "not_fresh_independent_tasks";
+  fails(1, (x) => { x.reg.runs.after_revocation[0].family = "tf1"; }, "task_in_two_families:t0", "refused");
+  for (const scanned_by of [null, "operator", "evaluator", "builder"]) fails(2, (x) => { x.scan = (s) => seal({ ...s, scanned_by }); }, why, "insufficient");
+  fails(2, (x) => { x.scan = (s) => seal({ ...s, checked: { ...s.checked, without_canary: ["t0"] } }); }, why, "insufficient");
+});
+test("malformed stage input is refused, never thrown and never accepted", () => {
+  for (const change of [(x) => { x.reg.runs.first[0] = null; }, (x) => { x.reg.runs.first = null; }, (x) => { x.ev.runs = null; }]) assert.equal(pack(5, (x) => { x.scan = null; change(x); }).status, "refused");
+  fails(1, (x) => { x.scan = (s) => { const c = { ...s.checked }; delete c.protected_ids; return seal({ ...s, checked: c }); }; }, "not_fresh_independent_tasks", "insufficient");
+  for (const change of [(c) => { c.arms = []; }, (c) => { delete c.arms; }, (c) => { c.comparisons = {}; }, (c) => { c.comparisons = [null]; }, (c) => { c.comparisons[0].arm = "single-specialist"; }]) assert.equal(pack(4, (x) => change(x.ev.comparison)).status, "insufficient");
 });

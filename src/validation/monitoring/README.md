@@ -15,7 +15,7 @@ Everything here is inert and synthetic. No code can reach a person, a queue, a n
 
 **Explanations.** A draft is a list of typed claims with text. For each claim the checker recomputes the fact and builds the few sentences that may state it. The text must be one of them exactly. A writer chooses facts, order and phrasing, and nothing else. A rounded number is shown as "about". Only two readings of one series can rise or fall. A refused draft becomes the deterministic template. A withdrawn, stale, altered or other-tenant record shows no number at all.
 
-The record is checked too. Each value must be stated by the evidence it cites, in the same unit. Each label and subject name must be in a glossary that the caller supplies, so a record cannot carry a sentence of its own.
+The record is checked too. Each value must be stated by the evidence it cites, in the same unit and for the same time. A glossary that the caller supplies fixes the label and unit of each field and the name of each subject, so a record can neither swap two labels nor carry a sentence of its own. The evidence is part of the record. Whoever writes both can still state a wrong number consistently, so records must come from `incidentRecord()` or another trusted source.
 
 **From readings to text.** `incidentRecord()` cites the readings behind an incident. A test replays one frozen story with a crossing, a short recovery, a gap and two late corrections: the first correction changes the number in the text, and the second retracts the incident, after which no explanation is given.
 

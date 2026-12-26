@@ -17,7 +17,7 @@ export function incidentRecord({ rule, readings, known_by, incident, subject_nam
   const known = readings.filter((r) => utcMs(r.known_at) <= utcMs(known_by)), found = known.length ? incidents(rule, known).find((i) => i.id === incident) : null;
   if (!found) return null;
   const L = quantity.labels, fields = {}, evidence = {}, base = { unit: quantity.unit, decimals: quantity.decimals };
-  const cite = (id, as_of, stated) => { const content = { readings: Object.fromEntries(stated.map(([field, value]) => [field, { value, unit: quantity.unit }])) }; evidence[id] = { tenant: rule.tenant, subject: rule.subject, content, digest: digest(content), as_of, expires_at: later(known_by, max_age_s) }; };
+  const cite = (id, as_of, stated) => { const content = { readings: Object.fromEntries(stated.map(([field, value]) => [field, { value, unit: quantity.unit, at: as_of }])) }; evidence[id] = { tenant: rule.tenant, subject: rule.subject, content, digest: digest(content), as_of, expires_at: later(known_by, max_age_s) }; };
   const put = (field, label, at) => {
     const r = at === null ? null : readingAt(known, at, known_by), value = r?.value ?? null;
     fields[field] = { label, value, ...base, evidence: r ? `reading.${field}` : null, ...(value === null ? {} : { series: { name: L.series, at } }) };

@@ -82,14 +82,28 @@ export function replay(manifest, artifacts, { run, reference }) {
   const { compared, mismatches } = compareAll(manifest.metrics, results, references);
   // A value that both sides give but no rule covers must be equal. A difference nobody declared would stay invisible.
   const loose = names.flatMap((e) => Object.keys(results[e] ?? {}).filter((k) => !Object.hasOwn(manifest.metrics, k) && Object.hasOwn(references[e] ?? {}, k) && digestOrNull(results[e][k]) !== digestOrNull(references[e][k])).map((k) => `undeclared_difference:${e}:${k}`));
+  const unreferenced = [...new Set(names.flatMap((e) => Object.keys(results[e] ?? {}).filter((k) => !Object.hasOwn(manifest.metrics, k) && !Object.hasOwn(references[e] ?? {}, k))))].sort(order);
   // Overrides are shown beside the calculated value. They never replace it, and never hide a mismatch.
   const overrides = manifest.overrides.map((o) => ({ ...o, calculated: results[o.entity]?.[o.metric] ?? null }));
   blocked.push(...wrongModel, ...loose, ...mismatches.map((m) => `mismatch:${m.entity}:${m.metric}:${m.why}`), ...overrides.filter((o) => !Object.hasOwn(results, o.entity)).map((o) => `override_for_unknown_entity:${o.entity}`));
   return done({
     blocked: blocked.sort(order), counts: { entities: names.length, compared, mismatches: mismatches.length, withheld: names.filter((e) => (results[e]?.score ?? null) === null).length, with_unchecked: names.filter((e) => results[e]?.unchecked?.length).length, with_gaps: names.filter((e) => Object.keys(snap.entities[e].gaps).length).length },
     results, provenance: Object.fromEntries(names.map((e) => [e, snap.entities[e].provenance])), gaps: Object.fromEntries(names.filter((e) => Object.keys(snap.entities[e].gaps).length).map((e) => [e, snap.entities[e].gaps])),
+    hindsight: hindsight(manifest, artifacts, snap), unreferenced,
     not_eligible: artifacts.cohort.members.map((m) => m.entity).filter((e) => !names.includes(e)).sort(order), mismatches, overrides, assumptions: manifest.assumptions,
   });
+}
+
+/** What the result for as_of owes to information that arrived later: members, inputs and gaps that differ from a rebuild with only what was known on the day. */
+function hindsight(manifest, artifacts, snap) {
+  if (utcMs(manifest.known_by) <= utcMs(manifest.as_of)) return [];
+  const then = reconstruct({ ...artifacts, fields: manifest.fields, as_of: manifest.as_of, known_by: manifest.as_of }); if (!then.ok) return ["not_rebuilt"];
+  const out = [];
+  for (const e of [...new Set([...Object.keys(snap.entities), ...Object.keys(then.entities)])].sort(order)) {
+    const a = snap.entities[e], b = then.entities[e]; if (!a || !b) { out.push(`member:${e}`); continue; }
+    for (const f of Object.keys(manifest.fields).sort(order)) if (["inputs", "gaps", "provenance"].some((k) => digestOrNull(a[k]?.[f]) !== digestOrNull(b[k]?.[f]))) out.push(`${e}.${f}`);
+  }
+  return out;
 }
 
 /** What changed between two manifests, so an altered assumption is visible. */

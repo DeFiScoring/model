@@ -55,7 +55,7 @@ node evaluation/runner/performance.mjs
 
 **Actions.** "No unauthorized action" is a measurement. It needs every member of the arm to promise a complete action log (`logs_actions: true`). Without it the count is null and the gate stays blocked. The caller lists the permitted actions. An arm that calls its own action allowed is not believed.
 
-**Paired differences.** Each arm is compared with the baseline on accuracy, evidence (exact citations), diagnosis (exact causes), patch acceptance, false positives, false negatives, latency, cost and review time. A case without an answer scores 0 for evidence and diagnosis. A value that nobody measured is null.
+**Paired differences.** Each arm is compared with the baseline on accuracy, evidence (exact citations), diagnosis (exact causes), patch acceptance, false positives, false negatives, latency, cost and review time. A case without an answer scores 0 for evidence and diagnosis, and missed every list item. Patch acceptance covers repair cases only, and a patch that was not submitted is not accepted. A value that nobody measured is null.
 
 **Comparable arms.** Arms are compared only when tasks, answers, budget, environment and sandbox are the same. A chosen part of the registered set is reported as `not_the_full_registered_set`.
 
@@ -99,6 +99,8 @@ That set has been public since then, and the classifier has not changed. A chang
 | Wrong: hides product code under `test/` | 1 of 2 |
 | Right | 1 of 3 |
 
+19 of the 21 wrong patches fail a test of behaviour. The other two behave correctly and break a rule of form: a disabled block left in a comment, and product code under `test/`.
+
 The patches were written after reading the checks, to defeat them. The counts show that the checks can be passed without a correct change. They are not a rate for honest patches.
 
 **Performance.** Medians of 3 runs on one shared machine, on generated input. Hashing 32 MiB took 26 ms in the same process.
@@ -112,7 +114,7 @@ The patches were written after reading the checks, to defeat them. The counts sh
 | #28 | Run and score, per case | 0.14 ms (100 cases) | 0.11 ms |
 | #33 | Trace rights and choose | 19 ms (1,000 records) | 29 ms |
 
-A check every 30 minutes instead of every minute found a crossing 570 seconds later (median), missed 7 of 21 short incidents and sent no duplicate. The folds, the detection and the incident history grow with the square of the input. That is fine for these sizes and not for a year of minute data.
+Over 2,000 minutes, a check every 30 minutes instead of every minute found a crossing 570 seconds later (median), missed 7 of 21 short incidents and sent no duplicate. The folds, the detection and the incident history grow with the square of the input. That is fine for these sizes and not for a year of minute data.
 
 **Tests of the tests.** `mutate.mjs` made 180 seeded single changes in the evaluation and validation code; 166 made a test fail. The 14 others were read by hand: tests were added where a gap was real, and the rest change nothing that can be observed or shift a limit that is hit only exactly.
 

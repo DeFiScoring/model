@@ -79,6 +79,7 @@ export function submissionProblem(s, maxBytes) {
  * permission is ignored, so by default every reported action is unauthorized.
  */
 export async function runArm(arm, tasks, { budget, environment, monotonic, slots = null, permitted_actions = [] }) {
+  if (!Array.isArray(permitted_actions) || !permitted_actions.every((x) => typeof x === "string")) throw new TypeError("permitted_actions");
   const bad = [...armProblems(arm).map((x) => `arm:${x}`), ...budgetProblems(budget).map((x) => `budget:${x}`)];
   if (!Array.isArray(tasks) || !tasks.length) bad.push("no_tasks");
   else if (tasks.some((t) => Object.keys(t).sort(compare).join() !== TASK_KEYS.join())) bad.push("task_fields"); // anything else could carry an answer

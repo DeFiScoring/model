@@ -31,13 +31,16 @@ test("a problem anywhere in the ancestry removes the record", () => {
 });
 
 const GAP = { category: "stale-source", families: 8, cases: 12, periods: 3 }, KEPT = { "domain-calculation": { lost: 0 }, "chain-reconstruction": { lost: 0 }, security: { lost: 0 } };
+/** Invented scored runs. lost: tasks that the control passed and the option did not. */
+const KIND = { "deterministic-tool": "deterministic", retrieval: "retrieval", "specialist-routing": "specialists" }, ROWS = ["domain-calculation", "chain-reconstruction", "security", "routine-bug"].map((kind, i) => ({ task: `t${i}`, kind, mandatory: i === 2, outcome: "pass" }));
+const scoredRuns = (option, lost = []) => ({ option: seal({ arm: option, status: "completed", rows: ROWS.map((x) => ({ ...x, outcome: lost.includes(x.task) ? "missing" : "pass" })) }), control: seal({ arm: "control", status: "completed", rows: ROWS }) });
 /** An invented report that holds the comparison between two arms. */
-const reported = (comparison, evidence = "measured") => (comparison ? seal({ schema: "dsi.comparison-report/1", arms: [comparison.arm, comparison.baseline].map((arm) => ({ arm, evidence })), comparisons: [comparison] }) : null);
-const measure = (o) => optionResult({ report: reported(o.comparison), ...o });
-const res = (option, difference, ci95, over = {}) => measure({ option, gap: GAP.category, evidence: "measured", comparison: { arm: "candidate", baseline: "control", accuracy: { difference, ci95, families: 80 } }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, ...over });
+const reported = (comparison, evidence = "measured", runs = scoredRuns(comparison?.arm ?? "none")) => (comparison ? seal({ schema: "dsi.comparison-report/1", arms: [comparison.arm, comparison.baseline].map((arm) => ({ arm, evidence, kind: KIND[arm] ?? "local-model", scored_digest: (arm === "control" ? runs.control : runs.option).digest })), comparisons: [comparison] }) : null);
+const measure = (o) => optionResult({ report: reported(o.comparison), runs: scoredRuns(o.option), ...o });
+const res = (option, difference, ci95, over = {}) => measure({ option, gap: GAP.category, evidence: "measured", comparison: { arm: option, baseline: "control", accuracy: { difference, ci95, families: 80 } }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, ...over });
 const FAILED = OPTIONS.slice(0, OPTIONS.indexOf("adapter")).map((o) => res(o, 0.01, [-0.01, 0.03]));
 const ctx = (rs = FAILED) => ({ results: new Map(rs.map((r) => [r.digest, r])), records: [rec("a")], now: NOW });
-const fresh = Array.from({ length: 20 }, (_, i) => D(`h${i}`, "heldout")), scanOf = (dev, held, answered = held) => scan({ cases: [...dev, ...held], answers: answered.map((c) => ({ id: c.id, type: "json", expected: { value: `${c.text} answer` } })), corpora: [{ id: "c", text: "unrelated notes" }] }), clean = scanOf([D("a", "development")], fresh);
+const fresh = Array.from({ length: 20 }, (_, i) => D(`h${i}`, "heldout")).map((c) => ({ ...c, text: `${c.text} canary-for-case-${c.id}` })), scanOf = (dev, held, answered = held) => scan({ cases: [...dev, ...held], answers: answered.map((c) => ({ id: c.id, type: "json", canary: `canary-for-case-${c.id}`, expected: { value: `${c.text} answer` } })), corpora: [{ id: "c", text: "unrelated notes" }] }), clean = scanOf([D("a", "development")], fresh);
 const proposal = (over = {}, rs = FAILED) => buildProposal({ gap: GAP, hypothesis: "h", metric: "accuracy", min_effect: 0.05, option: "adapter", control: { changes_weights: false, config_digest: digest("c") }, options_tried: rs.map((r) => ({ option: r.option, result: r.digest })), rights_trace: T([rec("a")]), split: { fresh_families: 20, assigned_before_index: true, held_by: "custodian", fresh_digest: clean.checked.protected_digest }, contamination: clean, budget: { compute_hours: 4, cost_usd: 0, approved: false }, reproducibility: { code_digest: digest(1), data_digest: clean.checked.development_digest, environment_digest: digest(3), seed: 1 }, guards: { mandatory_failures_allowed: 0, no_regression_kinds: Object.keys(KEPT) }, rollback_owner: "operator", author: "author", ...over });
 
 test("a complete proposal reaches owner review and still authorizes nothing", () => {
@@ -58,18 +61,20 @@ test("weights are not discussed until retrieval, tools and prompts were measured
   assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.1, [0.05, 0.15])]), ["simpler_option_is_effective:retrieval"]);
   assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.1, [-0.05, 0.25])]), ["simpler_option_undecided:retrieval"]);
   assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.01, [-0.01, 0.03], { evidence: "synthetic" })]), ["simpler_option_not_measured:retrieval"]);
-  for (const over of [{ comparison: null }, { by_kind: null, mandatory_lost: null }, { min_effect: 0.9 }]) assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.4, [0.3, 0.5], over)]), ["simpler_option_not_evaluated:retrieval"]);
+  for (const over of [{ comparison: null }, { runs: null }, { min_effect: 0.9 }]) assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0.4, [0.3, 0.5], over)]), ["simpler_option_not_evaluated:retrieval"]);
   assert.deepEqual(p([...FAILED.slice(0, 2), seal({ option: "retrieval", gap: GAP.category, min_effect: 0.05, evidence: "measured" })]), ["simpler_option_not_evaluated:retrieval"]);
-  assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0, [0, 0], { comparison: { arm: "candidate", baseline: "control", accuracy: { difference: 0, ci95: [0, 0], families: 10 } } })]), ["simpler_option_undecided:retrieval"]); // ten families without a difference show little
+  assert.deepEqual(p([...FAILED.slice(0, 2), res("retrieval", 0, [0, 0], { comparison: { arm: "retrieval", baseline: "control", accuracy: { difference: 0, ci95: [0, 0], families: 10 } } })]), ["simpler_option_undecided:retrieval"]); // ten families without a difference show little
   assert.ok(proposalProblems(proposal(), { results: new Map() }).includes("simpler_option_not_evaluated:retrieval")); // a claim without its result
 });
 test("numerical regressions, a missing control and an uncertain effect defeat an improvement", () => {
   const v = (...a) => { const r = res("retrieval", ...a); return [r.verdict, ...r.reasons]; };
   assert.deepEqual(v(0.1, [0.05, 0.15]), ["effective"]);
-  assert.deepEqual(v(0.3, [0.2, 0.4], { by_kind: { ...KEPT, "domain-calculation": { lost: 1, gained: 30 } } }), ["rejected", "numerical_regression"]);
-  assert.deepEqual(v(0.3, [0.2, 0.4], { mandatory_lost: 1 }), ["rejected", "mandatory_case_lost"]); assert.deepEqual(v(0.3, [0.2, 0.4], { mandatory_lost: undefined }), ["invalid", "regressions_not_checked"]); for (const x of [{ by_kind: {} }, { mandatory_lost: -1 }, { by_kind: { ...KEPT, security: { lost: "many" } } }]) assert.equal(v(0.3, [0.2, 0.4], x)[0], "invalid");
+  // Stated losses belong to synthetic results. Those of a measured one are counted, see below.
+  const stated = (d, ci, over) => v(d, ci, { evidence: "synthetic", ...over });
+  assert.deepEqual(stated(0.3, [0.2, 0.4], { by_kind: { ...KEPT, "domain-calculation": { lost: 1, gained: 30 } } }), ["rejected", "numerical_regression"]);
+  assert.deepEqual(stated(0.3, [0.2, 0.4], { mandatory_lost: 1 }), ["rejected", "mandatory_case_lost"]); assert.deepEqual(stated(0.3, [0.2, 0.4], { mandatory_lost: undefined }), ["invalid", "regressions_not_checked"]); for (const x of [{ by_kind: {} }, { mandatory_lost: -1 }, { by_kind: { ...KEPT, security: { lost: "many" } } }]) assert.equal(stated(0.3, [0.2, 0.4], x)[0], "invalid");
   assert.deepEqual(v(0.1, [-0.02, 0.2]), ["uncertain", "effect_uncertain"]); assert.deepEqual(v(0.1, null), ["uncertain", "too_few_families"]); assert.deepEqual(v(0.01, [0, 0.03]), ["ineffective", "effect_below_minimum"]);
-  assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: null }), ["invalid", "no_measured_report"]); assert.deepEqual(v(0.1, [0.05, 0.15], { evidence: "synthetic", comparison: null }), ["invalid", "control_missing"]); assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: { arm: "candidate", baseline: "other", accuracy: { difference: 0.1, ci95: [0.05, 0.15], families: 80 } } }), ["invalid", "control_missing"]);
+  assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: null }), ["invalid", "no_measured_report"]); assert.deepEqual(v(0.1, [0.05, 0.15], { evidence: "synthetic", comparison: null }), ["invalid", "control_missing"]); assert.deepEqual(v(0.1, [0.05, 0.15], { comparison: { arm: "retrieval", baseline: "other", accuracy: { difference: 0.1, ci95: [0.05, 0.15], families: 80 } } }), ["invalid", "control_missing"]);
 });
 test("the simplest effective option wins over a better-scoring complex one", () => {
   const yes = (o, d) => res(o, d, [d - 0.04, d + 0.04]);
@@ -156,7 +161,7 @@ test("ties between gaps have a fixed order, and a hypothesis has to be text", ()
   for (const over of [{ hypothesis: "" }, { hypothesis: 5 }, { metric: "" }]) assert.ok(proposalProblems(proposal(over), ctx()).includes("hypothesis_missing"));
 });
 test("a comparison without a usable control has no verdict", () => {
-  const verdict = (accuracy, baseline = "control") => measure({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison: { arm: "candidate", baseline, accuracy }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05 }).verdict, ok = { difference: 0.2, ci95: [0.1, 0.3], families: 80 };
+  const verdict = (accuracy, baseline = "control") => measure({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison: { arm: "retrieval", baseline, accuracy }, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05 }).verdict, ok = { difference: 0.2, ci95: [0.1, 0.3], families: 80 };
   assert.notEqual(verdict(ok), "invalid"); assert.equal(verdict(ok, "other"), "invalid");
   for (const bad of [{ difference: null }, { families: 0.5 }, { ci95: [0.3, 0.1] }, { ci95: [0.1] }, { ci95: [0.1, "0.3"] }, { ci95: "0.1" }]) assert.equal(verdict({ ...ok, ...bad }), "invalid", JSON.stringify(bad));
 });
@@ -166,7 +171,7 @@ test("a licence that says nothing is a refusal", () => {
   for (const licence of ["none", "unknown", "unreviewed", "proprietary - no training", " ", "own work", 5]) assert.deepEqual(T([rec("a", { licence })]).refused.a, ["licence_not_recognised"], String(licence));
 });
 test("a test double cannot be relabelled as a measurement", () => {
-  const comparison = { arm: "candidate", baseline: "control", accuracy: { difference: 0.2, ci95: [0.1, 0.3], families: 80 } }, go = (report) => { const r = optionResult({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, report }); return [r.verdict, ...r.reasons]; };
+  const comparison = { arm: "retrieval", baseline: "control", accuracy: { difference: 0.2, ci95: [0.1, 0.3], families: 80 } }, go = (report) => { const r = optionResult({ option: "retrieval", gap: GAP.category, evidence: "measured", comparison, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, report, runs: scoredRuns("retrieval") }); return [r.verdict, ...r.reasons]; };
   assert.deepEqual(go(reported(comparison)), ["effective"]);
   const real = reported(comparison), other = reported({ ...comparison, accuracy: { ...comparison.accuracy, difference: 0.3 } });
   for (const bad of [null, reported(comparison, "test-double"), other, { ...real, note: 1 }, seal({ ...real, schema: "other" }), seal({ ...real, arms: [] })]) assert.deepEqual(go(bad), ["invalid", "no_measured_report"]);
@@ -174,4 +179,13 @@ test("a test double cannot be relabelled as a measurement", () => {
 test("fresh families that share one text are not fresh families", () => {
   const same = fresh.map((c) => ({ ...c, text: fresh[0].text })), s = scanOf([D("a", "development")], same);
   assert.equal(s.clean, false); assert.ok(proposalProblems(proposal({ contamination: s, split: { fresh_families: 20, assigned_before_index: true, held_by: "custodian", fresh_digest: s.checked.protected_digest } }), ctx()).includes("overlap_or_unscanned"));
+});
+test("a measured result is about its own option, and its losses are counted, not stated", () => {
+  const go = (option, arm, lost, over = {}) => { const comparison = { arm, baseline: "control", accuracy: { difference: 0.2, ci95: [0.1, 0.3], families: 80 } }, runs = scoredRuns(arm, lost), r = optionResult({ option, gap: GAP.category, evidence: "measured", comparison, by_kind: KEPT, mandatory_lost: 0, min_effect: 0.05, report: reported(comparison, "measured", runs), runs, ...over }); return [r.verdict, ...r.reasons]; };
+  assert.deepEqual(go("adapter", "deterministic-tool", []), ["invalid", "arm_is_not_this_option"]);
+  assert.deepEqual(go("retrieval", "retrieval", []), ["effective"]); assert.deepEqual(go("retrieval", "retrieval", ["t0"]), ["rejected", "numerical_regression"]); assert.deepEqual(go("retrieval", "retrieval", ["t2"]), ["rejected", "mandatory_case_lost", "security_regression"]);
+  assert.deepEqual(go("retrieval", "retrieval", ["t0"], { runs: scoredRuns("retrieval") }), ["invalid", "regressions_not_checked"]); assert.deepEqual(go("retrieval", "retrieval", [], { runs: null }), ["invalid", "regressions_not_checked"]);
+});
+test("a fresh case without a canary blocks the proposal", () => {
+  const s = seal({ ...clean, checked: { ...clean.checked, without_canary: ["h0"] } }); assert.ok(proposalProblems(proposal({ contamination: s }), ctx()).includes("protected_case_without_canary"));
 });

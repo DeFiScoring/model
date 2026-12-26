@@ -50,7 +50,9 @@ export function checkProduct(repo, commit = PIN.commit) {
 
 /** Did the behaviour of a named model version change between two commits? */
 export function compareCommits(repo, before, after = PIN.commit) {
-  const [a, b] = [before, after].map((c) => checkProduct(repo, c)); if (a.status !== "completed" || b.status !== "completed") return { status: "refused", reason: a.reason ?? b.reason };
+  if (typeof before !== "string") return { status: "refused", reason: "commit_not_full" };
+  let a, b; try { [a, b] = [before, after].map((c) => checkProduct(repo, c)); } catch { return { status: "refused", reason: "commit_not_readable" }; }
+  if (a.status !== "completed" || b.status !== "completed") return { status: "refused", reason: a.reason ?? b.reason };
   const changed = changedUnderOneVersion(a.results.scenarios, b.results.scenarios);
   return seal({ schema: "dsi.version-behaviour/1", status: changed.length ? "changed_under_one_version" : "no_change_shown", before, after, changed, results: [a.results_digest, b.results_digest] });
 }

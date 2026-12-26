@@ -188,7 +188,14 @@ test("the registry and the scan must group the cases into the same families", ()
   const a = assess(rework((w) => { w.evidence.contamination = one; })); assert.equal(a.status, "refused"); assert.ok(a.refusals.some((r) => r.includes("families_differ_from_scan")), a.refusals.join());
 });
 test("every private case needs its own canary, because a paraphrase leaves no other trace", () => {
-  const I = scanInput(); for (const change of [(a, i) => (i ? a : { ...a, canary: undefined }), (a, i) => (i ? a : { ...a, canary: "short" }), (a, i) => (i > 1 ? a : { ...a, canary: "one-canary-for-two-cases" })]) {
-    const s = scan({ ...I, answers: I.answers.map(change) }); assert.equal(s.clean, true); const a = assess(rework((w) => { w.evidence.contamination = s; })); assert.equal(a.status, "refused"); assert.ok(a.refusals.some((r) => r.includes("protected_case_without_canary")), a.refusals.join());
-  }
+  const I = scanInput(), bad = (change, cases = I.cases) => { const s = scan({ ...I, cases, answers: I.answers.map(change) }); assert.equal(s.clean, true); const a = assess(rework((w) => { w.evidence.contamination = s; })); assert.equal(a.status, "refused"); assert.ok(a.refusals.some((r) => r.includes("protected_case_without_canary")), a.refusals.join()); };
+  for (const canary of [undefined, "short", " ".repeat(20), "two words are not one token"]) bad((a, i) => (i ? a : { ...a, canary }));
+  bad((a, i) => (i ? a : { ...a, canary: "not-in-the-text-of-the-case" }));
+  bad((a, i) => (i === 1 ? { ...a, canary: I.answers[0].canary } : a));
+});
+test("a copied canary is found in another case, width or with an invisible character", () => {
+  const I = scanInput(), c = I.answers[0].canary, found = (text) => scan({ ...I, corpora: [{ id: "index", text }] }).findings.map((f) => f.code);
+  for (const t of [c, c.toUpperCase(), `${c.slice(0, 9)}\u200b${c.slice(9)}`]) assert.deepEqual(found(`notes ${t} end`), ["canary_in_corpus"]);
+  assert.deepEqual(found("notes"), []);
+  for (const v of [NaN, undefined]) assert.ok(scan({ ...I, answers: [{ ...I.answers[0], expected: { v } }, ...I.answers.slice(1)] }).findings.some((f) => f.code === "input_invalid"));
 });

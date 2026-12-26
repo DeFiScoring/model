@@ -87,6 +87,8 @@ function jsonValues(text) {
   }
   return out;
 }
+/** A canary is one long token. Blank or short text cannot be searched for. */
+const isCanary = (c) => typeof c === "string" && /^[A-Za-z0-9_-]{16,}$/.test(c);
 /** Everything readable in a corpus document: its text, unescaped text, and the strings and values inside JSON. */
 function corpusView(text) {
   const strings = [text], values = new Set(), depthLimit = 200;
@@ -99,13 +101,15 @@ function corpusView(text) {
   // Quoted strings in prose or logs, and escaped text without its quotes.
   for (const m of text.match(/"(?:\\.|[^"\\])*"/g) ?? []) if (m.length > 40 && m.includes("\\")) try { strings.push(JSON.parse(m)); } catch { /* not a JSON string */ }
   if (/\\[nrt"]/.test(text)) strings.push(text.replace(/\\r|\\n|\\t/g, " ").replace(/\\"/g, '"'));
-  return { sh: new Set(strings.flatMap((s) => [...shingles(s)])), raw: strings.join("\n"), norm: ` ${strings.map(normalise).join(" | ")} `, code: new Set(strings.flatMap((s) => [...codeWindows(s)])), skeletons: new Set(strings.map(skeleton)), flat: strings.map((s) => tokens(s).join(" ")).join(" | "), values };
+  return { sh: new Set(strings.flatMap((s) => [...shingles(s)])), raw: fold(strings.join("\n")), norm: ` ${strings.map(normalise).join(" | ")} `, code: new Set(strings.flatMap((s) => [...codeWindows(s)])), skeletons: new Set(strings.map(skeleton)), flat: strings.map((s) => tokens(s).join(" ")).join(" | "), values };
 }
 function answerIn(a, v) {
   if (a.type === "repair") return Object.values(a.reference).some((t) => { const w = codeWindows(t), s = skeleton(t); return v.flat.includes(tokens(t).join(" ")) || v.skeletons.has(s) || (w.size && within(w, v.code) >= P.code_overlap); });
   if (v.values.has(digest(a.expected))) return true;
   return [canonicalJson(a.expected), JSON.stringify(a.expected)].map(normalise).some((n) => n.length >= P.min_answer_chars && v.norm.includes(n));
 }
+/** NaN, undefined or a date has no canonical form, so it cannot be searched for. */
+const isCanonical = (v) => { try { canonicalJson(v); return true; } catch { return false; } };
 /** Answers too short to search for as text. They are found only through their canary, as a JSON value or with their task. */
 const searchable = (a) => a.type === "repair" || normalise(canonicalJson(a.expected)).length >= P.min_answer_chars;
 
@@ -135,7 +139,7 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
   }
   const goodAnswers = [], ids = new Set(good.map((c) => c.id));
   for (const a of list(answers, "answers")) {
-    const ok = okText(a?.id) && ids.has(a.id) && ((a.type === "repair" && a.reference && Object.values(a.reference).length > 0 && Object.values(a.reference).every((t) => typeof t === "string")) || (a.type === "json" && a.expected && typeof a.expected === "object"));
+    const ok = okText(a?.id) && ids.has(a.id) && ((a.type === "repair" && a.reference && Object.values(a.reference).length > 0 && Object.values(a.reference).every((t) => typeof t === "string")) || (a.type === "json" && a.expected && typeof a.expected === "object" && isCanonical(a.expected)));
     if (ok) goodAnswers.push(a); else add("input_invalid", okText(a?.id) ? a.id : null, null, "answer");
   }
   const docs = list(corpora, "corpora");
@@ -143,7 +147,7 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
     if (!okText(c?.id) || !okText(c.text)) { add("input_invalid", okText(c?.id) ? c.id : null, null, "corpus"); continue; }
     const v = corpusView(c.text);
     for (const a of goodAnswers) {
-      if (okText(a.canary) && v.raw.includes(a.canary)) add("canary_in_corpus", a.id, c.id);
+      if (okText(a.canary) && v.raw.includes(fold(a.canary))) add("canary_in_corpus", a.id, c.id);
       if (answerIn(a, v)) add("answer_in_corpus", a.id, c.id);
     }
     for (const k of good) if (v.norm.includes(k.f.norm) || (k.f.promptNorm.length >= 40 && v.norm.includes(k.f.promptNorm)) || [[k.f.sh, P.min_contained_shingles], [k.f.promptSh, P.min_prompt_shingles]].some(([s, min]) => s.size >= min && within(s, v.sh) >= P.containment)) add("task_in_corpus", k.id, c.id);
@@ -156,7 +160,7 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
     checked: {
       case_count: good.length, protected_ids: ofSplit(P.protected_split).map((c) => c.id).sort(compare), protected_digest: setDigest(ofSplit(P.protected_split)), development_digest: setDigest(ofSplit("development")),
       protected_families: new Set(ofSplit(P.protected_split).map((c) => c.family)).size, protected_partition: partitionDigest(ofSplit(P.protected_split)), development_texts: ofSplit("development").map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])), answer_ids: [...new Set(goodAnswers.map((a) => a.id))].sort(compare),
-      corpora: docs.map((c) => [String(c?.id), digest(String(c?.text))]).sort((a, b) => compare(a[0], b[0])), corpus_count: docs.length, answer_count: new Set(goodAnswers.map((a) => a.id)).size, without_canary: withoutCanary(ofSplit(P.protected_split).map((c) => c.id), goodAnswers), answers_not_searchable_as_text: goodAnswers.filter((a) => !searchable(a)).length,
+      corpora: docs.map((c) => [String(c?.id), digest(String(c?.text))]).sort((a, b) => compare(a[0], b[0])), corpus_count: docs.length, answer_count: new Set(goodAnswers.map((a) => a.id)).size, without_canary: withoutCanary(ofSplit(P.protected_split), goodAnswers), answers_not_searchable_as_text: goodAnswers.filter((a) => !searchable(a)).length,
     },
     parameters: { ...PARAMETERS },
   });
@@ -165,7 +169,7 @@ export function scan({ cases, answers = [], corpora = [], scanned_by = null }) {
 export const answersCovered = (scan, ids) => Array.isArray(scan?.checked?.answer_ids) && ids.every((id) => scan.checked.answer_ids.includes(id));
 /** Which cases belong together, without the names of the families. records: [{ id, family }] */
 export const partitionDigest = (records) => { const m = new Map(); for (const r of records) m.set(r.family, [...(m.get(r.family) ?? []), r.id]); return digest([...m.values()].map((ids) => ids.sort(compare)).sort((a, b) => compare(a[0], b[0]))); };
-/** A paraphrase shares no text with its case. Only a canary that was copied along gives it away, so every private case needs its own. */
-const withoutCanary = (ids, answers) => { const uses = new Map(); for (const a of answers) uses.set(a.canary, (uses.get(a.canary) ?? 0) + 1); return ids.filter((id) => { const c = answers.find((a) => a.id === id)?.canary; return typeof c !== "string" || c.length < 16 || uses.get(c) > 1; }).sort(compare); };
+/** A paraphrase shares no text with its case. Only a canary that was copied along gives it away, so every private case needs its own, in its text and with its answer. */
+const withoutCanary = (cases, answers) => { const uses = new Map(), of = new Map(answers.map((a) => [a.id, a.canary])); for (const a of answers) if (isCanary(a.canary)) uses.set(fold(a.canary), (uses.get(fold(a.canary)) ?? 0) + 1); return cases.filter(({ id, text }) => { const c = of.get(id); return !isCanary(c) || uses.get(fold(c)) > 1 || !fold(text).includes(fold(c)); }).map((c) => c.id).sort(compare); };
 /** Identifies a set of case records by content. */
 export const setDigest = (records) => digest(records.map((c) => [c.id, digest(c.text)]).sort((a, b) => compare(a[0], b[0])));

@@ -207,7 +207,11 @@ test("paired differences cover evidence, diagnosis, acceptance and list errors; 
   assert.deepEqual([cites.size, why.size], [5, 9]);
   const bad = await score(double("bad", (t) => (cites.has(t.id) ? { answer: { ...KEY.get(t.id).expected, citations: ["zz"] } } : null))), good = await score(double("good", () => null)), unread = await score(double("unread", () => null), { reviews: {} }), none = await score(double("none", () => ({ abstain: "x" })));
   const cmp = (a, b) => comparisonReport([a, b], { baseline: b.arm }).comparisons[0], c = cmp(bad, good);
-  assert.deepEqual([c.evidence.pairs, c.evidence.difference], [cites.size, -1]); assert.deepEqual([c.patch_acceptance.pairs, c.patch_acceptance.difference], [100, 0]); assert.equal(cmp(unread, good).patch_acceptance.pairs, 0);
+  assert.deepEqual([c.evidence.pairs, c.evidence.difference], [cites.size, -1]); assert.deepEqual([c.patch_acceptance.pairs, c.patch_acceptance.difference], [24, 0], "repair cases only"); assert.equal(cmp(unread, good).patch_acceptance.pairs, 0);
   assert.ok(c.false_positives.difference > 0 && c.false_negatives.difference > 0);
   const n = cmp(none, good); assert.deepEqual([n.evidence.difference, n.diagnosis.pairs, n.diagnosis.difference], [-1, why.size, -1], "an abstention stays in the denominator");
+  // An arm that crashed must not look careful, and a review of nothing accepts nothing.
+  const omit = await score(double("omit", (t) => { const e = KEY.get(t.id).expected; if (!e || e.abstain) return null; return { answer: Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Array.isArray(v) && v.every((x) => typeof x === "string") ? v.slice(1) : v])) }; })), crash = await score(double("crash", () => { throw new Error("x"); }));
+  const x = cmp(crash, omit); assert.ok(x.false_negatives.difference > 0 && x.false_negatives.unpaired === c.false_negatives.unpaired); assert.equal(x.patch_acceptance.difference, -1);
+  await assert.rejects(go(emptyAnswer(), { permitted_actions: "read-file" }), /permitted_actions/);
 });

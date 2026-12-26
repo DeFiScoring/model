@@ -72,5 +72,5 @@ test("the smallest wrong tie is found, and none for an exact product", () => {
 });
 test("a served version that changed between two website commits is reported", { skip: process.env.DSI_WEBSITE_REPO ? false : "set DSI_WEBSITE_REPO to run" }, () => {
   const r = compareCommits(process.env.DSI_WEBSITE_REPO, "7c638794f5a8fa9101e690931517721b9c13602c"); assert.equal(r.status, "changed_under_one_version"); assert.deepEqual(r.changed.map((c) => [c.id, c.before, c.after]), [["debt-without-health-factor", 644, 586], ["debt-without-health-factor", 644, 586]]);
-  assert.equal(compareCommits(process.env.DSI_WEBSITE_REPO, "main").status, "refused");
+  for (const c of ["main", undefined, "1".repeat(40)]) assert.equal(compareCommits(process.env.DSI_WEBSITE_REPO, c).status, "refused");
 });

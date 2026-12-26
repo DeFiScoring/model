@@ -70,6 +70,7 @@ export function proposalProblems(p, { results = new Map(), records = null, now =
   const c = p.contamination, k = c?.checked;
   if (!sealed(c) || c.schema !== SCAN_SCHEMA || c.clean !== true || c.findings?.length !== 0 || canonicalJson(c.parameters ?? null) !== canonicalJson(PARAMETERS)) out.push("overlap_or_unscanned");
   else if (!(k.corpus_count >= 1) || !answersCovered(c, k.protected_ids) || !(k.protected_families >= s?.fresh_families) || k.protected_digest !== s?.fresh_digest || k.development_digest !== p.reproducibility?.data_digest) out.push("scan_for_other_data");
+  if (!Array.isArray(k?.without_canary) || k.without_canary.length) out.push("protected_case_without_canary");
   // The records with rights must be exactly the scanned ones, text for text.
   const texts = Array.isArray(k?.development_texts) ? k.development_texts : [], held = new Map((records ?? []).map((r) => [r.id, r.content_digest]));
   if (!texts.length || canonicalJson(texts.map((x) => x[0])) !== canonicalJson(t?.usable ?? null) || texts.some(([id, d]) => held.get(id) !== d)) out.push("rights_for_other_data");
@@ -82,21 +83,35 @@ export function proposalProblems(p, { results = new Map(), records = null, now =
 }
 export const buildProposal = (body) => seal({ schema: "dsi.learning-proposal/1", ...body });
 
+/** The kind of arm (evaluation/runner/arms.mjs) that can stand for an option. An arm carries the name of its option. */
+const ARM_KIND = Object.freeze({ "deterministic-tool": "deterministic", retrieval: "retrieval", "specialist-routing": "specialists" });
+/** What the option lost against the control, counted from the two scored runs of the report. Null when they do not belong to it. */
+function losses(report, option, runs) {
+  const [a, b] = [runs?.option, runs?.control]; if (![[a, option], [b, "control"]].every(([s, id]) => sealed(s) && s.arm === id && s.status === "completed" && report.arms.find((x) => x.arm === id)?.scored_digest === s.digest)) return null;
+  const now = new Map(a.rows.map((r) => [r.task, r.outcome])), lost = b.rows.filter((r) => r.outcome === "pass" && now.get(r.task) !== "pass");
+  return { mandatory_lost: lost.filter((r) => r.mandatory).length, by_kind: Object.fromEntries(GUARDED_KINDS.map((k) => [k, { lost: lost.filter((r) => r.kind === k).length }])) };
+}
 /** A result may call itself measured only with the sealed report that holds this comparison between two measured arms. */
 const measuredIn = (r, c) => Boolean(c) && r?.schema === "dsi.comparison-report/1" && sealed(r) && Array.isArray(r.comparisons) && r.comparisons.some((x) => canonicalJson(x) === canonicalJson(c)) && [c.arm, c.baseline].every((id) => r.arms?.find((a) => a.arm === id)?.evidence === "measured");
+const standsFor = (option, r, c) => c.arm === option && r.arms.find((a) => a.arm === option)?.kind === (ARM_KIND[option] ?? "local-model");
 /**
  * Verdict on one option from a paired comparison with the control
  * (evaluation/runner/report.mjs) and its per-kind losses. A mandatory loss or a
  * lost calculation rejects the option, whatever the average says. Missing or
  * unusable measurements give `invalid`, which counts as not evaluated.
+ * A measured result needs report and runs: { option, control }, the two scored
+ * runs. Its losses are counted from them; by_kind and mandatory_lost are for
+ * synthetic results only.
  * `ineffective` also needs enough families: if none of n differ, a gain in up to
  * wilson(0, n) of them is still possible.
  */
-export function optionResult({ option, gap, evidence, comparison, by_kind, mandatory_lost, min_effect, report = null }) {
+export function optionResult({ option, gap, evidence, comparison, by_kind, mandatory_lost, min_effect, report = null, runs = null }) {
   if (!OPTIONS.includes(option) || !["measured", "synthetic"].includes(evidence) || !(min_effect > 0 && min_effect < 1)) throw new TypeError("option result");
+  if (evidence === "measured" && measuredIn(report, comparison) && standsFor(option, report, comparison)) { const l = losses(report, option, runs); by_kind = l?.by_kind; mandatory_lost = l?.mandatory_lost; }
   const a = comparison?.accuracy, reasons = [], count = (n) => Number.isSafeInteger(n) && n >= 0, lost = (k) => by_kind?.[k]?.lost;
   let verdict;
   if (evidence === "measured" && !measuredIn(report, comparison)) { verdict = "invalid"; reasons.push("no_measured_report"); }
+  else if (evidence === "measured" && !standsFor(option, report, comparison)) { verdict = "invalid"; reasons.push("arm_is_not_this_option"); }
   else if (!a || comparison.baseline !== "control" || !Number.isFinite(a.difference) || !count(a.families) || !(a.ci95 === null || (Array.isArray(a.ci95) && a.ci95.length === 2 && a.ci95.every(Number.isFinite) && a.ci95[0] <= a.ci95[1]))) { verdict = "invalid"; reasons.push("control_missing"); }
   else if (!count(mandatory_lost) || !GUARDED_KINDS.every((k) => count(lost(k)))) { verdict = "invalid"; reasons.push("regressions_not_checked"); }
   else {

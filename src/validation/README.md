@@ -77,7 +77,7 @@ The website's owner decides whether and how to define the tie, and when a change
 
 ## What blocks a packet
 
-A packet is `blocked` when an input arrived after the date of the result, when an observed entity is neither rated nor explained by the cohort, when the walk-forward study used another cohort, or when `run` and `reference` differ in a value without a rule. It discloses `as_of`, `known_by`, every tolerance and the entities that were not eligible. A tolerance as wide as its scale is refused.
+A packet is `blocked` when it comes with other observations than the replay used, when a member, a value or a gap would have been different with only what was known on the date of the result, when an observed entity is neither rated nor explained by the cohort, when the walk-forward study used another cohort, or when `run` and `reference` differ in a value without a rule. It discloses `as_of`, `known_by`, every tolerance, the entities that were not eligible and the values that only one side gave. A validator has to read the tolerances: a wide one accepts a wide error. A tolerance as wide as its scale is refused.
 
 ## Website changes since the first review
 

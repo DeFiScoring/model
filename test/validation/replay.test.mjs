@@ -222,3 +222,22 @@ test("a difference in a value without a rule blocks the replay, and tolerances a
 test("the text of an unknown claim is not repeated", () => {
   const p = packet({ conclusions: [{ claim: "SECRET-MARKER-9" }] }); assert.ok(p.findings.some((f) => f.startsWith("unsupported_conclusion"))); assert.doesNotMatch(JSON.stringify(p), /SECRET/);
 });
+test("the packet is for the observations and the knowledge of its own replay", () => {
+  // Leaving the unlisted entity out of the hand-over would hide it.
+  const s = setup(); s.artifacts.cohort.members = s.artifacts.cohort.members.filter((m) => m.entity !== "beta"); s.manifest = buildManifest({ ...s.manifest, artifacts: { ...s.manifest.artifacts, cohort: digest(s.artifacts.cohort) } });
+  assert.ok(packet({ manifest: s.manifest, replay: go(s), observations: s.artifacts.observations.filter((o) => o.entity !== "beta") }).findings.includes("other_observations"));
+  const late = (over) => { const u = setup({ ...over, manifest: { known_by: "2026-06-02T00:00:00Z" } }); return packet({ manifest: u.manifest, replay: go(u), observations: u.artifacts.observations }).findings.filter((f) => f.startsWith("known_after")); };
+  const base = [obs("alpha", "health_factor", "2.5"), obs("alpha", "value_usd", "12000.50"), obs("beta", "health_factor", "1.2")];
+  assert.deepEqual(late({ observations: base }), []);
+  assert.deepEqual(late({ observations: [...base, obs("alpha", "value_usd", null, { known_at: "2026-06-01T00:00:00Z", revision: 1, status: "withdrawn" })] }), ["known_after_as_of:alpha.value_usd"], "a value that was withdrawn later leaves a gap that nobody had on the day");
+});
+test("a delisting that was learned later is hindsight", () => {
+  const s = setup({ manifest: { known_by: "2026-06-02T00:00:00Z" } }), m = s.artifacts.cohort.members.find((x) => x.entity === "beta"); Object.assign(m, { delisted_at: "2026-02-20T00:00:00Z", delisting_known_at: "2026-05-01T00:00:00Z" });
+  s.manifest = buildManifest({ ...s.manifest, artifacts: { ...s.manifest.artifacts, cohort: digest(s.artifacts.cohort) } });
+  assert.ok(packet({ manifest: s.manifest, replay: go(s), observations: s.artifacts.observations }).findings.includes("known_after_as_of:member:beta"));
+});
+test("input that cannot be read gives a blocked packet", () => {
+  for (const over of [{ manifest: null }, { observations: null }, { observations: [null] }, { conclusions: null }]) { const p = packet(over); assert.equal(p.recommendation, "blocked"); assert.ok(p.findings.length); }
+  assert.equal(governancePacket(null).recommendation, "blocked");
+});
+test("a value that only one side gives is named", () => { const s = setup(); assert.deepEqual(go(s, { run: (m, e) => ({ ...evaluate(m, e), extra: 1 }), reference }).unreferenced, ["adjustments", "extra", "pillars", "reasons", "unchecked"]); });
