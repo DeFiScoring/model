@@ -1,0 +1,316 @@
+{
+ "sources": {
+  "src/assistant/README.md": [
+   "dsi_intelligence/assistant/README.md"
+  ],
+  "src/assistant/ask.mjs": [
+   "dsi_intelligence/assistant/ask.py"
+  ],
+  "src/assistant/backend.mjs": [
+   "dsi_intelligence/assistant/backend.py"
+  ],
+  "src/assistant/claims.mjs": [
+   "dsi_intelligence/assistant/claims.py"
+  ],
+  "src/assistant/command.mjs": [
+   "dsi_intelligence/assistant/command.py",
+   "dsi_intelligence/assistant/asking.py"
+  ],
+  "src/assistant/dates.mjs": [
+   "dsi_intelligence/assistant/dates.py"
+  ],
+  "src/assistant/demo.mjs": [
+   "dsi_intelligence/assistant/demo.py"
+  ],
+  "src/assistant/engineering-port.mjs": [
+   "dsi_intelligence/assistant/engineering_port.py"
+  ],
+  "src/assistant/evidence.mjs": [
+   "dsi_intelligence/assistant/evidence.py"
+  ],
+  "src/assistant/facts.mjs": [
+   "dsi_intelligence/assistant/facts.py",
+   "dsi_intelligence/assistant/plain_text.py",
+   "dsi_intelligence/assistant/code_index.py"
+  ],
+  "src/assistant/quantities.mjs": [
+   "dsi_intelligence/assistant/quantities.py"
+  ],
+  "src/assistant/question.mjs": [
+   "dsi_intelligence/assistant/question.py"
+  ],
+  "src/assistant/retrieval.mjs": [
+   "dsi_intelligence/assistant/retrieval.py"
+  ],
+  "src/assistant/review.mjs": [
+   "dsi_intelligence/assistant/review.py"
+  ],
+  "src/assistant/routed.mjs": [
+   "dsi_intelligence/assistant/routed.py"
+  ],
+  "src/assistant/search-cache.mjs": [
+   "dsi_intelligence/assistant/search_cache.py"
+  ],
+  "src/assistant/sources.mjs": [
+   "dsi_intelligence/assistant/sources.py"
+  ],
+  "src/assistant/specialists.mjs": [
+   "dsi_intelligence/assistant/specialists.py"
+  ],
+  "src/assistant/support.mjs": [
+   "dsi_intelligence/assistant/support.py"
+  ],
+  "src/assistant/values.mjs": [
+   "dsi_intelligence/assistant/values.py"
+  ]
+ },
+ "tests": {
+  "test/assistant/support.test.mjs": {
+   "a wrong conclusion from a genuine quote is withheld when a fixed rule shows it": [
+    "tests/assistant/test_support.py::test_a_wrong_conclusion_from_a_genuine_quote_is_withheld"
+   ],
+   "two sources that disagree have to be shown as disagreeing": [
+    "tests/assistant/test_support.py::test_two_sources_that_disagree_have_to_be_shown_as_disagreeing"
+   ],
+   "only a whole repeated statement or an assigned value counts as literal": [
+    "tests/assistant/test_support.py::test_only_a_whole_repeated_statement_or_an_assigned_value_counts_as_literal"
+   ],
+   "values are found where a line states them, and nowhere else": [
+    "tests/assistant/test_support.py::test_values_are_found_where_a_line_states_them_and_nowhere_else"
+   ],
+   "the set written by someone else keeps its result: nothing unsupported is ever called literal": [
+    "tests/assistant/test_support.py::test_the_set_written_by_someone_else_keeps_its_result"
+   ],
+   "the time to judge grows with the text, not faster": [
+    "tests/assistant/test_support.py::test_the_time_to_judge_grows_with_the_text_not_faster"
+   ],
+   "later rules do not fall behind the first run on the second and third set, and accept nothing wrong": [
+    "tests/assistant/test_support.py::test_later_rules_do_not_fall_behind_the_first_run_on_the_second_and_third_set"
+   ],
+   "a number that was converted, rounded or calculated goes to the reader, and a wrong one is withheld": [
+    "tests/assistant/test_support.py::test_a_converted_number_goes_to_the_reader_and_a_wrong_one_is_withheld"
+   ],
+   "dates, clock times, versions and short addresses are compared by value": [
+    "tests/assistant/test_support.py::test_dates_clock_times_versions_and_short_addresses_are_compared_by_value"
+   ],
+   "the three wrong conclusions of the independent review are never settled by a rule": [
+    "tests/assistant/test_support.py::test_the_three_wrong_conclusions_of_the_independent_review_are_never_settled_by_a_rule"
+   ],
+   "a statement whose surroundings can turn it around is never literal": [
+    "tests/assistant/test_support.py::test_a_statement_whose_surroundings_can_turn_it_around_is_never_literal"
+   ],
+   "a value in a string or among old values, and any statement about safety, goes to a reader": [
+    "tests/assistant/test_support.py::test_a_value_in_a_string_or_among_old_values_and_any_statement_about_safety_goes_to_a_reader"
+   ],
+   "a sign, a bound, a unit or a retraction is never lost on the way to literal": [
+    "tests/assistant/test_support.py::test_a_sign_a_bound_a_unit_or_a_retraction_is_never_lost_on_the_way_to_literal"
+   ],
+   "a value counts as literal only on a line that does nothing but set it, where nothing around limits it": [
+    "tests/assistant/test_support.py::test_a_value_counts_as_literal_only_on_a_line_that_does_nothing_but_set_it"
+   ],
+   "a question, a note, a fragment or a comment beside a statement sends it to a reader": [
+    "tests/assistant/test_support.py::test_a_question_a_note_a_fragment_or_a_comment_beside_a_statement_sends_it_to_a_reader"
+   ]
+  },
+  "test/assistant/facts.test.mjs": {
+   "repository questions are answered from the index, with lines that a reviewer can read again and no model": [
+    "tests/assistant/test_facts.py::test_repository_questions_are_answered_from_the_index_with_lines_that_a_reviewer_can_read_again"
+   ],
+   "history lists each version of a definition with the commit that holds it": [
+    "tests/assistant/test_facts.py::test_history_lists_each_version_of_a_definition_with_the_commit_that_holds_it"
+   ],
+   "places that give one name different values are listed side by side, and no side is chosen": [
+    "tests/assistant/test_facts.py::test_places_that_give_one_name_different_values_are_listed_side_by_side"
+   ],
+   "nothing found, an unknown name and a vague name are abstentions, not answers": [
+    "tests/assistant/test_facts.py::test_nothing_found_an_unknown_name_and_a_vague_name_are_abstentions"
+   ],
+   "evaluation material and altered lines are left out": [
+    "tests/assistant/test_facts.py::test_evaluation_material_and_altered_lines_are_left_out"
+   ],
+   "an index of another revision is refused": [
+    "tests/assistant/test_facts.py::test_an_index_of_another_revision_is_refused"
+   ],
+   "questions that no source can settle are refused before any search": [
+    "tests/assistant/test_facts.py::test_questions_that_no_source_can_settle_are_refused_before_any_search",
+    "tests/assistant/test_facts.py::test_questions_about_how_the_code_does_it_are_not_refused"
+   ],
+   "the command uses the index and the retriever, and says what is missing": [
+    "tests/assistant/test_facts.py::test_the_command_uses_the_index_and_the_retriever_and_says_what_is_missing"
+   ]
+  },
+  "test/assistant/release.test.mjs": {
+   "an answer cites code and signed research together, and its receipt is a valid contract": [
+    "tests/assistant/test_assistant_release.py::test_an_answer_cites_code_and_signed_research_together_and_its_receipt_is_a_valid_contract"
+   ],
+   "a revocation takes effect on the next question of an open session": [
+    "tests/assistant/test_assistant_release.py::test_a_revocation_takes_effect_on_the_next_question_of_an_open_session"
+   ],
+   "a release that expired, another release and excluded research give no research": [
+    "tests/assistant/test_assistant_release.py::test_a_release_that_expired_another_release_and_excluded_research_give_no_research"
+   ]
+  },
+  "test/assistant/review.test.mjs": {
+   "a reviewer gets the claim and its lines, and no opinion of anyone else": [
+    "tests/assistant/test_review.py::test_a_reviewer_gets_the_claim_and_its_lines_and_no_opinion_of_anyone_else"
+   ],
+   "a person settles a claim, and the receipt passes only when every claim is settled": [
+    "tests/assistant/test_review.py::test_a_person_settles_a_claim_and_the_receipt_passes_only_when_every_claim_is_settled"
+   ],
+   "agreement of a second model proves nothing, and its objection counts": [
+    "tests/assistant/test_review.py::test_agreement_of_a_second_model_proves_nothing_and_its_objection_counts"
+   ],
+   "an unsigned, late, foreign or self-made review settles nothing": [
+    "tests/assistant/test_review.py::test_an_unsigned_late_foreign_or_self_made_review_settles_nothing"
+   ],
+   "names of one person count once, an author cannot review under a second name, and an unknown name is refused": [
+    "tests/assistant/test_review.py::test_names_of_one_person_count_once_and_an_author_cannot_review_under_a_second_name"
+   ],
+   "the signature is checked for the claim that was reviewed, and a decision cannot be moved to another claim": [
+    "tests/assistant/test_review.py::test_the_signature_is_checked_for_the_claim_that_was_reviewed_and_a_decision_cannot_be_moved"
+   ]
+  },
+  "test/assistant/search-cache.test.mjs": {
+   "the word index gives the same passages, scores and gaps as the whole pool": [
+    "tests/assistant/test_search_cache.py::test_the_word_index_gives_the_same_passages_scores_and_gaps_as_the_whole_pool"
+   ],
+   "evaluation material is neither found nor stored, and a new exclusion list replaces the index": [
+    "tests/assistant/test_search_cache.py::test_evaluation_material_is_neither_found_nor_stored_and_a_new_exclusion_list_replaces_the_index"
+   ],
+   "a damaged, shortened or foreign file is built again and never changes an answer": [
+    "tests/assistant/test_search_cache.py::test_a_damaged_shortened_or_foreign_file_is_built_again_and_never_changes_an_answer"
+   ],
+   "another revision has its own index": [
+    "tests/assistant/test_search_cache.py::test_another_revision_has_its_own_index"
+   ],
+   "each passage is read from Git again, so the stored index cannot supply text": [
+    "tests/assistant/test_search_cache.py::test_each_passage_is_read_from_git_again_so_the_stored_index_cannot_supply_text"
+   ]
+  },
+  "test/assistant/ask.test.mjs": {
+   "an answer cites lines that a reviewer can re-read, with a valid receipt": [
+    "tests/assistant/test_ask.py::test_an_answer_cites_lines_that_a_reviewer_can_read_again_with_a_valid_receipt",
+    "tests/assistant/test_ask.py::test_a_literal_claim_passes_only_when_the_caller_turns_the_reader_off"
+   ],
+   "revision, release and as-of are required and checked": [
+    "tests/assistant/test_ask.py::test_revision_release_and_as_of_are_required_and_checked"
+   ],
+   "revoked, candidate, model-made, altered and wrong-revision evidence never reaches the model": [
+    "tests/assistant/test_ask.py::test_revoked_candidate_model_made_altered_and_wrong_revision_evidence_never_reaches_the_model"
+   ],
+   "a proposal is labelled by code, whatever the model says": [
+    "tests/assistant/test_ask.py::test_a_proposal_is_labelled_by_code_whatever_the_model_says"
+   ],
+   "when admitted sources disagree, a one-sided claim is withheld": [
+    "tests/assistant/test_ask.py::test_when_admitted_sources_disagree_a_one_sided_claim_is_withheld"
+   ],
+   "claims are checked against the cited text": [
+    "tests/assistant/test_ask.py::test_claims_are_checked_against_the_cited_text",
+    "tests/assistant/test_ask.py::test_quotes_labels_and_notes_are_checked"
+   ],
+   "wording that slipped past the checks is withheld": [
+    "tests/assistant/test_ask.py::test_wording_that_slipped_past_the_checks_is_withheld"
+   ],
+   "model text stays on one line, so a note cannot imitate a cited claim": [
+    "tests/assistant/test_ask.py::test_model_text_stays_on_one_line_so_a_note_cannot_imitate_a_cited_claim"
+   ],
+   "the passages decide the class of the request, and the public policy refuses more": [
+    "tests/assistant/test_ask.py::test_the_passages_decide_the_class_of_the_request_and_the_public_policy_refuses_more"
+   ],
+   "an instruction inside evidence stays data and a proposed tool call is not run": [
+    "tests/assistant/test_ask.py::test_an_instruction_inside_evidence_stays_data_and_a_proposed_tool_call_is_not_run"
+   ],
+   "a failed inference is an abstention with its cause": [
+    "tests/assistant/test_ask.py::test_a_failed_inference_is_an_abstention_with_its_cause"
+   ],
+   "the read-only policy allows public local inference and nothing else": [
+    "tests/assistant/test_ask.py::test_the_read_only_policy_allows_public_local_inference_and_nothing_else"
+   ],
+   "the demo gives the expected answers and refusals with the network blocked, and writes nothing to the clone": [
+    "tests/assistant/test_ask.py::test_the_demo_gives_the_expected_answers_and_refusals_and_writes_nothing_to_the_clone"
+   ],
+   "the command refuses bad input and stays stopped until inference is enabled": [
+    "tests/assistant/test_ask.py::test_the_command_refuses_bad_input_and_stays_stopped_until_inference_is_enabled"
+   ],
+   "files that may hold evaluation cases are never shown, by name or by the exclusion list": [
+    "tests/assistant/test_ask.py::test_files_that_may_hold_evaluation_cases_are_never_shown"
+   ]
+  },
+  "test/assistant/retrieval.test.mjs": {
+   "code and research are both cited, verified and pinned": [
+    "tests/assistant/test_assistant_retrieval.py::test_code_and_research_are_both_cited_verified_and_pinned"
+   ],
+   "the release must be the pinned one": [
+    "tests/assistant/test_assistant_retrieval.py::test_the_release_must_be_the_pinned_one"
+   ],
+   "a refusal by the retriever becomes an abstention with its reason": [
+    "tests/assistant/test_assistant_retrieval.py::test_a_refusal_by_the_retriever_becomes_an_abstention_with_its_reason"
+   ],
+   "old and suspicious findings never reach the model, and cannot leave weak evidence behind": [
+    "tests/assistant/test_assistant_retrieval.py::test_old_and_suspicious_findings_never_reach_the_model_and_cannot_leave_weak_evidence_behind"
+   ],
+   "a withdrawn or altered document is rejected before the model sees it": [
+    "tests/assistant/test_assistant_retrieval.py::test_a_withdrawn_or_altered_document_is_rejected_before_the_model_sees_it"
+   ],
+   "disputed research is marked, and a research proposal is not a product fact": [
+    "tests/assistant/test_assistant_retrieval.py::test_disputed_research_is_marked_and_a_research_proposal_is_not_a_product_fact"
+   ],
+   "one side of a dispute is never shown alone": [
+    "tests/assistant/test_assistant_retrieval.py::test_one_side_of_a_dispute_is_never_shown_alone"
+   ],
+   "two questions at once are each checked at their own time": [
+    "tests/assistant/test_assistant_retrieval.py::test_two_questions_at_once_are_each_checked_at_their_own_time"
+   ],
+   "support that two passages give together ends when one is left out": [
+    "tests/assistant/test_assistant_retrieval.py::test_support_that_two_passages_give_together_ends_when_one_is_left_out"
+   ],
+   "a passage carries the access class of its record, and an unknown class is restricted": [
+    "tests/assistant/test_assistant_retrieval.py::test_a_passage_carries_the_access_class_of_its_record_and_an_unknown_class_is_restricted"
+   ],
+   "a request with one restricted passage is restricted as a whole": [
+    "tests/assistant/test_assistant_retrieval.py::test_a_request_with_one_restricted_passage_is_restricted_as_a_whole"
+   ],
+   "research whose approval nobody checked is unreviewed, and a claim on it always goes to a reader": [
+    "tests/assistant/test_assistant_retrieval.py::test_research_whose_approval_nobody_checked_is_unreviewed_and_a_claim_on_it_always_goes_to_a_reader"
+   ]
+  },
+  "test/assistant/routed.test.mjs": {
+   "the index answers its own questions and no model starts": [
+    "tests/assistant/test_routed.py::test_the_index_answers_its_own_questions_and_no_model_starts"
+   ],
+   "the production policy has no qualified model, so other questions end as an abstention with passages": [
+    "tests/assistant/test_routed.py::test_the_production_policy_has_no_qualified_model_so_other_questions_end_as_an_abstention_with_passages"
+   ],
+   "a model answer that nobody objected to still needs a person, and says that it is unqualified": [
+    "tests/assistant/test_routed.py::test_a_model_answer_that_nobody_objected_to_still_needs_a_person_and_says_that_it_is_unqualified"
+   ],
+   "an objection removes that claim, and a review that fails withholds the answer": [
+    "tests/assistant/test_routed.py::test_an_objection_removes_that_claim_and_a_review_that_fails_withholds_the_answer"
+   ],
+   "without a second family the author is not asked, and a person can choose to go without a review": [
+    "tests/assistant/test_routed.py::test_without_a_second_family_the_author_is_not_asked_and_a_person_can_choose_to_go_without_a_review"
+   ],
+   "one budget covers every step, a missing count costs the whole share, and going over withholds the answer": [
+    "tests/assistant/test_routed.py::test_one_budget_covers_every_step_a_missing_count_costs_the_whole_share_and_going_over_withholds_the_answer"
+   ],
+   "a class above the one that was stated does not reach the model, and other model bytes are refused": [
+    "tests/assistant/test_routed.py::test_a_class_above_the_one_that_was_stated_does_not_reach_the_model_and_other_model_bytes_are_refused"
+   ],
+   "figures come from the computed result, and the explainer cannot add one": [
+    "tests/assistant/test_routed.py::test_figures_come_from_the_computed_result_and_the_explainer_cannot_add_one"
+   ],
+   "an edit has to fit the pinned file once, inside the scope, and is only a proposal": [
+    "tests/assistant/test_routed.py::test_an_edit_has_to_fit_the_pinned_file_once_inside_the_scope_and_is_only_a_proposal"
+   ],
+   "the port for the engineering application needs a person's approval of these exact bytes, each time": [
+    "tests/assistant/test_routed.py::test_the_port_for_the_engineering_application_needs_a_persons_approval_of_these_exact_bytes_each_time"
+   ],
+   "the command runs both named servers behind the gateway, prints the route, and refuses mixed options": [
+    "tests/assistant/test_routed.py::test_the_command_runs_both_named_servers_behind_the_gateway_prints_the_route_and_refuses_mixed_options"
+   ],
+   "one backend serves several calls of a task, up to its own limit of steps": [
+    "tests/assistant/test_routed.py::test_one_backend_serves_several_calls_of_a_task_up_to_its_own_limit_of_steps"
+   ]
+  }
+ }
+}
