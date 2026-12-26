@@ -357,6 +357,25 @@ class Website(unittest.TestCase):
             self.assertEqual(git(root / "site", "rev-parse", "HEAD"), newer)
 
 
+class Parts(unittest.TestCase):
+    def test_no_test_is_lost_or_counted_twice(self) -> None:
+        def suite(last: str) -> tuple[int, Any]:
+            with tempfile.TemporaryDirectory() as folder:
+                for name, body in (("a/test_a", "pass"), ("a/test_b", "self.skipTest('x')"), ("b/test_c", "self.fail()"), ("test_d", last)):
+                    file = Path(folder) / f"tests/{name}.py"
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    (file.parent / "__init__.py").touch()
+                    file.write_text(f"import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        {body}\n")
+                argv = [sys.executable, str(Path(checks.__file__).parent / "parts.py"), "tests"]
+                done = subprocess.run(argv, cwd=folder, capture_output=True, text=True, timeout=60)
+                return done.returncode, checks.unittest(done.stdout)[0]
+
+        self.assertEqual(suite("pass"), (1, {"passed": 2, "failed": 1, "skipped": 1}))
+        # A module that cannot be loaded stops the run.
+        code, found = suite("pass\nimport nothing_here")
+        self.assertEqual((code, found["passed"]), (1, 0))
+
+
 class InsideOnePart(unittest.TestCase):
     def test_a_scenario_counts_only_when_all_its_tests_passed(self) -> None:
         kill, late = SHOWN_BY[SCENARIOS[8]][1]

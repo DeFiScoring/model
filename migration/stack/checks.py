@@ -106,14 +106,15 @@ def shown(log: Callable[[str], str]) -> list[str]:
 
 
 def unittest(text: str) -> Counts:
+    """One suite, or several parts of one behind each other."""
     ran = re.findall(r"^Ran (\d+) tests? in ", text, re.M)
-    end = re.findall(r"^(?:OK|FAILED)(?: \((.*)\))?$", text, re.M)
-    if not ran or not end:
+    ends = re.findall(r"^(?:OK|FAILED)(?: \((.*)\))?$", text, re.M)
+    if not ran or len(ran) != len(ends):
         return counts(0, 0, 0)
-    more = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", end[-1])}
-    failed = more.get("failures", 0) + more.get("errors", 0)
-    skipped = sum(v for k, v in more.items() if k in ("skipped", "expected failures"))
-    return counts(int(ran[-1]) - failed - skipped, failed, skipped, re.findall(r"^(?:FAIL|ERROR): (\S+)", text, re.M))
+    more = [(k.strip(), int(v)) for end in ends for k, v in re.findall(r"([a-z ]+)=(\d+)", end)]
+    failed = sum(v for k, v in more if k in ("failures", "errors", "unexpected successes"))
+    skipped = sum(v for k, v in more if k in ("skipped", "expected failures"))
+    return counts(sum(map(int, ran)) - failed - skipped, failed, skipped, re.findall(r"^(?:FAIL|ERROR): (\S+)", text, re.M))
 
 
 def tap(text: str) -> Counts:
@@ -215,7 +216,7 @@ class Checks:
         self.step("rust-tests", "native/rust", [["cargo", "test", "--locked", "--no-fail-fast"]], cargo)
         self.step("go-lint", "native/go", [[python, "-c", GOFMT], ["go", "vet", "./..."]])
         self.step("go-tests", "native/go", [["go", "test", "-json", "./..."]], go)
-        # Three suites that use one processor each. Everything before and after them runs alone, because some tests measure time.
+        # These use four processors together. Everything before and after them runs alone, because some tests measure time.
         with ThreadPoolExecutor(3) as pool:
             for done in [pool.submit(suite) for suite in (self.python, self.evaluator, self.typescript)]:
                 done.result()
@@ -256,7 +257,7 @@ class Checks:
     def evaluator(self) -> None:
         # Until the cutover this suite also asks the JavaScript of the tree, which needs its packages.
         old = [["npm", "ci", "--prefix", str(self.tree)]] if (self.tree / "package.json").exists() else []
-        tests = ["uv", "run", "--no-sync", "python", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
+        tests = ["uv", "run", "--no-sync", "python", str(HERE / "parts.py"), "tests"]
         self.step("evaluator-tests", "native/python/eval", [*old, ["uv", "sync", "--locked"], tests], unittest)
 
     def typescript(self) -> None:
