@@ -2,6 +2,7 @@
 import { digest } from "../lib/canonical.mjs";
 import { contentDigest, normalize, sourceProblem } from "./records.mjs";
 import { LIMITS, reconcile } from "./reconcile.mjs";
+import { relatedIn } from "./related.mjs";
 import { proposeChanges } from "./changes.mjs";
 import { backlogItems, schedule } from "./schedule.mjs";
 import { similarPairs } from "./similar.mjs";
@@ -25,6 +26,13 @@ export function duplicateScores(snapshot, truth, { method, min, pairs = null }) 
   // Recall by how much the text of a duplicate was changed.
   const recall = Object.fromEntries(LEVELS.map((l) => { const w = truth.duplicates.filter(([a, b]) => truth.levels[b] === l && (open.has(a) || open.has(b))).map(([a, b]) => pairKey(a, b)); return [l, score(w.filter((k) => found.includes(k)), w).recall]; }));
   return { ...score(found, wanted), recall_by_level: recall };
+}
+
+/** How often the original of a duplicate is among the first 1, 3 and 5 issues to read, by how much its text was changed. */
+export function relatedScores(snapshot, truth) {
+  const look = relatedIn(snapshot), at = Object.fromEntries(LEVELS.map((l) => [l, []]));
+  for (const [a, b] of truth.duplicates) { const i = look(b, { limit: 5 }).candidates.findIndex((c) => c.number === a); at[truth.levels[b]].push(i < 0 ? Infinity : i); }
+  return Object.fromEntries(Object.entries({ ...at, all: Object.values(at).flat() }).map(([l, v]) => [l, { duplicates: v.length, ...Object.fromEntries([1, 3, 5].map((k) => [`first_${k}`, v.length ? r4(v.filter((i) => i < k).length / v.length) : null])) }]));
 }
 
 /** Tries limits on development data only and returns the one with the best F1. */
@@ -57,6 +65,7 @@ export function evaluate({ generated, input, facts }) {
   return {
     records: { issues: n, pulls: snapshot.pulls.length },
     duplicates: { reported: dup, exact: duplicateScores(snapshot, truth, { method: "exact" }), lexical: duplicateScores(snapshot, truth, { method: "lexical", min: LIMITS.duplicate }) },
+    related: relatedScores(snapshot, truth),
     closure: { recommended_by_engine: changes.changes.changes.filter((c) => c.state.after !== c.state.before).length, implemented_verified: score(closable, done), wrong_if_closed: wrong.length, link_only_baseline: score(naive, done) },
     dependencies: { edges: score(edges(parsed), edges(truth.dependencies)), cycles_planted: truth.cycles.length, cycles_found_containing_planted: truth.cycles.filter((c) => of("circular_dependency").some((f) => c.every((m) => f.subjects.some((s) => s.number === m)))).length, broken: score(of("missing_dependency", "verified").filter((f) => f.reason === "referenced_item_does_not_exist").map((f) => `${first(f)}>${f.detail.number}`), truth.broken.filter(([a]) => truth.state[a] !== "closed").map(([a, b]) => `${a}>${b}`)) },
     reopened: score(of("reopened_regression", "verified").map(first), states.filter(([, s]) => s === "reopened").map(([m]) => Number(m))),
