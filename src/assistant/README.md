@@ -137,7 +137,7 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 
 ## Record
 
-Tested at `8f38e8a` on Node 22.24.0 with locked dependencies and synthetic data: `node --import ./test/support/no-network.mjs --test test/assistant/*.test.mjs` gave 76 pass, 0 fail, 0 skipped. The author ran this. No person has repeated it.
+Tested at `31f3f33` on Node 22.24.0 with locked dependencies and synthetic data: `node --import ./test/support/no-network.mjs --test test/assistant/*.test.mjs` gave 76 pass, 0 fail, 0 skipped. The author ran this. No person has repeated it.
 
 Verified answers per minute, median of 5 runs on 4 cores (`benchmarks/scaling/throughput.mjs`): **1,356 for 30 questions and 1,376 for 60**. The model is a script that takes no time, so this is the cost of search, checks and receipts only.
 
