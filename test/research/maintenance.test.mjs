@@ -26,7 +26,7 @@ function world(t) {
   const base = tempDir(t), home = path.join(base, "home"), files = path.join(base, "in"); fs.mkdirSync(files);
   const git = syntheticRepo(t), before = git.commit({ "src/limiter.mjs": "old" }, "start"), after = git.commit({ "src/limiter.mjs": "new", "test/limiter.test.mjs": "test" }, "fix"), put = (name, v) => { fs.writeFileSync(path.join(files, `${name}.json`), JSON.stringify(v)); return `${name}.json`; };
   const env = { DSI_HOME: home }, state = { sequence: 1, withdrawn: [] };
-  const open = (o = {}) => openMemory({ attempts: path.join(home, "attempts"), verified: path.join(home, "verified"), watermarks: path.join(home, "watermarks"), impact: createImpactMap(), now: () => Date.parse("2026-01-02T00:00:00Z"), revocations: () => state, exclusion: NONE, ...o });
+  const open = (o = {}) => openMemory({ simulated: true, attempts: path.join(home, "attempts"), verified: path.join(home, "verified"), watermarks: path.join(home, "watermarks"), impact: createImpactMap(), now: () => Date.parse("2026-01-02T00:00:00Z"), revocations: () => state, exclusion: NONE, ...o });
   const change = acceptedChange({ clone: git.dir, repo: REPO, before, after, branch: "main" });
   const receipt = (subject, outcome) => { const r = structuredClone(samples.receipt); return { ...r, subject, repo: REPO, base_sha: before, checks: [{ ...r.checks[0], id: TEST.check_id, argv: TEST.argv, outcome, exit_code: outcome === "passed" ? 0 : 1 }], counts: { passed: 0, failed: 0, skipped: 0, not_run: 0, [outcome]: 1 }, result: outcome, started_at: "2026-01-02T00:00:00Z", finished_at: "2026-01-02T00:01:00Z" }; };
   const receipts = [receipt({ kind: "task", digest: D("before") }, "failed"), receipt({ kind: "patch", digest: D("patch") }, "passed"), receipt({ kind: "replay", digest: D("fixture") }, "passed")];
@@ -95,4 +95,9 @@ test("a malformed input fails its own step only, and a dry run opens no store", 
 test("a dry run names the same dependents, and a correction of the reverted entry is none", async (t) => {
   const w = world(t); w.admit(w.open()); w.admit(w.open(), { ...structuredClone(w.draft), id: "exp.fix", parents: ["exp.limiter"], supersedes: "exp.limiter" }); w.git.commit({ "src/limiter.mjs": "old" }, `Revert\n\nThis reverts commit ${w.after}.`);
   const dry = (await w.run(undefined, { dry: true })).step("history"), real = (await w.run()).step("history"); assert.deepEqual([dry.reverted, dry.dependents], [real.reverted, real.dependents]);
+});
+test("the rollback example of the guide empties the queue, and a run with a new time fills it again", async (t) => {
+  const w = world(t), first = await w.run(), queued = (r) => r.r.steps.reduce((n, s) => n + (s.queue?.added ?? 0), 0), n = queued(first); assert.ok(n > 0);
+  fs.renameSync(path.join(w.home, "research/queue"), path.join(w.home, "research/queue.old")); fs.renameSync(path.join(w.home, "watermarks/research-queue.json"), path.join(w.home, "watermarks/research-queue.old.json"));
+  assert.equal((await w.run()).r.repeated, true, "the old time gives only the stored receipt"); assert.equal(queued(await w.run(undefined, { at: LATER })), queued(await world(t).run(undefined, { at: LATER })), "as many as in a new store");
 });

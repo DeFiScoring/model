@@ -3,19 +3,22 @@
 import { FixedError } from "./fixed.mjs";
 
 /**
- * The highest price in [1, current] at which `liquidatable(price)` is true.
+ * The highest price in [lowest, current] at which `liquidatable(price)` is true.
  * It holds only where a higher price can never make the position worse. Comet
  * and Morpho have that property. Aave up to v3.4 does not, because it cuts
  * the average threshold, so do not use this for those releases.
  *   { at: price }            liquidatable at this price, not one unit above
- *   { at: null }             not liquidatable at any price that can be stored
+ *   { at: null }             not liquidatable at any price from `lowest` up
  *   { already: true }        liquidatable now
+ * `lowest` is the lowest price that the contract accepts: 1 for Comet, which
+ * refuses a price of 0, and 0 for Morpho Blue.
  */
-export function liquidationPrice(liquidatable, current) {
+export function liquidationPrice(liquidatable, current, { lowest = 1n } = {}) {
   if (typeof current !== "bigint" || current < 1n) throw new FixedError("missing_price");
+  if (lowest !== 0n && lowest !== 1n) throw new FixedError("bad_lowest_price");
   if (liquidatable(current)) return { already: true };
-  if (!liquidatable(1n)) return { at: null };
-  let low = 1n, high = current;
+  if (!liquidatable(lowest)) return { at: null };
+  let low = lowest, high = current;
   while (high - low > 1n) { const mid = (low + high) / 2n; if (liquidatable(mid)) low = mid; else high = mid; }
   return { at: low };
 }

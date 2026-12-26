@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { problems } from "../../src/contracts/index.mjs";
 import { ask, buildMessages, render } from "../../src/assistant/ask.mjs";
@@ -8,7 +8,9 @@ import { createBackend, readOnlyBroker } from "../../src/assistant/backend.mjs";
 import { claimProblem, noteAllowed } from "../../src/assistant/claims.mjs";
 import { run } from "../../src/assistant/command.mjs";
 import { CASES, DEMO_BACKEND, runDemo, scriptedModel } from "../../src/assistant/demo.mjs";
-import { citationProblem, createGitEvidence } from "../../src/assistant/evidence.mjs";
+import { citationProblem, createGitEvidence, heldOutPath } from "../../src/assistant/evidence.mjs";
+import { exclusionList } from "../../src/knowledge/release/exclusion.mjs";
+import { sha256 } from "../../src/lib/canonical.mjs";
 import { samples } from "../support/samples.mjs";
 import { syntheticRepo, tempDir } from "../support/repo.mjs";
 
@@ -35,7 +37,7 @@ function fixture(t) {
   return { r, revision, proposed, source, ctx, query };
 }
 const reply = (claims, o = {}) => async () => ({ ok: true, json: { claims, uncertainty: [], missing: [] }, run: { schema: "dsi.inference-run.v1" }, tool_proposals: [], ...o });
-const TTL = { text: "The time limit `ttl_s` is 300.", evidence: ["E1"], quote: "ttl_s: 300" };
+const TTL = { text: "`ttl_s` is 300.", evidence: ["E1"], quote: "ttl_s: 300" };
 
 test("an answer cites lines that a reviewer can re-read, with a valid receipt", async (t) => {
   const f = fixture(t), source = f.source(["worker/"]);
@@ -45,8 +47,15 @@ test("an answer cites lines that a reviewer can re-read, with a valid receipt", 
   const lines = f.r.git("show", `${c.commit}:${c.path}`).split("\n").slice(c.start_line - 1, c.end_line).join("\n");
   assert.ok(lines.includes(a.claims[0].quote));
   assert.deepEqual(problems("receipt", a.receipt), []);
-  assert.equal(a.receipt.result, "passed");
+  // The value stands inside a function that returns early in other cases, so a reader has to settle it.
+  assert.deepEqual([a.claims[0].support, a.receipt.result], ["needs_review", "incomplete"]);
+  const revision = f.r.commit({ "config/limits.js": "export const MAX_AGE_S = 300;\n" });
+  const plain = await ask(f.query({ revision, question: "What is the max age?" }), { source: f.source(["config/"]), infer: reply([{ text: "`MAX_AGE_S` is 300.", evidence: ["E1"], quote: "MAX_AGE_S = 300" }]), ctx: f.ctx });
+  assert.deepEqual([plain.claims[0].support, plain.receipt.result], ["literal", "passed"]);
   assert.equal(a.receipt.independent, false);
+  assert.equal(a.claims.length, 1);
+  const loose = await ask(f.query(), { source, infer: reply([{ ...TTL, text: "An entry stays valid for `ttl_s`, which is 300." }]), ctx: f.ctx });
+  assert.deepEqual([loose.status, loose.claims_to_review, loose.receipt.result], ["answered", 1, "incomplete"], "an unread conclusion never passes");
   const again = await ask(f.query(), { source, infer: reply([TTL]), ctx: f.ctx });
   assert.deepEqual(again, a, "the same inputs give the same answer");
 });
@@ -203,8 +212,11 @@ test("the command refuses bad input and stays stopped until inference is enabled
   await assert.rejects(go(["--website", f.r.dir, "q"]), { code: "revision_and_release_required" });
   await assert.rejects(go(["--website", f.r.dir, "--revision", "main", "--release", "none", "q"]), { code: "unknown_revision" });
   await assert.rejects(go(["--website", f.r.dir, "--revision", "0".repeat(40), "--release", "none", "q"]), { code: "unknown_revision" });
-  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "r1", "--path", "worker/", "q"]), { code: "release_store_not_connected" });
-  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "none", "q"]), { code: "path_scope_required" });
+  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "r1", "--path", "worker/", "q"]), { code: "path_search_has_no_research" });
+  await assert.rejects(go(["--website", f.r.dir, "--revision", f.revision, "--release", "none", "q"]), { code: "exclusion_list_required" });
+  await assert.rejects(go([...base, "q"]), { code: "exclusion_list_required" }, "a path search needs the list as well");
+  mkdirSync(path.join(home, "research"), { recursive: true });
+  writeFileSync(path.join(home, "research", "exclusion.v1.json"), '{"version":"t","ids":[],"digests":[],"families":[]}');
   assert.equal(await go([...base, "How long is the cache ttl?"]), 5);
   assert.match(io.text, /no_model_available/);
   const file = path.join(home, "b.json");
@@ -213,4 +225,16 @@ test("the command refuses bad input and stays stopped until inference is enabled
   assert.equal(await go([...base, "--backend", file, "--json", "How long is the cache ttl?"]), 5);
   assert.equal(JSON.parse(io.text).abstention_reason, "inference_halted");
   assert.ok(existsSync(path.join(home, "attempts")));
+});
+
+test("files that may hold evaluation cases are never shown, by name or by the exclusion list", (t) => {
+  const held = ["eval-set/a.json", "evaluation_data/a.json", "golden/a.json", "holdout.md", "heldout-cases.json", "evaluation/a.md", "held_out/a.md", "test/heldout-eval.mjs", "test/fixtures/some-comprehension/answers.json", "test/fixtures/some-comprehension/tasks.json", "test/fixtures/some-eval/build.mjs", "test/fixtures/x/list.golden.json"];
+  const open = ["src/evaluation.mjs", "docs/evaluation/method.md", "src/lib/answer.mjs", "worker/tasks.json", "src/retrieval.mjs", "src/medieval/a.md"];
+  assert.deepEqual([...held, ...open].filter(heldOutPath), held);
+  const r = syntheticRepo(t), secret = "The cache ttl answer is 42.\n", listed = "The cache ttl is listed.\n";
+  const revision = r.commit(Object.fromEntries([...held, "docs/open.md", "docs/listed.md"].map((p) => [p, p === "docs/open.md" ? "The cache ttl is open.\n" : p === "docs/listed.md" ? listed : secret])));
+  const search = (exclusion) => createGitEvidence({ clone: r.dir, repo: "a/b", scope: ["eval-set/", "evaluation_data/", "golden/", "holdout.md", "heldout-cases.json", "evaluation/", "held_out/", "test/", "docs/"], now: NOW, exclusion, limit: 50 }).search({ question: "cache ttl", revision });
+  assert.deepEqual(search(null).items.map((i) => i.evidence.citations[0].path).sort(), ["docs/listed.md", "docs/open.md"]);
+  const x = search(exclusionList({ version: "t", digests: [sha256(listed)] }));
+  assert.deepEqual([x.items.map((i) => i.evidence.citations[0].path), x.gaps.includes("evaluation_material_left_out")], [["docs/open.md"], true]);
 });
