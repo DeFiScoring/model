@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/process-request.v1.schema.json",
+  "title": "Process request",
+  "description": "One line from a caller to a local child process. It carries no authority: a permission is checked by the authority and never by the transport.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "command", "revision", "input", "input_digest", "deadline_ms"],
+  "properties": {
+    "schema": { "const": "dsi.process-request.v1" },
+    "id": { "$ref": "common.v1.schema.json#/$defs/id" },
+    "command": { "$ref": "common.v1.schema.json#/$defs/id" },
+    "revision": {
+      "description": "The commit that the input belongs to, or null when there is none.",
+      "anyOf": [{ "$ref": "common.v1.schema.json#/$defs/commit" }, { "type": "null" }]
+    },
+    "input": { "description": "Any JSON value. The command defines its contract." },
+    "input_digest": { "$ref": "common.v1.schema.json#/$defs/sha256" },
+    "deadline_ms": {
+      "description": "Time from the start of the request. The caller stops the process group afterwards.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600000
+    }
+  }
+}

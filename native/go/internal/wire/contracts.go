@@ -14,7 +14,7 @@ import (
 )
 
 // Contracts are the names that Problems knows.
-var Contracts = []string{"task", "evidence", "citation", "permission", "decision", "receipt"}
+var Contracts = []string{"task", "evidence", "citation", "permission", "decision", "receipt", "process-request", "process-response"}
 
 var schemas = map[string]map[string]any{}
 
@@ -381,6 +381,13 @@ func rules(name string, v object, add func(string)) {
 		}
 		when(v["result"] != want, "result_does_not_follow_from_checks")
 		when(v["independent"] == true && str(obj(v, "author"), "id") == str(obj(v, "verifier"), "id"), "verifier_is_author")
+	case "process-request":
+		d, err := Digest(v["input"])
+		when(err != nil || d != v["input_digest"], "input_digest_mismatch")
+	case "process-response":
+		d, err := Digest(v["output"])
+		when(v["error"] == nil && (err != nil || d != v["output_digest"]), "output_digest_mismatch")
+		when(v["error"] != nil && (v["output"] != nil || v["output_digest"] != nil), "error_with_output")
 	}
 }
 
@@ -419,7 +426,9 @@ func Problems(name string, value any) []string {
 	}
 	if len(set) == 0 {
 		o, add := v.(object), func(code string) { set["rule:"+code] = true }
-		dates(v, add)
+		if !strings.HasPrefix(name, "process-") { // the input of a command has its own contract
+			dates(v, add)
+		}
 		if r, ok := order[name]; ok {
 			from, ok1 := UTCMillis(str(o, r[0]))
 			to, ok2 := UTCMillis(str(o, r[1]))
@@ -463,7 +472,7 @@ func numbers(v any) any {
 // AssertContract returns a usage failure that lists the places of up to eight problems.
 func AssertContract(name string, value any) error {
 	if p := Problems(name, value); len(p) > 0 {
-		return Fail(Usage, "invalid_"+name, strings.Join(p[:min(8, len(p))], ", "))
+		return Fail(Usage, "invalid_"+strings.ReplaceAll(name, "-", "_"), strings.Join(p[:min(8, len(p))], ", "))
 	}
 	return nil
 }

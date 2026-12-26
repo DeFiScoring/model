@@ -1,0 +1,7 @@
+line-length = 180
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "B", "S", "UP"]
+# Tools and tests start programs with argument arrays, use assert, and need repeatable random numbers.
+ignore = ["S101", "S311", "S603", "S607"]

@@ -1,0 +1,47 @@
+{
+ "schema": "dsi.vectors.signatures.v1",
+ "oracle": "49567db85ca88c7311200e70c33b6c842ade472b",
+ "seed_hex": "eb93631580dcda314c98d437e26ed67deb8a081a8fc8d8a14409bcbc11054a29",
+ "payload_type": "application/vnd.dsi.authorization.v1+json",
+ "cases": [
+  {
+   "statement": {
+    "schema": "dsi.authorization.v1",
+    "note": "synthetic"
+   },
+   "envelope": {
+    "payloadType": "application/vnd.dsi.authorization.v1+json",
+    "payload": "eyJub3RlIjoic3ludGhldGljIiwic2NoZW1hIjoiZHNpLmF1dGhvcml6YXRpb24udjEifQ==",
+    "signatures": [
+     {
+      "keyid": "key.vector",
+      "sig": "tg2tO/SsyImdK74TIe+8eAksP55mLtPm2lqUbzR5oQFsStZ4hSIuTogieolbS3jKe18DPwDc1DdZp8MXDeZZBQ=="
+     }
+    ]
+   },
+   "pae_base64": "RFNTRXYxIDQxIGFwcGxpY2F0aW9uL3ZuZC5kc2kuYXV0aG9yaXphdGlvbi52MStqc29uIDUyIHsibm90ZSI6InN5bnRoZXRpYyIsInNjaGVtYSI6ImRzaS5hdXRob3JpemF0aW9uLnYxIn0="
+  },
+  {
+   "statement": {
+    "\ud83d\ude00": 1,
+    "\ue000": 2,
+    "amount": "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+   },
+   "envelope": {
+    "payloadType": "application/vnd.dsi.authorization.v1+json",
+    "payload": "eyJhbW91bnQiOiIxMTU3OTIwODkyMzczMTYxOTU0MjM1NzA5ODUwMDg2ODc5MDc4NTMyNjk5ODQ2NjU2NDA1NjQwMzk0NTc1ODQwMDc5MTMxMjk2Mzk5MzUiLCLwn5iAIjoxLCLugIAiOjJ9",
+    "signatures": [
+     {
+      "keyid": "key.vector",
+      "sig": "ZArtc3j1iu5NMHQ9MTD/eyi6N+j1jXpuRxvDrDDvGdNXrD3EAKadYXXXHyrrH4Cot5qHJK9ZVFiRRMNNemwtAg=="
+     }
+    ]
+   },
+   "pae_base64": "RFNTRXYxIDQxIGFwcGxpY2F0aW9uL3ZuZC5kc2kuYXV0aG9yaXphdGlvbi52MStqc29uIDEwOCB7ImFtb3VudCI6IjExNTc5MjA4OTIzNzMxNjE5NTQyMzU3MDk4NTAwODY4NzkwNzg1MzI2OTk4NDY2NTY0MDU2NDAzOTQ1NzU4NDAwNzkxMzEyOTYzOTkzNSIsIvCfmIAiOjEsIu6AgCI6Mn0="
+  }
+ ],
+ "other_type": {
+  "payload_type": "application/vnd.dsi.other.v1+json",
+  "pae_base64": "RFNTRXYxIDMzIGFwcGxpY2F0aW9uL3ZuZC5kc2kub3RoZXIudjEranNvbiAxMDggeyJhbW91bnQiOiIxMTU3OTIwODkyMzczMTYxOTU0MjM1NzA5ODUwMDg2ODc5MDc4NTMyNjk5ODQ2NjU2NDA1NjQwMzk0NTc1ODQwMDc5MTMxMjk2Mzk5MzUiLCLwn5iAIjoxLCLugIAiOjJ9"
+ }
+}

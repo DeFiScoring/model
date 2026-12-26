@@ -1,5 +1,7 @@
 import unittest
+
 from check_legacy import problems
+
 
 class MigrationPathTest(unittest.TestCase):
     def setUp(self):
