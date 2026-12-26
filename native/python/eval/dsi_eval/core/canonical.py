@@ -1,8 +1,8 @@
 """Canonical JSON and digests, byte for byte as in the frozen JavaScript reference (`src/lib/canonical.mjs`).
 
-Two rules differ on purpose, and both refuse instead of guessing. The reference read every number as a
-double, so an integer beyond 2**53 - 1 was changed without a word: here it is `unsafe_integer`. It also
-took the last of two equal keys: here `loads()` refuses the document.
+`loads()` reads new documents by the rules of `migration/contracts/README.md` and refuses everything that two languages could
+read in different ways. `canonical()` is wider, because old digests have to stay the same: it still writes a lone surrogate and a
+large double. A message between processes gets the strict rules on both ways (`wire/`).
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 MAX_SAFE = 2**53 - 1
+MAX_DEPTH = 64
 _ESCAPES = {'"': '\\"', "\\": "\\\\", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
 _SPECIAL = re.compile('["\\\\\x00-\x1f\ud800-\udfff]')
 _INDEX = re.compile(r"(?:0|[1-9][0-9]*)\Z", re.ASCII)
@@ -159,27 +160,48 @@ def _pairs(pairs: Iterable[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
-            raise CanonicalError("duplicate_key")
+            raise CanonicalError("duplicate_name")
         out[key] = value
     return out
 
 
-def _integer(text: str) -> int:
-    # The length comes first: int() of a very long text is slow, and Python refuses it with another error.
-    if len(text) > 17 or abs(int(text)) > MAX_SAFE:
-        raise CanonicalError("unsafe_integer")
-    return int(text)
-
-
-def _double(text: str) -> float:
+def _number(text: str) -> int | float:
+    digits = re.split("[eE]", text)[0].replace("-", "").replace(".", "").strip("0")
     value = float(text)
-    if not math.isfinite(value):
-        raise CanonicalError("non_finite_number")
+    if not math.isfinite(value) or (value == 0 and digits):
+        raise CanonicalError("number_out_of_range")
+    if value.is_integer():
+        if abs(value) > MAX_SAFE:
+            raise CanonicalError("unsafe_integer")
+        if len(digits) > 17:
+            raise CanonicalError("inexact_number")
+        return int(value)
+    if len(digits) > 17:
+        raise CanonicalError("inexact_number")
     return value
 
 
 def _constant(_: str) -> Any:
-    raise CanonicalError("non_finite_number")
+    raise CanonicalError("malformed_json")
+
+
+def _look(value: Any) -> None:
+    """Depth and lone surrogates, without recursion."""
+    level, rest = 0, [value]
+    while rest:
+        inner: list[Any] = []
+        for v in rest:
+            if isinstance(v, str) and any("\ud800" <= c <= "\udfff" for c in v):
+                raise CanonicalError("lone_surrogate")
+            if isinstance(v, dict):
+                inner += [*v, *v.values()]
+            elif isinstance(v, list):
+                inner += v
+            else:
+                continue
+            if level >= MAX_DEPTH:
+                raise CanonicalError("nested_too_deep")
+        level, rest = level + 1, inner
 
 
 def loads(data: bytes | str, *, max_bytes: int = 64 * 1024 * 1024) -> Any:
@@ -188,13 +210,17 @@ def loads(data: bytes | str, *, max_bytes: int = 64 * 1024 * 1024) -> Any:
         raise CanonicalError("document_too_large")
     try:
         text = data.decode("utf-8") if isinstance(data, bytes) else data
-        return json.loads(text, object_pairs_hook=_pairs, parse_int=_integer, parse_float=_double, parse_constant=_constant)
+        if text.startswith("\ufeff"):
+            raise CanonicalError("byte_order_mark")
+        value = json.loads(text, object_pairs_hook=_pairs, parse_int=_number, parse_float=_number, parse_constant=_constant)
     except UnicodeDecodeError:
-        raise CanonicalError("not_utf8") from None
+        raise CanonicalError("invalid_utf8") from None
     except RecursionError:
-        raise CanonicalError("nested_too_deeply") from None
+        raise CanonicalError("nested_too_deep") from None
     except json.JSONDecodeError:
         raise CanonicalError("malformed_json") from None
+    _look(value)
+    return value
 
 
 def is_digest(value: Any) -> bool:

@@ -1,3 +1,4 @@
+import base64
 import json
 import random
 import struct
@@ -30,14 +31,28 @@ class Canonical(unittest.TestCase):
 
     def test_a_document_is_read_strictly(self):
         for text, code in [
-            ('{"a":1,"a":2}', "duplicate_key"), ("NaN", "non_finite_number"), ("[1e999]", "non_finite_number"), ("9007199254740992", "unsafe_integer"),
-            ("1" * 100_000, "unsafe_integer"), ("{'a':1}", "malformed_json"), ("1 2", "malformed_json"), ("", "malformed_json"), (b"\xff", "not_utf8"), ("[" * 200_000, "nested_too_deeply"),
+            ('{"a":1,"a":2}', "duplicate_name"), ("NaN", "malformed_json"), ("[1e999]", "number_out_of_range"), ("9007199254740992", "unsafe_integer"),
+            ("1" * 100_000, "number_out_of_range"), ("{'a':1}", "malformed_json"), ("1 2", "malformed_json"), ("", "malformed_json"), (b"\xff", "invalid_utf8"), ("[" * 200_000, "nested_too_deep"),
         ]:  # fmt: skip
             with self.subTest(code), self.assertRaises(CanonicalError) as e:
                 loads(text)
             self.assertEqual(str(e.exception), code)
         with self.assertRaises(CanonicalError):
             loads("[1,2,3]", max_bytes=3)
+
+    def test_the_shared_vectors(self):
+        docs = loads((ROOT / "migration/contracts/vectors/documents.v1.json").read_bytes())
+        for c in docs["accepted"] + docs["refused"]:
+            data = c["text"].encode() if "text" in c else base64.b64decode(c["base64"])
+            with self.subTest(c["name"]):
+                if c["strict"] is not None:
+                    with self.assertRaises(CanonicalError) as e:
+                        loads(data)
+                    self.assertEqual(str(e.exception), c["strict"])
+                else:
+                    value = loads(data)
+                    self.assertEqual([canonical(value), digest(value), pretty(value)], [c["canonical"], c["digest"], c["pretty"]])
+        self.assertGreater(len(docs["accepted"]) + len(docs["refused"]), 60)
 
     def test_true_is_not_one(self):
         self.assertFalse(same(True, 1))
