@@ -93,7 +93,7 @@ export function evaluate(register, { claim_id, effectiveAt, knownAt = effectiveA
       else { const after = code.intervals[code.intervals.indexOf(matches.at(-1)) + 1]; add("implementation_changed", index(recs).byId.get(after.by)); }
     } else if (code.intervals.some((i, k) => i.code_hash !== scope.code_hash && k + 1 < code.intervals.length && instant(code.intervals[k + 1].from) > start)) add("reverted_to_reviewed_code", nowRec);
     // Equal code with another stated source or compiler: one of the records is wrong, and nobody has said which.
-    if (now.code_hash !== null && now.code_hash === scope.code_hash) for (const field of ["source_revision", "compiler"]) {
+    if (now.code_hash === scope.code_hash) for (const field of ["source_revision", "compiler"]) {
       if (now[field] === null || Object.values(field === "compiler" ? now[field] : {}).includes(null)) unread.push(field);
       if (now[field] === null || scope[field] === null) continue;
       if (field === "compiler" ? Object.keys(scope.compiler).some((k) => scope.compiler[k] !== null && now.compiler[k] !== null && scope.compiler[k] !== now.compiler[k]) : now[field] !== scope[field]) add("scope_mismatch", nowRec, { field });
