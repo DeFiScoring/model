@@ -21,6 +21,7 @@ jobs:
     defaults:
       run:
         shell: bash
+        working-directory: native/rust
     env:
       RUST_VERSION: 1.97.0
     steps:
@@ -28,26 +29,19 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy --component rustfmt && rustup default "$RUST_VERSION"
-      # Until a workspace exists, each crate has its own lock file.
-      - name: Fetch what the lock files name
-        run: |
-          for m in native/rust/crates/*/Cargo.toml; do cargo fetch --locked --manifest-path "$m"; done
+      - run: cargo fetch --locked
       - name: Format, lint and build offline
         env:
           CARGO_NET_OFFLINE: "true"
         run: |
-          for m in native/rust/crates/*/Cargo.toml; do
-            cargo fmt --check --manifest-path "$m"
-            cargo clippy --locked --all-targets --manifest-path "$m" -- -D warnings
-            cargo test --locked --no-run --manifest-path "$m"
-          done
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --no-run
       - name: Test without a network
         run: |
-          for m in native/rust/crates/*/Cargo.toml; do
-            # Only loopback exists in this network, so a test cannot reach a real service.
-            sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" -- env "$@"' "$USER" \
-              PATH="$PATH" HOME="$HOME" CARGO_NET_OFFLINE=true cargo test --locked --no-fail-fast --manifest-path "$m" 2>&1 | tee -a "$RUNNER_TEMP/rust.txt"
-          done
+          # Only loopback exists in this network, so a test cannot reach a real service.
+          sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" -- env "$@"' "$USER" \
+            PATH="$PATH" HOME="$HOME" CARGO_NET_OFFLINE=true cargo test --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/rust.txt"
           python3 - "$RUNNER_TEMP/rust.txt" <<'PY'
           import re, sys
           text = open(sys.argv[1], encoding="utf-8").read()
