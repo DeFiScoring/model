@@ -79,3 +79,11 @@ test("a stopped dossier never becomes a task", (t) => {
   const s = setup(t, "node_service", { backlog: { state: "closed" } });
   assert.throws(() => taskFor(s.prepare(), { wf: "wf.one", at: "2026-01-05T08:00:00Z" }), code("dossier_not_ready"));
 });
+
+test("the writer gets no evaluation content, and the verifier still does", async (t) => {
+  const s = setup(t, "kv_cache", { files: { "evaluation/answers.json": "[1]\n", "test/evaluation/key.mjs": "export const key = 1;\n" } }), ready = s.prepare(), clock = clockAt(); let given = null;
+  const b = new Workbench({ dir: path.join(s.dir, "bench"), anchorDir: path.join(s.dir, "anchor"), clone: s.clone, actors, clock, writer: (x) => { given = x; return { method: "supplied", changes: new Map(Object.entries(FIXTURES.kv_cache.good)) }; } }); t.after(() => b.close()); b.save(ready);
+  const v = viewOf(taskFor(ready, { wf: "wf.one", at: new Date(clock.now()).toISOString() }), "wf.one"); await b.tools.prepare(v);
+  for (const map of [given.tree.files, given.tree.blobs, given.files]) assert.ok(map.size > 3 && ![...map.keys()].some((p) => p.includes("evaluation/")));
+  assert.ok(b.dossier(v).tree.files.has("evaluation/answers.json"));
+});

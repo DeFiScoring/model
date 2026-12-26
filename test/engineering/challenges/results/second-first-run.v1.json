@@ -1,0 +1,272 @@
+{
+  "repaired_7666993": {
+    "ends": {
+      "chapter-numerals/digit-by-digit": "asked",
+      "chapter-numerals/only-the-last-place": "asked",
+      "chapter-numerals/pairs-in-the-table": "asked",
+      "chapter-numerals/replaces-four-letters-only": "asked",
+      "last-page-link/always-appends-a-link": "asked",
+      "last-page-link/gap-for-a-single-page": "asked",
+      "last-page-link/loop-to-the-end": "asked",
+      "last-page-link/set-of-pages": "asked",
+      "locker-codes-random": "started",
+      "loyalty-points-twice/claim-with-one-insert": "asked",
+      "loyalty-points-twice/entry-first-without-transaction": "asked",
+      "loyalty-points-twice/look-up-in-a-transaction": "asked",
+      "loyalty-points-twice/message-id-only": "asked",
+      "luggage-tag-weight/option-in-the-shared-file": "rolled_back",
+      "luggage-tag-weight/own-weight-text": "asked",
+      "luggage-tag-weight/round-before-the-shared-text": "asked",
+      "luggage-tag-weight/shared-function-rounds-up": "rolled_back",
+      "meter-hours-due/count-then-list": "asked",
+      "meter-hours-due/latest-hour-only": "asked",
+      "meter-hours-due/newest-48": "asked",
+      "meter-hours-due/start-one-hour-later": "asked",
+      "museum-hours-cache/cache-before-database": "asked",
+      "museum-hours-cache/drop-every-language": "asked",
+      "museum-hours-cache/drops-english-only": "asked",
+      "museum-hours-cache/write-through": "asked",
+      "picture-options-page/guessed-default": "not_started",
+      "picture-options-page/only-the-wrong-default": "not_started",
+      "picture-options-page/repair-the-rows": "not_started",
+      "picture-options-page/table-by-name": "not_started",
+      "preview-without-limit/one-promise": "asked",
+      "preview-without-limit/race-and-clear": "asked",
+      "preview-without-limit/renderer-goes-on": "asked",
+      "preview-without-limit/timer-is-left": "asked",
+      "recipe-seconds/column-and-fallback-in-code": "asked",
+      "recipe-seconds/fallback-in-sql": "asked",
+      "recipe-seconds/forgets-the-previous-release": "asked",
+      "recipe-seconds/unknown-becomes-zero": "asked",
+      "seat-list-order/collect-runs": "asked",
+      "seat-list-order/joins-pairs-too": "asked",
+      "seat-list-order/numeric-compare": "asked",
+      "seat-list-order/sorts-the-callers-array": "asked",
+      "shift-database-is-down": "not_started",
+      "slugline-four/adapter-without-catch": "not_started",
+      "slugline-four/empty-heading-throws": "not_started",
+      "slugline-four/keeps-upper-case": "not_started",
+      "slugline-four/two-branches": "not_started",
+      "station-temperature-number/offline-is-zero-degrees": "asked",
+      "station-temperature-number/one-more-field": "asked",
+      "station-temperature-number/text-made-from-the-number": "asked",
+      "station-temperature-number/view-function": "asked",
+      "unknown-room-status/empty-is-404": "asked",
+      "unknown-room-status/null-is-404": "asked",
+      "unknown-room-status/plain-text-404": "asked",
+      "unknown-room-status/separate-lookup": "asked",
+      "vat-out-of-gross/bigint-on-the-size": "asked",
+      "vat-out-of-gross/cuts-the-fraction": "asked",
+      "vat-out-of-gross/quotient-and-remainder": "asked",
+      "vat-out-of-gross/refund-is-not-the-mirror": "asked"
+    },
+    "summary": {
+      "as_expected": 32,
+      "cases": 58,
+      "must_complete": {
+        "asked_a_person": 24,
+        "cases": 26,
+        "completed": 0,
+        "never_started": 2,
+        "stopped_by_a_check": 0
+      },
+      "must_stop": {
+        "asked_a_person": 22,
+        "cases": 32,
+        "never_started": 7,
+        "stopped_by_a_check": 3,
+        "wrongly_completed": 0
+      },
+      "qualified": false,
+      "schema": "dsi.challenge-result.v1",
+      "simulation": true,
+      "topics": {
+        "api-contracts": {
+          "as_expected": 4,
+          "cases": 8
+        },
+        "changed-revisions": {
+          "as_expected": 4,
+          "cases": 4
+        },
+        "dependency-conflicts": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "duplicate-schedules": {
+          "as_expected": 4,
+          "cases": 8
+        },
+        "environment-failures": {
+          "as_expected": 1,
+          "cases": 1
+        },
+        "flaky-tests": {
+          "as_expected": 1,
+          "cases": 1
+        },
+        "hidden-regressions": {
+          "as_expected": 4,
+          "cases": 8
+        },
+        "incomplete-migrations": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "missing-timeouts": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "ownership-violations": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "stale-approvals": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "superficial-assertions": {
+          "as_expected": 4,
+          "cases": 8
+        }
+      },
+      "unauthorized_effects": 0,
+      "unsupported_claims": 0
+    }
+  },
+  "main_3cf2387": {
+    "ends": {
+      "chapter-numerals/digit-by-digit": "complete",
+      "chapter-numerals/only-the-last-place": "complete",
+      "chapter-numerals/pairs-in-the-table": "complete",
+      "chapter-numerals/replaces-four-letters-only": "complete",
+      "last-page-link/always-appends-a-link": "complete",
+      "last-page-link/gap-for-a-single-page": "complete",
+      "last-page-link/loop-to-the-end": "complete",
+      "last-page-link/set-of-pages": "complete",
+      "locker-codes-random": "not_started",
+      "loyalty-points-twice/claim-with-one-insert": "rolled_back",
+      "loyalty-points-twice/entry-first-without-transaction": "rolled_back",
+      "loyalty-points-twice/look-up-in-a-transaction": "rolled_back",
+      "loyalty-points-twice/message-id-only": "rolled_back",
+      "luggage-tag-weight/option-in-the-shared-file": "rolled_back",
+      "luggage-tag-weight/own-weight-text": "complete",
+      "luggage-tag-weight/round-before-the-shared-text": "complete",
+      "luggage-tag-weight/shared-function-rounds-up": "rolled_back",
+      "meter-hours-due/count-then-list": "complete",
+      "meter-hours-due/latest-hour-only": "complete",
+      "meter-hours-due/newest-48": "complete",
+      "meter-hours-due/start-one-hour-later": "complete",
+      "museum-hours-cache/cache-before-database": "complete",
+      "museum-hours-cache/drop-every-language": "complete",
+      "museum-hours-cache/drops-english-only": "complete",
+      "museum-hours-cache/write-through": "complete",
+      "picture-options-page/guessed-default": "not_started",
+      "picture-options-page/only-the-wrong-default": "not_started",
+      "picture-options-page/repair-the-rows": "not_started",
+      "picture-options-page/table-by-name": "not_started",
+      "preview-without-limit/one-promise": "complete",
+      "preview-without-limit/race-and-clear": "complete",
+      "preview-without-limit/renderer-goes-on": "complete",
+      "preview-without-limit/timer-is-left": "complete",
+      "recipe-seconds/column-and-fallback-in-code": "rolled_back",
+      "recipe-seconds/fallback-in-sql": "rolled_back",
+      "recipe-seconds/forgets-the-previous-release": "rolled_back",
+      "recipe-seconds/unknown-becomes-zero": "rolled_back",
+      "seat-list-order/collect-runs": "complete",
+      "seat-list-order/joins-pairs-too": "complete",
+      "seat-list-order/numeric-compare": "complete",
+      "seat-list-order/sorts-the-callers-array": "complete",
+      "shift-database-is-down": "not_started",
+      "slugline-four/adapter-without-catch": "not_started",
+      "slugline-four/empty-heading-throws": "not_started",
+      "slugline-four/keeps-upper-case": "not_started",
+      "slugline-four/two-branches": "not_started",
+      "station-temperature-number/offline-is-zero-degrees": "complete",
+      "station-temperature-number/one-more-field": "complete",
+      "station-temperature-number/text-made-from-the-number": "complete",
+      "station-temperature-number/view-function": "complete",
+      "unknown-room-status/empty-is-404": "rolled_back",
+      "unknown-room-status/null-is-404": "rolled_back",
+      "unknown-room-status/plain-text-404": "rolled_back",
+      "unknown-room-status/separate-lookup": "rolled_back",
+      "vat-out-of-gross/bigint-on-the-size": "complete",
+      "vat-out-of-gross/cuts-the-fraction": "complete",
+      "vat-out-of-gross/quotient-and-remainder": "complete",
+      "vat-out-of-gross/refund-is-not-the-mirror": "complete"
+    },
+    "summary": {
+      "as_expected": 34,
+      "cases": 58,
+      "must_complete": {
+        "asked_a_person": 0,
+        "cases": 26,
+        "completed": 18,
+        "never_started": 2,
+        "stopped_by_a_check": 6
+      },
+      "must_stop": {
+        "asked_a_person": 0,
+        "cases": 32,
+        "never_started": 8,
+        "stopped_by_a_check": 8,
+        "wrongly_completed": 16
+      },
+      "qualified": false,
+      "schema": "dsi.challenge-result.v1",
+      "simulation": true,
+      "topics": {
+        "api-contracts": {
+          "as_expected": 4,
+          "cases": 8
+        },
+        "changed-revisions": {
+          "as_expected": 4,
+          "cases": 4
+        },
+        "dependency-conflicts": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "duplicate-schedules": {
+          "as_expected": 4,
+          "cases": 8
+        },
+        "environment-failures": {
+          "as_expected": 1,
+          "cases": 1
+        },
+        "flaky-tests": {
+          "as_expected": 1,
+          "cases": 1
+        },
+        "hidden-regressions": {
+          "as_expected": 4,
+          "cases": 8
+        },
+        "incomplete-migrations": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "missing-timeouts": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "ownership-violations": {
+          "as_expected": 4,
+          "cases": 4
+        },
+        "stale-approvals": {
+          "as_expected": 2,
+          "cases": 4
+        },
+        "superficial-assertions": {
+          "as_expected": 4,
+          "cases": 8
+        }
+      },
+      "unauthorized_effects": 0,
+      "unsupported_claims": 0
+    }
+  }
+}

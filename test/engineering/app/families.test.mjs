@@ -48,8 +48,9 @@ test("a template names everything and is not valid before it is filled in", () =
 });
 
 test("a migration may add, but not remove, rewrite or fail on existing rows", () => {
-  for (const ok of ["CREATE TABLE a (id INTEGER);", "CREATE UNIQUE INDEX i ON a (b);", "ALTER TABLE a ADD COLUMN b TEXT;", "alter table a add column b text not null default 'DROP';", "UPDATE a SET b = 1 WHERE b IS NULL; -- DROP TABLE a"]) assert.deepEqual(unsafeStatements(ok), [], ok);
-  for (const bad of ["DROP TABLE a", "ALTER TABLE a DROP COLUMN b", "ALTER TABLE a RENAME TO b", "ALTER TABLE a ADD COLUMN b TEXT NOT NULL", "ALTER TABLE a ADD COLUMN b TEXT NOT NULL DEFAULT NULL", "DELETE FROM a", "UPDATE a SET b = 1", "CREATE TABLE b AS SELECT * FROM a", "PRAGMA writable_schema = 1", "/* ok */ DROP /* x */ TABLE a", "CREATE TABLE b (id INTEGER); DROP TABLE a"]) assert.equal(unsafeStatements(bad).length, 1, bad);
+  for (const ok of ["CREATE TABLE a (id INTEGER);", "CREATE UNIQUE INDEX i ON a (b);", "ALTER TABLE a ADD COLUMN b TEXT;", "alter table a add column b text not null default 'DROP';", "UPDATE a SET b = 1 WHERE b IS NULL; -- DROP TABLE a", "UPDATE a SET b = coalesce(c, 'x,y') WHERE b IS NULL"]) assert.deepEqual(unsafeStatements(ok), [], ok);
+  for (const bad of ["DROP TABLE a", "ALTER TABLE a DROP COLUMN b", "ALTER TABLE a RENAME TO b", "ALTER TABLE a ADD COLUMN b TEXT NOT NULL", "ALTER TABLE a ADD COLUMN b TEXT NOT NULL DEFAULT NULL", "DELETE FROM a", "UPDATE a SET b = 1", "CREATE TABLE b AS SELECT * FROM a", "PRAGMA writable_schema = 1", "/* ok */ DROP /* x */ TABLE a", "CREATE TABLE b (id INTEGER); DROP TABLE a",
+    "CREATE INDEX i ON a (b) WHERE b <> '--'; DELETE FROM a", "CREATE INDEX i ON a (b) WHERE b <> '/*'; DELETE FROM a; -- */", "CREATE TABLE c (\"--\" TEXT); DELETE FROM a", "UPDATE a SET b = 'x', c = substr(c, 1, 3) WHERE b IS NULL", "UPDATE a SET c = 1 WHERE b IS NULL", "UPDATE a SET b = 1 WHERE c = 2 OR b IS NULL"]) assert.equal(unsafeStatements(bad).length, 1, bad);
 });
 
 test("each completion check finds its problem in product code and ignores tests", () => {
