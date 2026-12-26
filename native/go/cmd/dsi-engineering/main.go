@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/DeFiScoring/model/native/go/internal/bridge"
+	"github.com/DeFiScoring/model/native/go/internal/engineering"
 	"github.com/DeFiScoring/model/native/go/internal/githubsnapshot"
 	"github.com/DeFiScoring/model/native/go/internal/index"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
@@ -22,7 +23,7 @@ import (
 )
 
 // commands lists the subcommands. Each package offers its own.
-var commands = []wire.Command{githubsnapshot.Command, index.Command, planning.Command, orchestration.Command, repair.Command}
+var commands = []wire.Command{githubsnapshot.Command, index.Command, planning.Command, orchestration.Command, repair.Command, engineering.Command}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -10,11 +10,12 @@ import (
 	"slices"
 	"syscall"
 
+	engineering "github.com/DeFiScoring/model/native/go/internal/engineering/evaluation"
 	operations "github.com/DeFiScoring/model/native/go/internal/operations/evaluation"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
-var commands = []wire.Command{operations.Command}
+var commands = []wire.Command{operations.Command, engineering.NewCommand(nil)}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

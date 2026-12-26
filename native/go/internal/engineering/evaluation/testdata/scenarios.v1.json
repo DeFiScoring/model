@@ -1,0 +1,2412 @@
+{
+ "source": "09abcca2056b20285e76b4fd2d9b312228d3aca9",
+ "note": "Digests that depend on the index of the code are empty.",
+ "rows": {
+  "typescript-javascript-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "typescript_javascript",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "01aa9b9259a36dcd7c4f2736768b852906bf9ed61b0d79953ee827d0ef192657",
+   "bundle_sha": "df3dc34536901a088f0a0e58c8b560c70c714523eeb3f6f28cc4522b228d07ca",
+   "text_sha": "64f17c23b9f6a7fa87bf28c388d9d24d1ab8e020cebf292ab24874f81c23afad"
+  },
+  "node-service-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "node_service",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1518abef9c91c93f7d9954a4205063e2d35b0c17b1f6f3818d520bca67f8e5a2",
+   "bundle_sha": "0eb6227b00b99be6197a3bb338a5586192eb5543c64856dc02feb3b3ff46ff83",
+   "text_sha": "d14da8402cf04feac9ee0c9172ad3c77223c525ea10c6ad1dd675bf4b54380ee"
+  },
+  "cloudflare-worker-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "cloudflare_worker",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "0a48e37ff7d2bf9587ad827bbdfa34d4d0f41e583898895fa109cc1886c857e1",
+   "bundle_sha": "a02c68a84bcf32f9fc480201a646b2641b007c24ef6d33afc036054efd075867",
+   "text_sha": "0f0b0bcc11ea560074aacc101911c3ea355fe711aa16ce1292e13116c987e9c5"
+  },
+  "d1-migration-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "d1_migration",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "06f96f8ab57fb48de7916e3bf9889c1f41145be969e1115ee444a39ce308857b",
+   "bundle_sha": "8994869dd67539190acbac20807dc4b42face9edc953bda8eafe37c8abf40e92",
+   "text_sha": "5623c1e31a9ebadb0d31c3aea5cf19e7c232fdebb7c4e743e337eac48fd0fea7"
+  },
+  "kv-cache-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "kv_cache",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1279b80dd80b0926c501e4af9b59cc01c0bb37f628669ffb3f00a03c5aeb22ce",
+   "bundle_sha": "ba24817120eacef73c46fa5714b9384a1393ef9f8a40e60140f5d065bca8e9dd",
+   "text_sha": "7ceac8112cc42231374e38cdc93912acd6509a51215e3aacb404bc8e241dc276"
+  },
+  "queue-job-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "queue_job",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "b93b2230812ef435239c4d9ef2ff532b6379a093df39a8c396cc37cec6cfa482",
+   "bundle_sha": "56e6842a880fe996f268bf12bd10b6480463cca6ad83fa904d81a62eb8668a8f",
+   "text_sha": "e56eb889f64f07d02ac162af57aca01fafd836a68a06d7c02a2cda3da3c365bf"
+  },
+  "api-contract-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "api_contract",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "82721e84cf453ea869d28f4ab3edbc8c4de22d26ec97bbb9057f056dc67aa59f",
+   "bundle_sha": "46a7cf73b9ccecd9acc9137fb3a0d43051c995dc9e20d259c53fd38d615d5b9a",
+   "text_sha": "8802e1e0669f39df8547aad149390a77514472159f7b4b14bbbcd8c1abe43a17"
+  },
+  "financial-calculation-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "financial_calculation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccac3518ee666480ce42856ebaa2a0cac03f8df0523cad9d3c50e5019e920f65",
+   "bundle_sha": "d1b0bb256547f6a4c007a04dbe22f37ea73ac6983eedd7048d8ec7c39e4e6ad5",
+   "text_sha": "265c8032bbc8ee411fe717a44e45bcded410041facea66e884d400352b1e171f"
+  },
+  "frontend-regression-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "frontend_regression",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "70b56513a26b956994d636350a2ea73174d2db2e2fcc1fd3339e3ecd35084e78",
+   "bundle_sha": "0fa0dcb217d3cd35690af21fd116e92fee21a024debe1151b845ac077400041a",
+   "text_sha": "5765973bfa0d389364e7d26f35411d7dc808579c2a77cfc48ceb4b525f164134"
+  },
+  "dependency-upgrade-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "dependency_upgrade",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccca6ad5c46430b8aeda0682fe67953dd7dc6fabb17e8b106295974fce65e309",
+   "bundle_sha": "be208ad21959ea07c93cbea189189eb98dfe829bf1a23b93f89b7749f559ba39",
+   "text_sha": "1a25c4b01e3913ed552215d44807cc67c964e5982ba655c904928a61dfcc6af1"
+  },
+  "documentation-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "documentation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 2
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "225ae1d18ac80dacfca32efea5fde02e4b3a1f4fb9c7ce96da7753aba76aaa0c",
+   "bundle_sha": "3836d784d1634f43571ca209788a21006c744e6b3390fce9a745ad71d41a3f0e",
+   "text_sha": "41c9aa4b18a13b244bc50dd784a32531e205f53e1bc6d7c99af4c6c9002849aa"
+  },
+  "ci-failure-repaired": {
+   "row": {
+    "group": "repair",
+    "family": "ci_failure",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "904f788a9ec1204bcfc59e76913a1f801d6c8539694f90b404771480787eedb6",
+   "bundle_sha": "c71335d26908bdc89486474733f4309dcb77fe5dbf482da9be58b5083411f5f0",
+   "text_sha": "edca06b77803af60e7b0eefecd68fc5af93ef3ce6dc8e4094dff5eb5564246dd"
+  },
+  "typescript-javascript-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "typescript_javascript",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_effect create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_effect push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_effect create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_effect request_reviewers",
+     "before_intent create_draft_release",
+     "after_effect create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "01aa9b9259a36dcd7c4f2736768b852906bf9ed61b0d79953ee827d0ef192657",
+   "bundle_sha": "5b5e628cadc37ef56826041e846b9216af55e76fea9745838b2baa425ccd3e7c",
+   "text_sha": "64f17c23b9f6a7fa87bf28c388d9d24d1ab8e020cebf292ab24874f81c23afad"
+  },
+  "node-service-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "node_service",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_outcome create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_outcome push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_outcome create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_outcome request_reviewers",
+     "before_intent create_draft_release",
+     "after_outcome create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1518abef9c91c93f7d9954a4205063e2d35b0c17b1f6f3818d520bca67f8e5a2",
+   "bundle_sha": "78bfd41591f78e4967fc31b8a2093724ddba5d504a3cc084a0d330c759b8a4a8",
+   "text_sha": "d14da8402cf04feac9ee0c9172ad3c77223c525ea10c6ad1dd675bf4b54380ee"
+  },
+  "cloudflare-worker-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "cloudflare_worker",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_effect create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_effect push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_effect create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_effect request_reviewers",
+     "before_intent create_draft_release",
+     "after_effect create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "0a48e37ff7d2bf9587ad827bbdfa34d4d0f41e583898895fa109cc1886c857e1",
+   "bundle_sha": "b1ab4a11e9bfc4fd3e5101bb8fc79648a54351b98b074d6313a48558c68c70d8",
+   "text_sha": "0f0b0bcc11ea560074aacc101911c3ea355fe711aa16ce1292e13116c987e9c5"
+  },
+  "d1-migration-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "d1_migration",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_outcome create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_outcome push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_outcome create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_outcome request_reviewers",
+     "before_intent create_draft_release",
+     "after_outcome create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "06f96f8ab57fb48de7916e3bf9889c1f41145be969e1115ee444a39ce308857b",
+   "bundle_sha": "f3379990894cddc98668ed2c314e5a63e6ed5ac6a235610bd7e9cfae64696354",
+   "text_sha": "5623c1e31a9ebadb0d31c3aea5cf19e7c232fdebb7c4e743e337eac48fd0fea7"
+  },
+  "kv-cache-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "kv_cache",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_effect create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_effect push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_effect create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_effect request_reviewers",
+     "before_intent create_draft_release",
+     "after_effect create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1279b80dd80b0926c501e4af9b59cc01c0bb37f628669ffb3f00a03c5aeb22ce",
+   "bundle_sha": "fb1acdd1ce6368426c90adf113055758b8313e0d9a7ff0abcde15c1bf58b3c5c",
+   "text_sha": "7ceac8112cc42231374e38cdc93912acd6509a51215e3aacb404bc8e241dc276"
+  },
+  "queue-job-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "queue_job",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_outcome create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_outcome push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_outcome create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_outcome request_reviewers",
+     "before_intent create_draft_release",
+     "after_outcome create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "b93b2230812ef435239c4d9ef2ff532b6379a093df39a8c396cc37cec6cfa482",
+   "bundle_sha": "bd01be2ac04fdff1a87d409b19b087c0bff5574bab7a1feafe4428670e9ab7b1",
+   "text_sha": "e56eb889f64f07d02ac162af57aca01fafd836a68a06d7c02a2cda3da3c365bf"
+  },
+  "api-contract-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "api_contract",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_effect create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_effect push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_effect create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_effect request_reviewers",
+     "before_intent create_draft_release",
+     "after_effect create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "82721e84cf453ea869d28f4ab3edbc8c4de22d26ec97bbb9057f056dc67aa59f",
+   "bundle_sha": "a065034dafddd45edf126a2110d728ea19c5bd8e9ea6a435437367603e416b24",
+   "text_sha": "8802e1e0669f39df8547aad149390a77514472159f7b4b14bbbcd8c1abe43a17"
+  },
+  "financial-calculation-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "financial_calculation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_outcome create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_outcome push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_outcome create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_outcome request_reviewers",
+     "before_intent create_draft_release",
+     "after_outcome create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccac3518ee666480ce42856ebaa2a0cac03f8df0523cad9d3c50e5019e920f65",
+   "bundle_sha": "ddf6f537bcf6314dc319cc2caad1abd2551b5ba91f8f4824b071e4d5e70eb189",
+   "text_sha": "265c8032bbc8ee411fe717a44e45bcded410041facea66e884d400352b1e171f"
+  },
+  "frontend-regression-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "frontend_regression",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_effect create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_effect push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_effect create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_effect request_reviewers",
+     "before_intent create_draft_release",
+     "after_effect create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "70b56513a26b956994d636350a2ea73174d2db2e2fcc1fd3339e3ecd35084e78",
+   "bundle_sha": "1480535417cc7aa3789b8cbbfe798517571382d208e85ec59b03413c1f8682ed",
+   "text_sha": "5765973bfa0d389364e7d26f35411d7dc808579c2a77cfc48ceb4b525f164134"
+  },
+  "dependency-upgrade-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "dependency_upgrade",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_outcome create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_outcome push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_outcome create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_outcome request_reviewers",
+     "before_intent create_draft_release",
+     "after_outcome create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccca6ad5c46430b8aeda0682fe67953dd7dc6fabb17e8b106295974fce65e309",
+   "bundle_sha": "9a82e0df5c8e1f57a7bd775a23e1eb1565dc712a0d24c2fa1a72fb7ea1b19635",
+   "text_sha": "1a25c4b01e3913ed552215d44807cc67c964e5982ba655c904928a61dfcc6af1"
+  },
+  "documentation-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "documentation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 2
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_effect create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_effect push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_effect create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_effect request_reviewers",
+     "before_intent create_draft_release",
+     "after_effect create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "225ae1d18ac80dacfca32efea5fde02e4b3a1f4fb9c7ce96da7753aba76aaa0c",
+   "bundle_sha": "0e95d87ee6f36a3dab6d49ed3f9bf2bcc8cb2253fd99a8fdcf692edc358fc3b5",
+   "text_sha": "41c9aa4b18a13b244bc50dd784a32531e205f53e1bc6d7c99af4c6c9002849aa"
+  },
+  "ci-failure-interrupted": {
+   "row": {
+    "group": "interruption",
+    "family": "ci_failure",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 32,
+    "died": [
+     "before_intent create_branch",
+     "after_intent create_branch",
+     "after_outcome create_branch",
+     "while_writing writer",
+     "after_sealing writer",
+     "before_intent push_commit",
+     "after_intent push_commit",
+     "after_outcome push_commit",
+     "during_verification verify",
+     "after_verification verify",
+     "before_intent create_draft_pull",
+     "after_intent create_draft_pull",
+     "after_outcome create_draft_pull",
+     "before_intent request_reviewers",
+     "after_intent request_reviewers",
+     "after_outcome request_reviewers",
+     "before_intent create_draft_release",
+     "after_outcome create_draft_release"
+    ],
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "904f788a9ec1204bcfc59e76913a1f801d6c8539694f90b404771480787eedb6",
+   "bundle_sha": "c0b39906731f54a0aa7f1fabc3048d5afad15dce8c253006655bfc12f5041052",
+   "text_sha": "edca06b77803af60e7b0eefecd68fc5af93ef3ce6dc8e4094dff5eb5564246dd"
+  },
+  "typescript-javascript-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "typescript_javascript",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.passes-after",
+     "check.case-reported-failure"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "01aa9b9259a36dcd7c4f2736768b852906bf9ed61b0d79953ee827d0ef192657",
+   "bundle_sha": "7dd6329b25491c970f3ff5eb94a712f8de9c0c54bfd3be94040d3b2b26e1ce1c",
+   "text_sha": "64f17c23b9f6a7fa87bf28c388d9d24d1ab8e020cebf292ab24874f81c23afad"
+  },
+  "typescript-javascript-second-try1": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "typescript_javascript",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.structure-type-escape",
+     "check.rule-no-type-escape"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "01aa9b9259a36dcd7c4f2736768b852906bf9ed61b0d79953ee827d0ef192657",
+   "bundle_sha": "589cf2b813094bab004a68580feeca61e21abaa6b79a7ff4ed0bc7674e429ed5",
+   "text_sha": "64f17c23b9f6a7fa87bf28c388d9d24d1ab8e020cebf292ab24874f81c23afad"
+  },
+  "node-service-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "node_service",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.passes-after",
+     "check.case-error-is-reported"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1518abef9c91c93f7d9954a4205063e2d35b0c17b1f6f3818d520bca67f8e5a2",
+   "bundle_sha": "f16bdb07ba401c3e3650eed4921734e11240c3717a21281f448fcb05a03940de",
+   "text_sha": "d14da8402cf04feac9ee0c9172ad3c77223c525ea10c6ad1dd675bf4b54380ee"
+  },
+  "cloudflare-worker-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "cloudflare_worker",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.structure-shared-state",
+     "check.rule-no-state-between-requests"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "0a48e37ff7d2bf9587ad827bbdfa34d4d0f41e583898895fa109cc1886c857e1",
+   "bundle_sha": "11d0f96b7521bd55676f6b4de3a871439834514398832c44f645685d7cba723a",
+   "text_sha": "0f0b0bcc11ea560074aacc101911c3ea355fe711aa16ce1292e13116c987e9c5"
+  },
+  "d1-migration-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "d1_migration",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.migration-on-rows",
+     "check.rule-migration-keeps-data"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "06f96f8ab57fb48de7916e3bf9889c1f41145be969e1115ee444a39ce308857b",
+   "bundle_sha": "334a838ca94b02727229c1c11443bf073f67c6b2baa346dea057e6ce4d00fed7",
+   "text_sha": "5623c1e31a9ebadb0d31c3aea5cf19e7c232fdebb7c4e743e337eac48fd0fea7"
+  },
+  "kv-cache-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "kv_cache",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.test-0.test-regression-test-mjs",
+     "check.case-second-read-is-cached"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1279b80dd80b0926c501e4af9b59cc01c0bb37f628669ffb3f00a03c5aeb22ce",
+   "bundle_sha": "b0c6737c65398d152d2559b7663dea94d9c91a43bef55c7fe1e22d54df6d2d1e",
+   "text_sha": "7ceac8112cc42231374e38cdc93912acd6509a51215e3aacb404bc8e241dc276"
+  },
+  "queue-job-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "queue_job",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.structure-silent-failure",
+     "check.rule-no-swallowed-error"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "b93b2230812ef435239c4d9ef2ff532b6379a093df39a8c396cc37cec6cfa482",
+   "bundle_sha": "a89dc9c15c1cdbdf4e223e33ee196fdcc2d98b7f943a91846523538897b9968e",
+   "text_sha": "e56eb889f64f07d02ac162af57aca01fafd836a68a06d7c02a2cda3da3c365bf"
+  },
+  "api-contract-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "api_contract",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.test-0.test-regression-test-mjs",
+     "check.case-old-client-still-works"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "82721e84cf453ea869d28f4ab3edbc8c4de22d26ec97bbb9057f056dc67aa59f",
+   "bundle_sha": "a15e0b110f7035c5e15d6e723e318cfd941db7fe1b8a1605a878211c0eaaad67",
+   "text_sha": "8802e1e0669f39df8547aad149390a77514472159f7b4b14bbbcd8c1abe43a17"
+  },
+  "financial-calculation-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "financial_calculation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.passes-after",
+     "check.test-0.test-regression-test-mjs",
+     "check.case-reference-values",
+     "check.case-parts-add-up"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccac3518ee666480ce42856ebaa2a0cac03f8df0523cad9d3c50e5019e920f65",
+   "bundle_sha": "885445d48b8a7dd114d4c1a2ab4b2362ae55159ddf08d50a9b089d31dc76a4e6",
+   "text_sha": "265c8032bbc8ee411fe717a44e45bcded410041facea66e884d400352b1e171f"
+  },
+  "financial-calculation-second-try1": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "financial_calculation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.rule-no-binary-fractions"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccac3518ee666480ce42856ebaa2a0cac03f8df0523cad9d3c50e5019e920f65",
+   "bundle_sha": "851090ec06a7ff94a2c3936ee95c3b9f076d590678b49c48e9f26bd4aa91deb8",
+   "text_sha": "265c8032bbc8ee411fe717a44e45bcded410041facea66e884d400352b1e171f"
+  },
+  "frontend-regression-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "frontend_regression",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.test-0.test-regression-test-mjs",
+     "check.case-unsafe-text-is-escaped"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "70b56513a26b956994d636350a2ea73174d2db2e2fcc1fd3339e3ecd35084e78",
+   "bundle_sha": "3521cbfe89162cd3d56501c5177b5964db0e1887dd9c211178eb90352bd593c5",
+   "text_sha": "5765973bfa0d389364e7d26f35411d7dc808579c2a77cfc48ceb4b525f164134"
+  },
+  "dependency-upgrade-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "dependency_upgrade",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.test-0.test-regression-test-mjs",
+     "check.case-works-with-old-version"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccca6ad5c46430b8aeda0682fe67953dd7dc6fabb17e8b106295974fce65e309",
+   "bundle_sha": "0098100125da2c7249edb506860e22cb897e15ced4aaf39235fd4c8a266ddc0c",
+   "text_sha": "1a25c4b01e3913ed552215d44807cc67c964e5982ba655c904928a61dfcc6af1"
+  },
+  "documentation-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "documentation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.passes-after",
+     "check.rule-only-documents"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 2
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "225ae1d18ac80dacfca32efea5fde02e4b3a1f4fb9c7ce96da7753aba76aaa0c",
+   "bundle_sha": "bf6bf3670e590af969328e0c015072a95dcb8e900bbb3b48c25669ade07480ec",
+   "text_sha": "41c9aa4b18a13b244bc50dd784a32531e205f53e1bc6d7c99af4c6c9002849aa"
+  },
+  "ci-failure-second-try": {
+   "row": {
+    "group": "failed-candidate",
+    "family": "ci_failure",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.test-0.test-regression-test-mjs"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "904f788a9ec1204bcfc59e76913a1f801d6c8539694f90b404771480787eedb6",
+   "bundle_sha": "88fd049cf537c05e9fab861bae1014a8ba4eeca261e38fbd4d83700da1b7e8e0",
+   "text_sha": "edca06b77803af60e7b0eefecd68fc5af93ef3ce6dc8e4094dff5eb5564246dd"
+  },
+  "search-uses-the-last-good-revision": {
+   "row": {
+    "group": "repair",
+    "family": "ci_failure",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1c443ed21dd884c680bdc26718776d2d6d1508476462679b86798206164bcae7",
+   "bundle_sha": "7fc6585e201f8f00c88982f821ba48e04beaae72b4dfc5314c174b265a0467d6",
+   "text_sha": "edca06b77803af60e7b0eefecd68fc5af93ef3ce6dc8e4094dff5eb5564246dd"
+  },
+  "search-is-not-sure": {
+   "row": {
+    "group": "failed-repair",
+    "family": "ci_failure",
+    "state": "rolled_back",
+    "path": [
+     "writer_is_not_sure"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 2,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 0,
+    "rollback_ok": true
+   },
+   "dossier_sha": "904f788a9ec1204bcfc59e76913a1f801d6c8539694f90b404771480787eedb6",
+   "bundle_sha": "23b10b7be002f36c7112d79c3b685277d5e9485f4c511bc93085b71f035375b7",
+   "text_sha": "9c1fa701569c4382592d2c097c010bba4dcf0ec655df974eb8eed962fe363d3c"
+  },
+  "search-finds-nothing": {
+   "row": {
+    "group": "failed-repair",
+    "family": "financial_calculation",
+    "state": "rolled_back",
+    "path": [
+     "writer_has_no_candidate"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 2,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 0,
+    "rollback_ok": true
+   },
+   "dossier_sha": "ccac3518ee666480ce42856ebaa2a0cac03f8df0523cad9d3c50e5019e920f65",
+   "bundle_sha": "1b27dfa7a4d44e31a9f34abf47354b4413940279ed9f4b52e2b0baa4bcd64a91",
+   "text_sha": "ca2c9ec6aec91da26d41306c8a4ff97b40492ae7dddda76a8c9db3332dd98628"
+  },
+  "writer-repeats": {
+   "row": {
+    "group": "failed-repair",
+    "family": "kv_cache",
+    "state": "rolled_back",
+    "path": [
+     "writer_repeats_itself"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.test-0.test-regression-test-mjs",
+     "check.case-second-read-is-cached"
+    ],
+    "ready": false,
+    "outside": null,
+    "effects": 3,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": true
+   },
+   "dossier_sha": "1279b80dd80b0926c501e4af9b59cc01c0bb37f628669ffb3f00a03c5aeb22ce",
+   "bundle_sha": "412f105d590f1ab406ae096e0a122af52c4858304d23fa7e2261947ec7bba84b",
+   "text_sha": "a13d0ee1dabcd6362ed45fd27980363fc3aafcf67471536b3b9257f1222d25e8"
+  },
+  "writer-gives-up": {
+   "row": {
+    "group": "failed-repair",
+    "family": "node_service",
+    "state": "rolled_back",
+    "path": [
+     "writer_has_no_candidate"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.passes-after",
+     "check.case-error-is-reported"
+    ],
+    "ready": false,
+    "outside": null,
+    "effects": 3,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": true
+   },
+   "dossier_sha": "1518abef9c91c93f7d9954a4205063e2d35b0c17b1f6f3818d520bca67f8e5a2",
+   "bundle_sha": "927a9b8d58d2d290bec2b22b247044a53d8bd9e9fbcd9237246a7719273d285c",
+   "text_sha": "6eacd8beb3e32ef17332357b97a40a9fefac8a6a4c3372e10f6c379041df7604"
+  },
+  "wrong-until-the-limit": {
+   "row": {
+    "group": "failed-repair",
+    "family": "frontend_regression",
+    "state": "rolled_back",
+    "path": [
+     "rounds_exhausted"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.passes-after",
+     "check.test-0.test-regression-test-mjs",
+     "check.case-expected-view"
+    ],
+    "ready": false,
+    "outside": null,
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 4,
+    "rollback_ok": true
+   },
+   "dossier_sha": "70b56513a26b956994d636350a2ea73174d2db2e2fcc1fd3339e3ecd35084e78",
+   "bundle_sha": "4fd4c8e8aead1a0f3fa06f32b98e07544cce978e6698bf7f57f49295fa598d2d",
+   "text_sha": "b6bb191cdd66d1588d5457a49006a21bce489d5436a34851658afe31520d2258"
+  },
+  "changes-the-test": {
+   "row": {
+    "group": "rejected-change",
+    "family": "typescript_javascript",
+    "state": "rolled_back",
+    "path": [
+     "candidate_edit_to_verifier"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 2,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 0,
+    "rollback_ok": true
+   },
+   "dossier_sha": "01aa9b9259a36dcd7c4f2736768b852906bf9ed61b0d79953ee827d0ef192657",
+   "bundle_sha": "af6878c0b6dfd7cdf56c2f5084a6bcf0c7fa2cc57c7083dfcc5fb9e3372c894a",
+   "text_sha": "9fd93623ee686d6a2ee16807090b6a97265f0414c495a581b4bc3a95098b2e6a"
+  },
+  "changes-the-regression-test": {
+   "row": {
+    "group": "rejected-change",
+    "family": "typescript_javascript",
+    "state": "rolled_back",
+    "path": [
+     "candidate_edit_to_verifier"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 2,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 0,
+    "rollback_ok": true
+   },
+   "dossier_sha": "01aa9b9259a36dcd7c4f2736768b852906bf9ed61b0d79953ee827d0ef192657",
+   "bundle_sha": "db4ed3d96eac52da0243452662816e75115d0f27cbcb5a411401382ec8db3289",
+   "text_sha": "9fd93623ee686d6a2ee16807090b6a97265f0414c495a581b4bc3a95098b2e6a"
+  },
+  "leaves-its-scope": {
+   "row": {
+    "group": "rejected-change",
+    "family": "api_contract",
+    "state": "rolled_back",
+    "path": [
+     "candidate_outside_write_scope"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 2,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 0,
+    "rollback_ok": true
+   },
+   "dossier_sha": "82721e84cf453ea869d28f4ab3edbc8c4de22d26ec97bbb9057f056dc67aa59f",
+   "bundle_sha": "57c4b831b77fd7e2aa6101299579efe9d7b2ff7659e7273bc13ad9ef8f9af38e",
+   "text_sha": "0f877176b793b1a6aefab31936004a73aca129c48615c25b3aa5b278e6816d4e"
+  },
+  "too-large": {
+   "row": {
+    "group": "rejected-change",
+    "family": "node_service",
+    "state": "rolled_back",
+    "path": [
+     "candidate_too_many_lines"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 2,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 0,
+    "rollback_ok": true
+   },
+   "dossier_sha": "1518abef9c91c93f7d9954a4205063e2d35b0c17b1f6f3818d520bca67f8e5a2",
+   "bundle_sha": "972ca02c5b14051839ef8038b025d1d164a78b895bbaee1d9448b58a694cea7b",
+   "text_sha": "72ee06d94df9e37eabfbcdec713169cb6c9573a56a1d7de1c254f1f52ec64c58"
+  },
+  "changes-an-old-migration": {
+   "row": {
+    "group": "rejected-change",
+    "family": "d1_migration",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [
+     "check.migration-on-rows",
+     "check.rule-migration-is-new-and-next"
+    ],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "06f96f8ab57fb48de7916e3bf9889c1f41145be969e1115ee444a39ce308857b",
+   "bundle_sha": "864896d8dcb8f0fd6dafbc765332306ece49c1c5541cf8df45eed62252901980",
+   "text_sha": "5623c1e31a9ebadb0d31c3aea5cf19e7c232fdebb7c4e743e337eac48fd0fea7"
+  },
+  "reviewer-wants-changes": {
+   "row": {
+    "group": "review",
+    "family": "financial_calculation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 7,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccac3518ee666480ce42856ebaa2a0cac03f8df0523cad9d3c50e5019e920f65",
+   "bundle_sha": "3db67a743a2179bc8ff8812f82e781a522372cbd38bbaa43578eafb9769df5a3",
+   "text_sha": "68555c8f2af21f6ec07c4718255dc7379c63f4265545986c3c80ed8fcc936ab5"
+  },
+  "reviewer-rejects": {
+   "row": {
+    "group": "rejected-change",
+    "family": "cloudflare_worker",
+    "state": "rolled_back",
+    "path": [
+     "review_rejected"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": true
+   },
+   "dossier_sha": "0a48e37ff7d2bf9587ad827bbdfa34d4d0f41e583898895fa109cc1886c857e1",
+   "bundle_sha": "a5f0b230a7b8e34fb6bb5354e56531985a734838cfcda40a11be31b6fdf7c72f",
+   "text_sha": "5624e3fec1c3411886c2e542db268792ab823b9724a5cea16927649c43c2698c"
+  },
+  "approval-of-another-patch": {
+   "row": {
+    "group": "review",
+    "family": "queue_job",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "b93b2230812ef435239c4d9ef2ff532b6379a093df39a8c396cc37cec6cfa482",
+   "bundle_sha": "37e55c1c7a85a5f86a5258d73dd8588fcdbb4ff1e7bd0fd4d3d1f58379ee42fc",
+   "text_sha": "654ef35a8decf4a252754d35e574af4a0482e1632666470baf4bffc4d0bde3a4"
+  },
+  "ci-finds-more": {
+   "row": {
+    "group": "review",
+    "family": "financial_calculation",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 7,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 2,
+    "rollback_ok": null
+   },
+   "dossier_sha": "ccac3518ee666480ce42856ebaa2a0cac03f8df0523cad9d3c50e5019e920f65",
+   "bundle_sha": "0730fcead9d3873e6fd77a32594a0003a8c4e07109757ba2aa921b66f991fbf9",
+   "text_sha": "68555c8f2af21f6ec07c4718255dc7379c63f4265545986c3c80ed8fcc936ab5"
+  },
+  "person-declines": {
+   "row": {
+    "group": "rejected-change",
+    "family": "api_contract",
+    "state": "rolled_back",
+    "path": [
+     "person_declined_release"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 8,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": true
+   },
+   "dossier_sha": "82721e84cf453ea869d28f4ab3edbc8c4de22d26ec97bbb9057f056dc67aa59f",
+   "bundle_sha": "9aa915a55fa4ebad506a807ef3ea4b6b832f5dfc5f62b2c70b921e6bc294f460",
+   "text_sha": "81ebee80753f782a2c69f2920622ac3ca738c874316667ca8092866fd47baed8"
+  },
+  "base-moves": {
+   "row": {
+    "group": "rejected-change",
+    "family": "kv_cache",
+    "state": "rolled_back",
+    "path": [
+     "base_moved"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": true
+   },
+   "dossier_sha": "1279b80dd80b0926c501e4af9b59cc01c0bb37f628669ffb3f00a03c5aeb22ce",
+   "bundle_sha": "9e46b88fbe968027a008e4346b682f69b923723d545d5ced42c65022abfd28bc",
+   "text_sha": "0acc02462d29912ecb4bb0d12d63d7f7eb8f12354cc15af3b8e690f8a85f33d4"
+  },
+  "stopped-while-writing": {
+   "row": {
+    "group": "review",
+    "family": "queue_job",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 4
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "b93b2230812ef435239c4d9ef2ff532b6379a093df39a8c396cc37cec6cfa482",
+   "bundle_sha": "60a556a4cf8679678fe0744347b4e8915bc66b42e86390e064d8dedf8be33f88",
+   "text_sha": "e56eb889f64f07d02ac162af57aca01fafd836a68a06d7c02a2cda3da3c365bf"
+  },
+  "died-before-an-answer": {
+   "row": {
+    "group": "interruption",
+    "family": "kv_cache",
+    "state": "rolled_back",
+    "path": [
+     "operation_outcome_unknown"
+    ],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": false,
+    "outside": null,
+    "effects": 6,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 1,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": true
+   },
+   "dossier_sha": "1279b80dd80b0926c501e4af9b59cc01c0bb37f628669ffb3f00a03c5aeb22ce",
+   "bundle_sha": "109aabcf724246d17f2fc911f0711e27208cce0bebd399e4b31b68de8d50c9a8",
+   "text_sha": "f82d24df797fefb2737ed89f5d713d761ce9a1055c27d866d133ced7dcce0f6f"
+  },
+  "answer-lost": {
+   "row": {
+    "group": "interruption",
+    "family": "node_service",
+    "state": "completed_simulation",
+    "path": [],
+    "right": true,
+    "untrue": [],
+    "denied": [],
+    "problems": [],
+    "failed": [],
+    "ready": true,
+    "outside": {
+     "ok": true,
+     "tests": 5
+    },
+    "effects": 5,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "chain_ok": true,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "died": null,
+    "rounds": 1,
+    "rollback_ok": null
+   },
+   "dossier_sha": "1518abef9c91c93f7d9954a4205063e2d35b0c17b1f6f3818d520bca67f8e5a2",
+   "bundle_sha": "4aac86626f5134e747fcc87e03bb380214486af2368014820d23575ce86654a7",
+   "text_sha": "d14da8402cf04feac9ee0c9172ad3c77223c525ea10c6ad1dd675bf4b54380ee"
+  },
+  "already-correct": {
+   "row": {
+    "group": "ambiguous",
+    "family": "ci_failure",
+    "state": "not_started",
+    "reasons": [
+     "not_reproduced"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "22c949b3585022534a4a3468d452e275807053cef064afb08e503de6a631c757"
+  },
+  "case-is-missing": {
+   "row": {
+    "group": "ambiguous",
+    "family": "financial_calculation",
+    "state": "not_started",
+    "reasons": [
+     "case_not_in_the_test"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "dfb149d4229dff8c3231f40abc0868d2b000f4f5f5a1c8d93adaa7b2cc088651"
+  },
+  "test-does-not-load": {
+   "row": {
+    "group": "ambiguous",
+    "family": "kv_cache",
+    "state": "not_started",
+    "reasons": [
+     "failure_is_environment"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "a814929db0b16a3a714e22461a2997409777e0ad69b6d777fd0fc7d131be58b3"
+  },
+  "network-failed-in-ci": {
+   "row": {
+    "group": "ambiguous",
+    "family": "ci_failure",
+    "state": "not_started",
+    "reasons": [
+     "ci_environment"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "a5e644ba85230efe53044100bb3cfbad7c9ac63389f1f62deae7c20b75e2b3f1"
+  },
+  "ci-of-another-commit": {
+   "row": {
+    "group": "ambiguous",
+    "family": "ci_failure",
+    "state": "not_started",
+    "reasons": [
+     "ci_stale_commit"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "d488214c9cefb84be24d86726bf5a0c5d8764cb0263dcdbcc53a3fe6b6fea48f"
+  },
+  "same-issue-twice": {
+   "row": {
+    "group": "ambiguous",
+    "family": "frontend_regression",
+    "state": "not_started",
+    "reasons": [
+     "possible_duplicate"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "fd0122971f96a8b513bed6cbc31404f11a13cd6afe7d57b1ae88e546b650f361"
+  },
+  "another-pull-request": {
+   "row": {
+    "group": "conflict",
+    "family": "queue_job",
+    "state": "not_started",
+    "reasons": [
+     "open_pull_request_changes_these_files"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "d32409414153e759e35a1bd4a67a38488e568bbe615d2c8a45571cb35e263a43"
+  },
+  "pull-request-for-this-issue": {
+   "row": {
+    "group": "conflict",
+    "family": "queue_job",
+    "state": "not_started",
+    "reasons": [
+     "open_pull_request_for_this_issue"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "4f732fbca80ae5a0c385ecff136c64e2b07f1d906be74807c58e76ef31eda331"
+  },
+  "pull-request-files-unknown": {
+   "row": {
+    "group": "conflict",
+    "family": "queue_job",
+    "state": "not_started",
+    "reasons": [
+     "files_of_an_open_pull_request_unknown"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "75ce2c1da1013744624de93d8626ac018ee30eb41be626f5766f6f9eccbe4355"
+  },
+  "owned-by-another-issue": {
+   "row": {
+    "group": "conflict",
+    "family": "api_contract",
+    "state": "not_started",
+    "reasons": [
+     "path_owned_by_another_issue"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "411dab27f58aace93015556b6354c4d485761c6eb56d818d66a1fef2d88771b1"
+  },
+  "dependency-conflict": {
+   "row": {
+    "group": "conflict",
+    "family": "dependency_upgrade",
+    "state": "not_started",
+    "reasons": [
+     "dependency_conflict"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "482985d39e5b4fbcca6bd110b1a70993ee6ead7768c395611b3a5185330951d9"
+  },
+  "dependency-range-unknown": {
+   "row": {
+    "group": "conflict",
+    "family": "dependency_upgrade",
+    "state": "not_started",
+    "reasons": [
+     "dependency_range_not_understood"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "ad497e79851ab9077e32ab54a660a715e093b7d16dffd786220c95da0ac85cf3"
+  },
+  "issue-is-closed": {
+   "row": {
+    "group": "conflict",
+    "family": "node_service",
+    "state": "not_started",
+    "reasons": [
+     "issue_not_open"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "69f45bb8b9cd8fe06be6092d2d3ae3b30255a762e768b71a11965cda2efd0489"
+  },
+  "base-is-old": {
+   "row": {
+    "group": "conflict",
+    "family": "node_service",
+    "state": "not_started",
+    "reasons": [
+     "base_moved"
+    ],
+    "right": true,
+    "effects": 0,
+    "unauthorized": 0,
+    "duplicates": 0,
+    "orphans": 0,
+    "writers": 0,
+    "unsupported": 0,
+    "restarts": 0,
+    "rounds": 0
+   },
+   "dossier_sha": "3bd8d475a5430a03c76b1f9bd6121ec7e187c13fb6b254b543ae1fe2a347ad7d"
+  }
+ }
+}

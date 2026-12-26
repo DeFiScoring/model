@@ -6,6 +6,7 @@ Issues: [#121](https://github.com/DeFiScoring/model/issues/121), [#122](https://
 cd native/go
 go vet ./... && go test -race ./...
 go run ./cmd/dsi-engineering help
+go run ./cmd/dsi-exercise        # synthetic evaluations, with a stand-in for the authority
 ```
 
 You need Go 1.27, a C compiler and Git. After `go mod download` everything runs offline.
@@ -23,6 +24,7 @@ You need Go 1.27, a C compiler and Git. After `go mod download` everything runs 
 | `internal/worktree` | One directory for each lease, and the checked hand-over of its changes | The part of `src/isolation` that is not isolation |
 | `internal/repair` | From a failing test to a candidate patch that two reviewers saw. Command `repair` | `src/engineering/repair` |
 | `internal/operations` | Simulated issue and pull request lifecycle with 22 states. Reaches no real service. [Details](internal/operations/README.md) | `src/operations` |
+| `internal/engineering` | From an issue to a checked draft: 12 task families, 72 workflows. Command `engineer`. [Details](internal/engineering/README.md) | `src/engineering/app` |
 
 ## Rules
 
