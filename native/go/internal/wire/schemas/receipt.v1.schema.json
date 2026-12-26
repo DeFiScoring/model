@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/receipt.v1.schema.json",
+  "title": "Verification receipt",
+  "description": "What was run, on which exact inputs, and what happened. A receipt is evidence and never an approval.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "task_id",
+    "subject",
+    "repo",
+    "base_sha",
+    "author",
+    "verifier",
+    "independent",
+    "checks",
+    "counts",
+    "result",
+    "input_digests",
+    "output_digests",
+    "environment",
+    "limitations",
+    "started_at",
+    "finished_at"
+  ],
+  "properties": {
+    "schema": {
+      "const": "dsi.receipt.v1"
+    },
+    "id": {
+      "$ref": "common.v1.schema.json#/$defs/id"
+    },
+    "task_id": {
+      "$ref": "common.v1.schema.json#/$defs/id"
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "digest"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "patch",
+            "task",
+            "index",
+            "packet",
+            "contract",
+            "replay",
+            "build"
+          ]
+        },
+        "digest": {
+          "$ref": "common.v1.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "repo": {
+      "$ref": "common.v1.schema.json#/$defs/repo"
+    },
+    "base_sha": {
+      "$ref": "common.v1.schema.json#/$defs/commit"
+    },
+    "author": {
+      "$ref": "common.v1.schema.json#/$defs/actor",
+      "description": "Who produced the subject."
+    },
+    "verifier": {
+      "$ref": "common.v1.schema.json#/$defs/actor",
+      "description": "Who ran the checks. Must differ from the author when independent is true."
+    },
+    "independent": {
+      "type": "boolean"
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "argv",
+          "required",
+          "outcome",
+          "exit_code",
+          "output_digest"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "common.v1.schema.json#/$defs/id"
+          },
+          "argv": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 500
+                },
+                "minItems": 1,
+                "maxItems": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "failed",
+              "skipped",
+              "not_run"
+            ]
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output_digest": {
+            "anyOf": [
+              {
+                "$ref": "common.v1.schema.json#/$defs/sha256"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 512
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passed",
+        "failed",
+        "skipped",
+        "not_run"
+      ],
+      "properties": {
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_run": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "result": {
+      "enum": [
+        "passed",
+        "failed",
+        "incomplete"
+      ]
+    },
+    "input_digests": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/sha256"
+      },
+      "uniqueItems": true,
+      "maxItems": 256
+    },
+    "output_digests": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/sha256"
+      },
+      "uniqueItems": true,
+      "maxItems": 256
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "runtime",
+        "isolation",
+        "network"
+      ],
+      "properties": {
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "runtime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "isolation": {
+          "enum": [
+            "none",
+            "process",
+            "container",
+            "vm"
+          ]
+        },
+        "network": {
+          "enum": [
+            "denied",
+            "allowed",
+            "unverified"
+          ]
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "maxItems": 64
+    },
+    "started_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    },
+    "finished_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    }
+  }
+}

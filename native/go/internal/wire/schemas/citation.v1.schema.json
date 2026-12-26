@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/citation.v1.schema.json",
+  "title": "Citation",
+  "description": "A locator that can be resolved and re-hashed. Git and document locators never mix: a document has no line numbers in Git.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "repo",
+        "commit",
+        "path",
+        "blob",
+        "start_line",
+        "end_line",
+        "start_byte",
+        "end_byte",
+        "span_sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "dsi.citation.v1"
+        },
+        "kind": {
+          "const": "git"
+        },
+        "repo": {
+          "$ref": "common.v1.schema.json#/$defs/repo"
+        },
+        "commit": {
+          "$ref": "common.v1.schema.json#/$defs/commit"
+        },
+        "path": {
+          "$ref": "common.v1.schema.json#/$defs/path"
+        },
+        "blob": {
+          "$ref": "common.v1.schema.json#/$defs/commit"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start_byte": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_byte": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Exclusive."
+        },
+        "span_sha256": {
+          "$ref": "common.v1.schema.json#/$defs/sha256",
+          "description": "SHA-256 of the exact source bytes in [start_byte, end_byte)."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "source_id",
+        "revision",
+        "object_digest",
+        "text_digest",
+        "locator"
+      ],
+      "properties": {
+        "schema": {
+          "const": "dsi.citation.v1"
+        },
+        "kind": {
+          "const": "document"
+        },
+        "source_id": {
+          "$ref": "common.v1.schema.json#/$defs/id",
+          "description": "Opaque local catalogue ID. Never a Drive URL or file ID."
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "object_digest": {
+          "$ref": "common.v1.schema.json#/$defs/sha256"
+        },
+        "text_digest": {
+          "$ref": "common.v1.schema.json#/$defs/sha256",
+          "description": "Digest of normalized text. It is not interchangeable with object_digest."
+        },
+        "locator": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "page"
+              ],
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tab",
+                "range"
+              ],
+              "properties": {
+                "tab": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "range": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{1,3}[1-9]\\d*(?::[A-Z]{1,3}[1-9]\\d*)?$"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start_char",
+                "end_char"
+              ],
+              "properties": {
+                "start_char": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_char": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "repo",
+        "object",
+        "number",
+        "attempt",
+        "head_sha",
+        "captured_at",
+        "snapshot_digest"
+      ],
+      "properties": {
+        "schema": {
+          "const": "dsi.citation.v1"
+        },
+        "kind": {
+          "const": "github"
+        },
+        "repo": {
+          "$ref": "common.v1.schema.json#/$defs/repo"
+        },
+        "object": {
+          "enum": [
+            "issue",
+            "pull_request",
+            "check_run",
+            "workflow_run",
+            "workflow_job"
+          ]
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/commit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "captured_at": {
+          "$ref": "common.v1.schema.json#/$defs/utc"
+        },
+        "snapshot_digest": {
+          "$ref": "common.v1.schema.json#/$defs/sha256"
+        }
+      }
+    }
+  ]
+}

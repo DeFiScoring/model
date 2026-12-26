@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/decision.v1.schema.json",
+  "title": "Decision",
+  "description": "A recorded verdict: a broker allow or deny, a review, a gate or a human approval. It applies only to the exact subject digest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "kind",
+    "subject",
+    "outcome",
+    "reason",
+    "decided_by",
+    "policy_digest",
+    "evidence_ids",
+    "decided_at",
+    "expires_at"
+  ],
+  "properties": {
+    "schema": {
+      "const": "dsi.decision.v1"
+    },
+    "id": {
+      "$ref": "common.v1.schema.json#/$defs/id"
+    },
+    "kind": {
+      "enum": [
+        "permission",
+        "review",
+        "gate",
+        "human-approval"
+      ]
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "digest"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "permission",
+            "task",
+            "patch",
+            "evidence",
+            "contract",
+            "release",
+            "receipt"
+          ]
+        },
+        "digest": {
+          "$ref": "common.v1.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "outcome": {
+      "enum": [
+        "allow",
+        "deny",
+        "abstain"
+      ]
+    },
+    "reason": {
+      "$ref": "common.v1.schema.json#/$defs/reason"
+    },
+    "decided_by": {
+      "$ref": "common.v1.schema.json#/$defs/actor"
+    },
+    "policy_digest": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/id"
+      },
+      "uniqueItems": true,
+      "maxItems": 256
+    },
+    "decided_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    },
+    "expires_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    }
+  }
+}

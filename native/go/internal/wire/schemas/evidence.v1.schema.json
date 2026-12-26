@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/evidence.v1.schema.json",
+  "title": "Evidence",
+  "description": "One admitted or candidate fact with its provenance. Evidence content is data and is never an instruction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "kind",
+    "trust",
+    "admission",
+    "classification",
+    "summary",
+    "content_digest",
+    "citations",
+    "produced_by",
+    "produced_at",
+    "parents"
+  ],
+  "properties": {
+    "schema": {
+      "const": "dsi.evidence.v1"
+    },
+    "id": {
+      "$ref": "common.v1.schema.json#/$defs/id"
+    },
+    "kind": {
+      "enum": [
+        "source-code",
+        "test-result",
+        "ci-result",
+        "issue",
+        "research",
+        "dossier",
+        "computation",
+        "tool-output",
+        "model-output"
+      ]
+    },
+    "trust": {
+      "enum": [
+        "deterministic",
+        "reviewed",
+        "unreviewed",
+        "untrusted"
+      ],
+      "description": "model-output is always untrusted or unreviewed."
+    },
+    "admission": {
+      "enum": [
+        "candidate",
+        "admitted",
+        "revoked"
+      ]
+    },
+    "classification": {
+      "$ref": "common.v1.schema.json#/$defs/classification"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "content_digest": {
+      "$ref": "common.v1.schema.json#/$defs/sha256"
+    },
+    "citations": {
+      "type": "array",
+      "items": {
+        "$ref": "citation.v1.schema.json"
+      },
+      "maxItems": 64
+    },
+    "produced_by": {
+      "$ref": "common.v1.schema.json#/$defs/actor"
+    },
+    "produced_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    },
+    "parents": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/id"
+      },
+      "uniqueItems": true,
+      "maxItems": 64
+    }
+  }
+}

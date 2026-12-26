@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/permission.v1.schema.json",
+  "title": "Permission request",
+  "description": "What a caller asks the capability broker to allow. The broker answers with a decision bound to the digest of this document. Issue #3 owns the policy.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "actor",
+    "task_id",
+    "purpose",
+    "operation",
+    "tool",
+    "inputs",
+    "paths",
+    "host",
+    "max_bytes",
+    "budget",
+    "approval_digest",
+    "requested_at",
+    "expires_at"
+  ],
+  "properties": {
+    "schema": {
+      "const": "dsi.permission.v1"
+    },
+    "id": {
+      "$ref": "common.v1.schema.json#/$defs/id"
+    },
+    "actor": {
+      "$ref": "common.v1.schema.json#/$defs/actor"
+    },
+    "task_id": {
+      "$ref": "common.v1.schema.json#/$defs/id"
+    },
+    "purpose": {
+      "$ref": "common.v1.schema.json#/$defs/reason"
+    },
+    "operation": {
+      "$ref": "common.v1.schema.json#/$defs/reason",
+      "description": "Broker-defined operation name. Unknown names are denied."
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "digest"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.v1.schema.json#/$defs/id"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "digest": {
+          "$ref": "common.v1.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest",
+          "classification",
+          "bytes"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "common.v1.schema.json#/$defs/sha256"
+          },
+          "classification": {
+            "$ref": "common.v1.schema.json#/$defs/classification"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "maxItems": 256
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/path_scope"
+      },
+      "uniqueItems": true,
+      "maxItems": 256
+    },
+    "host": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9.-]{1,253}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null means no network."
+    },
+    "max_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "budget": {
+      "$ref": "common.v1.schema.json#/$defs/budget"
+    },
+    "approval_digest": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requested_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    },
+    "expires_at": {
+      "$ref": "common.v1.schema.json#/$defs/utc"
+    }
+  }
+}
