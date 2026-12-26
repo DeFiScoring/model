@@ -12,7 +12,7 @@ import { profileFor } from "../../orchestration/profiles.mjs";
 import { leaseWhenFree } from "../../orchestration/queue.mjs";
 import { TaskStore } from "../../orchestration/store.mjs";
 import { propose } from "../generate.mjs";
-import { makePatch, patchProblems, patched } from "../patch.mjs";
+import { makePatch, patchProblems, patched, wholeChange } from "../patch.mjs";
 import { environment, readTree } from "../replica.mjs";
 import { writerFiles, writerView } from "../restricted.mjs";
 import { securityReview, selectTests, verifyPatch } from "../review.mjs";
@@ -117,7 +117,7 @@ export class Workbench {
     if (!made?.changes?.size) throw new Escalation("writer_has_no_candidate");
     // The regression test comes from the request. A writer that changes it changes the question.
     if (test?.content && made.changes.has(test.path) && made.changes.get(test.path) !== test.content) throw new Escalation("candidate_edit_to_verifier");
-    const patch = makePatch({ repo: dossier.repo, base: dossier.base_sha, tree, changes: new Map([...made.changes, ...(test?.content ? [[test.path, test.content]] : [])]) });
+    let patch; try { patch = makePatch({ repo: dossier.repo, base: dossier.base_sha, tree, changes: new Map([...made.changes, ...(test?.content ? [[test.path, test.content]] : [])]) }); } catch (e) { if (e instanceof DsiError && e.code.startsWith("patch_")) throw new Escalation(`candidate_${e.code.slice(6)}`); throw e; }
     const bad = patchProblems(patch, task, tree);
     if (bad.length) throw new Escalation(`candidate_${bad[0]}`);
     this.#store.submit(id, this.actors.writer, token, patch, this.#iso(), { method: made.method, ...(made.generation ? { generation: made.generation } : {}) });
@@ -169,6 +169,8 @@ export class Workbench {
       }
     }
     // The receipt has room for 64. What does not fit is counted, so that nobody takes the list for complete.
+    // The first one is always there. The others help a reader to find the right place, and none of them is a guarantee.
+    found.unshift({ text: wholeChange({ patch, edges: this.#cache.get("index")?.edges }) });
     const room = 60 - base.receipt.limitations.length, asked = [...new Set(found.map((x) => ask(x).slice(0, 500)))];
     base.receipt.limitations = [...base.receipt.limitations.slice(0, 60), ...asked.slice(0, Math.max(0, room)), ...(asked.length > room ? [`${QUESTION}There are ${asked.length - Math.max(0, room)} more findings that are not listed.`] : [])];
     checks.push(...completion(request.family, { tree, patch, rows }).map((c) => add(`rule-${c.id}`, c.passed)), add("security-scan", !this.#security(id, patch, sealed).findings.length));
