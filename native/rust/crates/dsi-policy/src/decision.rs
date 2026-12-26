@@ -2,14 +2,13 @@
 //! The request comes from the code that performs the operation, built from its
 //! own facts. Every bound field is compared; the first difference in a fixed
 //! order gives the code.
-use crate::canonical::digest;
-use crate::contracts;
-use crate::envelope::{keyid_of, open, AUTHORIZATION};
+use crate::envelope::{AUTHORIZATION, keyid_of, open};
 use crate::principals::Kind;
-use crate::shapes::{as_count, has_exact_keys, is_digest, is_id, is_repo, is_revision, strings};
-use crate::time::utc_millis;
-use crate::trust::{assurance, rule, Rule, Trust};
-use serde_json::{json, Value};
+use crate::shapes::{as_count, has_exact_keys, is_digest, is_id, is_repo, is_revision, strings, valid};
+use crate::trust::{Rule, Trust, assurance, rule};
+use dsi_contracts::digest;
+use dsi_contracts::time::utc_millis;
+use serde_json::{Value, json};
 
 /// Bound field and the code for a difference, in the order of comparison.
 const BOUND: [(&str, &str); 9] = [
@@ -30,19 +29,31 @@ fn is_purpose(s: &str) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What somebody asks the authority to allow.
 pub struct Request {
+    /// One of the operations in [`crate::trust::OPERATIONS`].
     pub operation: String,
+    /// The service that performs it.
     pub audience: String,
+    /// Why it is needed.
     pub purpose: String,
+    /// The registered name of the one who acts.
     pub actor: String,
+    /// The task that it belongs to.
     pub task_id: String,
+    /// The number of the issue.
     pub issue: i64,
+    /// `owner/name`.
     pub repo: String,
+    /// The full commit ID.
     pub revision: String,
+    /// Covers everything that makes the effect.
     pub input_digest: String,
     /// None when the operation has no patch.
     pub patch_digest: Option<String>,
+    /// What the decision is about, such as `patch`.
     pub subject_kind: String,
+    /// The digest of that subject.
     pub subject_digest: String,
     /// Registered names of everyone who made what is being decided on.
     pub authors: Vec<String>,
@@ -51,20 +62,8 @@ pub struct Request {
 impl Request {
     /// None unless every field is there, well formed and fits the operation.
     pub fn from_value(v: &Value) -> Option<Self> {
-        const KEYS: [&str; 12] = [
-            "operation",
-            "audience",
-            "purpose",
-            "actor",
-            "task_id",
-            "repo",
-            "revision",
-            "input_digest",
-            "patch_digest",
-            "issue",
-            "subject",
-            "authors",
-        ];
+        const KEYS: [&str; 12] =
+            ["operation", "audience", "purpose", "actor", "task_id", "repo", "revision", "input_digest", "patch_digest", "issue", "subject", "authors"];
         if !has_exact_keys(v, &KEYS) || !has_exact_keys(&v["subject"], &["kind", "digest"]) {
             return None;
         }
@@ -79,11 +78,7 @@ impl Request {
             repo: s(&v["repo"])?,
             revision: s(&v["revision"])?,
             input_digest: s(&v["input_digest"])?,
-            patch_digest: if v["patch_digest"].is_null() {
-                None
-            } else {
-                Some(s(&v["patch_digest"])?)
-            },
+            patch_digest: if v["patch_digest"].is_null() { None } else { Some(s(&v["patch_digest"])?) },
             subject_kind: s(&v["subject"]["kind"])?,
             subject_digest: s(&v["subject"]["digest"])?,
             authors: strings(&v["authors"])?.into_iter().map(str::to_owned).collect(),
@@ -119,6 +114,7 @@ impl Request {
             _ => json!(self.patch_digest),
         }
     }
+    /// The form that [`Request::from_value`] reads.
     pub fn to_value(&self) -> Value {
         let mut v = json!({ "issue": self.issue, "subject": { "kind": self.subject_kind, "digest": self.subject_digest }, "authors": self.authors });
         for (k, _) in BOUND {
@@ -128,6 +124,7 @@ impl Request {
     }
     /// Names the effect and not the approval: two approvals for one effect share it. The subject is left out, because it
     /// can hold details of the approval. `input_digest` therefore has to cover everything that makes an effect.
+    #[allow(clippy::expect_used)] // Text and null always have a digest.
     pub fn operation_key(&self) -> String {
         let mut v = json!({ "schema": "dsi.operation-key.v1" });
         for k in ["operation", "audience", "task_id", "repo", "revision", "input_digest", "patch_digest"] {
@@ -157,29 +154,34 @@ fn well_formed(s: &Value) -> bool {
         && s["schema"] == "dsi.authorization.v1"
         && as_count(&s["trust_epoch"]).is_some()
         && as_count(&s["authority_epoch"]).is_some()
-        && s["issues"]
-            .as_array()
-            .is_some_and(|l| (1..=64).contains(&l.len()) && l.iter().all(|n| as_count(n).is_some_and(|n| n > 0)))
-        && contracts::decision(&s["decision"])
+        && s["issues"].as_array().is_some_and(|l| (1..=64).contains(&l.len()) && l.iter().all(|n| as_count(n).is_some_and(|n| n > 0)))
+        && valid("decision", &s["decision"])
 }
 
 /// An envelope that authorizes exactly this request now.
 #[derive(Clone, Debug)]
 pub struct Accepted {
+    /// The signed statement.
     pub statement: Value,
+    /// The key that signed it.
     pub keyid: String,
+    /// How strong the identity of the reviewer is.
     pub assurance: &'static str,
 }
 impl Accepted {
+    /// The shared `dsi.decision.v1` inside the statement.
     pub fn decision(&self) -> &Value {
         &self.statement["decision"]
     }
+    /// The identifier that can be used once.
     pub fn decision_id(&self) -> &str {
         self.decision()["id"].as_str().unwrap_or_default()
     }
+    /// The registered name of the one who decided.
     pub fn reviewer(&self) -> &str {
         self.decision()["decided_by"]["id"].as_str().unwrap_or_default()
     }
+    /// The end of the decision in milliseconds since 1970.
     pub fn expires_at(&self) -> i64 {
         self.decision()["expires_at"].as_str().and_then(utc_millis).unwrap_or(0)
     }
@@ -188,7 +190,9 @@ impl Accepted {
 /// Why an envelope does not count: a denial, or the durable revocations could not be read.
 #[derive(Debug)]
 pub enum Reject<E> {
+    /// A rule refused it.
     Code(&'static str),
+    /// The state of the authority could not be read. It is a refusal too.
     Unreadable(E),
 }
 impl<E> From<E> for Reject<E> {
@@ -197,14 +201,19 @@ impl<E> From<E> for Reject<E> {
     }
 }
 
+/// What the check needs to know besides the envelope and the request.
 pub struct Context<'a, E> {
+    /// The trust policy in force.
     pub trust: &'a Trust,
+    /// The epoch of the authority.
     pub authority_epoch: i64,
+    /// Milliseconds since 1970.
     pub now: i64,
     /// Reads the durable revocations by kind and ID.
     pub revoked: &'a dyn Fn(&str, &str) -> Result<bool, E>,
 }
 
+/// Checks a signed decision against the request that the service built itself.
 pub fn check_decision<E>(envelope: &Value, request: &Request, c: &Context<'_, E>) -> Result<Accepted, Reject<E>> {
     let no = |code| Err(Reject::Code(code));
     let Some(rule): Option<&Rule> = rule(&request.operation).filter(|_| request.is_valid()) else {
@@ -251,10 +260,7 @@ pub fn check_decision<E>(envelope: &Value, request: &Request, c: &Context<'_, E>
     if !limits.purposes.contains(&request.purpose) {
         return no("wrong_purpose");
     }
-    if !s["issues"]
-        .as_array()
-        .is_some_and(|l| l.iter().any(|n| as_count(n) == Some(request.issue)))
-    {
+    if !s["issues"].as_array().is_some_and(|l| l.iter().any(|n| as_count(n) == Some(request.issue))) {
         return no("issue_out_of_scope");
     }
     if d["subject"]["kind"] != request.subject_kind.as_str() || d["subject"]["digest"] != request.subject_digest.as_str() {
@@ -299,10 +305,7 @@ pub fn check_decision<E>(envelope: &Value, request: &Request, c: &Context<'_, E>
         return no("reviewer_is_author");
     }
 
-    let (Some(from), Some(to)) = (
-        d["decided_at"].as_str().and_then(utc_millis),
-        d["expires_at"].as_str().and_then(utc_millis),
-    ) else {
+    let (Some(from), Some(to)) = (d["decided_at"].as_str().and_then(utc_millis), d["expires_at"].as_str().and_then(utc_millis)) else {
         return no("statement_malformed");
     };
     if to <= from || to - from > limits.max_age_ms {
@@ -318,9 +321,5 @@ pub fn check_decision<E>(envelope: &Value, request: &Request, c: &Context<'_, E>
         return no("decision_revoked");
     }
     let (keyid, assurance) = (keyid.to_owned(), assurance(who.kind));
-    Ok(Accepted {
-        statement: s,
-        keyid,
-        assurance,
-    })
+    Ok(Accepted { statement: s, keyid, assurance })
 }

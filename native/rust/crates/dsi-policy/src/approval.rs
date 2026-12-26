@@ -1,14 +1,13 @@
 //! Human approvals in the first format, `dsi.signed-decision.v1`: a shared
 //! `dsi.decision.v1` of kind `human-approval` with the epoch of the authority
 //! and an Ed25519 signature. Without a valid signature it approves nothing.
-use crate::canonical::canonical;
-use crate::contracts;
-use crate::error::DsiError;
 use crate::principals::{Kind as Who, Principals};
-use crate::shapes::{as_count, has_exact_keys};
-use crate::signing::{base64, signature_valid, Signer, SigningKey, VerifyingKey};
-use crate::time::utc_millis;
-use serde_json::{json, Value};
+use crate::shapes::{as_count, has_exact_keys, valid};
+use crate::signing::{Signer, SigningKey, VerifyingKey, base64, signature_valid};
+use dsi_contracts::canonical;
+use dsi_contracts::error::DsiError;
+use dsi_contracts::time::utc_millis;
+use serde_json::{Value, json};
 
 fn payload(decision: &Value, epoch: i64) -> Result<Vec<u8>, DsiError> {
     Ok(format!("dsi.signed-decision.v1\n{}", canonical(&json!({ "decision": decision, "epoch": epoch }))?).into_bytes())
@@ -26,9 +25,10 @@ pub fn is_signed_decision(a: &Value) -> bool {
         && a["schema"] == "dsi.signed-decision.v1"
         && as_count(&a["epoch"]).is_some()
         && a["signature"].is_string()
-        && contracts::decision(&a["decision"])
+        && valid("decision", &a["decision"])
 }
 
+/// True when `key` signed exactly this decision for this epoch.
 pub fn decision_signature_valid(a: &Value, key: &VerifyingKey) -> bool {
     let (Some(epoch), Some(sig)) = (as_count(&a["epoch"]), a["signature"].as_str()) else {
         return false;
@@ -39,16 +39,25 @@ pub fn decision_signature_valid(a: &Value, key: &VerifyingKey) -> bool {
 /// What the signature has to be about. `actor` is None for the authority's own operations.
 #[derive(Clone, Copy, Debug)]
 pub struct Expected<'a> {
+    /// Who acts.
     pub actor: Option<&'a str>,
+    /// The operation to approve.
     pub operation: &'a str,
+    /// The kind of the subject.
     pub subject_kind: &'a str,
+    /// The digest that binds the approval to the request.
     pub binding: &'a str,
 }
 #[derive(Clone, Copy, Debug)]
+/// The state of the authority at the moment of the check.
 pub struct At<'a> {
+    /// The epoch of the authority.
     pub epoch: i64,
+    /// Milliseconds since 1970.
     pub now: i64,
+    /// The longest lifetime of an approval.
     pub max_age_ms: i64,
+    /// The digest of the capability policy in force.
     pub policy_digest: &'a str,
 }
 
@@ -66,10 +75,7 @@ pub fn approval_problem(a: &Value, principals: &Principals, expected: Expected, 
         Some(p) if p.kind == Who::Human && d["decided_by"]["role"] == "human-owner" && p.approves.iter().any(|o| o == expected.operation) => p,
         _ => return Some("approver_not_authorized"),
     };
-    if expected
-        .actor
-        .is_some_and(|actor| principals.names(by).iter().any(|n| n == actor) || principals.names(actor).iter().any(|n| n == by))
-    {
+    if expected.actor.is_some_and(|actor| principals.names(by).iter().any(|n| n == actor) || principals.names(actor).iter().any(|n| n == by)) {
         return Some("approver_is_actor");
     }
     if !who.public_key.as_ref().is_some_and(|k| decision_signature_valid(a, k)) {
@@ -86,10 +92,7 @@ pub fn approval_problem(a: &Value, principals: &Principals, expected: Expected, 
     if as_count(&a["epoch"]) != Some(at.epoch) {
         return Some("approval_stale_epoch");
     }
-    let (Some(from), Some(to)) = (
-        d["decided_at"].as_str().and_then(utc_millis),
-        d["expires_at"].as_str().and_then(utc_millis),
-    ) else {
+    let (Some(from), Some(to)) = (d["decided_at"].as_str().and_then(utc_millis), d["expires_at"].as_str().and_then(utc_millis)) else {
         return Some("approval_malformed");
     };
     if to <= from || to - from > at.max_age_ms {

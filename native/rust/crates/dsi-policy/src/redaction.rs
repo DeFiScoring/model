@@ -4,25 +4,33 @@
 //! this module does not know passes through, and so does a secret behind three
 //! encodings or behind a name with more than 256 letters after "secret". The
 //! boundary is that sandboxes and agent sessions never receive a credential.
-use base64::engine::general_purpose::STANDARD_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD_NO_PAD;
 use regex::Regex;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
+/// The classes of data, the least sensitive first.
 pub const CLASSES: [&str; 4] = ["ci-public", "ci-internal", "restricted", "customer-data"];
 const RESTRICTED: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One detector that found something. It never holds the text.
 pub struct Finding {
+    /// The name of the detector.
     pub detector: &'static str,
+    /// The class of what it finds.
     pub class: &'static str,
 }
 #[derive(Clone, Debug)]
+/// The result of [`redact`].
 pub struct Redacted {
+    /// The text with a mark in each place.
     pub text: String,
+    /// The most sensitive class that was found.
     pub class: &'static str,
+    /// Each place that was replaced.
     pub findings: Vec<Finding>,
 }
 
@@ -57,6 +65,7 @@ fn example_address(m: &str) -> bool {
         .any(|d| host.strip_suffix(d).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
 }
 
+#[allow(clippy::expect_used)] // Constant patterns. Every test of this module builds them.
 fn compiled(pattern: &str) -> Regex {
     Regex::new(&pattern.replace("{WS}", WS)).expect("a fixed pattern")
 }
@@ -125,12 +134,11 @@ fn apply(d: &Detector, text: &str, found: &mut dyn FnMut(&Detector)) -> Option<S
     let (mut copied, mut at, mut any) = (0, 0, false);
     while at <= text.len() {
         let Some(c) = d.re.captures_at(text, at) else { break };
-        let m = c.get(0).expect("group 0");
+        let m = c.get_match();
         let before = text[..m.start()].chars().next_back();
         let behind = text[m.end()..].chars().next();
-        if d.not_after.is_some_and(|f| before.is_some_and(f)) {
+        if let Some(f) = d.not_after.filter(|f| before.is_some_and(f)) {
             // Nothing in the same run can start a match either.
-            let f = d.not_after.expect("asked above");
             let run = text[m.start()..].find(|ch| !f(ch)).map_or(text.len(), |n| m.start() + n);
             at = run.max(next_char(text, m.start()));
             continue;
@@ -190,10 +198,8 @@ fn from_base64(m: &str) -> Vec<String> {
     if s.len() % 4 == 1 {
         s.pop();
     }
-    let engine = base64::engine::GeneralPurpose::new(
-        &base64::alphabet::STANDARD,
-        base64::engine::general_purpose::NO_PAD.with_decode_allow_trailing_bits(true),
-    );
+    let engine =
+        base64::engine::GeneralPurpose::new(&base64::alphabet::STANDARD, base64::engine::general_purpose::NO_PAD.with_decode_allow_trailing_bits(true));
     vec![latin1(&engine.decode(&s).or_else(|_| STANDARD_NO_PAD.decode(&s)).unwrap_or_default())]
 }
 fn from_hex(m: &str) -> Vec<String> {
@@ -201,37 +207,22 @@ fn from_hex(m: &str) -> Vec<String> {
     let h = NOISE.get_or_init(|| compiled(r"(?i)0x|\\x|[^0-9A-Fa-f]")).replace_all(m, "");
     let digits: Vec<u8> = h.chars().filter_map(|c| c.to_digit(16)).map(|d| d as u8).collect();
     // Hex can begin at an odd place.
-    [0, 1]
-        .iter()
-        .map(|i| {
-            latin1(
-                &digits[(*i).min(digits.len())..]
-                    .chunks_exact(2)
-                    .map(|p| p[0] << 4 | p[1])
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .collect()
+    [0, 1].iter().map(|i| latin1(&digits[(*i).min(digits.len())..].chunks_exact(2).map(|p| p[0] << 4 | p[1]).collect::<Vec<_>>())).collect()
 }
 /// One layer of percent signs, escapes of JavaScript and HTML, and characters that nobody sees.
 fn unescape(m: &str) -> String {
     static ESCAPES: OnceLock<Regex> = OnceLock::new();
-    let re = ESCAPES
-        .get_or_init(|| compiled(r"(?i)%([0-9a-f]{2})|\\x([0-9a-f]{2})|\\u([0-9a-f]{4})|\\u\{([0-9a-f]{1,6})\}|&#x([0-9a-f]{1,6});|&#([0-9]{1,7});"));
+    let re =
+        ESCAPES.get_or_init(|| compiled(r"(?i)%([0-9a-f]{2})|\\x([0-9a-f]{2})|\\u([0-9a-f]{4})|\\u\{([0-9a-f]{1,6})\}|&#x([0-9a-f]{1,6});|&#([0-9]{1,7});"));
     let plain = re.replace_all(m, |c: &regex::Captures| {
         let code = match c.get(6) {
             Some(g) => g.as_str().parse::<u32>().ok(),
             None => (1..=5).find_map(|i| c.get(i)).and_then(|g| u32::from_str_radix(g.as_str(), 16).ok()),
         };
         // Half of a surrogate pair is no character here. It still separates its neighbours.
-        code.filter(|n| *n <= 0x10_ffff)
-            .map(|n| char::from_u32(n).unwrap_or('\u{fffd}').to_string())
-            .unwrap_or_default()
+        code.filter(|n| *n <= 0x10_ffff).map(|n| char::from_u32(n).unwrap_or('\u{fffd}').to_string()).unwrap_or_default()
     });
-    plain.replace(
-        |c: char| matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}'),
-        "",
-    )
+    plain.replace(|c: char| matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}'), "")
 }
 
 type Decode = fn(&str) -> Vec<String>;
@@ -242,10 +233,7 @@ fn encoded() -> &'static [(Regex, Decode)] {
         vec![
             (compiled(r"[A-Za-z0-9+/_-]{24,}={0,2}"), from_base64 as Decode),
             (compiled(r"[0-9A-Fa-f]{24,}"), from_hex),
-            (
-                compiled(r"(?i)(?:(?:0x|\\x)?[0-9a-f]{2}[{WS}:,-]{1,2}){11,}(?:0x|\\x)?[0-9a-f]{2}"),
-                from_hex,
-            ),
+            (compiled(r"(?i)(?:(?:0x|\\x)?[0-9a-f]{2}[{WS}:,-]{1,2}){11,}(?:0x|\\x)?[0-9a-f]{2}"), from_hex),
             (compiled(&format!(r#"(?:[^{}"'<>]|\u{{feff}})+"#, WS)), |m| {
                 let one = unescape(m);
                 let two = unescape(&one);
@@ -256,11 +244,7 @@ fn encoded() -> &'static [(Regex, Decode)] {
 }
 /// Whether a decoded text holds a secret, also inside another encoding.
 fn holds(text: &str, layers: u8) -> bool {
-    has_secret(text)
-        || (layers > 0
-            && encoded()
-                .iter()
-                .any(|(run, decode)| run.find_iter(text).any(|m| hides(m.as_str(), *decode, layers - 1))))
+    has_secret(text) || (layers > 0 && encoded().iter().any(|(run, decode)| run.find_iter(text).any(|m| hides(m.as_str(), *decode, layers - 1))))
 }
 fn hides(m: &str, decode: Decode, layers: u8) -> bool {
     decode(m).iter().any(|x| x != m && holds(x, layers))
@@ -272,10 +256,7 @@ fn replace_if(re: &Regex, text: &str, id: &'static str, findings: &mut Vec<Findi
         if !test(m) {
             return m.to_owned();
         }
-        findings.push(Finding {
-            detector: id,
-            class: CLASSES[RESTRICTED],
-        });
+        findings.push(Finding { detector: id, class: CLASSES[RESTRICTED] });
         mark(id)
     })
     .into_owned()
@@ -286,29 +267,18 @@ pub fn redact(input: &str) -> Redacted {
     static SPLIT: OnceLock<Regex> = OnceLock::new();
     static SPACE: OnceLock<Regex> = OnceLock::new();
     let mut findings = Vec::new();
-    let mut text = pass(input, &mut |d| {
-        findings.push(Finding {
-            detector: d.id,
-            class: CLASSES[d.class],
-        })
-    });
+    let mut text = pass(input, &mut |d| findings.push(Finding { detector: d.id, class: CLASSES[d.class] }));
     for (run, decode) in encoded() {
         text = replace_if(run, &text, "encoded_secret", &mut findings, |m| hides(m, *decode, 1));
     }
     // A token that a line break splits: only formats with a prefix, which ordinary words cannot form when joined.
     let split = SPLIT.get_or_init(|| {
         let blank = WS.replace(r"\n", "");
-        compiled(&format!(
-            r"(?:gh[pousr]_|github_pat_|npm_|sk-ant-|AKIA|ASIA)[A-Za-z0-9_-]{{0,300}}(?:[{blank}]*\n[{WS}]*[A-Za-z0-9_-]{{1,300}}){{1,4}}"
-        ))
+        compiled(&format!(r"(?:gh[pousr]_|github_pat_|npm_|sk-ant-|AKIA|ASIA)[A-Za-z0-9_-]{{0,300}}(?:[{blank}]*\n[{WS}]*[A-Za-z0-9_-]{{1,300}}){{1,4}}"))
     });
     let space = SPACE.get_or_init(|| compiled("[{WS}]+"));
     text = replace_if(split, &text, "split_secret", &mut findings, |m| has_secret(&space.replace_all(m, "")));
-    let class = findings
-        .iter()
-        .map(|f| f.class)
-        .max_by_key(|c| CLASSES.iter().position(|x| x == c))
-        .unwrap_or(CLASSES[0]);
+    let class = findings.iter().map(|f| f.class).max_by_key(|c| CLASSES.iter().position(|x| x == c)).unwrap_or(CLASSES[0]);
     Redacted { text, class, findings }
 }
 

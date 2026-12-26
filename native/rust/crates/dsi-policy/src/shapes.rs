@@ -1,13 +1,16 @@
 //! Small checks for values that have no shared contract.
-use crate::canonical::MAX_SAFE;
+use dsi_contracts::contract::problems;
+use dsi_contracts::json::MAX_SAFE_INTEGER as MAX_SAFE;
 use serde_json::Value;
 
 fn hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
+/// A SHA-256 in lowercase hexadecimal.
 pub fn is_digest(s: &str) -> bool {
     hex(s, 64)
 }
+/// A full commit ID in lowercase hexadecimal.
 pub fn is_revision(s: &str) -> bool {
     hex(s, 40)
 }
@@ -53,16 +56,33 @@ pub fn as_integer(v: &Value) -> Option<i64> {
     };
     (-MAX_SAFE..=MAX_SAFE).contains(&i).then_some(i)
 }
+/// A whole number that is not negative and exact everywhere.
 pub fn as_count(v: &Value) -> Option<i64> {
     as_integer(v).filter(|n| *n >= 0)
 }
+/// True when the number is not negative and exact everywhere.
 pub fn is_count(n: i64) -> bool {
     (0..=MAX_SAFE).contains(&n)
 }
+/// An object with exactly these names.
 pub fn has_exact_keys(v: &Value, keys: &[&str]) -> bool {
-    v.as_object()
-        .is_some_and(|o| o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)))
+    v.as_object().is_some_and(|o| o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)))
 }
+/// A list that holds only text.
 pub fn strings(v: &Value) -> Option<Vec<&str>> {
     v.as_array()?.iter().map(Value::as_str).collect()
+}
+/// No number is a whole number that some reader would round.
+fn exact(v: &Value) -> bool {
+    match v {
+        Value::Number(n) => n.as_f64().is_some_and(|f| f.fract() != 0.0) || as_integer(v).is_some(),
+        Value::Array(l) => l.iter().all(exact),
+        Value::Object(o) => o.values().all(exact),
+        _ => true,
+    }
+}
+/// True when the value satisfies this shared contract, such as `permission` or `decision`. The schema language has no
+/// limit for whole numbers, so that is asked here.
+pub fn valid(contract: &str, v: &Value) -> bool {
+    problems(contract, v).is_ok_and(|p| p.is_empty()) && exact(v)
 }

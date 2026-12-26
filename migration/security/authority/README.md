@@ -4,7 +4,7 @@ Issue #114. Two crates replace `policy/capabilities/` and `src/authority/`:
 
 | Crate | Content |
 |---|---|
-| `native/rust/crates/dsi-policy` | Pure rules: canonical bytes, contract checks, policy, registered identities, signatures, paths, redaction. No state, no connection, `unsafe` forbidden |
+| `native/rust/crates/dsi-policy` | Pure rules: policy, registered identities, signatures, paths, redaction. No state, no connection, `unsafe` forbidden |
 | `native/rust/crates/dsi-authority` | The durable record and every decision. Follows in its own pull request |
 
 The behaviour to keep is that of `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the head of pull request 101 with the corrections of the fourth security review. The JavaScript stays in place until a reviewed cutover.
@@ -13,8 +13,8 @@ The behaviour to keep is that of `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the
 
 | JavaScript | Rust in `dsi-policy/src` |
 |---|---|
-| `src/lib/canonical.mjs` | `canonical.rs` |
-| `src/contracts/index.mjs` for permission, decision and receipt | `contracts.rs`, `time.rs`. An adapter until the shared contract crate (#108) offers the same checks |
+| `src/lib/canonical.mjs` | Shared crate `dsi-contracts` (#108) |
+| `src/contracts/index.mjs` for permission, decision and receipt | Shared crate `dsi-contracts`. `shapes.rs` adds that every whole number has to be exact |
 | `policy/capabilities/shapes.mjs` | `shapes.rs` |
 | `policy/capabilities/policy.mjs`, `policy.v1.json` | `policy.rs`, `data/policy.v1.json`. A test compares the two files byte for byte |
 | `policy/capabilities/paths.mjs` | `paths.rs` |
@@ -24,7 +24,7 @@ The behaviour to keep is that of `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the
 | `src/authority/envelope.mjs` | `envelope.rs`, `signing.rs` |
 | `src/authority/trust-policy.mjs` | `trust.rs` |
 | `src/authority/decision.mjs` | `decision.rs` |
-| `src/authority/denials.mjs`, `denials.v1.json` | `denials.rs`, `data/denials.v1.json` |
+| `src/authority/denials.mjs`, `denials.v1.json` | `denials.rs`, `data/denials.v1.json`. 20 codes that had no next step before now have one |
 
 ## Tests
 
@@ -34,7 +34,7 @@ The behaviour to keep is that of `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the
 |---|---|---|
 | `canonical` | 29 | Canonical text, digest, reviewed text |
 | `strings` | 90 | Timestamps, identifiers, relative paths |
-| `contracts` | 2,201 | Verdict on permissions, decisions and receipts after edits. The digests of the four schema files are pinned, so a changed schema fails the test |
+| `contracts` | 2,201 | Verdict on permissions, decisions and receipts after edits. |
 | `signatures` | 85 | Signature bytes, envelope bytes, public keys, the code of every refused approval and decision |
 | `policies` | 50 | Problems of edited capability and trust policies |
 | `redaction` | 662 | Redacted text, class and detectors. The test assembles each text, so the file holds nothing that looks like a secret |

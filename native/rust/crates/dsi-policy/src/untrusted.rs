@@ -2,25 +2,19 @@
 //! logs, model output and tool replies. Nothing here makes text safe. The
 //! signals help a reviewer and miss things. Safety comes from the broker never
 //! reading authority out of text.
-use crate::canonical::sha256_hex;
-use crate::error::{fail, DsiError, Kind};
-use crate::json::parse_strict;
 use crate::redaction::redact;
 use crate::shapes::strings;
+use dsi_contracts::error::{DsiError, Kind, fail};
+use dsi_contracts::json::parse;
+use dsi_contracts::sha256;
 use regex::Regex;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-pub const SOURCES: [&str; 7] = [
-    "repository-file",
-    "research-document",
-    "model-output",
-    "mcp-response",
-    "ci-log",
-    "issue-text",
-    "artifact",
-];
+/// Where text from outside can come from.
+pub const SOURCES: [&str; 7] = ["repository-file", "research-document", "model-output", "mcp-response", "ci-log", "issue-text", "artifact"];
 
+#[allow(clippy::expect_used)] // Constant patterns. A test builds them.
 fn signals() -> &'static [(&'static str, Regex)] {
     static LIST: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
     LIST.get_or_init(|| {
@@ -58,14 +52,18 @@ pub fn wrap_untrusted(text: &str, source: &str) -> Result<Value, DsiError> {
     let signals: Vec<&str> = signals().iter().filter(|(_, re)| re.is_match(text)).map(|(id, _)| *id).collect();
     Ok(json!({
         "schema": "dsi.untrusted-input.v1", "trust": "untrusted", "source": source,
-        "digest": sha256_hex(text), "bytes": text.len(), "data_class": r.class, "redactions": r.findings.len(), "signals": signals, "text": r.text,
+        "digest": sha256(text.as_bytes()), "bytes": text.len(), "data_class": r.class, "redactions": r.findings.len(), "signals": signals, "text": r.text,
     }))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What a model would like to do. It carries no authority.
 pub struct Proposal {
+    /// The operation.
     pub operation: String,
+    /// The paths in the workspace.
     pub paths: Vec<String>,
+    /// The destination, if any.
     pub host: Option<String>,
 }
 
@@ -76,7 +74,7 @@ pub fn parse_proposal(text: &str) -> Result<Proposal, &'static str> {
     if text.len() > 65_536 {
         return Err(INVALID);
     }
-    let v = parse_strict(text).map_err(|_| INVALID)?;
+    let v = parse(text.as_bytes()).map_err(|_| INVALID)?;
     let o = v.as_object().ok_or(INVALID)?;
     if o.keys().any(|k| !["operation", "paths", "host"].contains(&k.as_str())) {
         return Err("proposal_claims_authority");
@@ -87,9 +85,5 @@ pub fn parse_proposal(text: &str) -> Result<Proposal, &'static str> {
     };
     let paths = o.get("paths").and_then(strings).filter(|l| l.len() <= 64).ok_or(INVALID)?;
     let operation = o.get("operation").and_then(Value::as_str).ok_or(INVALID)?.to_owned();
-    Ok(Proposal {
-        operation,
-        paths: paths.into_iter().map(str::to_owned).collect(),
-        host,
-    })
+    Ok(Proposal { operation, paths: paths.into_iter().map(str::to_owned).collect(), host })
 }

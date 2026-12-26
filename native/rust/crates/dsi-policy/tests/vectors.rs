@@ -1,18 +1,20 @@
 //! Known answers of the legacy JavaScript, at the revision that
 //! `migration/security/authority/README.md` names. Every case has to give the
 //! same bytes, digest, verdict or code here.
-use base64::engine::general_purpose::STANDARD;
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use base64::Engine;
-use dsi_policy::approval::{approval_problem, sign_decision, At, Expected};
-use dsi_policy::canonical::{canonical, digest, pretty, sha256_hex};
-use dsi_policy::decision::{check_decision, statement_for, Context, Reject, Request};
-use dsi_policy::envelope::{seal, AUTHORIZATION};
+use base64::engine::general_purpose::STANDARD;
+use dsi_contracts::json::parse_legacy;
+use dsi_contracts::{canonical, digest, pretty, sha256, time};
+use dsi_policy::approval::{At, Expected, approval_problem, sign_decision};
+use dsi_policy::decision::{Context, Reject, Request, check_decision, statement_for};
+use dsi_policy::envelope::{AUTHORIZATION, seal};
 use dsi_policy::policy::Policy;
 use dsi_policy::principals::Principals;
-use dsi_policy::signing::{public_key_from, public_key_from_any, public_key_text, SigningKey};
+use dsi_policy::signing::{SigningKey, public_key_from, public_key_from_any, public_key_text};
 use dsi_policy::trust::Trust;
-use dsi_policy::{contracts, paths, policy, redaction, shapes, time, trust, untrusted};
-use serde_json::{json, Value};
+use dsi_policy::{paths, policy, redaction, shapes, trust, untrusted};
+use serde_json::{Value, json};
 use std::convert::Infallible;
 
 fn load(name: &str) -> Value {
@@ -71,7 +73,7 @@ fn edited(base: &Value, case: &Value) -> Value {
 #[test]
 fn canonical_bytes_and_digests() {
     for c in list(&load("canonical"), "cases") {
-        let v: Value = serde_json::from_str(text(&c["text"])).unwrap();
+        let v = parse_legacy(text(&c["text"]).as_bytes()).unwrap();
         assert_eq!(canonical(&v).unwrap(), text(&c["canonical"]), "{}", c["text"]);
         assert_eq!(digest(&v).unwrap(), text(&c["digest"]));
         assert_eq!(pretty(&v).unwrap(), text(&c["pretty"]));
@@ -112,28 +114,15 @@ fn every_calendar_day_survives_the_way_there_and_back() {
 fn contract_verdicts() {
     let v = load("contracts");
     let mut n = [0, 0];
-    for (name, check) in [
-        ("permission", contracts::permission as fn(&Value) -> bool),
-        ("decision", contracts::decision),
-        ("receipt", contracts::receipt),
-    ] {
+    for name in ["permission", "decision", "receipt"] {
         let c = &v["contracts"][name];
         for case in list(c, "cases") {
-            let valid = check(&edited(&c["base"], case));
+            let valid = shapes::valid(name, &edited(&c["base"], case));
             assert_eq!(json!(valid), case["valid"], "{name} {}", case["edits"]);
             n[usize::from(valid)] += 1;
         }
     }
     assert!(n[0] > 1000 && n[1] > 50, "{n:?}");
-}
-
-#[test]
-fn a_changed_schema_needs_a_new_look_at_the_adapter() {
-    let v = load("contracts");
-    for (name, sha) in v["schemas"].as_object().unwrap() {
-        let file = format!("{}/../../../../contracts/schemas/{name}.v1.schema.json", env!("CARGO_MANIFEST_DIR"));
-        assert_eq!(sha256_hex(std::fs::read(file).unwrap()), text(sha), "{name}");
-    }
 }
 
 fn key(v: &Value, who: &str) -> SigningKey {
@@ -156,10 +145,7 @@ fn signature_bytes_and_keys() {
     let signed = sign_decision(v["decision"].clone(), v["epoch"].as_i64().unwrap(), &key(&v, "people")).unwrap();
     assert_eq!(signed, v["signed_decision"]);
     assert_eq!(digest(&signed).unwrap(), text(&v["approval_digest"]));
-    assert_eq!(
-        seal(AUTHORIZATION, &v["statement"], "key-people", &key(&v, "people")).unwrap(),
-        v["envelope"]
-    );
+    assert_eq!(seal(AUTHORIZATION, &v["statement"], "key-people", &key(&v, "people")).unwrap(), v["envelope"]);
 }
 
 #[test]
@@ -168,24 +154,15 @@ fn approval_verdicts() {
     let principals = Principals::from_value(&v["principals"]).unwrap();
     for c in list(&v, "approvals") {
         let e = &c["expected"];
-        let expected = Expected {
-            actor: e["actor"].as_str(),
-            operation: text(&e["operation"]),
-            subject_kind: text(&e["subject_kind"]),
-            binding: text(&e["binding"]),
-        };
+        let expected =
+            Expected { actor: e["actor"].as_str(), operation: text(&e["operation"]), subject_kind: text(&e["subject_kind"]), binding: text(&e["binding"]) };
         let at = At {
             epoch: c["at"]["epoch"].as_i64().unwrap(),
             now: c["at"]["now"].as_i64().unwrap(),
             max_age_ms: c["at"]["max_age_ms"].as_i64().unwrap(),
             policy_digest: text(&c["at"]["policy_digest"]),
         };
-        assert_eq!(
-            json!(approval_problem(&c["approval"], &principals, expected, at)),
-            c["code"],
-            "{}",
-            c["note"]
-        );
+        assert_eq!(json!(approval_problem(&c["approval"], &principals, expected, at)), c["code"], "{}", c["note"]);
     }
 }
 
@@ -196,12 +173,7 @@ fn decision_verdicts() {
     assert_eq!(trust.digest, text(&v["trust_digest"]));
     for c in list(&v, "decisions") {
         let revoked = |kind: &str, id: &str| Ok::<_, Infallible>(c["revoked"].as_array().unwrap().iter().any(|r| r[0] == kind && r[1] == id));
-        let context = Context {
-            trust: &trust,
-            authority_epoch: c["authority_epoch"].as_i64().unwrap(),
-            now: c["now"].as_i64().unwrap(),
-            revoked: &revoked,
-        };
+        let context = Context { trust: &trust, authority_epoch: c["authority_epoch"].as_i64().unwrap(), now: c["now"].as_i64().unwrap(), revoked: &revoked };
         let (code, worth) = match Request::from_value(&c["request"]) {
             None => (Some("request_malformed"), None),
             Some(r) => match check_decision(&c["envelope"], &r, &context) {
@@ -261,19 +233,8 @@ fn redaction_of_the_same_texts() {
     for c in list(&load("redaction"), "cases") {
         let input: String = c["in"].as_array().unwrap().iter().map(assemble).collect();
         let r = redaction::redact(&input);
-        assert_eq!(
-            json!(r.findings.iter().map(|f| f.detector).collect::<Vec<_>>()),
-            c["found"],
-            "{}",
-            c["in"]
-        );
-        assert_eq!(
-            (json!(sha256_hex(&r.text)), json!(r.class)),
-            (c["out"].clone(), c["class"].clone()),
-            "{} gave {:?}",
-            c["in"],
-            r.text
-        );
+        assert_eq!(json!(r.findings.iter().map(|f| f.detector).collect::<Vec<_>>()), c["found"], "{}", c["in"]);
+        assert_eq!((json!(sha256(r.text.as_bytes())), json!(r.class)), (c["out"].clone(), c["class"].clone()), "{} gave {:?}", c["in"], r.text);
     }
 }
 

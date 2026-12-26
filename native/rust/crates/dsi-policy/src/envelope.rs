@@ -1,12 +1,12 @@
 //! Signed statements in the DSSE v1 format, the envelope of in-toto and
 //! Sigstore, with Ed25519. The type is signed too, so a signature made for
 //! another kind of document never verifies here.
-use crate::canonical::canonical;
-use crate::error::DsiError;
-use crate::json::parse_strict;
 use crate::shapes::has_exact_keys;
-use crate::signing::{base64, base64_exact, signature_valid, Signer, SigningKey, VerifyingKey};
-use serde_json::{json, Value};
+use crate::signing::{Signer, SigningKey, VerifyingKey, base64, base64_exact, signature_valid};
+use dsi_contracts::canonical;
+use dsi_contracts::error::DsiError;
+use dsi_contracts::json::parse;
+use serde_json::{Value, json};
 
 /// A decision about an operation.
 pub const AUTHORIZATION: &str = "application/vnd.dsi.authorization.v1+json";
@@ -47,6 +47,6 @@ pub fn open(kind: &str, e: &Value, key: &VerifyingKey) -> Option<Value> {
     }
     // Two parsers must never read one signed object in two ways.
     let text = std::str::from_utf8(&body).ok()?;
-    let v = parse_strict(text).ok()?;
+    let v = parse(text.as_bytes()).ok()?;
     (canonical(&v).ok()? == text).then_some(v)
 }

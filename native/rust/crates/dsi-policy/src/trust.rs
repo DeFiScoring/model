@@ -2,59 +2,43 @@
 //! the same person behind two names, and who may approve what. The table
 //! [`OPERATIONS`] is code, so an edited policy cannot turn a human approval
 //! into a model review.
-use crate::canonical::digest;
-use crate::error::{fail, DsiError, Kind as Err};
 use crate::principals::{Kind, Principal as Registered, Principals};
 use crate::shapes::{as_count, has_exact_keys, is_id, strings};
-use crate::signing::{public_key_from, VerifyingKey};
-use crate::time::utc_millis;
+use crate::signing::{VerifyingKey, public_key_from};
+use dsi_contracts::digest;
+use dsi_contracts::error::{DsiError, Kind as Err, fail};
+use dsi_contracts::time::utc_millis;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
 #[derive(Debug)]
+/// A consequential operation and what a decision about it must look like.
 pub struct Rule {
+    /// The name of the operation.
     pub name: &'static str,
+    /// The service that performs it.
     pub audience: &'static str,
+    /// The kinds of subject that it can have.
     pub subjects: &'static [&'static str],
+    /// The kind of the decision.
     pub kind: &'static str,
+    /// The outcomes that permit it.
     pub outcomes: &'static [&'static str],
     /// Only a registered person may sign, also when the decision is a review.
     pub person: bool,
 }
 
 const fn approval(name: &'static str, audience: &'static str, subjects: &'static [&'static str]) -> Rule {
-    Rule {
-        name,
-        audience,
-        subjects,
-        kind: "human-approval",
-        outcomes: &["allow"],
-        person: true,
-    }
+    Rule { name, audience, subjects, kind: "human-approval", outcomes: &["allow"], person: true }
 }
 const fn either(r: Rule) -> Rule {
-    Rule {
-        outcomes: &["allow", "deny"],
-        ..r
-    }
+    Rule { outcomes: &["allow", "deny"], ..r }
 }
-const fn review(
-    name: &'static str,
-    audience: &'static str,
-    subjects: &'static [&'static str],
-    outcomes: &'static [&'static str],
-    person: bool,
-) -> Rule {
-    Rule {
-        name,
-        audience,
-        subjects,
-        kind: "review",
-        outcomes,
-        person,
-    }
+const fn review(name: &'static str, audience: &'static str, subjects: &'static [&'static str], outcomes: &'static [&'static str], person: bool) -> Rule {
+    Rule { name, audience, subjects, kind: "review", outcomes, person }
 }
 
+/// Every operation that needs a signed decision.
 pub static OPERATIONS: [Rule; 20] = [
     approval("pr_submit", "review", &["permission"]),
     approval("rights_grant", "knowledge", &["evidence"]),
@@ -79,6 +63,7 @@ pub static OPERATIONS: [Rule; 20] = [
     approval("operation_resolve", "authority", &["receipt"]),
     approval("trust_policy_update", "authority", &["contract"]),
 ];
+/// The operation with this name.
 pub fn rule(name: &str) -> Option<&'static Rule> {
     OPERATIONS.iter().find(|r| r.name == name)
 }
@@ -117,16 +102,10 @@ pub fn problems(p: &Value) -> Vec<String> {
     let mut kinds: BTreeMap<String, &str> = BTreeMap::new();
     for (i, (id, who)) in principals.iter().enumerate() {
         let at = format!("principals[{i}]");
-        let parts = (
-            who["identity"].as_str().filter(|x| is_id(x)),
-            who["kind"].as_str().filter(|k| Kind::from_text(k).is_some()),
-            strings(&who["roles"]),
-        );
-        let (true, true, (Some(identity), Some(kind), Some(roles))) = (
-            is_id(id) && has_exact_keys(who, &["identity", "kind", "roles", "status"]),
-            status_known(&who["status"]),
-            parts,
-        ) else {
+        let parts = (who["identity"].as_str().filter(|x| is_id(x)), who["kind"].as_str().filter(|k| Kind::from_text(k).is_some()), strings(&who["roles"]));
+        let (true, true, (Some(identity), Some(kind), Some(roles))) =
+            (is_id(id) && has_exact_keys(who, &["identity", "kind", "roles", "status"]), status_known(&who["status"]), parts)
+        else {
             out.push(format!("{at}:shape"));
             continue;
         };
@@ -157,10 +136,7 @@ pub fn problems(p: &Value) -> Vec<String> {
             out.push(format!("{at}:unknown_principal"));
         }
         for k in keys {
-            let window = (
-                k["not_before"].as_str().and_then(utc_millis),
-                k["not_after"].as_str().and_then(utc_millis),
-            );
+            let window = (k["not_before"].as_str().and_then(utc_millis), k["not_after"].as_str().and_then(utc_millis));
             let good = has_exact_keys(k, &["keyid", "public_key", "not_before", "not_after", "status"])
                 && status_known(&k["status"])
                 && matches!(window, (Some(a), Some(b)) if a < b);
@@ -193,38 +169,60 @@ pub fn problems(p: &Value) -> Vec<String> {
 }
 
 #[derive(Clone, Debug)]
+/// One registered person, model or program.
 pub struct Principal {
+    /// Who is behind this name. Two names can share it.
     pub identity: String,
+    /// What it is.
     pub kind: Kind,
+    /// The roles that it may take.
     pub roles: Vec<String>,
+    /// False refuses everything in this name.
     pub active: bool,
 }
 #[derive(Clone, Debug)]
+/// Somebody who vouches for reviewers with a key.
 pub struct Issuer {
+    /// The reviewers that it can speak for.
     pub principals: Vec<String>,
+    /// The services that accept it.
     pub audiences: Vec<String>,
 }
 #[derive(Clone, Debug)]
+/// A key of an issuer.
 pub struct Key {
+    /// The issuer.
     pub issuer: String,
+    /// The key itself.
     pub key: VerifyingKey,
+    /// The start of its validity.
     pub from: i64,
+    /// The end of its validity.
     pub to: i64,
+    /// False refuses every signature.
     pub active: bool,
 }
 #[derive(Clone, Debug)]
+/// The conditions of one operation.
 pub struct Limit {
+    /// The roles that may decide about it.
     pub reviewer_roles: Vec<String>,
+    /// The purposes that it can have.
     pub purposes: Vec<String>,
+    /// The longest lifetime of a decision.
     pub max_age_ms: i64,
+    /// The longest time that the effect may take.
     pub max_run_ms: i64,
 }
 
 /// A checked policy. It cannot change afterwards.
 #[derive(Clone, Debug)]
 pub struct Trust {
+    /// The digest of the trust policy.
     pub digest: String,
+    /// Grows with every change. An older policy is refused.
     pub epoch: i64,
+    /// Only `test` is accepted.
     pub environment: String,
     principals: BTreeMap<String, Principal>,
     issuers: BTreeMap<String, Issuer>,
@@ -233,14 +231,11 @@ pub struct Trust {
 }
 
 impl Trust {
+    /// Checks a trust policy. Any problem refuses the whole policy.
     pub fn from_value(p: &Value) -> Result<Self, DsiError> {
         let list = problems(p);
         if !list.is_empty() {
-            return Err(DsiError::with(
-                Err::Refused,
-                "trust_policy_invalid",
-                list.iter().take(8).cloned().collect::<Vec<_>>().join(", "),
-            ));
+            return Err(DsiError::with(Err::Refused, "trust_policy_invalid", list.iter().take(8).cloned().collect::<Vec<_>>().join(", ")));
         }
         match Self::build(p) {
             Some(t) => Ok(t),
@@ -262,13 +257,7 @@ impl Trust {
         let mut issuers = BTreeMap::new();
         let mut keys = BTreeMap::new();
         for (id, iss) in p["issuers"].as_object()? {
-            issuers.insert(
-                id.clone(),
-                Issuer {
-                    principals: owned(&iss["principals"])?,
-                    audiences: owned(&iss["audiences"])?,
-                },
-            );
+            issuers.insert(id.clone(), Issuer { principals: owned(&iss["principals"])?, audiences: owned(&iss["audiences"])? });
             for k in iss["keys"].as_array()? {
                 let key = Key {
                     issuer: id.clone(),
@@ -301,18 +290,23 @@ impl Trust {
         })
     }
 
+    /// The registration with this name.
     pub fn principal(&self, id: &str) -> Option<&Principal> {
         self.principals.get(id)
     }
+    /// The issuer with this name.
     pub fn issuer(&self, id: &str) -> Option<&Issuer> {
         self.issuers.get(id)
     }
+    /// The key with this ID.
     pub fn key_of(&self, keyid: &str) -> Option<&Key> {
         self.keys.get(keyid)
     }
+    /// The conditions of this operation.
     pub fn limit(&self, operation: &str) -> Option<&Limit> {
         self.operations.get(operation)
     }
+    /// Who is behind this name.
     pub fn identity_of(&self, id: &str) -> Option<&str> {
         self.principal(id).map(|p| p.identity.as_str())
     }
@@ -324,17 +318,11 @@ impl Trust {
         }
     }
     /// Registrations for the capability broker, so that one file names everybody. Approvals go through the ledger.
+    #[allow(clippy::expect_used)] // `Principals::new` refuses only people with roles and approvers without a key.
     pub fn broker_principals(&self) -> Principals {
         let map = self.principals.iter().filter(|(_, w)| w.active).map(|(id, w)| {
             let roles = if w.kind == Kind::Human { vec![] } else { w.roles.clone() };
-            (
-                id.clone(),
-                Registered {
-                    roles,
-                    names: self.aliases_of(id),
-                    ..Registered::new(w.kind)
-                },
-            )
+            (id.clone(), Registered { roles, names: self.aliases_of(id), ..Registered::new(w.kind) })
         });
         Principals::new(map.collect()).expect("people have no roles here and nobody approves")
     }

@@ -4,7 +4,7 @@
 //! touched. [`resolve_inside`] walks the real tree and refuses every link on the
 //! way. A path that passes the first can still be redirected by a link that is
 //! made later, so the code that opens the file has to use the second.
-use crate::error::{fail, DsiError, Kind};
+use dsi_contracts::error::{DsiError, Kind, fail};
 use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;

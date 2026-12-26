@@ -1,18 +1,23 @@
 //! Who is registered with the broker. A person approves and never also runs as
 //! an agent; an agent never approves.
-use crate::error::{fail, DsiError, Kind as Err};
 use crate::shapes::{is_id, strings};
-use crate::signing::{public_key_from_any, VerifyingKey};
+use crate::signing::{VerifyingKey, public_key_from_any};
+use dsi_contracts::error::{DsiError, Kind as Err, fail};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What an actor is.
 pub enum Kind {
+    /// A person.
     Human,
+    /// A language model.
     Model,
+    /// A program.
     Tool,
 }
 impl Kind {
+    /// The kind with this name.
     pub fn from_text(s: &str) -> Option<Self> {
         match s {
             "human" => Some(Kind::Human),
@@ -21,6 +26,7 @@ impl Kind {
             _ => None,
         }
     }
+    /// The name in the contracts.
     pub const fn name(self) -> &'static str {
         match self {
             Kind::Human => "human",
@@ -31,40 +37,38 @@ impl Kind {
 }
 
 #[derive(Clone, Debug)]
+/// One registered actor.
 pub struct Principal {
+    /// What the actor is.
     pub kind: Kind,
+    /// The roles that it may take.
     pub roles: Vec<String>,
+    /// The operations that this person may approve.
     pub approves: Vec<String>,
+    /// The key of an approver.
     pub public_key: Option<VerifyingKey>,
     /// Every registered name of the same person or model. A withdrawal and a duty cover all of them.
     pub names: Vec<String>,
 }
 impl Principal {
+    /// An actor of this kind without roles, approvals or a key.
     pub fn new(kind: Kind) -> Self {
-        Self {
-            kind,
-            roles: vec![],
-            approves: vec![],
-            public_key: None,
-            names: vec![],
-        }
+        Self { kind, roles: vec![], approves: vec![], public_key: None, names: vec![] }
     }
 }
 
 #[derive(Clone, Debug, Default)]
+/// All registered actors. Nobody else can ask for anything.
 pub struct Principals(BTreeMap<String, Principal>);
 
 impl Principals {
+    /// Checks the registrations. One problem refuses them all.
     pub fn new(map: BTreeMap<String, Principal>) -> Result<Self, DsiError> {
         for (id, p) in &map {
             if !is_id(id) {
                 return fail(Err::Refused, "principal_malformed");
             }
-            if if p.kind == Kind::Human {
-                !p.roles.is_empty()
-            } else {
-                !p.approves.is_empty()
-            } {
+            if if p.kind == Kind::Human { !p.roles.is_empty() } else { !p.approves.is_empty() } {
                 return fail(Err::Refused, "principal_mixes_approval_and_roles");
             }
         }
@@ -76,9 +80,7 @@ impl Principals {
         let mut map = BTreeMap::new();
         for (id, p) in v.as_object().ok_or_else(bad)? {
             let o = p.as_object().ok_or_else(bad)?;
-            if o.keys()
-                .any(|k| !["kind", "roles", "approves", "public_key", "names"].contains(&k.as_str()))
-            {
+            if o.keys().any(|k| !["kind", "roles", "approves", "public_key", "names"].contains(&k.as_str())) {
                 return Err(bad());
             }
             let list = |k: &str| match o.get(k) {
@@ -90,19 +92,11 @@ impl Principals {
                 Some(x) => Some(x.as_str().and_then(public_key_from_any).ok_or_else(bad)?),
             };
             let kind = o.get("kind").and_then(Value::as_str).and_then(Kind::from_text).ok_or_else(bad)?;
-            map.insert(
-                id.clone(),
-                Principal {
-                    kind,
-                    roles: list("roles")?,
-                    approves: list("approves")?,
-                    public_key,
-                    names: list("names")?,
-                },
-            );
+            map.insert(id.clone(), Principal { kind, roles: list("roles")?, approves: list("approves")?, public_key, names: list("names")? });
         }
         Self::new(map)
     }
+    /// The actor with this name.
     pub fn get(&self, id: &str) -> Option<&Principal> {
         self.0.get(id)
     }
