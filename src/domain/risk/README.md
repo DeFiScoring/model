@@ -75,7 +75,7 @@ Every figure comes from an invented system with chosen ranges. It shows how the 
 | Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 54,317 * | 0 to 189,995 * | fall |
 | Concentration | largest holder 5% to 60%, fall 5% to 30% | 96,396 | 0 to 666,421 * | largest holder |
 
-\* At some points the bids are too thin or absent. There the shortfall is only a range, and the table uses its upper end.
+\* At some points the bids are too thin or absent. There the shortfall is only a range, and the table uses its upper end. **No shortfall in this section, exact or not, covers a sale by the borrowers in `left_out`.** If they all sold at once, more could be lost.
 
 - Total debt is about 1.4 million. Amounts are in the quote currency.
 - **Corners can mislead.** For the stablecoin run the lowest value lies inside the range, so the laboratory also evaluates a grid.

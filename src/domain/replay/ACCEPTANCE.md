@@ -128,7 +128,7 @@ An agent that did not write this code went through every criterion on `046a76a`,
 
 Each has a test that fails with the code of `046a76a`.
 
-The session then checked the new code at `b6c8e08`, with expected values fixed before it was read. For #20, #21 and #23 one reviewer found no unmet criterion. For #24 one gap was left: the bids were called deep enough although a late feed hid a borrower past the limit, or a borrower just inside it held more than the bids can take. That is fixed, tested by "thin bids: a late feed or a debt just inside the limit does not make the bids deep". **This last fix has not been checked by another session.**
+The session then checked the new code at `b6c8e08`, with expected values fixed before it was read. For #20, #21 and #23 one reviewer found no unmet criterion. For #24 one gap was left: the bids were called deep enough although a late feed hid a borrower past the limit, or a borrower just inside it held more than the bids can take. That is fixed, tested by "thin bids: a late feed or a debt just inside the limit does not make the bids deep". The session checked this fix at `4b541f8`: its cases and 18,000 random systems agree. In every case where more is lost when all borrowers sell, `left_out` names somebody. It did not check the published tables or the stress records.
 
 ## Repeat the checks
 
