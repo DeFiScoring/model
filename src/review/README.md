@@ -71,7 +71,7 @@ Writer, verifier, reviewers and submitter must be different actors. The broker e
 
 - **Real GitHub behaviour.** The mock proves this code, not the service.
 - **Dependencies.** The jail has Node and a few shell tools. A project that needs `node_modules` cannot run its suite yet.
-- **Static rules** find known patterns. Test checks count words. So a weaker assertion with the same count passes, and so does one inside `try` or in a function that nobody calls. A sound patch can fail too, for example with a new `skip:` field in its test data. That is what the code review is for.
+- **Static rules** find known patterns. The checks for weakened tests are a hint, not proof: they read text and do not know which assertions run. So a weaker assertion with the same count passes, and so does one inside `try` or in a function that nobody calls. A sound patch can fail too, for example with a new `skip:` field in its test data. That is what the code review is for.
 - **Special-cased patches.** A patch that recognises the verifier's inputs can still pass.
 - **Independence** depends on the registry. Two registrations for one model or person are not detected.
 - **Python and Solidity** patterns exist in the rules, but only JavaScript was exercised.

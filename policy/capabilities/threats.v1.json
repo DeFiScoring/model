@@ -199,7 +199,7 @@
         "test/review/verdict.test.mjs#a receipt that was edited, unsigned or signed by someone else is refused",
         "test/review/verdict.test.mjs#what a run must show to count"
       ],
-      "residual": "A patch that recognises the verifier's inputs can still pass."
+      "residual": "A patch that recognises the verifier's inputs can still pass. The text rules for weakened tests are a hint for the reviewer. They miss an assertion that never runs, that proves nothing or that somebody replaced."
     },
     {
       "id": "D18",
@@ -243,7 +243,7 @@
         "test/capabilities/queue.test.mjs#queue: a ticket that somebody keeps fresh delays a withdrawal by a second, and everybody else by four",
         "test/capabilities/queue.test.mjs#stop: several processes take the same refusals over, and each is recorded once"
       ],
-      "residual": "Work that never asks the broker does not notice. A waiter gives up after 10 s and is refused. If the disk is full, refusals during a stop are not recorded."
+      "residual": "Work that never asks the broker does not notice. A waiter gives up after 10 s and is refused. If the disk is full, refusals during a stop are not recorded. Whoever can write in the anchor folder can remove an announced stop before the halt is recorded, and can change or forge refusals that wait there (see D12 and D21)."
     },
     {
       "id": "D21",

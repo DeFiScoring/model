@@ -1,7 +1,7 @@
 // Two small helpers beside the anchor that need no database lock. Neither can
 // allow anything: if they fail, order or a log line is lost, never a refusal.
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 const nap = new Int32Array(new SharedArrayBuffer(4));
@@ -9,6 +9,7 @@ const nap = new Int32Array(new SharedArrayBuffer(4));
 export const pause = (ms) => { Atomics.wait(nap, 0, 0, ms); };
 
 /** A waiter that has not shown up for this long loses its place, so a crashed or stopped process holds up nobody. */
+const TICKET = /^[01]-\d{15}-\d{20,}-[0-9a-f]{8}$/;
 const STALE_MS = 400; const BEAT_MS = 50; const PATIENCE_MS = Object.freeze({ urgent: 1000, normal: 4000 });
 
 /**
@@ -19,7 +20,8 @@ export class Queue {
   #dir;
   constructor(dir) { this.#dir = dir; }
   /** Names of the waiters, first one first. */
-  #waiting() { try { return readdirSync(this.#dir).sort(); } catch { return []; } }
+  // A link instead of the folder is no queue, and only names in the form of a ticket count or are ever removed.
+  #waiting() { try { return lstatSync(this.#dir).isDirectory() ? readdirSync(this.#dir).filter((n) => TICKET.test(n)).sort() : []; } catch { return []; } }
   // A time in the future is stale too: the clock was ahead and its owner may be gone. One who still waits renews it.
   #live(name) { try { return Math.abs(Date.now() - statSync(join(this.#dir, name)).mtimeMs) < STALE_MS; } catch { return false; } }
   #drop(name) { try { rmSync(join(this.#dir, name), { force: true }); } catch { /* it goes stale */ } }
@@ -40,7 +42,7 @@ export class Queue {
         if (now - kept > BEAT_MS) {
           const t = new Date();
           // Without a ticket this one waits as before, only without a place.
-          try { if (existsSync(file)) utimesSync(file, t, t); else { mkdirSync(this.#dir, { recursive: true, mode: 0o700 }); writeFileSync(file, '', { mode: 0o600 }); } } catch { /* see above */ }
+          try { if (existsSync(file)) utimesSync(file, t, t); else { mkdirSync(this.#dir, { recursive: true, mode: 0o700 }); if (lstatSync(this.#dir).isDirectory()) writeFileSync(file, '', { flag: 'wx', mode: 0o600 }); } } catch { /* see above */ }
           kept = now;
         }
         let first = true;
@@ -53,6 +55,8 @@ export class Queue {
   }
 }
 
+// Never through a link: it could lead to any other file.
+const APPEND = constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW;
 const MAX_LOG = 262_144; const MAX_MORE = 1_048_576;
 const size = (f) => { try { return statSync(f).size; } catch { return 0; } };
 
@@ -65,8 +69,8 @@ export class RefusalLog {
   constructor(file) { this.#file = file; }
   note(entry) {
     try {
-      if (size(this.#file) < MAX_LOG) appendFileSync(this.#file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
-      else if (size(`${this.#file}.more`) < MAX_MORE) appendFileSync(`${this.#file}.more`, '.', { mode: 0o600 });
+      if (size(this.#file) < MAX_LOG) appendFileSync(this.#file, `${JSON.stringify(entry)}\n`, { mode: 0o600, flag: APPEND });
+      else if (size(`${this.#file}.more`) < MAX_MORE) appendFileSync(`${this.#file}.more`, '.', { mode: 0o600, flag: APPEND });
     } catch { /* still a refusal */ }
   }
   #dir() { return dirname(this.#file); }
@@ -88,6 +92,7 @@ export class RefusalLog {
   #one(name, record) {
     const file = join(this.#dir(), name); const counted = name.startsWith(`${basename(this.#file)}.more.`);
     const read = (from) => {
+      if (!lstatSync(file).isFile()) throw new Error('not a log file');
       const raw = readFileSync(file); const out = { entries: [], unreadable: 0, only_counted: counted ? raw.length - from : 0, exact: !counted || raw.length < MAX_MORE, until: raw.length };
       if (!counted) for (const line of raw.subarray(from).toString('utf8').split('\n').filter(Boolean)) {
         let e = null; try { e = JSON.parse(line); } catch { /* counted below */ }

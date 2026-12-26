@@ -235,10 +235,12 @@ export class Authority {
   recordRefusals() {
     this.#refused.take((file, read) => this.tx(() => {
       // Asked in the same transaction, because another process can take over the same file. Its name is random.
-      const before = this.all('SELECT body FROM audit WHERE instr(body, ?) > 0', file).map((r) => JSON.parse(r.body).until);
+      const before = this.all('SELECT body FROM audit WHERE instr(body, ?) > 0', file).map((r) => JSON.parse(r.body)).filter((b) => b.event === 'stop.refusals' && b.batch === file).map((b) => b.until);
       const { entries, unreadable, only_counted, exact, until } = read(Math.max(0, ...before)); if (before.includes(until)) return until;
       const at = this.meta().last_seen_ms;
-      for (const e of entries) this.audit({ ...e, at, refused_at: e.at, during_stop: true });
+      // The lines come from a file that nothing protects. So each keeps its own name for the event and can never pose as
+      // an entry of this module, such as a recovery.
+      for (const e of entries) this.audit({ ...e, at, event: 'stop.refused', refused_event: e.event.slice(0, 64), refused_at: e.at, during_stop: true });
       this.audit({ at, event: 'stop.refusals', batch: file, until, entries: entries.length, unreadable, only_counted, only_counted_is_exact: exact, code: 'recorded' });
       return until;
     }, { whileStopping: true }));

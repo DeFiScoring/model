@@ -1,7 +1,7 @@
 // Who gets the write lock next, and what happens to refusals during a stop.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,7 +14,7 @@ const folder = (t) => { const d = mkdtempSync(join(tmpdir(), 'dsi-queue-')); t.a
 const events = (a, name) => a.all('SELECT body FROM audit ORDER BY seq').map((r) => JSON.parse(r.body)).filter((e) => e.event === name);
 
 test('queue: an older waiter goes first, one that stopped responding does not hold anybody up', (t) => {
-  const dir = folder(t); const q = new Queue(dir); mkdirSync(dir); const older = join(dir, '1-000000000000001-older'); writeFileSync(older, '');
+  const dir = folder(t); const q = new Queue(dir); mkdirSync(dir); const older = join(dir, '1-000000000000001-00000000000000000001-0000000a'); writeFileSync(older, '');
   let tries = 0; const begin = performance.now();
   assert.equal(q.take(() => { tries += 1; return true; }, { ms: 5000 }), true);
   const waited = performance.now() - begin; assert.ok(waited > 300 && waited < 3000, `waited ${waited} ms`); assert.equal(tries, 1, 'did not even try before that');
@@ -22,12 +22,12 @@ test('queue: an older waiter goes first, one that stopped responding does not ho
   // A stop or a withdrawal does not wait behind ordinary work.
   writeFileSync(older, ''); const t0 = performance.now(); assert.equal(q.take(() => true, { ms: 5000, urgent: true }), true); assert.ok(performance.now() - t0 < 200);
   rmSync(older); // The clock was ahead when its owner died. Such a ticket holds up nobody.
-  const later = new Date(Date.now() + 3_600_000); const planted = join(dir, '0-000000000000001-planted'); writeFileSync(planted, ''); utimesSync(planted, later, later);
+  const later = new Date(Date.now() + 3_600_000); const planted = join(dir, '0-000000000000001-00000000000000000001-0000000b'); writeFileSync(planted, ''); utimesSync(planted, later, later);
   const t1 = performance.now(); assert.equal(q.take(() => true, { ms: 5000 }), true); assert.ok(performance.now() - t1 < 200); assert.deepEqual(readdirSync(dir), []);
 });
 
 test('queue: a ticket that somebody keeps fresh delays a withdrawal by a second, and everybody else by four', async (t) => {
-  const dir = folder(t); mkdirSync(dir); const forged = join(dir, '0-000000000000001-forged'); writeFileSync(forged, '');
+  const dir = folder(t); mkdirSync(dir); const forged = join(dir, '0-000000000000001-00000000000000000001-0000000c'); writeFileSync(forged, '');
   const p = spawn(process.execPath, ['-e', `const fs = require('fs'); setInterval(() => fs.writeFileSync(${JSON.stringify(forged)}, ''), 20); process.stdout.write('x')`], { stdio: ['ignore', 'pipe', 'ignore'] });
   t.after(() => new Promise((ok) => { p.once('close', ok); p.kill('SIGKILL'); })); await new Promise((ok) => { p.stdout.once('data', ok); });
   const time = (urgent) => { const at = performance.now(); assert.equal(new Queue(dir).take(() => true, { ms: 10_000, urgent }), true); return performance.now() - at; };
@@ -71,6 +71,22 @@ test('stop: a crash while refusals are taken over loses none and doubles none', 
   const text = readdirSync(h.dirs.anchorDir); assert.ok(text.some((n) => n.startsWith('refused.taken-')));
   a.noteRefusal({ event: 'authorize', code: 'halted', n: 4 });
   a.recordRefusals(); assert.deepEqual(events(a, 'stop.refusals').map((e) => e.entries).sort(), [1, 4]); assert.equal(a.refusalsPending(), false);
+});
+
+test('side files: a link leads nowhere, and foreign files stay', (t) => {
+  const h = harness(t); const dir = h.dirs.anchorDir; const other = join(h.root, 'other'); mkdirSync(other); const old = new Date(Date.now() - 3_600_000);
+  for (const n of ['.env', '00.txt']) { writeFileSync(join(other, n), 'keep'); utimesSync(join(other, n), old, old); }
+  rmSync(join(dir, 'waiting'), { recursive: true, force: true }); symlinkSync(other, join(dir, 'waiting')); symlinkSync(join(other, '.env'), join(dir, 'refused'));
+  const q = new Queue(join(dir, 'waiting')); let n = 0; assert.equal(q.take(() => { n += 1; return n > 5; }, { ms: 2000 }), true);
+  h.broker.announceHalt(); h.authority.noteRefusal({ event: 'authorize', code: 'halted' }); h.broker.halt({ by: 'owner-1', reason: 'drill' });
+  assert.deepEqual([h.authority.meta().halted, readdirSync(other).sort(), readFileSync(join(other, '.env'), 'utf8')], [1, ['.env', '00.txt'], 'keep']);
+  // In the real folder, too, only tickets are removed.
+  const real = join(h.root, 'real'); mkdirSync(real); writeFileSync(join(real, '00.txt'), ''); utimesSync(join(real, '00.txt'), old, old); n = 0; new Queue(real).take(() => { n += 1; return n > 3; }, { ms: 2000 }); assert.deepEqual(readdirSync(real), ['00.txt']);
+});
+
+test('stop: a forged line cannot pose as an entry of the audit itself', (t) => {
+  const h = harness(t); h.authority.announceStop(); writeFileSync(join(h.dirs.anchorDir, 'refused'), ['audit.broken', 'recovered', 'stop.refusals'].map((event) => `${JSON.stringify({ at: 1, event, lost_audit_entries: 5, until: 'x' })}\n`).join(''));
+  h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.equal(h.authority.verifyAudit().ok, true); assert.deepEqual([events(h.authority, 'audit.broken').length, events(h.authority, 'recovered').length, events(h.authority, 'stop.refused').length], [0, 0, 3]); assert.equal(h.resume().code, 'allowed');
 });
 
 test('stop: odd lines in the refusal log are counted and never keep the rest out', (t) => {

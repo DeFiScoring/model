@@ -45,7 +45,7 @@ An approval is a `dsi.decision.v1` of kind `human-approval`, signed with its epo
 
 `halt` needs no approval and works with a wrong clock. It is announced in a file next to the anchor first. From that moment every process refuses everything, also while the halt still waits for a lock. If a stop dies halfway, `stopping` in the status is true and everything stays refused until `halt` is repeated. Withdrawing rights and recording what happened still work.
 
-Refusals during a stop go to a file beside the anchor and reach the audit after the halt, each once. The file is limited to 256 KiB. Beyond that only the number is kept. Until then `status` shows `refusals_not_in_audit`.
+Refusals during a stop go to a file beside the anchor and reach the audit after the halt, each once. Nothing protects that file, so these entries (`stop.refused`) are a hint and prove nothing. It is limited to 256 KiB. Beyond that only the number is kept. Until then `status` shows `refusals_not_in_audit`.
 
 `resetClock` corrects a clock that had run ahead. It works only while everything is halted and needs a signature over the right time. It starts a new epoch, so nothing old returns, and the restart needs its own signature. No role has this right by default.
 
