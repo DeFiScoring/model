@@ -1,6 +1,7 @@
 // Carries out one operation at most once: announce it in the ledger, send it, record the outcome.
 // When the outcome is unclear it looks before it does anything else. See OPERATIONS for what may be sent again.
 import { fail } from "../lib/errors.mjs";
+import { AuthorityPort } from "./port.mjs";
 import { GitHubSimulator, TransportError } from "./simulator.mjs";
 import { marker, operationKey, OPERATIONS, SETTLED_MS } from "./operations.mjs";
 import { LIMITS } from "./states.mjs";
@@ -32,7 +33,7 @@ export class Executor {
   /** crash(point, kind) may throw to imitate a process that dies. It is null outside tests. */
   constructor({ ledger, transport, authority, clock, actor, crash = null }) {
     if (Object.getPrototypeOf(transport ?? {}) !== GitHubSimulator.prototype || Object.hasOwn(transport, "send") || transport.kind !== "simulation") fail("refused", "live_transport_disabled");
-    if (authority?.kind !== "mock") fail("refused", "authority_integration_pending");
+    if (authority?.kind !== "mock" && Object.getPrototypeOf(authority ?? {}) !== AuthorityPort.prototype) fail("refused", "authority_integration_pending");
     Object.assign(this, { ledger, transport, authority, clock, actor, crash: crash ?? (() => {}) });
     this.look = (wf, key, kind, args) => lookup(transport, wf, key, kind, args, actor.id);
   }
@@ -57,6 +58,7 @@ export class Executor {
       const attempt = (o?.attempts ?? 0) + 1;
       // An effect without a ledger entry: a restored history, or something that has already been undone.
       const grant = this.authority.authorize({ actor: this.actor.id, operation: kind, workflow: wf, key, attempt }, clock.now());
+      if (grant.code === "authority_halted") fail("refused", "emergency_stop");
       if (grant.decision !== "allow") throw new Escalation(grant.code);
       this.crash("before_intent", kind);
       try { ledger.intend(wf, fence, { key, kind, args, grant: grant.id }, clock.now()); } catch (e) { if (["attempts_exhausted", "operation_budget_exhausted"].includes(e.code)) throw new Escalation(e.code); throw e; }
@@ -65,7 +67,7 @@ export class Executor {
       let result;
       try {
         // As close to the effect as it can be: a stop, or another worker that took over while this one slept.
-        const why = ledger.refusal(wf, fence, key, attempt, clock.now());
+        const why = ledger.refusal(wf, fence, key, attempt, clock.now()) ?? (this.authority.halted?.() ? "emergency_stop" : null);
         if (why === "emergency_stop") { ledger.settle(wf, key, { state: "rejected", code: why, via: "not_sent", attempt }, clock.now()); fail("refused", why); }
         if (why) fail("drift", why);
         result = await t.send({ kind, args: sent, by: this.actor.id, key, workflow: wf });

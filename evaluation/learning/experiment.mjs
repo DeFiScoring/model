@@ -7,13 +7,17 @@ import { canonicalJson, compare, digest, isDigest, seal, sealed, utcMs } from ".
 import { flawlessN, wilson } from "../../src/validation/kernel/stats.mjs";
 import { PARAMETERS, answersCovered } from "../protocol/contamination.mjs";
 import { isIdentity } from "../protocol/holdout.mjs";
+import { OPTION_DETAILS } from "./options.mjs";
 import { trace } from "./rights.mjs";
 
 /** One lost case of these kinds rejects an option, whatever the average says. */
 export const GUARDED_KINDS = Object.freeze(["domain-calculation", "chain-reconstruction", "security"]);
-/** From the simplest to the most complex. Only the last one changes weights. */
-export const OPTIONS = Object.freeze(["prompt-constraint", "deterministic-tool", "retrieval", "adapter"]);
-export const WEIGHT_CHANGING = Object.freeze(["adapter"]);
+/** From the simplest to the most complex, with what each one needs, in options.mjs. The last three change weights. */
+export const OPTIONS = Object.freeze(OPTION_DETAILS.map((o) => o.option));
+export const WEIGHT_CHANGING = Object.freeze(OPTION_DETAILS.filter((o) => o.changes_weights).map((o) => o.option));
+const PURPOSE = Object.fromEntries(OPTION_DETAILS.map((o) => [o.option, o.right]));
+/** A gap has to stay for this many periods before a weight change may be discussed. Proposed here, for the owner to decide. */
+export const PERSISTENT_PERIODS = 3;
 
 /**
  * errors: aggregate rows { category, families, cases, periods } from scored
@@ -36,11 +40,15 @@ const FIELDS = ["schema", "gap", "hypothesis", "metric", "min_effect", "option",
 export function proposalProblems(p, { results = new Map(), records = null, now = null } = {}) {
   if (!p || typeof p !== "object") return ["proposal_missing"];
   const out = FIELDS.filter((k) => !(k in p)).map((k) => `field_missing:${k}`);
-  for (const k of Object.keys(p)) if (!FIELDS.includes(k)) out.push(`field_unknown:${k}`);
+  for (const k of Object.keys(p)) if (!FIELDS.includes(k) && k !== "teacher") out.push(`field_unknown:${k}`);
   if (out.length) return out;
   if (p.schema !== "dsi.learning-proposal/1" || !sealed(p)) out.push("proposal_not_sealed");
   if (!OPTIONS.includes(p.option)) out.push("option_unknown");
   if (!p.gap?.category || !recurringGap([p.gap])) out.push("no_recurring_gap");
+  if (WEIGHT_CHANGING.includes(p.option) && !(p.gap?.periods >= PERSISTENT_PERIODS)) out.push("gap_not_persistent");
+  // Distillation copies another model. Its terms decide whether that is allowed, and its outputs are data with an owner.
+  const T = p.teacher;
+  if (p.option === "distillation" ? !(T && isDigest(T.model_digest) && T.hosted === false && T.output_use_permitted === true && typeof T.terms_reference === "string" && T.terms_reference) : T !== undefined) out.push(p.option === "distillation" ? "teacher_rights_missing" : "teacher_not_applicable");
   if (typeof p.hypothesis !== "string" || !p.hypothesis || !p.metric) out.push("hypothesis_missing");
   if (!(typeof p.min_effect === "number" && p.min_effect > 0 && p.min_effect < 1)) out.push("effect_size_undeclared");
   if (!p.control || p.control.changes_weights !== false || !isDigest(p.control.config_digest)) out.push("no_training_control_missing");
@@ -52,7 +60,7 @@ export function proposalProblems(p, { results = new Map(), records = null, now =
     else if (r.verdict === "effective") out.push(`simpler_option_is_effective:${o}`);
     else if (r.verdict === "uncertain") out.push(`simpler_option_undecided:${o}`);
   }
-  const t = p.rights_trace, purpose = { "prompt-constraint": "prompt-example", "deterministic-tool": "tool-fixture", retrieval: "retrieve", adapter: "train-experiment" }[p.option];
+  const t = p.rights_trace, purpose = PURPOSE[p.option];
   if (!t || !sealed(t) || t.schema !== "dsi.rights-trace/1") out.push("rights_trace_missing");
   else { if (t.purpose !== purpose) out.push("rights_for_other_purpose"); if (Object.keys(t.refused ?? { unknown: 1 }).length) out.push("records_without_rights"); if (!t.usable?.length) out.push("no_usable_records");
     else { let again = null; try { again = trace(records, t.usable, { purpose, now }); } catch { /* reported below */ } if (!again || again.records_digest !== t.records_digest) out.push("rights_not_rechecked"); else if (Object.keys(again.refused).length) out.push("rights_no_longer_valid"); } }

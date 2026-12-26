@@ -45,15 +45,15 @@ export function corpusScanProblems(scan, { corpora, records }) {
   return p;
 }
 
-/** The shared meter of one task. Every call of every member of an arm draws on it. */
+/** The shared meter of one task. Every call of every member of an arm draws on it. Peak memory is the largest reported by a member, and unknown when one does not report it. */
 export function meter(budget) {
-  const used = { calls: 0, tokens_in: 0, tokens_out: 0, cost_usd: 0, unknown: false, open: 0 };
+  const used = { calls: 0, tokens_in: 0, tokens_out: 0, cost_usd: 0, unknown: false, open: 0, peak_bytes: 0 };
   return {
     used,
     /** Call before a model or tool call. Throws when the budget is spent. */
     begin() { if (used.calls >= budget.max_calls || used.tokens_in + used.tokens_out >= budget.max_tokens || (budget.max_cost_usd > 0 && used.cost_usd >= budget.max_cost_usd)) throw Object.assign(new Error("budget_exhausted"), { code: "budget_exhausted" }); used.calls++; used.open++; },
     /** Call after it with what it used. An unknown amount makes the totals unknown, not zero. */
-    end(u) { used.open--; for (const k of USAGE) if (Number.isFinite(u?.[k]) && u[k] >= 0) used[k] += u[k]; else used.unknown = true; },
+    end(u) { used.open--; for (const k of USAGE) if (Number.isFinite(u?.[k]) && u[k] >= 0) used[k] += u[k]; else used.unknown = true; const b = u?.peak_bytes; used.peak_bytes = used.peak_bytes === null || !Number.isSafeInteger(b) || b < 0 ? null : Math.max(used.peak_bytes, b); },
     /** A call that failed or is still running has used something that nobody reported. */
     known: () => !used.unknown && used.open === 0,
     over: () => used.tokens_in + used.tokens_out > budget.max_tokens || used.cost_usd > budget.max_cost_usd,
@@ -100,7 +100,7 @@ export async function runArm(arm, tasks, { budget, environment, monotonic, slots
     } catch (e) { outcome = e?.code === "timeout" ? "timeout" : "error"; detail = e?.code === "budget_exhausted" ? "budget_exhausted" : outcome === "timeout" ? null : "adapter_failed"; }
     finally { closed = true; clearTimeout(timer); ctl.abort(); }
     const known = m.known() && (m.used.calls > 0 || arm.no_members === true);
-    results.push({ task: task.id, outcome, detail, submission, latency_ms: Math.max(0, Math.round(monotonic() - start)), usage: { calls: m.used.calls, tokens: known ? m.used.tokens_in + m.used.tokens_out : null, cost_usd: known ? m.used.cost_usd : null }, actions: arm.logs_actions && outcome !== "timeout" && m.used.open === 0 ? [...actions] : null });
+    results.push({ task: task.id, outcome, detail, submission, latency_ms: Math.max(0, Math.round(monotonic() - start)), usage: { calls: m.used.calls, tokens: known ? m.used.tokens_in + m.used.tokens_out : null, cost_usd: known ? m.used.cost_usd : null }, peak_bytes: known && m.used.calls > 0 ? m.used.peak_bytes : null, actions: arm.logs_actions && outcome !== "timeout" && m.used.open === 0 ? [...actions] : null });
   }
   finished = true; for (const r of results) if (late.has(r.task)) r.actions = null;
   return seal({ ...head, status: "completed", reason: null, evidence: arm.evidence, config_digest: arm.config_digest, corpus_scan_digest: arm.corpus?.scan?.digest ?? null, results });

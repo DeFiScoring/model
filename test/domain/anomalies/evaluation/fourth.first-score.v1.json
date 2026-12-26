@@ -1,0 +1,3284 @@
+{
+ "schema": "dsi.anomaly-first-score/1",
+ "note": "The only independent score on this set. The classifier had not changed since the third set was scored and its files equal those at classifier_commit.",
+ "classifier_commit": "194aad0",
+ "set_digest": "49a500ba46b69e59cbf28d08fac00e45a048ec55c0b3ee0da1685536855d10a0",
+ "classifier": {
+  "schema": "dsi.anomaly-evaluation/1",
+  "set": "fourth",
+  "method": "mad",
+  "output_digest": "0d027247e703ecd278cbe6425fd383acc7ec483b2977db97be7c616335cef37c",
+  "scenarios": 128,
+  "overall": {
+   "recall": {
+    "k": 132,
+    "n": 136,
+    "rate": 0.971,
+    "ci95": [
+     0.927,
+     0.989
+    ]
+   },
+   "false_negative_rate": 0.029,
+   "time_right": {
+    "k": 2801,
+    "n": 3180,
+    "rate": 0.881,
+    "ci95": [
+     0.869,
+     0.892
+    ]
+   },
+   "found_only_beside": 0,
+   "precision": {
+    "k": 113,
+    "n": 150,
+    "rate": 0.753,
+    "ci95": [
+     0.679,
+     0.815
+    ]
+   },
+   "tick_precision": {
+    "k": 2612,
+    "n": 2652,
+    "rate": 0.985,
+    "ci95": [
+     0.98,
+     0.989
+    ]
+   },
+   "alarm_ticks_after_end": 56,
+   "false_positive_rate": {
+    "k": 40,
+    "n": 23906,
+    "rate": 0.002,
+    "ci95": [
+     0.001,
+     0.002
+    ]
+   },
+   "latency_ticks": {
+    "median": 2,
+    "max": 21
+   },
+   "abstention_in_incidents": {
+    "k": 180,
+    "n": 3180,
+    "rate": 0.057,
+    "ci95": [
+     0.049,
+     0.065
+    ]
+   },
+   "abstention_in_quiet": {
+    "k": 469,
+    "n": 23906,
+    "rate": 0.02,
+    "ci95": [
+     0.018,
+     0.021
+    ]
+   },
+   "wrong_ticks": {
+    "k": 0,
+    "n": 3180,
+    "rate": 0,
+    "ci95": [
+     0,
+     0.001
+    ]
+   },
+   "cause_named": {
+    "k": 20,
+    "n": 132,
+    "rate": 0.152,
+    "ci95": [
+     0.1,
+     0.222
+    ]
+   },
+   "correction_accuracy": {
+    "k": 41,
+    "n": 83,
+    "rate": 0.494,
+    "ci95": [
+     0.389,
+     0.599
+    ]
+   }
+  },
+  "by_category": {
+   "chain_incident": {
+    "recall": {
+     "k": 12,
+     "n": 12,
+     "rate": 1,
+     "ci95": [
+      0.758,
+      1
+     ]
+    },
+    "precision": {
+     "k": 12,
+     "n": 12,
+     "rate": 1,
+     "ci95": [
+      0.758,
+      1
+     ]
+    }
+   },
+   "legitimate_change": {
+    "recall": {
+     "k": 28,
+     "n": 28,
+     "rate": 1,
+     "ci95": [
+      0.879,
+      1
+     ]
+    },
+    "precision": {
+     "k": 28,
+     "n": 28,
+     "rate": 1,
+     "ci95": [
+      0.879,
+      1
+     ]
+    }
+   },
+   "model_revision": {
+    "recall": {
+     "k": 12,
+     "n": 12,
+     "rate": 1,
+     "ci95": [
+      0.758,
+      1
+     ]
+    },
+    "precision": {
+     "k": 12,
+     "n": 12,
+     "rate": 1,
+     "ci95": [
+      0.758,
+      1
+     ]
+    }
+   },
+   "provider_incident": {
+    "recall": {
+     "k": 48,
+     "n": 48,
+     "rate": 1,
+     "ci95": [
+      0.926,
+      1
+     ]
+    },
+    "precision": {
+     "k": 45,
+     "n": 82,
+     "rate": 0.549,
+     "ci95": [
+      0.441,
+      0.652
+     ]
+    }
+   },
+   "shared_upstream_failure": {
+    "recall": {
+     "k": 20,
+     "n": 24,
+     "rate": 0.833,
+     "ci95": [
+      0.641,
+      0.933
+     ]
+    },
+    "precision": {
+     "k": 16,
+     "n": 16,
+     "rate": 1,
+     "ci95": [
+      0.806,
+      1
+     ]
+    }
+   },
+   "unknown": {
+    "recall": {
+     "k": 12,
+     "n": 12,
+     "rate": 1,
+     "ci95": [
+      0.758,
+      1
+     ]
+    },
+    "precision": null
+   }
+  },
+  "by_family": {
+   "batches_for_some_values": {
+    "recall": {
+     "k": 12,
+     "n": 12,
+     "rate": 1,
+     "ci95": [
+      0.758,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 60,
+     "n": 64,
+     "rate": 0.938,
+     "ci95": [
+      0.85,
+      0.975
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 60,
+     "n": 60,
+     "rate": 1,
+     "ci95": [
+      0.94,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 848,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 2
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 64,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.057
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 848,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 64,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.057
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 12,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.242
+     ]
+    },
+    "correction_accuracy": {
+     "k": 4,
+     "n": 40,
+     "rate": 0.1,
+     "ci95": [
+      0.04,
+      0.231
+     ]
+    }
+   },
+   "correction_withdrawn": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 39,
+     "n": 43,
+     "rate": 0.907,
+     "ci95": [
+      0.784,
+      0.963
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 6,
+     "rate": 0.667,
+     "ci95": [
+      0.3,
+      0.903
+     ]
+    },
+    "tick_precision": {
+     "k": 39,
+     "n": 39,
+     "rate": 1,
+     "ci95": [
+      0.91,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 3,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 869,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": 2,
+     "max": 2
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 43,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.082
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 869,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 43,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.082
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 37,
+     "n": 43,
+     "rate": 0.86,
+     "ci95": [
+      0.727,
+      0.934
+     ]
+    }
+   },
+   "dark_inside_silence": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 29,
+     "n": 41,
+     "rate": 0.707,
+     "ci95": [
+      0.555,
+      0.824
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 871,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": 4,
+     "max": 4
+    },
+    "abstention_in_incidents": {
+     "k": 29,
+     "n": 41,
+     "rate": 0.707,
+     "ci95": [
+      0.555,
+      0.824
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 44,
+     "n": 871,
+     "rate": 0.051,
+     "ci95": [
+      0.038,
+      0.067
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 41,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.086
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "fast_chain_one_feed_behind": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 148,
+     "n": 148,
+     "rate": 1,
+     "ci95": [
+      0.975,
+      1
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 148,
+     "n": 148,
+     "rate": 1,
+     "ci95": [
+      0.975,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 716,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 148,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.025
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 716,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 148,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.025
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 8,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.324
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "move_between_sparse_updates": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 24,
+     "n": 24,
+     "rate": 1,
+     "ci95": [
+      0.862,
+      1
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 24,
+     "n": 24,
+     "rate": 1,
+     "ci95": [
+      0.862,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 4,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 408,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.009
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 24,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.138
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 408,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.009
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 24,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.138
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "new_model_during_move": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 77,
+     "n": 105,
+     "rate": 0.733,
+     "ci95": [
+      0.642,
+      0.809
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 77,
+     "n": 77,
+     "rate": 1,
+     "ci95": [
+      0.952,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 32,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 759,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 8
+    },
+    "abstention_in_incidents": {
+     "k": 28,
+     "n": 105,
+     "rate": 0.267,
+     "ci95": [
+      0.191,
+      0.358
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 759,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 105,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.035
+     ]
+    },
+    "cause_named": {
+     "k": 4,
+     "n": 8,
+     "rate": 0.5,
+     "ci95": [
+      0.215,
+      0.785
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "one_restates_its_past": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 756,
+     "n": 756,
+     "rate": 1,
+     "ci95": [
+      0.995,
+      1
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 756,
+     "n": 756,
+     "rate": 1,
+     "ci95": [
+      0.995,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 204,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.018
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 756,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 204,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.018
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 756,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "cause_named": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "outage_inside_silence": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 101,
+     "n": 105,
+     "rate": 0.962,
+     "ci95": [
+      0.906,
+      0.985
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 101,
+     "n": 101,
+     "rate": 1,
+     "ci95": [
+      0.963,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 807,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 2,
+     "max": 2
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 105,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.035
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 115,
+     "n": 807,
+     "rate": 0.143,
+     "ci95": [
+      0.12,
+      0.168
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 105,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.035
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "pow_chain_halts": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 145,
+     "n": 218,
+     "rate": 0.665,
+     "ci95": [
+      0.6,
+      0.724
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 145,
+     "n": 145,
+     "rate": 1,
+     "ci95": [
+      0.974,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 218,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.017
+     ]
+    },
+    "latency_ticks": {
+     "median": 21,
+     "max": 21
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 218,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.017
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 218,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.017
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 218,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.017
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "pow_mirrors_keep_old_block": {
+    "recall": {
+     "k": 4,
+     "n": 8,
+     "rate": 0.5,
+     "ci95": [
+      0.215,
+      0.785
+     ]
+    },
+    "false_negative_rate": 0.5,
+    "time_right": {
+     "k": 37,
+     "n": 152,
+     "rate": 0.243,
+     "ci95": [
+      0.182,
+      0.317
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 280,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.014
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 152,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.025
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 280,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.014
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 152,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.025
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_always_volatile": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_bursts": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 16,
+     "n": 960,
+     "rate": 0.017,
+     "ci95": [
+      0.01,
+      0.027
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_correction_batches": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_fast_blocks": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_known_models_alternate": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_longest_silence": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 294,
+     "n": 960,
+     "rate": 0.306,
+     "ci95": [
+      0.278,
+      0.336
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_pow_long_wait": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 480,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.008
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 480,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.008
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_random_gaps": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 15,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.204
+     ]
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 15,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.204
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 15,
+     "n": 960,
+     "rate": 0.016,
+     "ci95": [
+      0.009,
+      0.026
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_steady_trend": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_ten_minute_readings": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 480,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.008
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 480,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.008
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_three_known_levels": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "quiet_uneven_blocks": {
+    "recall": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "false_negative_rate": null,
+    "time_right": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "tick_precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "latency_ticks": {
+     "median": null,
+     "max": null
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 960,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.004
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "random_gaps_then_outage": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 230,
+     "n": 230,
+     "rate": 1,
+     "ci95": [
+      0.984,
+      1
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 0,
+     "n": 20,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.161
+     ]
+    },
+    "tick_precision": {
+     "k": 230,
+     "n": 255,
+     "rate": 0.902,
+     "ci95": [
+      0.859,
+      0.933
+     ]
+    },
+    "alarm_ticks_after_end": 1,
+    "false_positive_rate": {
+     "k": 25,
+     "n": 634,
+     "rate": 0.039,
+     "ci95": [
+      0.027,
+      0.058
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 230,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.016
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 634,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.006
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 230,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.016
+     ]
+    },
+    "cause_named": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "sparse_source_wrong": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 85,
+     "n": 168,
+     "rate": 0.506,
+     "ci95": [
+      0.431,
+      0.581
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 17,
+     "n": 17,
+     "rate": 1,
+     "ci95": [
+      0.816,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 85,
+     "n": 85,
+     "rate": 1,
+     "ci95": [
+      0.957,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 744,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 9,
+     "max": 9
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 168,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.022
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 744,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 168,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.022
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "split_here_move_there": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 98,
+     "n": 102,
+     "rate": 0.961,
+     "ci95": [
+      0.903,
+      0.985
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 24,
+     "n": 24,
+     "rate": 1,
+     "ci95": [
+      0.862,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 4,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 762,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 2
+    },
+    "abstention_in_incidents": {
+     "k": 74,
+     "n": 102,
+     "rate": 0.725,
+     "ci95": [
+      0.632,
+      0.803
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 762,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 102,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.036
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 8,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.324
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "step_then_half_back": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 48,
+     "n": 48,
+     "rate": 1,
+     "ci95": [
+      0.926,
+      1
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 48,
+     "n": 48,
+     "rate": 1,
+     "ci95": [
+      0.926,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 8,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 816,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 48,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.074
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 816,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 48,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.074
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 8,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.324
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "three_ways_then_one_apart": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 95,
+     "n": 103,
+     "rate": 0.922,
+     "ci95": [
+      0.854,
+      0.96
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 46,
+     "n": 46,
+     "rate": 1,
+     "ci95": [
+      0.923,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 809,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 2,
+     "max": 2
+    },
+    "abstention_in_incidents": {
+     "k": 49,
+     "n": 103,
+     "rate": 0.476,
+     "ci95": [
+      0.382,
+      0.571
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 809,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 103,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.036
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 8,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.324
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "trend_speeds_up": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 70,
+     "n": 70,
+     "rate": 1,
+     "ci95": [
+      0.948,
+      1
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 70,
+     "n": 70,
+     "rate": 1,
+     "ci95": [
+      0.948,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 4,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 842,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 70,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.052
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 842,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 70,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.052
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "twin_stays_right": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 84,
+     "n": 88,
+     "rate": 0.955,
+     "ci95": [
+      0.889,
+      0.982
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 84,
+     "n": 84,
+     "rate": 1,
+     "ci95": [
+      0.956,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 824,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 2,
+     "max": 2
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 88,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.042
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 824,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 88,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.042
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "two_second_chain_halts": {
+    "recall": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 120,
+     "n": 144,
+     "rate": 0.833,
+     "ci95": [
+      0.764,
+      0.885
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 8,
+     "n": 8,
+     "rate": 1,
+     "ci95": [
+      0.676,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 120,
+     "n": 120,
+     "rate": 1,
+     "ci95": [
+      0.969,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 720,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "latency_ticks": {
+     "median": 4,
+     "max": 4
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 144,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.026
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 720,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.005
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 144,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.026
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 8,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.324
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "two_upstreams_in_turn": {
+    "recall": {
+     "k": 16,
+     "n": 16,
+     "rate": 1,
+     "ci95": [
+      0.806,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 180,
+     "n": 196,
+     "rate": 0.918,
+     "ci95": [
+      0.872,
+      0.949
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 16,
+     "n": 16,
+     "rate": 1,
+     "ci95": [
+      0.806,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 180,
+     "n": 180,
+     "rate": 1,
+     "ci95": [
+      0.979,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 630,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.006
+     ]
+    },
+    "latency_ticks": {
+     "median": 2,
+     "max": 2
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 196,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.019
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 630,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.006
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 196,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.019
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 16,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.194
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "volatility_stays_high": {
+    "recall": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "false_negative_rate": 0,
+    "time_right": {
+     "k": 375,
+     "n": 375,
+     "rate": 1,
+     "ci95": [
+      0.99,
+      1
+     ]
+    },
+    "found_only_beside": 0,
+    "precision": {
+     "k": 4,
+     "n": 4,
+     "rate": 1,
+     "ci95": [
+      0.51,
+      1
+     ]
+    },
+    "tick_precision": {
+     "k": 375,
+     "n": 375,
+     "rate": 1,
+     "ci95": [
+      0.99,
+      1
+     ]
+    },
+    "alarm_ticks_after_end": 0,
+    "false_positive_rate": {
+     "k": 0,
+     "n": 585,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.007
+     ]
+    },
+    "latency_ticks": {
+     "median": 1,
+     "max": 1
+    },
+    "abstention_in_incidents": {
+     "k": 0,
+     "n": 375,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.01
+     ]
+    },
+    "abstention_in_quiet": {
+     "k": 0,
+     "n": 585,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.007
+     ]
+    },
+    "wrong_ticks": {
+     "k": 0,
+     "n": 375,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.01
+     ]
+    },
+    "cause_named": {
+     "k": 0,
+     "n": 4,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.49
+     ]
+    },
+    "correction_accuracy": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   }
+  },
+  "by_certainty": {
+   "high": {
+    "k": 97,
+    "n": 134,
+    "rate": 0.724,
+    "ci95": [
+     0.643,
+     0.793
+    ]
+   },
+   "limited": {
+    "k": 16,
+    "n": 16,
+    "rate": 1,
+    "ci95": [
+     0.806,
+     1
+    ]
+   }
+  },
+  "lead_over_simple": {
+   "both": 44,
+   "median_lead_ticks": 0,
+   "earlier": 10,
+   "same": 18,
+   "later": 16,
+   "only_ours": 88,
+   "only_other": 0
+  }
+ },
+ "simple_monitor": {
+  "output_digest": "eb230692a50d4b46d04c29adfc64bac99a96490ccdbee1710d6ca5b742f28c4f",
+  "overall": {
+   "recall": {
+    "k": 38,
+    "n": 136,
+    "rate": 0.279,
+    "ci95": [
+     0.211,
+     0.36
+    ]
+   },
+   "false_negative_rate": 0.721,
+   "time_right": {
+    "k": 554,
+    "n": 3180,
+    "rate": 0.174,
+    "ci95": [
+     0.161,
+     0.188
+    ]
+   },
+   "found_only_beside": 0,
+   "precision": {
+    "k": 32,
+    "n": 261,
+    "rate": 0.123,
+    "ci95": [
+     0.088,
+     0.168
+    ]
+   },
+   "tick_precision": {
+    "k": 517,
+    "n": 2671,
+    "rate": 0.194,
+    "ci95": [
+     0.179,
+     0.209
+    ]
+   },
+   "alarm_ticks_after_end": 89,
+   "false_positive_rate": {
+    "k": 2009,
+    "n": 23906,
+    "rate": 0.084,
+    "ci95": [
+     0.081,
+     0.088
+    ]
+   },
+   "latency_ticks": {
+    "median": 1,
+    "max": 27
+   },
+   "abstention_in_incidents": {
+    "k": 0,
+    "n": 3180,
+    "rate": 0,
+    "ci95": [
+     0,
+     0.001
+    ]
+   },
+   "abstention_in_quiet": {
+    "k": 0,
+    "n": 23906,
+    "rate": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "wrong_ticks": {
+    "k": 145,
+    "n": 3180,
+    "rate": 0.046,
+    "ci95": [
+     0.039,
+     0.053
+    ]
+   },
+   "cause_named": {
+    "k": 0,
+    "n": 38,
+    "rate": 0,
+    "ci95": [
+     0,
+     0.092
+    ]
+   },
+   "correction_accuracy": {
+    "k": 49,
+    "n": 83,
+    "rate": 0.59,
+    "ci95": [
+     0.483,
+     0.69
+    ]
+   }
+  },
+  "by_category": {
+   "chain_incident": {
+    "recall": {
+     "k": 0,
+     "n": 12,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.242
+     ]
+    },
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "legitimate_change": {
+    "recall": {
+     "k": 22,
+     "n": 28,
+     "rate": 0.786,
+     "ci95": [
+      0.605,
+      0.898
+     ]
+    },
+    "precision": {
+     "k": 22,
+     "n": 30,
+     "rate": 0.733,
+     "ci95": [
+      0.556,
+      0.858
+     ]
+    }
+   },
+   "model_revision": {
+    "recall": {
+     "k": 0,
+     "n": 12,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.242
+     ]
+    },
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "provider_incident": {
+    "recall": {
+     "k": 12,
+     "n": 48,
+     "rate": 0.25,
+     "ci95": [
+      0.149,
+      0.388
+     ]
+    },
+    "precision": {
+     "k": 10,
+     "n": 231,
+     "rate": 0.043,
+     "ci95": [
+      0.024,
+      0.078
+     ]
+    }
+   },
+   "shared_upstream_failure": {
+    "recall": {
+     "k": 4,
+     "n": 24,
+     "rate": 0.167,
+     "ci95": [
+      0.067,
+      0.359
+     ]
+    },
+    "precision": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "ci95": null
+    }
+   },
+   "unknown": {
+    "recall": {
+     "k": 0,
+     "n": 12,
+     "rate": 0,
+     "ci95": [
+      0,
+      0.242
+     ]
+    },
+    "precision": null
+   }
+  }
+ }
+}

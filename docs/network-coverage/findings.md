@@ -1,8 +1,71 @@
 # Findings
 
-State of 2026-12-25. Website revision: `6f483efd7ae75cefc3a2544af292173508a89386`. Proposed change: website PR 1582 at `63b52140a13e7120e976744206e263e5ac4e7c6d`. The files used here are the same at website `main` on 25 December. All inputs are synthetic. A difference on a synthetic input shows what code does with that input. It does not show that a user saw a wrong value.
+State of 2026-12-25. All inputs are synthetic. A difference on a synthetic input shows what code does with that input. It does not show that a user saw a wrong value. These are findings for the website's owners. Nothing here changes the website.
 
-## 1. Coverage calculator and website PR 1582
+| Revision | Use |
+|---|---|
+| `6f483efd7ae75cefc3a2544af292173508a89386` | First check, sections 3 and 4 |
+| `63b52140a13e7120e976744206e263e5ac4e7c6d` | Website PR 1582 before its merge |
+| `7c638794f5a8fa9101e690931517721b9c13602c` | Website `main` after the merge of PR 1582. **Section 1 describes this one** |
+
+## 1. What still holds on current `main`
+
+"Served" means that `worker/index.js` reaches the code through imports, in a trace over 240 modules. `worker/analysis-workflow-entry.js` was not traced.
+
+| Earlier finding | On current `main` | Kind | Served |
+|---|---|---|---|
+| Zero-threshold collateral in the replay module | **Fixed.** 2,000 of 2,000 cases equal V3.0 | Defect | No |
+| The same in `position-math.js` | **Open.** Wrong average in 652 of 2,000 cases, other verdict in 189 | Defect | No |
+| Aave rounding by version | **Open by design.** V3.0 and v3.7 differ in 317 of 2,000 cases placed at the boundary | Version difference | No |
+| Replacement at the same or a lower height | **Fixed** where the incoming header conflicts with a block we hold | Defect | No |
+| Replacement of finalized history | **Fixed** in the same cases | Defect | No |
+| A source that went back to a block we hold, with nothing above it | **Open.** Answer "none" in 233 of 2,000 cases, 94 of them below a finalized block. The function is not told how high the source is, so it cannot know | Incomplete contract | No |
+| Late older source revision becomes current | **Open.** An envelope has no source revision | Incomplete contract | Only the `fixture` adapter is registered, so no real source uses it |
+| Coverage input checks | **Fixed**, except two below | Defect | No, a research script |
+| Observed basis with a zero shock, shocks above 100%, debt below the smallest unit | **Fixed** | Defect | No |
+
+Two coverage inputs are still accepted: one network with two families (share 0.3125) and a rank that contradicts the cap (share 0.0164). On valid input the calculator and the reference agree in all 1,906 cases, and both decline the other 94.
+
+### The served readers
+
+The product does not use the modules above for its health factors. For Aave it shows the contract's own number. For Compound V3 and Morpho it calculates in `worker/lib/defi.js` and `worker/lib/morpho.js`. These two were run with invented chain answers, through the score pillar, the `/api/defi` handler and the private daily alert check. **With complete answers they are right.** With one failed read they are not:
+
+| One read fails | True health factor | Shown | Consequence |
+|---|---|---|---|
+| Compound: the balance or price of one collateral | 1.8 | 0.9, marked as read | Band "liquidatable" and a pillar of 0, although the contract itself says not liquidatable |
+| Compound: all prices, or the asset list | 1.8 | none | Band "no-debt", although there is debt |
+| Compound: part of the asset list | 1.8 | 0.9 | The short list is kept for seven days, so the error outlives the failure |
+| Compound or Aave: the whole account | any | "no positions found" | Nothing says that the read failed |
+| Morpho: the price | any | no position | A borrower looks like a non-borrower |
+| Alert check: the borrower list | about 1.006 | no borrowers | The empty list is stored for an hour, and the source is given as live |
+| Alert check: one of several chains | 1.008 | the other chains only | The short list is stored for six hours |
+
+**Kind:** implementation defects. A failed read is treated as a zero. **Served:** yes, by import and by running the handlers with stubs. No real request was made, so how often a read fails is not known. Correct in the same runs: a failed Morpho search and a check in which every source failed both give "unknown".
+
+A sufficient rule would be: a number is shown only when every read it needs has succeeded, and a list is stored only when it is complete.
+
+### Morpho: interest since the last update
+
+The contract adds interest before it decides. The product uses the stored totals. It also leaves out the contract's virtual shares, which matters only in nearly empty markets.
+
+| Time since the last update | Largest overstatement of the health factor |
+|---|---|
+| up to 12 s | below 1 ppm |
+| 1 hour | 29 ppm |
+| 1 day | 689 ppm |
+| 7 days | 4,805 ppm |
+
+These hold for generated rates up to about 25% a year. For 2,000 accounts placed at the boundary on purpose, 1,510 were safe in the product and liquidatable in the contract, and 5 were the opposite. That rate says nothing about real accounts.
+
+## 2. Evidence at current `main`
+
+| Evidence | Digest |
+|---|---|
+| Coverage comparison, all revisions | `d9ac07edb1ff6bc11806377a595cc05f6cc172d2a06b51572ad6c7876200515f` |
+| Recheck of the earlier findings | `57d33689bc600c45628596e65278880783b95c776ca7100b3a91b468dfec3171` |
+| Served readers, 2,000 generated accounts | `94cea2c5ec687b82e02aae8549df4c552352cc441fd44a070a04c5d8b33d35aa` |
+
+## 3. First check: coverage calculator and website PR 1582
 
 **Verified.** On 2,000 generated valid snapshots neither revision disagrees with the reference. The 15,248 shares differ by less than 4 parts in 10^16, which is floating-point rounding. In 94 cases the native group has no defined share: the base still answers, and the PR refuses.
 
@@ -23,13 +86,13 @@ Two assets, 5 covered and 3 not covered, give 5/8 = 0.625. Changing one thing gi
 | Unknown home written `Unknown` | 0.625 | 0.625 | refused |
 | Retrieval time `yesterday` | 0.625 | 0.625 | refused |
 
-PR 1582 fixes every problem that #46 names. The last six rows are what it leaves open. The class spelling matters most: the asset silently leaves the denominator. The script is a research tool that people run. It is not a product route.
+PR 1582 at that revision fixes every problem that #46 names and leaves the last six rows open. Four of them were fixed before the merge. The class spelling matters most: the asset silently leaves the denominator. The script is a research tool that people run. It is not a product route.
 
 **The failing website check is not caused by PR 1582.** The `entry-parity` suite gives 162 of 164, with "export: signed in" as the first failure, in three of three runs on the unchanged base and in three of three on the PR. The recorded fixture is out of date: the account export and deletion now include fields for portfolio runs and scenarios. Among first-parent merges the suite passes at `a34801b2` and fails from `9b20e547`, the merge of website PR 1408. The website has since recorded the fixture again: at `4129ab4ef4583ba5b37ebd33cdaed481adb67c01`, on 25 December, the suite passes 164 of 164.
 
-## 2. Differences reported with model PR 52
+## 4. First check: differences reported with model PR 52
 
-"Used by the product" means that `worker/index.js` reaches the calculation. It was traced through imports and callers at the pinned revision. For Aave positions the product shows the health factor that the contract itself returns, so none of the arithmetic below produces it. For Compound V3 and Morpho the product calculates its own. That code was not examined here.
+"Used by the product" means that `worker/index.js` reaches the calculation. It was traced through imports and callers at the pinned revision. For Aave positions the product shows the health factor that the contract itself returns, so none of the arithmetic below produces it. For Compound V3 and Morpho the product calculates its own: see section 1.
 
 | Finding | Result | Class | Used by the product |
 |---|---|---|---|
@@ -38,7 +101,7 @@ PR 1582 fixes every problem that #46 names. The last six rows are what it leaves
 | Rounding in position mathematics | Reproduced | Version difference; the stated relation is exact | No |
 | Replacement at the same or a lower height | Reproduced | Gap in the detection function | No |
 | Replacement of a finalized block at those heights | Reproduced | Same gap | No |
-| Late older source revision becomes current | Reproduced | Limit of the contract | No caller found |
+| Late older source revision becomes current | Reproduced | Limit of the contract | Only with the `fixture` adapter |
 
 ### Aave versions
 
@@ -64,7 +127,7 @@ A source sends 100, corrects it to 101, and its old page with 100 arrives again.
 
 The lending reference here and the one in PR 52 at `9d02f29b332bf3184494eca5e8a2b596d6b2d231` were written separately. On 3,000 generated accounts for each of v3.3 to v3.7, collateral, debt, average threshold and health factor are equal in all 15,000 comparisons. The module is now on `main`, and the tests repeat the comparison on 400 accounts for each release.
 
-## 3. Further observations in the position module
+### Further observations in the position module
 
 It is used by tests and qualification scripts, not by the product.
 
@@ -74,7 +137,7 @@ It is used by tests and qualification scripts, not by the product.
 | Threshold shock of 20,000 basis points | Computes with 200% | Refused, as a leg above 10,000 is |
 | Debt worth less than 0.00000001 | Stops with "Division by zero" | A stated outcome |
 
-## 4. Performance
+## 5. Performance
 
 Node 22.24.0, 2.10 GHz Xeon, median of seven runs in a separate process for each row. Peak memory includes Node itself and the generated input.
 
@@ -93,14 +156,15 @@ Time is close to linear. The native shares of all three agree to twelve decimals
 |---|---|
 | Reference result, 10,000 rows | `ebf5b2601dde467213f1d7062ea7edd34f9d55c66d95ac871ad54c9348c614ad` |
 | Reference result, 20,000 rows | `9d9a7938d5e182a708f6125eca51405e2daf1ccb6df8a5b5d654235b950d7352` |
-| Coverage comparison | `93c8118a9188f74bded07bd3f018abdcb617cdce2bfb52b1edf98d2ad3ca1140` |
+| Coverage comparison, first check | `93c8118a9188f74bded07bd3f018abdcb617cdce2bfb52b1edf98d2ad3ca1140` |
 | Verification of the PR 52 differences | `f9518f44e56986048a78eec464012a4eb5243c7f228cced3ac09bc31ef29ace5` |
 
 The tests catch all 62 deliberate changes to the reference: input 9, time 9, denominator 6, arithmetic 5, ranking 8, policy 2, rounding 6, boundary 9 and history 8.
 
-## 5. Unresolved
+## 6. Unresolved
 
 - Whether any real account has ever held enabled collateral with a zero threshold.
+- How often a chain read fails in production, and so how often the served readers show a wrong value.
 - Whether the website plans to connect the replay, position, fork or ingestion modules to a product route. The findings matter more if it does.
 - The product converts the contract's health factor to a double. A value up to 64 parts in 10^18 below one becomes exactly one. No place where this changes a decision was demonstrated.
 - The historical market-cap snapshot. It needs the authorized file.

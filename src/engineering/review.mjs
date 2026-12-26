@@ -51,7 +51,7 @@ export function verifyPatch({ repo, task, patch, sealed, index, target, author, 
   const add = (id, outcome, run = null, required = true) => checks.push({ id: `check.${id}`, argv: run?.argv ?? null, required, outcome, exit_code: run?.exit_code ?? null, output_digest: run?.output_digest ?? null });
   const bad = patchProblems(patch, task, tree);
   add("patch-limits", bad.length ? "failed" : "passed");
-  let tests = { affected: [], run: [], unrun: [] };
+  let tests = { affected: [], run: [], unrun: [] }, rows = [];
   if (!bad.length) {
     tests = selectTests(index, tree, patch, target.file);
     // A new test file runs on the base too: without the repair it must fail.
@@ -63,8 +63,8 @@ export function verifyPatch({ repo, task, patch, sealed, index, target, author, 
     const targetOnBase = failuresOf([before.get(target.file)]).some((s) => s.digest === target.digest);
     // The base run exits with an error on purpose, so the check compares results and names no command.
     checks.push({ id: "check.fails-before", argv: null, required: true, outcome: targetOnBase ? "passed" : "failed", exit_code: null, output_digest: before.get(target.file).output_digest });
-    const rows = after.get(target.file).tests.filter((t) => t.name === target.test);
-    const fixed = rows.length > 0 && rows.every((t) => t.state === "passed");
+    rows = after.get(target.file).tests.map(({ name, state }) => ({ name, state }));
+    const wanted = rows.filter((t) => t.name === target.test), fixed = wanted.length > 0 && wanted.every((t) => t.state === "passed");
     checks.push({ id: "check.passes-after", argv: null, required: true, outcome: fixed ? "passed" : after.get(target.file).state === "broken" ? "not_run" : "failed", exit_code: null, output_digest: after.get(target.file).output_digest });
     files.forEach((f, i) => {
       const [b, a] = [before.get(f), after.get(f)];
@@ -91,7 +91,7 @@ export function verifyPatch({ repo, task, patch, sealed, index, target, author, 
     author, verifier, independent: author.id.toLowerCase() !== verifier.id.toLowerCase(), checks, counts, result, input_digests: [patchDigest(patch), target.digest].sort(compare), output_digests: [], environment: env,
     limitations: limitations.slice(0, 64), started_at: started, finished_at: finished,
   });
-  return { decision: decide(verifier, sealed, result === "passed" ? "allow" : result === "failed" ? "deny" : "abstain", result === "passed" ? "checks_passed" : bad[0] ?? "checks_not_passed", finished), receipt, tests, problems: bad };
+  return { decision: decide(verifier, sealed, result === "passed" ? "allow" : result === "failed" ? "deny" : "abstain", result === "passed" ? "checks_passed" : bad[0] ?? "checks_not_passed", finished), receipt, tests, problems: bad, target: rows };
 }
 
 const RISKY = [

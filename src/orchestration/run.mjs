@@ -2,6 +2,7 @@
 // The steps are functions that the caller supplies. This file decides order, identity and what each step may see.
 import { canonical } from "../lib/canonical.mjs";
 import { DsiError, fail } from "../lib/errors.mjs";
+import { leaseWhenFree } from "./queue.mjs";
 
 const freeze = (v) => { if (v && typeof v === "object") { Object.values(v).forEach(freeze); Object.freeze(v); } return v; };
 const copy = (v) => freeze(JSON.parse(canonical(v)));
@@ -13,15 +14,19 @@ const copy = (v) => freeze(JSON.parse(canonical(v)));
  *   verify:  async (context) → { decision, receipt }
  *   security: async (context) → { decision }
  * }
+ * @param waitMs wait this long for a busy worktree, in order. 0 refuses at once.
+ * @param stopped () → null or a code, for example from the authority: () => (meta().halted ? "halted" : null)
  * @returns { task, specialist_called, facts }
  */
-export async function runTask({ store, id, writer, worktree, ttlMs = 60000, steps, clock }) {
+export async function runTask({ store, id, writer, worktree, ttlMs = 60000, waitMs = 0, signal, stopped = () => null, steps, clock }) {
   for (const s of ["verify", "security"]) if (typeof steps[s] !== "function") fail("unavailable", "reviewer_missing", s);
   if (steps.verify === steps.write || steps.security === steps.write || steps.verify === steps.security) fail("refused", "reviewers_must_be_separate");
   const task = store.get(id);
   if (task.mode !== "write") fail("usage", "write_task_required");
   if (task.state === "scoped") {
-    const { fencing_token: token } = store.lease(id, { worktree, actor: writer, ttlMs }, clock());
+    const want = { worktree, actor: writer, ttlMs }, halt = stopped();
+    if (halt) fail("refused", halt);
+    const { fencing_token: token } = waitMs ? await leaseWhenFree(store, id, { ...want, waitMs, clock, signal, stopped }) : store.lease(id, want, clock());
     store.start(id, writer, clock(), token);
     try {
       const facts = [];

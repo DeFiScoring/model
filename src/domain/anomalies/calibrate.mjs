@@ -12,6 +12,17 @@ const gaps = (xs) => xs.slice(1).map((x, i) => x - xs[i]);
 /** Usual value plus an allowance for the usual spread, at least `floor` above it. */
 const limit = (xs, k, floor) => { if (!xs.length) return null; const m = median(xs); return Math.ceil(m + Math.max(k * spread(xs.map((x) => x - m), "mad"), floor)); };
 
+/**
+ * The longest usual wait. Readings and blocks that come at random have a long
+ * tail that the usual spread does not describe. When at least three waits in
+ * the calibration window exceed the usual limit, long waits are part of the
+ * pattern and half as much again as the longest one is allowed. One or two are
+ * treated as faults inside the window and change nothing.
+ */
+const waitLimit = (xs, k, floor) => { const usual = limit(xs, k, floor); return usual === null || xs.filter((x) => x > usual).length < 3 ? usual : Math.max(usual, Math.ceil(1.5 * xs.reduce((a, x) => Math.max(a, x), 0))); };
+/** `blocks` behind on a fast chain. On a slow chain that would be hours, so there the same `ms` count, but never less than one block. */
+const lagFloor = (block_ms, { lag_floor_blocks: blocks, lag_floor_ms: ms }) => (block_ms === null ? blocks : Math.min(blocks, Math.max(1, Math.ceil(ms / block_ms))));
+
 export function calibrate(records, { from, to, config }) {
   const a = time(from), b = time(to);
   if (!(a < b)) throw new DsiError("usage", "bad_calibration_window");
@@ -32,10 +43,13 @@ export function calibrate(records, { from, to, config }) {
     const firsts = new Map(); // head number to the first time it was known, over all sources
     for (const h of heads[net]) if (!firsts.has(h.block.number)) firsts.set(h.block.number, time(h.first_known_at));
     const step = gaps([...firsts.values()].sort((x, y) => x - y));
+    // Time per block, not per reading: a source that is asked once a minute skips blocks.
+    const known = [...firsts].sort((x, y) => x[0] - y[0]), blocks = known.at(-1)[0] - known[0][0], took = known.at(-1)[1] - known[0][1];
     const lags = (finals[net] ?? []).map((f) => headAt(net, time(f.first_known_at))).map((h, i) => (h === null ? null : h - finals[net][i].block.number)).filter((x) => x !== null);
     networks[net] = {
+      block_ms: step.length >= config.min_history && blocks > 0 && took > 0 ? Math.round(took / blocks) : null,
       head_interval_ms: step.length >= config.min_history ? median(step) : null,
-      stall_ms: step.length >= config.min_history ? limit(step, config.k, config.stall_floor_ms) : null,
+      stall_ms: step.length >= config.min_history ? waitLimit(step, config.k, config.stall_floor_ms) : null,
       finality_lag: lags.length >= config.min_history ? limit(lags, config.k, config.finality_floor_blocks) : null,
     };
   }
@@ -61,10 +75,10 @@ export function calibrate(records, { from, to, config }) {
       S.providers[p] = {
         readings: rows.length, sufficient: enough,
         cadence_ms: rows.length > config.window ? median(gaps(rows.map(([e]) => e))) : null,
-        silence_ms: rows.length > config.window ? limit(gaps([...new Set(series[key][p].map((r) => time(r.first_known_at)))]), config.k, config.silence_cadences * median(gaps(rows.map(([e]) => e)))) : null,
+        silence_ms: rows.length > config.window ? waitLimit(gaps([...new Set(series[key][p].map((r) => time(r.first_known_at)))]), config.k, config.silence_cadences * median(gaps(rows.map(([e]) => e)))) : null,
         source_delay_ms: enough ? limit(col((r) => time(r.collected_at) - time(r.effective_at)), config.k, config.delay_floor_ms) : null,
         index_delay_ms: enough ? limit(col((r) => time(r.first_known_at) - time(r.collected_at)), config.k, config.delay_floor_ms) : null,
-        block_lag: lag.length >= config.min_history ? limit(lag, config.k, config.lag_floor_blocks) : null,
+        block_lag: lag.length >= config.min_history ? limit(lag, config.k, lagFloor(networks[key.split("|")[0]]?.block_ms ?? null, config)) : null,
         repeats: usualRepeats(series[key][p], config.hold_ticks * config.tick_ms),
         block_skew_ms: enough ? limit(col((r) => (r.block ? Math.abs(time(r.effective_at) - time(r.block.time)) : null)), config.k, config.skew_ms) : null,
         complete_ppm: full.length ? Math.floor(Math.min(median(full), 1e6) - config.complete_slack_ppm) : null,
