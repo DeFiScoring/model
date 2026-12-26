@@ -46,6 +46,8 @@ An earlier run had 1,947 mutants and 125 survivors. The same ones survived again
 | A difference below what floating-point results or a random sample can show | `risk/estimators.mjs`, `risk/hypotheses.mjs`, `lib/prng.mjs` | 45 |
 | Would matter only for stresses that the laboratory does not have, such as an integer range that does not start at zero | `risk/laboratory.mjs` | 10 |
 
+After that run, `ledger.mjs` and `assurance/records.mjs` were made faster. All of their 157 mutants ran again: the same ten survive, and no others.
+
 To check one file quickly, run only its tests first, then the survivors against all of them:
 
 ```

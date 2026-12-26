@@ -39,6 +39,7 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 | An as-of answer does not see a later correction | "as-of reads never see a later correction, and the original stays in history" |
 | A stale failure is never a fresh zero | "cache: errors are not misses, failures are never values, future knowledge is not served" |
 | Reorg, timeout, one feed under two names, interrupted checkpoint | "reorg: orphaned rows vanish from the moment it is known, the replacement counts once", "exhausted retries stop with a reason and leave the checkpoint where it was", "identical upstream feeds are one source; disagreement is disputed", "an injected crash comes after exactly that many writes, and counts as a try" |
+| A crash between two writes | "a delivery that stops after any write leaves nothing behind, and the same delivery then succeeds" |
 | Late revision, missing manifest | "an older restatement that arrives late does not replace the newer one", "a cohort counts subjects that read as values, not rows" |
 | Smallest failing seed | "a seeded checkpoint defect is caught and reduced to one fault" |
 
@@ -87,6 +88,7 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 | Asked for | Shown by |
 |---|---|
 | Later data and mirrors confirm nothing | "no future information: cutting the tape at T leaves every verdict up to T unchanged", "a mirror cannot corroborate, not even when it starts to claim another upstream" |
+| A slower chain is not a finality stall | "a chain that slows down while finality keeps pace has no finality stall: too few blocks were made" |
 | Too little history gives "unknown" | "without calibration for a subject there is no attribution", "few updates support an abstention, fewer support nothing" |
 | A correction replaces the explanation and keeps the first one | "a correction keeps the first verdict and adds the recomputed one" |
 | Zero spread, a wrong time, another schema, a confirmed fork | "zero dispersion uses the floor: below it nothing, above it a change", "a reading whose time disagrees with its own block is a clock error", "an unknown schema is harmless only while independent sources confirm the value", "a reported reorganization counts only from two independent sources" |
@@ -111,7 +113,7 @@ npm ci
 ```
 
 ```bash
-DSI_WEBSITE_REPO=DIR npm run check
+DSI_WEBSITE_REPO=DIR DSI_WEBSITE_CHECKOUT=DIR npm run check
 ```
 
 ```bash
