@@ -9,12 +9,12 @@
       "sha256": "6db3710ccf943a66a7e69de2ff0291b5a87c9c0d560a6b6c0f3742bafe5cac54"
     },
     ".github/workflows/ci.yml": {
-      "blob": "8a8b0a25661a29c93bc96cf3146ab6d645e91a2e",
-      "bytes": 2633,
+      "blob": "3d690714b53881d8fdaac5cd80f1dee9caad56df",
+      "bytes": 2959,
       "pending_prs": [],
       "presence": "present",
       "role": "workflow",
-      "sha256": "1cd2b0b1fa16fa894568bbda40a7627cc2793e268b390b8eaae44feb2d686292"
+      "sha256": "023269fe46c02894b12bebc7d1e0262d3d82d5a355417858c2e731553828bf77"
     },
     ".github/workflows/intel-coverage.yml": {
       "blob": "4d2b1f6b9cbab135daa5ac74594ebb40c7814eae",
@@ -1145,14 +1145,14 @@
       "sha256": "51742087a7b1ddb7e8cb35e6da76f8930a4a97c13f22c22279f080d82a1d5a33"
     },
     "test/intel-model-validation.mjs": {
-      "blob": "6dc341b3fc9715fa9dd57d54f61d699bd1c1d709",
-      "bytes": 83805,
+      "blob": "fabffedabc2d583b46381e3a1ddc2702106c5dc2",
+      "bytes": 84344,
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "test",
-      "sha256": "161f2ac92e5eea8bdba26a5f2cd246025d2b8a66a319dae341a3da243b588442"
+      "sha256": "cb93e317f4fd1b35fa9900f1feaaf762d6b0306a61e0a09057af177e5646d4d2"
     },
     "test/intel-negative-knowledge.mjs": {
       "blob": "d3336986066375fadae733fa784d8d78aa6c2476",
@@ -1487,12 +1487,12 @@
       "sha256": "8fce9d62427bbd1ec598a1c7fa03d7b8d1fe4135eab95b6545901eca5b81cd0f"
     },
     "test/model-registry.mjs": {
-      "blob": "4411fe7394ff31367de3174af84cc8b0b2646303",
-      "bytes": 37864,
+      "blob": "1257e8a2e9a5466084bfa1690eba62fa8c5df639",
+      "bytes": 38414,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "96f7a8dcf4598400a3cb7b9d71270452c112ae27aa2f1ef80a6b6af485314e20"
+      "sha256": "400d7d5a3c8c09580479c98d97ee94c129e14ae43fe9fb064aa24266ae0fa63e"
     },
     "tools/intel/assurance/negative-tests.mjs": {
       "blob": "af376b8a4bd5f48bf971f9546d996f491ac4e784",
@@ -3438,12 +3438,12 @@
       "sha256": "deb8469a907ad9f1e1d3a779159300cbac45848d04494e4fad115feba93a47d5"
     },
     "worker/lib/control-events.js": {
-      "blob": "46750fe87ffe66961b24900087f3d75cbda12061",
-      "bytes": 13523,
+      "blob": "9a87b6186c5b4807d87e67f58d9ba67d16238766",
+      "bytes": 15796,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "4fbdffc8e19c0c9bfcda94fd7c82ccf956db5a52c5a295372b000795eae122de"
+      "sha256": "dfc2e0cfe8a44c30b20d7ac897e57c363100fabdd0c6ac128093c4c49271222f"
     },
     "worker/lib/dependency-graph.js": {
       "blob": "1eb3c475c3e3a713c50a27f3109101a797cd83ed",
@@ -3542,12 +3542,12 @@
       "sha256": "1c2c367186c87442bf7db8f2d7cf7b14f92846b8ebfd033407c620b665607dde"
     },
     "worker/lib/model-registry.js": {
-      "blob": "e35e43239a81bf5eeca8d9a537d72123db874999",
-      "bytes": 25941,
+      "blob": "76041fe55a362bd02ec937b98a9ca433c63726fb",
+      "bytes": 27213,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "f28d5d3eafb56bed0ac025a7b1bb26944b4244112cb27fb6d1abca45af4a21d4"
+      "sha256": "291199e15cbe545ef7594fafff728bb203ca28de504479ee4cfe3463760ba7fc"
     },
     "worker/lib/model-validation.js": {
       "blob": "0eabbc2a452d7a4022dcb77e82544b8d5e053bed",
@@ -5413,7 +5413,7 @@
     "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
   },
   "product": {
-    "commit": "52c1266545b6da60b740026b85c1c1013a6429fd",
+    "commit": "fe8ebacdc4711d25e405d65d59e47bca9daf757d",
     "repo": "DeFiScoring/website"
   },
   "pull_requests": [
