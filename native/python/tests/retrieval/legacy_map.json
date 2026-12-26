@@ -27,6 +27,7 @@
   "src/retrieval/bench/scenarios.mjs": [
    "dsi_intelligence/retrieval/bench/scenarios.py"
   ],
+  "src/retrieval/bench/upstream.mjs": "not ported: the JavaScript version removed it, because it ran a website file that nobody has reviewed",
   "src/retrieval/bench/scenarios.v1.json": [
    "tests/retrieval/fixtures/scenarios.v1.json"
   ],
