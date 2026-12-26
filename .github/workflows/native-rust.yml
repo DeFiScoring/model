@@ -72,12 +72,13 @@ jobs:
         env:
           CARGO_NET_OFFLINE: "true"
         run: |
-          cargo clippy --locked -p dsi-isolation --all-targets --features jail-tests -- -D warnings
-          cargo test --locked --release -p dsi-isolation --features jail-tests --no-run
+          cargo clippy --locked -p dsi-isolation -p dsi-review --all-targets --features dsi-isolation/jail-tests,dsi-review/jail-tests -- -D warnings
+          cargo test --locked --release -p dsi-isolation -p dsi-review --features dsi-isolation/jail-tests,dsi-review/jail-tests --no-run
       - name: Test the real jail as root
         run: |
           # This machine is thrown away. The feature makes a host that cannot run the jail fail.
           sudo env -i PATH="$PATH" HOME=/root CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_NET_OFFLINE=true \
-            cargo test --locked --release -p dsi-isolation --features jail-tests --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/jail.txt"
+            cargo test --locked --release -p dsi-isolation -p dsi-review --features dsi-isolation/jail-tests,dsi-review/jail-tests --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/jail.txt"
           grep -q "test every_probe_passes_here_and_nothing_is_left ... ok" "$RUNNER_TEMP/jail.txt"
+          grep -q "test patches_that_try_to_cheat_fail ... ok" "$RUNNER_TEMP/jail.txt"
           ! grep -E "^test result: .* [1-9][0-9]* (failed|ignored|filtered out)" "$RUNNER_TEMP/jail.txt"
