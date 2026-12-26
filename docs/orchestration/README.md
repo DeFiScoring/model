@@ -70,6 +70,11 @@
 ## Limits
 
 - **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and the reason is `unsigned_reviews_passed` instead of `reviews_passed`. `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
+- After an unfinished write, a person signs the task together with what happened to each write (`returnSubject()`). The task then has its whole wall time again.
+- A parent whose research is missing or in conflict goes to a person, also when nobody called `reconcile`. All hypotheses of a fan-out are added, or none, and each needs its own actor.
+- A sealed candidate waits one day for its reviews (`reviewMs`). Then it expires and gives its worktree back.
+- The store checks the scope and the number of files only when the candidate has `files` with a `path`. Of any other form it knows nothing.
+- The key of a write is stored and printed, so a key that looks like a secret is refused. The same write under another key counts as another write.
 - An author or a reviewer of a task cannot settle its disagreement as the person. Only the orchestrator or a person cancels a task, and a receipt must name somebody who wrote the candidate.
 - `runTask` first takes back what a dead worker left. Before its lease is over the task is refused with `wrong_state`, because the worker may still be alive.
 - The store trusts the actor IDs that it receives. Two IDs that one person or process controls look separate here.
