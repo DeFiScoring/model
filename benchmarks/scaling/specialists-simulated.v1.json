@@ -1,0 +1,216 @@
+{
+  "budget_per_question": {
+    "tokens": 18000,
+    "wall_ms": 60000
+  },
+  "digest": "65a5dd3ba808ceb8ddc8579676cb96fd495889e832dc122616a8fb34754d31dd",
+  "evidence": "simulated",
+  "rows": [
+    {
+      "arms": {
+        "routed_specialists": {
+          "abstained": 38,
+          "answered_right": 198,
+          "claims_for_a_reader": 142,
+          "model_calls": 314,
+          "questions": 220,
+          "reasons": {
+            "claims_removed_after_objection": 12,
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 6,
+            "no_model_available": 142
+          },
+          "tokens": 79744,
+          "with_a_wrong_claim": 4
+        },
+        "single_model": {
+          "abstained": 63,
+          "answered_right": 166,
+          "claims_for_a_reader": 157,
+          "model_calls": 180,
+          "questions": 220,
+          "reasons": {
+            "evidence_does_not_answer": 18,
+            "no_claim_was_supported": 5,
+            "no_verified_evidence": 40
+          },
+          "tokens": 57657,
+          "with_a_wrong_claim": 11
+        },
+        "single_model_with_index": {
+          "abstained": 26,
+          "answered_right": 204,
+          "claims_for_a_reader": 154,
+          "model_calls": 160,
+          "questions": 220,
+          "reasons": {
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 6
+          },
+          "tokens": 50938,
+          "with_a_wrong_claim": 10
+        }
+      },
+      "assumed": {
+        "author_error": 0.1,
+        "challenger_false_alarm": 0.05,
+        "challenger_misses": 0.3
+      }
+    },
+    {
+      "arms": {
+        "routed_specialists": {
+          "abstained": 59,
+          "answered_right": 172,
+          "claims_for_a_reader": 121,
+          "model_calls": 307,
+          "questions": 220,
+          "reasons": {
+            "claims_removed_after_objection": 26,
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 13,
+            "no_model_available": 121
+          },
+          "tokens": 78573,
+          "with_a_wrong_claim": 9
+        },
+        "single_model": {
+          "abstained": 64,
+          "answered_right": 130,
+          "claims_for_a_reader": 156,
+          "model_calls": 180,
+          "questions": 220,
+          "reasons": {
+            "evidence_does_not_answer": 13,
+            "no_claim_was_supported": 11,
+            "no_verified_evidence": 40
+          },
+          "tokens": 57877,
+          "with_a_wrong_claim": 46
+        },
+        "single_model_with_index": {
+          "abstained": 28,
+          "answered_right": 181,
+          "claims_for_a_reader": 152,
+          "model_calls": 160,
+          "questions": 220,
+          "reasons": {
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 8
+          },
+          "tokens": 50981,
+          "with_a_wrong_claim": 31
+        }
+      },
+      "assumed": {
+        "author_error": 0.3,
+        "challenger_false_alarm": 0.05,
+        "challenger_misses": 0.3
+      }
+    },
+    {
+      "arms": {
+        "routed_specialists": {
+          "abstained": 63,
+          "answered_right": 158,
+          "claims_for_a_reader": 117,
+          "model_calls": 307,
+          "questions": 220,
+          "reasons": {
+            "claims_removed_after_objection": 30,
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 13,
+            "no_model_available": 117
+          },
+          "tokens": 78573,
+          "with_a_wrong_claim": 19
+        },
+        "single_model": {
+          "abstained": 64,
+          "answered_right": 130,
+          "claims_for_a_reader": 156,
+          "model_calls": 180,
+          "questions": 220,
+          "reasons": {
+            "evidence_does_not_answer": 13,
+            "no_claim_was_supported": 11,
+            "no_verified_evidence": 40
+          },
+          "tokens": 57877,
+          "with_a_wrong_claim": 46
+        },
+        "single_model_with_index": {
+          "abstained": 28,
+          "answered_right": 181,
+          "claims_for_a_reader": 152,
+          "model_calls": 160,
+          "questions": 220,
+          "reasons": {
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 8
+          },
+          "tokens": 50981,
+          "with_a_wrong_claim": 31
+        }
+      },
+      "assumed": {
+        "author_error": 0.3,
+        "challenger_false_alarm": 0.2,
+        "challenger_misses": 0.8
+      }
+    },
+    {
+      "arms": {
+        "routed_specialists": {
+          "abstained": 103,
+          "answered_right": 123,
+          "claims_for_a_reader": 77,
+          "model_calls": 287,
+          "questions": 220,
+          "reasons": {
+            "claims_removed_after_objection": 50,
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 33,
+            "no_model_available": 77
+          },
+          "tokens": 74929,
+          "with_a_wrong_claim": 14
+        },
+        "single_model": {
+          "abstained": 81,
+          "answered_right": 80,
+          "claims_for_a_reader": 139,
+          "model_calls": 180,
+          "questions": 220,
+          "reasons": {
+            "evidence_does_not_answer": 5,
+            "no_claim_was_supported": 36,
+            "no_verified_evidence": 40
+          },
+          "tokens": 58195,
+          "with_a_wrong_claim": 79
+        },
+        "single_model_with_index": {
+          "abstained": 45,
+          "answered_right": 123,
+          "claims_for_a_reader": 135,
+          "model_calls": 160,
+          "questions": 220,
+          "reasons": {
+            "name_not_in_index": 20,
+            "no_claim_was_supported": 25
+          },
+          "tokens": 51062,
+          "with_a_wrong_claim": 72
+        }
+      },
+      "assumed": {
+        "author_error": 0.6,
+        "challenger_false_alarm": 0.05,
+        "challenger_misses": 0.3
+      }
+    }
+  ],
+  "schema": "dsi.specialist-bench.v1",
+  "tasks": 11
+}

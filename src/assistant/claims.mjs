@@ -1,12 +1,13 @@
 // Checks each model claim against its cited evidence (#13). No check here asks a model.
 //
-// A pass means: the evidence exists, the quote is in it, and every number and code name in the claim
-// is in it. It does not prove that the claim follows from the quote. A reader still has to judge that.
+// A pass means: the evidence exists, the quote is in it, every code name in the claim is in it, and every number is in it
+// or follows from it. It does not prove that the claim follows from the quote. A reader still has to judge that.
+import { days, maskCompared } from "./dates.mjs";
+import { numberCheck } from "./quantities.mjs";
+
 const squash = (s) => s.replace(/\s+/g, " ").trim();
-/* 1,300 is one number in prose. In [100,200] the comma separates two. */
-const NUMBER = /(?<![[(,.\d])\d{1,3}(?:,\d{3})+(?:\.\d+)*(?![\d\]),])|\d+(?:\.\d+)*/g;
-const COUNT = /\b(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|dozens?|hundreds?|thousands?|millions?|billions?|trillions?|half|double|triple|twice|thrice)\b/gi;
 const CODE_NAME = /`([^`]+)`|\b([a-z]+(?:_[a-z0-9]+)+|[A-Z]+(?:_[A-Z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]*)+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+)\b/g;
+const UNIT_NAME = /^(?:[KMGT]iB|kWh|[mk]Wh|GWei|USDe?)$/;
 const LIVE = /\b(?:live|deployed|deployments?|(?:in|on|to|for) prod(?:uction)?|production-ready|launched|shipped|released to (?:users|customers)|(?:currently|now|already|actively) (?:running|serving|enabled|active)|up and running)\b/i;
 /* The only accepted way to mention a live state is to deny it directly. */
 const NOT_LIVE = /\b(?:not|never|isn't|aren't)(?: (?:yet|currently|now))? (?:live|deployed|in production|launched|shipped)\b/gi;
@@ -15,7 +16,6 @@ const NEGATION = /\b(?:no|not|never|\w+n't|without|cannot|neither|nor|false|untr
 const VALUE = /(?:[`"]([\w.]+)[`"]|\b([a-z]+(?:_[a-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]*)+))(?: (?:field|flag|value|property))?\s*(?:is|are|was|equals|=+|:)\s*((?:\w+\s+){0,2}?)`?(true|false|null)\b/g;
 const SCORE = /\b(?:scor(?:es?|ed|ing)|grad(?:es?|ed|ing)|rat(?:ed|ings?)|probabilit(?:y|ies)|likelihood|risk level)\b/i;
 
-const numbers = (s) => new Set((s.match(NUMBER) ?? []).map((n) => n.replaceAll(",", "")));
 const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Finds a whole name, so `route` does not match inside `route_disabled`. */
 const names = (text, name) => new RegExp(`${/^[\w$]/.test(name) ? "(?<![\\w$])" : ""}${literal(name)}${/[\w$]$/.test(name) ? "(?![\\w$])" : ""}`).test(text);
@@ -36,11 +36,9 @@ export function claimProblem(claim, evidence) {
   if (assertsLive(claim.text)) return "live_state_not_shown_by_source";
   const all = cited.map((e) => e.text).join("\n");
   if (SCORE.test(claim.text)) return "score_not_authorized";
-  const have = numbers(all);
-  for (const n of numbers(claim.text)) if (!have.has(n)) return "unsupported_number";
-  const lower = all.toLowerCase();
-  for (const [w] of claim.text.matchAll(COUNT)) if (!new RegExp(`\\b${w}\\b`, "i").test(lower)) return "unsupported_number";
-  for (const m of claim.text.matchAll(CODE_NAME)) if (!names(all, m[1] ?? m[2])) return "unsupported_code_name";
+  const number = numberCheck(claim.text, quote, all, { mask: maskCompared, days: days(quote) });
+  if (number.reason) return number.reason;
+  for (const m of claim.text.matchAll(CODE_NAME)) if (!(m[2] && UNIT_NAME.test(m[2])) && !names(all, m[1] ?? m[2])) return "unsupported_code_name";
   for (const [, quoted, bare, between, value] of claim.text.matchAll(VALUE)) {
     const key = quoted ?? bare;
     /* An assignment shows a value. A comparison such as === does not. */
