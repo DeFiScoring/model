@@ -63,10 +63,10 @@ node evaluation/runner/performance.mjs
 
 **What was run.**
 
-| Arm | Status | Main suite (100 cases) | Role cases (56) |
+| Arm | Status | Main suite (100 cases) | Role cases (88) |
 |---|---|---|---|
 | Empty answer | measured | 0 | 1 |
-| A: deterministic tool | measured | 76 pass, 24 abstain | 0 pass, 56 abstain |
+| A: deterministic tool | measured | 76 pass, 24 abstain | 0 pass, 88 abstain |
 | B: local model | **unrun** | | |
 | C: local model with retrieval | **unrun** | | |
 | D: bounded specialists | **unrun** | | |
@@ -75,7 +75,7 @@ The tool is `eval-answers/solver.py`. It was written for exactly these public ca
 
 **The answer key.** Two methods wrote each expected answer. A third solution, written from the prompts alone, agrees on all 76 calculations, and its patches pass the hidden tests of all 24 repairs. All three were written by AI sessions, so the human review of the key stays `pending`. Nine repair prompts leave a detail open; `eval-answers/repairs.v1.json` lists them.
 
-**Role coverage.** Each of the 15 roles has public cases, duties, mandatory checks and escalation conditions. Every role is **unrun**. `role-suite.mjs` adds 56 generated cases in 14 families for roles that the main suite does not cover. A role needs 16 flawless blind families for an 80% target, and none has a private case. Nine roles have only one or two public families. Two further roles in the shared contract, independent code reviewer and Python ML engineer, still have no case. A pass in one role never counts for another.
+**Role coverage.** Each of the 15 roles has public cases, duties, mandatory checks and escalation conditions. Every role is **unrun**. `role-suite.mjs` adds 88 generated cases in 22 families: 14 families for roles that the main suite does not cover, and 8 fresh ones for engineering, blockchain data, protocol analysis, financial mathematics, data reliability, security, testing and orchestration. For the 8 new families, an AI session that saw only the prompts wrote a third solution. It agrees on all 32 cases. It also found two unclear prompts, which were then reworded without changing an answer. A role needs 16 flawless blind families for an 80% target, and none has a private case. Eight roles have only one or two public families. Two further roles in the shared contract, independent code reviewer and Python ML engineer, still have no case. A pass in one role never counts for another.
 
 **Stage workflow.** `runStage()` refuses to measure while a prerequisite issue is open. It saves a checkpoint around every task. A task that was running during a crash is not repeated, because it may have had effects; it counts as failed.
 

@@ -22,11 +22,13 @@ import { BENCHMARKS, assessRole, benchmarkProblems, casesOf, roleSuite } from ".
 import { runArm } from "../../../evaluation/runner/run.mjs";
 import { scoreRun } from "../../../evaluation/runner/score.mjs";
 import { runStage } from "../../../evaluation/runner/workflows.mjs";
-import families from "../../../evaluation/runner/eval-answers/role-families.mjs";
+import first from "../../../evaluation/runner/eval-answers/role-families.mjs";
+import second from "../../../evaluation/runner/eval-answers/role-families-2.mjs";
 import { adjudicate } from "../../../evaluation/runner/eval-answers/adjudicate.mjs";
 import { rig, task as gatewayTask } from "../../inference/support.mjs";
 import { D } from "../helpers.mjs";
 
+const families = [...first, ...second];
 const S = suite(), SET = { slots: S.manifest.slots, tasks: S.tasks.tasks, answers: S.answers.answers }, KEY = new Map([...SET.answers, ...roleSuite().answers].map((a) => [a.id, a])), D1 = "1".repeat(64);
 const part = (ids) => { const at = ids.map((id) => SET.slots.findIndex((s) => s.id === id)); return { slots: at.map((i) => SET.slots[i]), tasks: at.map((i) => SET.tasks[i]), answers: at.map((i) => SET.answers[i]) }; };
 let tick = 0, step = 5; const clock = () => (tick += step), go = (arm, set) => runArm(arm, set.tasks, { budget: BUDGET, environment: { test: true }, monotonic: clock, slots: set.slots });
@@ -108,7 +110,7 @@ test("every listed role has its own cases, duties and escalation, and two method
   const broken = (f) => { const b = structuredClone(BENCHMARKS); f(b); return benchmarkProblems(b).length > 0; };
   assert.ok(broken((b) => { b.roles.orchestrator.families = ["ready-work"]; }) && broken((b) => { b.roles["test-engineer"].escalate_when = []; }) && broken((b) => { b.roles["coding-engineer"].suite_kinds.push("security"); }) && broken((b) => { b.minimum.blind_families = 5; }));
   for (const f of families) for (let i = 0; i < 60; i++) { const x = f.make(rng(`t:${f.family}:${i}`), i % 4); assert.deepEqual(f.reference(structuredClone(x)), f.check(structuredClone(x)), f.family); }
-  const s = roleSuite(); assert.equal(s.tasks.length, 56); assert.ok(s.slots.every((x) => x.split === "development" && !x.qualification_eligible)); assert.equal(scan({ cases: developmentRecords(), corpora: s.tasks.map((t) => ({ id: t.id, text: t.prompt + JSON.stringify(t.input) })) }).clean, true, "no overlap with the main suite");
+  const s = roleSuite(); assert.equal(s.tasks.length, 88); assert.ok(s.slots.every((x) => x.split === "development" && !x.qualification_eligible)); assert.equal(scan({ cases: developmentRecords(), corpora: s.tasks.map((t) => ({ id: t.id, text: t.prompt + JSON.stringify(t.input) })) }).clean, true, "no overlap with the main suite");
   for (const f of new Set(s.slots.map((x) => x.family))) assert.ok(new Set(s.slots.flatMap((x, i) => (x.family === f ? [JSON.stringify(s.answers[i].expected)] : []))).size > 1, `${f}: one constant answer would pass`);
 });
 test("a pass in one role gives nothing to another, and public cases never qualify", async () => {

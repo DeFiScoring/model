@@ -2,9 +2,9 @@
   "schema": "dsi.regression-snapshot/1",
   "criteria": {
     "stages": "1921a8f37199e6074116342fc1287240f6bb39abf36b13522642e8cf5a66f7f8",
-    "roles": "ce179842d34777ff2849df181665c8925d3a117fd4661848d3bb737b576aeb88",
+    "roles": "44c2f4ba90c232ebc02b2bd6feb89a9e117eddf4b10bf5fed9c0b35c51e620e1",
     "suite": "a00dd599db2980c06756624b40e9a94dde667652d722f5e518483e5b31cb9c5c",
-    "role_suite": "6c82887ebb17e2cd588b9eccbfa55e359e558c4f928721381cf2372634396445",
+    "role_suite": "305cedce18ae0939f555609117489e7e5c8ab7b060a4d6550e1ba90de6308466",
     "solver": "e2f68f95dd16f998d368ee2a7e83e78855af3512fb5c5f696e703a84d0349e21"
   },
   "problems": [

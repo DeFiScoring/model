@@ -2,7 +2,8 @@
 // this second public suite covers roles that it cannot test. A role is judged
 // on its own cases only.
 import { readFileSync } from "node:fs";
-import families from "./eval-answers/role-families.mjs";
+import first from "./eval-answers/role-families.mjs";
+import second from "./eval-answers/role-families-2.mjs";
 import { ANSWER_NOTE } from "../protocol/notes.mjs";
 import { suite } from "../protocol/suite.mjs";
 import { canonicalJson, compare, digest, seal, sealed } from "../../src/validation/kernel/canonical.mjs";
@@ -10,8 +11,9 @@ import { rng } from "../../src/validation/kernel/prng.mjs";
 import { flawlessN, wilson } from "../../src/validation/kernel/stats.mjs";
 import { ROLES } from "./roles.mjs";
 
+const families = [...first, ...second]; // the seed names the family, so the first cases stay as they were
 export const BENCHMARKS = JSON.parse(readFileSync(new URL("./role-benchmarks.v1.json", import.meta.url), "utf8"));
-export const ROLE_SUITE = Object.freeze({ id: "dsi-role-dev", version: "1.0.0", seed: "dsi-role-dev/1", per_family: 4 });
+export const ROLE_SUITE = Object.freeze({ id: "dsi-role-dev", version: "1.1.0", seed: "dsi-role-dev/1", per_family: 4 });
 
 export function benchmarkProblems(b = BENCHMARKS) {
   const p = [], have = new Set(families.map((f) => f.family)), used = [];
