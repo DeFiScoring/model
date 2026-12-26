@@ -65,7 +65,7 @@ export async function firstRun({ disposable }) {
     }
     const vs = s.session('verifier', 'independent-code-reviewer', 'review', 'task.patch'); const vk = key();
     const { envelope, findings } = await verifyCandidate({
-      task, candidate, author: { id: 'writer', role: 'python-ml-engineer', kind: 'model' }, plan: PLAN, repoDir: join(root, 'repo'), broker: s.broker, epoch, runner, reviews, reviewers, privateKey: vk.privateKey,
+      task, candidate, author: { id: 'writer', role: 'python-ml-engineer', kind: 'model' }, plan: PLAN, repoDir: join(root, 'repo'), broker: s.broker, epoch, runner, reviews, reviewers, privateKey: vk.privateKey, identityOf: (id) => id,
       who: { session: vs.session, actor: { id: 'verifier', role: 'independent-code-reviewer', kind: 'tool' }, task_id: 'task.patch', purpose: 'review' },
     });
     const bad = receiptProblem(envelope, { verifier: { role: 'independent-code-reviewer', kind: 'tool', public_key: vk.public_key } });

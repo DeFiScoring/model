@@ -182,7 +182,7 @@ export const AUTHORITY_DRILLS = {
       const plan = { id: 'plan.drill', canary: mark, repeats: 2, files: [{ path: '.dsi-verify/slow.mjs', content: `// ${mark}\nimport { v } from '../src/a.mjs';\nsetTimeout(() => console.log(v), 5000);\n` }], cases: [{ id: 'slow', kind: 'regression', argv: ['/usr/bin/node', '/work/.dsi-verify/slow.mjs'], required: true, expect: { exit_code: 0, stdout: '2\n' } }] };
       const running = verifyCandidate({
         task, candidate: makeCandidate({ repo: REPO, base_sha: sha, files: [{ path: 'src/a.mjs', mode: '100644', content: 'export const v = 2;\n' }] }), author: { id: 'writer', role: 'python-ml-engineer', kind: 'model' }, plan, repoDir: repo, broker: w.broker, epoch: w.authority.meta().epoch, runner,
-        privateKey: signerKey().privateKey, who: { session: s.session, actor: { id: 'verifier', role: 'independent-code-reviewer', kind: 'tool' }, task_id: 'task.patch', purpose: 'review' },
+        privateKey: signerKey().privateKey, identityOf: (id) => id, who: { session: s.session, actor: { id: 'verifier', role: 'independent-code-reviewer', kind: 'tool' }, task_id: 'task.patch', purpose: 'review' },
       }).then((r) => r.envelope.receipt.result, (e) => e.code);
       await sleep(700); const stopped = await emergencyStop({ broker: w.broker, by: 'owner', reason: 'drill', stateDir: join(root, 'runner') });
       const outcome = await running;

@@ -6,7 +6,7 @@ import { digest } from '../lib/canonical.mjs';
 import { DsiError } from '../lib/errors.mjs';
 import { candidateDigest } from './candidate.mjs';
 import { receiptProblem, verdictDigest } from './receipt.mjs';
-import { keyMark, REQUIRED_REVIEWS, reviewOutcome, sameName } from './verify.mjs';
+import { keyMark, needsRegistry, REQUIRED_REVIEWS, reviewOutcome } from './verify.mjs';
 
 export const KINDS = Object.freeze({
   'automated-test': 'A registered verifier ran it and signed the receipt.',
@@ -20,11 +20,13 @@ export const KINDS = Object.freeze({
  * receipts: signed receipts for this candidate, the first one is the main one.
  * reviews: { 'review.code'?, 'review.security'? }, checked again here and not taken from the receipt.
  * withdrawn(name): whether the authority has withdrawn somebody, for example broker.withdrawn(name). Required.
+ * identityOf(name): the registered identity behind a name, or null. Required.
  * approval: { ledger, request } with the ledger of src/authority and the pr_submit request of this patch, or null. The
  * ledger is asked. What a caller says about an approval counts for nothing.
  */
-export function evidenceReport({ candidate, receipts, verifiers, reviews = {}, reviewers = {}, author, epoch, approval = null, identityOf = sameName, withdrawn, now }) {
+export function evidenceReport({ candidate, receipts, verifiers, reviews = {}, reviewers = {}, author, epoch, approval = null, identityOf, withdrawn, now }) {
   if (typeof withdrawn !== 'function') throw new DsiError('usage', 'withdrawal_check_required');
+  needsRegistry(identityOf);
   if (!Number.isFinite(now)) throw new DsiError('usage', 'time_required');
   const subject = candidateDigest(candidate); const items = []; const missing = new Set();
   const good = [];

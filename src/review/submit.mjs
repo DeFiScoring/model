@@ -21,9 +21,11 @@ export function submissionPermission({ bundle, who, tool, id, requested_at, expi
 /**
  * The bundle is built again from its parts, so an edited one never gets here.
  * Returns { status: 'submitted'|'already_submitted'|'reconciled', number }.
+ * identityOf: the registered identity behind a name, or null. Without it only names are compared here. The caller in
+ * test/integration/stack does not pass it yet, so it is not required.
  * After a lost reply it looks once for the pull request and never sends twice.
  */
-export async function submitDraft({ parts, bundle_digest, verifiers, transport, broker, permission, session, approval, now }) {
+export async function submitDraft({ parts, bundle_digest, verifiers, transport, broker, permission, session, approval, identityOf = null, now }) {
   if (!(transport instanceof MockGitHub) || transport.kind !== 'mock') stop('refused', 'live_transport_disabled');
   const bundle = buildBundle(parts, { verifiers, now, withdrawn: (id, key) => broker.withdrawn(id, key) });
   if (bundle.bundle_digest !== bundle_digest) stop('drift', 'bundle_changed');
@@ -31,6 +33,10 @@ export async function submitDraft({ parts, bundle_digest, verifiers, transport, 
   if (permission.operation !== 'pr_submit' || permission.inputs.length !== 1 || permission.inputs[0].digest !== bundle.bundle_digest) stop('refused', 'permission_for_another_bundle');
   const { author, verifier } = parts.envelope.receipt;
   if ([author.id, verifier.id].includes(permission.actor.id)) stop('refused', 'submitter_not_independent');
+  if (identityOf !== null) {
+    const me = identityOf(permission.actor.id); if (!me) stop('refused', 'identity_not_registered');
+    if ([author.id, verifier.id].some((id) => identityOf(id) === me)) stop('refused', 'submitter_not_independent');
+  }
   const mine = { ...bundle, files: parts.candidate.files };
   const existing = async () => {
     const found = await transport.findByHead(bundle.repo, bundle.head_branch);

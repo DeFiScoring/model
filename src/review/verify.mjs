@@ -49,8 +49,8 @@ export function checkPlan(plan) {
   return plan;
 }
 
-/** Without a registry, only the spelling of a name can be compared. */
-export const sameName = (id) => id.toLowerCase();
+/** Without a registry, a second name of the author would pass as somebody else. */
+export const needsRegistry = (identityOf) => { if (typeof identityOf !== 'function') throw new DsiError('usage', 'identity_registry_required'); };
 const outcomeOf = (list) => (list.length ? 'failed' : 'passed');
 
 // A signed review by a registered reviewer who is neither the author nor the verifier.
@@ -59,9 +59,10 @@ export const keyMark = (key) => `key:${digest(createPublicKey(key).export({ form
 // taken: identities and keys that already spoke for this patch. One person cannot be both reviewers, or verifier too.
 // withdrawn(name, key_id): true when the authority has withdrawn that person, model or key. A registry entry can name its
 // key as key_id, as directKeys() of src/authority does. Without it only the names are checked.
-export function reviewOutcome(envelope, role, { reviewers, author, verifier, subject, epoch, now, identityOf = sameName, withdrawn, taken = new Set() }) {
+export function reviewOutcome(envelope, role, { reviewers, author, verifier, subject, epoch, now, identityOf, withdrawn, taken = new Set() }) {
   if (typeof withdrawn !== 'function') throw new DsiError('usage', 'withdrawal_check_required');
   if (!Number.isFinite(now)) throw new DsiError('usage', 'time_required');
+  needsRegistry(identityOf);
   if (!envelope) return { outcome: 'not_run', findings: [{ code: 'review_missing', path: null }] };
   const no = (code) => ({ outcome: 'failed', findings: [{ code, path: null }] });
   if (!isSignedDecision(envelope)) return no('review_malformed');
@@ -89,10 +90,10 @@ export function reviewOutcome(envelope, role, { reviewers, author, verifier, sub
  * who: { session, actor, task_id, purpose } of a broker session with the verify
  * duty. The broker refuses that session to an actor who wrote for this task.
  * identityOf: the registered identity behind a name, or null, for example trust.identityOf of src/authority. It finds
- * a person or model with two names.
+ * a person or model with two names. Required.
  */
-export async function verifyCandidate({ task, candidate: given, author, plan: rawPlan, repoDir, broker, epoch, runner, who, reviews = {}, reviewers = {}, identityOf = sameName, privateKey, limits, now = Date.now }) {
-  assertContract('task', task); const plan = checkPlan(structuredClone(rawPlan));
+export async function verifyCandidate({ task, candidate: given, author, plan: rawPlan, repoDir, broker, epoch, runner, who, reviews = {}, reviewers = {}, identityOf, privateKey, limits, now = Date.now }) {
+  needsRegistry(identityOf); assertContract('task', task); const plan = checkPlan(structuredClone(rawPlan));
   const candidate = makeCandidate(structuredClone(given)); const subject = candidateDigest(candidate);
   if (task.mode !== 'write') refuse('task_not_writable');
   if (candidate.repo !== task.target.repo) refuse('candidate_wrong_repository');
@@ -166,7 +167,7 @@ export async function verifyCandidate({ task, candidate: given, author, plan: ra
     environment: { platform: `${process.platform}-${process.arch}`, runtime: `node ${process.versions.node}`, isolation: 'container', network: 'denied' },
     limitations: [
       'Static rules find known patterns only. They do not show that the patch is safe.',
-      identityOf === sameName ? 'Independence is by actor name and key. Two names for one person or model are not detected.' : 'Independence is by registered identity. Two registrations for one person or model are not detected.',
+      'Independence is by registered identity. Two registrations for one person or model are not detected.',
       ...(masked.length ? [`${masked.length} credential-named file(s) of the base were left out of the run.`] : []),
     ],
     started_at: utc(started), finished_at: utc(Math.max(started, now())),

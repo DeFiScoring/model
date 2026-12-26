@@ -99,6 +99,14 @@ test('review: a stolen key no longer counts, whoever holds the name', async (t) 
   steal('agent-b'); assert.equal(kinds(all())[0][2], 'identity_withdrawn'); assert.deepEqual(bundle(), ['identity_withdrawn']);
 });
 
+test('without a registry of identities nobody verifies, reviews or reports', async (t) => {
+  const { h, c, report } = await setup(t); const code = 'identity_registry_required';
+  for (const none of [undefined, null, {}]) {
+    await assert.rejects(h.verify(c, { identityOf: none }), { code }); assert.throws(() => report({ identityOf: none }), { code });
+    assert.throws(() => reviewOutcome(h.reviewsFor(c)['review.code'], 'independent-code-reviewer', { withdrawn: () => false, now: h.clock.t, identityOf: none }), { code });
+  }
+});
+
 test('review: without a time nothing is current', async (t) => {
   const { h, c, r, report } = await setup(t); for (const now of [undefined, NaN, null]) {
     assert.throws(() => report({ now }), { code: 'time_required' }); assert.throws(() => buildBundle(h.parts(c, r), { verifiers: h.verifiers, now }), { code: 'time_required' });

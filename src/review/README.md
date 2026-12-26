@@ -53,7 +53,7 @@ Pass the `files` from `openLeasedWorktree().finish()` to `makeCandidate`. The ve
 
 ## Independence
 
-Pass `identityOf` from the trust policy. Then a second name of the author is still the author, and one person cannot give both reviews. Without it, only names are compared.
+Pass `identityOf` from the trust policy. Then a second name of the author is still the author, and one person cannot give both reviews. Verification, reviews and the evidence report refuse without it. `submitDraft` takes it too, but compares only names if it is missing.
 
 Writer, verifier, reviewers and submitter must be different actors. The broker enforces this per task for writer, verifier and submitter.
 
@@ -66,6 +66,22 @@ Writer, verifier, reviewers and submitter must be different actors. The broker e
 | The reply is lost | One lookup. `reconciled` if the draft is there |
 | The call failed | Approval is spent. A person signs again |
 | The transport is not the mock | Refused |
+
+## Time
+
+`node test/review/fixtures/measure.mjs` verifies one small synthetic patch five times with real isolation, on a disposable machine. Each time includes six runs of the verifier's cases. One run on a small cloud VM:
+
+| Files in the patch | Median | Longest |
+|---|---|---|
+| 1 | 1.22 s | 1.28 s |
+| 3 | 1.22 s | 1.24 s |
+| 5 | 1.26 s | 1.28 s |
+
+The project's own tests are not part of this.
+
+## Rolling back
+
+This module stores nothing. `git revert` takes a change back. Receipts that are already signed stay readable, but verify a patch again if the change closed a gap: a receipt does not show which version of these rules made it. Withdraw the verifier's key if its receipts must no longer count.
 
 ## Not qualified
 
