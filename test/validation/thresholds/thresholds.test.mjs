@@ -52,7 +52,7 @@ test("threshold counts: exact counting agrees, summing binary fractions does not
 });
 
 test("the product at the pinned website commit", { skip: process.env.DSI_WEBSITE_REPO ? false : "set DSI_WEBSITE_REPO to run" }, () => {
-  const r = checkProduct(process.env.DSI_WEBSITE_REPO); assert.equal(r.status, "completed", r.detail); assert.equal(r.same_score_code_as_pin, true);
+  const r = checkProduct(process.env.DSI_WEBSITE_REPO); assert.equal(r.status, "completed", r.detail); assert.equal(r.same_score_code_as_pin, true); assert.equal(r.same_code_as_pin, true);
   assert.equal(r.results.base_score.wrong, 0); for (const l of Object.values(r.results.pillar_bands.limits)) assert.equal(l.wrong_beside, 0);
   assert.equal(checkProduct(process.env.DSI_WEBSITE_REPO, "main").reason, "commit_not_full"); assert.equal(PIN.commit, r.commit);
 });

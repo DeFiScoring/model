@@ -91,7 +91,7 @@ Pull requests 1414, 1541, 1559 and 1570 are merged at `fe8ebacd`. 1541 changes t
 - A packet shows the walk-forward results, good or bad. A candidate that is worse than its baseline is listed but does not block: the policy owner has to set that rule.
 - A skipped adjustment is listed in `unchecked`. It does not lower the coverage number, which counts pillars only.
 - The reference and the comparison were written by one session from the same source, so a shared misreading is possible.
-- Only the first file of the served model is digest-checked. Its imports are read from the same checkout, so use a clean checkout of the pinned commit.
+- Both comparisons run website code from the Git objects of one full commit, never from the working tree. They run it in place and copy nothing here. `dsi compat gate` covers import and adaptation; whether it should also cover such a run is a decision for the owner of #2. The process is no sandbox.
 - `replay()` cannot tell a second calculation from a wrapper around the first one. The validator has to read both.
 - An entity that is missing from the cohort, the observations and the study alike leaves no trace. Pin the cohort to a list from outside the study.
 - Walk-forward tests use invented labels. There is no outcome data, and no claim about predicting real events.

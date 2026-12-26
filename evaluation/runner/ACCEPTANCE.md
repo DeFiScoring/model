@@ -43,7 +43,7 @@ The four that belong to this session count as implemented only once the pull req
 
 | Issue | Missing or wrong on `main` | Open pull request |
 |---|---|---|
-| #2 | The compatibility gate skips the drift check without `--rev`. Three modules run website code without the gate. No test for secret redaction. | 63, 75 |
+| #2 | The compatibility gate skips the drift check without `--rev`. A search benchmark runs any `retrieve.mjs` in the directory it is given, without the gate. Two comparisons of #25 run website code of a pinned commit outside the gate; the owner decides whether that is allowed. No test for secret redaction. | 63, 75, 84 |
 | #3 | An audit check during writes can report a sound chain as broken. Stop waits for the write lock. Figures. | 62 |
 | #6 | Sizing gives a number when the total parameter count is unknown (confirmed). | 68 |
 | #7 | No PDF parsing: PDF is refused. The parser process has no network block of its own. Figures. | 67 |
