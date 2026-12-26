@@ -10,6 +10,7 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 |---|---|
 | An upgrade ends the old assurance and keeps historical answers | "an executed upgrade invalidates the claim and leaves the earlier answer unchanged", "property: later knowledge never changes an as-of answer, and only a clean claim is shown as verified" |
 | A scope mismatch or a disputed incident is never shown as verified | "a mismatched or unidentifiable deployment is never verified", "incidents: disputed blocks, confirmed needs review, a corrected date keeps both answers" |
+| A report covers only what it names | "scope: a report on one component does not cover another one with the same code", "scope: another source revision or compiler than the reviewed one is a mismatch, and what is not recorded is listed", "a field that nothing reads is refused" |
 | Unexecuted proposal | "an unexecuted proposal changes nothing and is listed" |
 | Withdrawn report | "a withdrawn report stops applying from the day that is known" |
 | Dependency change | "dependency change: declared assumptions invalidate, undeclared ones need review, older ones do not count" |
@@ -24,6 +25,7 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 | A disagreement about a final block stops the projection | "two different finalized hashes at one height halt", "providers: a fork is not decided by majority, and a finalized conflict is worse" |
 | Each network has its own rules, or is stated as unsupported | "nine networks, each research-only, with product decisions unchanged and sources pinned", "Solana: the regime follows the epoch, and an unknown epoch is an error" |
 | Nothing is rebuilt from a stream alone | "a log stream without headers supports nothing" |
+| Forks and missing ranges through the website's interface | "the website's adapter checks pass before and after a fork, a restart and a filled gap" (needs a clone), "a gap, an unresolved head or a halt is an error and never a shorter answer" |
 | Replayed logs and a wrong chain | "replayed messages add nothing; a different log set for one block halts", "identity: a shared final block decides, not the label" |
 | Late layer-2 batch | "L2: batch delay, L1 inclusion and L1 reorg" |
 | Skipped slot, depth change, gap, deep fork | "Solana: skipped slots are proven by parent links; an unlinked slot is a gap", "Bitcoin: depth is policy, has no default and never reads as finalized", "missing header or log set is a gap, never an empty block", "deep forks: the limit is inclusive, and a branch below the start is an unknown ancestor" |
@@ -67,7 +69,7 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 |---|---|
 | Every scenario can be repeated from evidence, seed and assumptions | "a scenario record reproduces from evidence, seed and assumptions; tampering shows" |
 | Shared exposure is counted once | "correlated collateral: wrappers resolve to one backing that is counted once", "dependencies: one holding counts once for each thing it reaches" |
-| Thin tails, unknown dependence and no convergence give a range or no answer | "sparse tails abstain and report only the worst observation", "dependence: unknown stays the full range, known marginals give sharp bounds", "round limit: the shortfall is a range, not a number" |
+| Thin tails, unknown dependence and no convergence give a range or no answer | "sparse tails abstain and report only the worst observation", "dependence: unknown stays the full range, known marginals give sharp bounds", "round limit: the shortfall is a range, not a number", "thin bids: collateral that cannot be sold at the best bid does not count as full backing", "property: the range holds every order in which borrowers can sell into the bids" |
 | Constant prices, gaps, illiquid venues, frozen governance | "constant prices are degenerate, not zero risk", "gaps: no return across a gap, counted missing, and drawdown becomes a lower bound", "illiquid venue: eligible debt stays unpaid when no bid breaks even", "governance freeze: debt is eligible and nothing is repaid" |
 | One oracle behind several markets, extreme leverage | "common oracle: two feed names with one upstream are one group; unknown upstream is flagged", "extreme leverage ends in a shortfall, not in negative collateral" |
 | Separate stresses are compared without a probability | "bounds and verdicts are consistent for every pair", "the comparison is complete, repeatable, and carries no probability" |
@@ -110,6 +112,21 @@ A seventh set, also frozen first, scored those fixes: 9 of 12 incident families 
 | Comparison with the pinned website | "the lending readers that the product serves, before and after the website's fix". It needs a clone and is skipped without one, which is not a pass |
 | Time and size at one and two times the work | [Module guide](README.md#time-at-one-and-two-times-the-work) |
 
+## Second audit by another session
+
+An agent that did not write this code went through every criterion on `046a76a`, on 26 December. It is not a person's review and approves nothing. It found no difference in 60,000 lending cases, 37,982 ledger reads and 28,629 chain support checks, and it found these gaps:
+
+| Issue | Found | Now |
+|---|---|---|
+| #24 | A shortfall was stated as one number, even 0, although the bids could not take the collateral | A range, unless the bids are deep enough. Published figures corrected and two statements withdrawn |
+| #20 | A report on one contract was shown as valid for another one with the same code | The deployed contract must be recorded and listed in the report |
+| #20 | A deployment with another source revision or compiler still matched, and unknown fields were taken in silence | Compared, listed when absent, and refused |
+| #21 | Forks and gaps never went through the website's interface. Times and source versions were dropped | Both done |
+| #23 | A Morpho position that breaks only at a price of 0 had no liquidation price | `lowest` states the lowest price that the contract accepts |
+| #20 | 6,400 claims with one upgrade each took 5.4 s | 0.3 s |
+
+Each has a test that fails with the code of `046a76a`. The new code has not been audited by that session yet.
+
 ## Repeat the checks
 
 Use a clean checkout and a person who wrote none of it.
@@ -124,6 +141,10 @@ DSI_WEBSITE_REPO=DIR DSI_WEBSITE_CHECKOUT=DIR npm run check
 
 ```bash
 node test/domain/replay/workload.mjs --blocks 4000 --cases 3000 --against origin/main
+```
+
+```bash
+DSI_WEBSITE_REPO=DIR node test/domain/chains/upstream/conformance.mjs
 ```
 
 ```bash

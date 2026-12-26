@@ -22,14 +22,18 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 |---|---|
 | Too few observations in the tail | Abstains; gives the worst loss seen, labelled as a lower bound |
 | Unknown dependence | Correlation range −1 to 1, and sharp bounds on joint events |
-| Cascade or clearing not settled at the limit, or no bid left for held collateral | A range |
+| Cascade or clearing not settled at the limit, or bids that are absent or too thin for the collateral that must be sold | A range |
 | Two perfectly collinear samples | The full range |
 | Constant price | `degenerate`: a frozen feed looks the same |
 | Gaps in a price series | No return across the gap; drawdown is "at least" |
 | Priors that disagree, or too little data to move them | An abstention with a credible interval |
 | Simulation that misses its closed form, or has under 30 events | Abstains |
 
-`cascade` keeps three amounts apart: debt that became eligible, debt actually repaid, and debt left without backing. Bids are one shared pool, used once. `lookThrough` counts a reserve once when the evidence marks it as a reserve.
+`cascade` keeps three amounts apart: debt that became eligible, debt actually repaid, and debt left without backing. Bids are one shared pool, used once.
+
+**The shortfall is one number only when the bids are deep enough.** The lower end takes what is left at the best remaining bid. The upper end sells the collateral of every eligible or under-water borrower into the bids that remain, in the worst order. Until 26 December the code gave the lower end as the exact figure: with a debt of 900, ten units and one bid for one unit at 100 it said 0, while 800 cannot be recovered.
+
+ `lookThrough` counts a reserve once when the evidence marks it as a reserve.
 
 ## Protocol mechanics
 
@@ -62,15 +66,15 @@ Every figure comes from an invented system with chosen ranges. It shows how the 
 |---|---|---|---|---|
 | Collateral price | fall 10% to 45%, bids lost 0 to 70% | 46,814 | 0 to 467,865 * | bids lost |
 | Liquidity | bids lost 0 to 95%, fall 15% to 35% | 79,347 | 884 to 797,216 | bids lost |
-| Stablecoin depeg | fall 2% to 30%, bids lost 0 to 90% | 0 | 0 to 35,100 | fall |
+| Stablecoin depeg | fall 2% to 30%, bids lost 0 to 90% | 0 | 0 to 116,580 * | fall |
 | Stablecoin run | redeemed 5% to 80%, discount 2% to 30% | 0.998 per coin | 0 to 1.013 | redeemed |
 | Oracle delay | fall 5% to 40%, 0 to 90% of it shown | 276,000 hidden | 0 to 788,000 | part shown |
 | Borrowing rate | 3% to 150% a year, 1 to 60 days | 0 | 0 to 939,918 eligible | rate |
 | Shared protocol | pool loses 2% to 60% | 91,500 missed | 0 to 782,774 | pool loss |
-| Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 12,250 | 0 to 189,995 | fall |
+| Provider failure | 0 to 2 upstreams fail, fall 10% to 40% | 19,354 * | 0 to 189,995 * | fall |
 | Concentration | largest holder 5% to 60%, fall 5% to 30% | 96,396 | 0 to 666,421 * | largest holder |
 
-\* At some points no bid is left for a collateral. There the shortfall is only known to lie between the gap of the borrowers who hold none of it and the figure used.
+\* At some points the bids are too thin or absent. There the shortfall is only a range, and the table uses its upper end.
 
 - Total debt is about 1.4 million. Amounts are in the quote currency.
 - **Corners can mislead.** For the stablecoin run the lowest value lies inside the range, so the laboratory also evaluates a grid.
@@ -83,19 +87,20 @@ No. `comparison.mjs` puts six stresses on the same system with one measure: debt
 | Level | All together | Each alone, added up | |
 |---|---|---|---|
 | Mild | 0 | 0 | Nothing happens at all |
-| Middle | 34,370 | 35,381 | 3% less together |
-| Severe | 293,791 | 190,925 | 54% more together |
+| Middle | 34,370 to 167,954 | 35,381 | Cannot be decided |
+| Severe | 293,791 to 1,091,176 | 190,925 to 197,785 | At least 48% more together |
 
 At the severe level:
 
 | Pair | Together | Beyond the sum |
 |---|---|---|
 | Collateral falls, one large borrower | 501,951 | 346,126 more. The large borrower alone costs nothing |
-| Collateral falls, both crypto feeds stop | 96,800 | 59,025 less, while 788,000 of bad debt is hidden |
+| Collateral falls, both crypto feeds stop | 96,800 to 123,085 | 32,740 to 59,025 less, while 788,000 of bad debt is hidden |
 | Collateral falls, bids disappear | 59,221 to 728,860 | Cannot be decided |
 
 - **A range can still decide.** At the middle level the same pair costs 119,688 to 153,334, and the two losses alone add up to 35,381. So it costs more together, whatever the collateral without bids is worth.
-- **The order of importance is not fixed.** Alone, the stablecoin fall costs 35,100 and concentration nothing. As the last stress added to all others, concentration costs 161,891 and the stablecoin fall 18,313.
+- **The order of importance is not fixed, and often not known.** Alone, the stablecoin fall costs 35,100 to 41,960 and concentration nothing. As the last stress added to all others, neither has a known sign: concentration lies between −241,544 and 959,276. 46 of the 64 combinations give only a range at the severe level.
+- **Withdrawn.** Earlier versions of this page said that the middle level costs 3% less together, and that concentration costs 161,891 as the last stress. Both rested on the best bid alone.
 - **A lower loss is not always better.** A stopped feed prevents sales, so the first measure falls while the hidden debt rises. Both are given.
 - **More stresses can cost less.** They share the same bids and the same borrowers, so a loss is not counted twice.
 - **Convergence.** Every cascade ends within 17 of its 60 rounds, and 600 rounds give the same result. Grids of 3, 5 and 9 points give the same ranges, except for the stablecoin run (highest 1.011 instead of 1.013 with 3 points).
@@ -107,6 +112,8 @@ At the severe level:
 - Clearing agrees with a Python program that tries every default set, on 400 random networks.
 - Estimators agree with the Python standard library on 40 random series. Quantile interval ranks, backtests, correlation intervals and change points agree on 12 more, and event-rate intervals agree with a numerical integral.
 - Conservation of collateral, debt and bids holds on 400 random cascades.
+- On 400 more, every order in which the borrowers can sell was tried in plain numbers. Each result lies in the stated range, and for a single seller it is the upper end.
+- Old and new code were compared on 20,000 generated cascades. Everything except the shortfall is the same. 5,868 single figures became ranges, 47 of which were an exact 0.
 - The level-change test keeps its false-positive rate at or below 10% at a nominal 5%, over 200 null series.
 
 ## Limits
@@ -119,4 +126,4 @@ At the severe level:
 - The replay contract of #25 expects a `score` and a `grade`. These modules produce neither, so they are not registered there.
 - Nothing was calibrated on real data. Issue #25 owns validation.
 
-Rollback: remove this directory and `test/domain/risk/`.
+Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).

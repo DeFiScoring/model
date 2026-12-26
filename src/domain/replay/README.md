@@ -85,6 +85,8 @@ Node 22.24.0, 2.10 GHz Xeon with four cores, other jobs running at the same time
 | 10,000 cascades and networks, twice | same digest | 3.2 to 3.8 s | 184 MB |
 | All three kinds, with the code of `main` at `3cf2387` | same digests | | |
 
+Since the shortfall became a range, the digest of the cascades differs from that of `046a76a` on purpose. The other two kinds are the same.
+
 A replay used to copy its whole chain for each block, and Bitcoin scanned all headers for each new one. Both are gone. 20,000 generated Bitcoin tapes gave the same state after every message in the old and the new code. Checkpoints hold the full state, so time and memory grow with history.
 
 ## Time at one and two times the work
@@ -97,16 +99,16 @@ Same machine, quiet. The script fails if a calculation gives no result.
 
 | Calculation | Work | Time | Time for double |
 |---|---|---|---|
-| Claims against one change in a shared dependency | 1,600 claims | 36 ms | 74 ms |
-| A branch replaced and restored | 3,200 blocks | 43 ms | 80 ms |
-| Ledger pages with a checkpoint each | 1,600 events | 56 ms | 132 ms |
-| Aave health factors | 16,000 accounts | 21 ms | 34 ms |
-| Compound III and Morpho positions with a failed read | 16,000 positions | 32 ms | 70 ms |
-| Liquidation cascade, 9 rounds | 1,600 borrowers | 76 ms | 156 ms |
+| Claims against one change in a shared dependency | 1,600 claims | 57 ms | 120 ms |
+| A branch replaced and restored | 3,200 blocks | 52 ms | 87 ms |
+| Ledger pages with a checkpoint each | 1,600 events | 80 ms | 174 ms |
+| Aave health factors | 16,000 accounts | 28 ms | 56 ms |
+| Compound III and Morpho positions with a failed read | 16,000 positions | 45 ms | 92 ms |
+| Liquidation cascade, 9 rounds | 1,600 borrowers | 94 ms | 209 ms |
 
-Live memory after a run was 30 MB or less. These are times of the calculations alone, on synthetic input. They say nothing about a provider or a database.
+Live memory after a run was 32 MB or less. The checkpoint of a chain replay is 1.2 MB after 3,200 blocks and 2.2 MB after 6,400. The checkpoint of a ledger is only the position in the stream, and the rows stay in the store. These are times of the calculations alone, on synthetic input. They say nothing about a provider or a database.
 
-This check found two scans over all records. A ledger with 6,400 events took 2.6 s and takes 0.25 s now. 12,800 claims took 7.5 s and take 0.3 s now. 51,074 random ledger steps, of which 3,806 crashed on purpose, and 36,000 answers about claims are the same in the old and the new code.
+This check found two scans over all records. A ledger with 6,400 events took 2.6 s and takes 0.25 s now. 12,800 claims took 7.5 s and take 0.3 s now. When each claim has its own upgrade, 6,400 took 5.4 s and take 0.3 s, and 12,800 take 0.6 s. 51,074 random ledger steps, of which 3,806 crashed on purpose, and 36,000 answers about claims are the same in the old and the new code.
 
 ## Limits
 
@@ -114,4 +116,17 @@ This check found two scans over all records. A ledger with 6,400 events took 2.6
 - The website comparison needs a clone of the website, so it cannot run inside the isolated runner of #14 (open pull request #40). There it is not run, which is not a pass.
 - The in-memory store cannot show how D1, R2 or KV behave under real concurrency or consistency limits.
 
-Rollback: the other domain modules import `lib/`, so remove them together.
+## Taking a module out
+
+To undo a change, revert its pull request. Nothing stored has to be converted, and no product route uses these modules.
+
+Taking out a whole module was tried on 26 December: its directories in `src/domain` and `test/domain` were deleted, and the other tests ran, without those in `test/evaluation/runner` and `test/evaluation/learning`. These then fail and have to change in the same pull request:
+
+| Module | Also affected |
+|---|---|
+| Each one | `purity`, `refusals` and `acceptance` in `test/domain/replay` name the modules |
+| `assurance` | The method catalog of `risk` names two of its functions |
+| `chains` | `test/domain/lending/upstream/compare.test.mjs` |
+| `lending` | `comparison`, `laboratory`, `mechanics` and `mechanics2` in `test/domain/risk`; `live` and `regression` in `test/evaluation/network-coverage`; the audit test "this checkout has no audit fault" |
+| `risk` | Nothing else |
+| `replay` | All of them import its `lib/`, so they go together. This one was not tried |

@@ -17,6 +17,9 @@ The first state with a reason wins: `not_yet_effective`, `withdrawn`, `invalidat
 - A change or incident that became known only after the review asks for a review, even if it happened earlier.
 - An internal review is never shown as verified.
 - `invalidations` lists every new reason against a claim, also when the claim was already blocked.
+- **A report covers named contracts.** The deployment must record its `component`, and the report must list it. The same code under another name is a `scope_mismatch`. Without a recorded name the answer is `unverified`.
+- **Source revision and compiler are compared when the deployment records them.** A difference is a `scope_mismatch`. What the deployment does not record is listed in `not_compared`, and the answer rests on the code hash alone.
+- **A field that nothing reads is refused** (`unknown_field`), because it would look like a check.
 - A corrected incident date adds a revision. The earlier answer stays as it was.
 
 ## Interface for dossiers (#19)
@@ -43,4 +46,4 @@ Last verified 24 December 2026. Commits are in `checklist.mjs`.
 - Records are trusted as entered. Signature and publisher checks belong to the knowledge release (#8).
 - All fixtures are synthetic. No real protocol was assessed.
 
-Rollback: remove this directory and `test/domain/assurance/`. The risk catalog names two of its functions.
+Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).

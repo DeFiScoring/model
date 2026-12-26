@@ -33,7 +33,7 @@ Each module exports `METHOD` with units, rounding, assumptions and the exact sou
 
 - **Compound III** rounds every division down, the debt too. `isLiquidatable` reads the stored index and `absorb` adds interest first, so the two can disagree. The asset limit is 24 in the source read here.
 - **Morpho Blue** rounds debt up and adds interest before every decision. A health factor from stored totals is too high: see [the findings](../../../docs/network-coverage/findings.md).
-- **`liquidationPrice`** needs a verdict that changes once as the price falls. That does not hold for Aave up to v3.4, where more collateral can make an account liquidatable.
+- **`liquidationPrice`** starts at a price of 1. Give `{ lowest: 0n }` for Morpho Blue, which accepts a price of 0. It needs a verdict that changes once as the price falls. That does not hold for Aave up to v3.4, where more collateral can make an account liquidatable.
 
 ## When a read fails
 
@@ -101,4 +101,4 @@ These modules are read as code. Whether a live route uses each result was not tr
 - Fixtures are synthetic. No real account was reconstructed.
 - `src/domain/risk/mechanics/deployment.mjs` picks a calculation from a #19 dossier. Only a synthetic dossier exists so far.
 
-Rollback: remove this directory and `test/domain/lending/`. Nothing else imports them.
+Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).

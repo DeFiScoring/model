@@ -12,6 +12,7 @@ Nine networks, each with its own finality rule, ordering and event identity. All
 | `history.mjs` | Event names and order, `completeness(...)`, `compareIndexer(...)` |
 | `fleet.mjs` | Several networks side by side, and layer-2 blocks tied to their Ethereum block |
 | `recovery.mjs` | Identity of an endpoint, restart after an outage, joining partial backfills, an indexer that changes its past, and claims that lose their evidence |
+| `source.mjs` | `chainSource(...)`: a replay as a read-only source of blocks and logs. A gap, an orphan or a halt is an error, never a shorter answer |
 | `REQUIREMENTS.md` | Full node, archive node, RPC and indexer compared, from dated sources |
 | `infrastructure.mjs` | RPC, indexer, full, archive and hybrid sources compared; `monthlyCost(...)` from the caller's prices |
 
@@ -44,10 +45,26 @@ A gap is reported and is never filled. A conflict with finalized history halts t
 - **Changed history.** `indexerRevision` separates repairs from rewritten final history. Taking out a row of an orphaned block is a repair at any height. A late row for a final block means that the first read was short, and it asks for a person.
 - **Claims.** `claimSupport` withdraws a claim when any block behind it loses support. In 4,000 generated runs over eight networks, with restarts and late messages, no claim rested on a block outside the canonical chain. The test finds that chain in another way.
 
+## Through the website's interface
+
+```
+DSI_WEBSITE_REPO=DIR node test/domain/chains/upstream/conformance.mjs
+```
+
+Synthetic tapes of Ethereum, Bitcoin, Solana and Base go through the website's own `defineAdapter` and `runConformance`, read from Git objects at `d740b7258cf955ba16dcd1bbd9726634cf62a8a4`. Both files are byte for byte those of the revision that #21 names.
+
+- 320 of 320 checks pass: before a fork, after it, after a restart, and after a missing header or log set arrives.
+- After the fork, both replaced blocks are refused as `orphaned`. While a part is missing, a range over it is refused. A conflict with finalized history refuses everything.
+- A source without protocol finality answers `unsupported` for a finalized head.
+
+A header keeps the time of the block, when it was seen and which version of the source gave it, also through a checkpoint. The first sighting is kept. A message with a field that the replay does not read is refused.
+
 ## Limits
+
+- `chainSource` offers no balances, because the replay adds up changes and does not know where they started.
 
 - Everything runs on synthetic tapes. No provider or node was contacted, so no latency, price or availability figure is given.
 - Base-specific differences from the OP Stack specification were not verified independently.
 - Polygon history before milestones is unsupported, because the activation height was not verified.
 
-Rollback: remove this directory and `test/domain/chains/`. The website comparison in `test/domain/lending/upstream/` imports it.
+Rollback: revert the pull request that added a change. To take the whole module out, see [what has to go with it](../replay/README.md#taking-a-module-out).
