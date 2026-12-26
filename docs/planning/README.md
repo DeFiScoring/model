@@ -22,7 +22,7 @@ npm run dsi -- plan report --backlog FILE --repo DIR --name OWNER/REPO --rev REV
 
 ## Input
 
-- **Backlog**: a file with `repo`, `observed_at`, `issues` and `pulls`. Each list is `{ items, complete }`, and items use the field names of the GitHub REST API. A list of `dsi.github-snapshot.v1` snapshots (#15) also works. Those list no closed items, so the result has gaps.
+- **Backlog**: a file with `repo`, `observed_at`, `issues` and `pulls`. Each list is `{ items, complete }`, and items use the field names of the GitHub REST API. A list of `dsi.github-snapshot.v1` snapshots (#15) also works. Those list no closed items, so the result has gaps. When the connector cut or cleaned a text, nothing in it is called missing and it gets no exact diff.
 - **Repository**: a clone and a revision. Only Git objects are read.
 - **Reference**: `--reference OWNER/REPO=DIR@REV` compares files that issues cite in another repository.
 - **Index**: the file that `dsi index build` (#9) stores. Without it, symbols, routes, tables and callers are unknown.
@@ -37,6 +37,8 @@ Real backlogs contain text that other people wrote. Keep them out of this reposi
 | Probable | A comparison, or a statement by an author |
 | Unknown | Evidence is missing, for example a page or a commit |
 
+- `missing_named_part` means that a criterion names nothing at this revision. New work does that too, so it is always unknown and blocks nothing.
+- `inputs.read_at` is the time that the age limits used. The same inputs give the same report.
 - A name that exists in the code does not prove that a requirement works.
 - "Already implemented" is verified only when a merged pull request closes the issue, its merge is in the revision, nobody reverted it, and every criterion is checked.
 - Each statement in a specification is cited, a rule from `workflows.v1.json`, or unknown. The command fails if a citation does not resolve.
@@ -104,7 +106,13 @@ The findings, scores and plans are the same byte for byte. The time went into tw
 
 `test/planning/fixtures/frozen.v1.json` holds 32 cases. Their author worked from a written specification and had not seen the code. A digest in the test protects them.
 
+## Rollback
+
+Nothing here changes GitHub, so there is nothing to undo there. To go back, revert the commit and run the command again. Reports, specifications and diffs are files. Delete those of the version that you left, because their digests no longer fit. Specifications have three more sections since 26 December 2026: ownership, rollout and reversibility.
+
 ## Limits
+
+- Only synthetic backlogs have been measured. A person has not yet judged a report about a real one.
 
 - The report misses most reworded duplicates. Use `related` for the issue you work on. This is the case where a model could help. Compare it on these seeds first.
 - The synthetic backlog uses the issue form of this repository. Dependencies written as free text are not found, so the perfect dependency score does not carry over.
