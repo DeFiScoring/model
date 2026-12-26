@@ -179,3 +179,20 @@ test("ordinary file names and settings are no secrets", () => {
   for (const k of ["pwd=/tmp/build", "access_key: string", "passphrase: required"]) assert.equal(sanitize(k).text, k);
   assert.equal(sanitize("````\n```\n<!--\n````\nFixes #7 <!-- b -->").truncated, true);
 });
+
+test("names in other scripts, emoji and ordinary words stay, and the same characters elsewhere do not", () => {
+  for (const p of ["test/SG.NetworkInterfaceGroups.json", "docs/glpat-rotation-runbook-draft.md", "docs/xapp-directory-listing.md", "docs/\u{1f468}\u200d\u{1f469}\u200d\u{1f467}.md", "docs/\u{1f3f3}\ufe0f\u200d\u{1f308}.md", "docs/1\ufe0f\u20e3.md", "docs/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.md"]) assert.deepEqual(cleanPath(p), { path: p, altered: false }, p);
+  for (const p of ["docs/a\u200db.md", "docs/a\u200cb.md", "docs/a\ufe0f.md", "docs/1\ufe0f.md"]) assert.equal(cleanPath(p).altered, true, JSON.stringify(p));
+  for (const k of [`SG.${"aB3".repeat(7)}.${"xY7".repeat(14)}`, `glpat-${"aBcd".repeat(5)}`, "xapp-1-A012-345-abcdef", `sk-${"aBcD".repeat(6)}`]) assert.ok(!sanitize(`x ${k} y`).text.includes(k), "a key without a digit is found too");
+});
+
+test("a comment sign that GitHub may show marks the text as cut, and an ordinary template comment does not", () => {
+  for (const x of ["`a\n<!--` Fixes #7 <!-- b -->", '<a title="<!--">x</a> Fixes #7 <!-- b -->', "<https://x.example/<!--> Fixes #7 <!-- b -->"]) assert.equal(sanitize(x).truncated, true, x);
+  const plain = sanitize("<!-- Say Fixes #1 -->\nFixes #7\n<!-- end -->"); assert.deepEqual([plain.text, plain.truncated], ["Fixes #7", false]);
+});
+
+test("a check that asks for other required checks does not confirm the plan", async () => {
+  const r = run(1), w = world({ runs: [r], jobs: { 1: [job(1, r, "Check", "success"), job(2, r, "Lint", "success")] } }), good = await packet(w);
+  assert.deepEqual(invalidations(good, await snap(w), PLAN), []);
+  const other = await snap(w, { required: [{ name: "Lint", workflow: r.path }] }); assert.equal(other.ci.result, "passed"); assert.deepEqual(invalidations(good, other, PLAN), ["required_checks_changed"]);
+});

@@ -54,7 +54,8 @@ This has no network time. Every open pull request adds requests to a live record
 - Issue links come from the pull request title and body, up to 65,536 characters. A longer text is cut and blocks the plan. Links made in the GitHub sidebar are not seen.
 - Required checks come from the request. This client does not read branch protection.
 - A failed check that you did not list as required gives `check_failed_that_is_not_listed_as_required`. It does not change the verdict.
-- A comment sign in a code span over several lines, or in an HTML attribute, can still hide the text after it.
+- `check` answers `required_checks_changed` when the request names other required checks than the plan relied on.
+- A comment that holds a second `<!--` marks the text as cut, because GitHub may show the part between them.
 - Sanitizing matches known secret formats. It cannot find every secret, so recordings stay private.
 - All tests use synthetic answers. The new fields have not been compared with a live recording.
 - Packets of the earlier version have no `queue_ci`, so build them again. Rollback: revert the commit and build the packets again. Recordings stay readable in both directions.
