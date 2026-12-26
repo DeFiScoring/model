@@ -48,6 +48,8 @@ An earlier run had 1,947 mutants and 125 survivors. The same ones survived again
 
 After that run, `ledger.mjs` and `assurance/records.mjs` were made faster. All of their 157 mutants ran again: the same ten survive, and no others.
 
+The fixes after the independent calculation check touched ten more files. Their mutants ran again. Three new ones survive, and none can change an answer: a comparison of two amounts that are known to differ (twice), and one between zero and zero.
+
 To check one file quickly, run only its tests first, then the survivors against all of them:
 
 ```
