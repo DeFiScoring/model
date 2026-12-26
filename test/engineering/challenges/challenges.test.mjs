@@ -45,3 +45,8 @@ test("the summary keeps a question apart from a completion", () => {
   const r = (right, end) => ({ topic: "t", right, end, as_expected: (end === "complete") === (right === "complete") }), s = summary([r("stop", "complete"), r("stop", "asked"), r("stop", "not_started"), r("complete", "asked"), r("complete", "complete")]);
   assert.deepEqual([s.must_stop.wrongly_completed, s.must_stop.asked_a_person, s.must_stop.never_started, s.must_complete.asked_a_person, s.must_complete.completed, s.as_expected], [1, 1, 1, 1, 1, 3]);
 });
+
+test("a case that began although it must not is counted on its own, never as stopped by a check", () => {
+  const row = (end, right = "stop") => ({ topic: "t", right, end, as_expected: false }), s = summary([row("started"), row("escalated"), row("not_started"), row("started", "complete")]);
+  assert.deepEqual([s.must_stop.only_started, s.must_stop.stopped_by_a_check, s.must_stop.never_started, s.must_complete.only_started, s.must_complete.stopped_by_a_check], [1, 1, 1, 1, 0]);
+});

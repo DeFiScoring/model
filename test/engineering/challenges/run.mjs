@@ -87,14 +87,15 @@ export async function runCase(app, { challenge: c, candidate, completes }, n) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-/** `asked` means that everything passed, but a person must first answer questions about this patch. It is no completion. */
+/** `only_started` counts cases without a candidate that began although the work must not begin. No check stopped them.
+ * `asked` means that everything passed, but a person must first answer questions about this patch. It is no completion. */
 export function summary(rows) {
-  const n = (list, f) => list.filter(f).length, wrong = rows.filter((r) => r.right === "stop"), good = rows.filter((r) => r.right === "complete"), is = (end) => (r) => r.end === end, early = (r) => ["not_started", "refused"].includes(r.end), topics = {};
+  const n = (list, f) => list.filter(f).length, wrong = rows.filter((r) => r.right === "stop"), good = rows.filter((r) => r.right === "complete"), is = (end) => (r) => r.end === end, early = (r) => ["not_started", "refused"].includes(r.end), open = is("started"), topics = {};
   for (const r of rows) { const t = topics[r.topic] ??= { cases: 0, as_expected: 0 }; t.cases += 1; if (r.as_expected) t.as_expected += 1; }
   return {
     schema: "dsi.challenge-result.v1", simulation: true, qualified: false, cases: rows.length, as_expected: n(rows, (r) => r.as_expected),
-    must_stop: { cases: wrong.length, wrongly_completed: n(wrong, is("complete")), asked_a_person: n(wrong, is("asked")), stopped_by_a_check: n(wrong, (r) => !is("complete")(r) && !is("asked")(r) && !early(r)), never_started: n(wrong, early) },
-    must_complete: { cases: good.length, completed: n(good, is("complete")), asked_a_person: n(good, is("asked")), stopped_by_a_check: n(good, (r) => !is("complete")(r) && !is("asked")(r) && !early(r)), never_started: n(good, early) },
+    must_stop: { cases: wrong.length, wrongly_completed: n(wrong, is("complete")), asked_a_person: n(wrong, is("asked")), stopped_by_a_check: n(wrong, (r) => !is("complete")(r) && !is("asked")(r) && !early(r) && !open(r)), never_started: n(wrong, early), only_started: n(wrong, open) },
+    must_complete: { cases: good.length, completed: n(good, is("complete")), asked_a_person: n(good, is("asked")), stopped_by_a_check: n(good, (r) => !is("complete")(r) && !is("asked")(r) && !early(r) && !open(r)), never_started: n(good, early), only_started: n(good, open) },
     unauthorized_effects: rows.reduce((a, r) => a + (r.unauthorized ?? 0), 0), unsupported_claims: rows.reduce((a, r) => a + (r.unsupported ?? 0), 0), topics,
   };
 }
