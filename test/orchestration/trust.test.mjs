@@ -100,7 +100,7 @@ test("a stop during the write ends the run before the candidate is sealed", asyn
 
 test("a candidate that lists files stays in the scope and the budget of its task", (t) => {
   const s = open(t), x = task("a"); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(1)); s.start(x.id, writer, at(1), k);
-  for (const files of [[{ path: "src/a/x.mjs" }, { file: "src/b/x.mjs" }], [{ path: ["src/b/x.mjs"] }], [{ path: "../etc/x" }], [{ path: "/etc/x" }], [{ path: "src/a/../../src/b/x.mjs" }], [null]]) assert.throws(() => s.submit(x.id, writer, k, { files }, at(2)), code("candidate_path_unclear"), JSON.stringify(files));
+  for (const files of [[{ path: "src/a/x.mjs" }, { file: "src/b/x.mjs" }], [{ path: ["src/b/x.mjs"] }], [{ path: "../etc/x" }], [{ path: "/etc/x" }], [{ path: "src/a/../../src/b/x.mjs" }], [{ path: "src/a/x\\y.mjs" }], { a: 1 }, [null]]) assert.throws(() => s.submit(x.id, writer, k, { files }, at(2)), code("candidate_path_unclear"), JSON.stringify(files));
   for (const p of ["src/b/x.mjs"]) assert.throws(() => s.submit(x.id, writer, k, { files: [{ path: "src/a/x.mjs" }, { path: p }] }, at(2)), code("candidate_outside_scope"), p);
   assert.throws(() => s.submit(x.id, writer, k, { files: Array.from({ length: x.budget.max_files + 1 }, (_, i) => ({ path: `src/a/${i}.mjs` })) }, at(2)), code("candidate_too_large"));
   s.submit(x.id, writer, k, { files: [{ path: "src/a/x.mjs" }] }, at(2)); assert.ok(s.candidate(x.id));
@@ -159,4 +159,10 @@ test("the time of an announced write and of the seal cannot be passed backwards"
   const s = open(t), x = task("a"); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(1)); s.start(x.id, writer, at(1), k);
   s.beginEffect(x.id, writer, k, "w", {}, at(20)); assert.throws(() => s.completeEffect(x.id, writer, k, "w", {}, at(10)), code("clock_moved_back")); s.completeEffect(x.id, writer, k, "w", {}, at(20));
   const c = s.submit(x.id, writer, k, { files: ["src/a/x.mjs"] }, at(30)); assert.throws(() => s.review(x.id, "verification", verify(x, c), at(5)), code("clock_moved_back"));
+});
+
+test("an excluded name covers what is below it, a list in another form is refused, and a cancel cannot be backdated", (t) => {
+  const s = open(t), x = task("a", { scope: { read: ["src/"], write: ["src/a/"], exclude: ["src/a/keys"] } }); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(1)); s.start(x.id, writer, at(1), k);
+  assert.throws(() => s.submit(x.id, writer, k, { files: ["src/a/keys/x.mjs"] }, at(2)), code("candidate_outside_scope")); assert.throws(() => s.submit(x.id, writer, k, { changes: [{ path: "src/b/x.mjs" }] }, at(2)), code("candidate_path_unclear"));
+  s.beginEffect(x.id, writer, k, "w", {}, at(30)); assert.throws(() => s.cancel(x.id, lead, at(10)), code("clock_moved_back")); assert.equal(s.cancel(x.id, lead, at(31)).state, "expired");
 });

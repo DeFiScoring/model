@@ -422,11 +422,13 @@ export class TaskStore {
   /** A candidate that lists files stays inside the scope and the budget of its task. Of any other form the store knows nothing. */
   #inside({ mode, scope, budget }, body) {
     const paths = Array.isArray(body?.files) ? body.files.flatMap((f) => (typeof f === "string" ? [f] : [f?.path, ...((f?.previous_path ?? null) === null ? [] : [f.previous_path])])) : [];
+    // The two known forms are a list of files and no list at all. A list in another form could hide what it changes.
+    if (mode === "write" && (body?.changes !== undefined || (body?.files !== undefined && !Array.isArray(body.files)))) fail("refused", "candidate_path_unclear");
     if (mode !== "write" || !paths.length) return;
     // One entry that names its file in another way could hide a change.
-    if (paths.some((p) => typeof p !== "string" || p.split("/").some((x) => ["", ".", ".."].includes(x)))) fail("refused", "candidate_path_unclear");
+    if (paths.some((p) => typeof p !== "string" || p.includes("\\") || p.split("/").some((x) => ["", ".", ".."].includes(x)))) fail("refused", "candidate_path_unclear");
     if (new Set(paths).size > budget.max_files) fail("refused", "candidate_too_large");
-    if (paths.some((p) => !inScope(p, scope.write) || inScope(p, scope.exclude))) fail("refused", "candidate_outside_scope");
+    if (paths.some((p) => !inScope(p, scope.write) || scope.exclude.some((x) => covers(x, p)))) fail("refused", "candidate_outside_scope");
   }
 
   /**
@@ -537,6 +539,7 @@ export class TaskStore {
     return this.#tx(() => {
       const row = this.#row(id);
       if (TERMINAL_STATES.includes(row.doc.state)) return row.doc;
+      this.#forward(row, now);
       for (const c of this.#all("SELECT id FROM tasks WHERE json_extract(doc, '$.parent') = ?", id)) {
         const child = this.#row(c.id);
         if (!TERMINAL_STATES.includes(child.doc.state)) this.#end(child, now, "expired", "parent_cancelled", actor.id);
