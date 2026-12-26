@@ -36,7 +36,7 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 | [`research`](dsi_intelligence/research/README.md) | `research` | Research gaps and maintenance |
 | [`approvals`](dsi_intelligence/approvals/README.md) | | Asks the Rust authority who decided, and runs one effect for one signed decision |
 
-**What works today without the Rust authority and without a model:** the catalogue, imports into quarantine that a second person approved in the manifest, repository questions from a code index, the route explanation and the research plan. Admissions need the Rust authority. [`approvals`](dsi_intelligence/approvals/README.md) connects it, and no command uses that yet. The code index still comes from the JavaScript version, until the Go one replaces it.
+**What works today without the Rust authority and without a model:** the catalogue, imports into quarantine that a second person approved in the manifest, repository questions from a code index, the route explanation and the research plan. Admissions need the Rust authority. [`approvals`](dsi_intelligence/approvals/README.md) connects it, and `dsi-intelligence approvals` carries out one signed decision about rights or a passage. The code index still comes from the JavaScript version, until the Go one replaces it.
 
 ## Borders
 
