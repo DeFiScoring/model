@@ -143,6 +143,7 @@ async def fake_server(tmp_path: Path, handler: Handler, *, health: Handler = lam
     seen: list[Any] = []
 
     async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writers.append(writer)
         res = Reply(writer)
         try:
             lines = (await reader.readuntil(b"\r\n\r\n")).decode("latin-1").split("\r\n")
@@ -163,6 +164,7 @@ async def fake_server(tmp_path: Path, handler: Handler, *, health: Handler = lam
         finally:
             writer.close()
 
+    writers: list[asyncio.StreamWriter] = []
     if tcp:
         server = await asyncio.start_server(serve, "127.0.0.1", 0)
         endpoint = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
@@ -174,7 +176,9 @@ async def fake_server(tmp_path: Path, handler: Handler, *, health: Handler = lam
         yield SimpleNamespace(endpoint=endpoint, seen=seen)
     finally:
         server.close()
-        server.close_clients()
+        # Server.close_clients() is new in Python 3.13.
+        for w in writers:
+            w.close()
 
 
 def event(c: Any) -> str:
