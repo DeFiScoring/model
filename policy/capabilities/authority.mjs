@@ -190,7 +190,12 @@ function follows(r, prev, seq) {
 /** Entries outside the numbers that the anchor knows. This module never writes any. */
 const foreignEntries = (db) => db.prepare("SELECT COUNT(*) n FROM audit, anchor.floor f WHERE seq < 1 OR seq > f.audit_seq").get().n;
 /** An error of SQLite about the tables or their content, not about a lock, the disk or the permissions. */
-const tablesUnusable = (e) => e?.code === 'ERR_OUT_OF_RANGE' || (e?.code === 'ERR_SQLITE_ERROR' && ([1, 11, 20, 26].includes(e.errcode & 0xff) || e.errcode === 1811));
+const tablesUnusable = (e) => e?.tables === true || e?.code === 'ERR_OUT_OF_RANGE' || (e?.code === 'ERR_SQLITE_ERROR' && ([1, 11, 20, 26].includes(e.errcode & 0xff) || e.errcode === 1811));
+/**
+ * Runs a write that no rule of this module can refuse. If a constraint does, somebody added it. Everywhere else such an
+ * error can come from a request, and a request must never look like damage.
+ */
+function unruled(write) { try { return write(); } catch (e) { if (e?.code === 'ERR_SQLITE_ERROR' && (e.errcode & 0xff) === 19) throw Object.assign(new AuthorityError('authority_unavailable'), { tables: true }); throw e; } }
 /** The newest entry is not the one that the anchor remembers. The next entry would hide that, so it is asked before. */
 const auditHeadChanged = (db) => db.prepare(`SELECT COALESCE((SELECT MAX(seq) FROM audit), 0) IS NOT f.audit_seq OR (SELECT MIN(seq) FROM audit) < 1 OR COALESCE((SELECT hash FROM audit ORDER BY seq DESC LIMIT 1), '${ZERO}') IS NOT f.audit_hash x FROM anchor.floor f`).get().x === 1;
 
@@ -199,7 +204,7 @@ function appendAudit(db, event, forceSeq) {
   const seq = forceSeq ?? last.seq + 1;
   const body = canonical(event);
   const hash = sha256(`${seq}\n${last.hash}\n${body}`);
-  db.prepare('INSERT INTO audit VALUES (?, ?, ?, ?)').run(seq, last.hash, body, hash);
+  unruled(() => db.prepare('INSERT INTO audit VALUES (?, ?, ?, ?)').run(seq, last.hash, body, hash));
   db.prepare('UPDATE anchor.floor SET audit_seq = ?, audit_hash = ?').run(seq, hash);
   return `audit-${seq}-${hash.slice(0, 12)}`;
 }
@@ -229,7 +234,7 @@ export class Authority {
   endStop(stops) { for (const n of stops) rmSync(join(this.#anchorDir, n), { force: true }); }
 
   /** Remembers a refusal that could not go into the audit, because a stop is announced and nothing may wait. */
-  noteRefusal(entry) { this.#refused.note({ at: this.#now(), ...entry }); }
+  noteRefusal(entry) { const at = this.#now(); this.#refused.note({ at: Number.isSafeInteger(at) ? at : 0, ...entry }); }
   refusalsPending() { return this.#refused.pending(); }
   /** Takes those refusals into the audit, each batch once, also after a crash halfway. */
   recordRefusals() {
@@ -250,14 +255,14 @@ export class Authority {
    * One write transaction over both files. `fn` receives the time. While somebody is stopping everything, only the
    * halt itself, other withdrawals and records of what already happened go through (`whileStopping`).
    */
-  tx(fn, { whileStopping = false } = {}) {
-    try { return this.#once(fn, whileStopping, false); } catch (e) {
+  tx(fn, { whileStopping = false, halts = false } = {}) {
+    try { return this.#once(fn, whileStopping, false, halts); } catch (e) {
       // Somebody changed the tables themselves. A stop or withdrawal must not depend on that, so it goes on without them.
       if (!whileStopping || !tablesUnusable(e)) throw e;
-      return this.#once(fn, true, true);
+      return this.#once(fn, true, true, halts);
     }
   }
-  #once(fn, whileStopping, withoutAudit) {
+  #once(fn, whileStopping, withoutAudit, halts) {
     if (this.#depth) throw new AuthorityError('nested_transaction');
     if (!whileStopping && this.stopping()) throw new AuthorityError('halted');
     // Whoever stops, withdraws or records goes first.
@@ -288,6 +293,8 @@ export class Authority {
       const out = fn(this.#now(), m);
       this.run('UPDATE meta SET generation = generation + 1');
       this.run('UPDATE anchor.floor SET generation = generation + 1');
+      // Read back, so that nobody reports a halt that a trigger has undone.
+      if (halts && this.meta().halted !== 1) throw Object.assign(new AuthorityError('authority_unavailable'), { tables: true });
       this.#db.exec('COMMIT');
       return out;
     } catch (e) {
@@ -297,6 +304,8 @@ export class Authority {
   }
   #headChanged(whileStopping) { try { return auditHeadChanged(this.#db); } catch (e) { if (whileStopping || !tablesUnusable(e)) throw e; return true; } }
 
+  /** A write that a halt can do without. On damaged tables it is left out, once the transaction goes on without them. */
+  tidy(sql) { try { unruled(() => this.run(sql)); } catch (e) { if (!this.#withoutAudit || !tablesUnusable(e)) throw e; } }
   /** null when the audit itself is unusable and somebody stops or withdraws all the same. */
   audit(event) { return this.#withoutAudit ? null : appendAudit(this.#db, event); }
   observeTime(t) {

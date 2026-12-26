@@ -108,6 +108,32 @@ test('scheduler: a person signs what happened to an unfinished write, and nobody
   }
 });
 
+test('scheduler: a settlement that somebody else overtook is not recorded as this one', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { samples } = await load('test/support/samples.mjs'); const { w, s } = o; const id = 'task.crash';
+  s.store.propose({ ...structuredClone(samples.task), id, state: 'proposed', scope: { read: ['src/'], write: ['src/crash/'], exclude: [] } }, o.lead, o.now()); s.store.accept(id, o.lead, o.now());
+  const { fencing_token: k } = s.store.lease(id, { worktree: 'wt.crash', actor: o.writer, ttlMs: 60_000 }, o.now()); s.store.start(id, o.writer, o.now(), k);
+  s.store.beginEffect(id, o.writer, k, 'write-1', { n: 1 }, o.now()); assert.throws(() => s.store.beginEffect(id, o.writer, k, 'write-1', { n: 1 }, o.now()), { code: 'effect_uncertain' });
+  const effects = { 'write-1': { done: true } }; const request = s.resolveRequest(id, effects); const envelope = w.approve(request);
+  // Another process cancels the task after the approval was used and before the store settles.
+  const check = w.ledger.check.bind(w.ledger); w.ledger.check = (x) => { const why = check(x); s.store.cancel(id, o.lead, o.now()); return why; };
+  const out = await s.resolve(id, { envelope, effects }); delete w.ledger.check;
+  assert.deepEqual([out.status, out.code, w.ledger.standing(request)], ['not_done', 'wrong_state', 'not_recorded']);
+});
+
+test('scheduler: a restored store that somebody else adopted first is not adopted twice', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { w } = o; const bak = `${o.file}.bak`; o.seal('a'); copyFileSync(o.file, bak); o.s.store.cancel('task.a', o.lead, o.now()); copyFileSync(bak, o.file);
+  const s = o.restart(); const { purpose: _p, actor: _a, ...rest } = context(); const e = w.approve(s.adoptRequest(rest)); let once = true;
+  const real = s.store.adoptRestored.bind(s.store); s.store.adoptRestored = (...a) => { if (once) { once = false; real(...a); } return real(...a); };
+  const out = await s.adopt(e, rest); assert.deepEqual([out.status, out.code], ['not_done', 'nothing_was_restored']);
+});
+
+test('scheduler: a store that was opened without the check never yields a signed review', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { w } = o; const a = o.seal('a');
+  const deaf = createScheduler({ ledger: w.ledger, openStore: () => new Proxy(o.s.store, { get: (x, k) => (k === 'review' ? () => 'stored' : typeof x[k] === 'function' ? x[k].bind(x) : x[k]) }), verifiers: directKeys(w.ledger.trust, w.clock.t), host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 } });
+  const r = deaf.reviewRequest(a.id, 'verification', a.signed); const out = await deaf.review(a.id, 'verification', { envelope: w.approve(r, TOOL), receipt: a.signed });
+  assert.equal(out.code, 'authentication_missing'); assert.equal(w.ledger.standing(r), 'not_recorded');
+});
+
 test('scheduler: a restored task store is adopted by a signed decision', needs(39, 'src/orchestration/store.mjs'), async (t) => {
   const o = await scheduler(t); const { w } = o; const bak = `${o.file}.bak`; o.seal('a'); copyFileSync(o.file, bak); o.s.store.cancel('task.a', o.lead, o.now());
   copyFileSync(bak, o.file); const s = o.restart(); const ctx = context();

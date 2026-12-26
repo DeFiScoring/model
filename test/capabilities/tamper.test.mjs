@@ -57,6 +57,8 @@ const HOSTILE = {
   'a trigger on the halt': "CREATE TRIGGER x BEFORE UPDATE ON meta BEGIN SELECT RAISE(ABORT, 'no'); END",
   'an extra column': 'ALTER TABLE audit ADD COLUMN more TEXT',
   'no audit at all': 'DROP TABLE audit',
+  'a rule that the audit cannot meet': 'ALTER TABLE audit RENAME TO a2; CREATE TABLE audit (seq INTEGER PRIMARY KEY, prev TEXT NOT NULL, body TEXT NOT NULL CHECK (instr(body, \'"by"\') = 0), hash TEXT NOT NULL); INSERT INTO audit SELECT * FROM a2',
+  'a trigger that undoes the halt': 'CREATE TRIGGER z AFTER UPDATE OF halted ON meta WHEN NEW.halted = 1 BEGIN UPDATE meta SET halted = 0; END',
   'a table in the way': "CREATE TABLE audit_foreign (a); INSERT INTO audit VALUES (900, 'x', '{}', 'y')",
   'a view in the way': "CREATE VIEW audit_foreign AS SELECT 1 a; INSERT INTO audit VALUES (900, 'x', '{}', 'y')",
 };
@@ -117,4 +119,16 @@ test('identity: a withdrawal and a duty cover every name of a person or model', 
   assert.deepEqual(b.writersOf('task-1'), ['agent-a']);
   b.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' });
   assert.equal(ask('agent-a2', 'repository-analyst', 'answer', 'task-2'), 'actor_revoked'); assert.equal(b.withdrawn('agent-a2'), true);
+});
+
+test('stop: it becomes durable without the tables that it only tidies up', (t) => {
+  for (const sql of ['DROP TABLE sessions', 'DROP TABLE grants', 'DROP TABLE leases', 'CREATE UNIQUE INDEX one ON sessions(revoked) WHERE revoked = 1']) {
+    const h = harness(t); h.open('repository-analyst'); h.open('repository-analyst'); edit(h, (db) => db.exec(sql));
+    h.broker.halt({ by: 'owner-1', reason: 'damage' }); assert.deepEqual([h.authority.meta().halted, h.authority.stopping()], [1, false], sql); assert.notEqual(h.resume().code, 'allowed', sql);
+  }
+});
+
+test('a request that breaks a rule of the tables is no damage, and halts nothing', (t) => {
+  const h = harness(t); assert.throws(() => h.authority.tx(() => h.authority.run("INSERT INTO leases VALUES ('w', 'a', 's', 'b', 1, 1, 1, 'odd')"), { whileStopping: true }), (e) => (e.errcode & 0xff) === 19);
+  assert.deepEqual([h.authority.meta().halted, h.authority.verifyAudit().ok], [0, true]);
 });

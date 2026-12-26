@@ -10,7 +10,7 @@ import { grantFor } from '../knowledge/support/release.mjs';
 import { openAuthority } from '../../policy/capabilities/authority.mjs';
 import { operationKey } from '../../src/authority/decision.mjs';
 import { Ledger } from '../../src/authority/ledger.mjs';
-import { context, utc, world } from './fixtures/kit.mjs';
+import { context, request, utc, world } from './fixtures/kit.mjs';
 
 const ctx = (over = {}) => { const { authors: _a, ...c } = context({ purpose: 'delivery', ...over }); return c; };
 const REVIEW = { by: 'model-reviewer', role: 'independent-code-reviewer', kind: 'model' };
@@ -83,6 +83,32 @@ test('admission: after a crash, only a service that had asked can be recorded as
     const r = gate.requestFor({ text: 'x' }, c); const out = await gate.admit({ text: 'x' }, w.approve(r), c).catch((e) => ({ status: 'crashed', code: e.code })); assert.notEqual(out.status, 'done');
     const again = openAuthority({ ...w.dirs, now: w.now }); t.after(() => again.close()); const l = new Ledger({ authority: again, policy: w.policy }); assert.equal((await l.reconcile(operationKey(r), () => 'done', { by: 'host-1' })).status, asks ? 'done' : 'unknown'); assert.equal(l.standing(r), asks ? null : 'not_recorded');
   }
+});
+
+test('admission: a service that stores late, after somebody recorded that it did not, never counts as signed', async (t) => {
+  for (const asks of [false, true]) {
+    const w = world(t); const c = ctx(); const stored = []; let r;
+    const late = async (x) => { w.clock.t += 61_000; assert.equal((await w.ledger.reconcile(operationKey(r), () => 'not_done', { by: 'host-1' })).status, 'not_done'); if (asks) x.authenticate(x.decision, { purpose: 'experience_admit', subject: { text: x.text } }); stored.push(x.text); };
+    // createAdmission wants a synchronous answer, so the ledger is used as it uses it.
+    r = createAdmission({ ledger: w.ledger, operation: 'experience_admit', admit: () => {}, subjectOf: (x) => x, authorsOf: () => ['owner-2'] }).requestFor({ text: 'x' }, c);
+    const out = await w.ledger.run(w.approve(r), r, { scope: 'local', asks: true, probe: () => (stored.length ? 'done' : 'not_done'), perform: ({ decision, confirm }) => late({ text: 'x', decision, authenticate: () => { confirm(); return decision; } }) });
+    assert.deepEqual([out.status, stored.length], asks ? ['not_done', 0] : ['unknown', 1], 'one that asks is stopped before it stores');
+    assert.equal(w.ledger.standing(r), 'not_recorded'); assert.notEqual(w.ledger.outcome(r)?.status, 'done');
+  }
+});
+
+test('ledger: a refusal keeps its own reason when a stop comes in between', (t) => {
+  const w = world(t); const r = request({ operation: 'gap_close', audience: 'research' }); const e = w.approve(r, { by: 'nobody' });
+  // The stop is announced after the request was refused and before the refusal is written down.
+  const tx = w.authority.tx.bind(w.authority); let first = true; w.authority.tx = (...a) => { try { return tx(...a); } finally { if (first) { first = false; w.authority.announceStop(); } } };
+  const out = w.ledger.begin(e, r); assert.deepEqual([out.status, out.code, out.audit_id, w.authority.refusalsPending()], ['refused', 'reviewer_unknown', null, true]); w.authority.tx = tx;
+  w.broker().halt({ by: 'owner-1', reason: 'drill' }); assert.ok(w.authority.all('SELECT body FROM audit').some((x) => { const b = JSON.parse(x.body); return b.event === 'stop.refused' && b.code === 'reviewer_unknown'; }));
+});
+
+test('research: a queue that never asks who decided does not close a gap with a signature', async (t) => {
+  const w = world(t); const closed = []; const queue = { list: ({ status }) => (status === 'open' && !closed.length ? [{ gap: { id: 'gap.one' }, record_ids: [] }] : []), close: (x) => { closed.push(x.gap_id); } };
+  const s = createResearch({ ledger: w.ledger, open: () => queue, closureSubject: (gap, record_ids) => ({ gap, record_ids }), authorsOf: () => ['owner-2'] }); const c = ctx(); const one = { gap_id: 'gap.one', record_ids: ['doc.answer'] };
+  const r = s.requestFor(one, c); const out = await s.close(one, w.approve(r), c); assert.notEqual(out.status, 'done'); assert.equal(out.code, 'authentication_missing'); assert.equal(w.ledger.standing(r), 'not_recorded');
 });
 
 test('research: only a signed decision of a person who did not write the answer closes a gap, once', async (t) => {

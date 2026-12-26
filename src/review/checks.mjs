@@ -48,17 +48,18 @@ export const protectedPaths = ({ candidate }) => candidate.files.filter((f) => f
 /** Manifests and lock files stay byte-identical. A dependency change is a person's own pull request. */
 export const dependencies = ({ candidate }) => candidate.files.filter((f) => DEPENDENCY.test(f.path.toLowerCase())).map((f) => ({ code: 'dependency_file_changed', path: f.path }));
 
-const SKIPS = /\b(?:it|test|describe|suite|context)\s*\.\s*(?:skip|only|todo|skipIf|runIf|fails)\b|\bx(?:it|describe|test)\s*\(|\bf(?:it|describe)\s*\(|\bskip\s*:|\b(?:it|test|describe|suite)\s*\([^\n]*[{,]\s*(?:skip|todo|only)\s*[,}]|['"`](?:skip|todo)['"`]\s*[\]:]|\bif\s*\(\s*(?:false|0|!1|!true)\s*\)|\btodo\s*:|\b[A-Za-z_$][\w$]*\.skip\s*\(|pytest\.(?:mark\.)?(?:skip|xfail)|unittest\.skip|\bvm\.skip\s*\(/g;
+// The length limits keep a hostile file of the largest size from taking minutes.
+const SKIPS = /\b(?:it|test|describe|suite|context)\s*\.\s*(?:skip|only|todo|skipIf|runIf|fails)\b|\bx(?:it|describe|test)\s*\(|\bf(?:it|describe)\s*\(|\bskip\s*:|\b(?:it|test|describe|suite)\s*\([^\n]{0,2000}[{,]\s*(?:skip|todo|only)\s*[,}]|['"`](?:skip|todo)['"`]\s*[\]:]|\bif\s*\(\s*(?:false|0|!1|!true)\s*\)|\btodo\s*:|\b[A-Za-z_$][\w$]*\.skip\s*\(|pytest\.(?:mark\.)?(?:skip|xfail)|unittest\.skip|\bvm\.skip\s*\(/g;
 const ASSERTS = /\bassert\w*\b|\bexpect\w*\s*\(|\brequire\s*\(\s*false/g;
 const CASES = /\b(?:it|test)\s*\(|\bdef test_|\bfunction test/g;
 // The same constant twice, or a constant that is true.
-const TRIVIAL = /\bassert(?:\s*\.\s*ok)?\s*\(\s*(?:true|1|!0|!false)\s*[,)]|\bassert\s*\.\s*(?:e|strictE|deepE|deepStrictE)qual\s*\(\s*(true|false|null|\d+|(['"`])[^'"`\n]*\2)\s*,\s*\1\s*[,)]|\bexpect\s*\(\s*(true|false|null|\d+|(['"`])[^'"`\n]*\4)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\3\s*\)|\bexpect\s*\(\s*(?:true|1)\s*\)\s*\.\s*toBeTruthy|^\s*assert\s+(?:True|1)\s*(?:,|#|$)/gm;
+const TRIVIAL = /\bassert(?:\s*\.\s*ok)?\s*\(\s*(?:true|1|!0|!false)\s*[,)]|\bassert\s*\.\s*(?:e|strictE|deepE|deepStrictE)qual\s*\(\s*(true|false|null|\d+|(['"`])[^'"`\n]*\2)\s*,\s*\1\s*[,)]|\bexpect\s*\(\s*(true|false|null|\d+|(['"`])[^'"`\n]*\4)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\3\s*\)|\bexpect\s*\(\s*(?:true|1)\s*\)\s*\.\s*toBeTruthy|^[^\S\r\n\u2028\u2029]*assert\s+(?:True|1)\s*(?:,|#|$)/gm;
 // A return that nothing decides, with code after it that never runs. A guard such as `if (x) return;` is no such thing.
-const RETURNS = /(?<!\)\s*|\belse\s+|=>\s*)\breturn\b(?:\s+(?:undefined|null|true|false|\d+))?\s*;(?!\s*(?:\}|case\b|default\b|function\b|$))/g;
+const RETURNS = /\breturn\b(?<!(?:\)\s*|\belse\s+|=>\s*)return)(?:\s+(?:undefined|null|true|false|\d+))?\s*;(?!\s*(?:\}|case\b|default\b|function\b|$))/g;
 // Strings first, so that `'src/*'` starts no comment. A string counts for nothing where a count must not go down.
 const TOKENS = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g;
 const uncommented = (s) => s.replace(TOKENS, (_, string) => string ?? '');
-const code = (s) => s.replace(TOKENS, (_, string) => (string ? "''" : '')).replace(/^\s*#.*$/gm, '');
+const code = (s) => s.replace(TOKENS, (_, string) => (string ? "''" : '')).replace(/^[^\S\r\n\u2028\u2029]*#.*$/gm, '');
 const EXITS = /\bprocess\s*\[|\bprocess\s*\.\s*(?:exit|reallyExit|exitCode|abort)\b|\bsys\.exit\b|\bos\._exit\b/g;
 
 /** Existing tests are not removed, thinned out, switched off or cut short. */

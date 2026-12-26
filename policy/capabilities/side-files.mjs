@@ -1,7 +1,7 @@
 // Two small helpers beside the anchor that need no database lock. Neither can
 // allow anything: if they fail, order or a log line is lost, never a refusal.
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 const nap = new Int32Array(new SharedArrayBuffer(4));
@@ -56,15 +56,23 @@ export class Queue {
 }
 
 // Never through a link: it could lead to any other file.
-const APPEND = constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW;
-const MAX_LOG = 262_144; const MAX_MORE = 1_048_576;
+const APPEND = constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+// The writers look at the size first, so their log ends just behind MAX_LOG. Whatever lies behind MAX_READ is not from them.
+const MAX_LOG = 262_144; const MAX_READ = 2 * MAX_LOG; const MAX_MORE = 1_048_576;
 const size = (f) => { try { return statSync(f).size; } catch { return 0; } };
 
-/** Opened once, and the open file is what gets checked. The path could lead elsewhere a moment later. */
-function readPlain(file) {
-  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try { if (!fstatSync(fd).isFile()) throw new Error('not a log file'); return readFileSync(fd); } finally { closeSync(fd); }
+/** Opened once, and the open file is what gets checked. The path could lead elsewhere a moment later. A pipe never makes anybody wait. */
+function withPlain(file, flags, fn) {
+  const fd = openSync(file, flags, 0o600);
+  try { const s = fstatSync(fd); if (!s.isFile()) throw new Error('not a log file'); return fn(fd, s.size); } finally { closeSync(fd); }
 }
+const append = (file, text) => withPlain(file, APPEND, (fd) => { writeSync(fd, text); });
+/** The size, and what lies between `from` and `limit`. */
+const readPlain = (file, from, limit) => withPlain(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, (fd, size) => {
+  const raw = Buffer.alloc(Math.max(0, Math.min(size, limit) - from)); let n = 0;
+  while (n < raw.length) { const got = readSync(fd, raw, n, raw.length - n, from + n); if (!got) break; n += got; }
+  return { size, raw: raw.subarray(0, n) };
+});
 /** JSON accepts 1e400 and any depth. The audit does not, and one such line must not keep the others out. */
 const plain = (v, depth = 0) => (typeof v === 'number' ? Number.isFinite(v) : v === null || typeof v !== 'object' || (depth < 8 && Object.values(v).every((x) => plain(x, depth + 1))));
 
@@ -77,8 +85,8 @@ export class RefusalLog {
   constructor(file) { this.#file = file; }
   note(entry) {
     try {
-      if (size(this.#file) < MAX_LOG) appendFileSync(this.#file, `${JSON.stringify(entry)}\n`, { mode: 0o600, flag: APPEND });
-      else if (size(`${this.#file}.more`) < MAX_MORE) appendFileSync(`${this.#file}.more`, '.', { mode: 0o600, flag: APPEND });
+      if (size(this.#file) < MAX_LOG) append(this.#file, `${JSON.stringify(entry)}\n`);
+      else if (size(`${this.#file}.more`) < MAX_MORE) append(`${this.#file}.more`, '.');
     } catch { /* still a refusal */ }
   }
   #dir() { return dirname(this.#file); }
@@ -100,8 +108,8 @@ export class RefusalLog {
   #one(name, record) {
     const file = join(this.#dir(), name); const counted = name.startsWith(`${basename(this.#file)}.more.`);
     const read = (from) => {
-      const raw = readPlain(file); const out = { entries: [], unreadable: 0, only_counted: counted ? raw.length - from : 0, exact: !counted || raw.length < MAX_MORE, until: raw.length };
-      if (!counted) for (const line of raw.subarray(from).toString('utf8').split('\n').filter(Boolean)) {
+      const { size: length, raw } = readPlain(file, from, counted ? 0 : MAX_READ); const out = { entries: [], unreadable: length > MAX_READ && !counted ? 1 : 0, only_counted: counted ? length - from : 0, exact: counted ? length < MAX_MORE : length <= MAX_READ, until: length };
+      if (!counted) for (const line of raw.toString('utf8').split('\n').filter(Boolean)) {
         let e = null; try { e = JSON.parse(line); } catch { /* counted below */ }
         if (e !== null && typeof e === 'object' && !Array.isArray(e) && Number.isSafeInteger(e.at) && typeof e.event === 'string' && plain(e)) out.entries.push(e); else out.unreadable += 1;
       }

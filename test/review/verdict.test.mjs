@@ -110,6 +110,13 @@ test('ordinary test code is no finding', () => {
   for (const line of ['const f = (x) => { if (!x) return; use(x); };', '// it may return; then it goes on', 'const g = () => { go(); return; };', 'assert.equal(1, g());', 'assert(1 < g());', "const p = ['src/*', 'a //b'];", 'query({ skip, take });', 'assert.equal(h, h2);', 'function k(x) { switch (x) { case 1: return; default: go(); } }']) assert.deepEqual(add(line), [], line);
 });
 
+test('a hostile test file of the largest size is checked in seconds', { timeout: 60_000 }, () => {
+  for (const p of ['\n', 'it({,', 'test(', 'return;\n']) {
+    const begin = performance.now(); testIntegrity({ base: new Map([['test/a.test.mjs', { content: Buffer.from('') }]]), candidate: { files: [{ path: 'test/a.test.mjs', content: p.repeat(Math.floor(524_288 / p.length)) }] } });
+    const ms = performance.now() - begin; assert.ok(ms < 12_000, `${JSON.stringify(p)} took ${ms} ms`);
+  }
+});
+
 test('findings and receipts never show the verifier\'s expected answers', async (t) => {
   const h = reviewHarness(t, { runner: stubRunner(() => ({ stdout: 'wrong\n' })) }); const r = await h.verify();
   const shown = JSON.stringify([r.findings, r.envelope]);

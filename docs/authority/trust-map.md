@@ -50,7 +50,7 @@ Before, `task_resolve` stood for release, rollback, restart, close and adoption.
 | Qualification | None, on purpose | Stays pending |
 | `dsi ask` | None | A fixed local rule, signed by nobody. It says `kind: tool` |
 
-`createAdmission` does not record an admission as done if the service never asked who decided.
+`createAdmission`, `createResearch` and `createScheduler` do not record anything as done if the service never asked who decided. The hosted stub has no such check, so its gate lets data through only during an accepted call.
 
 Who opens a broker session is still **named by the caller** (threat D13). No code authenticates actors.
 

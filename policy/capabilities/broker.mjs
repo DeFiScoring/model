@@ -119,7 +119,7 @@ export class Broker {
           if (code !== 'clock_invalid' && isCount(now)) this.#a.observeTime(now);
           return this.#a.audit({ at: Math.max(meta.last_seen_ms, code !== 'clock_invalid' && isCount(now) ? now : 0), ...base, code });
         });
-      } catch { if (code === 'halted') this.#a.noteRefusal({ ...base, code }); /* else the authority is unusable: still a denial */ }
+      } catch (x) { if (code === 'halted' || x?.code === 'halted') this.#a.noteRefusal({ ...base, code }); /* else the authority is unusable: still a denial */ }
       return { decision: 'deny', code, audit_id };
     }
   }
@@ -358,10 +358,11 @@ export class Broker {
       stops = this.#a.stops();
       this.#a.run('UPDATE meta SET halted = 1');
       this.#a.bumpEpoch();
-      this.#a.run("UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed')");
-      this.#a.run("UPDATE leases SET state = 'released' WHERE state = 'active'");
-      this.#a.run('UPDATE sessions SET revoked = 1');
-    });
+      // The new epoch has ended all of these. Damage to their tables must not keep the halt from becoming durable.
+      this.#a.tidy("UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed')");
+      this.#a.tidy("UPDATE leases SET state = 'released' WHERE state = 'active'");
+      this.#a.tidy('UPDATE sessions SET revoked = 1');
+    }, { halts: true });
     this.#a.endStop(stops);
     this.#recordRefusals();
     this.#notify({ kind: 'halt' });
@@ -388,12 +389,12 @@ export class Broker {
   }
 
   // Stopping must work with a bad clock, so no clock check here.
-  #admin(event, fields, fn) {
+  #admin(event, fields, fn, options = {}) {
     return this.#a.tx((now, meta) => {
       const at = Math.max(isCount(now) ? now : 0, meta.last_seen_ms);
       fn(at);
       return { audit_id: this.#a.audit({ at, event, ...fields, by: String(fields.by).slice(0, 128), code: 'done' }) };
-    }, { whileStopping: true });
+    }, { whileStopping: true, ...options });
   }
 
   // A stop has succeeded without this. Whatever stays behind is shown in the status and taken along next time.
