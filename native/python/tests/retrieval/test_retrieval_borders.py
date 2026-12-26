@@ -66,6 +66,17 @@ def test_an_installation_without_the_cases_says_so() -> None:
     assert (e.value.kind, e.value.code) == ("unavailable", "bench_cases_missing")
 
 
+def test_an_installed_package_finds_the_cases_of_the_checkout_around_the_working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dsi_intelligence.retrieval.bench import corpus
+
+    monkeypatch.setattr(corpus, "CASES", tmp_path / "installed" / "fixtures")
+    monkeypatch.chdir(ROOT / "retrieval")
+    assert load_cases("dev.v1.json") == corpus.DEV
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(DsiError, match="bench_cases_missing"):
+        load_cases("dev.v1.json")
+
+
 def test_the_cases_are_those_of_the_legacy_bench() -> None:
     """The digest of each file as `retrieval bench`, `scenarios` and `independent` of the legacy reference print it."""
     known = json.loads((FIXTURES / "known_answers.v1.json").read_text("utf-8"))["datasets"]

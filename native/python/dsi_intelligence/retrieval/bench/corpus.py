@@ -13,14 +13,24 @@ from ...core.errors import fail
 from ...knowledge.release.exclusion import exclusion_list
 
 #: Test data is no part of an installed package. The cases are only in a checkout, next to the tests that use them.
-CASES = Path(__file__).resolve().parents[3] / "tests" / "retrieval" / "fixtures"
+_FIXTURES = Path("tests", "retrieval", "fixtures")
+CASES = Path(__file__).resolve().parents[3] / _FIXTURES
 REVISION = "a" * 40
+
+
+def _case_dir() -> Path:
+    """The cases beside this code, else those of the checkout around the working directory. `dsi` finds its checkout in the same way."""
+    if CASES.is_dir():
+        return CASES
+    here = Path.cwd()
+    root = next((p for p in (here, *here.parents) if (p / "contracts" / "ownership.v1.json").is_file()), None)
+    return CASES if root is None else root / "native" / "python" / _FIXTURES
 
 
 def load_cases(name: str) -> Any:
     try:
-        return loads((CASES / name).read_bytes())
-    except (FileNotFoundError, json.JSONDecodeError):
+        return loads((_case_dir() / name).read_bytes())
+    except (OSError, json.JSONDecodeError):
         return fail("unavailable", "bench_cases_missing", "the synthetic cases are only in a checkout")
 
 
