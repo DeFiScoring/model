@@ -11,6 +11,7 @@ pub mod image;
 pub mod leased;
 pub mod limits;
 pub mod probes;
+pub mod revision;
 pub mod runner;
 pub mod seccomp;
 pub mod tree;
