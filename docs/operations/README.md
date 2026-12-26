@@ -76,6 +76,7 @@ A person decides after `inspect()`, which waits until a late request can no long
 - An objection by any registered reviewer counts, also if somebody else was assigned. It holds until that reviewer signs something newer or the patch changes. Time does not end it, and neither does a restored ledger. Losing the right to review does.
 - Another open pull request for the same issue or files stops the work before a commit is prepared, before the release and before the decision. A pull request that does not say which files it changes counts as one that could touch them.
 - A person counts as the same person in any letter case.
+- The ledger refuses a receipt that finished in the future. It needs the threads of the pull request for an approval. Threads carry no signature, so the ledger believes its caller on them.
 - A reviewer who abstains, loses the right or does not answer in 8 hours is replaced once. If nobody is left, a person decides.
 
 ### Who checks the signatures

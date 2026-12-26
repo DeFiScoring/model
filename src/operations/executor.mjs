@@ -34,7 +34,7 @@ export class Executor {
   /** crash(point, kind) may throw to imitate a process that dies. It is null outside tests. */
   constructor({ ledger, transport, authority, clock, actor, crash = null }) {
     if (Object.getPrototypeOf(transport ?? {}) !== GitHubSimulator.prototype || Object.hasOwn(transport, "send") || transport.kind !== "simulation") fail("refused", "live_transport_disabled");
-    if (![MockAuthority.prototype, AuthorityPort.prototype].includes(Object.getPrototypeOf(authority ?? {}))) fail("refused", "authority_integration_pending");
+    if (![MockAuthority.prototype, AuthorityPort.prototype].includes(Object.getPrototypeOf(authority ?? {})) || Object.getOwnPropertyNames(Object.getPrototypeOf(authority)).some((n) => Object.hasOwn(authority, n))) fail("refused", "authority_integration_pending");
     Object.assign(this, { ledger, transport, authority, clock, actor, crash: crash ?? (() => {}) });
     this.look = (wf, key, kind, args) => lookup(transport, wf, key, kind, args, actor.id);
   }

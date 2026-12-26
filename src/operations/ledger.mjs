@@ -194,8 +194,9 @@ export class Ledger {
    * Tries a transition. A denial changes nothing and is thrown with its reason.
    * signed: { envelope, action } for a transition that a person decides.
    * envelopes: the signed reviews behind an approved verdict. The ledger judges them itself, so no caller can claim one.
+   * threads: the threads of the pull request. They carry no signature, so the caller is believed on them. Without them nothing is approved.
    */
-  transition(wf, fence, event, given, now, { signed = null, envelopes = [] } = {}) {
+  transition(wf, fence, event, given, now, { signed = null, envelopes = [], threads = [{ id: "not_given", resolved: false }] } = {}) {
     return this.#tx(() => {
       const v = this.#view(wf);
       this.#held(v, fence, now);
@@ -207,9 +208,10 @@ export class Ledger {
       const facts = approval ? { ...given, approval } : given;
       const c = check(v, event, facts);
       if (!c.ok) fail("refused", c.reason, event);
+      if (given.receipt && !(utcMillis(given.receipt.finished_at) <= now)) fail("refused", "receipt_from_the_future");
       if (given.verdict?.status === "approved") {
         if (!this.#authority) fail("refused", "no_authority");
-        const own = judge({ view: v, envelopes, threads: [], authority: this.#authority, epoch: this.#floor().generation, now });
+        const own = judge({ view: v, envelopes, threads, authority: this.#authority, epoch: this.#floor().generation, now });
         if (own.status !== "approved" || digest(own.accepted) !== digest(given.verdict.accepted ?? null)) fail("refused", "review_claimed");
       }
       this.#append(wf, "transition", now, { event, from: v.state, to: c.to, facts }, s?.ref ?? null);

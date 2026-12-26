@@ -109,7 +109,7 @@ test("a caller cannot claim an approval, choose its subject or use it twice", as
   const claim = { verified: true, by_kind: "human", outcome: "allow" };
   assert.throws(() => l.transition(k.wf, f, "complete", { ...facts, approval: claim }, now), { code: "approval_claimed" });
   assert.throws(() => l.transition(k.wf, f, "complete", facts, now), { code: "evidence_missing_approval" });
-  const go = (envelope, action = "release") => l.transition(k.wf, f, "complete", facts, now, { signed: { envelope, action }, envelopes });
+  const go = (envelope, action = "release") => l.transition(k.wf, f, "complete", facts, now, { signed: { envelope, action }, envelopes, threads: [] });
   const R = ["release", v.release_digest];
   for (const [envelope, code] of [
     [w.approve(...R, "allow", { key: "stranger.sam" }), "approval_bad_signature"], [w.approve(...R, "allow", { epoch: 9 }), "approval_from_an_earlier_epoch"], [w.approve(...R, "allow", { back: 7_200_000, life: 3_600_000 }), "approval_expired"],

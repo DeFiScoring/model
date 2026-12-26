@@ -6,8 +6,10 @@ import test from "node:test";
 import { Executor } from "../../src/operations/executor.mjs";
 import { buildIncident } from "../../src/operations/incident.mjs";
 import { PRECONDITIONS } from "../../src/operations/states.mjs";
+import { judge } from "../../src/operations/reviews.mjs";
 import { setup } from "./kit.mjs";
 
+const judgeOf = (view, envelopes, w, now) => judge({ view, envelopes, threads: [], authority: w.authority, epoch: 1, now });
 const start = (t, script) => { const k = setup(t, script), l = k.ledger(), e = k.engine(l); k.start(e); return { k, l, e, w: k.world }; };
 const fence = (k, l) => l.view(k.wf).lease.fence;
 
@@ -26,9 +28,17 @@ test("nobody can claim a review: the ledger judges the signed ones itself", asyn
   const { k, l, e, w } = start(t); const v = await k.until(e, "review_requested"), now = w.clock.now(), given = { verdict: { status: "approved", head: v.head, patch_digest: v.patch_digest, accepted: [] } };
   assert.throws(() => l.transition(k.wf, fence(k, l), "accept_review", given, now), { code: "review_claimed" });
   w.review(v); const envelopes = w.github.reviews(v.pull); assert.equal(envelopes.length, 2);
-  assert.throws(() => l.transition(k.wf, fence(k, l), "accept_review", given, now, { envelopes }), { code: "review_claimed" }, "and the verdict has to name them");
-  assert.throws(() => l.transition(k.wf, fence(k, l), "accept_review", given, now, { envelopes: envelopes.slice(1) }), { code: "review_claimed" });
+  assert.throws(() => l.transition(k.wf, fence(k, l), "accept_review", given, now, { envelopes, threads: [] }), { code: "review_claimed" }, "and the verdict has to name them");
+  assert.throws(() => l.transition(k.wf, fence(k, l), "accept_review", given, now, { envelopes: envelopes.slice(1), threads: [] }), { code: "review_claimed" });
+  const good = { verdict: { ...given.verdict, accepted: judgeOf(l.view(k.wf), envelopes, w, now).accepted } };
+  for (const more of [{}, { threads: [{ id: "t1", resolved: false }] }]) assert.throws(() => l.transition(k.wf, fence(k, l), "accept_review", good, now, { envelopes, ...more }), { code: "review_claimed" }, "an open or unknown thread");
   assert.equal((await e.step(k.wf)).state, "ci_pending");
+});
+
+test("a receipt from the future verifies nothing, and an authority with its own answers is refused", async (t) => {
+  const { k, l, e, w } = start(t); await k.until(e, "tests_running"); const plain = w.tools.verify; w.tools.verify = async (x) => ({ ...await plain(x), finished_at: "2099-01-01T00:00:00.000Z" });
+  await e.step(k.wf); assert.deepEqual([l.view(k.wf).state, l.view(k.wf).reason], ["escalated", "verification_not_valid"]);
+  for (const name of ["authorize", "verify", "isRevoked"]) { const own = Object.create(Object.getPrototypeOf(w.authority), Object.getOwnPropertyDescriptors(w.authority)); own[name] = () => ({ decision: "allow" }); assert.throws(() => k.engine(l, { authority: own }), { code: "authority_integration_pending" }, name); }
 });
 
 test("a yes from before a no does not answer the question that comes after it", async (t) => {
