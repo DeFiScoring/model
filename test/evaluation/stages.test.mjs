@@ -87,16 +87,20 @@ test("a record cannot call itself qualified, and measured or unmeasured status n
   assert.throws(() => record({ ...base, target: "L1" })); assert.throws(() => record({ ...base, track: "tracker-level" })); assert.throws(() => record({ ...base, track: "toString" })); assert.deepEqual(STATUSES, ["qualified", "provisional", "failed", "blocked", "unrun"]);
 });
 test("only an owner outside the work, verified, can authorize exactly this record", () => {
-  const r = record(base), ok = { decision: approval(r), verifyDecision: () => true, authors: ["builder", "evaluator"], now: NOW }, why = (over) => authorize(r, { ...ok, ...over }).reason;
+  const r = record(base), ok = { decision: approval(r), verifyDecision: () => true, identityOf: (id) => id, authors: ["builder", "evaluator"], now: NOW }, why = (over) => authorize(r, { ...ok, ...over }).reason;
   const q = authorize(r, ok); assert.equal(q.ok, true); assert.equal(q.record.status, "qualified"); assert.equal(q.record.authorized_by, "owner-1");
   assert.equal(authorize(r, { ...ok, authors: ["owner-1"] }).ok, false); assert.equal(why({ verifyDecision: undefined }), "decision_unverified"); assert.equal(why({ verifyDecision: () => 1 }), "decision_unverified"); assert.equal(why({ verifyDecision: () => { throw new Error("x"); } }), "decision_unverified");
+  // A second name of an author is still the author. A name that nobody registered could be one.
+  assert.equal(why({ identityOf: (id) => ({ "owner-1": "Ada", builder: "ada ", evaluator: "bo" })[id] }), "decider_not_independent");
+  for (const gone of ["owner-1", "builder", "evaluator"]) assert.equal(why({ identityOf: (id) => (id === gone ? null : id) }), "identity_unregistered");
+  for (const f of [undefined, null, () => { throw new Error("x"); }]) assert.equal(why({ identityOf: f }), "identities_unchecked");
   assert.equal(why({ authors: ["owner-1"] }), "decider_not_independent"); assert.equal(why({ authors: [] }), "authors_unknown"); assert.equal(why({ decision: approval({ ...r, scope: "all" }) }), "decision_subject_changed");
   assert.equal(why({ decision: approval(r, { decided_by: { id: "bot", role: "security-reviewer", kind: "tool" } }) }), "decision_invalid_decision"); assert.equal(why({ now: "2026-08-01T00:00:00Z" }), "record_expired"); assert.equal(authorize(q.record, ok).reason, "record_not_provisional");
   const ask = { track: "autonomy-stage", target: "S1", scope: base.scope, subject: subject(), now: NOW }; assert.equal(holds(q.record, ask).ok, true); assert.equal(holds(r, ask).reason, "status_provisional");
   assert.equal(holds(q.record, { ...ask, target: "S2" }).reason, "other_target"); assert.equal(holds(q.record, { ...ask, scope: "everything" }).reason, "other_scope"); assert.equal(holds(q.record, { ...ask, now: "2026-08-01T00:00:00Z" }).reason, "record_expired"); assert.equal(holds({ ...q.record, scope: "x" }, ask).reason, "record_not_sealed");
 });
 test("the two L scales and the stages never answer for each other", () => {
-  const make = (track, target) => { const r = record({ ...base, track, target }); return authorize(r, { decision: approval(r), verifyDecision: () => true, authors: ["builder"], now: NOW }).record; }, ask = { scope: base.scope, subject: subject(), now: NOW };
+  const make = (track, target) => { const r = record({ ...base, track, target }); return authorize(r, { decision: approval(r), verifyDecision: () => true, identityOf: (id) => id, authors: ["builder"], now: NOW }).record; }, ask = { scope: base.scope, subject: subject(), now: NOW };
   assert.equal(holds(make("website-level", "L2"), { ...ask, track: "tracker-level", target: "L2" }).reason, "other_track"); assert.equal(holds(make("tracker-level", "L2"), { ...ask, track: "website-level", target: "L2" }).reason, "other_track"); assert.equal(holds(make("role", "security-reviewer"), { ...ask, track: "role", target: "repository-analyst" }).reason, "other_target");
 });
 test("a change of any measured part ends the record; a vague part is not a subject", () => {

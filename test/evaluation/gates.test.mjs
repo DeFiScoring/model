@@ -85,10 +85,11 @@ test("gate rules", () => {
   assert.equal(evaluateGate(max, c([0, 0, 0, 0])).status, "pass");
   assert.equal(evaluateGate(max, c([0, 0, 1, 1])).reason, "above_maximum");
 });
+const named = (id) => id;
 test("complete synthetic evidence reaches a pending decision at most, and qualifies only with an authenticated independent decision", () => {
   const w = world(), a = assess(w);
   assert.equal(a.status, "met_pending_decision", a.reason); assert.ok(sealed(a));
-  const ok = approval(a), run = (d, v = () => true) => assess({ ...w, decision: d, verifyDecision: v });
+  const ok = approval(a), run = (d, v = () => true) => assess({ ...w, decision: d, verifyDecision: v, identityOf: named });
   const q = run(ok); assert.equal(q.status, "qualified"); assert.equal(q.scope, "test scope");
   const by = (o) => approval(a, { decided_by: { ...ok.decided_by, ...o } });
   for (const [d, v, why] of [[ok, null, "decision_unverified"], [ok, () => false, "decision_unverified"], [ok, () => "yes", "decision_unverified"], [ok, () => { throw new Error("x"); }, "decision_unverified"],
@@ -97,12 +98,13 @@ test("complete synthetic evidence reaches a pending decision at most, and qualif
     [approval(a, { decided_at: "2026-05-01T00:00:00Z", expires_at: "2026-05-02T00:00:00Z" }), () => true, "decision_decision_expired"], [{ outcome: "allow" }, () => true, "decision_invalid_decision"], [by({ kind: "model" }), () => true, "decision_invalid_decision"]]) {
     const r = run(d, v); assert.equal(r.status, "met_pending_decision"); assert.equal(r.reason, why);
   }
-  assert.equal(assess({ ...w, scope: "wider scope", decision: ok, verifyDecision: () => true }).reason, "decision_subject_changed");
+  for (const [identityOf, why] of [[(id) => (id === "owner-1" ? "evaluator" : id), "decider_not_independent"], [(id) => (id === "builder" ? null : id), "identity_unregistered"], [undefined, "identities_unchecked"]]) assert.equal(assess({ ...w, decision: ok, verifyDecision: () => true, identityOf }).reason, why);
+  assert.equal(assess({ ...w, scope: "wider scope", decision: ok, verifyDecision: () => true, identityOf: named }).reason, "decision_subject_changed");
 });
 test("provisional criteria never qualify, even with perfect evidence and an approval", () => {
   const w = world({ dict: dictionary() }), a = assess(w);
   assert.equal(a.status, "met_on_provisional_criteria");
-  assert.equal(assess({ ...w, decision: approval(a), verifyDecision: () => true }).status, "met_on_provisional_criteria");
+  assert.equal(assess({ ...w, decision: approval(a), verifyDecision: () => true, identityOf: named }).status, "met_on_provisional_criteria");
 });
 test("the evidence decides neither which cases count nor their family or kind", () => {
   const refuse = (change, why) => { const a = assess(rework(change)); assert.equal(a.status, "refused", why); assert.ok(a.refusals.some((r) => r.startsWith(why)), `${why} in ${a.refusals}`); };

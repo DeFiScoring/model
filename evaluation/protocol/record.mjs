@@ -40,8 +40,19 @@ export function record({ track, target, scope, status, reasons, subject = null, 
   return seal({ schema: "dsi.qualification-record/1", track, target, scope, status, reasons, subject, evidence, recorded_at, valid_until, authorized_by: null, decision_digest: null });
 }
 
+/**
+ * Is the decider somebody else than all of `others`? identityOf(id) gives the registered identity behind a name, or null.
+ * Two names of one person have the same identity. A name nobody registered is refused, because it could be a second name.
+ */
+export function deciderProblem(identityOf, decider, others) {
+  if (typeof identityOf !== "function") return "identities_unchecked";
+  let ids; try { ids = [decider, ...others].map((id) => identityOf(id)); } catch { return "identities_unchecked"; }
+  if (!ids.every((x) => typeof x === "string" && x.trim())) return "identity_unregistered";
+  const [me, ...rest] = ids.map((x) => x.trim().toLowerCase());
+  return rest.includes(me) ? "decider_not_independent" : null;
+}
 /** A person's decision about exactly this provisional record. authors: everyone who built, ran or evaluated it. */
-export function authorize(r, { decision, verifyDecision, authors, now }) {
+export function authorize(r, { decision, verifyDecision, identityOf, authors, now }) {
   const no = (reason) => ({ ok: false, reason, record: r });
   if (!sealed(r) || r.schema !== "dsi.qualification-record/1" || r.status !== "provisional") return no("record_not_provisional");
   if (!(utcMs(now) >= utcMs(r.recorded_at) && utcMs(now) < utcMs(r.valid_until))) return no("record_expired");
@@ -49,7 +60,7 @@ export function authorize(r, { decision, verifyDecision, authors, now }) {
   if (typeof verifyDecision !== "function") return no("decision_unverified");
   const a = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject: r, at: now }); if (!a.ok) return no(`decision_${a.reason}`);
   if (decision.decided_by.role !== "human-owner" || decision.decided_by.kind !== "human") return no("decision_not_by_owner");
-  if (authors.includes(decision.decided_by.id)) return no("decider_not_independent");
+  const other = authors.includes(decision.decided_by.id) ? "decider_not_independent" : deciderProblem(identityOf, decision.decided_by.id, authors); if (other) return no(other);
   let ok = false; try { ok = verifyDecision(JSON.parse(canonicalJson(decision))) === true; } catch { /* not verified */ } if (!ok) return no("decision_unverified");
   const { digest: _d, ...rest } = r;
   return { ok: true, reason: null, record: seal({ ...rest, status: "qualified", authorized_by: decision.decided_by.id, decision_digest: digest(decision) }) };

@@ -49,7 +49,7 @@ The independent (L3) target of 99% regression-free changes needs at least 381 fl
 
 ## Separate tracks
 
-Autonomy stages (S1 to S5), tracker levels, website levels, roles and single capabilities each have their own record. No record in one track implies a result in another. A record is `qualified` only through `authorize()`, which needs a verified decision by a human owner who is not an author, evaluator or operator. A changed part of the system ends the record: `holds()` names the part.
+Autonomy stages (S1 to S5), tracker levels, website levels, roles and single capabilities each have their own record. No record in one track implies a result in another. A record is `qualified` only through `authorize()`, which needs a verified decision by a human owner who is not an author, evaluator or operator. The caller also gives `identityOf(name)`, which returns the registered identity behind a name. A second name of an author is refused, and so is a name that nobody registered. No adapter for real identities exists yet, and a check that accepts test identities must never be passed here. A changed part of the system ends the record: `holds()` names the part.
 
 All five stages are **blocked** today, because every prerequisite issue is still open. All numbers are **provisional** until the owner accepts them. Small samples prove little: 27 passes of 30 cases, the target of stage 1, only shows a true rate above about 74% (95% lower bound).
 
@@ -71,6 +71,8 @@ node evaluation/protocol/marker-trial.mjs
 | Repair writer (#17) | 9 of 9: it receives the whole tree |
 
 A renamed copy passes every reader, because all of them decide by path. The content scan finds each verbatim copy and each copied canary. **A paraphrase without a canary is found by nothing.** So `assess()` refuses a private case without its own canary, and private text must never enter a store that a writer can read.
+
+**Recorded exposure.** On 2026-12-26 the session that writes the knowledge modules (#7, #8, #12, #19, #27, #30) reported that a text search printed three lines of `eval-answers/families/repair.mjs`. So the public `repair` family counts as seen by it. No private case was affected.
 
 Private cases cannot be checked here. The report says `not_auditable_here`.
 

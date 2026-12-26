@@ -11,6 +11,7 @@
 import { compare, canonicalJson, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
 import { decisionAllows } from "../../src/contracts/index.mjs";
 import { wilson } from "../../src/validation/kernel/stats.mjs";
+import { deciderProblem } from "./record.mjs";
 import { isIdentity, registryProblems } from "./holdout.mjs";
 import { PARAMETERS, SCAN_SCHEMA, answersCovered, partitionDigest } from "./contamination.mjs";
 
@@ -215,17 +216,18 @@ const refusal = (reason, now) => seal({ schema: "dsi.qualification-assessment/2"
 /**
  * input: { dictionary, registry, developmentDigest, subject, level, scope,
  *          evidence, attestations, builders, now }. `developmentDigest` is the
- * digest of the public suite the private cases were compared with.
+ * digest of the public suite the private cases were compared with. A decision
+ * also needs verifyDecision(decision) and identityOf(name).
  */
 export function assess(all) {
   if (!isObject(all)) return refusal("input_malformed", null);
-  const { decision = null, verifyDecision = null, ...input } = all; let x;
+  const { decision = null, verifyDecision = null, identityOf = null, ...input } = all; let x;
   // Work on a plain copy, so that what is digested is what is judged.
   try { x = JSON.parse(canonicalJson(input)); } catch { return refusal("input_malformed", input?.now); }
-  try { return judge(x, decision, verifyDecision); } catch { return refusal("input_malformed", x.now); }
+  try { return judge(x, decision, verifyDecision, identityOf); } catch { return refusal("input_malformed", x.now); }
 }
 
-function judge({ dictionary, registry, developmentDigest, subject, level, scope, evidence, attestations, builders, now }, decision, verifyDecision) {
+function judge({ dictionary, registry, developmentDigest, subject, level, scope, evidence, attestations, builders, now }, decision, verifyDecision, identityOf) {
   const refusals = dictionaryProblems(dictionary).map((p) => `dictionary:${p}`);
   const L = refusals.length ? null : dictionary.levels.find((l) => l.level === level);
   if (!refusals.length) { if (!L) refusals.push("level_unknown"); else if (!L.gate_set) refusals.push("level_has_no_gates"); }
@@ -257,7 +259,7 @@ function judge({ dictionary, registry, developmentDigest, subject, level, scope,
   // The shared Decision contract covers the whole assessment, including its scope.
   const others = [evidence.operator, evidence.evaluator, subject, registry.implementation_role, registry.custodian_role, ...builders];
   const allowed = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject: body, at: now });
-  const why = !allowed.ok ? `decision_${allowed.reason}` : decision.decided_by.role !== "human-owner" ? "decision_not_by_owner" : !isIdentity(decision.decided_by.id) || others.includes(decision.decided_by.id) ? "decider_not_independent" : typeof verifyDecision !== "function" ? "decision_unverified" : null;
+  const why = !allowed.ok ? `decision_${allowed.reason}` : decision.decided_by.role !== "human-owner" ? "decision_not_by_owner" : !isIdentity(decision.decided_by.id) || others.includes(decision.decided_by.id) ? "decider_not_independent" : typeof verifyDecision !== "function" ? "decision_unverified" : deciderProblem(identityOf, decision.decided_by.id, [evidence.operator, evidence.evaluator, ...builders]);
   let verified = false;
   if (!why) { try { verified = verifyDecision(JSON.parse(canonicalJson(decision))) === true; } catch { verified = false; } }
   const { digest: _d, ...rest } = body;
