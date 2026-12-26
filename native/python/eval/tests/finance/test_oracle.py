@@ -5,17 +5,23 @@
 
 import json
 import unittest
+from fractions import Fraction
+from itertools import permutations
 
 from dsi_eval.core.canonical import canonical, sha256
+from dsi_eval.core.prng import Rng
 from dsi_eval.finance import vectors
 from dsi_eval.finance.oracle import FAMILIES, answer
+from dsi_eval.finance.oracle.cascade import sell
 from dsi_eval.finance.oracle.rounding import RAY, U256, WAD
+from dsi_eval.finance.oracle.shortfall import MOST_SELLERS, Account, shortfall, worst_order
 
 # The first answers were hashed (604da449...f7774c) before any file of the old lending or risk code was opened.
 # After the comparison these rules changed, and no number did: Comet and Aave refuse a reserve that cannot exist,
 # a liquidation without an amount is `inconsistent_input` before health is looked at, and an overflow inside the
 # search for the largest loan no longer makes the whole answer unknown. The generator got one more family.
 FROZEN = "29c1d7d6a1ad3a0702b3f64d54c0add963b100223142f961e0b1aca2546c505d"
+RANGES = "b6bf4cfb10f63313d01f1a70038740d3c2d6679c7fb85ddc85c887793d273a63"
 NOW = "2026-01-01T00:00:00Z"
 
 
@@ -357,10 +363,71 @@ class BreakEvenCascade(unittest.TestCase):
         self.assertEqual(self.value(positions=[{"units": "1", "debt": "100", "threshold": "0.5"}], bids=[["120", "5"]], close_factor="0.5", min_repay="60")["debt_left"], "0")
 
 
+class Shortfall(unittest.TestCase):
+    """The range of what stays unpaid when the cascade has settled."""
+
+    def value(self, positions, bids, **change):
+        q = BreakEvenCascade.Q | {"positions": [dict(zip(("units", "debt", "threshold"), p, strict=True)) for p in positions], "bids": bids}
+        return answer("stress.break_even_cascade", q | change)["value"]["shortfall"]
+
+    def test_by_hand(self):
+        nobody = {"accounts": 0, "debt": "0"}
+        self.assertEqual(self.value([("10", "900", "0.7")], [["100", "1"]]), {"lower": "0", "worst_case": "800", "left_out": nobody})
+        self.assertEqual(self.value([("10", "900", "0.7")], [["100", "10"]]), {"lower": "0", "worst_case": "0", "left_out": nobody})
+        # Both need 1,150 and the bids hold 1,000. If the small one goes first, it wastes 50: 0 + 200. Otherwise 100 + 50.
+        self.assertEqual(self.value([("10", "1100", "0"), ("1", "50", "0")], [["100", "10"]]), {"lower": "100", "worst_case": "200", "left_out": nobody})
+        # Without a bid nothing is known about the price: only a debt without units is lost for certain.
+        self.assertEqual(self.value([("10", "900", "0.7"), ("0", "5", "0.7")], []), {"lower": "5", "worst_case": "905", "left_out": nobody})
+        self.assertEqual(self.value([("10", "900", "0.7"), ("3", "0", "0")], [], max_rounds=1)["left_out"], nobody)
+        self.assertIsNone(self.value([("10", "500", "0.8")], [["120", "8"], ["60", "100"]], shock="0.5", max_rounds=1))
+
+    def test_who_may_have_to_sell(self):
+        def account(units, debt, threshold):
+            return Account(Fraction(units), Fraction(debt), Fraction(threshold))
+
+        deep = [[Fraction(100), Fraction(1000)]]
+        for a, feed, market, forced in (
+            (account(10, 900, "0.8"), 100, 200, True),  # past the limit at the feed price
+            (account(10, 900, "0.8"), 200, 100, True),  # only at the market price
+            (account(10, 1001, 1), 200, 200, True),  # safe at both, but the bids do not repay it
+            (account(10, 1000, 1), 200, 200, False),
+            (account(10, 800, "0.8"), 100, 100, False),  # exactly at the limit
+        ):
+            got = shortfall([a], deep, Fraction(feed), Fraction(market))["left_out"]
+            self.assertEqual(got, {"accounts": int(not forced), "debt": str(0 if forced else a.debt)})
+
+    def test_the_worst_order_is_the_worst_of_all_orders(self):
+        g = Rng("orders")
+        for _ in range(300):
+            bids = [[Fraction(p), Fraction(g.int(1, 5))] for p in sorted({g.int(1, 20) for _ in range(g.int(0, 4))}, reverse=True)]
+            sellers = [Account(Fraction(g.int(1, 9), 2), Fraction(g.int(1, 60)), Fraction(0)) for _ in range(g.int(0, 5))]
+
+            def lost(order, bids=bids):
+                book, out = [list(b) for b in bids], Fraction(0)
+                for a in order:
+                    out += max(Fraction(0), a.debt - sell(book, a.units)[0])
+                return out
+
+            self.assertEqual(worst_order(bids, sellers), max(map(lost, permutations(sellers))))
+
+    def test_too_many_sellers_have_no_exact_worst_case(self):
+        one = ("1", "200", "0.5")
+        self.assertEqual(self.value([one] * MOST_SELLERS, [["100", "1"]])["worst_case"], str(200 * MOST_SELLERS - 100))
+        many = self.value([one] * (MOST_SELLERS + 1), [["100", "1"]])
+        self.assertEqual((many["lower"], many["worst_case"], many["unsupported"]), (str(100 * (MOST_SELLERS + 1)), None, "more_than_12_sellers"))
+        self.assertIsNotNone(self.value([one] * MOST_SELLERS + [("0", "1", "0")], [["100", "1"]])["worst_case"])
+
+
 class Frozen(unittest.TestCase):
     def test_the_answers_did_not_change_since_they_were_written_down(self):
-        lines = [canonical({"case": row, "expected": vectors.expected(row)}) for row in vectors.cases("frozen-1", 2800)]
+        ranges, lines = [], []
+        for row in vectors.cases("frozen-1", 2800):
+            expected = vectors.expected(row)
+            if row["family"] == "stress.break_even_cascade" and expected["output"]["status"] == "ok":
+                ranges.append(canonical(expected["output"]["value"].pop("shortfall")))
+            lines.append(canonical({"case": row, "expected": expected}))
         self.assertEqual(sha256("\n".join(lines)), FROZEN)
+        self.assertEqual(sha256("\n".join(ranges)), RANGES)  # added after pull request 106, so it has a digest of its own
 
     def test_every_input_gives_an_answer_and_no_float(self):
         for family in FAMILIES:

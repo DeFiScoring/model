@@ -1,7 +1,7 @@
 """Checks the lending readers that the website serves, at a pinned revision, against invented chain answers.
 
 A case shows what the code does with an answer. It does not show that a user met it. `before` is website main of
-2026-12-25, where the gaps were found. `current` is main of 2026-12-26.
+2026-12-25, where the gaps were found. `current` is main later on 2026-12-26 (`d740b725`), with the corrected alert check.
 
 The arithmetic of Compound III and Morpho Blue is not written here a second time. The caller passes a `LendingReference`.
 Until the native lending engine is connected there is none, and the answer is `unavailable`.
@@ -282,6 +282,14 @@ def _alert_state(xs: Sequence[Any]) -> Any:
     return {"hf": _hf(health), "source": (health or {}).get("source")}
 
 
+def _alert_rule(xs: Sequence[Any]) -> Any:
+    """The state, and what the rule for a limit of 1.1 does with it."""
+    x = xs[0]
+    partial = True if (x.get("health") or {}).get("partial") else _ABSENT
+    rule = x["rule"]
+    return {**_alert_state(xs), **_given(partial=partial, fires=rule.get("fire", _ABSENT), reason=rule.get("reason", _ABSENT))}
+
+
 def _alone(xs: Sequence[Any]) -> Any:
     p = xs[0]["compound"]
     return {**_given(hf=_hf(p), marked_read=p.get("collateralRead", _ABSENT)), **_page(xs[0])}
@@ -402,6 +410,7 @@ def cases(reference: LendingReference) -> tuple[Case, ...]:
             _recovered_alert,
             "unknown, nothing stored, then 1.0056",
             {"first": "live", "stored": 0, "hours": 1, "after_recovery": None},
+            {"first": "unknown", "stored": None, "hours": None, "after_recovery": 1.00558659218},
         ),
         Case(
             "alert_one_chain_unread",
@@ -409,6 +418,7 @@ def cases(reference: LendingReference) -> tuple[Case, ...]:
             _recovered_chain,
             "partial at first, then 1.008",
             {"first": "live", "first_hf": 3, "hours": 6, "after_recovery": 3},
+            {"first": "live", "first_hf": 3, "hours": None, "after_recovery": 1.008},
         ),
         Case(
             "page_says_what_is_missing",
@@ -451,15 +461,15 @@ def cases(reference: LendingReference) -> tuple[Case, ...]:
             _alert_state,
             snapshot_kept,
             {"hf": 0.502793296089, "source": "live"},
-            {"hf": None, "source": None},
+            snapshot_kept,
         ),
         Case(
             "alert_state_healthy_chain_hides_the_unread_one",
             [_state({**healthy, **_without(at_limit, _BALANCE_2)})],
-            _alert_state,
+            _alert_rule,
             "partial: 3 on one market, unknown on the other",
-            {"hf": 0.502793296089, "source": "live"},
-            {"hf": 3, "source": "live"},
+            {"hf": 0.502793296089, "source": "live", "fires": True, "reason": "liquidation_risk_hf_0.503"},
+            {"hf": 3, "source": "live", "partial": True, "fires": False, "reason": "not_ready:partial_health_factor"},
         ),
     )
 
@@ -544,7 +554,7 @@ def compare(repo: str | Path | None, reference: LendingReference | None, *, seed
     lock, listed = load_lock(LOCKS[revision]), cases(reference)
     found = boundaries(seed, runs, reference)
     jobs = [*(["read", {"steps": c.steps}] for c in listed), *(_job(b.stored) for b in found)]
-    answers = ask_website(clone, lock["commit"], lock["files"], "live/child.mjs", jobs)
+    answers = ask_website(clone, lock["commit"], lock["files"], "live.mts", jobs)
     results: dict[str, Any] = {}
     for c, answer in zip(listed, answers, strict=False):
         results[c.id] = {"website": c.got(answer["ok"]), "reference": c.want} if answer.get("ok") else {"error": answer.get("error")}

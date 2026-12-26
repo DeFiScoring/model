@@ -15,8 +15,24 @@ Run them in `native/python/eval`.
 | `python3 -m dsi_eval.benchmarks trial FILE.json` | Checks a trial. No runtime is connected yet ([#120](https://github.com/DeFiScoring/model/issues/120)), so it writes an `unrun` row and exits with 6 |
 | `python3 -m dsi_eval.benchmarks report` | The scaling report. All inputs are assumed |
 | `python3 -m dsi_eval.benchmarks stress` | Seeded Monte Carlo against the closed form |
+| `python3 -m dsi_eval.benchmarks inventory [DIR ...]` | Processor, memory, accelerators, installed runtimes and model files. A file that it finds is not approved by that |
+| `python3 -m dsi_eval.benchmarks runtime SPEC.json` | The path of a local runtime with random weights. Unavailable until [#120](https://github.com/DeFiScoring/model/issues/120) connects one |
+| `python3 -m dsi_eval.benchmarks reliability SPEC.json` | 15 checks of that runtime. Unavailable too |
+| `python3 -m dsi_eval.benchmarks search [FILES ...] -- COMMAND` | A repository question as a whole process. The command gets each job as JSON in its last argument |
+| `python3 -m dsi_eval.benchmarks rates` | Reservations and checked answers per second and minute. Unavailable until [#119](https://github.com/DeFiScoring/model/issues/119) connects the meter and the assistant |
+| `python3 -m dsi_eval.benchmarks specialists` | One model against routed specialists. Unavailable until #119 connects the assistant |
 | `python3 -m dsi_eval.benchmarks.measure run --runs 20 --input FILE -- COMMAND` | Measures a command at one and at two times the load |
 | `python3 -m dsi_eval.benchmarks.measure compare A.json B.json` | Ratios, for equal work on an equal host only |
+
+"Unavailable" ends with exit code 6 and gives no numbers. The runtime, meter, assistant and search are parameters of the functions. A result made with a stub says `stub: true`.
+
+## Committed results
+
+| File | Here |
+|---|---|
+| `scaling/specialists-simulated.v1.json` | Reproduced byte for byte with the assistant of commit `f6c863f`. On `main` at `315d506` the old program itself gives another digest, `cffacd537f54`, because the later assistant uses 0.03% to 0.14% more tokens in the routed arm. No count of right or wrong answers differs. The port gives that digest too |
+| `scaling/throughput-measured.v1.json` | A measurement of the old code. Its seal and its derived figures are checked. It was not measured again |
+| `hardware/runtime-synthetic.v1.json`, `hardware/reliability-synthetic.v1.json` | Measurements of a real server with random weights. Their seals, form and list of checks are checked. The port has run only against a stub |
 
 ## How `measure` counts
 
@@ -76,9 +92,18 @@ These are the first 12 characters. The full documents are not committed.
 
 | Old | Now | Reason |
 |---|---|---|
-| An unknown parameter total, fixed cache or context limit could give "fits" | `total_parameters_unknown`, `kv_unknown`, `context_limit_unknown` | Corrected in pull request 68, in files that are not on `main` yet |
+| An unknown parameter total, fixed cache or context limit could give "fits" | `total_parameters_unknown`, `kv_unknown`, `context_limit_unknown` | The old code has the same rule since pull request 68 |
 | Accepted tasks could be added to a trial that failed | `accepted_without_completed_run` | An acceptance needs completed work |
 | Yearly cost and break-even hours were doubles | Exact fractions | Money is never a double here. The last digit of some hours differs |
 | Zero years, a residual share above 1 or more than 8,760 active hours gave a number | Unknown | The input is impossible |
 | A model with an unknown cache was replayed as if it had none | It is left out, and its tasks are refused | Unknown is not zero |
 | A trial started the runtime by itself | It gets a launcher as a parameter. A stub must say so | The runtime belongs to #120 |
+| Hours and money were multiplied as doubles | Exact fractions | An amount that ends in one half could come out one micro-unit too low |
+| `nvidia-smi` that fails gave the state `read` with an empty list | `tool_failed` | A failed tool has read nothing |
+| A server that stayed busy for 20 s after a cancel got a time until idle | Unknown | It was not seen idle |
+| Resident memory that nobody can read passed the memory check | Failed | Unknown is not proof |
+| The last check looked at the latest process of each model | It looks at every process that was started | An older one could be left |
+| Prompt lengths that do not change the token count gave sizes that are not numbers | `token_counts_do_not_grow` | |
+| A search that lost questions or gave no digest of its answers was summed up | `questions_lost`, `answers_not_reported` | Lost work is not fast work |
+| The peak of some runs without a number was not a number | Unknown | |
+| The index of the search was built by the bench | A job with `index` asks the command for it | The index belongs to #121 |

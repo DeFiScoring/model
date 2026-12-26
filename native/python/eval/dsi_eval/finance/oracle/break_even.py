@@ -12,30 +12,22 @@ oracle. It exists because the engine of #112 ports these rules, and the textbook
 
 The method is another one than there: the depth above the limit is a budget of units that is shared out, and the
 bids are used up once for the whole round.
+
+`shortfall` is a range since pull request 106. Its rule is in `shortfall.py`. It is null when the cascade did not settle.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
 from .cascade import sell
 from .measures import amount, share
 from .rounding import Refused, show, small
+from .shortfall import Account, shortfall
 
 ZERO = Fraction(0)
-
-
-@dataclass
-class _Account:
-    units: Fraction
-    debt: Fraction
-    threshold: Fraction
-
-    def adjusted(self, price: Fraction) -> Fraction:
-        return self.units * price * self.threshold
 
 
 def _above_zero(value: Any, name: str) -> Fraction:
@@ -45,7 +37,7 @@ def _above_zero(value: Any, name: str) -> Fraction:
     return out
 
 
-def _round(accounts: list[_Account], price: Fraction, depth: Fraction, q: Mapping[str, Fraction]) -> Fraction:
+def _round(accounts: list[Account], price: Fraction, depth: Fraction, q: Mapping[str, Fraction]) -> Fraction:
     """Shares the depth out and returns the units sold."""
     per_unit, start = price / (1 + q["bonus"]), depth
     unsafe = [a for a in accounts if a.debt > 0 and a.adjusted(price) < a.debt]
@@ -65,7 +57,7 @@ def cascade(q: Mapping[str, Any]) -> dict[str, Any]:
     rules = {"bonus": amount(q["bonus"], "bonus"), "min_repay": _above_zero(q["min_repay"], "min_repay"), "close_factor": share(q["close_factor"], "close_factor")}
     if rules["close_factor"] == 0:
         raise Refused("invalid_close_factor")
-    accounts = [_Account(amount(a["units"], "units"), amount(a["debt"], "debt"), share(a["threshold"], "threshold")) for a in q["positions"]]
+    accounts = [Account(amount(a["units"], "units"), amount(a["debt"], "debt"), share(a["threshold"], "threshold")) for a in q["positions"]]
     book = [[amount(p, "price") * keep, amount(size, "size") * thin] for p, size in q["bids"]]
     bids = sorted((b for b in book if b[0] > 0 and b[1] > 0), key=lambda b: -b[0])
     market, live = price * keep, q["oracle"] == "live"
@@ -94,4 +86,5 @@ def cascade(q: Mapping[str, Any]) -> dict[str, Any]:
         "oracle_price": show(seen),
         "depth_left": show(depth_left),
         "joint_sale_shortfall": show(max(ZERO, sum((a.debt for a in stuck), ZERO) - proceeds)),
+        "shortfall": shortfall(accounts, bids, seen, market) if settled else None,
     }

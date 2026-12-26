@@ -3,13 +3,16 @@
 import unittest
 from collections import Counter
 
+from dsi_eval.core.prng import Rng
 from dsi_eval.finance import vectors
 from dsi_eval.finance.oracle import answer
 from dsi_eval.finance.oracle.rounding import RAY, U256, WAD
+from dsi_eval.finance.ranges import Ranges, range_problems
 from tests import legacy
 from tests.finance import legacy_finance
 
 COUNT = 15_000
+RANGES = Ranges()
 KNOWN = {
     "comet_quote_takes_a_base_price_of_zero": "Comet stops with BadPrice; the old code says that the amount buys nothing",
     "morpho_refuses_an_lltv_of_zero": "idle markets of Morpho Blue have an LLTV of zero; the old code calls it bad_factor",
@@ -38,7 +41,10 @@ def run(rows):
         elif ours["status"] != old["status"]:
             bad.append((name, ours, old))
         else:
-            wrong = [f for f, v in old["value"].items() if f in ours["value"] and not _equal(ours["value"][f], v)]
+            wrong = [f for f, v in old["value"].items() if f in ours["value"] and f != "shortfall" and not _equal(ours["value"][f], v)]
+            if "shortfall" in ours["value"]:
+                problems, gap = range_problems(RANGES, name, ours["value"], old["value"]["shortfall"])
+                bad += [(name, *p) for p in problems] + ([(name, gap)] if gap else [])
             counts["agree"] += not wrong
             bad += [(name, f, ours["value"][f], old["value"][f]) for f in wrong]
     return counts, bad
@@ -94,6 +100,14 @@ def adversarial():
                         {"principal": str(principal), "borrow_index": str(10**15 + principal % 2), "base": {"price": "100000000", "scale": "1000000"}, "assets": [asset]},
                     )
     return rows
+
+
+def small_cascade(g):
+    """Few units and thin books, so that borrowers compete for the same bids."""
+    positions = [{"units": str(g.int(0, 6)), "debt": str(g.int(0, 40)), "threshold": g.pick(["0.5", "0.8", "0.9", "0"])} for _ in range(g.int(1, 6))]
+    rules = {"shock": g.pick(["0", "0.05", "0.1"]), "depth_lost": g.pick(["0", "0.5"]), "oracle": g.pick(["live", "frozen"]), "bonus": g.pick(["0", "0.05"])}
+    rules |= {"close_factor": g.pick(["1", "0.5"]), "min_repay": g.pick(["1", "0.01"]), "max_rounds": 60}
+    return {"price": str(g.int(2, 12)), "positions": positions, "bids": [[str(g.int(1, 12)), str(g.int(1, 6))] for _ in range(g.int(0, 4))]} | rules
 
 
 @unittest.skipUnless(legacy.available(), "the JavaScript reference is not installed")
@@ -166,12 +180,28 @@ class SmallestDifferences(unittest.TestCase):
         "bids": [["100", "1"]],
     }
 
-    def test_a_thin_book_hides_the_shortfall(self):
-        """Debt 900, ten units, one bid for one unit at 100: 800 is not covered. The old code says 0. Pull request 106 corrects it."""
+    def test_a_thin_book_gives_a_range(self):
+        """Debt 900, ten units, one bid for one unit at 100. Until pull request 106 the old code said that 0 is not covered; it can be 800."""
         raw = legacy.call([legacy_finance.cascade_call(self.THIN)])[0]["ok"]
-        self.assertEqual(raw["shortfall"], {"value": "0", "basis": "best remaining bid"})
-        self.assertEqual(raw["stuck"]["joint_sale_shortfall"], "800")
-        self.assertEqual(answer("stress.break_even_cascade", self.THIN)["value"]["joint_sale_shortfall"], "800")
+        nobody = {"accounts": 0, "debt": "0"}
+        self.assertEqual(raw["shortfall"], {"value": None, "reason": "bids_too_thin", "bounds": {"lower": "0", "upper": "800"}, "left_out": nobody})
+        self.assertEqual(answer("stress.break_even_cascade", self.THIN)["value"]["shortfall"], {"lower": "0", "worst_case": "800", "left_out": nobody})
+
+    def test_the_old_range_holds_the_exact_worst_case(self):
+        g, seen, bad, rows = Rng("ranges"), Ranges(), [], []
+        for i in range(4000):
+            rows.append({"id": f"r{i}", "family": "stress.break_even_cascade", "input": small_cascade(g) if i % 2 else vectors._break_even(g)})
+        for name, old in legacy_finance.answers(rows).items():
+            ours = answer("stress.break_even_cascade", rows[int(name[1:])]["input"])
+            self.assertEqual((ours["status"], old["status"]), ("ok", "ok"), name)
+            problems, gap = range_problems(seen, name, ours["value"], old["value"]["shortfall"])
+            bad += [(name, *p) for p in problems]
+            self.assertIsNone(gap)
+        self.assertEqual(bad, [])
+        self.assertGreater(seen.exact, 3500)
+        self.assertGreater(seen.loose, 50)  # the old upper end is safe and not always reached
+        self.assertGreater(seen.not_judged, 10)
+        self.assertLessEqual(seen.excess, 1)
 
     def test_the_two_cascades_have_different_rules(self):
         """The textbook liquidator sells below break-even, and the one of the laboratory waits."""
