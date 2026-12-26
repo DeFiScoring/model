@@ -92,7 +92,7 @@ test('stop: a forged line cannot pose as an entry of the audit itself', (t) => {
 });
 
 test('stop: one line that the audit cannot hold is counted, and the genuine ones beside it are recorded', (t) => {
-  for (const bad of ['{"at":1,"event":"x","n":1e400}', `{"at":1,"event":"x","n":${'['.repeat(20_000)}${']'.repeat(20_000)}}`, `{"at":1,"event":"x","n":${'{"a":'.repeat(9)}1${'}'.repeat(9)}}`]) {
+  for (const bad of [`{"at":1,"event":"x","n":1e${400}}`, `{"at":1,"event":"x","n":${'['.repeat(20_000)}${']'.repeat(20_000)}}`, `{"at":1,"event":"x","n":${'{"a":'.repeat(9)}1${'}'.repeat(9)}}`]) {
     const h = harness(t); h.authority.announceStop(); h.authority.noteRefusal({ event: 'authorize', code: 'halted', n: 1 }); writeFileSync(join(h.dirs.anchorDir, 'refused'), `${bad}\n`, { flag: 'a' }); h.authority.noteRefusal({ event: 'authorize', code: 'halted', n: 2 });
     h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.deepEqual(events(h.authority, 'stop.refused').map((e) => e.n), [1, 2]);
     assert.deepEqual([events(h.authority, 'stop.refusals')[0].unreadable, h.authority.refusalsPending(), h.authority.verifyAudit().ok], [1, false, true]);
