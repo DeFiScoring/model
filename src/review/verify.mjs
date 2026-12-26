@@ -53,9 +53,10 @@ export function checkPlan(plan) {
  * Without a registry, a second name of the author would pass as somebody else. The answer has to be a text: two promises or
  * objects are never equal, so everybody would look independent. Anything else counts as not registered.
  */
+const INVISIBLE = /[\p{Cf}\p{Cc}]/gu;
 export function registry(identityOf) {
   if (typeof identityOf !== 'function') throw new DsiError('usage', 'identity_registry_required');
-  return (name) => { const x = identityOf(name); return typeof x === 'string' && x.trim() ? x.normalize('NFKC').trim().toLowerCase() : null; };
+  return (name) => { const x = identityOf(name); return typeof x === 'string' && x.trim() ? x.normalize('NFKC').replace(INVISIBLE, '').trim().toLowerCase() || null : null; };
 }
 const outcomeOf = (list) => (list.length ? 'failed' : 'passed');
 

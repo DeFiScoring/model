@@ -151,6 +151,14 @@ test('a withdrawal that a trigger skips without an error is noticed', (t) => {
   }
   const h = harness(t); anchored(h, skip('INSERT', 'revoked')); h.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' });
   assert.deepEqual([h.authority.isRevoked('actor', 'agent-a'), h.authority.meta().halted], [true, 1]);
+  const aborts = harness(t); anchored(aborts, "CREATE TRIGGER no BEFORE INSERT ON revoked BEGIN SELECT RAISE(ABORT, 'no'); END"); aborts.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' });
+  assert.deepEqual([aborts.authority.isRevoked('actor', 'agent-a'), aborts.authority.meta().halted], [true, 1]);
+  // Leases and grants too: one is skipped, the other breaks a rule.
+  const l = harness(t); const held = l.open('repository-analyst'); const lease = "INSERT INTO leases VALUES ('wt', 'agent-a', '" + held.session_ref + "', 'b', 1, 1, 9999999999999, 'active')";
+  edit(l, (db) => { db.exec(lease); db.exec(skip('UPDATE', 'leases')); }); l.broker.revokeSession({ session_ref: held.session_ref, by: 'owner-1' });
+  assert.deepEqual([l.authority.get('SELECT state FROM leases').state, l.authority.meta().halted], ['released', 1]);
+  const g = harness(t); const q = g.open('repository-analyst'); for (let i = 0; i < 2; i += 1) g.broker.authorize(g.request('repository-analyst', q));
+  edit(g, (db) => db.exec("CREATE UNIQUE INDEX one ON grants(state) WHERE state = 'revoked'")); g.broker.revokeSession({ session_ref: q.session_ref, by: 'owner-1' }); assert.equal(g.authority.meta().halted, 1);
   // A rule in the table stays. Then nobody hears that the withdrawal worked.
   const k = harness(t); anchored(k, "ALTER TABLE revoked RENAME TO r2; CREATE TABLE revoked (kind TEXT NOT NULL CHECK (kind <> 'actor'), id TEXT NOT NULL, reason TEXT NOT NULL, revoked_at INTEGER NOT NULL, PRIMARY KEY (kind, id))");
   assert.throws(() => k.broker.revoke({ kind: 'actor', id: 'agent-a', by: 'owner-1', reason: 'left' }), { code: 'authority_unavailable' }); assert.equal(k.authority.isRevoked('actor', 'agent-a'), false);

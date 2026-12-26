@@ -109,12 +109,12 @@ test('without a registry of identities nobody verifies, reviews or reports', asy
 
 test('a registry that gives no plain name knows nobody', async (t) => {
   const { h, c, report } = await setup(t); let n = 0;
-  for (const odd of [async (id) => id, (id) => ({ id }), () => undefined, () => true, () => ' ', () => (n += 1)]) {
+  for (const odd of [async (id) => id, (id) => ({ id }), () => undefined, () => true, () => ' ', () => '\u200b', () => (n += 1)]) {
     await assert.rejects(h.verify(c, { identityOf: odd }), { code: 'identity_not_registered' });
     const e = report({ identityOf: odd }); assert.ok(!e.evidence.some((i) => i.counts), 'nothing counts'); assert.equal(e.evidence[0].code, 'identity_not_registered');
   }
   // One spelling: the author is still the author with another case or a blank.
-  await assert.rejects(h.verify(c, { identityOf: (id) => (id === 'agent-b' ? ' Writer' : identityOf(id)) }), { code: 'verifier_is_author' });
+  for (const same of [' Writer', 'wri\u200bter', '\uff57riter']) await assert.rejects(h.verify(c, { identityOf: (id) => (id === 'agent-b' ? same : identityOf(id)) }), { code: 'verifier_is_author' });
   const e = report({ identityOf: (id) => (id === 'agent-a' ? null : identityOf(id)) }); assert.ok(!e.evidence.some((i) => i.counts), 'an unknown author');
 });
 

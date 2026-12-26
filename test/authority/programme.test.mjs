@@ -7,7 +7,7 @@ import { findGaps } from '../../src/research/gaps.mjs';
 import { closureSubject, openQueue } from '../../src/research/queue.mjs';
 import { checkGrant } from '../../src/knowledge/release/record.mjs';
 import { grantFor } from '../knowledge/support/release.mjs';
-import { openAuthority } from '../../policy/capabilities/authority.mjs';
+import { AuthorityError, openAuthority } from '../../policy/capabilities/authority.mjs';
 import { operationKey } from '../../src/authority/decision.mjs';
 import { Ledger } from '../../src/authority/ledger.mjs';
 import { context, request, utc, world } from './fixtures/kit.mjs';
@@ -103,6 +103,13 @@ test('ledger: a refusal keeps its own reason when a stop comes in between', (t) 
   const tx = w.authority.tx.bind(w.authority); let first = true; w.authority.tx = (...a) => { try { return tx(...a); } finally { if (first) { first = false; w.authority.announceStop(); } } };
   const out = w.ledger.begin(e, r); assert.deepEqual([out.status, out.code, out.audit_id, w.authority.refusalsPending()], ['refused', 'reviewer_unknown', null, true]); w.authority.tx = tx;
   w.broker().halt({ by: 'owner-1', reason: 'drill' }); assert.ok(w.authority.all('SELECT body FROM audit').some((x) => { const b = JSON.parse(x.body); return b.event === 'stop.refused' && b.code === 'reviewer_unknown'; }));
+});
+
+test('ledger: a long wait for the lock has its own code, and nothing was used', async (t) => {
+  const w = world(t); const r = request({ operation: 'gap_close', audience: 'research' }); const e = w.approve(r); const tx = w.authority.tx;
+  w.authority.tx = () => { throw new AuthorityError('authority_busy'); }; const effect = { scope: 'local', perform: () => 1 };
+  assert.deepEqual(await w.ledger.run(e, r, effect), { status: 'refused', code: 'authority_busy', audit_id: null }); w.authority.tx = tx;
+  assert.equal((await w.ledger.run(e, r, effect)).status, 'done');
 });
 
 test('research: a queue that never asks who decided does not close a gap with a signature', async (t) => {

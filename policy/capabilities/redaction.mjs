@@ -7,7 +7,8 @@
 // lines, and a secret inside a base64, hex or percent-encoded run.
 //
 // Redaction lowers the harm of a leak. It is not a boundary: an encoding this
-// module does not know passes through. The boundary is that sandboxes and
+// module does not know passes through, and so does a secret behind three
+// encodings or behind a name with more than 256 letters after "secret". The boundary is that sandboxes and
 // agent sessions never receive a real credential.
 export const CLASSES = Object.freeze(['ci-public', 'ci-internal', 'restricted', 'customer-data']);
 const rank = (c) => CLASSES.indexOf(c);
