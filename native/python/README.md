@@ -33,7 +33,7 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 | [`memory`](dsi_intelligence/memory/README.md) | | Accepted repair history and its invalidation |
 | [`research`](dsi_intelligence/research/README.md) | `research` | Research gaps and maintenance |
 
-**What works today without an approval or a model:** the catalogue, imports into quarantine, repository questions from a code index, the route explanation and the research plan. Admissions wait for the Rust authority. The code index still comes from the JavaScript version, until the Go one replaces it.
+**What works today without the Rust authority and without a model:** the catalogue, imports into quarantine that a second person approved in the manifest, repository questions from a code index, the route explanation and the research plan. Admissions wait for the Rust authority. The code index still comes from the JavaScript version, until the Go one replaces it.
 
 ## Borders
 
