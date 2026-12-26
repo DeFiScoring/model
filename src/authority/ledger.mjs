@@ -72,14 +72,14 @@ export class Ledger {
         return fn(Math.max(raw, meta.last_seen_ms), meta);
       });
     } catch (e) {
-      const code = e instanceof Refusal || e?.code === 'halted' ? e.code : 'authority_unavailable'; let audit_id = null;
+      const code = e instanceof Refusal || ['halted', 'authority_busy'].includes(e?.code) ? e.code : 'authority_unavailable'; let audit_id = null;
       try {
         audit_id = this.#a.tx((raw, meta) => {
           const good = code !== 'clock_invalid' && isCount(raw);
           if (good) this.#a.observeTime(raw);
           return this.#a.audit({ at: Math.max(meta.last_seen_ms, good ? raw : 0), event, ...fields, code });
         });
-      } catch { if (code === 'halted') this.#a.noteRefusal({ event, ...fields, code }); /* else nothing can be recorded: still a refusal */ }
+      } catch (x) { if (code === 'halted' || x?.code === 'halted') this.#a.noteRefusal({ event, ...fields, code }); /* else nothing can be recorded: still a refusal */ }
       return { status: 'refused', code, audit_id };
     }
   }
@@ -160,17 +160,16 @@ export class Ledger {
     const cur = this.#a.get('SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt);
     if (cur.state === 'done' || cur.state === state) return cur.state;
     // The service has not asked who decided, or nobody knows that it did. Even if the effect is there, it must never count as
-    // signed. Somebody has to remove it and record "not_done".
+    // signed. Somebody has to remove it and record "not_done". The mark stays then, for a service that stores something late.
     const unasked = cur.code === UNASKED;
     if (unasked && state === 'done') state = 'unknown';
     if (cur.state === state) return state;
-    if (unasked && state === 'unknown') code = UNASKED;
     // Before the deadline the executor may still be about to act, so nobody else may say that it did not.
     if (found && state === 'not_done' && cur.state === 'started' && at < cur.deadline) return 'in_progress';
     // The effect did happen although somebody had recorded that it did not.
     const conflict = cur.state === 'not_done' ? 1 : 0;
-    const audit = this.#a.audit({ at, event: conflict ? 'operation.conflict' : 'operation.end', op: r.op_key, attempt: r.attempt, state, by, result: result_digest, code: code ?? state });
-    this.#a.run('UPDATE anchor.operations SET state = ?, finished_at = ?, result_digest = ?, code = ?, conflict = MAX(conflict, ?), end_audit = ? WHERE op_key = ? AND attempt = ?', state, at, result_digest, code, conflict, audit, r.op_key, r.attempt);
+    const audit = this.#a.audit({ at, event: conflict ? 'operation.conflict' : 'operation.end', op: r.op_key, attempt: r.attempt, state, by, result: result_digest, code: unasked && state === 'unknown' ? UNASKED : code ?? state });
+    this.#a.run('UPDATE anchor.operations SET state = ?, finished_at = ?, result_digest = ?, code = ?, conflict = MAX(conflict, ?), end_audit = ? WHERE op_key = ? AND attempt = ?', state, at, result_digest, unasked ? UNASKED : code, conflict, audit, r.op_key, r.attempt);
     return state;
   }
   /** Returns the recorded state. Throws when it cannot be written; the record then still says 'started'. */
@@ -213,7 +212,8 @@ export class Ledger {
     return { status: state, code, ...(state === 'done' ? { result } : {}), ...base };
   }
 
-  #confirm(ticket) { this.#a.tx(() => { const r = this.#row(ticket); if (r?.state === 'started') this.#a.run('UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt); }, { whileStopping: true }); }
+  // Once somebody has recorded how it ended, the service is too late and must not store anything.
+  #confirm(ticket) { this.#a.tx(() => { const r = this.#row(ticket); if (r?.state !== 'started') throw new DsiError('refused', 'operation_not_started'); this.#a.run('UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?', r.op_key, r.attempt); }, { whileStopping: true }); }
 
   /** After a crash or a lost reply: ask the target what happened. Never repeats the effect. */
   async reconcile(op_key, probe, { by }) {

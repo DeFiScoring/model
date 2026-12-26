@@ -5,6 +5,7 @@ import { createGateway } from "../../src/inference/gateway.mjs";
 import { PORTS } from "../../src/inference/ports.mjs";
 import { InferenceError } from "../../src/inference/errors.mjs";
 import { createScriptedProvider } from "../../src/inference/providers/scripted.mjs";
+import { note } from "../../src/inference/scope.mjs";
 import { setSwitch } from "../../src/telemetry/kill-switch.mjs";
 import { tempDir } from "../support/repo.mjs";
 import { allowBroker, ask, entry, meterWith, rig, task } from "./support.mjs";
@@ -182,4 +183,19 @@ test("a breached budget stops later work for that task only", async () => {
   assert.equal((await gateway.submit(task(), ask("x", { max_output_tokens: 200 }))).error.code, "budget_exceeded");
   assert.equal((await gateway.submit(task({ attempt: 1 }), ask())).error.code, "budget_exceeded");
   assert.equal((await gateway.submit(task({ task_id: "task.other" }), ask())).ok, true);
+});
+
+test("token counts that are too low for the text fail the run and are charged in full", async () => {
+  const lie = (output_tokens, prompt_tokens, size) => {
+    const p = createScriptedProvider({ model: { id: "tiny", context_tokens: 4096, max_output_tokens: 1024 } });
+    return { ...p, async generate(call, o) { await p.generate(call, o); note({ tokens_in: prompt_tokens, tokens_out: output_tokens, finish_reason: "stop" }); return { text: "x".repeat(size), finish_reason: "stop", usage: { prompt_tokens, output_tokens } }; } };
+  };
+  for (const [out, prompt, size, content] of [[1, 1, 200_000, "hello"], [5, 1, 20, "word ".repeat(200)]]) {
+    const { gateway, ledger } = rig({ provider: lie(out, prompt, size) }), r = await gateway.submit(task(), ask(content));
+    assert.deepEqual([r.ok, r.error.code, r.error.detail], [false, "backend_error", "token_counts_too_low"]);
+    const [reserve, settle] = ledger.events();
+    assert.deepEqual([settle.tokens_basis, settle.tokens_charged], ["reserved", reserve.tokens_reserved]);
+  }
+  const fine = rig({ provider: lie(2, 2, 400) });
+  assert.equal((await fine.gateway.submit(task(), ask())).ok, true);
 });
