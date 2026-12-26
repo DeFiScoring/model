@@ -8,6 +8,7 @@ import { cleanPath } from "../../../src/connectors/github/sanitize.mjs";
 import { collect, links } from "../../../src/connectors/github/snapshot.mjs";
 import { main } from "../../../src/cli/dsi.mjs";
 import { tempDir } from "../../support/repo.mjs";
+import { sanitize } from "../../../src/connectors/github/sanitize.mjs";
 import { AT, REPO, SHA, job, pull, run, transport, world } from "./fake.mjs";
 
 const FILE = ".github/workflows/ci.yml", CHECK = [{ name: "Check", workflow: FILE }], TOKEN = `ghp_${"a".repeat(36)}`;
@@ -115,4 +116,26 @@ test("the CLI names what the caller did not say, and refuses a task list that is
   assert.deepEqual(JSON.parse((await cli()).out).gaps.filter((g) => g.endsWith("_unknown")), ["active_tasks_unknown", "ownership_unknown"]);
   assert.deepEqual(JSON.parse((await cli("--tasks", file("tasks.json", []))).out).gaps.filter((g) => g.endsWith("_unknown")), ["ownership_unknown"]);
   assert.notEqual((await cli("--tasks", file("bad.json", {}))).code, 0); assert.notEqual((await cli("--tasks", file("bad2.json", [{ state: "running" }]))).code, 0);
+});
+
+test("a comment cannot hide a secret by splitting it", () => {
+  const key = `gh${"p_"}${"a".repeat(36)}`;
+  for (const s of ["pass<!-- -->word=hunter22", "pass<!<!-- -->-- -->word=hunter22", `${key.slice(0, 2)}<!--x-->${key.slice(2)}`]) assert.doesNotMatch(sanitize(s).text, /hunter22|a{36}/, s);
+  assert.equal(sanitize("before <!-- note --> after").text, "before  after"); assert.equal(sanitize("a <!<!-- -->-- b").truncated, true);
+  const long = "<!".repeat(20000) + "-- x -->"; const t = performance.now(); sanitize(long, 65536); assert.ok(performance.now() - t < 2000);
+});
+
+test("a list that shifts while its pages load is incomplete", async () => {
+  let first = 0; const rows = Array.from({ length: 5 }, (_, i) => ({ number: i + 1 })), url = `https://api.github.com/repos/${REPO}/pulls?per_page=2`;
+  const serve = (closes) => async (req) => {
+    const page = Number(new URL(req.url).searchParams.get("page") ?? 1); if (page === 1) first++;
+    const now = closes && (page > 1 || first > 1) ? rows.slice(1) : rows, body = now.slice((page - 1) * 2, page * 2);
+    return { status: 200, headers: page * 2 < now.length ? { link: `<${url}&page=${page + 1}>; rel="next"` } : {}, body, at: AT };
+  };
+  const steady = await createClient({ repo: REPO, transport: serve(false) }).list("/pulls?per_page=2"); assert.equal(steady.complete, true); assert.equal(steady.items.length, 5);
+  first = 0; const shifted = await createClient({ repo: REPO, transport: serve(true) }).list("/pulls?per_page=2"); assert.equal(shifted.complete, false); assert.equal(shifted.reason, "list_changed_between_pages");
+});
+
+test("a run without a workflow path never matches and does not crash", async () => {
+  const w = own(); w.runs = w.runs.map((r) => ({ ...r, path: null })); const { ci } = await snap(w, { pull: 5 }); assert.notEqual(ci.result, "passed");
 });

@@ -17,7 +17,7 @@ export function verdict({ sha, event, required, runs, complete = true }) {
   const workflows = [];
   for (const { run, jobs } of runs) {
     if (run.head_sha !== sha) { gaps.add("run_for_another_commit"); continue; }
-    const [file, ref = null] = run.path.split("@"), workflow = cleanPath(file).path;
+    const [file, ref = null] = (run.path ?? "").split("@"), workflow = cleanPath(file).path;
     // GitHub names the commit of a called workflow, but only the ref of the workflow itself.
     workflows.push({ run_id: run.id, workflow, ref: ref === null ? null : line(ref), commit: run.head_sha, called: (run.referenced_workflows ?? []).map((w) => ({ path: line(w.path, 300), sha: /^[0-9a-f]{40}$/.test(w.sha ?? "") ? w.sha : null })).sort((a, b) => compare(a.path, b.path)) });
     // The run was read before its jobs. A newer attempt in the job list means that the run object is out of date.
@@ -34,8 +34,8 @@ export function verdict({ sha, event, required, runs, complete = true }) {
 
   const checks = required.map(({ name, workflow }) => {
     const base = { name: line(name), workflow };
-    const candidates = mine.filter(({ run }) => run.path.split("@")[0] === workflow).sort((a, b) => b.run.run_number - a.run.run_number || b.run.id - a.run.id);
-    if (!candidates.length) return { ...base, state: "missing", run_id: null, attempt: null, reason: runs.some(({ run }) => run.path.split("@")[0] === workflow) ? "only_other_events_or_commits" : "no_run", rerun: false };
+    const candidates = mine.filter(({ run }) => (run.path ?? "").split("@")[0] === workflow).sort((a, b) => b.run.run_number - a.run.run_number || b.run.id - a.run.id);
+    if (!candidates.length) return { ...base, state: "missing", run_id: null, attempt: null, reason: runs.some(({ run }) => (run.path ?? "").split("@")[0] === workflow) ? "only_other_events_or_commits" : "no_run", rerun: false };
     const { run, jobs } = candidates[0];
     const all = jobs.items.filter((j) => j.run_id === run.id && j.head_sha === sha && j.name === name);
     const rerun = run.run_attempt > 1;
