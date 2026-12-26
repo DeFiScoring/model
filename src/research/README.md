@@ -44,6 +44,45 @@ npm run dsi -- research check INPUT.json --at 2026-02-01T00:00:00Z --withdrawn I
 
 A finding means that someone has to look. It does not say that the source is wrong. A check without its input is listed under `not_checked`. Topics with more than 150 records are not compared sentence by sentence, and that is listed too.
 
+## Maintenance run
+
+```bash
+npm run dsi -- research maintain SCOPE.json --at 2026-02-01T00:00:00Z --dry-run
+```
+
+`SCOPE.json` is private and names everything that the run may read. Nothing is searched for. File names are relative to the scope file:
+
+```json
+{"schema": "dsi.maintenance-scope.v1", "id": "scope.nightly",
+ "inputs": {"before": "last.json", "after": "now.json", "reliability": "check.json", "withdrawn": "revoked.json", "release": "release.json", "plans": "plans.json"},
+ "history": {"clone": "CHECKOUT", "repo": "owner/name", "branch": "main"},
+ "limits": {"max_gaps": 500, "max_input_bytes": 20000000}}
+```
+
+| Step | Does |
+|---|---|
+| `sources` | Compares the two snapshots |
+| `reliability` | Runs the checks above |
+| `withdrawals` | Lists relations of the graph that lost every source |
+| `history` | Ends engineering memory whose commit was reverted |
+| `plans` | Lists pending plans that were built on ended memory |
+| `release` | Lists records whose admission no longer holds, as proposals |
+
+- Every input is optional except the limits. A step without its input says `not_run`.
+- `withdrawn` is a list of IDs, or `{ "sequence": 3, "withdrawn": [...] }`. `history` and `plans` need the second form when memory exists, because an older state would bring revoked material back.
+- **`--dry-run` writes nothing**, not even an empty directory, and prints the same receipt.
+- The same scope, inputs and time are one run. When it is complete, a repetition returns the stored receipt.
+- After an interruption, start the same command again. Finished steps are not repeated. A step that was cut off runs again and adds nothing twice. Ctrl-C and SIGTERM stop the run between two steps.
+- A failed step is named, the others go on, and the command fails. More gaps than `max_gaps` fail the step and store none of them.
+- `history` reads only commits after the last run, unless an entry was added since then. When the branch was rewritten, it fails. After someone has looked, use a new scope `id`, which reads the whole branch.
+- The run admits nothing, releases nothing and writes nowhere outside `DSI_HOME`. Receipts hold IDs, counts and digests. They are in `DSI_HOME/research/maintenance`.
+
+Nothing here installs a schedule. An operator can call the command from cron, with the directories of that machine:
+
+```
+17 3 * * * cd CHECKOUT && DSI_HOME=STATE npm run -s dsi -- research maintain STATE/scope.json --at "$(date -u +\%Y-\%m-\%dT\%H:\%M:\%SZ)" >> STATE/maintenance.log 2>&1
+```
+
 ## Rules
 
 - The same input adds nothing the second time. New evidence updates the gap or opens it again.

@@ -30,6 +30,15 @@ A decision or a review finding needs a citation and the same approval. If it cit
 - A revert without a commit ID, an unknown commit and a removed regression test are reported for a person.
 - Without `since`, the whole branch is read. Do that after an entry was admitted, because its commit can already be reverted.
 
+## Interface for Session 01
+
+`openAccess(memory)` in `access.mjs` returns `dsi.memory-access.v1`. It cannot write. Within v1, fields are only added.
+
+- `advice({ repo, as_of, paths, fingerprint, kind, environment, replay })` returns current entries that an authenticated person approved. `status` is `ok`, `ambiguous` or `none`, and `none` means that nothing is proven.
+- `not_advice` holds the rest and the reason: ended entries with their status and cause but without the repair, entries that nobody authenticated, entries for another environment, and counts.
+- `checkPlan({ plan_id, memory_ids, as_of })` says `stale` as soon as one entry was reverted, replaced, withdrawn, expired or is unknown. A plan has to keep the IDs that it was built on. Check it again right before the work starts.
+- `lookup()` is the call below, so `priorExperience()` in `src/planning` takes the object as it is.
+
 ## Reading
 
 - `hits` are current. `history` holds superseded, reverted and expired entries. Do not apply those.
@@ -54,7 +63,7 @@ Blind prompts, expected answers, reviewer notes, transcripts and credentials are
 - Past work that is written down today is not visible to a replay of an earlier date, unless it is an approved entry with that approval date.
 - Admission trusts the contents of a receipt. Producing and signing receipts belongs to #17 and #18, which are not available yet.
 - The secret and evaluation filters recognise known names and formats only.
-- Nobody has run `syncHistory()` on a schedule yet. A revert that Git does not mark, such as a manual edit, is not found.
+- `dsi research maintain` runs `syncHistory()`, but no schedule is installed. A revert that Git does not mark, such as a manual edit, is not found.
 - The replay has run on synthetic tasks only. It shows that the measurement works, and not that memory helps.
 - The watermark protects against an old copy. It does not protect against someone who can write to both places.
 

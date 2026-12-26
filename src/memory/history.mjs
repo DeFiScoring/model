@@ -52,17 +52,23 @@ export function readReverts({ clone, branch, since = null }) {
 /**
  * Applies the reverts to memory and reports what a person has to check. Running it again changes nothing. A revert of
  * a revert does not bring an entry back: the code has to be proven again on its new base.
+ * With dry_run, nothing is written, and the result says what would change.
  */
-export function syncHistory(memory, { clone, repo, branch, since = null, at }) {
+export function syncHistory(memory, { clone, repo, branch, since = null, at, dry_run = false }) {
   if (!isUtc(at)) fail("usage", "as_of_required");
   const { head, reverts, unresolved } = readReverts({ clone, branch, since }), files = new Set(listTree(clone, head).map((e) => e.path)), before = memory.entries({ as_of: at }).filter((e) => e.repo === repo), reverted = [], check = [];
   for (const e of before) {
     if (["reverted", "withdrawn"].includes(e.status)) continue;
     let hit = reverts.find((r) => r.reverted === e.revision || e.parents.includes(revisionId(repo, r.reverted)));
     if (!hit && e.revision) { if (has(clone, e.revision) && has(clone, e.base)) hit = revertOf(clone, { pre: e.base, post: e.revision }, reverts); else check.push({ id: e.id, reason: "source_commit_unknown" }); }
-    if (hit) { memory.revert({ id: e.id, reverted_by: hit.by, reason: "The source commit was reverted.", at }); reverted.push(e.id); continue; }
+    if (hit) { if (!dry_run) memory.revert({ id: e.id, reverted_by: hit.by, reason: "The source commit was reverted.", at }); reverted.push(e.id); continue; }
     if (e.status === "current" && e.revision && filesOf(e.argv).some((f) => !files.has(f))) check.push({ id: e.id, reason: "regression_test_removed" });
   }
   const was = new Map(before.map((e) => [e.id, e.status]));
+  if (dry_run) {
+    const gone = new Set(reverted), next = () => before.filter((e) => !gone.has(e.id) && e.status === "current" && e.parents.some((p) => gone.has(p)));
+    for (let more = next(); more.length; more = next()) for (const e of more) gone.add(e.id);
+    return { head, reverted, dependents: [...gone].filter((id) => !reverted.includes(id)), check, unresolved };
+  }
   return { head, reverted, dependents: memory.entries({ as_of: at }).filter((e) => e.status === "parent_changed" && was.get(e.id) !== "parent_changed").map((e) => e.id), check, unresolved };
 }

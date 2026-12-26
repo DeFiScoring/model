@@ -28,16 +28,20 @@ A dossier holds the evidence about one deployment: its contracts, implementation
 
 ## The graph
 
-A dossier describes one deployment by block. The graph (`dsi.protocol-graph.v1`) connects many, by time: networks, protocols, versions, deployments, contracts, tokens, oracles, governance, bridges, markets, pools, vaults, audits, incidents, corrections and methods.
+A dossier describes one deployment by block. The graph (`dsi.protocol-graph.v1`) connects many, by time: networks, protocols, versions, deployments, contracts, tokens, oracles, governance, bridges, markets, pools, vaults, audits, incidents, corrections, methods and governance decisions: 18 kinds.
 
 | File | Purpose |
 |---|---|
 | `graph.mjs` | Entity kinds, allowed relations and checks |
 | `graph-view.mjs` | The graph as of a time, dependencies, audit scope, incident history, name lookup and the entity port for retrieval (#12) |
+| `graph-build.mjs` | Builds a graph from released records and checks every quote |
 | `graph-synthetic.mjs` | Two invented protocols on two networks |
 
 - Every relation has a source with its place, an evidence status, an effective time, the date when it became known and a review date. An `unverified` relation is a hypothesis and no part of the graph.
-- Two sources of one upstream group count as one.
+- Two sources of one upstream group count as one origin. So do two sources with the same bytes, whatever group was written down, and all that such a copy connects. A withdrawn source takes its copies along.
+- `supportFor()` says `corroborated` only for two origins, and counts several relations that say the same once.
+- `timelineOf()` lists every value of one slot over time, such as the code behind a proxy, as it was known on a date. `sharedDependencies()` lists what several entities have in common, such as a bridge or an oracle.
+- `buildGraph()` takes relations that a person wrote down, each with a quote. The quote has to be in the released record, an address too, and an earlier relation cannot be changed or dropped. With one problem there is no graph. It checks that the words are there, and not that they mean the relation.
 - An entity depends on its parts and on what its whole depends on, such as the network of its deployment. It does not depend on another deployment of the same protocol.
 - `auditScope()` says `covered` only when an audit names the code that runs now. It follows a proxy that points to a proxy, and abstains when a proxy is known but its code is not. That is no statement about safety.
 - A shared name returns every entity that has it.
@@ -52,5 +56,6 @@ A graph of 2,301 relations takes 38 ms to view as of a date, and one of 4,601 ta
 ## Limitations
 
 - Nothing reads a chain, an explorer or a website. A person or a released record has to supply each fact.
-- `upstream_group` is entered by a person. The code cannot discover that two sources copy each other.
+- `buildGraph()` takes the upstream group from the recorded ancestors. A reworded copy whose origin nobody recorded still counts as a second origin.
+- No real protocol is in the graph yet. That needs released records with source rights.
 - If the source of a correction is withdrawn, the replaced claim does not return by itself. It needs a new claim.
