@@ -6,8 +6,8 @@ cover connections in Node 22, so a preloaded guard refuses those. The guard stop
 against hostile code, which is why only digest-checked files run.
 
 The website is JavaScript, so this one comparison needs Node. Nothing else in the package does. Without Node or without
-a clone the answer is `unavailable`, and never a pass. The small child adapters are the old ones under
-`evaluation/network-coverage/`. They stay there until the cutover (#110).
+a clone the answer is `unavailable`, and never a pass. The small programs that load the modules are TypeScript, in
+`native/typescript/website/`. Node removes their types while it loads them, so nothing is compiled or installed.
 """
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ from ..core.canonical import sha256
 from ..core.errors import ROOT, fail
 
 LEGACY = ROOT / "evaluation" / "network-coverage"
-GUARD = ROOT / "test" / "support" / "no-network.mjs"
+PROGRAMS = ROOT / "native" / "typescript" / "website"
+GUARD, JOBS = PROGRAMS / "no-network.mts", PROGRAMS / "jobs.mts"
 _OBJECT = re.compile(r"[0-9a-f]{40}")
 _CONFIG = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false")
 _SAFE_ENV = {
@@ -129,7 +130,7 @@ def run_limited(script: Path, args: Sequence[str] = (), *, read: Sequence[Path] 
         fail("unavailable", "node_missing")
     if not script.is_file() or not GUARD.is_file():
         fail("unavailable", "adapter_missing")
-    allowed = [f"--allow-fs-read={path}" for path in (GUARD, script, *read)]
+    allowed = [f"--allow-fs-read={path}" for path in (GUARD, JOBS, script, *read)]
     argv = [node, "--permission", *allowed, "--no-warnings", "--import", str(GUARD), str(script), *args]
     try:
         run = subprocess.run(argv, input=given.encode(), capture_output=True, env={}, timeout=timeout, check=False)
@@ -140,8 +141,8 @@ def run_limited(script: Path, args: Sequence[str] = (), *, read: Sequence[Path] 
     fail("failed", "limited_process_failed")
 
 
-def ask_website(repo: Path, commit: str, files: Mapping[str, str], adapter: str, jobs: Any, *args: str) -> Any:
-    """The answers of an old child adapter, run on the pinned files."""
+def ask_website(repo: Path, commit: str, files: Mapping[str, str], program: str, jobs: Any, *args: str) -> Any:
+    """The answers of one program of `native/typescript/website/`, run on the pinned files."""
     with pinned(repo, commit, files) as folder:
         text = json.dumps(jobs, ensure_ascii=False, separators=(",", ":"))
-        return run_limited(LEGACY / adapter, [str(folder), *args], read=[folder], given=text)
+        return run_limited(PROGRAMS / program, [str(folder), *args], read=[folder], given=text)

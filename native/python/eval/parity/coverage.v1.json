@@ -54,9 +54,13 @@
     },
     {
       "legacy": "evaluation/network-coverage/live/child.mjs",
-      "state": "pending",
-      "target": [],
-      "reason": "The website is JavaScript, so its pinned modules need a small JavaScript adapter. The Python launcher runs this old one. It is not ported, because no new JavaScript is allowed. What replaces it is a decision for the cutover (#110)."
+      "state": "ported",
+      "target": [
+        "../../typescript/website/live.mts",
+        "../../typescript/website/jobs.mts",
+        "../../typescript/website/no-network.mts"
+      ],
+      "reason": "The website is JavaScript, so a small program in Node has to load it. It is TypeScript now, is not compiled, and nothing that is installed uses it."
     },
     {
       "legacy": "evaluation/network-coverage/live/compare.mjs",
@@ -112,9 +116,13 @@
     },
     {
       "legacy": "evaluation/network-coverage/upstream/child.mjs",
-      "state": "pending",
-      "target": [],
-      "reason": "The website is JavaScript, so its pinned modules need a small JavaScript adapter. The Python launcher runs this old one. It is not ported, because no new JavaScript is allowed. What replaces it is a decision for the cutover (#110)."
+      "state": "ported",
+      "target": [
+        "../../typescript/website/upstream.mts",
+        "../../typescript/website/jobs.mts",
+        "../../typescript/website/no-network.mts"
+      ],
+      "reason": "The website is JavaScript, so a small program in Node has to load it. It is TypeScript now, is not compiled, and nothing that is installed uses it."
     },
     {
       "legacy": "evaluation/network-coverage/upstream/compare.mjs",
@@ -139,9 +147,13 @@
     },
     {
       "legacy": "evaluation/network-coverage/verification/child.mjs",
-      "state": "pending",
-      "target": [],
-      "reason": "The website is JavaScript, so its pinned modules need a small JavaScript adapter. The Python launcher runs this old one. It is not ported, because no new JavaScript is allowed. What replaces it is a decision for the cutover (#110)."
+      "state": "ported",
+      "target": [
+        "../../typescript/website/verification.mts",
+        "../../typescript/website/jobs.mts",
+        "../../typescript/website/no-network.mts"
+      ],
+      "reason": "The website is JavaScript, so a small program in Node has to load it. It is TypeScript now, is not compiled, and nothing that is installed uses it."
     },
     {
       "legacy": "evaluation/network-coverage/verification/compare.mjs",
@@ -207,7 +219,7 @@
       "tests": {
         "each recorded gap differs from what its inputs support": "tests/coverage/test_website.py::test_each_recorded_gap_differs_from_what_its_inputs_support",
         "the lending readers that the product serves, before and after the website's fix": "tests/coverage/test_website.py::test_the_readers_that_the_product_serves_before_and_after_the_fix",
-        "still open: the alert check takes an unread collateral for no leveraged position, and ignores the saved value": "tests/coverage/test_website.py::test_still_open_the_alert_check_ignores_the_saved_value"
+        "the alert check uses the saved value or says partial when a read fails, and keeps no list from it": "tests/coverage/test_website.py::test_the_alert_check_uses_the_saved_value_or_says_partial_and_keeps_no_list"
       }
     },
     {

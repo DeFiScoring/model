@@ -288,9 +288,8 @@ class AgainstLegacy(Case):
         row = run_trial(None, target={"dialect": "llama.cpp"}, host="h", context_tokens=100, requests=1)
         self.assertEqual(legacy.one(TRIALS, "seal", row), row)
 
-    def test_changed_sheets_are_judged_the_same_except_for_the_corrections(self):
+    def test_changed_sheets_are_judged_the_same(self):
         rng = random.Random(126)  # noqa: S311
-        corrected = {"total_parameters_unknown", "context_limit_unknown"}
         quantities = [
             UNKNOWN,
             est(1),
@@ -328,19 +327,14 @@ class AgainstLegacy(Case):
             + [{"module": MANIFEST, "export": "fit", "args": [c, h, w]} for c, h, w, _ in cases]
             + [{"module": TRIALS, "export": "refusals", "args": list(case)} for case in cases]
         )
-        n, different = len(cases), 0
+        n = len(cases)
         for i, (c, h, w, o) in enumerate(cases):
             self.assertEqual(check_candidate(c), old[i]["ok"])
             mine = fit(c, h, w)
-            fixed_unknown = c.get("kv_fixed_bytes_per_request", {}).get("state") == "unknown"
-            if mine["reason"] in corrected or (fixed_unknown and "footprint" in mine):
-                different += 1
-                self.assertIsNot(mine["fits"], True)
-                continue
             self.assertEqual(mine, old[n + i]["ok"])
             self.assertEqual(refusals(c, h, w, runtime=o["runtime"], telemetry=o["telemetry"]), old[2 * n + i]["ok"])
-        self.assertGreater(different, 5)
-        self.assertLess(different, 150)
+        reasons = {fit(c, h, w)["reason"] for c, h, w, _ in cases}
+        self.assertLessEqual({"total_parameters_unknown", "context_limit_unknown", "kv_unknown", "fits"}, reasons)
 
     def test_the_sheets_are_the_files_of_the_old_code(self):
         self.assertEqual(sheets.FOLDER, ROOT / "benchmarks" / "hardware")

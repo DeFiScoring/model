@@ -35,8 +35,8 @@ The three website commands need Node and `DSI_WEBSITE_REPO`, a clone with the lo
 |---|---|
 | 10,000 and 20,000 generated rows | `ebf5b260`, `9d9a7938` |
 | Website calculator, 2,000 snapshots, three revisions | `c21c2366` |
-| Verification, first revision and current `main` | `399cbe03`, `c27d82be` |
-| Served readers, first revision and current `main` | `8f48df68`, `33ccd0d2` |
+| Verification, first revision and `2db14310` | `399cbe03`, `c27d82be` |
+| Served readers, `7c638794` and `d740b725` | `eac0eadb`, `34c49bd8` |
 
 ## Time and memory
 
@@ -66,5 +66,5 @@ All 120 runs were real and completed, with one equal digest. The figures include
 ## Limits
 
 - The authorized historical market-cap file is not available, so no share of the real market is computed. All rows here are invented.
-- The small adapters that load website modules are still the old JavaScript files. What replaces them is open for the cutover ([#110](https://github.com/DeFiScoring/model/issues/110)).
+- The small programs that load website modules are TypeScript, in `native/typescript/website/`. Node loads them without a compiled file. They give the same bytes as the old ones, and nothing that is installed uses them.
 - Node 22's permission model does not cover connections. A preloaded guard refuses them, which is no boundary against hostile code. That is why only files with a locked digest run.
