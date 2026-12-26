@@ -7,7 +7,7 @@ import { utcMillis } from "../../contracts/index.mjs";
 const HOST = "https://api.github.com";
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 const ENDPOINTS = [
-  /^$/, /^\/git\/ref\/heads\/[\w./-]+$/, /^\/issues\/\d+$/, /^\/pulls$/, /^\/pulls\/\d+$/, /^\/pulls\/\d+\/files$/,
+  /^$/, /^\/git\/ref\/heads\/[\w./-]+$/, /^\/git\/commits\/[0-9a-f]{40}$/, /^\/issues\/\d+$/, /^\/pulls$/, /^\/pulls\/\d+$/, /^\/pulls\/\d+\/files$/,
   /^\/commits\/[0-9a-f]{40}\/check-runs$/, /^\/actions\/runs$/, /^\/actions\/runs\/\d+\/jobs$/, /^\/actions\/runs\/\d+\/artifacts$/,
 ];
 const PARAMS = new Set(["state", "per_page", "page", "filter", "head_sha", "after", "before"]);

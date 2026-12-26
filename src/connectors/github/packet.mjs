@@ -106,7 +106,7 @@ export function invalidations(packet, fresh, { at, maxAgeMs, ownership = null, t
   if (digest(conflicts({ ...fresh, pull: packet.pull?.number ?? null }, { scope, issue: packet.issue, ownership, tasks })) !== digest(packet.conflicts)) r.add("conflicts_changed");
   for (const g of gapsOf(fresh)) if (BLOCKING.has(g)) r.add(g);
   if (packet.ci.result !== fresh.ci.result && packet.ci.sha === fresh.ci.sha) r.add("ci_changed");
-  if (packet.queue_ci?.sha === fresh.queue_ci?.sha && packet.queue_ci?.result !== fresh.queue_ci?.result) r.add("queue_ci_changed");
+  if (packet.queue_ci?.sha !== fresh.queue_ci?.sha) r.add("queue_commit_changed"); else if (packet.queue_ci?.result !== fresh.queue_ci?.result) r.add("queue_ci_changed");
   if (digest(packet.artifacts) !== digest(fresh.artifacts)) r.add("artifacts_changed");
   return [...r].sort(compare);
 }

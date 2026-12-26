@@ -81,7 +81,12 @@ export async function collect(client, { issue, pull = null, required = [], artif
     const q = await runsOf(SHA.test(queue) ? queue : fail("usage", "bad_queue_commit"));
     queueCi = verdict({ sha: queue, event: "merge_group", required, ...q });
     const branches = q.runs.map(({ run }) => run).filter((r) => r.event === "merge_group" && r.head_sha === queue).map((r) => /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]{40}$/.exec(r.head_branch ?? "")?.[1]);
-    if (!branches.length || branches.some((n) => Number(n) !== pull)) { queueCi.gaps = [...new Set([...queueCi.gaps, "queue_commit_not_bound_to_pull_request"])].sort(compare); if (queueCi.result === "passed") queueCi.result = "incomplete"; }
+    // The branch names only the pull request, and an older head of it has the same name. A merge commit names the head itself.
+    // A queue that squashes or rebases leaves no such trace, so its result stays unproven.
+    const { parents } = await client.get(`/git/commits/${queue}`), loose = [];
+    if (!branches.length || branches.some((n) => Number(n) !== pull)) loose.push("queue_commit_not_bound_to_pull_request");
+    if (!Array.isArray(parents) || !parents.some((p) => p?.sha === own.head_sha)) loose.push("queue_commit_not_bound_to_head");
+    if (loose.length) { queueCi.gaps = [...new Set([...queueCi.gaps, ...loose])].sort(compare); if (queueCi.result === "passed") queueCi.result = "incomplete"; }
   }
   const kept = [];
   let artifactsComplete = true;

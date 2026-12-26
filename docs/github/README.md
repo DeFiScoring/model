@@ -20,7 +20,7 @@ A `dsi.github-request.v1` file has `repo`, `issue`, `scope` (`read`, `write`, `e
 - `pull`: the plan's own pull request. CI then binds to its head and to `pull_request` runs. Without it, CI binds to the default branch and `push` runs.
 - `required`: checks as `{ "name", "workflow" }`. A job name alone is not enough, because any workflow can use it.
 - `artifacts`: artifact names whose digest may be recorded. Content is never downloaded. A name that no run has is the gap `artifact_missing`.
-- `queue`: the commit of a merge queue. Its `merge_group` result is a second verdict, `queue_ci`. The branch of the run must name the pull request.
+- `queue`: the commit of a merge queue. Its `merge_group` result is a second verdict, `queue_ci`. The branch of the run must name the pull request. The queue commit must have the current head as a parent. A queue that squashes or rebases does not show this, so its result stays unproven (`queue_commit_not_bound_to_head`).
 - `ownership`: a path to an ownership file.
 
 ## Rules
