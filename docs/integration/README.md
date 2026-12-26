@@ -35,7 +35,7 @@ node test/integration/stack/cli.mjs verify --git . --report /tmp/stack.report.js
 | 4 | The manifest was changed |
 | 5 | Nothing failed, but something is missing: a stale website lock, a check that did not run, a subset |
 
-`verify` returns 4 when a tip or base moved, a branch or pull request went away, or a new pull request was opened. Make a new manifest then. A report is never patched.
+`verify` returns the code of the result for a report that still holds, so a failed report never looks like a success. It returns 4 when a tip or base moved, a branch or pull request went away, or a new pull request was opened. Make a new manifest then. A report is never patched.
 
 ## What a report holds
 
@@ -46,7 +46,11 @@ node test/integration/stack/cli.mjs verify --git . --report /tmp/stack.report.js
 - the static audit of the combined tree, the Node floor and the state of the website lock;
 - time, bytes and peak memory. They are outside the digest, because they differ between two runs. Peak memory is the sum over all processes of a check and counts shared pages more than once.
 
-The result is calculated from these facts, and `verify` calculates it again. A stub, a single branch or a skipped test therefore cannot be labelled a pass.
+The result is calculated from these facts, and `verify` calculates it again. A pass needs each scenario below by name, every other check, and facts that agree with each other. So an empty scenario file, a single branch or a skipped test cannot be labelled a pass by accident.
+
+**The digest is not a signature.** Somebody who writes a false report can also write its digest. Compare the digest with one from another place (`verify --expect DIGEST`), or repeat the rehearsal: the same manifest gives the same digest. Times and memory are not covered at all.
+
+With no open pull request, `manifest` describes `main` alone, and a rehearsal then checks the integrated revision.
 
 ## Scenarios
 

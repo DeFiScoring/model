@@ -72,7 +72,7 @@ export async function runChecks(dir, { work, website = null, node = process.exec
     if (!groups[id].length) return did(id, "not_run", null);
     const r = await run([node, "--import", "./test/support/no-network.mjs", "--test", "--test-reporter=tap", ...groups[id]], { cwd: dir, env: testEnv, timeout_ms: 1_500_000 });
     const tap = readTap(r.stdout);
-    return did(id, testOutcome(r, tap), r, { files: groups[id].length, counts: tap?.counts ?? null, failed: tap?.failed ?? [], skipped: tap?.skipped ?? [] });
+    return did(id, testOutcome(r, tap), r, { files: groups[id].length, counts: tap?.counts ?? null, failed: tap?.failed ?? [], skipped: tap?.skipped ?? [], ...(id === "flows" ? { names: tap?.passed ?? [] } : {}) });
   };
   // The jail tests take machine-wide locks, so they never run beside the scenarios, which use the jail too.
   // One group at a time. The jail tests have real time limits, so another suite beside them makes a sound jail look broken.
@@ -113,6 +113,10 @@ export function regressions(now, base, { factor = 1.5, floor_ms = 2000, floor_by
   const old = new Map(base.measurements.checks.map((c) => [c.id, c]));
   const out = [];
   const test = (id, what, a, b, floor) => { if (a !== null && b !== null && b !== undefined && a > b * factor && a - b > floor) out.push({ id, what, before: b, after: a }); };
+  // A check that did not run took no time, and that is no improvement.
+  const present = new Set(now.measurements.checks.map((c) => c.id));
+  for (const id of old.keys()) if (!present.has(id)) out.push({ id, what: "missing", before: old.get(id).wall_ms, after: null });
+  for (const what of ["merge_ms", "total_ms"]) test("rehearsal", what, now.measurements[what] ?? null, base.measurements[what] ?? null, floor_ms);
   for (const c of now.measurements.checks) { const o = old.get(c.id); if (o) { test(c.id, "wall_ms", c.wall_ms, o.wall_ms, floor_ms); test(c.id, "peak_rss_bytes", c.peak_rss_bytes, o.peak_rss_bytes, floor_bytes); } }
   test("install", "cold_ms", now.measurements.install.cold_ms, base.measurements.install.cold_ms, floor_ms);
   test("install", "cached_ms", now.measurements.install.cached_ms, base.measurements.install.cached_ms, floor_ms);

@@ -11,7 +11,7 @@ import { reportProblem } from "./report.mjs";
 
 const USAGE = `manifest --git DIR --repo OWNER/REPO --out FILE [--root main] [--only N,N]
 rehearse --git DIR --manifest FILE --out FILE [--website DIR] [--node FILE] [--work DIR]
-verify   --git DIR --report FILE        Is the report intact, and does it still describe the open pull requests?
+verify   --git DIR --report FILE [--expect DIGEST]  Is the report intact, and does it still describe the open pull requests?
 compare  --report FILE --baseline FILE  Slower or larger than an earlier run on the same runtime
 `;
 const json = (f) => JSON.parse(readFileSync(f, "utf8"));
@@ -30,7 +30,7 @@ function live(git, repo) {
 }
 
 async function main(argv) {
-  const { positionals: [action], values: o } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["git", "repo", "out", "root", "only", "manifest", "website", "node", "work", "report", "baseline"].map((k) => [k, { type: "string" }])) });
+  const { positionals: [action], values: o } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["git", "repo", "out", "root", "only", "manifest", "website", "node", "work", "report", "baseline", "expect"].map((k) => [k, { type: "string" }])) });
   const need = (...keys) => { for (const k of keys) if (!o[k]) fail("usage", `missing_${k}`); };
   if (action === "manifest") {
     need("git", "repo", "out");
@@ -53,9 +53,11 @@ async function main(argv) {
     const r = json(o.report);
     const why = reportProblem(r);
     if (why) fail("drift", why);
+    // Anybody can write a report with a fitting digest. Only a digest from another place shows that it is the same report.
+    if (o.expect && o.expect !== r.digest) fail("drift", "another_report");
     const stale = staleReasons(r.manifest, { ...live(o.git, r.manifest.repo), isAncestor: ancestry(o.git) });
     console.log(stale.length ? ["invalid", ...stale].join("\n") : `current\n${r.result}`);
-    return stale.length ? EXIT.drift : EXIT.ok;
+    return stale.length ? EXIT.drift : r.result === "rehearsal_passed" ? EXIT.ok : r.result === "failed" ? EXIT.failed : EXIT.abstained;
   }
   if (action === "compare") {
     need("report", "baseline");
