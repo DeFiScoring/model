@@ -29,6 +29,9 @@ function live(git, repo) {
   return { pulls: fromGitHub(pulls), tips: new Map(heads.trim().split("\n").map((l) => { const [oid, ref] = l.split("\t"); return [ref.slice("refs/heads/".length), oid]; })) };
 }
 
+// A person has to see that a pass rests on files that somebody stated to have read.
+const scenarioLines = (r) => (r.scenarios.source === "harness" && !r.scenarios.differ.length ? [] : [`scenario files ${r.scenarios.tested}, compared with: ${r.scenarios.source}`, ...r.scenarios.differ.map((f) => `differs: ${f}`)]);
+
 async function main(argv) {
   const { positionals: [action], values: o } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["scenarios", "git", "repo", "out", "root", "only", "manifest", "website", "node", "work", "report", "baseline", "expect"].map((k) => [k, { type: "string" }])) });
   const need = (...keys) => { for (const k of keys) if (!o[k]) fail("usage", `missing_${k}`); };
@@ -45,7 +48,7 @@ async function main(argv) {
     if (manifestProblem(m)) fail("drift", manifestProblem(m));
     const r = await rehearse({ source: o.git, manifest: m, website: o.website, node: o.node, workRoot: o.work, scenarios: o.scenarios });
     writeFileSync(o.out, pretty(r));
-    console.log([r.digest, r.result, ...r.blockers, ...(r.scenarios.tested === r.scenarios.expected ? [] : [`scenario files ${r.scenarios.tested}`, ...r.scenarios.differ.map((f) => `differs: ${f}`)]), ...r.joints.filter((j) => j.state !== "connected").map((j) => `joint ${j.state}: ${j.id} (${j.issues.map((i) => `#${i}`).join(", ")})`)].join("\n"));
+    console.log([r.digest, r.result, ...r.blockers, ...scenarioLines(r), ...r.joints.filter((j) => j.state !== "connected").map((j) => `joint ${j.state}: ${j.id} (${j.issues.map((i) => `#${i}`).join(", ")})`)].join("\n"));
     return r.result === "rehearsal_passed" ? EXIT.ok : r.result === "failed" ? EXIT.failed : EXIT.abstained;
   }
   if (action === "verify") {
@@ -56,7 +59,7 @@ async function main(argv) {
     // Anybody can write a report with a fitting digest. Only a digest from another place shows that it is the same report.
     if (o.expect && o.expect !== r.digest) fail("drift", "another_report");
     const stale = staleReasons(r.manifest, { ...live(o.git, r.manifest.repo), isAncestor: ancestry(o.git) });
-    console.log(stale.length ? ["invalid", ...stale].join("\n") : `current\n${r.result}`);
+    console.log(stale.length ? ["invalid", ...stale].join("\n") : ["current", r.result, ...scenarioLines(r)].join("\n"));
     return stale.length ? EXIT.drift : r.result === "rehearsal_passed" ? EXIT.ok : r.result === "failed" ? EXIT.failed : EXIT.abstained;
   }
   if (action === "compare") {

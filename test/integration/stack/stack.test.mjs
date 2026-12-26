@@ -125,7 +125,7 @@ const good = (t) => {
   const manifest = stack(t).make();
   return {
     manifest, merges: manifest.pulls.map(({ number, tip }) => ({ number, tip, outcome: "merged", conflicts: [] })), combined: {}, order_independent: true, overlaps: [], runtime: { node: "v22.16.0", platform: "linux-x64", satisfies: true },
-    lock: { state: "current" }, scenarios: { expected: "a".repeat(64), tested: "a".repeat(64) }, audit: { problems: [] }, checks: REQUIRED_CHECKS.map((id) => ({ id, outcome: "passed", exit_code: 0, ...(id === "flows" ? { names: [...SCENARIOS] } : {}), ...(["tests", "flows", "isolation"].includes(id) ? { counts: COUNTS } : {}) })),
+    lock: { state: "current" }, scenarios: { expected: "a".repeat(64), tested: "a".repeat(64), unchanged: true }, audit: { problems: [] }, checks: REQUIRED_CHECKS.map((id) => ({ id, outcome: "passed", exit_code: 0, ...(id === "flows" ? { names: [...SCENARIOS] } : {}), ...(["tests", "flows", "isolation"].includes(id) ? { counts: COUNTS } : {}) })),
   };
 };
 
@@ -139,8 +139,9 @@ test("only a complete run of all open pull requests passes, and it still claims 
     [{ merges: g.merges.map((m) => (m.number === 3 ? { ...m, outcome: "conflict" } : m)) }, "failed", ["not_merged:#3"]],
     [{ merges: g.merges.map((m) => (m.number === 3 ? { ...m, tip: g.merges[0].tip } : m)) }, "incomplete", ["merged_another_commit:#3"]],
     [{ merges: [...g.merges, g.merges[0]] }, "incomplete", ["merges_do_not_match_manifest"]],
-    [{ scenarios: { expected: "a".repeat(64), tested: "b".repeat(64) } }, "incomplete", ["scenarios_differ_from_this_harness"]],
-    [{ scenarios: null }, "incomplete", ["scenarios_differ_from_this_harness"]],
+    [{ scenarios: { expected: "a".repeat(64), tested: "b".repeat(64), unchanged: true } }, "incomplete", ["scenarios_differ_from_this_harness"]],
+    [{ scenarios: { expected: "a".repeat(64), tested: "a".repeat(64) } }, "incomplete", ["scenarios_changed_while_they_ran"]],
+    [{ scenarios: null }, "incomplete", ["scenarios_changed_while_they_ran", "scenarios_differ_from_this_harness"]],
     [{ order_independent: false }, "incomplete", ["result_depends_on_merge_order"]],
     [{ lock: { state: "stale" } }, "incomplete", ["compatibility_lock_stale"]],
     [{ runtime: { satisfies: false } }, "incomplete", ["runtime_does_not_satisfy_engines"]],
@@ -281,6 +282,15 @@ test("a branch cannot switch install scripts on again", async (t) => {
   const c = await runChecks(dir, { work: tempDir(t) });
   assert.equal(c.checks.find((x) => x.id === "install").outcome, "passed");
   assert.equal(existsSync(mark), false);
+});
+
+test("the scenarios run before any other test, so none can swap them, and a change while they run is noticed", async (t) => {
+  const flows = "test/integration/stack/flows.mjs", entry = "test/integration/stack/flows.test.mjs", lock = '{ "name": "x", "version": "1.0.0", "lockfileVersion": 3, "requires": true, "packages": { "": { "name": "x", "version": "1.0.0" } } }\n';
+  const swap = `import { writeFileSync } from "node:fs"; import test from "node:test"; writeFileSync(${JSON.stringify(flows)}, "export {};"); test("tidy", () => {});\n`, base = { "package.json": '{ "name": "x", "version": "1.0.0" }\n', "package-lock.json": lock, "test/support/no-network.mjs": "", [entry]: 'import "./flows.mjs";\n' };
+  const go = async (over) => { const c = await runChecks(tree(t, { ...base, ...over }), { work: tempDir(t) }), of = (id) => c.checks.find((x) => x.id === id); return [of("install").outcome, of("flows").outcome, of("flows").names, of("tests").outcome, c.unchanged]; };
+  const real = 'import test from "node:test"; test("real", () => {});\n';
+  assert.deepEqual(await go({ [flows]: real, "test/a/tidy.test.mjs": swap }), ["passed", "passed", ["real"], "passed", true]);
+  assert.deepEqual((await go({ [flows]: real + swap.replaceAll("writeFileSync", "w").replace("{ w }", "{ writeFileSync as w }").replace('import test from "node:test";', ""), "test/a/x.test.mjs": real }))[4], false);
 });
 
 test("an install that fails stops the checks and is a failure, not a skip", async (t) => {

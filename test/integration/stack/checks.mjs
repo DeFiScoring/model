@@ -48,6 +48,19 @@ export async function runChecks(dir, { work, website = null, node = process.exec
   const relock = await run(["npm", "install", "--package-lock-only", "--offline"], { cwd: again, env: npmEnv });
   did("lock-reproducible", pass(relock) === "passed" && sha256(readFileSync(path.join(again, "package-lock.json"))) === before ? "passed" : "failed", relock, { lock_digest: before });
 
+  const groups = testGroups(dir);
+  const testEnv = { ...env, DSI_REQUIRE_ISOLATION: "1", DSI_REQUIRE_STACK: "1", ...(website ? { DSI_WEBSITE_REPO: website, DSI_WEBSITE_CHECKOUT: website } : {}) };
+  const suite = async (id) => {
+    if (!groups[id].length) return did(id, "not_run", null);
+    const r = await run([node, "--import", "./test/support/no-network.mjs", "--test", "--test-reporter=tap", ...groups[id]], { cwd: dir, env: testEnv, timeout_ms: 1_500_000 });
+    const tap = readTap(r.stdout);
+    return did(id, testOutcome(r, tap), r, { files: groups[id].length, counts: tap?.counts ?? null, failed: tap?.failed ?? [], skipped: tap?.skipped ?? [], ...(id === "flows" ? { names: tap?.passed ?? [] } : {}) });
+  };
+  // First of all, because every later step runs code of the branches as the same user, and that code could rewrite the scenarios.
+  const read = digest(scenarioFiles(dir));
+  await suite("flows");
+  const unchanged = read === digest(scenarioFiles(dir));
+
   const dsi = (...args) => run([node, "src/cli/dsi.mjs", ...args], { cwd: dir, env });
   const lint = await run([node, "node_modules/eslint/bin/eslint.js", "."], { cwd: dir, env });
   did("lint", pass(lint), lint);
@@ -66,18 +79,9 @@ export async function runChecks(dir, { work, website = null, node = process.exec
     if ([0, 4].includes(d.exit_code)) { const x = JSON.parse(d.stdout); lock = { state: x.changes.length ? "stale" : "current", ...x }; }
   } else did("compat-verify", "not_run", null);
 
-  const groups = testGroups(dir);
-  const testEnv = { ...env, DSI_REQUIRE_ISOLATION: "1", DSI_REQUIRE_STACK: "1", ...(website ? { DSI_WEBSITE_REPO: website, DSI_WEBSITE_CHECKOUT: website } : {}) };
-  const suite = async (id) => {
-    if (!groups[id].length) return did(id, "not_run", null);
-    const r = await run([node, "--import", "./test/support/no-network.mjs", "--test", "--test-reporter=tap", ...groups[id]], { cwd: dir, env: testEnv, timeout_ms: 1_500_000 });
-    const tap = readTap(r.stdout);
-    return did(id, testOutcome(r, tap), r, { files: groups[id].length, counts: tap?.counts ?? null, failed: tap?.failed ?? [], skipped: tap?.skipped ?? [], ...(id === "flows" ? { names: tap?.passed ?? [] } : {}) });
-  };
-  // The jail tests take machine-wide locks, so they never run beside the scenarios, which use the jail too.
   // One group at a time. The jail tests have real time limits, so another suite beside them makes a sound jail look broken.
-  for (const id of ["tests", "isolation", "flows"]) await suite(id);
-  return { version, checks, measures, install, found, lock };
+  for (const id of ["tests", "isolation"]) await suite(id);
+  return { version, checks, measures, install, found, lock, unchanged };
 }
 
 const HARNESS = path.resolve(import.meta.dirname, "../../..");
@@ -102,14 +106,15 @@ export async function rehearse({ manifest, keep = false, ...at }) {
     const merged_ms = Math.round(performance.now() - started);
     const engines = Object.fromEntries([["root", enginesOf(source, manifest.root.tip)], ...manifest.pulls.map((p) => [`#${p.number}`, enginesOf(source, p.tip)])]);
     if (!existsSync(path.join(dir, "package.json"))) fail("refused", "nothing_to_check");
+    // Everything that is read from the tree is read before code of a branch runs in it.
+    const range = enginesOf(dir, "HEAD"), connected = joints(dir), scenarios = compareScenarios(dir, at.scenarios ?? null);
     const c = await runChecks(dir, { work, website, node });
-    const range = enginesOf(dir, "HEAD");
     const { problems, ...facts } = c.found;
     const checks = c.checks.sort((a, b) => compare(a.id, b.id));
     return seal({
       manifest, merges, combined, order_independent: other.combined.tree === combined.tree, overlaps: overlaps(source, manifest),
       runtime: { node: c.version, platform: `${process.platform}-${process.arch}`, engines, combined: range, ...floorOf(Object.values(engines).filter(Boolean)), satisfies: range !== null && satisfies(c.version, range) },
-      lock: c.lock ?? { state: "unknown" }, joints: joints(dir), scenarios: compareScenarios(dir, at.scenarios ?? null), audit: { problems, facts }, checks,
+      lock: c.lock ?? { state: "unknown" }, joints: connected, scenarios: { ...scenarios, unchanged: c.unchanged === true }, audit: { problems, facts }, checks,
     }, { merge_ms: merged_ms, total_ms: Math.round(performance.now() - started), install: c.install, checks: c.measures.sort((a, b) => compare(a.id, b.id)) });
   } finally { if (!keep) rmSync(work, { recursive: true, force: true }); }
 }
