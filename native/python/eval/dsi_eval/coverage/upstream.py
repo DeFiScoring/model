@@ -193,7 +193,7 @@ def compare(repo: str | Path | None, *, seed: str = "coverage-20261224", runs: i
     asked = [*jobs, *({"csv": text, "decision": DECISION} for text in (*(d.edit(plain) for d in DEFECTS), plain))]
     report = {}
     for name, revision in lock["revisions"].items():
-        got = ask_website(clone, revision["commit"], {lock["file"]: revision["sha256"]}, "upstream/child.mjs", asked, lock["file"])
+        got = ask_website(clone, revision["commit"], {lock["file"]: revision["sha256"]}, "upstream.mts", asked, lock["file"])
         found = {d.id: judged(answer) for d, answer in zip(DEFECTS, got[runs:-1], strict=True)}
         report[name] = {**tally(reference, got[:runs]), "valid_pair": judged(got[-1]), "defects": found}
     body = {

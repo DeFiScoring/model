@@ -31,12 +31,37 @@
       "target": []
     },
     {
+      "legacy": "benchmarks/hardware/inventory.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/benchmarks/inventory.py"
+      ]
+    },
+    {
       "legacy": "benchmarks/hardware/manifest.mjs",
       "state": "ported",
       "target": [
         "dsi_eval/benchmarks/sheets.py",
         "dsi_eval/benchmarks/budget.py"
       ]
+    },
+    {
+      "legacy": "benchmarks/hardware/reliability.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/benchmarks/reliability.py",
+        "dsi_eval/benchmarks/served.py"
+      ],
+      "reason": "The runtime is a parameter. No real server was run by this port: the tests use a stub with real processes. The real one waits on #119 and #120."
+    },
+    {
+      "legacy": "benchmarks/hardware/runtime.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/benchmarks/runtime.py",
+        "dsi_eval/benchmarks/served.py"
+      ],
+      "reason": "The runtime is a parameter. No real server was run by this port: the tests use a stub with real processes. The real one waits on #119 and #120."
     },
     {
       "legacy": "benchmarks/hardware/synthetic_gguf.py",
@@ -85,6 +110,32 @@
       "target": []
     },
     {
+      "legacy": "benchmarks/scaling/search-child.mjs",
+      "state": "pending",
+      "target": [
+        "dsi_eval/benchmarks/search.py"
+      ],
+      "reason": "The bench keeps the form of the job and of its result. The program that answers it belongs to #119 and #121, so the old one stays until then."
+    },
+    {
+      "legacy": "benchmarks/scaling/search.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/benchmarks/search.py",
+        "dsi_eval/benchmarks/made_up.py"
+      ],
+      "reason": "The search is a command that the caller names."
+    },
+    {
+      "legacy": "benchmarks/scaling/specialists.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/benchmarks/specialists.py",
+        "dsi_eval/benchmarks/made_up.py"
+      ],
+      "reason": "The assistant and the backend are parameters. They belong to #119."
+    },
+    {
       "legacy": "benchmarks/scaling/stress.mjs",
       "state": "ported",
       "target": [
@@ -92,10 +143,20 @@
       ]
     },
     {
+      "legacy": "benchmarks/scaling/throughput.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/benchmarks/rates.py",
+        "dsi_eval/benchmarks/made_up.py"
+      ],
+      "reason": "The meter and the assistant are parameters. They belong to #119."
+    },
+    {
       "legacy": "test/hardware/hardware.test.mjs",
       "state": "ported",
       "target": [
-        "tests/benchmarks/test_hardware.py"
+        "tests/benchmarks/test_hardware.py",
+        "tests/benchmarks/test_local.py"
       ],
       "reason": "The case of a server that ends with code 3 uses a stub launcher. The real start waits on #120.",
       "tests": {
@@ -110,14 +171,18 @@
         "a failed load, wrong weights, a missing energy meter and zero accepted tasks stay visible": "tests/benchmarks/test_hardware.py::test_a_failed_load_wrong_weights_no_meter_and_no_accepted_task_stay_visible",
         "GGUF files are planned for llama.cpp only, and split files are refused": "tests/benchmarks/test_hardware.py::test_gguf_is_for_one_runtime_and_split_files_are_refused",
         "a sliding-window cache is a fixed cost for each request": "tests/benchmarks/test_hardware.py::test_a_sliding_window_cache_is_a_fixed_cost_for_each_request",
-        "every shortlisted file has a pinned digest and a size that adds up, and none is approved": "tests/benchmarks/test_hardware.py::test_every_shortlisted_file_has_a_digest_and_a_size_that_adds_up"
+        "every shortlisted file has a pinned digest and a size that adds up, and none is approved": "tests/benchmarks/test_hardware.py::test_every_shortlisted_file_has_a_digest_and_a_size_that_adds_up",
+        "the inventory shows a runtime and a model file without approving them or printing their folder": "tests/benchmarks/test_local.py::test_a_runtime_and_a_model_file_are_shown_without_approval_or_folder",
+        "the runtime bench takes synthetic weights only, and its committed result claims no task success": "tests/benchmarks/test_local.py::test_the_runtime_result_is_sealed_and_claims_no_success",
+        "a part of the cache or a context limit that nobody knows is never a fit": "tests/benchmarks/test_hardware.py::test_unknown_memory_or_cache_size_never_becomes_a_fit"
       }
     },
     {
       "legacy": "test/scaling/scaling.test.mjs",
       "state": "ported",
       "target": [
-        "tests/benchmarks/test_scaling.py"
+        "tests/benchmarks/test_scaling.py",
+        "tests/benchmarks/test_rates.py"
       ],
       "tests": {
         "the normal distribution matches published values": "tests/benchmarks/test_scaling.py::test_the_normal_distribution_matches_published_values",
@@ -132,7 +197,21 @@
         "yearly cost counts idle power, storage growth and review, and never fills a gap with zero": "tests/benchmarks/test_scaling.py::test_yearly_cost_counts_idle_power_growth_and_review_and_fills_no_gap",
         "break-even uses equal accepted work, and can be never": "tests/benchmarks/test_scaling.py::test_break_even_uses_equal_accepted_work_and_can_be_never",
         "a purchase needs parity, a bottleneck, a benefit and tried software fixes; speed is not a reason": "tests/benchmarks/test_scaling.py::test_a_purchase_needs_every_reason_and_speed_is_none",
-        "the committed report is assumed, defers, and leaves unknown hosts unknown": "tests/benchmarks/test_scaling.py::test_the_committed_report_is_assumed_defers_and_leaves_unknown_hosts_unknown"
+        "the committed report is assumed, defers, and leaves unknown hosts unknown": "tests/benchmarks/test_scaling.py::test_the_committed_report_is_assumed_defers_and_leaves_unknown_hosts_unknown",
+        "the throughput bench finishes every task and every answer, so its rates count real work": "tests/benchmarks/test_rates.py::test_every_task_and_every_answer_is_finished"
+      }
+    },
+    {
+      "legacy": "test/scaling/specialists.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/benchmarks/test_specialists.py"
+      ],
+      "reason": "The assistant in these tests is the old one behind a bridge.",
+      "tests": {
+        "one model and routed specialists get the same budget and the same questions, and the run repeats exactly": "tests/benchmarks/test_specialists.py::test_the_arms_get_the_same_budget_and_questions_and_the_run_repeats",
+        "models without mistakes give no wrong claim, and an answer from a model still needs a reader": "tests/benchmarks/test_specialists.py::test_models_without_mistakes_give_no_wrong_claim_and_still_need_a_reader",
+        "a server that is not there leaves an abstention for each text question, and the index still answers": "tests/benchmarks/test_specialists.py::test_a_server_that_is_not_there_leaves_abstentions_and_the_index_answers"
       }
     }
   ]

@@ -21,6 +21,18 @@ def floats(value):
     return any(map(floats, value)) if isinstance(value, list) else isinstance(value, float)
 
 
+def engine_line(row):
+    """The line of an engine that is right and whose upper end is the exact worst case."""
+    row = json.loads(json.dumps(row)) | {"schema": RESULT}
+    want = row["output"].get("value", {}).get("shortfall", False)
+    if want is None:
+        row["output"]["value"]["shortfall"] = {"value": None, "lower": "0", "upper": row["output"]["value"]["debt_left"], "left_out": {"accounts": 0, "debt": "0"}}
+    elif want:
+        one = want["lower"] if want["lower"] == want["worst_case"] else None
+        row["output"]["value"]["shortfall"] = {"value": one, "lower": want["lower"], "upper": want["worst_case"], "left_out": want["left_out"]}
+    return row
+
+
 class Vectors(unittest.TestCase):
     def test_a_case_depends_on_seed_and_number_alone(self):
         rows = list(cases("v", 60))
@@ -30,7 +42,10 @@ class Vectors(unittest.TestCase):
         self.assertEqual({r["family"] for r in rows}, set(FAMILIES))
         self.assertEqual(len({r["id"] for r in rows}), 60)
         self.assertEqual(digest(rows), "288de672bf70dc9fe90a89b623513d40a2dfbd3a54831fa391f9fd7ff92841cc")
-        self.assertEqual(digest([expected(r) for r in rows]), "5b334f8f9d9637ca8e3bea34c6e0557c8138c16635a4a231badfbc855960fc70")
+        answers = [expected(r) for r in rows]
+        for a in answers:
+            a["output"].get("value", {}).pop("shortfall", None)  # added later; `test_oracle.RANGES` pins it
+        self.assertEqual(digest(answers), "5b334f8f9d9637ca8e3bea34c6e0557c8138c16635a4a231badfbc855960fc70")
 
     def test_no_case_and_no_answer_holds_a_float(self):
         for row in cases("floats", 10 * len(MAKERS)):
@@ -55,7 +70,7 @@ class Folder(unittest.TestCase):
         write(self.root, "judge", 45)
         self.cases = self.root / "cases.jsonl"
         self.rows = [json.loads(x) for x in self.cases.read_text("utf-8").splitlines()]
-        self.good = [json.loads(x) | {"schema": RESULT} for x in (self.root / "expected.jsonl").read_text("utf-8").splitlines()]
+        self.good = [engine_line(json.loads(x)) for x in (self.root / "expected.jsonl").read_text("utf-8").splitlines()]
         self.results = self.root / "results.jsonl"
 
     def judged(self, results, raw=""):
@@ -156,6 +171,70 @@ class Judge(Folder):
     def test_a_line_is_bounded(self):
         with unittest.mock.patch.object(judging, "MAX_LINE", 100):
             self.refused("usage", "line_too_long")
+
+
+class Range(unittest.TestCase):
+    """Debt 900, ten units and one bid for one unit at 100: between 0 and 800 is not covered."""
+
+    INPUT = {"price": "120", "shock": "0", "depth_lost": "0", "oracle": "live", "close_factor": "1", "bonus": "0", "min_repay": "1", "max_rounds": 9}
+    INPUT |= {"positions": [{"units": "10", "debt": "900", "threshold": "0.7"}], "bids": [["100", "1"]]}
+    GOOD = {"value": None, "lower": "0", "upper": "800", "left_out": {"accounts": 0, "debt": "0"}}
+
+    def judged(self, change, drop=(), **inputs):
+        value = self.INPUT | inputs
+        row = {"schema": "dsi.finance-case/1", "id": "c", "family": "stress.break_even_cascade", "input": value, "input_digest": digest(value)}
+        output = answer(row["family"], value)
+        given = {k: v for k, v in (self.GOOD | change).items() if k not in drop}
+        result = {"schema": RESULT, "id": "c", "input_digest": row["input_digest"], "output": {"status": "ok", "value": output["value"] | {"shortfall": given}}}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, line in (("cases", row), ("results", result)):
+                (Path(folder) / name).write_text(json.dumps(line) + "\n", "utf-8")
+            return judge(Path(folder) / "cases", Path(folder) / "results")
+
+    def fields(self, *args, **kw):
+        r = self.judged(*args, **kw)
+        self.assertEqual((r["status"], r["agree"]), ("differs", 0))
+        return [d["field"].removeprefix("value.shortfall") for d in r["discrepancies"]]
+
+    def test_a_larger_upper_end_agrees_and_its_excess_is_reported(self):
+        r = self.judged({})
+        self.assertEqual((r["status"], r["shortfall_ranges"]), ("agrees", {"exact": 1, "loose": 0, "not_judged": 0, "loosest": None}))
+        r = self.judged({"upper": "1701/2"})
+        loosest = {"id": "c", "worst_case": "800", "upper": "1701/2", "excess_share_of_debt": "101/1800"}
+        self.assertEqual((r["status"], r["shortfall_ranges"]), ("agrees", {"exact": 0, "loose": 1, "not_judged": 0, "loosest": loosest}))
+
+    def test_a_smaller_upper_end_and_every_other_wrong_part_differs(self):
+        for upper in ("7999/10", "0", "-1", "800.0", "1600/2", 800, None, True):
+            self.assertEqual(self.fields({"upper": upper}), [".upper"], upper)
+        for change, field in (
+            ({"lower": "1"}, ".lower"),
+            ({"lower": 0}, ".lower"),
+            ({"left_out": {"accounts": 1, "debt": "0"}}, ".left_out"),
+            ({"value": "0"}, ".value"),
+            ({"value": "800"}, ".value"),
+        ):
+            self.assertEqual(self.fields(change), [field], change)
+        self.assertEqual(self.fields({}, drop=["lower"]), [""])
+        self.assertEqual(self.fields({"reason": "bids_too_thin"}), [""])
+
+    def test_one_number_is_given_exactly_when_both_ends_agree(self):
+        deep = {"bids": [["100", "10"]]}
+        self.assertEqual(self.judged({"upper": "0", "value": "0"}, **deep)["status"], "agrees")
+        self.assertEqual(self.fields({"upper": "0"}, **deep), [".value"])
+        self.assertEqual(self.judged({"upper": "5"}, **deep)["status"], "agrees")  # loose, so the engine may not give one number
+        self.assertEqual(self.fields({"upper": "5", "value": "0"}, **deep), [".value"])
+
+    def test_a_cascade_that_did_not_settle_has_no_number(self):
+        spiral = {"shock": "0.5", "bids": [["120", "8"], ["60", "100"]], "max_rounds": 1}
+        r = self.judged({"upper": "420"}, **spiral)
+        self.assertEqual((r["status"], r["shortfall_ranges"]["not_judged"]), ("agrees", 1))
+        self.assertEqual(self.fields({"value": "0"}, **spiral), [".value"])
+
+    def test_more_sellers_than_the_oracle_can_order_is_no_agreement(self):
+        many = {"positions": [{"units": "1", "debt": "200", "threshold": "0.5"}] * 13}
+        r = self.judged({"lower": "1300", "upper": "2500"}, **many)
+        self.assertEqual((r["status"], r["agree"], r["unsupported"]), ("incomplete", 0, [{"id": "c", "reason": "oracle:more_than_12_sellers"}]))
+        self.assertEqual(self.fields({"lower": "1300", "upper": "1299"}, **many), [".upper"])
 
 
 class Command(Folder):

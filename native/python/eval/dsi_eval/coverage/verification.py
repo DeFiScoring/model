@@ -267,7 +267,7 @@ def verify(repo: str | Path | None, *, seed: str = "verify-20261224", runs: int 
         *(["fork", case] for case in forks),
         *(["position", plain([leg for leg in legs if not _is_zero(leg)])] for legs in positions),
     ]
-    answers = iter(ask_website(clone, lock["commit"], lock["files"], "verification/child.mjs", jobs))
+    answers = iter(ask_website(clone, lock["commit"], lock["files"], "verification.mts", jobs))
     minimal = {}
     for q in QUESTIONS:
         o = next(answers)

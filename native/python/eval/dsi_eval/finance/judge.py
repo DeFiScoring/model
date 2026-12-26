@@ -17,6 +17,7 @@ from typing import Any
 from ..core.canonical import CanonicalError, digest, loads, same
 from ..core.errors import fail
 from .oracle import FAMILIES, answer
+from .ranges import Ranges, range_problems
 from .vectors import CASE, RESULT
 
 MAX_LINE = 1024 * 1024
@@ -35,6 +36,7 @@ class Judgement:
     invalid: list[dict[str, Any]] = field(default_factory=list)
     unexpected: list[str] = field(default_factory=list)
     other_reason: list[dict[str, str]] = field(default_factory=list)
+    ranges: Ranges = field(default_factory=Ranges)
 
     def status(self) -> str:
         if self.discrepancies or self.invalid or self.unexpected:
@@ -95,15 +97,27 @@ def _shown(value: Any) -> dict[str, Any]:
     return {"absent": True} if value is ABSENT else {"value": value}
 
 
+def _without_range(output: Any) -> Any:
+    """An answer without the one field that is not compared for equality."""
+    if not isinstance(output, Mapping) or not isinstance(output.get("value"), Mapping):
+        return output
+    return {**output, "value": {k: v for k, v in output["value"].items() if k != "shortfall"}}
+
+
 def _compare(out: Judgement, name: str, family: str, expected: dict[str, Any], got: Any) -> None:
     if isinstance(got, Mapping) and expected["status"] == got.get("status") != "ok" and set(got) == {"status", "reason"}:
         out.agree[family] += 1  # why a number cannot be given may be found in another order
         if got["reason"] != expected["reason"]:
             out.other_reason.append({"id": name, "expected": expected["reason"], "got": str(got["reason"])[:80]})
         return
-    found = [{"id": name, "family": family, "field": where, "expected": _shown(a), "got": _shown(b)} for where, a, b in differences(expected, got)]
-    out.discrepancies += found
-    out.agree[family] += not found
+    pairs, gap = list(differences(_without_range(expected), _without_range(got))), None
+    if "shortfall" in (expected.get("value") or {}) and isinstance(got, Mapping) and isinstance(got.get("value"), Mapping):
+        problems, gap = range_problems(out.ranges, name, expected["value"], got["value"].get("shortfall", ABSENT))
+        pairs += problems
+    out.discrepancies += [{"id": name, "family": family, "field": where, "expected": _shown(a), "got": _shown(b)} for where, a, b in pairs]
+    if gap and not pairs:
+        out.unsupported.append({"id": name, "reason": f"oracle:{gap}"})
+    out.agree[family] += not pairs and not gap
 
 
 def judge(cases: Path, results: Path) -> dict[str, Any]:
@@ -144,6 +158,7 @@ def judge(cases: Path, results: Path) -> dict[str, Any]:
         "invalid": out.invalid,
         "unexpected": out.unexpected,
         "other_reason": out.other_reason,
+        "shortfall_ranges": out.ranges.report(),
         "cases_sha256": case_bytes.hexdigest(),
         "results_sha256": result_bytes.hexdigest(),
         "statement": "Agreement with one independent reference on synthetic cases. It is no qualification and no release.",
