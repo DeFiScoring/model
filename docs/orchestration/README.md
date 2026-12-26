@@ -67,9 +67,40 @@
 - Two causes were removed. Each refused attempt had written to disk twice, also when no lease had expired. And SQLite sleeps up to 100 ms between tries for its lock, in no order, so joining the queue now tries again every millisecond.
 - Tasks that ask within a few milliseconds of each other can still join in another order. That is the overtaking that remains.
 
+### Mixed work and dead workers
+
+`node test/orchestration/workload.mjs 1,2,4,8,16,32 3 1` starts real processes that share four worktrees. Add `calm` for a run in which nobody dies. Each worker has six tasks. Seven of ten tasks hold their worktree for 10 ms, one of four for 50 ms and one of twenty for 200 ms. One of four tasks writes to a directory that others write to as well. One of four workers is killed in the middle of its second task, and a new worker takes the rest of its list. A lease lasts 1.5 seconds. Median of 3 runs, 26 December 2026, Node 22.24.0, 4 processors, one container. **Calm / with killed workers:**
+
+| Workers | Tasks per second | Wait, median, ms | Wait, p95, ms | Longest wait, ms | Most later tasks served first | CPU per task, ms | Killed |
+|---|---|---|---|---|---|---|---|
+| 1 | 47 / 3.6 | 2.3 / 2.2 | 6 / 6.6 | 6 / 6.6 | 0 / 0 | 34 / 40 | 1 |
+| 2 | 29 / 6.3 | 2.9 / 2.7 | 201 / 1487 | 201 / 1487 | 0 / 0 | 34 / 38 | 1 |
+| 4 | 35 / 12 | 11 / 9.4 | 143 / 1451 | 280 / 1492 | 0 / 0 | 35 / 36 | 1 |
+| 8 | 57 / 19 | 26 / 26 | 307 / 1720 | 331 / 1823 | 0 / 0 | 37 / 38 | 2 |
+| 16 | 49 / 21 | 150 / 134 | 586 / 1880 | 645 / 3380 | 1 / 1 | 39 / 42 | 4 |
+| 32 | 57 / 22 | 387 / 294 | 1025 / 4018 | 1093 / 5720 | 2 / 2 | 51 / 51 | 8 |
+
+- Each run checks that every task ended once, that no worktree and no shared directory had two writers, and that lease numbers only rise. All 36 runs passed.
+- **A dead worker costs the others about one lease.** That is most of the difference. A shorter lease costs less then, but a worker that stands still for longer than its lease loses its task.
+- Nobody starved. In the worst run, 6 later tasks went first.
+- One process used at most 79 MiB.
+- The hold times are small and made up. With minutes of real work, the time for the queue does not matter.
+
+The figures of the section above were measured again on the same day with 3 runs now and 2 before. The 95th percentile with 16 processes was 326 ms now and 2,751 ms before.
+
 ## Limits
 
-- **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
+- **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and the reason is `unsigned_reviews_passed` instead of `reviews_passed`. `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
+- After an unfinished write, a person signs the task together with what happened to each write (`returnSubject()`). The task then has its whole wall time again.
+- A parent whose research is missing or in conflict goes to a person, also when nobody called `reconcile`. All hypotheses of a fan-out are added, or none, and each needs its own actor.
+- **The digest of a patch does not name its task.** `authenticate` receives `task` (ID, repository and base), so that it can compare them with what was signed. The scheduler of #47 checks the same facts with its own request. A check that ignores it lets a decision for one task be used first on another task with the same patch.
+- The store refuses a decision, also of a person, that was already used for a write task with another base, scope, title or goal. It cannot notice the first wrong use. In a database from before this rule it knows the used reviews by their exact envelope, but not the used approvals of people. Two stores do not know of each other; the shared ledger of #47 has to stop a reuse there.
+- A clock that went back since the last change of the task stops writing and sealing (`clock_moved_back`).
+- A sealed candidate waits one day for its reviews (`reviewMs`). Then it expires and gives its worktree back.
+- The store checks the scope and the number of files only when the candidate has `files` with a `path`. Of any other form it knows nothing.
+- The key of a write is stored and printed, so a key that looks like a secret is refused. The same write under another key counts as another write.
+- An author or a reviewer of a task cannot settle its disagreement as the person. Only the orchestrator or a person cancels a task, and a receipt must name somebody who wrote the candidate.
+- `runTask` first takes back what a dead worker left. Before its lease is over the task is refused with `wrong_state`, because the worker may still be alive.
 - The store trusts the actor IDs that it receives. Two IDs that one person or process controls look separate here.
 - A lease is a record. #14 must enforce it on a real worktree. A process that ignores the store is not stopped by it.
 - The CLI keeps the anchor in `DSI_ANCHOR_DIR`, or in a directory next to `DSI_HOME`, and refuses a place inside `DSI_HOME`. Do not back up the anchor together with the database. If both go back, the store cannot see it. A crash between a commit and the anchor update leaves the anchor one step behind until the next change.
