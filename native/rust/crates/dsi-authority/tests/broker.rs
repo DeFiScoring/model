@@ -1,13 +1,14 @@
 //! Ports of `test/capabilities/broker.test.mjs`, `clock.test.mjs`,
 //! `supply.test.mjs` and the broker part of `test/authority/hostile.test.mjs`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::float_arithmetic)]
 mod common;
 use common::*;
-use dsi_authority::broker::{request_binding, Held};
+use dsi_authority::broker::{Held, request_binding};
 use dsi_policy::approval::sign_decision;
-use dsi_policy::canonical::sha256_hex;
-use dsi_policy::contracts;
-use dsi_policy::policy::{Policy, NEVER_OPERATIONS};
-use serde_json::{json, Value};
+use dsi_policy::policy::{NEVER_OPERATIONS, Policy};
+use dsi_policy::shapes::hash;
+use dsi_policy::shapes::valid;
+use serde_json::{Value, json};
 use std::cell::Cell;
 
 #[test]
@@ -26,15 +27,11 @@ fn decision_vectors() {
         assert_eq!((got.code, got.allowed()), (code, code == "allowed"), "{id}");
         assert!(code == "allowed" || known.contains(&code), "{id}");
         assert!(got.audit_id.is_some(), "{id}");
-        if !contracts::permission(&r["permission"]) {
+        if !valid("permission", &r["permission"]) {
             assert!(record.is_null(), "{id}");
         } else if !record.is_null() {
-            assert!(contracts::decision(&record), "{id}");
-            assert_eq!(
-                (record["reason"].as_str(), record["decided_by"]["role"].as_str()),
-                (Some(code), Some("capability-broker")),
-                "{id}"
-            );
+            assert!(valid("decision", &record), "{id}");
+            assert_eq!((record["reason"].as_str(), record["decided_by"]["role"].as_str()), (Some(code), Some("capability-broker")), "{id}");
         }
     }
 }
@@ -67,26 +64,17 @@ fn every_mismatch_of_an_approval_is_refused_and_does_not_consume_it() {
     let r = h.submit(&s);
     let t = h.clock.t();
     let good = h.approve(&r, json!({}));
-    let other = with(
-        r.clone(),
-        json!({ "permission.inputs": [{ "digest": "3".repeat(64), "classification": "public", "bytes": 500 }] }),
-    );
+    let other = with(r.clone(), json!({ "permission.inputs": [{ "digest": "3".repeat(64), "classification": "public", "bytes": 500 }] }));
     let human = |id: &str| json!({ "decided_by": { "id": id, "role": "human-owner", "kind": "human" } });
     let signed = |over: Value| with_approval(&r, &h.approve(&r, over));
     let epoch = h.a().meta().unwrap().epoch;
     let cases = [
         (with_approval(&other, &good), "approval_mismatch"),
-        (
-            with_approval(&r, &with(good.clone(), json!({ "decision.expires_at": utc(t + 700_000) }))),
-            "approval_signature",
-        ),
+        (with_approval(&r, &with(good.clone(), json!({ "decision.expires_at": utc(t + 700_000) }))), "approval_signature"),
         (with_approval(&r, &with(good.clone(), json!({ "note": "x" }))), "approval_malformed"),
         (with_approval(&r, &good["decision"]), "approval_malformed"),
         (signed(human("agent-a")), "approver_not_authorized"),
-        (
-            with_approval(&r, &h.sign(&r, human("agent-narrow"), &h.agent, epoch)),
-            "approver_not_authorized",
-        ),
+        (with_approval(&r, &h.sign(&r, human("agent-narrow"), &h.agent, epoch)), "approver_not_authorized"),
         (with_approval(&r, &h.sign(&r, json!({}), &h.agent, epoch)), "approval_signature"),
         (signed(json!({ "outcome": "deny" })), "approval_mismatch"),
         (signed(json!({ "policy_digest": "4".repeat(64) })), "approval_mismatch"),
@@ -142,7 +130,8 @@ fn a_session_that_read_internal_data_cannot_send_whatever_class_it_declares() {
     let h = H::new();
     let internal = Policy::shipped().rank("internal").unwrap() as i64;
     let s = h.session(ANALYST);
-    let read = json!({ "permission.operation": "knowledge_read", "permission.tool": h.tool("knowledge-reader"), "permission.paths": ["knowledge-release/a.json"] });
+    let read =
+        json!({ "permission.operation": "knowledge_read", "permission.tool": h.tool("knowledge-reader"), "permission.paths": ["knowledge-release/a.json"] });
     assert_eq!(h.ask(&h.request(ANALYST, &s, read)), "allowed");
     assert_eq!(h.number("SELECT taint FROM sessions"), internal);
     // The shipped roles never combine internal reads with submission. Give the submitter such a read to test the control itself.
@@ -158,11 +147,7 @@ fn a_grant_is_bound_to_the_exact_request_works_once_and_is_checked_while_running
     let r = h.read(&h.session(ANALYST));
     let b = h.broker();
     let g = b.authorize(&r).0.value.unwrap().grant_id;
-    assert_eq!(
-        b.redeem(&g, &with(r.clone(), json!({ "permission.paths": ["product-snapshot/src/other.js"] })))
-            .code,
-        "grant_mismatch"
-    );
+    assert_eq!(b.redeem(&g, &with(r.clone(), json!({ "permission.paths": ["product-snapshot/src/other.js"] }))).code, "grant_mismatch");
     assert_eq!(b.check(&g), Some("grant_not_active"));
     assert_eq!(b.redeem(&g, &r).value.as_deref(), Some("repo_read"));
     assert_eq!(b.redeem(&g, &r).code, "grant_not_issued");
@@ -221,11 +206,7 @@ fn one_writer_a_rising_fencing_token_and_no_late_writer() {
     h.clock.add(1001);
     let second = ask(&two).value.unwrap();
     assert!(second.fencing_token > first.fencing_token);
-    let late = Held {
-        session: &one.session,
-        worktree_id: "wt-1",
-        fencing_token: first.fencing_token,
-    };
+    let late = Held { session: &one.session, worktree_id: "wt-1", fencing_token: first.fencing_token };
     let accepted = Cell::new(0);
     let take = |l| {
         let out = b.accept_output(l, || {
@@ -234,24 +215,10 @@ fn one_writer_a_rising_fencing_token_and_no_late_writer() {
         });
         out.code
     };
-    assert_eq!(
-        [take(late), b.renew_lease(late, 1000).code, b.release_lease(late).code],
-        ["lease_not_current"; 3]
-    );
-    assert_eq!(
-        take(Held {
-            fencing_token: second.fencing_token,
-            ..late
-        }),
-        "lease_not_current",
-        "a stolen token needs its own session"
-    );
+    assert_eq!([take(late), b.renew_lease(late, 1000).code, b.release_lease(late).code], ["lease_not_current"; 3]);
+    assert_eq!(take(Held { fencing_token: second.fencing_token, ..late }), "lease_not_current", "a stolen token needs its own session");
     assert_eq!(accepted.get(), 0);
-    let good = Held {
-        session: &two.session,
-        fencing_token: second.fencing_token,
-        ..late
-    };
+    let good = Held { session: &two.session, fencing_token: second.fencing_token, ..late };
     assert_eq!((take(good), accepted.get()), ("allowed", 1));
     assert_eq!(b.renew_lease(good, 2000).value, Some(h.clock.t() + 2000));
     assert_eq!([b.release_lease(good).code, take(good)], ["allowed", "lease_not_current"]);
@@ -324,11 +291,7 @@ fn after_the_clock_ran_ahead_only_a_stop_a_signed_time_and_a_signed_restart_brin
     h.halt();
     assert_eq!(h.resume("resume.early"), "clock_invalid", "a restart alone does not help");
     assert_eq!(b.reset_clock(&Value::Null, &to).code, "approval_required");
-    assert_eq!(
-        b.reset_clock(&right_time(&h, &utc(right + 2 * MINUTE)), &to).code,
-        "approval_mismatch",
-        "signed for another time"
-    );
+    assert_eq!(b.reset_clock(&right_time(&h, &utc(right + 2 * MINUTE)), &to).code, "approval_mismatch", "signed for another time");
     let e = b.resume_binding().unwrap();
     let restart = sign_decision(h.decision(&e.digest, json!({})), e.epoch, &h.owner).unwrap();
     assert_eq!(b.reset_clock(&restart, &to).code, "approval_mismatch", "a restart is not a clock reset");
@@ -362,16 +325,10 @@ fn a_clock_reset_revives_no_used_expired_or_withdrawn_permission() {
     h.clock.set(right + 1000);
     h.halt();
     let to = utc(h.clock.t());
-    assert_eq!(
-        (b.reset_clock(&right_time(&h, &to), &to).code, h.resume("resume.later")),
-        ("allowed", "allowed")
-    );
+    assert_eq!((b.reset_clock(&right_time(&h, &to), &to).code, h.resume("resume.later")), ("allowed", "allowed"));
     let again = h.session(SUBMITTER);
     for a in [used, unused] {
-        assert_eq!(
-            h.ask(&with(with_approval(&r, &a), json!({ "session": again.session }))),
-            "approval_stale_epoch"
-        );
+        assert_eq!(h.ask(&with(with_approval(&r, &a), json!({ "session": again.session }))), "approval_stale_epoch");
     }
     assert_eq!(h.open_as("agent-b", ANALYST, "task-2"), Err("actor_revoked"));
 }
@@ -386,11 +343,7 @@ fn a_sound_clock_cannot_be_turned_back_and_nobody_has_that_right_by_default() {
     jumped(&h);
     h.halt();
     let to = utc(h.clock.t());
-    assert_eq!(
-        h.broker().reset_clock(&right_time(&h, &to), &to).code,
-        "approver_not_authorized",
-        "the right to restart is not enough"
-    );
+    assert_eq!(h.broker().reset_clock(&right_time(&h, &to), &to).code, "approver_not_authorized", "the right to restart is not enough");
 }
 
 #[test]
@@ -424,11 +377,7 @@ fn every_call_that_changes_something_leaves_an_entry_refused_or_not_without_raw_
     traced("open_session, refused");
     let l = b.acquire_lease(&s.session, "wt-1", &sha(), MINUTE).value.unwrap();
     traced("acquire_lease");
-    let held = Held {
-        session: &s.session,
-        worktree_id: "wt-1",
-        fencing_token: l.fencing_token,
-    };
+    let held = Held { session: &s.session, worktree_id: "wt-1", fencing_token: l.fencing_token };
     b.renew_lease(held, MINUTE);
     traced("renew_lease");
     b.accept_output(held, || Ok(()));
@@ -513,7 +462,7 @@ fn picker(seed: &'static str) -> impl FnMut(&[Value]) -> Value {
     let mut n = 0;
     move |l| {
         n += 1;
-        l[usize::from_str_radix(&sha256_hex(format!("{seed}:{n}"))[..8], 16).unwrap() % l.len()].clone()
+        l[usize::from_str_radix(&hash(&format!("{seed}:{n}"))[..8], 16).unwrap() % l.len()].clone()
     }
 }
 
@@ -525,15 +474,7 @@ fn no_single_change_of_an_allowed_request_turns_into_a_use_of_its_grant() {
     let g = b.authorize(&r).0.value.unwrap().grant_id;
     let (mut pick, odd, mut tried) = (picker("grant"), odd(), 0);
     // These may change: they are no part of the effect. See request_binding().
-    let free = [
-        "permission.id",
-        "permission.requested_at",
-        "permission.expires_at",
-        "permission.approval_digest",
-        "session",
-        "lease",
-        "approval",
-    ];
+    let free = ["permission.id", "permission.requested_at", "permission.expires_at", "permission.approval_digest", "session", "lease", "approval"];
     for path in all_paths(&r).iter().filter(|p| !free.contains(&p.as_str())) {
         for _ in 0..6 {
             let x = with(r.clone(), json!({ path: pick(&odd) }));
@@ -562,11 +503,7 @@ fn odd_deep_and_huge_requests_are_refused_and_each_leaves_an_audit_entry() {
     }
     all.extend(odd.into_iter().map(|x| (x, String::new())));
     let many: Vec<_> = std::iter::repeat_n("product-snapshot/a", 200_000).collect();
-    for over in [
-        json!({ "permission": deep(100) }),
-        json!({ "permission.paths": many }),
-        json!({ "approval": deep(100) }),
-    ] {
+    for over in [json!({ "permission": deep(100) }), json!({ "permission.paths": many }), json!({ "approval": deep(100) })] {
         all.push((with(r.clone(), over), String::new()));
     }
     let before = h.a().floor().unwrap().audit_seq;
@@ -588,11 +525,7 @@ fn odd_deep_and_huge_requests_are_refused_and_each_leaves_an_audit_entry() {
 #[test]
 fn dependencies_have_exact_versions_content_digests_and_one_registry() {
     let toml = include_str!("../Cargo.toml");
-    let deps = toml
-        .split("dependencies]")
-        .skip(1)
-        .flat_map(|s| s.split("\n[").next().unwrap().lines())
-        .filter(|l| l.contains('='));
+    let deps = toml.split("dependencies]").skip(1).flat_map(|s| s.split("\n[").next().unwrap().lines()).filter(|l| l.contains('='));
     let mut n = 0;
     for l in deps {
         assert!(l.contains("\"="), "not exact: {l}");
@@ -600,14 +533,10 @@ fn dependencies_have_exact_versions_content_digests_and_one_registry() {
     }
     assert!(n >= 5);
     let mut from_registry = 0;
-    for p in include_str!("../Cargo.lock").split("[[package]]").skip(1) {
+    for p in include_str!("../../../Cargo.lock").split("[[package]]").skip(1) {
         if let Some(source) = p.lines().find(|l| l.starts_with("source")) {
             assert_eq!(source, "source = \"registry+https://github.com/rust-lang/crates.io-index\"");
-            let sum = p
-                .lines()
-                .find_map(|l| l.strip_prefix("checksum = \""))
-                .expect("a digest")
-                .trim_end_matches('"');
+            let sum = p.lines().find_map(|l| l.strip_prefix("checksum = \"")).expect("a digest").trim_end_matches('"');
             assert_eq!(sum.len(), 64);
             from_registry += 1;
         } else {
@@ -626,29 +555,14 @@ fn every_refusal_has_a_next_step_and_the_list_has_no_code_twice() {
     known.dedup();
     assert_eq!(known.len(), n);
     let mut found = std::collections::BTreeSet::new();
-    let folders = [
-        concat!(env!("CARGO_MANIFEST_DIR"), "/src"),
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../dsi-policy/src"),
-    ];
+    let folders = [concat!(env!("CARGO_MANIFEST_DIR"), "/src"), concat!(env!("CARGO_MANIFEST_DIR"), "/../dsi-policy/src")];
     let only = ["approval.rs", "decision.rs", "paths.rs"];
     for (i, folder) in folders.iter().enumerate() {
         for f in std::fs::read_dir(folder).unwrap().map(|e| e.unwrap()) {
             let name = f.file_name().into_string().unwrap();
             if i == 0 && name != "tests.rs" || only.contains(&name.as_str()) {
                 let text = std::fs::read_to_string(f.path()).unwrap();
-                for call in [
-                    "deny(",
-                    "refuse(",
-                    "Deny(",
-                    "Authority(",
-                    "error(",
-                    "no(",
-                    "Some(",
-                    "code: ",
-                    "refused(",
-                    "return ",
-                    "Err(",
-                ] {
+                for call in ["deny(", "refuse(", "Deny(", "Authority(", "error(", "no(", "Some(", "code: ", "refused(", "return ", "Err("] {
                     for part in text.split(&format!("{call}\"")).skip(1) {
                         let code = part.split('"').next().unwrap();
                         if code.contains('_') && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
@@ -661,10 +575,7 @@ fn every_refusal_has_a_next_step_and_the_list_has_no_code_twice() {
     }
     // Two notes of the ledger about who said how an operation ended, and two faults of a program that uses the store wrongly.
     let no_refusal = ["reconciled", "resolved_by_person", "nested_transaction", "write_outside_transaction"];
-    let missing: Vec<_> = found
-        .iter()
-        .filter(|c| !known.contains(&c.as_str()) && !no_refusal.contains(&c.as_str()))
-        .collect();
+    let missing: Vec<_> = found.iter().filter(|c| !known.contains(&c.as_str()) && !no_refusal.contains(&c.as_str())).collect();
     assert!(found.len() > 100, "{}", found.len());
     assert!(missing.is_empty(), "{missing:?}");
 }

@@ -1,8 +1,9 @@
 //! What can go wrong inside the authority. Every fault is a refusal outside.
-use dsi_policy::error::{DsiError, Kind};
+use dsi_contracts::error::{DsiError, Kind};
 use rusqlite::Error as Sql;
 
 #[derive(Debug)]
+/// Why something did not work.
 pub enum Fault {
     /// A rule said no.
     Deny(&'static str),
@@ -10,9 +11,12 @@ pub enum Fault {
     Authority(&'static str),
     /// A write or a read-back shows that somebody changed the tables or their rules.
     Tables,
+    /// The store reported an error.
     Sql(Sql),
+    /// The file system reported an error.
     Io(std::io::Error),
 }
+/// The result of a step that can fail with a [`Fault`].
 pub type Result<T> = std::result::Result<T, Fault>;
 
 impl From<Sql> for Fault {
@@ -27,7 +31,7 @@ impl From<std::io::Error> for Fault {
 }
 impl From<DsiError> for Fault {
     fn from(e: DsiError) -> Self {
-        Fault::Authority(e.code)
+        Fault::Authority(dsi_policy::denials::known(&e.code).unwrap_or("authority_unavailable"))
     }
 }
 

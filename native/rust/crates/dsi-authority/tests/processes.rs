@@ -1,10 +1,11 @@
 //! What only several processes or connections can show: ports of the concurrent
 //! tests of `test/capabilities` and `test/authority`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::float_arithmetic)]
 mod common;
 use common::*;
 use dsi_authority::ledger::State;
 use dsi_authority::store::NORMAL;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -47,18 +48,10 @@ impl Other {
 fn other(s: &State0, job: Value) -> Other {
     let exe = std::env::current_exe().unwrap();
     let worker = exe.parent().unwrap().parent().unwrap().join("examples/worker");
-    let file = s.path(&format!(
-        "job-{:x}",
-        new_key().to_bytes()[..8].iter().fold(0u64, |n, b| n << 8 | u64::from(*b))
-    ));
+    let file = s.path(&format!("job-{:x}", new_key().to_bytes()[..8].iter().fold(0u64, |n, b| n << 8 | u64::from(*b))));
     let own = json!({ "dir": s.dirs.dir, "anchor": s.dirs.anchor });
     std::fs::write(&file, with(own, job).to_string()).unwrap();
-    let mut child = Command::new(worker)
-        .arg(file)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = Command::new(worker).arg(file).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let out = BufReader::new(child.stdout.take().unwrap());
     Other { child, out }
 }
@@ -69,9 +62,7 @@ fn separate_processes_one_lease_winner_and_a_halt_reaches_the_other_process() {
     let sessions = ["agent-a", "agent-b"].map(|a| h.session_of(a, WRITER, "task-1").session);
     let (_, _, g) = h.running(); // agent-a also holds a running grant
     let who = &h.principals;
-    let race: Vec<_> = (0..6)
-        .map(|i| other(&h, json!({ "do": "lease", "session": sessions[i % 2], "principals": who })))
-        .collect();
+    let race: Vec<_> = (0..6).map(|i| other(&h, json!({ "do": "lease", "session": sessions[i % 2], "principals": who }))).collect();
     let mut codes: Vec<_> = race.into_iter().map(Other::end).collect();
     codes.sort();
     assert_eq!(codes, [&["allowed"][..], &["lease_not_current"; 5]].concat());
@@ -176,20 +167,14 @@ fn several_processes_take_the_same_refusals_over_and_each_is_recorded_once() {
     let h = H::at(now());
     h.a().announce_stop().unwrap();
     let n = 300;
-    let mut ps: Vec<_> = (0..2)
-        .map(|_| other(&h, json!({ "do": "refused", "n": n, "principals": h.principals })))
-        .collect();
+    let mut ps: Vec<_> = (0..2).map(|_| other(&h, json!({ "do": "refused", "n": n, "principals": h.principals }))).collect();
     ps.extend((0..3).map(|_| other(&h, json!({ "do": "record", "n": 60 }))));
     for p in ps {
         p.end();
     }
     h.a().record_refusals().unwrap();
     assert_eq!(h.events("stop.refused").len(), 2 * n);
-    let entries: u64 = h
-        .events("stop.refusals")
-        .iter()
-        .map(|e| e["entries"].as_u64().unwrap() + e["only_counted"].as_u64().unwrap())
-        .sum();
+    let entries: u64 = h.events("stop.refusals").iter().map(|e| e["entries"].as_u64().unwrap() + e["only_counted"].as_u64().unwrap()).sum();
     assert_eq!(entries, 2 * n as u64);
     assert!(h.whole());
 }
@@ -234,14 +219,8 @@ fn a_hundred_simultaneous_duplicates_have_exactly_one_recorded_effect() {
     });
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "effect\n");
     assert_eq!((counts["done"], counts.values().sum::<i32>()), (1, 100), "{counts:?}");
-    assert!(
-        counts.keys().all(|k| ["done", "already_done", "in_progress"].contains(&k.as_str())),
-        "every other delivery learns the state: {counts:?}"
-    );
-    assert_eq!(
-        w.ledger().report().unwrap()["counts"],
-        json!({ "started": 0, "done": 1, "not_done": 0, "unknown": 0 })
-    );
+    assert!(counts.keys().all(|k| ["done", "already_done", "in_progress"].contains(&k.as_str())), "every other delivery learns the state: {counts:?}");
+    assert_eq!(w.ledger().report().unwrap()["counts"], json!({ "started": 0, "done": 1, "not_done": 0, "unknown": 0 }));
     assert!(w.ledger().verify_audit().unwrap().ok());
 }
 
@@ -314,11 +293,7 @@ fn after_a_killed_process_the_next_one_never_repeats_the_effect() {
 #[test]
 fn the_audit_check_lets_writers_in_between_its_parts() {
     let h = H::at(now());
-    h.a()
-        .tx(NORMAL, |_, _| {
-            (0..1300).try_for_each(|_| h.a().audit(json!({ "at": 1, "event": "synthetic", "code": "allowed" })).map(|_| ()))
-        })
-        .unwrap();
+    h.a().tx(NORMAL, |_, _| (0..1300).try_for_each(|_| h.a().audit(json!({ "at": 1, "event": "synthetic", "code": "allowed" })).map(|_| ()))).unwrap();
     let mut w = other(&h, json!({ "do": "write", "ms": 1 }));
     w.line();
     let mut between = 0;

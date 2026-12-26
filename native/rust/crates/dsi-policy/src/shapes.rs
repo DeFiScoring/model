@@ -86,3 +86,7 @@ fn exact(v: &Value) -> bool {
 pub fn valid(contract: &str, v: &Value) -> bool {
     problems(contract, v).is_ok_and(|p| p.is_empty()) && exact(v)
 }
+/// The SHA-256 of a text. It stands for the text in the audit.
+pub fn hash(text: &str) -> String {
+    dsi_contracts::sha256(text.as_bytes())
+}

@@ -6,7 +6,7 @@ mod common;
 use crate::side_files::{Queue, RefusalLog};
 use crate::store::*;
 use common::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cell::Cell;
 use std::fs;
 use std::io::Write;
@@ -27,11 +27,7 @@ fn list(d: &Path) -> Vec<String> {
 }
 fn age(f: &Path, by: i64) {
     let t = SystemTime::now();
-    let t = if by < 0 {
-        t - Duration::from_secs(by.unsigned_abs())
-    } else {
-        t + Duration::from_secs(by.unsigned_abs())
-    };
+    let t = if by < 0 { t - Duration::from_secs(by.unsigned_abs()) } else { t + Duration::from_secs(by.unsigned_abs()) };
     fs::File::options().write(true).open(f).unwrap().set_modified(t).unwrap();
 }
 fn waiting() -> (tempfile::TempDir, PathBuf) {
@@ -52,15 +48,8 @@ fn an_older_waiter_goes_first_and_one_that_stopped_responding_holds_nobody_up() 
         tries += 1;
         true
     });
-    assert!(
-        got && waited > Duration::from_millis(300) && waited < Duration::from_secs(3),
-        "{waited:?}"
-    );
-    assert_eq!(
-        (tries, list(&dir).len()),
-        (1, 0),
-        "did not even try before that, and neither ticket is left"
-    );
+    assert!(got && waited > Duration::from_millis(300) && waited < Duration::from_secs(3), "{waited:?}");
+    assert_eq!((tries, list(&dir).len()), (1, 0), "did not even try before that, and neither ticket is left");
     // A stop or a withdrawal does not wait behind ordinary work.
     fs::write(&older, "").unwrap();
     assert!(take(&q, LONG, true, || true).1 < Duration::from_millis(200));
@@ -120,13 +109,7 @@ fn stopping() -> H {
     h
 }
 fn append(f: &Path, text: &str) {
-    fs::File::options()
-        .append(true)
-        .create(true)
-        .open(f)
-        .unwrap()
-        .write_all(text.as_bytes())
-        .unwrap();
+    fs::File::options().append(true).create(true).open(f).unwrap().write_all(text.as_bytes()).unwrap();
 }
 fn numbers(h: &H) -> Vec<i64> {
     h.events("stop.refused").iter().filter_map(|e| e["n"].as_i64()).collect()
@@ -154,10 +137,7 @@ fn refusals_during_a_stop_come_into_the_audit_afterwards_each_once() {
     let late = h.events("stop.refused");
     assert_eq!(late.len(), 6);
     for e in late {
-        assert_eq!(
-            (&e["code"], &e["actor"], &e["during_stop"], e["refused_at"].is_i64()),
-            (&json!("halted"), &json!("agent-a"), &json!(true), true)
-        );
+        assert_eq!((&e["code"], &e["actor"], &e["during_stop"], e["refused_at"].is_i64()), (&json!("halted"), &json!("agent-a"), &json!(true), true));
     }
     h.a().record_refusals().unwrap();
     assert_eq!(h.events("stop.refusals").len(), 1);
@@ -177,15 +157,10 @@ fn a_crash_while_refusals_are_taken_over_loses_none_and_doubles_none() {
     assert!(list(&h.dirs.anchor).iter().any(|n| n.starts_with("refused.taken-")));
     h.a().note_refusal(refusal(4));
     h.a().record_refusals().unwrap();
-    assert_eq!(
-        (h.events("stop.refusals").len(), sum(&h, "entries"), h.a().refusals_pending()),
-        (2, 5, false)
-    );
+    assert_eq!((h.events("stop.refusals").len(), sum(&h, "entries"), h.a().refusals_pending()), (2, 5, false));
     // Dies right after the transaction, before the file is gone: the same file is there again under its name.
     let batch = h.events("stop.refusals")[0].clone();
-    let lines: String = (0..batch["entries"].as_i64().unwrap())
-        .map(|n| format!("{}\n", with(refusal(n), json!({ "at": 1 }))))
-        .collect();
+    let lines: String = (0..batch["entries"].as_i64().unwrap()).map(|n| format!("{}\n", with(refusal(n), json!({ "at": 1 })))).collect();
     let until = batch["until"].as_u64().unwrap() as usize;
     fs::write(h.dirs.anchor.join(batch["batch"].as_str().unwrap()), format!("{lines:<until$}")).unwrap();
     h.a().record_refusals().unwrap();
@@ -255,43 +230,27 @@ fn a_link_leads_nowhere_and_foreign_files_stay() {
 fn a_forged_line_cannot_pose_as_an_entry_of_the_audit_itself() {
     let h = stopping();
     for event in ["audit.broken", "recovered", "stop.refusals"] {
-        append(
-            &log(&h),
-            &format!("{}\n", json!({ "at": 1, "event": event, "lost_audit_entries": 5, "until": "x" })),
-        );
+        append(&log(&h), &format!("{}\n", json!({ "at": 1, "event": event, "lost_audit_entries": 5, "until": "x" })));
     }
     h.halt();
     assert!(h.whole());
-    assert_eq!(
-        ["audit.broken", "recovered", "stop.refused", "stop.refusals"].map(|e| h.events(e).len()),
-        [0, 0, 3, 1]
-    );
+    assert_eq!(["audit.broken", "recovered", "stop.refused", "stop.refusals"].map(|e| h.events(e).len()), [0, 0, 3, 1]);
     assert_eq!(h.resume("resume.one"), "allowed");
 }
 
 #[test]
 fn a_line_that_the_audit_cannot_hold_is_counted_and_the_genuine_ones_beside_it_are_recorded() {
     let nest = |open: &str, close: &str, n: usize| format!(r#"{{"at":1,"event":"x","n":{}1{}}}"#, open.repeat(n), close.repeat(n));
-    for bad in [
-        r#"{"at":1,"event":"x","n":1e400}"#.to_owned(),
-        nest("[", "]", 20_000),
-        nest(r#"{"a":"#, "}", 9),
-    ] {
+    for bad in [r#"{"at":1,"event":"x","n":1e400}"#.to_owned(), nest("[", "]", 20_000), nest(r#"{"a":"#, "}", 9)] {
         let h = stopping();
         h.a().note_refusal(refusal(1));
         append(&log(&h), &format!("{bad}\n"));
         h.a().note_refusal(refusal(2));
         h.halt();
-        assert_eq!(
-            (numbers(&h), sum(&h, "unreadable"), h.a().refusals_pending(), h.whole()),
-            (vec![1, 2], 1, false, true)
-        );
+        assert_eq!((numbers(&h), sum(&h, "unreadable"), h.a().refusals_pending(), h.whole()), (vec![1, 2], 1, false, true));
     }
     let h = stopping();
-    append(
-        &log(&h),
-        "null\n5\n[]\n{}\n{\"at\":\"x\",\"event\":\"a\"}\n{\"at\":1e99,\"event\":\"a\"}\n",
-    );
+    append(&log(&h), "null\n5\n[]\n{}\n{\"at\":\"x\",\"event\":\"a\"}\n{\"at\":1e99,\"event\":\"a\"}\n");
     h.a().note_refusal(refusal(1));
     h.halt();
     assert_eq!((sum(&h, "entries"), sum(&h, "unreadable"), h.a().refusals_pending()), (1, 6, false));
@@ -333,27 +292,16 @@ fn the_refusal_log_has_a_limit_and_beyond_it_the_refusals_are_counted() {
 fn a_refusal_with_its_own_reason_is_recorded_too_also_without_a_clock() {
     let h = stopping();
     let b = h.broker();
-    assert_eq!(
-        [b.settle(&"0".repeat(64), &usage(1, 1, 0, 1)).code, b.settle("x", &json!({})).code],
-        ["grant_unknown", "request_malformed"]
-    );
+    assert_eq!([b.settle(&"0".repeat(64), &usage(1, 1, 0, 1)).code, b.settle("x", &json!({})).code], ["grant_unknown", "request_malformed"]);
     let at = h.clock.t();
     h.clock.set(NONE);
     h.a().note_refusal(refusal(1));
     h.clock.set(at);
     h.halt();
-    let got: Vec<_> = h
-        .events("stop.refused")
-        .iter()
-        .map(|e| (e["refused_event"].clone(), e["code"].clone(), e["refused_at"] == 0))
-        .collect();
+    let got: Vec<_> = h.events("stop.refused").iter().map(|e| (e["refused_event"].clone(), e["code"].clone(), e["refused_at"] == 0)).collect();
     assert_eq!(
         got,
-        [
-            (json!("settle"), json!("grant_unknown"), false),
-            (json!("settle"), json!("request_malformed"), false),
-            (json!("authorize"), json!("halted"), true)
-        ]
+        [(json!("settle"), json!("grant_unknown"), false), (json!("settle"), json!("request_malformed"), false), (json!("authorize"), json!("halted"), true)]
     );
 }
 
@@ -391,12 +339,7 @@ fn finishing_one_stop_does_not_end_a_later_one() {
 #[test]
 fn a_request_that_breaks_a_rule_of_the_tables_is_no_damage_and_halts_nothing() {
     let h = H::new();
-    let e = h
-        .a()
-        .tx(URGENT, |_, _| {
-            h.a().run("INSERT INTO leases VALUES ('w', 'a', 's', 'b', 1, 1, 1, 'odd')", &[])
-        })
-        .unwrap_err();
+    let e = h.a().tx(URGENT, |_, _| h.a().run("INSERT INTO leases VALUES ('w', 'a', 's', 'b', 1, 1, 1, 'odd')", &[])).unwrap_err();
     assert!(e.is_constraint());
     assert_eq!((h.state(), h.whole()), ((false, false), true));
 }
@@ -434,11 +377,7 @@ fn a_disk_that_really_fills_up_refuses_and_leaves_a_whole_state() {
     }
     assert_eq!((codes[0], *codes.last().unwrap()), ("allowed", "authority_unavailable"));
     let grants = h.number("SELECT COUNT(*) FROM grants");
-    assert_eq!(
-        grants,
-        codes.iter().filter(|c| **c == "allowed").count() as i64,
-        "a refused grant left nothing"
-    );
+    assert_eq!(grants, codes.iter().filter(|c| **c == "allowed").count() as i64, "a refused grant left nothing");
     assert!(h.whole());
     // The stop is announced before it is written. So everything stays refused, also when it cannot be written.
     let durable = h.broker().halt("owner-1", "disk").is_ok();

@@ -15,19 +15,20 @@
 //! A crash after begin leaves `started`. Nothing repeats the effect: somebody
 //! finds out what happened (`reconcile`), or a person states it (`resolve`).
 use crate::broker::map;
-use crate::fault::{error, Fault, Result};
+use crate::fault::{Fault, Result, error};
 use crate::side_files::random_hex;
 use crate::store::{Authority, Chain, Meta, NORMAL, URGENT};
+use dsi_contracts::digest;
+use dsi_contracts::error::{DsiError, Kind};
+use dsi_contracts::time::utc_text;
 use dsi_policy::approval::Expected;
-use dsi_policy::canonical::{digest, sha256_hex};
-use dsi_policy::decision::{check_decision, Accepted, Context as Checked, Reject, Request};
-use dsi_policy::error::{DsiError, Kind};
+use dsi_policy::decision::{Accepted, Context as Checked, Reject, Request, check_decision};
 use dsi_policy::policy::Policy;
-use dsi_policy::shapes::{as_count, is_reason};
+use dsi_policy::shapes::hash;
+use dsi_policy::shapes::{as_count, has_exact_keys, is_reason, strings};
 use dsi_policy::signing::base64_exact;
-use dsi_policy::time::utc_text;
 use dsi_policy::trust::Trust;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -47,13 +48,19 @@ fn refuse<T>(code: &'static str) -> Result<T> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How far an operation got.
 pub enum State {
+    /// It began and nobody has said how it ended.
     Started,
+    /// The effect happened.
     Done,
+    /// The effect happened.
     NotDone,
+    /// Nobody knows. A person or a probe has to say.
     Unknown,
 }
 impl State {
+    /// The name in the store.
     pub const fn name(self) -> &'static str {
         match self {
             State::Started => "started",
@@ -62,10 +69,9 @@ impl State {
             State::Unknown => "unknown",
         }
     }
+    /// The state with this name.
     pub fn from_text(s: &str) -> Option<Self> {
-        [State::Started, State::Done, State::NotDone, State::Unknown]
-            .into_iter()
-            .find(|x| x.name() == s)
+        [State::Started, State::Done, State::NotDone, State::Unknown].into_iter().find(|x| x.name() == s)
     }
     fn open(self) -> bool {
         matches!(self, State::Started | State::Unknown)
@@ -75,32 +81,48 @@ impl State {
 /// A refusal. `audit_id` is None when it could not be written down. It is still a refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
+    /// The reason.
     pub code: &'static str,
+    /// The entry in the audit, if one could be written.
     pub audit_id: Option<String>,
 }
 /// Lets its holder act once. The token is stored only as a digest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ticket {
+    /// Names the effect.
     pub op_key: String,
+    /// The number of the attempt.
     pub attempt: i64,
+    /// Proves that this process began it.
     pub token: String,
+    /// The time by which it has to end.
     pub deadline: i64,
 }
 #[derive(Clone, Debug)]
+/// The answer to the wish to begin.
 pub enum Begun {
     /// The only answer that lets anybody act. One decision gives at most one.
     Started {
+        /// Needed for every later step.
         ticket: Ticket,
+        /// The decision that permits it.
         accepted: Box<Accepted>,
     },
+    /// The effect happened before. It is not repeated.
     AlreadyDone {
+        /// Names the effect.
         op_key: String,
+        /// The digest of its result, if one was recorded.
         result_digest: Option<String>,
     },
+    /// Another attempt is running.
     InProgress {
+        /// Names the effect.
         op_key: String,
     },
+    /// An earlier attempt has no known outcome.
     Unknown {
+        /// Names the effect.
         op_key: String,
     },
 }
@@ -108,15 +130,40 @@ pub enum Begun {
 /// The request fields that the caller of an operation of the authority itself supplies.
 #[derive(Clone, Debug)]
 pub struct Context {
+    /// The purpose of the operation.
     pub purpose: String,
+    /// Who acts.
     pub actor: String,
+    /// The task.
     pub task_id: String,
+    /// The issue.
     pub issue: i64,
+    /// The repository.
     pub repo: String,
+    /// The commit.
     pub revision: String,
+    /// Everybody who worked on the subject. None of them may approve it.
     pub authors: Vec<String>,
 }
 impl Context {
+    /// Reads an object with exactly these fields. None when one is missing, unknown or malformed.
+    pub fn from_value(v: &Value) -> Option<Self> {
+        if !has_exact_keys(v, &["purpose", "actor", "task_id", "issue", "repo", "revision", "authors"]) {
+            return None;
+        }
+        let s = |k: &str| v[k].as_str().map(str::to_owned);
+        let c = Self {
+            purpose: s("purpose")?,
+            actor: s("actor")?,
+            task_id: s("task_id")?,
+            issue: as_count(&v["issue"])?,
+            repo: s("repo")?,
+            revision: s("revision")?,
+            authors: strings(&v["authors"])?.into_iter().map(str::to_owned).collect(),
+        };
+        // The same rules as for every request.
+        c.request("authority_resume", "authority", "permission", &"0".repeat(64)).is_valid().then_some(c)
+    }
     /// A request without a patch whose subject is also its input.
     pub fn request(&self, operation: &str, audience: &str, subject_kind: &str, subject: &str) -> Request {
         Request {
@@ -147,6 +194,7 @@ pub trait Effect {
     fn asks(&self) -> bool {
         false
     }
+    /// Causes the effect once.
     fn perform(&mut self, act: &Act) -> std::result::Result<Value, DsiError>;
     /// Tells after a failure what happened. `Done` and `NotDone` count; anything else is unknown.
     fn probe(&mut self) -> State {
@@ -156,7 +204,9 @@ pub trait Effect {
 /// What an effect gets to work with.
 pub struct Act<'a> {
     ledger: &'a Ledger<'a>,
+    /// The running attempt.
     pub ticket: &'a Ticket,
+    /// The decision that permits it.
     pub decision: &'a Value,
     ends: Instant,
 }
@@ -165,6 +215,7 @@ impl Act<'_> {
     pub fn check(&self) -> std::result::Result<(), DsiError> {
         self.ledger.check(self.ticket).map_or(Ok(()), |r| Err(error(r.code)))
     }
+    /// The last question before the effect.
     pub fn confirm(&self) -> std::result::Result<(), DsiError> {
         self.ledger.confirm(self.ticket)
     }
@@ -180,14 +231,21 @@ impl Act<'_> {
 /// How [`Ledger::run`] ended.
 #[derive(Clone, Debug)]
 pub enum Ran {
+    /// A rule refused it. Nothing happened.
     Refused(Refused),
     /// Somebody else has this effect, or had it. Nothing ran.
     NotStarted(Begun),
+    /// It ran.
     Ended {
+        /// How it ended.
         state: State,
-        code: Option<&'static str>,
+        /// Why it did not end as `done`.
+        code: Option<String>,
+        /// What the effect returned.
         result: Option<Value>,
+        /// Names the effect.
         op_key: String,
+        /// How strong the identity of the reviewer is.
         assurance: &'static str,
     },
 }
@@ -248,13 +306,10 @@ struct Outcome<'a> {
 
 /// The statement of an envelope that has been verified before. Null when it is no such thing.
 pub(crate) fn statement(e: &Value) -> Value {
-    e["payload"]
-        .as_str()
-        .and_then(base64_exact)
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or(Value::Null)
+    e["payload"].as_str().and_then(base64_exact).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
 }
 
+/// Gives each signed decision at most one effect.
 pub struct Ledger<'a> {
     a: &'a Authority,
     trust: RefCell<Rc<Trust>>,
@@ -275,31 +330,29 @@ impl<'a> Ledger<'a> {
         })?;
         Self::open(a, trust)
     }
+    /// Opens the ledger with this policy, which has to be the adopted one.
     pub fn open(a: &'a Authority, trust: Trust) -> std::result::Result<Self, DsiError> {
         if !a.has_ledger("trust")? {
             return Err(error("trust_policy_missing"));
         }
-        let l = Self {
-            a,
-            trust: RefCell::new(Rc::new(trust)),
-            max_backward_ms: Policy::shipped().max_backward_ms,
-        };
+        let l = Self { a, trust: RefCell::new(Rc::new(trust)), max_backward_ms: Policy::shipped().max_backward_ms };
         if !l.is_current()? {
             return Err(error("trust_policy_not_current"));
         }
         Ok(l)
     }
+    /// The trust policy in force.
     pub fn trust(&self) -> Rc<Trust> {
         Rc::clone(&self.trust.borrow())
     }
+    /// The store below.
     pub fn authority(&self) -> &Authority {
         self.a
     }
     /// Another process can adopt a new policy at any time.
     pub(crate) fn is_current(&self) -> Result<bool> {
         let t = self.trust.borrow();
-        self.a
-            .exists("SELECT 1 FROM anchor.trust WHERE epoch = ? AND digest = ?", &[&t.epoch, &t.digest])
+        self.a.exists("SELECT 1 FROM anchor.trust WHERE epoch = ? AND digest = ?", &[&t.epoch, &t.digest])
     }
 }
 
@@ -309,16 +362,7 @@ impl<'a> Ledger<'a> {
     fn check_now(&self, envelope: &Value, request: &Request, now: i64, epoch: i64) -> Result<std::result::Result<Accepted, &'static str>> {
         let trust = self.trust();
         let revoked: Revoked = &|k, i| self.a.is_revoked(k, i);
-        match check_decision(
-            envelope,
-            request,
-            &Checked {
-                trust: &trust,
-                authority_epoch: epoch,
-                now,
-                revoked,
-            },
-        ) {
+        match check_decision(envelope, request, &Checked { trust: &trust, authority_epoch: epoch, now, revoked }) {
             Ok(a) => Ok(Ok(a)),
             Err(Reject::Code(c)) => Ok(Err(c)),
             Err(Reject::Unreadable(e)) => Err(e),
@@ -348,11 +392,7 @@ impl<'a> Ledger<'a> {
         };
         let entry = |at: i64| {
             let mut e = fields.clone();
-            e.extend([
-                ("at".to_owned(), at.into()),
-                ("event".to_owned(), event.into()),
-                ("code".to_owned(), code.into()),
-            ]);
+            e.extend([("at".to_owned(), at.into()), ("event".to_owned(), event.into()), ("code".to_owned(), code.into())]);
             Value::Object(e)
         };
         let written = self.a.tx(NORMAL, |now, m| {
@@ -377,26 +417,17 @@ impl<'a> Ledger<'a> {
     /// Only registered names and digests reach the audit.
     fn fields(r: Option<&Request>) -> Map<String, Value> {
         map(match r.filter(|r| r.is_valid()) {
-            Some(r) => json!({ "operation": r.operation, "op": r.operation_key(), "task": sha256_hex(&r.task_id) }),
+            Some(r) => json!({ "operation": r.operation, "op": r.operation_key(), "task": hash(&r.task_id) }),
             None => json!({ "operation": null, "op": null, "task": null }),
         })
     }
     fn last(&self, op_key: &str) -> Result<Option<Row>> {
-        self.a.get(
-            "SELECT * FROM anchor.operations WHERE op_key = ? ORDER BY attempt DESC LIMIT 1",
-            &[&op_key],
-            row,
-        )
+        self.a.get("SELECT * FROM anchor.operations WHERE op_key = ? ORDER BY attempt DESC LIMIT 1", &[&op_key], row)
     }
     /// Who wrote for this task according to the broker, on top of what the caller says.
     fn with_writers(&self, r: &Request) -> Result<Request> {
         let mut r = r.clone();
-        for w in self
-            .a
-            .all("SELECT actor FROM duties WHERE task_id = ? AND duty = 'write'", &[&r.task_id], |x| {
-                x.get::<_, String>(0)
-            })?
-        {
+        for w in self.a.all("SELECT actor FROM duties WHERE task_id = ? AND duty = 'write'", &[&r.task_id], |x| x.get::<_, String>(0))? {
             if !r.authors.contains(&w) {
                 r.authors.push(w);
             }
@@ -422,12 +453,7 @@ impl<'a> Ledger<'a> {
         let last = self.last(&op_key)?;
         // A second delivery learns the state. It never runs the effect.
         match last.as_ref().map(|l| l.state) {
-            Some(State::Done) => {
-                return Ok(Begun::AlreadyDone {
-                    op_key,
-                    result_digest: last.and_then(|l| l.result_digest),
-                })
-            }
+            Some(State::Done) => return Ok(Begun::AlreadyDone { op_key, result_digest: last.and_then(|l| l.result_digest) }),
             Some(State::Unknown) => return Ok(Begun::Unknown { op_key }),
             Some(State::Started) => return Ok(Begun::InProgress { op_key }),
             Some(State::NotDone) | None => {}
@@ -448,25 +474,17 @@ impl<'a> Ledger<'a> {
         let mut e = Self::fields(Some(request));
         e.extend(map(json!({
             "at": now, "event": "operation.begin", "attempt": attempt, "actor": request.actor, "reviewer": accepted.reviewer(),
-            "decision": sha256_hex(id), "envelope": envelope_digest, "assurance": accepted.assurance, "code": "allowed",
+            "decision": hash(id), "envelope": envelope_digest, "assurance": accepted.assurance, "code": "allowed",
         })));
         let audit = self.a.audit(Value::Object(e))?;
         self.a.run(
             "INSERT INTO anchor.operations (op_key, attempt, decision_id, envelope_digest, operation, actor, reviewer, keyid, assurance, epoch, ends, state, token_hash, started_at, deadline, begin_audit) VALUES (?,?,?,?,?,?,?,?,?,?,?,'started',?,?,?,?)",
             &[
                 &op_key, &attempt, &id, &envelope_digest, &request.operation, &request.actor, &accepted.reviewer(), &accepted.keyid, &accepted.assurance,
-                &m.epoch, &ends, &sha256_hex(&token), &now, &deadline, &audit,
+                &m.epoch, &ends, &hash(&token), &now, &deadline, &audit,
             ],
         )?;
-        Ok(Begun::Started {
-            ticket: Ticket {
-                op_key,
-                attempt,
-                token,
-                deadline,
-            },
-            accepted: Box::new(accepted),
-        })
+        Ok(Begun::Started { ticket: Ticket { op_key, attempt, token, deadline }, accepted: Box::new(accepted) })
     }
 
     /// Verifies and consumes. With `asks` the record counts as unauthenticated until [`Ledger::confirm`].
@@ -475,10 +493,7 @@ impl<'a> Ledger<'a> {
         self.tx("operation.begin", &Self::fields(request), |now, m| {
             let b = self.begin_in(envelope, request, now, m)?;
             if let (Begun::Started { ticket: t, .. }, true) = (&b, asks) {
-                self.a.run(
-                    "UPDATE anchor.operations SET code = ? WHERE op_key = ? AND attempt = ?",
-                    &[&UNASKED, &t.op_key, &t.attempt],
-                )?;
+                self.a.run("UPDATE anchor.operations SET code = ? WHERE op_key = ? AND attempt = ?", &[&UNASKED, &t.op_key, &t.attempt])?;
             }
             Ok(b)
         })
@@ -513,12 +528,8 @@ impl<'a> Ledger<'a> {
     }
 
     fn of_ticket(&self, t: &Ticket) -> Result<Option<Row>> {
-        let r = self.a.get(
-            "SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?",
-            &[&t.op_key, &t.attempt],
-            row,
-        )?;
-        Ok(r.filter(|r| r.token_hash == sha256_hex(&t.token)))
+        let r = self.a.get("SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?", &[&t.op_key, &t.attempt], row)?;
+        Ok(r.filter(|r| r.token_hash == hash(&t.token)))
     }
     /// Why a started operation may no longer have its effect, or None.
     fn lost(&self, r: &Row, now: i64, epoch: i64) -> Result<Option<&'static str>> {
@@ -604,12 +615,7 @@ impl<'a> Ledger<'a> {
     /// executor may still be about to act.
     fn record(&self, op_key: &str, attempt: i64, mut state: State, o: &Outcome, now: Option<i64>, m: &Meta) -> Result<Option<State>> {
         let at = now.unwrap_or(0).max(m.last_seen_ms);
-        let Some(cur) = self.a.get(
-            "SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?",
-            &[&op_key, &attempt],
-            row,
-        )?
-        else {
+        let Some(cur) = self.a.get("SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?", &[&op_key, &attempt], row)? else {
             return refuse("operation_unknown");
         };
         if cur.state == State::Done || cur.state == state {
@@ -631,11 +637,7 @@ impl<'a> Ledger<'a> {
         }
         // The effect did happen although somebody had recorded that it did not.
         let conflict = cur.state == State::NotDone;
-        let code = if unasked && state == State::Unknown {
-            UNASKED
-        } else {
-            o.code.unwrap_or(state.name())
-        };
+        let code = if unasked && state == State::Unknown { UNASKED } else { o.code.unwrap_or(state.name()) };
         let audit = self.a.audit(json!({
             "at": at, "event": if conflict { "operation.conflict" } else { "operation.end" }, "op": op_key, "attempt": attempt, "state": state.name(),
             "by": o.by, "result": o.result_digest, "code": code,
@@ -659,12 +661,7 @@ impl<'a> Ledger<'a> {
         if state != State::Done && r.state != State::Started {
             return Ok(r.state);
         }
-        let o = Outcome {
-            result_digest: result_digest.filter(|_| state == State::Done),
-            code,
-            by: "executor",
-            found: false,
-        };
+        let o = Outcome { result_digest: result_digest.filter(|_| state == State::Done), code, by: "executor", found: false };
         let recorded = self.a.tx(URGENT, |now, m| self.record(&r.op_key, r.attempt, state, &o, now, m))?;
         Ok(recorded.unwrap_or(r.state))
     }
@@ -673,13 +670,7 @@ impl<'a> Ledger<'a> {
     pub fn confirm(&self, t: &Ticket) -> std::result::Result<(), DsiError> {
         self.a.tx(URGENT, |_, _| match self.of_ticket(t)?.filter(|r| r.state == State::Started) {
             None => Err(Fault::Authority("operation_not_started")),
-            Some(r) => self
-                .a
-                .run(
-                    "UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?",
-                    &[&r.op_key, &r.attempt],
-                )
-                .map(|_| ()),
+            Some(r) => self.a.run("UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?", &[&r.op_key, &r.attempt]).map(|_| ()),
         })?;
         Ok(())
     }
@@ -687,19 +678,16 @@ impl<'a> Ledger<'a> {
     /// The whole flow for an effect inside this process.
     pub fn run(&self, envelope: &Value, request: Option<&Request>, effect: &mut dyn Effect) -> Ran {
         if effect.external() {
-            return Ran::Refused(Refused {
-                code: "real_effect_not_authorized",
-                audit_id: None,
-            });
+            return Ran::Refused(Refused { code: "real_effect_not_authorized", audit_id: None });
         }
         let (t, accepted) = match self.begin(envelope, request, effect.asks()) {
             Err(r) => return Ran::Refused(r),
             Ok(Begun::Started { ticket, accepted }) => (ticket, accepted),
             Ok(other) => return Ran::NotStarted(other),
         };
-        let ended = |state, code, result| Ran::Ended {
+        let ended = |state, code: Option<&str>, result| Ran::Ended {
             state,
-            code,
+            code: code.map(str::to_owned),
             result,
             op_key: t.op_key.clone(),
             assurance: accepted.assurance,
@@ -711,31 +699,22 @@ impl<'a> Ledger<'a> {
             };
         }
         let left = self.a.meta().map_or(0, |m| t.deadline - m.last_seen_ms).max(0).unsigned_abs();
-        let act = Act {
-            ledger: self,
-            ticket: &t,
-            decision: accepted.decision(),
-            ends: Instant::now() + Duration::from_millis(left),
-        };
+        let act = Act { ledger: self, ticket: &t, decision: accepted.decision(), ends: Instant::now() + Duration::from_millis(left) };
         let (mut state, mut code, mut result) = match effect.perform(&act) {
             Ok(v) => (State::Done, None, Some(v)),
             Err(e) => {
                 let found = effect.probe();
-                let state = if matches!(found, State::Done | State::NotDone) {
-                    found
-                } else {
-                    State::Unknown
-                };
-                (state, Some(if is_reason(e.code) { e.code } else { "effect_failed" }), None)
+                let state = if matches!(found, State::Done | State::NotDone) { found } else { State::Unknown };
+                (state, Some(if is_reason(&e.code) { e.code } else { "effect_failed".to_owned() }), None)
             }
         };
         let result_digest = result.as_ref().and_then(|v| digest(v).ok());
-        match self.finish(&t, state, result_digest.as_deref(), code) {
+        match self.finish(&t, state, result_digest.as_deref(), code.as_deref()) {
             Err(_) => return ended(State::Unknown, Some("outcome_not_recorded"), None),
-            Ok(State::Unknown) if state == State::Done => (state, code, result) = (State::Unknown, Some(UNASKED), None),
+            Ok(State::Unknown) if state == State::Done => (state, code, result) = (State::Unknown, Some(UNASKED.to_owned()), None),
             Ok(_) => {}
         }
-        ended(state, code, result.take())
+        ended(state, code.as_deref(), result.take())
     }
 
     /// After a crash or a lost reply: records what a probe of the target has found. Never repeats the effect. None means
@@ -747,13 +726,8 @@ impl<'a> Ledger<'a> {
         if !r.state.open() || !matches!(found, State::Done | State::NotDone) {
             return Ok(Some(r.state));
         }
-        let by = sha256_hex(by);
-        let o = Outcome {
-            result_digest: None,
-            code: Some("reconciled"),
-            by: &by,
-            found: true,
-        };
+        let by = hash(by);
+        let o = Outcome { result_digest: None, code: Some("reconciled"), by: &by, found: true };
         Ok(self.a.tx(URGENT, |now, m| self.record(&r.op_key, r.attempt, found, &o, now, m))?)
     }
 
@@ -766,14 +740,9 @@ impl<'a> Ledger<'a> {
     }
     /// Both records change in one transaction, so a crash leaves no half-used statement.
     pub fn resolve(&self, op_key: &str, state: State, envelope: &Value, c: &Context) -> std::result::Result<State, Refused> {
-        let request = self.resolution(op_key, state, c).map_err(|e| Refused {
-            code: e.code(),
-            audit_id: None,
-        })?;
+        let request = self.resolution(op_key, state, c).map_err(|e| Refused { code: e.code(), audit_id: None })?;
         self.tx("operation.resolve", &Self::fields(Some(&request)), |now, m| {
-            let r = self
-                .last(op_key)?
-                .filter(|r| r.state.open() && matches!(state, State::Done | State::NotDone));
+            let r = self.last(op_key)?.filter(|r| r.state.open() && matches!(state, State::Done | State::NotDone));
             // Another attempt can have begun since the request was built.
             let Some(r) = r.filter(|_| self.resolution(op_key, state, c).is_ok_and(|x| x.input_digest == request.input_digest)) else {
                 return refuse("operation_not_open");
@@ -786,12 +755,7 @@ impl<'a> Ledger<'a> {
             let Begun::Started { ticket: t, accepted } = self.begin_in(envelope, Some(&request), now, m)? else {
                 return refuse("operation_not_open");
             };
-            let o = Outcome {
-                result_digest: None,
-                code: Some("resolved_by_person"),
-                by: accepted.reviewer(),
-                found: true,
-            };
+            let o = Outcome { result_digest: None, code: Some("resolved_by_person"), by: accepted.reviewer(), found: true };
             match self.record(&r.op_key, r.attempt, state, &o, Some(now), m)? {
                 None => return refuse("operation_still_running"),
                 Some(s) if s != state => return refuse(UNASKED),
@@ -803,12 +767,7 @@ impl<'a> Ledger<'a> {
     }
     /// The ledger itself was the effect.
     fn own_done(&self, t: &Ticket, now: i64, m: &Meta) -> Result<()> {
-        let o = Outcome {
-            result_digest: None,
-            code: None,
-            by: "ledger",
-            found: false,
-        };
+        let o = Outcome { result_digest: None, code: None, by: "ledger", found: false };
         self.record(&t.op_key, t.attempt, State::Done, &o, Some(now), m).map(|_| ())
     }
 
@@ -827,8 +786,7 @@ impl<'a> Ledger<'a> {
             let Begun::Started { ticket: t, accepted } = self.begin_in(envelope, Some(&request), now, m)? else {
                 return refuse("trust_policy_changed");
             };
-            self.a
-                .run("UPDATE anchor.trust SET epoch = ?, digest = ?", &[&next.epoch, &next.digest])?;
+            self.a.run("UPDATE anchor.trust SET epoch = ?, digest = ?", &[&next.epoch, &next.digest])?;
             self.a.audit(json!({
                 "at": now, "event": "trust.update", "policy": next.digest, "trust_epoch": next.epoch, "reviewer": accepted.reviewer(), "code": "done",
             }))?;
@@ -846,11 +804,7 @@ impl<'a> Ledger<'a> {
             return Ok(Some("approval_mismatch"));
         };
         if let Some(why) = self.lost(&r, now, epoch)? {
-            return Ok(Some(if why == "operation_deadline" {
-                "approval_expired"
-            } else {
-                "approval_mismatch"
-            }));
+            return Ok(Some(if why == "operation_deadline" { "approval_expired" } else { "approval_mismatch" }));
         }
         let s = statement(e);
         let same = s["operation"] == x.operation
@@ -951,18 +905,16 @@ impl<'a> Ledger<'a> {
             },
         )?;
         if !chain.ok() {
-            return Ok(Verified {
-                chain,
-                missing: BTreeSet::new(),
-                lost: BTreeSet::new(),
-            });
+            return Ok(Verified { chain, missing: BTreeSet::new(), lost: BTreeSet::new() });
         }
         Ok(Verified { chain, missing, lost })
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// The result of the full check.
 pub struct Verified {
+    /// The state of the chain itself.
     pub chain: Chain,
     /// Operations whose record and audit entries do not belong together.
     pub missing: BTreeSet<String>,
@@ -970,9 +922,11 @@ pub struct Verified {
     pub lost: BTreeSet<String>,
 }
 impl Verified {
+    /// True when nothing is wrong.
     pub fn ok(&self) -> bool {
         self.chain.ok() && self.missing.is_empty()
     }
+    /// The form for reports.
     pub fn to_value(&self) -> Value {
         json!({ "ok": self.ok(), "chain": self.chain.to_value(), "missing": self.missing, "lost": self.lost })
     }

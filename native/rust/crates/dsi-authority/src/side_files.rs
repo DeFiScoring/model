@@ -1,8 +1,8 @@
 //! Two small helpers beside the anchor that need no database lock. Neither can
 //! allow anything: if they fail, order or a log line is lost, never a refusal.
-use dsi_policy::canonical::canonical;
+use dsi_contracts::canonical;
 use rustix::fs::OFlags;
-use rustix::time::{clock_gettime, ClockId};
+use rustix::time::{ClockId, clock_gettime};
 use serde_json::Value;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
@@ -22,11 +22,7 @@ pub(crate) fn private_dir(d: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(d)
 }
 fn names(dir: &Path) -> Vec<String> {
-    let mut l: Vec<_> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .collect();
+    let mut l: Vec<_> = fs::read_dir(dir).into_iter().flatten().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
     l.sort();
     l
 }
@@ -111,11 +107,7 @@ impl Queue {
         let t = clock_gettime(ClockId::Monotonic);
         // Without randomness two waiters of one nanosecond would share a place. They still both get the lock in turn.
         let salt = random_hex(4).unwrap_or_else(|_| format!("{:08x}", std::process::id()));
-        let mine = format!(
-            "{}-{wall:015}-{:020}-{salt}",
-            u8::from(!urgent),
-            i128::from(t.tv_sec) * 1_000_000_000 + i128::from(t.tv_nsec)
-        );
+        let mine = format!("{}-{wall:015}-{:020}-{salt}", u8::from(!urgent), i128::from(t.tv_sec) * 1_000_000_000 + i128::from(t.tv_nsec));
         let file = self.0.join(&mine);
         struct Gone<'a>(&'a Path);
         impl Drop for Gone<'_> {
@@ -165,16 +157,9 @@ const MAX_MORE: u64 = 1_048_576;
 /// Never through a link: it could lead to any other file. What was opened is what gets checked, because the path could
 /// lead elsewhere a moment later. A pipe never makes anybody wait.
 fn open_plain(o: &mut OpenOptions, file: &Path) -> io::Result<(File, u64)> {
-    let f = o
-        .mode(0o600)
-        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
-        .open(file)?;
+    let f = o.mode(0o600).custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32).open(file)?;
     let m = f.metadata()?;
-    if m.is_file() {
-        Ok((f, m.len()))
-    } else {
-        Err(io::Error::other("not a log file"))
-    }
+    if m.is_file() { Ok((f, m.len())) } else { Err(io::Error::other("not a log file")) }
 }
 /// The audit takes any value that has a canonical form and is not deep. One odd line must not keep the others out.
 fn plain(v: &Value, depth: u8) -> bool {
@@ -212,8 +197,7 @@ impl RefusalLog {
     pub fn note(&self, entry: &Value) {
         let [log, more] = self.files().map(|n| self.dir.join(n));
         let size = |f: &Path| fs::metadata(f).map_or(0, |m| m.len());
-        let append =
-            |f: &Path, text: &str| open_plain(OpenOptions::new().append(true).create(true), f).and_then(|(mut x, _)| x.write_all(text.as_bytes()));
+        let append = |f: &Path, text: &str| open_plain(OpenOptions::new().append(true).create(true), f).and_then(|(mut x, _)| x.write_all(text.as_bytes()));
         // If this fails, it is still a refusal.
         let _ = if size(&log) < MAX_LOG {
             append(&log, &format!("{entry}\n"))
@@ -251,11 +235,7 @@ impl RefusalLog {
         }
         failed.map_or(Ok(()), Err)
     }
-    fn one<E: From<io::Error>>(
-        &self,
-        name: &str,
-        record: &mut impl FnMut(&str, &dyn Fn(u64) -> io::Result<Batch>) -> Result<u64, E>,
-    ) -> Result<(), E> {
+    fn one<E: From<io::Error>>(&self, name: &str, record: &mut impl FnMut(&str, &dyn Fn(u64) -> io::Result<Batch>) -> Result<u64, E>) -> Result<(), E> {
         let file = self.dir.join(name);
         let counted = name.starts_with(&format!("{}.more.", self.name));
         let read = |from: u64| Self::read(&file, counted, from);
@@ -278,13 +258,7 @@ impl RefusalLog {
     fn read(file: &Path, counted: bool, from: u64) -> io::Result<Batch> {
         let (f, size) = open_plain(OpenOptions::new().read(true), file)?;
         if counted {
-            return Ok(Batch {
-                entries: vec![],
-                unreadable: 0,
-                only_counted: size.saturating_sub(from),
-                exact: size < MAX_MORE,
-                until: size,
-            });
+            return Ok(Batch { entries: vec![], unreadable: 0, only_counted: size.saturating_sub(from), exact: size < MAX_MORE, until: size });
         }
         let mut raw = vec![0; size.min(MAX_READ).saturating_sub(from) as usize];
         let mut n = 0;
@@ -294,13 +268,7 @@ impl RefusalLog {
                 got => n += got,
             }
         }
-        let mut out = Batch {
-            entries: vec![],
-            unreadable: u64::from(size > MAX_READ),
-            only_counted: 0,
-            exact: size <= MAX_READ,
-            until: size,
-        };
+        let mut out = Batch { entries: vec![], unreadable: u64::from(size > MAX_READ), only_counted: 0, exact: size <= MAX_READ, until: size };
         for line in raw[..n].split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
             let v: Option<Value> = serde_json::from_slice(line).ok();
             let good = |v: &Value| {

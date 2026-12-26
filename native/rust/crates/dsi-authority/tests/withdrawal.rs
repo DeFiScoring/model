@@ -1,12 +1,13 @@
 //! Ports of `test/capabilities/revocation.test.mjs`, `stop.test.mjs` and
 //! `tamper.test.mjs`. What needs a second process is in `processes.rs`, and what
 //! needs a failing disk in `src/store_tests.rs`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::float_arithmetic)]
 mod common;
 use common::*;
 use dsi_authority::broker::Held;
 use dsi_authority::fault::Fault;
-use dsi_authority::store::{Authority, Dirs, ANCHOR_FILE, DB_FILE, NORMAL};
-use dsi_policy::canonical::sha256_hex;
+use dsi_authority::store::{ANCHOR_FILE, Authority, DB_FILE, Dirs, NORMAL};
+use dsi_policy::shapes::hash;
 use rusqlite::Connection;
 use serde_json::json;
 use std::fs;
@@ -19,9 +20,8 @@ fn rewrite(db: &Connection) {
     let mut prev = "0".repeat(64);
     for (seq, body) in all {
         let body = if seq == 2 { body.replace("agent-a", "agent-z") } else { body };
-        let hash = sha256_hex(format!("{seq}\n{prev}\n{body}"));
-        db.execute("UPDATE audit SET prev = ?, body = ?, hash = ? WHERE seq = ?", (&prev, &body, &hash, seq))
-            .unwrap();
+        let hash = hash(&format!("{seq}\n{prev}\n{body}"));
+        db.execute("UPDATE audit SET prev = ?, body = ?, hash = ? WHERE seq = ?", (&prev, &body, &hash, seq)).unwrap();
         prev = hash;
     }
 }
@@ -38,19 +38,9 @@ fn a_halt_stops_new_calls_issued_grants_running_work_and_leases() {
     let w = h.session_of("agent-b", WRITER, "task-1");
     let l = b.acquire_lease(&w.session, "wt-1", &sha(), 5000).value.unwrap();
     h.halt();
-    assert_eq!(
-        (h.ask(&r), b.redeem(&pending, &r).code, b.check(&g)),
-        ("halted", "halted", Some("halted"))
-    );
-    let held = Held {
-        session: &w.session,
-        worktree_id: "wt-1",
-        fencing_token: l.fencing_token,
-    };
-    assert_eq!(
-        b.accept_output(held, || -> Result<(), Fault> { panic!("no output after a halt") }).code,
-        "halted"
-    );
+    assert_eq!((h.ask(&r), b.redeem(&pending, &r).code, b.check(&g)), ("halted", "halted", Some("halted")));
+    let held = Held { session: &w.session, worktree_id: "wt-1", fencing_token: l.fencing_token };
+    assert_eq!(b.accept_output(held, || -> Result<(), Fault> { panic!("no output after a halt") }).code, "halted");
     // Usage of the stopped work can still be recorded.
     assert_eq!(b.settle(&g, &usage(1, 1, 0, 1)).code, "allowed");
 }
@@ -108,10 +98,7 @@ fn an_old_copy_is_refused_and_then_recovered_without_old_rights() {
     assert!(lost > 0);
     h.set(a2);
     assert_eq!(h.ask(&r), "halted");
-    assert!(
-        h.a().is_revoked("actor", "agent-narrow").unwrap(),
-        "the withdrawal is newer than the copy"
-    );
+    assert!(h.a().is_revoked("actor", "agent-narrow").unwrap(), "the withdrawal is newer than the copy");
     assert_eq!(h.number("SELECT COUNT(*) FROM leases WHERE state = 'active'"), 0);
     assert!(h.a().meta().unwrap().epoch > old.epoch);
     // After a person has restarted it, the old approval and session still do not work.
@@ -166,43 +153,28 @@ fn edits_deletions_and_truncation_of_the_audit_are_found_and_it_holds_no_path_or
     let h = H::new();
     let s = h.session(ANALYST);
     h.ask(&h.request(ANALYST, &s, json!({ "permission.paths": ["product-snapshot/very/private/name.js"] })));
-    h.ask(&h.request(
-        ANALYST,
-        &s,
-        json!({ "permission.operation": "canaryvalue_op", "permission.actor.id": "canaryvalue" }),
-    ));
+    h.ask(&h.request(ANALYST, &s, json!({ "permission.operation": "canaryvalue_op", "permission.actor.id": "canaryvalue" })));
     let text = format!("{:?}", h.bodies());
     for x in ["very/private", "canaryvalue", &s.session] {
         assert!(!text.contains(x), "{x}");
     }
     // Through the middle of a batch of the check as well as at its borders.
-    h.a()
-        .tx(NORMAL, |_, _| {
-            (0..1300).try_for_each(|_| h.a().audit(json!({ "at": 1, "event": "synthetic", "code": "allowed" })).map(|_| ()))
-        })
-        .unwrap();
+    h.a().tx(NORMAL, |_, _| (0..1300).try_for_each(|_| h.a().audit(json!({ "at": 1, "event": "synthetic", "code": "allowed" })).map(|_| ()))).unwrap();
     assert!(h.whole());
     let last = h.a().floor().unwrap().audit_seq;
     let db = h.db();
     for seq in [1, 2, 500, 501, 750, 1000, 1001, last] {
-        for sql in [
-            format!("UPDATE audit SET body = replace(body, 'allowed', 'denied') WHERE seq = {seq}"),
-            format!("DELETE FROM audit WHERE seq = {seq}"),
-        ] {
+        for sql in [format!("UPDATE audit SET body = replace(body, 'allowed', 'denied') WHERE seq = {seq}"), format!("DELETE FROM audit WHERE seq = {seq}")] {
             let row = db.query_row("SELECT prev, body, hash FROM audit WHERE seq = ?", [seq], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
             });
             let row = row.unwrap();
             db.execute_batch(&sql).unwrap();
             assert!(!h.whole(), "{sql}");
-            db.execute("INSERT OR REPLACE INTO audit VALUES (?, ?, ?, ?)", (seq, row.0, row.1, row.2))
-                .unwrap();
+            db.execute("INSERT OR REPLACE INTO audit VALUES (?, ?, ?, ?)", (seq, row.0, row.1, row.2)).unwrap();
         }
     }
-    assert_eq!(
-        h.a().verify_audit().unwrap().to_value(),
-        json!({ "ok": true, "length": last, "gaps": [] })
-    );
+    assert_eq!(h.a().verify_audit().unwrap().to_value(), json!({ "ok": true, "length": last, "gaps": [] }));
 }
 
 // ------------------------------------------------------------------ stop
@@ -217,10 +189,7 @@ fn a_stop_that_died_halfway_keeps_everything_refused_until_it_is_repeated() {
     let b = h.broker();
     assert!(!h.a().meta().unwrap().halted, "nothing durable happened yet");
     assert_eq!(h.open_as("agent-a", ANALYST, "task-2"), Err("halted"));
-    assert_eq!(
-        (b.check(&g), b.redeem(&g, &r).code, h.resume("resume.early")),
-        (Some("halted"), "halted", "halted")
-    );
+    assert_eq!((b.check(&g), b.redeem(&g, &r).code, h.resume("resume.early")), (Some("halted"), "halted", "halted"));
     // Withdrawing and accounting still work: they only take rights away or record the past.
     b.revoke("actor", "agent-b", "owner-1", "withdrawn").unwrap();
     assert_eq!(b.settle(&g, &usage(1, 1, 0, 1)).code, "allowed");
@@ -278,10 +247,7 @@ fn a_changed_audit_cannot_be_hidden_and_only_an_older_copy_is_a_way_out() {
         assert_eq!((d.allowed(), d.code), (false, "authority_unavailable"));
         // Taking rights away still works. It writes the damage down for good and halts.
         h.broker().revoke("actor", "agent-c", "owner-1", "left").unwrap();
-        assert_eq!(
-            (h.a().is_revoked("actor", "agent-c").unwrap(), h.a().meta().unwrap().halted, h.whole()),
-            (true, true, false)
-        );
+        assert_eq!((h.a().is_revoked("actor", "agent-c").unwrap(), h.a().meta().unwrap().halted, h.whole()), (true, true, false));
         h.halt();
         assert!(!h.whole());
         assert_eq!(h.resume("resume.one"), "audit_broken");
@@ -347,10 +313,7 @@ fn changed_tables_block_neither_a_withdrawal_nor_a_stop_and_nothing_works_afterw
             assert_ne!(h.ask(&r), "allowed", "{sql}");
             h.close();
             let code = h.recover().err().unwrap();
-            assert!(
-                ["audit_broken", "authority_corrupt", "authority_unavailable"].contains(&code),
-                "{sql}: {code}"
-            );
+            assert!(["audit_broken", "authority_corrupt", "authority_unavailable"].contains(&code), "{sql}: {code}");
             let (a, _) = restored(&h, &before);
             assert!(a.verify_audit().unwrap().ok());
             assert_eq!(a.is_revoked("actor", "agent-a").unwrap(), revoke_first);
@@ -365,14 +328,8 @@ fn an_audit_entry_that_is_no_object_is_reported() {
         let h = H::new();
         h.session(ANALYST);
         let db = h.db();
-        let (seq, prev): (i64, String) = db
-            .query_row(&format!("SELECT seq, prev FROM audit {WHERE_LAST}"), [], |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap();
-        db.execute(
-            "UPDATE audit SET body = ?, hash = ? WHERE seq = ?",
-            (body, sha256_hex(format!("{seq}\n{prev}\n{body}")), seq),
-        )
-        .unwrap();
+        let (seq, prev): (i64, String) = db.query_row(&format!("SELECT seq, prev FROM audit {WHERE_LAST}"), [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        db.execute("UPDATE audit SET body = ?, hash = ? WHERE seq = ?", (body, hash(&format!("{seq}\n{prev}\n{body}")), seq)).unwrap();
         assert!(!h.whole(), "{body}");
         h.halt();
         assert_eq!(h.resume("resume.one"), "audit_broken");
@@ -412,12 +369,7 @@ fn identity_covers_every_name_of_a_person_or_model() {
 
 #[test]
 fn a_stop_becomes_durable_without_the_tables_that_it_only_tidies_up() {
-    for sql in [
-        "DROP TABLE sessions",
-        "DROP TABLE grants",
-        "DROP TABLE leases",
-        "CREATE UNIQUE INDEX one ON sessions(revoked) WHERE revoked = 1",
-    ] {
+    for sql in ["DROP TABLE sessions", "DROP TABLE grants", "DROP TABLE leases", "CREATE UNIQUE INDEX one ON sessions(revoked) WHERE revoked = 1"] {
         let h = H::new();
         h.session(ANALYST);
         h.session(ANALYST);
@@ -452,10 +404,7 @@ fn a_withdrawal_that_a_trigger_skips_without_an_error_is_noticed() {
         h.broker().revoke_session(&s.session_ref, "owner-1").unwrap();
         assert!(h.broker().check(&g).is_some() && halted(&h), "{table}");
     }
-    for sql in [
-        skip("INSERT", "revoked"),
-        "CREATE TRIGGER no BEFORE INSERT ON revoked BEGIN SELECT RAISE(ABORT, 'no'); END".into(),
-    ] {
+    for sql in [skip("INSERT", "revoked"), "CREATE TRIGGER no BEFORE INSERT ON revoked BEGIN SELECT RAISE(ABORT, 'no'); END".into()] {
         let h = H::new();
         h.edit_anchor(&sql);
         h.broker().revoke("actor", "agent-a", "owner-1", "left").unwrap();
@@ -464,10 +413,7 @@ fn a_withdrawal_that_a_trigger_skips_without_an_error_is_noticed() {
     // Leases and grants too: one is skipped, the other breaks a rule.
     let h = H::new();
     let s = h.session(ANALYST);
-    h.edit(&format!(
-        "INSERT INTO leases VALUES ('wt', 'agent-a', '{}', 'b', 1, 1, 9999999999999, 'active')",
-        s.session_ref
-    ));
+    h.edit(&format!("INSERT INTO leases VALUES ('wt', 'agent-a', '{}', 'b', 1, 1, 9999999999999, 'active')", s.session_ref));
     h.edit(&skip("UPDATE", "leases"));
     h.broker().revoke_session(&s.session_ref, "owner-1").unwrap();
     assert_eq!((h.text("SELECT state FROM leases").as_str(), halted(&h)), ("released", true));
@@ -482,10 +428,7 @@ fn a_withdrawal_that_a_trigger_skips_without_an_error_is_noticed() {
     // A rule in the table stays. Then nobody hears that the withdrawal worked.
     let h = H::new();
     h.edit_anchor("ALTER TABLE revoked RENAME TO r2; CREATE TABLE revoked (kind TEXT NOT NULL CHECK (kind <> 'actor'), id TEXT NOT NULL, reason TEXT NOT NULL, revoked_at INTEGER NOT NULL, PRIMARY KEY (kind, id))");
-    assert_eq!(
-        h.broker().revoke("actor", "agent-a", "owner-1", "left").unwrap_err().code(),
-        "authority_unavailable"
-    );
+    assert_eq!(h.broker().revoke("actor", "agent-a", "owner-1", "left").unwrap_err().code(), "authority_unavailable");
     assert!(!h.a().is_revoked("actor", "agent-a").unwrap());
 }
 
@@ -498,13 +441,6 @@ fn a_withdrawal_on_damaged_tables_that_cannot_halt_says_so() {
         "DROP TABLE audit; CREATE TABLE m2 (id INTEGER PRIMARY KEY, schema_version INTEGER, generation INTEGER, epoch INTEGER, halted INTEGER UNIQUE ON CONFLICT IGNORE, last_seen_ms INTEGER);
         INSERT INTO m2 SELECT * FROM meta; INSERT INTO m2 SELECT 2, schema_version, generation, epoch, 1, last_seen_ms FROM meta; DROP TABLE meta; ALTER TABLE m2 RENAME TO meta",
     );
-    assert_eq!(
-        h.broker().revoke("actor", "agent-a", "owner-1", "left").unwrap_err().code(),
-        "authority_unavailable"
-    );
-    assert_eq!(
-        h.open_as("agent-a", ANALYST, "task-1"),
-        Err("authority_unavailable"),
-        "nothing works on such tables"
-    );
+    assert_eq!(h.broker().revoke("actor", "agent-a", "owner-1", "left").unwrap_err().code(), "authority_unavailable");
+    assert_eq!(h.open_as("agent-a", ANALYST, "task-1"), Err("authority_unavailable"), "nothing works on such tables");
 }

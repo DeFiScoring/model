@@ -4,7 +4,9 @@
 extern crate self as dsi_authority;
 
 pub mod broker;
+pub mod command;
 pub mod fault;
 pub mod ledger;
+pub mod service;
 pub mod side_files;
 pub mod store;

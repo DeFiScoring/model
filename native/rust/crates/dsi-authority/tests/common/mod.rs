@@ -1,26 +1,26 @@
 //! Synthetic people, tools, policy and clock. The keys are made per run and
 //! authorize nothing outside the test process.
 #![allow(dead_code)]
-use dsi_authority::broker::{request_binding, tools_from, Approvals, Broker, Opening, Session, Tools};
+use dsi_authority::broker::{Approvals, Broker, Opening, Session, Tools, request_binding, tools_from};
 use dsi_authority::ledger::{Act, Begun, Context, Effect, Ledger, Ran, State, Ticket};
-use dsi_authority::store::{Authority, Clock, Dirs, ANCHOR_FILE, DB_FILE};
+use dsi_authority::store::{ANCHOR_FILE, Authority, Clock, DB_FILE, Dirs};
+use dsi_contracts::digest;
+use dsi_contracts::error::DsiError;
+use dsi_contracts::time::utc_text;
 use dsi_policy::approval::sign_decision;
-use dsi_policy::canonical::digest;
-use dsi_policy::decision::{statement_for, Request};
-use dsi_policy::envelope::{seal, AUTHORIZATION};
-use dsi_policy::error::DsiError;
+use dsi_policy::decision::{Request, statement_for};
+use dsi_policy::envelope::{AUTHORIZATION, seal};
 use dsi_policy::policy::Policy;
 use dsi_policy::principals::Principals;
-use dsi_policy::signing::{public_key_text, SigningKey};
-use dsi_policy::time::utc_text;
-use dsi_policy::trust::{rule, Trust, OPERATIONS};
+use dsi_policy::signing::{SigningKey, public_key_text};
+use dsi_policy::trust::{OPERATIONS, Trust, rule};
 use rusqlite::Connection;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use tempfile::TempDir;
 
 pub const T0: i64 = 1_900_000_000_000;
@@ -61,12 +61,7 @@ pub fn new_key() -> SigningKey {
     SigningKey::from_bytes(&b)
 }
 pub fn all_tools() -> Tools {
-    let one = |n: &&str| {
-        (
-            (*n).to_owned(),
-            json!({ "version": "1.0.0", "digest": digest(&json!(format!("synthetic-tool:{n}"))).unwrap() }),
-        )
-    };
+    let one = |n: &&str| ((*n).to_owned(), json!({ "version": "1.0.0", "digest": digest(&json!(format!("synthetic-tool:{n}"))).unwrap() }));
     tools_from(&Value::Object(TOOL_NAMES.iter().map(one).collect())).unwrap()
 }
 /// Puts every field of `over` into `v`. Fields inside other objects are named by their path with dots.
@@ -224,13 +219,7 @@ impl H {
             "agent-narrow": { "kind": "model", "roles": [ANALYST], "public_key": public_key_text(&agent.verifying_key()) },
             "owner-1": { "kind": "human", "approves": ["pr_submit", "authority_resume"], "public_key": public_key_text(&owner.verifying_key()) },
         });
-        Self {
-            s: State0::new(start),
-            owner,
-            agent,
-            principals,
-            tools: all_tools(),
-        }
+        Self { s: State0::new(start), owner, agent, principals, tools: all_tools() }
     }
     /// The owner of this one may also confirm the time.
     pub fn may_reset_clock(mut self) -> Self {
@@ -241,26 +230,14 @@ impl H {
         self.broker_on(self.a())
     }
     pub fn broker_on<'a>(&self, a: &'a Authority) -> Broker<'a> {
-        Broker::new(
-            a,
-            Principals::from_value(&self.principals).unwrap(),
-            self.tools.clone(),
-            Policy::shipped(),
-            Approvals::SignedDecision,
-        )
+        Broker::new(a, Principals::from_value(&self.principals).unwrap(), self.tools.clone(), Policy::shipped(), Approvals::SignedDecision)
     }
     pub fn open_as(&self, actor: &str, role: &str, task: &str) -> Result<Session, &'static str> {
         self.open_on(&self.broker(), actor, role, task, HOUR)
     }
     pub fn open_on(&self, b: &Broker, actor: &str, role: &str, task: &str, ttl_ms: i64) -> Result<Session, &'static str> {
         let purpose = Policy::shipped().roles.get(role).map_or("x".to_owned(), |r| r.purposes[0].clone());
-        let s = b.open_session(Opening {
-            actor,
-            role,
-            purpose: &purpose,
-            task_id: task,
-            ttl_ms,
-        });
+        let s = b.open_session(Opening { actor, role, purpose: &purpose, task_id: task, ttl_ms });
         s.value.ok_or(s.code)
     }
     pub fn session(&self, role: &str) -> Opened {
@@ -268,11 +245,7 @@ impl H {
     }
     pub fn session_of(&self, actor: &str, role: &str, task: &str) -> Opened {
         let s = self.open_as(actor, role, task).unwrap();
-        Opened {
-            session: s.token,
-            session_ref: s.session_ref,
-            task_id: task.to_owned(),
-        }
+        Opened { session: s.token, session_ref: s.session_ref, task_id: task.to_owned() }
     }
     pub fn tool(&self, name: &str) -> Value {
         let p = &self.tools[name];
@@ -348,10 +321,7 @@ impl H {
     }
 }
 pub fn with_approval(r: &Value, approval: &Value) -> Value {
-    with(
-        r.clone(),
-        json!({ "permission.approval_digest": digest(approval).unwrap(), "approval": approval }),
-    )
+    with(r.clone(), json!({ "permission.approval_digest": digest(approval).unwrap(), "approval": approval }))
 }
 pub fn usage(calls: i64, bytes: i64, tokens: i64, wall_ms: i64) -> Value {
     json!({ "calls": calls, "bytes": bytes, "tokens": tokens, "wall_ms": wall_ms })
@@ -370,17 +340,11 @@ pub fn trust_policy(keys: &Keys) -> Value {
     let mut audiences: Vec<&str> = OPERATIONS.iter().map(|o| o.audience).collect();
     audiences.sort_unstable();
     audiences.dedup();
-    let one = |who: &str, key: &str| json!({ "principals": [who], "audiences": ["scheduler", "review"], "keys": [key_entry(&format!("key-{key}"), &keys[key])] });
+    let one =
+        |who: &str, key: &str| json!({ "principals": [who], "audiences": ["scheduler", "review"], "keys": [key_entry(&format!("key-{key}"), &keys[key])] });
     let operation = |o: &dsi_policy::trust::Rule| {
-        let roles = if o.person {
-            vec!["human-owner"]
-        } else {
-            vec![REVIEWER, "test-simulation-engineer", "security-reviewer"]
-        };
-        (
-            o.name.to_owned(),
-            json!({ "reviewer_roles": roles, "purposes": ["delivery", "recovery", "submit"], "max_age_ms": HOUR, "max_run_ms": MINUTE }),
-        )
+        let roles = if o.person { vec!["human-owner"] } else { vec![REVIEWER, "test-simulation-engineer", "security-reviewer"] };
+        (o.name.to_owned(), json!({ "reviewer_roles": roles, "purposes": ["delivery", "recovery", "submit"], "max_age_ms": HOUR, "max_run_ms": MINUTE }))
     };
     json!({
         "schema": "dsi.trust-policy.v1", "epoch": 1, "environment": "test",
@@ -401,15 +365,7 @@ pub fn trust_policy(keys: &Keys) -> Value {
 }
 pub fn context(task: &str) -> Context {
     let s = str::to_owned;
-    Context {
-        purpose: s("recovery"),
-        actor: s("host-1"),
-        task_id: s(task),
-        issue: 47,
-        repo: s(REPO),
-        revision: sha(),
-        authors: vec![s("host-1")],
-    }
+    Context { purpose: s("recovery"), actor: s("host-1"), task_id: s(task), issue: 47, repo: s(REPO), revision: sha(), authors: vec![s("host-1")] }
 }
 pub fn request() -> Request {
     let s = str::to_owned;
@@ -430,10 +386,7 @@ pub fn request() -> Request {
     }
 }
 pub fn request_on(input: &str) -> Request {
-    Request {
-        input_digest: d(input),
-        ..request()
-    }
+    Request { input_digest: d(input), ..request() }
 }
 
 /// Who signs, and what is changed before the signature: `s` the statement and `d` the decision.
@@ -449,28 +402,14 @@ pub struct By {
 }
 impl Default for By {
     fn default() -> Self {
-        Self {
-            id: "owner-1",
-            role: "human-owner",
-            kind: "human",
-            signer: "people",
-            epoch: None,
-            s: json!({}),
-            d: json!({}),
-        }
+        Self { id: "owner-1", role: "human-owner", kind: "human", signer: "people", epoch: None, s: json!({}), d: json!({}) }
     }
 }
 pub fn by(id: &'static str) -> By {
     By { id, ..By::default() }
 }
 pub fn model() -> By {
-    By {
-        id: "model-reviewer",
-        role: REVIEWER,
-        kind: "model",
-        signer: "model",
-        ..By::default()
-    }
+    By { id: "model-reviewer", role: REVIEWER, kind: "model", signer: "model", ..By::default() }
 }
 
 pub struct W {
@@ -501,13 +440,7 @@ impl W {
         change(&mut policy);
         let st = State0::new(start);
         Ledger::install(st.a(), Trust::from_value(&policy).unwrap()).unwrap();
-        Self {
-            st,
-            keys,
-            policy,
-            resume_context: context("authority.resume"),
-            n: Cell::new(0),
-        }
+        Self { st, keys, policy, resume_context: context("authority.resume"), n: Cell::new(0) }
     }
     pub fn trust(&self) -> Trust {
         Trust::from_value(&self.policy).unwrap()
@@ -519,10 +452,7 @@ impl W {
         Ledger::open(a, self.trust()).unwrap()
     }
     pub fn broker<'a>(&'a self, l: &'a Ledger<'a>) -> Broker<'a> {
-        let approvals = Approvals::Ledger {
-            ledger: l,
-            resume: Some(&self.resume_context),
-        };
+        let approvals = Approvals::Ledger { ledger: l, resume: Some(&self.resume_context) };
         Broker::new(l.authority(), l.trust().broker_principals(), all_tools(), Policy::shipped(), approvals)
     }
     pub fn approve(&self, r: &Request) -> Value {
@@ -531,9 +461,7 @@ impl W {
     pub fn sign(&self, r: &Request, b: By) -> Value {
         self.n.set(self.n.get() + 1);
         let t = self.clock.t();
-        let epoch = b
-            .epoch
-            .unwrap_or_else(|| self.db().query_row("SELECT epoch FROM meta", [], |r| r.get(0)).unwrap());
+        let epoch = b.epoch.unwrap_or_else(|| self.db().query_row("SELECT epoch FROM meta", [], |r| r.get(0)).unwrap());
         let decision = json!({
             "schema": "dsi.decision.v1", "id": format!("decision.n{}", self.n.get()), "kind": rule(&r.operation).map_or("human-approval", |o| o.kind), "outcome": "allow",
             "reason": "reviewed", "decided_by": { "id": b.id, "role": b.role, "kind": b.kind }, "evidence_ids": [], "decided_at": utc(t), "expires_at": utc(t + 600_000),
@@ -553,9 +481,7 @@ impl W {
     pub fn resume(&self) -> &'static str {
         let l = self.ledger();
         let b = self.broker(&l);
-        let r = self
-            .resume_context
-            .request("authority_resume", "authority", "permission", &b.resume_binding().unwrap().digest);
+        let r = self.resume_context.request("authority_resume", "authority", "permission", &b.resume_binding().unwrap().digest);
         b.resume(&self.approve(&r)).code
     }
     /// `status` or `status:code` of one run.
@@ -636,11 +562,7 @@ pub struct Do<F> {
     pub found: State,
 }
 pub fn act<F: FnMut(&Act) -> Result<Value, DsiError>>(f: F) -> Do<F> {
-    Do {
-        f,
-        asks: false,
-        found: State::Unknown,
-    }
+    Do { f, asks: false, found: State::Unknown }
 }
 impl<F: FnMut(&Act) -> Result<Value, DsiError>> Effect for Do<F> {
     fn asks(&self) -> bool {

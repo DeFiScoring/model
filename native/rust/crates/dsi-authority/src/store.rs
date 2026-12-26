@@ -15,22 +15,26 @@
 //!
 //! The tables are those of the JavaScript authority, version 1. Either can open
 //! what the other wrote. Both use the same locks and the same queue.
-use crate::fault::{sqlite_code, Fault, Result};
-use crate::side_files::{pause, private_dir, random_hex, Queue, RefusalLog};
-use dsi_policy::canonical::{canonical, sha256_hex};
+use crate::fault::{Fault, Result, sqlite_code};
+use crate::side_files::{Queue, RefusalLog, pause, private_dir, random_hex};
+use dsi_contracts::canonical;
+use dsi_policy::shapes::hash;
 use dsi_policy::shapes::{as_count, is_count};
 use rusqlite::types::ToSql;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+/// The version of the tables.
 pub const SCHEMA_VERSION: i64 = 1;
 pub(crate) const ZERO: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+/// The file with the state.
 pub const DB_FILE: &str = "authority.sqlite";
+/// The file with the lowest state that is still believed. It belongs in another directory.
 pub const ANCHOR_FILE: &str = "anchor.sqlite";
 /// Exists only while somebody is stopping everything. A file needs no database lock, so it works at once however many
 /// writers are waiting. Each request has its own file: finishing one stop must not end a later one.
@@ -49,43 +53,58 @@ CREATE TABLE audit (seq INTEGER PRIMARY KEY, prev TEXT NOT NULL, body TEXT NOT N
 CREATE TABLE anchor.floor (id INTEGER PRIMARY KEY CHECK (id = 1), generation INTEGER NOT NULL, epoch INTEGER NOT NULL, fence INTEGER NOT NULL, audit_seq INTEGER NOT NULL, audit_hash TEXT NOT NULL, last_seen_ms INTEGER NOT NULL);
 CREATE TABLE anchor.revoked (kind TEXT NOT NULL, id TEXT NOT NULL, reason TEXT NOT NULL, revoked_at INTEGER NOT NULL, PRIMARY KEY (kind, id));
 ";
+/// What can be withdrawn.
 pub const REVOCABLE: [&str; 6] = ["actor", "signing-key", "tool-digest", "approval", "record", "record-digest"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// The state of the authority.
 pub struct Meta {
+    /// Grows with every write.
     pub generation: i64,
+    /// Grows with every halt and withdrawal. Older permissions end.
     pub epoch: i64,
+    /// True while everything is stopped.
     pub halted: bool,
+    /// The latest time that was seen.
     pub last_seen_ms: i64,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What the anchor remembers.
 pub struct Floor {
+    /// Grows with every write.
     pub generation: i64,
+    /// Grows with every halt and withdrawal. Older permissions end.
     pub epoch: i64,
+    /// The highest fencing token.
     pub fence: i64,
+    /// The number of the last entry.
     pub audit_seq: i64,
+    /// The hash of the last entry.
     pub audit_hash: String,
+    /// The latest time that was seen.
     pub last_seen_ms: i64,
 }
 #[derive(Clone, Debug)]
+/// One entry of the audit.
 pub struct Entry {
+    /// Its number.
     pub seq: i64,
+    /// The hash of the entry before.
     pub prev: String,
+    /// Its text.
     pub body: String,
+    /// The hash over the three above.
     pub hash: String,
 }
 impl Entry {
     fn read(r: &Row) -> rusqlite::Result<Self> {
-        Ok(Self {
-            seq: r.get("seq")?,
-            prev: r.get("prev")?,
-            body: r.get("body")?,
-            hash: r.get("hash")?,
-        })
+        Ok(Self { seq: r.get("seq")?, prev: r.get("prev")?, body: r.get("body")?, hash: r.get("hash")? })
     }
+    /// The body as a value.
     pub fn event(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or(Value::Null)
     }
+    /// The name that answers refer to.
     pub fn id(&self) -> String {
         audit_id(self.seq, &self.hash)
     }
@@ -94,20 +113,32 @@ fn audit_id(seq: i64, hash: &str) -> String {
     format!("audit-{seq}-{}", hash.get(..12).unwrap_or(hash))
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A place at which entries are missing.
 pub struct Gap {
+    /// The last entry before the gap.
     pub after: i64,
+    /// How many are missing.
     pub lost: i64,
 }
 /// The result of a full check of the audit chain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Chain {
-    Whole { length: i64, gaps: Vec<Gap> },
+    /// No entry was changed.
+    Whole {
+        /// The number of entries.
+        length: i64,
+        /// Places at which entries are missing, each with a record of the loss.
+        gaps: Vec<Gap>,
+    },
+    /// The first entry that does not fit.
     BrokenAt(i64),
 }
 impl Chain {
+    /// True when no entry is changed.
     pub fn ok(&self) -> bool {
         matches!(self, Chain::Whole { .. })
     }
+    /// The form for reports.
     pub fn to_value(&self) -> Value {
         match self {
             Chain::Whole { length, gaps } => {
@@ -127,36 +158,32 @@ pub struct Mode {
     /// The caller halts, so the halt is read back before the commit.
     pub halts: bool,
 }
-pub const NORMAL: Mode = Mode {
-    while_stopping: false,
-    halts: false,
-};
-pub const URGENT: Mode = Mode {
-    while_stopping: true,
-    halts: false,
-};
-pub const HALTS: Mode = Mode {
-    while_stopping: true,
-    halts: true,
-};
+/// Refused while a stop is announced.
+pub const NORMAL: Mode = Mode { while_stopping: false, halts: false };
+/// Goes on during a stop, and ahead of others.
+pub const URGENT: Mode = Mode { while_stopping: true, halts: false };
+/// Stops everything, even when the tables are damaged.
+pub const HALTS: Mode = Mode { while_stopping: true, halts: true };
 
 /// Milliseconds since 1970, or None when the clock cannot be read.
 pub type Clock = Box<dyn Fn() -> Option<i64> + Send>;
+/// The clock of the host.
 pub fn system_clock() -> Clock {
     Box::new(|| i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok())
 }
 
 #[derive(Clone, Debug)]
+/// Where the two files are.
 pub struct Dirs {
+    /// The directory of the state.
     pub dir: PathBuf,
+    /// The directory of the anchor.
     pub anchor: PathBuf,
 }
 impl Dirs {
+    /// Both directories.
     pub fn new(dir: impl Into<PathBuf>, anchor: impl Into<PathBuf>) -> Self {
-        Self {
-            dir: dir.into(),
-            anchor: anchor.into(),
-        }
+        Self { dir: dir.into(), anchor: anchor.into() }
     }
 }
 
@@ -172,10 +199,7 @@ fn attach(d: &Dirs, create: bool) -> Result<Connection> {
     // Rollback-journal mode, not WAL: SQLite commits attached files atomically only in rollback-journal mode.
     db.execute_batch("PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; PRAGMA trusted_schema = OFF;")?;
     let anchor = d.anchor.join(ANCHOR_FILE);
-    db.execute(
-        "ATTACH DATABASE ? AS anchor",
-        [anchor.to_str().ok_or(Fault::Authority("anchor_missing"))?],
-    )?;
+    db.execute("ATTACH DATABASE ? AS anchor", [anchor.to_str().ok_or(Fault::Authority("anchor_missing"))?])?;
     db.execute_batch("PRAGMA anchor.journal_mode = DELETE; PRAGMA anchor.synchronous = FULL;")?;
     Ok(db)
 }
@@ -218,32 +242,13 @@ fn snapshot<T>(db: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 fn meta(db: &Connection) -> Result<Meta> {
-    let read = |r: &Row| {
-        Ok(Meta {
-            generation: r.get(0)?,
-            epoch: r.get(1)?,
-            halted: r.get::<_, i64>(2)? != 0,
-            last_seen_ms: r.get(3)?,
-        })
-    };
-    Ok(db
-        .prepare_cached("SELECT generation, epoch, halted, last_seen_ms FROM main.meta")?
-        .query_row([], read)?)
+    let read = |r: &Row| Ok(Meta { generation: r.get(0)?, epoch: r.get(1)?, halted: r.get::<_, i64>(2)? != 0, last_seen_ms: r.get(3)? });
+    Ok(db.prepare_cached("SELECT generation, epoch, halted, last_seen_ms FROM main.meta")?.query_row([], read)?)
 }
 fn floor(db: &Connection) -> Result<Floor> {
-    let read = |r: &Row| {
-        Ok(Floor {
-            generation: r.get(0)?,
-            epoch: r.get(1)?,
-            fence: r.get(2)?,
-            audit_seq: r.get(3)?,
-            audit_hash: r.get(4)?,
-            last_seen_ms: r.get(5)?,
-        })
-    };
-    Ok(db
-        .prepare_cached("SELECT generation, epoch, fence, audit_seq, audit_hash, last_seen_ms FROM anchor.floor")?
-        .query_row([], read)?)
+    let read =
+        |r: &Row| Ok(Floor { generation: r.get(0)?, epoch: r.get(1)?, fence: r.get(2)?, audit_seq: r.get(3)?, audit_hash: r.get(4)?, last_seen_ms: r.get(5)? });
+    Ok(db.prepare_cached("SELECT generation, epoch, fence, audit_seq, audit_hash, last_seen_ms FROM anchor.floor")?.query_row([], read)?)
 }
 
 fn check_state(db: &Connection) -> Result<()> {
@@ -270,7 +275,7 @@ fn check_state(db: &Connection) -> Result<()> {
 
 /// One entry of the chain after `prev` and `seq`. Gives the lost entries before it, or None when it does not fit.
 fn follows(r: &Entry, prev: &str, seq: i64) -> Option<i64> {
-    if r.prev != prev || sha256_hex(format!("{}\n{}\n{}", r.seq, r.prev, r.body)) != r.hash {
+    if r.prev != prev || hash(&format!("{}\n{}\n{}", r.seq, r.prev, r.body)) != r.hash {
         return None;
     }
     let b = r.event();
@@ -313,14 +318,9 @@ fn append_audit(db: &Connection, event: &Value, force_seq: Option<i64>) -> Resul
     let (last_seq, prev) = last.unwrap_or((0, ZERO.to_owned()));
     let seq = force_seq.unwrap_or(last_seq + 1);
     let body = canonical(event)?;
-    let hash = sha256_hex(format!("{seq}\n{prev}\n{body}"));
-    unruled((|| {
-        Ok(db
-            .prepare_cached("INSERT INTO main.audit VALUES (?, ?, ?, ?)")?
-            .execute((seq, &prev, &body, &hash))?)
-    })())?;
-    db.prepare_cached("UPDATE anchor.floor SET audit_seq = ?, audit_hash = ?")?
-        .execute((seq, &hash))?;
+    let hash = hash(&format!("{seq}\n{prev}\n{body}"));
+    unruled((|| Ok(db.prepare_cached("INSERT INTO main.audit VALUES (?, ?, ?, ?)")?.execute((seq, &prev, &body, &hash))?))())?;
+    db.prepare_cached("UPDATE anchor.floor SET audit_seq = ?, audit_hash = ?")?.execute((seq, &hash))?;
     Ok(audit_id(seq, &hash))
 }
 
@@ -344,6 +344,7 @@ pub fn stops(anchor: &Path) -> Vec<String> {
     list().unwrap_or_else(|_| vec!["unreadable".to_owned()])
 }
 
+/// The durable state. Every change is one transaction over both files.
 pub struct Authority {
     db: Connection,
     clock: Clock,
@@ -392,6 +393,7 @@ impl Authority {
         }
     }
 
+    /// Makes a new authority. It never replaces one.
     pub fn create(dirs: &Dirs, clock: Clock) -> Result<Self> {
         for d in [&dirs.dir, &dirs.anchor] {
             private_dir(d)?;
@@ -426,6 +428,7 @@ impl Authority {
         Ok(())
     }
 
+    /// Opens an existing authority. A missing or older file is refused.
     pub fn open(dirs: &Dirs, clock: Clock) -> Result<Self> {
         Self::files_there(dirs)?;
         for d in [&dirs.dir, &dirs.anchor] {
@@ -469,14 +472,8 @@ impl Authority {
         db.execute_batch(
             "UPDATE sessions SET revoked = 1; UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed'); UPDATE leases SET state = 'released';",
         )?;
-        db.execute(
-            "UPDATE meta SET generation = ?, epoch = ?, halted = 1, last_seen_ms = ?",
-            [generation, epoch, seen],
-        )?;
-        db.execute(
-            "UPDATE anchor.floor SET generation = ?, epoch = ?, last_seen_ms = ?",
-            [generation, epoch, seen],
-        )?;
+        db.execute("UPDATE meta SET generation = ?, epoch = ?, halted = 1, last_seen_ms = ?", [generation, epoch, seen])?;
+        db.execute("UPDATE anchor.floor SET generation = ?, epoch = ?, last_seen_ms = ?", [generation, epoch, seen])?;
         let (mut prev, mut seq) = (ZERO.to_owned(), 0);
         {
             let mut s = db.prepare("SELECT * FROM main.audit WHERE seq BETWEEN 1 AND ? ORDER BY seq")?;
@@ -505,6 +502,7 @@ impl Authority {
         Ok((db, lost))
     }
 
+    /// Where the files are.
     pub fn dirs(&self) -> &Dirs {
         &self.dirs
     }
@@ -525,9 +523,11 @@ impl Authority {
     pub(crate) fn exists(&self, sql: &str, p: &[&dyn ToSql]) -> Result<bool> {
         Ok(self.get(sql, p, |_| Ok(()))?.is_some())
     }
+    /// The state now.
     pub fn meta(&self) -> Result<Meta> {
         meta(&self.db)
     }
+    /// What the anchor says now.
     pub fn floor(&self) -> Result<Floor> {
         floor(&self.db)
     }
@@ -544,11 +544,7 @@ impl Authority {
     /// Both files belong to one moment. Another process may have replaced one since they were opened.
     pub(crate) fn same_moment(&self) -> Result<Meta> {
         let (m, f) = (self.meta()?, self.floor()?);
-        if m.generation == f.generation && m.epoch == f.epoch {
-            Ok(m)
-        } else {
-            Err(Fault::Authority("authority_rolled_back"))
-        }
+        if m.generation == f.generation && m.epoch == f.epoch { Ok(m) } else { Err(Fault::Authority("authority_rolled_back")) }
     }
 
     // ------------------------------------------------------------- stops
@@ -556,9 +552,11 @@ impl Authority {
     pub fn stopping(&self) -> bool {
         !self.stops().is_empty()
     }
+    /// The announced stops.
     pub fn stops(&self) -> Vec<String> {
         stops(&self.dirs.anchor)
     }
+    /// Stops new work at once, without waiting for the lock.
     pub fn announce_stop(&self) -> std::io::Result<()> {
         announce_stop(&self.dirs.anchor)
     }
@@ -575,6 +573,7 @@ impl Authority {
         entry["at"] = json!(self.now().unwrap_or(0));
         self.refused.note(&entry);
     }
+    /// True when refusals wait to be put into the audit.
     pub fn refusals_pending(&self) -> bool {
         self.refused.pending()
     }
@@ -583,14 +582,9 @@ impl Authority {
         self.refused.take(|file, read| {
             self.tx(URGENT, |_, m| {
                 // Asked in the same transaction, because another process can take over the same file. Its name is random.
-                let bodies = self.all("SELECT body FROM main.audit WHERE instr(body, ?) > 0", &[&file], |r| {
-                    r.get::<_, String>(0)
-                })?;
+                let bodies = self.all("SELECT body FROM main.audit WHERE instr(body, ?) > 0", &[&file], |r| r.get::<_, String>(0))?;
                 let before = bodies.iter().filter_map(|b| serde_json::from_str::<Value>(b).ok());
-                let before: Vec<i64> = before
-                    .filter(|b| b["event"] == "stop.refusals" && b["batch"] == file)
-                    .filter_map(|b| as_count(&b["until"]))
-                    .collect();
+                let before: Vec<i64> = before.filter(|b| b["event"] == "stop.refusals" && b["batch"] == file).filter_map(|b| as_count(&b["until"])).collect();
                 let b = read(before.iter().copied().max().unwrap_or(0).unsigned_abs())?;
                 if before.contains(&b.until.try_into().unwrap_or(-1)) {
                     return Ok(b.until);
@@ -693,12 +687,8 @@ impl Authority {
         self.run("UPDATE meta SET halted = 1", &[])?;
         if foreign > 0 {
             // Entries that this module did not write move aside. They stay for whoever investigates, and block nothing.
-            self.db
-                .execute_batch("CREATE TABLE IF NOT EXISTS main.audit_foreign (seq, prev, body, hash)")?;
-            self.run(
-                "INSERT INTO main.audit_foreign SELECT * FROM main.audit WHERE seq < 1 OR seq > ?",
-                &[&f.audit_seq],
-            )?;
+            self.db.execute_batch("CREATE TABLE IF NOT EXISTS main.audit_foreign (seq, prev, body, hash)")?;
+            self.run("INSERT INTO main.audit_foreign SELECT * FROM main.audit WHERE seq < 1 OR seq > ?", &[&f.audit_seq])?;
             self.run("DELETE FROM main.audit WHERE seq < 1 OR seq > ?", &[&f.audit_seq])?;
         }
         let found: Option<i64> = self.db.query_row("SELECT MAX(seq) FROM main.audit", [], |r| r.get(0))?;
@@ -733,11 +723,7 @@ impl Authority {
     /// error. The first time this counts as damage. If it is still not there after the triggers are gone, the caller
     /// gets the error.
     pub(crate) fn must(&self, holds: bool) -> Result<()> {
-        if holds {
-            Ok(())
-        } else {
-            Err(Fault::Tables)
-        }
+        if holds { Ok(()) } else { Err(Fault::Tables) }
     }
     /// None when the audit itself is unusable and somebody stops or withdraws all the same.
     pub fn audit(&self, event: Value) -> Result<Option<String>> {
@@ -767,8 +753,7 @@ impl Authority {
         self.run("UPDATE anchor.floor SET last_seen_ms = ?", &[&t])?;
         // The ledger keeps its records here. An open one waits for its own running time, not for the wrong year.
         if self.has_ledger("operations")? {
-            let sql =
-                "UPDATE anchor.operations SET deadline = MIN(deadline, ? + MAX(0, deadline - started_at)) WHERE state IN ('started', 'unknown')";
+            let sql = "UPDATE anchor.operations SET deadline = MIN(deadline, ? + MAX(0, deadline - started_at)) WHERE state IN ('started', 'unknown')";
             self.run(sql, &[&t])?;
         }
         self.bump_epoch()
@@ -782,9 +767,11 @@ impl Authority {
         self.run("UPDATE anchor.floor SET fence = fence + 1", &[])?;
         Ok(self.floor()?.fence)
     }
+    /// True when this name is withdrawn.
     pub fn is_revoked(&self, kind: &str, id: &str) -> Result<bool> {
         self.exists("SELECT 1 FROM anchor.revoked WHERE kind = ? AND id = ?", &[&kind, &id])
     }
+    /// Everything of this kind that is withdrawn.
     pub fn revoked(&self, kind: &str) -> Result<Vec<String>> {
         self.all("SELECT id FROM anchor.revoked WHERE kind = ? ORDER BY id", &[&kind], |r| r.get(0))
     }
@@ -815,10 +802,7 @@ impl Authority {
                 let f = self.floor()?;
                 last()?;
                 Ok(Some(if f.audit_seq == seq && f.audit_hash == prev && foreign_entries(&self.db)? == 0 {
-                    Chain::Whole {
-                        length: seq,
-                        gaps: std::mem::take(&mut gaps),
-                    }
+                    Chain::Whole { length: seq, gaps: std::mem::take(&mut gaps) }
                 } else {
                     Chain::BrokenAt(seq + 1)
                 }))
@@ -828,6 +812,7 @@ impl Authority {
             }
         }
     }
+    /// Reads the whole audit and checks it.
     pub fn verify_audit(&self) -> Result<Chain> {
         self.verify_audit_with(|_| (), || Ok(()))
     }
@@ -835,4 +820,5 @@ impl Authority {
 
 #[cfg(test)]
 #[path = "store_tests.rs"]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;

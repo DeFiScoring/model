@@ -11,17 +11,18 @@
 use crate::fault::{Fault, Result};
 use crate::ledger::{Context, Ledger};
 use crate::side_files::random_hex;
-use crate::store::{Authority, Meta, Mode, HALTS, NORMAL, REVOCABLE, URGENT};
-use dsi_policy::approval::{approval_problem, At, Expected};
-use dsi_policy::canonical::{canonical, digest, sha256_hex, MAX_SAFE};
-use dsi_policy::contracts;
-use dsi_policy::envelope::{keyid_of, open, SESSION_REQUEST};
+use crate::store::{Authority, HALTS, Meta, Mode, NORMAL, REVOCABLE, URGENT};
+use dsi_contracts::json::MAX_SAFE_INTEGER as MAX_SAFE;
+use dsi_contracts::time::{utc_millis, utc_text};
+use dsi_contracts::{canonical, digest};
+use dsi_policy::approval::{At, Expected, approval_problem};
+use dsi_policy::envelope::{SESSION_REQUEST, keyid_of, open};
 use dsi_policy::paths::check_relative_path;
-use dsi_policy::policy::{Limits, Policy, NEVER_OPERATIONS};
+use dsi_policy::policy::{Limits, NEVER_OPERATIONS, Policy};
 use dsi_policy::principals::{Principal, Principals};
-use dsi_policy::shapes::{as_count, has_exact_keys, is_count, is_digest, is_id, is_revision};
-use dsi_policy::time::{utc_millis, utc_text};
-use serde_json::{json, Map, Value};
+use dsi_policy::shapes::hash;
+use dsi_policy::shapes::{as_count, has_exact_keys, is_count, is_digest, is_id, is_revision, valid};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 /// A signed clock reset names a time. The clock of this host has to agree with it by then.
@@ -45,17 +46,17 @@ pub fn request_binding(permission: &Value) -> Option<String> {
 /// A tool as the host has pinned it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {
+    /// Its version.
     pub version: String,
+    /// The digest of its content.
     pub digest: String,
 }
+/// The registered tools by name.
 pub type Tools = BTreeMap<String, Pin>;
 /// `{ name: { version, digest } }`. Any other form is refused.
 pub fn tools_from(v: &Value) -> Option<Tools> {
     let one = |(name, t): (&String, &Value)| {
-        let pin = Pin {
-            version: t["version"].as_str()?.to_owned(),
-            digest: t["digest"].as_str().filter(|d| is_digest(d))?.to_owned(),
-        };
+        let pin = Pin { version: t["version"].as_str()?.to_owned(), digest: t["digest"].as_str().filter(|d| is_digest(d))?.to_owned() };
         (is_id(name) && has_exact_keys(t, &["version", "digest"])).then(|| (name.clone(), pin))
     };
     v.as_object()?.iter().map(one).collect()
@@ -64,61 +65,92 @@ pub fn tools_from(v: &Value) -> Option<Tools> {
 /// An answer of the broker. Without `value` it is a denial, whatever else it says.
 #[derive(Clone, Debug)]
 pub struct Decided<T> {
+    /// `allowed` or the reason of the refusal.
     pub code: &'static str,
     /// None when the refusal could not be written into the audit. It is still a refusal.
     pub audit_id: Option<String>,
+    /// Only there when it is allowed.
     pub value: Option<T>,
 }
 impl<T> Decided<T> {
+    /// True when the authority said yes.
     pub fn allowed(&self) -> bool {
         self.value.is_some()
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// An open session. The token is known only to its owner.
 pub struct Session {
     /// The secret. Only its digest is stored.
     pub token: String,
+    /// Names the session in the audit. It opens nothing.
     pub session_ref: String,
+    /// The epoch in which it was made. A later epoch ends it.
     pub epoch: i64,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One permission for one use.
 pub struct Grant {
+    /// The secret name of the grant.
     pub grant_id: String,
+    /// The operation that it allows.
     pub operation: String,
+    /// The digest of the exact request.
     pub binding: String,
+    /// Its end in milliseconds since 1970.
     pub expires_at: i64,
+    /// The epoch in which it was made. A later epoch ends it.
     pub epoch: i64,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// The right to write in one worktree.
 pub struct Lease {
+    /// The worktree.
     pub worktree_id: String,
+    /// The actor who holds it.
     pub holder: String,
+    /// The commit that the work is based on.
     pub base_sha: String,
+    /// Grows with every lease, so a late writer is recognised.
     pub fencing_token: i64,
+    /// The epoch in which it was made. A later epoch ends it.
     pub epoch: i64,
+    /// Its end in milliseconds since 1970.
     pub expires_at: i64,
 }
 /// Names a lease that the caller believes to hold.
 #[derive(Clone, Copy, Debug)]
 pub struct Held<'a> {
+    /// The token of the session.
     pub session: &'a str,
+    /// The worktree.
     pub worktree_id: &'a str,
+    /// Grows with every lease, so a late writer is recognised.
     pub fencing_token: i64,
 }
 #[derive(Clone, Copy, Debug)]
+/// What somebody asks for when a session starts.
 pub struct Opening<'a> {
+    /// The registered name.
     pub actor: &'a str,
+    /// The role to take.
     pub role: &'a str,
+    /// The purpose of the session.
     pub purpose: &'a str,
+    /// The task.
     pub task_id: &'a str,
+    /// The lifetime.
     pub ttl_ms: i64,
 }
 /// What a person signs for the authority itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
+    /// The epoch in which it was made. A later epoch ends it.
     pub epoch: i64,
+    /// The policy in force.
     pub policy_digest: String,
+    /// The digest that an approval has to name.
     pub digest: String,
 }
 
@@ -130,7 +162,12 @@ pub enum Approvals<'a> {
     /// The envelope of the ledger, and only for an operation that the ledger has started. So one signature covers both,
     /// and neither can be used alone. `resume` holds the request fields for a restart or a clock reset: the ledger is
     /// halted then, so the decision is checked directly, and the new epoch makes it single use.
-    Ledger { ledger: &'a Ledger<'a>, resume: Option<&'a Context> },
+    Ledger {
+        /// The ledger that holds the trust policy.
+        ledger: &'a Ledger<'a>,
+        /// What a decision to resume belongs to. Without it nobody can resume.
+        resume: Option<&'a Context>,
+    },
 }
 
 /// Row of `sessions`.
@@ -172,10 +209,7 @@ struct Live {
 }
 
 fn limits(text: &str) -> Result<Limits> {
-    serde_json::from_str(text)
-        .ok()
-        .and_then(|v| Limits::from_value(&v))
-        .ok_or(Fault::Authority("authority_unavailable"))
+    serde_json::from_str(text).ok().and_then(|v| Limits::from_value(&v)).ok_or(Fault::Authority("authority_unavailable"))
 }
 fn store(l: Limits) -> Result<String> {
     Ok(canonical(&l.to_value())?)
@@ -185,7 +219,7 @@ fn store(l: Limits) -> Result<String> {
 fn well_formed(r: &Value) -> bool {
     let l = &r["lease"];
     has_exact_keys(r, &["permission", "session", "lease", "approval"])
-        && contracts::permission(&r["permission"])
+        && valid("permission", &r["permission"])
         && r["session"].as_str().is_some_and(is_digest)
         && (l.is_null()
             || (has_exact_keys(l, &["worktree_id", "fencing_token"])
@@ -196,6 +230,7 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_default()
 }
 
+/// Answers every request of an agent. Everything that no rule allows is refused.
 pub struct Broker<'a> {
     a: &'a Authority,
     policy: Policy,
@@ -205,18 +240,15 @@ pub struct Broker<'a> {
 }
 
 impl<'a> Broker<'a> {
+    /// A broker for these actors, tools and rules.
     pub fn new(a: &'a Authority, principals: Principals, tools: Tools, policy: Policy, approvals: Approvals<'a>) -> Self {
-        Self {
-            a,
-            policy,
-            principals,
-            tools,
-            approvals,
-        }
+        Self { a, policy, principals, tools, approvals }
     }
+    /// The digest of the policy in force.
     pub fn policy_digest(&self) -> &str {
         &self.policy.digest
     }
+    /// The store below.
     pub fn authority(&self) -> &Authority {
         self.a
     }
@@ -239,11 +271,7 @@ impl<'a> Broker<'a> {
     }
     /// Who held the duty to write for a task, by name.
     pub fn writers_of(&self, task_id: &str) -> Result<Vec<String>> {
-        self.a.all(
-            "SELECT actor FROM duties WHERE task_id = ? AND duty = 'write' ORDER BY actor",
-            &[&task_id],
-            |r| r.get(0),
-        )
+        self.a.all("SELECT actor FROM duties WHERE task_id = ? AND duty = 'write' ORDER BY actor", &[&task_id], |r| r.get(0))
     }
     /// Halted, or somebody is stopping everything right now.
     pub fn stopped(&self) -> Result<bool> {
@@ -263,11 +291,7 @@ impl<'a> Broker<'a> {
         let entry = |at: i64, more: &Value, code: &str| {
             let mut e = fields.clone();
             e.extend(more.as_object().cloned().unwrap_or_default());
-            e.extend([
-                ("at".to_owned(), at.into()),
-                ("event".to_owned(), event.into()),
-                ("code".to_owned(), code.into()),
-            ]);
+            e.extend([("at".to_owned(), at.into()), ("event".to_owned(), event.into()), ("code".to_owned(), code.into())]);
             Value::Object(e)
         };
         let run = self.a.tx(mode, |now, m| {
@@ -284,13 +308,7 @@ impl<'a> Broker<'a> {
             Ok((self.a.audit(entry(at, &more, "allowed"))?, value))
         });
         let code = match run {
-            Ok((audit_id, value)) => {
-                return Decided {
-                    code: "allowed",
-                    audit_id,
-                    value: Some(value),
-                }
-            }
+            Ok((audit_id, value)) => return Decided { code: "allowed", audit_id, value: Some(value) },
             Err(Fault::Deny(c)) => c,
             Err(Fault::Authority("halted")) => "halted",
             Err(_) => "authority_unavailable",
@@ -339,7 +357,7 @@ impl<'a> Broker<'a> {
         let fields = json!({
             "actor": if self.principals.get(o.actor).is_some() { o.actor } else { "unrecognised" },
             "role": if self.policy.roles.contains_key(o.role) { o.role } else { "unrecognised" },
-            "task": known.then(|| sha256_hex(o.task_id)),
+            "task": known.then(|| hash(o.task_id)),
         });
         self.decide("session.open", map(fields), NORMAL, false, |now, m| {
             if !known || !is_count(o.ttl_ms) || o.ttl_ms == 0 || o.ttl_ms > self.policy.session_max_ttl_ms {
@@ -370,7 +388,7 @@ impl<'a> Broker<'a> {
             self.a.run(
                 "INSERT INTO sessions (token_hash, session_ref, actor, role, duty, purpose, task_id, epoch, expires_at, limits, used, reserved) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 &[
-                    &sha256_hex(&token), &session_ref, &o.actor, &o.role, &role.duty, &o.purpose, &o.task_id, &m.epoch, &(now + o.ttl_ms),
+                    &hash(&token), &session_ref, &o.actor, &o.role, &role.duty, &o.purpose, &o.task_id, &m.epoch, &(now + o.ttl_ms),
                     &store(role.limits)?, &zero, &zero,
                 ],
             )?;
@@ -381,17 +399,7 @@ impl<'a> Broker<'a> {
     /// A session for whoever holds a key that belongs to one registered principal alone. So a host cannot invent an
     /// actor. The request counts once, for a minute, and only in the epoch that it names.
     pub fn open_session_signed(&self, ledger: &Ledger, envelope: &Value) -> Decided<Session> {
-        const KEYS: [&str; 9] = [
-            "schema",
-            "actor",
-            "role",
-            "purpose",
-            "task_id",
-            "ttl_ms",
-            "nonce",
-            "issued_at",
-            "authority_epoch",
-        ];
+        const KEYS: [&str; 9] = ["schema", "actor", "role", "purpose", "task_id", "ttl_ms", "nonce", "issued_at", "authority_epoch"];
         let refused = |code: &'static str| self.decide("session.open", map(json!({ "signed": true })), NORMAL, false, |_, _| deny(code));
         let trust = ledger.trust();
         let Some(key) = keyid_of(SESSION_REQUEST, envelope).and_then(|k| Some((k, trust.key_of(k)?))) else {
@@ -414,23 +422,12 @@ impl<'a> Broker<'a> {
         if !alone || !trust.principal(actor).is_some_and(|p| p.active) {
             return refused("session_signature");
         }
-        let o = Opening {
-            actor,
-            role: text(&s, "role"),
-            purpose: text(&s, "purpose"),
-            task_id: text(&s, "task_id"),
-            ttl_ms,
-        };
+        let o = Opening { actor, role: text(&s, "role"), purpose: text(&s, "purpose"), task_id: text(&s, "task_id"), ttl_ms };
         self.session_with(o, |now, m| {
             if !ledger.is_current()? {
                 return deny("trust_policy_changed");
             }
-            if !key.active
-                || now < key.from
-                || now >= key.to
-                || self.a.is_revoked("signing-key", keyid)?
-                || self.a.is_revoked("actor", &key.issuer)?
-            {
+            if !key.active || now < key.from || now >= key.to || self.a.is_revoked("signing-key", keyid)? || self.a.is_revoked("actor", &key.issuer)? {
                 return deny("session_signature");
             }
             if epoch != m.epoch {
@@ -444,8 +441,7 @@ impl<'a> Broker<'a> {
             if self.a.exists("SELECT 1 FROM approvals_used WHERE approval_id = ?", &[&used])? {
                 return deny("session_request_reused");
             }
-            self.a
-                .run("INSERT INTO approvals_used VALUES (?, ?, ?)", &[&used, &digest(envelope)?, &now])?;
+            self.a.run("INSERT INTO approvals_used VALUES (?, ?, ?)", &[&used, &digest(envelope)?, &now])?;
             Ok(())
         })
     }
@@ -454,7 +450,7 @@ impl<'a> Broker<'a> {
         if m.halted {
             return deny("halted");
         }
-        let Some(s) = self.a.get("SELECT * FROM sessions WHERE token_hash = ?", &[&sha256_hex(token)], row)? else {
+        let Some(s) = self.a.get("SELECT * FROM sessions WHERE token_hash = ?", &[&hash(token)], row)? else {
             return deny("session_unknown");
         };
         if s.revoked {
@@ -491,7 +487,7 @@ impl<'a> Broker<'a> {
         let fields = match &binding {
             None => Map::new(),
             Some(b) => map(json!({
-                "request": sha256_hex(text(p, "id")), "binding": b, "actor": known(self.principals.get(actor).is_some(), actor),
+                "request": hash(text(p, "id")), "binding": b, "actor": known(self.principals.get(actor).is_some(), actor),
                 "role": known(self.policy.roles.contains_key(role), role), "operation": known(self.policy.operations.contains_key(operation), operation),
             })),
         };
@@ -512,11 +508,7 @@ impl<'a> Broker<'a> {
 
         let s = self.session(text(r, "session"), now, m)?;
         let kind = self.principals.get(actor).map(|x| x.kind.name());
-        if s.actor != actor
-            || s.role != role_name
-            || s.purpose != text(p, "purpose")
-            || s.task_id != text(p, "task_id")
-            || kind != p["actor"]["kind"].as_str()
+        if s.actor != actor || s.role != role_name || s.purpose != text(p, "purpose") || s.task_id != text(p, "task_id") || kind != p["actor"]["kind"].as_str()
         {
             return deny("session_mismatch");
         }
@@ -581,12 +573,7 @@ impl<'a> Broker<'a> {
         };
 
         let b = &p["budget"];
-        let cost = Limits([
-            count(&b["max_steps"])?,
-            count(&p["max_bytes"])?,
-            count(&b["max_tokens"])?,
-            count(&b["max_wall_ms"])?,
-        ]);
+        let cost = Limits([count(&b["max_steps"])?, count(&p["max_bytes"])?, count(&b["max_tokens"])?, count(&b["max_wall_ms"])?]);
         let reserved = limits(&s.reserved)?.plus(cost);
         let total = reserved.and_then(|x| x.plus(limits(&s.used).ok()?));
         let allowed = limits(&s.limits)?;
@@ -598,12 +585,7 @@ impl<'a> Broker<'a> {
         let mut expires_at = ends.min(s.expires_at);
         let approval = &r["approval"];
         if needs_approval {
-            let expected = Expected {
-                actor: Some(actor),
-                operation,
-                subject_kind: "permission",
-                binding,
-            };
+            let expected = Expected { actor: Some(actor), operation, subject_kind: "permission", binding };
             if let Some(why) = self.approval_problem(approval, expected, Some(p), now, m)? {
                 return deny(why);
             }
@@ -619,46 +601,16 @@ impl<'a> Broker<'a> {
         let grant_id = format!("g-{}", random_hex(16)?);
         self.a.run(
             "INSERT INTO grants VALUES (?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?, ?)",
-            &[
-                &grant_id,
-                &s.session_ref,
-                &operation,
-                &pin.digest,
-                &binding,
-                &m.epoch,
-                &expires_at,
-                &store(cost)?,
-                &lease.map(|l| l.0),
-                &lease.map(|l| l.1),
-            ],
+            &[&grant_id, &s.session_ref, &operation, &pin.digest, &binding, &m.epoch, &expires_at, &store(cost)?, &lease.map(|l| l.0), &lease.map(|l| l.1)],
         )?;
         let taint = i64::try_from(taint).map_err(|_| Fault::Authority("authority_unavailable"))?;
-        self.a.run(
-            "UPDATE sessions SET reserved = ?, taint = ? WHERE session_ref = ?",
-            &[&store(reserved)?, &taint, &s.session_ref],
-        )?;
-        let audit = json!({ "session": s.session_ref, "grant": sha256_hex(&grant_id) });
-        Ok((
-            audit,
-            Grant {
-                grant_id,
-                operation: operation.to_owned(),
-                binding: binding.to_owned(),
-                expires_at,
-                epoch: m.epoch,
-            },
-        ))
+        self.a.run("UPDATE sessions SET reserved = ?, taint = ? WHERE session_ref = ?", &[&store(reserved)?, &taint, &s.session_ref])?;
+        let audit = json!({ "session": s.session_ref, "grant": hash(&grant_id) });
+        Ok((audit, Grant { grant_id, operation: operation.to_owned(), binding: binding.to_owned(), expires_at, epoch: m.epoch }))
     }
 
     /// Checks every path. Gives the most sensitive class that the session has then read, and whether a lease is needed.
-    fn scopes(
-        &self,
-        p: &Value,
-        mode: Option<&str>,
-        workspaces: &[String],
-        role: &dsi_policy::policy::Role,
-        session_taint: usize,
-    ) -> Result<(usize, bool)> {
+    fn scopes(&self, p: &Value, mode: Option<&str>, workspaces: &[String], role: &dsi_policy::policy::Role, session_taint: usize) -> Result<(usize, bool)> {
         let paths = p["paths"].as_array().map(Vec::as_slice).unwrap_or_default();
         if mode.is_some() && paths.is_empty() {
             return deny("path_required");
@@ -671,11 +623,9 @@ impl<'a> Broker<'a> {
             if let Some(bad) = Some(rest).filter(|r| !r.is_empty()).and_then(check_relative_path) {
                 return deny(bad);
             }
-            let (Some(held), Some(w), true) = (
-                role.workspaces.get(workspace),
-                self.policy.workspaces.get(workspace),
-                workspaces.iter().any(|x| x == workspace),
-            ) else {
+            let (Some(held), Some(w), true) =
+                (role.workspaces.get(workspace), self.policy.workspaces.get(workspace), workspaces.iter().any(|x| x == workspace))
+            else {
                 return deny("workspace_not_allowed");
             };
             let Some(mode) = mode.filter(|x| held.iter().any(|h| h == x) && w.modes.iter().any(|h| h == x)) else {
@@ -740,12 +690,7 @@ impl<'a> Broker<'a> {
     fn approval_problem(&self, a: &Value, expected: Expected, permission: Option<&Value>, now: i64, m: &Meta) -> Result<Option<&'static str>> {
         match self.approvals {
             Approvals::SignedDecision => {
-                let at = At {
-                    epoch: m.epoch,
-                    now,
-                    max_age_ms: self.policy.approval_max_age_ms,
-                    policy_digest: &self.policy.digest,
-                };
+                let at = At { epoch: m.epoch, now, max_age_ms: self.policy.approval_max_age_ms, policy_digest: &self.policy.digest };
                 Ok(approval_problem(a, &self.principals, expected, at))
             }
             Approvals::Ledger { ledger, resume } => {
@@ -781,10 +726,7 @@ impl<'a> Broker<'a> {
             return deny("approval_reused");
         }
         self.a.run("INSERT INTO approvals_used VALUES (?, ?, ?)", &[&id, &binding, &now])?;
-        let ends = decision["expires_at"]
-            .as_str()
-            .and_then(utc_millis)
-            .ok_or(Fault::Deny("approval_malformed"))?;
+        let ends = decision["expires_at"].as_str().and_then(utc_millis).ok_or(Fault::Deny("approval_malformed"))?;
         Ok((by.to_owned(), ends))
     }
 
@@ -837,21 +779,17 @@ impl<'a> Broker<'a> {
         if self.a.is_revoked("tool-digest", &tool)? {
             return deny("tool_revoked");
         }
-        let Some(s) = self
-            .a
-            .get("SELECT * FROM sessions WHERE session_ref = ?", &[&session_ref], row)?
-            .filter(|s| !s.revoked)
-        else {
+        let Some(s) = self.a.get("SELECT * FROM sessions WHERE session_ref = ?", &[&session_ref], row)?.filter(|s| !s.revoked) else {
             return deny("session_revoked");
         };
         if now >= s.expires_at {
             return deny("session_expired");
         }
         self.actor_ok(&s.actor)?;
-        if let Some(w) = worktree {
-            if !self.lease_current(&w, token.unwrap_or(-1), &session_ref, now, m.epoch)? {
-                return deny("lease_not_current");
-            }
+        if let Some(w) = worktree
+            && !self.lease_current(&w, token.unwrap_or(-1), &session_ref, now, m.epoch)?
+        {
+            return deny("lease_not_current");
         }
         Ok(Live { operation, binding })
     }
@@ -859,7 +797,7 @@ impl<'a> Broker<'a> {
     /// Called by the code that performs the operation, immediately before it. `request` is what is about to be done; it
     /// must hash to what was allowed. Gives the operation.
     pub fn redeem(&self, grant_id: &str, request: &Value) -> Decided<String> {
-        self.decide("redeem", map(json!({ "grant": sha256_hex(grant_id) })), NORMAL, false, |now, m| {
+        self.decide("redeem", map(json!({ "grant": hash(grant_id) })), NORMAL, false, |now, m| {
             let g = self.live_grant(grant_id, "issued", now, m)?;
             if !well_formed(request) || request_binding(&request["permission"]).as_ref() != Some(&g.binding) {
                 return deny("grant_mismatch");
@@ -891,17 +829,11 @@ impl<'a> Broker<'a> {
     /// Replaces the reservation with what was used and gives the new sum. Works after a halt or expiry, because spent
     /// resources stay spent. A second call is refused. A grant that is never settled keeps its full reservation charged.
     pub fn settle(&self, grant_id: &str, actual: &Value) -> Decided<Limits> {
-        self.decide("settle", map(json!({ "grant": sha256_hex(grant_id) })), URGENT, false, |_, _| {
+        self.decide("settle", map(json!({ "grant": hash(grant_id) })), URGENT, false, |_, _| {
             let Some(actual) = Limits::from_value(actual) else {
                 return deny("request_malformed");
             };
-            let read = |r: &rusqlite::Row| {
-                Ok((
-                    r.get::<_, String>("state")?,
-                    r.get::<_, String>("session_ref")?,
-                    r.get::<_, String>("cost")?,
-                ))
-            };
+            let read = |r: &rusqlite::Row| Ok((r.get::<_, String>("state")?, r.get::<_, String>("session_ref")?, r.get::<_, String>("cost")?));
             let Some((state, session_ref, cost)) = self.a.get("SELECT * FROM grants WHERE grant_id = ?", &[&grant_id], read)? else {
                 return deny("grant_unknown");
             };
@@ -909,22 +841,14 @@ impl<'a> Broker<'a> {
                 return deny("grant_not_active");
             }
             let gone = Fault::Authority("authority_unavailable");
-            let s = self
-                .a
-                .get("SELECT * FROM sessions WHERE session_ref = ?", &[&session_ref], row)?
-                .ok_or(gone)?;
+            let s = self.a.get("SELECT * FROM sessions WHERE session_ref = ?", &[&session_ref], row)?.ok_or(gone)?;
             // A sum that no longer fits stays at the top, so the budget is spent and not free again.
             let (mut used, before) = (actual, limits(&s.used)?);
             for (n, b) in used.0.iter_mut().zip(before.0) {
                 *n = n.saturating_add(b).min(MAX_SAFE);
             }
-            let reserved = limits(&s.reserved)?
-                .minus(limits(&cost)?)
-                .ok_or(Fault::Authority("authority_unavailable"))?;
-            self.a.run(
-                "UPDATE sessions SET used = ?, reserved = ? WHERE session_ref = ?",
-                &[&store(used)?, &store(reserved)?, &session_ref],
-            )?;
+            let reserved = limits(&s.reserved)?.minus(limits(&cost)?).ok_or(Fault::Authority("authority_unavailable"))?;
+            self.a.run("UPDATE sessions SET used = ?, reserved = ? WHERE session_ref = ?", &[&store(used)?, &store(reserved)?, &session_ref])?;
             self.a.run("UPDATE grants SET state = 'settled' WHERE grant_id = ?", &[&grant_id])?;
             Ok((json!({ "used": actual.to_value() }), used))
         })
@@ -937,14 +861,13 @@ impl<'a> Broker<'a> {
         // On a full disk the halt itself may still work.
         let _ = self.a.announce_stop();
         let mut stops = vec![];
-        let id = self.admin("halt", by, json!({ "reason": sha256_hex(reason) }), HALTS, |_| {
+        let id = self.admin("halt", by, json!({ "reason": hash(reason) }), HALTS, |_| {
             // Whoever asks after this moment has to finish their own stop.
             stops = self.a.stops();
             self.a.run("UPDATE meta SET halted = 1", &[])?;
             self.a.bump_epoch()?;
             // The new epoch has ended all of these. Damage to their tables must not keep the halt from becoming durable.
-            self.a
-                .tidy("UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed')", &[])?;
+            self.a.tidy("UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed')", &[])?;
             self.a.tidy("UPDATE leases SET state = 'released' WHERE state = 'active'", &[])?;
             self.a.tidy("UPDATE sessions SET revoked = 1", &[])
         })?;
@@ -954,26 +877,21 @@ impl<'a> Broker<'a> {
         Ok(id)
     }
 
+    /// Withdraws an actor, a key, a tool, an approval or a record, and everything that rests on it.
     pub fn revoke(&self, kind: &str, id: &str, by: &str, reason: &str) -> Result<Option<String>> {
         if !REVOCABLE.contains(&kind) || id.is_empty() || id.len() > 256 {
             return Err(Fault::Authority("revocation_invalid"));
         }
         let short: String = reason.chars().take(64).collect();
-        self.admin(
-            "revoke",
-            by,
-            json!({ "kind": kind, "id": sha256_hex(id), "reason": sha256_hex(reason) }),
-            URGENT,
-            |now| {
-                self.a
-                    .run("INSERT OR IGNORE INTO anchor.revoked VALUES (?, ?, ?, ?)", &[&kind, &id, &short, &now])?;
-                self.a.must(self.a.is_revoked(kind, id)?)
-            },
-        )
+        self.admin("revoke", by, json!({ "kind": kind, "id": hash(id), "reason": hash(reason) }), URGENT, |now| {
+            self.a.run("INSERT OR IGNORE INTO anchor.revoked VALUES (?, ?, ?, ?)", &[&kind, &id, &short, &now])?;
+            self.a.must(self.a.is_revoked(kind, id)?)
+        })
     }
 
+    /// Ends one session with its grants and leases.
     pub fn revoke_session(&self, session_ref: &str, by: &str) -> Result<Option<String>> {
-        self.admin("session.revoke", by, json!({ "session": sha256_hex(session_ref) }), URGENT, |_| {
+        self.admin("session.revoke", by, json!({ "session": hash(session_ref) }), URGENT, |_| {
             // On damaged tables this halts everything instead, see Authority::tx().
             self.a.tidy("UPDATE sessions SET revoked = 1 WHERE session_ref = ?", &[&session_ref])?;
             self.a.tidy("UPDATE grants SET state = 'revoked' WHERE session_ref = ? AND state IN ('issued','redeemed')", &[&session_ref])?;
@@ -1001,12 +919,7 @@ impl<'a> Broker<'a> {
 
     // ---------------------------------------------------------- restart
     fn signed_by(&self, approval: &Value, operation: &str, binding: &str, now: i64, m: &Meta) -> Result<String> {
-        let expected = Expected {
-            actor: None,
-            operation,
-            subject_kind: "permission",
-            binding,
-        };
+        let expected = Expected { actor: None, operation, subject_kind: "permission", binding };
         if let Some(why) = self.approval_problem(approval, expected, None, now, m)? {
             return deny(why);
         }
@@ -1018,11 +931,7 @@ impl<'a> Broker<'a> {
     pub fn clock_binding(&self, to: &str) -> Result<Binding> {
         let m = self.a.read(|| self.a.meta())?;
         let v = json!({ "operation": "clock_reset", "epoch": m.epoch, "ahead": m.last_seen_ms, "to": to, "policy": self.policy.digest });
-        Ok(Binding {
-            epoch: m.epoch,
-            policy_digest: self.policy.digest.clone(),
-            digest: digest(&v)?,
-        })
+        Ok(Binding { epoch: m.epoch, policy_digest: self.policy.digest.clone(), digest: digest(&v)? })
     }
     /// Works only while halted, and leaves everything halted: work starts again with [`Broker::resume`] and its own signature.
     pub fn reset_clock(&self, approval: &Value, to: &str) -> Decided<()> {
@@ -1046,12 +955,9 @@ impl<'a> Broker<'a> {
     pub fn resume_binding(&self) -> Result<Binding> {
         let epoch = self.a.meta()?.epoch;
         let v = json!({ "operation": "authority_resume", "epoch": epoch, "policy": self.policy.digest });
-        Ok(Binding {
-            epoch,
-            policy_digest: self.policy.digest.clone(),
-            digest: digest(&v)?,
-        })
+        Ok(Binding { epoch, policy_digest: self.policy.digest.clone(), digest: digest(&v)? })
     }
+    /// Ends a halt, with the approval of a person for exactly this state.
     pub fn resume(&self, approval: &Value) -> Decided<()> {
         let _ = self.a.record_refusals();
         self.decide("resume", Map::new(), NORMAL, false, |now, m| {
@@ -1073,41 +979,29 @@ impl<'a> Broker<'a> {
     /// One active writer for each worktree. An expired lease may be taken over; its token is then dead.
     pub fn acquire_lease(&self, session: &str, worktree_id: &str, base_sha: &str, ttl_ms: i64) -> Decided<Lease> {
         let ok = is_id(worktree_id) && is_revision(base_sha) && is_count(ttl_ms) && ttl_ms > 0;
-        self.decide(
-            "lease.acquire",
-            map(json!({ "worktree": ok.then(|| sha256_hex(worktree_id)) })),
-            NORMAL,
-            false,
-            |now, m| {
-                if !ok || ttl_ms > self.policy.grant_max_ttl_ms {
-                    return deny("request_malformed");
-                }
-                let s = self.session(session, now, m)?;
-                if s.duty != "write" {
-                    return deny("operation_not_allowed");
-                }
-                let held = "SELECT 1 FROM leases WHERE worktree_id = ? AND state = 'active' AND epoch = ? AND expires_at > ?";
-                if self.a.exists(held, &[&worktree_id, &m.epoch, &now])? {
-                    return deny("lease_not_current");
-                }
-                let fencing_token = self.a.next_fence()?;
-                let expires_at = (now + ttl_ms).min(s.expires_at);
-                self.a.run(
-                    "INSERT OR REPLACE INTO leases VALUES (?, ?, ?, ?, ?, ?, ?, 'active')",
-                    &[&worktree_id, &s.actor, &s.session_ref, &base_sha, &fencing_token, &m.epoch, &expires_at],
-                )?;
-                let audit = json!({ "session": s.session_ref, "fencing_token": fencing_token });
-                let lease = Lease {
-                    worktree_id: worktree_id.to_owned(),
-                    holder: s.actor,
-                    base_sha: base_sha.to_owned(),
-                    fencing_token,
-                    epoch: m.epoch,
-                    expires_at,
-                };
-                Ok((audit, lease))
-            },
-        )
+        self.decide("lease.acquire", map(json!({ "worktree": ok.then(|| hash(worktree_id)) })), NORMAL, false, |now, m| {
+            if !ok || ttl_ms > self.policy.grant_max_ttl_ms {
+                return deny("request_malformed");
+            }
+            let s = self.session(session, now, m)?;
+            if s.duty != "write" {
+                return deny("operation_not_allowed");
+            }
+            let held = "SELECT 1 FROM leases WHERE worktree_id = ? AND state = 'active' AND epoch = ? AND expires_at > ?";
+            if self.a.exists(held, &[&worktree_id, &m.epoch, &now])? {
+                return deny("lease_not_current");
+            }
+            let fencing_token = self.a.next_fence()?;
+            let expires_at = (now + ttl_ms).min(s.expires_at);
+            self.a.run(
+                "INSERT OR REPLACE INTO leases VALUES (?, ?, ?, ?, ?, ?, ?, 'active')",
+                &[&worktree_id, &s.actor, &s.session_ref, &base_sha, &fencing_token, &m.epoch, &expires_at],
+            )?;
+            let audit = json!({ "session": s.session_ref, "fencing_token": fencing_token });
+            let lease =
+                Lease { worktree_id: worktree_id.to_owned(), holder: s.actor, base_sha: base_sha.to_owned(), fencing_token, epoch: m.epoch, expires_at };
+            Ok((audit, lease))
+        })
     }
     fn lease_op<T>(&self, event: &str, l: Held, mut f: impl FnMut(i64, &Row) -> Result<T>) -> Decided<T> {
         self.decide(event, Map::new(), NORMAL, false, |now, m| {
@@ -1125,17 +1019,13 @@ impl<'a> Broker<'a> {
                 return deny("request_malformed");
             }
             let expires_at = (now + ttl_ms).min(s.expires_at);
-            self.a
-                .run("UPDATE leases SET expires_at = ? WHERE worktree_id = ?", &[&expires_at, &l.worktree_id])?;
+            self.a.run("UPDATE leases SET expires_at = ? WHERE worktree_id = ?", &[&expires_at, &l.worktree_id])?;
             Ok(expires_at)
         })
     }
+    /// Gives the lease back.
     pub fn release_lease(&self, l: Held) -> Decided<()> {
-        self.lease_op("lease.release", l, |_, _| {
-            self.a
-                .run("UPDATE leases SET state = 'released' WHERE worktree_id = ?", &[&l.worktree_id])
-                .map(|_| ())
-        })
+        self.lease_op("lease.release", l, |_, _| self.a.run("UPDATE leases SET state = 'released' WHERE worktree_id = ?", &[&l.worktree_id]).map(|_| ()))
     }
     /// The fencing check at the moment output is accepted. `accept` runs inside the transaction, so nobody else can take
     /// the worktree meanwhile.

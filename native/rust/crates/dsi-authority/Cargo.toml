@@ -1,26 +1,23 @@
 [package]
 name = "dsi-authority"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.85"
-publish = false
-description = "Durable, deny-by-default permission authority: sessions, grants, leases, revocation, audit and signed decisions."
+description = "The durable authority: sessions, grants, leases, withdrawal, audit and signed decisions. Everything is denied by default."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
 
 [dependencies]
-dsi-policy = { version = "=0.1.0", path = "../dsi-policy" }
+dsi-contracts.workspace = true
+dsi-policy = { path = "../dsi-policy" }
+# Not in the workspace yet. Asked for in #108.
 getrandom = "=0.4.4"
 rusqlite = { version = "=0.40.2", features = ["bundled"] }
-rustix = { version = "=1.1.7", features = ["fs", "time"] }
-serde_json = "=1.0.157"
-
-[lints.rust]
-unsafe_code = "forbid"
-
-[lints.clippy]
-all = { level = "deny", priority = -1 }
+rustix = { workspace = true, features = ["fs", "time"] }
+serde_json.workspace = true
 
 [dev-dependencies]
-tempfile = "=3.27.0"
+tempfile.workspace = true
 
-[profile.dev.package."*"]
-opt-level = 2
+[lints]
+workspace = true
