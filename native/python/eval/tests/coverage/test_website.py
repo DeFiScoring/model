@@ -290,8 +290,8 @@ class Live(Case):
     @needs_lending
     def test_the_readers_that_the_product_serves_before_and_after_the_fix(self):
         published = {
-            "before": "8f48df68415be05697e28bc867a0838b7e15c6d9b475173a36d33fa9addf4910",
-            "current": "33ccd0d2b54118e824fea57976bc19f032ced88cffd04716aec124969ada9027",
+            "before": "eac0eadb45eed4fd6176460b29a8c5284bc3c42c6dc818eb88537c3846ae817a",
+            "current": "34c49bd8e82622d30b2724a2659a91d6b1d04b264aa9892a93da647e5102653f",
         }
         results = {name: live.compare(CLONE, LegacyLending(), revision=name) for name in published}
         for name, r in results.items():
@@ -306,13 +306,24 @@ class Live(Case):
 
     @needs_website
     @needs_lending
-    def test_still_open_the_alert_check_ignores_the_saved_value(self):
-        c = live.compare(CLONE, LegacyLending(), runs=1)["cases"]
-        self.assertEqual(c["alert_state_nothing_answers"]["website"]["source"], "snapshot")
-        self.assertEqual(c["alert_state_collateral_unread"]["website"], {"hf": None, "source": None})
-        self.assertEqual(c["alert_state_healthy_chain_hides_the_unread_one"]["website"]["hf"], 3)
-        self.assertEqual(c["alert_compound_unread"]["website"]["stored"], 0)
-        self.assertEqual(c["alert_one_chain_unread"]["website"]["after_recovery"], 3)
+    def test_the_alert_check_uses_the_saved_value_or_says_partial_and_keeps_no_list(self):
+        c = {name: x["website"] for name, x in live.compare(CLONE, LegacyLending(), runs=1)["cases"].items()}
+        self.assertEqual(c["alert_state_nothing_answers"]["source"], "snapshot")
+        self.assertEqual(c["alert_state_collateral_unread"], {"hf": 1.02, "source": "snapshot"})
+        hidden = c["alert_state_healthy_chain_hides_the_unread_one"]
+        self.assertIs(hidden["partial"], True)
+        self.assertIs(hidden["fires"], False, "quiet, although the saved value is below the limit")
+        self.assertIsNone(c["alert_compound_unread"]["stored"])
+        self.assertEqual(c["alert_one_chain_unread"]["after_recovery"], 1.008)
+
+    def test_the_alert_rule_view(self):
+        def view(health, **rule):
+            return live._alert_rule([{"health": health, "rule": rule}])
+
+        health = {"healthFactor": 3, "source": "live"}
+        self.assertEqual(view(health, fire=False), {"hf": 3, "source": "live", "fires": False})
+        self.assertEqual(view({**health, "partial": True}, fire=True, reason="x"), {"hf": 3, "source": "live", "partial": True, "fires": True, "reason": "x"})
+        self.assertEqual(view(None, fire=False, reason=None), {"hf": None, "source": None, "fires": False, "reason": None})
 
     @needs_lending
     def test_the_stub_and_the_old_module_build_the_same_cases(self):
