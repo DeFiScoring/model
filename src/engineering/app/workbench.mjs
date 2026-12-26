@@ -14,6 +14,7 @@ import { TaskStore } from "../../orchestration/store.mjs";
 import { propose } from "../generate.mjs";
 import { makePatch, patchProblems, patched } from "../patch.mjs";
 import { environment, readTree } from "../replica.mjs";
+import { writerFiles, writerView } from "../restricted.mjs";
 import { securityReview, selectTests, verifyPatch } from "../review.mjs";
 import { referenceProblems } from "./documents.mjs";
 import { completion, family } from "./families.mjs";
@@ -110,7 +111,7 @@ export class Workbench {
     this.crash("while_writing", "writer");
     const feedback = { receipt: v.receipt && { result: v.receipt.result, failed: v.receipt.checks.filter((c) => c.outcome !== "passed").map((c) => c.id) }, objections: v.verdict?.objections ?? [], ci: v.analysis && { kind: v.analysis.kind } };
     // Copies: a writer cannot change the facts that the verifier uses later.
-    const made = await this.writer({ ...structuredClone({ dossier, tree, good, files, round, feedback, budget: task.budget, scope: task.scope }), task_id: id });
+    const made = await this.writer({ ...structuredClone({ dossier, tree: writerView(tree), good: writerView(good), files: writerFiles(files), round, feedback, budget: task.budget, scope: task.scope }), task_id: id });
     const why = this.stopped(); if (why) fail("refused", why);
     if (made?.method === null) throw new Escalation("writer_is_not_sure");
     if (!made?.changes?.size) throw new Escalation("writer_has_no_candidate");

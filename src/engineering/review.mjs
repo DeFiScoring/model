@@ -4,6 +4,7 @@ import { assertContract } from "../contracts/index.mjs";
 import { impact } from "../index/query.mjs";
 import { failuresOf, signatureOf } from "./failure.mjs";
 import { isVerifier, patchDigest, patchProblems, patched } from "./patch.mjs";
+import { repeated } from "./repeat.mjs";
 import { environment, readTree, runTestFile, withReplica } from "./replica.mjs";
 
 const slug = (p) => p.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -66,6 +67,12 @@ export function verifyPatch({ repo, task, patch, sealed, index, target, author, 
     rows = after.get(target.file).tests.map(({ name, state }) => ({ name, state }));
     const wanted = rows.filter((t) => t.name === target.test), fixed = wanted.length > 0 && wanted.every((t) => t.state === "passed");
     checks.push({ id: "check.passes-after", argv: null, required: true, outcome: fixed ? "passed" : after.get(target.file).state === "broken" ? "not_run" : "failed", exit_code: null, output_digest: after.get(target.file).output_digest });
+    // Only worth the time when the single runs already look right.
+    if (targetOnBase && fixed) {
+      const again = repeated({ name: task.target.repo, before: new Map([...tree.files, ...news]), after: patched(tree, patch), testFile: target.file, target });
+      add("same-answer-each-time", again.ok ? "passed" : "failed");
+      if (!again.ok) limitations.push(`The test does not decide: of ${again.rounds} runs each, it failed ${again.before_failed} times before the patch and passed ${again.after_passed} times after it.`);
+    }
     files.forEach((f, i) => {
       const [b, a] = [before.get(f), after.get(f)];
       const id = `test-${i}.${slug(f)}`;

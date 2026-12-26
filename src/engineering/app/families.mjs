@@ -61,9 +61,15 @@ export function template(id) {
 const added = (f) => f.diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1)).join("\n");
 const product = (p) => p.files.filter((f) => !isVerifier(f.path)), has = (re) => ({ patch }) => product(patch).some((f) => re.test(added(f)));
 const SQL = /^migrations\/(\d{4})_[a-z0-9_]+\.sql$/;
-const plain = (sql) => sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, " ").replace(/'(?:[^']|'')*'/g, "''").replace(/\s+/g, " ").toUpperCase();
+// One pass from left to right, as SQLite reads it. A comment sign inside a text is text, and a quote inside a comment is a comment.
+const plain = (sql) => sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m[0] === "-" || m[0] === "/" ? " " : m[0] === "'" ? "''" : `"${m.slice(1, -1).replace(/\W/g, "_")}"`)).replace(/\s+/g, " ").toUpperCase();
+/** UPDATE t SET a = value WHERE a IS NULL. It fills only what was empty. A second column would lose its old value. */
+const fillsEmpty = (s) => {
+  let flat = s; for (let was = ""; was !== flat;) { was = flat; flat = flat.replace(/\([^()]*\)/g, " "); }
+  const m = /^UPDATE \S+ SET (\S+) ?= ?([^,]+) WHERE (\S+) IS NULL$/.exec(flat); return m !== null && m[1] === m[3];
+};
 /** Statements that lose data, or that fail on a table with rows. Anything not listed as safe counts as unsafe. */
-export const unsafeStatements = (sql) => plain(sql).split(";").map((s) => s.trim()).filter(Boolean).filter((s) => !(/^CREATE (?:UNIQUE )?(?:TABLE|INDEX)\b/.test(s) && !/\bAS SELECT\b/.test(s)) && !(/^ALTER TABLE \S+ ADD (?:COLUMN )?/.test(s) && (!/\bNOT NULL\b/.test(s) || /\bDEFAULT (?!NULL\b)/.test(s))) && !/^UPDATE \S+ SET .+ WHERE .+ IS NULL$/.test(s));
+export const unsafeStatements = (sql) => plain(sql).split(";").map((s) => s.trim()).filter(Boolean).filter((s) => !(/^CREATE (?:UNIQUE )?(?:TABLE|INDEX)\b/.test(s) && !/\bAS SELECT\b/.test(s)) && !(/^ALTER TABLE \S+ ADD (?:COLUMN )?/.test(s) && (!/\bNOT NULL\b/.test(s) || /\bDEFAULT (?!NULL\b)/.test(s))) && !fillsEmpty(s));
 
 /** Each check answers one question about the finished patch: true means that the patch fails it. */
 const CHECKS = {
