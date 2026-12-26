@@ -1,0 +1,979 @@
+//! Turns one verified decision into at most one effect, and remembers it (#47).
+//!
+//! The records live in the broker's anchor file, for three reasons: they commit
+//! in the same transaction as the halt, the epoch and the revocations; a backup
+//! never contains them, so a restore cannot make a used decision fresh; and
+//! there is no second store that could disagree.
+//!
+//! ```text
+//! begin   verify, consume, record 'started'          one transaction
+//! check   immediately before the effect              still allowed?
+//! effect  outside any transaction
+//! finish  record 'done', 'not_done' or 'unknown'     one transaction
+//! ```
+//!
+//! A crash after begin leaves `started`. Nothing repeats the effect: somebody
+//! finds out what happened (`reconcile`), or a person states it (`resolve`).
+use crate::broker::map;
+use crate::fault::{error, Fault, Result};
+use crate::side_files::random_hex;
+use crate::store::{Authority, Chain, Meta, NORMAL, URGENT};
+use dsi_policy::approval::Expected;
+use dsi_policy::canonical::{digest, sha256_hex};
+use dsi_policy::decision::{check_decision, Accepted, Context as Checked, Reject, Request};
+use dsi_policy::error::{DsiError, Kind};
+use dsi_policy::policy::Policy;
+use dsi_policy::shapes::{as_count, is_reason};
+use dsi_policy::signing::base64_exact;
+use dsi_policy::time::utc_text;
+use dsi_policy::trust::Trust;
+use serde_json::{json, Map, Value};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+const DDL: &str = "
+CREATE TABLE anchor.trust (id INTEGER PRIMARY KEY CHECK (id = 1), epoch INTEGER NOT NULL, digest TEXT NOT NULL);
+CREATE TABLE anchor.operations (op_key TEXT NOT NULL, attempt INTEGER NOT NULL, decision_id TEXT NOT NULL UNIQUE, envelope_digest TEXT NOT NULL, operation TEXT NOT NULL, actor TEXT NOT NULL, reviewer TEXT NOT NULL,
+    keyid TEXT NOT NULL, assurance TEXT NOT NULL, epoch INTEGER NOT NULL, ends INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('started','done','not_done','unknown')), token_hash TEXT NOT NULL, started_at INTEGER NOT NULL,
+    deadline INTEGER NOT NULL, finished_at INTEGER, result_digest TEXT, code TEXT, conflict INTEGER NOT NULL DEFAULT 0, begin_audit TEXT NOT NULL, end_audit TEXT, PRIMARY KEY (op_key, attempt));
+";
+/// The code of a record whose service has not asked who decided.
+const UNASKED: &str = "authentication_missing";
+
+fn refuse<T>(code: &'static str) -> Result<T> {
+    Err(Fault::Deny(code))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Started,
+    Done,
+    NotDone,
+    Unknown,
+}
+impl State {
+    pub const fn name(self) -> &'static str {
+        match self {
+            State::Started => "started",
+            State::Done => "done",
+            State::NotDone => "not_done",
+            State::Unknown => "unknown",
+        }
+    }
+    pub fn from_text(s: &str) -> Option<Self> {
+        [State::Started, State::Done, State::NotDone, State::Unknown]
+            .into_iter()
+            .find(|x| x.name() == s)
+    }
+    fn open(self) -> bool {
+        matches!(self, State::Started | State::Unknown)
+    }
+}
+
+/// A refusal. `audit_id` is None when it could not be written down. It is still a refusal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    pub code: &'static str,
+    pub audit_id: Option<String>,
+}
+/// Lets its holder act once. The token is stored only as a digest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ticket {
+    pub op_key: String,
+    pub attempt: i64,
+    pub token: String,
+    pub deadline: i64,
+}
+#[derive(Clone, Debug)]
+pub enum Begun {
+    /// The only answer that lets anybody act. One decision gives at most one.
+    Started {
+        ticket: Ticket,
+        accepted: Box<Accepted>,
+    },
+    AlreadyDone {
+        op_key: String,
+        result_digest: Option<String>,
+    },
+    InProgress {
+        op_key: String,
+    },
+    Unknown {
+        op_key: String,
+    },
+}
+
+/// The request fields that the caller of an operation of the authority itself supplies.
+#[derive(Clone, Debug)]
+pub struct Context {
+    pub purpose: String,
+    pub actor: String,
+    pub task_id: String,
+    pub issue: i64,
+    pub repo: String,
+    pub revision: String,
+    pub authors: Vec<String>,
+}
+impl Context {
+    /// A request without a patch whose subject is also its input.
+    pub fn request(&self, operation: &str, audience: &str, subject_kind: &str, subject: &str) -> Request {
+        Request {
+            operation: operation.to_owned(),
+            audience: audience.to_owned(),
+            purpose: self.purpose.clone(),
+            actor: self.actor.clone(),
+            task_id: self.task_id.clone(),
+            issue: self.issue,
+            repo: self.repo.clone(),
+            revision: self.revision.clone(),
+            input_digest: subject.to_owned(),
+            patch_digest: None,
+            subject_kind: subject_kind.to_owned(),
+            subject_digest: subject.to_owned(),
+            authors: self.authors.clone(),
+        }
+    }
+}
+
+/// An effect that the ledger may run.
+pub trait Effect {
+    /// Only effects inside this host or a simulation. A real external one is refused before the decision is used.
+    fn external(&self) -> bool {
+        false
+    }
+    /// The service has to check who decided. Until it calls [`Act::confirm`], the record says that it did not.
+    fn asks(&self) -> bool {
+        false
+    }
+    fn perform(&mut self, act: &Act) -> std::result::Result<Value, DsiError>;
+    /// Tells after a failure what happened. `Done` and `NotDone` count; anything else is unknown.
+    fn probe(&mut self) -> State {
+        State::Unknown
+    }
+}
+/// What an effect gets to work with.
+pub struct Act<'a> {
+    ledger: &'a Ledger<'a>,
+    pub ticket: &'a Ticket,
+    pub decision: &'a Value,
+    ends: Instant,
+}
+impl Act<'_> {
+    /// Ask immediately before the point of no return. An error means: do not act.
+    pub fn check(&self) -> std::result::Result<(), DsiError> {
+        self.ledger.check(self.ticket).map_or(Ok(()), |r| Err(error(r.code)))
+    }
+    pub fn confirm(&self) -> std::result::Result<(), DsiError> {
+        self.ledger.confirm(self.ticket)
+    }
+    /// The same for every attempt at this effect.
+    pub fn idempotency_key(&self) -> &str {
+        &self.ticket.op_key
+    }
+    /// The time that is left. Zero means: stop.
+    pub fn remaining(&self) -> Duration {
+        self.ends.saturating_duration_since(Instant::now())
+    }
+}
+/// How [`Ledger::run`] ended.
+#[derive(Clone, Debug)]
+pub enum Ran {
+    Refused(Refused),
+    /// Somebody else has this effect, or had it. Nothing ran.
+    NotStarted(Begun),
+    Ended {
+        state: State,
+        code: Option<&'static str>,
+        result: Option<Value>,
+        op_key: String,
+        assurance: &'static str,
+    },
+}
+
+#[derive(Clone, Debug)]
+struct Row {
+    op_key: String,
+    attempt: i64,
+    decision_id: String,
+    operation: String,
+    actor: String,
+    reviewer: String,
+    keyid: String,
+    assurance: String,
+    epoch: i64,
+    state: State,
+    token_hash: String,
+    started_at: i64,
+    deadline: i64,
+    result_digest: Option<String>,
+    code: Option<String>,
+    conflict: bool,
+    begin_audit: String,
+    end_audit: Option<String>,
+}
+fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
+    let state: String = r.get("state")?;
+    Ok(Row {
+        op_key: r.get("op_key")?,
+        attempt: r.get("attempt")?,
+        decision_id: r.get("decision_id")?,
+        operation: r.get("operation")?,
+        actor: r.get("actor")?,
+        reviewer: r.get("reviewer")?,
+        keyid: r.get("keyid")?,
+        assurance: r.get("assurance")?,
+        epoch: r.get("epoch")?,
+        // The table allows no other state. If one is there all the same, nobody knows what happened.
+        state: State::from_text(&state).unwrap_or(State::Unknown),
+        token_hash: r.get("token_hash")?,
+        started_at: r.get("started_at")?,
+        deadline: r.get("deadline")?,
+        result_digest: r.get("result_digest")?,
+        code: r.get("code")?,
+        conflict: r.get::<_, i64>("conflict")? != 0,
+        begin_audit: r.get("begin_audit")?,
+        end_audit: r.get("end_audit")?,
+    })
+}
+
+struct Outcome<'a> {
+    result_digest: Option<&'a str>,
+    code: Option<&'a str>,
+    by: &'a str,
+    /// Somebody else than the executor says so.
+    found: bool,
+}
+
+/// The statement of an envelope that has been verified before. Null when it is no such thing.
+pub(crate) fn statement(e: &Value) -> Value {
+    e["payload"]
+        .as_str()
+        .and_then(base64_exact)
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or(Value::Null)
+}
+
+pub struct Ledger<'a> {
+    a: &'a Authority,
+    trust: RefCell<Rc<Trust>>,
+    max_backward_ms: i64,
+}
+
+impl<'a> Ledger<'a> {
+    /// The first policy of a new authority is host configuration. Every later one needs [`Ledger::adopt_policy`].
+    pub fn install(a: &'a Authority, trust: Trust) -> std::result::Result<Self, DsiError> {
+        a.tx(NORMAL, |now, m| {
+            if a.has_ledger("trust")? {
+                return Err(Fault::Authority("trust_policy_exists"));
+            }
+            a.create_tables(DDL)?;
+            a.run("INSERT INTO anchor.trust VALUES (1, ?, ?)", &[&trust.epoch, &trust.digest])?;
+            let at = now.unwrap_or(0).max(m.last_seen_ms);
+            a.audit(json!({ "at": at, "event": "trust.install", "policy": trust.digest, "trust_epoch": trust.epoch, "code": "done" }))
+        })?;
+        Self::open(a, trust)
+    }
+    pub fn open(a: &'a Authority, trust: Trust) -> std::result::Result<Self, DsiError> {
+        if !a.has_ledger("trust")? {
+            return Err(error("trust_policy_missing"));
+        }
+        let l = Self {
+            a,
+            trust: RefCell::new(Rc::new(trust)),
+            max_backward_ms: Policy::shipped().max_backward_ms,
+        };
+        if !l.is_current()? {
+            return Err(error("trust_policy_not_current"));
+        }
+        Ok(l)
+    }
+    pub fn trust(&self) -> Rc<Trust> {
+        Rc::clone(&self.trust.borrow())
+    }
+    pub fn authority(&self) -> &Authority {
+        self.a
+    }
+    /// Another process can adopt a new policy at any time.
+    pub(crate) fn is_current(&self) -> Result<bool> {
+        let t = self.trust.borrow();
+        self.a
+            .exists("SELECT 1 FROM anchor.trust WHERE epoch = ? AND digest = ?", &[&t.epoch, &t.digest])
+    }
+}
+
+type Revoked<'b> = &'b dyn Fn(&str, &str) -> Result<bool>;
+
+impl<'a> Ledger<'a> {
+    fn check_now(&self, envelope: &Value, request: &Request, now: i64, epoch: i64) -> Result<std::result::Result<Accepted, &'static str>> {
+        let trust = self.trust();
+        let revoked: Revoked = &|k, i| self.a.is_revoked(k, i);
+        match check_decision(
+            envelope,
+            request,
+            &Checked {
+                trust: &trust,
+                authority_epoch: epoch,
+                now,
+                revoked,
+            },
+        ) {
+            Ok(a) => Ok(Ok(a)),
+            Err(Reject::Code(c)) => Ok(Err(c)),
+            Err(Reject::Unreadable(e)) => Err(e),
+        }
+    }
+    /// For a restart or a clock reset, which the ledger cannot record because it is halted then.
+    pub(crate) fn authority_problem(&self, envelope: &Value, request: &Request, now: i64, epoch: i64) -> Result<Option<&'static str>> {
+        if !self.is_current()? {
+            return Ok(Some("approver_not_authorized"));
+        }
+        Ok(self.check_now(envelope, request, now, epoch)?.err().map(|_| "approval_mismatch"))
+    }
+
+    /// One transaction. A refusal rolls back, then is audited by itself. The clock never runs backwards for a decision.
+    fn tx<T>(&self, event: &str, fields: &Map<String, Value>, mut f: impl FnMut(i64, &Meta) -> Result<T>) -> std::result::Result<T, Refused> {
+        let run = self.a.tx(NORMAL, |now, m| {
+            let Some(now) = now.filter(|n| *n >= m.last_seen_ms - self.max_backward_ms) else {
+                return refuse("clock_invalid");
+            };
+            self.a.observe_time(now)?;
+            f(now.max(m.last_seen_ms), m)
+        });
+        let code = match run {
+            Ok(x) => return Ok(x),
+            Err(Fault::Deny(c) | Fault::Authority(c @ ("halted" | "authority_busy"))) => c,
+            Err(_) => "authority_unavailable",
+        };
+        let entry = |at: i64| {
+            let mut e = fields.clone();
+            e.extend([
+                ("at".to_owned(), at.into()),
+                ("event".to_owned(), event.into()),
+                ("code".to_owned(), code.into()),
+            ]);
+            Value::Object(e)
+        };
+        let written = self.a.tx(NORMAL, |now, m| {
+            let now = now.filter(|_| code != "clock_invalid");
+            if let Some(t) = now {
+                self.a.observe_time(t)?;
+            }
+            self.a.audit(entry(now.unwrap_or(0).max(m.last_seen_ms)))
+        });
+        let audit_id = match written {
+            Ok(id) => id,
+            Err(e) => {
+                // Otherwise nothing can be recorded. It is still a refusal.
+                if code == "halted" || e.code() == "halted" {
+                    self.a.note_refusal(entry(0));
+                }
+                None
+            }
+        };
+        Err(Refused { code, audit_id })
+    }
+    /// Only registered names and digests reach the audit.
+    fn fields(r: Option<&Request>) -> Map<String, Value> {
+        map(match r.filter(|r| r.is_valid()) {
+            Some(r) => json!({ "operation": r.operation, "op": r.operation_key(), "task": sha256_hex(&r.task_id) }),
+            None => json!({ "operation": null, "op": null, "task": null }),
+        })
+    }
+    fn last(&self, op_key: &str) -> Result<Option<Row>> {
+        self.a.get(
+            "SELECT * FROM anchor.operations WHERE op_key = ? ORDER BY attempt DESC LIMIT 1",
+            &[&op_key],
+            row,
+        )
+    }
+    /// Who wrote for this task according to the broker, on top of what the caller says.
+    fn with_writers(&self, r: &Request) -> Result<Request> {
+        let mut r = r.clone();
+        for w in self
+            .a
+            .all("SELECT actor FROM duties WHERE task_id = ? AND duty = 'write'", &[&r.task_id], |x| {
+                x.get::<_, String>(0)
+            })?
+        {
+            if !r.authors.contains(&w) {
+                r.authors.push(w);
+            }
+        }
+        Ok(r)
+    }
+
+    fn begin_in(&self, envelope: &Value, request: Option<&Request>, now: i64, m: &Meta) -> Result<Begun> {
+        if m.halted {
+            return refuse("halted");
+        }
+        if !self.is_current()? {
+            return refuse("trust_policy_changed");
+        }
+        let Some(request) = request.filter(|r| r.is_valid()) else {
+            return refuse("request_malformed");
+        };
+        let accepted = match self.check_now(envelope, &self.with_writers(request)?, now, m.epoch)? {
+            Ok(a) => a,
+            Err(code) => return refuse(code),
+        };
+        let op_key = request.operation_key();
+        let last = self.last(&op_key)?;
+        // A second delivery learns the state. It never runs the effect.
+        match last.as_ref().map(|l| l.state) {
+            Some(State::Done) => {
+                return Ok(Begun::AlreadyDone {
+                    op_key,
+                    result_digest: last.and_then(|l| l.result_digest),
+                })
+            }
+            Some(State::Unknown) => return Ok(Begun::Unknown { op_key }),
+            Some(State::Started) => return Ok(Begun::InProgress { op_key }),
+            Some(State::NotDone) | None => {}
+        }
+        let id = accepted.decision_id();
+        if self.a.exists("SELECT 1 FROM anchor.operations WHERE decision_id = ?", &[&id])?
+            || self.a.exists("SELECT 1 FROM approvals_used WHERE approval_id = ?", &[&id])?
+        {
+            return refuse("decision_used");
+        }
+        let token = random_hex(32)?;
+        let attempt = last.map_or(0, |l| l.attempt) + 1;
+        let ends = accepted.expires_at();
+        let trust = self.trust();
+        let max_run = trust.limit(&request.operation).map_or(0, |l| l.max_run_ms);
+        let deadline = (now + max_run).min(ends);
+        let envelope_digest = digest(envelope)?;
+        let mut e = Self::fields(Some(request));
+        e.extend(map(json!({
+            "at": now, "event": "operation.begin", "attempt": attempt, "actor": request.actor, "reviewer": accepted.reviewer(),
+            "decision": sha256_hex(id), "envelope": envelope_digest, "assurance": accepted.assurance, "code": "allowed",
+        })));
+        let audit = self.a.audit(Value::Object(e))?;
+        self.a.run(
+            "INSERT INTO anchor.operations (op_key, attempt, decision_id, envelope_digest, operation, actor, reviewer, keyid, assurance, epoch, ends, state, token_hash, started_at, deadline, begin_audit) VALUES (?,?,?,?,?,?,?,?,?,?,?,'started',?,?,?,?)",
+            &[
+                &op_key, &attempt, &id, &envelope_digest, &request.operation, &request.actor, &accepted.reviewer(), &accepted.keyid, &accepted.assurance,
+                &m.epoch, &ends, &sha256_hex(&token), &now, &deadline, &audit,
+            ],
+        )?;
+        Ok(Begun::Started {
+            ticket: Ticket {
+                op_key,
+                attempt,
+                token,
+                deadline,
+            },
+            accepted: Box::new(accepted),
+        })
+    }
+
+    /// Verifies and consumes. With `asks` the record counts as unauthenticated until [`Ledger::confirm`].
+    /// A request that is None was malformed, and that refusal is audited too.
+    pub fn begin(&self, envelope: &Value, request: Option<&Request>, asks: bool) -> std::result::Result<Begun, Refused> {
+        self.tx("operation.begin", &Self::fields(request), |now, m| {
+            let b = self.begin_in(envelope, request, now, m)?;
+            if let (Begun::Started { ticket: t, .. }, true) = (&b, asks) {
+                self.a.run(
+                    "UPDATE anchor.operations SET code = ? WHERE op_key = ? AND attempt = ?",
+                    &[&UNASKED, &t.op_key, &t.attempt],
+                )?;
+            }
+            Ok(b)
+        })
+    }
+
+    /// Whether this decision would count now. Uses nothing up and records nothing, so it permits no effect.
+    pub fn verify(&self, envelope: &Value, request: Option<&Request>) -> std::result::Result<Accepted, &'static str> {
+        if self.a.stopping() {
+            return Err("halted");
+        }
+        let asked = self.a.read(|| {
+            let m = self.a.same_moment()?;
+            if m.halted {
+                return refuse("halted");
+            }
+            if !self.is_current()? {
+                return refuse("trust_policy_changed");
+            }
+            let Some(now) = self.a.now().filter(|n| *n >= m.last_seen_ms - self.max_backward_ms) else {
+                return refuse("clock_invalid");
+            };
+            let Some(r) = request.filter(|r| r.is_valid()) else {
+                return refuse("request_malformed");
+            };
+            self.check_now(envelope, &self.with_writers(r)?, now.max(m.last_seen_ms), m.epoch)
+        });
+        match asked {
+            Ok(r) => r,
+            Err(Fault::Deny(c)) => Err(c),
+            Err(_) => Err("authority_unavailable"),
+        }
+    }
+
+    fn of_ticket(&self, t: &Ticket) -> Result<Option<Row>> {
+        let r = self.a.get(
+            "SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?",
+            &[&t.op_key, &t.attempt],
+            row,
+        )?;
+        Ok(r.filter(|r| r.token_hash == sha256_hex(&t.token)))
+    }
+    /// Why a started operation may no longer have its effect, or None.
+    fn lost(&self, r: &Row, now: i64, epoch: i64) -> Result<Option<&'static str>> {
+        if r.state != State::Started {
+            return Ok(Some("operation_not_started"));
+        }
+        if r.epoch != epoch {
+            return Ok(Some("authority_epoch_changed"));
+        }
+        if !self.is_current()? {
+            return Ok(Some("trust_policy_changed"));
+        }
+        if now >= r.deadline {
+            return Ok(Some("operation_deadline"));
+        }
+        if let Some(why) = self.withdrawn(r)? {
+            return Ok(Some(why));
+        }
+        Ok(self.any_revoked(&r.actor)?.then_some("actor_withdrawn"))
+    }
+    fn any_revoked(&self, id: &str) -> Result<bool> {
+        for n in self.trust().aliases_of(id) {
+            if self.a.is_revoked("actor", &n)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    /// Whether the signature behind a record has been withdrawn, by revocation or by a newer trust policy.
+    fn withdrawn(&self, r: &Row) -> Result<Option<&'static str>> {
+        let trust = self.trust();
+        let Some(key) = trust.key_of(&r.keyid).filter(|k| k.active) else {
+            return Ok(Some("key_withdrawn"));
+        };
+        if self.a.is_revoked("signing-key", &r.keyid)? || self.a.is_revoked("actor", &key.issuer)? {
+            return Ok(Some("key_withdrawn"));
+        }
+        if !trust.principal(&r.reviewer).is_some_and(|p| p.active) || self.any_revoked(&r.reviewer)? {
+            return Ok(Some("reviewer_withdrawn"));
+        }
+        Ok(self.a.is_revoked("approval", &r.decision_id)?.then_some("decision_revoked"))
+    }
+    /// For a decision that others rely on later, such as a rights grant: None while it is recorded as done and nobody
+    /// has withdrawn it. Uses nothing up. The executor who recorded it does not matter any more.
+    pub fn standing(&self, request: Option<&Request>) -> Option<&'static str> {
+        if self.a.stopping() {
+            return Some("halted");
+        }
+        let asked = self.a.read(|| {
+            if self.a.same_moment()?.halted {
+                return Ok(Some("halted"));
+            }
+            if !self.is_current()? {
+                return Ok(Some("trust_policy_changed"));
+            }
+            let r = match request.filter(|r| r.is_valid()) {
+                Some(r) => self.last(&r.operation_key())?,
+                None => None,
+            };
+            match r.filter(|r| r.state == State::Done && !r.conflict) {
+                Some(r) => self.withdrawn(&r),
+                None => Ok(Some("not_recorded")),
+            }
+        });
+        asked.unwrap_or(Some("authority_unavailable"))
+    }
+
+    /// None while the effect may still happen. Call it immediately before the point of no return.
+    pub fn check(&self, t: &Ticket) -> Option<Refused> {
+        let out = self.tx("operation.check", &Map::new(), |now, m| {
+            let Some(r) = self.of_ticket(t)? else {
+                return refuse("operation_unknown");
+            };
+            if m.halted {
+                return refuse("halted");
+            }
+            self.lost(&r, now, m.epoch)?.map_or(Ok(()), refuse)
+        });
+        out.err()
+    }
+
+    /// Recording what happened needs no authority: it works while halted and with a wrong clock. None means that the
+    /// executor may still be about to act.
+    fn record(&self, op_key: &str, attempt: i64, mut state: State, o: &Outcome, now: Option<i64>, m: &Meta) -> Result<Option<State>> {
+        let at = now.unwrap_or(0).max(m.last_seen_ms);
+        let Some(cur) = self.a.get(
+            "SELECT * FROM anchor.operations WHERE op_key = ? AND attempt = ?",
+            &[&op_key, &attempt],
+            row,
+        )?
+        else {
+            return refuse("operation_unknown");
+        };
+        if cur.state == State::Done || cur.state == state {
+            return Ok(Some(cur.state));
+        }
+        // The service has not asked who decided, or nobody knows that it did. Even if the effect is there, it must never
+        // count as signed. Somebody has to remove it and record `not_done`. The mark stays then, for a service that
+        // stores something late.
+        let unasked = cur.code.as_deref() == Some(UNASKED);
+        if unasked && state == State::Done {
+            state = State::Unknown;
+        }
+        if cur.state == state {
+            return Ok(Some(state));
+        }
+        // Before the deadline the executor may still be about to act, so nobody else may say that it did not.
+        if o.found && state == State::NotDone && cur.state == State::Started && at < cur.deadline {
+            return Ok(None);
+        }
+        // The effect did happen although somebody had recorded that it did not.
+        let conflict = cur.state == State::NotDone;
+        let code = if unasked && state == State::Unknown {
+            UNASKED
+        } else {
+            o.code.unwrap_or(state.name())
+        };
+        let audit = self.a.audit(json!({
+            "at": at, "event": if conflict { "operation.conflict" } else { "operation.end" }, "op": op_key, "attempt": attempt, "state": state.name(),
+            "by": o.by, "result": o.result_digest, "code": code,
+        }))?;
+        let kept = if unasked { Some(UNASKED) } else { o.code };
+        self.a.run(
+            "UPDATE anchor.operations SET state = ?, finished_at = ?, result_digest = ?, code = ?, conflict = MAX(conflict, ?), end_audit = ? WHERE op_key = ? AND attempt = ?",
+            &[&state.name(), &at, &o.result_digest, &kept, &conflict, &audit, &op_key, &attempt],
+        )?;
+        Ok(Some(state))
+    }
+    /// Gives the recorded state. On an error the record still says `started`.
+    pub fn finish(&self, t: &Ticket, state: State, result_digest: Option<&str>, code: Option<&str>) -> std::result::Result<State, DsiError> {
+        let bad_digest = result_digest.is_some_and(|d| !dsi_policy::shapes::is_digest(d));
+        if state == State::Started || bad_digest || code.is_some_and(|c| !is_reason(c)) {
+            return Err(DsiError::new(Kind::Usage, "operation_state"));
+        }
+        let Some(r) = self.of_ticket(t)? else {
+            return Err(error("operation_unknown"));
+        };
+        if state != State::Done && r.state != State::Started {
+            return Ok(r.state);
+        }
+        let o = Outcome {
+            result_digest: result_digest.filter(|_| state == State::Done),
+            code,
+            by: "executor",
+            found: false,
+        };
+        let recorded = self.a.tx(URGENT, |now, m| self.record(&r.op_key, r.attempt, state, &o, now, m))?;
+        Ok(recorded.unwrap_or(r.state))
+    }
+    /// The service has asked who decided. Once somebody has recorded how it ended, the service is too late and must not
+    /// store anything.
+    pub fn confirm(&self, t: &Ticket) -> std::result::Result<(), DsiError> {
+        self.a.tx(URGENT, |_, _| match self.of_ticket(t)?.filter(|r| r.state == State::Started) {
+            None => Err(Fault::Authority("operation_not_started")),
+            Some(r) => self
+                .a
+                .run(
+                    "UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?",
+                    &[&r.op_key, &r.attempt],
+                )
+                .map(|_| ()),
+        })?;
+        Ok(())
+    }
+
+    /// The whole flow for an effect inside this process.
+    pub fn run(&self, envelope: &Value, request: Option<&Request>, effect: &mut dyn Effect) -> Ran {
+        if effect.external() {
+            return Ran::Refused(Refused {
+                code: "real_effect_not_authorized",
+                audit_id: None,
+            });
+        }
+        let (t, accepted) = match self.begin(envelope, request, effect.asks()) {
+            Err(r) => return Ran::Refused(r),
+            Ok(Begun::Started { ticket, accepted }) => (ticket, accepted),
+            Ok(other) => return Ran::NotStarted(other),
+        };
+        let ended = |state, code, result| Ran::Ended {
+            state,
+            code,
+            result,
+            op_key: t.op_key.clone(),
+            assurance: accepted.assurance,
+        };
+        if let Some(why) = self.check(&t) {
+            return match self.finish(&t, State::NotDone, None, Some(why.code)) {
+                Ok(_) => ended(State::NotDone, Some(why.code), None),
+                Err(_) => ended(State::Unknown, Some("outcome_not_recorded"), None),
+            };
+        }
+        let left = self.a.meta().map_or(0, |m| t.deadline - m.last_seen_ms).max(0).unsigned_abs();
+        let act = Act {
+            ledger: self,
+            ticket: &t,
+            decision: accepted.decision(),
+            ends: Instant::now() + Duration::from_millis(left),
+        };
+        let (mut state, mut code, mut result) = match effect.perform(&act) {
+            Ok(v) => (State::Done, None, Some(v)),
+            Err(e) => {
+                let found = effect.probe();
+                let state = if matches!(found, State::Done | State::NotDone) {
+                    found
+                } else {
+                    State::Unknown
+                };
+                (state, Some(if is_reason(e.code) { e.code } else { "effect_failed" }), None)
+            }
+        };
+        let result_digest = result.as_ref().and_then(|v| digest(v).ok());
+        match self.finish(&t, state, result_digest.as_deref(), code) {
+            Err(_) => return ended(State::Unknown, Some("outcome_not_recorded"), None),
+            Ok(State::Unknown) if state == State::Done => (state, code, result) = (State::Unknown, Some(UNASKED), None),
+            Ok(_) => {}
+        }
+        ended(state, code, result.take())
+    }
+
+    /// After a crash or a lost reply: records what a probe of the target has found. Never repeats the effect. None means
+    /// that it is too early to say `not_done`.
+    pub fn reconcile(&self, op_key: &str, found: State, by: &str) -> std::result::Result<Option<State>, DsiError> {
+        let Some(r) = self.last(op_key)? else {
+            return Err(error("operation_unknown"));
+        };
+        if !r.state.open() || !matches!(found, State::Done | State::NotDone) {
+            return Ok(Some(r.state));
+        }
+        let by = sha256_hex(by);
+        let o = Outcome {
+            result_digest: None,
+            code: Some("reconciled"),
+            by: &by,
+            found: true,
+        };
+        Ok(self.a.tx(URGENT, |now, m| self.record(&r.op_key, r.attempt, found, &o, now, m))?)
+    }
+
+    /// What a person signs to state the outcome of an operation that nobody can probe. It names the attempt: a later one
+    /// can have ended differently.
+    pub fn resolution(&self, op_key: &str, state: State, c: &Context) -> Result<Request> {
+        let attempt = self.last(op_key)?.map_or(0, |r| r.attempt);
+        let v = json!({ "schema": "dsi.operation-resolution.v2", "op_key": op_key, "attempt": attempt, "state": state.name() });
+        Ok(c.request("operation_resolve", "authority", "receipt", &digest(&v)?))
+    }
+    /// Both records change in one transaction, so a crash leaves no half-used statement.
+    pub fn resolve(&self, op_key: &str, state: State, envelope: &Value, c: &Context) -> std::result::Result<State, Refused> {
+        let request = self.resolution(op_key, state, c).map_err(|e| Refused {
+            code: e.code(),
+            audit_id: None,
+        })?;
+        self.tx("operation.resolve", &Self::fields(Some(&request)), |now, m| {
+            let r = self
+                .last(op_key)?
+                .filter(|r| r.state.open() && matches!(state, State::Done | State::NotDone));
+            // Another attempt can have begun since the request was built.
+            let Some(r) = r.filter(|_| self.resolution(op_key, state, c).is_ok_and(|x| x.input_digest == request.input_digest)) else {
+                return refuse("operation_not_open");
+            };
+            // Whoever ran the operation does not also certify how it ended.
+            let mut request = request.clone();
+            if !request.authors.contains(&r.actor) {
+                request.authors.push(r.actor.clone());
+            }
+            let Begun::Started { ticket: t, accepted } = self.begin_in(envelope, Some(&request), now, m)? else {
+                return refuse("operation_not_open");
+            };
+            let o = Outcome {
+                result_digest: None,
+                code: Some("resolved_by_person"),
+                by: accepted.reviewer(),
+                found: true,
+            };
+            match self.record(&r.op_key, r.attempt, state, &o, Some(now), m)? {
+                None => return refuse("operation_still_running"),
+                Some(s) if s != state => return refuse(UNASKED),
+                Some(_) => {}
+            }
+            self.own_done(&t, now, m)?;
+            Ok(state)
+        })
+    }
+    /// The ledger itself was the effect.
+    fn own_done(&self, t: &Ticket, now: i64, m: &Meta) -> Result<()> {
+        let o = Outcome {
+            result_digest: None,
+            code: None,
+            by: "ledger",
+            found: false,
+        };
+        self.record(&t.op_key, t.attempt, State::Done, &o, Some(now), m).map(|_| ())
+    }
+
+    /// The request that a person signs under the policy in force to replace it.
+    pub fn policy_update(next: &Trust, c: &Context) -> Request {
+        c.request("trust_policy_update", "authority", "contract", &next.digest)
+    }
+    /// Adding trust needs a signature. Removing it does not: a revocation works at once.
+    pub fn adopt_policy(&self, next: Trust, envelope: &Value, c: &Context) -> std::result::Result<(), Refused> {
+        let request = Self::policy_update(&next, c);
+        self.tx("trust.update", &map(json!({ "policy": next.digest })), |now, m| {
+            if next.epoch != self.trust().epoch + 1 {
+                return refuse("trust_epoch_not_next");
+            }
+            // Never recorded before, so any other answer means that somebody else has this update.
+            let Begun::Started { ticket: t, accepted } = self.begin_in(envelope, Some(&request), now, m)? else {
+                return refuse("trust_policy_changed");
+            };
+            self.a
+                .run("UPDATE anchor.trust SET epoch = ?, digest = ?", &[&next.epoch, &next.digest])?;
+            self.a.audit(json!({
+                "at": now, "event": "trust.update", "policy": next.digest, "trust_epoch": next.epoch, "reviewer": accepted.reviewer(), "code": "done",
+            }))?;
+            self.own_done(&t, now, m)
+        })?;
+        *self.trust.borrow_mut() = Rc::new(next);
+        Ok(())
+    }
+
+    /// Why the broker must not take this envelope as an approval, or None. It has to be the one of an operation that the
+    /// ledger has started and that may still have its effect.
+    pub(crate) fn approval_problem(&self, e: &Value, x: Expected, permission: &Value, now: i64, epoch: i64) -> Result<Option<&'static str>> {
+        let Ok(d) = digest(e) else { return Ok(Some("approval_malformed")) };
+        let Some(r) = self.a.get("SELECT * FROM anchor.operations WHERE envelope_digest = ?", &[&d], row)? else {
+            return Ok(Some("approval_mismatch"));
+        };
+        if let Some(why) = self.lost(&r, now, epoch)? {
+            return Ok(Some(if why == "operation_deadline" {
+                "approval_expired"
+            } else {
+                "approval_mismatch"
+            }));
+        }
+        let s = statement(e);
+        let same = s["operation"] == x.operation
+            && s["actor"].as_str() == x.actor
+            && s["task_id"] == permission["task_id"]
+            && s["purpose"] == permission["purpose"]
+            && s["decision"]["subject"]["kind"] == x.subject_kind
+            && s["decision"]["subject"]["digest"] == x.binding;
+        Ok((!same).then_some("approval_mismatch"))
+    }
+
+    /// What is recorded for an operation, without using a decision. For a caller that lost the first reply.
+    pub fn outcome(&self, op_key: &str) -> Result<Option<(State, i64)>> {
+        self.a.read(|| Ok(self.last(op_key)?.map(|r| (r.state, r.attempt))))
+    }
+
+    /// For an operator. Digests, codes and registered names only.
+    pub fn report(&self) -> Result<Value> {
+        let mut out = self.a.read(|| {
+            let m = self.a.meta()?;
+            let trust = self.trust();
+            let rows = self.a.all("SELECT * FROM anchor.operations ORDER BY started_at, op_key, attempt", &[], row)?;
+            let mut counts = BTreeMap::from([("started", 0), ("done", 0), ("not_done", 0), ("unknown", 0)]);
+            let (mut open, mut doubtful) = (vec![], vec![]);
+            for r in &rows {
+                *counts.entry(r.state.name()).or_default() += 1;
+                if r.state.open() || r.conflict {
+                    let next = if r.conflict {
+                        "incident"
+                    } else if r.state == State::Started && m.last_seen_ms < r.deadline {
+                        "wait"
+                    } else {
+                        "reconcile_or_resolve"
+                    };
+                    open.push(json!({
+                        "op_key": r.op_key, "operation": r.operation, "state": if r.conflict { "conflict" } else { r.state.name() }, "reviewer": r.reviewer,
+                        "assurance": r.assurance, "started_at": utc_text(r.started_at), "next": next,
+                    }));
+                }
+                // Decisions that a key or a reviewer made before being withdrawn. A person has to look at these effects.
+                if r.state != State::NotDone && (self.a.is_revoked("signing-key", &r.keyid)? || self.any_revoked(&r.reviewer)?) {
+                    doubtful.push(r.op_key.clone());
+                }
+            }
+            Ok(json!({
+                "trust_epoch": trust.epoch, "trust_digest": trust.digest, "trust_current": self.is_current()?, "environment": trust.environment,
+                "halted": m.halted, "epoch": m.epoch, "counts": counts, "open": open, "doubtful": doubtful,
+            }))
+        })?;
+        out["stopping"] = self.a.stopping().into();
+        out["audit"] = self.verify_audit()?.to_value();
+        out["qualified"] = false.into();
+        Ok(out)
+    }
+
+    /// Every record has its audit entries, and every audited start or end has its record.
+    pub fn verify_audit(&self) -> Result<Verified> {
+        let seen: RefCell<BTreeMap<String, (String, i64)>> = RefCell::default();
+        let gaps: RefCell<Vec<(i64, i64)>> = RefCell::default();
+        let (mut missing, mut lost) = (BTreeSet::new(), BTreeSet::new());
+        let chain = self.a.verify_audit_with(
+            |e| {
+                let b = e.event();
+                if b["event"] == "recovered" {
+                    let n = as_count(&b["lost_audit_entries"]).unwrap_or(0);
+                    gaps.borrow_mut().push((e.seq - n - 1, n));
+                }
+                if let Some(n) = as_count(&b["attempt"]) {
+                    seen.borrow_mut().insert(e.id(), (b["op"].as_str().unwrap_or_default().to_owned(), n));
+                }
+            },
+            || {
+                let in_gap = |id: &str| {
+                    let n: i64 = id.split('-').nth(1).and_then(|n| n.parse().ok()).unwrap_or(-1);
+                    gaps.borrow().iter().any(|(after, lost)| n > *after && n <= after + lost)
+                };
+                let mut used = BTreeSet::new();
+                for r in self.a.all("SELECT * FROM anchor.operations", &[], row)? {
+                    let this = (r.op_key.clone(), r.attempt);
+                    for id in [Some(&r.begin_audit), r.end_audit.as_ref()] {
+                        let Some(id) = id else {
+                            if r.state != State::Started {
+                                missing.insert(r.op_key.clone());
+                            }
+                            continue;
+                        };
+                        match seen.borrow().get(id) {
+                            None if in_gap(id) => lost.insert(r.op_key.clone()),
+                            None => missing.insert(r.op_key.clone()),
+                            Some(b) if *b != this => missing.insert(r.op_key.clone()),
+                            Some(_) => false,
+                        };
+                        used.insert(this.clone());
+                    }
+                }
+                missing.extend(seen.borrow().values().filter(|b| !used.contains(b)).map(|b| b.0.clone()));
+                Ok(())
+            },
+        )?;
+        if !chain.ok() {
+            return Ok(Verified {
+                chain,
+                missing: BTreeSet::new(),
+                lost: BTreeSet::new(),
+            });
+        }
+        Ok(Verified { chain, missing, lost })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verified {
+    pub chain: Chain,
+    /// Operations whose record and audit entries do not belong together.
+    pub missing: BTreeSet<String>,
+    /// Operations whose entries went with a restored copy. A recovery entry accounts for them.
+    pub lost: BTreeSet<String>,
+}
+impl Verified {
+    pub fn ok(&self) -> bool {
+        self.chain.ok() && self.missing.is_empty()
+    }
+    pub fn to_value(&self) -> Value {
+        json!({ "ok": self.ok(), "chain": self.chain.to_value(), "missing": self.missing, "lost": self.lost })
+    }
+}
