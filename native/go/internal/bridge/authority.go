@@ -100,7 +100,7 @@ func (r Remote) Verify(ctx context.Context, q Question) (Ruling, error) {
 		return Ruling{}, err
 	}
 	if out.Reason != "" && !wire.IsReason(out.Reason) || out.Reason == "" && (out.DecidedBy == "" || out.Outcome == "") {
-		return Ruling{}, bad("service_answer_malformed")
+		return Ruling{}, bad("answer_malformed")
 	}
 	return out, nil
 }
@@ -114,10 +114,13 @@ func (r Remote) Settle(ctx context.Context, ticket string, recorded bool) error 
 // Halted is true when the authority stopped all work, and also when it does not answer.
 func (r Remote) Halted(ctx context.Context) (bool, error) {
 	var out struct {
-		Halted bool `json:"halted"`
+		Halted *bool `json:"halted"`
 	}
 	if err := r.Caller.Call(ctx, "authority.status", map[string]any{}, &out); err != nil {
 		return true, err
 	}
-	return out.Halted, nil
+	if out.Halted == nil {
+		return true, bad("answer_malformed")
+	}
+	return *out.Halted, nil
 }

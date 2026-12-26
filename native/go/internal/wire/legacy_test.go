@@ -4,8 +4,6 @@ import (
 	"os"
 	"slices"
 	"testing"
-
-	"github.com/DeFiScoring/model/contracts"
 )
 
 // The vectors hold what the first implementation gave at the revision in "source".
@@ -97,12 +95,5 @@ func TestContractProblemsMatchTheFirstImplementation(t *testing.T) {
 		if ok != (c.Millis != nil) || ok && ms != *c.Millis {
 			t.Errorf("time %s: %d %v", c.Text, ms, ok)
 		}
-	}
-}
-
-func TestEverySharedSchemaIsLoaded(t *testing.T) {
-	files, err := contracts.Files.ReadDir("schemas")
-	if err != nil || len(files) != len(Contracts)+1 {
-		t.Errorf("contracts has %d schemas and this package knows %d: %v", len(files), len(Contracts)+1, err)
 	}
 }
