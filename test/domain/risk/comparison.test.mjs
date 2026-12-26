@@ -3,14 +3,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as R from "../../../src/domain/replay/lib/rational.mjs";
 import { cascade } from "../../../src/domain/risk/cascade.mjs";
-import { FACTORS, LEVELS, compareStresses } from "../../../src/domain/risk/comparison.mjs";
+import { FACTORS, LEVELS, compareStresses, sign } from "../../../src/domain/risk/comparison.mjs";
 import { STRESSES, assessStress, system } from "../../../src/domain/risk/laboratory.mjs";
 
 const num = (x) => R.toNumber(R.parse(x)), whole = (r) => (r.exact ? Math.round(num(r.lower)) : [Math.round(num(r.lower)), Math.round(num(r.upper))]), all = Object.fromEntries(Object.keys(LEVELS).map((l) => [l, compareStresses(l)])), pair = (c, a, b) => c.pairs.find((p) => p.pair.join() === [a, b].sort().join()), one = (c, n) => c.factors.find((f) => f.factor === n);
 
+test("a range that touches zero does not say that losses add up", () => { const z = R.ZERO, one = R.ONE, less = R.sub(z, one); assert.deepEqual([[z, z], [z, one], [less, z], [less, one], [one, one], [less, less]].map(sign), ["adds_up", "unknown", "unknown", "unknown", "more_together", "less_together"]); });
 // The figures in the module's README.
 test("the published comparison is what the code gives", () => {
-  assert.deepEqual(Object.values(all).map((c) => [c.level, whole(c.together), whole(c.added_up), c.verdict, c.only_a_range]), [["mild", 0, 0, "adds_up", 0], ["middle", 34_370, 35_381, "less_together", 6], ["severe", 293_791, 190_925, "more_together", 8]]);
+  assert.deepEqual(Object.values(all).map((c) => [c.level, whole(c.together), whole(c.added_up), c.verdict, c.only_a_range, c.longest_cascade]), [["mild", 0, 0, "adds_up", 0, 10], ["middle", 34_370, 35_381, "less_together", 6, 17], ["severe", 293_791, 190_925, "more_together", 8, 17]]);
   const s = all.severe; assert.deepEqual([whole(pair(s, "collateral_fall", "concentration").together), pair(s, "collateral_fall", "concentration").verdict], [501_951, "more_together"]); assert.deepEqual([whole(pair(s, "collateral_fall", "shared_feed").together), pair(s, "collateral_fall", "shared_feed").verdict], [96_800, "less_together"]); assert.deepEqual([whole(pair(s, "collateral_fall", "thin_market").together), pair(s, "collateral_fall", "thin_market").verdict], [[0, 728_860], "unknown"]);
   assert.deepEqual([one(s, "concentration"), one(s, "stable_fall")].map((f) => [whole(f.alone), whole(f.last_of_all)]), [[0, 161_891], [35_100, 18_313]], "alone and last give different orders"); assert.equal(Math.round(num(pair(s, "collateral_fall", "shared_feed").hidden_debt)), 788_000);
 });

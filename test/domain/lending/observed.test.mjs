@@ -160,5 +160,6 @@ test("Morpho oracle: a second implementation agrees on 1,000 generated oracles",
 });
 test("versions: only a release whose source was read has a method", () => {
   assert.equal(methodFor("aave-v3.7").method, "reconstruct"); assert.equal(methodFor("morpho-blue@1.0.0").method, blue.METHOD.id); assert.equal(methodFor("compound-v3@extended-asset-list").method, comet.METHOD.id);
+  for (const id of ["aave-v3.7", "morpho-blue@1.0.0", "compound-v3@extended-asset-list"]) assert.equal(methodFor(id).supported, true); assert.equal(methodFor("aave-v9").supported, false);
   for (const id of ["aave-v2", "aave-v4", "compound-v2", "compound-v3@asset-list-of-15"]) assert.deepEqual([methodFor(id).supported, typeof methodFor(id).reason], [false, "string"]); for (const id of ["aave-v9", "constructor", ""]) assert.equal(methodFor(id).reason, "unknown_release"); assert.ok(Object.isFrozen(VERSIONS["aave-v2"]));
 });

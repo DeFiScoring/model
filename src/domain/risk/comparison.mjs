@@ -38,7 +38,7 @@ function hiddenDebt(s) {
 const range = (r) => (r.shortfall.value === null ? [P(r.shortfall.bounds.lower), P(r.shortfall.bounds.upper)] : [P(r.shortfall.value), P(r.shortfall.value)]);
 const show = ([a, b]) => ({ lower: S(a), upper: S(b), exact: R.eq(a, b) }), minus = (x, y) => [R.sub(x[0], y[1]), R.sub(x[1], y[0])], plus = (xs) => [R.sum(xs.map((x) => x[0])), R.sum(xs.map((x) => x[1]))];
 /** What the range of a difference allows to say. */
-const sign = ([a, b]) => (a.n > 0n ? "more_together" : b.n < 0n ? "less_together" : a.n === 0n && b.n === 0n ? "adds_up" : "unknown");
+export const sign = ([a, b]) => (a.n > 0n ? "more_together" : b.n < 0n ? "less_together" : a.n === 0n && b.n === 0n ? "adds_up" : "unknown");
 
 /** All 64 combinations at one level. */
 export function compareStresses(level) {

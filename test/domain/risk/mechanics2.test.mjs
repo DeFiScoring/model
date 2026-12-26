@@ -26,7 +26,7 @@ test("reserves: the spot value can be raised by a swap, the fair value only by t
 });
 test("protocol fee: a sixth of the growth of sqrt(k)", () => {
   // sqrt(k) from 1,000 to 1,200. A sixth of the 200 is 33.3 of 1,200, so the protocol gets 1/35 of the old shares.
-  const p = { a: 1_200n, b: 1_200n, supply: 35_000n }; assert.equal(amm.protocolFeeShares(p, 1_000_000n), 1_000n); assert.equal(amm.protocolFeeShares(p, 0n), 0n, "the fee was off"); assert.equal(amm.protocolFeeShares(p, 1_440_000n), 0n); assert.equal(amm.protocolFeeShares(p, 2_000_000n), 0n); assert.throws(() => amm.protocolFeeShares(p, undefined), /last_k_required/);
+  const p = { a: 1_200n, b: 1_200n, supply: 35_000n }; assert.equal(amm.protocolFeeShares(p, 1_000_000n), 1_000n); assert.equal(amm.protocolFeeShares(p, 0n), 0n, "the fee was off"); assert.equal(amm.protocolFeeShares(p, 1_440_000n), 0n); assert.equal(amm.protocolFeeShares(p, 2_000_000n), 0n); for (const last of [undefined, 5, -1n]) assert.throws(() => amm.protocolFeeShares(p, last), /last_k_required/);
 });
 test("stable pool: a balanced pool has D equal to its sum, and a depeg is not in its virtual price", () => {
   assert.equal(stable.invariant(wide(100, 100, 100)), 300n * ONE); assert.equal(stable.invariant(pool([0n, 0n])), 0n);
@@ -42,6 +42,22 @@ test("stable pool: every division cuts down, shown with a few units", () => {
   assert.equal(stable.virtualPrice(wide(1, 1), 3n * ONE), 666_666_666_666_666_666n); const p = wide(1_000, 1_000); assert.deepEqual(stable.swap({ ...p, rates: [half, ONE] }, 0, 1, 2n * ONE + 1n, { fee: 0n }).out, stable.swap({ ...p, rates: [half, ONE] }, 0, 1, 2n * ONE, { fee: 0n }).out, "half a unit more in is nothing");
   assert.equal(stable.swap(p, 0, 1, 1n, { fee: 0n }).out, 0n, "the unit that is held back takes it all"); assert.throws(() => stable.swap(wide(1_000, 1_000), 0, 1, 1n, { fee: FEE + 1n }), /bad_fee/); assert.equal(stable.swap(p, 0, 1, ONE, { fee: FEE }).out, 0n, "a fee of everything");
   const none = { balances: [ONE, ONE], rates: [ONE, ONE], amp: 100n }; assert.throws(() => stable.invariant(none), /bad_amplification/); assert.ok(stable.invariant({ ...none, amp: 101n }) > 0n); assert.equal(stable.invariant(pool(Array(8).fill(ONE))), 8n * ONE); for (const n of [1, 9]) assert.throws(() => stable.invariant(pool(Array(n).fill(ONE))), /two_to_eight_coins/);
+});
+test("price range by hand: a few units, and no liquidity", () => {
+  // Square root of the price 1.5 in the range 1 to 2: 10 x (2 - 1.5) / (2 x 1.5) = 1.67 of a, and 10 x 0.5 = 5 of b. The one unit of a is worth 1.5, then 1, then 1.5, then 1.
+  const p = { liquidity: 10n, lower: Q96, upper: 2n * Q96 }, at = (3n * Q96) / 2n; assert.deepEqual(holdings(p, at), { a: 1n, b: 5n, active: true }); assert.equal(valueInB(p, at), 6n); assert.deepEqual(holdings({ ...p, liquidity: 0n }, at), { a: 0n, b: 0n, active: true }); assert.deepEqual([holdings(p, p.lower).active, holdings(p, p.upper).active], [true, false]);
+});
+test("leaving a pool: exact limits, and the unit that rounding decides", () => {
+  const free = feeVault({ assets: 1_000n, supply: 1_000n, entry_bps: 10_000n, exit_bps: 10_000n }); assert.equal(free.deposit(100n).fee, 50n, "a fee of 100% on top is half of the total"); for (const f of [-1n, 10_001n, 5]) assert.throws(() => feeVault({ assets: 1n, supply: 1n, entry_bps: 0n, exit_bps: f }), /bad_fee/); assert.throws(() => feeVault({ assets: 1n, supply: 1n, entry_bps: 0n, exit_bps: 0n, cash: 2n }), /cash_above_assets/);
+  const ask = [{ id: "a", amount: 7n }, { id: "b", amount: 4n }]; assert.deepEqual([shortCash(ask, 11n).state, shortCash(ask, 11n).unpaid, shortCash(ask, 10n).state], ["covered", 0n, "short"]); assert.deepEqual(shortCash(ask, 10n).by_share.map((x) => x.paid), [6n, 3n], "70/11 and 40/11, never more than the cash"); assert.deepEqual(shortCash(ask, 7n).by_order.map((x) => x.paid), [7n, 0n]);
+  // 10 for 3 shares is a rate of 3.33 without end. At exactly the stored rate nothing is lost, although 3 x 3.33 is cut to 9.
+  const RATE = 10n ** 27n, max_rate = (10n * RATE) / 3n, one = { id: 1, amount: 10n, shares: 3n, at: 5 }, pay = (rs, o = {}) => finalize(rs, { max_rate, budget: 10n, not_after: 5, ...o }); assert.deepEqual(pay([one]).finalized, [{ id: 1, paid: 10n, lost: 0n }]); assert.deepEqual(pay([one], { max_rate: max_rate - 1n }).finalized, [{ id: 1, paid: 9n, lost: 1n }]);
+  assert.equal(pay([one], { not_after: 4 }).stopped, "too_recent"); assert.equal(pay([one], { budget: 9n }).stopped, "budget"); assert.equal(pay([one, { ...one, id: 2 }], { budget: 20n }).finalized.length, 2, "two requests of one moment"); for (const bad of [{ amount: 0n }, { shares: 0n }, { at: 1.5 }]) assert.throws(() => pay([{ ...one, ...bad }]), /bad_request/); for (const next of [{ id: 1 }, { id: 2, at: 4 }]) assert.throws(() => pay([one, { ...one, ...next }]), /queue_not_in_order/);
+});
+test("stable pool: the iteration stops as the published loop does, to the last unit", () => {
+  // Expected values from a separate Python transcription of the loop. Stopping one step later or earlier changes each of them.
+  for (const [balances, amp, amount, d, out] of [[[43n, 31n], 46_163n, 22n, 73n, 22n], [[25n, 10n, 41n], 15_642n, 9n, 75n, 8n], [[971_155_429n, 909_174_846n, 113_804_552n], 1_023n, 36n, 1_899_636_439n, 35n], [[925_871_724n, 718_183_203n, 777_431_127n], 488n, 37n, 2_419_124_475n, 34n]]) { const p = pool(balances, amp); assert.deepEqual([stable.invariant(p), stable.swap(p, 0, 1, amount, { fee: 0n }).out], [d, out]); }
+  const p = wide(1, 1); for (const [i, j] of [[2, 0], [0, 2], [-1, 0], [0, -1], [0.5, 1], [1, 1]]) assert.throws(() => stable.swap(p, i, j, 1n, { fee: 0n }), /bad_coin/); for (const prices of [[ONE], [ONE, ONE, ONE], [ONE, -1n], [ONE, 1]]) assert.throws(() => stable.marketValue(p, prices), /price_for_each_coin/);
 });
 test("stable pool: fees, the part that leaves, and coins", () => {
   const p = wide(1_000, 1_000), free = stable.swap(p, 0, 1, 10n * ONE, { fee: 0n }), paid = stable.swap(p, 0, 1, 10n * ONE, { fee: 10n ** 8n, adminFee: 5n * 10n ** 9n }), fee = free.out / 100n;
@@ -84,7 +100,8 @@ test("dependencies: one holding counts once for each thing it reaches", () => {
 });
 test("a change of parameters liquidates accounts without any price move", () => {
   const accounts = [{ id: "safe", debt: 50n }, { id: "edge", debt: 78n }, { id: "gone", debt: 90n }, { id: "blind", debt: null }].reverse(), eligible = (a, t) => (a.debt === null ? null : a.debt > t); assert.deepEqual(parameterChange(accounts, eligible, 80n, 75n), { exposed: ["edge"], relieved: [], already: ["gone"], unknown: ["blind"] }); assert.deepEqual(parameterChange(accounts, eligible, 75n, 80n).relieved, ["edge"]);
-  assert.throws(() => parameterChange([accounts[0], accounts[0]], eligible, 1n, 1n), /account_listed_twice/); assert.equal(repaymentToStaySafe(78n, (d) => d > 75n), 3n); assert.equal(repaymentToStaySafe(75n, (d) => d > 75n), 0n); assert.equal(repaymentToStaySafe(9n, () => true), null); assert.throws(() => repaymentToStaySafe(-1n, () => true), /debt_required/);
+  assert.throws(() => parameterChange([accounts[0], accounts[0]], eligible, 1n, 1n), /account_listed_twice/); assert.equal(repaymentToStaySafe(78n, (d) => d > 75n), 3n); assert.equal(repaymentToStaySafe(75n, (d) => d > 75n), 0n); assert.equal(repaymentToStaySafe(9n, () => true), null); assert.throws(() => repaymentToStaySafe(-1n, () => true), /debt_required/); assert.equal(repaymentToStaySafe(0n, () => false), 0n); assert.throws(() => repaymentToStaySafe(1, () => true), /debt_required/);
+  const mode = (when) => (a, t) => (t === when ? null : a.debt > 1n); for (const when of [1n, 2n]) assert.deepEqual(parameterChange([{ id: "x", debt: 5n }], mode(when), 1n, 2n), { exposed: [], relieved: [], already: [], unknown: ["x"] }, "unknown on one side is enough");
 });
 test("a second implementation agrees on 2,400 generated cases", () => {
   const r = prng(626), jobs = [], ours = [], S = (x) => JSON.parse(JSON.stringify(x, (_, v) => (typeof v === "bigint" ? v.toString() : v))), add = (kind, q, v) => { jobs.push([kind, S(q)]); ours.push(S(v)); }; let worst = 0n;
