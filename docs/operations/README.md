@@ -96,7 +96,7 @@ A person decides after `inspect()`, which waits until a late request can no long
 - An approval for a release must be signed after the question was asked, with either authority.
 - The ledger judges the signed reviews itself, and refuses an approved verdict that they do not carry. It cannot check CI in the same way, because CI results are not signed. It believes the engine there.
 - Each event is checked against its hash when a process first reads it. A changed row stops the work with `ledger_damaged`. Somebody who can write the ledger and the anchor can still replace both.
-- The verifier must be in the registry with the person behind the account. It may not be the author, in any spelling or through a second account, and that person does not review the same patch. The registry is trusted: a wrong person in it is not found.
+- The verifier must be in the registry with the person behind the account. It may not be the author, in any spelling or through a second account, and that person does not review the same patch. Any role may run the tests. The registry is copied at the start. One without a person for an account, or with one ID twice, is refused. Otherwise it is trusted: a wrong person in it is not found.
 - A halt at the authority stops every effect and ends all approvals. Objections stay.
 - After a crash between the two records, `port.recover(ledger)` asks the ledger what happened.
 
