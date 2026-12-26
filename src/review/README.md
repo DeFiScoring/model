@@ -79,6 +79,10 @@ Writer, verifier, reviewers and submitter must be different actors. The broker e
 
 The project's own tests are not part of this.
 
+## Test run
+
+`DSI_REQUIRE_ISOLATION=1 node --import ./test/support/no-network.mjs --test test/review/*.test.mjs` at `ba1bcfe67cd70e988fa8431cfc9e70337c61c000`: 36 tests pass, 0 fail, 0 skipped, with real isolation on a disposable VM and Node 22. The author ran it.
+
 ## Rolling back
 
 This module stores nothing. `git revert` takes a change back. Receipts that are already signed stay readable, but verify a patch again if the change closed a gap: a receipt does not show which version of these rules made it. Withdraw the verifier's key if its receipts must no longer count.
