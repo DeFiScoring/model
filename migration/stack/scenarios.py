@@ -53,7 +53,7 @@ def changed_upstream(program: Path, work: Path) -> None:
     old = commit(website, {"a.js": "export const a = 1;\n", "b.js": "export const b = 1;\n"})
     present = {p: {"presence": "present", "blob": git(website, "rev-parse", f"{old}:{p}")} for p in ("a.js", "b.js")}
     capabilities = [{"id": "INT-001", "artifacts": ["a.js"], "consumers": [9]}, {"id": "INT-002", "artifacts": ["b.js"], "consumers": [10]}]
-    lock = {"product": {"commit": old}, "artifacts": present, "capabilities": capabilities, "related": []}
+    lock = {"schema": "dsi.compat-lock.v1", "product": {"commit": old}, "artifacts": present, "capabilities": capabilities, "related": []}
     commit(checkout, {"contracts/ownership.v1.json": "{}", "compat/website.lock.json": json.dumps(lock)})
     drift = ("compat", "drift", "--website", str(website), "--rev")
     code, text = dsi(program, checkout, *drift, old)
