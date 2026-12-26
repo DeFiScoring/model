@@ -29,7 +29,7 @@ export function admitAll(store, members, { exclusion = exclusionList({ version: 
   for (const [i, c] of listCandidates(store).entries()) {
     const m = members.find((x) => c.citation.source_id === `src_${sha256(x.source ?? x.path).slice(0, 32)}`) ?? {};
     const grant = grantFor(c.citation.source_id, m.grant), framing = framingFor(typeof m.framing === "function" ? m.framing(out) : m.framing);
-    out.push(admit({ candidate: c, grant, framing, decision: decisionFor(admissionSubject({ candidate: c, grant, framing })), decision_id: i + 1, exclusion, resolve: (x) => resolveCitation(store, x), current: (x) => currentCandidate(store, x), at: "2026-02-01T00:00:00Z" }));
+    out.push(admit({ simulated: true, candidate: c, grant, framing, decision: decisionFor(admissionSubject({ candidate: c, grant, framing })), decision_id: i + 1, exclusion, resolve: (x) => resolveCitation(store, x), current: (x) => currentCandidate(store, x), at: "2026-02-01T00:00:00Z" }));
   }
   return out;
 }
@@ -62,5 +62,4 @@ export function channel(t, { exclusion = exclusionList({ version: "none" }), fau
   return x;
 }
 export const USE = Object.freeze({ purpose: "engineering", audience: "programme" });
-/** ledger.standing() comes with #62. Before that, the ledger can only say what was recorded, and not what was withdrawn later. */
-export const standing = (ledger, request) => (typeof ledger.standing === "function" ? ledger.standing(request) : ledger.outcome(request)?.status === "done" ? null : "not_recorded");
+export const standing = (ledger, request) => ledger.standing(request);

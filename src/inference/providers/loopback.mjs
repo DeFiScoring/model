@@ -14,7 +14,7 @@
 import http from "node:http";
 import { InferenceError } from "../errors.mjs";
 import { RUNTIME_CONTRACT } from "../ports.mjs";
-import { note, currentScope } from "../scope.mjs";
+import { emit, note, currentScope } from "../scope.mjs";
 
 export const DIALECTS = Object.freeze({
   /* mlx_lm.server loads, and may download, whatever model the request names.
@@ -44,7 +44,11 @@ function request(target, { method = "GET", path, body, signal, onResponse }) {
       ...target, method, path, agent: false, signal,
       headers: { accept: "application/json, text/event-stream", ...(payload ? { "content-type": "application/json", "content-length": payload.length } : {}) },
     });
-    req.on("response", (res) => onResponse(res).then(resolve, (e) => { res.destroy(); reject(e); }));
+    req.on("response", (res) => onResponse(res).then(resolve, (e) => {
+      res.destroy();
+      // A server that dies while it answers breaks the stream with a socket error, not with one of ours.
+      reject(e instanceof InferenceError ? e : new InferenceError(signal?.aborted ? "cancelled" : "backend_error", "stream broke"));
+    }));
     req.on("error", (e) => reject(signal?.aborted ? new InferenceError("cancelled") : new InferenceError(["ECONNREFUSED", "ENOENT"].includes(e.code) ? "backend_unavailable" : "backend_error", e.code)));
     req.end(payload);
   });
@@ -136,7 +140,7 @@ export function createLoopbackProvider({ id, dialect, endpoint, model, contract 
         const d = c.delta ?? {};
         const think = d.reasoning_content ?? d.reasoning;
         if (ttft === null && (d.content || think || d.tool_calls)) ttft = now() - t0;
-        if (typeof d.content === "string") text += d.content;
+        if (typeof d.content === "string" && d.content) { text += d.content; emit(d.content); }
         if (typeof think === "string") reasoning += think.length;
         if (d.refusal) refusal = true;
         for (const t of d.tool_calls ?? []) {

@@ -19,7 +19,7 @@ const evidence = ["synthetic:doc"], base = (kind, id, d, x) => ({ kind, id, revi
 const JOBS = {
   /** n audited contracts that all rest on one oracle, which changes. */
   assurance(n) {
-    const r = createRegister(), dep = (id, depends_on) => r.add(base("deployment", id, 0, { proxy: "direct", code_hash: H("a"), depends_on })); dep("oracle", []);
+    const r = createRegister(), dep = (id, depends_on) => r.add(base("deployment", id, 0, { proxy: "direct", component: "Pool", code_hash: H("a"), depends_on })); dep("oracle", []);
     for (let i = 0; i < n; i++) { dep(`pool${i}`, ["oracle"]); r.add(base("claim", `audit${i}`, 1, { claim_type: "audit", report_status: "published", deployment_id: `pool${i}`, valid_until: day(300), findings: [], assumes: [{ subject_id: "oracle", surface: "oracle" }], scope: { source_revision: "synthetic", code_hash: H("a"), compiler: { version: "0.8.0", optimizer_runs: 200, evm_version: "synthetic", settings_digest: H("0") }, components: ["Pool"] } })); }
     r.add(base("change", "chg", 5, { subject_id: "oracle", surface: "oracle", stage: "executed", confidence: "confirmed", new_code_hash: H("b") }));
     return { work: n, unit: "dependent claims", run: () => { const x = invalidations(r, { from: day(4), to: day(9) }); if (x.length !== n) throw new Error(`${x.length} of ${n} found`); return {}; } };
