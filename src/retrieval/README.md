@@ -155,7 +155,7 @@ Retrieval stores nothing. To go back to the behaviour before the question rules,
 createRetriever({ ...pools, config: { parts: false, names: false, answer_form: false } });
 ```
 
-To undo the code, revert its merge. Indexes are built again from the release and the code pool.
+Indexes are built again from the release and the code pool, so there is nothing to restore.
 
 The measured revision, commands and counts are in [ACCEPTANCE.md](../../intake/catalog/ACCEPTANCE.md).
 

@@ -98,12 +98,14 @@ Nothing here installs a schedule. An operator can call the command from cron, wi
 
 ## Rollback example
 
-Try a run with `--dry-run` first. It writes nothing. To undo what a run added to the queue, move the queue and its watermark away together, then run again:
+Try a run with `--dry-run` first. It writes nothing. To undo what a run added to the queue, move the queue and its watermark away together:
 
 ```bash
 mv "$DSI_HOME/research/queue" "$DSI_HOME/research/queue.old"
 mv "$DSI_HOME/watermarks/research-queue.json" "$DSI_HOME/watermarks/research-queue.old.json"
 ```
+
+Then run with a **new `--at`**. The old time returns the stored receipt and leaves the queue empty.
 
 The new queue does not know what was withdrawn or closed before. Pass the full `withdrawn` list again. Knowledge is not touched, because a run admits nothing.
 

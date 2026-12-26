@@ -200,12 +200,12 @@ test("a replay hides an entry that carries the patch of the answer in its body",
 });
 test("with an authenticator, only a proven decision admits an experience", (t) => {
   const calls = [], authenticate = (envelope, context) => { calls.push(context.purpose); if (envelope.proof !== "ok") throw Object.assign(new Error("bad"), { code: "signature_invalid" }); return envelope.decision; };
-  const { m } = setup(t, { authenticate }), x = submission(repair());
+  const signed = setup(t, { authenticate }), { m } = signed, x = submission(repair());
   assert.equal(code(() => m.admit(x)), "signature_invalid");
   assert.equal(code(() => m.admit({ ...x, decision: { proof: "no", decision: x.decision } })), "signature_invalid");
   assert.equal(m.admit({ ...x, decision: { proof: "ok", decision: x.decision } }).status, "admitted");
   assert.equal(ask(m).hits[0].authenticated, true); assert.deepEqual([...new Set(calls)], ["experience_admit"]);
-  const plain = setup(t).m; plain.admit(submission(repair())); assert.deepEqual([ask(plain).hits[0].authenticated, ask(plain).hits[0].trust], [false, "simulated"]); assert.equal(code(() => setup(t, { simulated: false }).m.admit(submission(repair()))), "authentication_required"); assert.equal(code(() => setup(t, { simulated: "yes" }).m.admit(submission(repair()))), "authentication_required");
+  const world = setup(t), plain = world.m; plain.admit(submission(repair())); assert.deepEqual([ask(plain).hits[0].authenticated, ask(plain).hits[0].trust], [false, "simulated"]); assert.equal(code(() => setup(t, { simulated: false }).m.admit(submission(repair()))), "authentication_required"); assert.equal(code(() => world.open({ simulated: false, authenticate: (e) => e }).admit(submission(repair()))), "mixed_store"); assert.equal(code(() => signed.open({ simulated: true, authenticate: null }).admit(submission(repair("exp.new")))), "mixed_store"); assert.equal(code(() => setup(t, { simulated: "yes" }).m.admit(submission(repair()))), "authentication_required");
   for (const answer of [undefined, null, Promise.resolve(x.decision)]) assert.equal(code(() => setup(t, { authenticate: () => answer }).m.admit(x)), "decision_not_authenticated");
   assert.equal(code(() => setup(t, { authenticate: "yes" }).m.admit(x)), "authenticator_malformed");
 });

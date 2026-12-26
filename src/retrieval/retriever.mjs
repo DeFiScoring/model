@@ -20,7 +20,7 @@ export const DEFAULTS = Object.freeze({ arms: ["exact", "lexical"], depth: 50, r
 
 const HISTORICAL = ["rejected", "superseded"];
 const sourceOf = (c) => (c.kind === "git" ? `${c.repo}:${c.path}` : c.source_id);
-const trustOf = (p) => (p.pool === "code" ? "deterministic" : "reviewed");
+const trustOf = (p) => (p.pool === "code" ? "deterministic" : p.decision_checked === true ? "reviewed" : "simulated");
 
 /**
  * documents: { store, purpose, audience } from openReleaseStore().

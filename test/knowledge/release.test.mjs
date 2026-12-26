@@ -334,3 +334,8 @@ test("a revocation with a misspelled field is refused and not signed as an empty
   const ch = channel(t), id = { record_id: "doc.x", reason_code: "incorrect" };
   for (const add of [{ revoked_records: [id] }, { records: id }, { records: [{ id: "doc.x", reason_code: "incorrect" }] }, { records: [{ record_id: "doc.x", reason: "incorrect" }] }, { sources: [{ source: "src_x", reason_code: "incorrect" }] }, null]) assert.equal(code(() => ch.notice(add)), "revocation_malformed", JSON.stringify(add));
 });
+test("a notice needs text for each ID and digest, and takes no unknown argument", (t) => {
+  const ch = channel(t), D = `sha256:${"a".repeat(64)}`, one = (o) => code(() => ch.notice({ records: [{ record_id: "doc.x", reason_code: "incorrect", ...o }] }));
+  for (const o of [{ record_id: null }, { record_id: ["doc.x"] }, { record_id: true }, { digest: [D] }]) assert.equal(one(o), "notice_malformed", JSON.stringify(o));
+  assert.equal(one({ digest: D }), null); assert.equal(code(() => ch.notice({}, { adds: { records: [] } })), "revocation_malformed"); assert.equal(code(() => ch.notice({})), null, "a renewal revokes nothing new");
+});

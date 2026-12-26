@@ -96,3 +96,8 @@ test("a dry run names the same dependents, and a correction of the reverted entr
   const w = world(t); w.admit(w.open()); w.admit(w.open(), { ...structuredClone(w.draft), id: "exp.fix", parents: ["exp.limiter"], supersedes: "exp.limiter" }); w.git.commit({ "src/limiter.mjs": "old" }, `Revert\n\nThis reverts commit ${w.after}.`);
   const dry = (await w.run(undefined, { dry: true })).step("history"), real = (await w.run()).step("history"); assert.deepEqual([dry.reverted, dry.dependents], [real.reverted, real.dependents]);
 });
+test("the rollback example of the guide empties the queue, and a run with a new time fills it again", async (t) => {
+  const w = world(t), first = await w.run(), queued = (r) => r.r.steps.reduce((n, s) => n + (s.queue?.added ?? 0), 0), n = queued(first); assert.ok(n > 0);
+  fs.renameSync(path.join(w.home, "research/queue"), path.join(w.home, "research/queue.old")); fs.renameSync(path.join(w.home, "watermarks/research-queue.json"), path.join(w.home, "watermarks/research-queue.old.json"));
+  assert.equal((await w.run()).r.repeated, true, "the old time gives only the stored receipt"); assert.equal(queued(await w.run(undefined, { at: LATER })), queued(await world(t).run(undefined, { at: LATER })), "as many as in a new store");
+});

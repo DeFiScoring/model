@@ -55,6 +55,21 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 - A person with write access to both the store and the watermark can roll both back. A notice expires after two days at most, which limits this.
 - Rollback: a signed notice with `rollback_to` returns to a stored release. Without a target, nothing is served.
 
+## Rollback example
+
+Revoke the bad generation, and name the stored one to return to:
+
+```js
+const notice = buildNotice({
+  previous, channel, issued_at, expires_at,
+  add: { generations: [{ generation: 2, reason_code: "incorrect" }] },
+  rollback_to: { generation: 1, manifest_sha256 },
+});
+store.applyNotice(sign(notice));
+```
+
+The tests of "rollback" in `test/knowledge/release.test.mjs` run this.
+
 ## Who decided
 
 A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` refuses. Tests pass `simulated: true`, and the record then says `decision_checked: false`. That field is a note for the reader and no proof. Such a record can only go into a test release: `buildRelease()` needs `simulated: true` and the channel `synthetic`, and a store of any other channel refuses the record. The signer still has to use `buildProvenRelease()`, because someone with the release key could write `true` into the field. `principal(name)` maps the free-text `exported_by`, `granted_by` and the rights `reviewer` to registered IDs. The exporter can be neither of the two reviewers. Without it, the self-review check compares spellings only.

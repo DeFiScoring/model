@@ -93,6 +93,8 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       const ok = admitExperience({ experience, receipts, decision, exclusion, authenticate, simulated, at }), state = load();
       // Asked again under the lock, because another process can add the same ID in the meantime.
       const isNew = (events) => {
+        // A simulated entry could block or supersede a signed one, so one store never holds both.
+        if (events.some((e) => e.type === "admit" && (e.authenticated === true) !== ok.authenticated)) fail("refused", "mixed_store", "simulated and signed entries need separate stores");
         const have = events.find((e) => e.type === "admit" && e.experience.id === experience.id);
         if (have && digest(have.experience) !== digest(experience)) fail("refused", "experience_changed", "a correction needs a new entry that supersedes the old one");
         return !have;
