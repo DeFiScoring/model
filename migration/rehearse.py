@@ -18,6 +18,8 @@ sys.path.insert(0, str(HERE))
 from check_legacy import LEGACY_ROOT, SUFFIXES  # noqa: E402
 
 NAME = ["-c", "user.name=rehearsal", "-c", "user.email=rehearsal@example.invalid", "-c", "commit.gpgsign=false"]
+# Git starts a clean-up in the background after a commit. It would still write while the copy is deleted.
+NAME += ["-c", "gc.auto=0", "-c", "maintenance.auto=false"]
 
 
 def git(repo: Path, *args: str) -> str:
