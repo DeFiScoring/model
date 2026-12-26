@@ -143,3 +143,20 @@ test("a review after the time limit ends the task, also when nobody swept", (t) 
   const v = verify(x, c); assert.throws(() => s.review(x.id, "verification", { ...v, decision: renew(v.decision) }, late), code("review_overdue"));
   assert.deepEqual([s.get(x.id).state, s.get(x.id).terminal_reason], ["expired", "review_overdue"]);
 });
+
+test("an approval of a person and a rewritten envelope do not reach another task either", (t) => {
+  const s = open(t, (e) => e.decision ?? e), a = task("a"), b = task("b", { scope: a.scope, target: { ...a.target, base_sha: "d".repeat(40) } }), c = seal(s, a);
+  const stop = (x) => { s.review(x.id, "verification", { ...verify(x, c), decision: { ...verify(x, c).decision, id: `decision.v.${x.id}` } }, at(3)); s.review(x.id, "security", { ...secure(c, "deny"), decision: { ...secure(c, "deny").decision, id: `decision.s.${x.id}` } }, at(3)); };
+  stop(a); const yes = human(c); assert.equal(s.resolve(a.id, { decision: yes, signature: "x" }, at(4)).state, "verified"); assert.equal(seal(s, b), c); stop(b); assert.throws(() => s.resolve(b.id, { decision: yes, signature: "x\n" }, at(4)), code("decision_of_another_task"));
+});
+
+test("the check of a signature is told which task it is for", (t) => {
+  const seen = [], s = open(t, (e, x) => { seen.push([x.purpose, x.task]); return e; }), x = task("a"), c = seal(s, x); s.review(x.id, "verification", verify(x, c), at(3));
+  assert.deepEqual(seen, ["review", "receipt"].map((p) => [p, { id: x.id, repo: x.target.repo, base_sha: x.target.base_sha }]));
+});
+
+test("the time of an announced write and of the seal cannot be passed backwards", (t) => {
+  const s = open(t), x = task("a"); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(1)); s.start(x.id, writer, at(1), k);
+  s.beginEffect(x.id, writer, k, "w", {}, at(20)); assert.throws(() => s.completeEffect(x.id, writer, k, "w", {}, at(10)), code("clock_moved_back")); s.completeEffect(x.id, writer, k, "w", {}, at(20));
+  const c = s.submit(x.id, writer, k, { files: ["src/a/x.mjs"] }, at(30)); assert.throws(() => s.review(x.id, "verification", verify(x, c), at(5)), code("clock_moved_back"));
+});

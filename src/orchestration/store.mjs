@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS waiters (seq INTEGER PRIMARY KEY AUTOINCREMENT, task_
 CREATE TABLE IF NOT EXISTS authors (task_id TEXT NOT NULL, actor TEXT NOT NULL, PRIMARY KEY (task_id, actor)) STRICT;
 CREATE TABLE IF NOT EXISTS effects (task_id TEXT NOT NULL, key TEXT NOT NULL, input TEXT NOT NULL, token INTEGER NOT NULL, result TEXT, PRIMARY KEY (task_id, key)) STRICT;
 CREATE TABLE IF NOT EXISTS reviews (task_id TEXT NOT NULL, kind TEXT NOT NULL, reviewer TEXT NOT NULL, outcome TEXT NOT NULL, decision TEXT NOT NULL, receipt TEXT, authenticated INTEGER NOT NULL, PRIMARY KEY (task_id, kind)) STRICT;
+CREATE TABLE IF NOT EXISTS decisions (task_id TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (digest, task_id)) STRICT;
 CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, type TEXT NOT NULL, detail TEXT NOT NULL) STRICT;
 `;
 const DEFAULTS = Object.freeze({ maxAttempts: 3, backoffMs: 1000, maxChildren: 4, maxRunning: 4, maxTokens: 200000, maxWaiting: 64, reviewMs: 86400000 });
@@ -112,12 +113,27 @@ export class TaskStore {
     if (out instanceof DsiError) throw out;
     return out;
   }
-  #trusted(envelope, purpose, now) { return this.#authenticate && envelope !== null ? this.#authenticate(envelope, { purpose, now }) : envelope; }
+  #trusted(envelope, purpose, now, id = null) {
+    if (!this.#authenticate || envelope === null) return envelope;
+    const doc = id === null ? null : this.#row(id).doc;
+    // The digest of a patch does not name its task. The check can compare what was signed with this.
+    return this.#authenticate(envelope, { purpose, now, task: doc && { id: doc.id, repo: doc.target.repo, base_sha: doc.target.base_sha } });
+  }
+  /**
+   * The same patch can belong to two tasks. A decision made for one piece of work says nothing about another.
+   * It compares what was decided, not the envelope, because an envelope can be written in more than one way.
+   */
+  #once(row, decision) {
+    const about = (d) => canonical([d.target, d.scope, d.title, d.goal]), d = digest(decision);
+    const used = row.doc.mode === "write" ? this.#all("SELECT t.doc FROM decisions x JOIN tasks t ON t.id = x.task_id WHERE x.digest = ? AND x.task_id <> ?", d, row.id) : [];
+    if (used.some((r) => about(JSON.parse(r.doc)) !== about(row.doc))) fail("refused", "decision_of_another_task");
+    this.#run("INSERT OR IGNORE INTO decisions VALUES (?, ?)", row.id, d);
+  }
 
   /** An approval that nobody checked must not pass for a person's decision. */
-  #person(envelope, now) {
+  #person(envelope, now, id = null) {
     if (!this.#authenticate) fail("refused", "authenticator_required");
-    return this.#trusted(envelope, "human-approval", now);
+    return this.#trusted(envelope, "human-approval", now, id);
   }
 
   /** What a person approves to take a restored database into use. Null when nothing was rolled back. */
@@ -335,9 +351,11 @@ export class TaskStore {
     if (row.doc.state !== "running") fail("refused", "wrong_state", row.doc.state);
     this.#holds(row, actor, token, now);
     if (row.candidate) fail("refused", "candidate_is_sealed");
-    if (ms(now) < ms(row.doc.updated_at)) fail("drift", "clock_moved_back");
+    this.#forward(row, now);
     return row;
   }
+  /** Announced writes and sealing leave the task as it is, so the last event shows how late it was already. */
+  #forward(row, now) { if (ms(now) < Math.max(ms(row.doc.updated_at), ms(this.#one("SELECT at FROM events WHERE task_id = ? ORDER BY seq DESC LIMIT 1", row.id).at))) fail("drift", "clock_moved_back"); }
   /** Wall time counts from the first start, across restarts. */
   #overBudget(row, now, actor) {
     if (ms(now) - row.started_ms <= row.doc.budget.max_wall_ms) return null;
@@ -403,7 +421,7 @@ export class TaskStore {
 
   /** A candidate that lists files stays inside the scope and the budget of its task. Of any other form the store knows nothing. */
   #inside({ mode, scope, budget }, body) {
-    const paths = Array.isArray(body?.files) ? body.files.map((f) => (typeof f === "string" ? f : f?.path)) : [];
+    const paths = Array.isArray(body?.files) ? body.files.flatMap((f) => (typeof f === "string" ? [f] : [f?.path, ...((f?.previous_path ?? null) === null ? [] : [f.previous_path])])) : [];
     if (mode !== "write" || !paths.length) return;
     // One entry that names its file in another way could hide a change.
     if (paths.some((p) => typeof p !== "string" || p.split("/").some((x) => ["", ".", ".."].includes(x)))) fail("refused", "candidate_path_unclear");
@@ -433,12 +451,13 @@ export class TaskStore {
 
   /** Records one review. A second one of the same kind, or by an author or the other reviewer, is refused. */
   review(id, kind, given, now) {
-    const decision = this.#trusted(given.decision, "review", now);
-    const receipt = this.#trusted(given.receipt ?? null, "receipt", now);
+    const decision = this.#trusted(given.decision, "review", now, id);
+    const receipt = this.#trusted(given.receipt ?? null, "receipt", now, id);
     return this.#tx(() => {
       const row = this.#row(id);
       const need = this.#required(row.doc);
       if (row.doc.state !== "running" || !row.candidate) fail("refused", "nothing_to_review");
+      this.#forward(row, now);
       if (this.#due(row, now) === "review") { this.#end(row, now, "expired", "review_overdue", "store"); return new DsiError("refused", "review_overdue"); }
       if (!need.includes(kind)) fail("refused", "review_not_required");
       if (problems("decision", decision).length || decision.kind !== "review") fail("usage", "invalid_decision");
@@ -451,9 +470,7 @@ export class TaskStore {
       if (decision.subject.kind !== (row.doc.mode === "write" ? "patch" : "evidence") || decision.subject.digest !== row.candidate) fail("drift", "review_of_another_candidate");
       if (ms(now) < ms(decision.decided_at) || ms(now) >= ms(decision.expires_at)) fail("drift", "review_not_current");
       if (kind === "verification" && decision.outcome === "allow") this.#receipt(row, receipt, who);
-      // The same patch can belong to two tasks. A decision made for one base and scope says nothing about another.
-      const used = this.#all("SELECT t.doc FROM reviews r JOIN tasks t ON t.id = r.task_id WHERE r.task_id <> ? AND r.decision = ?", id, canonical(given.decision)).map((r) => JSON.parse(r.doc));
-      if (row.doc.mode === "write" && used.some((d) => canonical([d.target, d.scope]) !== canonical([row.doc.target, row.doc.scope]))) fail("refused", "decision_of_another_task");
+      this.#once(row, decision);
       this.#run("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?, ?)", id, kind, who.id, decision.outcome, canonical(given.decision), given.receipt ? canonical(given.receipt) : null, this.#authenticate ? 1 : 0);
       this.#event(id, now, who.id, "reviewed", { kind, outcome: decision.outcome });
       const all = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
@@ -480,7 +497,7 @@ export class TaskStore {
    * the person states what happened to each uncertain write.
    */
   resolve(id, envelope, now, { effects = {} } = {}) {
-    const decision = this.#person(envelope, now);
+    const decision = this.#person(envelope, now, id);
     return this.#tx(() => {
       const row = this.#row(id);
       if (row.doc.state !== "awaiting_human") fail("refused", "wrong_state", row.doc.state);
@@ -496,6 +513,7 @@ export class TaskStore {
       const v = decisionAllows({ ...decision, outcome: denied ? "allow" : decision?.outcome, subject: { kind: subject.kind, digest: digest(subject) } }, { kind: "human-approval", subjectKind: subject.kind, subject, at: now });
       if (!v.ok) fail("refused", v.reason);
       if (this.#all("SELECT actor AS id FROM authors WHERE task_id = ? UNION SELECT reviewer FROM reviews WHERE task_id = ?", id, id).some((a) => same(a.id, who))) fail("refused", "not_independent");
+      this.#once(row, decision);
       if (denied) return this.#end(row, now, "rejected", "human_denied", who);
       if (row.candidate) {
         const reviews = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);
