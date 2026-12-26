@@ -16,6 +16,7 @@ from referencing.jsonschema import DRAFT202012
 
 from .canonical import digest, u16
 from .errors import DsiError, fail
+from .fast import compile_schema
 from .jsre import js
 from .resources import contract_json
 from .times import utc_ms
@@ -42,6 +43,8 @@ _schemas = {n: _load(n) for n in CONTRACTS}
 _registry: Registry = Registry().with_resources([(s["$id"], DRAFT202012.create_resource(s)) for s in (_common, *_schemas.values())])
 _Validator = extend(Draft202012Validator, {"pattern": _pattern})
 _validators = {n: _Validator(s, registry=_registry) for n, s in _schemas.items()}
+# Nearly every value that is checked is valid, and the real validator takes about 0.2 ms for one.
+_certainly_valid = {n: compile_schema(s, {f"{m}.v1.schema.json": x for m, x in (("common", _common), *_schemas.items())}) for n, s in _schemas.items()}
 
 #: Roles of the control plane. Every other role except human-owner is a specialist.
 SERVICE_ROLES: tuple[str, ...] = tuple(_common["$defs"]["service_role"]["enum"])
@@ -182,7 +185,7 @@ def _descended(rest: Sequence[Any]) -> int:
 def problems(name: str, value: Any) -> list[str]:
     """A sorted list of problems. Empty means valid. Values are never echoed, only locations."""
     validator = _validators.get(name) or fail("usage", "unknown_contract")
-    errors = list(validator.iter_errors(value))
+    errors = [] if _certainly_valid[name](value) else list(validator.iter_errors(value))
     if errors:
         return sorted({f"schema:{at}:{keyword}" for at, keyword in _flat(errors)}, key=u16)
     found: set[str] = set()
