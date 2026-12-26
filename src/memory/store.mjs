@@ -7,17 +7,26 @@ import { utcMs } from "../intake/kit.mjs";
 import { admitExperience, checkAttempt, nodeOf, nowExcluded } from "./admission.mjs";
 import { openJournal } from "./journal.mjs";
 
+/** One digest or commit has one spelling here: lower case and without "sha256:". Spaces around an ID never count. */
+const plain = (id) => nodeOf(id.trim().replace(/^(?:sha256:)?([0-9a-f]{64}|[0-9a-f]{40})$/i, (_, hex) => hex.toLowerCase()).replace(/@([0-9a-f]{40})$/i, (x) => x.toLowerCase()));
+
 /**
  * attempts, verified: directories, storeDir("attempts") and storeDir("verified") in use. watermarks: a directory outside both.
  * impact: the shared map from src/knowledge/release/impact.mjs.
- * now: the clock that dates attempts. An attempt counts from the day it was written down, whatever date it states.
+ * now: the clock that dates entries and attempts. Both count from the day they were written down, whatever date they state.
  * authenticate: checks who made a decision, see decisionFrom(). Without it, entries are marked authenticated: false.
  * revocations: { sequence, withdrawn } read from the release store on every call. Without it, nothing is returned.
  */
 export function openMemory({ attempts, verified, watermarks, impact, revocations, exclusion, authenticate = null, faults, now: clock = () => Date.now() }) {
   if (path.resolve(attempts) === path.resolve(verified)) fail("usage", "stores_must_be_separate");
   const tried = openJournal({ dir: attempts, watermark: path.join(watermarks, "attempts.json"), faults }), proven = openJournal({ dir: verified, watermark: path.join(watermarks, "verified.json"), faults });
-    const cited = (x) => (x.body.citations ?? []).flatMap((c) => (c.kind === "document" ? [c.source_id, c.object_digest, c.text_digest] : [`${c.repo}@${c.commit}`, c.span_sha256]));
+  const cited = (x) => (x.body.citations ?? []).flatMap((c) => (c.kind === "document" ? [c.source_id, c.object_digest, c.text_digest] : [`${c.repo}@${c.commit}`, c.span_sha256]));
+  /** What an entry or an attempt states about its origin: the task, the symptom, the commits, the patch and the fixture. */
+  const stated = (x, b = x.body) => [`task:${x.task_id}`, b.fingerprint, b.patch_digest, b.fixture_digest, b.subject_digest, ...[b.pre_fix_sha, b.post_fix_sha].flatMap((sha) => (sha ? [sha, `${x.repo}@${sha}`] : []))].filter(Boolean);
+  /** Everything that an entry rests on. Withdrawing any of it ends the entry. */
+  const inputsOf = ({ experience: x, receipt_digests, decision_digest }) => [...new Set([...x.parents.map(nodeOf), ...receipt_digests, decision_digest, ...cited(x), ...stated(x), ...(x.body.failed_attempts ?? []).map(nodeOf)])];
+  /** When an entry became known: the day it was written down, or its stated admission date when that is later. */
+  const knownAt = (e) => Math.max(utcMs(e.at), e.logged_at === undefined ? -Infinity : utcMs(e.logged_at));
 
   /** Loads the verified store, applies current revocations and registers every entry in the impact map. */
   function load() {
@@ -28,22 +37,24 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
     const entries = new Map(), notes = [];
     for (const e of events) if (e.type === "admit") entries.set(e.experience.id, e); else notes.push(e);
     const attempted = tried.entries().map((e) => e.attempt);
-    for (const a of attempted) impact.register({ id: nodeOf(a.id), kind: "memory", parents: [...new Set([...a.parents.map(nodeOf), ...(a.receipt_digest ? [a.receipt_digest] : []), `task:${a.task_id}`])] });
-    for (const e of entries.values()) {
-      const x = e.experience;
-      impact.register({ id: nodeOf(x.id), kind: "memory", parents: [...new Set([...x.parents.map(nodeOf), ...e.receipt_digests, e.decision_digest, ...cited(x), ...(x.body.failed_attempts ?? []).map(nodeOf)])] });
-    }
-    const gone = new Set([...now.withdrawn, ...notes.filter((n) => n.type === "withdraw").map((n) => n.input)].map(nodeOf)), changed = impact.withdraw([...gone]);
+    for (const a of attempted) impact.register({ id: nodeOf(a.id), kind: "memory", parents: [...new Set([...a.parents.map(nodeOf), ...(a.receipt_digest ? [a.receipt_digest] : []), ...stated(a, a)])] });
+    for (const e of entries.values()) impact.register({ id: nodeOf(e.experience.id), kind: "memory", parents: inputsOf(e) });
+    const gone = new Set([...now.withdrawn, ...notes.filter((n) => n.type === "withdraw").map((n) => n.input)].map(plain)), changed = impact.withdraw([...gone]);
     const live = (id) => impact.isLive(id) && !gone.has(id) && !impact.withdrawn().includes(id);
     return { entries, notes, now, changed, live, attempted: new Set(attempted.map((a) => a.id)) };
   }
 
-  /** Status of one entry as it was at one time. */
-  function statusAt(e, state, time) {
-    const x = e.experience, by = (type) => state.notes.find((n) => n.type === type && n.id === x.id && utcMs(n.at) <= time);
-    if (by("revert")) return "reverted";
-    if ([...state.entries.values()].some((o) => o.experience.supersedes === x.id && utcMs(o.at) <= time)) return "superseded";
-    return utcMs(x.review_expires_at) <= time ? "review_expired" : "current";
+  /** Status of every entry as it was at one time. An entry that builds on a changed one has to be proven again. */
+  function statusesAt(state, time) {
+    const all = [...state.entries.values()], out = new Map(), children = new Map(), queue = [];
+    for (const n of state.notes) if (n.type === "revert" && utcMs(n.at) <= time) out.set(n.id, "reverted");
+    for (const e of all) if (e.experience.supersedes !== null && knownAt(e) <= time && !out.has(e.experience.supersedes)) out.set(e.experience.supersedes, "superseded");
+    // A correction may name the entry that it replaces. That one alone does not count against it.
+    for (const { experience: x } of all) for (const p of x.parents) if (p !== x.supersedes) children.set(p, [...(children.get(p) ?? []), x.id]);
+    queue.push(...out.keys());
+    while (queue.length) for (const c of children.get(queue.pop()) ?? []) if (!out.has(c)) { out.set(c, "parent_changed"); queue.push(c); }
+    for (const { experience: x } of all) if (!out.has(x.id)) out.set(x.id, utcMs(x.review_expires_at) <= time ? "review_expired" : "current");
+    return out;
   }
 
   /** Everything that holds the answer to a replayed task: its own entries and attempts, and all that replaced or was derived from them. */
@@ -89,8 +100,8 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       if (experience.supersedes !== null && !state.entries.has(experience.supersedes)) fail("refused", "supersedes_unknown_entry");
       const tries = experience.body.failed_attempts ?? [], gone = new Set(impact.withdrawn());
       if (tries.some((a) => !state.attempted.has(a))) fail("refused", "unknown_attempt");
-      if ([experience.id, ...experience.parents].map(nodeOf).some((p) => gone.has(p)) || [...cited(experience), ...ok.receipt_digests, ok.decision_digest].some((p) => gone.has(p)) || tries.some((a) => !state.live(nodeOf(a)))) fail("refused", "input_withdrawn");
-      const added = proven.append({ type: "admit", at, revocation_sequence: state.now.sequence, ...ok }, isNew);
+      if ([nodeOf(experience.id), ...inputsOf(ok)].some((p) => gone.has(p)) || tries.some((a) => !state.live(nodeOf(a)))) fail("refused", "input_withdrawn");
+      const added = proven.append({ type: "admit", at, logged_at: new Date(clock()).toISOString(), revocation_sequence: state.now.sequence, ...ok }, isNew);
       load();
       return { status: added === null ? "duplicate" : "admitted" };
     },
@@ -101,23 +112,30 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       proven.append({ type: "revert", id, reverted_by, reason, at, revocation_sequence: s.now.sequence });
     },
     /**
-     * Withdraws one input: a record, a source, a receipt, an attempt or a whole entry, by its ID. Returns what became
+     * Withdraws one input by its ID: a record, a source, a receipt, a patch, a fixture, a commit (alone or as repo@sha),
+     * "task:" and a task ID, a fingerprint, an attempt or a whole entry. Returns what became
      * unusable. known is false when nothing here uses the input yet. It is then kept for later entries.
      */
     withdraw({ input, reason, at }) {
       const s = load();
       if (typeof input !== "string" || !input || !reason || Number.isNaN(utcMs(at))) fail("refused", "memory_malformed", "withdrawal");
-      const target = nodeOf(input), own = [...s.entries.keys(), ...s.attempted].map(nodeOf);
+      const target = plain(input), own = [...s.entries.keys(), ...s.attempted].map(nodeOf);
       const known = own.includes(target) || impact.affected([target]).length > 0;
       proven.append({ type: "withdraw", input: target, reason, at, revocation_sequence: s.now.sequence });
       const { changed } = load();
       return { ...changed, known };
     },
+    /** Every entry with its status and the revision that it comes from. history.mjs compares this with Git. */
+    entries({ as_of }) {
+      const time = utcMs(as_of), state = load(), statuses = statusesAt(state, time);
+      if (Number.isNaN(time)) fail("usage", "as_of_required");
+      return [...state.entries.values()].filter((e) => knownAt(e) <= time).map((e) => ({ id: e.experience.id, kind: e.experience.kind, repo: e.experience.repo, parents: e.experience.parents, supersedes: e.experience.supersedes, base: e.experience.body.pre_fix_sha ?? null, revision: e.experience.body.post_fix_sha ?? null, argv: e.experience.body.test?.argv ?? [], status: state.live(nodeOf(e.experience.id)) ? statuses.get(e.experience.id) : "withdrawn" })).sort((a, b) => compare(a.id, b.id));
+    },
     /** Applies new revocations to everything derived and returns the memories and plans that changed. */
     refresh: () => load().changed,
 
     /**
-     * hits are current experience. history holds superseded, reverted and expired entries, which must not be applied.
+     * hits are current experience. history holds superseded, reverted and expired entries, and those built on one of them, which must not be applied.
      * One symptom can have several causes. Then ambiguous is true, and the caller has to tell them apart.
      *
      * replay: { task_id, base_sha } asks as of the past. The entry that holds the answer to that task is left out.
@@ -126,14 +144,15 @@ export function openMemory({ attempts, verified, watermarks, impact, revocations
       const time = utcMs(as_of);
       if (Number.isNaN(time)) fail("usage", "as_of_required");
       const all = load(), answers = replay ? answerOf(all, replay) : new Set(), state = { ...all, entries: new Map([...all.entries].filter(([id]) => !answers.has(nodeOf(id)))) }, hits = [], history = [];
+      const statuses = statusesAt(state, time);
       let withheld = 0;
       for (const e of [...state.entries.values()].sort((a, b) => compare(a.experience.id, b.experience.id))) {
         const x = e.experience;
         if ((fingerprint !== undefined && x.body.fingerprint !== fingerprint) || (kind !== undefined && x.kind !== kind) || (repo !== undefined && x.repo !== repo)) continue;
         // Later knowledge is not mentioned, because even its existence is a hint.
-        if (utcMs(e.at) > time || utcMs(x.valid_from) > time) continue;
+        if (knownAt(e) > time || utcMs(x.valid_from) > time) continue;
         if (!state.live(nodeOf(x.id)) || nowExcluded(x, exclusion)) { withheld++; continue; }
-        const status = statusAt(e, state, time), note = state.notes.find((n) => n.type === "revert" && n.id === x.id && utcMs(n.at) <= time);
+        const status = statuses.get(x.id), note = state.notes.find((n) => n.type === "revert" && n.id === x.id && utcMs(n.at) <= time);
         const out = { id: x.id, node: nodeOf(x.id), kind: x.kind, status, trust: "reviewed", authenticated: e.authenticated === true, admitted_at: e.at, scope: x.scope, counterevidence: x.counterevidence, body: x.body, receipt_digests: e.receipt_digests, decision_digest: e.decision_digest, environment_matches: environment === null || x.kind !== "repair" ? null : digest(environment) === digest(x.body.environment), ...(note ? { reverted: { by: note.reverted_by, reason: note.reason } } : {}) };
         (status === "current" ? hits : history).push(out);
       }

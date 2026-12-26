@@ -11,8 +11,9 @@ export const closureSubject = (gap, record_ids) => ({ schema: "dsi.gap-closure.v
 
 /** withdrawn: () => IDs of revoked sources and records. released: (record_id) => does the
  * release store serve it now, so is it in the passages of view()? A record that a notice revoked is still in the
- * active release, but it is not served. authenticate: checks who made a decision, see decisionFrom(). */
-export function openQueue({ dir, watermark, withdrawn, released = () => false, authenticate = null }) {
+ * active release, but it is not served. authenticate: checks who made a decision, see decisionFrom().
+ * Without it no gap can be closed, except with simulated: true, which is for tests. */
+export function openQueue({ dir, watermark, withdrawn, released = () => false, authenticate = null, simulated = false }) {
   if (typeof withdrawn !== "function") fail("revocation_state_missing");
   const log = openJournal({ dir, watermark });
   /**
@@ -56,18 +57,19 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false, a
     /**
      * Adds what is new. A gap that is already known with the same evidence is left alone, whatever its status.
      * New evidence updates an open gap and opens a closed one again.
+     * With dry_run, nothing is written, and the counts say what would be.
      * open_work: [{ id, gap_ids }] is work that already exists elsewhere. It covers the gap instead of repeating it.
      */
-    submit(gaps, { at, open_work = [] }) {
+    submit(gaps, { at, open_work = [], dry_run = false }) {
       if (!isUtc(at)) fail("as_of_required");
-      const gone = remember(at), items = load(gone), n = { added: 0, updated: 0, unchanged: 0, covered: 0, excluded: 0 };
+      const gone = dry_run ? withdrawnNow() : remember(at), items = load(gone), put = (e) => { if (!dry_run) log.append(e); }, n = { added: 0, updated: 0, unchanged: 0, covered: 0, excluded: 0 };
       for (const gap of gaps) {
         if (uses(gap, gone)) { n.excluded++; continue; }
         const old = items.get(gap.id), same = old !== undefined && unchanged(old, gap);
         // The same problem keeps its expiry date, so that repeated runs cannot postpone it for ever.
-        if (same) n.unchanged++; else { log.append({ type: "gap", gap: old && old.status !== "closed" && old.gap.revision === gap.revision ? { ...gap, proposed_expiry: old.gap.proposed_expiry } : gap, at }); n[old ? "updated" : "added"]++; }
+        if (same) n.unchanged++; else { put({ type: "gap", gap: old && old.status !== "closed" && old.gap.revision === gap.revision ? { ...gap, proposed_expiry: old.gap.proposed_expiry } : gap, at }); n[old ? "updated" : "added"]++; }
         const work = open_work.find((w) => w.gap_ids.includes(gap.id));
-        if (work && !(same && old.status !== "open")) { log.append({ type: "cover", gap_id: gap.id, work_id: work.id, at }); n.covered++; }
+        if (work && !(same && old.status !== "open")) { put({ type: "cover", gap_id: gap.id, work_id: work.id, at }); n.covered++; }
       }
       return n;
     },
@@ -83,6 +85,7 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false, a
       if (!item || item.status === "closed") fail("gap_not_open");
       if (!Array.isArray(record_ids) || !record_ids.length || record_ids.some((r) => gone.has(r) || released(r) !== true)) fail("closure_without_released_evidence");
       if (record_ids.every((r) => item.gap.evidence.record_ids.includes(r))) fail("closure_repeats_the_problem");
+      if (authenticate === null && simulated !== true) fail("authentication_required");
       const subject = closureSubject(item.gap, record_ids);
       decision = decisionFrom(authenticate, decision, { purpose: "gap_close", subject, at });
       const v = decisionAllows(decision, { kind: "review", subjectKind: "evidence", subject, at });

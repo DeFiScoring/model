@@ -209,3 +209,23 @@ test("with an authenticator, only a proven decision admits an experience", (t) =
   for (const answer of [undefined, null, Promise.resolve(x.decision)]) assert.equal(code(() => setup(t, { authenticate: () => answer }).m.admit(x)), "decision_not_authenticated");
   assert.equal(code(() => setup(t, { authenticate: "yes" }).m.admit(x)), "authenticator_malformed");
 });
+test("withdrawing anything that an entry states about its origin ends it, before and after the admission", (t) => {
+  const x = repair(), b = x.body;
+  for (const input of [b.patch_digest, b.fixture_digest, b.pre_fix_sha, b.post_fix_sha, `${REPO}@${b.pre_fix_sha}`, `${REPO}@${b.post_fix_sha}`, `task:${x.task_id}`, b.fingerprint]) {
+    const { m, open } = setup(t); m.admit(submission(x)); assert.equal(m.withdraw({ input, reason: "wrong", at: "2026-01-11T00:00:00Z" }).known, true, input); assert.deepEqual(ask(m).hits, [], input); assert.deepEqual(ask(open({ impact: createImpactMap() })).hits, [], input);
+    const early = setup(t).m; early.withdraw({ input, reason: "wrong", at: "2026-01-09T00:00:00Z" }); assert.equal(code(() => early.admit(submission(x))), "input_withdrawn", input);
+  }
+});
+test("the author of the patch cannot verify the fixture, whoever wrote that one", (t) => {
+  const x = repair(), [before, after, fixture] = receiptsFor(x), bad = { ...fixture, author: { ...fixture.author, id: "actor.other" }, verifier: { ...fixture.verifier, id: after.author.id } }; assert.equal(after.author.id === fixture.verifier.id, false);
+  assert.equal(code(() => setup(t).m.admit(submission(x, { receipts: [before, after, bad] }))), "not_independent");
+});
+test("an entry that was written down in June is not known in February, whatever date it states", (t) => {
+  const { m } = setup(t, { now: () => Date.parse("2026-06-01T00:00:00Z") }); m.admit(submission(repair())); assert.deepEqual([ask(m).hits, ask(m).history, m.entries({ as_of: "2026-02-01T00:00:00Z" })], [[], [], []]); assert.equal(ask(m, { as_of: "2026-06-02T00:00:00Z" }).hits.length, 1);
+});
+test("a digest or a commit in upper case, with its prefix or with spaces around it names the same input", (t) => {
+  const x = repair(), b = x.body; for (const input of [b.patch_digest.toUpperCase(), `sha256:${b.patch_digest}`, ` ${b.patch_digest}\n`, " doc.input ", b.pre_fix_sha.toUpperCase(), `${REPO}@${b.post_fix_sha.toUpperCase()}`]) {
+    const { m } = setup(t); m.admit(submission(x)); assert.equal(m.withdraw({ input, reason: "wrong", at: "2026-01-11T00:00:00Z" }).known, true, input); assert.deepEqual(ask(m).hits, [], input);
+    const listed = setup(t); listed.m.admit(submission(x)); Object.assign(listed.state, { sequence: 2, withdrawn: [input] }); assert.deepEqual(ask(listed.m).hits, [], input);
+  }
+});

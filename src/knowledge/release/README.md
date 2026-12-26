@@ -14,7 +14,20 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 | `envelope.mjs` | Verifies Ed25519 envelopes. The signing key stays outside DSI |
 | `store.mjs` | Stages, verifies and switches releases, applies notices, and serves passages |
 | `impact.mjs` | Maps a record to every chunk, vector, cache, memory, draft, plan and answer derived from it |
+| `gate.mjs` | Builds a release only when the authority ledger (#47) confirms the admission of every record and nobody has withdrawn it. `admissionOf()` reads the private admission log |
+| `prepare.mjs` | Says for each passage what is missing before a release, and proposes withdrawals. `dsi release prepare` |
+| `admissions.mjs` | Private log of admissions. It connects them to the authority ledger through `createAdmission()` |
+| `corpus.mjs` | Corpus manifest for the evaluation owner, and exclusions from the report that comes back |
 | `exclusion.mjs` | Port for evaluation exclusions. Without a list from #4, nothing is admitted or served |
+
+## For the evaluation owner (Session 06)
+
+1. The runtime writes `corpusManifest({ view, chunks })`: IDs, digests, source, lineage, family, access class and permitted uses of every entry. It holds no text. Digests of private text are private too, so it stays in private storage.
+2. The evaluator runs `scan()` from `evaluation/protocol/contamination.mjs` where the answers are, with `scanInput()` as the corpora.
+3. `corpusReport(scan, manifest)` keeps only the IDs of contaminated entries. It refuses a scan that skipped an entry, read another version, had malformed input was changed, used other settings or did not look for the answer of every protected case. The evaluator passes the settings and the case IDs. `answers_too_short_to_find` counts answers that a text search cannot find. It reads scan formats 3 and 4 and refuses any other. `cases_without_canary` counts protected cases whose paraphrase would not be found, or is `null` when the scan does not say.
+4. The runtime calls `exclusionFrom(report, manifest, …)`. The entry, its source and its whole task family leave release, view and retrieval. Earlier exclusions stay.
+
+The scanner finds literal and near-literal copies. A clean report does not prove that a corpus has no paraphrased answer.
 
 ## Website compatibility
 
@@ -36,6 +49,7 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 
 ## Limitations
 
+- The subject that a reviewer signs is `dsi.admission-subject.v2`. It now also covers family, original IDs and the instruction warning. A decision for v1 has to be made again. None exists outside tests.
 - No real key, grant, decision or release exists. All tests use throw-away keys and synthetic text.
 - The code cannot prove that a named reviewer is a different person. It compares identities only.
 - A person with write access to both the store and the watermark can roll both back. A notice expires after two days at most, which limits this.
@@ -43,6 +57,6 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 
 ## Who decided
 
-A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` takes the decision as given, and the release signature does not repair that. A host must pass it. `principal(name)` maps the free-text `exported_by` and `granted_by` to registered IDs. Without it, the self-review check compares spellings only.
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` takes the decision as given and the record says `decision_checked: false`. That field is a note for the reader and no proof. Such a record can only go into a test release: `buildRelease()` needs `simulated: true` and the channel `synthetic`, and a store of any other channel refuses the record. The signer still has to use `buildProvenRelease()`, because someone with the release key could write `true` into the field. `principal(name)` maps the free-text `exported_by` and `granted_by` to registered IDs. Without it, the self-review check compares spellings only.
 
-The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.
+`buildProvenRelease()` builds every other release. It asks `standing()` of the authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) about each record, so a decision that was withdrawn later stops the release. That call comes with #62. Until then no such release can be built. `admit()` will refuse by default as soon as the adapter of #62 passes `authenticate`.

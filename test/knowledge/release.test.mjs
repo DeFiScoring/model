@@ -228,7 +228,7 @@ test("releases and notices are interchangeable with the website's own code", { s
 });
 test("the same records always give the same release bytes", (t) => {
   const ch = channel(t), records = admitAll(ch.intake, three);
-  const go = (rs) => { const { manifest, objects } = buildRelease({ channel: "synthetic", generation: 1, records: rs, created_at: iso(ch.time), expires_at: iso(ch.time + HOUR), release_id: "rel_same" }); return digest(manifest) + sha256([...objects.keys()].sort().join()); };
+  const go = (rs) => { const { manifest, objects } = buildRelease({ simulated: true, channel: "synthetic", generation: 1, records: rs, created_at: iso(ch.time), expires_at: iso(ch.time + HOUR), release_id: "rel_same" }); return digest(manifest) + sha256([...objects.keys()].sort().join()); };
   assert.equal(go(records), go([...records].reverse()));
 });
 

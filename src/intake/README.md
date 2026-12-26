@@ -16,7 +16,31 @@ Every member ends as `candidate`, `withheld`, `held`, `unsupported`, `corrupt` o
 | ZIP | Text members only. Nested containers are skipped and counted |
 | PDF and everything else | Refused as `unsupported` |
 
+## For an operator
+
+Put each download in its own folder under `DSI_HOME/research/inbox`. All lists below are private files in `DSI_HOME/research`. The commands print counts.
+
+| Step | Command | Result |
+|---|---|---|
+| 1 | `dsi intake discover` | Which folders are new, changed or already imported. It stores nothing but this list |
+| 2 | `dsi intake inventory DIR --exported-by NAME` | Changes since the last time, and a draft manifest with every file on hold |
+| 3 | `dsi intake review` | `review-queue.json` with files that need a person, and `review-template.json` to fill in |
+| 4 | `dsi intake decide REVIEW.json` | Records the decisions for exactly these bytes |
+| 5 | `dsi intake import DIR --approved` | Imports the approved files |
+| 6 | `dsi release prepare INPUT.json --at TIME` | What each passage still needs before a release (#8) |
+| | `dsi intake status`, `dsi intake history CANDIDATE` | State of the store, and all versions of one source |
+
+- The reviewer is not the exporter. A changed file closes itself until someone reviews the new bytes, and the old version stays.
+- **Opening a file grants no use.** It may then be read by the import. Search, embedding and training each need a grant.
+- Evaluation files cannot be opened. A file that one review marked as evaluation material stays closed, whatever a later review says.
+- The decision with the latest date counts. A reviewer who later exports the same file has not reviewed that export.
+- The reviewer's name is a claim here. The admission in #8 is what has to be authenticated.
+
 ## Rules
+
+- A JSON or JSON lines file has to be valid. Its decoded strings are searched for credentials and instructions too, because an escape can hide both.
+- `attribution` in the manifest holds what a source says about its author, publisher, date and licence. It is a claim. It grants no use, and a stated licence does not replace a signed grant (#8).
+- The command `intake inventory` drafts a manifest. Every file starts restricted and on hold, so importing the draft stores no text.
 
 - An export that is older than the last one for a source changes nothing for that source. It is counted as `older_export`. When two exports have the same time, only stricter labels count. An export that is dated after its import is refused.
 - One revision has one content. Other bytes under the same revision are refused as `revision_content_conflict`. If they come with a stricter label, the old text stops being served as well.

@@ -12,7 +12,7 @@ export const CONFIDENCE = Object.freeze(["high", "medium", "low", "unrated"]);
 export const RECORD_ID = /^[a-z][a-z0-9_.:-]{2,127}$/;
 const TOKEN = /^[a-z][a-z0-9_-]{0,63}$/;
 const RECORD_FIELDS = ["class", "data", "depends_on", "evidence", "kind", "provenance", "record_id", "schema", "title", "version"];
-const DATA_FIELDS = ["access_class", "citation", "claim", "confidence", "decision_digest", "family", "grant", "injection_suspect", "lineage", "original_ids", "passage_digest", "review_expires_at", "source_state", "stance", "supersedes", "text", "valid_from"];
+const DATA_FIELDS = ["access_class", "citation", "claim", "confidence", "decision_checked", "decision_digest", "family", "grant", "injection_suspect", "lineage", "original_ids", "passage_digest", "review_expires_at", "source_state", "stance", "supersedes", "text", "valid_from"];
 const ACCESS = ["programme-internal", "restricted", "public"];
 const STATES = ["proposed", "verified", "rejected", "superseded", "unclassified"];
 
@@ -38,10 +38,17 @@ export function grantAllows(g, { use, purpose, audience, at }) {
   return at >= utcMs(g.issued_at) && at < utcMs(g.expires_at) ? null : "grant_expired";
 }
 
+const FRAMING = ["kind", "title", "depends_on", "confidence", "valid_from", "review_expires_at", "supersedes", "claim", "stance"];
+/** One form for one framing, so that the subject can be computed again from the record. A field that no record holds is refused. */
+function framed(f) {
+  if (!isObj(f) || Object.keys(f).some((k) => !FRAMING.includes(k)) || !Array.isArray(f.depends_on)) fail("framing_malformed");
+  return { kind: f.kind, title: f.title, depends_on: [...f.depends_on].sort(), confidence: f.confidence, valid_from: f.valid_from, review_expires_at: f.review_expires_at, supersedes: f.supersedes ?? [], claim: f.claim ?? "", stance: f.stance ?? "" };
+}
 /** What the reviewer approves. Any change to the passage, its citation, the grant or the framing needs a new decision. */
-export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v1", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, access_class: candidate.access_class, lineage: candidate.lineage, grant: digest(grant), framing });
+export const admissionSubject = ({ candidate, grant, framing }) => ({ schema: "dsi.admission-subject.v2", candidate_id: candidate.candidate_id, citation: candidate.citation, passage_digest: candidate.passage_digest, source_state: candidate.source_state, access_class: candidate.access_class, lineage: candidate.lineage, family: candidate.family ?? "", original_ids: candidate.original_ids ?? [], injection_suspect: candidate.injection_suspect === true, grant: digest(grant), framing: framed(framing) });
 /** The first characters of a text, without half of a character at the end. */
 const head = (s, n) => s.slice(0, n).replace(/[\ud800-\udbff]$/, "");
+const evidenceOf = (citation, text) => [{ digest: `sha256:${citation.text_digest ?? citation.span_sha256}`, quote: head(text, 200) }];
 
 /**
  * framing: { kind, title, depends_on, confidence, valid_from, review_expires_at, supersedes, claim?, stance? }.
@@ -49,6 +56,7 @@ const head = (s, n) => s.slice(0, n).replace(/[\ud800-\udbff]$/, "");
  * text from the source store, and current(candidate) returns the candidate as the store has it now. Both come from
  * the intake module: resolveCitation() and currentCandidate().
  * authenticate: see decisionFrom(). The release signature does not replace it, because it signs what is already admitted.
+ * The record says in decision_checked whether it was there. That is a note for the reader and no proof: gate.mjs asks the ledger.
  * principal(name) returns the registered ID of a person, or null. Without it, the self-review check compares spellings.
  */
 export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, current, authenticate = null, principal = null, at }) {
@@ -72,10 +80,10 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
   if ([c.exported_by, grant.granted_by].some((name) => sameIdentity(who(decision.decided_by.id), who(name)))) fail("self_review", "the admission");
   const record = {
     schema: "intel.knowledge-record", version: 1, class: "admitted-knowledge", kind: framing.kind, title: framing.title,
-    record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: [{ digest: `sha256:${c.citation.text_digest ?? c.citation.span_sha256}`, quote: head(c.text, 200) }],
+    record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: evidenceOf(c.citation, c.text),
     provenance: { candidate_id: c.candidate_id, decision_id },
     data: {
-      text: c.text, passage_digest: c.passage_digest, citation: canonical(c.citation), grant: canonical(grant), decision_digest: digest(decision), source_state: c.source_state, access_class: c.access_class, lineage: canonical(c.lineage),
+      text: c.text, passage_digest: c.passage_digest, citation: canonical(c.citation), grant: canonical(grant), decision_digest: digest(decision), decision_checked: authenticate !== null, source_state: c.source_state, access_class: c.access_class, lineage: canonical(c.lineage),
       original_ids: canonical(c.original_ids ?? []), family: c.family ?? "", claim: framing.claim ?? "", stance: framing.stance ?? "", confidence: framing.confidence, valid_from: framing.valid_from, review_expires_at: framing.review_expires_at, supersedes: canonical(framing.supersedes ?? []), injection_suspect: c.injection_suspect === true,
     },
   };
@@ -83,6 +91,19 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
 }
 /** One cited passage has one ID, in every generation. */
 export const recordId = (c) => `doc.${digest({ citation: c.citation, passage: c.passage_digest }).slice(0, 40)}`;
+
+/**
+ * The subject that the reviewer of this record must have approved. The release gate asks the authority for it. Fields
+ * that follow from others are calculated again here, because the reviewer did not sign them separately.
+ */
+export function subjectOfRecord(r) {
+  const { data: d } = checkRecord(r), citation = JSON.parse(d.citation);
+  if (r.record_id !== recordId({ citation, passage_digest: d.passage_digest }) || digest(r.evidence) !== digest(evidenceOf(citation, d.text))) fail("record_malformed", "derived fields");
+  return admissionSubject({
+    candidate: { candidate_id: r.provenance.candidate_id, citation, passage_digest: d.passage_digest, source_state: d.source_state, access_class: d.access_class, lineage: JSON.parse(d.lineage), family: d.family, original_ids: JSON.parse(d.original_ids), injection_suspect: d.injection_suspect }, grant: JSON.parse(d.grant),
+    framing: { kind: r.kind, title: r.title, depends_on: r.depends_on, confidence: d.confidence, valid_from: d.valid_from, review_expires_at: d.review_expires_at, supersedes: JSON.parse(d.supersedes), claim: d.claim, stance: d.stance },
+  });
+}
 
 const json = (s) => { try { const v = JSON.parse(s); return canonical(v) === s ? v : undefined; } catch { return undefined; } };
 /** Complete shape check of a record, whether it was built here or read from a signed release. */
@@ -102,7 +123,7 @@ export function checkRecord(r) {
   checkGrant(grant);
   if (!Array.isArray(lineage) || !lineage.length || lineage.some((x) => !SOURCE_KEY.test(x)) || !lineage.includes(citation.source_id) || !lineage.includes(grant.source_id)) bad("lineage");
   if (!ACCESS.includes(d.access_class)) bad("access class");
-  if (!DIGEST.test(d.decision_digest) || !STATES.includes(d.source_state) || !CONFIDENCE.includes(d.confidence) || typeof d.family !== "string" || typeof d.injection_suspect !== "boolean") bad("labels");
+  if (!DIGEST.test(d.decision_digest) || !STATES.includes(d.source_state) || !CONFIDENCE.includes(d.confidence) || typeof d.family !== "string" || typeof d.injection_suspect !== "boolean" || typeof d.decision_checked !== "boolean") bad("labels");
   // A claim links passages about one question, so that a disagreement is shown and not ranked away.
   if (typeof d.claim !== "string" || (d.claim && !RECORD_ID.test(d.claim)) || !(d.claim ? ["supports", "disputes"] : [""]).includes(d.stance)) bad("claim");
   if (!isUtc(d.valid_from) || !isUtc(d.review_expires_at)) bad("dates");
@@ -113,6 +134,6 @@ export function passageOf(r) {
   const d = r.data, citation = JSON.parse(d.citation);
   return {
     id: r.record_id, kind: "doc", topic: r.kind, title: r.title, text: d.text, digest: d.passage_digest, citation, candidate_id: r.provenance.candidate_id, lineage: JSON.parse(d.lineage), access_class: d.access_class, grant: JSON.parse(d.grant), source_state: d.source_state, confidence: d.confidence, ...(d.family ? { family: d.family } : {}), ...(d.claim ? { claim: d.claim, stance: d.stance } : {}),
-    original_ids: JSON.parse(d.original_ids), supersedes: JSON.parse(d.supersedes), valid_from: d.valid_from, review_expires_at: d.review_expires_at, injection_suspect: d.injection_suspect, depends_on: r.depends_on,
+    original_ids: JSON.parse(d.original_ids), supersedes: JSON.parse(d.supersedes), valid_from: d.valid_from, review_expires_at: d.review_expires_at, injection_suspect: d.injection_suspect, decision_checked: d.decision_checked, depends_on: r.depends_on,
   };
 }

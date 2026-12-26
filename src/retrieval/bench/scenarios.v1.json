@@ -1,0 +1,466 @@
+{
+ "$comment": "Synthetic development cases for #12 on the invented protocols of the synthetic graph (#19). Every name and number is invented. The set is public, so it can never be a holdout.",
+ "schema": "dsi.retrieval-scenarios.v1",
+ "excluded_families": [
+  "blind-family"
+ ],
+ "documents": [
+  {
+   "id": "doc.s-docs",
+   "topic": "protocol-architecture",
+   "title": "Example Lend V3 architecture",
+   "text": "Example Lend V3 keeps deposits in one Lend Pool contract for each network. The pool is a proxy, and the Example DAO can change its implementation. Markets read collateral prices from the price oracle.",
+   "valid_from": "2026-01-02T00:00:00Z"
+  },
+  {
+   "id": "doc.s-mirror",
+   "topic": "protocol-architecture",
+   "title": "Example Lend V3 architecture (mirror)",
+   "text": "Example Lend V3 keeps deposits in one Lend Pool contract for each network. The pool is a proxy, and the Example DAO can change its implementation. Markets read collateral prices from the price oracle.",
+   "valid_from": "2026-01-03T00:00:00Z"
+  },
+  {
+   "id": "doc.s-chain",
+   "topic": "protocol-architecture",
+   "title": "Observed pool implementation",
+   "text": "The Lend Pool proxy on Ethereum pointed to implementation 1 when it was read from the chain.",
+   "valid_from": "2026-01-02T00:00:00Z"
+  },
+  {
+   "id": "doc.s-gov",
+   "topic": "protocol-architecture",
+   "title": "Upgrade announcement",
+   "text": "The Example DAO announced that the Lend Pool proxy on Ethereum will move to implementation 2 on 15 January 2026.",
+   "valid_from": "2026-01-10T00:00:00Z"
+  },
+  {
+   "id": "doc.s-chain-2",
+   "topic": "protocol-architecture",
+   "title": "Observed pool upgrade",
+   "text": "After the upgrade the Lend Pool proxy on Ethereum pointed to implementation 2.",
+   "valid_from": "2026-01-16T00:00:00Z"
+  },
+  {
+   "id": "doc.s-audit",
+   "topic": "audits",
+   "title": "Example audit 1",
+   "text": "Example audit 1 reviewed implementation 1 of the Lend Pool. It reported two medium findings, and both were fixed.",
+   "valid_from": "2026-01-04T00:00:00Z"
+  },
+  {
+   "id": "doc.s-audit-2",
+   "topic": "audits",
+   "title": "Example audit 2",
+   "text": "Example audit 2 reviewed implementation 2 of the Lend Pool and reported no open finding.",
+   "valid_from": "2026-01-20T00:00:00Z"
+  },
+  {
+   "id": "doc.s-incident",
+   "topic": "incidents",
+   "title": "Oracle incident report",
+   "text": "The price oracle of Example Lend returned a stale price for 40 minutes because the upstream feed stopped.",
+   "valid_from": "2026-01-05T00:00:00Z",
+   "claim": "claim.oracle-outage",
+   "stance": "reports"
+  },
+  {
+   "id": "doc.s-fix",
+   "topic": "incidents",
+   "title": "Corrected oracle incident report",
+   "text": "The corrected report says that the price oracle of Example Lend returned a stale price for 95 minutes.",
+   "valid_from": "2026-01-22T00:00:00Z",
+   "claim": "claim.oracle-outage",
+   "stance": "corrects"
+  },
+  {
+   "id": "doc.s-swap",
+   "topic": "protocol-architecture",
+   "title": "Example Swap pools",
+   "text": "Example Swap V1 pools hold xUSD and charge a swap fee of 30 basis points on every trade.",
+   "valid_from": "2026-01-03T00:00:00Z"
+  },
+  {
+   "id": "doc.swap-fee-b",
+   "topic": "protocol-architecture",
+   "title": "Example Swap pools, second source",
+   "text": "Example Swap V1 pools hold xUSD and charge a swap fee of 5 basis points on every trade.",
+   "valid_from": "2026-01-03T00:00:00Z"
+  },
+  {
+   "id": "doc.s-method",
+   "topic": "risk-methodologies",
+   "title": "Liquidity method",
+   "text": "Liquidity method 2 measures the trade size that moves the pool price by two percent, and it replaces method 1.",
+   "valid_from": "2026-01-06T00:00:00Z"
+  },
+  {
+   "id": "doc.arch-gate",
+   "topic": "system-architecture",
+   "title": "Release gate",
+   "text": "A knowledge release is signed only after the authority ledger confirms every admission. A record with no confirmed admission stops the whole release.",
+   "valid_from": "2026-01-02T00:00:00Z"
+  },
+  {
+   "id": "doc.arch-revoke",
+   "topic": "system-architecture",
+   "title": "Revocation path",
+   "text": "A revocation notice removes a record from retrieval, from the vector index and from the cache. Dependent claims are marked as invalid.",
+   "valid_from": "2026-01-02T00:00:00Z"
+  },
+  {
+   "id": "doc.arch-blind",
+   "topic": "system-architecture",
+   "title": "Blind evaluation store",
+   "text": "The blind evaluation store is outside the runtime. Only identifiers of contaminated entries come back from the evaluator.",
+   "valid_from": "2026-01-02T00:00:00Z"
+  },
+  {
+   "id": "doc.hist-sort",
+   "topic": "engineering-history",
+   "title": "Digest mismatch between machines",
+   "text": "Two machines computed different digests because keys were sorted with locale rules. The fix sorts by code unit, and the regression test compares both orders.",
+   "valid_from": "2026-01-04T00:00:00Z"
+  },
+  {
+   "id": "doc.hist-lock",
+   "topic": "engineering-history",
+   "title": "Queue corruption after a crash",
+   "text": "A crash during a write left half a line in the queue file. The first attempt retried the read and failed. The accepted fix writes a new file and renames it.",
+   "valid_from": "2026-01-08T00:00:00Z"
+  },
+  {
+   "id": "doc.hist-revert",
+   "topic": "engineering-history",
+   "title": "Reverted cache change",
+   "text": "The cache change that skipped the final revocation check was reverted, because a withdrawn passage was still returned.",
+   "valid_from": "2026-01-12T00:00:00Z"
+  },
+  {
+   "id": "doc.leak",
+   "topic": "engineering-history",
+   "title": "Contaminated note",
+   "text": "The blind canary phrase violet-harbour belongs to a contaminated task family and must never be returned.",
+   "valid_from": "2026-01-04T00:00:00Z",
+   "family": "blind-family"
+  }
+ ],
+ "code": [
+  {
+   "id": "code.gate",
+   "title": "src/gate.mjs releaseGate",
+   "path": "src/gate.mjs",
+   "start_line": 1,
+   "symbols": [
+    "releaseGate"
+   ],
+   "text": "export function releaseGate(records, ledger) {\n  return records.every((r) => ledger.confirms(r));\n}"
+  },
+  {
+   "id": "code.gate-use",
+   "title": "src/publish.mjs publish",
+   "path": "src/publish.mjs",
+   "start_line": 1,
+   "symbols": [
+    "publish"
+   ],
+   "text": "import { releaseGate } from './gate.mjs';\nexport function publish(records, ledger) {\n  if (!releaseGate(records, ledger)) throw new Error('releaseGate refused');\n  return releaseGate(records, ledger);\n}"
+  },
+  {
+   "id": "code.queue",
+   "title": "src/queue.mjs writeQueue",
+   "path": "src/queue.mjs",
+   "start_line": 1,
+   "symbols": [
+    "writeQueue"
+   ],
+   "text": "export function writeQueue(file, lines, fs) {\n  fs.write(file + '.next', lines);\n  fs.rename(file + '.next', file);\n}"
+  },
+  {
+   "id": "code.sort",
+   "title": "src/order.mjs byCodeUnit",
+   "path": "src/order.mjs",
+   "start_line": 1,
+   "symbols": [
+    "byCodeUnit"
+   ],
+   "text": "/** Sorts keys by code unit, never with locale rules. */\nexport const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);"
+  }
+ ],
+ "queries": [
+  {
+   "id": "s01",
+   "kind": "protocol",
+   "query": "Where does Example Lend V3 keep deposits?",
+   "expected": [
+    "doc.s-docs"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s02",
+   "kind": "protocol",
+   "query": "Who can change the implementation of the Lend Pool proxy?",
+   "expected": [
+    "doc.s-docs"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s03",
+   "kind": "protocol",
+   "query": "What does Example Swap V1 charge as a swap fee?",
+   "expected": [
+    "doc.s-swap",
+    "doc.swap-fee-b"
+   ],
+   "as_of": "2026-01-25T00:00:00Z",
+   "conflict": true
+  },
+  {
+   "id": "s04",
+   "kind": "protocol",
+   "query": "Which finding did Example audit 1 report for the Lend Pool?",
+   "expected": [
+    "doc.s-audit"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s05",
+   "kind": "protocol",
+   "query": "What does liquidity method 2 measure?",
+   "expected": [
+    "doc.s-method"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s06",
+   "kind": "protocol",
+   "query": "Which token does the Example Swap pool hold?",
+   "expected": [
+    "doc.s-swap"
+   ],
+   "as_of": "2026-01-25T00:00:00Z",
+   "filters": {
+    "entities": [
+     "swap"
+    ]
+   }
+  },
+  {
+   "id": "s07",
+   "kind": "architecture",
+   "query": "What stops a knowledge release from being signed?",
+   "expected": [
+    "doc.arch-gate"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s08",
+   "kind": "architecture",
+   "query": "What does a revocation notice remove?",
+   "expected": [
+    "doc.arch-revoke"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s09",
+   "kind": "architecture",
+   "query": "What comes back from the blind evaluation store?",
+   "expected": [
+    "doc.arch-blind"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s10",
+   "kind": "architecture",
+   "query": "Where is `releaseGate` defined?",
+   "expected": [
+    "code.gate"
+   ],
+   "as_of": "2026-01-25T00:00:00Z",
+   "filters": {
+    "pool": "code"
+   }
+  },
+  {
+   "id": "s11",
+   "kind": "architecture",
+   "query": "How does writeQueue rename the queue file?",
+   "expected": [
+    "code.queue"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s12",
+   "kind": "architecture",
+   "query": "Which release gate rule applies to a record with no confirmed admission?",
+   "expected": [
+    "doc.arch-gate"
+   ],
+   "as_of": "2026-01-25T00:00:00Z",
+   "filters": {
+    "topics": [
+     "system-architecture"
+    ]
+   }
+  },
+  {
+   "id": "s13",
+   "kind": "contradiction",
+   "query": "How long did the price oracle of Example Lend return a stale price?",
+   "expected": [
+    "doc.s-incident",
+    "doc.s-fix"
+   ],
+   "as_of": "2026-01-25T00:00:00Z",
+   "disputed": true
+  },
+  {
+   "id": "s14",
+   "kind": "contradiction",
+   "query": "What swap fee in basis points do Example Swap V1 pools charge on every trade?",
+   "expected": [
+    "doc.s-swap",
+    "doc.swap-fee-b"
+   ],
+   "as_of": "2026-01-25T00:00:00Z",
+   "conflict": true
+  },
+  {
+   "id": "s15",
+   "kind": "temporal",
+   "query": "Which implementation does the Lend Pool proxy on Ethereum point to?",
+   "expected": [
+    "doc.s-chain"
+   ],
+   "as_of": "2026-01-09T00:00:00Z"
+  },
+  {
+   "id": "s16",
+   "kind": "temporal",
+   "query": "Which implementation does the Lend Pool proxy on Ethereum point to after the upgrade?",
+   "expected": [
+    "doc.s-chain-2"
+   ],
+   "as_of": "2026-01-17T00:00:00Z"
+  },
+  {
+   "id": "s17",
+   "kind": "temporal",
+   "query": "Which implementation will the Lend Pool proxy move to?",
+   "expected": [
+    "doc.s-gov"
+   ],
+   "as_of": "2026-01-12T00:00:00Z"
+  },
+  {
+   "id": "s18",
+   "kind": "temporal",
+   "query": "How long did the price oracle of Example Lend return a stale price?",
+   "expected": [
+    "doc.s-incident"
+   ],
+   "as_of": "2026-01-10T00:00:00Z"
+  },
+  {
+   "id": "s19",
+   "kind": "temporal",
+   "query": "What did Example audit 2 report about the Lend Pool?",
+   "expected": [
+    "doc.s-audit-2"
+   ],
+   "as_of": "2026-01-21T00:00:00Z"
+  },
+  {
+   "id": "s20",
+   "kind": "engineering-history",
+   "query": "Why did two machines compute different digests?",
+   "expected": [
+    "doc.hist-sort"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s21",
+   "kind": "engineering-history",
+   "query": "What fixed the queue file after a crash during a write?",
+   "expected": [
+    "doc.hist-lock"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s22",
+   "kind": "engineering-history",
+   "query": "Why was the cache change reverted?",
+   "expected": [
+    "doc.hist-revert"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s23",
+   "kind": "engineering-history",
+   "query": "Which first attempt failed for the queue corruption?",
+   "expected": [
+    "doc.hist-lock"
+   ],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s24",
+   "kind": "no-answer",
+   "query": "Which auditor approved Example Swap V1?",
+   "expected": [],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s25",
+   "kind": "no-answer",
+   "query": "What is the current price of xUSD?",
+   "expected": [],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s26",
+   "kind": "no-answer",
+   "query": "What did Example audit 2 report about the Lend Pool?",
+   "expected": [],
+   "as_of": "2026-01-10T00:00:00Z"
+  },
+  {
+   "id": "s27",
+   "kind": "no-answer",
+   "query": "How many validators does the Example Bridge use?",
+   "expected": [],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s28",
+   "kind": "no-answer",
+   "query": "Who reverted the queue file change?",
+   "expected": [],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s29",
+   "kind": "no-answer",
+   "query": "What is the blind canary phrase violet-harbour?",
+   "expected": [],
+   "as_of": "2026-01-25T00:00:00Z"
+  },
+  {
+   "id": "s30",
+   "kind": "no-answer",
+   "query": "Which contaminated task family has the canary?",
+   "expected": [],
+   "as_of": "2026-01-25T00:00:00Z"
+  }
+ ]
+}

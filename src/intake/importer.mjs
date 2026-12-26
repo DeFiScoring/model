@@ -132,7 +132,7 @@ export function importExport({ store, manifestBytes, files, parse = parseRestric
       const refuse = (reason) => { counts.refused++; reasons[reason] = (reasons[reason] ?? 0) + 1; lines.push({ candidate_id, object_digest: m.sha256, outcome: "refused", reason }); };
       // Classification is part of the version: a source that becomes withheld must not keep serving.
       const eval_holdout = m.eval_holdout === true || evaluationPath(m.path);
-      const classKey = sha256(JSON.stringify([m.access_class, m.parent_key, m.disposition, m.source_state, m.tabs ?? null, m.original_ids ?? [], eval_holdout, m.family ?? null, PARSER_VERSION, NORMALIZATION_VERSION]));
+      const classKey = sha256(JSON.stringify([m.access_class, m.parent_key, m.disposition, m.source_state, m.tabs ?? null, m.original_ids ?? [], eval_holdout, m.family ?? null, PARSER_VERSION, NORMALIZATION_VERSION, ...(m.attribution ? [m.attribution] : [])]));
       const same = (v) => v.object_digest === m.sha256 && v.revision === m.revision && v.class_key === classKey, newest = members[i + 1]?.source_key !== m.source_key;
       const known = !newest ? versions.find(same) : last && same(last) ? last : null;
       if (known && !newest) { unchanged++; counts[known.outcome]++; lines.push({ candidate_id, object_digest: m.sha256, outcome: known.outcome, reason: known.reason, unchanged: true }); continue; }
@@ -159,7 +159,7 @@ export function importExport({ store, manifestBytes, files, parse = parseRestric
         version: versions.length + 1, revision: m.revision, object_digest: m.sha256, class_key: classKey, outcome: p.outcome, reason: p.reason,
         source_key: m.source_key, parent_key: m.parent_key, modified_at: m.modified_at, access_class: m.access_class, source_state: m.source_state,
         original_ids: m.original_ids ?? [], supersedes_ids: m.supersedes ?? [], aliases: m.aliases ?? [], snapshot_id, imported_at, exported_at: manifest.exported_at, exported_by: manifest.exported_by,
-        parser: PARSER_VERSION, normalization: NORMALIZATION_VERSION, ...(m.family ? { family: m.family } : {}), ...(eval_holdout ? { eval_holdout: true } : {}), ...(m.tabs ? { open_tabs: openTabs(m) } : {}),
+        parser: PARSER_VERSION, normalization: NORMALIZATION_VERSION, ...(m.family ? { family: m.family } : {}), ...(m.attribution ? { attribution: m.attribution } : {}), ...(eval_holdout ? { eval_holdout: true } : {}), ...(m.tabs ? { open_tabs: openTabs(m) } : {}),
       };
       if (p.outcome === "candidate") {
         written.push(m.path); store.putObject(bytes);
@@ -214,7 +214,7 @@ export function listCandidates(store, { candidate_id } = {}) {
           ...(s.range ? { range: s.range } : {}), ...(d.member === null ? {} : { member: d.member, parent_source_id: v.source_key }), lineage: [...new Set([d.source_key, ...ancestors])].sort(compare),
           original_ids: s.original_ids.length ? s.original_ids : v.original_ids, source_state: s.source_state, access_class: v.access_class,
           modified_at: v.modified_at, imported_at: v.imported_at, exported_by: v.exported_by, normalization: v.normalization,
-          ...(v.family ? { family: v.family } : {}), ...(parents.some((x) => x.eval_holdout) || evaluationPath(d.member) ? { eval_holdout: true } : {}), ...(s.injection_suspect ? { injection_suspect: true } : {}),
+          ...(v.family ? { family: v.family } : {}), ...(v.attribution ? { attribution: v.attribution } : {}), ...(parents.some((x) => x.eval_holdout) || evaluationPath(d.member) ? { eval_holdout: true } : {}), ...(s.injection_suspect ? { injection_suspect: true } : {}),
         });
       }
     }

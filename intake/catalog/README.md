@@ -10,6 +10,10 @@ Turns a read-only capture of the research folder or the Master Register into a p
 | `reconcile.mjs` | One line for each observed, missing or renamed tab. Anything new, renamed, hidden, duplicated or with a changed header is held for review |
 | `catalog.mjs` | Append-only revision history and reviewed alias decisions |
 | `tab-policy.v1.json` | Dispositions for the tabs whose names are already public |
+| `required-exports.v1.json` | The 16 exports that the owned issues name, by topic. Two topics have no public title yet |
+| `inventory.mjs` | Compares a downloaded folder with that list and with its last inventory, and drafts a manifest with every file on hold |
+| [`EXPORT-REQUEST.md`](EXPORT-REQUEST.md) | What has to be exported, why, and which permission is missing |
+| [`ACCEPTANCE.md`](ACCEPTANCE.md) | Evidence for each criterion of the research issues, and what is still open |
 | `upstream-bundle.mjs` | Writes an export that the website's register importer accepts |
 
 ## Use
@@ -21,6 +25,14 @@ npm run dsi -- intake register /path/outside/git/register.xlsx
 ```
 
 The command prints counts and reason codes. The full reconciliation stays in the research store. It exits with 1 while a tab needs review, the number of tabs differs from the baseline, or no reviewer has accepted a snapshot yet.
+
+For the documents, download the folder and name the person who did it:
+
+```bash
+npm run dsi -- intake inventory /path/outside/git/folder --exported-by NAME
+```
+
+It prints counts, the required exports that are missing and the ones that were found. File names stay in the research store, with the draft manifest `draft-manifest.json`. A title that matches does not prove its revision, so a found export says `found_revision_unconfirmed`. The command exits with 1 until every required export is there. A second person then sets access class and disposition for each file, and `intake import DIR --manifest FILE` reads the result.
 
 To review the held tabs, put `tab-overlay.json` in the research store:
 
