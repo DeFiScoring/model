@@ -28,6 +28,10 @@ test("prepare reuses the stored index and updates it for a later commit", async 
   const one = await dsi(...args(s.head)); assert.equal(one.exit, 0, one.err); assert.equal(one.json.index, "built");
   const two = await dsi(...args(s.head)); assert.deepEqual([two.json.index, two.json.digest], ["stored", one.json.digest]);
   git(s.clone, ["fast-import", "--quiet"], `commit refs/heads/main\ncommitter Synthetic <synthetic@example.invalid> 1767600000 +0000\ndata 4\nMore\nfrom ${s.head}\nM 100644 inline src/more.mjs\ndata 23\nexport const more = 1;\n\n`);
+  const stop = async (sources) => { const r = await dsi(...args(s.head, ["--sources", write("sources", sources)])); assert.equal(r.json, null); return [r.exit !== 0, /sources_not_valid|source_not_found/.exec(r.err)?.[0]]; };
+  assert.deepEqual(await stop({ schema: "other" }), [true, "sources_not_valid"]);
+  assert.deepEqual(await stop({ schema: "dsi.engineering-sources.v1", exclusions: write("none", { version: "none", ids: [], digests: [], families: [] }), memory: null, release: { dir: path.join(s.dir, "typo"), watermark: path.join(s.dir, "w"), keyring: write("keys", {}), channel: "synthetic", purpose: "engineering", audience: "programme" } }), [true, "source_not_found"]);
+  assert.equal(one.json.dossier.evidence.reason, "sources_not_supplied");
   const head = git(s.clone, ["rev-parse", "refs/heads/main"]).trim(), three = await dsi(...args(head, ["--from", s.head]));
   assert.deepEqual([three.exit, three.json.index], [0, "updated"]);
   const old = await dsi(...args(s.head, []).map((a, i, all) => (all[i - 1] === "--head" ? head : a)));

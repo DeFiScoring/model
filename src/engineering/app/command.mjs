@@ -6,11 +6,13 @@ import { storeDir } from "../../lib/state-dir.mjs";
 import { resolveCommit } from "../../git/objects.mjs";
 import { buildIndex, updateIndex } from "../../index/index.mjs";
 import { loadIndex, saveIndex } from "../../index/store.mjs";
+import { normalize } from "../../planning/records.mjs";
 import { FAMILIES, requestProblems, scopeProblems, template } from "./families.mjs";
 import { prepareWork } from "./intake.mjs";
+import { collectEvidence, openSources } from "./sources.mjs";
 
 export const name = "engineer";
-export const summary = "From an issue to a checked draft, in a simulation: engineer families | template FAMILY | check --request FILE | prepare --request FILE --backlog FILE --ownership FILE --repo DIR --name example/NAME --head REV [--from REV] | evaluate [--authority mock|test] [--only TEXT] [--part I/N]";
+export const summary = "From an issue to a checked draft, in a simulation: engineer families | template FAMILY | check --request FILE | prepare --request FILE --backlog FILE --ownership FILE --repo DIR --name example/NAME --head REV [--from REV] [--sources FILE] | evaluate [--authority mock|test] [--only TEXT] [--part I/N]";
 
 const json = (file, what) => { try { return JSON.parse(readFileSync(file ?? fail("usage", `${what}_required`), "utf8")); } catch (e) { if (e instanceof DsiError) throw e; return fail("usage", "unreadable_json", `--${what}`); } };
 
@@ -43,12 +45,15 @@ export async function run([what, ...argv], io) {
     return problems.length ? EXIT.failed : EXIT.ok;
   }
   if (what === "prepare") {
-    const { values: o } = parseArgs({ args: argv, options: { request: text, backlog: text, ownership: text, repo: text, name: text, head: text, from: text } });
+    const { values: o } = parseArgs({ args: argv, options: { request: text, backlog: text, ownership: text, repo: text, name: text, head: text, from: text, sources: text } });
     for (const k of ["repo", "name", "head"]) if (!o[k]) fail("usage", "option_required", `--${k}`);
     const request = json(o.request, "request"), problems = requestProblems(request);
     if (problems.length) fail("usage", "request_not_valid", problems.slice(0, 8).join(", "));
     const { built, how } = indexFor({ repo: o.repo, name: o.name, commit: resolveCommit(o.repo, request.base), from: o.from });
-    const { dossier, digest } = prepareWork({ request, backlog: json(o.backlog, "backlog"), ownership: json(o.ownership, "ownership"), clone: o.repo, name: o.name, head: resolveCommit(o.repo, o.head), index: built });
+    const backlog = json(o.backlog, "backlog"), sources = o.sources === undefined ? null : openSources(json(o.sources, "sources"));
+    const { snapshot } = normalize(backlog), title = snapshot.issues.find((x) => x.number === request.issue)?.title ?? "";
+    const evidence = await collectEvidence({ index: built.index, clone: o.repo, title, targets: request.targets, as_of: snapshot.observed_at, sources });
+    const { dossier, digest } = prepareWork({ request, backlog, ownership: json(o.ownership, "ownership"), clone: o.repo, name: o.name, head: resolveCommit(o.repo, o.head), index: built, memory: sources?.memory ?? null, evidence });
     io.out(pretty({ digest, index: how, dossier }));
     return dossier.status === "ready" ? EXIT.ok : EXIT.abstained;
   }

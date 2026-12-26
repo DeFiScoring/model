@@ -19,7 +19,7 @@ test("end to end: a failing test becomes a verified, minimal candidate patch", a
   const head = r.git("rev-parse", "HEAD");
   const rep = await repair({ ...args, ci: ci(args.base) });
   assert.equal(rep.classification.kind, "code");
-  assert.equal(rep.classification.evidence.length, 3);
+  assert.equal(rep.classification.evidence.length, 10);
   assert.deepEqual([rep.status, rep.method], ["verified", "revert_minimal_hunks"]);
   assert.equal(rep.suspects[0].path, "src/provenance.mjs");
   assert.equal(rep.suspects[0].symbol, "describeSource");

@@ -18,6 +18,13 @@ for (const lang of ["javascript", "typescript", "tsx"]) {
   parsers[lang].setLanguage(await Language.load(path.join(wasmDir, `tree-sitter-${lang}.wasm`)));
 }
 
+/** Calls read(root) with the syntax tree of a text and returns its result. The tree is gone afterwards. For checks that need more than the facts below. */
+export function withSyntax(text, language, read) {
+  if (!Object.hasOwn(parsers, language)) return null;
+  const tree = parsers[language].parse(text);
+  try { return read(tree.rootNode); } finally { tree.delete(); }
+}
+
 const FUNCTIONS = new Set(["function_declaration", "generator_function_declaration", "function_expression", "generator_function", "arrow_function", "method_definition"]);
 const GLOBALS = new Set(("Array ArrayBuffer Atomics BigInt BigInt64Array Boolean DataView Date Error EvalError Float32Array Float64Array Function Infinity Int16Array Int32Array Int8Array Intl JSON Map Math NaN Number Object Promise Proxy RangeError ReferenceError Reflect RegExp Set SharedArrayBuffer String Symbol SyntaxError TypeError URIError Uint16Array Uint32Array Uint8Array Uint8ClampedArray WeakMap WeakRef WeakSet AggregateError FinalizationRegistry decodeURI decodeURIComponent encodeURI encodeURIComponent escape eval isFinite isNaN parseFloat parseInt unescape undefined globalThis "
   + "AbortController AbortSignal Blob BroadcastChannel Buffer Event EventTarget File FormData Headers IntersectionObserver MessageChannel MutationObserver Option Image Audio PerformanceObserver Request ResizeObserver Response TextDecoder TextEncoder URL URLSearchParams WebSocket Worker XMLHttpRequest DOMParser CustomEvent KeyboardEvent MouseEvent ReadableStream WritableStream TransformStream CompressionStream DecompressionStream HTMLRewriter WebSocketPair "
