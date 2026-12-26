@@ -30,7 +30,7 @@ export function mask(text) {
 /** Text in code marks becomes blanks too. */
 const plainOnly = (text) => text.replace(/`[^`\n]{0,300}`/g, blank);
 
-const REF = (repo) => new RegExp(`(?:(?:issues?|prs?|pull requests?|tasks?)[ \\t]+)?(?:https://github\\.com/${esc(repo)}/(?:issues|pull)/(\\d{1,9})\\b|${esc(repo)}#(\\d{1,9})\\b|(?<![\\w/&-])#(\\d{1,9})\\b)`, "gi");
+const REF = (repo) => new RegExp(`(?:(?:issues?|prs?|pull requests?|tasks?)[ \\t]+)?(?:https://github\\.com/${esc(repo)}/(?:issues|pull)/(\\d{1,9})\\b|${esc(repo)}#(\\d{1,9})\\b|(?<![\\w/&-])(?:#|GH-)(\\d{1,9})\\b)`, "gi");
 /** `#12` in this repository. `owner/other#12` and a link such as `[website #12](...)` belong to another one. */
 function numbers(repo, s, at) {
   const out = [];
@@ -39,7 +39,7 @@ function numbers(repo, s, at) {
       const from = Math.max(0, m.index - 200), open = s.lastIndexOf("[", m.index), close = s.indexOf("]", m.index);
       if (open >= from && !s.slice(open, m.index).includes("]") && close >= 0 && s[close + 1] === "(" && /[a-z]/i.test(s.slice(open, m.index))) continue;
     }
-    const lead = m[0].search(/#\d|https:|[\w.-]+\/[\w.-]+#/i);
+    const lead = m[0].search(/#\d|GH-\d|https:|[\w.-]+\/[\w.-]+#/i);
     out.push({ number: Number(m[1] ?? m[2] ?? m[3]), start: at + m.index + Math.max(0, lead), end: at + m.index + m[0].length, from: m.index, to: m.index + m[0].length });
   }
   return out;
@@ -65,7 +65,7 @@ function clauses(text) {
 }
 const NEGATED = /(?:\b(?:not|never|nor|no longer|cannot|without)|n['’]t)(?:[ \t]+[\w-]{1,30}){0,3}[ \t]*$/i;
 /** Whether the words before a statement deny it, or say it about something else. */
-const about = (before) => { const s = before.slice(-200); return NEGATED.test(s) ? "denied" : /#\d|\b(?:issue|task|pr) \d/i.test(s) ? "other" : "this"; };
+const about = (before) => { const s = before.slice(-200); return NEGATED.test(s) ? "denied" : /#\d|\bGH-\d|\b(?:issue|task|pr) \d/i.test(s) ? "other" : "this"; };
 
 /** Headings and the text below each, up to the next heading of the same or a higher level. */
 export function sections(text) {
@@ -119,20 +119,53 @@ const ticks = (s, at) => [...s.matchAll(/`([^`\n]{1,300})`/g)].map((m) => ({ val
 /** Paths that the issue says it owns. `unclear` means that a name could not be read, so the list can be too short. */
 function ownership(text, bare, heads) {
   const found = []; let unclear = false;
-  const take = (s, at) => { const t = ticks(s, at); for (const x of t) if (isPath(x.value)) found.push({ path: x.value, start: x.start, end: x.end }); else if (!isSymbol(x.value) || /[/*]/.test(x.value)) unclear = true; return t.length; };
-  for (const c of clauses(bare)) for (const m of c.text.matchAll(/\b(?:proposed (?:\w{1,30} )?(?:ownership|path)|owns|owned paths?|ownership)\b/gi)) {
+  const take = (s, at) => { const t = ticks(s, at); for (const x of t) if (isPath(x.value)) found.push({ path: x.value, start: x.start, end: x.end }); else if (!isSymbol(x.value) || /[/*]/.test(x.value)) unclear = true; return t.at(-1)?.start ?? -1; };
+  // The first statement of a sentence reads all names after it. A later one only needs to know whether a name follows it.
+  for (const c of clauses(bare)) { let last = null; for (const m of c.text.matchAll(/\b(?:proposed (?:\w{1,30} )?(?:ownership|path)|owns|owned paths?|ownership)\b/gi)) {
     const who = about(c.text.slice(0, m.index)); if (who !== "this") continue;
     const from = c.at + m.index + m[0].length, end = c.at + c.text.length;
-    if (take(text.slice(from, end), from)) continue;
-    const items = end === lineEnd(bare, c.at) && !bare.slice(from, end).replace(/[*_:·\s-]/g, "") ? itemsBelow(text, end) : [];
-    for (const i of items) if (!take(i.text, i.start)) unclear = true;
+    last ??= take(text.slice(from, end), from); if (last >= from) continue;
+    const items = end === lineEnd(bare, c.at) && /^[*_:·\s-]*$/.test(bare.slice(from, end)) ? itemsBelow(text, end) : [];
+    for (const i of items) if (take(i.text, i.start) < 0) unclear = true;
     if (!items.length && /^proposed|^owned/i.test(m[0])) unclear = true;
-  }
-  for (const h of heads.filter((x) => /^(?:proposed )?(?:ownership|owned paths?)\s*:?$/i.test(x.name))) if (!take(text.slice(h.start, h.end), h.start)) unclear = true;
+  } }
+  for (const h of heads.filter((x) => /^(?:proposed )?(?:ownership|owned paths?)\s*:?$/i.test(x.name))) if (take(text.slice(h.start, h.end), h.start) < 0) unclear = true;
   return { owned_paths: unique(found, (x) => x.path), unclear };
 }
 
-const RELATIONS = [["duplicate_of", /\bduplicates?(?: of)?\b/gi], ["superseded_by", /\bsuperseded by\b/gi], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
+// These words are also said about parts of the code. They count only when the sentence is about the issue itself.
+// The words are looked for first, because looking back from every character takes quadratic time.
+const OWN = (words) => new RegExp(`\\b(?=${words})(?<=^\\W*(?:status\\W{1,6})?(?:(?:(?:this|the) (?:issue|task|ticket|request|proposal) |this |it )?(?:is|was|has been) (?:(?:now|already|fully) )?|now |(?:closed|closing|dropped|abandoned),? (?:as )?)?)${words}\\b`, "gi");
+const RELATIONS = [["duplicate_of", /\b(?:duplicates?|dupe?s?)(?: of)?\b/gi], ["duplicate_of", OWN("same as\\b(?!.{0,60}\\b(?:but|except)\\b)")],
+  ["superseded_by", /\b(?:superseded|obsoleted) by\b/gi], ["superseded_by", OWN("(?:(?:replaced|succeeded) by|(?:superseded|obsolete)[,;:]? (?:see|use)|superseded(?=:)|in favou?r of|(?:moved|continued) (?:to|in))")], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
+
+/** A condition, a guess, a question or a quote does not say what is so. */
+const LINK = "(?:[ \\t,]+(?:this|it|that|the|a|an|issue|task|ticket|is|was|be|been|being|has|have|now|also|just|already|still|same|all))*[ \\t]*$";
+const UNSURE = new RegExp(`\\b(?:if|unless|whether|when|once|until|(?<!\\b(?:in|since|last|early|late) )may|might|could|should|would|can|perhaps|maybe|possibly)\\b${LINK}`, "i");
+const asserted = (text, c) => text[c.at + c.text.length] !== "?" && !/^[ \t]{0,12}>/.test(text.slice(text.lastIndexOf("\n", c.at - 1) + 1, c.at + 20));
+/** Something else that the sentence is about: another document, or a part of the code. */
+const OTHER = /\b[A-Z]{2,10}-\d{1,6}(?:[ \t]+(?:is|was|has been|now|already))*[ \t]*$|~~\s*$/;
+const stated = (before) => { const s = before.slice(-200); return about(s) === "this" && !UNSURE.test(s) && !OTHER.test(s); };
+function relationsOf(repo, bare) {
+  const out = [];
+  for (const c of clauses(bare)) {
+    const found = [];
+    for (const [kind, re] of RELATIONS) for (const m of c.text.matchAll(re)) {
+      if (!stated(c.text.slice(0, m.index))) continue;
+      const from = m.index + m[0].length; const rest = c.text.slice(from), all = listAt(repo, rest, c.at + from).slice(0, 1);
+      // A part of the work can move. Only a sentence that ends there moves all of it.
+      if (/^(?:moved|continued)/i.test(m[0]) && all.length && !/^[\s*_)\]]*$/.test(rest.slice(all[0].end - c.at - from).replace(/^\]?\([^)\s]*\)/, ""))) continue;
+      for (const n of all) found.push({ kind, ...n });
+    }
+    // "#2 supersedes this issue" says it the other way round.
+    for (const m of c.text.matchAll(/\b(?:supersedes|replaces|obsoletes) this(?: (?:issue|task|ticket|request|proposal))?\s*(?=$|[,:(])/gi)) {
+      const lead = c.text.slice(0, m.index), all = numbers(repo, lead.slice(-400), c.at + Math.max(0, lead.length - 400)), n = all.at(-1);
+      if (new Set(all.map((x) => x.number)).size === 1 && /^[\s*_)\]]*$/.test(lead.slice(-400).slice(n.to)) && !UNSURE.test(lead.slice(-200))) found.push({ kind: "superseded_by", number: n.number, start: n.start, end: n.end });
+    }
+    if (found.length && asserted(bare, c)) out.push(...found);
+  }
+  return out;
+}
 
 /** @returns facts with character offsets into `source`, so that each one can be cited */
 export function parseIssue(repo, title, source) {
@@ -143,7 +176,7 @@ export function parseIssue(repo, title, source) {
     eachLine(text.slice(s.start, s.end), (line, at) => { const m = ITEM.exec(line); if (m) { const start = s.start + at + m[0].length, value = line.slice(m[0].length).trimEnd(); out.push({ text: value, checked: m[1] === undefined ? null : m[1] !== " ", start, end: start + value.length }); } });
     return out;
   }), (c) => c.start).sort((a, b) => a.start - b.start);
-  const relations = clauses(bare).flatMap((c) => RELATIONS.flatMap(([kind, re]) => [...c.text.matchAll(re)].filter((m) => about(c.text.slice(0, m.index)) === "this").flatMap((m) => listAt(repo, c.text.slice(m.index + m[0].length), c.at + m.index + m[0].length).slice(0, 1).map((n) => ({ kind, ...n })))));
+  const relations = relationsOf(repo, bare);
   const names = ticks(text, 0), objective = all.find((x) => /objective|problem|summary/i.test(x.name));
   const cited = [...text.matchAll(/https:\/\/github\.com\/([\w.-]{1,100}\/[\w.-]{1,100})\/blob\/([0-9a-f]{40})\/([^\s)#?\]`"'<>]{1,500})/g)].map((m) => { const path = m[3].replace(/[.,;:!*_]{1,10}$/, ""); return { repo: m[1], commit: m[2], path, start: m.index, end: m.index + m[0].length - (m[3].length - path.length) }; }).filter((c) => isPath(c.path) || PATH.test(c.path));
   return {

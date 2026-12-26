@@ -6,9 +6,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { digest } from "../../src/lib/canonical.mjs";
 import { summary } from "../support/measure.mjs";
 
 const here = fileURLToPath(new URL("../../", import.meta.url));
+/** What every revision reports. Later ones add the time of reading and `missing_named_part`, and have another digest for that reason. */
+const common = ({ inputs: { read_at: _r, ...inputs }, counts: { missing_named_part: _m, ...counts }, ...report }) => digest({ ...report, inputs, counts, findings: report.findings.filter((f) => f.kind !== "missing_named_part") });
 async function sample(root, records) {
   const load = (n) => import(pathToFileURL(path.join(root, "src/planning", `${n}.mjs`)));
   const [{ generate, buildRepository, REPO }, { normalize }, { reconcile }, { readRepository }, { schedule, backlogItems }] = await Promise.all(["synthetic", "records", "reconcile", "repository", "schedule"].map(load));
@@ -17,7 +20,7 @@ async function sample(root, records) {
     const pulls = Math.round(records * 0.39), g = generate({ seed: 11, issues: records - pulls, pulls }), built = buildRepository(dir, g), input = g.input(built.shas);
     const time = (k, f) => { const t = performance.now(), r = f(); ms[k] = performance.now() - t; return r; };
     const facts = readRepository({ clone: dir, name: REPO, rev: built.head, history_limit: 20000 }), snapshot = time("normalize", () => normalize(input).snapshot), report = time("reconcile", () => reconcile(snapshot, facts)), b = backlogItems(snapshot), plan = time("schedule", () => schedule(b.items, { external: b.external }));
-    return { ms, digests: [report.digest, plan.digest], mib: process.resourceUsage().maxRSS / 1024 };
+    return { ms, digests: [common(report.report), plan.digest], mib: process.resourceUsage().maxRSS / 1024 };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 if (process.argv[2] === "--sample") console.log(JSON.stringify(await sample(process.argv[3], Number(process.argv[4]))));

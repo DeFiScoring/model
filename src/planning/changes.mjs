@@ -13,10 +13,15 @@ const ADD = {
   missing_ownership: (f) => (f.reason === "no_owned_path_named" ? ["", "Owned paths · UNKNOWN: name the directory and its owner."] : null),
 };
 
+/** Every member of a cycle or a collision has the problem, so each one is marked. Elsewhere the first subject has it. */
+const members = (f) => ({ duplicate_issue: 2, circular_dependency: Infinity, multiple_writers: Infinity }[f.kind] ?? 1);
+/** These say nothing against the issue itself. */
+const QUIET = ["blocked_issue", "existing_pull_request", "missing_named_part"];
+
 /** Only verified gaps change text. Everything else asks for a review and names the reason. */
 export function proposeChanges(snapshot, report) {
   const by = new Map();
-  for (const f of report.findings) for (const s of f.subjects.filter((x) => x.type === "issue").slice(0, f.kind === "duplicate_issue" ? 2 : 1)) if (!["blocked_issue", "existing_pull_request"].includes(f.kind)) (by.get(s.number) ?? by.set(s.number, []).get(s.number)).push(f);
+  for (const f of report.findings) for (const s of f.subjects.filter((x) => x.type === "issue").slice(0, members(f))) if (!QUIET.includes(f.kind)) (by.get(s.number) ?? by.set(s.number, []).get(s.number)).push(f);
   const changes = [];
   for (const x of snapshot.issues.filter((i) => by.has(i.number))) {
     const findings = by.get(x.number), after = structuredClone({ milestone: x.milestone, labels: x.labels, body: x.body }), extra = [];

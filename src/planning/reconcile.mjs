@@ -135,6 +135,9 @@ export function reconcile(snapshot, facts = null, { at = snapshot.observed_at, o
       else add("already_implemented", "verified", "closing_pull_request_is_in_this_revision", subjects, evidence);
       continue;
     }
+    // New work names parts that do not exist yet, and old text names parts that were renamed. Only a person can tell.
+    const nowhere = reqs.filter((r) => r.state === "no_named_part_exists");
+    if (nowhere.length) add("missing_named_part", "unknown", "criterion_names_nothing_at_this_revision", [I(x.number)], nowhere.map((r) => r.source), { names: [...new Set(nowhere.flatMap((r) => r.anchors.map((a) => a.value)))].sort(compare).slice(0, 20), renamed: facts ? Object.fromEntries(nowhere.flatMap((r) => r.anchors.filter((a) => a.type === "path").map((a) => [a.value, facts.renamed(a.value)])).filter(([, to]) => to)) : {} });
     if (merged.length) { add("partially_implemented", "probable", "related_pull_requests_were_merged", subjects, evidence); continue; }
     const named = reqs.filter((r) => r.anchors.length), exist = named.filter((r) => r.state === "named_parts_exist"), some = named.filter((r) => ["named_parts_exist", "some_named_parts_exist"].includes(r.state));
     if (facts && named.length && named.every((r) => r.state !== "unknown")) {
@@ -173,7 +176,7 @@ export function reconcile(snapshot, facts = null, { at = snapshot.observed_at, o
   const unique = [...new Map(findings.map((f) => [f.id, f])).values()].sort((a, b) => compare(a.kind, b.kind) || (a.subjects[0].number ?? 0) - (b.subjects[0].number ?? 0) || compare(a.id, b.id));
   const counts = {};
   for (const f of unique) { counts[f.kind] ??= { verified: 0, probable: 0, unknown: 0 }; counts[f.kind][f.status]++; }
-  const report = { schema: REPORT, repo: snapshot.repo, revision: facts?.commit ?? null, inputs: { backlog: contentDigest(snapshot), repository: facts?.digest ?? null, references: references.map((f) => f.digest).sort(compare), ownership: ownership ? digest(ownership) : null, limits }, findings: unique, counts, requirements: needs, gaps: [...new Set([...snapshot.gaps, ...(facts ? facts.data.gaps : ["repository_not_supplied"])])].sort(compare) };
+  const report = { schema: REPORT, repo: snapshot.repo, revision: facts?.commit ?? null, inputs: { read_at: at, backlog: contentDigest(snapshot), repository: facts?.digest ?? null, references: references.map((f) => f.digest).sort(compare), ownership: ownership ? digest(ownership) : null, limits }, findings: unique, counts, requirements: needs, gaps: [...new Set([...snapshot.gaps, ...(facts ? facts.data.gaps : ["repository_not_supplied"])])].sort(compare) };
   return { report, digest: digest(report) };
 }
 
