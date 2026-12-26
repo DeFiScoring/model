@@ -345,6 +345,18 @@ class TreeTest(unittest.TestCase):
         self.assertIn("migration/cli/differential.py", checks.harness(HERE.parent))
 
 
+class Website(unittest.TestCase):
+    def test_the_suites_get_the_files_of_the_locked_commit_and_the_clone_stays(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            locked = commit(root / "site", {"a.txt": "locked"})
+            newer = commit(root / "site", {"a.txt": "newer"})
+            commit(root / "tree", {"compat/website.lock.json": json.dumps({"product": {"commit": locked}})})
+            found = checks.checkout(root / "site", root / "tree", root / "out")
+            self.assertEqual((found / "a.txt").read_text(), "locked")
+            self.assertEqual(git(root / "site", "rev-parse", "HEAD"), newer)
+
+
 class InsideOnePart(unittest.TestCase):
     def test_a_scenario_counts_only_when_all_its_tests_passed(self) -> None:
         kill, late = SHOWN_BY[SCENARIOS[8]][1]
