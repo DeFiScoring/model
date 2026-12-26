@@ -54,6 +54,7 @@ test("backend faults become typed errors", async (t) => {
     [(res) => sse(res, say("x", { finish: "length" })), "context_exceeded"],
     [(res) => sse(res, [{ error: { code: 500, message: "boom" } }]), "backend_error"],
     [(res) => res.destroy(), "backend_error"],
+    [(res) => { res.write(`data: ${JSON.stringify(say("x")[1])}\n\n`); setTimeout(() => res.destroy(), 20); }, "backend_error"],
   ];
   for (const [r, code] of cases) { reply = r; assert.equal(await codeOf(provider(s.endpoint).generate(call())), code); }
   assert.equal(await codeOf(provider("unix:/nonexistent/m.sock").generate(call())), "backend_unavailable");
