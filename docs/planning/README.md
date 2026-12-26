@@ -112,6 +112,7 @@ Nothing here changes GitHub, so there is nothing to undo there. To go back, reve
 
 ## Limits
 
+- An issue counts as superseded only with one of these wordings about the issue itself: "superseded by" (also "in part"), "superseded in favour of", "obsoleted by", "made obsolete by", "replaced by", "moved to", "folded into", "merged into", "consolidated into", "no longer needed because of", "use #2 instead", "tracked in #2 instead", or "#2 supersedes this". Other wordings, guesses, questions and quoted sentences give no finding.
 - Only synthetic backlogs have been measured. A person has not yet judged a report about a real one.
 
 - The report misses most reworded duplicates. Use `related` for the issue you work on. This is the case where a model could help. Compare it on these seeds first.
