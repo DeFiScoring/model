@@ -1,4 +1,4 @@
-"""python3 migration/stack manifest|rehearse|verify. It reads GitHub and Git, and writes only the files that you name."""
+"""python3 migration/stack manifest|rehearse|verify|compare. It reads GitHub and Git, and writes only the files that you name."""
 
 import argparse
 import json
@@ -14,7 +14,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "contracts/clients/python")]
 from checks import rehearse  # noqa: E402
 from combine import ancestry  # noqa: E402
 from graph import Pull, StackError, build_manifest, from_github, manifest_problem, stale_reasons  # noqa: E402
-from report import report_problem  # noqa: E402
+from report import regressions, report_problem  # noqa: E402
 
 EXIT = {"rehearsal_passed": 0, "failed": 1, "incomplete": 5}
 KINDS = {k: v["exit"] for k, v in json.loads((HERE.parent.parent / "contracts/exit-codes.v1.json").read_text())["codes"].items()}
@@ -59,6 +59,9 @@ def main() -> int:
     p.add_argument("--git", type=Path, required=True)
     p.add_argument("--report", type=Path, required=True)
     p.add_argument("--expect", help="digest from another place. Anybody can write a report with a fitting digest")
+    p = actions.add_parser("compare", help="checks that take much longer than in an earlier report of the same machine")
+    p.add_argument("--report", type=Path, required=True)
+    p.add_argument("--baseline", type=Path, required=True)
     o = parser.parse_args()
     if o.action == "manifest":
         pulls, tips = live(o.repo, o.git)
@@ -77,6 +80,15 @@ def main() -> int:
         print(r["digest"], r["result"], *r["blockers"], *(f"open {j['id']} (#{j['issue']})" for j in r["joints"] if j["state"] != "connected"), sep="\n")
         return EXIT[r["result"]]
     r = json.loads(o.report.read_text())
+    if o.action == "compare":
+        before = json.loads(o.baseline.read_text())
+        for one in (r, before):
+            wrong = report_problem(one)
+            if wrong:
+                raise StackError("drift", wrong)
+        slower = regressions(r, before)
+        print(json.dumps(slower, indent=2))
+        return int(bool(slower))
     problem = report_problem(r) or ("another_report" if o.expect and o.expect != r["digest"] else None)
     if problem:
         raise StackError("drift", problem)

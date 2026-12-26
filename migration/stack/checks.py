@@ -2,6 +2,7 @@
 
 import json
 import os
+import platform
 import re
 import resource
 import signal
@@ -190,6 +191,9 @@ class Checks:
         installed = self.step("install", ".", [[python, "migration/install.py", "install", "--prefix", str(self.work / "dsi")]])
         self.step("ownership", ".", [[str(dsi), "ownership"]] if installed else [])
         self.step("website-lock", ".", [[str(dsi), "compat", "verify", "--website", str(self.website)]] if installed and self.website else [])
+        # Exit code 4 is an answer: the website moved after the lock was made. Such a tree is not ready to be released.
+        drift = [str(dsi), "compat", "drift", "--website", str(self.website), "--rev", "HEAD"]
+        self.step("website-current", ".", [drift] if installed and self.website else [])
         both = installed and self.legacy and self.website
         line = [python, "migration/cli/differential.py", "--legacy", str(self.legacy), "--dsi", str(dsi), "--website", str(self.website)]
         self.step("command-line", ".", [line] if both else [])
@@ -252,6 +256,7 @@ def rehearse(source: Path, manifest: dict[str, Any], work: Path, legacy: Path | 
             "order_independent": one["listing"] == other["listing"],
             "overlaps": overlaps(source, manifest),
             "network": "none",
+            "platform": f"{platform.system()}-{platform.machine()}-{os.cpu_count()}",
             "harness": digest(mine),
             "harness_unchanged": mine == theirs,
             "harness_differs": sorted(f for f in mine.keys() | theirs.keys() if mine.get(f) != theirs.get(f)),

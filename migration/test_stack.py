@@ -18,7 +18,7 @@ from combine import LOCK, ancestry, combine, git, overlaps  # noqa: E402
 from dsi_wire import digest  # noqa: E402
 from graph import StackError, build_manifest, from_github, manifest_problem, stale_reasons, topological  # noqa: E402
 from joints import COMMANDS, joints  # noqa: E402
-from report import CHECKS, SCENARIOS, TESTS, blockers, report_problem, seal  # noqa: E402
+from report import CHECKS, SCENARIOS, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
 from scenarios import RUN, commit  # noqa: E402
 
 REPO = "example/stack"
@@ -234,6 +234,17 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(report_problem({**claimed, "digest": digest(claimed)}), "result_does_not_follow")
         self.assertIsNone(report_problem({**bad, "measurements": None}))
         self.assertEqual(report_problem([]), "report_schema")
+
+    def test_a_slower_run_is_named_against_the_same_machine_only(self) -> None:
+        def report(total: int, platform: str = "p", **ms: int) -> dict[str, Any]:
+            return {"platform": platform, "measurements": {"total_ms": total, "checks": [{"id": k, "ms": v} for k, v in ms.items()]}}
+
+        before = report(10_000, a=1000, b=5000, c=5000)
+        self.assertEqual(regressions(report(14_000, a=2900, b=7400, c=5000), before), [])
+        found = [(r["id"], r["after_ms"]) for r in regressions(report(16_000, a=2900, b=7600), before)]
+        self.assertEqual(found, [("b", 7600), ("c", None), ("total", 16_000)])
+        with self.assertRaises(StackError):
+            regressions(report(1, "q"), before)
 
 
 class CountsTest(unittest.TestCase):

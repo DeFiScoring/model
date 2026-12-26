@@ -1,0 +1,53 @@
+# Rehearsal of the open pull requests
+
+Do the open pull requests work together at these exact commits? This tool merges them in a private clone, runs all native checks on the result, and writes a report. It never writes to GitHub, never pushes and changes no branch.
+
+## Run it
+
+Use a disposable Linux machine or container, as root, with Git, Rust, Go, Python 3.12 or later, uv, `gh`, and Node for the TypeScript tools. The checks run code from every open branch of this repository. They get none of your variables, and an empty network namespace, but they can read and write files. Pull requests from forks are refused.
+
+The checks are offline, so the packages of all branches have to be in your caches first (`cargo fetch`, `go mod download`, `uv sync`, `npm ci`). A missing package is a failed check.
+
+```bash
+git fetch origin
+```
+
+```bash
+python3 migration/stack manifest --git . --repo DeFiScoring/model --out /tmp/stack.manifest.json
+```
+
+```bash
+python3 migration/stack rehearse --git . --manifest /tmp/stack.manifest.json --work /tmp/stack --legacy LEGACY --website WEBSITE --out /tmp/stack.report.json
+```
+
+```bash
+python3 migration/stack verify --git . --report /tmp/stack.report.json
+```
+
+`LEGACY` is a checkout of the `reference` revision in [`legacy-inventory.v1.json`](../legacy-inventory.v1.json) after `npm ci`. `WEBSITE` is a clone of the website whose `HEAD` is its current `main`. The work directory keeps the full log of each check. A log can hold data, so do not publish it.
+
+`compare --report NEW --baseline OLD` names checks that take much longer than before on the same kind of machine.
+
+| Exit code of `rehearse` | Meaning |
+|---|---|
+| 0 | Every open pull request is merged and every check passed without a skipped test |
+| 1 | A conflict, a failed check or a fault between branches |
+| 4 | The manifest was changed |
+| 5 | Nothing failed, but something is missing, such as a scenario |
+
+`verify` returns 4 when a branch moved, or a pull request was opened, closed or merged. Make a new manifest then.
+
+## What decides
+
+- The result is calculated from the content of the report, and `verify` calculates it again. It cannot pass with a part of the pull requests, a missing check, a skipped test or a missing scenario.
+- The comparison programs of the combined tree must be the same as those of the checkout that runs the rehearsal. The scenarios come from that checkout.
+- `native/rust/Cargo.lock` is calculated. When only this file conflicts, the merge continues and Cargo writes it again. The row names it under `recalculated`.
+- The audit finds faults that no single branch shows: two crates, commands or schema identifiers with one name, a package version outside the workspace, an unknown role, an action without a fixed commit, a store with two writers.
+
+The digest is not a signature. Whoever writes a false report can also write its digest. Compare it with one from another place (`verify --expect DIGEST`) or repeat the rehearsal.
+
+A pass approves nothing and qualifies nothing. A person reviews and merges.
+
+## Scenarios
+
+`report.py` names eleven end-to-end scenarios, the same as in the JavaScript version. `scenarios.py` has one of them so far: a changed website file makes the lock stale. Until the others are here, no rehearsal can pass.

@@ -6,11 +6,11 @@ So a part, a skipped check or an empty scenario file cannot be written down as a
 from typing import Any
 
 from dsi_wire import digest
-from graph import manifest_problem
+from graph import StackError, manifest_problem
 
 SCHEMA = "dsi.native-stack-rehearsal.v1"
 TESTS = ("rust-tests", "go-tests", "python-tests", "evaluator-tests", "typescript-tests", "migration-tests", "scenarios")
-CHECKS = ("rust-lock", "rust-lint", "go-lint", "python-lint", "contracts", "command-line", "ledger", "install", "ownership", "website-lock", *TESTS)
+CHECKS = ("rust-lock", "rust-lint", "go-lint", "python-lint", "contracts", "command-line", "ledger", "install", "ownership", "website-lock", "website-current", *TESTS)
 """A pass needs each of these. The names are those of the scenarios of the JavaScript version."""
 SCENARIOS = (
     "1-3: approved research and indexed code answer one question with verified citations",
@@ -102,6 +102,15 @@ def seal(content: dict[str, Any], measurements: Any = None) -> dict[str, Any]:
     found = blockers(content)
     body = {"schema": SCHEMA, **content, "result": result_of(found), "blockers": found, "claims": CLAIMS}
     return {**body, "digest": digest(body), "measurements": measurements}
+
+
+def regressions(now: dict[str, Any], before: dict[str, Any], factor: float = 1.5, least_ms: int = 2000) -> list[dict[str, Any]]:
+    """Checks that take much longer than in an earlier run on the same machine. A check that is gone is no improvement."""
+    if now["platform"] != before["platform"]:
+        raise StackError("refused", "baseline_of_another_platform")
+    times = [{"total": m["total_ms"], **{c["id"]: c["ms"] for c in m["checks"]}} for m in (now["measurements"], before["measurements"])]
+    rows = [(name, old, times[0].get(name)) for name, old in sorted(times[1].items())]
+    return [{"id": n, "before_ms": old, "after_ms": new} for n, old, new in rows if new is None or (new > old * factor and new - old > least_ms)]
 
 
 def report_problem(r: Any) -> str | None:
