@@ -137,7 +137,7 @@ function ownership(text, bare, heads) {
 // The words are looked for first, because looking back from every character takes quadratic time.
 const OWN = (words) => new RegExp(`\\b(?=${words})(?<=^\\W*(?:status\\W{1,6})?(?:(?:(?:this|the) (?:issue|task|ticket|request|proposal) |this |it )?(?:is|was|has been) (?:(?:now|already|fully) )?|now |(?:closed|closing|dropped|abandoned),? (?:as )?)?)${words}\\b`, "gi");
 const RELATIONS = [["duplicate_of", /\b(?:duplicates?|dupe?s?)(?: of)?\b/gi], ["duplicate_of", OWN("same as\\b(?!.{0,60}\\b(?:but|except)\\b)")],
-  ["superseded_by", /\b(?:superseded|obsoleted) by\b/gi], ["superseded_by", OWN("(?:(?:replaced|succeeded) by|(?:superseded|obsolete)[,;:]? (?:see|use)|superseded(?=:)|in favou?r of|(?:moved|continued) (?:to|in))")], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
+  ["superseded_by", /\b(?:(?:superseded|obsoleted) by|superseded in favou?r of|(?:made|rendered) obsolete by)\b/gi], ["superseded_by", OWN("(?:(?:replaced|succeeded) by|(?:superseded|obsolete)[,;:]? (?:see|use)|superseded(?=:)|in favou?r of|(?:moved|continued) (?:to|in)|(?:folded|merged) into)")], ["superseded_by", OWN("(?:please )?(?:use|see)(?=[^\\n]{1,300}\\binstead\\b)")], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
 
 /** A condition, a guess, a question or a quote does not say what is so. */
 const LINK = "(?:[ \\t,]+(?:this|it|that|the|a|an|issue|task|ticket|is|was|be|been|being|has|have|now|also|just|already|still|same|all))*[ \\t]*$";
@@ -154,7 +154,10 @@ function relationsOf(repo, bare) {
       if (!stated(c.text.slice(0, m.index))) continue;
       const from = m.index + m[0].length; const rest = c.text.slice(from), all = listAt(repo, rest, c.at + from).slice(0, 1);
       // A part of the work can move. Only a sentence that ends there moves all of it.
-      if (/^(?:moved|continued)/i.test(m[0]) && all.length && !/^[\s*_)\]]*$/.test(rest.slice(all[0].end - c.at - from).replace(/^\]?\([^)\s]*\)/, ""))) continue;
+      const after = all.length ? rest.slice(all[0].end - c.at - from).replace(/^\]?\([^)\s]*\)/, "") : "";
+      if (/^(?:moved|continued|folded|merged)/i.test(m[0]) && !/^[\s*_)\]]*$/.test(after)) continue;
+      // "Use #2 instead" is about the whole issue. "Use #2 instead of the parser" is not.
+      if (/^(?:please )?(?:use|see)$/i.test(m[0]) && !/^[\s*_)\]]*instead[\s*_)\]]*$/i.test(after)) continue;
       for (const n of all) found.push({ kind, ...n });
     }
     // "#2 supersedes this issue" says it the other way round.
