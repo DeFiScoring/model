@@ -135,6 +135,11 @@ test("no patch ends without the question about the whole change", async (t) => {
     assert.equal(whole.length, 1, s.id); assert.equal(bundle.ready, true, s.id);
     const others = buildBundle({ ...parts, answers: parts.answers.filter((a) => a.question !== whole[0].id) }); assert.deepEqual([others.ready, others.blockers], [false, ["questions_not_answered"]], s.id);
     if (s.id !== "node-service-repaired") continue;
+    // A model that approved the patch signs the same answer. The other questions stay answered.
+    const [mine] = parts.answers.filter((a) => a.question === whole[0].id), as = (by) => buildBundle({ ...parts, signer: (e, subject) => (e === mine.envelope ? by : parts.signer(e, subject)) }), model = parts.view.verdict.accepted[0].by;
+    assert.deepEqual(bundle.answers.find((a) => a.question === whole[0].id).kind, "human"); assert.match(seen.text, /The whole change: `owner\.ola` \(person\)/);
+    for (const by of [{ id: model, kind: "model" }, model, { id: "x", kind: "tool" }, { kind: "human" }, { id: parts.view.author.id.toUpperCase(), kind: "human" }, null]) assert.deepEqual([as(by).ready, as(by).blockers], [false, ["questions_not_answered"]], JSON.stringify(by));
+    assert.equal(as({ id: "ann", kind: "human" }).ready, true);
     // Somebody takes the question out of the receipt.
     const view = { ...parts.view, receipt: { ...parts.view.receipt, limitations: parts.view.receipt.limitations.filter((l) => !l.includes(WHOLE)) } }, less = buildBundle({ ...parts, view });
     assert.equal(less.ready, false); assert.ok(less.blockers.includes("whole_change_not_asked")); assert.ok(claimProblems({ ...bundle }, { ...parts, view }).includes("ready_without_the_whole_change"));

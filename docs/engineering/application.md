@@ -90,7 +90,7 @@ The verifier also runs the old and the new code with varied inputs of the tests,
 
 **Each patch has at least one question: did the reviewer read the whole change?** No list of checks shows that nothing else changed. A draft whose receipt lacks this question is not ready either (`whole_change_not_asked`).
 
-**A draft with an open question is not ready.** An accepted reviewer must **sign** an answer to each question for exactly this patch, with a reason (`answerSubject`). An approval alone is no answer, and neither is a name. The application does not judge whether an answer is right.
+**A draft with an open question is not ready.** An accepted reviewer must **sign** an answer to each question for exactly this patch, with a reason (`answerSubject`). The question about the whole change needs the signature of a **person** who is not the author. A model cannot answer it. The draft names who answered and whether it was a person. An approval alone is no answer, and neither is a name. The application does not judge whether an answer is right.
 
 These checks see one file at a time. A disguised copy of an answer, for example `total % 21 === 0`, passes them, and only a reader of the whole change can find it.
 

@@ -10,7 +10,7 @@ import { World } from "../../../operations/evaluation/world.mjs";
 import { runScenario } from "../../../operations/evaluation/run.mjs";
 import { buildRepository } from "../../../planning/synthetic.mjs";
 import { ownerOf } from "../../../repo/check.mjs";
-import { patched } from "../../patch.mjs";
+import { WHOLE, patched } from "../../patch.mjs";
 import { readTree } from "../../replica.mjs";
 import { answerSubject, buildBundle, claimProblems, openQuestions, questionId, renderBundle } from "../bundle.mjs";
 import { prepareWork } from "../intake.mjs";
@@ -68,10 +68,14 @@ export async function runWorkflow(s, { WorldType = World, onBundle = null } = {}
     };
     const keep = ({ ledger, view, extra, world, died }) => {
       const { bench } = extra, parts = { view, dossier, dossier_digest: prepared.digest, patch: bench.patch(view), origin: bench.origin(view), events: ledger.events(view.id), integration: world.authority.kind };
-      // The scripted reviewer answers every question. This shows the process, not that the answers are right.
-      const by = view.verdict?.accepted[0]?.by, epoch = ledger.status().generation, about = { task_id: view.task.id, issue: view.issue, repo: view.repo, revision: view.base_sha };
-      const answer = (q) => { const a = { question: questionId(view, q), meant: true, why: "Answer of the simulated reviewer." }; return { ...a, envelope: world.sign(by, { kind: "review", subject_kind: "evidence", subject: answerSubject(a) }) }; };
-      parts.signer = (envelope, subject) => (world.authority.verify(envelope, { kind: "review", subject_kind: "evidence", subject, exclude: { id: view.author.id, person: view.author_person }, epoch, now: world.clock.now(), about }) === null ? envelope.decision.decided_by.id : null);
+      // The scripted reviewer answers every question but one. The simulated person answers whether somebody read the whole change.
+      // This shows the process, not that the answers are right.
+      const by = view.verdict?.accepted[0]?.by, epoch = ledger.status().generation, about = { task_id: view.task.id, issue: view.issue, repo: view.repo, revision: view.base_sha }, checked = new Map();
+      const how = (person) => (person ? { kind: "human-approval", subject_kind: "task" } : { kind: "review", subject_kind: "evidence" });
+      const answer = (q) => { const whole = q.startsWith(WHOLE), a = { question: questionId(view, q), meant: true, why: `Answer of the simulated ${whole ? "person" : "reviewer"}.` }; return { ...a, envelope: world.sign(whole ? "owner.ola" : by, { ...how(whole), subject: answerSubject(a) }) }; };
+      // The authority accepts "human-approval" only from a registered person, and only once. So its answer is kept.
+      const check = (envelope, subject) => { const who = envelope?.decision?.decided_by; return who && world.authority.verify(envelope, { ...how(envelope.decision.kind === "human-approval"), action: "release", subject, exclude: { id: view.author.id, person: view.author_person }, epoch, now: world.clock.now(), about }) === null ? { id: who.id, kind: who.kind } : null; };
+      parts.signer = (envelope, subject) => { const key = digest([envelope ?? null, subject]); if (!checked.has(key)) { checked.set(key, check(envelope, subject)); world.authority.settle?.(true); } return checked.get(key); };
       parts.answers = by ? openQuestions(view).map(answer) : [];
       const bundle = buildBundle(parts), text = renderBundle(bundle), problems = claimProblems(bundle, parts), final = parts.patch && patched(readTree(clone, head), parts.patch);
       const real = view.state === "completed_simulation" ? outside(final, f.oracle) : null;

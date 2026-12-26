@@ -48,13 +48,18 @@ export const answerSubject = ({ question, meant, why }) => digest({ schema: "dsi
 /**
  * Questions that no accepted reviewer has answered. An approval alone is no answer, because it does not say that the question was read.
  * @param answers [{ question: questionId(), meant: true, why, envelope }]
- * @param signer (envelope, answerSubject()) → the ID of the person or model that signed exactly this, or null. Without it no answer counts
+ * The question about the whole change needs a person: { id, kind: "human" } from the signer, and not the author. A model that approves
+ * the patch cannot answer it.
+ * @param signer (envelope, answerSubject()) → { id, kind } of the person or model that signed exactly this, or null. The host takes the
+ *   kind from its registry, never from the envelope alone. Without a signer no answer counts
  */
 export function openQuestions(view, answers = [], signer = null) {
   const people = new Set((view.verdict?.accepted ?? []).map((a) => a.by));
-  const counts = (a, text) => a?.question === questionId(view, text) && a.meant === true && typeof a.why === "string" && a.why.trim().length > 0 && people.has(signer?.(a.envelope, answerSubject(a)) ?? null);
+  const mayAnswer = (text, by) => (text.startsWith(WHOLE) ? by?.kind === "human" && typeof by.id === "string" && by.id !== "" && view.author?.id !== undefined && by.id.toLowerCase() !== view.author.id.toLowerCase() : people.has(by?.id ?? null));
+  const counts = (a, text) => a?.question === questionId(view, text) && a.meant === true && typeof a.why === "string" && a.why.trim().length > 0 && mayAnswer(text, signer?.(a.envelope, answerSubject(a)) ?? null);
   return asked(view).filter((text) => !answers.some((a) => counts(a, text)));
 }
+const signedBy = (by) => ({ by: by?.id ?? null, kind: by?.kind ?? null });
 /** What nobody knows. A reader must not take silence for a result. */
 const unknowns = ({ view: v, dossier }) => [
   ...asked(v).map((text) => ({ kind: "question", id: questionId(v, text), text })),
@@ -73,7 +78,7 @@ export function buildBundle(parts) {
     schema: BUNDLE, workflow: v.id, draft: true, simulation: true, qualified: false, authorizes: "nothing", authority: integration, state: v.state, stopped_because: v.reason,
     repo: v.repo, base_sha: v.base_sha, issue: v.issue, family: dossier.request.family, title: v.task.title, dossier_digest, specification_digest: dossier.specification?.digest ?? null,
     patch: patch && { digest: v.patch_digest, files: patch.files.map((x) => ({ path: x.path, before_blob: x.before_blob, after_sha256: sha256(x.after), changed_lines: x.changed_lines, diff: x.diff })) },
-    origin, claims: own, approvals: approvals(v, events), unknown: unknowns(parts), answers: answers.map((a) => ({ question: a.question, by: signer?.(a.envelope, answerSubject(a)) ?? null, meant: a.meant, why: a.why, envelope_digest: digest(a.envelope ?? null) })), checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
+    origin, claims: own, approvals: approvals(v, events), unknown: unknowns(parts), answers: answers.map((a) => ({ question: a.question, ...signedBy(signer?.(a.envelope, answerSubject(a))), meant: a.meant, why: a.why, envelope_digest: digest(a.envelope ?? null) })), checks: (v.receipt?.checks ?? []).map(({ id, outcome }) => ({ id, outcome })), rounds: v.candidates.length, history: steps, person: dossier.person, related: dossier.related?.candidates.slice(0, 5) ?? [],
     limitations: [...new Set([...(v.receipt?.limitations ?? []).filter((l) => !l.startsWith(QUESTION)), ...(origin?.generation ? ["A model that is not qualified wrote this patch."] : []), "Tests are the main evidence. Behavior that no test covers can still be wrong.", "GitHub, CI, reviewers and approvals were simulated."])],
     rollback: patch ? [`After a merge: revert the merge commit. That restores ${patch.files.filter((x) => x.before_blob).length} changed files and removes ${patch.files.filter((x) => !x.before_blob).length} new ones.`, ...(undo ?? []), `Before a merge: close the draft and delete its branch. Its head is ${v.head}.`] : [],
     undone: v.state === "rolled_back" ? { left_visible: v.residue.map((r) => r.kind) } : null, blockers,
@@ -93,5 +98,6 @@ export function renderBundle(b) {
   return ["> Draft from a simulation. It authorizes nothing. A person must review and merge it.", "", "## Issue", "", `Issue ${b.issue}: ${safe(b.title)}`, "", "## Change", "", `${family(b.family).label}. ${b.ready ? "Ready for review." : `**Not ready:** ${b.blockers.map(label).join(", ")}${b.stopped_because ? `. Reason: ${label(b.stopped_because)}` : ""}.`}`, "",
     ...(b.patch ? [...b.patch.files.map((f) => `- ${code(f.path)}: ${f.changed_lines} lines, ${f.before_blob ? "changed" : "new"}`), ""] : []),
     "## Verification", "", `Base revision: ${code(b.base_sha)}`, "", ...list(b.claims.map((c) => `${c.text} (${c.strength}) Evidence: ${c.evidence.type} ${code(c.evidence.digest)}`)), "", ...(b.unknown.length ? ["Not known, or a question for you:", "", ...list(b.unknown.map((u) => safe(u.text))), ""] : []), ...(b.checks.length ? ["| Check | Result |", "|---|---|", ...b.checks.map((c) => `| ${code(c.id)} | ${c.outcome} |`), ""] : []),
+    ...(b.answers.length ? ["Answers:", "", ...list(b.answers.map((a) => `${b.unknown.find((u) => u.id === a.question)?.text.startsWith(WHOLE) ? "The whole change" : `Question ${a.question.slice(0, 12)}`}: ${a.by === null ? "no valid signature" : `${code(a.by)} (${a.kind === "human" ? "person" : a.kind})`}`)), ""] : []),
     "## Limitations and rollback", "", ...list(b.limitations.map(safe)), "", "A person must do this:", "", ...list(b.person.map(safe)), "", "To undo it:", "", ...list(b.rollback.map(safe)), ""].join("\n");
 }
