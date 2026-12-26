@@ -11,8 +11,8 @@ repository.workspace = true
 dsi-contracts.workspace = true
 dsi-policy = { path = "../dsi-policy" }
 # Not in the workspace yet. Asked for in #108.
-getrandom = "=0.4.4"
-rusqlite = { version = "=0.40.2", features = ["bundled"] }
+getrandom.workspace = true
+rusqlite.workspace = true
 rustix = { workspace = true, features = ["fs", "time"] }
 serde_json.workspace = true
 

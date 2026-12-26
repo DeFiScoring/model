@@ -16,13 +16,13 @@ jail-tests = []
 dsi-authority = { path = "../dsi-authority" }
 dsi-contracts.workspace = true
 dsi-policy = { path = "../dsi-policy" }
-getrandom = "=0.4.4"
+getrandom.workspace = true
 rustix = { workspace = true, features = ["fs", "mount", "system"] }
 serde_json.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
-rusqlite = { version = "=0.40.2", features = ["bundled"] }
+rusqlite.workspace = true
 tempfile.workspace = true
 
 [lints]

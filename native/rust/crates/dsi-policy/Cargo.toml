@@ -11,7 +11,7 @@ repository.workspace = true
 base64.workspace = true
 dsi-contracts.workspace = true
 ed25519-dalek = { workspace = true, features = ["pem", "pkcs8"] }
-regex = { workspace = true, features = ["perf-dfa", "perf-inline", "perf-literal", "perf-onepass", "perf-backtrack", "unicode-case", "unicode-perl"] }
+regex = { workspace = true, features = ["unicode-case", "unicode-perl"] }
 serde_json.workspace = true
 
 [dev-dependencies]

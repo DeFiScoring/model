@@ -12,13 +12,13 @@ const stub = "data:text/javascript,const sha=globalThis.__sha256,utf8=(t)=>new T
 registerHooks({
   resolve: (s, c, next) => (s.startsWith("@noble/") ? { url: stub, shortCircuit: true } : next(s, c)),
   load(u, c, next) {
-    const m = next(u, u.startsWith("file:") ? { ...c, format: "module" } : c);
+    const m = next(u, u.startsWith("file:") && !u.endsWith(".json") ? { ...c, format: "module" } : c);
     // The alert readers are private to their module. One export line is added in memory; their code does not change.
     return u === `${root}/${CRON}` ? { ...m, source: `${m.source}\nexport { liveLendingHealth, fetchWalletState };` } : m;
   },
 });
 const at = (p) => import(`${root}/${p}`);
-const [defi, morpho, score, cron, { CHAINS_BY_ID }, route, { failedInputs }] = await Promise.all(["worker/lib/defi.js", "worker/lib/morpho.js", "worker/lib/score.js", CRON, "worker/lib/chains.js", "worker/handlers/defi.js", "worker/lib/score-inputs.js"].map(at));
+const [defi, morpho, score, cron, { CHAINS_BY_ID }, route, { failedInputs }, { evaluateRule }] = await Promise.all(["worker/lib/defi.js", "worker/lib/morpho.js", "worker/lib/score.js", CRON, "worker/lib/chains.js", "worker/handlers/defi.js", "worker/lib/score-inputs.js", "worker/lib/alerts.js"].map(at));
 
 const ZERO = `0x${"0".repeat(64 * 8)}`, WALLET = `0x${"ab".repeat(20)}`;
 /** A read that is listed gets its value, or an error when that is null. Any other contract read answers zero. `logs` come from the explorer and `node_logs` from a node; null is a failure. */
@@ -47,7 +47,7 @@ const run = {
       if (what === "alert_state") {
         const row = snapshot === undefined ? null : { score: 700, source_json: JSON.stringify({ health_factor: snapshot }) }, db = { prepare: () => ({ bind: () => ({ first: async () => row }) }) };
         const { health, score: kept } = await cron.fetchWalletState({ ...env, HEALTH_DB: db }, WALLET, new Set(["health_factor"]), { budget: { take: () => true }, prices: {} });
-        out.push({ health, snapshot_usable: kept !== null }); continue;
+        const rule = evaluateRule({ kind: "liquidation_risk", params: { threshold: 1.1 } }, { health }); out.push({ health, snapshot_usable: kept !== null, rule: { fire: rule.fire, reason: rule.reason } }); continue;
       }
       const chains = await defi.getAllDeFiPositions(env, WALLET, [chain]), p = (n) => chains[0].protocols.find((x) => x.protocol === n);
       const pillar = score.pillarLoanReliability(chains), page = await (await route.handleDeFi(new Request(`https://x.invalid/?address=${WALLET}&chains=ethereum`), env)).json();
