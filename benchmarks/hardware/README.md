@@ -145,3 +145,9 @@ A real model takes seconds to load, so `forget` costs more there.
 - Only the llama.cpp path has run. The MLX-LM path is written but untested. vLLM and Transformers need their own launcher.
 - Energy needs a wall meter or a reader passed to `runTrial`. Without one it is recorded as unknown.
 - The operating system's page cache is not cleared, so "cold" means a new process, not a cold disk.
+
+## Record
+
+Tested at `e56267a` on Node 22.24.0 with locked dependencies and synthetic data: `node --import ./test/support/no-network.mjs --test test/hardware/*.test.mjs` gave 15 pass, 0 fail, 0 skipped. Backends are stand-ins in these tests. The author ran this. No person has repeated it.
+
+Rollback: `git revert -m 1 MERGE`. The benches write only what the caller redirects to a file.

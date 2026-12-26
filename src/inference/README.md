@@ -41,3 +41,9 @@
 - `llama-server` looks for a closed connection once a second. A cancelled caller is free at once, but the server works on for about a second, unless the lease is released with `forget`.
 - The supervisor is not connected to a command yet. It was used with the real server in the runtime bench.
 - If this process is killed outright, a model server can outlive it. Run both in one container or systemd unit.
+
+## Record
+
+Tested at `e56267a` on Node 22.24.0 with locked dependencies and synthetic data: `node --import ./test/support/no-network.mjs --test test/inference/*.test.mjs` gave 53 pass, 0 fail, 0 skipped. Backends are stand-ins in these tests. The author ran this. No person has repeated it.
+
+Rollback: Stop work with `dsi inference stop`, then `git revert -m 1 MERGE`. The supervisor keeps no files that need a change.

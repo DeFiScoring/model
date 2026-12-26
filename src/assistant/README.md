@@ -14,10 +14,12 @@ It needs two things under `DSI_HOME`:
 | `--release GENERATION:SHA256 --knowledge FILE` | Also searches released research. FILE holds the arguments of `openReleaseStore()` plus `purpose` and `audience` |
 | `--as-of TIME` | Refuses a revision that is newer |
 | `--json` | Prints the full answer with its receipt |
-| `--path PATH` | Plain word search over the named paths, without index or research. It leaves out evaluation paths |
+| `--path PATH` | Plain word search over the named paths, without index or research. It needs the exclusion list as well |
 | `--proposal REV` | With `--path`: also searches an unmerged revision and labels what it finds |
 
-Exit code 5 means that it abstained.
+Exit code 5 means that it abstained. **Exit code 0 means that an answer was printed, not that its claims are settled**: look at `claims_to_review` and at the result of the receipt.
+
+Files whose names suggest evaluation cases or answers (`heldOutPath()` in `evidence.mjs`) are never shown, on any route. Names are a guess, so the exclusion list stays the real protection.
 
 ## How a question is answered
 
@@ -89,7 +91,10 @@ The whole command on the website took 22 to 24 s and 970 MB before this change, 
 `support.mjs` compares each claim with its evidence and returns one of three results:
 
 - **withheld**: a fixed rule shows the claim to be wrong or unsupported. Examples are another chain, version or address, a testnet shown as mainnet, a changed unit, a wrong comparison, a past state told as present, an added cause, too much assurance from an audit, or a disagreement that is not stated.
-- **literal**: the claim repeats a whole statement, or says "`name` is value" where the evidence gives one value. A list item, a table row, a comment, a value inside a quoted string, anything after a doubtful heading or a lead-in such as "Old values:", and any statement about safety or an audit never count, because their meaning depends on the text around them. Only the passage itself is read, so a heading above it stays unseen.
+- **literal**: one of two exact forms, and nothing else.
+  - The claim repeats a whole sentence with the same signs, units, comparison marks and capitals. The sentence does not count in a list, table or comment, below a doubtful heading, or next to a sentence that limits it or takes it back.
+  - The claim says "`name` is value", and one line does nothing but set that value. The line does not count in a string, in a condition or function, under a name such as `test` or `staging`, when it can be changed later, or when it is indented and its block is not visible.
+  - A statement about safety or an audit never counts. Only the passage is read, so a heading or a later change outside it stays unseen.
 - **needs review**: everything else. The claim is shown with the open questions, and the receipt stays `incomplete`.
 
 `review.mjs` makes a packet for each open claim and applies signed decisions. Only an authenticated person settles a claim. The caller names the claim that each signature is for, and passes `identityOf` of the trust policy, so an author or a reviewer with a second name counts as the same person. Agreement of a second model is counted and changes nothing. One objection, also from a model, withholds the claim.
@@ -129,3 +134,11 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 - For a question about the as-of cache, the right file was third of five passages. Ranking on real code needs work in #12.
 - The index does not see every call, so "nothing found" is an abstention and not a "no".
 - The labels of the claim sets need a person's review, and supported claims are still lost too often.
+
+## Record
+
+Tested at `e56267a` on Node 22.24.0 with locked dependencies and synthetic data: `node --import ./test/support/no-network.mjs --test test/assistant/*.test.mjs` gave 74 pass, 0 fail, 0 skipped. The author ran this. No person has repeated it.
+
+Verified answers per minute, median of 5 runs on 4 cores (`benchmarks/scaling/throughput.mjs`): **1,356 for 30 questions and 1,376 for 60**. The model is a script that takes no time, so this is the cost of search, checks and receipts only.
+
+Rollback: revert the merge commit of the pull request, `git revert -m 1 MERGE`. The stored word index is then unused. To free its space, delete `DSI_HOME/code-index/*.search`. Nothing else is stored.
