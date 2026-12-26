@@ -97,7 +97,9 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 
 **Scored independently:** a sixth set, frozen before its author saw the rule, found 13 of 14 incident families and 11 of 12 quiet ones at `9863a97`. Two fixes followed, tested by "finality that nobody reports for a while is not a stall" and "a stall that one lineage alone reports is withheld, and ends when finality moves again".
 
-**Open:** a score of those two fixes on tapes that were unknown when they were made, and any test on recorded data.
+A seventh set, also frozen first, scored those fixes: 9 of 12 incident families (6 before) and 6 of 6 quiet ones (4 before). It showed that two nodes behind one new upstream still counted as two. That is fixed, tested by "two nodes that now share an upstream are one witness, whatever they were during calibration".
+
+**Open:** a score of that last fix on unknown tapes, and any test on recorded data.
 
 ## All seven
 

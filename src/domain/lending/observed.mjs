@@ -75,7 +75,7 @@ export function morphoPosition(p, ctx) {
   if (last.current !== null) need(last.current <= BigInt(ctx.as_of), "time_reversed");
   const verdict = (k) => {
     if (shares[k] === 0n) return NO_DEBT;
-    const backed = (at) => mulDiv(mulDiv(collateral[k], at, blue.PRICE_SCALE, "floor"), p.lltv, WAD, "floor"), limit = collateral[k] === null ? [0n, null] : [backed(price[k] ?? 0n), price[k] === null && collateral[k] !== 0n ? null : backed(price[k] ?? 0n)]; // the contract accepts a price of zero, so an unread one can be zero
+    const backed = (at) => mulDiv(mulDiv(collateral[k], at, blue.PRICE_SCALE, "floor"), p.lltv, WAD, "floor"), limit = collateral[k] === null ? [0n, price[k] === 0n ? 0n : null] : [backed(price[k] ?? 0n), price[k] === null && collateral[k] !== 0n ? null : backed(price[k] ?? 0n)]; // the contract accepts a price of zero, so an unread one can be zero
     // Any share above zero is a debt of at least one unit, because debt rounds up.
     let debt = [shares[k] === null ? 0n : 1n, null];
     if (shares[k] !== null && assets[k] !== null && all[k] !== null) {

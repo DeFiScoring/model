@@ -26,6 +26,8 @@ export const KINDS = Object.freeze(["quiet", "stall", "one_update_missing", "two
 export const CHAIN_SLOWS = "chain_slows";
 /** Outside the counts too: the chain is healthy and nobody reports its final block for a while. */
 export const MARKS_MISSING = "marks_missing";
+/** And these: a stall after both nodes moved to one upstream, or after one node moved behind the other's. One witness is left. */
+export const UPSTREAMS_MERGE = Object.freeze({ to_a_new_one: { "node.x": "up.shared", "node.y": "up.shared" }, to_the_others: { "node.y": "up.nodes-x" } });
 
 export function finalityScenario({ rhythm, kind, seed, start = "2026-01-10T00:00:00Z", lasts = 20, ticks = RHYTHMS[rhythm].ticks }) {
   const R = { ...RHYTHMS[rhythm], ticks }, t0 = time(start) - R.calibration * TICK, origin = t0 - 40 * Math.max(R.step, R.depth), unit = Math.max(R.step, TICK) / TICK;
@@ -36,7 +38,7 @@ export function finalityScenario({ rhythm, kind, seed, start = "2026-01-10T00:00
   const usual = (t) => { let k = Math.floor((t - origin - R.depth) / R.step); while (between(seed, 1, 100, "skip", rhythm, k) <= R.skip || origin + k * R.step + R.depth + (R.late ? between(seed, 0, R.late, "late", rhythm, k) : 0) > t) k--; return number(origin + k * R.step); };
   const final = (t, node) => {
     if (slows) return usual(paced(t));
-    if (kind === "stall" || kind === "nodes_share_upstream" || kind === "stall_then_halt") return t >= stop && t < end ? usual(stop) : usual(t);
+    if (kind === "stall" || kind === "nodes_share_upstream" || kind === "stall_then_halt" || Object.hasOwn(UPSTREAMS_MERGE, kind)) return t >= stop && t < end ? usual(stop) : usual(t);
     if (kind === "one_node_stuck") return node === "node.x" && t >= stop && t < end ? usual(stop) : usual(t);
     if (kind.endsWith("_missing")) { const late = (kind.startsWith("one") ? 1 : 2) * Math.max(R.step, TICK); return t >= stop && t < stop + late ? usual(stop) : usual(t); }
     if (kind === "half_speed") return t >= stop ? usual(stop + (t - stop) / 2) : usual(t);
@@ -44,10 +46,10 @@ export function finalityScenario({ rhythm, kind, seed, start = "2026-01-10T00:00
   };
   const halt = kind === "stall_then_halt" ? at(from + Math.ceil(long / 2)) : Infinity, head = (t) => number(paced(Math.min(t, t < end ? halt : Infinity)));
   const kept = {}, first = (i) => { while (i > -R.calibration && head(at(i)) === head(at(i - 1))) i--; return i; };
-  const mark = (r, n) => { const b = block(n); return { ...r, block: b, effective_at: b.time }; };
+  const moved = (r, x) => (x.i >= from - 5 ? UPSTREAMS_MERGE[kind]?.[x.source] ?? r.upstream : r.upstream), mark = (r, n) => { const b = block(n); return { ...r, block: b, effective_at: b.time }; };
   const plan = {
     providers: { "feed.a": "up.one", "feed.b": "up.two", "feed.c": "up.three" }, ...(kind === "nodes_share_upstream" ? { sources: { "node.x": "up.same", "node.y": "up.same" } } : {}),
-    heads: (h, x) => mark(h, head(x.t)), finals: (f, x) => (kind === MARKS_MISSING && x.t >= stop && x.t < end ? null : mark(f, final(x.t, x.source))),
+    heads: (h, x) => mark({ ...h, upstream: moved(h, x) }, head(x.t)), finals: (f, x) => (kind === MARKS_MISSING && x.t >= stop && x.t < end ? null : mark({ ...f, upstream: moved(f, x) }, final(x.t, x.source))),
     reading: (o, x) => { const k = x.provider; (kept[k] ??= new Map()).set(x.i, o); const old = kept[k].get(first(x.i)) ?? o; return { ...old, block: block(head(x.t)), id: o.id, collected_at: o.collected_at, first_known_at: o.first_known_at }; },
     // Two nodes with one upstream are one report, so nothing about the chain follows.
     labels: ["stall", "stall_then_halt"].includes(kind) ? [{ subject: "market.one", from, to, category: "chain_incident", causes: ["finality_stall", "chain_halt"] }] : kind === "half_speed" ? [{ subject: "market.one", from, to: R.ticks, category: "chain_incident", causes: ["finality_stall"] }] : [],

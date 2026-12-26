@@ -5,7 +5,7 @@ import { finalityRhythm } from "../../../src/domain/anomalies/calibrate.mjs";
 import { configure } from "../../../src/domain/anomalies/config.mjs";
 import { runScenario, score } from "../../../src/domain/anomalies/evaluate.mjs";
 import { LIMITS } from "../../../src/domain/anomalies/state.mjs";
-import { CHAIN_SLOWS, KINDS, MARKS_MISSING, RHYTHMS, finalityScenario } from "./finality/families.mjs";
+import { CHAIN_SLOWS, KINDS, MARKS_MISSING, RHYTHMS, UPSTREAMS_MERGE, finalityScenario } from "./finality/families.mjs";
 
 const config = configure(), MIN = 60_000;
 /** One node, asked every minute. `moves` lists the minutes at which the final block goes up by `size`; the head grows by `pace` a minute. */
@@ -50,6 +50,11 @@ test("a wider allowance finds the same stall later", () => { const at = (n) => r
 test("a stall that one lineage alone reports is withheld, and ends when finality moves again", () => {
   for (const name of ["epochs", "certificates", "fixed_depth", "slow_blocks"]) { const r = result(name, "nodes_share_upstream"); assert.equal(r.quiet.alarmed, 0); assert.ok(r.quiet.abstained > 0, name); assert.deepEqual([...r.causes], ["insufficient_evidence/finality_seen_by_one_source"]); }
   assert.deepEqual([...result("few_updates", "nodes_share_upstream").causes], ["insufficient_evidence/finality_rhythm_not_established"]);
+});
+test("two nodes that now share an upstream are one witness, whatever they were during calibration", () => {
+  for (const name of ["epochs", "certificates", "slow_blocks"]) for (const kind of Object.keys(UPSTREAMS_MERGE)) {
+    const r = result(name, kind); assert.equal(r.quiet.alarmed, 0, `${name} ${kind}`); assert.deepEqual([...r.causes], ["insufficient_evidence/finality_seen_by_one_source"], `${name} ${kind}`);
+  }
 });
 test("a chain that slows down while finality keeps pace has no finality stall: too few blocks were made", () => {
   for (const name of ["epochs", "rollup_on_epochs", "certificates", "few_updates"]) { const { causes } = result(name, CHAIN_SLOWS); assert.ok(![...causes].some((c) => c.includes("finality")), `${name}: ${[...causes]}`); }

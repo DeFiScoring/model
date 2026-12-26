@@ -37,6 +37,14 @@ test("a mirror cannot corroborate, not even when it starts to claim another upst
     assert.ok(!kinds(r).some((k) => k.startsWith("legitimate")));
   }
 });
+test("a node that moves behind another one's upstream confirms nothing, and undoes nothing that was confirmed", () => {
+  const x = dev("reorganization"), first = x.records.find((r) => r.event === "reorg"), rest = x.records.filter((r) => r.event !== "reorg"), report = (source, upstream) => ({ ...first, id: `${first.id}.${source}`, source, upstream, basis: "reported" });
+  const says = (...reports) => kinds(run({ ...x, records: [...rest, ...reports] })), CONFIRMED = "chain_incident/reorganization", OPEN = "insufficient_evidence/unconfirmed_reorganization";
+  const two = [report("node.x", "up.nodes-x"), report("node.y", "up.nodes-y")]; assert.ok(says(...two).includes(CONFIRMED)); assert.ok(!says(two[0]).includes(CONFIRMED)); assert.ok(says(two[0]).includes(OPEN));
+  for (const [a, b] of [["up.nodes-x", "up.nodes-x"], ["up.shared", "up.shared"]]) { const k = says(report("node.x", a), report("node.y", b)); assert.ok(!k.includes(CONFIRMED), a); assert.ok(k.includes(OPEN), a); }
+  // Both nodes share an upstream right after they confirmed it on their own.
+  const later = rest.map((r) => (r.type === "chain" && time(r.first_known_at) > time(first.first_known_at) ? { ...r, upstream: "up.shared" } : r)), all = (records) => kinds(run({ ...x, records: [...records, ...two] })); assert.deepEqual(all(later), all(rest));
+});
 test("a source without a known upstream adds no independence", () => {
   const x = dev("market_jump"), blind = { ...x, records: x.records.filter((r) => r.type === "chain" || ["feed.a", "feed.b"].includes(r.provider)).map((r) => (r.provider === "feed.b" ? { ...r, upstream: null } : r)) };
   const k = kinds(run(blind));

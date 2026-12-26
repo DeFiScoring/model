@@ -130,7 +130,21 @@ Development scenarios, 7 rhythms, 8 kinds and 5 seeds each (`finality/study.mjs`
 - A stall that only one lineage reports read `none`. It is `insufficient_evidence` now, as the definitions ask.
 - When nobody reported the final block for a while, the silence itself counted as waiting. The rule now looks at the last moment that the mark was reported.
 
-974 of the quiet ticks are abstentions, all on tapes with a short history. An AI wrote and scored the set. That is not a human review.
+**Set 7 is the independent score of those two fixes.** Same author rules, 54 new tapes, 18 families, one run at `18048c8`:
+
+| Set 7 | `9863a97` | `18048c8` |
+|---|---|---|
+| Incident families found in full | 6 of 12 | 9 of 12 |
+| Quiet families without an alarm | 4 of 6 | 6 of 6 |
+| Right ticks inside incidents, after the start | 578 of 2,016 | 1,246 of 2,016 |
+| Quiet ticks with a false alarm | 40 of 9,472 | 0 of 9,472 |
+
+Three families failed:
+
+- **Two nodes moved to one upstream after calibration** and still counted as two witnesses. That was a fault (180 ticks), because a later claim may reduce independence. It is fixed for heads, finality, reorganizations and the clock. No independent score covers this fix.
+- **One upstream split in two (336 ticks), or a new node joined (114 ticks)**, and the stall was withheld. This is by definition: nobody has checked the new independence. Calibrating again ends it. It is a real cost, and it was not changed to raise the score.
+
+In set 6, 974 of the quiet ticks are abstentions, all on tapes with a short history. An AI wrote and scored both sets. That is not a human review.
 
 After all fixes, the finality rule included (**tuned**):
 

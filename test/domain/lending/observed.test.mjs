@@ -48,6 +48,7 @@ test("Morpho: an unread rate leaves the debt without an upper end", () => {
 test("Morpho: a price of zero is a reading, and an unread price can be zero", () => {
   const rich = { collateral: ok(10n ** 37n), lltv: pct(50) }, one = (o) => says(morphoPosition({ ...morpho(1n, { ...rich, ...o }), shares: ok(1n) }, ctx)); assert.deepEqual(one({ price: px(1n) }), [false, false], "the smallest price above zero is enough for this much collateral");
   assert.deepEqual(one({ price: failed }), [null, null], "so an unread price decides, because it can be zero"); assert.deepEqual(one({ price: px(0n) }), [true, true]); assert.deepEqual(one({ price: ok(0n) }), [null, null], "without its time it is not a usable reading");
+  assert.deepEqual(one({ price: px(0n), collateral: failed }), [true, true], "no amount of worthless collateral covers a debt");
   assert.deepEqual(says(cometPosition(comp(1n, [asset({ price: px(0n) })]), ctx)), [null, null], "Compound's own feed never gives zero, so there it counts as unread");
 });
 test("Morpho: collateral, shares and totals", () => {
@@ -98,7 +99,7 @@ test("property: the same for Morpho", () => {
   const NOW = 1_700_000_000, late = { ...ctx, as_of: NOW, max_price_age: NOW };
   let sure = 0, open = 0;
   for (let i = 0; i < 1500; i++) {
-    const r = prng(`observed-morpho:${i}`), truth = morpho(big(r, 0, 2) * big(r, 1, 900), { collateral: ok(big(r, 0, 2) * WAD / 2n), price: px(big(r, 1, 1500) * 10n ** 24n) }, { last_update: ok(BigInt(NOW) - big(r, 0, 1) * 5_000n), rate: ok(big(r, 0, 10 ** 12)) }), hide = (x) => (r.int(0, 3) === 0 ? failed : x), T = truth.market;
+    const r = prng(`observed-morpho:${i}`), truth = morpho(big(r, 0, 2) * big(r, 1, 900), { collateral: ok(big(r, 0, 2) * WAD / 2n), price: px(big(r, 0, 9) === 0n ? 0n : big(r, 1, 1500) * 10n ** 24n) }, { last_update: ok(BigInt(NOW) - big(r, 0, 1) * 5_000n), rate: ok(big(r, 0, 10 ** 12)) }), hide = (x) => (r.int(0, 3) === 0 ? failed : x), T = truth.market;
     const seen = { ...truth, shares: hide(truth.shares), collateral: hide(truth.collateral), price: hide(truth.price), market: { borrowAssets: hide(T.borrowAssets), borrowShares: hide(T.borrowShares), last_update: hide(T.last_update), rate: hide(T.rate) } }, m = seen.market;
     const v = morphoPosition(seen, late).current.liquidatable, found = new Set();
     each({ A: [m.borrowAssets, [0n, 10n ** 9n, 10n ** 25n]], S: [m.borrowShares, [0n, 10n ** 15n, 10n ** 32n]], rate: [m.rate, [0n, 10n ** 11n, WAD]], last: [m.last_update, [BigInt(NOW), BigInt(NOW - 1), 0n]], shares: [seen.shares, [0n, 1n, 10n ** 22n]], collateral: [seen.collateral, [0n, WAD, 10n ** 35n]], price: [seen.price, [0n, 1n, 10n ** 27n, 10n ** 40n]] }, (x) => { const mk = blue.accrue({ borrowAssets: x.A, borrowShares: x.S, lltv: truth.lltv }, x.rate, BigInt(NOW) - x.last); found.add(blue.position({ shares: x.shares, collateral: x.collateral }, mk, x.price).liquidatable); });

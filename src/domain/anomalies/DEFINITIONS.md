@@ -15,7 +15,7 @@ One verdict per subject (network, subject, metric) per tick. A verdict at time T
 
 The last two are abstentions.
 
-- **Independent** means a different known upstream. Providers with one upstream count once. A provider whose upstream is unknown never adds independence. Lineage is taken from the calibration window. A later claim can only reduce independence: a provider that names another one's upstream counts as part of it.
+- **Independent** means a different known upstream. Providers with one upstream count once. A provider whose upstream is unknown never adds independence. Lineage is taken from the calibration window. A later claim can only reduce independence: a provider or node that names another one's upstream counts as part of it, and so do two that name the same new one. A later claim to be independent is not believed, and neither is a node that was not there during calibration. Then a real stall can be withheld until somebody calibrates again.
 - **Unusual** is measured against the spread in the calibration window, which ends before the first decision. Changes under 1,500 parts per million never count.
 - **Low activity** is affirmed by the provider with the status `no_activity`. Silence is not low activity.
 - **Precedence** when several things happen at once: chain, shared upstream, provider, model, conflict, real change. The others are listed as further findings.
