@@ -18,15 +18,27 @@ export async function loadCommands(root = src) {
   return commands;
 }
 
+/** Command names that a mistyped one may mean: the same start, or at most two letters changed. */
+export function similar(name, names) {
+  const distance = (a, b) => { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))); row = next; } return row[b.length]; };
+  return typeof name === "string" && name.length > 1 && name.length <= 40 ? names.filter((n) => n.startsWith(name) || distance(name, n) <= Math.min(2, n.length - 3)) : [];
+}
+/** The summary of one command with one form of use on each line. */
+const usage = (c) => { const at = c.summary.indexOf(": "); return `dsi ${c.name}\n\n${at < 0 ? c.summary : `${c.summary.slice(0, at)}\n\n${c.summary.slice(at + 2).split(" | ").map((l) => `  ${l}`).join("\n")}`}\n`; };
+
 export async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }) {
   try {
     const commands = await loadCommands();
     const [name, ...rest] = argv;
+    const unknown = (n) => { const near = similar(n, [...commands.keys()]); io.err(`unknown command: ${n}\n${near.length ? `did you mean: ${near.join(", ")}\n` : ""}run "dsi help" for the list\n`); return EXIT.usage; };
+    if (name === "help" && rest.length) { const c = commands.get(rest[0]); if (!c) return unknown(rest[0]); io.out(usage(c)); return EXIT.ok; }
     if (!name || name === "help" || name === "--help") {
-      io.out(`dsi <command>\n\n${[...commands.values()].map((c) => `  ${c.name.padEnd(14)}${c.summary}`).join("\n")}\n`);
+      io.out(`dsi <command>\n\n${[...commands.values()].map((c) => `  ${c.name.padEnd(14)}${c.summary}`).join("\n")}\n\ndsi help <command> shows one command\n`);
       return name ? EXIT.ok : EXIT.usage;
     }
-    if (!commands.has(name)) { io.err(`unknown command: ${name}\n`); return EXIT.usage; }
+    if (!commands.has(name)) return unknown(name);
+    // Only as the single argument. After other words it can belong to the command.
+    if (rest.length === 1 && rest[0] === "--help") { io.out(usage(commands.get(name))); return EXIT.ok; }
     return (await commands.get(name).run(rest, io)) ?? EXIT.internal;
   } catch (e) {
     if (e instanceof DsiError) { io.err(`${e.kind}: ${e.message}\n`); return e.exit; }
