@@ -7,12 +7,17 @@ const FNV = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = 
 
 /** Drops a plural or verb ending, so that "reorganizations" meets "reorganization". It is deliberately small. */
 const stem = (w) => (/^\p{Ll}{5,}$/u.test(w) ? w.replace(/(?:ies)$/, "y").replace(/(?:ing|ed|es|s)$/, (e, at) => (at >= 4 && !/ss$/.test(w) ? "" : e)).replace(/e$/, "") : w);
+const SPLIT = new Map();
 /** Lower-case words. An identifier also gives its parts: `reserveFactor_bps` -> reservefactor_bps, reserve, factor, bps. */
 export function words(text) {
   const out = [];
   for (const w of text.normalize("NFKC").match(/[\p{L}\p{N}_$]+/gu) ?? []) {
-    const parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2").split(/[\s_$]+/).filter(Boolean).map((p) => p.toLowerCase());
+    const known = SPLIT.get(w);
+    if (known) { for (const p of known) out.push(p); continue; }
+    const at = out.length, parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2").split(/[\s_$]+/).filter(Boolean).map((p) => p.toLowerCase());
     for (const p of parts.length > 1 ? [w.toLowerCase(), ...parts] : parts) if (!STOP.has(p) && (p.length > 1 || /\p{N}/u.test(p))) out.push(stem(p));
+    // Source code repeats its names, so most words were split before. Long tokens are data, and the limit bounds the memory.
+    if (w.length <= 64) { if (SPLIT.size >= 200_000) SPLIT.clear(); SPLIT.set(w, out.slice(at)); }
   }
   return out;
 }
@@ -25,8 +30,8 @@ export function literals(query) {
 /** Words that ask where something is or what it says. They describe the question, so a passage does not have to contain them. */
 const LOOKUP = new Set(["show", "say", "find", "defined", "definition", "function", "located", "implemented", "mention", "describe", "explain"].map(stem));
 const order = (docs, scores) => scores.map((score, i) => ({ i, score })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || compare(docs[a.i].id, docs[b.i].id));
-const searchable = (d) => `${d.title ?? ""}\n${d.citation.path ?? ""}\n${(d.original_ids ?? []).join(" ")}\n${d.text}`;
-const bounded = (hay, needle) => { for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) if (!/[\p{L}\p{N}_]/u.test(hay[at - 1] ?? " ") && !/[\p{L}\p{N}_]/u.test(hay[at + needle.length] ?? " ")) return true; return false; };
+export const searchable = (d) => `${d.title ?? ""}\n${d.citation.path ?? ""}\n${(d.original_ids ?? []).join(" ")}\n${d.text}`;
+export const bounded = (hay, needle) => { for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) if (!/[\p{L}\p{N}_]/u.test(hay[at - 1] ?? " ") && !/[\p{L}\p{N}_]/u.test(hay[at + needle.length] ?? " ")) return true; return false; };
 
 function trigrams(text, dim) {
   const v = new Float64Array(dim);
