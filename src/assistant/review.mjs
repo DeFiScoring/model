@@ -5,6 +5,7 @@
 import { assertContract, utcMillis } from "../contracts/index.mjs";
 import { decisionFrom } from "../intake/kit.mjs";
 import { digest, sha256 } from "../lib/canonical.mjs";
+import { fail } from "../lib/errors.mjs";
 import { answerReceipt } from "./ask.mjs";
 
 const subjectOf = (a, c) => digest({ schema: "dsi.claim-review-subject.v1", question: a.question, repo: a.repo, revision: a.revision, release: a.release, text: c.text, quote: c.quote, evidence: c.evidence });
@@ -19,22 +20,30 @@ export function reviewPacket(answer) {
 }
 
 /**
- * decisions: Decision v1 objects of kind "review", or signed envelopes when authenticate is given.
- * authenticate(envelope, { purpose, subject, at }) returns the decision or throws, as for research admission.
- * author_ids: the actors that wrote the answer. They cannot review it.
+ * decisions: Decision v1 objects of kind "review". With authenticate: { subject, envelope }, where subject is the one of the
+ * packet item that was reviewed. authenticate(envelope, { purpose, subject, at }) returns the decision or throws.
+ * author_ids: the actors that wrote the answer. They cannot review it under any name.
+ * identity_of(name): who is behind a name, or null when it is not registered, as identityOf() of src/authority. It is
+ * required with authenticate, because two names can belong to one person.
  */
-export function applyReviews(answer, decisions, { authenticate = null, author_ids = ["model.local"], at, query, ctx }) {
+export function applyReviews(answer, decisions, { authenticate = null, identity_of = null, author_ids = ["model.local"], at, query, ctx }) {
+  if (authenticate !== null && typeof identity_of !== "function") fail("usage", "identities_required");
+  // Without signatures a name proves nothing, and a claim cannot become "reviewed". Then only the spelling is compared.
+  const who = identity_of ?? ((name) => name.normalize("NFKC").trim().toLowerCase()), authors = author_ids.map(who);
   const now = utcMillis(at), refused = [], by = new Map();
   const claims = new Map(answer.claims.filter((c) => c.support === "needs_review").map((c) => [subjectOf(answer, c), c]));
-  for (const [n, envelope] of decisions.entries()) {
+  for (const [n, given] of decisions.entries()) {
+    const subject = authenticate === null ? null : given?.subject, envelope = authenticate === null ? given : given?.envelope;
+    if (authenticate !== null && !claims.has(subject)) { refused.push({ n, reason: "other_subject" }); continue; }
     let d;
-    try { d = assertContract("decision", decisionFrom(authenticate, envelope, { purpose: "claim-review", subject: null, at })); } catch { refused.push({ n, reason: "decision_not_valid" }); continue; }
-    const why = d.kind !== "review" ? "not_a_review" : !claims.has(d.subject.digest) ? "other_subject" : author_ids.includes(d.decided_by.id) ? "reviewer_is_author"
+    try { d = assertContract("decision", decisionFrom(authenticate, envelope, { purpose: "claim-review", subject, at })); } catch { refused.push({ n, reason: "decision_not_valid" }); continue; }
+    const why = d.kind !== "review" ? "not_a_review" : !claims.has(d.subject.digest) || (subject !== null && d.subject.digest !== subject) ? "other_subject"
+      : authors.includes(null) ? "author_unknown" : who(d.decided_by.id) === null ? "reviewer_unknown" : authors.includes(who(d.decided_by.id)) ? "reviewer_is_author"
       : !(utcMillis(d.decided_at) <= now && now < utcMillis(d.expires_at)) ? "outside_its_time" : null;
     if (why) { refused.push({ n, reason: why }); continue; }
-    const r = by.get(d.subject.digest) ?? by.set(d.subject.digest, new Map()).get(d.subject.digest), had = r.get(d.decided_by.id);
+    const r = by.get(d.subject.digest) ?? by.set(d.subject.digest, new Map()).get(d.subject.digest), id = who(d.decided_by.id), had = r.get(id);
     // A reviewer who said both things has not decided. The objection stands.
-    if (!had || d.outcome === "deny") r.set(d.decided_by.id, d);
+    if (!had || d.outcome === "deny") r.set(id, d);
   }
   const kept = [], rejected = [...answer.rejected_claims];
   for (const c of answer.claims) {

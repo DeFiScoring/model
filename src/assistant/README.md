@@ -92,7 +92,7 @@ The whole command on the website took 22 to 24 s and 970 MB before this change, 
 - **literal**: the claim repeats a whole statement, or says "`name` is value" where the evidence gives one value.
 - **needs review**: everything else. The claim is shown with the open questions, and the receipt stays `incomplete`.
 
-`review.mjs` makes a packet for each open claim and applies signed decisions. Only an authenticated person settles a claim. Agreement of a second model is counted and changes nothing. One objection, also from a model, withholds the claim.
+`review.mjs` makes a packet for each open claim and applies signed decisions. Only an authenticated person settles a claim. The caller names the claim that each signature is for, and passes `identityOf` of the trust policy, so an author or a reviewer with a second name counts as the same person. Agreement of a second model is counted and changes nothing. One objection, also from a model, withholds the claim.
 
 Numbers, units, dates, clock times, versions and addresses are compared by value (`quantities.mjs`, `dates.mjs`). "300 seconds" supports "5 minutes", but the claim still goes to a reader with the question whether the conversion fits. A number from another table row, a missing scale such as "USD thousands", a default shown as a limit, or a date with another meaning is withheld.
 
