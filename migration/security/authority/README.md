@@ -5,7 +5,7 @@ Issue #114. Two crates replace `policy/capabilities/` and `src/authority/`:
 | Crate | Content |
 |---|---|
 | `native/rust/crates/dsi-policy` | Pure rules: policy, registered identities, signatures, paths, redaction. No state, no connection, `unsafe` forbidden |
-| `native/rust/crates/dsi-authority` | The durable record and every decision. Follows in its own pull request |
+| `native/rust/crates/dsi-authority` | The durable record, every decision, the service for other programs and `dsi authority` |
 
 The behaviour to keep is that of `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the head of pull request 101 with the corrections of the fourth security review. The JavaScript stays in place until a reviewed cutover.
 
@@ -25,6 +25,50 @@ The behaviour to keep is that of `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the
 | `src/authority/trust-policy.mjs` | `trust.rs` |
 | `src/authority/decision.mjs` | `decision.rs` |
 | `src/authority/denials.mjs`, `denials.v1.json` | `denials.rs`, `data/denials.v1.json`. 20 codes that had no next step before now have one |
+
+| JavaScript | Rust in `dsi-authority/src` |
+|---|---|
+| `policy/capabilities/authority.mjs` | `store.rs`, `fault.rs` |
+| `policy/capabilities/broker.mjs` | `broker.rs` |
+| `policy/capabilities/side-files.mjs` | `side_files.rs` |
+| `src/authority/ledger.mjs` | `ledger.rs` |
+| `src/authority/command.mjs` | `command.rs` |
+| `src/authority/adapters.mjs` | Not here. Each adapter goes with its service. A service asks through `service.rs` |
+
+`tests.v1.json` lists every legacy test with the native tests that cover it, or the place that it moves to. `threats.v1.json` is the threat model. A test fails when either names a test that does not exist, or when a legacy test is missing.
+
+## Service
+
+`dsi-authority serve worker|host` answers requests in the [shared process protocol](../../contracts/README.md). The message proves nothing about the sender. A session token, a grant, a ticket or a signature decides. **A refusal is an error of the protocol**, with its code, and never an output.
+
+| Command | Input | Output |
+|---|---|---|
+| `status` | nothing | `halted`, `stopping`, `epoch`, `trust_epoch`, digests |
+| `explain` | `code` | The next step for this code |
+| `session.open` | `envelope`, a request signed by the actor | `session`, `session_ref`, `epoch` |
+| `authorize` | `request` with `permission`, `session`, `lease`, `approval` | `grant`, `decision` |
+| `redeem` | `grant_id`, the same `request` | `operation` |
+| `check` | `grant_id` | `active` |
+| `settle` | `grant_id`, `usage` | `charged` |
+| `lease.acquire` | `session`, `worktree_id`, `base_sha`, `ttl_ms` | The lease with its `fencing_token` |
+| `lease.renew` | `session`, `worktree_id`, `fencing_token`, `ttl_ms` | `expires_at` |
+| `lease.release`, `lease.accept` | `session`, `worktree_id`, `fencing_token` | `released`, `accepted` |
+
+Only with `host`:
+
+| Command | Input | Output |
+|---|---|---|
+| `decision.verify` | `request`, `envelope` | Who decided and how strong that is. It permits no effect |
+| `operation.begin` | `request`, `envelope`, `asks` | `state`. Only `started` has a `ticket`, and only a ticket permits the effect |
+| `operation.confirm`, `operation.check` | `ticket` | `confirmed`, `active`. Ask right before the effect |
+| `operation.finish` | `ticket`, `state`, `result_digest`, `code` | The recorded `state` |
+| `operation.outcome` | `request` | `op_key`, `state`, `attempt`. Records are never deleted |
+| `operation.standing` | `request` | `standing`, while nobody has withdrawn it |
+| `operation.reconcile` | `op_key`, `found`, `by` | `state`, or `wait` |
+
+A stop, a withdrawal, a restart, a change of the clock and a new trust policy have no command here. They are in [the runbook](RUNBOOK.md).
+
+Rust owns the write lease. The Go scheduler keeps the waiting line and the worktree, and asks `lease.accept` immediately before it takes output over.
 
 ## Tests
 
@@ -56,7 +100,41 @@ Each one refuses something that the JavaScript let through. None allows more.
 | Actor who lists the approver as another name of the same person | Compared from the approver's side only | Compared from both sides |
 | Unknown field of a registered principal | Ignored | Refused |
 
+In `dsi-authority`:
+
+| Subject | JavaScript | Rust |
+|---|---|---|
+| Session | Any code on the host opens one | The service opens one only for a request that the actor signed. It counts once |
+| `onRevoke` | Calls a listener in the same process | Gone. Running work asks `check`, which also sees other processes |
+| Refusal log, while another process finishes the same file | Could fail with a file error | Counts as finished, because the file goes only after its content is durable |
+| Status during an announced stop | Exit 0 when nothing else is open | Exit 1 |
+| Halt on a store that does not open | The stop file only | The same, and the command says that the halt is not recorded |
+
+## Times
+
+`cargo run --release -p dsi-authority --example measure`, on the four shared cores of a cloud container. The JavaScript figures are from its own report and another machine, so compare them only roughly.
+
+| Entries in the audit | `authorize` p95 | The same in JavaScript | Full audit check p50 | The same in JavaScript |
+|---|---|---|---|---|
+| 100 | 1.9 ms | 3.0 ms | 0.6 ms | 1.5 ms |
+| 1,000 | 1.9 ms | 3.0 ms | 2.7 ms | 2.5 ms |
+| 10,000 | 2.1 ms | 2.4 ms | 17 ms | 19.7 ms |
+| 100,000 | 2.3 ms | 2.4 ms | 154 ms | 187 ms |
+
+Opening the store takes 0.4 ms at 100 entries and 15 ms at 100,000. `check` takes 0.01 ms at every size.
+
+| Load | Whole flow of four calls | p50 | p95 |
+|---|---|---|---|
+| 4 writers at once | 127 per second | 30 ms | 37 ms |
+| 8 writers at once | 113 per second | 65 ms | 76 ms |
+
+A halt after that load took 2.8 ms. The process used at most 13 MB.
+
 ## Limits
+
+- A process of the same system user can read and change the files directly (D12). Run the authority as another user than the agents. Nothing here checks that.
+- Nothing calls the service yet. The callers in Go and Python show in their own tests that they ask it.
+- Existing state of the JavaScript is not imported here. #116 does that.
 
 - Redaction lowers the harm of a leak and is no boundary. See the module text for what passes.
 - Only test identities work. `environment` must be `test`, as before.

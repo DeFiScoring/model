@@ -524,14 +524,15 @@ fn odd_deep_and_huge_requests_are_refused_and_each_leaves_an_audit_entry() {
 /// What gets built is fixed by content.
 #[test]
 fn dependencies_have_exact_versions_content_digests_and_one_registry() {
-    let toml = include_str!("../Cargo.toml");
-    let deps = toml.split("dependencies]").skip(1).flat_map(|s| s.split("\n[").next().unwrap().lines()).filter(|l| l.contains('='));
     let mut n = 0;
-    for l in deps {
-        assert!(l.contains("\"="), "not exact: {l}");
-        n += 1;
+    for toml in [include_str!("../Cargo.toml"), include_str!("../../dsi-policy/Cargo.toml"), include_str!("../../../Cargo.toml")] {
+        let deps = toml.split("dependencies]").skip(1).flat_map(|s| s.split("\n[").next().unwrap().lines());
+        for l in deps.filter(|l| l.contains('=') && !l.starts_with('#')) {
+            assert!(["\"=", "workspace = true", "path = "].iter().any(|x| l.contains(x)), "not exact: {l}");
+            n += usize::from(l.contains("\"="));
+        }
     }
-    assert!(n >= 5);
+    assert!(n >= 8);
     let mut from_registry = 0;
     for p in include_str!("../../../Cargo.lock").split("[[package]]").skip(1) {
         if let Some(source) = p.lines().find(|l| l.starts_with("source")) {

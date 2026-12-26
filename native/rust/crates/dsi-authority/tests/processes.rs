@@ -305,3 +305,21 @@ fn the_audit_check_lets_writers_in_between_its_parts() {
     }
     assert!(between > 0, "at least one check saw a write that came after its start");
 }
+
+#[test]
+fn a_long_wait_for_the_lock_has_its_own_code_and_nothing_was_used() {
+    let w = W::new();
+    let (r, e) = (request(), w.approve(&request()));
+    let db = w.db();
+    db.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let holder = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(10_500));
+        db.execute_batch("ROLLBACK").unwrap();
+    });
+    let mut x = Target::default();
+    // It gives up after ten seconds. The refusal itself then waits its turn, so it is in the audit.
+    assert_eq!(w.run(&e, &r, &mut x), "refused:authority_busy");
+    holder.join().unwrap();
+    assert!(x.effects.is_empty() && w.a().meta().is_ok());
+    assert_eq!(w.run(&e, &r, &mut x), "done");
+}

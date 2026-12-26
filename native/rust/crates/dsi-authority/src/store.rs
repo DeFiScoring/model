@@ -357,6 +357,9 @@ pub struct Authority {
     /// A write that contains this text finds the disk full.
     #[cfg(test)]
     full: Cell<Option<&'static str>>,
+    /// Happens once, right after the next transaction.
+    #[cfg(test)]
+    after: Cell<Option<fn(&Authority)>>,
 }
 
 /// Resets what a transaction has set, also when it ends early.
@@ -390,6 +393,8 @@ impl Authority {
             without_audit: Cell::new(false),
             #[cfg(test)]
             full: Cell::new(None),
+            #[cfg(test)]
+            after: Cell::new(None),
         }
     }
 
@@ -639,6 +644,10 @@ impl Authority {
         if out.is_err() {
             // SQLite may have rolled back already.
             let _ = self.db.execute_batch("ROLLBACK");
+        }
+        #[cfg(test)]
+        if let Some(f) = self.after.take() {
+            f(self);
         }
         out
     }

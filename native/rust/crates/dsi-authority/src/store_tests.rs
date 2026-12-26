@@ -321,6 +321,19 @@ fn a_pipe_in_place_of_a_log_makes_nobody_wait() {
     }
 }
 
+#[test]
+fn a_refusal_keeps_its_own_reason_when_a_stop_comes_in_between() {
+    let w = W::new();
+    let r = request();
+    let e = w.sign(&r, By { id: "nobody", ..By::default() });
+    // The stop is announced after the request was refused and before the refusal is written down.
+    w.a().after.set(Some(|a| a.announce_stop().unwrap()));
+    let refused = w.ledger().begin(&e, Some(&r), false).err().unwrap();
+    assert_eq!((refused.code, refused.audit_id, w.a().refusals_pending()), ("reviewer_unknown", None, true));
+    w.halt();
+    assert!(w.events("stop.refused").iter().any(|b| b["code"] == "reviewer_unknown"));
+}
+
 // ------------------------------------------------------------------ stop, rules and a full disk
 #[test]
 fn finishing_one_stop_does_not_end_a_later_one() {
