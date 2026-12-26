@@ -57,9 +57,14 @@ The reviews looked at `37a0ba2`, `9f33213`, `441c345` and `046a76a`. They found 
 | One signature, one effect, also with many processes and crashes | `test/authority`, own attacks of the agent with 9 processes and random kills | Automated, reviewed by an agent |
 | A signature for one purpose fits no other | `paths.test.mjs` tries each operation against all others | Automated |
 | Every decision path is known | `src/authority/decisions.v1.json`, checked against the source | Automated. The search uses patterns, so it can miss a new style |
+| 100 duplicates at once: one effect, p95 measured | `node test/authority/fixtures/contention.mjs`, three runs: one effect each. p95 4.3, 5.0 and 3.8 s, against 1.8, 1.9 and 1.9 s for 100 plain audit entries at once | Measured on one small VM. **The owner accepts targets** |
 | No path takes unsigned decisions | [Trust map](trust-map.md): knowledge, memory and the lifecycle need changes by their owners | **Open** |
 | Trust policy with real people, keys and issuers | The code refuses anything but test identities | **Owner decides** |
 | Security review by a person | – | **Person needed** |
+
+Under heavy load a delivery can wait 10 s for the lock. It is then refused without an effect, and the caller delivers it again. In three rounds with 44 busy processes on 4 cores this happened to 22, 14 and 49 of 100, always with one effect in total.
+
+To take a change of the ledger back, halt first, then `git revert`. The tables keep their format. An operation that a service never confirmed is marked `authentication_missing`; settle those with `reconcile` before the older code runs, because it can overwrite the mark.
 
 ## What a person does next
 
