@@ -61,7 +61,7 @@ test("an alias, an unqualified named model and an older policy are refused", () 
   assert.equal(choose(reg, t({ model_id: "qwen-latest" })).reason, "unapproved_alias");
   assert.equal(choose(reg, t({ model_id: Q35 })).reason, "requested_model_not_qualified");
   assert.equal(choose(reg, t({ model_id: Q27 })).model_id, Q27);
-  assert.throws(() => createRouter({ policy, registry: [], min_policy_version: 2 }), { code: "policy_downgrade" });
+  assert.throws(() => createRouter({ policy, registry: [], min_policy_version: policy.version + 1 }), { code: "policy_downgrade" });
   assert.throws(() => createRouter({ policy: { ...policy, routes: [policy.routes[0], policy.routes[0]] }, registry: [] }), { code: "duplicate_route" });
 });
 
@@ -90,7 +90,7 @@ test("a changed policy, model, revision or payload misses the cache", () => {
   const k = { decision, revision: "a", payload_digest: D };
   cache.put(k, "x");
   assert.equal(cache.get(k), "x");
-  const p2 = createRouter({ policy: { ...policy, version: 2 }, registry: [model(Q27, ["code"])] }).choose(t(), { at: AT, budget_bytes: 1000 });
+  const p2 = createRouter({ policy: { ...policy, version: policy.version + 1 }, registry: [model(Q27, ["code"])] }).choose(t(), { at: AT, budget_bytes: 1000 });
   for (const other of [{ decision: p2 }, { decision: { ...decision, model_digest: "2".repeat(64) } }, { revision: "b" }, { payload_digest: "2".repeat(64) }]) assert.equal(cache.get({ ...k, ...other }), null);
 });
 
