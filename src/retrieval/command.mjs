@@ -5,6 +5,7 @@ import { EXIT, fail } from "../lib/errors.mjs";
 import { DEV, devPools, REVISION } from "./bench/corpus.mjs";
 import { evaluate } from "./bench/evaluate.mjs";
 import { measureScale } from "./bench/scale.mjs";
+import { INDEPENDENT, independentPools } from "./bench/independent.mjs";
 import { SCENARIOS, scenarioPools } from "./bench/scenarios.mjs";
 import { localEmbedder, localReranker } from "./bench/local-models.mjs";
 import { upstreamRetriever } from "./bench/upstream.mjs";
@@ -12,7 +13,7 @@ import { createRetriever } from "./retriever.mjs";
 import { buildVectors } from "./vectors.mjs";
 
 export const name = "retrieval";
-export const summary = "Compare retrieval arms on the synthetic development set: retrieval bench [--website DIR] [--models FILE.json] [--rows] | retrieval scenarios [--rows] | retrieval scale [--passages N]";
+export const summary = "Compare retrieval arms on the synthetic development set: retrieval bench [--website DIR] [--models FILE.json] [--rows] | retrieval scenarios [--rows] | retrieval independent [--rows] | retrieval scale [--passages N]";
 
 const ARMS = { exact: ["exact"], lexical: ["lexical"], hashed: ["hashed"], "exact+lexical": ["exact", "lexical"], "exact+lexical+hashed": ["exact", "lexical", "hashed"] };
 /** Every setting gets the same passages, filters, number of results and tokens. */
@@ -26,6 +27,18 @@ async function scenarios(io, rows) {
     settings[label] = rows ? { ...sum, rows: all } : sum;
   }
   io.out(pretty({ schema: "dsi.retrieval-scenario-bench.v1", dataset: digest(SCENARIOS), settings }));
+  return EXIT.ok;
+}
+/** Both halves of the independent set. Neither is a holdout any more, see the file. */
+async function independent(io, rows) {
+  const halves = {};
+  for (const half of ["tuned_on", "scored_once"]) for (const label of ["lexical", "exact+lexical", "exact+lexical+hashed", "+symbol"]) {
+    const r = createRetriever({ ...independentPools(), config: { arms: ARMS[label] ?? SETTINGS[label], cache_size: 0 } }), set = { queries: INDEPENDENT[half], revision: REVISION };
+    await evaluate(r, set);
+    const { rows: all, ...sum } = await evaluate(r, set);
+    (halves[half] ??= {})[label] = rows ? { ...sum, rows: all } : sum;
+  }
+  io.out(pretty({ schema: "dsi.retrieval-independent-bench.v1", dataset: digest(INDEPENDENT), halves }));
   return EXIT.ok;
 }
 async function scale(io, passages) {
@@ -56,8 +69,9 @@ async function modelArms({ embedder: e, reranker: r }, pools) {
 export async function run(argv, io) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { website: { type: "string" }, models: { type: "string" }, rows: { type: "boolean" }, passages: { type: "string" } } });
   if (positionals.length === 1 && positionals[0] === "scenarios" && !values.website && !values.models && !values.passages) return scenarios(io, values.rows);
+  if (positionals.length === 1 && positionals[0] === "independent" && !values.website && !values.models && !values.passages) return independent(io, values.rows);
   if (positionals.length === 1 && positionals[0] === "scale" && !values.website && !values.models && !values.rows) return scale(io, Number(values.passages ?? 2000));
-  if (positionals.length !== 1 || positionals[0] !== "bench" || values.passages) fail("usage", "unknown_action", "bench, scenarios or scale");
+  if (positionals.length !== 1 || positionals[0] !== "bench" || values.passages) fail("usage", "unknown_action", "bench, scenarios, independent or scale");
   const pools = devPools(), models = values.models ? readModels(values.models) : {}, set = { queries: DEV.queries, revision: REVISION, as_of: DEV.as_of }, arms = {};
   const score = async (label, r) => { const { rows, ...sum } = await evaluate(r, set); arms[label] = values.rows ? { ...sum, rows } : sum; };
   // The first pass warms the process. A new retriever has an empty cache, so the second pass is measured without it.

@@ -70,7 +70,7 @@ test("the symbol arm puts the definition first, and the entity filter follows th
 });
 test("scenarios: citations resolve, disputes are marked, the contaminated family never shows, and misses stay visible", async () => {
   const x = await evaluate(scen(), { queries: SCENARIOS.queries, revision: REVISION }); assert.equal(x.invalid_citations, 0); assert.equal(x.disputes_marked, x.disputes); assert.ok(x.budget_recall >= 0.9 && x.precision > 0.3);
-  assert.deepEqual(x.rows.filter((r) => r.answered !== (r.recall !== null)).map((r) => r.id), ["s19", "s28"], "known failures, listed in the README");
+  assert.deepEqual(x.rows.filter((r) => r.answered !== (r.recall !== null)).map((r) => r.id), [], "s19 and s28 failed before question.mjs");
   for (const q of SCENARIOS.queries) { const r = await scen().search({ ...q, revision: REVISION }); assert.ok(!/violet-harbour|doc\.leak/.test(JSON.stringify(r.passages))); assert.deepEqual(resultProblems(r), []); }
   assert.deepEqual(x.by_kind.temporal.disputes, 0);
 });

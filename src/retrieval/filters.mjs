@@ -12,6 +12,8 @@ const FILTERS = Object.freeze({
   confidence: [many(text), (p, v) => v.includes(p.confidence)],
   access_classes: [many(text), (p, v) => v.includes(p.access_class)],
   source_ids: [many(text), (p, v) => v.includes(p.citation.source_id) || (p.lineage ?? []).some((s) => v.includes(s))],
+  /** The exact revision of a document, or the commit of a file. "The policy in revision 3" is then no other revision. */
+  revisions: [many(text), (p, v) => v.includes(p.citation.revision ?? p.citation.commit)],
   /** Like a permission scope: "src/lib/" is a directory and "src/a.mjs" one file. */
   paths: [many(text), (p, v) => p.citation.kind === "git" && inScope(p.citation.path, v)],
   valid_from_after: [time, (p, v) => known(p, "valid_from") && utcMs(p.valid_from) >= utcMs(v)],

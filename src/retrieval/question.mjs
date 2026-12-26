@@ -55,7 +55,7 @@ const ASKS = [
   [/^\W*(?:when|(?:on |by |since )?what (?:date|day))\b(?! .{0,40}\b(?:it|they)\b)/i, () => (t) => DATE.test(t)],
   [/^\W*(?:who|whom|whose)\b/i, () => (t) => ACTOR.test(t)],
   // The answer is a name. The passage has to use the word that was asked for, or say by whom.
-  [/\bwhich (firm|company|team|person|auditor|engineer|developer|reviewer)\b/i, (m) => (t) => new RegExp(`\\b${m[1]}s?\\b`, "i").test(t) || /\bby \p{Lu}/u.test(t)],
+  [/\bwhich (firm|company|team|person|auditor|engineer|developer|reviewer|exchange|provider|bank|custodian)\b/i, (m) => (t) => new RegExp(`\\b${m[1]}s?\\b`, "i").test(t) || /\bby \p{Lu}/u.test(t)],
   // "first" is often an adverb, so it is not on the list.
   [new RegExp(`\\b(${ORDINALS.join("|")})\\b`, "i"), (m) => (t) => new RegExp(`\\b(?:${m[1]}|${ORDINALS.indexOf(m[1].toLowerCase()) + 2})\\b`, "i").test(t)],
 ];
