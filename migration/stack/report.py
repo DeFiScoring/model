@@ -26,6 +26,15 @@ SCENARIOS = (
     "4: a GitHub issue becomes a read-only task that only the orchestrator can admit",
     "research without a score is validated without inventing one",
 )
+GO = "github.com/DeFiScoring/model/native/go/internal"
+SHOWN_BY = {
+    SCENARIOS[6]: ("go-tests", (f"{GO}/repair TestReviewsAreSignedByAPort",)),
+    SCENARIOS[8]: (
+        "go-tests",
+        (f"{GO}/orchestration TestAKillAtEveryPointLosesNothingAndRepeatsNoWrite", f"{GO}/orchestration TestALateWorkerCannotWriteAfterItsLease"),
+    ),
+}
+"""Scenarios inside one part, and the tests of that part that show them. All of these tests have to pass."""
 COUNTS = ("passed", "failed", "skipped")
 CLAIMS = {
     "qualification": "none",

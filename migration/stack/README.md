@@ -50,14 +50,28 @@ A pass approves nothing and qualifies nothing. A person reviews and merges.
 
 ## Scenarios
 
-`report.py` names twelve end-to-end scenarios. Eleven are those of the JavaScript version. No rehearsal can pass until all are here. `scenarios.py` has these:
+`report.py` names twelve end-to-end scenarios. Eleven are those of the JavaScript version. No rehearsal can pass until all are here. `scenarios.py` has six, which go through an installed `dsi`:
 
 | Scenario | Goes through |
 |---|---|
 | 1-2: a question about indexed code gets one claim with a verified citation, and an invented quote gets none | `dsi`, the index of Go, the assistant of Python, a scripted model on a local port |
-| 3: restricted research reaches no model | The same, with a signed synthetic release |
+| 1-3: research and code answer one question, with a citation for each | The same, with a signed synthetic release |
+| 3: restricted research reaches no model | The same |
+| 5: an instruction in research never reaches the model, and the authority refuses seven requests of an analyst | The same, and `dsi-authority` of Rust with a signed session |
+| 10: a revoked passage leaves the evidence, the prompt and the answer | The same |
 | 12: a changed website file makes the lock stale | `dsi` |
 
 ```bash
 python3 migration/stack/scenarios.py --dsi PREFIX/bin/dsi
 ```
+
+Two more are inside one part, so named tests of that part show them (`SHOWN_BY` in `report.py`). They count only when every named test passed in the same rehearsal:
+
+| Scenario | Tests |
+|---|---|
+| 7-8: a store checks the signatures of its reviewers | `TestReviewsAreSignedByAPort` in Go |
+| 11: a killed writer, and the old writer stays out | `TestAKillAtEveryPointLosesNothingAndRepeatsNoWrite` and `TestALateWorkerCannotWriteAfterItsLease` in Go |
+
+A branch can change these tests. The rehearsal sees only that they passed, so a reviewer has to read them.
+
+Four are missing: ordinary research with the label internal (#119), a repair with an independent receipt and a draft (#115, #123), a GitHub issue that becomes a task (#122), and research without a score (#111).

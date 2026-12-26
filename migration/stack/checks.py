@@ -20,7 +20,7 @@ from combine import combine, git, overlaps
 from dsi_wire import digest, sha256
 from graph import StackError, topological
 from joints import joints
-from report import seal
+from report import SHOWN_BY, seal
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -79,6 +79,30 @@ def go(text: str) -> Counts:
         if isinstance(row, dict) and row.get("Test") and row.get("Action") in ends:
             ends[row["Action"]].append(f"{row.get('Package')} {row['Test']}")
     return counts(len(ends["pass"]), len(ends["fail"]), len(ends["skip"]), ends["fail"])
+
+
+def go_passed(text: str) -> set[str]:
+    """The tests that passed and never failed in the same run."""
+    found: dict[str, set[str]] = {"pass": set(), "fail": set(), "skip": set()}
+    for line in text.splitlines():
+        if line.startswith("{"):
+            row = json.loads(line)
+            if row.get("Test") and row.get("Action") in found:
+                found[row["Action"]].add(f"{row.get('Package')} {row['Test']}")
+    return found["pass"] - found["fail"] - found["skip"]
+
+
+def cargo_passed(text: str) -> set[str]:
+    ends = re.findall(r"^test (\S+) .*\.\.\. (\w+)$", text, re.M)
+    return {n for n, end in ends if end == "ok"} - {n for n, end in ends if end != "ok"}
+
+
+PASSED = {"go-tests": go_passed, "rust-tests": cargo_passed}
+
+
+def shown(log: Callable[[str], str]) -> list[str]:
+    """The scenarios whose tests all passed. `log` gives the output of a check."""
+    return [name for name, (check, tests) in SHOWN_BY.items() if set(tests) <= PASSED[check](log(check))]
 
 
 def unittest(text: str) -> Counts:
@@ -239,7 +263,8 @@ class Checks:
             return counts(len(told) - len(bad), len(bad), 0, bad)
 
         self.step("scenarios", ".", [[sys.executable, str(HERE / "scenarios.py"), "--dsi", str(dsi)]] if dsi else [], read)
-        self.rows[-1]["names"] = sorted(t["scenario"] for t in told if t["passed"])
+        inside = shown(lambda check: (self.work / f"{check}.log").read_text() if (self.work / f"{check}.log").exists() else "")
+        self.rows[-1]["names"] = sorted([*inside, *(t["scenario"] for t in told if t["passed"])])
 
 
 GOFMT = """import subprocess, sys
