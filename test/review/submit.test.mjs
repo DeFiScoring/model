@@ -85,7 +85,7 @@ test('submission: nothing is sent when anything changed', async (t) => {
   for (const actor of [h.author, h.verifierWho().actor]) await assert.rejects(submit({ ...s, permission: { ...s.permission, actor } }), { code: 'submitter_not_independent' });
   // The submitter is the author or the verifier under a second name, or nobody knows who it is.
   for (const alias of ['agent-a', 'agent-b']) await assert.rejects(submit(s, { identityOf: (id) => (id === 'agent-c' ? alias : id) }), { code: 'submitter_not_independent' });
-  await assert.rejects(submit(s, { identityOf: (id) => (id === 'agent-c' ? null : id) }), { code: 'identity_not_registered' });
+  for (const odd of [(id) => (id === 'agent-c' ? null : id), (id) => (id === 'agent-a' ? null : id), async (id) => id, (id) => ({ id })]) await assert.rejects(submit(s, { identityOf: odd }), { code: 'identity_not_registered' });
   assert.equal(h.submitter('agent-b').code, 'separation_of_duties');
   for (const transport of [{ kind: 'mock' }, { kind: 'live' }, null]) await assert.rejects(submit(s, { transport }), { code: 'live_transport_disabled' });
   h.clock.t += 700_000;

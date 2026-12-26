@@ -53,7 +53,7 @@ Pass the `files` from `openLeasedWorktree().finish()` to `makeCandidate`. The ve
 
 ## Independence
 
-Pass `identityOf` from the trust policy. Then a second name of the author is still the author, and one person cannot give both reviews. Verification, reviews and the evidence report refuse without it. `submitDraft` takes it too, but compares only names if it is missing.
+Pass `identityOf` from the trust policy. Then a second name of the author is still the author, and one person cannot give both reviews. Verification, reviews and the evidence report refuse without it. An answer that is not a text counts as not registered. `submitDraft` takes the registry too, but compares only names if it is missing. `submitBundle` of `src/authority` always passes it.
 
 Writer, verifier, reviewers and submitter must be different actors. The broker enforces this per task for writer, verifier and submitter.
 
@@ -81,7 +81,9 @@ The project's own tests are not part of this.
 
 ## Test run
 
-`DSI_REQUIRE_ISOLATION=1 node --import ./test/support/no-network.mjs --test test/review/*.test.mjs` at `ba1bcfe67cd70e988fa8431cfc9e70337c61c000`: 36 tests pass, 0 fail, 0 skipped, with real isolation on a disposable VM and Node 22. The author ran it.
+`DSI_REQUIRE_ISOLATION=1 node --import ./test/support/no-network.mjs --test test/review/*.test.mjs` at `ba1bcfe67cd70e988fa8431cfc9e70337c61c000`: 36 tests pass, 0 fail, 0 skipped, with real isolation on a disposable VM and Node 22. The author ran it. The guards for registries that give no plain name came later and are not in these counts.
+
+Runtime dependencies in this repository: `ajv` 8.20.0 and `@vscode/tree-sitter-wasm` 0.3.1. All fixtures are made up inside the tests, with keys that exist for one run only. Digests and deviations of a run are in its pull request.
 
 ## Rolling back
 

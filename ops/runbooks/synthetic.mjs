@@ -25,6 +25,9 @@ export function people() {
   };
 }
 
+/** The registry of a drill: everybody here has one name, and nobody else is known. */
+export const known = (...ids) => (id) => (ids.includes(id) ? id : null);
+
 export function open({ dirs, who = people(), tools = {}, now = Date.now, create = createAuthority }) {
   const authority = create({ ...dirs, now });
   const broker = new Broker({ authority, principals: who.principals, tools: { ...TOOLS, ...tools } });

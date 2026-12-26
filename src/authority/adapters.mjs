@@ -32,7 +32,7 @@ export async function submitBundle({ ledger, envelope, issue, now, faults, ...ar
   if (!bundle.ready) return { status: 'refused', code: 'bundle_not_ready' };
   return ledger.run(envelope, submissionRequest({ bundle, parts, permission, issue }), {
     scope: 'simulated',
-    perform: ({ check }) => { const why = check(); if (why) stop(why); return submitDraft({ ...args, now, bundle_digest: bundle.bundle_digest, approval: envelope }); },
+    perform: ({ check }) => { const why = check(); if (why) stop(why); return submitDraft({ ...args, identityOf: ledger.trust.identityOf, now, bundle_digest: bundle.bundle_digest, approval: envelope }); },
     // The mock answers at once and completely. A real service can lag, and then an empty answer proves nothing.
     probe: async () => ((await transport.findByHead(...head)).some((p) => p.bundle_digest === bundle.bundle_digest) ? 'done' : 'not_done'),
   }, { faults });

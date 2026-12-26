@@ -5,6 +5,7 @@ import { canonical } from '../lib/canonical.mjs';
 import { DsiError } from '../lib/errors.mjs';
 import { buildBundle } from './bundle.mjs';
 import { MockGitHub } from './mock-github.mjs';
+import { registry } from './verify.mjs';
 
 const stop = (kind, code, detail) => { throw new DsiError(kind, code, detail); };
 const same = (pull, b) => pull.bundle_digest === b.bundle_digest && pull.title === b.title && pull.body === b.body && pull.base_sha === b.base_sha && pull.base === b.base_branch && canonical(pull.files) === canonical(b.files);
@@ -34,8 +35,9 @@ export async function submitDraft({ parts, bundle_digest, verifiers, transport, 
   const { author, verifier } = parts.envelope.receipt;
   if ([author.id, verifier.id].includes(permission.actor.id)) stop('refused', 'submitter_not_independent');
   if (identityOf !== null) {
-    const me = identityOf(permission.actor.id); if (!me) stop('refused', 'identity_not_registered');
-    if ([author.id, verifier.id].some((id) => identityOf(id) === me)) stop('refused', 'submitter_not_independent');
+    const identity = registry(identityOf); const [me, ...others] = [permission.actor.id, author.id, verifier.id].map(identity);
+    if (!me || others.includes(null)) stop('refused', 'identity_not_registered');
+    if (others.includes(me)) stop('refused', 'submitter_not_independent');
   }
   const mine = { ...bundle, files: parts.candidate.files };
   const existing = async () => {

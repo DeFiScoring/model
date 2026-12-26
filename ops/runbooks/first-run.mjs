@@ -13,7 +13,7 @@ import { candidateDigest, makeCandidate } from '../../src/review/candidate.mjs';
 import { receiptProblem, verdictDigest } from '../../src/review/receipt.mjs';
 import { verifyCandidate } from '../../src/review/verify.mjs';
 import { answerFrom, putEvidence } from './evidence-store.mjs';
-import { evidence, open, people, REPO, utc } from './synthetic.mjs';
+import { known, evidence, open, people, REPO, utc } from './synthetic.mjs';
 
 const BUG = 'export const clamp = (x, lo, hi) => Math.min(x, hi);\n';
 const FIX = 'export const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));\n';
@@ -65,7 +65,7 @@ export async function firstRun({ disposable }) {
     }
     const vs = s.session('verifier', 'independent-code-reviewer', 'review', 'task.patch'); const vk = key();
     const { envelope, findings } = await verifyCandidate({
-      task, candidate, author: { id: 'writer', role: 'python-ml-engineer', kind: 'model' }, plan: PLAN, repoDir: join(root, 'repo'), broker: s.broker, epoch, runner, reviews, reviewers, privateKey: vk.privateKey, identityOf: (id) => id,
+      task, candidate, author: { id: 'writer', role: 'python-ml-engineer', kind: 'model' }, plan: PLAN, repoDir: join(root, 'repo'), broker: s.broker, epoch, runner, reviews, reviewers, privateKey: vk.privateKey, identityOf: known('writer', 'verifier', ...Object.keys(reviewers)),
       who: { session: vs.session, actor: { id: 'verifier', role: 'independent-code-reviewer', kind: 'tool' }, task_id: 'task.patch', purpose: 'review' },
     });
     const bad = receiptProblem(envelope, { verifier: { role: 'independent-code-reviewer', kind: 'tool', public_key: vk.public_key } });

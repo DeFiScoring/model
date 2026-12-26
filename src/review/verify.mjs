@@ -49,8 +49,14 @@ export function checkPlan(plan) {
   return plan;
 }
 
-/** Without a registry, a second name of the author would pass as somebody else. */
-export const needsRegistry = (identityOf) => { if (typeof identityOf !== 'function') throw new DsiError('usage', 'identity_registry_required'); };
+/**
+ * Without a registry, a second name of the author would pass as somebody else. The answer has to be a text: two promises or
+ * objects are never equal, so everybody would look independent. Anything else counts as not registered.
+ */
+export function registry(identityOf) {
+  if (typeof identityOf !== 'function') throw new DsiError('usage', 'identity_registry_required');
+  return (name) => { const x = identityOf(name); return typeof x === 'string' && x.trim() ? x.normalize('NFKC').trim().toLowerCase() : null; };
+}
 const outcomeOf = (list) => (list.length ? 'failed' : 'passed');
 
 // A signed review by a registered reviewer who is neither the author nor the verifier.
@@ -62,13 +68,13 @@ export const keyMark = (key) => `key:${digest(createPublicKey(key).export({ form
 export function reviewOutcome(envelope, role, { reviewers, author, verifier, subject, epoch, now, identityOf, withdrawn, taken = new Set() }) {
   if (typeof withdrawn !== 'function') throw new DsiError('usage', 'withdrawal_check_required');
   if (!Number.isFinite(now)) throw new DsiError('usage', 'time_required');
-  needsRegistry(identityOf);
+  const identity = registry(identityOf);
   if (!envelope) return { outcome: 'not_run', findings: [{ code: 'review_missing', path: null }] };
   const no = (code) => ({ outcome: 'failed', findings: [{ code, path: null }] });
   if (!isSignedDecision(envelope)) return no('review_malformed');
   const d = envelope.decision; const who = Object.hasOwn(reviewers, d.decided_by.id) ? reviewers[d.decided_by.id] : null;
   if (!who || who.role !== role || d.decided_by.role !== role || who.kind !== d.decided_by.kind) return no('reviewer_not_registered');
-  const me = identityOf(d.decided_by.id); const others = [identityOf(author.id), identityOf(verifier.id)];
+  const me = identity(d.decided_by.id); const others = [identity(author.id), identity(verifier.id)];
   if (!me || others.includes(null)) return no('identity_not_registered');
   if (others.includes(me)) return no('reviewer_not_independent');
   if ([d.decided_by.id, author.id, verifier.id].some((id) => withdrawn(id, null))) return no('identity_withdrawn');
@@ -93,16 +99,16 @@ export function reviewOutcome(envelope, role, { reviewers, author, verifier, sub
  * a person or model with two names. Required.
  */
 export async function verifyCandidate({ task, candidate: given, author, plan: rawPlan, repoDir, broker, epoch, runner, who, reviews = {}, reviewers = {}, identityOf, privateKey, limits, now = Date.now }) {
-  needsRegistry(identityOf); assertContract('task', task); const plan = checkPlan(structuredClone(rawPlan));
+  const identity = registry(identityOf); assertContract('task', task); const plan = checkPlan(structuredClone(rawPlan));
   const candidate = makeCandidate(structuredClone(given)); const subject = candidateDigest(candidate);
   if (task.mode !== 'write') refuse('task_not_writable');
   if (candidate.repo !== task.target.repo) refuse('candidate_wrong_repository');
   if (candidate.base_sha !== task.target.base_sha) refuse('candidate_wrong_base');
   if (who.task_id !== task.id) refuse('verifier_wrong_task');
-  if ([author.id, who.actor.id].some((id) => !identityOf(id))) refuse('identity_not_registered');
-  if (identityOf(author.id) === identityOf(who.actor.id)) refuse('verifier_is_author');
+  if ([author.id, who.actor.id].some((id) => !identity(id))) refuse('identity_not_registered');
+  if (identity(author.id) === identity(who.actor.id)) refuse('verifier_is_author');
   // The authority knows who wrote for this task. A caller that names somebody else would hide the real writer.
-  if (broker.writersOf(task.id).some((w) => (identityOf(w) ?? w) !== identityOf(author.id))) refuse('author_is_not_the_writer');
+  if (broker.writersOf(task.id).some((w) => (identity(w) ?? w) !== identity(author.id))) refuse('author_is_not_the_writer');
   const withdrawn = (id, key = null) => broker.withdrawn(id, key); const mayGoOn = () => { if (broker.stopped()) throw new IsolationError('broker_denied', 'halted'); if (withdrawn(who.actor.id)) refuse('verifier_withdrawn'); };
   mayGoOn();
   const started = now();
