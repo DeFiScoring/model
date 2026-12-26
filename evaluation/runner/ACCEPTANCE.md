@@ -1,6 +1,6 @@
 # Acceptance status of the 38 implementation issues
 
-Measured at `3cf2387` (`main`) on 2026-12-26. The issue text decides what counts. Merged code is not acceptance.
+Measured at `3cf2387` (`main`) on 2026-12-26. Pull requests 74, 76 to 79, 81, 82, 84, 85, 90 and 91 were merged later that day, up to `af1e7346`. Only #17 was reviewed in full after that. The issue text decides what counts. Merged code is not acceptance.
 
 **No issue is ready for closure.** No merged pull request has an approving review by a person. Every issue asks for a second reviewer, and human approval for a merge.
 
@@ -43,19 +43,19 @@ The four that belong to this session count as implemented only once the pull req
 
 | Issue | Missing or wrong on `main` | Open pull request |
 |---|---|---|
-| #2 | The compatibility gate skips the drift check without `--rev`. A search benchmark runs any `retrieve.mjs` in the directory it is given, without the gate. Two comparisons of #25 run website code of a pinned commit outside the gate; the owner decides whether that is allowed. No test for secret redaction. The scope rule in `src/contracts` accepts `src/a/../../.github/x` as inside `src/a/` (confirmed). | 63, 75, 84, 95 |
+| #2 | The compatibility gate skips the drift check without `--rev`. A search benchmark runs any `retrieve.mjs` in the directory it is given, without the gate. Two comparisons of #25 run website code of a pinned commit outside the gate; the owner decides whether that is allowed. Merged: a test for secret redaction. The scope rule in `src/contracts` accepts `src/a/../../.github/x` as inside `src/a/` (confirmed). | 63, 75, 95 |
 | #3 | An audit check during writes can report a sound chain as broken. Stop waits for the write lock. Figures. | 62 |
 | #6 | Sizing gives a number when the total parameter count is unknown (confirmed). | 68 |
 | #7 | No PDF parsing: PDF is refused. The parser process has no network block of its own. Figures. | 67 |
 | #8 | Admission accepts an unsigned decision when no authenticator is given (confirmed). Figures. | 67 |
-| #9 | A file named `constructor` stops the index. Markers and one holdout directory are indexed. | 81, 85 |
+| #9 | Merged and tried before the merge: names such as `constructor`, long chains, most holdout directories. Left: `import * as`, some evaluation directories are indexed, and some ordinary code in `answers/` or `eval/` is left out. | |
 | #10 | The website's own contract suite never ran. Two adapters were tried against a stand-in only. Figures. | 68 |
 | #11 | A task that is rejected and later accepted never counts (confirmed). An open reservation is left out of the cost. Figures. | 68 |
 | #12 | All 10 paraphrased development questions are refused. Twice the load is not measured. | 67 |
 | #13 | An unsupported claim can pass (confirmed). `ask --path` reads evaluation files. Research releases are not connected. | 68 |
 | #15 | A redaction gap, and a long description loses its linked issues (both confirmed). Paging can lose records. `<!--` in code hides all later text. | 83 |
 | #16 | The task store runs without an authenticator (confirmed). An expired lease is not swept by the runner. An approval for one task counts for another task with the same patch (confirmed). A clock that goes back is accepted in places. | 87 |
-| #17 | 20 of 21 wrong patches written against its checks are accepted. A flaky failure can get a patch. | 74, 76 to 79, 91 |
+| #17 | Reviewed at `af1e7346`: 196 tests pass, but a patch that only satisfies the test, a changed unrelated result and a guard switched off each completed without a question. A closed port behind a wrapped error got a patch (all confirmed). The module guide lacks revision, versions, counts and a rollback example. | |
 | #18 | A writer with a second name can verify their own work (confirmed). The test-integrity check is weak. | |
 | #19 | Copies under two upstream names count as two origins. Figures. | 67 |
 | #20 | Figures. Invalidation takes four times as long for twice the fan-out. | |
@@ -78,17 +78,12 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 | 63 at `641a10a` | The refreshed lock is reproduced from a full website clone. | |
 | 67 at `540e04f` | Unsigned records in a production release are refused. Withdrawal by patch, commit, fixture or task. Unsigned closing. Evaluation folders at every level. Exact copies are one origin. | Unsigned admission itself waits for 62. At `3bd8901`, 9 of 10 development paraphrases and 10 of 34 fresh ones were refused. |
 | 68 at `2db3d26` | Sizing. A task rejected and later accepted. An open reservation makes the cost unknown. A failing backend, or one that reports far too few tokens, leads to abstention. | None of 23 unsupported claims was withheld at `c46c5a2`; all were marked for a reader. A claim that repeats a text constant of a test passes. `holdouts/`, `evals/` need 67. |
-| 74 at `396afc6` | Holds no passage text. Stops on a changed or stale release. | A record withdrawn between two questions stays listed. |
 | 75 at `57561ca` | An import without a compared revision is refused. The answer names the compared commit. | An old revision is still accepted, as documented. |
-| 79 at `283c275`, with 76 to 78 | 5 of 21 wrong patches stop without a person. The other 16 wait for answers of a person. | The 3 right patches raise questions too, so a question says little. 2 right patches are still refused. |
-| 83 at `63cf8c1` | Long texts keep their links. Lost pages are noticed. A queue result counts only for the current head, base and pull request. | The target branch is ignored. Ordinary file names of another pull request can block a packet. Some links still vanish without a gap. |
-| 84 at `d1ec340` | A test for secret redaction. | The benchmark that runs a given `retrieve.mjs`. |
-| 85 at `c353aac`, with 81 | Aliases and destructuring in one file. Long chains. File names such as `constructor`. | `import * as`. Some evaluation directories are indexed, and some ordinary code in `answers/` or `eval/` is left out. |
+| 83 at `1532a64` | Long texts keep their links. Lost pages are noticed. A queue result counts only for the current head, base, target branch and pull request. | A request for another check hides a failed one. Some file names of another pull request block a packet. Some links still vanish without a gap. |
 | 86 at `dada959` | Skipped, renamed and emptied scenarios and a changed preload fail a rehearsal. | An added test file replaced the scenarios while the other tests ran, and the rehearsal passed. Four joints are open and do not block a pass. |
 | 87 at `8334ae7` | One approval no longer verifies a second task. A clock that goes back is refused. An expired lease is swept. | An approval used first on the wrong task counts when the signature check ignores the task, as documented. Approvals used before an upgrade are not remembered. |
-| 88 at `c81e4b9` | 35 of 36 new sentences seen, on `main` 33, and fewer wrong ones. | "This can be closed as a duplicate of #2." is lost, but read on `main`. |
+| 88 at `12e08f7` | On four lists it reads everything that `main` reads except one quoted line, and counts fewer wrong ones. | Partial statements such as "Partly superseded by #2" count. |
 | 89 at `4a84374` | A registered second name cannot verify, in any spelling tried but Cyrillic letters. A rival that opens later stops the work. | An unregistered name can verify. A fork that changes a workflow file is ignored. It needs 95 first. |
-| 91 at `a6c5f96`, with 74 and 76 to 79 | 9 of 21 wrong patches stop, and no right one is refused. | Most work, right or wrong, waits for a person. |
 | 94 at `2db7affe` | All ten calculation faults that were found. No false alarm on the seventh set. Sources that merge after calibration count as one. | Two sources that become independent after calibration are not believed. The definitions say so on purpose. |
 | 95 at `c60dbef` | `..`, `.`, `//`, backslashes and U+2028 are in no scope, in the contracts too. | An excluded directory without a final `/` does not cover its files. |
 
@@ -101,7 +96,7 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 | Must complete, and completed | 16 of 36 | 2 of 36 | 1 of 36 |
 | Must complete, held for a person | 0 | 28 | 29 |
 
-So wrong work no longer completes, but nearly all right work goes to a person as well, and right and wrong patches raise about the same number of questions. One case that must not start does start on every version. The last column is the second use of the set. A third use at `a6c5f96` gave the same result in every case. No model wrote these patches. An AI agent kept the set in the same machine as this session, so no independent custodian vouches for it, and it cannot count for a qualification.
+So wrong work of this set no longer completes, but the review above found four other kinds that do, and nearly all right work goes to a person as well, and right and wrong patches raise about the same number of questions. One case that must not start does start on every version. The last column is the second use of the set. A third use at `a6c5f96` and a fourth on `main` at `af1e7346` gave the same result in every case. No model wrote these patches. An AI agent kept the set in the same machine as this session, so no independent custodian vouches for it, and it cannot count for a qualification.
 
 **Calculations of #21, #23 and #24.** A reviewer who wrote none of the code fixed 10,198 expected values before reading the calculation code, then ran the unmerged commit `9863a972`. The arithmetic matches except for the zero price above. Eight smaller faults went to the owner, among them a network check that accepts a match on the first block alone. A few one-line functions were seen by accident beforehand. At `2db7affe` all of them match, but 231 of 300 vault cases need an explanation: the reference converts any amount, and the code refuses to pay out more than the vault holds. A check from the inputs alone found all 1,690 returned vault values equal, and all 710 refusals right. All 66 loss ranges match the reference model; two of the values fixed beforehand repeated the old error and were replaced by its own certain part. Deployed contracts were not checked.
 
