@@ -20,6 +20,7 @@ import { readTree } from "../replica.mjs";
 import { conflicts } from "./dependencies.mjs";
 import { referenceProblems } from "./documents.mjs";
 import { family, requestProblems, scopeProblems } from "./families.mjs";
+import { evidenceProblem } from "./sources.mjs";
 
 export const DOSSIER = "dsi.engineering-dossier.v1";
 const within = (scopes, p) => scopes.some((s) => (s.endsWith("/") ? p.startsWith(s) || `${p}/` === s : p === s));
@@ -64,10 +65,11 @@ function reproduce({ clone, name, request, tree, built, ci }) {
 /**
  * @param backlog raw issue and pull request records, as in planning/records.mjs. head: the current head of the base branch.
  * @param memory the engineering memory of #27 from openMemory(), or null. Its entries are listed for a person. They change no decision here.
+ * @param evidence the result of collectEvidence() for this commit and the time of the snapshot, or null. It names passages and decides nothing.
  * @param index an earlier result of buildIndex() or updateIndex() for the same commit, or null
  * @returns { dossier, digest }. The same input gives the same bytes.
  */
-export function prepareWork({ request, backlog, clone, name, head, ownership, index = null, memory = null }) {
+export function prepareWork({ request, backlog, clone, name, head, ownership, index = null, memory = null, evidence = null }) {
   const wrong = requestProblems(request);
   if (wrong.length) fail("usage", "request_not_valid", wrong.slice(0, 8).join(", "));
   const f = family(request.family), { snapshot, digest: snapshot_digest } = normalize(backlog), reasons = [], stop = (reason, detail = {}) => reasons.push({ reason, ...detail });
@@ -80,6 +82,7 @@ export function prepareWork({ request, backlog, clone, name, head, ownership, in
 
   const tree = readTree(clone, commit), built = index ?? buildIndex({ repo: clone, name, rev: commit });
   if (built.index.commit !== commit || built.index.repo !== name) fail("drift", "index_revision_mismatch");
+  const unfit = evidence && evidenceProblem(evidence, { commit, as_of: snapshot.observed_at }); if (unfit) fail("drift", unfit);
   const facts = readRepository({ clone, name, rev: commit, index: built.index }), files = [...new Set(request.targets.map((t) => t.split("#")[0]))].sort(compare);
   const near = reach(facts, files.filter((p) => facts.under(p).length));
   for (const t of request.targets) { const [path, symbol] = t.split("#"); if (symbol && !built.index.symbols.some((s) => s.path === path && s.name === symbol)) stop("target_symbol_not_found", { target: t }); }
@@ -111,8 +114,9 @@ export function prepareWork({ request, backlog, clone, name, head, ownership, in
     schema: DOSSIER, status: reasons.length ? "stopped" : "ready", reasons, repo: name, base_sha: commit, request, snapshot_digest, observed_at: snapshot.observed_at,
     issue: issue ? { number: issue.number, title: issue.title, depends_on: issue.parsed.depends_on.map((d) => d.number) } : null,
     code: { index_digest: built.digest, files: files.map((p) => ({ path: p, exists: facts.under(p).length > 0 })), depends_on_it: near?.sources.slice(0, 20) ?? [], tests: near?.tests.slice(0, 20) ?? [], uses: [...new Set(built.index.edges.filter((e) => files.includes(e.from.path) && e.to.path && e.to.path !== e.from.path).map((e) => e.to.path))].sort(compare) },
-    related: related && { candidates: related.candidates, gaps: related.gaps }, specification: spec && { digest: spec.digest, spec: spec.spec }, ci, reproduction, experience,
-    person: [...f.person, ...(related?.candidates.some((c) => c.reason === "names_the_same_code") ? ["Read the related issues. Nobody has decided whether they are the same problem."] : []), ...(experience.entries.length ? [`Read the reviewed notes about these files from earlier work: ${experience.entries.length}.`] : [])],
+    related: related && { candidates: related.candidates, gaps: related.gaps }, specification: spec && { digest: spec.digest, spec: spec.spec }, ci, reproduction, experience, evidence: evidence ?? { known: false, reason: "sources_not_supplied", passages: [] },
+    person: [...f.person, ...(related?.candidates.some((c) => c.reason === "names_the_same_code") ? ["Read the related issues. Nobody has decided whether they are the same problem."] : []), ...(experience.entries.length ? [`Read the reviewed notes about these files from earlier work: ${experience.entries.length}.`] : []),
+      ...(evidence?.passages.some((p) => p.disputed) ? ["Read the cited sources. Some of them disagree."] : []), ...(evidence?.passages.some((p) => p.injection_suspect) ? ["A cited source contains text that looks like an instruction. Nobody followed it."] : [])],
   };
   return { dossier, digest: digest(dossier) };
 }

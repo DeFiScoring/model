@@ -31,6 +31,30 @@ Exit codes of `prepare`: 0 ready, 2 the input is not usable, 5 stopped with reas
 | 11 | Make a new candidate when a reviewer, the tests or CI want one. It needs new approvals | `src/operations`, `workbench.mjs` |
 | 12 | Write the draft with its evidence and the way back | `bundle.mjs` |
 
+## Approved sources
+
+`prepare --sources FILE` also asks the released research (#8), the reviewed engineering memory (#27) and the code of the base commit, through the retriever of #12:
+
+```json
+{
+  "schema": "dsi.engineering-sources.v1",
+  "release": { "dir": "…", "watermark": "…", "keyring": "…", "channel": "…", "purpose": "…", "audience": "…" },
+  "exclusions": "…",
+  "memory": { "attempts": "…", "verified": "…", "watermarks": "…" }
+}
+```
+
+All paths are absolute and outside every checkout. `exclusions` is a file with the opaque IDs of evaluation material. `memory` can be `null`.
+
+- The dossier names passages with their citation and digest. It holds no text, because a dossier is kept longer than an approval.
+- A missing directory, a stale release, or a memory without its revocation state stops the command. It never counts as "nothing found".
+- When nothing supports the questions, `evidence.known` is false with the reason.
+- Before anybody uses a passage, its text is resolved again. A withdrawn one is left out and named.
+- Disputed, rejected, superseded and proposed passages, and text that looks like an instruction, are for a person only.
+- Evidence and experience change no decision about the work.
+
+## The dossier
+
 Steps 1 to 5 and 7 give a **dossier**. It is `ready`, or `stopped` with every reason. A stopped dossier never becomes a task. Code runs only when nothing else speaks against the request.
 
 One digest names the patch in the scheduler, the lifecycle, the receipt and every review, so an approval cannot move to another patch.
@@ -85,4 +109,5 @@ One workflow takes about 0.6 seconds (median) and 1.1 seconds (95th percentile).
 - The simulated reviewers follow a script. They do not judge the code.
 - `node:test` files ending in `.mjs` are the only regression tests. Workers, D1, KV and queues are small stand-ins.
 - `prepare` refuses to run code of repositories that are not named `example/...`. Real code needs the qualified runner of [#14](https://github.com/DeFiScoring/model/issues/14).
-- `prepareWork({ memory })` lists reviewed experience about the same files from the engineering memory of [#27](https://github.com/DeFiScoring/model/issues/27). A person reads it. It changes no decision, and the writer does not get it. The command line does not open a memory yet.
+- `prepareWork({ memory })` lists reviewed experience about the same files from the engineering memory of [#27](https://github.com/DeFiScoring/model/issues/27). A person reads it. It changes no decision, and the writer does not get it.
+- The questions for the retriever are the issue title and the names of the targets. Whether the found passages help with real work has not been measured.
