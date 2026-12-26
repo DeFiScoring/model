@@ -93,6 +93,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-chain"
+version = "0.1.0"
+dependencies = [
+ "dsi-contracts",
+ "dsi-replay",
+ "num-bigint",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dsi-contracts"
 version = "0.1.0"
 dependencies = [
@@ -113,6 +124,7 @@ dependencies = [
  "num-bigint",
  "num-integer",
  "num-traits",
+ "serde",
  "serde_json",
 ]
 
@@ -359,6 +371,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]

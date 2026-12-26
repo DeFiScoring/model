@@ -1,0 +1,21 @@
+[package]
+name = "dsi-chain"
+description = "Chain identity, finality rules and deterministic replay of recorded chain history"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsi-replay = { path = "../dsi-replay" }
+serde_json.workspace = true
+# Requested for [workspace.dependencies] in #108.
+num-bigint = "=0.5.1"
+serde = { version = "=1.0.230", features = ["derive"] }
+
+[dev-dependencies]
+dsi-contracts.workspace = true
+
+[lints]
+workspace = true

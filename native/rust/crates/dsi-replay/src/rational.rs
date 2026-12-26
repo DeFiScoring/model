@@ -251,3 +251,16 @@ impl std::iter::Sum for Rat {
         iter.fold(Rat::zero(), |a, b| &a + &b)
     }
 }
+
+/// As text, because a JSON number would lose digits.
+impl serde::Serialize for Rat {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+impl<'de> serde::Deserialize<'de> for Rat {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let text = <std::borrow::Cow<'de, str>>::deserialize(d)?;
+        Self::parse(&text).map_err(|e| serde::de::Error::custom(e.code))
+    }
+}

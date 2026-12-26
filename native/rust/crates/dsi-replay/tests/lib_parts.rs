@@ -1,6 +1,6 @@
 //! Translated from `test/domain/replay/lib.test.mjs`, plus the byte rules of the digest.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::float_arithmetic)] // a test may fail loudly
-use dsi_replay::canonical::{canonical, compare, digest, write_str};
+use dsi_replay::canonical::{canonical, compare, digest, whole, write_str};
 use dsi_replay::evidence::{independence, instant, to_text};
 use dsi_replay::prng::{Prng, for_all, shrink_list};
 use dsi_replay::rational::{Rat, Rounding::*};
@@ -282,6 +282,22 @@ fn text_that_is_built_in_pieces_has_the_canonical_form() {
         let mut out = String::new();
         write_str(&mut out, s);
         assert_eq!(out, canonical(&json!(s)).unwrap());
+    }
+}
+
+#[test]
+fn a_whole_number_has_one_value_for_every_reader() {
+    for (v, want) in [
+        (json!(5), Some(5)),
+        (json!(5.0), Some(5)),
+        (json!(-0.0), Some(0)),
+        (json!(9_007_199_254_740_991_i64), Some(9_007_199_254_740_991)),
+        (json!(-9_007_199_254_740_991.0), Some(-9_007_199_254_740_991)),
+    ] {
+        assert_eq!(whole(&v), want, "{v}");
+    }
+    for v in [json!(9_007_199_254_740_992_i64), json!(9_007_199_254_740_992.0), json!(1e300), json!(0.5), json!(u64::MAX), json!("5"), json!(null)] {
+        assert_eq!(whole(&v), None, "{v}");
     }
 }
 
