@@ -58,7 +58,7 @@ Four frozen sets were written by separate agents that did not see the classifier
 
 After the first score on set 4, new development families were written for these conditions, and the fixes were chosen on those. The largest effect was on a chain with random block times: 394 of 800 quiet ticks were called a halt, and none are now.
 
-**Set 5 is the first independent score of the fixed version.** Session 06 wrote its tapes, labels and scorer without reading the classifier, and committed them before the first run (90 tapes, 30 families, [pull request 69](https://github.com/DeFiScoring/model/pull/69), commits `bf5d9cf` and `2c23443`). Its author had read the definitions, helper code of set 4 and one result. The rules differ from the table above, so the numbers cannot be compared with it.
+**Set 5 is the first independent score of the version after those fixes.** Session 06 wrote its tapes, labels and scorer without reading the classifier, and committed them before the first run (90 tapes, 30 families, [pull request 69](https://github.com/DeFiScoring/model/pull/69), commits `bf5d9cf` and `2c23443`). Its author had read the definitions, helper code of set 4 and one result. The rules differ from the table above, so the numbers cannot be compared with it.
 
 | Set 5 at `6bc4bf1` | Result |
 |---|---|
@@ -67,10 +67,54 @@ After the first score on set 4, new development families were written for these 
 | Ticks inside incidents, after the start, that were right | 1,583 of 1,773. The other 190 read `none`, and no cause was wrong |
 | Quiet ticks with a false alarm | 1 of 14,607 |
 
-The version before the fixes scores the same, so set 5 **does not show that the fixes help**. It found two weaknesses, and nothing was changed for them:
+The version before the fixes scores the same, so set 5 **does not show that the fixes help**. It found two weaknesses:
 
-- **A short finality stall is not reported.** The limit is never below 40 blocks (`finality_floor_blocks`), so stalls of 16 to 28 blocks read `none` in all 124 ticks.
-- **An endpoint that fails 3 ticks in 5** is found every time, but 66 of 102 ticks read `none`.
+- **A short finality stall was not reported.** The limit was never below 40 blocks, so stalls of 16 to 28 blocks read `none` in all 124 ticks. The rule has changed since (next section).
+- **An endpoint that fails 3 ticks in 5** is found every time, but 66 of 102 ticks read `none`. Nothing was changed for this.
+
+### Finality stalls
+
+**What the old rule got wrong.** It allowed 40 blocks on every chain. That is 10 seconds at four blocks a second and almost 7 hours at one block in ten minutes. No source supports 40.
+
+**What finality looks like in the sources**
+
+| Network | Rhythm | Source |
+|---|---|---|
+| Ethereum | The final block moves by whole epochs of 32 slots. The rules let finality recover after an epoch without enough votes. The protocol starts its inactivity penalty when the delay exceeds 4 epochs | `ethereum/consensus-specs` at `f6c55716`, `specs/phase0/beacon-chain.md` |
+| Arbitrum One | Follows the final block of Ethereum, about 13 minutes behind | `OffchainLabs/arbitrum-docs` at `1036aad1`, `finality-and-reorgs.mdx` |
+| Base, OP Mainnet | A final Ethereum block finalizes one or more layer-2 blocks | `ethereum-optimism/specs` at `a372bef1`, `derivation.md` |
+| Bitcoin | No protocol finality. A depth is the caller's choice | See `chains/profiles.mjs` |
+
+So finality has a rhythm that block time does not show. **The aim is to say when a chain has missed more finality updates than is usual for it.** It is not to say when a protocol is in danger. For Ethereum that aim is stricter than the protocol's own limit of 4 epochs.
+
+**The rule now** reads the rhythm from the calibration window and allows two missing updates (`finality_missed`), because one missed epoch is ordinary. With 3 to 7 updates in the window it abstains. Eight is the limit because the true median lies above the longest of 8 waits with a chance of only 1 in 256. A wait up to half above the usual limit counts as the ordinary tail and raises the limit. A longer one counts as a fault inside the window and does not.
+
+Development scenarios, 7 rhythms, 8 kinds and 5 seeds each (`finality/study.mjs`). **The author of the rule wrote them.**
+
+| Rule | Stalls found, of 105 | Withheld | Quiet ticks with a false alarm, of 31,530 |
+|---|---|---|---|
+| Old, 40 blocks | 90 | 0 | 25 |
+| Old, 10 blocks | 100 | 0 | 25 |
+| Old, 3 blocks | 105 | 0 | 25 |
+| New, 1 missing update | 95 | 10 | 45 |
+| **New, 2 missing updates** | **95** | **10** | **5** |
+| New, 3 missing updates | 95 | 10 | 2 |
+
+| Ticks until a full stall is found, median and longest | Old, 40 | Old, 3 | New, 2 | New, 3 |
+|---|---|---|---|---|
+| Epochs of 6.4 minutes | 19, 20 | 19, 20 | 19, 20 | 24, 24 |
+| Layer 2 that follows those epochs | 17, 19 | 17, 19 | 17, 19 | 22, 23 |
+| Certificates, 0.4 s blocks | 2, 2 | 2, 2 | 4, 4 | 5, 5 |
+| Depth of 8 blocks, 30 s blocks | not found | 3, 3 | 4, 4 | 5, 5 |
+| Irregular votes | 5, 6 | 5, 6 | 6, 6 | 6, 6 |
+| Depth of 6 blocks, 10-minute blocks | not found | 34, 38 | 24, 28 | 34, 38 |
+| Five updates in the calibration window | 105, 109 | 105, 109 | withheld | withheld |
+
+- **A lower block count is a real alternative.** Three blocks find every stall here, and also claim the sparse ones that the new rule withholds. But it alarms where updates are irregular. On 40 further quiet tapes with irregular votes, whose seeds were used for no choice, the old rule alarmed on 17 with 40 blocks and also with 3. The new rule alarmed on 3 (6 of 4,800 ticks).
+- **The new rule is two ticks slower on fast chains.** The floor of three minutes causes that.
+- **All 5 false alarms** come from one layer-2 family with irregular delays, in which two updates are missing.
+- **Sets 1 to 4 give the same counts as before**, and the slowest find on the older development set is 18 ticks instead of 16. Set 5 now gives 20 of 20 families and 1,707 of 1,773 ticks. **That is a regression check, not a score**, because the change was made after its result was known.
+- **The new rule has no independent score.** That needs a set written without knowledge of it.
 
 After all fixes (**tuned**):
 

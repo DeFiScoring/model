@@ -29,7 +29,7 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config, ga
   const cal = calibration.subjects[S.key], netCal = calibration.networks[S.network], hold = config.hold_ticks * config.tick_ms;
   const lineage = (kind, name) => calibration.upstreams[`${S.network}|${kind}:${name}`] ?? null;
   const heights = Object.keys(cal?.providers ?? {}).flatMap((p) => { const x = heightOf(S.providers[p], T), group = lineage("provider", p); return x && group ? [{ group, number: x.block.number, evidence: cite(x, "higher_block") }] : []; });
-  const chain = readChain(net, netCal, lineage, heights, { T, K, hold, floor: config.lag_floor_blocks, gaps });
+  const chain = readChain(net, netCal, lineage, heights, { T, K, hold, floor: config.lag_floor_blocks, missed: config.finality_missed, gaps });
   const base = { schema: "dsi.anomaly-verdict/1", subject: S.key, at: iso(T), known_by: iso(K), calibration: calibration.digest };
   const done = (v) => finish(base, v);
   if (!cal || !cal.unit || !cal.protocol) return done({ category: "insufficient_evidence", cause: !cal ? "no_calibration" : cal.unit ? "protocol_not_established" : "unit_not_established", alternatives: rivals(), evidence: newest(S, T, K), findings: [], features: {} });
@@ -49,6 +49,7 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config, ga
     else findings.push({ category: "insufficient_evidence", cause: "unconfirmed_reorganization", alternatives: ["chain_incident", "provider_incident"], evidence });
   }
   if (chain.stalled) findings.push({ category: "chain_incident", cause: "chain_halt", certainty: chain.stalled.groups.length > 2 ? "high" : "limited", evidence: chain.stalled.evidence });
+  else if (chain.finality && !chain.finality.sure) findings.push({ category: "insufficient_evidence", cause: "finality_rhythm_not_established", alternatives: ["chain_incident"], evidence: chain.finality.evidence });
   else if (chain.finality) findings.push({ category: "chain_incident", cause: "finality_stall", certainty: chain.finality.groups.length > 2 ? "high" : "limited", evidence: chain.finality.evidence });
   if (chain.conflict) findings.push({ category: "unknown", cause: "chain_state_conflict", alternatives: ["chain_incident", "provider_incident"], evidence: chain.conflict });
 
@@ -138,7 +139,7 @@ function joinClaims(views) {
 }
 
 /** Heads, stalls, finality and reorganizations as known. Two reports count twice only with two upstreams. */
-function readChain(net, cal, lineage, heights, { T, K, hold, floor, gaps }) {
+function readChain(net, cal, lineage, heights, { T, K, hold, floor, missed, gaps }) {
   const out = { head: null, advancing: [], stalled: null, finality: null, conflict: null, reorgs: [], finalized: [], gone: new Set() }, sources = Object.keys(net?.sources ?? {}).sort(compare);
   const lastBy = (s, name, t) => { const x = net.sources[s][name].findLast((y) => y.known <= t); if (!x && net.sources[s].lost[name] !== undefined) gaps.evicted = true; return x; };
   /** The greatest height that a second independent source is near to. One source alone is believed only when it is the only one. */
@@ -156,14 +157,17 @@ function readChain(net, cal, lineage, heights, { T, K, hold, floor, gaps }) {
     const row = { group, number: h.top, evidence: cite(h, "chain_head") };
     if (T - h.rise > cal.stall_ms) stalled.push(row); else out.advancing.push(row);
     // Finality stalls when old marks are still reported. No report at all says nothing about it.
-    if (f && T - polled(f) <= cal.stall_ms && cal.finality_lag !== null && h.block.number - f.block.number > cal.finality_lag) late.push({ group, evidence: [cite(h, "chain_head"), cite(f, "finalized_mark")] });
+    // It stalls when the mark stays while the chain makes enough blocks for the missing updates, or when it falls ever further behind.
+    const F = cal.finality; if (!f || !F || T - polled(f) > cal.stall_ms) continue;
+    const then = net.sources[s].head.findLast((y) => y.known <= f.rise)?.top ?? (net.sources[s].lost.head === undefined ? h.top : -1), stays = T - f.rise > F.wait_ms && h.top - then >= missed * F.step_blocks;
+    if (stays || h.top - f.top > F.lag) late.push({ group, evidence: [cite(h, "chain_head"), cite(f, "finalized_mark")] });
   }
   const groups = (xs) => uniq(xs.map((x) => x.group));
   if (groups(stalled).length >= 2 && !out.advancing.length) {
     const top = Math.max(...stalled.map((x) => x.number)), beyond = heights.filter((x) => x.number > top + floor);
     if (beyond.length) out.conflict = [...stalled, ...beyond].map((x) => x.evidence); else out.stalled = { groups: groups(stalled), evidence: stalled.map((x) => x.evidence) };
   }
-  if (groups(late).length >= 2) out.finality = { groups: groups(late), evidence: late.flatMap((x) => x.evidence) };
+  if (groups(late).length >= 2) out.finality = { groups: groups(late), sure: cal.finality.sure, evidence: late.flatMap((x) => x.evidence) };
   // Confirmed per removed block, never per event: two reports that name different
   // blocks do not confirm each other. A confirmed orphan stays unusable for good.
   const by = new Map();
