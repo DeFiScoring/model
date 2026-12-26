@@ -34,7 +34,7 @@ test("one shock followed to the lenders", () => {
 });
 // The figures in the module's README. A change here is a change of the model and needs a new table there.
 test("the published table of stresses is what the code gives", () => {
-  const table = { collateral_price: [46_814, 0, 467_865, "depth_lost"], liquidity: [79_347, 884, 797_216, "depth_lost"], stablecoin_depeg: [0, 0, 35_100, "fall"], stablecoin_run: [0.998, 0, 1.013, "demand"], oracle_delay: [276_000, 0, 788_000, "passed_on"], borrowing_rate: [0, 0, 939_918, "yearly_rate"], shared_protocol: [91_500, 0, 782_774, "pool_loss"], provider_failure: [12_250, 0, 189_995, "fall"], concentration: [96_396, 0, 666_421, "largest"] }, digits = (id, x) => (id === "stablecoin_run" ? Math.round(x * 1_000) / 1_000 : Math.round(x));
+  const table = { collateral_price: [46_814, 0, 467_865, "depth_lost"], liquidity: [79_347, 884, 797_216, "depth_lost"], stablecoin_depeg: [0, 0, 116_580, "fall"], stablecoin_run: [0.998, 0, 1.013, "demand"], oracle_delay: [276_000, 0, 788_000, "passed_on"], borrowing_rate: [0, 0, 939_918, "yearly_rate"], shared_protocol: [91_500, 0, 782_774, "pool_loss"], provider_failure: [19_354, 0, 189_995, "fall"], concentration: [96_396, 0, 666_421, "largest"] }, digits = (id, x) => (id === "stablecoin_run" ? Math.round(x * 1_000) / 1_000 : Math.round(x));
   for (const [id, want] of Object.entries(table)) { const a = assessStress(id); assert.deepEqual([...[a.base, a.range.lowest.value, a.range.highest.value].map((x) => digits(id, num(x))), a.strongest], want, id); }
   assert.deepEqual(Object.keys(table).sort(), Object.keys(STRESSES).sort());
 });

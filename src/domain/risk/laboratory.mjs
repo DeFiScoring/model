@@ -38,7 +38,7 @@ function lenders(loss) {
 const spread = (loss) => { const c = clear(lenders(loss)); if (c.state !== "cleared") return null; const hit = c.defaults.filter((d) => d.cause === "contagion"); return { unpaid: S(R.sum(c.defaults.map((d) => P(d.unpaid)))), by_contagion: S(R.sum(hit.map((d) => P(d.unpaid)))), defaults: c.defaults.map((d) => d.node).sort(compare) }; };
 
 const FEEDS = [["ether-feed", "up.one"], ["receipt-feed", "up.one"], ["stable-feed", "up.two"]];
-/** id: { asks, unit, ranges [low, base, high], metric, assumptions }. A metric gives a value, { at_most } where only a range from zero is known, or null. */
+/** id: { asks, unit, ranges [low, base, high], metric, assumptions }. A metric gives a value, { at_most } where only a range is known, or null. */
 export const STRESSES = deepFreeze({
   collateral_price: { asks: "Debt left without backing when crypto collateral falls", ranges: { fall: ["0.1", "0.25", "0.45"], depth_lost: ["0", "0.3", "0.7"] }, metric: ({ fall, depth_lost }) => bad(run({ shock: { prices: crypto(fall), depth_lost } })), assumptions: ["ether and the receipt fall together", "feeds follow the market at once"] },
   liquidity: { asks: "Eligible debt that liquidators could not repay", ranges: { depth_lost: ["0", "0.5", "0.95"], fall: ["0.15", "0.25", "0.35"] }, metric: ({ fall, depth_lost }) => run({ shock: { prices: crypto(fall), depth_lost } }).debt.still_eligible, assumptions: ["lost depth does not come back"] },
@@ -54,7 +54,7 @@ export const STRESSES = deepFreeze({
   concentration: { asks: "Debt left without backing as one borrower holds more of the collateral", ranges: { largest: ["0.05", "0.25", "0.6"], fall: ["0.05", "0.15", "0.3"] }, metric: ({ largest, fall }) => bad(run({ shock: { prices: crypto(fall), depth_lost: "0.3" } }, { largest })), assumptions: ["total collateral and total bids stay the same"] },
 });
 
-/** Without any bid for some collateral the shortfall is a range from zero. The upper end is used, and such points are counted. */
+/** Where the bids are too thin or absent, the shortfall is a range. The upper end is used, and such points are counted. */
 const upper = (v) => (v !== null && typeof v === "object" ? v.at_most : v);
 /** The same metric on an even grid between low and high. It finds extremes inside the range, which corners miss. */
 function grid(stress, points) {
