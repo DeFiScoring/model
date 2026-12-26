@@ -152,7 +152,7 @@ test("more kinds of secrets and characters that split them are removed, and a vi
   assert.equal(sanitize("the bearer of this letter is here").text, "the bearer of this letter is here");
   for (const text of ["Use `<!--` here. Fixes #7", "Use `<!--` and `-->`. Fixes #7", "a <!-- b\nFixes #7"]) assert.equal(sanitize(text).truncated, true, text);
   for (const text of ["a <!-- b --> c", "`code` <!-- b -->\n`x`", "plain"]) assert.equal(sanitize(text).truncated, false, text);
-  const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-", "sk-", "xapp-", "pypi-", "SG.", "\u200d", "\u200c", "<!--", "<a", "<a <!--", "`\n<!--", "\n ", "sk-a-1-", "pypi-a_"]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
+  const from = process.cpuUsage(); for (const part of ["`", "`<!--", "bearer ", "npm_", "glpat-", "sk-", "xapp-", "pypi-", "SG.", "\u200d", "\u200c", "<!--", "<a", "<a <!--", "`\n<!--", "\n ", "sk-a-1-", "pypi-a_", "](", "](a ", "](a \"", "](a (", "](a \\\"", "]:\n", "<a=\"", "<a =", "12345678:", "Basic ", "Mabc.", "password is "]) sanitize(part.repeat(20000), 65536); const { user, system } = process.cpuUsage(from); assert.ok(user + system < 1_500_000);
 });
 
 test("a packet is checked against the same pull request, and an unusual file name of a rival blocks the plan", async () => {
@@ -166,6 +166,18 @@ test("a second list of secrets is removed, ordinary words stay, and a comment si
   for (const k of [`SG.${x}.${x}`, `hf_${x}${x}`, `pypi-${x}${x}`, `dop_v1_${x}${x}`, `whsec_${x}${x}`, `shpat_${x}${x}`, `GOCSPX-${x}`, `glrt-${x}`, `aws_secret_access_key = ${x}${x}`, `AccountKey=${x}${x}==`, `passphrase: ${x}`, `pwd=${x}`, `-----BEGIN PGP PRIVATE KEY BLOCK-----\n${x}\n`]) assert.ok(!sanitize(`use ${k} now`).text.includes(x), k);
   for (const k of ["The bearer responsibilities are listed", "See https://hooks.slack.com/docs now"]) assert.equal(sanitize(k).text, k);
   for (const k of ["```\n<!--\n```\nFixes #7\n<!-- b -->", "    <!--\nFixes #7 <!-- b -->", "``<!--`` Fixes #7 <!-- b -->", "\\<!-- Fixes #7 <!-- b -->"]) assert.equal(sanitize(k).truncated, true, k);
+});
+
+test("a comment sign in a link or an attribute is shown text, and words around a link are not", () => {
+  // GitHub shows "Fixes #7" in each of these, because the sign belongs to the link or the tag.
+  for (const k of ['[a](https://x.example "<!--") Fixes #7 -->', "[a](<x y> 'b <!--') Fixes #7 -->", "[a](x (<!--)) Fixes #7 -->", '[a]: https://x.example "<!--"\nFixes #7 -->', '[a]:\n  /x\n  "b <!--"\nFixes #7 -->', "[a](x<!--y) Fixes #7 -->", "[a]: x<!--y\nFixes #7 -->", '[a](x "b \\" <!--") Fixes #7 -->', '<a title="b > <!--">c</a> Fixes #7 -->']) assert.equal(sanitize(k).truncated, true, k);
+  for (const k of ['[a](x "b") <!-- c --> d', "[a](x) <!-- c --> d", "[a](x)<!-- c -->", '[a]: x "b"\n<!-- c -->', "- [ ]: <!-- fill in -->", '<a title="b">c</a> <!-- d -->', "[a] (b <!-- c -->)"]) assert.equal(sanitize(k).truncated, false, k);
+});
+
+test("keys of chat services, basic credentials and a password in a sentence are removed", () => {
+  const x = "A1b2C3d4E5f6G7h8", keys = [`123456789${":"}AA${x}${x}x`, `M${x}${x.slice(0, 7)}.${"Gh1jK2"}.${x}${x}`, `Basic ${Buffer.from(`user:${x}`).toString("base64")}`, `the password is ${x}`, `The API key is: ${x}`, `passphrase was "${x}"`];
+  for (const k of keys) { const out = sanitize(`use ${k} now`).text; assert.ok(!out.includes(k.slice(-12, -1)), `${k} -> ${out}`); }
+  for (const k of ["Basic authentication is required", "Basic configuration2026 works", "The password is required here", "The token is expired now", "at 12345678:30 it ended", "The secret is never written to a log", "Module.config.something"]) assert.equal(sanitize(k).text, k);
 });
 
 test("a queue belongs to the target branch of the pull request, and a failure that nobody listed is said", async () => {

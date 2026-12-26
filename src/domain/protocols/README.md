@@ -54,6 +54,18 @@ A graph of 2,301 relations takes 38 ms to view as of a date, and one of 4,601 ta
 
 `registry.deployment(key, entity_id, { block, known_at })` returns the implementation, its block range and the dependencies, each with the claim behind it. Only an observation or a calculation can name the implementation. Missing facts are `{ "unknown": "reason" }`. `registry.invalidate()` returns events with `claim_id`, `cause`, `effective_at`, `known_at`, `affected_dossier_ids` and `source_ids`.
 
+## Rollback example
+
+A graph is one file, and `buildGraph()` never changes the old one. Keep it, and read it again to go back:
+
+```js
+asOfGraph(previousGraph, { at, known_at });
+```
+
+To take back one wrong relation, build the next graph with a relation that has `replaces: "the-wrong-id"` and `withdraws: true`. A question about an earlier `known_at` still shows what was believed then.
+
+The measured revision, commands and counts are in [ACCEPTANCE.md](../../../intake/catalog/ACCEPTANCE.md).
+
 ## Limitations
 
 - Nothing reads a chain, an explorer or a website. A person or a released record has to supply each fact.

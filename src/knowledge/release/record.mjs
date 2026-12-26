@@ -10,6 +10,8 @@ import { excluded } from "./exclusion.mjs";
 export const USES = Object.freeze(["storage", "indexing", "rag", "embedding", "training", "redistribution"]);
 export const CONFIDENCE = Object.freeze(["high", "medium", "low", "unrated"]);
 export const RECORD_ID = /^[a-z][a-z0-9_.:-]{2,127}$/;
+/** test() reads null as "null" and ["x"] as "x". A value that is not a string has to fail. */
+export const matches = (pattern, x) => typeof x === "string" && pattern.test(x);
 const TOKEN = /^[a-z][a-z0-9_-]{0,63}$/;
 const RECORD_FIELDS = ["class", "data", "depends_on", "evidence", "kind", "provenance", "record_id", "schema", "title", "version"];
 const DATA_FIELDS = ["access_class", "citation", "claim", "confidence", "decision_checked", "decision_digest", "family", "grant", "injection_suspect", "lineage", "original_ids", "passage_digest", "review_expires_at", "source_state", "stance", "supersedes", "text", "valid_from"];
@@ -18,12 +20,12 @@ const STATES = ["proposed", "verified", "rejected", "superseded", "unclassified"
 
 export function checkGrant(g) {
   if (!hasExactly(g, ["schema", "grant_id", "source_id", "licence", "rights", "purposes", "audience", "granted_by", "reviewer", "issued_at", "expires_at"]) || g.schema !== "dsi.grant.v1") fail("grant_malformed", "fields");
-  if (!TOKEN.test(g.grant_id) || !SOURCE_KEY.test(g.source_id)) fail("grant_malformed", "ids");
+  if (!matches(TOKEN, g.grant_id) || !matches(SOURCE_KEY, g.source_id)) fail("grant_malformed", "ids");
   if (typeof g.licence !== "string" || !g.licence.trim() || /^(unknown|none|n\/a|unlicensed|tbd)$/i.test(g.licence.trim())) fail("licence_missing");
   if (!hasExactly(g.rights, USES) || Object.values(g.rights).some((v) => typeof v !== "boolean")) fail("grant_malformed", "rights");
   if (g.rights.rag && !(g.rights.storage && g.rights.indexing)) fail("grant_malformed", "rag needs storage and indexing");
   if (g.rights.embedding && !g.rights.indexing) fail("grant_malformed", "embedding needs indexing");
-  for (const list of [g.purposes, g.audience]) if (!Array.isArray(list) || !list.length || list.length > 16 || list.some((x) => typeof x !== "string" || !TOKEN.test(x))) fail("grant_malformed", "purpose or audience");
+  for (const list of [g.purposes, g.audience]) if (!Array.isArray(list) || !list.length || list.length > 16 || list.some((x) => !matches(TOKEN, x))) fail("grant_malformed", "purpose or audience");
   if (typeof g.granted_by !== "string" || !g.granted_by.trim() || typeof g.reviewer !== "string" || !g.reviewer.trim()) fail("grant_malformed", "people");
   if (sameIdentity(g.granted_by, g.reviewer)) fail("self_review", "the grant");
   if (!(utcMs(g.issued_at) < utcMs(g.expires_at))) fail("grant_malformed", "dates");
@@ -55,12 +57,13 @@ const evidenceOf = (citation, text) => [{ digest: `sha256:${citation.text_digest
  * decision_id is the position of the decision in the private admission log. resolve(citation) returns the cited
  * text from the source store, and current(candidate) returns the candidate as the store has it now. Both come from
  * the intake module: resolveCitation() and currentCandidate().
- * authenticate: see decisionFrom(). The release signature does not replace it, because it signs what is already admitted.
+ * authenticate: see decisionFrom(). Without it nothing is admitted, except with simulated: true, which is for tests. The release signature does not replace it, because it signs what is already admitted.
  * The record says in decision_checked whether it was there. That is a note for the reader and no proof: gate.mjs asks the ledger.
  * principal(name) returns the registered ID of a person, or null. Without it, the self-review check compares spellings.
  */
-export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, current, authenticate = null, principal = null, at }) {
+export function admit({ candidate: c, grant, framing, decision, decision_id, exclusion, resolve, current, authenticate = null, simulated = false, principal = null, at }) {
   checkGrant(grant);
+  const who = (name) => (principal === null ? name : principal(name) ?? fail("person_not_registered"));
   if (excluded(exclusion, c)) fail("evaluation_material");
   if (c.access_class === "withheld") fail("access_class_withheld");
   if (sha256(c.text) !== c.passage_digest) fail("passage_digest_mismatch");
@@ -72,12 +75,14 @@ export function admit({ candidate: c, grant, framing, decision, decision_id, exc
   if (resolve(c.citation) !== c.text) fail("citation_does_not_resolve");
   if (![c.citation.source_id, c.parent_source_id].includes(grant.source_id)) fail("grant_for_other_source");
   if (!grant.rights.storage || !(utcMs(at) >= utcMs(grant.issued_at) && utcMs(at) < utcMs(grant.expires_at))) fail("grant_not_in_force");
+  if (authenticate === null && simulated !== true) fail("authentication_required");
   const subject = admissionSubject({ candidate: c, grant, framing });
   decision = decisionFrom(authenticate, decision, { purpose: "knowledge_admit", subject, at });
   const v = decisionAllows(decision, { kind: "human-approval", subjectKind: "evidence", subject, at });
   if (!v.ok) fail("not_admitted", v.reason);
-  const who = (name) => (principal === null ? name : principal(name) ?? fail("person_not_registered"));
   if ([c.exported_by, grant.granted_by].some((name) => sameIdentity(who(decision.decided_by.id), who(name)))) fail("self_review", "the admission");
+  // Who exported a source cannot be the one who checked its rights.
+  if (sameIdentity(who(grant.reviewer), who(c.exported_by))) fail("self_review", "the rights review");
   const record = {
     schema: "intel.knowledge-record", version: 1, class: "admitted-knowledge", kind: framing.kind, title: framing.title,
     record_id: recordId(c), depends_on: [...framing.depends_on].sort(), evidence: evidenceOf(c.citation, c.text),
@@ -110,22 +115,22 @@ const json = (s) => { try { const v = JSON.parse(s); return canonical(v) === s ?
 export function checkRecord(r) {
   const bad = (what) => fail("record_malformed", what);
   if (!hasExactly(r, RECORD_FIELDS) || r.schema !== "intel.knowledge-record" || r.version !== 1 || r.class !== "admitted-knowledge") bad("fields");
-  if (!RECORD_ID.test(r.record_id) || !/^[a-z][a-z0-9-]{0,63}$/.test(r.kind) || typeof r.title !== "string" || !r.title || r.title.length > 200) bad("identity");
-  if (!Array.isArray(r.depends_on) || r.depends_on.length > 64 || r.depends_on.some((d) => typeof d !== "string" || !RECORD_ID.test(d) || d === r.record_id)) bad("depends_on");
-  if (!Array.isArray(r.evidence) || r.evidence.length > 32 || r.evidence.some((e) => !hasExactly(e, ["digest", "quote"]) || !/^sha256:[0-9a-f]{64}$/.test(e.digest) || typeof e.quote !== "string" || e.quote.length > 2000)) bad("evidence");
-  if (!hasExactly(r.provenance, ["candidate_id", "decision_id"]) || !/^cnd_[A-Za-z0-9_-]{4,60}$/.test(r.provenance.candidate_id) || !Number.isSafeInteger(r.provenance.decision_id) || r.provenance.decision_id < 1) bad("provenance");
+  if (!matches(RECORD_ID, r.record_id) || !matches(/^[a-z][a-z0-9-]{0,63}$/, r.kind) || typeof r.title !== "string" || !r.title || r.title.length > 200) bad("identity");
+  if (!Array.isArray(r.depends_on) || r.depends_on.length > 64 || r.depends_on.some((d) => !matches(RECORD_ID, d) || d === r.record_id)) bad("depends_on");
+  if (!Array.isArray(r.evidence) || r.evidence.length > 32 || r.evidence.some((e) => !hasExactly(e, ["digest", "quote"]) || !matches(/^sha256:[0-9a-f]{64}$/, e.digest) || typeof e.quote !== "string" || e.quote.length > 2000)) bad("evidence");
+  if (!hasExactly(r.provenance, ["candidate_id", "decision_id"]) || !matches(/^cnd_[A-Za-z0-9_-]{4,60}$/, r.provenance.candidate_id) || !Number.isSafeInteger(r.provenance.decision_id) || r.provenance.decision_id < 1) bad("provenance");
   const d = r.data;
   if (!hasExactly(d, DATA_FIELDS) || Object.values(d).some((v) => typeof v === "string" && v.length > 4000)) bad("data");
   if (typeof d.text !== "string" || !d.text.trim() || sha256(d.text) !== d.passage_digest) bad("passage");
   const citation = json(d.citation), grant = json(d.grant), original_ids = json(d.original_ids), supersedes = json(d.supersedes), lineage = json(d.lineage);
-  if (!isObj(citation) || !isObj(grant) || !Array.isArray(original_ids) || !Array.isArray(supersedes) || supersedes.some((x) => !RECORD_ID.test(x))) bad("embedded JSON");
+  if (!isObj(citation) || !isObj(grant) || !Array.isArray(original_ids) || !Array.isArray(supersedes) || supersedes.some((x) => !matches(RECORD_ID, x))) bad("embedded JSON");
   assertContract("citation", citation);
   checkGrant(grant);
-  if (!Array.isArray(lineage) || !lineage.length || lineage.some((x) => !SOURCE_KEY.test(x)) || !lineage.includes(citation.source_id) || !lineage.includes(grant.source_id)) bad("lineage");
+  if (!Array.isArray(lineage) || !lineage.length || lineage.some((x) => !matches(SOURCE_KEY, x)) || !lineage.includes(citation.source_id) || !lineage.includes(grant.source_id)) bad("lineage");
   if (!ACCESS.includes(d.access_class)) bad("access class");
-  if (!DIGEST.test(d.decision_digest) || !STATES.includes(d.source_state) || !CONFIDENCE.includes(d.confidence) || typeof d.family !== "string" || typeof d.injection_suspect !== "boolean" || typeof d.decision_checked !== "boolean") bad("labels");
+  if (!matches(DIGEST, d.decision_digest) || !STATES.includes(d.source_state) || !CONFIDENCE.includes(d.confidence) || typeof d.family !== "string" || typeof d.injection_suspect !== "boolean" || typeof d.decision_checked !== "boolean") bad("labels");
   // A claim links passages about one question, so that a disagreement is shown and not ranked away.
-  if (typeof d.claim !== "string" || (d.claim && !RECORD_ID.test(d.claim)) || !(d.claim ? ["supports", "disputes"] : [""]).includes(d.stance)) bad("claim");
+  if (typeof d.claim !== "string" || (d.claim && !matches(RECORD_ID, d.claim)) || !(d.claim ? ["supports", "disputes"] : [""]).includes(d.stance)) bad("claim");
   if (!isUtc(d.valid_from) || !isUtc(d.review_expires_at)) bad("dates");
   return r;
 }

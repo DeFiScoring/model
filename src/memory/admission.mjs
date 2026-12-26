@@ -87,9 +87,10 @@ export function assertReproduced(x, receipts, at) {
   for (const r of [after, fixture]) if (!r.independent || r.verifier.kind === "model" || [r.author.id, after.author.id, x.proposed_by.id].some((id) => sameIdentity(r.verifier.id, id))) fail("refused", "not_independent");
   if (receipts.some((r) => !(utcMs(r.finished_at) <= utcMs(at)))) no("a receipt is from the future");
 }
-/** authenticate: see decisionFrom() in src/intake/kit.mjs. */
-export function admitExperience({ experience: x, receipts = [], decision, exclusion, authenticate = null, at }) {
+/** authenticate: see decisionFrom() in src/intake/kit.mjs. Without it nothing is admitted, except with simulated: true, which is for tests. */
+export function admitExperience({ experience: x, receipts = [], decision, exclusion, authenticate = null, simulated = false, at }) {
   checkExperience(x, exclusion);
+  if (authenticate === null && simulated !== true) fail("refused", "authentication_required");
   if (x.kind === "repair") assertReproduced(x, receipts, at); else for (const r of receipts) assertContract("receipt", r);
   const subject = experienceSubject(x, receipts);
   decision = decisionFrom(authenticate, decision, { purpose: "experience_admit", subject, at });
