@@ -137,23 +137,29 @@ function ownership(text, bare, heads) {
 // The words are looked for first, because looking back from every character takes quadratic time.
 const OWN = (words) => new RegExp(`\\b(?=${words})(?<=^\\W*(?:status\\W{1,6})?(?:(?:(?:this|the) (?:issue|task|ticket|request|proposal) |this |it )?(?:is|was|has been) (?:(?:now|already|fully) )?|now |(?:closed|closing|dropped|abandoned),? (?:as )?)?)${words}\\b`, "gi");
 const RELATIONS = [["duplicate_of", /\b(?:duplicates?|dupe?s?)(?: of)?\b/gi], ["duplicate_of", OWN("same as\\b(?!.{0,60}\\b(?:but|except)\\b)")],
-  ["superseded_by", OWN("(?:(?:superseded|obsoleted|replaced|succeeded) by|(?:superseded|obsolete)[,;:]? (?:see|use)|superseded(?=:)|in favou?r of|(?:moved|continued) (?:to|in))")], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
+  ["superseded_by", /\b(?:superseded|obsoleted) by\b/gi], ["superseded_by", OWN("(?:(?:replaced|succeeded) by|(?:superseded|obsolete)[,;:]? (?:see|use)|superseded(?=:)|in favou?r of|(?:moved|continued) (?:to|in))")], ["supersedes", /\bsupersedes\b/gi], ["regression_of", /\b(?:regression (?:of|from)|reopens|broke again after)\b/gi]];
 
 /** A condition, a guess, a question or a quote does not say what is so. */
-const UNSURE = /\b(?:if|unless|whether|when|once|until|may|might|could|should|would|can|perhaps|maybe|possibly)\b/i;
-const asserted = (text, c) => text[c.at + c.text.length] !== "?" && !/^[ \t]{0,12}>/.test(text.slice(text.lastIndexOf("\n", c.at - 1) + 1, c.at + 20)) && !UNSURE.test(c.text.slice(0, 200));
+const UNSURE = /\b(?:if|unless|whether|when|once|until|(?<!\b(?:in|since|last|early|late) )may|might|could|should|would|can|perhaps|maybe|possibly)\b/i;
+const asserted = (text, c) => text[c.at + c.text.length] !== "?" && !/^[ \t]{0,12}>/.test(text.slice(text.lastIndexOf("\n", c.at - 1) + 1, c.at + 20));
+/** Something else that the sentence is about: another document, or a part of the code. */
+const OTHER = /\b[A-Z]{2,10}-\d{1,6}\b|~~\s*$/;
+const stated = (before) => { const s = before.slice(-200); return about(s) === "this" && !UNSURE.test(s) && !OTHER.test(s); };
 function relationsOf(repo, bare) {
   const out = [];
   for (const c of clauses(bare)) {
     const found = [];
     for (const [kind, re] of RELATIONS) for (const m of c.text.matchAll(re)) {
-      if (about(c.text.slice(0, m.index)) !== "this") continue;
-      const from = m.index + m[0].length; for (const n of listAt(repo, c.text.slice(from), c.at + from).slice(0, 1)) found.push({ kind, ...n });
+      if (!stated(c.text.slice(0, m.index))) continue;
+      const from = m.index + m[0].length; const rest = c.text.slice(from), all = listAt(repo, rest, c.at + from).slice(0, 1);
+      // A part of the work can move. Only a sentence that ends there moves all of it.
+      if (/^(?:moved|continued)/i.test(m[0]) && all.length && !/^[\s*_)\]]*$/.test(rest.slice(all[0].end - c.at - from).replace(/^\]?\([^)\s]*\)/, ""))) continue;
+      for (const n of all) found.push({ kind, ...n });
     }
     // "#2 supersedes this issue" says it the other way round.
-    for (const m of c.text.matchAll(/\b(?:supersedes|replaces|obsoletes) (?:this(?: (?:issue|task|ticket|request|proposal))?|it)\s*(?=$|[,:(])/gi)) {
+    for (const m of c.text.matchAll(/\b(?:supersedes|replaces|obsoletes) this(?: (?:issue|task|ticket|request|proposal))?\s*(?=$|[,:(])/gi)) {
       const lead = c.text.slice(0, m.index), all = numbers(repo, lead.slice(-400), c.at + Math.max(0, lead.length - 400)), n = all.at(-1);
-      if (new Set(all.map((x) => x.number)).size === 1 && /^[\s*_)\]]*$/.test(lead.slice(-400).slice(n.to))) found.push({ kind: "superseded_by", number: n.number, start: n.start, end: n.end });
+      if (new Set(all.map((x) => x.number)).size === 1 && /^[\s*_)\]]*$/.test(lead.slice(-400).slice(n.to)) && !UNSURE.test(lead.slice(-200))) found.push({ kind: "superseded_by", number: n.number, start: n.start, end: n.end });
     }
     if (found.length && asserted(bare, c)) out.push(...found);
   }
