@@ -2,11 +2,21 @@
 
 Independent agents reviewed each issue at `main` 3cf2387ce80285349d18102180e1afedbbb6ccbc (#17 at 283c275 on its branch). They did not write the code. They checked each requirement of the issue text with their own scripts, and wrote the expected values first. An agent is not a person, so this replaces no human review.
 
-**No issue can be closed yet.** The repairs below are in open pull requests. Closing needs them on `main`, a repeated review there, and the decision of a person.
+**No issue can be closed yet.** The repairs of #9 and #17 are on `main` since af1e7346ee8f2bf71363bbdd567aa8dec5cc074b. The others are in open pull requests. Closing needs the repairs on `main`, a repeated review there, and the decision of a person.
 
 "Review" is the verdict at 3cf2387. "Repair" names the commit that answers it, with its test.
 
-**A second review followed on 26 December 2026.** Sessions 02 and 06 attacked the repairs. Their findings and the answers are under each issue. A third round found more, and its repairs are named there too. The last repairs have been tested by their author only, so the review has to be repeated once more.
+**A second review followed on 26 December 2026.** Sessions 02 and 06 attacked the repairs. Their findings and the answers are under each issue. A third round found more, and its repairs are named there too. A fourth round checked #9 on `main` and most of the later repairs. What it found is repaired too, and only its author has tested those last repairs.
+
+**The open pull requests work together.** On 26 December 2026 they were merged on af1e734 in a private copy, with the scenarios of #48:
+
+| Set | Report digest | Tests | Isolation | Scenarios | Result |
+|---|---|---|---|---|---|
+| All 15 | `08a55d1188a0bb3928a3aeaf2964157d4434334faac13dc8eed7717a97143c63` | 2,408 pass | 102 pass | 11 pass | `failed`: https://github.com/DeFiScoring/model/pull/94 and https://github.com/DeFiScoring/model/pull/68 change the same two generated files |
+| Without 94 | `3a0550a4107be50604102decb0dc45c0f0f54a3baf0134d4ff924b5f4ed0aac1` | 2,408 pass | 102 pass | 11 pass | `incomplete`, only because one is left out |
+| Without 68 | `bb7dd6b90b71ca03941a22e818f42ea01f7d5d456dd4b528d7ff9a3a1c2b2d81` | 2,445 pass | 102 pass | 11 pass | `incomplete`, only because one is left out |
+
+No test failed and none was skipped. The website lock was current. Four test files that the scenarios use differ from the harness. Session 01 read them and found no removed assertion, but a person should read them too. Commits that were pushed later are not covered.
 
 ## #2 Bootstrap and website lock
 
@@ -40,6 +50,8 @@ Repairs: f661b62 in https://github.com/DeFiScoring/model/pull/81 and 36b5a99 in 
 
 Second review: a file named `constructor` stopped the build, the confidence limit left steps out without a word, and some usual directories for evaluation answers were indexed. Repaired in 4e4e203 and c353aac. Still open: `import * as`, a dynamic import that is taken apart, and a name that an inner block hides are missed.
 
+**Repeated on `main`:** Session 02 wrote none of this code and repeated the checks at af1e734. 41 tests pass. 368 comparisons of full and incremental builds and 135,997 spans showed no difference. With its own expected edges it measured a precision of 0.957 and a recall of 0.978. It removed 28 guards, and for 8 no test failed. They have tests since c14bc98. The guide of the index has the digests.
+
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
 | Compare the website parser with Tree-sitter | partly | | The SQL figures cannot be repeated, because that grammar is not in the repository |
@@ -50,22 +62,22 @@ Second review: a file named `constructor` stopped the build, the confidence limi
 | Incremental update that invalidates dependents | partly | Relinked files are listed | |
 | Incremental equals full | met | | |
 | Every span gives its bytes back | met | | |
-| Precision, recall and unmapped edges for three slices | met | | **Somebody else must write a second set of expected edges** |
+| Precision, recall and unmapped edges for three slices | met | | Two known kinds of missed edges. A second set exists since 26 December |
 | Tests: rename, moved test, deleted migration, dynamic import, duplicate, link | partly | Duplicate symbol and deleted reference | |
 | No checkout execution, cheaper parser where equal | met | | |
 | Symbol resolution against independent outcomes | met | | |
 | From a changed blob to its tests | partly | Values that are read, and no silent depth limit | |
-| A test fails when its guard is removed | partly | Tests for the seven named guards | Repeat the mutations |
+| A test fails when its guard is removed | partly | Tests for the seven named guards, and for eight more in c14bc98 | |
 | Security: untrusted input, scope, redaction | partly | Test with a secret marker | |
 | Cold against incremental, fixed and doubled size | met | | |
 | Guide | partly | Limits and rollback | |
-| Second reviewer, evidence attached to the issue | partly | | A person. #3 and #4 come first |
+| Second reviewer, evidence attached to the issue | partly | | Repeated by an agent. A person is missing. #3 and #4 come first |
 
 ## #15 GitHub evidence
 
 Repairs: ffad710 in https://github.com/DeFiScoring/model/pull/83. Tests are in `test/connectors/github/evidence.test.mjs`.
 
-Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed. Third round: a queue run against an older base still passed, and a packet could be checked without its pull request. Repaired in 63cf8c1. A queue run for another target branch is refused since 1532a64.
+Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed. Third round: a queue run against an older base still passed, and a packet could be checked without its pull request. Repaired in 63cf8c1. A queue run for another target branch is refused since 1532a64. Fourth round: a check that asked for other required checks still said that the plan was valid, and some ordinary file names blocked a plan. Repaired in 804857c.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -99,7 +111,7 @@ Second review, serious: a merge queue run of an older head still counted after a
 
 Repairs: 13dbb36 in https://github.com/DeFiScoring/model/pull/88. Tests are in `test/planning/connector.test.mjs`.
 
-Second review: several phrasings for a replaced issue were missed, and conditions and questions were counted. Repaired in d6c8e03. Third round: that repair lost statements that `main` reads, such as "Superseded by #2, so this can be closed." Repaired in c81e4b9 and 8e56517. 480 generated sentences show no further loss.
+Second review: several phrasings for a replaced issue were missed, and conditions and questions were counted. Repaired in d6c8e03. Third round: that repair lost statements that `main` reads, such as "Superseded by #2, so this can be closed." Repaired in c81e4b9 and 8e56517. 480 generated sentences show no further loss. Still counted by mistake: "Partly superseded by #2; the rest is still needed."
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -188,8 +200,8 @@ Second review, serious: empty scenarios with the right names gave a pass. Repair
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
 | Read-only manifest, disposable merge in order, unknown or rewritten tips refused | met | | |
-| Live graph, overlaps, lock file, runtime needs | partly | | No recorded graph |
-| Checks once on the combined tree | partly | Imports are read from the syntax tree | A complete recorded run |
+| Live graph, overlaps, lock file, runtime needs | partly | Three recorded graphs, see the top | |
+| Checks once on the combined tree | partly | Imports are read from the syntax tree | A complete run without a conflict |
 | One fixture through every part, open joints named | partly | Each scenario is required by name | Four joints are open: released answers, the broker, service roles, score policy |
 | One report that a moved tip ends | partly | Contradictory facts are refused. The digest can be compared with another copy | |
 | **No stub or single branch counts as integrated** | **not met** | The three counterexamples have tests | **Repeat this review first** |
@@ -197,7 +209,7 @@ Second review, serious: empty scenarios with the right names gave a pass. Repair
 | Seven named unit cases | met | | The calculation of a stale lock has no test |
 | Independent outcomes, complete flow compared with a clean run | partly | | No complete report has been compared |
 | Security | partly | | Code of a branch runs without a real sandbox. That needs #14 |
-| Speed of a rehearsal | partly | A missing check is reported by `compare` | No recorded numbers |
+| Speed of a rehearsal | partly | A missing check is reported by `compare` | Recorded once: 359 s for 14 pull requests. No baseline yet |
 | Fresh website baseline | partly | | https://github.com/DeFiScoring/model/pull/63 |
 | Guide | partly | What to do with no open pull request | |
 | Result attached, repeated on the integrated revision | **not met** | | A complete run on `main` after the merges, by a person |
