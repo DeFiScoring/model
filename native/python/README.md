@@ -25,11 +25,14 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 - **Go owns the code index.** Python only reads the index.
 - **Session 06 owns `eval/`.** The runtime never imports it, and never reads its cases.
 
+- **Processes** talk through version 1 of the shared protocol in [`migration/contracts`](../../migration/contracts/README.md). `core/wire.py` is the client. `dsi-intelligence serve` answers `cli.run` for the native command line. A message is never an authorization.
+
 ## Rules for the port
 
 - A JavaScript module `a-b.mjs` becomes `a_b.py`, and an export `doThing(x, { someOption })` becomes `do_thing(x, *, some_option)`. An `async` function stays `async`. Records keep their exact field names.
 - Stored files, digests, error codes and exit codes stay the same, so an existing private store opens unchanged.
 - Regular expressions of the legacy rules go through `core/jsre.py`. Python gives `$`, `\d`, `\w`, `\b` and `\s` another meaning.
+- New documents and messages are read with `core/strict.py`. Stored documents of the legacy version are read with `core.canonical.loads`, because that version accepted more forms.
 - `tests/<area>/legacy_map.json` names the Python counterpart of every legacy source file and test. `tests/test_legacy_map.py` checks it.
 
 ## Dependencies
