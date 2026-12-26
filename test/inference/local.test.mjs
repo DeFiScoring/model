@@ -23,11 +23,14 @@ test("website modules load only when every imported file is approved", async (t)
   const artifacts = Object.fromEntries(Object.entries(src).map(([p, x]) => [p, { presence: "present", sha256: sha256(x), blob: r.git("rev-parse", `HEAD:${p}`) }]));
   const lock = { product: { commit }, artifacts };
   const approve = (p) => ({ path: p, sha256: artifacts[p].sha256, licence: "cleared", decision: { ...samples.decision, subject: { kind: "contract", digest: digest(reviewSubject(p, artifacts[p].sha256, "cleared")) } } });
-  const o = { repo: r.dir, lock, at: "2026-01-02T00:00:00Z" };
+  const o = { repo: r.dir, lock, at: "2026-01-02T00:00:00Z", driftedPaths: [] };
   await assert.rejects(loadUpstream(["runtime"], { ...o, reviews: { reviews: [] } }), { code: "upstream_import_refused" });
   await assert.rejects(loadUpstream(["runtime"], { ...o, reviews: { reviews: [approve(main)] } }), { code: "upstream_import_refused" });
   assert.equal(existsSync(canary), false);
-  const ok = await loadUpstream(["runtime"], { ...o, reviews: { reviews: [approve(main), approve(dep)] } });
+  const reviews = { reviews: [approve(main), approve(dep)] }, refused = (driftedPaths, reason, p = main) => assert.rejects(loadUpstream(["runtime"], { ...o, reviews, driftedPaths }), (e) => e.code === "upstream_import_refused" && e.message.endsWith(`${p} ${reason}`));
+  await refused(undefined, "drift_not_checked"); await refused(null, "drift_not_checked"); await refused([dep], "upstream_drift", dep);
+  assert.equal(existsSync(canary), false, "nothing ran before the refusal");
+  const ok = await loadUpstream(["runtime"], { ...o, reviews });
   t.after(() => rmSync(ok.root, { recursive: true, force: true }));
   assert.equal(ok.runtime.value, 2);
   assert.equal(ok.commit, commit);
