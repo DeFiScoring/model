@@ -43,19 +43,19 @@ The four that belong to this session count as implemented only once the pull req
 
 | Issue | Missing or wrong on `main` | Open pull request |
 |---|---|---|
-| #2 | The compatibility gate skips the drift check without `--rev`. Three modules run website code without the gate. No test for secret redaction. | 63 |
+| #2 | The compatibility gate skips the drift check without `--rev`. Three modules run website code without the gate. No test for secret redaction. | 63, 75 |
 | #3 | An audit check during writes can report a sound chain as broken. Stop waits for the write lock. Figures. | 62 |
 | #6 | Sizing gives a number when the total parameter count is unknown (confirmed). | 68 |
 | #7 | No PDF parsing: PDF is refused. The parser process has no network block of its own. Figures. | 67 |
 | #8 | Admission accepts an unsigned decision when no authenticator is given (confirmed). Figures. | 67 |
-| #9 | A file named `constructor` stops the index. Markers and one holdout directory are indexed. | |
+| #9 | A file named `constructor` stops the index. Markers and one holdout directory are indexed. | 81 |
 | #10 | The website's own contract suite never ran. Two adapters were tried against a stand-in only. Figures. | 68 |
 | #11 | A task that is rejected and later accepted never counts (confirmed). An open reservation is left out of the cost. Figures. | 68 |
 | #12 | All 10 paraphrased development questions are refused. Twice the load is not measured. | 67 |
 | #13 | An unsupported claim can pass (confirmed). `ask --path` reads evaluation files. Research releases are not connected. | 68 |
 | #15 | A redaction gap, and a long description loses its linked issues (both confirmed). Paging can lose records. | |
 | #16 | The task store runs without an authenticator (confirmed). An expired lease is not swept by the runner. | |
-| #17 | 20 of 21 wrong patches written against its checks are accepted. A flaky failure can get a patch. | 74 |
+| #17 | 20 of 21 wrong patches written against its checks are accepted. A flaky failure can get a patch. | 74, 76 to 79 |
 | #18 | A writer with a second name can verify their own work (confirmed). The test-integrity check is weak. | |
 | #19 | Copies under two upstream names count as two origins. Figures. | 67 |
 | #20 | Figures. Invalidation takes four times as long for twice the fan-out. | |
@@ -72,12 +72,14 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 
 | Pull request | Fixed | Still open |
 |---|---|---|
-| 62 at `37a0ba2` | Audit check during writes. Stop refuses work at once. Figures are there. | The signed path stays optional. The stored stop can still fail after a 10-second lock. |
+| 62 at `35fb8b5` | Audit check during writes. Stop refuses running work after 1 ms. | Files next to the ledger can be changed unseen; removing one lifts a stop that was not stored yet. The signed path stays optional. 21 ways to weaken a test pass the text rules. |
 | 63 at `641a10a` | The refreshed lock is reproduced from a full website clone. | |
-| 67 at `ef59380` | Exact copies count as one origin in the new graph. Search figures are there. | Unsigned admission. Withdrawal by patch digest. `Evaluation/` spelling. 9 of 10 paraphrases. |
-| 74 at `396afc6` | Holds no passage text. Stops on a changed or stale release. | A record withdrawn between two questions stays listed. The patch checks are unchanged: 20 of 21. |
-
-Pull request 68 was not tried again. It has a merge conflict with `main`.
+| 67 at `3bd8901` | Withdrawal by patch, commit, fixture or task. Unsigned closing. `Evaluation/` spelling. Exact copies are one origin. | Unsigned admission is only marked, and a signed production release served such a record. `pkg/evaluation/`. 9 of 10 development paraphrases, 10 of 34 fresh ones. |
+| 68 at `c46c5a2` | Sizing. A task rejected and later accepted. A failing backend leads to abstention. | An open reservation is left out of the cost. None of 23 unsupported claims was withheld; all were marked for a reader. A claim that repeats a comment passes. `holdouts/`, `evals/`. |
+| 74 at `396afc6` | Holds no passage text. Stops on a changed or stale release. | A record withdrawn between two questions stays listed. |
+| 75 at `40ca5ee` | An import without a compared revision is refused. | An old revision is accepted without a word about its age. |
+| 79 at `283c275`, with 76 to 78 | 5 of 21 wrong patches stop without a person. The other 16 wait for answers of a person. | The 3 right patches raise questions too, so a question says little. 2 right patches are still refused. |
+| 81 at `f661b62` | Aliases and destructuring in one file. Long chains. | A root file named `constructor`. `import * as`. A cut by low confidence is not reported. |
 
 ## Decisions for a person
 
