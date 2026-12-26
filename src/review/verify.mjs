@@ -7,9 +7,11 @@
 //
 // Expected results stay outside the jail. A case passes only if the exact
 // expected output appears, so a patch that exits early with code 0 fails.
+import { createPublicKey } from 'node:crypto';
 import { assertContract, utcMillis } from '../contracts/index.mjs';
 import { digest } from '../lib/canonical.mjs';
 import { DsiError } from '../lib/errors.mjs';
+import { IsolationError } from '../isolation/host.mjs';
 import { authorizedRun } from '../isolation/leased-job.mjs';
 import { readRevision } from '../isolation/worktree.mjs';
 import { decisionSignatureValid, isSignedDecision } from '../../policy/capabilities/approval.mjs';
@@ -47,20 +49,37 @@ export function checkPlan(plan) {
   return plan;
 }
 
+/** Without a registry, only the spelling of a name can be compared. */
+export const sameName = (id) => id.toLowerCase();
 const outcomeOf = (list) => (list.length ? 'failed' : 'passed');
 
 // A signed review by a registered reviewer who is neither the author nor the verifier.
-function reviewOutcome(envelope, role, { reviewers, author, verifier, subject, epoch, now }) {
+/** One key is one signer, however many names use it. */
+export const keyMark = (key) => `key:${digest(createPublicKey(key).export({ format: 'jwk' }).x)}`;
+// taken: identities and keys that already spoke for this patch. One person cannot be both reviewers, or verifier too.
+// withdrawn(name, key_id): true when the authority has withdrawn that person, model or key. A registry entry can name its
+// key as key_id, as directKeys() of src/authority does. Without it only the names are checked.
+export function reviewOutcome(envelope, role, { reviewers, author, verifier, subject, epoch, now, identityOf = sameName, withdrawn, taken = new Set() }) {
+  if (typeof withdrawn !== 'function') throw new DsiError('usage', 'withdrawal_check_required');
+  if (!Number.isFinite(now)) throw new DsiError('usage', 'time_required');
   if (!envelope) return { outcome: 'not_run', findings: [{ code: 'review_missing', path: null }] };
   const no = (code) => ({ outcome: 'failed', findings: [{ code, path: null }] });
   if (!isSignedDecision(envelope)) return no('review_malformed');
   const d = envelope.decision; const who = Object.hasOwn(reviewers, d.decided_by.id) ? reviewers[d.decided_by.id] : null;
   if (!who || who.role !== role || d.decided_by.role !== role || who.kind !== d.decided_by.kind) return no('reviewer_not_registered');
-  if (d.decided_by.id === author.id || d.decided_by.id === verifier.id) return no('reviewer_not_independent');
+  const me = identityOf(d.decided_by.id); const others = [identityOf(author.id), identityOf(verifier.id)];
+  if (!me || others.includes(null)) return no('identity_not_registered');
+  if (others.includes(me)) return no('reviewer_not_independent');
+  if ([d.decided_by.id, author.id, verifier.id].some((id) => withdrawn(id, null))) return no('identity_withdrawn');
+  if (withdrawn(d.decided_by.id, who.key_id ?? null)) return no('key_withdrawn');
+  let mark; try { mark = keyMark(who.public_key); } catch { return no('review_signature'); }
+  if (taken.has(me) || taken.has(mark)) return no('reviewer_counted_twice');
   if (!decisionSignatureValid(envelope, who.public_key)) return no('review_signature');
   if (d.kind !== 'review' || d.subject.kind !== 'patch' || d.subject.digest !== subject) return no('review_of_another_patch');
   if (envelope.epoch !== epoch || now < utcMillis(d.decided_at) || now >= utcMillis(d.expires_at)) return no('review_not_current');
-  return d.outcome === 'allow' ? { outcome: 'passed', findings: [] } : no('review_rejected');
+  if (d.outcome !== 'allow') return no('review_rejected');
+  taken.add(me); taken.add(mark);
+  return { outcome: 'passed', findings: [] };
 }
 
 /**
@@ -69,15 +88,22 @@ function reviewOutcome(envelope, role, { reviewers, author, verifier, subject, e
  *
  * who: { session, actor, task_id, purpose } of a broker session with the verify
  * duty. The broker refuses that session to an actor who wrote for this task.
+ * identityOf: the registered identity behind a name, or null, for example trust.identityOf of src/authority. It finds
+ * a person or model with two names.
  */
-export async function verifyCandidate({ task, candidate: given, author, plan: rawPlan, repoDir, broker, epoch, runner, who, reviews = {}, reviewers = {}, privateKey, limits, now = Date.now }) {
+export async function verifyCandidate({ task, candidate: given, author, plan: rawPlan, repoDir, broker, epoch, runner, who, reviews = {}, reviewers = {}, identityOf = sameName, privateKey, limits, now = Date.now }) {
   assertContract('task', task); const plan = checkPlan(structuredClone(rawPlan));
   const candidate = makeCandidate(structuredClone(given)); const subject = candidateDigest(candidate);
   if (task.mode !== 'write') refuse('task_not_writable');
   if (candidate.repo !== task.target.repo) refuse('candidate_wrong_repository');
   if (candidate.base_sha !== task.target.base_sha) refuse('candidate_wrong_base');
   if (who.task_id !== task.id) refuse('verifier_wrong_task');
-  if (author.id === who.actor.id) refuse('verifier_is_author');
+  if ([author.id, who.actor.id].some((id) => !identityOf(id))) refuse('identity_not_registered');
+  if (identityOf(author.id) === identityOf(who.actor.id)) refuse('verifier_is_author');
+  // The authority knows who wrote for this task. A caller that names somebody else would hide the real writer.
+  if (broker.writersOf(task.id).some((w) => (identityOf(w) ?? w) !== identityOf(author.id))) refuse('author_is_not_the_writer');
+  const withdrawn = (id, key = null) => broker.withdrawn(id, key); const mayGoOn = () => { if (broker.stopped()) throw new IsolationError('broker_denied', 'halted'); if (withdrawn(who.actor.id)) refuse('verifier_withdrawn'); };
+  mayGoOn();
   const started = now();
   const { files: base, masked } = readRevision(repoDir, candidate.base_sha);
   const input = { base, masked, candidate, task, plan };
@@ -123,8 +149,9 @@ export async function verifyCandidate({ task, candidate: given, author, plan: ra
     }
   } finally { for (const ws of Object.values(spaces)) runner.destroy(ws); }
 
+  const taken = new Set([keyMark(privateKey)]);
   for (const [id, role] of Object.entries(REQUIRED_REVIEWS)) {
-    const r = reviewOutcome(reviews[id], role, { reviewers, author, verifier: who.actor, subject, epoch, now: now() });
+    const r = reviewOutcome(reviews[id], role, { reviewers, author, verifier: who.actor, subject, epoch, now: now(), identityOf, withdrawn, taken });
     add(id, r.outcome, r.findings);
   }
   const counts = { passed: 0, failed: 0, skipped: 0, not_run: 0 };
@@ -139,10 +166,11 @@ export async function verifyCandidate({ task, candidate: given, author, plan: ra
     environment: { platform: `${process.platform}-${process.arch}`, runtime: `node ${process.versions.node}`, isolation: 'container', network: 'denied' },
     limitations: [
       'Static rules find known patterns only. They do not show that the patch is safe.',
-      'Independence is by actor name and key. Two names for one person or model are not detected.',
+      identityOf === sameName ? 'Independence is by actor name and key. Two names for one person or model are not detected.' : 'Independence is by registered identity. Two registrations for one person or model are not detected.',
       ...(masked.length ? [`${masked.length} credential-named file(s) of the base were left out of the run.`] : []),
     ],
     started_at: utc(started), finished_at: utc(Math.max(started, now())),
   };
+  mayGoOn();
   return { envelope: signReceipt(assertContract('receipt', receipt), privateKey), findings, risks: rules.review };
 }

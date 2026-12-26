@@ -1,7 +1,7 @@
 // Merges a manifest in a private clone and runs the repository's own checks on the result.
 // The source repository is only read. The clone has no remote, so nothing can be pushed from it.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import path from "node:path";
 import { compare, digest, sha256 } from "../../../src/lib/canonical.mjs";
 import { fail } from "../../../src/lib/errors.mjs";
@@ -101,12 +101,14 @@ export function run(argv, { cwd, env, timeout_ms = 600_000 }) {
 
 /** Counts and names from TAP. Messages and stack traces are dropped, because they can hold data. */
 export function readTap(text) {
-  const n = (k) => Number(new RegExp(`^# ${k} (\\d+)$`, "m").exec(text)?.[1] ?? NaN);
+  // The runner writes its totals last. A test can print a line of the same form before them.
+  const n = (k) => Number([...text.matchAll(new RegExp(`^# ${k} (\\d+)$`, "gm"))].at(-1)?.[1] ?? NaN);
   const counts = { passed: n("pass"), failed: n("fail"), skipped: n("skipped"), todo: n("todo"), cancelled: n("cancelled") };
   if (Object.values(counts).some(Number.isNaN)) return null;
   const at = [];
   const failed = [];
   const skipped = [];
+  const passed = [];
   for (const line of text.split("\n")) {
     const open = /^( *)# Subtest: (.*)$/.exec(line);
     if (open) { at.length = open[1].length / 4; at.push(open[2]); continue; }
@@ -115,9 +117,10 @@ export function readTap(text) {
     const name = [...at.slice(0, end[1].length / 4), end[3]].join(" > ").replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
     if (end[4] === "SKIP") skipped.push(name);
     // A test also fails when a part of it does. Only the part is named.
+    else if (!end[2] && end[4] === undefined && !end[1]) passed.push(name);
     else if (end[2] && end[4] !== "TODO" && !failed.some((f) => f.startsWith(`${name} > `))) failed.push(name);
   }
-  return { counts, failed: failed.sort(compare), skipped: skipped.sort(compare) };
+  return { counts, failed: failed.sort(compare), skipped: skipped.sort(compare), passed: passed.sort(compare) };
 }
 export const testOutcome = (r, tap) => (r.timed_out || !tap || r.exit_code !== 0 || tap.counts.failed || tap.counts.cancelled ? "failed" : "passed");
 
@@ -141,6 +144,22 @@ export function testGroups(dir) {
   const all = globSync("test/**/*.test.mjs", { cwd: dir }).map((f) => f.split(path.sep).join("/")).sort(compare);
   return { isolation: all.filter((f) => JAIL.test(f)), flows: all.filter((f) => f === FLOWS), tests: all.filter((f) => !JAIL.test(f) && f !== FLOWS) };
 }
+
+const ENTRY = [FLOWS, "test/integration/stack/killed-writer.mjs", "test/support/no-network.mjs"];
+/**
+ * The files that decide whether a scenario passed: the scenarios, the program that is loaded before them, and every
+ * test file that they reach. A pull request could replace one of them, and then a pass would say nothing.
+ */
+export function scenarioFiles(root) {
+  const seen = new Map(), queue = [...ENTRY];
+  while (queue.length) {
+    const file = queue.shift(); if (seen.has(file)) continue;
+    const full = path.join(root, file), bytes = existsSync(full) ? readFileSync(full) : null; seen.set(file, bytes && sha256(bytes));
+    for (const m of bytes?.toString("utf8").matchAll(/["'](\.{1,2}\/[^"'\n]{1,200})["']/g) ?? []) { const to = path.posix.join(path.posix.dirname(file), m[1]); if (to.startsWith("test/") && existsSync(path.join(root, to)) && statSync(path.join(root, to)).isFile()) queue.push(to); }
+  }
+  return [...seen].sort((a, b) => compare(a[0], b[0]));
+}
+export const scenarioDigest = (root) => digest(scenarioFiles(root));
 
 const major = (v) => v.replace(/^v/, "").split(".").map(Number);
 const VERSION = /^(>=|<=|>|<|\^)?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/;

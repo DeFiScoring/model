@@ -76,7 +76,7 @@ export function checkDecision(envelope, request, { trust, authorityEpoch, now, r
   const by = d.decided_by; const who = trust.principal(by.id);
   if (!who || who.kind !== by.kind || !who.roles.includes(by.role) || !issuer.principals.includes(by.id)) return no('reviewer_unknown');
   if (who.status !== 'active' || trust.aliasesOf(by.id).some((id) => revoked('actor', id))) return no('reviewer_withdrawn');
-  if (!limits.reviewer_roles.includes(by.role) || (rule.kind === 'human-approval' && who.kind !== 'human')) return no('reviewer_not_allowed');
+  if (!limits.reviewer_roles.includes(by.role) || (rule.person && who.kind !== 'human')) return no('reviewer_not_allowed');
   // An unregistered author could be the reviewer under another name.
   const others = [...request.authors, request.actor];
   if (others.some((id) => trust.identityOf(id) === null)) return no('author_unknown');

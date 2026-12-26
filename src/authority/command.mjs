@@ -4,11 +4,12 @@ import { parseArgs } from 'node:util';
 import { openAuthority } from '../../policy/capabilities/authority.mjs';
 import { pretty } from '../lib/canonical.mjs';
 import { EXIT, fail } from '../lib/errors.mjs';
+import { explain } from './denials.mjs';
 import { Ledger } from './ledger.mjs';
 import { loadTrustPolicy, trustPolicyProblems } from './trust-policy.mjs';
 
 export const name = 'authority';
-export const summary = 'Approvals: authority check-policy FILE | status --state DIR --anchor DIR --policy FILE';
+export const summary = 'Approvals: authority check-policy FILE | status --state DIR --anchor DIR --policy FILE | explain CODE';
 
 function readJson(file) {
   let text;
@@ -35,5 +36,6 @@ export function run(argv, io) {
       return r.audit.ok && !r.open.length && !r.doubtful.length && !r.halted ? EXIT.ok : EXIT.failed;
     } finally { authority.close(); }
   }
-  return fail('usage', 'unknown_action', 'check-policy or status');
+  if (action === 'explain') { const e = explain(file); io.out(pretty(e)); return e.code ? EXIT.ok : EXIT.usage; }
+  return fail('usage', 'unknown_action', 'check-policy, status or explain');
 }

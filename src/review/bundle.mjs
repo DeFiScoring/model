@@ -45,12 +45,17 @@ export function blockers({ task, candidate, envelope, verifiers, target, now }) 
 
 /**
  * parts: { task, candidate, envelope, risks, title, rationale, reproduction, rollback, target: { repo, base_branch } }
+ * withdrawn(name): whether the authority has withdrawn somebody. Without it the bundle is a preview: both ways to submit
+ * always ask the broker.
  * The body depends only on `parts`, so two people get the same bundle digest.
  */
-export function buildBundle(parts, { verifiers, now }) {
+export function buildBundle(parts, { verifiers, now, withdrawn = () => false }) {
+  if (!Number.isFinite(now)) throw new DsiError('usage', 'time_required');
   const { task, candidate, envelope, risks, target } = parts;
   if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(target?.base_branch ?? '') || target.base_branch.includes('..')) throw new DsiError('usage', 'bundle_target_invalid');
   const blocked = blockers({ task, candidate, envelope, verifiers, target, now });
+  // Asked again here: somebody can leave between the verification and the submission.
+  if (blocked[0] !== 'receipt_malformed' && envelope?.receipt && [envelope.receipt.verifier.id, envelope.receipt.author.id].some((id) => withdrawn(id, (Object.hasOwn(verifiers, id) ? verifiers[id].key_id : null) ?? null))) blocked.push('identity_withdrawn');
   // The verifier recorded which risks it found; a shorter list is not accepted.
   if (!Array.isArray(risks) || (!blocked.length && !envelope.receipt.output_digests.includes(digest(risks)))) blocked.push('risks_do_not_match_receipt');
   const text = Object.fromEntries(Object.keys(TEXTS).map((k) => [k, prose(k, parts[k])]));

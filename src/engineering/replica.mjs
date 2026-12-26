@@ -23,10 +23,12 @@ export function readTree(repo, rev) {
 }
 
 let network;
+// In its own process namespace the code can also signal nobody outside.
+const SPACES = [["-rnpf", "--kill-child"], ["-rn"]];
 /** Whether a child can run in an empty network namespace here. Reported in every receipt. */
 function networkPrefix() {
-  network ??= spawnSync("unshare", ["-rn", "true"], { timeout: 5000, stdio: "ignore" }).status === 0;
-  return network ? ["unshare", "-rn", "--"] : [];
+  network ??= SPACES.find((s) => spawnSync("unshare", [...s, "true"], { timeout: 5000, stdio: "ignore" }).status === 0) ?? false;
+  return network ? ["unshare", ...network, "--"] : [];
 }
 export const environment = () => ({ platform: process.platform, runtime: `node ${process.versions.node}`, isolation: "process", network: networkPrefix().length ? "denied" : "unverified" });
 
@@ -62,7 +64,7 @@ export function runTestFile(dir, file, { timeoutMs = LIMITS.timeoutMs } = {}) {
   const summary = rows.filter((x) => x.type === "test:summary").at(-1)?.counts;
   const tests = rows.filter((x) => x.type !== "test:summary").map((x) => ({
     name: x.name, state: x.skipped ? "skipped" : x.type === "test:pass" ? "passed" : "failed",
-    error: x.error && { ...x.error, message: clean(x.error.message), stack: clean(x.error.stack) },
+    error: x.error && { ...x.error, message: clean(x.error.message), stack: clean(x.error.stack), ...(x.error.causes ? { causes: x.error.causes.map((c) => ({ code: c.code, stack: clean(c.stack) })) } : {}) },
   })).sort((a, b) => compare(a.name, b.name));
   const failed = tests.filter((t) => t.state === "failed").length;
   const passed = tests.filter((t) => t.state === "passed").length;
@@ -76,5 +78,11 @@ export function runTestFile(dir, file, { timeoutMs = LIMITS.timeoutMs } = {}) {
   else if (!tests.length || (!passed && !failed)) reason = "nothing_ran";
   else state = failed ? "failed" : "passed";
   return { file, state, reason, argv: argv.map((a) => a.replaceAll(dir, ".").replaceAll(REPORTER, "reporter.mjs")), exit_code: r.status, tests, stderr: clean(r.stderr?.toString("utf8").slice(0, 4000) ?? ""), output_digest: sha256(JSON.stringify([state, reason, tests.map((t) => [t.name, t.state, t.error?.code, t.error?.message])])) };
+}
+/** Runs a script of this application on code of the replica, with the same limits as a test. Returns its output, or null. */
+export function runScript(dir, file, { timeoutMs = LIMITS.timeoutMs } = {}) {
+  const full = [...networkPrefix(), process.execPath, "--permission", `--allow-fs-read=${dir}`, "--no-warnings", file];
+  const r = spawnSync(full[0], full.slice(1), { cwd: dir, env: { TZ: "UTC", LC_ALL: "C", NODE_ENV: "test" }, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: LIMITS.output, stdio: ["ignore", "pipe", "ignore"] });
+  return r.error || r.signal ? null : r.stdout.toString("utf8");
 }
 export const runTests = (dir, files, options) => files.map((f) => runTestFile(dir, f, options));

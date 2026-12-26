@@ -61,6 +61,8 @@ export function reconcileTabs({ policy, observed, previous = null }) {
     if (m && m.p.header_digest !== t.header_digest) reasons.push("header_changed");
     if (t.hidden && entry?.hidden_reviewed !== true) reasons.push("hidden_tab");
     if (m && entry?.disposition === "import" && m.p.header_types_digest !== t.header_types_digest && !reasons.includes("header_changed")) reasons.push("formulas_changed");
+    // New values are the normal case. They are recorded and need no review of the tab.
+    if (m && m.p.header_digest === t.header_digest && m.p.values_digest !== t.values_digest) reasons.push("values_changed");
     const names = t.header.map((h) => h.name);
     if (entry?.disposition === "import") {
       const need = policy.required_headers[title] ?? [entry.id_column];

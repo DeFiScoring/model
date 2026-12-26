@@ -152,8 +152,9 @@ test("M10 records of two networks never collide, and arrival order does not choo
 test("M11 one record from the far future does not close the present", () => {
   const x = custom({}), rows = live(x), bomb = (o) => ({ ...rows.find((r) => r.type === "observation"), id: "bomb", first_known_at: plus(atTick(0), 5 * 86_400_000), ...o });
   for (const o of [{}, { network: "net.other" }]) { const s = started(x); s.engine.push(bomb(o)); for (const r of rows) assert.equal(s.engine.push(r).ok, true); }
-  const s = started(x); s.engine.push(bomb({ provider: "feed.a" })); assert.equal(s.engine.decided(), atTick(0)); s.engine.push(bomb({ id: "bomb.d", provider: "feed.d" })); assert.equal(s.engine.decided(), atTick(0), "a mirror confirms nothing");
-  s.engine.push(bomb({ id: "bomb.b", provider: "feed.b", first_known_at: atTick(30) })); assert.equal(s.engine.decided(), atTick(28), "a real gap needs two sources");
+  const s = started(x); s.engine.push(bomb({ provider: "feed.a", upstream: "up.one" })); assert.equal(s.engine.decided(), atTick(0)); s.engine.push(bomb({ id: "bomb.d", provider: "feed.d", upstream: "up.one" })); assert.equal(s.engine.decided(), atTick(0), "a mirror confirms nothing");
+  s.engine.push(bomb({ id: "bomb.x", provider: "feed.b", upstream: "up.one", first_known_at: atTick(30) })); assert.equal(s.engine.decided(), atTick(0), "nor does another feed that names the same upstream");
+  s.engine.push(bomb({ id: "bomb.b", provider: "feed.b", upstream: "up.two", first_known_at: atTick(30) })); assert.equal(s.engine.decided(), atTick(28), "a real gap needs two sources");
 });
 test("M12 a reorganization recomputes only the subjects that used a removed block", () => {
   const x = dev("quiet"), re = dev("reorganization").records.find((r) => r.event === "reorg"), many = Array.from({ length: 30 }, (_, i) => ({ ...bogus(re, i, { source: "node.x", upstream: "up.nodes-x" }), effective_at: atTick(1), collected_at: atTick(40 + i), first_known_at: atTick(40 + i) }));

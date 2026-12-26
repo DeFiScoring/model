@@ -1,7 +1,8 @@
 // The engineering lifecycle as data: states, transitions, the evidence each one needs and the preconditions
 // that are checked again whenever it is tried. Everything that is not listed is denied.
-import { inScope, problems } from "../contracts/index.mjs";
+import { inScope, problems, utcMillis } from "../contracts/index.mjs";
 import { canonical, digest } from "../lib/canonical.mjs";
+import { plain, same } from "./reviews.mjs";
 
 /** open: the engine can act. stopped: only a person moves it. terminal: nothing moves it. */
 export const STATES = Object.freeze({
@@ -19,7 +20,9 @@ export const REVISABLE = Object.freeze(["unit_test", "integration_test", "build"
 /** A confirmed operation of this kind that did what the facts say, not just any operation of the kind. */
 const op = (kind, fits) => (c, f) => { const o = c.ops[f.operation]; return o?.state === "confirmed" && o.kind === kind && fits(c, f, o) === true; };
 const intact = (r) => { const { ready, release_digest, ...content } = r; return ready === true && content.blockers.length === 0 && digest(content) === release_digest; };
-const receiptFor = (c, r) => problems("receipt", r).length === 0 && r.task_id === c.task.id && r.repo === c.repo && r.base_sha === c.base_sha && r.subject.kind === "patch" && r.subject.digest === c.patch_digest && r.independent && r.verifier.id !== c.author.id;
+const receiptFor = (c, r) => problems("receipt", r).length === 0 && r.task_id === c.task.id && r.repo === c.repo && r.base_sha === c.base_sha && r.subject.kind === "patch" && r.subject.digest === c.patch_digest && r.independent && r.author.id === c.author.id
+  // An older receipt says nothing about this candidate. The ledger refuses one from the future, because it knows the time.
+  && !(utcMillis(r.finished_at) < c.candidate_at) && r.verifier.id.toLowerCase() !== c.author.id.toLowerCase();
 const approved = (c, f) => f.verdict?.status === "approved" && f.verdict.patch_digest === c.patch_digest && f.verdict.head === c.head;
 
 /** Each precondition: (workflow view, facts) => boolean. The name is the denial reason. */
@@ -44,8 +47,8 @@ export const PRECONDITIONS = Object.freeze({
   head_unchanged: (c, f) => f.head === c.head,
   receipt_passed: (c, f) => receiptFor(c, f.receipt) && f.receipt.result === "passed",
   receipt_not_passed: (c, f) => receiptFor(c, f.receipt) && f.receipt.result !== "passed",
-  reviewers_cover_roles: (c, f) => ["independent-code-reviewer", "security-reviewer"].every((r) => f.reviewers.some((x) => x.role === r)) && new Set(f.reviewers.map((x) => x.person)).size === f.reviewers.length,
-  author_does_not_review: (c, f) => f.reviewers.every((x) => x.id.toLowerCase() !== c.author.id.toLowerCase() && x.person !== c.author_person),
+  reviewers_cover_roles: (c, f) => ["independent-code-reviewer", "security-reviewer"].every((r) => f.reviewers.some((x) => x.role === r)) && new Set(f.reviewers.map((x) => plain(x.person))).size === f.reviewers.length,
+  author_does_not_review: (c, f) => f.reviewers.every((x) => x.id.toLowerCase() !== c.author.id.toLowerCase() && !same(x.person, c.author_person)),
   changes_were_requested: (c, f) => f.verdict?.status === "changes_requested" && f.verdict.patch_digest === c.patch_digest,
   review_approved: approved,
   review_no_longer_approved: (c, f) => f.verdict?.head === c.head && f.verdict.status !== "approved",

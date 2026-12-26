@@ -14,14 +14,36 @@ dsi index impact --repo DIR --name OWNER/REPO --rev REV src/store.js#latest
 
 - **Files**: blob ID, language, role and parse errors. Excluded files keep their path and reason only.
 - **Symbols**: name, kind and span. Spans have byte offsets and lines.
-- **Edges**: `imports`, `calls`, `reads-table`, `writes-table`, `migrates`, `implements-route`, `references-route`, `cites`, `runs` and `tested-by`. Each has a basis, a fixed confidence and a `source` file that holds its span. Confidence is a rank, not a measured probability.
-- **Unresolved**: every reference that was seen but not resolved, with a reason. Nothing is guessed.
+- **Edges**: `imports`, `calls`, `reads-table`, `writes-table`, `migrates`, `implements-route`, `references-route`, `cites`, `runs`, `uses` and `tested-by`. `uses` means that a function or constant is read, passed on or named as a type without a call. Each has a basis, a fixed confidence and a `source` file that holds its span. Confidence is a rank, not a measured probability.
+- **Unresolved**: each reference of a known form that did not resolve, with a reason. Nothing is guessed. A command or a decision record that names a missing or excluded file is listed too. Names in ordinary text, strings and comments are not references and are not listed.
 
-`policy.v1.json` excludes symlinks, submodules, secrets, holdouts, dependencies, generated files and files over 1 MiB. Metadata alone decides. The evaluation tasks and their tests, `evaluation/` and `test/evaluation/`, are excluded too, so that an answer cannot reach a model through the index. A change there is therefore not in an impact answer.
+`policy.v1.json` excludes symlinks, submodules, secrets, holdouts, dependencies, generated files and files over 1 MiB. Metadata alone decides. The evaluation tasks and their tests, `evaluation/` and `test/evaluation/`, are excluded too, so that an answer cannot reach a model through the index. The same holds for `eval/`, `evals/`, these names below `packages/` and similar roots, and every directory named `answers` or `answer_key`. `src/evaluation/` is ordinary code and stays in. A change there is therefore not in an impact answer.
 
 ## Updates
 
-An update parses changed blobs only and then links every file again, so it must equal a full build. `delta.invalidated` lists each file that reaches a change through any edge in the old or new graph. It is wide on purpose. A changed extractor or policy, or a damaged index, is refused.
+An update parses changed blobs only and then links every file again, so it must equal a full build. An index from the store is checked once, while it is read, and is frozen after that. `delta.invalidated` lists each file that reaches a change through any edge in the old or new graph. It is wide on purpose. Do not use it to keep old impact answers: when a test no longer imports a file, the answer about that file changes, but the file reaches no change. Ask again after every update. A changed extractor or policy, or a damaged index, is refused with `index_not_reusable`. Build it again then.
+
+Impact has no depth limit unless you set one. When a limit leaves something out, the answer says how many steps: `cut` for the depth and `cut_confidence` for the confidence.
+
+## Independent repeat
+
+Session 02, an agent that wrote none of `src/index`, repeated the acceptance checks on 26 December 2026. It used a clean clone of `main` at `af1e7346ee8f2bf71363bbdd567aa8dec5cc074b` and the website commit below. This replaces no review by a person.
+
+| Check | Result |
+|---|---|
+| Tests in `test/index` | 41 pass, 0 fail, 0 skipped |
+| Full against incremental, 360 synthetic steps and 8 on the website tree | 0 differences in 368 comparisons |
+| All 135,997 spans, with another line counter | 0 out of range, 0 wrong lines |
+| Own expected edges for three slices, fixed before the first run | 89 matched, 4 extra, 2 missed. Precision 0.957, recall 0.978 |
+| 28 guards removed one by one | 20 caught. The other 8 have tests now |
+
+The two misses: a program that a test starts through `spawnSync` counts as `cites` and not as `runs`, and a table name that comes from a list is only a `computed-table` gap. The reviewer picked the slices from the top of a list sorted by hash and had read the results below, but not the expected edges.
+
+| Digest | SHA-256 |
+|---|---|
+| Index | `5ddcb7ccf3f9bc1a13c19eaebb3d4fb87b71bd668aafd8d836c4408503ec199a` |
+| Expected edges | `244ffbdd0bdeb759c9993e9e4709efb3e1b455a99150a3b956b9d5da1c2cd598` |
+| Result | `d1ed4a13b0a76ef58d7fbe53898239c9309572b972d2783aa607759dc34fe8ec` |
 
 ## Measured results
 
@@ -34,7 +56,7 @@ Website commit `a76ae67c40f6171a22bb0bbcb54da8df5bf349c5`, 6,013 indexed files, 
 | Migration, store, jobs, tests | 64 | 0 | 0 | 1.000 | 1.000 |
 | **Total** | **134** | **4** | **10** | **0.971** | **0.931** |
 
-The expected edges are in `test/index/slices.v1.json`. They were read from the source before the first comparison, and neither the edges nor the extractor's rules were changed to raise the result. The extractor's author also wrote them, and the slices are not a random sample, so an independent reviewer should repeat this.
+The expected edges are in `test/index/slices.v1.json`. They were read from the source before the first comparison, and neither the edges nor the extractor's rules were changed to raise the result. The extractor's author also wrote them, and the slices are not a random sample, so an independent reviewer repeated this with other slices, see above.
 
 What was missed, and why:
 
@@ -50,6 +72,26 @@ The 4 extra edges name the route table constant beside the function that serves 
 Unresolved in the whole index: 1,578 calls to undeclared names, 342 table references, 138 route references that match only a broad prefix and 83 imports.
 
 Full and incremental builds had equal digests for each of the last five first-parent commits. An update took about 3.5 s and a full build about 18 s. All 107,330 spans fell inside their blob on the recorded lines.
+
+After `uses` was added, the same commit was measured again on 26 December 2026. The table above did not change. Machine idle, one run or two:
+
+| | Before | After |
+|---|---|---|
+| Edges | 70,983 | 99,627, of these 28,933 `uses` |
+| Full build | 15.3 s, 15.5 s | 16.3 s, 15.6 s |
+| Update after one commit | 3.0 s | 3.6 s |
+| Tests found for a constant that is only read (`ACTIONS` in `backfill.js`) | 0 | 362 |
+
+Incremental and full builds were equal again.
+
+Since then, an index that was checked while it was read is not checked again. Three runs each, in turn, reading and updating the index of the same commit:
+
+| | Before `uses` | With `uses` | With one check |
+|---|---|---|---|
+| Read and update | 3.0 to 3.2 s | 3.6 to 3.9 s | 2.9 to 3.1 s |
+| Peak memory | about 510 MiB | about 640 MiB | about 740 MiB |
+
+The one check costs memory, because the whole index is frozen. A full build takes 14.2 to 14.6 s, and took 12.9 to 13.6 s before `uses`.
 
 ### At twice the load
 
@@ -83,5 +125,6 @@ The cases were also used while the extractor was written, so its full marks show
 ## Limits
 
 - Calls through a value, such as `store.save()` on a parameter, are counted per file and not resolved.
+- Rollback: revert the commit and build again. An index of another extractor version is refused, so old and new files cannot be mixed.
 - Impact is static. An empty result does not prove that a change is safe.
 - The table list is what the migration files say. A database can differ.

@@ -12,6 +12,8 @@ const fileOf = (id) => `${sha256(id).slice(0, 32)}.json`;
 
 export function putEvidence(dir, record) {
   assertContract('evidence', record);
+  // Only the anchor survives a restore, so only a revocation there withdraws a record for good.
+  if (record.admission === 'revoked') throw new DsiError('refused', 'withdraw_with_revoke');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tmp = join(dir, `.tmp-${randomBytes(6).toString('hex')}`);
   writeFileSync(tmp, canonical(record), { flag: 'wx', mode: 0o600 }); renameSync(tmp, join(dir, fileOf(record.id)));

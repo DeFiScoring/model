@@ -17,9 +17,10 @@ const keyOf = (n) => (n.path ? `${n.path}#${n.symbol ?? ""}` : canonical(n));
 
 /**
  * What a change to a file or symbol can affect. A symbol start follows only edges to that symbol, plus
- * file-level edges when the file is given. Confidence is the product along the best path.
+ * file-level edges when the file is given. Confidence is the product along the best path. There is no depth
+ * limit unless the caller sets one. `cut` says how many steps the depth left out, `cut_confidence` how many the confidence.
  */
-export function impact(index, start, { minConfidence = 0.3, maxDepth = 6 } = {}) {
+export function impact(index, start, { minConfidence = 0.3, maxDepth = Infinity } = {}) {
   const targets = Array.isArray(start) ? start : [start];
   const back = new Map();
   const add = (to, e, node) => (back.get(to) ?? back.set(to, []).get(to)).push({ e, node });
@@ -33,15 +34,18 @@ export function impact(index, start, { minConfidence = 0.3, maxDepth = 6 } = {})
   for (const s of index.symbols) (symbolsOf.get(s.path) ?? symbolsOf.set(s.path, new Set()).get(s.path)).add(s.name);
   const best = new Map();
   const queue = [];
+  const cut = new Set(), weak = new Set();
   const visit = (node, confidence, depth, via) => {
     const k = keyOf(node);
+    if (confidence >= minConfidence && depth > maxDepth && !best.has(k)) cut.add(k);
+    if (confidence < minConfidence && !best.has(k)) weak.add(k);
     if (confidence < minConfidence || depth > maxDepth || (best.get(k)?.confidence ?? 0) >= confidence) return;
     best.set(k, { node, confidence, depth, via });
     queue.push(k);
   };
   for (const t of targets) {
     const [path, symbol = null] = t.split("#");
-    if (!index.files[path]) fail("usage", "path_not_indexed", path);
+    if (!Object.hasOwn(index.files, path)) fail("usage", "path_not_indexed", path);
     if (symbol && !symbolsOf.get(path)?.has(symbol)) fail("usage", "symbol_not_indexed", t);
     visit({ path, symbol }, 1, 0, null);
     if (!symbol) for (const s of symbolsOf.get(path) ?? []) visit({ path, symbol: s }, 1, 0, null);
@@ -55,7 +59,7 @@ export function impact(index, start, { minConfidence = 0.3, maxDepth = 6 } = {})
   const byRole = (role) => { const m = new Map(); for (const b of reached) if (b.node.path && index.files[b.node.path].role === role && !m.has(b.node.path)) m.set(b.node.path, b.confidence); return [...m].map(([path, confidence]) => ({ path, confidence })); };
   const scope = new Set([...targets.map((t) => t.split("#")[0])]);
   return {
-    commit: index.commit, start: targets, reached,
+    commit: index.commit, start: targets, reached, cut: [...cut].filter((k) => !best.has(k)).length, cut_confidence: [...weak].filter((k) => !best.has(k)).length,
     tests: byRole("test"), sources: byRole("source").filter((s) => !scope.has(s.path)), docs: [...byRole("doc"), ...byRole("decision")],
     routes: reached.filter((b) => b.node.route).map((b) => ({ ...b.node.route, confidence: b.confidence })),
     tables: reached.filter((b) => b.node.table).map((b) => ({ ...b.node, confidence: b.confidence })),
@@ -66,7 +70,7 @@ export function impact(index, start, { minConfidence = 0.3, maxDepth = 6 } = {})
 
 /** A dsi.citation.v1 for a byte range of an indexed file. */
 export function cite(repo, index, path, { start, end }) {
-  const f = index.files[path] ?? fail("usage", "path_not_indexed", path);
+  const f = Object.hasOwn(index.files, path) ? index.files[path] : fail("usage", "path_not_indexed", path);
   const bytes = readBlobs(repo, [f.blob]).get(f.blob);
   if (start < 0 || end > bytes.length || end <= start) fail("usage", "bad_range");
   const line = (at) => { let n = 1; for (let i = bytes.indexOf(10); i >= 0 && i < at; i = bytes.indexOf(10, i + 1)) n++; return n; };

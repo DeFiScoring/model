@@ -43,7 +43,8 @@ export function below(nodes, number) {
  */
 export function buildManifest({ repo, root, pulls, tips, isAncestor, only = null }) {
   const open = pulls.filter((p) => p.state === "open");
-  if (!open.length) fail("usage", "no_open_pull_requests");
+  // With no open pull request the manifest is the integrated branch alone. Everything a pass needs is then on that branch.
+  if (!open.length && only !== null) fail("usage", "unknown_pull_request", only.map((n) => `#${n}`).join());
   if (!OID.test(tips.get(root) ?? "")) fail("drift", "root_branch_missing");
   const heads = new Map();
   const numbers = new Set();
@@ -104,7 +105,10 @@ export function staleReasons(manifest, { pulls, tips, isAncestor }) {
     const p = now.get(n.number);
     if (!p) { out.push(`closed_or_merged:#${n.number}`); continue; }
     if (p.base !== n.base) out.push(`base_changed:#${n.number}`);
+    if (p.head !== n.head || p.repo !== manifest.repo) { out.push(`head_changed:#${n.number}`); continue; }
     const tip = tips.get(n.head);
+    // GitHub and Git disagree, for example during a push. Neither is believed.
+    if (tip === n.tip && p.tip !== tip) out.push(`tip_unclear:#${n.number}`);
     if (tip === undefined) out.push(`branch_deleted:#${n.number}`);
     else if (tip !== n.tip) out.push(`${isAncestor(n.tip, tip) === false ? "tip_rewritten" : "tip_moved"}:#${n.number}`);
   }

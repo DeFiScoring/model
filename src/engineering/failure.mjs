@@ -27,7 +27,20 @@ export function failuresOf(runs) {
   return out.sort((a, b) => compare(a.digest, b.digest));
 }
 
-const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ETIMEDOUT", "ENOSPC", "EMFILE", "ENOMEM", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
+const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ETIMEDOUT", "EADDRINUSE", "EPIPE", "ENOSPC", "EDQUOT", "EIO", "EROFS", "EACCES", "EPERM", "EMFILE", "ENOMEM", "CERT_HAS_EXPIRED", "UND_ERR_CONNECT_TIMEOUT", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
+
+/** A system error comes from Node itself. An error with the same code that a test makes on purpose starts in a file of the repository. */
+const firstFrame = (stack) => /^\s+at .*$/m.exec(stack ?? "")?.[0] ?? "";
+const fromSystem = (s, runs) => runs.some((r) => r.tests.some((t) => t.name === s.test && [t.error, ...(t.error?.causes ?? [])].some((e) => ENVIRONMENT.has(e?.code) && !frames(firstFrame(e.stack)).length)));
+
+/** Why a test file gave no result at all: something is not installed, or a file of the repository is missing or cannot be read. */
+function brokenBy(run) {
+  const err = run.stderr ?? "", own = /Cannot find module '([^'\n]+)'/.exec(err)?.[1], at = /^(?:file:\/\/)?([^\s:]+):\d+$/m.exec(err)?.[1] ?? null;
+  if (/ERR_MODULE_NOT_FOUND|Cannot find (?:package|module)/.test(err)) return own && !own.startsWith("/") && !own.includes("node_modules/") && /[./]/.test(own) ? [TESTISH.test(own) ? "test_or_fixture" : "broken_code", "own_module_missing"] : ["environment", "module_not_found"];
+  if (/^SyntaxError: The requested module .* does not provide an export/m.test(err)) return ["broken_code", "export_missing"];
+  if (/^SyntaxError\b/m.test(err)) return [at && TESTISH.test(at) ? "test_or_fixture" : "broken_code", "syntax_error"];
+  return ["environment", run.reason];
+}
 
 /** CI evidence that cannot stand for this commit. Shape: the `ci` part of a GitHub packet (#15). */
 export function ciProblem(ci, base) {
@@ -47,8 +60,8 @@ export function classify({ runs, ci = null }) {
   const say = (kind, reason, signatures = []) => ({ kind, reason, signatures, evidence });
   if (runs.length < 3) return say("unknown", "too_few_repeats");
   if (runs.every((r) => r.state === "broken")) {
-    const missing = runs.every((r) => /ERR_MODULE_NOT_FOUND|Cannot find package/.test(r.stderr ?? ""));
-    return say("environment", missing ? "module_not_found" : runs[0].reason);
+    const why = runs.map(brokenBy);
+    return why.every((w) => digest(w) === digest(why[0])) ? say(...why[0]) : say("environment", runs[0].reason);
   }
   const sets = runs.map((r) => failuresOf([r]));
   const keys = sets.map((s) => digest(s.map((x) => x.digest)));
@@ -56,10 +69,12 @@ export function classify({ runs, ci = null }) {
   if (runs[0].state === "passed") return say(ci?.result === "failed" ? "environment" : "none", ci?.result === "failed" ? "not_reproduced" : "no_failure");
   const all = sets[0];
   if (ci?.mixed_outcomes?.length) return say("flaky", "ci_passed_and_failed_on_this_commit", all);
-  const real = all.filter((s) => !ENVIRONMENT.has(s.code));
+  const real = all.filter((s) => !fromSystem(s, runs));
   if (!real.length) return say("environment", "system_error", all);
   // An error thrown inside the test or its fixture, before product code gave an answer, is not a product defect.
-  const product = real.filter((s) => s.code === "ERR_ASSERTION" || s.at !== null);
+  // A test that never gets its answer is different: it waited for product code, in every run and until its own limit.
+  const late = new Set(runs[0].tests.filter((t) => t.error?.kind === "testTimeoutFailure").map((t) => t.name));
+  const product = real.filter((s) => s.code === "ERR_ASSERTION" || s.at !== null || late.has(s.test));
   if (!product.length) return say("test_or_fixture", "error_outside_product_code", all);
   return say("code", "same_failure_every_run", product);
 }

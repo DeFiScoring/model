@@ -14,6 +14,8 @@
 // is included in total collateral (which changes LTV, not HF), and from v3.4
 // the compound-interest expansion is a Taylor series instead of a binomial one.
 
+import { refusal } from "../replay/lib/refuse.mjs";
+
 const REPO = "https://github.com/aave-dao/aave-v3-origin";
 const src = (tag, commit) => Object.freeze({ repository: REPO, tag, commit, path: "src/contracts/protocol/libraries/logic/GenericLogic.sol", read_on: "2026-12-24" });
 const halfUp = { collateral_index: "half_up", debt_index: "half_up", debt_value: "floor", hf: "truncated_threshold", borrow_power: "half_up", mint: "half_up", burn: "half_up" };
@@ -29,6 +31,6 @@ export const PROFILES = Object.freeze({
 });
 export function profile(id) {
   const p = Object.hasOwn(PROFILES, id) ? PROFILES[id] : null;
-  if (!p) throw new RangeError(`unsupported_rounding_profile:${id}`);
+  if (!p) throw refusal(RangeError, "unsupported_rounding_profile", id);
   return p;
 }

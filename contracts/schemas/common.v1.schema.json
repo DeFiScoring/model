@@ -29,14 +29,14 @@
     "path": {
       "type": "string",
       "maxLength": 512,
-      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^\\u0000-\\u001f\\u007f\\\\]+$",
-      "description": "Repository-relative path. No absolute path, dot segment, backslash or control character."
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^\\u0000-\\u001f\\u007f\\u2028\\u2029\\\\]+$",
+      "description": "Repository-relative path. No absolute path, dot segment, backslash, line separator or control character."
     },
     "path_scope": {
       "description": "An exact path, or a directory prefix ending in one slash.",
       "type": "string",
       "maxLength": 512,
-      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)[^\\u0000-\\u001f\\u007f\\\\*?]+$"
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)[^\\u0000-\\u001f\\u007f\\u2028\\u2029\\\\*?]+$"
     },
     "role": {
       "description": "Responsibility profile. A role grants nothing: only a permission decision does.",

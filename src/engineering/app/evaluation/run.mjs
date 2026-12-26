@@ -12,7 +12,7 @@ import { buildRepository } from "../../../planning/synthetic.mjs";
 import { ownerOf } from "../../../repo/check.mjs";
 import { patched } from "../../patch.mjs";
 import { readTree } from "../../replica.mjs";
-import { buildBundle, claimProblems, renderBundle } from "../bundle.mjs";
+import { answerSubject, buildBundle, claimProblems, openQuestions, questionId, renderBundle } from "../bundle.mjs";
 import { prepareWork } from "../intake.mjs";
 import { proposals, searchWriter, taskFor, Workbench } from "../workbench.mjs";
 import { FIXTURES, NAME, REGRESSION, backlogOf, filesOf, ownershipOf, requestOf } from "./fixtures.mjs";
@@ -67,7 +67,12 @@ export async function runWorkflow(s, { WorldType = World, onBundle = null } = {}
       return { bench, options: { ...bench.engineOptions({ task }), ownership: (p) => ownerOf(ownership, p) }, close: () => bench.close() };
     };
     const keep = ({ ledger, view, extra, world, died }) => {
-      const { bench } = extra, parts = { view, dossier, dossier_digest: prepared.digest, patch: bench.patch(view), events: ledger.events(view.id), integration: world.authority.kind };
+      const { bench } = extra, parts = { view, dossier, dossier_digest: prepared.digest, patch: bench.patch(view), origin: bench.origin(view), events: ledger.events(view.id), integration: world.authority.kind };
+      // The scripted reviewer answers every question. This shows the process, not that the answers are right.
+      const by = view.verdict?.accepted[0]?.by, epoch = ledger.status().generation, about = { task_id: view.task.id, issue: view.issue, repo: view.repo, revision: view.base_sha };
+      const answer = (q) => { const a = { question: questionId(view, q), meant: true, why: "Answer of the simulated reviewer." }; return { ...a, envelope: world.sign(by, { kind: "review", subject_kind: "evidence", subject: answerSubject(a) }) }; };
+      parts.signer = (envelope, subject) => (world.authority.verify(envelope, { kind: "review", subject_kind: "evidence", subject, exclude: { id: view.author.id, person: view.author_person }, epoch, now: world.clock.now(), about }) === null ? envelope.decision.decided_by.id : null);
+      parts.answers = by ? openQuestions(view).map(answer) : [];
       const bundle = buildBundle(parts), text = renderBundle(bundle), problems = claimProblems(bundle, parts), final = parts.patch && patched(readTree(clone, head), parts.patch);
       const real = view.state === "completed_simulation" ? outside(final, f.oracle) : null;
       if (f.test && final && view.state === "completed_simulation" && final.get(REGRESSION) !== f.test) problems.push("regression_test_changed");
@@ -75,7 +80,7 @@ export async function runWorkflow(s, { WorldType = World, onBundle = null } = {}
       if (bundle.ready && !real.ok) problems.push("claims_a_repair_that_does_not_hold");
       const failed = ledger.events(view.id).flatMap((e) => (e.body?.facts?.receipt?.checks ?? []).filter((c) => c.outcome === "failed").map((c) => c.id));
       seen = { bundle: bundle.bundle_digest, ready: bundle.ready, problems, outside: real, writers: duplicateWriters(bench.store).length, rounds: view.candidates.length, failed: [...new Set(failed)], died };
-      onBundle?.({ scenario: s.id, bundle, text });
+      onBundle?.({ scenario: s.id, bundle, text, parts });
     };
     const r = await runScenario({ ...s, base: head, task, expertise: ["docs/", "migrations/"] }, 0, { WorldType, attach, keep });
     const right = r.right && !seen.problems.length && !seen.writers && (s.expect.rounds === undefined || s.expect.rounds === seen.rounds) && (!s.expect.found_by || seen.failed.includes(s.expect.found_by));

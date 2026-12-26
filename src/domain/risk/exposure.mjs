@@ -1,5 +1,6 @@
 // Shared exposure. Wrapped assets are looked through to what finally backs
 // them, and one unit of backing is counted once however many claims rest on it.
+import { refusal } from "../replay/lib/refuse.mjs";
 import * as R from "../replay/lib/rational.mjs";
 import { compare } from "../replay/lib/canonical.mjs";
 
@@ -18,11 +19,11 @@ const bump = (m, k, v) => m.set(k, R.add(m.get(k) ?? R.ZERO, v));
 export function lookThrough(holdings, wraps = {}) {
   const height = new Map(), net = new Map(), gross = new Map(), flow = new Map(), holders = new Map();
   const visit = (asset, path) => { // checks the wrapping graph and gives each wrapper its height
-    if (path.includes(asset)) throw new RangeError(`backing_cycle:${[...path, asset].join(">")}`);
+    if (path.includes(asset)) throw refusal(RangeError, "backing_cycle", [...path, asset]);
     if (height.has(asset) || !Object.hasOwn(wraps, asset)) return height.get(asset) ?? 0;
     let h = 0, backed = R.ZERO;
     for (const w of wraps[asset]) { const s = R.parse(w.share); if (s.n < 0n) throw new RangeError("negative_share"); backed = R.add(backed, s); h = Math.max(h, visit(w.underlying, [...path, asset])); }
-    if (R.lt(R.ONE, backed)) throw new RangeError(`shares_above_one:${asset}`);
+    if (R.lt(R.ONE, backed)) throw refusal(RangeError, "shares_above_one", asset);
     height.set(asset, h + 1); return h + 1;
   };
   const add = (into, asset, v, holder, track) => {
@@ -31,7 +32,7 @@ export function lookThrough(holdings, wraps = {}) {
     let left = v; for (const w of wraps[asset]) { const part = R.mul(v, R.parse(w.share)); left = R.sub(left, part); add(into, w.underlying, part, holder, track); }
     if (left.n > 0n) add(into, `unresolved:${asset}`, left, holder, track);
   };
-  const hs = holdings.map((h) => { const value = R.parse(h.value); if (value.n < 0n) throw new RangeError("negative_value"); visit(h.asset, []); if (h.backs !== undefined) { if (!Object.hasOwn(wraps, h.backs) || !wraps[h.backs].some((w) => w.underlying === h.asset)) throw new RangeError(`not_a_reserve_of:${h.backs}`); visit(h.backs, []); } return { ...h, value }; });
+  const hs = holdings.map((h) => { const value = R.parse(h.value); if (value.n < 0n) throw new RangeError("negative_value"); visit(h.asset, []); if (h.backs !== undefined) { if (!Object.hasOwn(wraps, h.backs) || !wraps[h.backs].some((w) => w.underlying === h.asset)) throw refusal(RangeError, "not_a_reserve_of", h.backs); visit(h.backs, []); } return { ...h, value }; });
   for (const h of hs) { add(gross, h.asset, h.value, h.holder, false); if (h.backs === undefined) add(net, h.asset, h.value, null, true); }
   const reserves = new Map(); // several holdings can back the same leg of a wrapper
   for (const h of hs) if (h.backs !== undefined) { const k = JSON.stringify([h.backs, h.asset]); reserves.set(k, { backs: h.backs, asset: h.asset, value: R.add(reserves.get(k)?.value ?? R.ZERO, h.value) }); }

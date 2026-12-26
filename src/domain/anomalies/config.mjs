@@ -13,7 +13,9 @@ export const DEFAULTS = Object.freeze({
   min_history: 30,                 // fewer calibration samples than this give no threshold
   estimator: "mad", k: 6, fixed_ppm: 20_000,
   move_floor_ppm: 1_500, divergence_floor_ppm: 1_500, // the smallest change that can matter, also when the spread is zero
-  skew_ms: 5_000, delay_floor_ms: 60_000, lag_floor_blocks: 10, lag_floor_ms: 120_000, finality_floor_blocks: 40, stall_floor_ms: 180_000,
+  skew_ms: 5_000, delay_floor_ms: 60_000, lag_floor_blocks: 10, lag_floor_ms: 120_000, stall_floor_ms: 180_000,
+  finality_missed: 2,              // a finality stall is claimed only when more than this many usual updates are missing
+  finality_min_updates: 8,         // fewer updates than this in the calibration window support an abstention, not a claim; fewer than 3, nothing
   silence_cadences: 3, complete_slack_ppm: 10_000,
   repeat_limit: 3,                 // repeats of one reading inside `hold_ticks` before it counts as a fault
   frozen: 4,                       // equal values in a row that make a diverging feed a stale one

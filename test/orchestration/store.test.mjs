@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { tempDir } from "../support/repo.mjs";
 import { digest } from "../../src/lib/canonical.mjs";
 import { DsiError } from "../../src/lib/errors.mjs";
-import { TaskStore } from "../../src/orchestration/store.mjs";
+import { TaskStore, returnSubject } from "../../src/orchestration/store.mjs";
 import { PROFILES, profileFor } from "../../src/orchestration/profiles.mjs";
 import { analyst, at, decision, human, lead, readTask, receipt, secure, security, task, verifier, verify, writer, writer2 } from "./kit.mjs";
 
@@ -116,7 +116,10 @@ test("a restarted task does not repeat a finished write, and an unknown one stop
   assert.equal(s.get("task.a").state, "awaiting_human");
   assert.throws(() => s.completeEffect("task.a", writer, k, "two", {}, at(5)), code("wrong_state"));
   assert.throws(() => s.resolve("task.a", human(s.get("task.a"), "allow", "task"), at(5)), code("effect_outcome_required"));
-  assert.equal(s.resolve("task.a", human(s.get("task.a"), "allow", "task"), at(5), { effects: { two: { done: true, result: { wrote: "y" } } } }).state, "scoped");
+  const effects = { two: { done: true, result: { wrote: "y" } } };
+  assert.throws(() => s.resolve("task.a", human(s.get("task.a"), "allow", "task"), at(5), { effects }), code("subject_changed"), "the person did not sign what happened");
+  assert.throws(() => s.resolve("task.a", human(returnSubject(s.get("task.a"), { two: { done: false } }), "allow", "task"), at(5), { effects }), code("subject_changed"));
+  assert.equal(s.resolve("task.a", human(returnSubject(s.get("task.a"), effects), "allow", "task"), at(5), { effects }).state, "scoped");
   const k2 = s.lease("task.a", { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(6)).fencing_token;
   s.start("task.a", writer, at(6), k2);
   assert.deepEqual(s.beginEffect("task.a", writer, k2, "two", { v: 2 }, at(6)), { run: false, result: { wrote: "y" } });
@@ -147,7 +150,7 @@ test("an author never reviews, under any spelling, and reviewers are two identit
   const k = s.lease(x.id, { worktree: "wt.1", actor: { ...w, id: "actor.second" }, ttlMs: 60000 }, at(10)).fencing_token;
   s.start(x.id, { ...w, id: "actor.second" }, at(10), k);
   const c = s.submit(x.id, { ...w, id: "actor.second" }, k, { patch: 1 }, at(11));
-  const by = (who, kind = "verification") => () => s.review(x.id, kind, { decision: decision(who, { kind: "patch", digest: c }), receipt: receipt(x, c, { author: { ...w, id: "actor.x" }, verifier: who }) }, at(12));
+  const by = (who, kind = "verification") => () => s.review(x.id, kind, { decision: decision(who, { kind: "patch", digest: c }), receipt: receipt(x, c, { author: { ...w, id: "actor.second" }, verifier: who }) }, at(12));
   assert.throws(by(w), code("author_cannot_review"));
   assert.throws(by({ ...w, id: "actor.second" }), code("author_cannot_review"));
   assert.throws(by({ ...w, id: "actor.Second" }), code("author_cannot_review"));
@@ -256,7 +259,7 @@ function research(t, answers) {
     s.start(x.id, analyst(i), at(1));
     if (answers[i] === undefined) { s.cancel(x.id, lead, at(2)); return; }
     const c = s.submit(x.id, analyst(i), null, { answer: answers[i] }, at(2));
-    s.review(x.id, "verification", { ...verify(x, c), receipt: receipt(x, c, { subject: { kind: "task", digest: c } }) }, at(3));
+    s.review(x.id, "verification", { ...verify(x, c), receipt: receipt(x, c, { subject: { kind: "task", digest: c }, author: analyst(i) }) }, at(3));
   });
   return s;
 }

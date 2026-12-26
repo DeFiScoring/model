@@ -1,6 +1,6 @@
 # Network evidence
 
-Rendered from [`networks.v1.json`](../../evaluation/network-coverage/networks.v1.json). State of 2026-12-24. Do not edit by hand.
+Rendered from [`networks.v1.json`](../../evaluation/network-coverage/networks.v1.json). State of 2026-12-26. Do not edit by hand.
 
 This is research. It has no combined score, admits no network and activates no source. Figures from sources that restrict republication are left out.
 
@@ -47,11 +47,11 @@ Not examined: bnb-smart-chain, tron, avalanche-c-chain, op-mainnet, polygon-pos.
 
 | Network | Finding | Confidence | Sources | Limitation |
 |---|---|---|---|---|
-| ethereum | Largest total value locked of the networks compared. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. Seen through a search summary only. |
-| base | Second group by value locked, close to Solana and TRON. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. Seen through a search summary only. |
-| arbitrum-one | Smaller than Ethereum, Base and Solana by value locked. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. Seen through a search summary only. |
-| solana | Second group by value locked, close to Base and TRON. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. Seen through a search summary only. |
-| bitcoin | Smallest value locked of the five. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. Seen through a search summary only. |
+| ethereum | Largest total value locked of the networks compared. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed. |
+| base | Second group by value locked, close to Solana and TRON. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed. |
+| arbitrum-one | Smaller than Ethereum, Base and Solana by value locked. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed. |
+| solana | Second group by value locked, close to Base and TRON. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed. |
+| bitcoin | Smallest value locked of the five. | medium | [llama-chains](https://defillama.com/chains) | Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed. |
 
 Not examined: bnb-smart-chain, tron, avalanche-c-chain, op-mainnet, polygon-pos.
 
@@ -179,7 +179,7 @@ Not examined: bnb-smart-chain, tron, avalanche-c-chain, op-mainnet, polygon-pos.
 | [native-record](https://github.com/DeFiScoring/website/blob/6f483efd7ae75cefc3a2544af292173508a89386/docs/decisions/first-non-evm-adapter.md) | 2026-12-15 | 2026-12-24 | unreviewed |
 | [admission-record](https://github.com/DeFiScoring/website/blob/6f483efd7ae75cefc3a2544af292173508a89386/docs/decisions/cloudflare-network-admission.md) | 2026-12-16 | 2026-12-24 | unreviewed |
 | [aave-book](https://github.com/aave-dao/aave-address-book/blob/main/src/ts/AaveAddressBook.ts) | undated | 2026-12-24 | public |
-| [llama-chains](https://defillama.com/chains) | 2026-12-24 | 2026-12-24 | restricted |
+| [llama-chains](https://defillama.com/chains) | 2026-12-26 | 2026-12-26 | restricted |
 | [llama-lending](https://defillama.com/protocols/lending) | 2026-12-17 | 2026-12-24 | restricted |
 | [llama-terms](https://defillama.com/terms) | undated | 2026-12-24 | unreviewed |
 | [gecko-terms](https://www.coingecko.com/en/api_terms) | undated | 2026-12-24 | unreviewed |

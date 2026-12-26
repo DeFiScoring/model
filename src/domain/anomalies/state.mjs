@@ -92,7 +92,7 @@ function applyChain(net, r, { digest, known, eff, tick_ms }) {
   const block = { number: r.block.number, hash: r.block.hash, time: time(r.block.time) }, out = { result: "applied", network: r.network, id: r.id, eff };
   if (r.event === "reorg") {
     if (net.reorgs.some((x) => x.digest === digest)) return { ...out, result: "repeat" };
-    net.reorgs.push({ ...ref(r, digest), known, eff, source: r.source, basis: r.basis, ancestor: r.ancestor, block, orphaned: r.orphaned });
+    net.reorgs.push({ ...ref(r, digest), known, eff, source: r.source, upstream: r.upstream, basis: r.basis, ancestor: r.ancestor, block, orphaned: r.orphaned });
     // Limited per source and basis, so one noisy source cannot push out what another one proved.
     const mine = net.reorgs.filter((x) => x.source === r.source && x.basis === r.basis);
     if (mine.length > LIMITS.reorgs) net.reorgs.splice(net.reorgs.indexOf(mine[0]), 1);
@@ -101,8 +101,10 @@ function applyChain(net, r, { digest, known, eff, tick_ms }) {
   let s = net.sources[r.source];
   if (!s) {
     if (Object.keys(net.sources).length >= LIMITS.sources) return { result: "refused", reason: "too_many_sources" };
-    s = net.sources[r.source] = { head: [], finalized: [], lost: {} };
+    s = net.sources[r.source] = { head: [], finalized: [], claims: [], lost: {} };
   }
+  // Which upstream the source names, kept when it changes.
+  if (!s.claims.length || s.claims.at(-1).upstream !== r.upstream) { s.claims.push({ known, upstream: r.upstream }); drop(s, "claims", LIMITS.heads, "known"); }
   const list = s[r.event], last = list.at(-1);
   // Polls that repeat the same block only move `seen`: that is how a stalled head differs from a silent source.
   if (last && last.block.hash === block.hash) { deliver(last.seen, known, tick_ms); return { ...out, result: "poll" }; }

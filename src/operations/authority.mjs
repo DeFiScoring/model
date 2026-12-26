@@ -5,6 +5,7 @@
 import { createPublicKey, sign, verify } from "node:crypto";
 import { problems, utcMillis } from "../contracts/index.mjs";
 import { canonical, digest } from "../lib/canonical.mjs";
+import { same } from "./reviews.mjs";
 
 const payload = (decision, epoch) => Buffer.from(`dsi.signed-decision.v1\n${canonical({ decision, epoch })}`);
 /** For simulated people and tests only. */
@@ -33,7 +34,7 @@ export class MockAuthority {
     const d = e.decision; const who = this.#principals.get(d.decided_by.id);
     if (!who || who.kind !== d.decided_by.kind || who.role !== d.decided_by.role) return "not_registered";
     if (this.#revoked.has(who.id)) return "revoked";
-    if (exclude && (who.id.toLowerCase() === exclude.id.toLowerCase() || who.person === exclude.person)) return "not_independent";
+    if (exclude && (who.id.toLowerCase() === exclude.id.toLowerCase() || same(who.person, exclude.person))) return "not_independent";
     if (d.kind !== kind) return "wrong_kind";
     if (kind === "human-approval" && (who.kind !== "human" || who.role !== "human-owner" || !who.approves?.includes(action))) return "not_allowed_to_approve";
     try { const k = createPublicKey(who.public_key); if (k.asymmetricKeyType !== "ed25519" || !verify(null, payload(d, e.epoch), k, Buffer.from(e.signature, "base64"))) return "bad_signature"; } catch { return "bad_signature"; }

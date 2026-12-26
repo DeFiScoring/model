@@ -1,23 +1,24 @@
 // The state of a dossier at one block, as it was known at one time.
 import { canonical, compare } from "../../lib/canonical.mjs";
 import { fail, utcMs } from "../../intake/kit.mjs";
+import { visibleOrigins } from "./origins.mjs";
 import { checkDossier, EVIDENCE_CLASSES, isDependency, isSingle } from "./dossier.mjs";
 
 /**
  * Independent support of each claim: the upstream groups that its evidence ends in. Two sources with one upstream
- * count once. A conclusion needs all its premises, so it is only as well supported as the weakest one.
+ * or the same bytes count once. A conclusion needs all its premises, so it is only as well supported as the weakest one.
  * The weakest evidence class of a claim and its premises comes with it, so a calculation on a guess stays a guess.
  * Claims in a circle, and what was derived from them, never get a value and are missing from the result. A source of
  * their own does not help them, because one premise is still unproven.
  */
-function supportOf(claims, sources) {
+function supportOf(claims, sources, origins) {
   const support = new Map(), rank = (k) => EVIDENCE_CLASSES.indexOf(k);
   for (let changed = true; changed;) {
     changed = false;
     for (const c of claims) {
       const premises = c.derived_from.map((p) => support.get(p));
       if (support.has(c.id) || premises.includes(undefined)) continue;
-      const parts = premises.map((p) => p.groups), own = [...new Set(c.source_ids.filter((s) => sources.has(s)).map((s) => sources.get(s).upstream_group))].sort(compare);
+      const parts = premises.map((p) => p.groups), own = [...new Set(c.source_ids.filter((s) => sources.has(s)).map((s) => origins.get(s)))].sort(compare);
       if (own.length || !parts.length) parts.push(own);
       support.set(c.id, { groups: parts.reduce((x, y) => (y.length < x.length ? y : x)), weakest: [c.evidence_class, ...premises.map((p) => p.weakest)].reduce((x, y) => (rank(y) > rank(x) ? y : x)) });
       changed = true;
@@ -64,7 +65,7 @@ export function asOf(dossier, { block, known_at }, { withdrawn = [] } = {}) {
   }
   // A conclusion holds only while each premise holds, at this block and before its review date.
   for (let changed = true; changed;) { changed = false; for (const c of [...current.values()]) if (c.derived_from.some((p) => !current.has(p))) { current.delete(c.id); drop(c, "premise_lost"); changed = true; } }
-  const support = supportOf([...current.values()], sources), claims = [];
+  const support = supportOf([...current.values()], sources, visibleOrigins(dossier.sources.filter((s) => utcMs(s.captured_at) <= now), sources)), claims = [];
   for (const c of current.values()) {
     if (!support.has(c.id)) { drop(c, "circular"); continue; }
     claims.push({ ...c, independent_groups: support.get(c.id).groups, weakest_class: support.get(c.id).weakest, root_source_ids: roots(c), root_record_ids: recordsOf(roots(c)), sources: c.source_ids.filter((s) => sources.has(s)).map((s) => { const { id, upstream_group, revision, digest, citation, record_id } = sources.get(s); return { id, upstream_group, revision, digest, citation, ...(record_id ? { record_id } : {}) }; }) });

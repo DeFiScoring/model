@@ -30,10 +30,12 @@ test("a locator fails after the text changed or the item is gone", () => {
   assert.equal(sourceProblem({ ...ref, repo: "example/other" }, { snapshot: s }), "other_repository");
 });
 test("connector snapshots become an incomplete backlog, because they do not list closed items", () => {
-  const snap = { schema: "dsi.github-snapshot.v1", repo: REPO, observed_at: AT, issue: { number: 1, state: "open", title: "One", body: "Text", updated_at: AT }, pulls: [{ number: 9, title: "P", draft: false, state: "open", head_sha: "a".repeat(40), base_sha: "b".repeat(40), base_ref: "main", links: { closes: [1], refs: [] }, paths: ["a.mjs"], paths_complete: true }] };
+  const snap = { schema: "dsi.github-snapshot.v1", repo: REPO, observed_at: AT, issue: { number: 1, state: "open", title: "One", body: "Text", updated_at: AT, redactions: [], truncated: false, exact: true }, pulls: [{ number: 9, title: "P", draft: false, state: "open", head_sha: "a".repeat(40), base_sha: "b".repeat(40), base_ref: "main", links: { closes: [1], refs: [] }, paths: ["a.mjs"], paths_complete: true, text_complete: true }] };
   const { snapshot } = normalize(fromConnector([snap]));
   assert.deepEqual(snapshot.gaps, ["issues_incomplete", "pulls_incomplete"]);
   assert.deepEqual(snapshot.pulls[0].links.closes, [1]);
+  // A snapshot that does not say whether its text is whole counts as cut.
+  const { truncated: _, ...old } = snap.issue; assert.ok(normalize(fromConnector([{ ...snap, issue: old }])).snapshot.gaps.includes("issue_text_truncated"));  
   assert.throws(() => fromConnector([snap, { ...snap, repo: "example/two" }]), (e) => e.kind === "usage");
 });
 test("repository facts resolve, and private paths are never read", (t) => {

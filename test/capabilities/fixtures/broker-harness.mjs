@@ -12,7 +12,7 @@ import { loadPolicy } from '../../../policy/capabilities/policy.mjs';
 
 export const T0 = 1_900_000_000_000;
 /** The role that hands work to a person, and so the only one that may submit. */
-export const SUBMITTER = 'documentation-evidence-editor';
+export const SUBMITTER = 'pr-submitter';
 export const SHA = 'a'.repeat(40);
 const TOOL_IDS = ['repo-reader', 'knowledge-reader', 'catalog-reader', 'task-ledger', 'model-gateway', 'worktree-editor', 'sandbox-runner', 'store-writer', 'store-reader', 'pr-submitter'];
 export const TOOLS = Object.fromEntries(TOOL_IDS.map((id) => [id, { version: '1.0.0', digest: digest(`synthetic-tool:${id}`) }]));

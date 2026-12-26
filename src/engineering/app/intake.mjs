@@ -1,5 +1,7 @@
 // From an issue snapshot to a dossier: which revision, which code, who owns it, who else works on it, what to do, and whether
 // the failure really happens. The dossier is "ready" or "stopped" with every reason. It starts nothing.
+import { sanitize } from "../../connectors/github/sanitize.mjs";
+import { secretKind } from "../../intake/kit.mjs";
 import { compare, digest } from "../../lib/canonical.mjs";
 import { DsiError, fail } from "../../lib/errors.mjs";
 import { resolveCommit } from "../../git/objects.mjs";
@@ -20,6 +22,7 @@ import { readTree } from "../replica.mjs";
 import { conflicts } from "./dependencies.mjs";
 import { referenceProblems } from "./documents.mjs";
 import { family, requestProblems, scopeProblems } from "./families.mjs";
+import { evidenceProblem } from "./sources.mjs";
 
 export const DOSSIER = "dsi.engineering-dossier.v1";
 const within = (scopes, p) => scopes.some((s) => (s.endsWith("/") ? p.startsWith(s) || `${p}/` === s : p === s));
@@ -40,6 +43,8 @@ function conflictsOf({ request, issue, snapshot, report, ownership }) {
   return out;
 }
 
+const secret = (text) => secretKind(text) !== null || sanitize(text, 4000).redactions.some((r) => !["ansi", "hidden_characters", "control_characters", "html_comment", "email", "home_path"].includes(r));
+
 /** Does it really fail here? Tests run in the replica. Documents are only read. */
 function reproduce({ clone, name, request, tree, built, ci }) {
   const f = family(request.family);
@@ -58,16 +63,20 @@ function reproduce({ clone, name, request, tree, built, ci }) {
   const good = request.good ? readTree(clone, request.good) : null, changed = new Map();
   if (good) for (const [p, text] of tree.files) if (good.files.has(p) && good.files.get(p) !== text) changed.set(p, hunks(text, good.files.get(p)));
   const suspects = localize({ repo: clone, index: built.index, edges: edgesWith(built, testFile, d.files.get(testFile), target.test), tree, failure: target, error: ran.find((t) => t.name === target.test).error, changed, limit: 10 });
-  return { ...out, stop: null, target, known, suspects, failing_cases: f.cases.filter((c) => known.some((s) => s.test === request.cases[c])) };
+  // The message comes from a program and can hold a secret. The digest still names the exact failure.
+  if ([...titles, ...known.map((s) => s.test)].some(secret)) return { ...out, stop: "secret_in_a_test_name" };
+  const clean = (s) => (secret(s.message ?? "") ? { ...s, message: sanitize(s.message, 4000).text } : s);
+  return { ...out, stop: null, target: clean(target), known: known.map(clean), suspects, failing_cases: f.cases.filter((c) => known.some((s) => s.test === request.cases[c])) };
 }
 
 /**
  * @param backlog raw issue and pull request records, as in planning/records.mjs. head: the current head of the base branch.
  * @param memory the engineering memory of #27 from openMemory(), or null. Its entries are listed for a person. They change no decision here.
+ * @param evidence the result of collectEvidence() for this commit and the time of the snapshot, or null. It names passages and decides nothing.
  * @param index an earlier result of buildIndex() or updateIndex() for the same commit, or null
  * @returns { dossier, digest }. The same input gives the same bytes.
  */
-export function prepareWork({ request, backlog, clone, name, head, ownership, index = null, memory = null }) {
+export function prepareWork({ request, backlog, clone, name, head, ownership, index = null, memory = null, evidence = null }) {
   const wrong = requestProblems(request);
   if (wrong.length) fail("usage", "request_not_valid", wrong.slice(0, 8).join(", "));
   const f = family(request.family), { snapshot, digest: snapshot_digest } = normalize(backlog), reasons = [], stop = (reason, detail = {}) => reasons.push({ reason, ...detail });
@@ -80,6 +89,7 @@ export function prepareWork({ request, backlog, clone, name, head, ownership, in
 
   const tree = readTree(clone, commit), built = index ?? buildIndex({ repo: clone, name, rev: commit });
   if (built.index.commit !== commit || built.index.repo !== name) fail("drift", "index_revision_mismatch");
+  const unfit = evidence && evidenceProblem(evidence, { commit, as_of: snapshot.observed_at }); if (unfit) fail("drift", unfit);
   const facts = readRepository({ clone, name, rev: commit, index: built.index }), files = [...new Set(request.targets.map((t) => t.split("#")[0]))].sort(compare);
   const near = reach(facts, files.filter((p) => facts.under(p).length));
   for (const t of request.targets) { const [path, symbol] = t.split("#"); if (symbol && !built.index.symbols.some((s) => s.path === path && s.name === symbol)) stop("target_symbol_not_found", { target: t }); }
@@ -111,8 +121,9 @@ export function prepareWork({ request, backlog, clone, name, head, ownership, in
     schema: DOSSIER, status: reasons.length ? "stopped" : "ready", reasons, repo: name, base_sha: commit, request, snapshot_digest, observed_at: snapshot.observed_at,
     issue: issue ? { number: issue.number, title: issue.title, depends_on: issue.parsed.depends_on.map((d) => d.number) } : null,
     code: { index_digest: built.digest, files: files.map((p) => ({ path: p, exists: facts.under(p).length > 0 })), depends_on_it: near?.sources.slice(0, 20) ?? [], tests: near?.tests.slice(0, 20) ?? [], uses: [...new Set(built.index.edges.filter((e) => files.includes(e.from.path) && e.to.path && e.to.path !== e.from.path).map((e) => e.to.path))].sort(compare) },
-    related: related && { candidates: related.candidates, gaps: related.gaps }, specification: spec && { digest: spec.digest, spec: spec.spec }, ci, reproduction, experience,
-    person: [...f.person, ...(related?.candidates.some((c) => c.reason === "names_the_same_code") ? ["Read the related issues. Nobody has decided whether they are the same problem."] : []), ...(experience.entries.length ? [`Read the reviewed notes about these files from earlier work: ${experience.entries.length}.`] : [])],
+    related: related && { candidates: related.candidates, gaps: related.gaps }, specification: spec && { digest: spec.digest, spec: spec.spec }, ci, reproduction, experience, evidence: evidence ?? { known: false, reason: "sources_not_supplied", passages: [] },
+    person: [...f.person, ...(related?.candidates.some((c) => c.reason === "names_the_same_code") ? ["Read the related issues. Nobody has decided whether they are the same problem."] : []), ...(experience.entries.length ? [`Read the reviewed notes about these files from earlier work: ${experience.entries.length}.`] : []),
+      ...(evidence?.passages.some((p) => p.disputed) ? ["Read the cited sources. Some of them disagree."] : []), ...(evidence?.passages.some((p) => p.injection_suspect) ? ["A cited source contains text that looks like an instruction. Nobody followed it."] : [])],
   };
   return { dossier, digest: digest(dossier) };
 }

@@ -12,7 +12,7 @@ To go on, a person signs `stopSubject(ledger)` and calls `ledger.resumeAll(envel
 
 ## A workflow is escalated
 
-1. Read `ledger.view(wf).reason` and the incident report from `buildIncident()`.
+1. Read `ledger.view(wf).reason` and the incident report. The step that stopped the workflow returns it, and `engine.incident(wf)` builds it again.
 2. Call `engine.inspect(wf)`. It finds out what happened to every unclear operation.
 3. Fix the cause.
 4. Sign `resolutionSubject(view, action)` with `resume`, `rollback` or `close` and call `engine.resolve(wf, action, envelope)`.
