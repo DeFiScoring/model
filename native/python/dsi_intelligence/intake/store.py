@@ -67,18 +67,7 @@ class Store:
         return {"digest": digest, "created": True}
 
     def load_index(self) -> dict[str, Any]:
-        try:
-            raw = (self.root / "index.json").read_bytes()
-        except FileNotFoundError:
-            return {"schema": "dsi.intake-index.v1", "version": 1, "snapshots": [], "records": {}, "aliases": []}
-        try:
-            body = parse_json(raw.decode("utf-8", "replace"))
-        except ValueError:
-            body = None
-        digest = body.pop("digest", None) if isinstance(body, dict) else None
-        if not isinstance(digest, str) or not (_is_canonical_with(raw, digest) or sha256(canonical(body)) == digest):
-            refuse("index_corrupt")
-        return body
+        return read_index(self.root)
 
     def commit_index(self, body: dict[str, Any]) -> None:
         self._faults("commit")
@@ -101,6 +90,21 @@ class Store:
     def sweep(self) -> None:
         for f in (self.root / "staging").iterdir():
             f.unlink(missing_ok=True)
+
+
+def read_index(root: Path) -> dict[str, Any]:
+    try:
+        raw = (root / "index.json").read_bytes()
+    except FileNotFoundError:
+        return {"schema": "dsi.intake-index.v1", "version": 1, "snapshots": [], "records": {}, "aliases": []}
+    try:
+        body = parse_json(raw.decode("utf-8", "replace"))
+    except ValueError:
+        body = None
+    digest = body.pop("digest", None) if isinstance(body, dict) else None
+    if not isinstance(digest, str) or not (_is_canonical_with(raw, digest) or sha256(canonical(body)) == digest):
+        refuse("index_corrupt")
+    return body
 
 
 def _is_canonical_with(raw: bytes, digest: str) -> bool:
