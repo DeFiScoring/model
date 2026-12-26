@@ -36,14 +36,22 @@ Calculators for testing risk assumptions on synthetic or cleared inputs. There i
 
 | File | Answers |
 |---|---|
-| `amm.mjs` | Swap, price impact, pool shares, result against holding |
+| `amm.mjs` | Swap, price impact, pool shares, protocol fee, result against holding, reserve value that a swap cannot raise |
+| `stable-pool.mjs` | Invariant, swap and fees of a pool of similar coins. Its virtual price does not show a depeg |
+| `range.mjs` | What a position in a price range holds and is worth |
 | `shares.mjs` | Vault deposits and redemptions, the donation attack, staking receipts with rewards and slashing |
+| `withdrawal.mjs` | Vault fees, cash that is not there, and a queue that carries a loss and gives no gain |
+| `dependency.mjs` | Value that rests on one feed, bridge, issuer or admin key, each holding counted once |
 | `stablecoin.mjs` | Peg module, backing as a range when a reserve is unverified, a run on reserves |
 | `bridge.mjs` | Locked against minted, on its way, unbacked, paid out before final |
 | `oracle.mjs` | Age of a reading, a price made of several, accounts that a late price hides |
-| `governance.mjs` | State of a scheduled change, and whether users can leave before it |
+| `governance.mjs` | State of a scheduled change, whether users can leave before it, and who a new parameter exposes |
 | `deployment.mjs` | Which release ran at a block, from a #19 dossier. It refuses when that is unknown or disputed |
 | `portfolio.mjs` | Loan to value, borrowing capacity, loss from a shared cause |
+
+**Not covered:** `UNSUPPORTED` in `methods.mjs` names 14 variants, for example swaps across price ranges, hooks, burn-and-mint bridges and token votes. `method()` refuses them.
+
+**Dependencies overlap.** The amounts behind two feeds can be the same holdings, so they must not be added. When the dependencies of a holding are not fully known, each figure is a range.
 
 ## Stress laboratory
 
@@ -69,7 +77,7 @@ Every figure comes from an invented system with chosen ranges. It shows how the 
 
 ## Evidence
 
-- Mechanics agree with a second Python implementation on 4,000 generated cases (8 kinds), and with hand cases.
+- Mechanics agree with two Python implementations on 6,400 generated cases (14 kinds), and with hand cases. The stable pool is solved there by halving its equation and agrees to 20 units of 10⁻¹⁸.
 
 - Clearing agrees with a Python program that tries every default set, on 400 random networks.
 - Estimators agree with the Python standard library on 40 random series. Quantile interval ranks, backtests, correlation intervals and change points agree on 12 more, and event-rate intervals agree with a numerical integral.
