@@ -23,7 +23,7 @@ export function composed(legs, decimals) {
   for (const l of legs) { const s = 10n ** BigInt(l.decimals); if (l.inverse) { n *= s; d *= l.reading.answer; } else { n *= l.reading.answer; d *= s; } }
   const answer = n / d; return { state: answer <= 0n ? "unusable" : bad.length ? "stale" : "fresh", answer, age: Math.max(...legs.map((l) => l.reading.age)), failed: bad, upstreams };
 }
-/** Accounts that a late price hides or invents. `eligible(account, price)` is the protocol's own test. */
+/** Accounts that a late price hides or invents. `eligible(account, price)` is the protocol's own test: true, false, or null when it cannot tell. */
 export function delayEffect(accounts, eligible, { seen, market }) {
-  const out = { hidden: [], premature: [], both: [] }; for (const a of accounts) { const now = eligible(a, market), then = eligible(a, seen); if (now && then) out.both.push(a.id); else if (now) out.hidden.push(a.id); else if (then) out.premature.push(a.id); } return out;
+  const out = { hidden: [], premature: [], both: [], undetermined: [] }; for (const a of accounts) { const now = eligible(a, market), then = eligible(a, seen); if (![now, then].every((x) => typeof x === "boolean")) out.undetermined.push(a.id); else if (now && then) out.both.push(a.id); else if (now) out.hidden.push(a.id); else if (then) out.premature.push(a.id); } return out;
 }

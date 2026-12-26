@@ -11,6 +11,9 @@ Rebuilds Aave-V3-style accounts from an offline snapshot, twice: exactly over ra
 | `units.mjs` | Token decimals. An inexact conversion needs a rounding mode, or it is refused |
 | `comet.mjs` | Compound III: rates, accrual, account, health, borrowing capacity, liquidation |
 | `morpho.mjs` | Morpho Blue: accrual with the Taylor series, virtual shares, health, liquidation, bad debt |
+| `observed.mjs` | Compound III and Morpho Blue when reads failed, are old or come from different blocks. Several positions |
+| `morpho-oracle.mjs` | The composed price of a Morpho Blue market, and the precision it loses |
+| `versions.mjs` | Releases with a reference, and those without one |
 | `boundary.mjs` | `liquidationPrice(...)`: the exact price at which a verdict changes |
 
 ## The release matters
@@ -32,9 +35,30 @@ Each module exports `METHOD` with units, rounding, assumptions and the exact sou
 - **Morpho Blue** rounds debt up and adds interest before every decision. A health factor from stored totals is too high: see [the findings](../../../docs/network-coverage/findings.md).
 - **`liquidationPrice`** needs a verdict that changes once as the price falls. That does not hold for Aave up to v3.4, where more collateral can make an account liquidatable.
 
+## When a read fails
+
+An unread value is never zero, and it is not always a reason to say nothing. `observed.mjs` gives a verdict only when no possible value of the unread fields could change it.
+
+| Unread | Still certain |
+|---|---|
+| One collateral, or the list of collateral | No liquidation, when the collateral that was read covers the debt alone |
+| Borrow index (Compound III) | Liquidation, when the principal alone is too much. An index is never below one |
+| Rate or last accrual (Morpho Blue) | Liquidation, when the debt without interest is too much |
+| Price of worthless or absent collateral | Everything |
+| Price in Morpho Blue | Nothing about safety, because that contract accepts a price of zero. Compound III refuses one |
+| Debt | Nothing, except when the debt was read as zero |
+
+- **Old prices.** Neither contract checks the age of a price, so there are two verdicts: `contract` uses the price, `current` counts it as unread.
+- **One block.** A value from another block counts as unread.
+- **Several markets.** `positions()` needs to know which markets were asked. One that did not answer makes "no breach" impossible.
+- **Changes.** `change()` refuses to compare two results unless both are exact, so a failed read cannot look like a fall.
+
+The website's alert check has the opposite behaviour: see [the findings](../../../docs/network-coverage/findings.md).
+
 ## Evidence
 
-- `test/domain/lending/markets_reference.py`: a second implementation for Compound III and Morpho. Both agree on 4,000 generated cases.
+- `test/domain/lending/markets_reference.py`: a second implementation for Compound III and Morpho. Both agree on 4,000 generated cases, and on about 1,000 oracle prices.
+- `test/domain/lending/observed.test.mjs`: for 3,000 positions with unread fields, every combination of extreme values goes into the full reference. A verdict holds in all of them, and a withheld one has both outcomes among them.
 
 - `test/domain/lending/golden.v1.json`: 18 hand-derived cases, committed before the implementation and before the website adapter was opened. Case 009 was wrong and is corrected; its `errata` entry records the change.
 - `test/domain/lending/reference.py`: a second implementation on Python fractions. Both agree on 2,090 jobs.
@@ -69,6 +93,8 @@ These modules are read as code. Whether a live route uses each result was not tr
 
 ## Limits
 
+- Aave v2, Aave v4, Compound v2 and the older Compound III with 15 assets are not covered. `methodFor()` refuses them.
+- `morpho-oracle.mjs` covers one oracle contract. A market can use any other.
 - Releases v3.3 to v3.5 test the base threshold before the efficiency-mode threshold. A resolved leg cannot express a zero base with a non-zero mode threshold, so such an account must be excluded.
 - Efficiency modes, isolation mode and siloed borrowing must be resolved into each leg first.
 - Contract source was read, not executed. No fork test was run.

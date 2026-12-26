@@ -39,10 +39,10 @@ export function createEngine({ calibration, config: over, start, onEvent, snapsh
   function moveClock(r, known) {
     const key = `${r.network}|${r.type === "chain" ? `source:${r.source}` : `provider:${r.provider}`}`;
     if (!Object.hasOwn(calibration.upstreams, key) || known <= seen) return;
-    const jump = config.jump_ticks * config.tick_ms, group = calibration.upstreams[key];
+    const jump = config.jump_ticks * config.tick_ms, group = calibration.upstreams[key], names = [group, r.upstream].filter((x) => x !== null), same = ahead?.names.some((x) => names.includes(x)) ?? false;
     if (known > seen + jump) {
       if (group === null) return;
-      if (ahead === null || ahead.group === group || ahead.known <= seen) { ahead = { group, known: ahead?.group === group ? Math.min(ahead.known, known) : known }; return; }
+      if (ahead === null || same || ahead.known <= seen) { ahead = same ? { names: ahead.names, known: Math.min(ahead.known, known) } : { names, known }; return; }
       seen = Math.min(ahead.known, known); ahead = null;
     } else seen = known;
     advance(seen - config.lateness_ms);
@@ -128,7 +128,7 @@ export function createEngine({ calibration, config: over, start, onEvent, snapsh
     decided: () => iso(decided),
     size: () => ({ buffer: buffer.size, subjects: state.subjects.size, slots: [...state.subjects.values()].reduce((a, S) => a + Object.values(S.providers).reduce((b, P) => b + P.slots.length, 0), 0) }),
     snapshot() {
-      const data = { schema: "dsi.anomaly-snapshot/1", calibration: sealed, state: dehydrate(state), decided, seen, ahead, buffer: [...buffer.values()], stats, chainDigest };
+      const data = { schema: "dsi.anomaly-snapshot/2", calibration: sealed, state: dehydrate(state), decided, seen, ahead, buffer: [...buffer.values()], stats, chainDigest };
       const text = JSON.stringify(data);
       return JSON.stringify({ digest: digest(text), text });
     },
@@ -146,7 +146,7 @@ function open(text, calibration) {
   try { box = JSON.parse(text); } catch { throw new DsiError("drift", "snapshot_damaged"); }
   if (typeof box?.text !== "string" || digest(box.text) !== box.digest) throw new DsiError("drift", "snapshot_damaged");
   data = JSON.parse(box.text);
-  if (data.schema !== "dsi.anomaly-snapshot/1") throw new DsiError("drift", "snapshot_version");
+  if (data.schema !== "dsi.anomaly-snapshot/2") throw new DsiError("drift", "snapshot_version");
   if (data.calibration !== calibration) throw new DsiError("drift", "snapshot_of_other_calibration");
   return { ...data, state: rehydrate(data.state), buffer: new Map(data.buffer.map((x) => [heldAs(x.record, x.d), x])) };
 }

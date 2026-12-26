@@ -23,6 +23,37 @@ const waitLimit = (xs, k, floor) => { const usual = limit(xs, k, floor); return 
 /** `blocks` behind on a fast chain. On a slow chain that would be hours, so there the same `ms` count, but never less than one block. */
 const lagFloor = (block_ms, { lag_floor_blocks: blocks, lag_floor_ms: ms }) => (block_ms === null ? blocks : Math.min(blocks, Math.max(1, Math.ceil(ms / block_ms))));
 
+/**
+ * The rhythm of finality on one network: how often the final block moves, by how
+ * many blocks, and how far it usually is behind the head. A number of blocks
+ * means nothing by itself: 40 blocks are ten seconds on one chain and seven
+ * hours on another. So both limits count usual updates.
+ *   wait_ms  the longest usual time without a new final block
+ *   lag      the greatest usual distance to the head
+ * Sources report the same chain, so the number of updates is that of the best source and not a sum.
+ */
+export function finalityRhythm(marks, headAt, config) {
+  const waits = [], sizes = [], lags = []; let updates = 0;
+  for (const rows of Object.values(marks)) {
+    let top = null, count = 0;
+    for (const { t, number } of rows) {
+      const h = headAt(t); if (h !== null) lags.push(h - number);
+      if (top !== null && number <= top.number) continue;
+      // The first mark was already there when the window began, so its age is unknown.
+      if (top !== null && top !== rows[0]) waits.push(t - top.t);
+      if (top !== null) { sizes.push(number - top.number); count++; }
+      top = { t, number };
+    }
+    updates = Math.max(updates, count);
+  }
+  if (updates < 3 || !waits.length || !lags.length) return null;
+  const step_ms = median(waits), step_blocks = median(sizes), m = config.finality_missed;
+  // Updates that come irregularly have a tail. A value up to half above the usual limit belongs to it, and one more update is allowed on top. Anything longer in the window was a fault and is not learned.
+  const tail = (xs, usual, step) => Math.max(usual, xs.reduce((a, x) => (x <= 1.5 * usual ? Math.max(a, x) : a), 0) + step);
+  const wait = waitLimit(waits, config.k, Math.max(m * step_ms, config.stall_floor_ms)), far = limit(lags, config.k, m * step_blocks);
+  return { updates, sure: updates >= config.finality_min_updates, step_ms, step_blocks, wait_ms: tail(waits, wait, step_ms), lag: tail(lags, far, step_blocks) };
+}
+
 export function calibrate(records, { from, to, config }) {
   const a = time(from), b = time(to);
   if (!(a < b)) throw new DsiError("usage", "bad_calibration_window");
@@ -45,12 +76,12 @@ export function calibrate(records, { from, to, config }) {
     const step = gaps([...firsts.values()].sort((x, y) => x - y));
     // Time per block, not per reading: a source that is asked once a minute skips blocks.
     const known = [...firsts].sort((x, y) => x[0] - y[0]), blocks = known.at(-1)[0] - known[0][0], took = known.at(-1)[1] - known[0][1];
-    const lags = (finals[net] ?? []).map((f) => headAt(net, time(f.first_known_at))).map((h, i) => (h === null ? null : h - finals[net][i].block.number)).filter((x) => x !== null);
+    const marks = {}; for (const f of finals[net] ?? []) (marks[f.source] ??= []).push({ t: time(f.first_known_at), number: f.block.number });
     networks[net] = {
       block_ms: step.length >= config.min_history && blocks > 0 && took > 0 ? Math.round(took / blocks) : null,
       head_interval_ms: step.length >= config.min_history ? median(step) : null,
       stall_ms: step.length >= config.min_history ? waitLimit(step, config.k, config.stall_floor_ms) : null,
-      finality_lag: lags.length >= config.min_history ? limit(lags, config.k, config.finality_floor_blocks) : null,
+      finality: finalityRhythm(marks, (t) => headAt(net, t), config),
     };
   }
   const subjects = {};
