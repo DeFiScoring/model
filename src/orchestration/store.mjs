@@ -335,6 +335,7 @@ export class TaskStore {
     if (row.doc.state !== "running") fail("refused", "wrong_state", row.doc.state);
     this.#holds(row, actor, token, now);
     if (row.candidate) fail("refused", "candidate_is_sealed");
+    if (ms(now) < ms(row.doc.updated_at)) fail("drift", "clock_moved_back");
     return row;
   }
   /** Wall time counts from the first start, across restarts. */
@@ -447,6 +448,8 @@ export class TaskStore {
       if (decision.subject.kind !== (row.doc.mode === "write" ? "patch" : "evidence") || decision.subject.digest !== row.candidate) fail("drift", "review_of_another_candidate");
       if (ms(now) < ms(decision.decided_at) || ms(now) >= ms(decision.expires_at)) fail("drift", "review_not_current");
       if (kind === "verification" && decision.outcome === "allow") this.#receipt(row, receipt, who);
+      // The same patch can belong to two tasks with another base or scope. A decision counts for the one that it was made for.
+      if (row.doc.mode === "write" && this.#one("SELECT 1 FROM reviews WHERE task_id <> ? AND decision = ?", id, canonical(given.decision))) fail("refused", "decision_of_another_task");
       this.#run("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?, ?)", id, kind, who.id, decision.outcome, canonical(given.decision), given.receipt ? canonical(given.receipt) : null, this.#authenticate ? 1 : 0);
       this.#event(id, now, who.id, "reviewed", { kind, outcome: decision.outcome });
       const all = this.#all("SELECT kind, outcome FROM reviews WHERE task_id = ?", id);

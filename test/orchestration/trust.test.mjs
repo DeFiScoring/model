@@ -124,3 +124,15 @@ test("four guards that no test covered: retry limit, read-only writes, another r
   const r = readTask("r"); s.propose(r, lead, at()); s.accept(r.id, lead, at()); assert.throws(() => s.start(r.id, { ...analyst(1), role: "security-reviewer" }, at(1), null), code("wrong_profile")); s.start(r.id, analyst(1), at(1), null);
   assert.throws(() => s.beginEffect(r.id, analyst(1), null, "w", {}, at(1)), code("read_only_task_cannot_write")); assert.throws(() => s.submit(r.id, analyst(2), null, { answer: 1 }, at(1)), code("lease_lost"));
 });
+
+test("a decision for one task never counts for another with the same patch", (t) => {
+  const s = open(t), a = task("a", { scope: { read: ["src/"], write: ["src/a/"], exclude: [] } }), b = task("b", { scope: { read: ["src/"], write: ["src/a/"], exclude: [] } }), c = seal(s, a), given = secure(c);
+  s.review(a.id, "security", given, at(3)); s.review(a.id, "verification", verify(a, c), at(3)); assert.equal(seal(s, b), c, "both tasks have the same candidate");
+  assert.throws(() => s.review(b.id, "security", structuredClone(given), at(3)), code("decision_of_another_task")); assert.throws(() => s.review(b.id, "verification", verify(a, c), at(3)), code("receipt_for_another_candidate"));
+});
+
+test("a clock that went back writes and seals nothing", (t) => {
+  const s = open(t), x = task("a"); s.propose(x, lead, at()); s.accept(x.id, lead, at()); const { fencing_token: k } = s.lease(x.id, { worktree: "wt.1", actor: writer, ttlMs: 60000 }, at(10)); s.start(x.id, writer, at(10), k);
+  assert.throws(() => s.beginEffect(x.id, writer, k, "w", {}, at(5)), code("clock_moved_back")); assert.throws(() => s.submit(x.id, writer, k, { files: [] }, at(5)), code("clock_moved_back"));
+  assert.equal(s.beginEffect(x.id, writer, k, "w", {}, at(10)).run, true);
+});
