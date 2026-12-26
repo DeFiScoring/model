@@ -194,11 +194,16 @@ fn a_sweep_never_takes_a_job_that_is_just_being_made() {
         done.store(true, SeqCst);
     });
     // One that died before its journal was in place goes.
-    std::fs::create_dir(state.join("jobs/new-job-999999999-1-00")).unwrap();
+    std::fs::create_dir(state.join("jobs/new-job-999999999-1-0123456789ab")).unwrap();
     r.sweep().unwrap();
     assert!(clean(&r));
-    std::fs::create_dir(state.join("jobs/foreign")).unwrap();
-    assert_eq!(r.sweep().unwrap_err().code, "state_dir_unexpected");
+    // A name that no runner gives is refused, and it stays.
+    for name in ["foreign", "new-job-999999999-1-00", "new-notes"] {
+        let at = state.join("jobs").join(name);
+        std::fs::create_dir(&at).unwrap();
+        assert_eq!(r.sweep().unwrap_err().code, "state_dir_unexpected", "{name}");
+        std::fs::remove_dir(at).unwrap();
+    }
 }
 
 #[test]

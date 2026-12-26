@@ -1,0 +1,153 @@
+{
+  "schema": "dsi.migration-threats.v1",
+  "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+  "note": "Threats to stops, backups, restores and the migration.",
+  "threats": [
+    {
+      "id": "V01",
+      "threat": "A restore of an old backup brings back withdrawn information or rights.",
+      "control": "Withdrawals, operations, the policy and the epoch are in the anchor, which is never in a backup. A restore opens halted and removes withdrawn records from the disk.",
+      "residual": "If state and anchor go back together, nothing can notice. Custody of the anchor is a duty of the operator.",
+      "tests": [
+        "rights_that_were_withdrawn_after_the_backup_stay_withdrawn",
+        "used_approvals_a_withdrawn_reviewer_and_an_old_policy_do_not_come_back",
+        "an_old_or_missing_anchor_is_refused",
+        "a_backup_never_takes_an_anchor_a_key_store_a_link_or_itself"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V02",
+      "threat": "A backup is damaged or forged.",
+      "control": "Every file has a digest. The digest of the manifest has to be in the list beside the anchor.",
+      "residual": "Whoever can write the anchor can register a forged backup.",
+      "tests": [
+        "a_damaged_or_forged_backup_is_refused_and_the_state_in_use_is_untouched"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V03",
+      "threat": "A crash or a full disk leaves something half-made in use.",
+      "control": "Work happens in a private folder that gets its name at the end.",
+      "residual": "A loss of power was not tested, only SIGKILL and full disks.",
+      "tests": [
+        "a_restore_that_is_killed_leaves_nothing_in_use_and_can_be_repeated",
+        "a_full_disk_refuses_and_leaves_nothing_half_made",
+        "a_migration_that_is_killed_leaves_nothing_that_opens_and_the_original_works",
+        "partial_folders_are_removed_by_exact_name_only"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V04",
+      "threat": "A withdrawal gets lost while a restore runs.",
+      "control": "The anchor decides. The withdrawal is kept, or the person is told that it did not count.",
+      "residual": "The person has to repeat it at the restored state.",
+      "tests": [
+        "a_withdrawal_in_the_middle_of_a_restore_is_honoured_or_refused"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V05",
+      "threat": "Lost history is hidden.",
+      "control": "The anchor knows the length of the audit. A recovery records the gap in the chain.",
+      "residual": "What was in the lost entries is unknown.",
+      "tests": [
+        "lost_audit_entries_are_counted_and_the_count_cannot_be_changed"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V06",
+      "threat": "A stop does not stop.",
+      "control": "It is announced in the anchor first, then jobs are killed, then it is recorded. Each part works without the others, and the exit code is 0 only if all did.",
+      "residual": "It does not reach a process that never asks the authority.",
+      "tests": [
+        "a_stop_under_load_ends_every_job_and_nothing_is_handed_over",
+        "a_stop_without_an_authority_still_ends_the_jobs_of_this_runner_only",
+        "a_stop_works_on_running_processes_also_when_the_authority_cannot_be_opened",
+        "a_stop_throws_the_switches_of_services_and_reports_one_that_stays_on",
+        "an_unfinished_stop_and_a_lost_state_are_visible"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V07",
+      "threat": "Work that was interrupted counts as done.",
+      "control": "A verification without its end gives no receipt. An operation that was cut off stays open until somebody clears it up.",
+      "residual": "A person can clear it up wrongly.",
+      "tests": [
+        "a_stop_during_a_verification_leaves_no_receipt",
+        "a_job_ends_with_the_lease_of_its_writer_and_its_output_is_refused",
+        "used_approvals_a_withdrawn_reviewer_and_an_old_policy_do_not_come_back"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V08",
+      "threat": "A sweep removes something that is not a dead job.",
+      "control": "Only names that a runner gives, and only if the owner process is gone.",
+      "residual": "None known.",
+      "tests": [
+        "a_job_of_a_killed_supervisor_is_swept_and_nothing_else"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V09",
+      "threat": "The migration takes over a damaged or changed state.",
+      "control": "Whole files, known tables only, whole audit, adopted policy, and every row compared.",
+      "residual": "A consistent forgery by somebody who can write both folders is not found.",
+      "tests": [
+        "what_is_damaged_changed_or_still_in_use_is_refused",
+        "a_change_of_the_original_during_the_copy_is_noticed",
+        "a_state_of_the_javascript_version_arrives_whole_and_the_original_is_untouched"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V10",
+      "threat": "Original and copy are both used, so that one approval counts twice.",
+      "control": "The original has to be halted. The copy is halted, and its epoch is a million ahead. Going back is refused once the copy has recorded a step.",
+      "residual": "A person with a signing key can still resume both by two signatures. The runbook forbids it.",
+      "tests": [
+        "going_back_is_refused_once_the_copy_has_moved_on",
+        "migrate_and_compare_through_the_command"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V11",
+      "threat": "A wrong clock makes a restored state usable too early or never.",
+      "control": "A clock that ran ahead is shown. Correcting it needs a signature, and the restart needs another one.",
+      "residual": "The person has to know the right time.",
+      "tests": [
+        "a_backup_from_a_time_a_year_ahead_comes_back_after_two_signatures"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V12",
+      "threat": "Commands or errors reveal private data.",
+      "control": "Answers have counts, digests and codes, but no paths and no content.",
+      "residual": "The names of stores are shown.",
+      "tests": [
+        "wrong_commands_use_the_shared_exit_codes_and_keep_paths_out"
+      ],
+      "status": "tested"
+    },
+    {
+      "id": "V13",
+      "threat": "A plain store brings back withdrawn text that nobody checked.",
+      "control": "It needs a check of its owner, or a person names it as unchecked.",
+      "residual": "Then the person carries it.",
+      "tests": [
+        "plain_files_need_a_check_or_a_word_and_unfinished_writes_do_not_come_back",
+        "records_with_missing_parents_cycles_and_candidates_are_withheld"
+      ],
+      "status": "tested"
+    }
+  ]
+}
