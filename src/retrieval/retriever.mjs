@@ -9,13 +9,14 @@ import { utcMs } from "../intake/kit.mjs";
 import { excluded } from "../knowledge/release/exclusion.mjs";
 import { possibleConflicts } from "./contradictions.mjs";
 import { filterProblem, matches } from "./filters.mjs";
-import { buildIndex, fuse } from "./rank.mjs";
+import { answerForm, namesIn, partsOfQuestion, withSubject } from "./question.mjs";
+import { buildIndex, fuse, literals } from "./rank.mjs";
 import { pinOf, vectorProblem, vectorRank } from "./vectors.mjs";
 
 export const ARMS = Object.freeze(["exact", "lexical", "hashed", "learned", "symbol", "entity"]);
 /** min_rerank lets the reranker alone decide what supports an answer. With null it only reorders. max_opposing is per claim and stance.
  * Chosen on the synthetic development queries. They are not validated on real research. */
-export const DEFAULTS = Object.freeze({ arms: ["exact", "lexical"], depth: 50, rrf: 60, rerank_depth: 20, max_per_source: 3, max_pool_share: 0.7, min_coverage: 0.5, min_similarity: 0.6, min_rerank: null, max_opposing: 2, cache_size: 256 });
+export const DEFAULTS = Object.freeze({ arms: ["exact", "lexical"], depth: 50, rrf: 60, rerank_depth: 20, max_per_source: 3, max_pool_share: 0.7, min_coverage: 0.45, min_similarity: 0.6, min_rerank: null, max_opposing: 2, absent_weight: 0.5, names: true, answer_form: true, parts: true, cache_size: 256 });
 
 const HISTORICAL = ["rejected", "superseded"];
 const sourceOf = (c) => (c.kind === "git" ? `${c.repo}:${c.path}` : c.source_id);
@@ -63,7 +64,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     return { view, pools, out, hidden };
   }
   /** Everything of a passage that ranking reads. A new title alone changes what is found. */
-  const searched = (d) => [d.digest, d.title ?? null, d.original_ids ?? [], d.symbols ?? [], d.citation.path ?? null];
+  const searched = (d) => [d.digest, d.title ?? null, d.topic ?? null, d.original_ids ?? [], d.symbols ?? [], d.citation.path ?? null];
   function indexOf(name, docs) {
     const key = digest(docs.map((d) => [d.id, ...searched(d)])), had = indexes.get(name);
     if (had?.key === key) return had.index;
@@ -73,7 +74,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
   }
 
   async function rankPool(name, docs, query, scope, degraded, signal, named) {
-    const index = indexOf(name, docs), lists = {};
+    const index = indexOf(name, docs), lists = {}, names = cfg.names ? namesIn(query) : [], form = cfg.answer_form ? answerForm(query) : null, strict = cfg.names && cfg.arms.includes("exact") && literals(query).length > 0;
     for (const arm of cfg.arms) {
       // What the graph links to a named entity. This helps the order and never supports an answer by itself.
       if (arm === "entity") { lists.entity = name === "documents" ? docs.flatMap((d, i) => (named.has(d.id) ? [{ i, score: 1 }] : [])).sort((a, b) => index.coverage(query, b.i) - index.coverage(query, a.i) || (docs[a.i].id < docs[b.i].id ? -1 : 1)) : []; continue; }
@@ -91,8 +92,10 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const exact = new Map(lists.exact?.map((x) => [x.i, x.score])), similar = new Map(lists.learned?.map((x) => [x.i, x.score]));
     // A rank says nothing about the other pool. How much of the query a passage covers does, so the merge uses both.
     return ranked.slice(0, cfg.depth).map((x) => {
-      const covered = index.coverage(query, x.i), match = exact.get(x.i) ?? 0, close = similar.get(x.i) ?? 0;
-      return { id: docs[x.i].id, score: x.score * (1 + Math.max(covered, match, close)), ranks: x.ranks, supported: cfg.min_rerank !== null ? x.rerank >= cfg.min_rerank : ((match === 1 || covered >= cfg.min_coverage) && index.about(query, x.i) >= cfg.min_coverage) || close >= cfg.min_similarity, named: match === 1, explains: index.related(query, x.i) && index.about(query, x.i) >= cfg.min_coverage, ...(x.rerank === undefined ? {} : { rerank: x.rerank }) };
+      const covered = index.coverage(query, x.i, cfg.absent_weight), match = exact.get(x.i) ?? 0, close = similar.get(x.i) ?? 0, about = index.about(query, x.i, cfg.absent_weight) >= cfg.min_coverage;
+      // A passage about another version, or one without a number for "how many", does not answer, however many words it shares.
+      const fits = index.holds(names, x.i) && !(strict && match === 0) && (form === null || form(docs[x.i].text));
+      return { id: docs[x.i].id, score: x.score * (1 + Math.max(covered, match, close)), ranks: x.ranks, supported: cfg.min_rerank !== null ? x.rerank >= cfg.min_rerank : fits && (((match === 1 || covered >= cfg.min_coverage) && about) || close >= cfg.min_similarity), named: match === 1, explains: index.holds(names, x.i) && (form === null || form(docs[x.i].text)) && index.related(query, x.i) && about, ...(x.rerank === undefined ? {} : { rerank: x.rerank }) };
     });
   }
 
@@ -105,6 +108,18 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     if (cfg.min_rerank !== null || !named.length || !explains.length) return kept;
     const partners = (x) => (named.includes(x) ? explains : explains.includes(x) ? named : []).map((y) => y.id);
     return kept.map((x) => (!x.supported && partners(x).length ? { ...x, supported: true, needs: partners(x) } : x));
+  }
+  /** The best of every part in turn, up to k. A passage that supports one part supports the answer to that part only. */
+  function interleave(found, k) {
+    const out = new Map();
+    for (let r = 0; r < k; r++) for (const [n, list] of found.entries()) {
+      const x = list[r], had = x && out.get(x.id);
+      if (!x || (!had && out.size === k)) continue;
+      if (had) { had.supported ||= x.supported; if (x.supported) had.parts.push(n); } else out.set(x.id, { ...x, parts: x.supported ? [n] : [] });
+    }
+    // A passage below the cut can still support a part.
+    for (const [n, list] of found.entries()) for (const x of list) { const had = out.get(x.id); if (had && x.supported && !had.parts.includes(n)) { had.supported = true; had.parts.push(n); } }
+    return [...out.values()];
   }
   /** Two passages are copies only when the reader has to treat them alike. */
   const copyKey = (p) => digest([p.pool, p.state, p.digest, p.confidence ?? null, p.access_class ?? null, p.injection_suspect === true, p.supersedes ?? []]);
@@ -190,16 +205,20 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const docs = [...pools.documents, ...pools.code], byId = new Map(docs.map((d) => [d.id, d]));
     if (byId.size !== docs.length) return refused("duplicate_passage_id", base);
     const key = digest({ pinned: pinned(), query, k, filters, entities: entities ? [entities.state(), named] : null, as_of, base, notice: view?.notice ?? null, eligible: docs.map((d) => [d.id, d.state, ...searched(d), d.claim ?? null, d.stance ?? null, copyKey(d)]) }), linked = new Set(named.records);
-    const degraded = new Set();
+    const degraded = new Set(), parts = cfg.parts ? withSubject(partsOfQuestion(query)) : [query];
     let entry = cache.get(key);
     if (entry && impact && !impact.isLive(entry.node)) entry = undefined;
     const cached = entry !== undefined;
     if (!cached) {
-      const lists = {};
-      if (pools.documents.length) lists.documents = await rankPool("documents", pools.documents, query, state, degraded, signal, linked);
-      if (pools.code.length) lists.code = await rankPool("code", pools.code, query, { revision: code.revision }, degraded, signal, linked);
-      signal?.throwIfAborted();
-      const best = merge(lists, byId, k), { more, cut } = opposing(best, pools.documents, byId, lists.documents), all = [...best, ...more];
+      const found = [], ranked = [];
+      for (const part of parts) {
+        const lists = {};
+        if (pools.documents.length) lists.documents = await rankPool("documents", pools.documents, part, state, degraded, signal, linked);
+        if (pools.code.length) lists.code = await rankPool("code", pools.code, part, { revision: code.revision }, degraded, signal, linked);
+        signal?.throwIfAborted();
+        found.push(merge(lists, byId, k)); ranked.push(...(lists.documents ?? []));
+      }
+      const best = parts.length > 1 ? interleave(found, k) : found[0], { more, cut } = opposing(best, pools.documents, byId, ranked), all = [...best, ...more];
       // A model can order equal candidates differently next time, so the node also names what was found.
       entry = { taken: all, cut, node: `cache:${key}:${digest(all.map((x) => x.id)).slice(0, 16)}` };
       if (cfg.cache_size > 0 && !degraded.size && all.length) {
@@ -225,7 +244,7 @@ export function createRetriever({ documents = null, code = null, exclusion, embe
     const passages = kept.map((x) => present(x, byId.get(x.id), claims, live, byId)), current = passages.filter((p) => p.supported && !HISTORICAL.includes(p.state));
     const result = {
       ...base, passages, evidence: { passages: current.length, origins: originsOf(current.flatMap((p) => [p, ...(p.copies ?? [])]).map((p) => byId.get(p.id))) }, possible_conflicts: possibleConflicts(passages.filter((p) => !HISTORICAL.includes(p.state))),
-      ...(entities ? { entities: { matched: named.entities, ambiguous: named.ambiguous } } : {}), ...(Object.keys(filters).length ? { filtered } : {}), excluded: out, cached, degraded: [...degraded].sort(),
+      ...(entities ? { entities: { matched: named.entities, ambiguous: named.ambiguous } } : {}), ...(Object.keys(filters).length ? { filtered } : {}), ...(parts.length > 1 ? { parts: partsOfQuestion(query).map((text, n) => { const by = current.filter((p) => kept.find((x) => x.id === p.id).parts?.includes(n) || kept.find((x) => x.id === p.id).needs).map((p) => p.id); return { query: text, status: by.length ? "supported" : "insufficient_evidence", passages: by }; }) } : {}), excluded: out, cached, degraded: [...degraded].sort(),
     };
     // A rejected or superseded finding is history. It cannot support an answer by itself.
     if (!current.length) return { ...refused(docs.length ? "insufficient_evidence" : "no_eligible_evidence"), ...result, passages: [], possible_conflicts: [], unsupported: passages.map((p) => p.id) };
