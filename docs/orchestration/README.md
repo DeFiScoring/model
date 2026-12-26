@@ -72,7 +72,8 @@
 - **Without `authenticate`, reviews are accepted unsigned.** A person's approval is refused. Reviews are stored with `authenticated: false`, and the reason is `unsigned_reviews_passed` instead of `reviews_passed`. `verified` is then no evidence of independent review. Pass a function that checks the signed envelopes of #3 and #18. The CLI has none yet.
 - After an unfinished write, a person signs the task together with what happened to each write (`returnSubject()`). The task then has its whole wall time again.
 - A parent whose research is missing or in conflict goes to a person, also when nobody called `reconcile`. All hypotheses of a fan-out are added, or none, and each needs its own actor.
-- A review decision that was used for one write task is refused for one with another base or scope, also when both have the same patch. This compares the stored decision only. Signatures of #47 name the task themselves.
+- **The digest of a patch does not name its task.** `authenticate` receives `task` (ID, repository and base), so that it can compare them with what was signed. The adapter of #47 does this. A check that ignores it lets a decision for one task be used first on another task with the same patch.
+- The store refuses a decision, also of a person, that was already used for a write task with another base, scope, title or goal. It cannot notice the first wrong use.
 - A clock that went back since the last change of the task stops writing and sealing (`clock_moved_back`).
 - A sealed candidate waits one day for its reviews (`reviewMs`). Then it expires and gives its worktree back.
 - The store checks the scope and the number of files only when the candidate has `files` with a `path`. Of any other form it knows nothing.
