@@ -49,7 +49,7 @@ filters -> ranking arms -> fusion per pool -> optional reranker -> merge -> supp
 
 ## Comparison
 
-51 synthetic questions, k = 5. 17 of them have no answer in the set, and 8 of those are near misses: a passage has the right words but not the answer. The first six columns come from `npm run dsi -- retrieval bench --website DIR`. The website column runs the website's own retriever from a checkout.
+51 synthetic questions, k = 5. 17 of them have no answer in the set, and 8 of those are near misses: a passage has the right words but not the answer. The first six columns come from `npm run dsi -- retrieval bench`. The website column is an earlier run of the website's own retriever. It cannot be repeated: the import gate refuses that file (`review_missing`), so the option that ran it was removed. It can come back once a person has reviewed the file.
 
 | | Exact | Lexical | Hashed | Exact + lexical (default) | All three | Website |
 |---|---|---|---|---|---|---|
