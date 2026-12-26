@@ -81,7 +81,7 @@ The project's own tests are not part of this.
 
 ## Test run
 
-`DSI_REQUIRE_ISOLATION=1 node --import ./test/support/no-network.mjs --test test/review/*.test.mjs` at `ba1bcfe67cd70e988fa8431cfc9e70337c61c000`: 36 tests pass, 0 fail, 0 skipped, with real isolation on a disposable VM and Node 22. The author ran it. The guards for registries that give no plain name came later and are not in these counts.
+`DSI_REQUIRE_ISOLATION=1 node --import ./test/support/no-network.mjs --test test/review/*.test.mjs` at `b5540edd45ce724ed77621512eeacf0cf74b0468`: 37 tests pass, 0 fail, 0 skipped, with real isolation on a disposable VM and Node 22. The author ran it.
 
 Runtime dependencies in this repository: `ajv` 8.20.0 and `@vscode/tree-sitter-wasm` 0.3.1. All fixtures are made up inside the tests, with keys that exist for one run only. Digests and deviations of a run are in its pull request.
 
