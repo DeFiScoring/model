@@ -1,6 +1,7 @@
 // The draft pull request as data: patch, evidence, what a person must do and how to undo it. Nothing is published.
 // Each claim names its evidence. claimProblems() looks every claim up again, so a sentence without evidence is found.
 import { digest, sha256 } from "../../lib/canonical.mjs";
+import { plain, same } from "../../operations/reviews.mjs";
 import { fail } from "../../lib/errors.mjs";
 import { code, safe } from "../../planning/text.mjs";
 import { family } from "./families.mjs";
@@ -48,17 +49,18 @@ export const answerSubject = ({ question, meant, why }) => digest({ schema: "dsi
 /**
  * Questions that no accepted reviewer has answered. An approval alone is no answer, because it does not say that the question was read.
  * @param answers [{ question: questionId(), meant: true, why, envelope }]
- * The question about the whole change needs a person: { id, kind: "human" } from the signer, and not the author. A model that approves
+ * The question about the whole change needs a person: { id, person, kind: "human" } from the signer, and neither the author nor another account of the author. A model that approves
  * the patch cannot answer it.
- * @param signer (envelope, answerSubject()) → { id, kind } of the person or model that signed exactly this, or null. The host takes the
- *   kind from its registry, never from the envelope alone. Without a signer no answer counts
+ * @param signer (envelope, answerSubject()) → { id, person, kind } of the account that signed exactly this, or null. The host takes the
+ *   person and the kind from its registry, never from the envelope alone. Without a signer no answer counts
  */
 export function openQuestions(view, answers = [], signer = null) {
   const people = new Set((view.verdict?.accepted ?? []).map((a) => a.by));
-  const mayAnswer = (text, by) => (text.startsWith(WHOLE) ? by?.kind === "human" && typeof by.id === "string" && by.id !== "" && view.author?.id !== undefined && by.id.toLowerCase() !== view.author.id.toLowerCase() : people.has(by?.id ?? null));
+  const mayAnswer = (text, by) => (text.startsWith(WHOLE) ? by?.kind === "human" && !!view.author?.id && !!view.author_person && named(by.id) && named(by.person) && !same(by.id, view.author.id) && !same(by.person, view.author_person) : people.has(by?.id ?? null));
   const counts = (a, text) => a?.question === questionId(view, text) && a.meant === true && typeof a.why === "string" && a.why.trim().length > 0 && mayAnswer(text, signer?.(a.envelope, answerSubject(a)) ?? null);
   return asked(view).filter((text) => !answers.some((a) => counts(a, text)));
 }
+const named = (x) => typeof x === "string" && plain(x) !== "";
 const signedBy = (by) => ({ by: by?.id ?? null, kind: by?.kind ?? null });
 /** What nobody knows. A reader must not take silence for a result. */
 const unknowns = ({ view: v, dossier }) => [
