@@ -32,7 +32,7 @@ Repairs: 40ca5ee in https://github.com/DeFiScoring/model/pull/75, and d1ec340 in
 
 ## #9 Code index
 
-Repairs: f661b62 in https://github.com/DeFiScoring/model/pull/81 and 4f01c2e in https://github.com/DeFiScoring/model/pull/85. Tests are in `test/index/index.test.mjs`.
+Repairs: f661b62 in https://github.com/DeFiScoring/model/pull/81 and 36b5a99 in https://github.com/DeFiScoring/model/pull/85. Tests are in `test/index/index.test.mjs`.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -89,7 +89,7 @@ Repairs: ffad710 in https://github.com/DeFiScoring/model/pull/83. Tests are in `
 
 ## #49 Planning
 
-Repairs: a9fc6ec in https://github.com/DeFiScoring/model/pull/88. Tests are in `test/planning/connector.test.mjs`.
+Repairs: 13dbb36 in https://github.com/DeFiScoring/model/pull/88. Tests are in `test/planning/connector.test.mjs`.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -117,46 +117,46 @@ Repairs: bfa4428 in https://github.com/DeFiScoring/model/pull/87. Tests are in `
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
-| 16 profiles, eight states, saved leases, scopes, budgets and reasons | met | A candidate without reviews expires after a day |  |
-| Deterministic tools before a specialist | met |  |  |
-| One profile, fan-out only with a comparison | partly | All hypotheses or none, one actor for each |  |
-| One writer, dependencies, budgets, cancellation | partly | Halt during a write, time after a return, listed files in scope, dead workers |  |
-| Separate verifier and security reviewer, unchangeable inputs | met |  |  |
-| Disagreements go to a person | partly | Conflicting or missing research stops the parent |  |
+| 16 profiles, eight states, saved leases, scopes, budgets and reasons | met | A candidate without reviews expires after a day | |
+| Deterministic tools before a specialist | met | | |
+| One profile, fan-out only with a comparison | partly | All hypotheses or none, one actor for each | |
+| One writer, dependencies, budgets, cancellation | partly | Halt during a write, time after a return, listed files in scope, dead workers | |
+| Separate verifier and security reviewer, unchangeable inputs | met | | |
+| Disagreements go to a person | partly | Conflicting or missing research stops the parent | |
 | **A restart repeats no write and skips no review** | partly | What happened to a write is signed | The same write under another key is still a new write |
 | A writer never verifies itself | met | A receipt must name the author | The store trusts the actor IDs of its host unless it checks signatures |
-| Unsupported work is an abstention, and reviews change no candidate | met |  |  |
-| Six named simulations, no recursive agents | met |  |  |
-| Transitions and lease through review against independent outcomes | met |  |  |
+| Unsupported work is an abstention, and reviews change no candidate | met | | |
+| Six named simulations, no recursive agents | met | | |
+| Transitions and lease through review against independent outcomes | met | | |
 | A test fails when its guard is removed | partly | Tests for the four named guards | Repeat the mutations |
-| Security | partly | An effect key with a secret is refused and never stored |  |
-| Queue delay at fixed and doubled load | met |  |  |
-| Guide | partly |  | Tested revision, counts, a rollback example |
-| Second reviewer, evidence attached to the issue | partly |  | A person. https://github.com/DeFiScoring/model/pull/62 must sign the new statement |
+| Security | partly | An effect key with a secret is refused and never stored | |
+| Queue delay at fixed and doubled load | met | Mixed work and killed workers, 1 to 32 processes, in https://github.com/DeFiScoring/model/pull/93 | |
+| Guide | partly | | Tested revision, counts, a rollback example |
+| Second reviewer, evidence attached to the issue | partly | | A person. https://github.com/DeFiScoring/model/pull/62 must sign the new statement |
 
 ## #17 Repair engine and application
 
-Repairs: 5481421 (`claude/dsi-17-checks`). Tests are in `test/engineering/evasion.test.mjs`, if no other file is named.
+Repairs: 5481421 in https://github.com/DeFiScoring/model/pull/91. Tests are in `test/engineering/evasion.test.mjs`, if no other file is named.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
-| Signature bound to workflow, assertion, symbols, spans and hypotheses | met |  |  |
-| Tests change first, only in a leased synthetic copy | partly |  | "Synthetic" is the name that the caller gives. Real code needs #14 |
-| Limits for files and lines | met |  |  |
-| Seeded failure on the clean base, localization, minimal patch | met |  |  |
+| Signature bound to workflow, assertion, symbols, spans and hypotheses | met | | |
+| Tests change first, only in a leased synthetic copy | partly | | "Synthetic" is the name that the caller gives. Real code needs #14 |
+| Limits for files and lines | met | | |
+| Seeded failure on the clean base, localization, minimal patch | met | | |
 | Tell a runner or fixture failure from a code failure | partly | Ten runs before work starts, `test/engineering/repeat.test.mjs` | A test that passes once in a hundred runs is not found |
 | Fails before, passes after, cause reproduced | partly | Code that replaces assertions is refused | Hostile code can still print false results. That needs #14 |
 | Unrelated results stay the same | partly | The comparison cannot be answered by the tested code and names what it leaves out | Printed output, and inputs far from the tests |
 | A flaky or environmental failure gets no patch | partly | Rounds on both sides, `test/engineering/repeat.test.mjs` | See above |
-| Wrong revision, canceled, unrelated red, flaky, edit to the verifier | met | More file names count as verifier files |  |
+| Wrong revision, canceled, unrelated red, flaky, edit to the verifier | met | More file names count as verifier files | |
 | **Never turn off a check or change a hidden assertion** | **not met** | `changes_the_checks`, `changes_builtins`, `hides_what_it_does` | **Repeat this review first.** The rules are patterns |
 | A migration keeps its data | partly | Deleted rows are refused. Conditions, links, defaults and rules are questions | Made-up rows are not real data |
-| Classification and the whole flow against independent outcomes | met |  |  |
+| Classification and the whole flow against independent outcomes | met | | |
 | A test fails when its guard is removed | partly | Tests for the six named guards | Repeat the mutations |
-| Security | partly | A secret in a failing test is removed from the report. No signal leaves the copy. Answers are signed |  |
-| Speed at fixed and doubled size | met |  |  |
+| Security | partly | A secret in a failing test is removed from the report. No signal leaves the copy. Answers are signed | |
+| Speed at fixed and doubled size | met | | |
 | Guide | partly | Limits corrected | Tested revision, counts, a rollback example |
-| Second reviewer, evidence attached to the issue | partly |  | A person. #16 comes first |
+| Second reviewer, evidence attached to the issue | partly | | A person. #16 comes first |
 
 ## #48 Combined tree
 
@@ -164,21 +164,21 @@ Repairs: 00bdd7c in https://github.com/DeFiScoring/model/pull/86. Tests are in `
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
-| Read-only manifest, disposable merge in order, unknown or rewritten tips refused | met |  |  |
-| Live graph, overlaps, lock file, runtime needs | partly |  | No recorded graph |
+| Read-only manifest, disposable merge in order, unknown or rewritten tips refused | met | | |
+| Live graph, overlaps, lock file, runtime needs | partly | | No recorded graph |
 | Checks once on the combined tree | partly | Imports are read from the syntax tree | A complete recorded run |
 | One fixture through every part, open joints named | partly | Each scenario is required by name | Four joints are open: released answers, the broker, service roles, score policy |
-| One report that a moved tip ends | partly | Contradictory facts are refused. The digest can be compared with another copy |  |
+| One report that a moved tip ends | partly | Contradictory facts are refused. The digest can be compared with another copy | |
 | **No stub or single branch counts as integrated** | **not met** | The three counterexamples have tests | **Repeat this review first** |
-| Instructions for retargeting and human review | met | The plan says that it is historical |  |
-| Seven named unit cases | met |  | The calculation of a stale lock has no test |
-| Independent outcomes, complete flow compared with a clean run | partly |  | No complete report has been compared |
-| Security | partly |  | Code of a branch runs without a real sandbox. That needs #14 |
+| Instructions for retargeting and human review | met | The plan says that it is historical | |
+| Seven named unit cases | met | | The calculation of a stale lock has no test |
+| Independent outcomes, complete flow compared with a clean run | partly | | No complete report has been compared |
+| Security | partly | | Code of a branch runs without a real sandbox. That needs #14 |
 | Speed of a rehearsal | partly | A missing check is reported by `compare` | No recorded numbers |
-| Fresh website baseline | partly |  | https://github.com/DeFiScoring/model/pull/63 |
-| Guide | partly | What to do with no open pull request |  |
-| Result attached, repeated on the integrated revision | **not met** |  | A complete run on `main` after the merges, by a person |
-| No deployment, customer data or private locators | met |  |  |
+| Fresh website baseline | partly | | https://github.com/DeFiScoring/model/pull/63 |
+| Guide | partly | What to do with no open pull request | |
+| Result attached, repeated on the integrated revision | **not met** | | A complete run on `main` after the merges, by a person |
+| No deployment, customer data or private locators | met | | |
 
 ## #51 Simulated lifecycle
 
@@ -186,22 +186,22 @@ Repairs: 7ff1807 in https://github.com/DeFiScoring/model/pull/89. Tests are in `
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
-| State machine over a recorded snapshot, ledger and policy | partly |  | **The snapshot is always invented.** Effects are allowed by a local table |
-| Explicit states, branch and update operations, reviewers without the author | met | The verifier is compared by name and person |  |
-| Threads, new commits, CI attempts | met |  |  |
+| State machine over a recorded snapshot, ledger and policy | partly | | **The snapshot is always invented.** Effects are allowed by a local table |
+| Explicit states, branch and update operations, reviewers without the author | met | The verifier is compared by name and person | |
+| Threads, new commits, CI attempts | met | | |
 | Invalidate approvals, response with evidence, incident note | partly | The step that stops returns its note | The response holds shortened digests |
-| Release candidate with diff, checks, risks, rollback and decision | partly |  | File digests, no diff |
-| Real actions are off | met | Only the two known authority classes are accepted |  |
-| Effects have limits, are recorded, and can be undone or go to a person | met | Test for the limit of 60 operations |  |
-| Retries repeat nothing | met |  |  |
+| Release candidate with diff, checks, risks, rollback and decision | partly | | File digests, no diff |
+| Real actions are off | met | Only the two known authority classes are accepted | |
+| Effects have limits, are recorded, and can be undone or go to a person | met | Test for the limit of 60 operations | |
+| Retries repeat nothing | met | | |
 | **Nothing unauthorized, failed or stale can go on** | partly | Changed row, claimed review and early approval are refused | Repeat |
-| A person merges and deploys | met |  |  |
-| Eight named unit cases | partly | Pull request from a fork |  |
-| Independent outcomes | partly |  | Same author |
-| Complete flow against a pinned mock, compared with a clean run | met |  | `interop.mjs` is not part of CI |
-| Security | partly | Free text of an incident is cleaned |  |
-| 100 workflows with failures, and a baseline | partly | `operations evaluate --previous` |  |
-| Common approval contract, combined tree | partly |  | Test identities only |
-| Guide | partly |  | The rollback of the change itself |
+| A person merges and deploys | met | | |
+| Eight named unit cases | partly | Pull request from a fork | |
+| Independent outcomes | partly | | Same author |
+| Complete flow against a pinned mock, compared with a clean run | met | | `interop.mjs` is not part of CI |
+| Security | partly | Free text of an incident is cleaned | |
+| 100 workflows with failures, and a baseline | partly | `operations evaluate --previous` | |
+| Common approval contract, combined tree | partly | | Test identities only |
+| Guide | partly | | The rollback of the change itself |
 | Repeated by somebody else, result with digest | partly | The reviewer got the same digest | A person |
-| No deployment, customer data or production authority | met |  |  |
+| No deployment, customer data or production authority | met | | |
