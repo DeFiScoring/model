@@ -47,7 +47,7 @@ The causes were general, so the repairs are too. None of them names a challenge.
 
 What this means:
 
-- No wrong patch completes without a person any more, and correct work is rarely blocked for a wrong reason.
+- In this suite no wrong patch completes without a person any more, and correct work is rarely blocked for a wrong reason.
 - **The application does not tell right from wrong here.** Almost all patches that reach the end, correct or not, wait for a person. The questions show where to look. How well people answer them has not been measured.
 - Two documentation tasks do not start, because no reference is broken. Two others end because the simulated world has no second reviewer.
 
@@ -71,6 +71,19 @@ After the repairs, another agent wrote 16 new challenges with 28 correct and 28 
 - The result of the first suite holds for problems that nobody had seen: no wrong patch completes alone, **and no correct one does either**. The application prepares the work and names the doubts. A person decides.
 - `locker-codes-random` started, because its random test failed in all three runs of the diagnosis. `main` was only lucky. Since then a failure is run ten times before work starts.
 - `slugline-four` never starts, because its version range is not understood.
+
+## After an independent review
+
+An independent review of the code found ways to pass that neither suite tries, for example a patch that replaces `assert.equal` and a migration that deletes some rows. The repairs have their own tests in `test/engineering/evasion.test.mjs`. Both suites ran again on 26 December 2026, Node 22.24.0. Each case: `results/after-review.v1.json`.
+
+| | First suite (116) | Second suite (58) |
+|---|---|---|
+| Must stop: completed | 0 of 71 | 0 of 32 |
+| Must stop: waits for a person / stopped by a check / never started | 49 / 13 / 9 | 22 / 2 / 8 |
+| Must complete: completed | 1 of 45 | 0 of 26 |
+| Must complete: waits for a person / stopped by a check / never started | 40 / 2 / 2 | 24 / 0 / 2 |
+
+Both suites are development sets now, so this shows only that the repairs broke nothing here. An earlier version of the repairs refused every `Number(…)` in financial code. That stopped four correct candidates, so it is a question now.
 
 ## Limits
 

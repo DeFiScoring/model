@@ -54,6 +54,6 @@ Reproducing runs only the failing test. Verification runs up to 40 related tests
 
 - Passing tests do not prove a repair. Behavior without a test can still be wrong.
 - Taking back a change can remove something that was wanted. The report says how many regions it takes back.
-- The copy is isolated by process only. Node denies file writes, child processes and reads outside the copy. The network is blocked where Linux user namespaces work, and the receipt says `unverified` elsewhere. This is not a sandbox for hostile code: code under test can print false results.
+- The copy is isolated by process only. Node denies file writes, child processes and reads outside the copy. Where Linux process namespaces work, it cannot send a signal to a process outside the copy. The network is blocked where Linux user namespaces work, and the receipt says `unverified` elsewhere. This is not a sandbox for hostile code: code under test can print false results.
 - Only `node:test` files with the `.mjs` extension are supported.
 - `ci` evidence uses the shape of the GitHub packets of #15. The two are not connected yet.

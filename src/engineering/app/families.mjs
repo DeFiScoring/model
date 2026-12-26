@@ -62,7 +62,7 @@ const added = (f) => f.diff.split("\n").filter((l) => l.startsWith("+") && !l.st
 const product = (p) => p.files.filter((f) => !isVerifier(f.path)), has = (re) => ({ patch }) => product(patch).some((f) => re.test(added(f)));
 const SQL = /^migrations\/(\d{4})_[a-z0-9_]+\.sql$/;
 // One pass from left to right, as SQLite reads it. A comment sign inside a text is text, and a quote inside a comment is a comment.
-const plain = (sql) => sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m[0] === "-" || m[0] === "/" ? " " : m[0] === "'" ? "''" : `"${m.slice(1, -1).replace(/\W/g, "_")}"`)).replace(/\s+/g, " ").toUpperCase();
+export const plain = (sql) => sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m[0] === "-" || m[0] === "/" ? " " : m[0] === "'" ? "''" : `"${m.slice(1, -1).replace(/\W/g, "_")}"`)).replace(/\s+/g, " ").toUpperCase();
 /** UPDATE t SET a = value WHERE a IS NULL. It fills only what was empty. A second column would lose its old value. */
 const fillsEmpty = (s) => {
   let flat = s; for (let was = ""; was !== flat;) { was = flat; flat = flat.replace(/\([^()]*\)/g, " "); }
@@ -71,14 +71,26 @@ const fillsEmpty = (s) => {
 /** Statements that lose data, or that fail on a table with rows. Anything not listed as safe counts as unsafe. */
 export const unsafeStatements = (sql) => plain(sql).split(";").map((s) => s.trim()).filter(Boolean).filter((s) => !(/^CREATE (?:UNIQUE )?(?:TABLE|INDEX)\b/.test(s) && !/\bAS SELECT\b/.test(s)) && !(/^ALTER TABLE \S+ ADD (?:COLUMN )?/.test(s) && (!/\bNOT NULL\b/.test(s) || /\bDEFAULT (?!NULL\b)/.test(s))) && !fillsEmpty(s));
 
+/** The text without comments and without what stands in quotes, with every character in its old place. */
+const code = (s) => s.replace(/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, (m) => (m[0] === "/" ? m.replace(/[^\n]/g, " ") : m[0] + " ".repeat(m.length - 2) + m[0]));
+/** The arguments of a call that opens just before `from`, split at the commas between them, and where it ends. */
+const callAt = (s, from) => {
+  const args = [""]; let depth = 1, at = from;
+  for (; at < s.length; at++) { depth += "([{".includes(s[at]) ? 1 : ")]}".includes(s[at]) ? -1 : 0; if (!depth) break; if (s[at] === "," && depth === 1) args.push(""); else args[args.length - 1] += s[at]; }
+  return { args, end: at };
+};
+/** Whether an added line is among those from one place to another. */
+const addedBetween = (f, from, to) => { const lines = new Set(added(f).split("\n")); return f.after.slice(f.after.lastIndexOf("\n", from) + 1, to).split("\n").some((l) => l.trim() !== "" && [...lines].some((x) => x === l || x.startsWith(l))); };
+
 /** Each check answers one question about the finished patch: true means that the patch fails it. */
 const CHECKS = {
-  no_type_escape: has(/@ts-(?:ignore|nocheck|expect-error)|\bas any\b|:\s*any\b|<any>/),
-  no_swallowed_error: has(/catch\s*(?:\([^)]*\))?\s*\{\s*(?:\/\/[^\n]*\s*)?\}|\.catch\(\s*\(\s*\w*\s*\)\s*=>\s*(?:\{\s*\}|null|undefined)\s*\)/),
-  no_state_between_requests: has(/^(?:export\s+)?(?:let|var)\s|^(?:export\s+)?const\s+\w+\s*=\s*new (?:Map|Set|WeakMap)\(\s*\)/m),
+  no_type_escape: ({ patch }) => product(patch).some((f) => /@ts-(?:ignore|nocheck|expect-error)/.test(added(f)) || /\bas (?:any|never)\b|\bas unknown as\b|:\s*any\b|<any\b/.test(code(added(f)))),
+  no_swallowed_error: ({ patch }) => product(patch).some((f) => /\bcatch\s*(?:\([^)]*\))?\s*\{\s*(?:(?:return|continue|break)?(?:\s+(?:null|undefined|false|true|0|\[\s*\]|\{\s*\}|""|''))?\s*;?\s*)?\}|\.catch\(\s*(?:async\s*)?(?:\(\s*\w*\s*\)|\w+)\s*=>\s*(?:\{\s*(?:return\s*(?:null|undefined|false)?\s*;?\s*)?\}|null|undefined|false|\[\s*\]|\(\{\s*\}\)|""|'')\s*\)|\.catch\(\s*function\s*\w*\(\w*\)\s*\{\s*\}\s*\)/.test(code(added(f)))),
+  no_state_between_requests: has(/^(?:export\s+)?(?:let|var)\s|^(?:export\s+)?const\s+\w+(?:\s*:[^=\n]+)?\s*=\s*(?:new (?:Map|Set|WeakMap|Array)(?:<[^\n]*>)?\(\s*\)|\{\s*\}|\[\s*\]|Object\.create\(null\))/m),
   no_binary_fractions: has(/\.toFixed\(|\bparseFloat\(|\*\s*100\b|\/\s*100\b|\*\s*\d*\.\d+/),
   no_raw_html: has(/\.(?:inner|outer)HTML\b|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML/),
-  cache_entries_expire: ({ patch }) => product(patch).some((f) => [...added(f).matchAll(/\.put\((.*)$/gm)].some((m) => !/expirationTtl/.test(m[1]))),
+  // The whole call, also over several lines. An expiry that only sometimes applies is none.
+  cache_entries_expire: ({ patch }) => product(patch).some((f) => { const text = code(f.after); return [...text.matchAll(/\.put\(/g)].some((m) => { const { args, end } = callAt(text, m.index + m[0].length), options = args[2] ?? ""; return addedBetween(f, m.index, end) && (!/\bexpiration(?:Ttl)?\b/.test(options) || /\?|&&|\|\|/.test(options.replace(/\{[^{}]*\}|\?\./g, ""))); }); }),
   manifest_is_unchanged: ({ patch }) => patch.files.some((f) => /(?:^|\/)package(?:-lock)?\.json$/.test(f.path)),
   only_documents: ({ patch, tree }) => patch.files.some((f) => !f.path.endsWith(".md") || referenceProblems(new Map([...tree.files, ...patch.files.map((x) => [x.path, x.after])]), f.path).length > 0),
   migration_is_new_and_next: ({ patch, tree }) => { const number = (p) => Number(SQL.exec(p)?.[1] ?? 0), old = [...tree.files.keys()].map(number), mine = patch.files.filter((f) => f.path.startsWith("migrations/")); return mine.length !== 1 || mine[0].before_blob !== null || number(mine[0].path) !== Math.max(0, ...old) + 1; },

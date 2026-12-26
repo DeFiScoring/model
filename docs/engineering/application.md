@@ -49,7 +49,8 @@ All paths are absolute and outside every checkout. `exclusions` is a file with t
 - The dossier names passages with their citation and digest. It holds no text, because a dossier is kept longer than an approval.
 - A missing directory, a stale release, or a memory without its revocation state stops the command. It never counts as "nothing found".
 - When nothing supports the questions, `evidence.known` is false with the reason.
-- Before anybody uses a passage, its text is resolved again. A withdrawn one is left out and named.
+- Each found record is looked up again after the last question. One that was withdrawn meanwhile is left out.
+- Whoever uses the text of a passage later must get it from `currentPassages()`, which looks it up again. The host does this for `modelWriter`. Nothing else in this directory uses the text.
 - Disputed, rejected, superseded and proposed passages, and text that looks like an instruction, are for a person only.
 - Evidence and experience change no decision about the work.
 
@@ -80,14 +81,14 @@ Passing tests and text patterns are not enough. For work with a regression test,
 | Check | What fails the patch |
 |---|---|
 | `structure-*` | The syntax tree shows an error that disappears, a value that outlives a request in a Worker or a queue job, a `fetch` without a time limit in a service, a cache entry that lives too long, a type check turned off, or an `if` that returns the answer of the test for the input of the test |
-| `migration-on-rows` | The migration fails on tables with made-up rows, loses rows or columns, or stops old code from writing. A migration that is not purely additive passes only when rows, numbers, old values, links and rules survive here |
+| `migration-on-rows` | The migration fails on tables with made-up rows, loses rows or columns, or stops old code from writing. It also fails when it deletes rows. The check has ten seconds. A condition such as `WHERE` or `LIMIT`, a calculated value, a trigger, and a lost link, default or rule are questions, because made-up rows cannot show what happens to real ones |
 | `same-result-each-time` | Three more runs of the regression test do not agree |
 
 Some findings can be right or wrong. They become questions for the reviewers, with file and line. Examples are a guard that is gone, a promise nobody waits for, a value shared with the test, and **a part of the change that no test notices when it is taken out**.
 
-The verifier also runs the old and the new code with varied inputs of the tests, in the same sealed copy as a test. Each difference that no test covers is a question with an example: another answer, a new error, or a changed object of the caller. When the two cannot be compared, for example because a test passes a function, that is a question too.
+The verifier also runs the old and the new code with varied inputs of the tests, in the same sealed copy as a test. Each difference that no test covers is a question with an example: another answer, a new error, or a changed object of the caller. When the two cannot be compared, for example because a test passes a function, that is a question too. So are classes, default exports, lists of exports and every changed file after the sixth. What the code prints is not compared, and only inputs near those of the tests are tried.
 
-**A draft with an open question is not ready.** An accepted reviewer must answer each question for exactly this patch, with a reason. An approval alone is no answer. The application does not judge whether an answer is right.
+**A draft with an open question is not ready.** An accepted reviewer must **sign** an answer to each question for exactly this patch, with a reason (`answerSubject`). An approval alone is no answer, and neither is a name. The application does not judge whether an answer is right.
 
 These checks see one file at a time. A disguised copy of an answer, for example `total % 21 === 0`, passes them.
 
@@ -112,6 +113,10 @@ The model gets one prompt and returns one JSON object. Generation, execution and
 - The digests of the request, the answer, the model and each shown file are sealed with the candidate and stand in the draft. The draft says that a model which is not qualified wrote it.
 - The writer never gets evaluation content or files that hold secrets, and a patch for such a file is refused. The verifier runs with every file.
 - The writer and the verifier must have different identities. What the model says about its own patch is not evidence.
+
+A patch is refused when product code imports a test library or something from the tests, replaces a built-in function, or hides a name such as `globalThis["pro" + "cess"]`. These are patterns. Code that is made to deceive can still get past them, so a reviewer must read the patch.
+
+The report of a repair holds the message of the failing test. What looks like a secret is removed from it.
 
 A candidate cannot change its regression test, any existing test, a package file, a workflow or a contract.
 

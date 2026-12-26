@@ -87,6 +87,11 @@ const RULES = {
     if (n.type === "as_expression" && some(n, (x) => x !== n && x.type === "as_expression" && /\bas\s+(?:unknown|never)$/.test(x.text))) return ["refuse", "A double cast turns the type check off."];
     return null;
   },
+  /** Number() of an exact integer is right and Number() of "0.1" is not. The text does not show which one it is. */
+  to_binary(n, { family }) {
+    if (family !== "financial_calculation" || !["call_expression", "new_expression"].includes(n.type)) return null;
+    const f = field(n, "function") ?? field(n, "constructor"); return f?.text === "Number" ? ["question", `\`${n.text.slice(0, 80)}\` makes a binary number. Is its input always a whole number in the safe range?`] : null;
+  },
   not_awaited(n, { asynchronous }) {
     if (n.type !== "expression_statement" || kids(n)[0]?.type !== "call_expression") return null;
     const f = field(kids(n)[0], "function"); return f?.type === "identifier" && asynchronous.has(f.text) ? ["question", `Nobody waits for \`${f.text}\` and its error is lost. Is that meant?`] : null;

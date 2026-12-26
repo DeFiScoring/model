@@ -70,6 +70,11 @@ export async function collectEvidence({ index, clone, title, targets, as_of, sou
       found.set(p.id, old ? { ...row, supported: old.supported || row.supported, disputed: old.disputed || row.disputed, injection_suspect: old.injection_suspect || row.injection_suspect } : row);
     }
   }
+  // A record can be withdrawn between two questions, so each one is looked up again at the end.
+  if (typeof r.resolve === "function") for (const p of [...found.values()]) {
+    let now; try { now = r.resolve(p.source, { as_of }); } catch (e) { if (!(e instanceof DsiError)) throw e; now = null; }
+    if (!now?.ok || now.digest !== p.digest) { found.delete(p.id); excluded += 1; if (!found.size) refusals.unshift("evidence_was_withdrawn"); }
+  }
   if (!found.size) return { ...none(refusals[0] ?? "no_question"), questions_digest };
   return { ...base, known: true, reason: null, release, questions_digest, passages: [...found.values()].sort((a, b) => compare(a.id, b.id)), excluded };
 }

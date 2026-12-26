@@ -69,3 +69,9 @@ test("a result that changes between runs is not stable", () => {
   let n = 0; const run = () => ({ state: (n += 1) === 2 ? "failed" : "passed", tests: [] });
   assert.equal(stable({ name: "example/a", files: new Map(), testFile: "x", run }), false); assert.equal(stable({ name: "example/a", files: new Map(), testFile: "x", run: () => ({ state: "passed", tests: [] }) }), true);
 });
+
+test("a conversion to a binary number is a question in financial code and nowhere else", () => {
+  const ask = (family, text) => look(family, text);
+  for (const text of ["export const a = (x) => Number(x);\n", "export const a = (x) => new Number(x);\n"]) assert.deepEqual(ask("financial_calculation", text), ["question:to_binary"], text);
+  assert.deepEqual(ask("node_service", "export const a = (x) => Number(x);\n"), []); assert.deepEqual(ask("financial_calculation", "export const a = (x) => Number.isInteger(x);\n"), []);
+});

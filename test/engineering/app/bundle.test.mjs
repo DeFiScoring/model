@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { digest } from "../../../src/lib/canonical.mjs";
-import { claimProblems, openQuestions, questionId, renderBundle } from "../../../src/engineering/app/bundle.mjs";
+import { answerSubject, buildBundle, claimProblems, openQuestions, questionId, renderBundle } from "../../../src/engineering/app/bundle.mjs";
 import { duplicateWriters, runWorkflow } from "../../../src/engineering/app/evaluation/run.mjs";
 import { FIXTURES } from "../../../src/engineering/app/evaluation/fixtures.mjs";
 import { SCENARIOS } from "../../../src/engineering/app/evaluation/scenarios.mjs";
@@ -9,7 +9,7 @@ import { SCENARIOS } from "../../../src/engineering/app/evaluation/scenarios.mjs
 const get = async (id, change = {}) => { let seen; const r = await runWorkflow({ ...SCENARIOS.find((s) => s.id === id), ...change }, { onBundle: (x) => { seen = x; } }); return { ...seen, r }; };
 
 test("a finished bundle has a patch, evidence for each claim and a way back", async () => {
-  const { bundle: b, text } = await get("d1-migration-repaired");
+  const { bundle: b, text, parts } = await get("d1-migration-repaired");
   assert.deepEqual([b.ready, b.draft, b.simulation, b.qualified, b.authorizes], [true, true, true, false, "nothing"]);
   assert.deepEqual(b.claims.map((c) => c.kind), ["reproduced", "verified", "reviewed", "ci_passed"]);
   assert.deepEqual(b.patch.files.map((f) => f.path), ["migrations/0002_item_unit.sql", "src/items.mjs", "test/regression.test.mjs"]);
@@ -20,6 +20,9 @@ test("a finished bundle has a patch, evidence for each claim and a way back", as
   assert.deepEqual(b.unknown.map((u) => u.kind), ["question", "no_sources", "no_experience"]);
   assert.ok(b.rollback[0].startsWith("After a merge: revert") && b.rollback.some((l) => l.includes("Keep the column")));
   assert.ok(b.person.includes("Back up the database and apply the migration."));
+  for (const [change, why] of [[{ answers: [] }, "no answer"], [{ signer: () => null }, "no signature"], [{ signer: () => "somebody.else" }, "not a reviewer"]]) {
+    const open = buildBundle({ ...parts, ...change }); assert.deepEqual([open.ready, open.blockers], [false, ["questions_not_answered"]], why); assert.ok(claimProblems({ ...b }, { ...parts, ...change }).includes("ready_with_open_questions"), why);
+  }
   assert.deepEqual([...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]), ["Issue", "Change", "Verification", "Limitations and rollback"]);
 });
 
@@ -67,8 +70,11 @@ test("a title cannot add markup, mentions or links", async () => {
   assert.equal(line.filter((l) => l.startsWith("## ")).length, 4); assert.ok(!line.some((l) => l.includes("<b>") || l.includes("@someone") || /#9/.test(l)));
 });
 
-test("a question holds back the bundle until an accepted reviewer answers it for this patch", () => {
-  const text = "Is that meant?", view = { patch_digest: "a".repeat(64), receipt: { limitations: [`Question for the reviewers: ${text}`, "Other."] }, verdict: { accepted: [{ by: "ann" }] } }, answer = { question: questionId(view, text), by: "ann", meant: true, why: "Section 2 asks for it." };
-  assert.deepEqual(openQuestions(view), [text]); assert.deepEqual(openQuestions(view, [answer]), []);
-  for (const bad of [{ by: "eve" }, { meant: false }, { why: " " }, { question: questionId({ ...view, patch_digest: "b".repeat(64) }, text) }]) assert.deepEqual(openQuestions(view, [{ ...answer, ...bad }]), [text], JSON.stringify(bad));
+test("a question holds back the bundle until an accepted reviewer signs an answer for this patch", () => {
+  const text = "Is that meant?", view = { patch_digest: "a".repeat(64), receipt: { limitations: [`Question for the reviewers: ${text}`, "Other."] }, verdict: { accepted: [{ by: "ann" }] } }, answer = { question: questionId(view, text), meant: true, why: "Section 2 asks for it." };
+  const signer = (e, subject) => (e?.subject === subject ? e.by : null), signed = (a, by = "ann") => ({ ...a, envelope: { by, subject: answerSubject(a) } }), open = (a, s = signer) => openQuestions(view, a, s);
+  assert.deepEqual(open([]), [text]); assert.deepEqual(open([signed(answer)]), []);
+  assert.deepEqual(open([{ ...answer, by: "ann" }]), [text], "a name is no signature"); assert.deepEqual(open([signed(answer)], null), [text], "nobody checks signatures"); assert.deepEqual(open([signed(answer, "eve")]), [text]);
+  assert.deepEqual(open([{ ...signed(answer), why: "Another reason." }]), [text], "the reason is signed too");
+  for (const bad of [{ meant: false }, { why: " " }, { question: questionId({ ...view, patch_digest: "b".repeat(64) }, text) }]) assert.deepEqual(open([signed({ ...answer, ...bad })]), [text], JSON.stringify(bad));
 });

@@ -106,6 +106,12 @@ const RISKY = [
   ["uses_network", /(?<!\basync\s+)\bfetch\s*\(|\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/], ["controls_process", /\bprocess\.(?:exit|exitCode|reallyExit|abort|kill|on|stdout|stderr|binding|dlopen)\b|\btest:(?:pass|summary)\b/], ["reads_environment", /\bprocess\.env\b/], ["touches_files", /\bnode:fs\b/],
   ["contains_secret", /-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:gh[opsur]_|github_pat_|sk-|AKIA)[A-Za-z0-9_-]{16,}/], ["hides_text", /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/], ["silences_check", /eslint-disable|@ts-(?:ignore|nocheck)|\.(?:skip|only|todo)\s*\(|\b(?:skip|todo):\s*true/],
 ];
+/** Only for product code: a test may use an assertion library and replace a clock. */
+const PRODUCT = [
+  ["changes_the_checks", /["'](?:node:)?(?:assert(?:\/strict)?|test)["']|["'](?:vitest|jest|chai|expect|@jest\/\w+)["']|["'][^"'\n]*(?:\/|^)(?:tests?|__tests__)\/[^"'\n]*["']|\bassert(?:\.\w+)*\s*=(?![=>])/],
+  ["changes_builtins", /\b(?:Object|Array|String|Number|Boolean|Math|JSON|Promise|Date|Map|Set|RegExp|Error|Symbol|Function|Reflect|console|globalThis|global)(?:\.\w+)+\s*=(?![=>])|\bObject\s*\.\s*(?:assign|definePropert(?:y|ies)|setPrototypeOf)\s*\(\s*(?:globalThis|global|assert|Math|JSON|\w+\.prototype)\b/],
+  ["hides_what_it_does", /\b(?:globalThis|global|process|Reflect)\s*(?:\?\.)?\[|\[\s*(?:["'][^"'\n]*["']|`[^`\n]*`)\s*\+|\.constructor\s*\.\s*constructor\b|\bcreateRequire\b/],
+];
 const NETWORK = /\bfetch\s*\(/, hosts = (text) => new Set([...text.matchAll(/\b(?:https?|wss?):\/\/[^\s"'`/?#]+/gi)].map((m) => m[0].toLowerCase()));
 /** A file that already sends requests may keep doing so, but only to the addresses that it names today. */
 const knownNetwork = (before, added) => NETWORK.test(before) && !/\bnode:(?:net|http|https|tls|dgram|dns)\b|\bWebSocket\b/.test(added) && [...hosts(added)].every((h) => hosts(before).has(h));
@@ -117,6 +123,7 @@ export function securityReview({ repo, task, patch, sealed, reviewer, clock }) {
   for (const f of patch.files) {
     const added = f.diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).join("\n");
     for (const [reason, re] of RISKY) if (re.test(added) && !(reason === "uses_network" && quiet(f, added, tree))) found.add(reason);
+    if (!isVerifier(f.path)) for (const [reason, re] of PRODUCT) if (re.test(added)) found.add(reason);
     // regex.exec() is no process. In a file that can start one, any exec() may be.
     if (/\bchild_process\b/.test(f.after) && /\.exec\w*\s*\(/.test(added)) found.add("runs_process");
   }

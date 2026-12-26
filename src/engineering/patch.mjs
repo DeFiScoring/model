@@ -78,7 +78,8 @@ export function unified(path, before, after, context = 3) {
 export const changedLines = (before, after) => hunks(before ?? "", after).reduce((n, h) => n + (h.to - h.from) + h.lines.length, 0);
 
 /** Files that decide whether a patch is good. A patch that touches one of them could approve itself. */
-const VERIFIER = [/(?:^|\/)(?:test|tests|__tests__)\//, /\.(?:test|spec)\.[cm]?[jt]sx?$/, /^\.github\//, /(?:^|\/)package(?:-lock)?\.json$/, /(?:^|\/)\.npmrc$/, /(?:^|\/)eslint\.config\./, /^contracts\//];
+const VERIFIER = [/(?:^|\/)(?:test|tests|__tests__)\//, /\.(?:test|spec)\.[cm]?[jt]sx?$/, /^\.github\//, /(?:^|\/)package(?:-lock)?\.json$/, /(?:^|\/)\.npmrc$/, /(?:^|\/)eslint\.config\./, /^contracts\//,
+  /(?:^|\/)(?:tsconfig[^/]*|jsconfig)\.json$/, /(?:^|\/)(?:vitest|vite|jest|mocha|playwright|babel|c8|nyc)\.config\./, /(?:^|\/)\.(?:eslintrc|mocharc|babelrc|c8rc|nycrc)(?:\.|$)/, /(?:^|\/)(?:fixtures?|__snapshots__)\//, /^scripts\/(?:check|test|verify|lint|ci)\b/].map((re) => new RegExp(re, "i"));
 export const isVerifier = (path) => VERIFIER.some((re) => re.test(path));
 
 /** @param changes Map path → new text. @returns the patch document. Its digest names these exact bytes. */

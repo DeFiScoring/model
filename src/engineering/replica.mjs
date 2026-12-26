@@ -23,10 +23,12 @@ export function readTree(repo, rev) {
 }
 
 let network;
+// In its own process namespace the code can also signal nobody outside.
+const SPACES = [["-rnpf", "--kill-child"], ["-rn"]];
 /** Whether a child can run in an empty network namespace here. Reported in every receipt. */
 function networkPrefix() {
-  network ??= spawnSync("unshare", ["-rn", "true"], { timeout: 5000, stdio: "ignore" }).status === 0;
-  return network ? ["unshare", "-rn", "--"] : [];
+  network ??= SPACES.find((s) => spawnSync("unshare", [...s, "true"], { timeout: 5000, stdio: "ignore" }).status === 0) ?? false;
+  return network ? ["unshare", ...network, "--"] : [];
 }
 export const environment = () => ({ platform: process.platform, runtime: `node ${process.versions.node}`, isolation: "process", network: networkPrefix().length ? "denied" : "unverified" });
 

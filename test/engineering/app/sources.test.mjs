@@ -82,6 +82,9 @@ test("evidence with other text, another commit or another time is refused", asyn
   const passage = (o) => ({ id: "code.a", kind: "code", source, digest: sha256("text"), text: "text", state: "current", trust: "deterministic", supported: true, ...o }), from = (p, o) => s.ask({ retriever: { search: async () => ({ status: "ok", revision: s.head, release: null, excluded: [], passages: [p], ...o }) } });
   const good = await from(passage()); assert.equal(evidenceProblem(good, { commit: s.head, as_of: AS_OF }), null);
   await assert.rejects(from(passage({ text: "other" })), code("evidence_not_valid")); await assert.rejects(from(passage({ source: { ...source, blob: "x" } })), code("evidence_not_valid"));
+  const twice = (resolve) => ({ search: async () => ({ status: "ok", revision: s.head, release: null, excluded: [], passages: [passage(), passage({ id: "code.b", digest: sha256("other"), text: "other" })] }), resolve });
+  let asked = 0; const later = await s.ask({ retriever: twice(() => (asked++ ? { ok: false, code: "withdrawn" } : { ok: true, digest: sha256("text"), text: "text" })) }); assert.deepEqual([later.passages.map((p) => p.id), later.excluded], [["code.a"], 1], "withdrawn between two questions");
+  const none = await s.ask({ retriever: twice(() => ({ ok: false })) }); assert.deepEqual([none.known, none.reason], [false, "evidence_was_withdrawn"]);
   let turn = 0; await assert.rejects(s.ask({ retriever: { search: async () => ({ status: "ok", revision: s.head, release: { generation: ++turn, manifest_sha256: "a".repeat(64) }, excluded: [], passages: [passage()] }) } }), code("release_changed_between_questions"));
   await assert.rejects(from(passage(), { revision: "b".repeat(40) }), code("evidence_of_another_revision"));
   const prepare = (evidence) => () => s.prepare({ index: s.index, evidence });

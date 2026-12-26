@@ -17,7 +17,7 @@ test("a difference that no test covers is shown with its input, and equal code r
   const same = compare(sort, "export function sorted(list) {\n  return list.toSorted((a, b) => a - b);\n}\n", call); assert.deepEqual(same.found, []); assert.ok(same.compared > 10);
   assert.match(compare(sort, "export const sorted = (l) => l.sort((a, b) => a - b);\n", call).found[0].text, /changes the objects of its caller/);
   const max = compare("export const last = (l) => l.at(-1) ?? null;\n", "export const last = (l) => { if (!l.length) throw new RangeError('empty'); return l.at(-1); };\n", call.replace("sorted", "last"));
-  assert.match(max.found[0].text, /now fails for \d+ inputs that worked.*last\(\[\]\) gives null before and throws RangeError now/);
+  assert.match(max.found[0].text, /now fails for \d+ inputs that worked.*last\(\[\]\) gives null before and throws RangeError: empty now/);
 });
 
 test("code that uses chance is compared with the same random numbers, late answers end, and code without a copyable input is a question", () => {
