@@ -9,6 +9,6 @@
     "owner_decides": { "meaning": "A registration, key or policy is missing, withdrawn or replaced. Only the owner changes that.", "retry_same": false, "codes": ["issuer_unknown", "issuer_not_allowed", "key_withdrawn", "key_outside_window", "reviewer_withdrawn", "actor_withdrawn", "actor_revoked", "tool_revoked", "operation_not_enabled", "trust_policy_changed", "trust_epoch_not_next"] },
     "find_out_first": { "meaning": "Nobody knows yet whether the effect happened. Never repeat it to find out. See docs/authority/recovery.md.", "retry_same": false, "codes": ["authentication_missing", "operation_still_running", "operation_not_started", "operation_not_open", "operation_unknown", "outcome_not_recorded", "outcome_still_unknown", "effect_failed", "not_recorded"] },
     "stopped": { "meaning": "Everything is stopped. See ops/runbooks/INCIDENT.md. A person signs the restart.", "retry_same": false, "codes": ["halted"] },
-    "repair_host": { "meaning": "The state, disk or clock of this host is not usable. Nothing is allowed until it is. If the clock ran ahead before, see the clock section of ops/runbooks/INCIDENT.md.", "retry_same": true, "codes": ["audit_broken", "authority_unavailable", "clock_invalid"] }
+    "repair_host": { "meaning": "The state, disk or clock of this host is not usable. Nothing is allowed until it is. If the clock ran ahead before, see the clock section of ops/runbooks/INCIDENT.md.", "retry_same": true, "codes": ["audit_broken", "authority_busy", "authority_unavailable", "clock_invalid"] }
   }
 }

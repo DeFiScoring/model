@@ -1,0 +1,56 @@
+{
+  "digest": "7728f9b9253bcceef3de750860e0a9b928b44e17a5a51550e8c001a853b39d6a",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "node": "v22.24.0"
+  },
+  "model": null,
+  "note": "The model is a script that takes no time. The answers show the cost of search, checks and receipts only.",
+  "reservations_per_second": [
+    {
+      "done_each_run": [
+        500
+      ],
+      "fastest": 866,
+      "p50": 766,
+      "runs": 5,
+      "size": 500,
+      "slowest": 656
+    },
+    {
+      "done_each_run": [
+        1000
+      ],
+      "fastest": 818,
+      "p50": 695,
+      "runs": 5,
+      "size": 1000,
+      "slowest": 687
+    }
+  ],
+  "schema": "dsi.throughput.v1",
+  "state": "measured",
+  "verified_answers_per_minute": [
+    {
+      "done_each_run": [
+        30
+      ],
+      "fastest": 1364,
+      "p50": 1356,
+      "runs": 5,
+      "size": 30,
+      "slowest": 1330
+    },
+    {
+      "done_each_run": [
+        60
+      ],
+      "fastest": 1399,
+      "p50": 1376,
+      "runs": 5,
+      "size": 60,
+      "slowest": 1303
+    }
+  ]
+}
