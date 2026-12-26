@@ -44,6 +44,7 @@ jobs:
         run: |
           test -z "$(gofmt -l . | tee /dev/stderr)"
           go vet ./...
+          (cd ../../contracts && test -z "$(gofmt -l .)" && go vet ./...)
           go build ./...
       - name: Test with the race detector and without a network
         run: |
