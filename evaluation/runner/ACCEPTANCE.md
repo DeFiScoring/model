@@ -23,7 +23,7 @@ The four that belong to this session count as implemented only once the pull req
 | #25 | Replay, walk-forward, counterexamples and packet on synthetic data. Concentration limits checked against website commit `fe8ebacd`. | Review by a person. |
 | #26 | Timeline, corrections, delivery, detection comparison and checked explanations on synthetic data. | Review by a person. |
 | #33 | Design, dry run and the recommendation to defer. | A reviewed decision by the owner. |
-| #50 | The committed receipt was repeated in a clean checkout: every output digest is the same. A fifth evaluation set found 19 of 20 incident families. | Review by a person. Acceptance of the limit on short finality stalls, and that limit in the definitions. It depends on #21, #22 and #26. |
+| #50 | The committed receipt was repeated in a clean checkout: every output digest is the same. A fifth evaluation set found 19 of 20 incident families, a sixth set on finality 13 of 14. | Review by a person. Merge of the new finality rule. A stall seen only through one shared upstream gives `none`, and missing finality records can give an alarm. It depends on #21, #22 and #26. |
 
 ## Blocked
 

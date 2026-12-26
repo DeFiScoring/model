@@ -83,6 +83,17 @@ The tool is `eval-answers/solver.py`. It was written for exactly these public ca
 
 **Sixth set, on finality.** `external/anomalies-sixth.mjs` holds 78 tapes in 26 families. An agent wrote it without the classifier, its settings, `DEFINITIONS.md` or its tests. Written down before the first run, after comparing the frozen labels with `DEFINITIONS.md` at commit `9863a972`: no verdict differs, but the start of a stall does. The set starts it after about two missing steps, the definition after more than two. So `epoch_stall`, `irregular_stall` and `long_lag_stall` can show missed ticks at the start without a fault. The labels stay as they are.
 
+First scores of the sixth set:
+
+| | `main` at `3cf2387` | Finality rule at `9863a972`, not merged |
+|---|---|---|
+| Incident families found | 13 of 14 | 13 of 14 |
+| Quiet families without an alarm | 10 of 12 | 11 of 12 |
+| Settled ticks right | 1,898 of 2,054 | 1,930 of 2,054 |
+| False alarms in 17,228 quiet ticks | 114 | 10 |
+
+Two gaps are the same in both. When both nodes share one upstream and finality stops, the verdict is `none`, not an abstention (`shared_upstream_stall`). When finality records are missing for a while, `chain_incident` is given in some ticks (`quiet_finality_records_missing`). With a short history all 974 quiet ticks are abstentions. The tapes are synthetic, so these counts are no error rates for real networks.
+
 | Version | Incident families found in full | Quiet families without a false alarm | Settled ticks right |
 |---|---|---|---|
 | `main` at `194aad0` | 19 of 20 (95% interval 76 to 99%) | 10 of 10 (72 to 100%) | 1,583 of 1,773 |

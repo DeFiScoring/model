@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { recordProblem } from "../../../src/domain/anomalies/observation.mjs";
 import { CASES, FAMILIES, build, scoreTape, setDigest, summarize } from "../../../evaluation/runner/external/anomalies-fifth.mjs";
+import * as sixth from "../../../evaluation/runner/external/anomalies-sixth.mjs";
 
 test("the fifth anomaly set is frozen, valid and consistent", () => {
   assert.equal(CASES.length, 90); assert.equal(setDigest(), "42216dc07bb1051664458bdb2cfbf6e34817bf034235c557467436477449dfda");
@@ -21,4 +22,15 @@ test("the scorer rewards the right verdict only", () => {
 });
 test("the recorded first score belongs to the frozen set", () => {
   const r = JSON.parse(readFileSync(new URL("../../../evaluation/runner/external/anomalies-fifth.first-score.v1.json", import.meta.url), "utf8")); for (const s of r.scores) { assert.equal(s.set_digest, setDigest()); assert.match(s.subject_commit, /^[0-9a-f]{40}$/); assert.deepEqual([s.incident_families_all_found.k, s.incident_families_all_found.n], [19, 20]); }
+});
+test("the sixth set is frozen, valid, and its scorer rewards the right verdict only", () => {
+  const S = sixth; assert.equal(S.CASES.length, 78); assert.equal(S.setDigest(), "195d58a8bca45c4259be71c58576a07348de2be54f906ada2cbd1011a4343f84");
+  for (const c of S.CASES.filter((x) => x.seed === 81)) {
+    const x = S.build(c), at = (l, t) => t > Date.parse(l.from) && t <= Date.parse(l.to), all = (f) => { const out = []; for (const m of ["market.one", "market.two"]) { const subject = `net.synthetic|${m}|metric.level`; for (let t = Date.parse(x.start) + 60_000; t <= Date.parse(x.end); t += 60_000) out.push({ subject, at: new Date(t).toISOString(), category: f(x.labels.find((l) => l.subject === subject && at(l, t))) }); } return out; };
+    assert.ok(x.records.every((r) => recordProblem(r) === null), c.family); assert.equal(new Set(x.records.map((r) => r.id)).size, x.records.length);
+    const right = S.scoreTape(x, all((l) => l?.accept[0] ?? "none")), wrong = S.scoreTape(x, all((l) => (l ? "model_revision" : "chain_incident")));
+    assert.ok(right.labels.every((l) => l.found && l.right === l.ticks) && right.alarms === 0, c.family); assert.ok(wrong.labels.every((l) => !l.found && l.right === 0) && wrong.alarms === wrong.quiet, c.family);
+  }
+  const r = JSON.parse(readFileSync(new URL("../../../evaluation/runner/external/anomalies-sixth.first-score.v1.json", import.meta.url), "utf8"));
+  assert.deepEqual(r.scores.map((s) => [s.set_digest === S.setDigest(), s.incident_families_all_found.k, s.quiet_ticks.alarms]), [[true, 13, 114], [true, 13, 10]]);
 });
