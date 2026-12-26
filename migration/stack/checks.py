@@ -4,7 +4,6 @@ import json
 import os
 import platform
 import re
-import resource
 import signal
 import subprocess
 import sys
@@ -12,6 +11,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -33,7 +33,6 @@ class Run(NamedTuple):
     code: int | None
     out: str
     ms: int
-    peak: int
 
 
 def run(argv: Sequence[str], cwd: Path, env: Mapping[str, str], seconds: float = LIMIT, prefix: Sequence[str] = OFFLINE) -> Run:
@@ -52,7 +51,7 @@ def run(argv: Sequence[str], cwd: Path, env: Mapping[str, str], seconds: float =
         child.wait()
         out.seek(0)
         text = out.read(1 << 27).decode(errors="replace")
-    return Run(code, text, round((time.monotonic() - start) * 1000), resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024)
+    return Run(code, text, round((time.monotonic() - start) * 1000))
 
 
 def named(names: Sequence[str]) -> list[str]:
@@ -116,14 +115,15 @@ def harness(root: Path) -> dict[str, str]:
     return {p.relative_to(root).as_posix(): sha256(p.read_bytes()) for p in files}
 
 
-def environment(home: Path) -> dict[str, str]:
+def environment(home: Path, temporary: Path) -> dict[str, str]:
     """Caches of this user are read, so nothing has to be fetched. Every other variable stays outside."""
     user = Path.home()
     env = {
         "PATH": os.environ["PATH"],
         "HOME": str(home),
         "LANG": "C.UTF-8",
-        "TMPDIR": str(home / "tmp"),
+        # The name of a local socket has at most 107 bytes, so this path has to be short.
+        "TMPDIR": str(temporary),
         "CARGO_HOME": os.environ.get("CARGO_HOME", str(user / ".cargo")),
         "RUSTUP_HOME": os.environ.get("RUSTUP_HOME", str(user / ".rustup")),
         "CARGO_NET_OFFLINE": "true",
@@ -138,14 +138,19 @@ def environment(home: Path) -> dict[str, str]:
         "npm_config_offline": "true",
         "npm_config_ignore_scripts": "true",
     }
-    (home / "tmp").mkdir(parents=True)
+    home.mkdir(parents=True)
     return env
 
 
 class Checks:
     def __init__(self, tree: Path, work: Path, legacy: Path | None, website: Path | None) -> None:
         self.tree, self.work, self.legacy, self.website = tree, work, legacy, website
-        self.env = environment(work / "home")
+        self.temporary = tempfile.TemporaryDirectory(prefix="s", dir="/tmp")  # noqa: S108
+        # Without these a suite skips its tests against the frozen version, the website or another part, and a skip is no pass.
+        beside = {"DSI_LEGACY_REPO": legacy, "DSI_WEBSITE_REPO": website, "DSI_WEBSITE_CHECKOUT": website}
+        beside["DSI_AUTHORITY_BIN"] = tree / "native/rust/target/debug/dsi-authority"
+        self.env = environment(work / "home", Path(self.temporary.name))
+        self.env |= {"DSI_REQUIRE_NODE": "1", **{name: str(path) for name, path in beside.items() if path}}
         self.rows: list[dict[str, Any]] = []
         self.times: list[dict[str, Any]] = []
 
@@ -177,12 +182,10 @@ class Checks:
         self.step("rust-tests", "native/rust", [["cargo", "test", "--locked", "--no-fail-fast"]], cargo)
         self.step("go-lint", "native/go", [[python, "-c", GOFMT], ["go", "vet", "./..."]])
         self.step("go-tests", "native/go", [["go", "test", "-json", "./..."]], go)
-        found = self.work / "junit.xml"
-        self.step("python-lint", "native/python", [["uv", "sync", "--locked"], ["uv", "run", "--no-sync", "ruff", "check", "."]])
-        self.step("python-tests", "native/python", [["uv", "run", "--no-sync", "pytest", "-q", f"--junitxml={found}"]], lambda _: junit(found))
-        evaluator = [["uv", "sync", "--locked"], ["uv", "run", "--no-sync", "python", "-m", "unittest", "discover", "-s", "tests", "-t", "."]]
-        self.step("evaluator-tests", "native/python/eval", evaluator, unittest)
-        self.step("typescript-tests", "native/typescript", [["npm", "ci"], ["npm", "run", "check"]], tap)
+        # Three suites that use one processor each. Everything before and after them runs alone, because some tests measure time.
+        with ThreadPoolExecutor(3) as pool:
+            for done in [pool.submit(suite) for suite in (self.python, self.evaluator, self.typescript)]:
+                done.result()
         self.step("migration-tests", ".", [[python, "-m", "unittest", "discover", "-s", "migration", "-p", "test_*.py"]], unittest)
         # The tree gets a commit here, because an installation is built from a clean checkout only.
         if recalculated:
@@ -211,6 +214,20 @@ class Checks:
         ]
         self.step("contracts", ".", contracts if self.legacy else [])
         self.scenarios(dsi if installed else None)
+
+    def python(self) -> None:
+        found = self.work / "junit.xml"
+        self.step("python-lint", "native/python", [["uv", "sync", "--locked"], ["uv", "run", "--no-sync", "ruff", "check", "."]])
+        self.step("python-tests", "native/python", [["uv", "run", "--no-sync", "pytest", "-q", f"--junitxml={found}"]], lambda _: junit(found))
+
+    def evaluator(self) -> None:
+        # Until the cutover this suite also asks the JavaScript of the tree, which needs its packages.
+        old = [["npm", "ci", "--prefix", str(self.tree)]] if (self.tree / "package.json").exists() else []
+        tests = ["uv", "run", "--no-sync", "python", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
+        self.step("evaluator-tests", "native/python/eval", [*old, ["uv", "sync", "--locked"], tests], unittest)
+
+    def typescript(self) -> None:
+        self.step("typescript-tests", "native/typescript", [["npm", "ci"], ["npm", "run", "check"]], tap)
 
     def scenarios(self, dsi: Path | None) -> None:
         """The scenarios of this harness, not those of the tree. Each prints one line of JSON with its name and result."""
@@ -246,7 +263,8 @@ def rehearse(source: Path, manifest: dict[str, Any], work: Path, legacy: Path | 
     found, connected = audit(work / "tree"), joints(work / "tree")
     mine, theirs = harness(ROOT), harness(work / "tree")
     checks = Checks(work / "tree", work, legacy, website)
-    checks.all(any(m["recalculated"] for m in one["merges"]))
+    with checks.temporary:
+        checks.all(any(m["recalculated"] for m in one["merges"]))
     merges = [{k: v for k, v in m.items() if k != "recalculated" or v} for m in one["merges"]]
     return seal(
         {
