@@ -123,6 +123,8 @@ test("the ends of each allowed range, and just outside", () => {
 });
 test("the lowest health factor of several positions, when one of them has no number at all", () => {
   const blank = { id: "u", current: { liquidatable: null, health: { lower: null, upper: null } } }, half = { id: "h", current: { liquidatable: false, health: { lower: "2", upper: null } } };
+  // A certain breach whose debt has no upper end: its health factor is below 1/2, and nobody knows how far.
+  const worse = { id: "w", current: { liquidatable: true, health: { lower: null, upper: "1/2" } } }; assert.deepEqual([positions([good("a", "3"), worse], all).state, positions([good("a", "3"), worse], all).lowest_health], ["breach", { exact: null, at_most: "1/2" }]); const only = { id: "w", current: { liquidatable: true, health: { lower: null, upper: null } } }; assert.deepEqual(positions([good("a", "3"), only], all).lowest_health, { exact: null, at_most: "3" });
   assert.deepEqual(positions([good("a", "3"), good("b", "3/2"), blank], all).lowest_health, { exact: null, at_most: "3/2" }); assert.deepEqual(positions([good("a", "3"), half], all).lowest_health, { exact: null, at_most: "3" }, "2 is possible for the second one"); assert.deepEqual([positions([good("a", "3"), half], all).state, positions([good("a", "3"), blank], all).state], ["no_breach", "undetermined"]);
 });
 
