@@ -43,4 +43,4 @@ These vectors found one mistake in the port: the expression engine counts `é` a
 
 - `wire/schemas` and `wire/exit-codes.v1.json` are copies, because `go:embed` cannot leave the module. A test compares them with `contracts/`.
 - The envelope of `bridge` is a draft (`v0`) until #108 publishes the shared one. No real authority or Python service has answered yet. The tests use a stand-in.
-- The CI workflow does not run these tests yet. That file belongs to #110.
+- CI (`Go`) runs everything with the race detector and with loopback only. A skipped test fails it. `golangci-lint` runs by hand.

@@ -1,0 +1,72 @@
+name: Go
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: native/go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/go/go.mod
+          cache-dependency-path: native/go/go.sum
+      # Only the tests of the repair workflow use it. They run a small JavaScript project, as the website is one. The Go programs do not need it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: go mod download && go mod verify
+      - name: Build, format and vet offline
+        env:
+          GOPROXY: "off"
+          GOFLAGS: -mod=readonly
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go vet ./...
+          go build ./...
+      - name: Test with the race detector and without a network
+        run: |
+          # Only loopback exists in this network, so a test cannot reach a real service.
+          sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" -- env "$@"' "$USER" \
+            PATH="$PATH" HOME="$HOME" GOPROXY=off GOFLAGS=-mod=readonly DSI_REQUIRE_NODE=1 \
+            go test -race -json ./... > "$RUNNER_TEMP/go.json" || failed=1
+          python3 - "$RUNNER_TEMP/go.json" <<'PY'
+          import collections, json, sys
+          counts, bad, text = collections.Counter(), [], collections.defaultdict(list)
+          for line in open(sys.argv[1], encoding="utf-8"):
+              e = json.loads(line)
+              key = (e.get("Package") or e.get("ImportPath"), e.get("Test"))
+              if e["Action"] in ("output", "build-output"):
+                  text[key].append(e["Output"])
+              elif e["Action"] in ("pass", "fail", "skip") and e.get("Test"):
+                  counts[e["Action"]] += 1
+              if e["Action"] in ("fail", "build-fail") or e["Action"] == "skip" and e.get("Test"):
+                  bad.append(key)
+          for key in bad:
+              print(*key, "".join(text[key][-60:]), sep="\n")
+          print(dict(counts))
+          # A skipped test is not a pass, and neither is a run without tests.
+          sys.exit(1 if bad or not counts["pass"] else 0)
+          PY
+          test -z "${failed:-}"
