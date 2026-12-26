@@ -8,6 +8,12 @@ const WORDS = /^(?:sk|xapp|glpat|pypi)(?:[-_]+(?:[a-z]+|v?\d{1,4}))*[-_]*$/, WOR
 const SECRETS = [
   ["private_key", /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g],
   ["token", /(?<![A-Za-z0-9])(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|xapp-[\w-]{10,}|glpat-[\w-]{16,}|npm_[A-Za-z0-9]{30,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|ya29\.[\w-]{20,}|GOCSPX-[\w-]{16,}|glrt-[\w-]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|hf_[A-Za-z0-9]{20,}|pypi-[\w-]{20,}|dop_v1_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9+/=]{16,}|shp(?:at|ss|ca)_[A-Za-z0-9]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}(?:\.[\w-]*)*)/g, (m) => (WORDS.test(m) && WORD.test(m) ? m : "[token]")],
+  ["token", /(?<![A-Za-z0-9])\d{8,10}:[\w-]{35}(?![\w-])/g],
+  ["token", /(?<![\w-])[MNO][\w-]{22,27}\.[\w-]{6}\.[\w-]{27,45}(?![\w-])/g],
+  // A name and a password in base64. Words such as "Basic configuration" have no colon inside.
+  ["authorization", /\bbasic[ \t]+[A-Za-z0-9+/]{8,1000}={0,2}/gi, (m) => (Buffer.from(m.replace(/^basic[ \t]+/i, ""), "base64").toString("latin1").match(/^[\x20-\x7e]+:[\x20-\x7e]*$/) ? "[authorization]" : m)],
+  // In a sentence only a value with a digit counts, so "the password is required" stays.
+  ["credential", /\b(?:password|passphrase|secret|token|api key|access key|private key)[ \t]+(?:is|was)[ \t]*:?[ \t]*["'`]?(?=[^\s"'`]{0,200}\d)[^\s"'`]{6,}/gi],
   ["bearer", /\bbearer[ \t]+(?=[A-Za-z._~+/-]{0,200}\d)[A-Za-z0-9._~+/-]{16,}=*/gi],
   ["webhook", /https?:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[^\s)>\]]*/gi],
   ["authorization", /\b(?:authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\n]+/gi],
@@ -29,7 +35,9 @@ const HIDDEN = /[\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e\u
 const inCode = (text) => { let fence = null; return text.split("\n").some((l) => { const f = /^[ \t>]{0,12}(`{3,}|~{3,})/.exec(l)?.[1]; if (f && !fence) fence = f; else if (f && f[0] === fence[0] && f.length >= fence.length) fence = null; if (l.includes("<!--") && (fence || /^(?: {4}|\t)/.test(l) || l.includes("\\<!--") || l.includes("``"))) return true; let ticks = 0; const parts = l.split("<!--"); return parts.slice(0, -1).some((x) => { ticks += x.split("`").length - 1; return ticks % 2 === 1; }); }); };
 
 /** The same for a code span over several lines of one paragraph, and for an attribute or a link in angle brackets. */
-const inSpan = (text) => /<[a-z][^<>]*<!--/i.test(text) || text.split(/\n[ \t]*\n/).some((p) => { const last = p.lastIndexOf("`"); let ticks = 0, at = 0; return p.split("<!--").slice(0, -1).some((x) => { ticks += x.split("`").length - 1; at += x.length + 4; return ticks % 2 === 1 && last >= at; }); });
+// A link or a link definition: its address, and its title in quotes or brackets, also with a line break before it. Each part ends at a mark or has a limit.
+const LINKED = /\](?:\(|:)[ \t\n]{0,20}(?:[^\s()<][^\s()]{0,2000}?<!--|(?:<[^<>\n]{0,2000}>|[^\s<][^\s]{0,2000})[ \t\n]{1,20}(?:"(?:[^"\\]|\\[^])*?<!--|'(?:[^'\\]|\\[^])*?<!--|\((?:[^()\\]|\\[^])*?<!--))/;
+const inSpan = (text) => /<[a-z][^<>]*<!--/i.test(text) || /<[a-z][^<>]{0,500}?=[ \t]{0,5}(?:"[^"]*<!--|'[^']*<!--)/i.test(text) || LINKED.test(text) || text.split(/\n[ \t]*\n/).some((p) => { const last = p.lastIndexOf("`"); let ticks = 0, at = 0; return p.split("<!--").slice(0, -1).some((x) => { ticks += x.split("`").length - 1; at += x.length + 4; return ticks % 2 === 1 && last >= at; }); });
 
 /** @returns {{ text: string, redactions: string[], truncated: boolean }} */
 export function sanitize(value, max = 500) {
