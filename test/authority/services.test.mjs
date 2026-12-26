@@ -21,7 +21,7 @@ import { context, D, makeKeys, request, SHA, signer, target, trustPolicy, world 
 async function submission(t) {
   const h = reviewHarness(t); const c = h.candidate(); const r = await h.verify(c); const parts = h.parts(c, r); const keys = makeKeys();
   const model = (id, roles) => ({ identity: id, kind: 'model', roles, status: 'active' });
-  const ledger = Ledger.install({ authority: h.authority, policy: trustPolicy(keys, { principals: { 'agent-a': model('agent-a', ['python-ml-engineer', SUBMITTER]), 'agent-b': model('agent-b', ['independent-code-reviewer']), 'agent-c': model('agent-c', [SUBMITTER]) } }) });
+  const ledger = Ledger.install({ authority: h.authority, policy: trustPolicy(keys, { principals: { 'agent-a': model('agent-a', ['python-ml-engineer', SUBMITTER]), 'agent-b': model('agent-b', ['independent-code-reviewer']), 'agent-c': model('agent-c', [SUBMITTER]), 'agent-d': model('agent-a', [SUBMITTER]) } }) });
   const broker = new Broker({ authority: h.authority, principals: ledger.trust.brokerPrincipals(), tools: TOOLS, approvals: ledger.brokerApprovals() });
   const github = new MockGitHub({ heads: { [REPO]: { main: h.sha } } }); const approve = signer({ ledger, clock: h.clock, keys });
   const bundle = buildBundle(parts, { verifiers: h.verifiers, now: h.clock.t, withdrawn: h.withdrawn }); let n = 0;
@@ -144,4 +144,9 @@ test('receipt keys come from the same policy', (t) => {
   assert.deepEqual(directKeys(w.ledger.trust, w.clock.t + 31 * 86_400_000), {});
   const { key_id } = keys['tool-verifier']; const b = w.broker(); assert.equal(b.withdrawn('tool-verifier', key_id), false);
   b.revoke({ kind: 'signing-key', id: key_id, by: 'owner-1', reason: 'stolen' }); assert.deepEqual([b.withdrawn('tool-verifier', key_id), b.withdrawn('tool-verifier')], [true, false]);
+});
+
+test('submission: the author under a second name does not submit, also when nobody recorded who wrote', async (t) => {
+  const s = await submission(t); const out = await s.submit(s.prepare({}, 'agent-d'));
+  assert.deepEqual([out.status, out.code, s.github.pulls.length], ['not_done', 'submitter_not_independent', 0]);
 });
