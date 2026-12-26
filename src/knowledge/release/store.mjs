@@ -69,6 +69,8 @@ export function openReleaseStore({ dir, watermark, keyring, channel, exclusion, 
     if (!(bytes instanceof Uint8Array) || bytes.length !== entry.size || `sha256:${sha256(bytes)}` !== entry.digest) fail("object_digest_mismatch");
     const record = checkRecord(parseCanonical(bytes, "record_malformed"));
     if (record.record_id !== entry.record_id || canonical(record.provenance) !== canonical(entry.admission)) fail("record_mismatch");
+    // A signature proves who sent the release, and not that a person admitted the record. Test records stay in the test channel.
+    if (channel !== "synthetic" && record.data.decision_checked !== true) fail("admission_not_proven");
     return { record, digest: entry.digest };
   }
   /** Every generation on disk, for finding what was once served. The directory name pins the content. */

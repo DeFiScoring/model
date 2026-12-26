@@ -26,7 +26,7 @@ const id = (x) => typeof x === "string" && x.length <= 128 && ID.test(x);
 const block = (n) => Number.isSafeInteger(n) && n >= 0;
 const label = (s) => typeof s === "string" && s.length > 0 && s.length <= 200;
 
-function checkAddress(a, sources, bad) {
+export function checkAddress(a, sources, bad) {
   if (hasExactly(a, ["unknown"])) { if (!label(a.unknown)) bad("address: an unknown needs a reason"); return; }
   if (hasExactly(a, ["synthetic"])) { if (!id(a.synthetic)) bad("address: synthetic reference"); return; }
   // An address is copied from a named source. It is never typed from memory or generated.

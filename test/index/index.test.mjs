@@ -324,3 +324,47 @@ test("other usual places of evaluation answers are not indexed, and code about e
   for (const p of ["evals/a.js", "eval/a.js", "test/evals/a.js", "pkg/evaluation/a.js", "packages/core/evals/a.js", "src/answers/a.json", "x/answer_key/a.json", "x/answer_key.json", "x/answer-key-2.json", "x/answer-keys"]) assert.equal(why(p), "restricted-heldout", p);
   for (const p of ["src/evaluation/keep.js", "src/evaluator.js", "src/answers.js", "src/answer-keyboard.js", "src/eval.js"]) assert.equal(why(p), null, p);
 });
+
+// Session 02 reviewed this index without having written it, removed 28 guards one by one, and found eight that no test missed.
+test("an imported name with two definitions in one file is a gap and gets no call", (t) => {
+  const r = syntheticRepo(t);
+  const { index } = buildIndex({ repo: r.dir, name: NAME, rev: r.commit({ "two.js": "function go() { return 1; }\nfunction go() { return 2; }\nexport { go };\n", "use.js": 'import { go } from "./two.js";\ngo();\n' }) });
+  assert.ok(gaps(index, "duplicate-symbol").some((u) => u.from.path === "use.js"));
+  assert.ok(!has(index, "calls", at("use.js"), () => true));
+});
+
+test("exports that lead in a circle and a table with a computed name are gaps", (t) => {
+  const r = syntheticRepo(t);
+  const { index } = buildIndex({ repo: r.dir, name: NAME, rev: r.commit({
+    "a.js": 'export { go } from "./b.js";\n', "b.js": 'export { go } from "./a.js";\n', "use.js": 'import { go } from "./a.js";\ngo();\n',
+    "src/any.js": "export const all = (db, name) => db.prepare(`SELECT id FROM ${name}`).all();\n",
+  }) });
+  assert.ok(gaps(index, "export-cycle").some((u) => u.from.path === "use.js"));
+  assert.ok(gaps(index, "computed-table").some((u) => u.from.path === "src/any.js"));
+});
+
+test("a path that leaves its directory is not read, and a fixture does not count as tested code", (t) => {
+  const p = compilePolicy(DEFAULT_POLICY), blob = (file) => p.excluded({ path: file, validPath: true, type: "blob", mode: "100644", bytes: 1 });
+  for (const file of ["../a.js", "src/../a.js", "src/./a.js", "src/a\u0000.js", "src\\a.js"]) assert.equal(blob(file), "unsafe-path", JSON.stringify(file));
+  assert.equal(blob("src/..a.js"), null);
+  const r = syntheticRepo(t);
+  const { index } = buildIndex({ repo: r.dir, name: NAME, rev: r.commit({ "test/fixtures/data.js": "export const data = () => 1;\n", "test/a.test.mjs": 'import { data } from "./fixtures/data.js";\ndata();\n' }) });
+  assert.ok(has(index, "calls", at("test/a.test.mjs"), at("test/fixtures/data.js", "data")));
+  assert.ok(!index.edges.some((e) => e.type === "tested-by"));
+});
+
+test("a citation keeps to the bytes of its file and of its blob", (t) => {
+  const r = syntheticRepo(t), rev = r.commit(BASE), { index } = buildIndex({ repo: r.dir, name: NAME, rev }), size = Buffer.byteLength(BASE["src/plugin.js"]);
+  for (const range of [{ start: -1, end: 3 }, { start: 0, end: size + 1 }, { start: 3, end: 3 }]) assert.throws(() => cite(r.dir, index, "src/plugin.js", range), (e) => e.code === "bad_range");
+  const c = cite(r.dir, index, "src/plugin.js", { start: 0, end: size });
+  assert.equal(resolveCitation(r.dir, NAME, c).ok, true);
+  assert.deepEqual([resolveCitation(r.dir, NAME, { ...c, blob: index.files["src/store.js"].blob }).ok, resolveCitation(r.dir, NAME, { ...c, end_byte: size + 5 }).ok], [false, false]);
+});
+
+test("a removed migration reaches the readers of a table that another migration still defines", (t) => {
+  const r = syntheticRepo(t), more = "migrations/0002_more.sql";
+  const a = buildIndex({ repo: r.dir, name: NAME, rev: r.commit({ ...BASE, [more]: "ALTER TABLE scores ADD COLUMN note TEXT;\n" }) });
+  const b = updateIndex(a, { repo: r.dir, rev: r.commit({ [more]: null }) });
+  assert.deepEqual(b.delta.changed, [more]);
+  assert.ok(b.delta.invalidated.includes("src/store.js"));
+});

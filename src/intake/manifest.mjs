@@ -7,7 +7,7 @@ export const MANIFEST_SCHEMA = "dsi.export-manifest.v1";
 export const SOURCE_STATES = Object.freeze(["proposed", "verified", "rejected", "superseded", "unclassified"]);
 export const ACCESS = Object.freeze(["programme-internal", "restricted", "withheld", "public"]);
 const MEMBER_REQUIRED = ["path", "bytes", "sha256", "source_key", "revision", "modified_at", "parent_key", "access_class", "disposition", "source_state"];
-const MEMBER_OPTIONAL = ["original_ids", "supersedes", "aliases", "tabs", "family", "eval_holdout"];
+const MEMBER_OPTIONAL = ["original_ids", "supersedes", "aliases", "tabs", "family", "eval_holdout", "attribution"];
 const TOP = ["schema", "version", "export_id", "exported_at", "exported_by", "members"];
 /** Names of fields that hold a credential in common formats, in any spelling: apiKey, api_key, API-KEY. */
 const CREDENTIAL_WORDS = ["token", "secret", "password", "passwd", "credential", "privatekey", "apikey", "clientid"];
@@ -15,6 +15,9 @@ function credentialName(key) {
   const parts = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/), joined = parts.join("");
   return parts.includes("auth") || CREDENTIAL_WORDS.some((w) => joined.includes(w));
 }
+/** What the source says about itself. `licence` is a statement by the source. Only a reviewed grant permits a use. */
+const ATTRIBUTION = ["author", "publisher", "published_at", "licence"];
+const attribution = (a) => a === undefined || (hasExactly(a, ATTRIBUTION) && ATTRIBUTION.every((k) => a[k] === null || (k === "published_at" ? isUtc(a[k]) : typeof a[k] === "string" && a[k].trim() !== "" && a[k].length <= 200)));
 const ids = (a) => a === undefined || (Array.isArray(a) && a.length <= 200 && a.every((x) => typeof x === "string" && x && x.length <= 200));
 
 function walk(v, visit, depth = 0) {
@@ -42,6 +45,7 @@ export function checkManifest(bytes) {
     if (x.modified_at !== null && !isUtc(x.modified_at)) fail("manifest_malformed", "modified_at");
     if (!ACCESS.includes(x.access_class) || !["import", "hold"].includes(x.disposition) || !SOURCE_STATES.includes(x.source_state)) fail("manifest_malformed", "classification");
     if (![x.original_ids, x.aliases, x.supersedes].every(ids)) fail("manifest_malformed", "identifiers");
+    if (!attribution(x.attribution)) fail("manifest_malformed", "attribution");
     if (x.tabs !== undefined && !(isObj(x.tabs) && Object.values(x.tabs).every((t) => isObj(t) && ["import", "hold", "out-of-scope"].includes(t.disposition) && unknownKeys(t, ["disposition", "id_column", "state_column", "header", "reviewer", "reviewed_at", "hidden_reviewed"]).length === 0))) fail("manifest_malformed", "tabs");
     // The exporter cannot release a tab alone. A second person decides, by name and date.
     for (const t of Object.values(x.tabs ?? {})) if (t.disposition === "import") {
@@ -52,7 +56,7 @@ export function checkManifest(bytes) {
     if (versions.has(v)) fail("member_duplicate_source", "one source revision listed twice");
     versions.add(v);
   }
-  walk(m.members.map(({ path, original_ids, aliases }) => ({ path, original_ids, aliases })), (s) => { if (PRIVATE_LOCATION.test(s)) fail("manifest_private_location"); });
+  walk(m.members.map(({ path, original_ids, aliases, attribution: a }) => ({ path, original_ids, aliases, attribution: a ?? null })), (s) => { if (PRIVATE_LOCATION.test(s)) fail("manifest_private_location"); });
   return m;
 }
 

@@ -49,3 +49,8 @@ test("finds private locators, credentials, links and private paths", () => {
   assert.deepEqual(checkFiles(ownership, [file("docs/private/a.md")]).map((f) => f.problem), ["private_path"]);
   assert.deepEqual(checkFiles(ownership, [file("docs/a.md", "See https://drive.google.com for access.")]), []);
 });
+
+test("a committed package that would replace a locked dependency is found", () => {
+  for (const p of ["src/contracts/node_modules/ajv/dist/2020.js", "node_modules/ajv/package.json", "src/lib/Node_Modules/a/index.js"]) assert.ok(checkFiles(ownership, [file(p)]).some((f) => f.problem === "installed_package"), p);
+  for (const p of ["src/lib/node_modules.mjs", "docs/my-node_modules/a.md", "src/index/modules/a.mjs"]) assert.ok(!checkFiles(ownership, [file(p)]).some((f) => f.problem === "installed_package"), p);
+});
