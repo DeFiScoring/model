@@ -30,3 +30,16 @@ export function slippagePpm(amount, reserveIn, reserveOut) { const out = amountO
  * fraction. `price` is units of b for one unit of a, as a decimal string.
  */
 export function againstHolding(first, now, price) { const p = R.parse(price), value = (x) => R.add(R.mul(R.rat(x.a), p), R.rat(x.b)), held = value(first); need(held.n > 0n, "nothing_held"); return R.toString(R.div(R.sub(value(now), held), held)); }
+/** Shares that the protocol mints for itself: one sixth of the growth of sqrt(k) since `lastK`. See METHODS["amm-protocol-fee"]. */
+export function protocolFeeShares({ a, b, supply }, lastK) {
+  need(typeof lastK === "bigint" && lastK >= 0n, "last_k_required"); if (lastK === 0n) return 0n; const now = isqrt(u256(a * b)), then = isqrt(lastK);
+  return now > then ? u256(supply * (now - then)) / (now * 5n + then) : 0n;
+}
+/**
+ * Two values of all reserves at outside prices (any common scale). See METHODS["amm-reserve-value"].
+ *   spot   what the reserves would fetch now. One large swap can raise it.
+ *   fair   what they are worth once traders have moved the pool to those prices. Only k counts, so a swap cannot move it beyond its own fee.
+ */
+export function reserveValue({ a, b }, priceA, priceB) { positive(a, b, priceA, priceB); return { spot: a * priceA + b * priceB, fair: 2n * isqrt(a * b * priceA * priceB) }; }
+/** Reserves once the pool's own price is `priceA` over `priceB`, without fees. Both are rounded down, so k is never overstated. */
+export function reservesAt({ a, b }, priceA, priceB) { positive(a, b, priceA, priceB); return { a: isqrt((a * b * priceB) / priceA), b: isqrt((a * b * priceA) / priceB) }; }

@@ -8,6 +8,7 @@
 // DSI admission is always "research_only". `product_admission` repeats the
 // product's recorded decision and is never derived or upgraded here.
 
+import { refusal } from "../replay/lib/refuse.mjs";
 import { instant } from "../replay/lib/evidence.mjs";
 
 const s = (repository, commit, path) => Object.freeze({ repository: `https://github.com/${repository}`, commit, path, read_on: "2026-12-24" });
@@ -83,7 +84,7 @@ export function network(id) {
 /** The regime in force. Ambiguity about which side of a change a block lies on is an error, not a guess. */
 export function regimeAt(id, at = {}) {
   const n = network(id);
-  if (n.replay === "unsupported") throw new RangeError(`unsupported_network:${id}`);
+  if (n.replay === "unsupported") throw refusal(RangeError, "unsupported_network", id);
   let current = n.regimes[0];
   for (const r of n.regimes.slice(1)) {
     if (r.from.epoch !== undefined) {

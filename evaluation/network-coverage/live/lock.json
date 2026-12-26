@@ -26,6 +26,7 @@
     "worker/lib/prices.js": "86fd41146e5339802bbf1985d149b41cada4ea1f69a2340e2a4972453e7f01a0",
     "worker/lib/providers.js": "f6353c106a60b4dbbadc8273b863155d0aa7507b296440d86932ad0e5f568711",
     "worker/lib/score-freshness.js": "77365430b2fc3ad3df45203705eef0a331e98380b66bd151dd787bacf4585895",
+    "worker/lib/score-inputs.js": "f85845707f8aab121e2aa15e456e1360ceeb4aff44ff22b1ad09ab264980061f",
     "worker/lib/score.js": "a8a0a309a2f0a4895872e42f832bd2deac75f98577f1e103f92fb26d1e6dc92e",
     "worker/lib/scoring-fetch.js": "8b7a069e11892c30d6e509bd0c62765892d4c0178599e879b41ba29d6dd03d87",
     "worker/lib/spam-filter.js": "067724ad1811d0338fe85b6a8d3fcb8c401267f98e68f7a49351637c0db10f6a",

@@ -43,21 +43,23 @@ export function createLedger({ maxAgeSeconds, allowedLicences }) {
 
   function tick(s, t) { const v = instant(t, "known_at"); if (s.clock !== null && v < s.clock) throw new RangeError("known_at_went_backwards"); s.clock = v; }
 
-  /** All-or-nothing. `interruptAfter` injects a crash after that many writes. */
+  const byKey = new Map(); // key -> its rows. Rows are only ever added, so this never needs repair.
+
+  /** All-or-nothing: everything new is collected first and joined in one step at the end. `interruptAfter` injects a crash after that many writes. */
   function deliver({ attempt_id, known_at, items, checkpoint, interruptAfter = Infinity }) {
-    const next = structuredClone(state);
+    const next = { rows: [], dead: [], clock: state.clock }, added = new Map();
     let writes = 0;
     const wrote = () => { if (++writes > interruptAfter) throw new Error("injected_interruption"); };
     const facts = items.map((i) => (itemProblem(i) ? { bad: itemProblem(i), raw: digest(i ?? null) } : factOf(i)));
     const batch = digest(facts.map(canonical).sort());
-    const prior = next.attempts[attempt_id];
-    if (prior) return prior.batch === batch ? { result: "replayed", counts: prior.counts } : { result: "refused", reason: "attempt_id_reused" };
+    const prior = state.attempts[attempt_id];
+    if (prior) return prior.batch === batch ? { result: "replayed", counts: { ...prior.counts } } : { result: "refused", reason: "attempt_id_reused" };
     tick(next, known_at);
     const counts = { new: 0, revision: 0, duplicate: 0, late_revision: 0, dead: 0 };
     // Work in a canonical order, so arrival order inside a batch cannot matter.
     for (const f of [...facts].sort((a, b) => (canonical(a) < canonical(b) ? -1 : 1))) {
       if (f.bad) { counts.dead++; next.dead.push({ attempt_id, known_at, reason: f.bad, raw: f.raw }); wrote(); continue; }
-      const key = keyOf(f), revs = next.rows.filter((r) => r.key === key);
+      const key = keyOf(f), revs = [...(byKey.get(key) ?? []), ...(added.get(key) ?? [])];
       const same = revs.find((r) => r.fact.source_revision === f.source_revision);
       if (same) {
         if (canonical(same.fact) === canonical(f)) counts.duplicate++;
@@ -66,11 +68,16 @@ export function createLedger({ maxAgeSeconds, allowedLicences }) {
       }
       const newest = Math.max(0, ...revs.map((r) => r.fact.source_revision));
       if (!revs.length) counts.new++; else if (f.source_revision > newest) counts.revision++; else counts.late_revision++;
-      next.rows.push({ key, known_at, fact: f, fact_digest: digest(f) }); wrote();
+      const row = { key, known_at, fact: structuredClone(f), fact_digest: digest(f) }; next.rows.push(row); if (added.has(key)) added.get(key).push(row); else added.set(key, [row]); wrote();
     }
-    next.attempts[attempt_id] = { batch, counts }; wrote();
-    if (checkpoint) { next.checkpoints[checkpoint.stream] = checkpoint.cursor; wrote(); }
-    state = next;
+    wrote(); // the attempt
+    const cursor = checkpoint && structuredClone(checkpoint.cursor); if (checkpoint) wrote();
+    // Nothing below can fail, so a crash above leaves no trace.
+    for (const row of next.rows) state.rows.push(row);
+    for (const [key, rows] of added) { if (byKey.has(key)) byKey.get(key).push(...rows); else byKey.set(key, rows); }
+    for (const d of next.dead) state.dead.push(d);
+    state.attempts[attempt_id] = { batch, counts: { ...counts } }; state.clock = next.clock;
+    if (checkpoint) state.checkpoints[checkpoint.stream] = cursor;
     return { result: counts.dead ? (counts.dead === facts.length ? "failed" : "partial") : "applied", counts };
   }
 

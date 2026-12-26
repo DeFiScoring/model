@@ -27,15 +27,14 @@ const uniq = (xs) => [...new Set(xs)].sort(compare);
 
 export function assess(S, net, { at: T, known_by: K = T, calibration, config, gaps = {} }) {
   const cal = calibration.subjects[S.key], netCal = calibration.networks[S.network], hold = config.hold_ticks * config.tick_ms;
-  const lineage = (kind, name) => calibration.upstreams[`${S.network}|${kind}:${name}`] ?? null;
+  const kin = kinship(S, net, calibration, { K, gaps }), lineage = (kind, name) => kin(T).group(`${kind}:${name}`);
   const heights = Object.keys(cal?.providers ?? {}).flatMap((p) => { const x = heightOf(S.providers[p], T), group = lineage("provider", p); return x && group ? [{ group, number: x.block.number, evidence: cite(x, "higher_block") }] : []; });
-  const chain = readChain(net, netCal, lineage, heights, { T, K, hold, floor: config.lag_floor_blocks, gaps });
+  const chain = readChain(net, netCal, kin, heights, { T, K, hold, floor: config.lag_floor_blocks, missed: config.finality_missed, gaps });
   const base = { schema: "dsi.anomaly-verdict/1", subject: S.key, at: iso(T), known_by: iso(K), calibration: calibration.digest };
   const done = (v) => finish(base, v);
   if (!cal || !cal.unit || !cal.protocol) return done({ category: "insufficient_evidence", cause: !cal ? "no_calibration" : cal.unit ? "protocol_not_established" : "unit_not_established", alternatives: rivals(), evidence: newest(S, T, K), findings: [], features: {} });
 
   const views = Object.keys(cal.providers).sort(compare).map((p) => readProvider(p, S.providers[p], cal, net, chain, { T, K, hold, config, gaps, group: lineage("provider", p) }));
-  joinClaims(views);
   const features = Object.fromEntries(views.map((v) => [v.p, v.features]));
   const findings = [];
 
@@ -49,6 +48,8 @@ export function assess(S, net, { at: T, known_by: K = T, calibration, config, ga
     else findings.push({ category: "insufficient_evidence", cause: "unconfirmed_reorganization", alternatives: ["chain_incident", "provider_incident"], evidence });
   }
   if (chain.stalled) findings.push({ category: "chain_incident", cause: "chain_halt", certainty: chain.stalled.groups.length > 2 ? "high" : "limited", evidence: chain.stalled.evidence });
+  else if (chain.finality && !chain.finality.sure) findings.push({ category: "insufficient_evidence", cause: "finality_rhythm_not_established", alternatives: ["chain_incident"], evidence: chain.finality.evidence });
+  else if (chain.finality?.alone) findings.push({ category: "insufficient_evidence", cause: "finality_seen_by_one_source", alternatives: ["chain_incident", "provider_incident"], evidence: chain.finality.evidence });
   else if (chain.finality) findings.push({ category: "chain_incident", cause: "finality_stall", certainty: chain.finality.groups.length > 2 ? "high" : "limited", evidence: chain.finality.evidence });
   if (chain.conflict) findings.push({ category: "unknown", cause: "chain_state_conflict", alternatives: ["chain_incident", "provider_incident"], evidence: chain.conflict });
 
@@ -130,16 +131,30 @@ function heightOf(P, T) {
 }
 /** The value as compared: without the share by which this provider was always off. */
 const level = (n, c) => (c.offset_ppm ? (n * 1_000_000n) / BigInt(1_000_000 + c.offset_ppm) : n);
-/** A provider that now names the upstream of another one is no longer independent of it. A claim never adds independence. */
-function joinClaims(views) {
-  const parent = new Map(), find = (g) => { while (parent.has(g)) g = parent.get(g); return g; };
-  for (const v of views) if (v.group !== null && v.claim) { const [a, b] = [find(v.group), find(v.claim)].sort(compare); if (a !== b) parent.set(b, a); }
-  for (const v of views) if (v.group !== null) v.group = find(v.group);
+/**
+ * Who is independent of whom at time t. It starts from the calibration window. A provider or node that names
+ * another upstream than it had is joined to everybody behind either one. So a claim never adds independence.
+ */
+function kinship(S, net, calibration, { K, gaps }) {
+  const own = `${S.network}|`, base = Object.entries(calibration.upstreams).filter(([k, group]) => k.startsWith(own) && group !== null).map(([k, group]) => [k.slice(own.length), group]), at = new Map();
+  const claimed = (who, t) => {
+    const cut = who.indexOf(":"), name = who.slice(cut + 1);
+    if (who.slice(0, cut) === "source") { const s = net?.sources[name], c = s?.claims.findLast((x) => x.known <= t); if (s && !c && s.lost.claims !== undefined) gaps.evicted = true; return c?.upstream ?? null; }
+    const slots = S.providers[name]?.slots ?? []; for (let i = lastSlot(slots, t); i >= 0; i--) if (contentAt(slots[i], t)) return contentAt(slots[i], K).upstream;
+    return null;
+  };
+  const build = (t) => {
+    const parent = new Map(), find = (g) => { while (parent.has(g)) g = parent.get(g); return g; }, join = (x, y) => { const [a, b] = [find(x), find(y)].sort(compare); if (a !== b) parent.set(b, a); };
+    const groups = new Map(base), all = new Set(groups.values()); for (const [who, group] of base) { const c = claimed(who, t); if (c) { all.add(c); join(group, c); } }
+    const group = (who) => (groups.has(who) ? find(groups.get(who)) : null);
+    return { group, /** Every upstream that can be behind this one, with one more that a report names. */ names: (who, also) => { const g = group(who), more = also ? find(also) : g; return g === null ? [] : uniq([...all, ...(also ? [also] : [])].filter((x) => [g, more].includes(find(x)))); } };
+  };
+  return (t) => at.get(t) ?? at.set(t, build(t)).get(t);
 }
 
 /** Heads, stalls, finality and reorganizations as known. Two reports count twice only with two upstreams. */
-function readChain(net, cal, lineage, heights, { T, K, hold, floor, gaps }) {
-  const out = { head: null, advancing: [], stalled: null, finality: null, conflict: null, reorgs: [], finalized: [], gone: new Set() }, sources = Object.keys(net?.sources ?? {}).sort(compare);
+function readChain(net, cal, kin, heights, { T, K, hold, floor, missed, gaps }) {
+  const lineage = (kind, name) => kin(T).group(`${kind}:${name}`), out = { head: null, advancing: [], stalled: null, finality: null, conflict: null, reorgs: [], finalized: [], gone: new Set() }, sources = Object.keys(net?.sources ?? {}).sort(compare);
   const lastBy = (s, name, t) => { const x = net.sources[s][name].findLast((y) => y.known <= t); if (!x && net.sources[s].lost[name] !== undefined) gaps.evicted = true; return x; };
   /** The greatest height that a second independent source is near to. One source alone is believed only when it is the only one. */
   out.headAt = (t) => {
@@ -148,7 +163,7 @@ function readChain(net, cal, lineage, heights, { T, K, hold, floor, gaps }) {
   };
   if (!net) return out;
   out.head = out.headAt(T);
-  const stalled = [], late = [];
+  const stalled = [], late = [], judged = [];
   for (const s of sources) {
     const group = lineage("source", s), h = lastBy(s, "head", T), f = lastBy(s, "finalized", T), polled = (x) => x.seen.findLast((t) => t <= T) ?? -Infinity;
     for (const x of net.sources[s].finalized) if (x.known <= K) out.finalized.push({ hash: x.block.hash, evidence: cite(x, "finalized_mark") });
@@ -156,28 +171,34 @@ function readChain(net, cal, lineage, heights, { T, K, hold, floor, gaps }) {
     const row = { group, number: h.top, evidence: cite(h, "chain_head") };
     if (T - h.rise > cal.stall_ms) stalled.push(row); else out.advancing.push(row);
     // Finality stalls when old marks are still reported. No report at all says nothing about it.
-    if (f && T - polled(f) <= cal.stall_ms && cal.finality_lag !== null && h.block.number - f.block.number > cal.finality_lag) late.push({ group, evidence: [cite(h, "chain_head"), cite(f, "finalized_mark")] });
+    // It stalls when the mark stays while the chain makes enough blocks for the missing updates, or when it falls ever further behind.
+    const F = cal.finality; if (!f || !F || T - polled(f) > cal.stall_ms) continue;
+    // Judged at the last moment that the mark was reported. What the head did after that says nothing about a mark that nobody asked for.
+    const asked = polled(f), topAt = (t) => net.sources[s].head.findLast((y) => y.known <= t)?.top, top = topAt(asked) ?? h.top, then = topAt(f.rise) ?? (net.sources[s].lost.head === undefined ? h.top : -1), stays = asked - f.rise > F.wait_ms && top - then >= missed * F.step_blocks;
+    judged.push(group); if (stays || top - f.top > F.lag) late.push({ group, evidence: [cite(h, "chain_head"), cite(f, "finalized_mark")] });
   }
   const groups = (xs) => uniq(xs.map((x) => x.group));
   if (groups(stalled).length >= 2 && !out.advancing.length) {
     const top = Math.max(...stalled.map((x) => x.number)), beyond = heights.filter((x) => x.number > top + floor);
     if (beyond.length) out.conflict = [...stalled, ...beyond].map((x) => x.evidence); else out.stalled = { groups: groups(stalled), evidence: stalled.map((x) => x.evidence) };
   }
-  if (groups(late).length >= 2) out.finality = { groups: groups(late), evidence: late.flatMap((x) => x.evidence) };
+  // One lineage alone may be the reason itself. When another one reports ordinary finality there is nothing to say, and when there is no other one, that is what is missing.
+  const alone = groups(late).length === 1 && uniq(judged).length === 1;
+  if (groups(late).length >= 2 || alone) out.finality = { groups: groups(late), alone, sure: cal.finality.sure, evidence: late.flatMap((x) => x.evidence) };
   // Confirmed per removed block, never per event: two reports that name different
   // blocks do not confirm each other. A confirmed orphan stays unusable for good.
   const by = new Map();
   for (const r of net.reorgs) {
     if (r.known > K || r.eff > T) continue;
     if (T - r.eff <= hold) out.reorgs.push(r);
-    for (const h of r.orphaned) { const x = by.get(h) ?? by.set(h, { linked: false, groups: new Set() }).get(h), g = lineage("source", r.source); x.linked ||= r.basis === "linked"; if (g) x.groups.add(g); }
+    for (const h of r.orphaned) { const x = by.get(h) ?? by.set(h, { linked: false, reports: [] }).get(h), names = kin(r.known).names(`source:${r.source}`, r.upstream); x.linked ||= r.basis === "linked"; if (names.length) x.reports.push(names); }
   }
-  for (const [h, x] of by) if (x.linked || x.groups.size >= 2) out.gone.add(h);
+  for (const [h, x] of by) if (x.linked || x.reports.some((a, i) => x.reports.slice(i + 1).some((b) => !a.some((name) => b.includes(name))))) out.gone.add(h);
   return out;
 }
 
 function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }) {
-  const c = cal.providers[p], least = BigInt(cal.least_base), v = { p, group, faults: [], format: [], orphaned: [], usable: false, sufficient: c.sufficient, moved: 0, modelChanged: false, overlap: false, explained: false, readings: [], claim: null, modelEvidence: [], prior: [], frozen: false, features: {} };
+  const c = cal.providers[p], least = BigInt(cal.least_base), v = { p, group, faults: [], format: [], orphaned: [], usable: false, sufficient: c.sufficient, moved: 0, modelChanged: false, overlap: false, explained: false, readings: [], modelEvidence: [], prior: [], frozen: false, features: {} };
   const fault = (cause, evidence) => v.faults.push({ cause, evidence });
   const slots = [], valuedNow = (x) => x.n !== null && x.unit === cal.unit && (!c.schemas.length || c.schemas.includes(x.schema)) && !(x.block && chain.gone.has(x.block.hash)), overlaps = [];
   if (P) { // Newest first. Times without a usable value do not use up the window, so the earlier level survives a quiet spell or a fault.
@@ -194,7 +215,7 @@ function readProvider(p, P, cal, net, chain, { T, K, hold, config, gaps, group }
     if (!top) return v;
   }
   const recent = (x) => x.known <= T && T - x.known <= hold;
-  v.newest = top.c; v.eff = top.s.eff; v.claim = top.c.upstream;
+  v.newest = top.c; v.eff = top.s.eff;
   const failed = slots.slice(0, 2).filter((x) => x.first.status === "missing" || x.first.status === "unavailable");
   if (failed.length === 2) fault("missing_data", failed.map((x) => cite(x.first, "failed_reading")));
   const late = P.suspects.filter((x) => recent(x) && x.known > top.first.known); // a good reading afterwards ends it
