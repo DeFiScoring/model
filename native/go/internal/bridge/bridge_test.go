@@ -71,6 +71,17 @@ func TestMain(m *testing.M) {
 		child.Stdout = os.Stdout
 		_ = child.Start()
 		time.Sleep(30 * time.Second)
+	case "lease", "other-lease", "old-lease", "new-token":
+		l := map[string]any{"worktree_id": "w", "fencing_token": 7, "expires_at": "2026-01-01T00:00:10Z"}
+		switch mode {
+		case "other-lease":
+			l["worktree_id"] = "x"
+		case "old-lease":
+			l["expires_at"] = "2026-01-01T00:00:05Z"
+		case "new-token":
+			l["fencing_token"] = 8
+		}
+		reply(map[string]any{"result": l})
 	case "grant", "other-grant", "old-grant":
 		d := in["input_digest"]
 		if mode == "other-grant" {
@@ -171,5 +182,33 @@ func TestWithoutAnAuthorityNothingIsAllowed(t *testing.T) {
 	}
 	if !IsRefusal(ErrNoAuthority) || IsRefusal(errors.New("x")) || IsRefusal(bad("service_timeout")) {
 		t.Error("refusals")
+	}
+}
+
+func TestALeaseNamesTheWorktreeAndKeepsItsToken(t *testing.T) {
+	now := func() int64 { ms, _ := wire.UTCMillis("2026-01-01T00:00:05Z"); return ms }
+	ctx, held := context.Background(), WriteLease{"w", 7, "2026-01-01T00:00:10Z"}
+	for mode, want := range map[string]string{"lease": "", "other-lease": "lease_for_something_else", "old-lease": "lease_expired", "new-token": "lease_for_something_else", "refuse": "actor_revoked", "crash": "service_crashed"} {
+		r := Remote{service(t, mode), now}
+		if got, err := r.Renew(ctx, held, 1000); wire.CodeOf(err) != want && want != "" || want == "" && (err != nil || got != held) {
+			t.Errorf("renew, %s: %+v %v", mode, got, err)
+		}
+		if mode == "new-token" { // a fresh lease may have any token, and accept refuses only an older one
+			continue
+		}
+		if got, err := r.Acquire(ctx, LeaseRequest{"w", strings.Repeat("a", 40), 1000}); wire.CodeOf(err) != want && want != "" || want == "" && (err != nil || got != held) {
+			t.Errorf("acquire, %s: %+v %v", mode, got, err)
+		}
+		if err := r.Accept(ctx, held); want == "" && err != nil || want != "" && wire.CodeOf(err) != want {
+			t.Errorf("accept, %s: %v", mode, err)
+		}
+	}
+	var none Leases = None{}
+	_, err1 := none.Acquire(ctx, LeaseRequest{})
+	_, err2 := none.Renew(ctx, held, 1)
+	for _, err := range []error{err1, err2, none.Accept(ctx, held), none.Release(ctx, held)} {
+		if !errors.Is(err, ErrNoAuthority) {
+			t.Error("a lease without an authority")
+		}
 	}
 }

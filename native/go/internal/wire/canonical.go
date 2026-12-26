@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -84,7 +85,14 @@ func numberText(lit string) (string, error) {
 		return "", errNumber
 	}
 	if !strings.ContainsAny(lit, ".eE") && math.Abs(f) > maxSafe {
-		if s, err := FormatNumber(f); err != nil || s != lit {
+		// 1e+23 and the 24 digits of it name the same number, so the values count and not the texts.
+		short, err := FormatNumber(f)
+		if err != nil {
+			return "", err
+		}
+		want, ok1 := new(big.Rat).SetString(lit)
+		got, ok2 := new(big.Rat).SetString(short)
+		if !ok1 || !ok2 || want.Cmp(got) != 0 {
 			return "", errNumber
 		}
 	}
