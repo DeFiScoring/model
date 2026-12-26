@@ -17,9 +17,15 @@ func TestCanonicalRefusesWhatItWouldChange(t *testing.T) {
 			t.Errorf("%s: %s", name, b)
 		}
 	}
-	for _, s := range []string{`{"a":1,"a":2}`, `9007199254740993`, `1e999`, `[1] 2`, `{"a":}`, "\"\xff\"", ``, `"\ud800"`, strings.Repeat("[", 5000)} {
+	for _, s := range []string{`{"a":1,"a":2}`, `9007199254740993`, `100000000000000000000001`, `1e999`, `[1] 2`, `{"a":}`, "\"\xff\"", ``, `"\ud800"`, strings.Repeat("[", 5000)} {
 		if v, err := Parse([]byte(s)); err == nil {
 			t.Errorf("%.20q was read as %v", s, v)
+		}
+	}
+	for in, want := range map[string]string{`100000000000000000000000`: `1e+23`, `9007199254740992`: `9007199254740992`, `1.0`: `1`, `-0`: `0`} {
+		v, err := Parse([]byte(in))
+		if b, _ := Canonical(v); err != nil || string(b) != want {
+			t.Errorf("%s: %s %v", in, b, err)
 		}
 	}
 	type row struct {
