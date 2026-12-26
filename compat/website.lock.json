@@ -283,14 +283,14 @@
       "sha256": "65c377e916a4f9599acdf7661cd76d99aa383e4feb9c894e9ba7ce33d300d1b0"
     },
     "docs/intel/financial-invariants.md": {
-      "blob": "8ec5d9d1af30e5bcf10132f009caa92b0779271a",
-      "bytes": 29652,
+      "blob": "1fdf59e97f8d0e1fff5bfd41272fc506084ea1ce",
+      "bytes": 29789,
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "doc",
-      "sha256": "d8a6685ee01bc3134dcbade611f171e0f1736a77971c6f6c4170a2ec5e41531e"
+      "sha256": "44030fca90cd9f97f1ef531ea7e49dd25265d5a5339ae7b699b48ede03976085"
     },
     "docs/intel/financial-risk-specialist.md": {
       "blob": "8433c3dff70de1c346a71d686f9138b4034a339b",
@@ -441,7 +441,9 @@
     "docs/intel/patch-verification.md": {
       "blob": "1e16751083ff0f54c06543f122d307c0a00848d0",
       "bytes": 5886,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "doc",
       "sha256": "59cb69e889c0f3c8ad8920c561e16bde846dfe54d4ff31fc95bee6bf92c41dc1"
@@ -467,7 +469,9 @@
     "docs/intel/promotion.md": {
       "blob": "49efd6abd83c819595fa0dcdc33d0f2acb18d1d6",
       "bytes": 12456,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "doc",
       "sha256": "facc593f6398555014bcf343fcb491d11363af8dbf7b4d6f4741785cc03b05ea"
@@ -499,7 +503,9 @@
     "docs/intel/qualification.md": {
       "blob": "de07cd49a410046a6cfb6bdbe1055cb4cd1905f9",
       "bytes": 9445,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "doc",
       "sha256": "7fccec0601acd232ea1349a58c4a8f977c14c780d27a2fb5dad1a313c0510010"
@@ -1031,14 +1037,14 @@
       "sha256": "13b4f3ed0123c03f9b795836b076f2f0b02eb778257eef9da02e42f623a3ef7e"
     },
     "test/intel-financial-invariants.mjs": {
-      "blob": "95a34f3cecf312fc32630935f71dacc48ca87e32",
-      "bytes": 43778,
+      "blob": "4acd2ec700bf6b5592923bc22e57acea4614214c",
+      "bytes": 43980,
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "test",
-      "sha256": "103fee755d9291336e316a2790fa9ee106e688ad96a0aa632f410396e31c2d68"
+      "sha256": "f9af1688918eed1d371418fc1fa072dbd4f50cbe30584cf3a8727cc4ea644b2c"
     },
     "test/intel-financial-risk-specialist.mjs": {
       "blob": "a40e28a72539c9cb4f353e85a07d06f314772ce7",
@@ -1167,7 +1173,9 @@
     "test/intel-negative-suite.mjs": {
       "blob": "8fe4c330cb2457186a21e8bbbb2c69cbb19c0d09",
       "bytes": 17405,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "test",
       "sha256": "e795bd25f4cb9323ab1e0188ad767641d50a5d86134a31f047b64e7de74f0345"
@@ -1185,7 +1193,9 @@
     "test/intel-patch-verification.mjs": {
       "blob": "88a639da97522edc4bacee9a968119d6022229d5",
       "bytes": 14739,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "test",
       "sha256": "f1bb31ee2c0eb7fc737a6c6409dfc1ba8c1546a49ca13a8768603046a5fb67e0"
@@ -1211,7 +1221,9 @@
     "test/intel-promotion.mjs": {
       "blob": "23d3d96f5f7e53ee8d75b10df423037d165258ae",
       "bytes": 26044,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "test",
       "sha256": "a0a84685a14dadb1c86a9d5925bf5b6228fd9fdf83c5087c1e4748b09827f53b"
@@ -1497,7 +1509,9 @@
     "tools/intel/assurance/negative-tests.mjs": {
       "blob": "af376b8a4bd5f48bf971f9546d996f491ac4e784",
       "bytes": 19826,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "module",
       "sha256": "b4f0e36c9e9c1f217767a326f320ce62372f18e061c1695f44922bc97c63c5e3"
@@ -1765,7 +1779,9 @@
       "blob": "30b87641755be721bc70da0209d8d5f1cdd5fcc7",
       "bytes": 7935,
       "declared_status": "proposed",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "contract",
       "sha256": "24c73fd6458b4fd7ba9f90154697785c7ea5337adddf88918c5c80f75266417e"
@@ -1912,15 +1928,15 @@
       "sha256": "ff433d4327b6b91b0818302a456b783c076661240b952f0cbc7700c4225a4843"
     },
     "tools/intel/contracts/financial-invariants.v1.json": {
-      "blob": "efe3e20461eed57ba504f9bf218863ff5e33f743",
-      "bytes": 25853,
+      "blob": "3b4e75dd0f4975765a8d32b57436c2a0cafb0e5c",
+      "bytes": 26005,
       "declared_status": "proposed",
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "contract",
-      "sha256": "fd864112ea134d124034a1da3fca011d55f010dc6bc9dab83cc7f5acd0c60a8c"
+      "sha256": "532b6d5bb52e2ba1022490111a8b9e9d36b82e37451047be65df0ff7c8fab961"
     },
     "tools/intel/contracts/financial-risk-specialist.v1.json": {
       "blob": "d2c70c61563b41f5fded545261ca60da9bf02c24",
@@ -2040,7 +2056,9 @@
       "blob": "5e07b2ab49d3300e175c0229ee0a62be23b2c07c",
       "bytes": 938,
       "declared_status": "undeclared",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "contract",
       "sha256": "5ce53d3d3bb1f9676db602c1493997084299efc5094e8d8ef567953995fd9d7c"
@@ -2069,7 +2087,9 @@
       "blob": "0bfea63ba130a2f60bd8486beb84a331ce794831",
       "bytes": 5462,
       "declared_status": "provisional",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "contract",
       "sha256": "a742c60a5f6eff69511947013ac7bf9a610783fdcacdb86f15a7ab4ed61b35c4"
@@ -2288,7 +2308,9 @@
       "blob": "55d92eaa189d4f7adce4f1f1e4beee14ebb39be5",
       "bytes": 4863,
       "declared_status": "provisional",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "contract",
       "sha256": "ea92454ac19c6a45609a0671dc6907fb6da9243c9c9137895e0a51106231c842"
@@ -2432,7 +2454,9 @@
     "tools/intel/experience/experiment-protocol.mjs": {
       "blob": "18011cf02780840106a27a9e5343c40b12da7fb5",
       "bytes": 15366,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "module",
       "sha256": "759a274801a1d2094e5d9e5b8c69c811754a19ddc067fa6025a54978b10b50c1"
@@ -2448,7 +2472,9 @@
     "tools/intel/experience/promotion.mjs": {
       "blob": "5c91eaf6fd59b49751af9290a500164d09010d8b",
       "bytes": 22379,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "module",
       "sha256": "a89ac64ec61b1c657b9cd8931ead35eac89d317c983f069776e3c3c3a9564649"
@@ -2480,14 +2506,14 @@
       "sha256": "7093bbff4833bae9348dab0ed5851149a6597c4799467184bf7f3db4237c6d43"
     },
     "tools/intel/finance/invariants.js": {
-      "blob": "54e2e53ec04d1d071ae5b1ff18f2d6a8228e67e8",
-      "bytes": 76349,
+      "blob": "a4b473d3be0eb623bd1406a44678ba0a7df8c565",
+      "bytes": 77037,
       "pending_prs": [
         1418
       ],
       "presence": "present",
       "role": "module",
-      "sha256": "6f6b5a78abba988a7267121f2cced1d6e2a37d10eaff0a06640d1613b24ff7bf"
+      "sha256": "b580fd15f3c383dad19e4f3421d5e03a6ed1253cfbaecb9cee2b5b896eeb70f8"
     },
     "tools/intel/finance/leakage.js": {
       "blob": "c2dc9a5dc35fe0f0cc3ad50481a3a1d017b560fa",
@@ -2960,7 +2986,9 @@
     "tools/intel/lib/patch-verification.mjs": {
       "blob": "701b1e2b6725a600826fbbf10bb9d405afb5d444",
       "bytes": 10935,
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "presence": "present",
       "role": "module",
       "sha256": "cd803eacd5b3646621748cf5cb66af8a29af1eb18af2e3439d22ff2b482f3f41"
@@ -3477,6 +3505,14 @@
       "role": "module",
       "sha256": "a029368abe028d384324d84db9a5e3d6ba26ee97c65993b301cde670a3ad056a"
     },
+    "worker/lib/health-text.js": {
+      "blob": "e6c19d54f34f5f970a45484a785a31e2125b6fef",
+      "bytes": 541,
+      "pending_prs": [],
+      "presence": "present",
+      "role": "module",
+      "sha256": "126effc4458358404d0662558e2269370d0fcdeecb9e2f8aaf52beed2a24d9f8"
+    },
     "worker/lib/incidents.js": {
       "blob": "f3f2a80c64d81d78396322e1a0dd0d6a50b3dd36",
       "bytes": 16070,
@@ -3542,12 +3578,12 @@
       "sha256": "e48f428ab1eeef3ad111a8669324f4dff53c56d7e8678f48dbc501b6564edb38"
     },
     "worker/lib/loan-health.js": {
-      "blob": "14f67c8e7fd1a4075b0b01c6d6ef9daafe424cf7",
-      "bytes": 10687,
+      "blob": "9efe819da0c742c3c486416341d3c3f36b0a3a41",
+      "bytes": 11190,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "1c2c367186c87442bf7db8f2d7cf7b14f92846b8ebfd033407c620b665607dde"
+      "sha256": "2370cca2893dfc504977a67d6a423a3eac8aeb832dbf9dd880a2209ac5daf4b9"
     },
     "worker/lib/model-registry.js": {
       "blob": "76041fe55a362bd02ec937b98a9ca433c63726fb",
@@ -3574,12 +3610,12 @@
       "sha256": "29d69bc476a2909d9e0ba8ed3475964fd814586838f992b3884965eacd0ef27e"
     },
     "worker/lib/position-math.js": {
-      "blob": "c167780bb10ed1ce2b0ae9cbeebb7806c4109485",
-      "bytes": 9637,
+      "blob": "cdfd09317bb7ccf1fb4b226222fb47d006c0f22c",
+      "bytes": 9757,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "41660c0acf14310219980062443353bef79550af90f8fb336ce671fa78a49284"
+      "sha256": "3a89727d160a636312e9d86052cf0bc5bffb1b216d5be96e2571671056059757"
     },
     "worker/lib/protocols.js": {
       "blob": "81e00059cd543c7875d5bc5fb12d5324817acd12",
@@ -5157,7 +5193,9 @@
       ],
       "gaps": [],
       "id": "INT-063",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "state": "provisional",
       "title": "Independent patch verification",
       "title_source": "summary of module header; upstream issue text not read",
@@ -5243,7 +5281,9 @@
         "no dedicated upstream contract file identified"
       ],
       "id": "INT-066",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "state": "provisional",
       "title": "Negative assurance suite",
       "title_source": "summary of module header; upstream issue text not read",
@@ -5373,7 +5413,9 @@
         "Design only. No training is authorized."
       ],
       "id": "INT-071",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "state": "provisional",
       "title": "Adapter experiment protocol",
       "title_source": "summary of module header; upstream issue text not read",
@@ -5397,7 +5439,9 @@
       ],
       "gaps": [],
       "id": "INT-072",
-      "pending_prs": [],
+      "pending_prs": [
+        1418
+      ],
       "state": "provisional",
       "title": "Comparative promotion and rollback",
       "title_source": "summary of module header; upstream issue text not read",
@@ -5421,12 +5465,12 @@
     "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
   },
   "product": {
-    "commit": "5d69a302276261c9610a2e5e92947ff46d3a3e5b",
+    "commit": "2db143105007a28dc3436fd4d4101f3b92deee35",
     "repo": "DeFiScoring/website"
   },
   "pull_requests": [
     {
-      "head": "b9d2011badf3f828250c4eac08936b3b25d2f72c",
+      "head": "031c6ebe499cceb71a1ee99bf288acb30955f953",
       "merged": false,
       "number": 1418
     }
@@ -5591,6 +5635,12 @@
         22
       ],
       "path": "worker/lib/evidence-store.js"
+    },
+    {
+      "consumers": [
+        23
+      ],
+      "path": "worker/lib/health-text.js"
     },
     {
       "consumers": [

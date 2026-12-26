@@ -2,12 +2,12 @@
   "schema": "dsi.compat-map.v1",
   "product": {
     "repo": "DeFiScoring/website",
-    "baseline": "5d69a302276261c9610a2e5e92947ff46d3a3e5b"
+    "baseline": "2db143105007a28dc3436fd4d4101f3b92deee35"
   },
   "pull_requests": [
     {
       "number": 1418,
-      "head": "b9d2011badf3f828250c4eac08936b3b25d2f72c"
+      "head": "031c6ebe499cceb71a1ee99bf288acb30955f953"
     }
   ],
   "licence": {
@@ -1474,6 +1474,12 @@
       "path": "worker/lib/ingest-contract.js",
       "consumers": [
         22
+      ]
+    },
+    {
+      "path": "worker/lib/health-text.js",
+      "consumers": [
+        23
       ]
     },
     {
