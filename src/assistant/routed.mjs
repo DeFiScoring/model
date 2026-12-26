@@ -3,6 +3,7 @@
 // Development only. Production routing uses only qualified models, and there is none, so without the development mode every
 // question that the index cannot answer ends as an abstention. In the development mode a person has named the local
 // servers in a file. Its results always say "unqualified", and no claim of a model leaves it without needing a person.
+import { readFileSync } from "node:fs";
 import { utcMillis } from "../contracts/index.mjs";
 import { digest } from "../lib/canonical.mjs";
 import { fail } from "../lib/errors.mjs";
@@ -23,10 +24,12 @@ export function checkBackends(list) {
   if (list.some((b) => b.config.allow_unqualified !== true)) fail("refused", "no_model_is_qualified");
   return list;
 }
+/** The policy of #29 with its registry of qualified models. The registry is empty until #6 qualifies one. */
+export const productionRouter = (registry = []) => createRouter({ policy: JSON.parse(readFileSync(new URL("../routing/policy.v1.json", import.meta.url), "utf8")), registry, tools: ["repository-index"] });
 /** A policy for the named servers. The IDs say that nobody has qualified them. */
 export function developmentRouter(list, kind, at) {
   const route = (b) => ({ id: `development.${b.id}`, kinds: b.use === "challenger" ? ["independent_review"] : [kind], executor: "model", max_classification: "restricted", risk_ceiling: "low", candidate: b.id, family: b.family });
-  const policy = { schema: "dsi.routing-policy.v1", version: 1, status: "development", routes: [{ id: "tool.repository", kinds: [kind], executor: "tool", max_classification: "restricted", risk_ceiling: "high", tool: "repository-index" }, ...list.map(route)] };
+  const policy = { schema: "dsi.routing-policy.v1", version: 1, status: "development", routes: [{ id: "tool.repository", kinds: ["lookup"], executor: "tool", max_classification: "restricted", risk_ceiling: "high", tool: "repository-index" }, ...list.map(route)] };
   const expires_at = new Date(utcMillis(at) + 3_600_000).toISOString();
   // The order of the file decides, so the cost is the place in it and no measured price.
   const registry = list.map((b, i) => ({ candidate: b.id, model_id: b.config.model_id, digest: b.config.model_digest, qualification_version: 1, revoked: false, qualified: { [b.use === "challenger" ? "independent_review" : kind]: { evidence_ref: "operator_opt_in", expires_at } }, max_context_tokens: b.config.context_tokens, required_bytes: b.config.memory_bytes, cost_per_accepted_micros: i }));
@@ -35,18 +38,20 @@ export function developmentRouter(list, kind, at) {
 
 /**
  * query: as for ask(). source, facts: the ports of openSources().
- * router: null for the production policy, which abstains for models, or developmentRouter().
+ * router: productionRouter(), which has no model today, or developmentRouter().
  * backend_of(model_id): { infer, model_digest, close }. It is asked only for a model that the router chose.
  * needs_review: a second family has to read the claims first. Without one the author is not run.
  */
 export async function askRouted(query, { source, facts, router, specialist = "repository-analyst", backend_of, budget = BUDGET, budget_bytes, needs_review = true, classification = "restricted", at, ctx, now }) {
   const s = SPECIALISTS[specialist] ?? fail("usage", "unknown_specialist");
+  if (!["repository-analyst", "protocol-researcher", "financial-explainer"].includes(specialist)) fail("usage", "not_an_answering_specialist");
   if (!CLASSES.includes(classification)) fail("usage", "bad_classification");
   // The search runs once. Every step checks the citations of what it uses again.
   let found = null;
   const passages = new Map(), once = { search: async (q) => { found ??= await source.search(q); for (const x of found.items) passages.set(x.evidence.id, x.text); return found; }, verify: source.verify };
-  let answer = null;
-  const infer = (d) => { const b = backend_of(d.model_id); if (!b || b.model_digest !== d.model_digest) fail("drift", "other_model_served"); return (req) => (CLASSES.indexOf(req.classification) > CLASSES.indexOf(classification) ? { ok: false, error: { code: "rights_exceeded" }, tool_proposals: [] } : b.infer(req)); };
+  // The review reads the same passages as the author, so it has their class.
+  let answer = null, shown_class = "restricted";
+  const infer = (d) => { const b = backend_of(d.model_id); if (!b || b.model_digest !== d.model_digest) fail("drift", "other_model_served"); return (req) => { shown_class = req.classification; return CLASSES.indexOf(req.classification) > CLASSES.indexOf(classification) ? { ok: false, error: { code: "rights_exceeded" }, tool_proposals: [] } : b.infer(req); }; };
   const run = {
     async tool() {
       // No model here: the index answers, or the passages are found and checked and the question moves on.
@@ -60,7 +65,7 @@ export async function askRouted(query, { source, facts, router, specialist = "re
       return { status: answer.status === "answered" ? "answered" : answer.abstention_reason?.startsWith("inference_") ? "failed" : "abstained", output: answer, reason: answer.abstention_reason, tokens: m.calls() ? m.tokens() : 0 };
     },
     async review(d, _, output, allowed) {
-      const m = metered(infer(d), allowed), r = await challenge(output, passages, { infer: m.infer, reviewer_id: `model.${d.route}`, at, expires_at: new Date(utcMillis(at) + 3_600_000).toISOString(), query, ctx, classification });
+      const m = metered(infer(d), allowed), r = await challenge(output, passages, { infer: m.infer, reviewer_id: `model.${d.route}`, at, expires_at: new Date(utcMillis(at) + 3_600_000).toISOString(), query, ctx, classification: shown_class });
       answer = r.answer;
       // One objection removes one claim. The others can stay, still open for a person.
       const left = answer.claims.length > 0;
@@ -68,7 +73,16 @@ export async function askRouted(query, { source, facts, router, specialist = "re
     },
   };
   const share = Math.floor(budget.tokens / (needs_review ? 3 : 2)), context_tokens = Math.min(share, 8192);
-  const ladder = unsupportedReason(query.question) ? null : await climb({ router, run, task: { kind: s.kind, risk: "low", classification, context_tokens }, at, budget_bytes, budget, step_tokens: share, review_tokens: needs_review ? share : 0, needs_review, max_models: needs_review ? 1 : 2, ...(now ? { now } : {}) });
+  const go = (kind, rest) => climb({ router, run, task: { kind, risk: "low", classification, context_tokens }, at, budget_bytes, budget: rest, step_tokens: share, review_tokens: needs_review ? share : 0, needs_review, max_models: needs_review ? 1 : 2, ...(now ? { now } : {}) });
+  // The index first. Then a model with what is left of the same budget.
+  let ladder = unsupportedReason(query.question) ? null : await go("lookup", budget);
+  if (ladder && ladder.outcome === "abstained" && answer?.abstention_reason === "no_model_available") {
+    const rest = { tokens: budget.tokens - ladder.used.tokens, wall_ms: Math.floor(budget.wall_ms - ladder.used.wall_ms) };
+    if (rest.tokens > 0 && rest.wall_ms > 0) {
+      const next = await go(s.kind, rest);
+      ladder = { ...next, budget, steps: [...ladder.steps, ...next.steps], used: { tokens: ladder.used.tokens + next.used.tokens, wall_ms: ladder.used.wall_ms + next.used.wall_ms } };
+    } else ladder = { ...ladder, reason: "budget_exhausted" };
+  }
   if (!answer) answer = await ask(query, { source: once, facts, infer: null, ctx });
   const { output: _, ...route } = ladder ?? { outcome: "abstained", reason: answer.abstention_reason, steps: [], used: { tokens: 0, wall_ms: 0 }, budget };
   if (route.outcome === "abstained" && answer.status === "answered") answer = withhold(answer, route.reason, { query, ctx });

@@ -103,9 +103,10 @@ export async function challenge(answer, passages, { infer, reviewer_id = "model.
   for (const v of r.json.verdicts) if (packet.items[v.item - 1] && (said.get(v.item) !== "deny")) said.set(v.item, v.outcome);
   const decisions = [...said].map(([n, outcome]) => ({
     schema: "dsi.decision.v1", id: `decision.challenge.${digest([packet.items[n - 1].subject, r.run?.model_digest ?? null]).slice(0, 16)}`, kind: "review", subject: { kind: "evidence", digest: packet.items[n - 1].subject }, outcome,
-    reason: `The challenger answered ${outcome}.`, decided_by: { id: reviewer_id, role: SPECIALISTS["independent-challenger"].profile, kind: "model" }, policy_digest: digest(REVIEW_RULES), evidence_ids: open[n - 1].evidence, decided_at: at, expires_at,
+    reason: `challenger_${outcome}`, decided_by: { id: reviewer_id, role: SPECIALISTS["independent-challenger"].profile, kind: "model" }, policy_digest: digest(REVIEW_RULES), evidence_ids: open[n - 1].evidence, decided_at: at, expires_at,
   }));
   const next = applyReviews(answer, decisions, { at, query, ctx });
-  const status = next.rejected_claims.length > answer.rejected_claims.length ? "objected" : packet.items.every((_, i) => said.get(i + 1) === "allow") ? "agreed" : "unsure";
+  // A verdict that could not be recorded is no verdict.
+  const status = next.refused_reviews.length ? "unsure" : next.rejected_claims.length > answer.rejected_claims.length ? "objected" : packet.items.every((_, i) => said.get(i + 1) === "allow") ? "agreed" : "unsure";
   return { answer: next, status, ...spentOf(r) };
 }
