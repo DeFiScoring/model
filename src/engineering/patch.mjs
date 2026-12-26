@@ -84,6 +84,11 @@ export const isVerifier = (path) => VERIFIER.some((re) => re.test(path));
 
 /** @param changes Map path → new text. @returns the patch document. Its digest names these exact bytes. */
 export function makePatch({ repo, base, tree, changes }) {
+  for (const [p, after] of changes) {
+    if (/(?:^|\/)\.{0,2}(?:\/|$)|[\u0000-\u001f\u007f\\]/.test(p)) fail("refused", "patch_path_unclear");
+    // Without a text the file would go away. A patch here can only change or add files, so a rename is refused as well.
+    if (typeof after !== "string" && (after !== undefined || tree.files.has(p))) fail("refused", "patch_deletes_a_file");
+  }
   const files = [...changes].filter(([p, after]) => tree.files.get(p) !== after).sort((a, b) => compare(a[0], b[0])).map(([path, after]) => {
     const before = tree.files.get(path) ?? null;
     return { path, before_blob: tree.blobs.get(path) ?? null, mode: tree.modes.get(path) ?? "100644", after, changed_lines: changedLines(before, after), diff: unified(path, before, after) };

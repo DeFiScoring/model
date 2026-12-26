@@ -117,7 +117,7 @@ export class Workbench {
     if (!made?.changes?.size) throw new Escalation("writer_has_no_candidate");
     // The regression test comes from the request. A writer that changes it changes the question.
     if (test?.content && made.changes.has(test.path) && made.changes.get(test.path) !== test.content) throw new Escalation("candidate_edit_to_verifier");
-    const patch = makePatch({ repo: dossier.repo, base: dossier.base_sha, tree, changes: new Map([...made.changes, ...(test?.content ? [[test.path, test.content]] : [])]) });
+    let patch; try { patch = makePatch({ repo: dossier.repo, base: dossier.base_sha, tree, changes: new Map([...made.changes, ...(test?.content ? [[test.path, test.content]] : [])]) }); } catch (e) { if (e instanceof DsiError && e.code.startsWith("patch_")) throw new Escalation(`candidate_${e.code.slice(6)}`); throw e; }
     const bad = patchProblems(patch, task, tree);
     if (bad.length) throw new Escalation(`candidate_${bad[0]}`);
     this.#store.submit(id, this.actors.writer, token, patch, this.#iso(), { method: made.method, ...(made.generation ? { generation: made.generation } : {}) });
