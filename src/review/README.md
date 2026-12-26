@@ -53,7 +53,7 @@ Pass the `files` from `openLeasedWorktree().finish()` to `makeCandidate`. The ve
 
 ## Independence
 
-Pass `identityOf` from the trust policy. Then a second name of the author is still the author, and one person cannot give both reviews. Without it, only names are compared.
+Pass `identityOf` from the trust policy. Then a second name of the author is still the author, and one person cannot give both reviews. Verification, reviews and the evidence report refuse without it. An answer that is not a text counts as not registered. `submitDraft` takes the registry too, but compares only names if it is missing. `submitBundle` of `src/authority` always passes it.
 
 Writer, verifier, reviewers and submitter must be different actors. The broker enforces this per task for writer, verifier and submitter.
 
@@ -67,11 +67,33 @@ Writer, verifier, reviewers and submitter must be different actors. The broker e
 | The call failed | Approval is spent. A person signs again |
 | The transport is not the mock | Refused |
 
+## Time
+
+`node test/review/fixtures/measure.mjs` verifies one small synthetic patch five times with real isolation, on a disposable machine. Each time includes six runs of the verifier's cases. One run on a small cloud VM:
+
+| Files in the patch | Median | Longest |
+|---|---|---|
+| 1 | 1.22 s | 1.28 s |
+| 3 | 1.22 s | 1.24 s |
+| 5 | 1.26 s | 1.28 s |
+
+The project's own tests are not part of this.
+
+## Test run
+
+`DSI_REQUIRE_ISOLATION=1 node --import ./test/support/no-network.mjs --test test/review/*.test.mjs` at `b5540edd45ce724ed77621512eeacf0cf74b0468`: 37 tests pass, 0 fail, 0 skipped, with real isolation on a disposable VM and Node 22. The author ran it.
+
+Runtime dependencies in this repository: `ajv` 8.20.0 and `@vscode/tree-sitter-wasm` 0.3.1. All fixtures are made up inside the tests, with keys that exist for one run only. Digests and deviations of a run are in its pull request.
+
+## Rolling back
+
+This module stores nothing. `git revert` takes a change back. Receipts that are already signed stay readable, but verify a patch again if the change closed a gap: a receipt does not show which version of these rules made it. Withdraw the verifier's key if its receipts must no longer count.
+
 ## Not qualified
 
 - **Real GitHub behaviour.** The mock proves this code, not the service.
 - **Dependencies.** The jail has Node and a few shell tools. A project that needs `node_modules` cannot run its suite yet.
-- **Static rules** find known patterns. The checks for weakened tests are a hint, not proof: they read text and do not know which assertions run. So a weaker assertion with the same count passes, and so does one inside `try` or in a function that nobody calls. A sound patch can fail too, for example with a new `skip:` field in its test data. That is what the code review is for.
+- **Static rules** find known patterns. The checks for weakened tests are a hint, not proof: they read text and do not know which assertions run. So a weaker assertion with the same count passes, and so does one inside `try` or in a function that nobody calls. A quote inside a regular expression shifts what the checks take for a text, so assertions can be moved into a string unnoticed. A sound patch can fail too, for example with a new `skip:` field in its test data. That is what the code review is for.
 - **Special-cased patches.** A patch that recognises the verifier's inputs can still pass.
 - **Independence** depends on the registry. Two registrations for one model or person are not detected.
 - **Python and Solidity** patterns exist in the rules, but only JavaScript was exercised.
