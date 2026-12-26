@@ -141,9 +141,10 @@ export function createResearch({ ledger, open, closureSubject, authorsOf }) {
 /**
  * The engineering scheduler (#16). openStore(authenticate) opens its task store with this module's check. The store
  * accepts an envelope only during a call below, because only then is the task known that the envelope must name.
+ * returnSubject(task, effects): what that store wants a person to sign for a stopped task. Pass its own export if it has one.
  * verifiers: { [id]: { role, kind, public_key } } for receipts. host: { actor, purpose, issueOf(task_id) }
  */
-export function createScheduler({ ledger, openStore, verifiers, host }) {
+export function createScheduler({ ledger, openStore, verifiers, host, returnSubject = (task) => task }) {
   let allowed = null;
   const store = openStore((envelope, { purpose }) => {
     if (allowed === null) stop('authenticator_context_missing');
@@ -171,7 +172,7 @@ export function createScheduler({ ledger, openStore, verifiers, host }) {
     return { operation: 'task_review', ...base(task), input_digest: digest({ kind, candidate: subject.digest, receipt: receipt ? digest(receipt) : null }), patch_digest: patchOf(task, subject), subject, authors: authorsOf(id) };
   }
   function resolveRequest(id, effects = {}) {
-    const task = store.get(id); const sealed = candidateOf(id, task); const subject = sealed.digest ? sealed : { kind: 'task', digest: digest(task) };
+    const task = store.get(id); const sealed = candidateOf(id, task); const subject = sealed.digest ? sealed : { kind: 'task', digest: digest(returnSubject(task, effects)) };
     // The statement about unfinished writes is part of what the person signs.
     return { operation: 'task_resolve', ...base(task), input_digest: digest({ subject, state: digest(task), effects }), patch_digest: patchOf(task, subject), subject, authors: authorsOf(id) };
   }

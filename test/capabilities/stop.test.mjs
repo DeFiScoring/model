@@ -87,10 +87,11 @@ test('audit check: writers get in between its parts, and a change in any part is
   await writer.end();
 });
 
+// Each process has written once before it is killed: a slow machine or the ticket of the one before can delay its first write.
 test('interrupted writes: a process killed at any moment leaves a whole state', { timeout: 60_000 }, async (t) => {
   const h = harness(t, { start: Date.now() }); let last = 0;
   for (let i = 0; i < 12; i++) {
-    const p = await other(t, h, "say('ready'); for (;;) a.tx((at) => { a.audit({ at, event: 'synthetic', code: 'allowed' }); a.bumpEpoch(); a.audit({ at, event: 'synthetic', code: 'allowed' }); });");
+    const p = await other(t, h, "for (let first = true; ; first = false) { a.tx((at) => { a.audit({ at, event: 'synthetic', code: 'allowed' }); a.bumpEpoch(); a.audit({ at, event: 'synthetic', code: 'allowed' }); }); if (first) say('ready'); }");
     const gone = new Promise((ok) => { p.once('close', ok); }); await sleep(20 + i * 7); p.kill('SIGKILL'); await gone;
     const a = openAuthority(h.dirs); const v = a.verifyAudit(); const m = a.meta(); const f = a.floor(); a.close();
     assert.equal(v.ok, true); assert.deepEqual([m.epoch, m.generation], [f.epoch, f.generation]);

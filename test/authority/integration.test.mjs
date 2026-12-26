@@ -18,10 +18,10 @@ const TOOL = { by: 'tool-verifier', role: 'test-simulation-engineer', kind: 'too
 const SECURITY = { by: 'tool-security', role: 'security-reviewer', kind: 'tool', signer: 'security' };
 
 async function scheduler(t, options = {}) {
-  const { TaskStore } = await load('src/orchestration/store.mjs'); const { samples } = await load('test/support/samples.mjs');
+  const { TaskStore, returnSubject } = await load('src/orchestration/store.mjs'); const { samples } = await load('test/support/samples.mjs');
   const w = world(t, options);
   const file = join(w.root, 'tasks', 'tasks.sqlite'); const { mkdirSync } = await import('node:fs'); mkdirSync(join(w.root, 'tasks'));
-  let raw; const open = () => createScheduler({ ledger: w.ledger, openStore: (authenticate) => { raw = new TaskStore(file, { anchor: join(w.root, 'floor', 'tasks.json'), authenticate }); return raw; }, verifiers: directKeys(w.ledger.trust, w.clock.t), host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 } });
+  let raw; const open = () => createScheduler({ ledger: w.ledger, returnSubject, openStore: (authenticate) => { raw = new TaskStore(file, { anchor: join(w.root, 'floor', 'tasks.json'), authenticate }); return raw; }, verifiers: directKeys(w.ledger.trust, w.clock.t), host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 } });
   mkdirSync(join(w.root, 'floor')); let s = open(); t.after(() => raw.close());
   const now = () => utc(w.clock.t); const lead = { id: 'host-1', role: 'lead-orchestrator', kind: 'tool' }; const writer = { id: 'model-writer', role: 'typescript-cloudflare-engineer', kind: 'model' };
   const seal = (id) => {
@@ -82,6 +82,20 @@ test('scheduler: only a person settles a disagreement, once', needs(39, 'src/orc
   const e = w.approve(r); const done = await s.resolve(a.id, { envelope: e });
   assert.deepEqual([done.status, done.assurance, s.store.get(a.id).state], ['done', 'human-approval', 'verified']);
   assert.equal((await s.resolve(a.id, { envelope: e })).status, 'refused');
+});
+
+test('scheduler: a person signs what happened to an unfinished write, and nobody can state it otherwise', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  for (const happened of [true, false]) {
+    const o = await scheduler(t); const { samples } = await load('test/support/samples.mjs'); const { w, s } = o; const id = 'task.crash';
+    s.store.propose({ ...structuredClone(samples.task), id, state: 'proposed', scope: { read: ['src/'], write: ['src/crash/'], exclude: [] } }, o.lead, o.now()); s.store.accept(id, o.lead, o.now());
+    const { fencing_token: k } = s.store.lease(id, { worktree: 'wt.crash', actor: o.writer, ttlMs: 60_000 }, o.now()); s.store.start(id, o.writer, o.now(), k);
+    // The writer announced a write and crashed. Its second attempt cannot know whether the first one arrived.
+    s.store.beginEffect(id, o.writer, k, 'write-1', { n: 1 }, o.now()); assert.throws(() => s.store.beginEffect(id, o.writer, k, 'write-1', { n: 1 }, o.now()), { code: 'effect_uncertain' });
+    const effects = { 'write-1': { done: happened } }; const signed = w.approve(s.resolveRequest(id, effects));
+    const other = await s.resolve(id, { envelope: signed, effects: { 'write-1': { done: !happened } } }); assert.equal(other.status, 'refused'); assert.ok(['input_changed', 'subject_changed'].includes(other.code), other.code);
+    const silent = await s.resolve(id, { envelope: w.approve(s.resolveRequest(id)) }); assert.deepEqual([silent.status, silent.code, s.store.get(id).state], ['not_done', 'effect_outcome_required', 'awaiting_human']);
+    assert.equal((await s.resolve(id, { envelope: signed, effects })).status, 'done'); assert.equal(s.store.get(id).state, 'scoped');
+  }
 });
 
 test('scheduler: a restored task store is adopted by a signed decision', needs(39, 'src/orchestration/store.mjs'), async (t) => {
