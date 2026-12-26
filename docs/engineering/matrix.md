@@ -8,21 +8,13 @@ Independent agents reviewed each issue at `main` 3cf2387ce80285349d18102180e1afe
 
 **A second review followed on 26 December 2026.** Sessions 02 and 06 attacked the repairs. Their findings and the answers are under each issue. A third round found more, and its repairs are named there too. A fourth round checked #9 on `main` and most of the later repairs. What it found is repaired too, and only its author has tested those last repairs.
 
-**The open pull requests work together.** On 26 December 2026 they were merged on af1e734 in a private copy, with the scenarios of #48:
-
-| Set | Report digest | Tests | Isolation | Scenarios | Result |
-|---|---|---|---|---|---|
-| All 15 | `08a55d1188a0bb3928a3aeaf2964157d4434334faac13dc8eed7717a97143c63` | 2,408 pass | 102 pass | 11 pass | `failed`: https://github.com/DeFiScoring/model/pull/94 and https://github.com/DeFiScoring/model/pull/68 change the same two generated files |
-| Without 94 | `3a0550a4107be50604102decb0dc45c0f0f54a3baf0134d4ff924b5f4ed0aac1` | 2,408 pass | 102 pass | 11 pass | `incomplete`, only because one is left out |
-| Without 68 | `bb7dd6b90b71ca03941a22e818f42ea01f7d5d456dd4b528d7ff9a3a1c2b2d81` | 2,445 pass | 102 pass | 11 pass | `incomplete`, only because one is left out |
-
-No test failed and none was skipped. The website lock was current. Four test files that the scenarios use differ from the harness. Session 01 read them and found no removed assertion, but a person should read them too. Commits that were pushed later are not covered.
+**The open pull requests work together, except for one pair.** https://github.com/DeFiScoring/model/pull/94 and https://github.com/DeFiScoring/model/pull/68 change the same two generated files, so whichever is merged second must write them again. Rehearsals without one or the other pass every test, isolation test and scenario. The figures and report digests are in https://github.com/DeFiScoring/model/pull/86, because they change with each push. No rehearsal of all of them can pass before that conflict is gone. Four test files that the scenarios use differ from the harness. Session 01 read them and found no removed assertion, but a person should read them too.
 
 ## #2 Bootstrap and website lock
 
 Repairs: 40ca5ee in https://github.com/DeFiScoring/model/pull/75, and d1ec340 in https://github.com/DeFiScoring/model/pull/84.
 
-Second review: the shared function `inScope` took `src/app/../../x` for a path inside `src/app/`. Repaired in b52ce05, https://github.com/DeFiScoring/model/pull/95. The gate did not say how old its comparison was, and of two `--rev` the last one won. Repaired in 57561ca. Third round: a line separator hid a `..` from the path rule, also in the schema. Repaired in c60dbef. An exclude rule compares the exact letter case, and a directory in it needs its final slash; the task store of #16 also refuses it without the slash.
+Second review: the shared function `inScope` took `src/app/../../x` for a path inside `src/app/`. Repaired in b52ce05, https://github.com/DeFiScoring/model/pull/95. The gate did not say how old its comparison was, and of two `--rev` the last one won. Repaired in 57561ca. Third round: a line separator hid a `..` from the path rule, also in the schema. Repaired in c60dbef. An exclude rule compares the exact letter case, and a directory in it needs its final slash; the task store of #16 also refuses it without the slash. A committed `node_modules` directory below `src/` replaced a locked package, and no check said so. Refused since f34cbb5, https://github.com/DeFiScoring/model/pull/98.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -50,7 +42,7 @@ Repairs: f661b62 in https://github.com/DeFiScoring/model/pull/81 and 36b5a99 in 
 
 Second review: a file named `constructor` stopped the build, the confidence limit left steps out without a word, and some usual directories for evaluation answers were indexed. Repaired in 4e4e203 and c353aac. Still open: `import * as`, a dynamic import that is taken apart, and a name that an inner block hides are missed.
 
-**Repeated on `main`:** Session 02 wrote none of this code and repeated the checks at af1e734. 41 tests pass. 368 comparisons of full and incremental builds and 135,997 spans showed no difference. With its own expected edges it measured a precision of 0.957 and a recall of 0.978. It removed 28 guards, and for 8 no test failed. They have tests since c14bc98. The guide of the index has the digests.
+**Repeated on `main`:** Session 02 wrote none of this code and repeated the checks at af1e734. 41 tests pass. 368 comparisons of full and incremental builds and 135,997 spans showed no difference. With its own expected edges it measured a precision of 0.957 and a recall of 0.978. It removed 28 guards, and for 8 no test failed. They have tests since c14bc98. The guide of the index has the digests. Session 02 removed all 28 guards again at c14bc98, and a test failed for each. It has no open finding.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -77,7 +69,7 @@ Second review: a file named `constructor` stopped the build, the confidence limi
 
 Repairs: ffad710 in https://github.com/DeFiScoring/model/pull/83. Tests are in `test/connectors/github/evidence.test.mjs`.
 
-Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed. Third round: a queue run against an older base still passed, and a packet could be checked without its pull request. Repaired in 63cf8c1. A queue run for another target branch is refused since 1532a64. Fourth round: a check that asked for other required checks still said that the plan was valid, and some ordinary file names blocked a plan. Repaired in 804857c and ed41494.
+Second review, serious: a merge queue run of an older head still counted after a push. Repaired in a9cf4d0: the queue commit must have the current head as a parent. More secret formats are removed. Third round: a queue run against an older base still passed, and a packet could be checked without its pull request. Repaired in 63cf8c1. A queue run for another target branch is refused since 1532a64. Fourth round: a check that asked for other required checks still said that the plan was valid, and some ordinary file names blocked a plan. Repaired in 804857c and ed41494. Session 06 repeated it at ed41494 and found nothing serious. Its two medium points, blocked ordinary file names and a comment that opens in a tag, are repaired in 1a95469. Still open: a third parent of a queue commit, and another base in its branch name.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -171,7 +163,7 @@ Second review: Session 06 ran 93 private cases against 5481421. The author has n
 
 So no wrong patch completed, but almost every correct one needs a person too. A repeat at a6c5f96 gave the same end for every case. Wrong and correct patches raise equally many questions, so the questions do not separate them yet. One of the 11 stopped cases only started and was not stopped by a check. a048169 counts such cases on their own. Loading a process module through `getBuiltinModule` is refused since a6c5f96.
 
-**Repeated on `main`: not complete.** Session 06 wrote none of this code and repeated the checks at af1e734. The tests pass (196), and 72 of 72 scenarios of the own evaluation are right. Four kinds of wrong patches passed with no question: code that recognizes a test, a changed constant that alters another function, a wrapped network error, and a guard that is switched off by its condition. Repaired with the smaller findings in 9f54f1d, https://github.com/DeFiScoring/model/pull/97, `test/engineering/second-review.test.mjs`. Nobody but the author has checked these repairs yet. A person must decide whether #17 accepts that a patch written to deceive can still pass.
+**Repeated on `main`: not complete.** Session 06 wrote none of this code and repeated the checks at af1e734. The tests pass (196), and 72 of 72 scenarios of the own evaluation are right. Four kinds of wrong patches passed with no question: code that recognizes a test, a changed constant that alters another function, a wrapped network error, and a guard that is switched off by its condition. Repaired with the smaller findings in 9f54f1d, https://github.com/DeFiScoring/model/pull/97, `test/engineering/second-review.test.mjs`. Session 06 attacked these repairs too. All four first cases are closed, but 18 of 28 new wrong patches still passed with no question. A list of patterns cannot end that, so since 60e5004 each patch carries a question about the whole change, and no draft is ready without a signed answer. Nobody but the author has checked that last step. A person must decide whether #17 accepts that a patch written to deceive passes every check and only a reader can find it.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
@@ -221,7 +213,7 @@ Second review, serious: empty scenarios with the right names gave a pass. Repair
 
 Repairs: 7ff1807 in https://github.com/DeFiScoring/model/pull/89. Tests are in `test/operations/claims.test.mjs` and `guards.test.mjs`.
 
-Second review, serious: another pull request that opened after the start was ignored. Repaired in 3a2c32e. A receipt from the future, unknown threads, an authority with its own answers and one person in two spellings are refused since 59a06f6. Third round: one person in two spellings could fill both review roles. Repaired in 4a84374. Still open: a verifier that the registry does not know is compared by name only.
+Second review, serious: another pull request that opened after the start was ignored. Repaired in 3a2c32e. A receipt from the future, unknown threads, an authority with its own answers and one person in two spellings are refused since 59a06f6. Third round: one person in two spellings could fill both review roles. Repaired in 4a84374. Still open: a verifier that the registry does not know is compared by name only. A verifier that nobody registered was only compared by name. It is refused since bac6a1b, and the person who ran the tests does not review as well. Still open: a second account that writes to the ledger directly, and a fork that changes a workflow file.
 
 | Requirement | Review | Repair and test | Still open |
 |---|---|---|---|
