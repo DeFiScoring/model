@@ -15,7 +15,7 @@ const NONE = exclusionList({ version: "none" }), REPO = "example/synthetic", AT 
 const FAILURE = { test: "limiter resets", error: "AssertionError", message: "expected 3 but got 0", frames: [] }, D = (s) => digest(`synthetic ${s}`);
 function world(t) {
   const git = syntheticRepo(t), base = tempDir(t), before = git.commit({ "src/limiter.mjs": "old" }, "start"), after = git.commit({ "src/limiter.mjs": "new", "test/limiter.test.mjs": "test" }, "Fix the limiter because the clock was wrong");
-  const state = { sequence: 1, withdrawn: [] }, memory = openMemory({ attempts: path.join(base, "a"), verified: path.join(base, "v"), watermarks: path.join(base, "m"), impact: createImpactMap(), revocations: () => state, exclusion: NONE });
+  const state = { sequence: 1, withdrawn: [] }, memory = openMemory({ attempts: path.join(base, "a"), verified: path.join(base, "v"), watermarks: path.join(base, "m"), impact: createImpactMap(), now: () => Date.parse("2026-01-02T00:00:00Z"), revocations: () => state, exclusion: NONE });
   return { git, state, memory, before, after, change: () => acceptedChange({ clone: git.dir, repo: REPO, before, after, branch: "main" }), sync: (o = {}) => syncHistory(memory, { clone: git.dir, repo: REPO, branch: "main", at: LATER, ...o }) };
 }
 function receipt(change, subject, outcome, o = {}) {

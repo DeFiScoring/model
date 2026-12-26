@@ -1,30 +1,10 @@
 // The graph at one time, as it was known at one time, and the questions it answers.
+import { visibleOrigins } from "./origins.mjs";
 import { compare } from "../../lib/canonical.mjs";
 import { fail, utcMs } from "../../intake/kit.mjs";
 import { checkGraph, graphDigest, PREDICATES } from "./graph.mjs";
 
 const group = (rs, key) => { const m = new Map(); for (const r of rs) { const k = key(r), l = m.get(k); if (l) l.push(r); else m.set(k, [r]); } return m; };
-
-/**
- * source ID -> name of its origin. Sources of one upstream group are one origin. So are sources with the same bytes,
- * whatever group somebody wrote down for them, and everything that such a copy connects.
- */
-function originsOf(sources) {
-  const up = new Map(), root = (x) => { while (up.has(x)) x = up.get(x); return x; }, first = new Map();
-  for (const s of sources) {
-    const a = root(s.upstream_group), b = root(first.get(s.digest) ?? s.upstream_group);
-    first.set(s.digest, s.upstream_group);
-    // The smaller name wins, so the order of the sources does not matter.
-    if (a !== b) up.set(...(compare(a, b) < 0 ? [b, a] : [a, b]));
-  }
-  return new Map(sources.map((s) => [s.id, root(s.upstream_group)]));
-}
-/** The same groups, each named after one that the reader can see. A copy that is gone still connects its groups. */
-function visibleOrigins(sources, shown) {
-  const all = originsOf(sources), name = new Map();
-  for (const s of sources) if (shown.has(s.id)) { const o = all.get(s.id), had = name.get(o); if (had === undefined || compare(s.upstream_group, had) < 0) name.set(o, s.upstream_group); }
-  return new Map([...shown.keys()].map((id) => [id, name.get(all.get(id))]));
-}
 
 /** Sources that were withdrawn, by their own ID or that of their record, or because they hold the same bytes as one. */
 function withdrawnSources(graph, withdrawn) {

@@ -42,7 +42,7 @@ export function channel(t, { exclusion = exclusionList({ version: "none" }), fau
     time: T0, base, keyring, signer, last: null, lastNotice: null, intake: openStore(path.join(base, "research")),
     open: (o = {}) => openReleaseStore({ dir: path.join(base, "release"), watermark: path.join(base, "mark", "release.json"), keyring, channel: "synthetic", exclusion, now: () => x.time, faults, ...o }),
     release(records, { generation = (x.last?.generation ?? 0) + 1, previous = x.last, seal = signer, keep = true } = {}) {
-      const { manifest, objects } = buildRelease({ channel: "synthetic", generation, previous, records, created_at: iso(x.time), expires_at: iso(x.time + 240 * HOUR), release_id: `rel_synthetic-${generation}` });
+      const { manifest, objects } = buildRelease({ simulated: true, channel: "synthetic", generation, previous, records, created_at: iso(x.time), expires_at: iso(x.time + 240 * HOUR), release_id: `rel_synthetic-${generation}` });
       if (keep) x.last = { generation, manifest_sha256: digest(manifest) };
       return { manifest, objects, envelope: sealEnvelope({ type: TYPES.manifest, payload: manifest, ...seal }) };
     },
@@ -62,3 +62,5 @@ export function channel(t, { exclusion = exclusionList({ version: "none" }), fau
   return x;
 }
 export const USE = Object.freeze({ purpose: "engineering", audience: "programme" });
+/** ledger.standing() comes with #62. Before that, the ledger can only say what was recorded, and not what was withdrawn later. */
+export const standing = (ledger, request) => (typeof ledger.standing === "function" ? ledger.standing(request) : ledger.outcome(request)?.status === "done" ? null : "not_recorded");

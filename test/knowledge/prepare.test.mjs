@@ -14,7 +14,7 @@ import { prepareRelease, releasable, rightsReport } from "../../src/knowledge/re
 import { admissionSubject, admit, recordId } from "../../src/knowledge/release/record.mjs";
 import { context, world } from "../authority/fixtures/kit.mjs";
 import { makeExport } from "../intake/support/export.mjs";
-import { channel, decisionFor, framingFor, grantFor, USE } from "./support/release.mjs";
+import { channel, decisionFor, framingFor, grantFor, USE, standing } from "./support/release.mjs";
 
 const AT = "2026-02-01T00:00:00Z", NONE = exclusionList({ version: "none" }), parse = (m) => ({ ok: true, result: parseMember(m) });
 function desk(t, members = [{ path: "a.md", data: "Bridges can halt." }, { path: "b.md", data: "Prices can be stale." }]) {
@@ -28,7 +28,7 @@ function desk(t, members = [{ path: "a.md", data: "Bridges can halt." }, { path:
 /** The authority with test identities. */
 function office(t, log) {
   const w = world(t, { start: Date.parse(AT) }), { authors, ...ctx } = context({ purpose: "delivery" }), gate = createAdmission({ ledger: w.ledger, ...loggedAdmission(log) }), full = (x) => ({ ...x, context: ctx, authors });
-  return { ...w, ctx, gate, full, admit: async (x, envelope) => gate.admit(full(x), envelope ?? w.approve(gate.requestFor(full(x), ctx)), ctx), port: () => ({ outcome: (r) => w.ledger.outcome(r), admissionOf: log.port() }) };
+  return { ...w, ctx, gate, full, admit: async (x, envelope) => gate.admit(full(x), envelope ?? w.approve(gate.requestFor(full(x), ctx)), ctx), port: () => ({ standing: (r) => standing(w.ledger, r), admissionOf: log.port() }) };
 }
 
 test("a file that can be read has no right to any use until someone grants it", (t) => {
@@ -63,7 +63,7 @@ test("admissions through the authority are logged, prove the release and end whe
 test("a crash after the log entry does not lose the admission", async (t) => {
   const { candidates, input, log } = desk(t), w = world(t, { start: Date.parse(AT) }), { authors, ...ctx } = context({ purpose: "delivery" }), parts = loggedAdmission(log);
   const gate = createAdmission({ ledger: w.ledger, ...parts, admit: (x) => { parts.admit(x); throw new Error("killed"); } }), x = { ...input(candidates()[0]), context: ctx, authors }; const r = await gate.admit(x, w.approve(gate.requestFor(x, ctx)), ctx).catch((e) => ({ status: e.message }));
-  assert.equal(log.entries().length, 1); assert.deepEqual(unprovenAdmissions(log.records(), { outcome: (q) => w.ledger.outcome(q), admissionOf: log.port() }), [], r.status); assert.throws(() => log.add({ record: log.records()[0], context: ctx }), { code: "admission_number_taken" });
+  assert.equal(log.entries().length, 1); assert.deepEqual(unprovenAdmissions(log.records(), { standing: (q) => standing(w.ledger, q), admissionOf: log.port() }), [], r.status); assert.throws(() => log.add({ record: log.records()[0], context: ctx }), { code: "admission_number_taken" });
 });
 test("the command prints counts, keeps the list private and blocks everything without the exclusion list", async (t) => {
   const { base } = desk(t), file = path.join(base, "in.json"), run = async (input) => { fs.writeFileSync(file, JSON.stringify(input)); const out = []; const code = await command.run(["prepare", file, "--at", AT], { env: { DSI_HOME: base }, out: (s) => out.push(s) }); return { code, report: JSON.parse(out.join("")) }; };

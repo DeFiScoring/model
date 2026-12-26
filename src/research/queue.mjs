@@ -11,8 +11,9 @@ export const closureSubject = (gap, record_ids) => ({ schema: "dsi.gap-closure.v
 
 /** withdrawn: () => IDs of revoked sources and records. released: (record_id) => does the
  * release store serve it now, so is it in the passages of view()? A record that a notice revoked is still in the
- * active release, but it is not served. authenticate: checks who made a decision, see decisionFrom(). */
-export function openQueue({ dir, watermark, withdrawn, released = () => false, authenticate = null }) {
+ * active release, but it is not served. authenticate: checks who made a decision, see decisionFrom().
+ * Without it no gap can be closed, except with simulated: true, which is for tests. */
+export function openQueue({ dir, watermark, withdrawn, released = () => false, authenticate = null, simulated = false }) {
   if (typeof withdrawn !== "function") fail("revocation_state_missing");
   const log = openJournal({ dir, watermark });
   /**
@@ -84,6 +85,7 @@ export function openQueue({ dir, watermark, withdrawn, released = () => false, a
       if (!item || item.status === "closed") fail("gap_not_open");
       if (!Array.isArray(record_ids) || !record_ids.length || record_ids.some((r) => gone.has(r) || released(r) !== true)) fail("closure_without_released_evidence");
       if (record_ids.every((r) => item.gap.evidence.record_ids.includes(r))) fail("closure_repeats_the_problem");
+      if (authenticate === null && simulated !== true) fail("authentication_required");
       const subject = closureSubject(item.gap, record_ids);
       decision = decisionFrom(authenticate, decision, { purpose: "gap_close", subject, at });
       const v = decisionAllows(decision, { kind: "review", subjectKind: "evidence", subject, at });

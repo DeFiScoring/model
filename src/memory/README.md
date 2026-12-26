@@ -67,8 +67,14 @@ Blind prompts, expected answers, reviewer notes, transcripts and credentials are
 - The replay has run on synthetic tasks only. It shows that the measurement works, and not that memory helps.
 - The watermark protects against an old copy. It does not protect against someone who can write to both places.
 
+## Withdrawing and dates
+
+- `withdraw({ input })` takes the ID of a record, source, receipt, patch, fixture, commit (alone or as `repo@sha`), task (`task:` and its ID), fingerprint, attempt or entry. It ends everything that rests on it. A later admission that rests on it is refused.
+- An entry counts from the day it was written down, or from its admission date when that is later. A question about an earlier day does not show it.
+- Who wrote the patch can verify neither the patch nor the fixture.
+
 ## Who decided
 
-A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `openMemory()`. It checks the proof and returns the decision, or throws. The purpose is `experience_admit`. Without it, entries are stored and returned with `authenticated: false`.
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `openMemory()`. It checks the proof and returns the decision, or throws. The purpose is `experience_admit`. Without it, entries are stored and returned with `authenticated: false`, and `advice()` leaves them out. This becomes a refusal as soon as the adapter of #62 is on `main`.
 
 The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.

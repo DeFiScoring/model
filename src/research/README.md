@@ -105,6 +105,6 @@ Nothing here installs a schedule. An operator can call the command from cron, wi
 
 ## Who decided
 
-A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `openQueue()`. It checks the proof and returns the decision, or throws. The purpose is `gap_close`. Without it, a closure is stored and listed with `authenticated: false`.
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `openQueue()`. It checks the proof and returns the decision, or throws. The purpose is `gap_close`. Without it, no gap can be closed. Tests pass `simulated: true`, and the closure is then listed with `authenticated: false`.
 
 The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.

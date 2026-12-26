@@ -7,13 +7,14 @@ import { parseMember } from "../../src/intake/parsers/index.mjs";
 import { digest } from "../../src/lib/canonical.mjs";
 import { corpusManifest, corpusReport as reportFor, exclusionFrom, scanInput } from "../../src/knowledge/release/corpus.mjs";
 import { exclusionList } from "../../src/knowledge/release/exclusion.mjs";
+import { buildRelease } from "../../src/knowledge/release/wire.mjs";
 import { buildProvenRelease, unprovenAdmissions } from "../../src/knowledge/release/gate.mjs";
 import { admissionSubject, admit, subjectOfRecord } from "../../src/knowledge/release/record.mjs";
 import { chunkOf } from "../../src/retrieval/bench/corpus.mjs";
 import { createRetriever } from "../../src/retrieval/retriever.mjs";
 import { context, world } from "../authority/fixtures/kit.mjs";
 import { makeExport } from "../intake/support/export.mjs";
-import { channel, framingFor, grantFor, iso, USE } from "./support/release.mjs";
+import { channel, framingFor, grantFor, iso, USE, standing } from "./support/release.mjs";
 
 const corpusReport = (s, m, o = {}) => reportFor(s, m, { parameters: PARAMETERS, case_ids: ["case.one"], ...o });
 const NONE = exclusionList({ version: "none" }), SECRET = "SYNTHETIC-CANARY-1234";
@@ -54,11 +55,11 @@ test("only records that the authority admitted reach a release", async (t) => {
   for (const x of inputs) records.push((await gate.admit(x, w.approve(gate.requestFor(x, c)), c)).result);
   assert.ok(records.every(Boolean)); assert.equal(digest(subjectOfRecord(records[1])), digest(admissionSubject(inputs[1])));
   const logged = new Map(records.map((r) => [r.record_id, { decision_digest: r.data.decision_digest, decision_id: r.provenance.decision_id }]));
-  const port = { outcome: (r) => w.ledger.outcome(r), admissionOf: (r) => ({ context: ctx, decision_digest: logged.get(r.record_id)?.decision_digest, decision_id: logged.get(r.record_id)?.decision_id }) }; assert.deepEqual(unprovenAdmissions(records, port), []);
+  const port = { standing: (r) => standing(w.ledger, r), admissionOf: (r) => ({ context: ctx, decision_digest: logged.get(r.record_id)?.decision_digest, decision_id: logged.get(r.record_id)?.decision_id }) }; assert.deepEqual(unprovenAdmissions(records, port), []);
   const release = { channel: "synthetic", generation: 1, previous: null, records: [records[0]], created_at: "2026-02-01T00:00:00Z", expires_at: "2026-02-05T00:00:00Z", release_id: "rel_synthetic-1" };
   assert.equal(buildProvenRelease({ ...release, ...port }).objects.size, 1);
   const forged = structuredClone(records[0]); forged.title = "Changed after the approval"; assert.throws(() => buildProvenRelease({ ...release, records: [forged], ...port }), { code: "admission_not_proven" });
-  assert.deepEqual(unprovenAdmissions([forged], port).map((x) => x.reason), ["admission_none"]); assert.equal(unprovenAdmissions([records[0]], { ...port, admissionOf: () => null })[0].reason, "no_admission_context");
+  assert.deepEqual(unprovenAdmissions([forged], port).map((x) => x.reason), ["admission_not_recorded"]); assert.equal(unprovenAdmissions([records[0]], { ...port, admissionOf: () => null })[0].reason, "no_admission_context");
   assert.throws(() => buildProvenRelease(release), { code: "authority_missing" });
   const edits = { family: (r) => { r.data.family = "x"; }, suspect: (r) => { r.data.injection_suspect = !r.data.injection_suspect; }, ids: (r) => { r.data.original_ids = '["SYN-9"]'; }, evidence: (r) => { r.evidence[0].quote = "other"; }, decision: (r) => { r.data.decision_digest = "0".repeat(64); }, number: (r) => { r.provenance.decision_id = 99; }, id: (r) => { r.record_id = "doc.other"; }, confidence: (r) => { r.data.confidence = "low"; } };
   for (const [what, edit] of Object.entries(edits)) { const r = structuredClone(records[0]); edit(r); assert.equal(unprovenAdmissions([r], port).length, 1, what); }
@@ -66,4 +67,13 @@ test("only records that the authority admitted reach a release", async (t) => {
 test("a framing field that no record holds is refused, and the order of dependencies changes nothing", () => {
   const candidate = { candidate_id: "cnd_x", citation: {}, passage_digest: "", source_state: "", access_class: "", lineage: [] }, of = (framing) => digest(admissionSubject({ candidate, grant: {}, framing })); assert.equal(of(framingFor({ depends_on: ["doc.b", "doc.a"] })), of(framingFor({ depends_on: ["doc.a", "doc.b"] })));
   assert.throws(() => of(framingFor({ approved: true })), { code: "framing_malformed" });
+});
+test("a decision that was withdrawn later, or an answer that is no answer, proves no admission", (t) => {
+  const { records } = channel(t).ready(members.slice(0, 2)), r = records[0], ctx = context({ purpose: "delivery" }), port = { admissionOf: () => ({ context: ctx, decision_digest: r.data.decision_digest, decision_id: r.provenance.decision_id }) }, why = (standing) => unprovenAdmissions([r], { ...port, standing }).map((x) => x.reason);
+  assert.deepEqual(why(() => null), []); assert.deepEqual(why(() => "reviewer_withdrawn"), ["admission_reviewer_withdrawn"]); for (const x of [undefined, true, { status: "done" }]) assert.deepEqual(why(() => x), ["admission_unknown"]);
+  assert.throws(() => unprovenAdmissions([r], { ...port, outcome: () => ({ status: "done" }) }), { code: "authority_missing" });
+});
+test("a record from an unsigned decision says so, and is released only in the synthetic channel", (t) => {
+  const { store, records } = channel(t).ready(members.slice(0, 1)), release = { generation: 1, records, created_at: "2026-02-01T00:00:00Z", expires_at: "2026-02-05T00:00:00Z", release_id: "rel_test-1" }; assert.deepEqual(store.view(USE).passages.map((p) => p.decision_checked), [false]);
+  for (const o of [{ channel: "synthetic" }, { channel: "production", simulated: true }]) assert.throws(() => buildRelease({ ...release, ...o }), { code: "admission_not_proven" });
 });

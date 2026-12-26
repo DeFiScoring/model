@@ -14,7 +14,7 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 | `envelope.mjs` | Verifies Ed25519 envelopes. The signing key stays outside DSI |
 | `store.mjs` | Stages, verifies and switches releases, applies notices, and serves passages |
 | `impact.mjs` | Maps a record to every chunk, vector, cache, memory, draft, plan and answer derived from it |
-| `gate.mjs` | Builds a release only when the authority ledger (#47) confirms the admission of every record. `admissionOf()` reads the private admission log |
+| `gate.mjs` | Builds a release only when the authority ledger (#47) confirms the admission of every record and nobody has withdrawn it. `admissionOf()` reads the private admission log |
 | `prepare.mjs` | Says for each passage what is missing before a release, and proposes withdrawals. `dsi release prepare` |
 | `admissions.mjs` | Private log of admissions. It connects them to the authority ledger through `createAdmission()` |
 | `corpus.mjs` | Corpus manifest for the evaluation owner, and exclusions from the report that comes back |
@@ -57,6 +57,6 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 
 ## Who decided
 
-A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` takes the decision as given, and the release signature does not repair that. A host must pass it. `principal(name)` maps the free-text `exported_by` and `granted_by` to registered IDs. Without it, the self-review check compares spellings only.
+A decision names a person but proves nothing. Pass `authenticate(envelope, { purpose, subject, at })` to `admit()`. It checks the proof and returns the decision, or throws. The purpose is `knowledge_admit`. Without it, `admit()` takes the decision as given and the record says `decision_checked: false`. That field is a note for the reader and no proof. Such a record can only go into a test release: `buildRelease()` needs `simulated: true` and the channel `synthetic`. `principal(name)` maps the free-text `exported_by` and `granted_by` to registered IDs. Without it, the self-review check compares spellings only.
 
-The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.
+`buildProvenRelease()` builds every other release. It asks `standing()` of the authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) about each record, so a decision that was withdrawn later stops the release. That call comes with #62. Until then no such release can be built. `admit()` will refuse by default as soon as the adapter of #62 passes `authenticate`.

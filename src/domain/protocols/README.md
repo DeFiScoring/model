@@ -7,6 +7,7 @@ A dossier holds the evidence about one deployment: its contracts, implementation
 | File | Purpose |
 |---|---|
 | `dossier.mjs` | Format and checks (`dsi.dossier.v1`) |
+| `origins.mjs` | Which sources are one origin. Copies with the same bytes count once. A copy with other bytes counts as its own origin unless its lineage or group says otherwise |
 | `asof.mjs` | The dossier at one block, as known at one time. Dependencies, shared upstreams and incidents |
 | `registry.mjs` | Lookup by exact deployment, the deployment shape for #20 to #24, and invalidation events |
 | `synthetic.mjs` | The synthetic dossier |

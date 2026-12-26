@@ -141,3 +141,8 @@ test("the lookup abstains when a dropped circular claim names an implementation"
   const x = edit((o, c) => { o.claims.push(claim(c, "impl-2", { id: "claim.other", object: { entity: "pool-impl-1" } }), claim(c, "threshold", { id: "claim.note", evidence_class: "expert_judgment", source_ids: [], known_at: c["impl-2"].known_at, derived_from: ["claim.impl-2"] })); c["impl-2"].derived_from = ["claim.note"]; });
   const r = createRegistry([x]).deployment(KEY, "pool", at300); assert.equal(r.code, "implementation_in_circle"); assert.deepEqual(r.claim_ids, ["claim.impl-2"]);
 });
+test("two sources with the same bytes are one origin, also after one was withdrawn", () => {
+  const d = structuredClone(syntheticAaveV3Core()), at = { block: 300, known_at: "2026-01-20T00:00:00Z" }, c = asOf(d, at).claims.find((x) => x.source_ids.length === 1 && !x.derived_from.length), s = d.sources.find((x) => x.id === c.source_ids[0]);
+  const add = (id, bytes) => { d.sources.push({ ...s, id, upstream_group: `mirror-${id}`, digest: bytes, record_id: `doc.${id}` }); d.claims.find((x) => x.id === c.id).source_ids.push(id); }, groups = (o) => asOf(d, at, o).claims.find((x) => x.id === c.id).independent_groups;
+  add("copy-a", s.digest); assert.equal(groups().length, 1); assert.equal(groups({ withdrawn: [s.id] }).length, 1); add("copy-b", "e".repeat(64)); assert.equal(groups().length, 2, "other bytes from another group");
+});

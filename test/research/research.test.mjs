@@ -21,7 +21,7 @@ const snap = (sources, n = 3) => ({ schema: "dsi.source-snapshot.v1", id: `snaps
 const diff = (a, b, o) => diffSnapshots(snap(a), snap(b, 4), o), v2 = (id, o) => src(id, { version: "2", digest: digest(`${id} v2`), ...o });
 const gapsOf = (a, b, o = {}) => findGaps({ diff: diff(a, b, { withdrawn: o.withdrawn }), snapshot: snap(b, 4), answered: ALL, at: AT, ...o });
 const view = (o) => asOf(syntheticAaveV3Core(), { block: 300, known_at: "2026-01-20T00:00:00Z" }, o);
-function queue(t, { gone = [], released = () => true, base = tempDir(t) } = {}) { return { base, gone, q: openQueue({ dir: path.join(base, "queue"), watermark: path.join(base, "marks", "q.json"), withdrawn: () => gone, released }) }; }
+function queue(t, { gone = [], released = () => true, base = tempDir(t) } = {}) { return { base, gone, q: openQueue({ dir: path.join(base, "queue"), watermark: path.join(base, "marks", "q.json"), withdrawn: () => gone, released, simulated: true }) }; }
 const approve = (gap, record_ids, o = {}) => ({ ...structuredClone(samples.decision), kind: "review", subject: { kind: "evidence", digest: digest(closureSubject(gap, record_ids)) }, decided_at: "2026-01-31T00:00:00Z", expires_at: "2026-03-01T00:00:00Z", ...o });
 
 test("R01 to R18 are the first gaps, and an unknown title is not invented", () => {
@@ -149,4 +149,8 @@ test("with an authenticator, only a proven decision closes a gap", (t) => {
   q.submit([g], { at: AT }); const decision = approve(g, ["doc.x"]), close = (d) => code(() => q.close({ gap_id: g.id, record_ids: ["doc.x"], decision: d, at: AT }));
   assert.equal(close(decision), "decision_not_authenticated"); assert.equal(close({ proof: true, decision }), null);
   assert.equal(q.list({ at: AT, status: "closed" })[0].authenticated, true);
+});
+test("without an authenticator nothing closes a gap, whoever the decision names", (t) => {
+  const base = tempDir(t), q = openQueue({ dir: path.join(base, "q"), watermark: path.join(base, "m", "q.json"), withdrawn: () => [], released: () => true }), [g] = gapsOf([src("a")], [v2("a")]); q.submit([g], { at: AT });
+  assert.equal(code(() => q.close({ gap_id: g.id, record_ids: ["doc.x"], decision: approve(g, ["doc.x"]), at: AT })), "authentication_required"); assert.equal(q.list({ at: AT }).length, 1);
 });

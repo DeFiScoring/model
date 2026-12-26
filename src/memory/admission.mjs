@@ -83,7 +83,8 @@ export function assertReproduced(x, receipts, at) {
   if (outcomeOf(before, b.test) !== "failed") no("the test did not fail before the fix");
   if (after.subject.kind !== "patch" || after.subject.digest !== b.patch_digest || after.result !== "passed" || outcomeOf(after, b.test) !== "passed") no("the fix did not pass");
   if (fixture.subject.kind !== "replay" || fixture.subject.digest !== b.fixture_digest || fixture.result !== "passed") no("the regression fixture did not pass");
-  for (const r of [after, fixture]) if (!r.independent || r.verifier.kind === "model" || sameIdentity(r.verifier.id, r.author.id) || sameIdentity(r.verifier.id, x.proposed_by.id)) fail("refused", "not_independent");
+  // Who wrote the patch cannot verify it, and cannot verify the fixture for it either, whoever wrote that one.
+  for (const r of [after, fixture]) if (!r.independent || r.verifier.kind === "model" || [r.author.id, after.author.id, x.proposed_by.id].some((id) => sameIdentity(r.verifier.id, id))) fail("refused", "not_independent");
   if (receipts.some((r) => !(utcMs(r.finished_at) <= utcMs(at)))) no("a receipt is from the future");
 }
 /** authenticate: see decisionFrom() in src/intake/kit.mjs. */
