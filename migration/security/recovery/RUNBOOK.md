@@ -92,7 +92,7 @@ dsi-recovery backup --out "$BACKUPS/2026-01-01" --anchor "$ANCHOR" --floor "$DSI
 dsi-recovery restore --backup DIR --to "$STATE-restored" --anchor "$ANCHOR" --unchecked attempts --unchecked research --unchecked verified
 ```
 
-Then compare the copy with the watermarks that stayed on the machine, before anything uses it. The command comes with [#172](https://github.com/DeFiScoring/model/pull/172):
+Then compare the copy with the watermarks that stayed on the machine, before anything uses it or is imported into it. An import gives an old copy a new watermark, and then nothing shows its age. The command comes with [#172](https://github.com/DeFiScoring/model/pull/172), and the watermark of the research index with [#176](https://github.com/DeFiScoring/model/pull/176):
 
 ```bash
 dsi-intelligence restored check "$STATE-restored" --watermarks "$DSI_HOME/watermarks"
@@ -101,8 +101,8 @@ dsi-intelligence restored check "$STATE-restored" --watermarks "$DSI_HOME/waterm
 | Exit code | Do |
 |---|---|
 | 0 | Go on |
-| 1 | A person reads what is `unproven` and decides. A copy with research always ends here: import the newest export again |
-| 3 | Do not use the copy. Take a newer backup. Never edit or copy a watermark to get past this |
+| 1 | A person reads what is `unproven` and decides. For `attempts/calls.jsonl` and `attempts/inference.switch` this is normal. For `research` it means that no import has written a watermark yet: import the newest export again |
+| 3 | Do not use the copy. Take a newer backup. If there is none, the owner of the store decides. Never edit or copy a watermark to get past this |
 
 The emergency stop of inference can be older in the copy. Run `dsi-intelligence inference stop` on the copy first, and enable it again after the check.
 

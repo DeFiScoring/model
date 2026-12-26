@@ -60,6 +60,6 @@ The largest use of memory was 59 MB. These are not targets.
 
 - **Independent operator.** Nobody else has followed the runbooks on a new machine.
 - **Real state.** The migration was tried with one synthetic state that the JavaScript version wrote.
-- **Real stores.** `restore` itself checks only the authority and evidence records. For the private Python stores, an operator has to run a second command, see the [runbook](RUNBOOK.md#private-python-stores). Both were tried together once by hand, with synthetic data: a current copy was `unproven`, and a copy that lacked two entries was refused. No test repeats this yet. Tasks have no such check.
+- **Real stores.** `restore` itself checks only the authority and evidence records. For the private Python stores, an operator has to run a second command, see the [runbook](RUNBOOK.md#private-python-stores). Both were tried together by hand, with synthetic data. A current copy was `unproven`, only for the parts without a watermark. A copy that lacked two journal entries, or the last research import, was refused. No test repeats this yet. Tasks have no such check.
 - **Loss of a machine or of power.** The drills delete files, fill disks and kill processes.
 - **Offline installation.**
