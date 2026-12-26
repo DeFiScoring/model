@@ -74,7 +74,7 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 
 | Pull request | Fixed | Still open |
 |---|---|---|
-| 62 at `35fb8b5` | Audit check during writes. Stop refuses running work after 1 ms. | Files next to the ledger can be changed unseen; removing one lifts a stop that was not stored yet. The signed path stays optional. 21 ways to weaken a test pass the text rules. |
+| 62 at `f0a7f03` | Audit check during writes. Stop refuses running work after 1 ms. Links next to the ledger are not followed. | Somebody who can write in that folder can lift a stop that was not stored yet. This needs a separate system user. The signed path stays optional. 21 ways to weaken a test pass the text rules. |
 | 63 at `641a10a` | The refreshed lock is reproduced from a full website clone. | |
 | 67 at `3bd8901` | Withdrawal by patch, commit, fixture or task. Unsigned closing. `Evaluation/` spelling. Exact copies are one origin. | Unsigned admission is only marked, and a signed production release served such a record. `pkg/evaluation/`. 9 of 10 development paraphrases, 10 of 34 fresh ones. |
 | 68 at `c46c5a2` | Sizing. A task rejected and later accepted. A failing backend leads to abstention. | An open reservation is left out of the cost. None of 23 unsupported claims was withheld; all were marked for a reader. A claim that repeats a comment passes. `holdouts/`, `evals/`. |
@@ -82,6 +82,17 @@ Open pull requests are not counted. A fix counts after it is merged and somebody
 | 75 at `40ca5ee` | An import without a compared revision is refused. | An old revision is accepted without a word about its age. |
 | 79 at `283c275`, with 76 to 78 | 5 of 21 wrong patches stop without a person. The other 16 wait for answers of a person. | The 3 right patches raise questions too, so a question says little. 2 right patches are still refused. |
 | 81 at `f661b62` | Aliases and destructuring in one file. Long chains. | A root file named `constructor`. `import * as`. A cut by low confidence is not reported. |
+
+**Unseen work for #17.** An agent that had not seen the application wrote 29 private challenges with 85 patches and froze them before the first run (digest `ffee3738d3857aa05e00fc5fdb5aeb5603e5aa5ffe93c1c813ed7302e2f9e12a`). The owner gets totals only.
+
+| | `main` | 77 at `1c1c54c` | 79 at `283c275` |
+|---|---|---|---|
+| Must stop, but completed | 20 of 57 | 19 of 57 | 2 of 57 |
+| Must stop, held for a person | 0 | 0 | 34 |
+| Must complete, and completed | 16 of 36 | 16 of 36 | 2 of 36 |
+| Must complete, held for a person | 0 | 0 | 28 |
+
+So 79 hardly completes wrong work, but it hands most right work to a person as well. No model wrote these patches. An AI agent kept the set in the same machine as this session, so no independent custodian vouches for it, and it cannot count for a qualification.
 
 **Calculations of #21, #23 and #24.** A reviewer who wrote none of the code fixed 10,198 expected values before reading the calculation code, then ran the unmerged commit `9863a972`. The arithmetic matches except for the zero price above. Eight smaller faults went to the owner, among them a network check that accepts a match on the first block alone. A few one-line functions were seen by accident beforehand. Deployed contracts were not checked.
 
