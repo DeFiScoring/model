@@ -21,6 +21,8 @@ const copy = (v) => freeze(JSON.parse(canonical(v)));
 export async function runTask({ store, id, writer, worktree, ttlMs = 60000, waitMs = 0, signal, stopped = () => null, steps, clock }) {
   for (const s of ["verify", "security"]) if (typeof steps[s] !== "function") fail("unavailable", "reviewer_missing", s);
   if (steps.verify === steps.write || steps.security === steps.write || steps.verify === steps.security) fail("refused", "reviewers_must_be_separate");
+  // After a crash the task still belongs to the worker that died. When its lease is over it goes back to the queue here.
+  store.sweep(clock());
   const task = store.get(id);
   if (task.mode !== "write") fail("usage", "write_task_required");
   if (task.state === "scoped") {
@@ -45,11 +47,12 @@ export async function runTask({ store, id, writer, worktree, ttlMs = 60000, wait
           /** Runs a write at most once, also across restarts. */
           effect: async (key, input, act) => {
             const e = store.beginEffect(id, writer, token, key, input, clock());
-            return e.run ? store.completeEffect(id, writer, token, key, await act(), clock()) : e.result;
+            return e.run ? store.completeEffect(id, writer, token, key, (await act()) ?? null, clock()) : e.result;
           },
         }));
         if (candidate === null || candidate === undefined) fail("abstained", "no_candidate");
       }
+      const late = stopped(); if (late) fail("refused", late);
       store.submit(id, writer, token, candidate, clock(), { facts, specialist_called: called });
     } catch (e) {
       // A failed attempt gives the lease back. When the lease is already lost there is nothing to give back.
@@ -61,6 +64,7 @@ export async function runTask({ store, id, writer, worktree, ttlMs = 60000, wait
   const done = new Set(store.reviews(id).map((r) => r.kind));
   for (const [kind, step] of [["verification", steps.verify], ["security", steps.security]]) {
     if (done.has(kind) || store.get(id).state !== "running") continue;
+    const halt = stopped(); if (halt) fail("refused", halt);
     // Each reviewer gets its own frozen copy and no result of the other reviewer.
     const sealed = store.candidate(id);
     store.review(id, kind, await step(freeze({ task: copy(store.get(id)), candidate: copy(sealed.body), digest: sealed.digest, facts: copy(sealed.context.facts) })), clock());

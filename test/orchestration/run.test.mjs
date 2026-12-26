@@ -31,9 +31,9 @@ test("a reviewer cannot change the candidate", async (t) => {
   const o = setup(t);
   const ok = reviewers(o.x);
   let digest;
-  const r = await runTask({ ...o, steps: { write: async () => ({ files: ["a"] }), verify: async (c) => { assert.throws(() => c.candidate.files.push("b"), TypeError); assert.throws(() => { c.task.scope.write = ["/"]; }, TypeError); digest = c.digest; return ok.verify(c); }, security: async (c) => { assert.deepEqual(c.candidate, { files: ["a"] }); assert.equal(c.digest, digest); assert.ok(!JSON.stringify(c).includes("decision")); return ok.security(c); } } });
+  const r = await runTask({ ...o, steps: { write: async () => ({ files: ["src/a/x.mjs"] }), verify: async (c) => { assert.throws(() => c.candidate.files.push("b"), TypeError); assert.throws(() => { c.task.scope.write = ["/"]; }, TypeError); digest = c.digest; return ok.verify(c); }, security: async (c) => { assert.deepEqual(c.candidate, { files: ["src/a/x.mjs"] }); assert.equal(c.digest, digest); assert.ok(!JSON.stringify(c).includes("decision")); return ok.security(c); } } });
   assert.equal(r.task.state, "verified");
-  assert.deepEqual(o.store.candidate(o.id).body, { files: ["a"] });
+  assert.deepEqual(o.store.candidate(o.id).body, { files: ["src/a/x.mjs"] });
 });
 
 test("a crash during review resumes the missing review only", async (t) => {
