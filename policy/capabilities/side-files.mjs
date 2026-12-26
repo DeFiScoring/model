@@ -1,7 +1,7 @@
 // Two small helpers beside the anchor that need no database lock. Neither can
 // allow anything: if they fail, order or a log line is lost, never a refusal.
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 const nap = new Int32Array(new SharedArrayBuffer(4));
@@ -66,7 +66,7 @@ function withPlain(file, flags, fn) {
   const fd = openSync(file, flags, 0o600);
   try { const s = fstatSync(fd); if (!s.isFile()) throw new Error('not a log file'); return fn(fd, s.size); } finally { closeSync(fd); }
 }
-const append = (file, text) => withPlain(file, APPEND, (fd) => { writeSync(fd, text); });
+const append = (file, text) => withPlain(file, APPEND, (fd) => { writeFileSync(fd, text); });
 /** The size, and what lies between `from` and `limit`. */
 const readPlain = (file, from, limit) => withPlain(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, (fd, size) => {
   const raw = Buffer.alloc(Math.max(0, Math.min(size, limit) - from)); let n = 0;

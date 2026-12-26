@@ -120,11 +120,24 @@ test('scheduler: a settlement that somebody else overtook is not recorded as thi
   assert.deepEqual([out.status, out.code, w.ledger.standing(request)], ['not_done', 'wrong_state', 'not_recorded']);
 });
 
+test('scheduler: a settlement by another person does not count for one that failed without a refusal', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  // The store settles for owner-2, or for owner-1 as asked, and then the call fails as it does on a held lock.
+  for (const [by, want] of [['owner-2', 'not_done'], ['owner-1', 'done']]) {
+    const o = await scheduler(t); const { samples } = await load('test/support/samples.mjs'); const { w } = o; const id = 'task.one'; const events = [];
+    const task = { ...structuredClone(samples.task), id, state: 'awaiting_human' };
+    const s = createScheduler({ ledger: w.ledger, verifiers: {}, host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 }, openStore: (authenticate) => ({ get: () => task, candidate: () => null, reviews: () => [], events: () => events, resolve(_id, envelope, at) { authenticate(envelope, { purpose: 'human-approval' }); events.push({ type: 'human_returned', actor: by, at }); throw Object.assign(new Error('busy'), { code: 'ERR_SQLITE_ERROR' }); } }) });
+    const out = await s.resolve(id, { envelope: w.approve(s.resolveRequest(id)) }); assert.equal(out.status, want, by);
+  }
+});
+
 test('scheduler: a restored store that somebody else adopted first is not adopted twice', needs(39, 'src/orchestration/store.mjs'), async (t) => {
   const o = await scheduler(t); const { w } = o; const bak = `${o.file}.bak`; o.seal('a'); copyFileSync(o.file, bak); o.s.store.cancel('task.a', o.lead, o.now()); copyFileSync(bak, o.file);
   const s = o.restart(); const { purpose: _p, actor: _a, ...rest } = context(); const e = w.approve(s.adoptRequest(rest)); let once = true;
   const real = s.store.adoptRestored.bind(s.store); s.store.adoptRestored = (...a) => { if (once) { once = false; real(...a); } return real(...a); };
   const out = await s.adopt(e, rest); assert.deepEqual([out.status, out.code], ['not_done', 'nothing_was_restored']);
+  // Adopted by somebody, and this call failed without a refusal: nobody can tell whose adoption it was.
+  const o2 = await scheduler(t); const bak2 = `${o2.file}.bak`; o2.seal('a'); copyFileSync(o2.file, bak2); o2.s.store.cancel('task.a', o2.lead, o2.now()); copyFileSync(bak2, o2.file); const s2 = o2.restart(); const e2 = o2.w.approve(s2.adoptRequest(rest));
+  const adopt = s2.store.adoptRestored.bind(s2.store); s2.store.adoptRestored = (...a) => { adopt(...a); throw new Error('busy'); }; assert.equal((await s2.adopt(e2, rest)).status, 'unknown');
 });
 
 test('scheduler: a store that was opened without the check never yields a signed review', needs(39, 'src/orchestration/store.mjs'), async (t) => {

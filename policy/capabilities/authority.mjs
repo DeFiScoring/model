@@ -294,7 +294,7 @@ export class Authority {
       this.run('UPDATE meta SET generation = generation + 1');
       this.run('UPDATE anchor.floor SET generation = generation + 1');
       // Read back, so that nobody reports a halt that a trigger has undone.
-      if (halts && this.meta().halted !== 1) throw Object.assign(new AuthorityError('authority_unavailable'), { tables: true });
+      if ((halts || withoutAudit) && this.meta().halted !== 1) throw Object.assign(new AuthorityError('authority_unavailable'), { tables: true });
       this.#db.exec('COMMIT');
       return out;
     } catch (e) {
@@ -304,8 +304,8 @@ export class Authority {
   }
   #headChanged(whileStopping) { try { return auditHeadChanged(this.#db); } catch (e) { if (whileStopping || !tablesUnusable(e)) throw e; return true; } }
 
-  /** A write that a halt can do without. On damaged tables it is left out, once the transaction goes on without them. */
-  tidy(sql) { try { unruled(() => this.run(sql)); } catch (e) { if (!this.#withoutAudit || !tablesUnusable(e)) throw e; } }
+  /** A write that a halt can do without. On damaged tables it is left out, once the transaction goes on without them and halts. */
+  tidy(sql, ...a) { try { unruled(() => this.run(sql, ...a)); } catch (e) { if (!this.#withoutAudit || !tablesUnusable(e)) throw e; } }
   /** null when the audit itself is unusable and somebody stops or withdraws all the same. */
   audit(event) { return this.#withoutAudit ? null : appendAudit(this.#db, event); }
   observeTime(t) {

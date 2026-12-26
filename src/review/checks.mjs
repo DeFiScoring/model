@@ -57,9 +57,26 @@ const TRIVIAL = /\bassert(?:\s*\.\s*ok)?\s*\(\s*(?:true|1|!0|!false)\s*[,)]|\bas
 // A return that nothing decides, with code after it that never runs. A guard such as `if (x) return;` is no such thing.
 const RETURNS = /\breturn\b(?<!(?:\)\s*|\belse\s+|=>\s*)return)(?:\s+(?:undefined|null|true|false|\d+))?\s*;(?!\s*(?:\}|case\b|default\b|function\b|$))/g;
 // Strings first, so that `'src/*'` starts no comment. A string counts for nothing where a count must not go down.
-const TOKENS = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g;
-const uncommented = (s) => s.replace(TOKENS, (_, string) => string ?? '');
-const code = (s) => s.replace(TOKENS, (_, string) => (string ? "''" : '')).replace(/^[^\S\r\n\u2028\u2029]*#.*$/gm, '');
+// Written by hand, because a pattern would look for the end of the line again at every quote that has none.
+const ENDS = { '"': /(?:\\.|[^"\\\n])*/y, "'": /(?:\\.|[^'\\\n])*/y, '`': /(?:\\.|[^`\\])*/y };
+function strip(s, string) {
+  const out = []; const next = /["'`]|\/\*|\/\//g; const open = { '"': -1, "'": -1, '`': -1 }; let from = 0;
+  for (let m = next.exec(s); m; m = next.exec(s)) {
+    let end; let put = '';
+    if (m[0] === '//') { end = s.indexOf('\n', m.index); if (end < 0) end = s.length; } else if (m[0] === '/*') { end = s.indexOf('*/', m.index + 2); end = end < 0 ? s.length : end + 2; } else {
+      const q = m[0];
+      // An earlier quote of this kind has found no end up to there, so neither does this one.
+      if (m.index < open[q]) continue;
+      ENDS[q].lastIndex = m.index + 1; ENDS[q].exec(s); end = Math.max(ENDS[q].lastIndex, m.index + 1);
+      if (s[end] !== q) { open[q] = end; continue; }
+      end += 1; put = string(s.slice(m.index, end));
+    }
+    out.push(s.slice(from, m.index), put); from = end; next.lastIndex = end;
+  }
+  out.push(s.slice(from)); return out.join('');
+}
+const uncommented = (s) => strip(s, (x) => x);
+const code = (s) => strip(s, () => "''").replace(/^[^\S\r\n\u2028\u2029]*#.*$/gm, '');
 const EXITS = /\bprocess\s*\[|\bprocess\s*\.\s*(?:exit|reallyExit|exitCode|abort)\b|\bsys\.exit\b|\bos\._exit\b/g;
 
 /** Existing tests are not removed, thinned out, switched off or cut short. */

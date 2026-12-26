@@ -9,7 +9,7 @@
 | Independent agent review | An agent without part in the code attacked it four times. It is a model, not a person |
 | Human approval | **None yet** |
 
-The reviews looked at `37a0ba2`, `9f33213`, `441c345` and `046a76a`. They found 13, 12, 6 and 9 defects. The fourth looked at the fixes of the third on `main`, so finished code still had some. All but the documented limits are fixed, and each fix has a test. The pull request names the revision that was tested and its results.
+The reviews looked at `37a0ba2`, `9f33213`, `441c345` and `046a76a`. They found 13, 12, 6 and 9 defects. The fourth looked at the fixes of the third on `main`, so finished code still had some. The same agent then checked the fixes of the fourth, and found two of the nine only partly fixed. Nobody has checked the changes after that. One limit remains: if somebody rebuilds or drops the `meta` table, a stop cannot become durable. New work stays refused as long as the stop file is there, but `halt` reports an error. All but the documented limits are fixed, and each fix has a test. The pull request names the revision that was tested and its results.
 
 ## #3 Capability policy
 

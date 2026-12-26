@@ -132,3 +132,11 @@ test('a request that breaks a rule of the tables is no damage, and halts nothing
   const h = harness(t); assert.throws(() => h.authority.tx(() => h.authority.run("INSERT INTO leases VALUES ('w', 'a', 's', 'b', 1, 1, 1, 'odd')"), { whileStopping: true }), (e) => (e.errcode & 0xff) === 19);
   assert.deepEqual([h.authority.meta().halted, h.authority.verifyAudit().ok], [0, true]);
 });
+
+test('withdrawing a session works on damaged tables too, and then halts everything', (t) => {
+  for (const sql of ['DROP TABLE leases', 'CREATE UNIQUE INDEX one ON sessions(revoked) WHERE revoked = 1']) {
+    const h = harness(t); const other = h.open('repository-analyst'); h.broker.revokeSession({ session_ref: other.session_ref, by: 'owner-1' });
+    const s = h.open('repository-analyst'); const r = h.request('repository-analyst', s); const { grant } = h.broker.authorize(r); h.broker.redeem(grant.grant_id, r); assert.equal(h.broker.check(grant.grant_id, h.clock.t).ok, true);
+    edit(h, (db) => db.exec(sql)); h.broker.revokeSession({ session_ref: s.session_ref, by: 'owner-1' }); assert.deepEqual([h.broker.check(grant.grant_id, h.clock.t).ok, h.authority.meta().halted], [false, 1], sql);
+  }
+});

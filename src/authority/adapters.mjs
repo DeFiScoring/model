@@ -203,10 +203,12 @@ export function createScheduler({ ledger, openStore, verifiers, host, returnSubj
     review: (id, kind, { envelope, receipt = null }) => run(envelope, reviewRequest(id, kind, receipt), (at, decision) => { newReviewer(id, kind, decision.decided_by.id); return store.review(id, kind, { decision: envelope, receipt }, at); },
       () => (store.reviews(id).some((r) => r.kind === kind && digest(r.decision) === digest(envelope)) ? 'done' : 'not_done')),
     resolve(id, { envelope, effects = {} }) {
-      const before = store.events(id).length; const w = watched((at) => store.resolve(id, envelope, at, { effects }));
-      return run(envelope, resolveRequest(id, effects), w.fn, () => (!w.seen.refused && store.events(id).slice(before).some((e) => SETTLED.includes(e.type)) ? 'done' : 'not_done'));
+      const before = store.events(id).length; const w = watched((at, decision) => { w.seen.at = at; w.seen.by = decision.decided_by.id; return store.resolve(id, envelope, at, { effects }); });
+      // Only a settlement by this signer in this moment is this one. Somebody else can have settled the task meanwhile.
+      return run(envelope, resolveRequest(id, effects), w.fn, () => (!w.seen.refused && store.events(id).slice(before).some((e) => SETTLED.includes(e.type) && e.actor === w.seen.by && e.at === w.seen.at) ? 'done' : 'not_done'));
     },
-    adopt(envelope, context) { const w = watched((at) => store.adoptRestored(envelope, at)); return run(envelope, adoptRequest(context), w.fn, () => (w.seen.refused || store.rollback() ? 'not_done' : 'done')); },
+    // The store does not say who adopted it. If this call failed without a refusal, a person has to say how it ended.
+    adopt(envelope, context) { const w = watched((at) => store.adoptRestored(envelope, at)); return run(envelope, adoptRequest(context), w.fn, () => (w.seen.refused || store.rollback() ? 'not_done' : 'unknown')); },
   });
 }
 

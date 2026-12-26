@@ -111,7 +111,7 @@ test('ordinary test code is no finding', () => {
 });
 
 test('a hostile test file of the largest size is checked in seconds', { timeout: 60_000 }, () => {
-  for (const p of ['\n', 'it({,', 'test(', 'return;\n']) {
+  for (const p of ['\n', 'it({,', 'test(', 'return;\n', '\\"', "\\'", '\\`']) {
     const begin = performance.now(); testIntegrity({ base: new Map([['test/a.test.mjs', { content: Buffer.from('') }]]), candidate: { files: [{ path: 'test/a.test.mjs', content: p.repeat(Math.floor(524_288 / p.length)) }] } });
     const ms = performance.now() - begin; assert.ok(ms < 12_000, `${JSON.stringify(p)} took ${ms} ms`);
   }

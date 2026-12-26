@@ -380,9 +380,10 @@ export class Broker {
 
   revokeSession({ session_ref, by }) {
     const r = this.#admin('session.revoke', { by, session: sha256(String(session_ref)) }, () => {
-      this.#a.run('UPDATE sessions SET revoked = 1 WHERE session_ref = ?', session_ref);
-      this.#a.run("UPDATE grants SET state = 'revoked' WHERE session_ref = ? AND state IN ('issued','redeemed')", session_ref);
-      this.#a.run("UPDATE leases SET state = 'released' WHERE session_ref = ?", session_ref);
+      // On damaged tables this halts everything instead, see Authority.tx().
+      this.#a.tidy('UPDATE sessions SET revoked = 1 WHERE session_ref = ?', session_ref);
+      this.#a.tidy("UPDATE grants SET state = 'revoked' WHERE session_ref = ? AND state IN ('issued','redeemed')", session_ref);
+      this.#a.tidy("UPDATE leases SET state = 'released' WHERE session_ref = ?", session_ref);
     });
     this.#notify({ kind: 'session', id: session_ref });
     return r;
