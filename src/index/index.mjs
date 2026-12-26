@@ -44,7 +44,8 @@ function assemble(name, commit, c) {
   const files = {};
   const symbols = [];
   for (const path of Object.keys(c.files).sort(compare)) {
-    const f = readable[path];
+    // A file can be named like a property that every object has, such as "constructor".
+    const f = Object.hasOwn(readable, path) ? readable[path] : undefined;
     files[path] = { ...c.files[path], role: f?.role ?? null, module: f?.module ?? null, unresolved_member_calls: f?.unresolved_member_calls ?? 0, errors: f?.errors ?? [], tests: f?.tests.length ?? 0 };
     for (const s of f?.symbols ?? []) symbols.push({ path, name: s.name, kind: s.kind, exported: s.exported, span: s.span });
   }
@@ -94,8 +95,9 @@ export function updateIndex(previous, { repo, rev, policy = DEFAULT_POLICY }) {
   const commit = resolveCommit(repo, rev);
   const next = assemble(old.repo, commit, collect(repo, commit, policy, { files: old.files, facts: previous.facts }));
   const all = new Set([...Object.keys(old.files), ...Object.keys(next.index.files)]);
-  const changed = [...all].filter((p) => old.files[p]?.blob !== next.index.files[p]?.blob).sort(compare);
-  const removed = changed.filter((p) => !next.index.files[p]);
+  const blob = (files, p) => (Object.hasOwn(files, p) ? files[p].blob : undefined);
+  const changed = [...all].filter((p) => blob(old.files, p) !== blob(next.index.files, p)).sort(compare);
+  const removed = changed.filter((p) => !Object.hasOwn(next.index.files, p));
   const start = [...new Set([...changed, ...relinked(old, next.index)])];
   return { ...next, delta: { from: old.commit, to: commit, changed, removed, invalidated: dependents([...old.edges, ...next.index.edges], start) } };
 }

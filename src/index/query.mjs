@@ -18,7 +18,7 @@ const keyOf = (n) => (n.path ? `${n.path}#${n.symbol ?? ""}` : canonical(n));
 /**
  * What a change to a file or symbol can affect. A symbol start follows only edges to that symbol, plus
  * file-level edges when the file is given. Confidence is the product along the best path. There is no depth
- * limit unless the caller sets one, and `cut` then says how many steps it left out.
+ * limit unless the caller sets one. `cut` says how many steps the depth left out, `cut_confidence` how many the confidence.
  */
 export function impact(index, start, { minConfidence = 0.3, maxDepth = Infinity } = {}) {
   const targets = Array.isArray(start) ? start : [start];
@@ -34,10 +34,11 @@ export function impact(index, start, { minConfidence = 0.3, maxDepth = Infinity 
   for (const s of index.symbols) (symbolsOf.get(s.path) ?? symbolsOf.set(s.path, new Set()).get(s.path)).add(s.name);
   const best = new Map();
   const queue = [];
-  const cut = new Set();
+  const cut = new Set(), weak = new Set();
   const visit = (node, confidence, depth, via) => {
     const k = keyOf(node);
     if (confidence >= minConfidence && depth > maxDepth && !best.has(k)) cut.add(k);
+    if (confidence < minConfidence && !best.has(k)) weak.add(k);
     if (confidence < minConfidence || depth > maxDepth || (best.get(k)?.confidence ?? 0) >= confidence) return;
     best.set(k, { node, confidence, depth, via });
     queue.push(k);
@@ -58,7 +59,7 @@ export function impact(index, start, { minConfidence = 0.3, maxDepth = Infinity 
   const byRole = (role) => { const m = new Map(); for (const b of reached) if (b.node.path && index.files[b.node.path].role === role && !m.has(b.node.path)) m.set(b.node.path, b.confidence); return [...m].map(([path, confidence]) => ({ path, confidence })); };
   const scope = new Set([...targets.map((t) => t.split("#")[0])]);
   return {
-    commit: index.commit, start: targets, reached, cut: [...cut].filter((k) => !best.has(k)).length,
+    commit: index.commit, start: targets, reached, cut: [...cut].filter((k) => !best.has(k)).length, cut_confidence: [...weak].filter((k) => !best.has(k)).length,
     tests: byRole("test"), sources: byRole("source").filter((s) => !scope.has(s.path)), docs: [...byRole("doc"), ...byRole("decision")],
     routes: reached.filter((b) => b.node.route).map((b) => ({ ...b.node.route, confidence: b.confidence })),
     tables: reached.filter((b) => b.node.table).map((b) => ({ ...b.node, confidence: b.confidence })),
