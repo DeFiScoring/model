@@ -81,7 +81,7 @@ Everything here runs on invented data. Nothing was measured on a live network, a
 | A recommendation has a date, confidence and rights, and activates nothing | "a record that scores, activates, overstates or hides a gap is refused", "the result carries its provenance and grants nothing" |
 | A late correction | "a later correction never changes what was known earlier" |
 
-**Open:** the authorized historical market-cap file, without which the product's figure cannot be repeated, and the activity figures from their source. They were seen only through a search summary, so that column has medium confidence.
+**Open:** the authorized historical market-cap file, without which the product's figure cannot be repeated, and the lending figures from their source, which were seen only through a search summary. The order by value locked was checked at its source on 26 December. The figures stay out because the source restricts republication.
 
 ## #50 Anomalies
 

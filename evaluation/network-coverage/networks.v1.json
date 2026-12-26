@@ -1,6 +1,6 @@
 {
  "schema": "dsi.network-evidence/1",
- "as_of": "2026-12-24",
+ "as_of": "2026-12-26",
  "purpose": "research",
  "activates_source": false,
  "combined_score": null,
@@ -46,8 +46,8 @@
   },
   "llama-chains": {
    "url": "https://defillama.com/chains",
-   "stated": "2026-12-24",
-   "read": "2026-12-24",
+   "stated": "2026-12-26",
+   "read": "2026-12-26",
    "rights": "restricted"
   },
   "llama-lending": {
@@ -303,7 +303,7 @@
     "sources": [
      "llama-chains"
     ],
-    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+    "limitation": "Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed."
    },
    "lending_relevance": {
     "finding": "Largest lending deposits of the networks compared, led by Aave and Morpho.",
@@ -407,7 +407,7 @@
     "sources": [
      "llama-chains"
     ],
-    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+    "limitation": "Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed."
    },
    "lending_relevance": {
     "finding": "Lending is large, and Morpho is much larger than Aave V3 there.",
@@ -509,7 +509,7 @@
     "sources": [
      "llama-chains"
     ],
-    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+    "limitation": "Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed."
    },
    "lending_relevance": {
     "finding": "Aave V3 is the largest lender, followed by Morpho, Fluid and Compound V3.",
@@ -611,7 +611,7 @@
     "sources": [
      "llama-chains"
     ],
-    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+    "limitation": "Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed."
    },
    "lending_relevance": {
     "finding": "Kamino is the main lender found. Its rules are not Aave rules, so a new reference is needed.",
@@ -717,7 +717,7 @@
     "sources": [
      "llama-chains"
     ],
-    "limitation": "Figures are left out because the source restricts republication. Seen through a search summary only."
+    "limitation": "Figures are left out because the source restricts republication. The order was checked in the source's public API on 2026-12-26. How the source counts was not reviewed."
    },
    "lending_relevance": {
     "finding": null,
