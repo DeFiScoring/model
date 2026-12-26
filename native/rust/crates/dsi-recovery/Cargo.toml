@@ -17,13 +17,13 @@ dsi-contracts.workspace = true
 dsi-isolation = { path = "../dsi-isolation" }
 dsi-policy = { path = "../dsi-policy" }
 dsi-review = { path = "../dsi-review" }
-getrandom = "=0.4.4"
+getrandom.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 serde_json.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
-rusqlite = { version = "=0.40.2", features = ["bundled"] }
+rusqlite.workspace = true
 
 [lints]
 workspace = true

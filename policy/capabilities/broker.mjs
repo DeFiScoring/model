@@ -119,7 +119,7 @@ export class Broker {
           if (code !== 'clock_invalid' && isCount(now)) this.#a.observeTime(now);
           return this.#a.audit({ at: Math.max(meta.last_seen_ms, code !== 'clock_invalid' && isCount(now) ? now : 0), ...base, code });
         });
-      } catch { if (code === 'halted') this.#a.noteRefusal({ ...base, code }); /* else the authority is unusable: still a denial */ }
+      } catch (x) { if (code === 'halted' || x?.code === 'halted') this.#a.noteRefusal({ ...base, code }); /* else the authority is unusable: still a denial */ }
       return { decision: 'deny', code, audit_id };
     }
   }
@@ -358,10 +358,11 @@ export class Broker {
       stops = this.#a.stops();
       this.#a.run('UPDATE meta SET halted = 1');
       this.#a.bumpEpoch();
-      this.#a.run("UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed')");
-      this.#a.run("UPDATE leases SET state = 'released' WHERE state = 'active'");
-      this.#a.run('UPDATE sessions SET revoked = 1');
-    });
+      // The new epoch has ended all of these. Damage to their tables must not keep the halt from becoming durable.
+      this.#a.tidy("UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed')");
+      this.#a.tidy("UPDATE leases SET state = 'released' WHERE state = 'active'");
+      this.#a.tidy('UPDATE sessions SET revoked = 1');
+    }, { halts: true });
     this.#a.endStop(stops);
     this.#recordRefusals();
     this.#notify({ kind: 'halt' });
@@ -372,6 +373,7 @@ export class Broker {
     if (!REVOCABLE.includes(kind) || typeof id !== 'string' || !id || id.length > 256) throw new AuthorityError('revocation_invalid');
     const r = this.#admin('revoke', { by, kind, id: sha256(id), reason: sha256(String(reason)) }, (now) => {
       this.#a.run('INSERT OR IGNORE INTO anchor.revoked VALUES (?, ?, ?, ?)', kind, id, String(reason).slice(0, 64), now);
+      this.#a.must(() => this.#a.isRevoked(kind, id));
     });
     this.#notify({ kind, id });
     return r;
@@ -379,21 +381,24 @@ export class Broker {
 
   revokeSession({ session_ref, by }) {
     const r = this.#admin('session.revoke', { by, session: sha256(String(session_ref)) }, () => {
-      this.#a.run('UPDATE sessions SET revoked = 1 WHERE session_ref = ?', session_ref);
-      this.#a.run("UPDATE grants SET state = 'revoked' WHERE session_ref = ? AND state IN ('issued','redeemed')", session_ref);
-      this.#a.run("UPDATE leases SET state = 'released' WHERE session_ref = ?", session_ref);
+      // On damaged tables this halts everything instead, see Authority.tx().
+      this.#a.tidy('UPDATE sessions SET revoked = 1 WHERE session_ref = ?', session_ref);
+      this.#a.tidy("UPDATE grants SET state = 'revoked' WHERE session_ref = ? AND state IN ('issued','redeemed')", session_ref);
+      this.#a.tidy("UPDATE leases SET state = 'released' WHERE session_ref = ?", session_ref);
+      // A halt has ended the session and its grants anyway.
+      this.#a.must(() => this.#a.meta().halted === 1 || this.#a.get("SELECT (SELECT COUNT(*) FROM sessions WHERE session_ref = ?1 AND revoked = 0) + (SELECT COUNT(*) FROM grants WHERE session_ref = ?1 AND state IN ('issued','redeemed')) + (SELECT COUNT(*) FROM leases WHERE session_ref = ?1 AND state = 'active') n", session_ref).n === 0);
     });
     this.#notify({ kind: 'session', id: session_ref });
     return r;
   }
 
   // Stopping must work with a bad clock, so no clock check here.
-  #admin(event, fields, fn) {
+  #admin(event, fields, fn, options = {}) {
     return this.#a.tx((now, meta) => {
       const at = Math.max(isCount(now) ? now : 0, meta.last_seen_ms);
       fn(at);
       return { audit_id: this.#a.audit({ at, event, ...fields, by: String(fields.by).slice(0, 128), code: 'done' }) };
-    }, { whileStopping: true });
+    }, { whileStopping: true, ...options });
   }
 
   // A stop has succeeded without this. Whatever stays behind is shown in the status and taken along next time.

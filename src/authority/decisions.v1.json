@@ -2,10 +2,10 @@
   "schema": "dsi.decision-paths.v1",
   "$comment": "Every place outside this module that acts on somebody's decision. A test finds these places in the source and refuses one that is not listed. needs: signed = only through the authority; simulated = may run without, because the result says that it is a simulation; policy = a fixed local rule, no person; git = the reviewed file in Git is the evidence; report = the result authorizes nothing. without: what a direct call with a decision that the caller wrote does today. open: what is still missing, or null.",
   "paths": [
-    { "file": "src/knowledge/release/record.mjs", "owner": 8, "needs": "signed", "operation": "knowledge_admit", "adapter": "createAdmission", "without": "accepted", "open": "The record does not say that nobody checked the decision." },
+    { "file": "src/knowledge/release/record.mjs", "owner": 8, "needs": "signed", "operation": "knowledge_admit", "adapter": "createAdmission", "without": "accepted_and_marked", "open": "The default has to become a refusal. An unchecked record fits only into a synthetic release." },
     { "file": "src/memory/admission.mjs", "owner": 27, "needs": "signed", "operation": "experience_admit", "adapter": "createAdmission", "without": "accepted_and_marked", "open": "The default has to become a refusal." },
     { "file": "src/memory/store.mjs", "owner": 27, "needs": "signed", "operation": "experience_admit", "adapter": "createAdmission", "without": "accepted_and_marked", "open": "The default has to become a refusal." },
-    { "file": "src/research/queue.mjs", "owner": 30, "needs": "signed", "operation": "gap_close", "adapter": "createResearch", "without": "accepted_and_marked", "open": "The default has to become a refusal." },
+    { "file": "src/research/queue.mjs", "owner": 30, "needs": "signed", "operation": "gap_close", "adapter": "createResearch", "without": "refused", "open": null },
     { "file": "src/orchestration/store.mjs", "owner": 16, "needs": "signed", "operation": "task_review", "adapter": "createScheduler", "without": "accepted_and_marked", "open": "Resolving and adopting are refused without a check. Reviews are not." },
     { "file": "src/engineering/repair.mjs", "owner": 17, "needs": "signed", "operation": "task_review", "adapter": "createScheduler", "without": "refused", "open": null },
     { "file": "src/routing/hosted.mjs", "owner": 29, "needs": "signed", "operation": "hosted_send", "adapter": "createHostedGate", "without": "accepted_stub_only", "open": "The stub has no check of its own." },
@@ -19,7 +19,7 @@
     { "file": "src/operations/reviews.mjs", "owner": 51, "needs": "signed", "operation": "task_review", "adapter": null, "without": "refused", "open": "Asks the port as well." },
     { "file": "src/operations/port.mjs", "owner": 51, "needs": "signed", "operation": "task_resolve", "adapter": null, "without": "refused", "open": "Does not see a stop that is announced but not yet recorded." },
     { "file": "src/engineering/app/workbench.mjs", "owner": 17, "needs": "simulated", "operation": null, "adapter": null, "without": "accepted", "open": "Its own reviews are unsigned, and its store takes them. Synthetic repositories only." },
-    { "file": "src/engineering/app/evaluation/run.mjs", "owner": 17, "needs": "simulated", "operation": null, "adapter": null, "without": "refused", "open": "A scripted reviewer answers with a throwaway key. The report says that it is a simulation.", "pending": 91 },
+    { "file": "src/engineering/app/evaluation/run.mjs", "owner": 17, "needs": "simulated", "operation": null, "adapter": null, "without": "refused", "open": "A scripted reviewer answers with a throwaway key. The report says that it is a simulation." },
     { "file": "src/engineering/command.mjs", "owner": 17, "needs": "simulated", "operation": null, "adapter": null, "without": "accepted", "open": "The store is opened without a check. Reviews are marked as unchecked." },
     { "file": "src/orchestration/command.mjs", "owner": 16, "needs": "simulated", "operation": null, "adapter": null, "without": "accepted", "open": "The same store without a check. It refuses to settle a task or adopt a restored store." }
   ]
