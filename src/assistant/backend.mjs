@@ -41,13 +41,14 @@ export function createBackend(config, { switch_file, state_dir, provider, timeou
     registry: [{ model_id, digest: config.model_digest, licence_qualified: true, revoked: false, risk_ceiling: "low", max_context_tokens: config.context_tokens, memory_mb: Math.ceil(config.shared_bytes / 1e6), capabilities: { unqualified_ask: { qualified: true, evidence_ref: "operator_opt_in" } } }],
     hardware: { memory_mb_available: Math.floor(config.memory_bytes / 1e6) }, limits: { max_concurrent: 1, max_queued: 0 }, broker: readOnlyBroker, meter, authorizeModel: (_, m) => m === model_id, switch_file,
   });
+  let attempt = 0;
   return {
     model_id, model_digest: config.model_digest, synthetic: p.synthetic === true,
     /** max_tokens and max_ms: what is left of a shared budget. The prompt counts too, by an estimate that is meant to be too high. */
     async infer({ messages, schema, classification = "restricted", role = "repository-analyst", max_tokens = Infinity, max_ms = Infinity, signal }) {
       const max_output_tokens = Math.min(config.max_output_tokens, Math.min(config.context_tokens, max_tokens) - estimateContext(messages));
       if (max_output_tokens < 64) return { ok: false, error: { code: "context_exceeded" } };
-      return gateway.submit({ task_id: `task.ask.${run_id}`, attempt: 0, kind: "unqualified_ask", purpose: "answer", risk: "low", actor: { id: "model.local", role, kind: "model" }, classification }, { messages, schema, max_output_tokens, timeout_ms: Math.max(1, Math.min(timeout_ms, Math.floor(max_ms))), temperature: 0 }, { signal });
+      return gateway.submit({ task_id: `task.ask.${run_id}`, attempt: attempt++, kind: "unqualified_ask", purpose: "answer", risk: "low", actor: { id: "model.local", role, kind: "model" }, classification }, { messages, schema, max_output_tokens, timeout_ms: Math.max(1, Math.min(timeout_ms, Math.floor(max_ms))), temperature: 0 }, { signal });
     },
     close: () => { gateway.close(); ledger.close(); },
   };

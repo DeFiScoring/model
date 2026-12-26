@@ -6,6 +6,7 @@ import { computedSource, answerAs, proposeEdits } from "../../src/assistant/spec
 import { createReadOnlyPort, portSubject } from "../../src/assistant/engineering-port.mjs";
 import { askRouted, checkBackends, developmentRouter, productionRouter } from "../../src/assistant/routed.mjs";
 import { openSources } from "../../src/assistant/sources.mjs";
+import { createBackend } from "../../src/assistant/backend.mjs";
 import { run } from "../../src/assistant/command.mjs";
 import { DEMO_BACKEND } from "../../src/assistant/demo.mjs";
 import { isVerifier } from "../../src/engineering/patch.mjs";
@@ -172,4 +173,13 @@ test("the command runs both named servers behind the gateway, prints the route, 
   assert.equal((await cli("--routed")).code, 5);
   await assert.rejects(() => cli("--backends", file), { code: "options_do_not_fit" });
   await assert.rejects(() => cli("--routed", "--specialist", "independent-challenger", "--backends", file), { code: "not_an_answering_specialist" });
+});
+
+test("one backend serves several calls of a task, up to its own limit of steps", async () => {
+  const provider = createScriptedProvider({ model: { id: "scripted", context_tokens: 32768, max_output_tokens: 2048 }, respond: () => "{}" }), b = createBackend(DEMO_BACKEND, { provider, max_steps: 2 });
+  const go = () => b.infer({ messages: [{ role: "user", content: "x" }], schema: { type: "object" }, classification: "public", max_tokens: 1000 });
+  const r = [await go(), await go(), await go()];
+  b.close();
+  assert.deepEqual([r[0].ok, r[1].ok, r[2].ok, provider.calls.length], [true, true, false, 2]);
+  assert.notEqual(r[2].error.code, "duplicate_attempt");
 });
