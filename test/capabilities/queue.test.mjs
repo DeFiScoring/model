@@ -1,7 +1,9 @@
 // Who gets the write lock next, and what happens to refusals during a stop.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -87,6 +89,24 @@ test('side files: a link leads nowhere, and foreign files stay', (t) => {
 test('stop: a forged line cannot pose as an entry of the audit itself', (t) => {
   const h = harness(t); h.authority.announceStop(); writeFileSync(join(h.dirs.anchorDir, 'refused'), ['audit.broken', 'recovered', 'stop.refusals'].map((event) => `${JSON.stringify({ at: 1, event, lost_audit_entries: 5, until: 'x' })}\n`).join(''));
   h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.equal(h.authority.verifyAudit().ok, true); assert.deepEqual([events(h.authority, 'audit.broken').length, events(h.authority, 'recovered').length, events(h.authority, 'stop.refused').length], [0, 0, 3]); assert.equal(h.resume().code, 'allowed');
+});
+
+test('stop: one line that the audit cannot hold is counted, and the genuine ones beside it are recorded', (t) => {
+  for (const bad of ['{"at":1,"event":"x","n":1e400}', `{"at":1,"event":"x","n":${'['.repeat(20_000)}${']'.repeat(20_000)}}`, `{"at":1,"event":"x","n":${'{"a":'.repeat(9)}1${'}'.repeat(9)}}`]) {
+    const h = harness(t); h.authority.announceStop(); h.authority.noteRefusal({ event: 'authorize', code: 'halted', n: 1 }); writeFileSync(join(h.dirs.anchorDir, 'refused'), `${bad}\n`, { flag: 'a' }); h.authority.noteRefusal({ event: 'authorize', code: 'halted', n: 2 });
+    h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.deepEqual(events(h.authority, 'stop.refused').map((e) => e.n), [1, 2]);
+    assert.deepEqual([events(h.authority, 'stop.refusals')[0].unreadable, h.authority.refusalsPending(), h.authority.verifyAudit().ok], [1, false, true]);
+  }
+});
+
+test('stop: a link that takes the place of the log after the check is not followed', (t) => {
+  const h = harness(t); h.authority.announceStop(); h.authority.noteRefusal({ event: 'authorize', code: 'halted' });
+  const other = join(h.root, 'other.json'); writeFileSync(other, '{"at":1,"event":"private"}\n'); const real = fs.lstatSync; let swapped = 0;
+  t.after(() => { fs.lstatSync = real; syncBuiltinESMExports(); });
+  // Whoever looks at the path gets the true answer, and the file changes right after it.
+  fs.lstatSync = (file, ...a) => { const out = real(file, ...a); if (String(file).includes('refused.taken-') && out.isFile()) { symlinkSync(other, `${file}.x`); renameSync(`${file}.x`, file); swapped += 1; } return out; };
+  syncBuiltinESMExports(); h.broker.halt({ by: 'owner-1', reason: 'drill' }); fs.lstatSync = real; syncBuiltinESMExports();
+  assert.equal(swapped, 1); assert.equal(h.authority.meta().halted, 1); assert.equal(h.authority.all('SELECT body FROM audit').some((x) => x.body.includes('private')), false); assert.equal(readFileSync(other, 'utf8'), '{"at":1,"event":"private"}\n');
 });
 
 test('stop: odd lines in the refusal log are counted and never keep the rest out', (t) => {

@@ -1,7 +1,7 @@
 // Two small helpers beside the anchor that need no database lock. Neither can
 // allow anything: if they fail, order or a log line is lost, never a refusal.
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 const nap = new Int32Array(new SharedArrayBuffer(4));
@@ -60,6 +60,14 @@ const APPEND = constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | con
 const MAX_LOG = 262_144; const MAX_MORE = 1_048_576;
 const size = (f) => { try { return statSync(f).size; } catch { return 0; } };
 
+/** Opened once, and the open file is what gets checked. The path could lead elsewhere a moment later. */
+function readPlain(file) {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try { if (!fstatSync(fd).isFile()) throw new Error('not a log file'); return readFileSync(fd); } finally { closeSync(fd); }
+}
+/** JSON accepts 1e400 and any depth. The audit does not, and one such line must not keep the others out. */
+const plain = (v, depth = 0) => (typeof v === 'number' ? Number.isFinite(v) : v === null || typeof v !== 'object' || (depth < 8 && Object.values(v).every((x) => plain(x, depth + 1))));
+
 /**
  * Refusals while a stop is announced. They must not wait for the database, so they go to a file first. The next
  * transaction that may write takes them into the audit. Beyond a limit only their number is kept.
@@ -92,16 +100,15 @@ export class RefusalLog {
   #one(name, record) {
     const file = join(this.#dir(), name); const counted = name.startsWith(`${basename(this.#file)}.more.`);
     const read = (from) => {
-      if (!lstatSync(file).isFile()) throw new Error('not a log file');
-      const raw = readFileSync(file); const out = { entries: [], unreadable: 0, only_counted: counted ? raw.length - from : 0, exact: !counted || raw.length < MAX_MORE, until: raw.length };
+      const raw = readPlain(file); const out = { entries: [], unreadable: 0, only_counted: counted ? raw.length - from : 0, exact: !counted || raw.length < MAX_MORE, until: raw.length };
       if (!counted) for (const line of raw.subarray(from).toString('utf8').split('\n').filter(Boolean)) {
         let e = null; try { e = JSON.parse(line); } catch { /* counted below */ }
-        if (e !== null && typeof e === 'object' && !Array.isArray(e) && Number.isSafeInteger(e.at) && typeof e.event === 'string') out.entries.push(e); else out.unreadable += 1;
+        if (e !== null && typeof e === 'object' && !Array.isArray(e) && Number.isSafeInteger(e.at) && typeof e.event === 'string' && plain(e)) out.entries.push(e); else out.unreadable += 1;
       }
       return out;
     };
     // Somebody may have opened the file before it was renamed and write to it only now. So look again before it goes.
-    try { while (record(name, read) !== statSync(file).size); } catch (e) { if (e.code === 'ENOENT') return; /* another process has finished it */ throw e; }
+    try { while (record(name, read) !== lstatSync(file).size); } catch (e) { if (e.code === 'ENOENT') return; /* another process has finished it */ throw e; }
     rmSync(file, { force: true });
   }
 }
