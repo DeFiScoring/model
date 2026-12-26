@@ -34,13 +34,13 @@ To repeat it, run `npm ci` and `npm run check`. Each row names the test that fai
 
 | Item | Value |
 |---|---|
-| Revision | `efc3c9018c6dae47fcce20af33f8305af5f6eb20` |
+| Revision | Tests: `bf533ffe4c5576b23c709dbbe9b6e8728270d637`. Times and digests: `efc3c9018c6dae47fcce20af33f8305af5f6eb20` |
 | Environment | Node 22.24.0, Linux, 4 cores. `npm ci`, `package-lock.json` SHA-256 `9e1bb419…2e65c` |
 | Fixtures | Synthetic, made by the test code. Nothing was exported or downloaded |
 | All tests, with a clone of the website | 2,543 passed, 0 failed, 0 skipped |
 | Lint, ownership | 0 problems, 814 files |
 | Per area | intake 54, catalog 24, knowledge 57, retrieval 71, protocols 53, memory 50, research 56. All passed |
-| Deviation | With an old website clone, 4 tests of `test/evaluation/network-coverage` fail with `unknown_revision`. Fetch the current website `main` first |
+| Deviation | With an old website clone, 4 tests of `test/evaluation/network-coverage` fail with `unknown_revision`. Fetch the current website `main` first. One timing test in `test/capabilities/queue.test.mjs` failed once on a loaded machine and passed when its half of the tests was repeated |
 
 ```bash
 DSI_WEBSITE_REPO=DIR DSI_WEBSITE_CHECKOUT=DIR npm run check
