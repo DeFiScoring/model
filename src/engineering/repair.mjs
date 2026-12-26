@@ -14,7 +14,7 @@ import { ciProblem, classify } from "./failure.mjs";
 import { propose } from "./generate.mjs";
 import { remember, similar } from "./history.mjs";
 import { edgesWith, localize } from "./localize.mjs";
-import { hunks, makePatch, patchDigest } from "./patch.mjs";
+import { hunks, makePatch, patchDigest, wholeChange } from "./patch.mjs";
 import { readTree, runTestFile, withReplica } from "./replica.mjs";
 import { ROUNDS, repeated } from "./repeat.mjs";
 import { writerFiles, writerView } from "./restricted.mjs";
@@ -146,7 +146,7 @@ async function attempt({ repo, name, base, good = null, testFile, testName = nul
     ...verification.receipt.limitations,
   ];
   // Tests that stay green do not show that everything else stayed the same. These are questions for a reviewer, and the state does not depend on them.
-  report.questions = behaviour({ name, tree, patch, tests: [testFile, ...verification.tests.affected.slice(0, 4)] }).found;
+  report.questions = [{ path: null, text: wholeChange({ patch, edges: index.edges }) }, ...behaviour({ name, tree, patch, tests: [testFile, ...verification.tests.affected.slice(0, 4)] }).found];
   const touched = patch.files.map((f) => f.path);
   for (const h of report.hypotheses) {
     if (!h.path) continue;

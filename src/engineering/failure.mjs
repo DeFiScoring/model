@@ -27,7 +27,7 @@ export function failuresOf(runs) {
   return out.sort((a, b) => compare(a.digest, b.digest));
 }
 
-const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ETIMEDOUT", "ENOSPC", "EMFILE", "ENOMEM", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
+const ENVIRONMENT = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ETIMEDOUT", "EADDRINUSE", "EPIPE", "ENOSPC", "EDQUOT", "EIO", "EROFS", "EACCES", "EPERM", "EMFILE", "ENOMEM", "CERT_HAS_EXPIRED", "UND_ERR_CONNECT_TIMEOUT", "ERR_ACCESS_DENIED", "ERR_NETWORK_BLOCKED"]);
 
 /** A system error comes from Node itself. An error with the same code that a test makes on purpose starts in a file of the repository. */
 const firstFrame = (stack) => /^\s+at .*$/m.exec(stack ?? "")?.[0] ?? "";

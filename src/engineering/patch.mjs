@@ -82,6 +82,15 @@ const VERIFIER = [/(?:^|\/)(?:test|tests|__tests__)\//, /\.(?:test|spec)\.[cm]?[
   /(?:^|\/)(?:tsconfig[^/]*|jsconfig)\.json$/, /(?:^|\/)(?:vitest|vite|jest|mocha|playwright|babel|c8|nyc)\.config\./, /(?:^|\/)\.(?:eslintrc|mocharc|babelrc|c8rc|nycrc)(?:\.|$)/, /(?:^|\/)(?:fixtures?|__snapshots__)\//, /^scripts\/(?:check|test|verify|lint|ci)\b/].map((re) => new RegExp(re, "i"));
 export const isVerifier = (path) => VERIFIER.some((re) => re.test(path));
 
+/** Starts the question that belongs to every patch. No list of checks shows that nothing else changed, so somebody must read the change. */
+export const WHOLE = "Did you read the whole change?";
+/** @param edges of the code index, to name the files that use the changed ones. Empty when nobody has an index */
+export function wholeChange({ patch, edges = [] }) {
+  const changed = patch.files.map((f) => f.path).filter((p) => !isVerifier(p)), users = [...new Set(edges.filter((e) => changed.includes(e.to?.path) && !changed.includes(e.from.path) && !isVerifier(e.from.path)).map((e) => e.from.path))].sort(compare);
+  const some = (l) => `${l.slice(0, 5).join(", ")}${l.length > 5 ? ` and ${l.length - 5} more` : ""}`;
+  return `${WHOLE} It is in ${changed.length ? some(changed) : "test files only"}. ${users.length ? `${some(users)} ${users.length > 1 ? "use" : "uses"} it and ${users.length > 1 ? "were" : "was"} not compared with the old code. ` : ""}Checks and tests cannot show that nothing else changed.`;
+}
+
 /** @param changes Map path → new text. @returns the patch document. Its digest names these exact bytes. */
 export function makePatch({ repo, base, tree, changes }) {
   for (const [p, after] of changes) {

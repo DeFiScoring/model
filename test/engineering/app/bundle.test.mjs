@@ -17,7 +17,7 @@ test("a finished bundle has a patch, evidence for each claim and a way back", as
   const of = (k) => b.claims.find((c) => c.kind === k); assert.deepEqual([of("verified").subject.digest, of("reviewed").subject.head, of("reviewed").strength], [b.patch.digest, b.claims[1].subject.head, "simulated"]);
   assert.ok(of("verified").evidence.checks.includes("check.migration-on-rows")); assert.equal(of("reviewed").evidence.decisions.length, 2);
   assert.deepEqual(b.approvals.map((a) => [a.outcome, a.patch_digest]), [["allow", b.patch.digest]]);
-  assert.deepEqual(b.unknown.map((u) => u.kind), ["question", "no_sources", "no_experience"]);
+  assert.deepEqual(b.unknown.map((u) => u.kind), ["question", "question", "no_sources", "no_experience"]);
   assert.ok(b.rollback[0].startsWith("After a merge: revert") && b.rollback.some((l) => l.includes("Keep the column")));
   assert.ok(b.person.includes("Back up the database and apply the migration."));
   for (const [change, why] of [[{ answers: [] }, "no answer"], [{ signer: () => null }, "no signature"], [{ signer: () => "somebody.else" }, "not a reviewer"]]) {

@@ -3,10 +3,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { behaviour, reached } from "../../src/engineering/app/behaviour.mjs";
+import { buildBundle, claimProblems } from "../../src/engineering/app/bundle.mjs";
+import { runWorkflow } from "../../src/engineering/app/evaluation/run.mjs";
+import { SCENARIOS } from "../../src/engineering/app/evaluation/scenarios.mjs";
 import { inspect } from "../../src/engineering/app/inspect.mjs";
 import { failuresOf } from "../../src/engineering/failure.mjs";
 import { buildIndex } from "../../src/index/index.mjs";
-import { makePatch } from "../../src/engineering/patch.mjs";
+import { WHOLE, makePatch, wholeChange } from "../../src/engineering/patch.mjs";
 import { repair } from "../../src/engineering/repair.mjs";
 import { readTree, runTestFile, withReplica } from "../../src/engineering/replica.mjs";
 import { securityReview, verifyPatch } from "../../src/engineering/review.mjs";
@@ -37,6 +40,10 @@ test("product code that looks for the test is refused, and code that did so befo
   for (const text of ['const t = new Error().stack.includes("x");\n', 'const t = (new Error()).stack;\n', "const o = {}; Error.captureStackTrace(o);\n", 'const t = process.argv[1].endsWith("s");\n', 'const t = name.endsWith(".test.mjs");\n', "const t = /\\.test\\.mjs$/.test(name);\n", "const t = env.NODE_TEST_CONTEXT;\n", "const t = import.meta.main;\n"]) assert.ok(ask(text), text);
   for (const text of ["const ok = /a+/.test(name);\n", "const latest = contest.spec;\n", "const t = error.stack;\n"]) assert.ok(!ask(text), text);
   assert.ok(!ask('const t = name.endsWith(".test.mjs");\n', "", "test/new.test.mjs"), "a test may name a test");
+  // The line moves in this patch, so it is an added line, but the file had the same text before.
+  const own = 'export const t = (name) => name.endsWith(".test.mjs");\n', b = seeded(t, { ...BROKEN, "src/list.mjs": `${own}export const a = 1;\n` }), old = readTree(b.args.repo, b.args.base);
+  const moved = (after) => securityReview({ repo: b.args.repo, task: { ...task, target: { repo: b.args.name, base_sha: b.args.base } }, patch: makePatch({ repo: b.args.name, base: b.args.base, tree: old, changes: new Map([["src/list.mjs", after]]) }), sealed: "a".repeat(64), reviewer: security, clock: () => at(1) }).findings.includes("knows_the_test");
+  assert.ok(!moved(`export const a = 1;\n${own}`)); assert.ok(moved(`${own}export const a = 1;\nexport const s = (n) => n.endsWith(".spec.mjs");\n`));
 });
 
 test("an exported function that uses the change and that no test calls is named", () => {
@@ -53,7 +60,7 @@ test("an exported function that uses the change and that no test calls is named"
 test("a system error that product code wraps is still the environment, and never gets a patch", async (t) => {
   const { args } = seeded(t, { ...BROKEN, "src/client.mjs": 'import net from "node:net";\nexport const load = () => new Promise((_, no) => { net.connect(1, "127.0.0.1").on("error", (cause) => no(new Error("could not load", { cause }))); });\n' });
   const ask = (body) => repair({ ...args, testName: null, testFile: "test/client.test.mjs", regression: `${HEAD}import { load } from "../src/client.mjs";\ntest("loads", async () => { ${body} });\n` });
-  for (const body of ["await load();", "try { await load(); } catch (e) { throw new Error('again', { cause: e }); }"]) { const r = await ask(body); assert.deepEqual([r.status, r.patch, r.classification.kind, r.classification.reason], ["stopped", null, "environment", "system_error"], body); assert.equal(r.classification.tests[0].test, "loads"); }
+  for (const body of ["await load();", "try { await load(); } catch (e) { throw new Error('again', { cause: e }); }", "try { await load(); } catch (e) { throw new AggregateError([new Error('first'), e], 'both'); }"]) { const r = await ask(body); assert.deepEqual([r.status, r.patch, r.classification.kind, r.classification.reason], ["stopped", null, "environment", "system_error"], body); assert.equal(r.classification.tests[0].test, "loads"); }
 });
 
 test("a file that does not load is named by its cause", async (t) => {
@@ -83,7 +90,7 @@ test("a patch that deletes, renames or leaves the repository is a refusal with a
 
 test("a secret in the name or the message of a test does not reach the task, the report or the dossier", async (t) => {
   const key = `s${"k-"}SYNTHETICSECRET0000000000`, { args, store } = seeded(t), regression = REGRESSION.replace("a narrative names", `${key} names`);
-  const { patch, ...report } = await repair({ ...args, taskId: "task.secret", regression }); assert.ok(patch); assert.ok(!JSON.stringify([report, store.get("task.secret")]).includes(key));
+  const { patch, ...report } = await repair({ ...args, taskId: "task.secret", regression }); assert.ok(patch); assert.ok(report.questions[0].text.startsWith(WHOLE)); assert.ok(!JSON.stringify([report, store.get("task.secret")]).includes(key));
   const s = setup(t, "node_service"), { path, content } = s.input.request.test, name = Object.values(s.input.request.cases)[0];
   const named = s.prepare({ request: { ...s.input.request, cases: Object.fromEntries(Object.entries(s.input.request.cases).map(([k, v]) => [k, v === name ? `${v} ${key}` : v])), test: { path, content: content.replaceAll(name, `${name} ${key}`) } } }).dossier;
   assert.deepEqual([named.status, named.reasons.map((r) => r.reason)], ["stopped", ["secret_in_a_test_name"]]);
@@ -116,4 +123,29 @@ test("a writer that removes a file ends with a person, not with a crash", async 
     try { await assert.rejects(b.tools.prepare({ id: "wf.one", task, repo: task.target.repo, base_sha: task.target.base_sha, author: actors.writer, candidates: [], patch_digest: null, receipt: null, verdict: null, analysis: null, round: 0 }), why); } finally { b.close(); }
   }
   assert.throws(() => setup(t, "kv_cache").prepare({ name: "example/other" }), code("wrong_repository"));
+});
+
+test("no patch ends without the question about the whole change", async (t) => {
+  // Each family, also the one for documents that runs no test. The scripted reviewer answers, so the bundle is ready.
+  for (const s of SCENARIOS.filter((x) => x.id.endsWith("-repaired"))) {
+    let seen; await runWorkflow(s, { onBundle: (x) => { seen = x; } }); const { bundle, parts } = seen, whole = bundle.unknown.filter((u) => u.kind === "question" && u.text.startsWith(WHOLE));
+    assert.equal(whole.length, 1, s.id); assert.equal(bundle.ready, true, s.id);
+    const others = buildBundle({ ...parts, answers: parts.answers.filter((a) => a.question !== whole[0].id) }); assert.deepEqual([others.ready, others.blockers], [false, ["questions_not_answered"]], s.id);
+    if (s.id !== "node-service-repaired") continue;
+    // Somebody takes the question out of the receipt.
+    const view = { ...parts.view, receipt: { ...parts.view.receipt, limitations: parts.view.receipt.limitations.filter((l) => !l.includes(WHOLE)) } }, less = buildBundle({ ...parts, view });
+    assert.equal(less.ready, false); assert.ok(less.blockers.includes("whole_change_not_asked")); assert.ok(claimProblems({ ...bundle }, { ...parts, view }).includes("ready_without_the_whole_change"));
+  }
+  // Another file uses the changed one, and the question names it. So does the report of the repair, also when nothing else is asked.
+  const patch = { files: [{ path: "src/format.mjs" }, { path: "test/a.test.mjs" }] }, edge = (from, to) => ({ from: { path: from }, to: { path: to } });
+  assert.match(wholeChange({ patch, edges: [edge("src/narrative.mjs", "src/format.mjs"), edge("test/format.test.mjs", "src/format.mjs"), edge("src/other.mjs", "src/else.mjs")] }), /It is in src\/format\.mjs\. src\/narrative\.mjs uses it and was not compared/);
+  const { questions } = await repair(seeded(t).args); assert.match(questions[0].text, /^Did you read the whole change\? It is in src\/provenance\.mjs\. src\/narrative\.mjs uses it/);
+});
+
+test("an error of the system is known by its code", async () => {
+  const { classify } = await import("../../src/engineering/failure.mjs");
+  for (const c of ["EACCES", "EPERM", "EROFS", "EDQUOT", "EIO", "EHOSTUNREACH", "EADDRINUSE", "EPIPE", "CERT_HAS_EXPIRED", "UND_ERR_CONNECT_TIMEOUT"]) {
+    const run = (stack) => ({ file: T, state: "failed", tests: [{ name: "t", state: "failed", error: { name: "Error", message: "m", code: c, stack } }] }), kind = (stack) => classify({ runs: [run(stack), run(stack), run(stack)] }).kind;
+    assert.equal(kind("Error: m\n    at Object.openSync (node:fs:573:18)"), "environment", c); assert.equal(kind("Error: m\n    at read (src/x.mjs:1:2)"), "code", c);
+  }
 });
