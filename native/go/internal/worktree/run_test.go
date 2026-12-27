@@ -5,6 +5,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DeFiScoring/model/native/go/internal/bridge"
+	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -289,6 +291,40 @@ func TestATreeLeavesOutTheSharedList(t *testing.T) {
 	}
 	for _, p := range append(open, "an\u017fwers/x", "b\u0130ind/x") {
 		equal(t, []any{p, Hidden(p, nil), Hidden(p, []string{p})}, []any{p, false, true})
+	}
+}
+
+// sharedCommit holds every path of the shared list that a commit for the runner can have.
+func sharedCommit(t *testing.T) (repo gitread.Repo, sha string, open []string) {
+	t.Helper()
+	held, open := sharedList(t)
+	files := map[string]string{}
+	for _, p := range held {
+		if !strings.Contains(p, `\`) {
+			files[p] = "canary"
+		}
+	}
+	for _, p := range open {
+		files[p] = "fine"
+	}
+	repo, _, shas := synthetic(t, files)
+	return repo, shas[0], open
+}
+
+func TestACommitShowsTheOpenPathsOfTheSharedList(t *testing.T) {
+	t.Parallel()
+	repo, sha, open := sharedCommit(t)
+	r, err := ReadRevision(bg, repo, sha, nil)
+	check(t, err)
+	slices.Sort(open)
+	equal(t, slices.Sorted(maps.Keys(r.Files)), open)
+	// The runner has the same digest: a_commit_shows_the_open_paths_of_the_shared_list in dsi-isolation. With another one it refuses every job.
+	equal(t, TreeDigest(r.Files), "b39b5ef5b5b7c1ddd4de97b3239b3cd247a33b71156d65f50a93b8519d6a89d9")
+	// The runner refuses a commit with a path that it cannot use, whether the path would be left out or not.
+	for _, p := range []string{`eval\a.md`, `x\a.md`, "eval/\u00fc.md"} {
+		repo, _, shas := synthetic(t, map[string]string{p: "canary"})
+		_, err := ReadRevision(bg, repo, shas[0], nil)
+		refused(t, err, "tree_path_unsupported")
 	}
 }
 

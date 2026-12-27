@@ -50,7 +50,7 @@ func jailed(line string) Command {
 
 func hiddenWorld(t *testing.T) *world {
 	w := newWorld(t)
-	repo, _, shas := synthetic(t, map[string]string{"a.txt": "a\n", "run.sh": "echo x", ".env": "SYNTHETIC=1", "eval/HoldOut/x": "canary", "own/x": "canary"})
+	repo, _, shas := synthetic(t, map[string]string{"a.txt": "a\n", "run.sh": "echo x", ".env": "SYNTHETIC=1", "eval/HoldOut/x": "canary", "own/x": "of the host"})
 	w.repo, w.sha, w.m.LeaveOut = repo, shas[0], []string{"own/"}
 	return w
 }
@@ -119,19 +119,11 @@ func TestJobsInTheRealJail(t *testing.T) {
 // Go and the runner leave out the same paths of the shared list. One path more or less would be another tree, which the runner refuses.
 func TestTheRealJailHoldsNoPathOfTheSharedList(t *testing.T) {
 	t.Parallel()
-	held, open := sharedList(t)
-	files := map[string]string{}
-	for _, p := range held {
-		files[p] = "canary"
-	}
-	for _, p := range open {
-		files[p] = "fine"
-	}
-	repo, _, shas := synthetic(t, files)
+	repo, sha, open := sharedCommit(t)
 	s := servicetest.New(t)
 	v, err := s.Remote("worker").Open(bg, bridge.Opening{Actor: servicetest.Verifier, Purpose: "verify", Task: "task.a", TTLMS: 600_000})
 	check(t, err)
-	base, err := ReadRevision(bg, repo, shas[0], nil)
+	base, err := ReadRevision(bg, repo, sha, nil)
 	check(t, err)
 	got, err := Check(bg, s.Runner(repo.Dir), v, base, nil, jailed(`list() { for f in "$1"/*; do if [ -d "$f" ]; then (list "$f"); else echo "$f:$(cat "$f")"; fi; done; }; list .`), nil)
 	check(t, err)
