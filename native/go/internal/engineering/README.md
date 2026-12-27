@@ -38,7 +38,7 @@ Exit codes of `prepare`: 0 ready, 2 the input is not usable, 5 stopped with reas
 
 ## Who may write
 
-Go never authorizes. Before a writer starts, `workbench.go` asks the authority (`bridge.Authority`) for a grant for exactly this lease, and takes the write lease of the authority. Before it seals the candidate, it asks whether the lease still holds. The first implementation did not ask here. Without an authority, or when it is silent or stopped, or when its answer names something else, nobody writes.
+Go never authorizes. Before a writer starts, `workbench.go` opens a session at the authority (`bridge.Authority`), takes its write lease, and asks for a grant for exactly this lease. Before it seals the candidate, it asks whether the grant and the lease still hold. The first implementation did not ask here. Without an authority, or when it is silent or stopped, or when its answer names something else, nobody writes.
 
 ## Approved sources
 

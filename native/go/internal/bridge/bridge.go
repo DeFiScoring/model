@@ -3,6 +3,17 @@
 // It speaks version 1 of the shared process protocol (migration/contracts/README.md, #108) and gives the same failure codes as the
 // reference clients. A process that answers is not thereby authorized to decide anything: only the authority grants an action, and
 // Go never replaces it. Without a configured service every request is refused.
+//
+// Remote speaks the commands of the authority service (migration/security/authority/README.md, #114):
+//
+//   - Authority: an actor opens a session with a signed request. A step then takes one grant with authorize and redeem right before it
+//     starts, check while it runs, and settle afterwards. The service names the operations. One that it does not know is refused.
+//   - Leases: the write lease of a worktree. The service gives the fencing token.
+//   - Decisions: the signed decision of a person or a reviewer. Verify only reads. Begin uses the decision up, Ready asks once more right
+//     before the change, and Finish says how it ended. After a lost answer, Outcome and Reconcile tell what the service knows.
+//
+// This package holds no rule of the service. It asks, reads the answer strictly and refuses one that is incomplete or about something
+// else. A service that is stopping counts as stopped. Grants and approvals exist only as answers of the service.
 package bridge
 
 import (

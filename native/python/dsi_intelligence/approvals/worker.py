@@ -85,8 +85,8 @@ def _bad() -> NoReturn:
     fail("usage", "bad_authority_file", f"{', '.join(_PLACES)}, sessions: [{{{', '.join(_SESSION)}}}]")
 
 
-def _private(file: Path) -> bytes:
-    """The file holds the tokens. Whoever can read it can use the sessions."""
+def read_private(file: Path) -> bytes:
+    """A file that decides what a model may read. Nobody else may read it, because it can hold tokens, or write it."""
     try:
         with file.open("rb") as f:
             s = os.fstat(f.fileno())
@@ -95,13 +95,13 @@ def _private(file: Path) -> bytes:
             data = f.read(_MAX_FILE + 1)
     except OSError:
         fail("usage", "input_unreadable")
-    return data if len(data) <= _MAX_FILE else _bad()
+    return data if len(data) <= _MAX_FILE else fail("usage", "input_too_large")
 
 
 def open_sessions(file: str | Path) -> Sessions:
     """file: {program, state, anchor, policy, tools, sessions: [{role, actor, purpose, task_id, session}]}, with absolute paths."""
     try:
-        given = loads(_private(Path(file)))
+        given = loads(read_private(Path(file)))
     except (ValueError, RecursionError):
         _bad()
     if not has_exactly(given, [*_PLACES, "sessions"]) or not isinstance(given["sessions"], list) or not given["sessions"]:

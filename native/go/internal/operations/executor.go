@@ -47,7 +47,7 @@ type Hook func(point, kind string) error
 type ExecutorOptions struct {
 	Ledger    *Ledger
 	Service   Service
-	Authority bridge.Authority
+	Authority bridge.Authority // grants only. It answers no question about approvals here
 	Clock     Clock
 	Actor     Actor
 	Hook      Hook
@@ -167,20 +167,32 @@ type Done struct {
 	Operation string // its key
 }
 
-// authorize asks for a grant for exactly this attempt.
+// PurposeOperate is why the engine asks, in the words of the policy.
+const PurposeOperate = "plan"
+
+// sendMS is the time for one request to the service.
+const sendMS = 60_000
+
+// authorize asks for a grant for exactly this attempt. The policy of the real service (#114) has none of these operations yet, so it
+// refuses each one with operation_unknown, and the workflow stops for a person.
 func (x *Executor) authorize(ctx context.Context, v *View, key string, kind Kind, args Args, attempt int, epoch int64) (bridge.Grant, error) {
 	input, err := wire.Digest(args)
 	if err != nil {
 		return bridge.Grant{}, wire.Fail(wire.Usage, "operation_arguments")
 	}
-	a := bridge.Action{Operation: string(kind), Actor: x.Actor.ID, Subject: v.ID, Key: key, Attempt: attempt, InputDigest: input, Revision: v.BaseSHA, Epoch: epoch}
-	g, err := x.Authority.Authorize(ctx, a)
+	var g bridge.Grant
+	var a bridge.Action
+	session, err := x.Authority.Open(ctx, bridge.Opening{Actor: bridge.Actor(x.Actor), Purpose: PurposeOperate, Task: v.Task.ID, TTLMS: 2 * sendMS})
+	if err == nil {
+		a = bridge.Action{Session: session, Operation: string(kind), Subject: v.ID, Key: key, Attempt: attempt, InputDigest: input, Revision: v.BaseSHA, Epoch: epoch, Limits: bridge.Limits{WallMS: sendMS}}
+		g, err = x.Authority.Authorize(ctx, a)
+	}
 	switch {
 	case err == nil && (g.ID == "" || g.ActionDigest != wire.MustDigest(a)):
 		return g, escalate("grant_for_something_else")
 	case err == nil:
 		return g, nil
-	case wire.CodeOf(err) == "authority_halted":
+	case wire.CodeOf(err) == "halted":
 		return g, wire.Fail(wire.Refused, "emergency_stop")
 	case bridge.IsRefusal(err):
 		return g, escalate(wire.CodeOf(err))
@@ -272,6 +284,7 @@ func (x *Executor) attempt(ctx context.Context, wf string, fence int64, key stri
 		// The marker is part of what is sent but not of the key.
 		sent.Body += "\n\n" + Marker(wf, key)
 	}
+	defer x.settleGrant(ctx, grant, x.Clock.Now())
 	result, err := x.Service.Send(ctx, Request{Kind: kind, Args: sent, By: x.Actor.ID, Key: key, Workflow: wf})
 	var failed *TransportError
 	switch {
@@ -301,6 +314,11 @@ func (x *Executor) attempt(ctx context.Context, wf string, fence int64, key stri
 	return nil, escalate(string(kind) + "_" + failed.Code)
 }
 
+// settleGrant reports the use of a grant. Without the report the authority charges the whole limit, so nothing depends on it.
+func (x *Executor) settleGrant(ctx context.Context, g bridge.Grant, from int64) {
+	_ = x.Authority.Settle(context.WithoutCancel(ctx), g, bridge.Usage{Calls: 1, WallMS: min(x.Clock.Now()-from, sendMS)})
+}
+
 // lastCheck runs right before the effect. With an error, nothing may be sent. A code means that this attempt is over and must be recorded so.
 // Without a code somebody else decides about the attempt.
 func (x *Executor) lastCheck(ctx context.Context, wf string, fence int64, key string, attempt int, g bridge.Grant) (code string, err error) {
@@ -309,12 +327,13 @@ func (x *Executor) lastCheck(ctx context.Context, wf string, fence int64, key st
 		return "", err
 	}
 	if why == "" {
-		stopped, err := x.Authority.Halted(ctx)
-		if err != nil {
-			return "authority_silent", err
-		}
-		if stopped {
+		switch err := x.Authority.Check(ctx, g); {
+		case wire.CodeOf(err) == "halted":
 			why = "emergency_stop"
+		case bridge.IsRefusal(err):
+			return wire.CodeOf(err), err
+		case err != nil:
+			return "authority_silent", err
 		}
 	}
 	if why == "emergency_stop" {
@@ -323,7 +342,7 @@ func (x *Executor) lastCheck(ctx context.Context, wf string, fence int64, key st
 	if why != "" {
 		return "", wire.Fail(wire.Drift, why)
 	}
-	if end, ok := wire.UTCMillis(g.ExpiresAt); !ok || x.Clock.Now() >= end {
+	if x.Clock.Now() >= g.ExpiresAt {
 		return "grant_expired", wire.Fail(wire.Drift, "grant_expired")
 	}
 	return "", nil

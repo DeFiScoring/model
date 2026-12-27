@@ -126,6 +126,28 @@ python -m dsi_intelligence.assistant.demo --website DIR
 
 It asks about cache failure versus miss, the Ethereum pilot and an unavailable deployment fact. A fourth case plays a hostile model, and all four of its claims are withheld. The model is a script, so the demo shows that the checks hold, not that a model answers well.
 
+## Answers for another program
+
+`dsi-intelligence serve` also answers the engineering program in Go (`service.py`). The first three questions read only, apart from the stored word index.
+
+| Command | Answer |
+|---|---|
+| `retrieval.search` | Passages with their exact text, citation, state and marks, the release, the notice and what was left out |
+| `retrieval.resolve` | The text behind up to 50 citations at this moment, or `ok: false` for one that was withdrawn |
+| `memory.lookup` | Reviewed engineering experience without its text |
+
+- The answers have no member for the access class, and the caller sends the text to a model as public. So only passages that a reviewer called `public` are given. The others are listed as `not_public`. Code counts as public, as it does for `ask`.
+- `insufficient_evidence` and `no_eligible_evidence` are answers. A release, notice or store that does not hold is an error.
+- `authenticated` says that the decision was checked when the entry was admitted. A lookup does not check that signature again.
+
+`inference.propose_patch` (`proposals.py`) asks one local model for one patch and gives its text back. A message alone never starts a model:
+
+1. The operator writes `DSI_HOME/engineering.v1.json` with mode 600: `{"backend": "/…/backend.json", "authority": "/…/authority.json", "role": "typescript-cloudflare-engineer"}`. The two files are those of `ask --backend FILE --authority FILE`. Without this file the answer is `model_not_configured`.
+2. The Rust authority decides about each request in the session of that role. The shipped policy allows this role to call a model for the purpose `implement`.
+3. The request has to name the same model and digest as the backend file. It cannot choose another file, model or role.
+
+`actor` and `task_id` of the request are bound by its digest only. For the authority, the session says who asks. The reason of a refusal goes to standard error, and the answer says `policy_denied`. Nothing here applies a patch, and no model is qualified.
+
 ## Tests
 
 `uv run pytest tests/assistant`. With `DSI_ENGINEERING_BIN=FILE`, the tests build their indexes with the Go program instead of reading recorded ones. The parity tests compare whole answers, digests, prompts, reviews and routes with the JavaScript reference and need `DSI_LEGACY_REPO`. Without it they are skipped, and recorded answers in `tests/assistant/fixtures` are checked instead. The code indexes there were built by the reference from synthetic repositories.

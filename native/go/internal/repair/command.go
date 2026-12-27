@@ -15,8 +15,9 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
-// Command is the repair command. Nobody configured an authority for it, so it explains a failure and refuses to seal a patch.
-var Command = NewCommand(bridge.None{}, bridge.None{})
+// Command is the repair command. The host names the authority in bridge.HostVariable. Without one, the command explains a failure and
+// refuses to seal a patch.
+var Command = command(connect)
 
 type list []string
 
@@ -29,14 +30,18 @@ func tool(id, role string) orchestration.Actor {
 
 // NewCommand returns the repair command with an authority that grants its write lease and its steps.
 func NewCommand(a bridge.Authority, l bridge.Leases) wire.Command {
+	return command(func(wire.Env) (*connection, error) { return unconnected(a, l), nil })
+}
+
+func command(connect func(wire.Env) (*connection, error)) wire.Command {
 	return wire.Command{
 		Name:    "repair",
 		Summary: "Failing test to candidate patch, synthetic repositories only: repair --repo DIR --name example/NAME --base REV --test FILE --write SCOPE [--good REV] [--regression FILE] [--test-name NAME]",
-		Run:     func(ctx context.Context, args []string, io wire.IO) (int, error) { return run(ctx, args, io, a, l) },
+		Run:     func(ctx context.Context, args []string, io wire.IO) (int, error) { return run(ctx, args, io, connect) },
 	}
 }
 
-func run(ctx context.Context, args []string, out wire.IO, a bridge.Authority, l bridge.Leases) (code int, err error) {
+func run(ctx context.Context, args []string, out wire.IO, connect func(wire.Env) (*connection, error)) (code int, err error) {
 	flags := flag.NewFlagSet("repair", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	v := map[string]*string{}
@@ -61,6 +66,10 @@ func run(ctx context.Context, args []string, out wire.IO, a bridge.Authority, l 
 			return nil
 		}
 		return v[k]
+	}
+	host, err := connect(out.Env)
+	if err != nil {
+		return 0, err
 	}
 	var regression *string
 	if p := given("regression"); p != nil {
@@ -90,7 +99,7 @@ func run(ctx context.Context, args []string, out wire.IO, a bridge.Authority, l 
 	if err != nil {
 		return 0, err
 	}
-	store, err := orchestration.Open(ctx, filepath.Join(tasks, "tasks.sqlite"), orchestration.Options{Anchor: anchor})
+	store, err := orchestration.Open(ctx, filepath.Join(tasks, "tasks.sqlite"), orchestration.Options{Anchor: anchor, Authenticate: host.authenticate})
 	if err != nil {
 		return 0, err
 	}
@@ -102,8 +111,8 @@ func run(ctx context.Context, args []string, out wire.IO, a bridge.Authority, l 
 	report, err := Repair(ctx, Options{
 		Failing:  Failing{Repo: gitread.Repo{Dir: *v["repo"]}, Name: *v["name"], Base: *v["base"], Good: given("good"), TestFile: *v["test"], Regression: regression},
 		TestName: given("test-name"), Scope: orchestration.Scope{Read: write, Write: write, Exclude: []string{}}, Budget: orchestration.Budget{MaxSteps: 10, MaxWallMS: 900000, MaxFiles: 5, MaxChangedLines: 80},
-		Store: store, Authority: a, Leases: l, History: history, Clock: func() int64 { return time.Now().UnixMilli() }, Tools: tools,
-		Actors: Actors{Lead: tool("lead", "lead-orchestrator"), Writer: tool("writer", "typescript-cloudflare-engineer"), Verifier: tool("verifier", "test-simulation-engineer"), Security: tool("security", "security-reviewer")},
+		Store: store, Authority: host.authority, Leases: host.leases, Sign: host.sign, History: history, Clock: func() int64 { return time.Now().UnixMilli() }, Tools: tools,
+		Actors: host.actors,
 	})
 	if err != nil {
 		return 0, err

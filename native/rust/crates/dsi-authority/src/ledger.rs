@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-const DDL: &str = "
+pub(crate) const DDL: &str = "
 CREATE TABLE anchor.trust (id INTEGER PRIMARY KEY CHECK (id = 1), epoch INTEGER NOT NULL, digest TEXT NOT NULL);
 CREATE TABLE anchor.operations (op_key TEXT NOT NULL, attempt INTEGER NOT NULL, decision_id TEXT NOT NULL UNIQUE, envelope_digest TEXT NOT NULL, operation TEXT NOT NULL, actor TEXT NOT NULL, reviewer TEXT NOT NULL,
     keyid TEXT NOT NULL, assurance TEXT NOT NULL, epoch INTEGER NOT NULL, ends INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('started','done','not_done','unknown')), token_hash TEXT NOT NULL, started_at INTEGER NOT NULL,

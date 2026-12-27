@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/DeFiScoring/model/native/go/internal/bridge"
 	"github.com/DeFiScoring/model/native/go/internal/operations"
 	"github.com/DeFiScoring/model/native/go/internal/operations/authoritytest"
 	"github.com/DeFiScoring/model/native/go/internal/operations/evaluation"
@@ -20,7 +19,7 @@ type questions struct {
 	a *authoritytest.Authority
 }
 
-func (q questions) ask(envelope any, base bridge.Question, changes ...func(*bridge.Question)) string {
+func (q questions) ask(envelope any, base operations.Question, changes ...func(*operations.Question)) string {
 	q.t.Helper()
 	base.Envelope = envelope
 	for _, f := range changes {
@@ -47,7 +46,7 @@ func TestAuthorityLimits(t *testing.T) {
 	k := setup(t, evaluation.Scenario{ID: "limits"})
 	w, subject := k.w, wire.MustDigest("s")
 	q := questions{t, w.Authority}
-	base := bridge.Question{Kind: "review", SubjectKind: "patch", Subject: subject, Epoch: 1}
+	base := operations.Question{Kind: "review", SubjectKind: "patch", Subject: subject, Epoch: 1}
 	sign := func(s evaluation.Statement) map[string]any {
 		if s.Kind == "" {
 			s.Kind = "review"
@@ -75,17 +74,17 @@ func TestAuthorityLimits(t *testing.T) {
 	} {
 		equal(t, q.ask(x.envelope, base), x.want, i)
 	}
-	equal(t, q.ask(e, base, func(x *bridge.Question) { x.SubjectKind = "release" }), "for_something_else")
+	equal(t, q.ask(e, base, func(x *operations.Question) { x.SubjectKind = "release" }), "for_something_else")
 	for _, x := range [][3]string{{"REVIEWER.ADA", "x", "not_independent"}, {"x", "ada", "not_independent"}, {"x", "y", ""}} {
-		equal(t, q.ask(e, base, func(q *bridge.Question) { q.Exclude, q.About = x[0], operations.About{ExcludePerson: x[1]} }), x[2])
+		equal(t, q.ask(e, base, func(q *operations.Question) { q.Exclude, q.About = x[0], operations.About{ExcludePerson: x[1]} }), x[2])
 	}
 	own := w.Approve("task", subject, "", st{})
 	for action, want := range map[string]string{"resume": "", "merge": "not_allowed_to_approve"} {
-		equal(t, q.ask(own, bridge.Question{Kind: "human-approval", SubjectKind: "task", Subject: subject, Epoch: 1, About: operations.About{Action: action}}), want)
+		equal(t, q.ask(own, operations.Question{Kind: "human-approval", SubjectKind: "task", Subject: subject, Epoch: 1, About: operations.About{Action: action}}), want)
 	}
 	// A model that is registered with a right to approve still is no person.
 	odd := questions{t, authoritytest.New(authoritytest.Options{Now: w.Clock.Now, Principals: []authoritytest.Principal{{ID: "reviewer.ada", Person: "ada", Kind: "model", Role: codeR, Approves: []string{"resume"}}}})}
-	equal(t, odd.ask(sign(st{Kind: "human-approval"}), bridge.Question{Kind: "human-approval", SubjectKind: "patch", Subject: subject, Epoch: 1, About: operations.About{Action: "resume"}}), "malformed")
+	equal(t, odd.ask(sign(st{Kind: "human-approval"}), operations.Question{Kind: "human-approval", SubjectKind: "patch", Subject: subject, Epoch: 1, About: operations.About{Action: "resume"}}), "malformed")
 }
 
 // a CI result that is no result is neither accepted nor pending

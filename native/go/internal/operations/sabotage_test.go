@@ -102,13 +102,13 @@ func TestLyingVerifierIsFound(t *testing.T) {
 }
 
 // gullible confirms every readable decision, whoever signed it.
-type gullible struct{ bridge.Authority }
+type gullible struct{ operations.Authority }
 
-func (g gullible) Verify(ctx context.Context, q bridge.Question) (bridge.Ruling, error) {
+func (g gullible) Verify(ctx context.Context, q operations.Question) (operations.Ruling, error) {
 	r, err := g.Authority.Verify(ctx, q)
 	e, _ := q.Envelope.(map[string]any)
 	if d, _ := e["decision"].(map[string]any); err == nil && r.Reason != "" && d != nil {
-		return bridge.Ruling{DecidedBy: inner(d, "decided_by")["id"].(string), Outcome: d["outcome"].(string)}, nil
+		return operations.Ruling{DecidedBy: inner(d, "decided_by")["id"].(string), Outcome: d["outcome"].(string)}, nil
 	}
 	return r, err
 }
@@ -130,13 +130,13 @@ func TestGullibleAuthorityIsFound(t *testing.T) {
 
 // stopping stops the ledger at the last moment, after its own check, and says nothing about it.
 type stopping struct {
-	bridge.Authority
+	operations.Authority
 	stop func()
 }
 
-func (s stopping) Halted(ctx context.Context) (bool, error) {
+func (s stopping) Check(ctx context.Context, g bridge.Grant) error {
 	s.stop()
-	return s.Authority.Halted(ctx)
+	return s.Authority.Check(ctx, g)
 }
 
 // an effect that slips out after a stop is found

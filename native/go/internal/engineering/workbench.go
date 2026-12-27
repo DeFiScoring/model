@@ -30,6 +30,9 @@ const QuestionPrefix = "Question for the reviewers: "
 // WriterTTL is the time of the leases of a writer. They are not renewed: a writer that takes longer loses its work.
 const WriterTTL = 5 * time.Minute
 
+// writeBytes is reserved for what the writer writes. Nobody measures it, so all of it is charged.
+const writeBytes = 1 << 20
+
 const dossierPrefix = "dossier."
 
 // FilesOf is the form of a patch that the lifecycle uses.
@@ -328,20 +331,20 @@ func (w *Workbench) Origin(ctx context.Context, v *operations.View) (*Origin, er
 	return &o, err
 }
 
-// permit is the last question before a lease: a grant for exactly this attempt of exactly this task.
-func (w *Workbench) permit(ctx context.Context, action bridge.Action) error {
+// permit gets a grant for exactly this attempt of exactly this task.
+func (w *Workbench) permit(ctx context.Context, action bridge.Action) (bridge.Grant, error) {
 	g, err := w.o.Authority.Authorize(ctx, action)
 	if err != nil {
-		return err
+		return g, err
 	}
 	want, err := wire.Digest(action)
 	if err != nil || g.ID == "" || g.ActionDigest != want {
-		return wire.Fail(wire.Refused, "grant_for_something_else")
+		return g, wire.Fail(wire.Refused, "grant_for_something_else")
 	}
-	if end, ok := wire.UTCMillis(g.ExpiresAt); !ok || w.o.Clock() >= end {
-		return wire.Fail(wire.Refused, "grant_expired")
+	if w.o.Clock() >= g.ExpiresAt {
+		return g, wire.Fail(wire.Refused, "grant_expired")
 	}
-	return nil
+	return g, nil
 }
 
 func (w *Workbench) stopped(ctx context.Context) string {
@@ -444,12 +447,20 @@ func (w *Workbench) candidateOf(ctx context.Context, v *operations.View, id stri
 	if err != nil {
 		return err
 	}
-	action := bridge.Action{Operation: orchestration.OpLease, Actor: actor.ID, Subject: id, Key: "lease", Attempt: int(st.Attempts) + 1, InputDigest: sum, Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch}
+	// A writer without a session does not get into the line.
+	var session bridge.Session
+	opening := bridge.Opening{Actor: bridge.Actor(actor), Purpose: orchestration.PurposeWork, Task: id, TTLMS: (w.o.Wait + 2*WriterTTL).Milliseconds()}
+	enter := func(ctx context.Context) (err error) {
+		if session.Token == "" {
+			session, err = w.o.Authority.Open(ctx, opening)
+		}
+		return err
+	}
 	if err := w.proceed(ctx); err != nil {
 		return err
 	}
 	lease, err := orchestration.LeaseWhenFree(ctx, s, id, orchestration.Want{Worktree: worktree, Actor: actor, TTLMS: WriterTTL.Milliseconds()},
-		orchestration.Line{Clock: now, Wait: w.o.Wait, Stopped: w.stopped, Before: func(ctx context.Context) error { return w.permit(ctx, action) }})
+		orchestration.Line{Clock: now, Wait: w.o.Wait, Stopped: w.stopped, Before: enter})
 	if err != nil {
 		return err
 	}
@@ -458,10 +469,15 @@ func (w *Workbench) candidateOf(ctx context.Context, v *operations.View, id stri
 	if _, err := s.Start(always, id, actor, lease.FencingToken, now()); err != nil {
 		return err
 	}
-	right, err := w.o.Leases.Acquire(ctx, bridge.LeaseRequest{Worktree: worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: WriterTTL.Milliseconds()})
+	right, err := w.o.Leases.Acquire(ctx, bridge.LeaseRequest{Session: session, Worktree: worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: WriterTTL.Milliseconds()})
 	if err == nil {
+		action := bridge.Action{Session: session, Operation: orchestration.OpWrite, Subject: id, Key: "write", Attempt: int(st.Attempts) + 1, InputDigest: sum, Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch, Lease: &right,
+			Limits: bridge.Limits{Bytes: writeBytes, Files: st.Task.Budget.MaxFiles, Lines: st.Task.Budget.MaxChangedLines, WallMS: WriterTTL.Milliseconds()}}
+		for _, p := range st.Task.Scope.Write {
+			action.Paths = append(action.Paths, "worktree/"+p)
+		}
 		held, stop := context.WithTimeout(ctx, WriterTTL)
-		err = w.write(held, v, st.Task, round, lease.FencingToken, right)
+		err = w.write(held, v, st.Task, round, lease.FencingToken, action)
 		stop()
 	}
 	if err == nil {
@@ -504,8 +520,9 @@ func (w *Workbench) feedback(v *operations.View) Feedback {
 	return f
 }
 
-func (w *Workbench) write(ctx context.Context, v *operations.View, task orchestration.Task, round int, token int64, right bridge.WriteLease) error {
-	if end, ok := wire.UTCMillis(right.ExpiresAt); !ok || right.Token < 1 || right.Worktree != "replica."+strings.TrimPrefix(v.ID, "wf.") || w.o.Clock() >= end {
+func (w *Workbench) write(ctx context.Context, v *operations.View, task orchestration.Task, round int, token int64, action bridge.Action) error {
+	right := *action.Lease
+	if right.Token < 1 || right.Worktree != "replica."+strings.TrimPrefix(v.ID, "wf.") || w.o.Clock() >= right.ExpiresAt {
 		return wire.Fail(wire.Refused, "lease_for_something_else")
 	}
 	x, err := w.open(ctx, v.Task)
@@ -526,6 +543,15 @@ func (w *Workbench) write(ctx context.Context, v *operations.View, task orchestr
 		good := repair.WriterView(*x.good)
 		a.Good = &good
 	}
+	grant, err := w.permit(ctx, action)
+	if err != nil {
+		return err
+	}
+	from := time.Now()
+	// Without this report the authority charges the whole limit, so a failure here is no reason to stop.
+	defer func() {
+		_ = w.o.Authority.Settle(context.WithoutCancel(ctx), grant, bridge.Usage{Calls: 1, Bytes: writeBytes, WallMS: min(time.Since(from), WriterTTL).Milliseconds()})
+	}()
 	made, err := w.o.Writer(ctx, a)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -548,6 +574,9 @@ func (w *Workbench) write(ctx context.Context, v *operations.View, task orchestr
 	}
 	if bad := repair.PatchProblems(patch, repair.LimitsOf(task), x.tree); len(bad) > 0 {
 		return stuck("candidate_" + bad[0])
+	}
+	if err := w.o.Authority.Check(ctx, grant); err != nil {
+		return err
 	}
 	// The last question to the authority. After this nothing but the seal follows.
 	if err := w.o.Leases.Accept(ctx, right); err != nil {

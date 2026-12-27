@@ -46,7 +46,7 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 - **Rust does the financial calculations.** Nothing here computes a score, a grade or a probability.
 - **Go owns the code index.** Python only reads the index, and it accepts the ones of the Go program.
 - **Session 06 owns `eval/`.** The runtime never imports it, and never reads its cases.
-- **Processes** talk through version 1 of the shared protocol in [`migration/contracts`](../../migration/contracts/README.md). `core/wire.py` is the client. `dsi-intelligence serve` answers `cli.run` for the native command line. A message is never an authorization.
+- **Processes** talk through version 1 of the shared protocol in [`migration/contracts`](../../migration/contracts/README.md). `core/wire.py` is the client. `dsi-intelligence serve` answers `cli.run` for the native command line and [four questions](dsi_intelligence/assistant/README.md#answers-for-another-program) of the engineering program. A message is never an authorization.
 
 ## Rules for the port
 

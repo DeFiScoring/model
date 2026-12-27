@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -87,6 +88,7 @@ type Run struct {
 	ID        string
 	Actor     Actor  // who works
 	Worktree  string // only for a write task
+	Purpose   string // why the actor works, in the words of the policy. "" is PurposeWork
 	Steps     Steps
 	Clock     func() int64  // milliseconds
 	TTL       time.Duration // of both leases, renewed after each third. 0 is one minute
@@ -112,8 +114,10 @@ type attempt struct {
 	trace  string
 	strays sync.WaitGroup // steps that did not return when they had to stop
 
-	mu    sync.Mutex
-	right bridge.WriteLease // of the authority
+	mu      sync.Mutex
+	session bridge.Session
+	right   bridge.WriteLease       // of the authority
+	grants  map[string]bridge.Grant // of the steps that run now
 }
 
 func (a *attempt) writeLease() bridge.WriteLease {
@@ -129,10 +133,12 @@ func (a *attempt) setWriteLease(l bridge.WriteLease) {
 }
 
 // RunTask runs one write task: deterministic tools, one writer and two separate reviewers. It decides order, identity and what
-// each step may see. Before the lease and before each effect it asks the authority for a grant. It then takes the write lease of
-// the authority, and asks it a last time before the candidate or the result of an effect is taken over.
+// each step may see. The actor opens a session with the authority before the lease in the store, and takes the write lease of the
+// authority with it. Each step of the writer and each effect needs its own grant. The last question to the authority comes before the
+// candidate or the result of an effect is taken over.
 //
-// Both leases are renewed in the background. When one is lost, the context of the writer ends and nothing of it is taken over.
+// Both leases are renewed in the background, and the grants of the running steps are checked with them. When one is lost, the context
+// of the writer ends and nothing of it is taken over.
 // A step that ignores the end of its context keeps the leases as long as it runs, so nobody else gets the worktree in the meantime.
 func RunTask(ctx context.Context, r Run) (Outcome, error) { return newAttempt(r).run(ctx, Write) }
 
@@ -148,7 +154,10 @@ func newAttempt(r Run) *attempt {
 	if r.StepTimeout == 0 {
 		r.StepTimeout = 10 * time.Minute
 	}
-	return &attempt{Run: r, trace: newID(), gate: newGate(r.Authority, r.Leases, r.Clock, r.AuthorityTimeout)}
+	if r.Purpose == "" {
+		r.Purpose = PurposeWork
+	}
+	return &attempt{Run: r, trace: newID(), grants: map[string]bridge.Grant{}, gate: newGate(r.Authority, r.Leases, r.Clock, r.AuthorityTimeout)}
 }
 
 // note records one transition.
@@ -239,7 +248,7 @@ func (a *attempt) work(ctx context.Context, st Status) error {
 	from := time.Now() // before the lease begins, so the local end of the lease is never later than the stored one
 	if st.Task.Mode == Write {
 		var err error
-		if from, err = a.lease(ctx, st); err != nil {
+		if from, err = a.lease(ctx); err != nil {
 			return err
 		}
 	}
@@ -276,17 +285,15 @@ func (a *attempt) work(ctx context.Context, st Status) error {
 	return err
 }
 
-// lease gets the worktree in the store, with a grant of the authority. It returns a time before the lease began.
-func (a *attempt) lease(ctx context.Context, st Status) (from time.Time, err error) {
-	sum, err := digest(map[string]any{"task": st.Task, "worktree": a.Worktree})
-	if err != nil {
-		return from, err
-	}
-	action := bridge.Action{Operation: OpLease, Actor: a.Actor.ID, Subject: a.ID, Key: "lease", Attempt: int(a.number), InputDigest: sum, Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch}
-	var grant bridge.Grant
+// lease gets the worktree in the store, for an actor that has a session. It returns a time before the lease began. The store only keeps
+// the order here: acquireRight asks the authority who may write.
+func (a *attempt) lease(ctx context.Context) (from time.Time, err error) {
 	permit := func(ctx context.Context) error {
-		if a.gate.valid(grant, action) != nil { // a grant that was not used stays good for the same action
-			if err := a.noted("authorize_lease", func() (err error) { grant, err = a.gate.allow(ctx, action); return err }); err != nil {
+		if a.session.Token == "" {
+			// It has to last for the wait, for each step and for the last questions.
+			steps := time.Duration(len(a.Steps.Tools)+1) * a.StepTimeout
+			o := bridge.Opening{Actor: bridge.Actor(a.Actor), Purpose: a.Purpose, Task: a.ID, TTLMS: (a.Wait + steps + 2*a.TTL).Milliseconds()}
+			if err := a.noted("open_session", func() (err error) { a.session, err = a.gate.open(ctx, o); return err }); err != nil {
 				return err
 			}
 		}
@@ -314,17 +321,91 @@ func (a *attempt) acquireRight(ctx context.Context, st Status) error {
 		return nil
 	}
 	return a.noted("acquire_right", func() error {
-		l, err := a.gate.acquire(ctx, bridge.LeaseRequest{Worktree: a.Worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: a.TTL.Milliseconds()})
+		l, err := a.gate.acquire(ctx, bridge.LeaseRequest{Session: a.session, Worktree: a.Worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: a.TTL.Milliseconds()})
 		a.setWriteLease(l)
 		return err
 	})
+}
+
+// allowed gets a grant for one step and returns how to end its use. While the step runs, each heartbeat checks the grant.
+func (a *attempt) allowed(ctx context.Context, operation, name, key string, paths []string, input any, task Task) (done func(), err error) {
+	sum, err := digest(map[string]any{"input": input, "key": key, "task": a.ID, "token": a.token, "worktree": a.Worktree})
+	if err != nil {
+		return nil, err
+	}
+	action := bridge.Action{
+		Session: a.session, Operation: operation, Subject: a.ID, Key: key, Attempt: int(a.number), InputDigest: sum, Revision: task.Target.BaseSHA, Epoch: a.epoch, Paths: paths,
+		Limits: bridge.Limits{Bytes: stepBytes, Files: task.Budget.MaxFiles, Lines: task.Budget.MaxChangedLines, WallMS: a.StepTimeout.Milliseconds()},
+	}
+	if l := a.writeLease(); l.Token != 0 {
+		action.Lease = &l
+	}
+	var grant bridge.Grant
+	if err := a.noted("authorize_"+name, func() (err error) { grant, err = a.gate.allow(ctx, action); return err }); err != nil {
+		return nil, err
+	}
+	from := time.Now()
+	a.mu.Lock()
+	a.grants[grant.ID] = grant
+	a.mu.Unlock()
+	return func() {
+		a.mu.Lock()
+		delete(a.grants, grant.ID)
+		a.mu.Unlock()
+		// Without this report the authority charges the whole limit, so a failure here is no reason to stop.
+		_ = a.noted("settle_"+name, func() error {
+			return a.gate.settle(context.WithoutCancel(ctx), grant, bridge.Usage{Calls: 1, Bytes: stepBytes, WallMS: time.Since(from).Milliseconds()})
+		})
+	}, nil
+}
+
+// running checks the grants of the steps that run now.
+func (a *attempt) running(ctx context.Context) error {
+	a.mu.Lock()
+	all := slices.Collect(maps.Values(a.grants))
+	a.mu.Unlock()
+	for _, g := range all {
+		if err := a.gate.check(ctx, g); err != nil {
+			a.mu.Lock()
+			_, still := a.grants[g.ID]
+			a.mu.Unlock()
+			if still { // otherwise its step ended meanwhile
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// workspace is the name of the leased worktree in the paths of the policy.
+const workspace = "worktree/"
+
+// writeStep runs a step of the writer. In a write task it needs a grant for the paths that the task may change.
+func writeStep[T any](ctx, held context.Context, a *attempt, name, key string, task Task, input any, fn func(context.Context) (T, error)) (T, error) {
+	if task.Mode != Write {
+		return step(ctx, held, a, name, fn)
+	}
+	var none T
+	paths := make([]string, len(task.Scope.Write))
+	for i, p := range task.Scope.Write {
+		paths[i] = workspace + p
+	}
+	done, err := a.allowed(ctx, OpWrite, name, key, paths, input, task)
+	if err != nil {
+		return none, err
+	}
+	defer done()
+	if held.Err() != nil {
+		return none, stopCause(held)
+	}
+	return step(ctx, held, a, name, fn)
 }
 
 // left is the end in real time of a lease that began not before from.
 func (a *attempt) left(from time.Time) time.Time {
 	end := from.Add(a.TTL)
 	if l := a.writeLease(); l.Token != 0 {
-		if other := time.Now().Add(time.Duration(millis(l.ExpiresAt)-a.Clock()) * time.Millisecond); other.Before(end) {
+		if other := time.Now().Add(time.Duration(l.ExpiresAt-a.Clock()) * time.Millisecond); other.Before(end) {
 			end = other
 		}
 	}
@@ -353,6 +434,7 @@ func (a *attempt) beat(held context.Context, lose context.CancelCauseFunc, from 
 				// Only the authority can say that the right goes on. Any other answer, and none, ends the work at once.
 				if l, err = a.gate.renew(limited, l, ttl); err == nil {
 					a.setWriteLease(l)
+					err = a.running(limited)
 				}
 			}
 			free()
@@ -423,12 +505,12 @@ func (a *attempt) taken(ctx context.Context) error {
 func (a *attempt) produce(ctx, held context.Context, task Task, stopBeat func()) error {
 	facts := []map[string]any{}
 	var candidate any
-	for _, tool := range a.Steps.Tools {
+	for i, tool := range a.Steps.Tools {
 		view, err := copied(View{task, facts})
 		if err != nil {
 			return err
 		}
-		found, err := step(ctx, held, a, "tool", func(ctx context.Context) (Found, error) { return tool.Run(ctx, view) })
+		found, err := writeStep(ctx, held, a, "tool", "tool."+strconv.Itoa(i+1), task, view, func(ctx context.Context) (Found, error) { return tool.Run(ctx, view) })
 		if err != nil {
 			return err
 		}
@@ -452,7 +534,7 @@ func (a *attempt) produce(ctx, held context.Context, task Task, stopBeat func())
 			return err
 		}
 		job := &Job{Task: view.Task, Facts: view.Facts, Token: a.token, a: a, held: held}
-		candidate, err = step(ctx, held, a, "work", func(ctx context.Context) (any, error) { return a.Steps.Work(ctx, job) })
+		candidate, err = writeStep(ctx, held, a, "work", "work", task, view, func(ctx context.Context) (any, error) { return a.Steps.Work(ctx, job) })
 		if err != nil {
 			return err
 		}
@@ -566,24 +648,23 @@ func (j *Job) Covered(ctx context.Context) error {
 	return j.a.Store.Covers(ctx, j.a.ID, j.Worktree(), j.a.Actor.ID, j.Token, j.a.Clock())
 }
 
-// Authorize asks for a grant for a step that only touches the own worktree, and can therefore be thrown away and done again.
-// A write to anything else goes through Effect.
-func (j *Job) Authorize(ctx context.Context, operation, key string, input any) error {
+// Authorize asks for a grant for a step that only touches the own worktree, and can therefore be thrown away and done again. done must
+// be called when the step has ended. A write to anything else goes through Effect.
+func (j *Job) Authorize(ctx context.Context, operation, key string, paths []string, input any) (done func(), err error) {
 	if err := effectKey(key); err != nil {
-		return err
-	}
-	sum, err := digest(map[string]any{"input": input, "key": key, "task": j.a.ID, "token": j.Token, "worktree": j.Worktree()})
-	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := j.Covered(ctx); err != nil {
-		return err
+		return nil, err
 	}
-	action := bridge.Action{Operation: operation, Actor: j.a.Actor.ID, Subject: j.a.ID, Key: key, Attempt: int(j.a.number), InputDigest: sum, Revision: j.Task.Target.BaseSHA, Epoch: j.a.epoch}
-	if err := j.a.noted("authorize_"+operation, func() error { _, err := j.a.gate.allow(ctx, action); return err }); err != nil {
-		return err
+	if done, err = j.a.allowed(ctx, operation, operation, key, paths, input, j.Task); err != nil {
+		return nil, err
 	}
-	return j.Covered(ctx) // the answer took time
+	if err := j.Covered(ctx); err != nil { // the answer took time
+		done()
+		return nil, err
+	}
+	return done, nil
 }
 
 // Accept asks the authority whether output of this worktree may still be taken over. It must be the last question before that.
@@ -634,14 +715,11 @@ func (j *Job) Effect(ctx context.Context, key string, input any, act func(contex
 		return nil, err
 	}
 	if !known { // a known one never runs again, so it needs no grant
-		whole, err := digest(map[string]any{"input": sum, "key": key, "task": a.ID, "token": j.Token, "worktree": a.Worktree})
+		done, err := a.allowed(ctx, OpEffect, "effect", key, nil, sum, j.Task)
 		if err != nil {
 			return nil, err
 		}
-		action := bridge.Action{Operation: OpEffect, Actor: a.Actor.ID, Subject: a.ID, Key: key, Attempt: int(a.number), InputDigest: whole, Revision: j.Task.Target.BaseSHA, Epoch: a.epoch}
-		if err := a.noted("authorize_effect", func() error { _, err := a.gate.allow(ctx, action); return err }); err != nil {
-			return nil, err
-		}
+		defer done()
 	}
 	if err := j.live(ctx); err != nil {
 		return nil, err

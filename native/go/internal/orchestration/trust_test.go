@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -367,69 +368,134 @@ func TestAWaiterCanLookAtAWorktreeThatAPersonHasToFree(t *testing.T) {
 	equal(t, turn.Refusal.Code, "worktree_is_leased")
 }
 
-// The authority opens each envelope. Its answer must name the same person and outcome, and a used approval is settled once.
+// The authority opens each envelope and uses it up. Its record and the store say the same, also when an answer is lost.
 func TestTheAuthorityDecidesWhetherAnEnvelopeHolds(t *testing.T) {
 	t.Parallel()
-	good := func(q bridge.Question) bridge.Ruling {
-		return bridge.Ruling{DecidedBy: q.Actor, Outcome: "allow", Ticket: "ticket.1"}
-	}
 	setup := func(t *testing.T) (*Store, *authoritytest.Fake, string) {
 		f := authoritytest.New(wall)
-		s := openWith(t, Options{Authenticate: AskAuthority(f)}).s
+		signedBy(f)
+		s := openWith(t, Options{Authenticate: AskAuthority(f, host)}).s
 		return s, f, seal(t, s, task("a"), doc{"patch": 1})
 	}
-	envelope := func(v any) doc { return doc{"value": v, "envelope": "synthetic"} }
 	give := func(s *Store, c string) error {
-		_, err := s.Review(bg, "task.a", "security", Given{Decision: envelope(secure(c, "allow").Decision)}, at(3))
+		_, err := s.Review(bg, "task.a", "security", secure(c, "allow"), at(3))
 		return err
 	}
-	for name, x := range map[string]struct {
-		rule func(bridge.Question) bridge.Ruling
-		on   func(context.Context, authoritytest.Call) error
-		code string
-		used []any // of each settlement
-	}{
-		"holds":         {good, nil, "", []any{true}},
-		"not signed":    {nil, nil, "not_signed", nil},
-		"revoked":       {func(bridge.Question) bridge.Ruling { return bridge.Ruling{Reason: "key_revoked"} }, nil, "key_revoked", nil},
-		"other person":  {func(q bridge.Question) bridge.Ruling { r := good(q); r.DecidedBy = "actor.other"; return r }, nil, "ruling_for_something_else", []any{false}},
-		"other outcome": {func(q bridge.Question) bridge.Ruling { r := good(q); r.Outcome = "deny"; return r }, nil, "ruling_for_something_else", []any{false}},
-		"dies":          {good, func(context.Context, authoritytest.Call) error { return errors.New("reset") }, "authority_failed", nil},
-		"not settled": {good, func(_ context.Context, c authoritytest.Call) error {
-			if c.Name == "settle" {
+	once := func(name string) func(context.Context, authoritytest.Call) error {
+		return func(_ context.Context, c authoritytest.Call) error {
+			if c.Name == name && c.N == 1 {
 				return errors.New("reset")
 			}
 			return nil
-		}, "decision_not_settled", []any{true}},
+		}
+	}
+	always := func(names ...string) func(context.Context, authoritytest.Call) error {
+		return func(_ context.Context, c authoritytest.Call) error {
+			if slices.Contains(names, c.Name) {
+				return errors.New("reset")
+			}
+			return nil
+		}
+	}
+	for name, x := range map[string]struct {
+		rule   func(bridge.DecisionRequest, any) (bridge.Ruling, error)
+		on     func(context.Context, authoritytest.Call) error
+		code   string
+		stored bool
+		asked  string
+	}{
+		"holds": {asked: "begin ready finish", stored: true},
+		"refused": {rule: func(bridge.DecisionRequest, any) (bridge.Ruling, error) {
+			return bridge.Ruling{}, wire.Fail(wire.Refused, "key_withdrawn")
+		}, code: "key_withdrawn", asked: "begin"},
+		"dies":             {on: once("begin"), code: "authority_failed", asked: "begin"},
+		"halts in between": {on: once("ready"), code: "authority_failed", asked: "begin ready finish"},
+		"not a decision":   {rule: func(bridge.DecisionRequest, any) (bridge.Ruling, error) { return bridge.Ruling{Decision: doc{}}, nil }, code: "invalid_decision", asked: "begin ready finish"},
+		"a lost answer":    {on: once("finish"), stored: true, asked: "begin ready finish outcome finish"},
+		"not told":         {on: always("finish", "outcome"), code: "decision_not_settled", stored: true, asked: "begin ready finish outcome finish"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s, f, c := setup(t)
-			f.Rule, f.On = x.rule, x.on
-			err := give(s, c)
-			if x.code == "" {
+			if x.rule != nil {
+				f.Rule = x.rule
+			}
+			f.On = x.on
+			if err := give(s, c); x.code == "" {
 				check(t, err)
 			} else {
 				refused(t, err, x.code)
 			}
-			used := []any{}
-			for _, y := range f.Calls("settle") {
-				used = append(used, y.Used)
+			equal(t, strings.Join(names(f.Calls("")), " "), x.asked)
+			equal(t, len(must(s.Reviews(bg, "task.a"))(t)) == 1, x.stored)
+			if ends := f.Calls("finish"); len(ends) > 0 {
+				equal(t, ends[0].State, map[bool]string{true: bridge.Done, false: bridge.NotDone}[x.stored])
 			}
-			equal(t, used, append([]any{}, x.used...))
-			// The change of the store and the use of the approval go together.
-			equal(t, len(must(s.Reviews(bg, "task.a"))(t)) == 1, len(x.used) == 1 && x.used[0] == true)
-			q := f.Calls("verify")[0].Question
-			equal(t, []any{q.Kind, q.Actor, q.Subject}, []any{PurposeReview, security.ID, wire.MustDigest(secure(c, "allow").Decision)})
+			q := f.Calls("begin")[0].Request
+			equal(t, []any{q.Operation, q.Subject, q.PatchDigest, q.InputDigest, q.Authors}, []any{"task_review", bridge.Subject{Kind: "patch", Digest: c}, c, wire.MustDigest(doc{"candidate": c, "kind": "security", "receipt": nil}), []string{writer.ID}})
 		})
 	}
 	s, f, c := setup(t)
-	f.Rule = good
-	fails[Task](t, "envelope_malformed")(s.Review(bg, "task.a", "security", secure(c, "allow"), at(3)))
-	// The store refuses after the authority used the approval up: it is given back as not used.
-	fails[Task](t, "review_of_another_candidate")(s.Review(bg, "task.a", "security", Given{Decision: envelope(secure(sha('d'), "allow").Decision)}, at(3)))
-	equal(t, f.Calls("settle")[0].Used, false)
-	none := openWith(t, Options{Authenticate: AskAuthority(nil)}).s
+	fails[Task](t, "subject_changed")(s.Review(bg, "task.a", "security", secure(sha('d'), "allow"), at(3)))
+	// The store refuses after the authority used the decision up: it is recorded as not done.
+	fails[Task](t, "role_cannot_review")(s.Review(bg, "task.a", "verification", secure(c, "allow"), at(3)))
+	equal(t, f.Calls("finish")[0].State, bridge.NotDone)
+	none := openWith(t, Options{Authenticate: AskAuthority(nil, host)}).s
 	c = seal(t, none, task("a"), doc{"patch": 1})
 	refused(t, give(none, c), "authority_not_connected")
+}
+
+// The answer to a review was lost, or the process died after the store kept it. A second delivery changes nothing, and the authority
+// hears what happened.
+func TestASecondDeliveryOfADecisionRepeatsNothing(t *testing.T) {
+	t.Parallel()
+	f := authoritytest.New(wall)
+	signedBy(f)
+	o := openWith(t, Options{Authenticate: AskAuthority(f, host)})
+	s, c := o.s, seal(t, o.s, task("a"), doc{"patch": 1})
+	f.On = func(_ context.Context, x authoritytest.Call) error {
+		if x.Name == "finish" || x.Name == "outcome" {
+			return errors.New("reset")
+		}
+		return nil
+	}
+	fails[Task](t, "decision_not_settled")(s.Review(bg, "task.a", "security", secure(c, "allow"), at(3)))
+	f.On = nil
+	fails[Task](t, "already_reviewed")(s.Review(bg, "task.a", "security", secure(c, "allow"), at(3)))
+	equal(t, last(f.Calls("reconcile")).State, bridge.Done)
+	fails[Task](t, "already_reviewed")(s.Review(bg, "task.a", "security", secure(c, "allow"), at(3)))
+	equal(t, []int{len(f.Calls("reconcile")), len(f.Calls("begin")), len(must(s.Reviews(bg, "task.a"))(t))}, []int{1, 1, 1})
+	// Somebody began to use this one, and the store does not have it: it can be tried again once the authority agrees.
+	x := verify(get(t, s, "task.a"), c, "allow")
+	a := must(AskReview(get(t, s, "task.a"), "verification", c, x.Receipt))(t)
+	must(f.Begin(bg, host.Request(a), x.Decision))(t)
+	on(f, "reconcile", func(context.Context) error { return errors.New("reset") })
+	fails[Task](t, "authority_failed")(s.Review(bg, "task.a", "verification", x, at(3)))
+	f.On = nil
+	equal(t, must(s.Review(bg, "task.a", "verification", x, at(3)))(t).State, Verified)
+}
+
+// used says that a decision is in use already, and permits everything else.
+type used struct {
+	bridge.Decisions
+	state string
+}
+
+func (u used) Begin(context.Context, bridge.DecisionRequest, any) (bridge.Begun, error) {
+	return bridge.Begun{State: u.state, OpKey: "op"}, nil
+}
+
+func (used) Ready(context.Context, bridge.Ticket) error { return nil }
+
+func (used) Reconcile(context.Context, string, string, string) (string, error) {
+	return bridge.NotDone, nil
+}
+
+// Only a decision that this call began to use counts, whatever else the authority says.
+func TestADecisionThatIsInUseNeverCountsTwice(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{bridge.InProgress, bridge.Unknown, bridge.Already, ""} {
+		_, err := AskAuthority(used{state: state}, host)(bg, doc{}, Asked{Operation: OpReview, Subject: Subject{Digest: sha('d')}})
+		refused(t, err, "decision_"+state)
+	}
 }

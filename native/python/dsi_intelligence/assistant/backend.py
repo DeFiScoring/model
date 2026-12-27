@@ -87,7 +87,7 @@ class Backend:
 
     async def infer(
         self, *, messages: list[dict[str, Any]], schema: dict[str, Any], classification: str = "restricted", role: str = "repository-analyst",
-        max_tokens: float = inf, max_ms: float = inf, signal: CancelToken | None = None,
+        max_tokens: float = inf, max_ms: float = inf, max_output_tokens: float = inf, signal: CancelToken | None = None,
     ) -> dict[str, Any]:
         """max_tokens and max_ms: what is left of a shared budget. The prompt counts too, by an estimate that is meant to be too high."""
         config = self._config
@@ -95,7 +95,7 @@ class Backend:
         if self._sessions is not None and (task := self._sessions.task_of(role)) is None:
             self._sessions.refusals.append("session_missing_for_role")
             return {"ok": False, "error": failure("policy_denied", "session_missing_for_role")}
-        most = min(config["max_output_tokens"], min(config["context_tokens"], max_tokens) - estimate_context(messages))
+        most = min(max_output_tokens, config["max_output_tokens"], min(config["context_tokens"], max_tokens) - estimate_context(messages))
         if most < 64:
             return {"ok": False, "error": {"code": "context_exceeded"}}
         attempt, self._attempt = self._attempt, self._attempt + 1

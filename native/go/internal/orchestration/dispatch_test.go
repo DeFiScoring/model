@@ -640,9 +640,30 @@ func TestAHaltStartsNothingUntilItEnds(t *testing.T) {
 	allIn(t, s, Verified, 1)
 }
 
-func TestAResolutionNeedsAGrant(t *testing.T) {
+// signedBy makes the fake accept envelopes that are the decision itself, as long as they are about what was asked.
+func signedBy(f *authoritytest.Fake) {
+	f.Rule = func(q bridge.DecisionRequest, envelope any) (bridge.Ruling, error) {
+		var m map[string]any
+		if err := recode(envelope, &m); err != nil {
+			return bridge.Ruling{}, err
+		}
+		by := m["decided_by"].(map[string]any)["id"].(string)
+		if subject := m["subject"].(map[string]any); subject["kind"] != q.Subject.Kind || subject["digest"] != q.Subject.Digest {
+			return bridge.Ruling{}, wire.Fail(wire.Refused, "subject_changed")
+		}
+		if slices.Contains(q.Authors, by) {
+			return bridge.Ruling{}, wire.Fail(wire.Refused, "reviewer_is_author")
+		}
+		return bridge.Ruling{Decision: m, Reviewer: by}, nil
+	}
+}
+
+var host = Host{Actor: "host.one", Purpose: "delivery", Issue: func(string) int64 { return 1 }, Store: AskedTask{"task.store", "synthetic-owner/synthetic-repo", strings.Repeat("a", 40)}}
+
+func TestAResolutionUsesUpOneSignedDecision(t *testing.T) {
 	t.Parallel()
-	s, f := open(t, Limits{BackoffMS: 1, MaxAttempts: 1}).s, authoritytest.New(wall)
+	f := authoritytest.New(wall)
+	s := openWith(t, Options{Authenticate: AskAuthority(f, host), Limits: Limits{BackoffMS: 1, MaxAttempts: 1}}).s
 	d := dispatcher(t, s, f, planned(patch, nil))
 	add(t, s, task("a"))
 	k := begin(t, s, "task.a", "wt.1", writer, 1000, at(1))
@@ -654,15 +675,27 @@ func TestAResolutionNeedsAGrant(t *testing.T) {
 		f.On = func(context.Context, authoritytest.Call) error { return wire.Fail(wire.Refused, "synthetic_denial") }
 	})
 	fails[Task](t, "authority_silent")(d.Resolve(bg, "task.a", yes, nil))
-	on(f, "authorize", func(context.Context) error { return wire.Fail(wire.Refused, "synthetic_denial") })
-	fails[Task](t, "synthetic_denial")(d.Resolve(bg, "task.a", yes, nil))
-	f.On, f.Grant = nil, func(g bridge.Grant) bridge.Grant { g.ActionDigest = sha('0'); return g }
-	fails[Task](t, "grant_for_something_else")(d.Resolve(bg, "task.a", yes, nil))
+	for _, name := range []string{"begin", "ready"} {
+		signedBy(f)
+		on(f, name, func(context.Context) error { return wire.Fail(wire.Refused, "synthetic_denial") })
+		fails[Task](t, "synthetic_denial")(d.Resolve(bg, "task.a", yes, nil))
+	}
+	f.On, f.Rule = nil, nil
+	fails[Task](t, "not_signed")(d.Resolve(bg, "task.a", yes, nil))
+	f.Halt(true)
+	fails[Task](t, "halted")(d.Resolve(bg, "task.a", yes, nil))
+	f.Halt(false)
 	equal(t, get(t, s, "task.a"), x)
-	f.Grant = nil
+	signedBy(f)
 	equal(t, must(d.Resolve(bg, "task.a", yes, nil))(t).State, Scoped)
-	action := last(f.Calls("authorize")).Action
-	equal(t, []string{action.Operation, action.InputDigest}, []string{OpResolve, wire.MustDigest(doc{"effects": doc{}, "envelope": wire.MustDigest(yes), "task": x})})
+	q := last(f.Calls("begin")).Request
+	subject := bridge.Subject{Kind: "task", Digest: wire.MustDigest(x)}
+	equal(t, q, bridge.DecisionRequest{
+		Operation: "task_resolve", Audience: "scheduler", Purpose: "delivery", Actor: "host.one", Task: "task.a", Issue: 1, Repo: x.Target.Repo, Revision: x.Target.BaseSHA,
+		InputDigest: wire.MustDigest(doc{"effects": doc{}, "state": wire.MustDigest(x), "subject": subject}), Subject: subject, Authors: []string{writer.ID},
+	})
+	equal(t, last(f.Calls("finish")).State, bridge.Done)
+	equal(t, len(f.Calls("authorize")), 0)
 }
 
 func TestSubtasksAndTheirParentRun(t *testing.T) {

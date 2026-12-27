@@ -137,9 +137,13 @@ func TestALeasedTreeRunsAndItsOutputIsAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := w.fake.Calls("")
-	equal(t, calls[len(calls)-2].Name, "accept") // the last question before the release
+	order := []string{}
+	for _, c := range calls[len(calls)-4:] {
+		order = append(order, c.Name)
+	}
+	equal(t, order, []string{"settle", "accept", "settle", "release"}) // of the execution, the output, the work, the lease
 	a := w.fake.Calls("authorize")[1].Action
-	equal(t, []any{a.Operation, a.Key, a.Revision, a.Subject}, []any{OpExecute, "step.1", w.sha, "task.a"})
+	equal(t, []any{a.Operation, a.Key, a.Revision, a.Subject, a.Paths, a.Lease != nil}, []any{OpExecute, "step.1", w.sha, "task.a", []string{"worktree/"}, true})
 }
 
 func TestNoGrantMeansNoExecution(t *testing.T) {

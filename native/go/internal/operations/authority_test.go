@@ -38,8 +38,8 @@ func strictly(t *testing.T, s evaluation.Scenario, state string, changes ...chan
 	return k, l, e, k.until(e, state)
 }
 
-func (k *kit) question(v *operations.View) bridge.Question {
-	return bridge.Question{
+func (k *kit) question(v *operations.View) operations.Question {
+	return operations.Question{
 		Kind: "review", SubjectKind: "patch", Subject: v.PatchDigest, Actor: k.w.Engine.ID, Epoch: 1, Exclude: v.Author.ID,
 		About: operations.About{TaskID: v.Task.ID, Issue: v.Issue, Repo: v.Repo, Revision: v.BaseSHA, ExcludePerson: v.AuthorPerson},
 	}
@@ -57,24 +57,24 @@ func TestApprovalCountsForOneThing(t *testing.T) {
 		f(&s)
 		return k.w.Sign(by, s)
 	}
-	about := func(f func(*operations.About)) func(*bridge.Question) {
-		return func(q *bridge.Question) { a := q.About.(operations.About); f(&a); q.About = a }
+	about := func(f func(*operations.About)) func(*operations.Question) {
+		return func(q *operations.Question) { f(&q.About) }
 	}
-	good, plain := sign("reviewer.ada", func(*st) {}), func(*bridge.Question) {}
+	good, plain := sign("reviewer.ada", func(*st) {}), func(*operations.Question) {}
 	equal(t, []string{q.ask(good, base), q.ask(good, base)}, []string{"", ""}, "a review can be read again")
 	for want, x := range map[string]struct {
 		envelope any
-		change   func(*bridge.Question)
+		change   func(*operations.Question)
 	}{
-		"input_changed":         {good, func(q *bridge.Question) { q.Subject = wire.MustDigest("other") }},
+		"input_changed":         {good, func(q *operations.Question) { q.Subject = wire.MustDigest("other") }},
 		"wrong_task":            {good, about(func(a *operations.About) { a.TaskID = "task.other" })},
 		"revision_changed":      {good, about(func(a *operations.About) { a.Revision = long("b", 40) })},
 		"wrong_repository":      {good, about(func(a *operations.About) { a.Repo = "example/other" })},
 		"issue_out_of_scope":    {good, about(func(a *operations.About) { a.Issue = 8 })},
-		"wrong_operation":       {good, func(q *bridge.Question) { q.Kind = "human-approval" }},
+		"wrong_operation":       {good, func(q *operations.Question) { q.Kind = "human-approval" }},
 		"signature_invalid":     {sign("reviewer.ada", func(s *st) { s.Key = "reviewer.cyn" }), plain},
 		"reviewer_is_author":    {sign("reviewer.wes2", func(*st) {}), plain},
-		"from_an_earlier_epoch": {good, func(q *bridge.Question) { q.Epoch = 2 }},
+		"from_an_earlier_epoch": {good, func(q *operations.Question) { q.Epoch = 2 }},
 		"expired":               {sign("reviewer.ada", func(s *st) { s.Back, s.Life = hour, ptr(hour) }), plain},
 		"not_yet_valid":         {sign("reviewer.ada", func(s *st) { s.Back = -5 }), plain},
 		"decision_lifetime":     {sign("reviewer.ada", func(s *st) { s.Life = ptr(24*hour + 1) }), plain},
@@ -142,9 +142,9 @@ func TestSameReleaseIsANewQuestion(t *testing.T) {
 }
 
 // deaf never hears what became of an approval.
-type deaf struct{ bridge.Authority }
+type deaf struct{ operations.Authority }
 
-func (deaf) Settle(context.Context, string, bool) error { return errors.New("no connection") }
+func (deaf) Finish(context.Context, string, bool) error { return errors.New("no connection") }
 
 // A crash between the two records is cleared up by asking the ledger. Every approval is used under the write lock of the ledger, so there
 // is no moment in which the process that used it may still be alive, as there was in the first implementation.
@@ -168,9 +168,9 @@ func TestCrashBetweenTheTwoRecords(t *testing.T) {
 		must(t, l.Close())
 		equal(t, k.counts(), []int{1, 0, 0})
 		l = k.ledger()
-		must(t, l.Recover(t.Context(), k.w.Authority.Open()))
+		must(t, l.Recover(t.Context(), k.w.Authority.Unsettled()))
 		equal(t, k.counts(), map[bool][]int{true: {0, 1, 0}, false: {0, 0, 1}}[recorded])
-		equal(t, len(k.w.Authority.Open()), 0)
+		equal(t, len(k.w.Authority.Unsettled()), 0)
 		equal(t, k.view(l).State, state)
 	}
 }
@@ -181,12 +181,12 @@ func TestAnnouncedStopCounts(t *testing.T) {
 	k, _, e, v := strictly(t, evaluation.Scenario{}, "tests_passed")
 	n := len(k.w.GitHub.Effects())
 	authorize := func() error {
-		_, err := k.w.Authority.Authorize(t.Context(), bridge.Action{Actor: k.w.Engine.ID, Operation: "create_draft_pull", Subject: v.ID, Key: "k", Attempt: 1})
+		_, err := k.w.Authority.Authorize(t.Context(), bridge.Action{Session: bridge.Session{Actor: bridge.Actor(k.w.Engine)}, Operation: "create_draft_pull", Subject: v.ID, Key: "k", Attempt: 1})
 		return err
 	}
 	must(t, authorize())
 	k.w.Authority.AnnounceHalt()
-	refused(t, authorize(), "authority_halted")
+	refused(t, authorize(), "halted")
 	_, err := e.Run(t.Context(), k.wf, 200, nil)
 	must(t, err)
 	equal(t, len(k.w.GitHub.Effects()), n, "no effect leaves")
@@ -196,7 +196,7 @@ func TestAnnouncedStopCounts(t *testing.T) {
 	q := questions{t, c.w.Authority}
 	equal(t, q.ask(s, c.question(x)), "")
 	c.w.Authority.AnnounceHalt()
-	equal(t, []string{q.ask(s, c.question(x)), q.ask(s, c.question(x), func(q *bridge.Question) { q.Historic = true })}, []string{"authority_halted", ""})
+	equal(t, []string{q.ask(s, c.question(x)), q.ask(s, c.question(x), func(q *operations.Question) { q.Historic = true })}, []string{"authority_halted", ""})
 }
 
 // a halt at the authority stops every effect, ends approvals and keeps objections
@@ -255,13 +255,13 @@ func TestActorMustBeInThePolicy(t *testing.T) {
 	_, err := operations.NewEngine(k.options(l, func(o *operations.EngineOptions) { o.Authority = nil }))
 	refused(t, err, "authority_integration_pending")
 	for _, actor := range []string{"constructor", "", "writer.wes"} {
-		_, err := k.w.Authority.Authorize(t.Context(), bridge.Action{Actor: actor, Operation: "create_branch", Subject: k.wf, Key: "k", Attempt: 1})
+		_, err := k.w.Authority.Authorize(t.Context(), bridge.Action{Session: bridge.Session{Actor: bridge.Actor{ID: actor}}, Operation: "create_branch", Subject: k.wf, Key: "k", Attempt: 1})
 		refused(t, err, "operation_not_allowed")
 	}
 }
 
 // wrongGrant answers for another action.
-type wrongGrant struct{ bridge.Authority }
+type wrongGrant struct{ operations.Authority }
 
 func (w wrongGrant) Authorize(ctx context.Context, a bridge.Action) (bridge.Grant, error) {
 	a.Attempt++
@@ -270,22 +270,22 @@ func (w wrongGrant) Authorize(ctx context.Context, a bridge.Action) (bridge.Gran
 
 // shortGrant is over before the effect can leave.
 type shortGrant struct {
-	bridge.Authority
+	operations.Authority
 	now func() int64
 }
 
 func (s shortGrant) Authorize(ctx context.Context, a bridge.Action) (bridge.Grant, error) {
 	g, err := s.Authority.Authorize(ctx, a)
-	g.ExpiresAt = wire.FormatUTC(s.now())
+	g.ExpiresAt = s.now()
 	return g, err
 }
 
 // A grant for another attempt, or one that is over, lets nothing out.
 func TestGrantMustFit(t *testing.T) {
 	t.Parallel()
-	for reason, wrap := range map[string]func(*kit) bridge.Authority{
-		"grant_for_something_else": func(k *kit) bridge.Authority { return wrongGrant{k.w.Authority} },
-		"grant_expired":            func(k *kit) bridge.Authority { return shortGrant{k.w.Authority, k.w.Clock.Now} },
+	for reason, wrap := range map[string]func(*kit) operations.Authority{
+		"grant_for_something_else": func(k *kit) operations.Authority { return wrongGrant{k.w.Authority} },
+		"grant_expired":            func(k *kit) operations.Authority { return shortGrant{k.w.Authority, k.w.Clock.Now} },
 	} {
 		k := setup(t, evaluation.Scenario{})
 		l := k.ledger()
@@ -345,7 +345,7 @@ func TestDigestsAndSignaturesMatchTheFirstImplementation(t *testing.T) {
 		var envelope any
 		must(t, json.Unmarshal(p[0], &envelope))
 		must(t, json.Unmarshal(p[1], &about))
-		b := bridge.Question{Kind: about.Kind, SubjectKind: about.SubjectKind, Subject: x.Subject, Epoch: 1}
+		b := operations.Question{Kind: about.Kind, SubjectKind: about.SubjectKind, Subject: x.Subject, Epoch: 1}
 		a := operations.About{Action: about.Action}
 		if about.Exclude != nil {
 			b.Exclude, a.ExcludePerson = about.Exclude.ID, about.Exclude.Person

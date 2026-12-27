@@ -49,7 +49,7 @@ const anchorDDL = `CREATE TABLE anchor.floor (id INTEGER PRIMARY KEY CHECK (id =
 // A Ledger may be used by many goroutines and its files by many processes. It asks the authority inside its transactions, so the
 // authority must not call back into it.
 type Ledger struct {
-	authority bridge.Authority
+	authority Authority
 	actor     string
 
 	mu     sync.Mutex
@@ -83,7 +83,7 @@ type LedgerOptions struct {
 	// Dir and AnchorDir must be separate and must not be backed up together.
 	Dir, AnchorDir string
 	// Authority confirms every approval. Without one, nothing can be approved.
-	Authority bridge.Authority
+	Authority Authority
 	// Actor is who asks the authority.
 	Actor string
 }
@@ -419,7 +419,7 @@ func (l *Ledger) settle(ctx context.Context, recorded bool) {
 	l.opened = nil
 	var left []owed
 	for _, o := range l.owed {
-		if l.authority.Settle(ctx, o.ticket, o.recorded) != nil {
+		if l.authority.Finish(ctx, o.ticket, o.recorded) != nil {
 			left = append(left, o)
 		}
 	}
@@ -433,8 +433,8 @@ type OpenApproval struct {
 }
 
 // Recover settles approvals after a crash between the two records: this ledger knows what happened. It repeats nothing. It holds the write
-// lock while it answers. Every approval is used under that lock, so no other process can still be about to record one of them. The bridge
-// has no way to list open approvals yet, so the caller must bring them.
+// lock while it answers. Every approval is used under that lock, so no other process can still be about to record one of them. The
+// service lists open approvals only on its command line, so the caller must bring them.
 func (l *Ledger) Recover(ctx context.Context, open []OpenApproval) error {
 	if l.authority == nil {
 		return bridge.ErrNoAuthority
@@ -446,7 +446,7 @@ func (l *Ledger) Recover(ctx context.Context, open []OpenApproval) error {
 			if err != nil {
 				return err
 			}
-			if err := l.authority.Settle(ctx, o.Ticket, done); err != nil {
+			if err := l.authority.Finish(ctx, o.Ticket, done); err != nil {
 				return err
 			}
 		}
@@ -951,7 +951,7 @@ func (l *Ledger) signed(ctx context.Context, s Signed, v *View) (Approval, strin
 	if err != nil {
 		return Approval{}, "", err
 	}
-	q := bridge.Question{Kind: "human-approval", SubjectKind: "task", Actor: l.actor, Epoch: f.generation, Envelope: s.Envelope}
+	q := Question{Kind: "human-approval", SubjectKind: "task", Actor: l.actor, Epoch: f.generation, Envelope: s.Envelope}
 	at := About{}
 	if v != nil {
 		at = about(v)
@@ -971,7 +971,7 @@ func (l *Ledger) signed(ctx context.Context, s Signed, v *View) (Approval, strin
 	if err != nil {
 		return Approval{}, "", err
 	}
-	q.About = clone(at)
+	q.About = at
 	d, ok := readSigned(s.Envelope)
 	if !ok {
 		return none("approval_malformed")

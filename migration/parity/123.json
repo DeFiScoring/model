@@ -244,6 +244,28 @@
     {
       "state": "ported",
       "legacy": {
+        "src/operations/port.mjs": "38ca33c587541e262832a315fe48789d2cb2849f"
+      },
+      "native": [
+        "native/go/internal/operations/approvals.go",
+        "native/go/internal/bridge/"
+      ],
+      "tests": [
+        "native/go/internal/operations/service_test.go",
+        "native/go/internal/operations/authority_test.go",
+        "native/go/internal/bridge/service_test.go",
+        "native/go/internal/bridge/remote_test.go"
+      ],
+      "differences": [
+        "The authority is the Rust service (#114). The two files `service_test.go` start it. They have the build tag `authority`, and CI does not run them yet.",
+        "The JavaScript allowed the simulated effects from a table of its own. Go has no such table and asks the service. Its policy has no operation for them, so with the real service the first effect stops the workflow for a person. The scenarios run with a stand-in.",
+        "A release, a rollback, a restart and a closed workflow each have their own operation. Before, `task_resolve` stood for all of them."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
         "test/operations/boundaries.test.mjs": "1b4e9ab116e601d6fa6a6ffdb2f1e4482229f617",
         "test/operations/ci.test.mjs": "b53b2ad1e63342ccbceacd59d00886afd4c3670c",
         "test/operations/claims.test.mjs": "5efcd21faf60c2ab06c1cafbcaaad7b0bf6c1666",
