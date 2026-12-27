@@ -36,12 +36,14 @@
         "benchmarks/scaling/cli.mjs": "58eab4685814ec2c57ecb97f22c7ee06c453c1a5",
         "benchmarks/scaling/economics.mjs": "4400e9a900bd08b3721d1fc2828e9f0c3829ceb8",
         "benchmarks/scaling/replay.mjs": "b744beb0719795f1f50b14a87fda21f6650fde89",
+        "benchmarks/scaling/search-child.mjs": "98a7138c03b0b96451e81b2ec10d069cbe56c27d",
         "benchmarks/scaling/search.mjs": "79a1d40b3d1168d24baa73cb85a72d00ea574120",
         "benchmarks/scaling/specialists.mjs": "7919d423cbf818f5591616f1440e6e4a1f8cb11d",
         "benchmarks/scaling/stress.mjs": "bb891ae7c258818e77f5e47c6714936deb79b625",
         "benchmarks/scaling/throughput.mjs": "974073471a318fe8b702087323bb716942d1ea9c"
       },
       "native": [
+        "native/python/eval/adapters/repository_search.py",
         "native/python/eval/dsi_eval/benchmarks/__main__.py",
         "native/python/eval/dsi_eval/benchmarks/economics.py",
         "native/python/eval/dsi_eval/benchmarks/made_up.py",
@@ -50,7 +52,8 @@
         "native/python/eval/dsi_eval/benchmarks/scaling.py",
         "native/python/eval/dsi_eval/benchmarks/search.py",
         "native/python/eval/dsi_eval/benchmarks/specialists.py",
-        "native/python/eval/dsi_eval/benchmarks/stress.py"
+        "native/python/eval/dsi_eval/benchmarks/stress.py",
+        "native/python/eval/tests/native/test_search_bench.py"
       ],
       "tests": [
         "native/python/eval/tests/benchmarks/"

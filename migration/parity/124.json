@@ -71,11 +71,14 @@
       "legacy": {
         "test/evaluation/gates.test.mjs": "c27e963d93ad204f353877e1a00346d02c1adc7a",
         "test/evaluation/helpers.mjs": "34104d5b4b9984b039145d03a3047bb9da3ed83c",
+        "test/evaluation/marker-trial.test.mjs": "0ceb44c44ab68e7fe274e748a0a6bb0cbffdda82",
         "test/evaluation/protocol.test.mjs": "9812e9b23af47af85e7277fd28f2b929ea671cba",
         "test/evaluation/stages.test.mjs": "77ab497ca0cc8657d55e94ad77dd1e57fcf2fe9c",
         "test/evaluation/zones.test.mjs": "4d73950ee7a1231c2a6c7c65fdf71193eef6b033"
       },
       "native": [
+        "native/python/eval/tests/native/readers.py",
+        "native/python/eval/tests/native/test_marker_trial.py",
         "native/python/eval/tests/protocol/helpers.py",
         "native/python/eval/tests/protocol/test_contamination.py",
         "native/python/eval/tests/protocol/test_gates.py",
@@ -84,6 +87,7 @@
         "native/python/eval/tests/protocol/test_zones.py"
       ],
       "tests": [
+        "native/python/eval/tests/native/test_marker_trial.py",
         "native/python/eval/tests/protocol/test_contamination.py",
         "native/python/eval/tests/protocol/test_gates.py",
         "native/python/eval/tests/protocol/test_stages.py",
@@ -231,28 +235,37 @@
         "test/evaluation/runner/external.test.mjs": "b8cebeb0c0ed0401f78da77ec84984bc6dcc89e6",
         "test/evaluation/runner/patch-challenge.test.mjs": "ede41a4c6d1a40c5464f8544af1c5fe1bec18eb5",
         "test/evaluation/runner/performance.test.mjs": "ad2d7f0e91f8ef7de09db4510e9402daeb7cfd22",
+        "test/evaluation/runner/programme.test.mjs": "c212481bc0e94f1681cae50ccf581df471fa8cb5",
         "test/evaluation/runner/regression.test.mjs": "6dfb98ace091a4dca2b065239ac0cef8cf568f0f",
         "test/evaluation/runner/runner.test.mjs": "aba19f8ab69fa35072c08b71750db20241d84dec"
       },
       "native": [
+        "native/python/eval/tests/native/test_arm_c.py",
+        "native/python/eval/tests/runner/test_arms.py",
         "native/python/eval/tests/runner/test_external.py",
+        "native/python/eval/tests/runner/test_measures.py",
         "native/python/eval/tests/runner/test_patch_challenge.py",
         "native/python/eval/tests/runner/test_performance.py",
         "native/python/eval/tests/runner/test_regression.py",
         "native/python/eval/tests/runner/test_report.py",
         "native/python/eval/tests/runner/test_roles.py",
         "native/python/eval/tests/runner/test_run.py",
-        "native/python/eval/tests/runner/test_score.py"
+        "native/python/eval/tests/runner/test_score.py",
+        "native/python/eval/tests/runner/test_workflows.py"
       ],
       "tests": [
+        "native/python/eval/tests/native/test_arm_c.py",
+        "native/python/eval/tests/runner/test_arms.py",
         "native/python/eval/tests/runner/test_external.py",
+        "native/python/eval/tests/runner/test_measures.py",
         "native/python/eval/tests/runner/test_patch_challenge.py",
         "native/python/eval/tests/runner/test_performance.py",
         "native/python/eval/tests/runner/test_regression.py",
         "native/python/eval/tests/runner/test_report.py",
         "native/python/eval/tests/runner/test_roles.py",
         "native/python/eval/tests/runner/test_run.py",
-        "native/python/eval/tests/runner/test_score.py"
+        "native/python/eval/tests/runner/test_score.py",
+        "native/python/eval/tests/runner/test_workflows.py"
       ],
       "review": null
     }
