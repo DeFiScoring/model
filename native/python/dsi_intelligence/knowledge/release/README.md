@@ -22,7 +22,7 @@ candidate passage (#7) + use grant + human decision -> record -> signed release 
 
 ## Command
 
-`dsi-intelligence release prepare INPUT.json --at TIME` prints counts of what is missing. `INPUT.json` holds `purpose`, `audience` and optionally `grants`, `framings`, `exclusion` and `decisions`. Exit code 0 means that every passage is admitted and nothing has to be withdrawn, 1 that something is missing. It admits nothing and signs nothing. There is no command that admits, signs or activates.
+`dsi-intelligence release prepare INPUT.json --at TIME` prints counts of what is missing. `INPUT.json` holds `purpose`, `audience` and optionally `grants`, `framings`, `exclusion` and `decisions`. Exit code 0 means that every passage is admitted and nothing has to be withdrawn, 1 that something is missing. It admits nothing and signs nothing. [`dsi-intelligence approvals`](../../approvals/README.md) admits a passage that a person approved. There is no command that signs or activates.
 
 ## Stores
 

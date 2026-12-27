@@ -6,6 +6,7 @@ Issues: [#121](https://github.com/DeFiScoring/model/issues/121), [#122](https://
 cd native/go
 go vet ./... && go test -race ./...
 go run ./cmd/dsi-engineering help
+go run ./cmd/dsi-exercise        # synthetic evaluations, with a stand-in for the authority
 ```
 
 You need Go 1.27, a C compiler and Git. After `go mod download` everything runs offline.
@@ -18,6 +19,13 @@ You need Go 1.27, a C compiler and Git. After `go mod download` everything runs 
 | `internal/jsre` | The old text rules with their exact meaning | The regular expressions of Node |
 | `internal/index` | Code index: symbols, dependencies, citations, change impact, architecture map, commit history. Command `index`. [Details](internal/index/README.md) | `src/index` |
 | `internal/githubsnapshot` | Read-only GitHub snapshots, CI verdicts and work packets, without secrets. Command `github` | `src/connectors/github` |
+| `internal/planning` | Backlog reconciliation, specifications, task proposals and schedules for a person to decide. Command `plan` | `src/planning` |
+| `internal/orchestration` | Durable tasks, fenced leases, fair dispatch, separate reviews. Every write needs the authority. Command `tasks` | `src/orchestration` |
+| `internal/worktree` | One directory for each lease, and the checked hand-over of its changes | The part of `src/isolation` that is not isolation |
+| `internal/repair` | From a failing test to a candidate patch that two reviewers saw. Command `repair` | `src/engineering/repair` |
+| `internal/operations` | Simulated issue and pull request lifecycle with 22 states. Reaches no real service. [Details](internal/operations/README.md) | `src/operations` |
+| `internal/engineering` | From an issue to a checked draft: 12 task families, 72 workflows. Command `engineer`. [Details](internal/engineering/README.md) | `src/engineering/app` |
+| `internal/telemetry` | One record without content for each call to a service, and a failure report with p50 and p95 for each step. It reads the records of the scheduler as well. Command `trace` | New |
 
 ## Rules
 
@@ -43,7 +51,7 @@ These vectors found one mistake in the port: the expression engine counts `é` a
 ## Limits
 
 - The schemas and exit codes come straight from `contracts/`, which is a small Go module for that purpose (#108).
-- `bridge` speaks version 1 of the shared process protocol (`migration/contracts`). Commands of the authority and their fields are still a draft until #114 publishes them. No real authority or Python service has answered yet. The tests use a stand-in.
+- `bridge` speaks version 1 of the shared process protocol (`migration/contracts`). Commands of the authority and their fields are still a draft until #114 publishes them. No real authority has answered yet. The real Python service answers `cli.run` only. Citations come from it, and [this request](internal/engineering/README.md#request-to-the-owners-of-the-python-service-117-to-120) lists what is missing. The normal tests use a stand-in, and those with the build tag `intelligence` start the real program.
 - `dsi-engineering serve` answers `cli.run` for the `dsi` command (#109). The schemas `dsi.cli-call.v1` and `dsi.cli-result.v1` are not published yet.
 - `wire.ParseStrict` is for messages and new documents. `wire.Parse` reads old documents, whose digests must not change.
 - CI (`Go`) runs everything with the race detector and with loopback only. A skipped test fails it. `golangci-lint` runs by hand.

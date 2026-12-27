@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -69,5 +70,18 @@ func TestServeRunsACommandForTheCLI(t *testing.T) {
 	var out, errs bytes.Buffer
 	if code := run(context.Background(), []string{"serve"}, wire.IO{In: strings.NewReader("{}\n"), Out: &out, Err: &errs}); code != 2 || out.Len() > 0 {
 		t.Errorf("a malformed request: %d %s", code, out.String())
+	}
+}
+
+// A stand-in for the authority grants what a test wants. The real program must never hold one.
+func TestTheProgramHoldsNoStandInAuthority(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	if err != nil || !strings.Contains(string(out), "/internal/bridge\n") {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(out)) {
+		if strings.Contains(line, "authoritytest") {
+			t.Errorf("linked: %s", line)
+		}
 	}
 }
