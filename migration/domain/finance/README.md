@@ -1,0 +1,161 @@
+# Finance and risk: port record
+
+Issue: #112. Epic: #107. Legacy revision: `6e18a8c988e2a4f3e82999c4239e382057e52034`.
+
+The JavaScript files stay in place until people approve the removal gate. This page maps each one and records every known difference.
+
+Nothing here is a score, a grade, a probability of default or a credit decision. A quantity that nobody can state gives a refusal or an abstention with its reason.
+
+## Vectors
+
+| File | What it holds | Where the answers come from |
+|---|---|---|
+| `vectors/lending-golden.v1.json` | 18 lending accounts | Worked out by hand before the first implementation. It is the legacy file `golden.v1.json`, unchanged |
+| `vectors/markets.v1.jsonl` | 200 cases of Compound III and Morpho Blue | The independent Python reference `markets_reference.py` |
+| `vectors/lending.v1.jsonl` | Random calls of every lending module | The legacy code at the revision above |
+| `vectors/risk-reference.v1.jsonl` | 924 cases of 17 kinds of calculation | The three independent Python references `reference.py`, `mechanics_reference.py` and `mechanics2_reference.py` |
+| `vectors/risk.v1.jsonl` | 1,672 calls of 51 functions, as the legacy tests made them | The legacy code. `refused` is the code of this port, and `legacy` is the old answer where it was not the same |
+| `vectors/oracle.v1.jsonl` | 700 cases of 14 families. 513 have an engine here | The independent Python oracle of #125 at `d8809cda8cd1b028d80404e91c4add6dee89241b`, seed 1 |
+| `vectors/dossier-views.v1.jsonl` | 6 whole views of the synthetic Aave dossier, 4 contracts each | The legacy code |
+
+All data is synthetic. A frozen answer of the old code shows that the port agrees with it. It does not show that either one is right. The Python references were written apart from the JavaScript, but by the same earlier sessions. The oracle of #125 is a separate check, see [below](#the-independent-oracle).
+
+## Source files
+
+| Legacy file in `src/domain/` | Rust |
+|---|---|
+| `lending/fixed.mjs` | `dsi-finance` `u256`, `interest` |
+| `lending/units.mjs` | `dsi-finance` `units` |
+| `lending/profiles.mjs`, `versions.mjs` | `dsi-finance` `release` |
+| `lending/position.mjs` | `dsi-finance` `position` |
+| `lending/events.mjs` | `dsi-finance` `events` |
+| `lending/comet.mjs`, `morpho.mjs`, `morpho-oracle.mjs`, `observed.mjs`, `boundary.mjs` | `dsi-finance`, a module of the same name each |
+| `risk/scenario.mjs`, `catalog.mjs`, `exposure.mjs`, `laboratory.mjs`, `comparison.mjs`, `contagion.mjs`, `estimators.mjs`, `hypotheses.mjs`, `cascade.mjs`, `liquidity.mjs` | `dsi-risk`, a module of the same name each |
+| `risk/mechanics/*.mjs`, 12 files | `dsi-risk` `mechanics`, a module of the same name each |
+
+## Test files
+
+| Legacy file in `test/domain/` | Rust |
+|---|---|
+| `lending/golden.test.mjs`, `golden.v1.json` | `dsi-finance/tests/vectors.rs` |
+| `lending/markets.test.mjs` | `dsi-finance/tests/markets.rs` |
+| `lending/observed.test.mjs` | `dsi-finance/tests/readings.rs` |
+| `lending/properties.test.mjs` | `dsi-finance/tests/accounts.rs`, `numbers.rs` |
+| `lending/reference.py`, `markets_reference.py`, `risk/*_reference.py`, `risk/reference.py` | Kept. They are Python and independent of both versions. Their answers are frozen in the vectors |
+| `risk/risk.test.mjs`, `mechanics.test.mjs`, `mechanics2.test.mjs`, `laboratory.test.mjs`, `comparison.test.mjs` | `dsi-risk/tests/figures.rs`, `properties.rs`, `vectors.rs` |
+| `lending/upstream/` | **Open.** It runs lending modules of the website, in JavaScript, against the reference. A Rust crate cannot run them, so the check needs a decision on the boundary between the two products |
+
+## Differences from the legacy code
+
+In each one the port refuses something, gives another reason, or states the same answer in one form.
+
+### Lending
+
+| Input | Legacy | Rust |
+|---|---|---|
+| A negative amount, or one that is no whole number | A refusal in most places | Cannot be written, or is refused when it is read |
+| A sum above 256 bits | A larger number | Refused (`u256_overflow`), as in the contract |
+| A decimal text with zeros at its end beyond the decimals of the token | Refused as inexact | Accepted, because the value is exact |
+| A decimal text with more than 77 places | Accepted | Refused |
+| An event with an unknown field or an empty name | Accepted | Refused (`unknown_field`, `bad_name`) |
+| A snapshot without a list of accounts or legs | A plain language error | Refused (`bad_accounts`, `bad_legs`) |
+| Both an amount and shares for one Morpho liquidation | Refused | Cannot be written. A size of zero is refused (`one_amount_required`) |
+| A Morpho limit of zero, as in an idle market | Refused | Accepted. Nothing can be borrowed there |
+| A Morpho loan as large as limit minus debt | Called the capacity | Called the headroom. `borrowable` gives the largest loan that the contract accepts. It can be smaller, because new shares round up |
+| A Compound quote at a base price of zero | 0 | Refused (`missing_price`), as in the contract |
+| A Compound asset with a scale of zero | A division by zero | Refused (`bad_scale`) |
+
+`liquidation_price` takes the lowest price that the market accepts as a parameter. Pass `LowestPrice::Zero` for Morpho Blue. A Morpho position can break only at a price of 0, and a search from 1 does not find that.
+
+### Risk
+
+| Input | Legacy | Rust |
+|---|---|---|
+| A field that is missing or that nothing reads | Ignored, or one of several codes | Refused (`malformed_input`) |
+| A JSON number where an amount belongs | Accepted | Refused, because a number loses digits |
+| An incomplete declaration of a hypothesis | One code for each field | `declaration_incomplete` |
+| Two positions with one name | Added up | Refused (`position_listed_twice`) |
+| A negative bid | Accepted | Refused |
+| A number that is not finite | Accepted in some places | Refused (`finite_number_required`) |
+| A network of more than 512 institutions | Not limited | Refused (`too_many_nodes`) |
+| Two values for one position | Compared as text | Compared as numbers |
+| A vault whose offset is above 18 | `bad_offset` | `malformed_input` |
+| A dossier claim without an object | A plain language error, or `undefined` in the answer | A refusal that names the claim |
+
+The confidence level of a tail is shown as an exact fraction. Times have no `.000`. Peg and fee calculations name their inputs in the same way. The names of some refusals differ, and `risk.v1.jsonl` records each of the 72 cases.
+
+`breach.closed_form` can differ in the 12th significant digit, because `libm` and the JavaScript engine round a logarithm differently. That was so in 2 of about 1,000 random cases.
+
+A look through nested vaults now visits each vault once. The legacy walk took a time that doubled with each shared level.
+
+## The independent oracle
+
+Session 06 wrote the oracle of #125 in Python before its author read the old lending and risk code. `dsi-risk/examples/oracle_answers.rs` reads its cases and writes answers. The judge of #125 then calculates each expected value again. The adapter in `dsi-risk/tests/oracle/` only renames fields and does one division, or one step of a price.
+
+| Seed | Cases | Agree | No engine | Different | SHA-256 of the cases | SHA-256 of the answers |
+|---|---|---|---|---|---|---|
+| 1 | 1,400 | 1,027 | 373 | 0 | `c92c5510d70d5c2af21f432006d0e21e1294820b168d988c057acb7adc2c966c` | `62a78cbfee9b2a061757a71dfac20a4e437d4f50cd39b0696d8aa8b8dc163785` |
+| 2 | 7,000 | 5,133 | 1,867 | 0 | `a6d528905b8ccec279d91c3f39a2359077dd21aa8d48c7178f84eee002347bc0` | `98c942ad06a54cd7889ad36431b8fb6e25e84e67346c0aada1b8bcd05165d64b` |
+| 3 | 7,000 | 5,133 | 1,867 | 0 | `bd08389fe99652030a3e1337b03e6a1fced53fae3ffebf5bfeccbfd740109a19` | `dfc79135d6a48829eede768c7ca6473a3c9866a97b1ad4e9de1bc661b102944a` |
+| 4 | 7,000 | 5,133 | 1,867 | 0 | `75c19733b6456f3120234a4519bf529c082d758736095768eedf239d34bdbaf3` | `6f40397a0c30335de3f7733290aa626371811f086190e6acc66e250928fdc0e5` |
+| 5 | 7,000 | 5,133 | 1,867 | 0 | `169d1077822bb6c6fe0039d2805b349e35cc147a278c205fd5a767e7be65f7fd` | `2b84274d9702c9d82ef22d34d6193b4cae62555c45a9980e4f58196046b18f8c` |
+
+- The judge says `incomplete`, not `agrees`, because four families have no engine here: `aave.seizure`, `measure.leverage`, `measure.liquidation_price` and `stress.cascade`. The old code has none for them either. The last one is a textbook rule, where liquidators also sell at a loss.
+- The author of the oracle reported three defects of the old code: the Morpho and Compound rows of the table above. They were corrected here before the first run. That run then found a sum that overflowed before a bad factor was seen, which is corrected too. So these seeds are no longer a blind test of those four rules.
+- The upper end of a shortfall equals the exact worst order of sales in 1,820 of 1,957 cases, is higher in 106 and was not judged in 31.
+- `stress.break_even_cascade` was not written blind and is weaker evidence.
+
+## Where numbers are not exact
+
+Amounts, prices, thresholds and losses are whole numbers or exact fractions. Floating point is used only for statistics, which have no exact form: volatility, correlation, intervals, p-values and simulated paths. The workspace forbids it elsewhere, and each file that uses it says so at its top. `libm` gives the same bits on every platform.
+
+## Checks
+
+`lending_trace` and `risk_trace` run recorded calls. `lending_load` and `risk_load` measure. Neither the legacy program that made the recordings nor its output is in this repository, except the frozen files above.
+
+| Check | Result on 2026-12-26 |
+|---|---|
+| 148,400 random lending calls (seeds 1, 2 and 3) against the legacy code, before the three corrections of the oracle | Every answer is the same, byte for byte |
+| 51,000 random risk calls (seeds 2 and 3) against the legacy code | The same, except for the differences above |
+| 9 stresses and 3 levels of comparison | The same. 0.46 s, legacy 1.65 s |
+| 112 questions about 28 whole dossier views | The same. The first version of the port refused every whole view, because it read the address as text. The recorded test calls had left out inputs above 6,000 characters. `dossier-views.v1.jsonl` guards this now |
+
+### Cost
+
+4 cores, release build, one thread. The digest of all answers is the same as with the legacy code at the first size.
+
+| `lending_load` | 20,000 accounts | 40,000 accounts | Legacy, 20,000 |
+|---|---|---|---|
+| Accounts per second | 23,385 | 24,491 | 6,665 |
+| A snapshot of 100 accounts, p50 and p95 | 3.9 and 5.5 ms | 3.9 and 5.2 ms | 13.6 and 20.3 ms |
+| A snapshot that is refused, p50 and p95 | 0.46 and 0.72 ms | 0.48 and 0.70 ms | not measured |
+| Compound III accounts per second | 1,011,844 | 1,108,852 | 666,300 |
+| Peak memory | 6.2 MB | 6.2 MB | 163 MB |
+
+| `risk_load`, calls per second, with p50 and p95 in µs | 1,000 of each | 2,000 of each | Legacy, 1,000 |
+|---|---|---|---|
+| Cascade with 20 accounts | 1,277 (802, 1,102) | 1,206 (827, 1,257) | 612 (1,541, 2,564) |
+| Cascade refused at its last account | 17,894 (53, 74) | 16,492 (53, 85) | not measured |
+| Clearing of 12 institutions | 3,601 (253, 521) | 3,460 (260, 533) | 1,276 (703, 1,397) |
+| Tail of 500 losses | 3,083 (316, 379) | 2,916 (319, 471) | 172 (5,350, 7,416) |
+| Volatility of 365 days | 5,225 (183, 229) | 4,870 (189, 284) | 1,503 (572, 1,017) |
+| Vault | 77,981 (13, 16) | 71,044 (13, 19) | 25,110 (35, 65) |
+| Peak memory | 5.5 MB | 5.6 MB | 119 MB |
+
+A cascade grows with its accounts: 8.2 ms for 200 and 16.9 ms for 400 at the median.
+
+These functions hold no state between two calls. There is nothing to restore after a crash, and a caller cancels by not making the next call.
+
+Another program used the machine during these runs, for both versions. On 2026-12-27, with less load, the port rebuilt 26,521 and 26,458 lending accounts per second at the two sizes, and 1,310 and 1,309 cascades.
+
+### Mutation
+
+`cargo-mutants` 27.1.0 changed `dsi-finance` in 521 places. 456 were caught, 41 did not compile, 3 ran out of time and 21 were not caught. Four of these swap `|` for `^` on bits that never overlap, and one repeats a filter that comes again later, so no input can show them. New tests cover the others. After the corrections of the oracle, 85 changes of the Compound III, Morpho Blue and account functions were tried: 84 caught, 1 did not compile. A complete run for `dsi-risk` is not finished.
+
+## Limits
+
+- Contract source was read and not executed. No fork test was run, and no real account was rebuilt.
+- Aave v2, Aave v4, Compound v2 and the older Compound III with 15 assets are refused.
+- Efficiency modes, isolation mode and siloed borrowing must be resolved into each leg first.
+- `mechanics::deployment` finds a calculation from a dossier view. Only a synthetic dossier exists.
+- A stress says what follows from its stated numbers. It gives no probability for them.
