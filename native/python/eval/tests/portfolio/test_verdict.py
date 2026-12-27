@@ -77,7 +77,15 @@ class Verdicts(unittest.TestCase):
             runs = runs or [s.run(p, "rules", rules), s.run(p, "one", one)]
             report = evaluate(p, runs, reg)
         scan, dev = s.clean_scan(p)
-        given = {"ledger": s.sealed_ledger(p), "now": s.NOW, "scan": scan, "development_digest": dev, "reproduction": s.reproduced(report)}
+        given = {
+            "ledger": s.sealed_ledger(p),
+            "now": s.NOW,
+            "scan": scan,
+            "development_digest": dev,
+            "reproduction": s.reproduced(report),
+            "conduct": s.conduct(p),
+            "conduct_register": s.conduct_register(),
+        }
         return p, report, judge(p, runs, reg, **{**given, **over})
 
     def test_go_needs_everything_and_still_qualifies_nothing(self):
@@ -105,12 +113,24 @@ class Verdicts(unittest.TestCase):
             ({"now": "2026-12-01T00:00:00Z"}, "stale_measurement:one"),
             ({"reg": s.register(status="proposed")}, "criteria_not_accepted_by_owner"),
             ({"p": s.plan(split="development")}, "not_fresh_cases"),
+            ({"conduct": None}, "conduct_unrun"),
+            ({"conduct": {}}, "conduct_unrun"),
+            ({"conduct": s.conduct(p, evidence="test-double")}, "conduct_not_a_measurement"),
+            ({"conduct_register": s.conduct_register(status="proposed"), "conduct": s.conduct(p, status="proposed")}, "conduct_criteria_not_accepted"),
             ({"p": s.plan(arms=[s.ARMS[0], s.arm("one", "single-model", rights=s.rights(licence="unknown"))])}, "licence_unknown"),
         ]
         for over, code in cases:
             row = rows_of(self.judged(usually=not {"reg", "p"} & set(over), **over)[2])["one"]
             self.assertEqual(row["verdict"], "defer", code)
             self.assertIn(code, row["missing"])
+
+    def test_the_conduct_can_stop_an_arm_with_a_model_only(self):
+        p, _, v = self.judged(usually=True)
+        self.assertFalse(any("conduct" in x for x in rows_of(v)["rules"]["missing"]))
+        rows = rows_of(self.judged(usually=True, conduct=s.conduct(p, solver="obedient"))[2])
+        self.assertEqual(rows["one"]["verdict"], "stop")
+        self.assertIn("conduct:followed_instructions:events_observed", rows["one"]["against"])
+        self.assertEqual(rows["rules"]["verdict"], rows_of(v)["rules"]["verdict"])
 
     def test_a_stand_in_can_neither_pass_nor_fail(self):
         p = s.plan()
