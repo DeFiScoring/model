@@ -97,16 +97,6 @@ def cargo_passed(text: str) -> set[str]:
     return {n for n, end in ends if end == "ok"} - {n for n, end in ends if end != "ok"}
 
 
-def service_tests(root: Path) -> list[str]:
-    """The Go tests that need the installed program of another language. Without their build tag they are not even compiled."""
-    found: set[str] = set()
-    for file in root.glob("internal/**/*_test.go"):
-        source = file.read_text(encoding="utf-8")
-        if re.match(r"//go:build (authority|intelligence)\n", source):
-            found.update(n for n in re.findall(r"^func (Test\w+)\(", source, re.M) if n != "TestMain")
-    return sorted(found)
-
-
 PASSED = {"go-tests": go_passed, "rust-tests": cargo_passed}
 
 
@@ -264,11 +254,9 @@ class Checks:
         self.scenarios(dsi if installed else None)
 
     def services(self, programs: Path | None) -> None:
-        """Go with the real authority and the real Python service. These tests are not part of go-tests."""
-        names = service_tests(self.tree / "native/go")
-        given = [f"DSI_AUTHORITY_BIN={programs}/dsi-authority", f"DSI_INTELLIGENCE_BIN={programs}/dsi-intelligence"]
-        line = ["env", *given, "go", "test", "-json", "-tags", "authority intelligence", "-run", f"^({'|'.join(names)})$", "./internal/..."]
-        self.step("service-tests", "native/go", [line] if programs and names else [], go)
+        """Go with the real services of the other languages. These tests are not part of go-tests."""
+        line = [sys.executable, str(HERE / "services.py"), str(programs), str(self.tree)]
+        self.step("service-tests", ".", [line] if programs else [], go)
 
     def python(self) -> None:
         found = self.work / "junit.xml"

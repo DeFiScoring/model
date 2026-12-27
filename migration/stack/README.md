@@ -80,7 +80,7 @@ python3 migration/stack/scenarios.py --dsi PREFIX/bin/dsi --checkout DIR
 
 Without `--checkout`, this checkout has to be the one that the installation was built from. The scenario of the repair needs root on a machine that can be thrown away, and Node in a place that only root can change. It is the only one that uses Node, because the synthetic product is written for it. Its `review.py` makes the keys of all people for one run, and `signer.py` signs with them. **This is no signer for real keys.** A person has to decide on one.
 
-The check `service-tests` runs the Go tests that need the installed `dsi-authority` or `dsi-intelligence`. They are not part of `go-tests`, and CI does not run them yet.
+The check `service-tests` (`services.py`) runs the Go tests that need the installed `dsi-authority`, `dsi-intelligence` or `dsi-isolation`. It finds them by their `//go:build` line, and probes the jail first. They are not part of `go-tests`, and CI does not run them yet.
 
 Four more are inside one part, so named tests of that part show them (`SHOWN_BY` in `report.py`). They count only when every named test passed in the same rehearsal:
 
