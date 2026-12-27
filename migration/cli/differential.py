@@ -17,7 +17,7 @@ from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "oracle"))
-from legacy import Oracle, environment  # noqa: E402
+from legacy import Oracle, call, environment  # noqa: E402
 
 COMMANDS = json.loads((HERE.parents[1] / "native/rust/crates/dsi-cli/commands.v1.json").read_text())["commands"]
 NOTE = re.compile(r" \(not ported yet, see issue #\d+\)$|^not ported yet, see issue #\d+\n", re.M)
@@ -49,6 +49,9 @@ def comparable(argv: list[str], text: str) -> str:
     if argv[:1] == ["retrieval"]:
         # Measured milliseconds. Every score, count and row stays.
         return re.sub(r'^( +"p(?:50|95)": )[0-9.]+', r"\1-", text, flags=re.M)
+    if argv[:2] == ["engineer", "prepare"]:
+        # The digest of the index, and the one of the dossier that names it. Every other line stays.
+        return re.sub(r'^( +"(?:index_)?digest": )"[0-9a-f]{64}"', r"\1-", text, count=2, flags=re.M)
     if argv[:2] == ["engineer", "evaluate"]:
         # As above, and the digest covers the one of the index. Two measured values are new. Every count stays.
         text = re.sub(r'^  "(?:outcome_digest": "[0-9a-f]{64}"|(?:peak_rss_mb|wall_ms)": [0-9.]+),\n', "", text, flags=re.M)
@@ -99,29 +102,25 @@ def compat_cases(legacy: Path, website: Path) -> list[list[str]]:
     ]  # fmt: skip
 
 
-def small_repository(folder: Path) -> tuple[str, str]:
-    """A repository with two commits. The dates are fixed, so both versions see the same IDs."""
-    repo = folder / "repo"
+def commit(repo: Path, files: dict[str, str]) -> str:
+    """Adds files to a repository. The dates are fixed, so both versions see the same IDs."""
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
     env = environment() | {"GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
-    commits = []
-    for files in (
-        {
-            "src/a.mjs": "export function twice(n) {\n  return n * 2;\n}\n",
-            "src/b.mjs": 'import { twice } from "./a.mjs";\nexport const four = twice(2);\n',
-            "README.md": "# Small\n",
-        },
-        {"src/a.mjs": "export function twice(n) {\n  return n + n;\n}\n", "src/c.ts": "export type Pair = [number, number];\n"},
-    ):
-        if not repo.exists():
-            subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        for name, text in files.items():
-            (repo / name).parent.mkdir(exist_ok=True)
-            (repo / name).write_text(text)
-        subprocess.run([*git, "add", "-A"], check=True)
-        subprocess.run([*git, "commit", "-qm", "x"], check=True, env=env)
-        commits.append(subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip())
-    return commits[0], commits[1]
+    if not repo.exists():
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True, env=env)
+    return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def small_repository(folder: Path) -> tuple[str, str]:
+    repo, first = folder / "repo", "export function twice(n) {\n  return n * 2;\n}\n"
+    using = 'import { twice } from "./a.mjs";\nexport const four = twice(2);\n'
+    one = commit(repo, {"src/a.mjs": first, "src/b.mjs": using, "README.md": "# Small\n"})
+    return one, commit(repo, {"src/a.mjs": first.replace("n * 2", "n + n"), "src/c.ts": "export type Pair = [number, number];\n"})
 
 
 def verdicts(folder: Path) -> list[Path]:
@@ -139,6 +138,28 @@ def verdicts(folder: Path) -> list[Path]:
         out[-1].write_text(json.dumps({"head": head, "required": required, "ci": ci, "logs": [log], "tree": ["src/a.mjs"]}))
     out.append(folder / "ci-none.json")
     out[-1].write_text(json.dumps({"head": head, "required": required}))
+    return out
+
+
+FIXTURES = "src/engineering/app/evaluation/fixtures.mjs"
+FAMILIES = ("kv_cache", "d1_migration", "typescript_javascript")
+
+
+def prepared(oracle: Oracle, folder: Path) -> list[list[list[str]]]:
+    """Requests for synthetic repositories of the old version: a new index, the stored one, and a base that has moved."""
+    asked = [call(FIXTURES, name, *args) for f in FAMILIES for name, args in (("filesOf", [f]), ("backlogOf", [f]), ("ownershipOf", []))]
+    out, answers = [], iter(oracle.ask(asked))
+    for family in FAMILIES:
+        files, backlog, ownership = next(answers), next(answers), next(answers)
+        repo = folder / f"engineer-{family}"
+        base = commit(repo, files)
+        given = {"request": oracle.ask([call(FIXTURES, "requestOf", family, base)])[0], "backlog": backlog, "ownership": ownership}
+        for name, value in given.items():
+            (folder / f"{family}-{name}.json").write_text(json.dumps(value))
+        argv = ["engineer", "prepare", "--repo", str(repo), "--name", "example/workshop"]
+        argv += [x for name in given for x in (f"--{name}", str(folder / f"{family}-{name}.json"))]
+        moved = commit(repo, {"src/more.mjs": "export const more = 1;\n"})
+        out.append([[*argv, "--head", base], [*argv, "--head", base], [*argv, "--head", moved]])
     return out
 
 
@@ -199,7 +220,8 @@ def main() -> int:
     p.add_argument("--website", type=Path, required=True)
     p.add_argument("--all", action="store_true", help="fail when the program of a native command is not installed beside dsi")
     a = p.parse_args()
-    legacy = Oracle(a.legacy.resolve()).checkout
+    oracle = Oracle(a.legacy.resolve())
+    legacy = oracle.checkout
     old, new = ["node", str(legacy / "src/cli/dsi.mjs")], [str(a.dsi.resolve())]
     names = [c["name"] for c in COMMANDS if c["legacy"]]
     programs = a.dsi.resolve().parent.parent / "libexec/dsi"
@@ -225,7 +247,7 @@ def main() -> int:
             return [compare(argv, homes) for argv in story]
 
         # A command without its program is refused, and the last lines below count that.
-        told = [story for story in stories(Path(folder)) if story[0][0] in NATIVE and story[0][0] not in absent]
+        told = [story for story in stories(Path(folder)) + prepared(oracle, Path(folder)) if story[0][0] in NATIVE and story[0][0] not in absent]
         with ThreadPoolExecutor(4) as pool:
             differ = [d for d in pool.map(compare, cases) if d]
             differ += [d for found in pool.map(follow, enumerate(told)) for d in found if d]

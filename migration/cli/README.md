@@ -60,6 +60,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | `index build`, `index update` | A digest over the index | Another digest, because the index names the program that made it. The counts are the same |
 | `retrieval` | Its measured milliseconds | Other times. Every score is the same |
 | `operations evaluate` | Its measured milliseconds and memory | Other values. The digest of all outcomes is the same |
+| `engineer prepare` | The dossier names the digest of the index | Another digest of the index and so of the dossier. Every other line is the same |
 | `engineer evaluate` | A digest of all outcomes, which covers the digest of the index | Another digest, and two more measured values. The counts are the same, and a Go test compares every other field of the 72 workflows |
 | Help | Lists the commands | Adds which ones are not ported, and `serve` |
 | Text after the code of an error | Text of Node | Own text. Kind, code and exit code are the same in the comparison |
