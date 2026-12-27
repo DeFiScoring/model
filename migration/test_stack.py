@@ -91,7 +91,7 @@ class StackTest(unittest.TestCase):
     def test_refuses_what_it_cannot_order(self) -> None:
         s = Stack(self.work)
         self.refused("refused", "unknown_base", lambda: s.manifest(s.change(3, base="gone")))
-        self.refused("refused", "unknown_base", lambda: s.manifest(s.pulls[1:]))
+        self.refused("refused", "base_has_work_of_its_own", lambda: s.manifest(s.pulls[1:]))
         self.refused("drift", "branch_deleted", lambda: s.manifest(tips={k: v for k, v in s.tips.items() if k != "c"}))
         self.refused("drift", "tip_moved", lambda: s.manifest(tips={**s.tips, "b": s.root}))
         self.refused("drift", "root_branch_missing", lambda: s.manifest(tips={}))
