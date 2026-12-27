@@ -285,7 +285,7 @@ class Checks:
     def install(self) -> Path | None:
         """The folder of the installed programs. `bin/dsi` is a link to the installed version, and the other programs are beside that one."""
         prefix = self.work / "dsi"
-        installed = self.step("install", ".", [[sys.executable, "migration/install.py", "install", "--prefix", str(prefix)]])
+        installed = self.step("install", ".", [[sys.executable, "migration/install.py", a, "--prefix", str(prefix)] for a in ("install", "health")])
         return (prefix / "bin/dsi").resolve().parents[1] / "libexec/dsi" if installed else None
 
     def command_line(self, dsi: Path | None) -> None:

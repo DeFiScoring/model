@@ -12,10 +12,12 @@ You need Git, Python 3.12 or later, and Rust. Later also Go and uv, when those p
 python3 migration/install.py install --prefix DIR
 DIR/bin/dsi help
 python3 migration/install.py verify --prefix DIR
+python3 migration/install.py health --prefix DIR
 ```
 
 - It builds from a clean checkout with locked dependencies. Each commit gets its own directory in `DIR/releases`.
 - The manifest there lists every file with its digest, and the parts that this checkout does not have yet.
+- `health` verifies the files, starts every installed program, and asks one question each in Go and Python through `dsi`. It ends with 1 and names what does not work: a changed file, a missing part, or a program that crashes or takes more than 20 seconds. It sees no private data and no authority. For those, use `dsi-authority status` and `dsi inference status`.
 - The switch to the new version is one step. When a build fails, the old version stays active.
 
 ## Go back to the version before
