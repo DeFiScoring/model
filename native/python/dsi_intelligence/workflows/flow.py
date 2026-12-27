@@ -216,6 +216,9 @@ class _Run:
              "text": x["text"] if x["evidence"]["kind"] == "computation" else None}
             for x in shown]
         run = a["model_run"] if a else None
+        meaning = {
+            "status": self.status, "reason": self.reason, "gaps": self.gaps, "calculation": c.result_digest if c else None, "claims": a["claims"] if a else [],
+            "evidence": [[x["evidence"][k] for k in ("id", "kind", "trust", "classification", "content_digest")] for x in evidence]}
         report = {
             "schema": REPORT, "request": digest(r), "question": r["question"], "specialist": r["specialist"], "repo": r["repo"], "revision": r["revision"],
             "release": r["release"], "as_of": r["as_of"], "started_at": self.at, "status": self.status, "reason": self.reason,
@@ -224,16 +227,18 @@ class _Run:
                 "tool": c.tool, "program_sha256": c.program_sha256, "input_sha256": self.cohort.sha256 if self.cohort else None,
                 "output_sha256": sha256(c.output), "result_digest": c.result_digest, "events": len(c.events),
                 "evidence": [x["evidence"]["id"] for x in self.items]},
-            "answer": a, "evidence_digest": digest(evidence),
+            "answer": a, "evidence_digest": digest(evidence), "semantic_digest": digest(meaning),
             "qualification": {
                 "model": "none" if run is None else "unqualified", "model_digest": (run or {}).get("model_digest"), "data": r["cohort"]["data"],
-                "use": "development_only", "read_by_a_person": False, "independently_evaluated": False, "authorizes": []},
+                "stand_ins": ["model"] if (run or {}).get("synthetic") else [], "use": "development_only",
+                "read_by_a_person": False, "independently_evaluated": False, "authorizes": []},
             "limitations": list(_LIMITATIONS),
         }
         receipts = [x for x in (self._calculation_receipt(), a["receipt"] if a else None, self._receipt(report)) if x]
         author = SPECIALISTS[r["specialist"]]["profile"]
         evaluation = {
-            "schema": EVALUATION, "report": digest(report), "request": digest(r), "specialist": r["specialist"], "status": "not_run",
+            "schema": EVALUATION, "report": digest(report), "semantic_digest": report["semantic_digest"], "request": digest(r),
+            "specialist": r["specialist"], "status": "not_run",
             "subject": {
                 "status": self.status, "answer": digest(a) if a else None, "calculation": c.result_digest if c else None,
                 "model_digest": report["qualification"]["model_digest"], "program_sha256": c.program_sha256 if c else None},
@@ -261,7 +266,7 @@ class _Run:
         inputs = [digest(self.request), sha256(self.data), *([self.calculation.program_sha256] if self.calculation else [])]
         return self._signed("workflow", "packet", digest(report), checks, {
             "author": {"id": "model.local", "role": SPECIALISTS[self.request["specialist"]]["profile"], "kind": "model"},
-            "input_digests": list(dict.fromkeys(inputs)), "output_digests": [digest(report)], "limitations": list(_LIMITATIONS)})
+            "input_digests": list(dict.fromkeys(inputs)), "output_digests": [digest(report), report["semantic_digest"]], "limitations": list(_LIMITATIONS)})
 
     def _signed(self, name: str, kind: str, subject: str, checks: list[Json], more: Json) -> Json:
         counts = {k: sum(c["outcome"] == k for c in checks) for k in ("passed", "failed", "skipped", "not_run")}

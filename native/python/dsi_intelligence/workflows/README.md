@@ -63,6 +63,10 @@ It lies under `receipts/workflows/ID` of the private store. The ID is the SHA-25
 
 `replay` gives the same ID, or says which files differ. The research is read again, so a passage that was withdrawn since then makes a difference.
 
+The ID covers the times of the run. `semantic_digest` in the report covers only what was found: status, gaps, claims, evidence and the calculation. Two runs that find the same have the same one, and it is in the receipt of the run too.
+
+`stand_ins` names the parts that a test replaced, as far as the program can know. It sees the scripted model. It does not see that a local server is not a real model, or that another program is behind the pinned digest of the calculator.
+
 ## Borders
 
 - **Rust calculates.** Python copies words and figures from the output into a passage. It groups equal neighbours and has no formula.

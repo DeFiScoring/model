@@ -6,7 +6,7 @@ import asyncio
 import json
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -88,7 +88,8 @@ def good_model(call: Json) -> str:
 
 
 class Case:
-    def __init__(self, repo: Repo, base: Path, make: Callable[[Path], Any] = StandIn, *, access: str = "public", now: int | None = None, reviewed_for: int = 60 * MINUTE) -> None:
+    def __init__(self, repo: Repo, base: Path, make: Callable[[Path], Any] = StandIn, *, access: str = "public", now: int | None = None, reviewed_for: int = 60 * MINUTE,
+                 more: Sequence[Json] = ()) -> None:
         self.repo, self.base, self.ch = repo, base, Channel(base / "channel")
         given: Json = {}
         if now:
@@ -96,7 +97,7 @@ class Case:
             # Another program reads the clock of the computer.
             self.ch.time = now
             self.ch.keyring["test-key"].update(not_before=iso(now - 60 * MINUTE), not_after=iso(now + 60 * MINUTE))
-        self.store, self.records = self.ch.ready([{"path": "runbook.md", "data": NOTE, "access_class": access, **given}])
+        self.store, self.records = self.ch.ready([{"path": "runbook.md", "data": NOTE, "access_class": access, **given}, *more])
         self.release = release_id(self.store.view(**USE)["release"])
         self.revision = heron_repo(repo)
         self.home = home_of(repo, self.revision)
