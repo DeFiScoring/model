@@ -12,7 +12,9 @@ import re
 import signal
 import stat
 import subprocess
+import sys
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -76,18 +78,47 @@ def sidecar_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
     return {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "NO_PROXY": "*", **kept}
 
 
+def _uses_memory(group: int) -> bool:
+    """False when no process of the group is left. On Linux a dead one that nobody has collected holds no memory, so it does not count."""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        if sys.platform != "linux":
+            return False  # macOS answers this for a group in which only dead processes are left
+    if sys.platform != "linux":
+        return True
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            state, _, its_group = Path("/proc", pid, "stat").read_text("latin-1").rpartition(")")[2].split()[:3]
+        except (OSError, ValueError):
+            continue  # it ended while we looked
+        if int(its_group) == group and state not in "ZX":
+            return True
+    return False
+
+
 class _Process:
-    """A child process whose end is a future. A thread waits for it, so the end is seen in every kind of event loop."""
+    """A server with every process that it starts, as one group. Its end is a future, and it comes when the whole group is gone.
+
+    A thread waits for it, so the end is seen in every kind of event loop. The group ends with the server: a worker that stayed
+    behind would keep its memory and the text of its last prompt. A worker that leaves the group is not seen here.
+    """
 
     def __init__(self, argv: Sequence[str], on_log: Callable[[bytes], object]) -> None:
         self._loop = asyncio.get_running_loop()
         self.exit: asyncio.Future[dict[str, Any]] = self._loop.create_future()
         self.exited: dict[str, Any] | None = None
         try:
-            self._child = subprocess.Popen(argv, env=sidecar_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+            self._child = subprocess.Popen(
+                argv, env=sidecar_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0, start_new_session=True,
+            )
         except OSError:
             raise InferenceError("backend_unavailable", "exited during startup") from None
-        self.pid = self._child.pid
+        self.pid = self._child.pid  # also the number of the group
+        # The number belongs to this server only until its end is collected.
+        self._ours, self._lock = True, threading.Lock()
         # A server that outlives this process keeps its memory and its endpoint. This covers a normal end and an uncaught
         # error. It cannot cover a signal that ends this process at once: use a container or a systemd unit for that.
         atexit.register(self.kill)
@@ -95,7 +126,14 @@ class _Process:
             threading.Thread(target=work, name="dsi-sidecar", daemon=True).start()
 
     def _wait(self) -> None:
+        # Not under the lock: stop() needs it to end the server that this waits for.
         code = self._child.wait()
+        with self._lock:
+            self._ours = False
+        # The number of a group stays taken while a process is in it, so this cannot hit another program.
+        while _uses_memory(self.pid):
+            self._signal(signal.SIGKILL, group=True)
+            time.sleep(0.005)
         atexit.unregister(self.kill)
         self.exited = {"code": code, "signal": None} if code >= 0 else {"code": None, "signal": signal.Signals(-code).name}
         self._tell(lambda: None if self.exit.done() else self.exit.set_result(self.exited))
@@ -112,11 +150,23 @@ class _Process:
         except RuntimeError:
             return  # the loop has ended, so nobody listens
 
+    def _signal(self, number: int, *, group: bool) -> None:
+        try:
+            os.killpg(self.pid, number) if group else os.kill(self.pid, number)
+        except (ProcessLookupError, PermissionError):
+            return
+
     def kill(self) -> None:
-        self._child.kill()
+        """Ends the whole group at once."""
+        with self._lock:
+            if self._ours:
+                self._signal(signal.SIGKILL, group=True)
 
     def terminate(self) -> None:
-        self._child.terminate()
+        """Asks the server, which then ends its own workers."""
+        with self._lock:
+            if self._ours:
+                self._signal(signal.SIGTERM, group=False)
 
 
 class Sidecar:
@@ -130,7 +180,7 @@ class Sidecar:
         return self._process.exited
 
     async def stop(self, *, grace_ms: float = 5000) -> dict[str, Any]:
-        """Asks the server to end, and kills it after grace_ms. Returns when the process is gone."""
+        """Asks the server to end, and kills it after grace_ms. Returns when it and every process of its group are gone."""
         return await _stop(self._process, grace_ms)
 
 
@@ -169,6 +219,20 @@ async def _checked_program(binary: str, binary_sha256: str | None) -> str:
     return program
 
 
+def resolve_model(root: str | Path, rel: object, dialect: str) -> str | None:
+    """llama.cpp loads one file. The other servers load a folder too, which has to be inside its root in the same way."""
+    if (file := resolve_inside(root, rel)) is not None or dialect == "llama.cpp":
+        return file
+    if not isinstance(rel, str) or os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
+        return None
+    try:
+        base = os.path.realpath(root, strict=True)
+        folder = os.path.realpath(os.path.join(base, rel), strict=True)
+        return folder if folder.startswith(base + os.sep) and os.path.isdir(folder) else None
+    except (OSError, ValueError):
+        return None
+
+
 def _remove_socket(socket: str) -> None:
     """A stopped server leaves its socket file behind, and the next one cannot bind to it."""
     try:
@@ -185,7 +249,7 @@ async def start_sidecar(
 ) -> Sidecar:
     """Starts the server and returns when it answers. Every other end leaves no process behind."""
     program = await _checked_program(binary, binary_sha256)
-    model_path = resolve_inside(model_root, model_file)
+    model_path = resolve_model(model_root, model_file, dialect)
     if model_path is None:
         raise InferenceError("invalid_request", "model path")
     args = sidecar_args(
@@ -212,6 +276,6 @@ async def start_sidecar(
             await asyncio.wait({process.exit}, timeout=0.025)
     except BaseException:
         process.kill()
-        await asyncio.wait({process.exit}, timeout=5)
+        await asyncio.wait({process.exit})  # without a limit: until then its memory is not free
         raise
     raise InferenceError("backend_unavailable", "exited during startup")

@@ -17,9 +17,10 @@ from samples import sample
 from dsi_intelligence.core.canonical import digest, sha256
 from dsi_intelligence.core.contracts import problems
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.inference import sidecar
 from dsi_intelligence.inference._gate import import_gate, review_subject
 from dsi_intelligence.inference.preflight import preflight, resolve_inside, smoke_receipt
-from dsi_intelligence.inference.sidecar import sidecar_args, sidecar_env, start_sidecar
+from dsi_intelligence.inference.sidecar import resolve_model, sidecar_args, sidecar_env, start_sidecar
 from dsi_intelligence.inference.structured import schema_problems, validate_against
 from dsi_intelligence.inference.upstream import ENTRY_POINTS, approved_files, load_upstream
 
@@ -84,6 +85,10 @@ def test_model_files_stay_inside_their_root(tmp_path: Path) -> None:
     assert resolve_inside(root, "m.gguf")
     for bad in ("../x", "/etc/passwd", "link.gguf", "none", ".", 3, None, "", "dir/x", "..\\x", "m.gguf\0", "../root/m.gguf"):
         assert resolve_inside(root, bad) is None, bad
+    (root / "mlx").mkdir()
+    assert resolve_model(root, "mlx", "mlx-lm") == str(root / "mlx") and resolve_model(root, "mlx", "llama.cpp") is None
+    for bad in ("dir", ".", "", "../out", str(out), "mlx/..", "none", None, "mlx\0"):
+        assert resolve_model(root, bad, "mlx-lm") is None, bad
 
 
 @in_loop
@@ -163,6 +168,7 @@ def test_the_arguments_and_environment_of_a_sidecar_keep_it_offline_and_on_loopb
 
 
 # A stand-in server. MODE: ok answers /health, hang accepts and never answers, stubborn also ignores a request to end.
+# orphan and stubborn start a worker that ignores a request to end.
 SERVER = """\
 #!{python} -I
 import os, signal, socket, sys
@@ -172,6 +178,11 @@ open(os.path.join(here, "seen"), "w").write(repr((sys.argv[1:], sorted(os.enviro
 mode = {mode!r}
 if mode == "stubborn":
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if mode in ("stubborn", "orphan") and os.fork() == 0:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    open(os.path.join(here, "worker"), "w").write(str(os.getpid()))
+    while True:
+        signal.pause()
 s = socket.socket(socket.AF_UNIX)
 s.bind(sys.argv[sys.argv.index("--host") + 1])
 s.listen(16)
@@ -201,11 +212,17 @@ def program(root: Path, mode: str) -> dict[str, Any]:
 
 
 def gone(pid: int) -> bool:
+    """A dead process that its new parent has not collected yet is gone too."""
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+        return sys.platform == "linux" and Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] in "ZX"
+    except (ProcessLookupError, FileNotFoundError):
         return True
-    return False
+
+
+async def worker_of(root: Path) -> int:
+    await until(lambda: (root / "worker").exists() and (root / "worker").read_text() != "")
+    return int((root / "worker").read_text())
 
 
 @in_loop
@@ -245,8 +262,37 @@ async def test_a_sidecar_starts_answers_and_stops_with_a_small_environment(tmp_p
 @in_loop
 async def test_a_server_that_ignores_the_request_to_end_is_killed(tmp_path: Path) -> None:
     server = await start_sidecar(**program(tmp_path, "stubborn"))
+    worker = await worker_of(tmp_path)
     assert (await server.stop(grace_ms=50))["signal"] == "SIGKILL"
-    assert gone(server.pid)
+    assert gone(server.pid) and gone(worker)
+
+
+@in_loop
+async def test_the_end_of_a_server_is_the_end_of_its_workers(tmp_path: Path) -> None:
+    for end in ("asked", "crashed"):
+        server = await start_sidecar(**program(tmp_path, "orphan"))
+        worker = await worker_of(tmp_path)
+        assert os.getpgid(worker) == server.pid != os.getpgid(0)
+        if end == "crashed":
+            os.kill(server.pid, 9)
+            await asyncio.wait_for(server.exit, 5)
+        else:
+            assert (await asyncio.wait_for(server.stop(), 5))["signal"] == "SIGTERM"
+        assert gone(worker), end
+        (tmp_path / "worker").unlink()
+
+
+@in_loop
+async def test_the_end_is_not_told_while_a_worker_still_holds_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    held = [True]
+    monkeypatch.setattr(sidecar, "_uses_memory", lambda _: held[0])
+    server = await start_sidecar(**program(tmp_path, "ok"))
+    work = asyncio.ensure_future(server.stop(grace_ms=0))
+    await until(lambda: gone(server.pid))
+    await asyncio.sleep(0.05)
+    assert not work.done() and server.exited() is None
+    held[0] = False
+    assert (await asyncio.wait_for(work, 5))["code"] is None
 
 
 @in_loop
