@@ -26,6 +26,19 @@ pub const NEVER_OPERATIONS: [&str; 16] = [
     "policy_write",
     "holdout_read",
 ];
+/// The steps of a GitHub lifecycle. The owner decided that a person approves each one (#114).
+pub const LIFECYCLE_OPERATIONS: [&str; 10] = [
+    "create_branch",
+    "push_commit",
+    "create_draft_pull",
+    "request_reviewers",
+    "create_comment",
+    "rerun_checks",
+    "create_draft_release",
+    "delete_draft_release",
+    "close_pull",
+    "delete_branch",
+];
 /// Data that no role may ever handle.
 pub const NEVER_CLASSES: [&str; 4] = ["customer-data", "credential", "signing-key", "holdout-answer"];
 /// The names of the limits, in the order of [`Limits`].
@@ -269,6 +282,8 @@ pub fn problems(p: &Value) -> Vec<String> {
             && o.get("destinations").is_none_or(|d| of(destinations, d));
         if !good {
             bad.push(format!("operation:{id}"));
+        } else if (id == "pr_submit" || LIFECYCLE_OPERATIONS.contains(&id.as_str())) && !always_approved(o, destinations) {
+            bad.push(format!("operation-approval:{id}"));
         }
     }
     if pairs.iter().any(|x| !subset(x, &DUTIES) || x.as_array().is_none_or(|l| l.len() != 2)) {
@@ -296,6 +311,12 @@ pub fn problems(p: &Value) -> Vec<String> {
         }
     }
     bad
+}
+
+/// The broker asks for an approval because of the destination. So an operation with none, or with one that needs no approval,
+/// would act without a person.
+fn always_approved(operation: &Value, destinations: &Map<String, Value>) -> bool {
+    strings(&operation["destinations"]).is_some_and(|l| !l.is_empty() && l.iter().all(|d| destinations.get(*d).is_some_and(|d| d["approval"] == true)))
 }
 
 /// Only for a value without problems.

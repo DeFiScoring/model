@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/cli-result.v1.schema.json",
+  "title": "Command line result",
+  "description": "Output of the process command `cli.run`. The dsi command prints both texts and ends with this exit code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "exit", "stdout", "stderr"],
+  "properties": {
+    "schema": { "const": "dsi.cli-result.v1" },
+    "exit": { "description": "A code from exit-codes.v1.json.", "enum": [0, 1, 2, 3, 4, 5, 6, 70] },
+    "stdout": { "type": "string" },
+    "stderr": { "type": "string" }
+  }
+}

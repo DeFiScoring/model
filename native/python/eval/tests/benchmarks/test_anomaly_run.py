@@ -1,0 +1,111 @@
+"""The reader of the anomaly benchmark's log. The logs here are written by the test, so no Rust is needed."""
+
+import io
+import json
+import shutil
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+from dsi_eval.benchmarks.anomaly_run import COMPARED, MARK, OUTPUTS, REBUILT, SCORES, VECTORS, check, expected, main
+
+WANTED = expected()[0]
+DOCS = ("   Doc-tests dsi_anomaly", "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s")
+ASKED = {"revision": "r", "toolchain": "t", "seconds": 1}
+
+
+def log(rows=None, *, tests=(*REBUILT, *COMPARED), result="9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out", build="release", extra=()):
+    lines = [f"     Running tests/evaluation.rs (/x/target/{build}/deps/evaluation-1)", *(f"test {name} ... ok" for name in tests)]
+    lines += [MARK + json.dumps(row) for row in (WANTED.values() if rows is None else rows)]
+    return "\n".join([*lines, f"test result: ok. {result}; finished in 1.00s", *DOCS, *extra, ""])
+
+
+def changed(name="third", **over):
+    return [{**row, **over} if row["set"] == name else row for row in WANTED.values()]
+
+
+class AnomalyRun(unittest.TestCase):
+    def problems(self, text, **more):
+        result = check(text, **ASKED, **more)
+        self.assertEqual(result["status"], "failed" if result["problems"] else "complete")
+        return result["problems"]
+
+    def test_the_whole_benchmark(self):
+        result = check(log(), **ASKED)
+        self.assertEqual((result["status"], result["problems"]), ("complete", []))
+        self.assertEqual(result["outputs"], {"expected": 862, "same": 862})
+        self.assertEqual((result["reports"]["expected"], result["reports"]["same"], len(result["reports"]["unrun"])), (10, 10, 6))
+        self.assertEqual(sum(row["expected_families"] for row in result["sets"].values()), 171)
+
+    def test_a_debug_run_is_not_the_benchmark(self):
+        """What a debug build prints: every test passes, with one seed for each family and no report."""
+        rows = [{**row, "build": "debug", "families": dict.fromkeys(row["families"], 1), "outputs_digest": "0" * 64, "reports": {}} for row in WANTED.values()]
+        found = self.problems(log(rows, build="debug"))
+        self.assertIn("not_a_release_build", found)
+        for name in OUTPUTS:
+            self.assertLessEqual({f"{name}:{field}_differs" for field in ("build", "families", "outputs_digest", "reports")}, set(found))
+        self.assertEqual(check(log(rows, build="debug"), **ASKED)["outputs"]["same"], 0)
+
+    def test_a_family_or_a_report_that_is_missing(self):
+        fewer = dict(WANTED["third"]["families"])
+        gone = sorted(fewer)[0]
+        del fewer[gone]
+        result = check(log(changed(families=fewer)), **ASKED)
+        self.assertEqual((result["problems"], result["sets"]["third"]["families_missing"]), (["third:families_differs"], [gone]))
+        self.assertEqual(result["outputs"]["same"], 862 - 120)
+        self.assertEqual(self.problems(log(changed(reports={"mad": WANTED["third"]["reports"]["mad"]}))), ["third:reports_differs"])
+        self.assertEqual(self.problems(log(changed(outputs_digest="0" * 64))), ["third:outputs_digest_differs"])
+        self.assertEqual(self.problems(log(changed(families=None))), ["third:families_differs"])
+
+    def test_a_set_that_is_missing_or_there_twice(self):
+        rows = list(WANTED.values())
+        self.assertEqual(self.problems(log(rows[1:])), ["dev:missing"])
+        self.assertEqual(self.problems(log([*rows, rows[0]])), ["dev:more_than_once"])
+        for bad in ({"set": "fifth"}, {"set": ["dev"]}, {"note": 1}):
+            self.assertIn("line_unreadable", self.problems(log([*rows, {**rows[0], **bad}])))
+        self.assertIn("line_unreadable", self.problems(log() + MARK + "{\n"))
+
+    def test_an_empty_or_partial_run(self):
+        self.assertIn("no_test_passed", self.problems(""))
+        self.assertEqual(self.problems(log(tests=(*REBUILT[1:], *COMPARED))), [f"test_missing:{REBUILT[0]}"])
+        self.assertEqual(self.problems(log(tests=(*REBUILT, *COMPARED[:-1]))), [f"test_missing:{COMPARED[-1]}"])
+        for counts, why in (("8 passed; 1 failed; 0 ignored; 0", "failed"), ("8 passed; 0 failed; 1 ignored; 0", "ignored"), ("8 passed; 0 failed; 0 ignored; 0", "filtered")):
+            rest = "1 filtered out" if why == "filtered" else "0 filtered out"
+            self.assertEqual(self.problems(log(result=f"{counts} measured; {rest}")), [f"tests_{why}"])
+        self.assertEqual(self.problems(log(extra=["     Running tests/waits.rs (/x/target/release/deps/waits-1)"])), ["a_test_program_gave_no_result"])
+
+    def test_vectors_that_lost_cases_do_not_lower_the_bar(self):
+        with tempfile.TemporaryDirectory() as name:
+            vectors = Path(name) / "vectors"
+            shutil.copytree(VECTORS, vectors)
+            path = vectors / "sets" / "third.v1.json"
+            kept = json.loads(path.read_text())
+            path.write_text(json.dumps({**kept, "cases": kept["cases"][:-1]}))
+            self.assertIn("third:vectors_lost_cases", self.problems(log(), vectors=vectors))
+            outputs = json.loads((vectors / "outputs.v1.json").read_text())
+            outputs["sets"]["third"].pop()
+            (vectors / "outputs.v1.json").write_text(json.dumps(outputs))
+            lowered = expected(vectors, SCORES)[0].values()
+            self.assertEqual(self.problems(log(lowered), vectors=vectors), ["third:vectors_lost_cases"])
+            path.unlink()
+            with self.assertRaises(OSError):
+                check(log(), **ASKED, vectors=vectors)
+
+    def test_the_command(self):
+        def run(text):
+            out, err = io.StringIO(), io.StringIO()
+            with tempfile.TemporaryDirectory() as name, redirect_stdout(out), redirect_stderr(err):
+                path = Path(name) / "log"
+                if text is not None:
+                    path.write_text(text)
+                return main([str(path), "--revision", "r", "--toolchain", "t", "--seconds", "5"]), out.getvalue(), err.getvalue()
+
+        code, out, _ = run(log())
+        self.assertEqual((code, json.loads(out)["seconds"]), (0, 5))
+        self.assertEqual(run("")[0], 1)
+        self.assertEqual(run(None), (1, "", "log_missing\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

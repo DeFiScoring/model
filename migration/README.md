@@ -2,7 +2,13 @@
 
 The owner directed full migration from JavaScript to Rust/Python/Go/TypeScript. See [ADR](../docs/architecture/language-migration.md) and [epic #107](https://github.com/DeFiScoring/model/issues/107).
 
-Baseline: `49567db85ca88c7311200e70c33b6c842ade472b`. 828 tracked files, 673 JavaScript source/test/config files, 40 additional JavaScript paths observed on eight open candidate PR heads (not considered merged). `legacy-inventory.v1.json` contains path, exact Git blob, responsible migration issue and proposed disposition per baseline file; pending additions are separately listed. Reconcile this inventory against accepted changes to main, including modifications and deletion. It is an assignment inventory, not a passed migration ledger.
+`legacy-inventory.v1.json` is the assignment of the files, not a record of what is done:
+
+- `baseline`, `49567db`: 828 tracked files, 673 of them JavaScript, each with its Git blob, its issue and what should happen to it.
+- `pending_candidates`: 40 JavaScript files that were in open pull requests then. All are merged now.
+- `reference`, `315d506`: the version of `main` that ports are compared with. When a reviewed JavaScript fix is merged later, move `reference` in the same or the next pull request of #110.
+
+`ledger.py` also counts files that came later and are in no list.
 
 | Workstream | Issues | Responsibility |
 |---|---|---|
@@ -12,6 +18,21 @@ Baseline: `49567db85ca88c7311200e70c33b6c842ade472b`. 828 tracked files, 673 Jav
 | S4 | [#117](https://github.com/DeFiScoring/model/issues/117), [#118](https://github.com/DeFiScoring/model/issues/118), [#119](https://github.com/DeFiScoring/model/issues/119), [#120](https://github.com/DeFiScoring/model/issues/120) | Python AI and research |
 | S5 | [#121](https://github.com/DeFiScoring/model/issues/121), [#122](https://github.com/DeFiScoring/model/issues/122), [#123](https://github.com/DeFiScoring/model/issues/123) | Go infrastructure |
 | S6 | [#124](https://github.com/DeFiScoring/model/issues/124), [#125](https://github.com/DeFiScoring/model/issues/125), [#126](https://github.com/DeFiScoring/model/issues/126), [#127](https://github.com/DeFiScoring/model/issues/127) | Python independent evaluation and TypeScript boundaries |
+
+## What is here
+
+| Path | Purpose |
+|---|---|
+| [`ledger.py`](ledger.py), [`parity/`](parity/README.md), [`stores.v1.json`](stores.v1.json) | Which file, command and store is ported, and what shows it |
+| [`contracts/`](contracts/README.md) | Vectors, reference clients and the process protocol |
+| [`cli/`](cli/README.md) | The native command line next to the JavaScript one |
+| [`oracle/`](oracle) | Calls functions of the frozen JavaScript version |
+| [`stack/`](stack/README.md) | Do the open pull requests work together? |
+| [`install.py`](install.py), [`state.py`](state.py), [`rehearse.py`](rehearse.py), [`core.sh`](core.sh) | Installation, copies of private data, rehearsal of the removal. See [the guide](../docs/migration/README.md) |
+
+## Progress
+
+`python3 migration/ledger.py` prints the state for each issue. It counts every file of the inventory and every file that came to the repository later. When a reviewed fix changes a JavaScript file that is already ported, its claim becomes stale. `--complete` is one condition for the cutover. It cannot tell whether a review is good, and it approves nothing.
 
 ## Transition check
 

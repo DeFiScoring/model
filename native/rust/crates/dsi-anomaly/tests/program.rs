@@ -46,3 +46,16 @@ fn an_endless_file_and_a_full_disk_are_refused() {
     let r = Command::new(env!("CARGO_BIN_EXE_dsi-anomaly")).arg("families").stdout(full).output().unwrap();
     assert_eq!((r.status.code(), text(&r.stderr)), (Some(6), "unavailable: output_closed\n"));
 }
+#[test]
+fn a_file_within_the_limit_is_read_and_the_clock_moves() {
+    let dir = std::env::temp_dir().join(format!("dsi-anomaly-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("tape.json");
+    std::fs::write(&path, "{}").unwrap();
+    let r = call(&["replay", path.to_str().unwrap()]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!((r.status.code(), text(&r.stderr)), (Some(2), "usage: bad_tape\n"), "the content is what is refused");
+    let r = call(&["bench", "--events", "1000"]);
+    let v: serde_json::Value = serde_json::from_slice(&r.stdout).unwrap();
+    assert!(v["nanoseconds"]["total"].as_u64().unwrap() > 0, "{v}");
+}

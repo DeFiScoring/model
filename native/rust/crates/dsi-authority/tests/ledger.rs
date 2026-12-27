@@ -10,6 +10,7 @@ use dsi_authority::ledger::{Begun, Ledger, Ran, State};
 use dsi_authority::store::{Authority, Dirs, NORMAL};
 use dsi_contracts::digest;
 use dsi_policy::decision::Request;
+use dsi_policy::policy::LIFECYCLE_OPERATIONS;
 use dsi_policy::policy::Policy;
 use dsi_policy::signing::{base64, base64_exact};
 use dsi_policy::trust::{OPERATIONS, Trust};
@@ -427,7 +428,7 @@ fn a_signature_for_one_operation_never_counts_for_another() {
             }
         }
     }
-    assert_eq!(tried, 2 * 20 * 19);
+    assert_eq!(tried, 2 * 30 * 29);
 }
 
 #[test]
@@ -443,7 +444,7 @@ fn an_operation_that_the_policy_does_not_name_is_not_allowed() {
 fn each_step_of_the_lifecycle_has_its_own_operation_for_a_person() {
     let steps = ["release_decide", "workflow_restart", "workflow_rollback", "workflow_close", "lifecycle_restart", "lifecycle_adopt"];
     let listed: Vec<_> = OPERATIONS.iter().filter(|o| o.audience == "operations").map(|o| (o.name, o.person)).collect();
-    assert_eq!(listed, steps.map(|s| (s, true)));
+    assert_eq!(listed, steps.iter().chain(&LIFECYCLE_OPERATIONS).map(|s| (*s, true)).collect::<Vec<_>>());
 }
 
 #[test]
@@ -481,20 +482,23 @@ struct Submission {
     session: String,
 }
 fn submission(w: &W, b: &Broker, actor: &str) -> Submission {
+    sending(w, b, actor, "pr_submit", "pr-submitter")
+}
+fn sending(w: &W, b: &Broker, actor: &str, operation: &str, tool: &str) -> Submission {
     let s = b.open_session(Opening { actor, role: SUBMITTER, purpose: "submit", task_id: "task-1", ttl_ms: HOUR }).value.unwrap();
     let t = w.clock.t();
-    let pin = &all_tools()["pr-submitter"];
+    let pin = &all_tools()[tool];
     let mut permission = json!({
         "schema": "dsi.permission.v1", "id": "submit.n1", "actor": { "id": actor, "role": SUBMITTER, "kind": "model" }, "task_id": "task-1", "purpose": "submit",
-        "operation": "pr_submit", "tool": { "name": "pr-submitter", "version": pin.version, "digest": pin.digest },
+        "operation": operation, "tool": { "name": tool, "version": pin.version, "digest": pin.digest },
         "inputs": [{ "digest": d("bundle"), "classification": "public", "bytes": 500 }], "paths": [], "host": "github-mock", "max_bytes": 1000,
         "budget": { "max_steps": 1, "max_wall_ms": 1000, "max_tokens": 0, "max_files": 0, "max_changed_lines": 0 },
         "approval_digest": null, "requested_at": utc(t), "expires_at": utc(t + MINUTE),
     });
     let binding = request_binding(&permission).unwrap();
     let request = Request {
-        operation: "pr_submit".into(),
-        audience: "review".into(),
+        operation: operation.into(),
+        audience: dsi_policy::trust::rule(operation).unwrap().audience.into(),
         purpose: "submit".into(),
         actor: actor.into(),
         task_id: "task-1".into(),
@@ -539,6 +543,65 @@ fn one_signature_covers_ledger_and_broker_once_and_exactly_the_signed_permission
     l.finish(&t, State::NotDone, None, None).unwrap();
     assert_eq!(ask(json!({ "id": "submit.later" })).code, "approval_mismatch");
     assert!(l.verify_audit().unwrap().ok());
+}
+
+#[test]
+fn a_person_approves_each_step_on_github_and_each_signature_counts_for_one_step() {
+    // Even a policy that lets the model speak about these steps.
+    let w = W::with(T0, |p| {
+        people(p);
+        p["issuers"]["issuer-model"]["audiences"].as_array_mut().unwrap().push(json!("operations"));
+        for step in LIFECYCLE_OPERATIONS {
+            p["operations"][step]["reviewer_roles"] = json!(["human-owner", REVIEWER]);
+        }
+    });
+    let l = w.ledger();
+    let b = w.broker(&l);
+    let code = |s: &Submission, over| b.authorize(&s.with(over)).0.code;
+    for (i, step) in LIFECYCLE_OPERATIONS.into_iter().enumerate() {
+        let s = sending(&w, &b, "agent-c", step, "github-lifecycle");
+        let mut unsigned = s.with(json!({ "approval_digest": null }));
+        unsigned["approval"] = Value::Null;
+        assert_eq!(b.authorize(&unsigned).0.code, "approval_required", "{step}");
+        // A model cannot decide about a step, neither with a review nor with what looks like the approval of a person.
+        for (kind, code) in [("review", "wrong_decision_kind"), ("human-approval", "statement_malformed")] {
+            let e = w.sign(&s.request, By { d: json!({ "kind": kind }), ..model() });
+            assert_eq!(start(&l, &e, &s.request), code, "{step}");
+        }
+        let t = ticket(&l, &s.envelope, &s.request);
+        let next = LIFECYCLE_OPERATIONS[(i + 1) % LIFECYCLE_OPERATIONS.len()];
+        assert_eq!(code(&s, json!({ "operation": next })), "approval_mismatch", "{step} used for {next}");
+        // The input names the branch, the commit and the attempt.
+        let other = json!({ "inputs": [{ "digest": d("other"), "classification": "public", "bytes": 500 }] });
+        assert_eq!(code(&s, other), "approval_mismatch", "{step}");
+        assert_eq!(code(&s, json!({ "host": "github-draft-pr" })), "destination_not_allowed", "{step}");
+        let g = b.authorize(&s.with(json!({}))).0.value.unwrap();
+        assert_eq!(b.redeem(&g.grant_id, &s.with(json!({}))).code, "allowed", "{step}");
+        assert_eq!(b.redeem(&g.grant_id, &s.with(json!({}))).code, "grant_not_issued", "{step}");
+        assert_eq!(code(&s, json!({ "id": "submit.again" })), "approval_reused", "{step}");
+        l.finish(&t, State::Done, None, None).unwrap();
+        assert_ne!(start(&l, &s.envelope, &s.request), "started", "{step}");
+    }
+    assert!(l.verify_audit().unwrap().ok());
+}
+
+#[test]
+fn a_step_on_github_needs_the_role_that_submits_and_a_policy_that_names_it() {
+    let w = W::with(T0, |p| {
+        people(p);
+        p["operations"].as_object_mut().unwrap().remove("push_commit");
+    });
+    let l = w.ledger();
+    let b = w.broker(&l);
+    let s = sending(&w, &b, "agent-c", "push_commit", "github-lifecycle");
+    assert_eq!(start(&l, &s.envelope, &s.request), "operation_not_enabled");
+    assert_eq!(b.authorize(&s.with(json!({}))).0.code, "approval_mismatch");
+    let writer = b.open_session(Opening { actor: "agent-a", role: WRITER, purpose: "implement", task_id: "task-1", ttl_ms: HOUR }).value.unwrap();
+    for step in LIFECYCLE_OPERATIONS {
+        let mut r = s.with(json!({ "operation": step, "actor": { "id": "agent-a", "role": WRITER, "kind": "model" }, "purpose": "implement" }));
+        r["session"] = writer.token.clone().into();
+        assert_eq!(b.authorize(&r).0.code, "operation_not_allowed", "{step}");
+    }
 }
 
 #[test]

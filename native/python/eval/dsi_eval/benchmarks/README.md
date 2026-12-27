@@ -22,6 +22,7 @@ Run them in `native/python/eval`.
 | `python3 -m dsi_eval.benchmarks rates` | Reservations and checked answers per second and minute. Unavailable until [#119](https://github.com/DeFiScoring/model/issues/119) connects the meter and the assistant |
 | `python3 -m dsi_eval.benchmarks specialists` | One model against routed specialists. Unavailable until #119 connects the assistant |
 | `python3 -m dsi_eval.benchmarks.measure run --runs 20 --input FILE -- COMMAND` | Measures a command at one and at two times the load |
+| `python3 -m dsi_eval.benchmarks.anomaly_run LOG --revision SHA --toolchain TEXT --seconds N` | Whether the whole anomaly benchmark ran, from the log of a release test run. See [the anomaly guide](../../../../../migration/domain/monitoring/README.md) |
 | `python3 -m dsi_eval.benchmarks.measure compare A.json B.json` | Ratios, for equal work on an equal host only |
 
 "Unavailable" ends with exit code 6 and gives no numbers. The runtime, meter, assistant and search are parameters of the functions. A result made with a stub says `stub: true`.
