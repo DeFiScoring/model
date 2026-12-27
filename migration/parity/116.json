@@ -1,0 +1,43 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 116,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "ops/runbooks/authority-drills.mjs": "34de371110be4a1ae36dc7b1184b9450afbf097f",
+        "ops/runbooks/backup.mjs": "16e4aaabbaffb6965fa45b1e43873a93e2cc8e64",
+        "ops/runbooks/drills.mjs": "2c439409e7f15fdd3dd6dca56b5a9135f3c41899",
+        "ops/runbooks/dsi-ops.mjs": "16751ce90af9d51b1028044abc2b74bce74db724",
+        "ops/runbooks/emergency.mjs": "5ae8068438ee7f6455d11e2af87ebedcfc91936b",
+        "ops/runbooks/evidence-store.mjs": "b52284904e7290b37ba983c558af759888809f72",
+        "ops/runbooks/first-run.mjs": "d273c16372dc5b53139246fbf3c62eeb52d0e41d",
+        "ops/runbooks/load-drills.mjs": "4d8c2f41fbdff80ba2ed7ce4dc62b1cdcb4685c6",
+        "ops/runbooks/synthetic.mjs": "5c8e81b81a0da49a9d470cd5b586402c1040340f",
+        "test/ops/drills.test.mjs": "a99bd869ec96037b4f25ef5bc2de4b7580d649cd",
+        "test/ops/operator.test.mjs": "b5d2cb444f5b35b6daeaadd57498873f150bacdd"
+      },
+      "native": [
+        "native/rust/crates/dsi-recovery/src/",
+        "native/rust/crates/dsi-recovery/data/expected.v1.json",
+        "native/rust/crates/dsi-authority/src/command.rs",
+        "native/rust/crates/dsi-isolation/src/command.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-recovery/tests/in_jail.rs",
+        "native/rust/crates/dsi-recovery/tests/migrate.rs",
+        "native/rust/crates/dsi-recovery/tests/operator.rs",
+        "native/rust/crates/dsi-recovery/tests/restore.rs",
+        "native/rust/crates/dsi-authority/tests/service.rs",
+        "native/rust/crates/dsi-isolation/tests/refusals.rs"
+      ],
+      "differences": [
+        "See the differences in migration/security/recovery/README.md.",
+        "The commands are in three programs: dsi-recovery, dsi-authority and dsi-isolation.",
+        "bad_arguments is split into codes that say what is wrong. Kind and exit code are the same."
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}

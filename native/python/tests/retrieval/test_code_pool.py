@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from retrieval.retrieval_support import NONE, ids, run
 
@@ -85,6 +88,18 @@ def test_both_evaluation_directories_of_this_repository_are_evaluation_material(
               "Tools/Intel/bench/a.json", "pkg/evaluation/a.md", "holdouts/a.md", "a/evals/b.md", "evaluations/a.md", "a/held_out/b.md", "docs/evaluation/blind/a.md"):
         assert evaluation_path(p) is True, p
     for p in ("src/evaluation.mjs", "docs/evaluation/readme.md", "src/validation/a.mjs"):
+        assert evaluation_path(p) is False, p
+
+
+def test_the_shared_list_of_evaluation_paths_holds() -> None:
+    cases = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "evaluation-paths.v1.json").read_text())
+    assert [p for p in cases["held"] if not evaluation_path(p)] == [] and [p for p in cases["open"] if evaluation_path(p)] == []
+
+
+def test_folders_and_files_with_evaluation_sets_are_evaluation_material() -> None:
+    for p in ("evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "x/Eval-Datasets/a.md", "evals-cases/a.md", "evaluation_tasks.jsonl", "x/eval-set.csv"):
+        assert evaluation_path(p) is True, p
+    for p in ("src/evaluation_settings/a.mjs", "src/eval-set.mjs", "src/medieval-data/a.md", "src/evaluation-dataset-view/a.mjs"):
         assert evaluation_path(p) is False, p
 
 

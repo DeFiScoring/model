@@ -29,7 +29,7 @@ deterministic tool, cheapest qualified model, next qualified model, independent 
 
 ## Hosted escalation is off
 
-`hosted.py` is a stub with three locks. It is off by default. It needs a person's approval of the exact transfer. It refuses any transport that is not marked as a stub, and this package has no transport at all.
+`hosted.py` is a stub with three locks. It is off by default. It needs a person's approval of the exact transfer. It refuses any transport that is not marked as a stub, and this package has no transport at all. `HostedGate` of [approvals](../approvals/README.md#hosted-fallback) makes a used consent last beyond a restart.
 
 - The approval covers destination, model, payload hash, purpose, terms, expiry, token cap, cash cap and policy. Changing any of them voids it, and it works once. Embeddings follow the same rule.
 - The approval is checked for its content and its dates only. **Nobody checks here that a person signed it.** A real transport would first need an `authenticate` function, as in `core/authority.py`.
