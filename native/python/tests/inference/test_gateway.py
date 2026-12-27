@@ -157,7 +157,8 @@ def held(finish: asyncio.Event) -> Any:
     """A backend that does not stop when it is told to."""
     provider = scripted()
 
-    async def generate(_call: Any, **_: Any) -> dict[str, Any]:
+    async def generate(call: Any, **_: Any) -> dict[str, Any]:
+        provider.calls.append(call)
         await finish.wait()
         return {"text": "late", "finish_reason": "stop", "usage": {"prompt_tokens": 1, "output_tokens": 1}}
 
@@ -170,7 +171,7 @@ async def test_cancellation_returns_at_once_and_releases_memory_once_only_after_
     finish, c = asyncio.Event(), CancelToken()
     f = rig(provider=held(finish))
     p = asyncio.ensure_future(f.gateway.submit(task(), ask(), signal=c))
-    await asyncio.sleep(0.02)
+    await until(lambda: f.provider.calls != [])
     c.cancel()
     assert (await p)["error"]["code"] == "cancelled"
     assert f.meter.snapshot()["pools"]["inference"]["used_bytes"] > 0, "memory stays counted while the backend runs"
@@ -238,7 +239,7 @@ async def test_the_emergency_stop_cancels_running_and_queued_work_and_refuses_ne
     f = rig(latency_ms=5000, gateway={"switch_file": switch_file})
     running = asyncio.ensure_future(f.gateway.submit(task(), ask()))
     queued = asyncio.ensure_future(f.gateway.submit(task(task_id="task.b"), ask()))
-    await asyncio.sleep(0.03)
+    await until(lambda: f.provider.calls != [])
     set_switch(switch_file, "stopped")
     assert [(await x)["error"]["code"] for x in (running, queued)] == ["halted", "halted"]
     assert (await f.gateway.submit(task(task_id="task.c"), ask()))["error"]["code"] == "halted"
@@ -300,7 +301,7 @@ async def test_token_counts_that_are_too_low_for_the_text_fail_the_run_and_are_c
 async def test_a_request_that_is_changed_after_it_was_sent_does_not_change_the_run() -> None:
     f, request = rig(latency_ms=30), ask("first")
     p = asyncio.ensure_future(f.gateway.submit(task(), request))
-    await asyncio.sleep(0.005)
+    await until(lambda: f.provider.calls != [])
     request["messages"][0]["content"] = "second"
     assert (await p)["ok"] is True
     assert f.provider.calls[0]["messages"] == [{"role": "user", "content": "first"}]

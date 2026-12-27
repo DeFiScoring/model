@@ -8,6 +8,7 @@ use dsi_replay::canonical::digest;
 use serde_json::{Value, json};
 use sets::report::{self, Study};
 use sets::{SETS, Set};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 fn vector(name: &str) -> Value {
@@ -57,28 +58,42 @@ fn outputs(name: &str) {
     let want_outputs = want["sets"][name].as_array().expect("outputs");
     assert_eq!(want_outputs.len() % seeds, 0);
     let mut study = Study::default();
-    let mut n = 0;
+    let mut got: Vec<String> = vec![];
+    let mut families: BTreeMap<&str, usize> = BTreeMap::new();
     if name == "dev" {
         for (row, family) in want_outputs.chunks(seeds).zip(FAMILIES) {
             for (seed, want) in report::DEV.into_iter().zip(row).take(if every { seeds } else { 1 }) {
-                let got = run_scenario(&report::dev(family, seed), &Config::default()).unwrap().digest;
-                assert_eq!(*want, got, "{family} {seed}");
-                n += 1;
+                let digest = run_scenario(&report::dev(family, seed), &Config::default()).unwrap().digest;
+                assert_eq!(*want, digest, "{family} {seed}");
+                got.push(digest);
+                *families.entry(family).or_default() += 1;
             }
         }
     }
     for (i, tape) in report::tapes(name).iter().enumerate().filter(|(i, _)| every || (name != "dev" && i % seeds == 0)) {
         study.add(&tape(), "mad");
         if name != "dev" {
-            assert_eq!(want_outputs[i], *study.outputs.last().unwrap(), "{name} {i}");
-            n += 1;
+            let digest = study.outputs.last().unwrap();
+            assert_eq!(want_outputs[i], *digest, "{name} {i}");
+            got.push(digest.clone());
+            let family = SETS.iter().find(|s| s.name == name).unwrap().cases().nth(i).unwrap().0;
+            *families.entry(family).or_default() += 1;
         }
     }
-    println!("{name}: {n} of {} outputs compared", want_outputs.len());
-    assert_eq!(n, if every { want_outputs.len() } else { want_outputs.len() / seeds });
-    for method in ["mad", "simple"].iter().filter(|_| every) {
-        assert_eq!(want["reports"][format!("{name}.{method}")], digest(&study.report(name, method)).unwrap(), "{name} {method}");
+    println!("{name}: {} of {} outputs compared", got.len(), want_outputs.len());
+    assert_eq!(got.len(), if every { want_outputs.len() } else { want_outputs.len() / seeds });
+    let mut reports = BTreeMap::new();
+    for method in ["mad", "simple"].into_iter().filter(|_| every) {
+        let report = digest(&study.report(name, method)).unwrap();
+        assert_eq!(want["reports"][format!("{name}.{method}")], report, "{name} {method}");
+        reports.insert(method, report);
     }
+    // `dsi_eval.benchmarks.anomaly_run` reads this line. It is printed only when every comparison above held.
+    let line = json!({
+        "set": name, "build": if every { "release" } else { "debug" }, "families": families,
+        "outputs_digest": digest(&json!(got)).unwrap(), "reports": reports,
+    });
+    println!("dsi.anomaly-benchmark/1 {line}");
 }
 #[test]
 fn the_development_families_give_the_frozen_outputs() {

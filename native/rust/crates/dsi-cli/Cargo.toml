@@ -1,0 +1,25 @@
+[package]
+name = "dsi-cli"
+description = "The dsi command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "dsi"
+path = "src/main.rs"
+
+[dependencies]
+dsi-compat.workspace = true
+dsi-contracts.workspace = true
+dsi-git.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+dsi-testkit.workspace = true
+
+[lints]
+workspace = true

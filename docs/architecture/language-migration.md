@@ -2,6 +2,10 @@
 
 Status: owner-directed target, migration pending. Programme #107. Baseline `49567db85ca88c7311200e70c33b6c842ade472b`. This supersedes the Node-first decision in #2 for this repository. Product JavaScript remains outside scope; website access is read-only. The target does not qualify any model or confer operational authority.
 
+## Specialist model priority (27 December 2026)
+
+[The Python-first specialist model portfolio ADR](specialist-model-portfolio.md) and #209 extend this migration: Python owns learned models, feature pipelines, model profiles, inference, research and evaluations; Rust owns deterministic tools, authority and performance-critical computation. Go and TypeScript remain supporting layers. No additional ML framework or native FFI unless measured need justifies it. Continue #107 and #110 to remove legacy JS; no qualification implied.
+
 ## Decision and rationale
 
 Use Rust for checked deterministic blockchain/financial computation, authority, isolation and the native CLI. Use Python for research intake, local AI orchestration, retrieval, model gateways and independent scientific evaluation. Use Go for the engineering infrastructure, repository indexing, task scheduling and controlled workflow simulation. TypeScript belongs only in thin typed boundary clients; keep it in an isolated package, with no business math or duplicated security authority. Native execution does not require Node. TypeScript tools can compile to temporary JavaScript, but no first-party JavaScript or generated JS is tracked in the final tree. No additional languages or services without evidence of necessity. Existing small C probes may be retained temporarily with explicit review; port owned native helpers to Rust where feasible.

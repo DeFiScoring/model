@@ -4,9 +4,17 @@ A local-first engineering and research assistant for DeFi Scoring. It answers qu
 
 **Status: under construction. No capability or model is qualified.** The product website owns production, scoring methods and customer-facing AI. DSI reads pinned revisions of it and has no merge or deployment authority.
 
+## Specialized AI model language priority
+
+Python is the primary language for all specialist AI/ML, research, inference, data/feature pipelines and independent evaluation. Rust is the primary language for exact financial and blockchain computation, security, native tools and performance-critical kernels. Go and TypeScript are supporting infrastructure/client layers only. Reuse the native ports and existing interfaces. See [specialist model architecture](docs/architecture/specialist-model-portfolio.md) and [portfolio epic #209](https://github.com/DeFiScoring/model/issues/209). No new JavaScript, unauthorized model acquisition, training or hosted inference. A role profile or synthetic test is not a qualified model.
+
 ## Language migration
 
 The owner has directed migration away from JavaScript. The target is Rust for deterministic computation, authority and CLI; Python for AI/research and independent evaluation; Go for engineering infrastructure; TypeScript for isolated integration clients. See the [architecture decision](docs/architecture/language-migration.md), [migration register](migration/README.md) and [migration epic #107](https://github.com/DeFiScoring/model/issues/107). Native implementation and qualification are in progress. Existing JavaScript remains temporarily as behavioral reference until reviewed cutover; no new JavaScript paths.
+
+## Native AI development
+
+For the current Python package, see [native/python/README.md](native/python/README.md). From `native/python`, use `uv sync --locked`, `uv run dsi-intelligence status` and `uv run pytest`. The independent evaluator is [native/python/eval](native/python/eval/README.md); never import it from the runtime. Rust builds and tests use the locked workspace in `native/rust/`. Existing Go and TypeScript are supporting interfaces; see their respective READMEs. Full native CLI integration and JS retirement are still pending #109/#110.
 
 ## Start (temporary legacy reference)
 

@@ -1,6 +1,6 @@
 {
  "schema": "dsi.vectors.signatures.v1",
- "oracle": "49567db85ca88c7311200e70c33b6c842ade472b",
+ "oracle": "315d506cc887fe0871a93ced8a59ce8870487e5a",
  "seed_hex": "eb93631580dcda314c98d437e26ed67deb8a081a8fc8d8a14409bcbc11054a29",
  "payload_type": "application/vnd.dsi.authorization.v1+json",
  "cases": [

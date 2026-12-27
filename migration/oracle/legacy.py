@@ -9,7 +9,8 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 INVENTORY = HERE.parent / "legacy-inventory.v1.json"
-BASELINE: str = json.loads(INVENTORY.read_text())["baseline"]
+# The last commit of main whose JavaScript the ports are compared with. A reviewed fix that lands later moves it.
+REFERENCE: str = json.loads(INVENTORY.read_text())["reference"]
 
 
 class LegacyError(Exception):
@@ -26,14 +27,14 @@ def environment() -> dict[str, str]:
 
 
 class Oracle:
-    """A legacy checkout at the baseline commit."""
+    """A legacy checkout at the reference commit."""
 
     def __init__(self, checkout: Path) -> None:
         git = ["git", "-C", str(checkout)]
         head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
         dirty = subprocess.run([*git, "status", "--porcelain"], capture_output=True, text=True, check=True).stdout
-        if head != BASELINE or dirty:
-            raise SystemExit(f"the legacy checkout must be a clean checkout of {BASELINE}")
+        if head != REFERENCE or dirty:
+            raise SystemExit(f"the legacy checkout must be a clean checkout of {REFERENCE}")
         self.checkout = checkout
 
     def ask(self, calls: list[dict[str, Any]]) -> list[Any]:
