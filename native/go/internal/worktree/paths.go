@@ -2,7 +2,7 @@
 //
 // It replaces src/isolation/worktree.mjs and the part of src/isolation/leased-job.mjs that does not execute anything. A tree is a set
 // of plain files without a Git directory. It exists only while a lease covers it, and its content counts only after a check.
-// Running a command in it is the work of the isolated runner (#115), which Execute reaches through a bridge.Caller.
+// Running a command is the work of the isolated runner (#115), which works on a copy and asks the authority itself.
 package worktree
 
 import (

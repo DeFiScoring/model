@@ -183,8 +183,19 @@ func TestReviewsWithTheRealService(t *testing.T) {
 	q.Epoch = 2
 	after := judge(code, objection)
 	equal(t, []any{after.Status, len(after.Accepted), len(after.Objections)}, []any{"rejected", 0, 1})
+
+	// A halt and a restart of the authority end approvals, too. An objection still holds, also one whose time was not over.
+	q.Epoch = 1
+	fresh := s.sign(q, servicetest.By{Actor: servicetest.Security, Decision: servicetest.Object{"outcome": "deny", "reason": "defect_found"}})
+	s.w.Halt()
+	s.w.Resume()
+	for _, e := range []any{objection, fresh} {
+		after = judge(s.sign(q, servicetest.By{Actor: servicetest.Reviewer}), guard, e)
+		equal(t, []any{after.Status, len(after.Accepted), len(after.Objections)}, []any{"rejected", 1, 1})
+	}
+	equal(t, judge(fresh, forged, s.sign(q, servicetest.By{Actor: servicetest.Security})).Status, "pending") // the same reviewer, after the restart
 	s.w.Revoke("actor", servicetest.Security.ID)
-	equal(t, len(judge(objection).Objections), 0)
+	equal(t, len(judge(objection, fresh).Objections), 0)
 }
 
 // The real policy has no operation for the effects of the lifecycle, so the first one stops the workflow for a person.
@@ -234,4 +245,30 @@ func TestALedgerResumesWithARealSignature(t *testing.T) {
 	r, err := realHost.Request(q, "allow")
 	must(t, err)
 	must(t, s.w.Remote("host").Standing(t.Context(), r))
+}
+
+// Who may be chosen as a reviewer. A halt is no answer about anybody.
+func TestTheRealServiceSaysWhoMayReview(t *testing.T) {
+	t.Parallel()
+	s := withService(t)
+	ask := func(id string) string {
+		r, err := s.a.Verify(t.Context(), operations.Question{Kind: "review", SubjectKind: "reviewer", Actor: servicetest.Host.ID, About: operations.About{Reviewer: id}})
+		must(t, err) // a clear answer, also when it is no
+		if r.Reason == "" {
+			equal(t, []any{r.DecidedBy, r.Ticket}, []any{id, ""})
+		}
+		return r.Reason
+	}
+	equal(t, ask("nobody"), "reviewer_unknown")
+	for _, a := range []string{servicetest.Reviewer.ID, servicetest.Security.ID, servicetest.OwnerTwice.ID} {
+		equal(t, ask(a), "")
+	}
+	s.w.Revoke("signing-key", "key-"+servicetest.Reviewer.ID)
+	s.w.Revoke("actor", servicetest.Owner.ID)
+	equal(t, ask(servicetest.Reviewer.ID), "key_withdrawn")
+	equal(t, ask(servicetest.OwnerTwice.ID), "reviewer_withdrawn") // the same person
+	equal(t, ask(servicetest.OwnerTwo.ID), "")
+	s.w.Halt()
+	_, err := s.a.Verify(t.Context(), operations.Question{Kind: "review", SubjectKind: "reviewer", About: operations.About{Reviewer: servicetest.Security.ID}})
+	refused(t, err, "halted")
 }

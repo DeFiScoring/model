@@ -70,6 +70,10 @@ type Begun struct {
 type Decisions interface {
 	// Verify asks whether a decision holds now. It uses nothing up, so it permits no effect.
 	Verify(ctx context.Context, r DecisionRequest, envelope any) (Ruling, error)
+	// Objection asks whether somebody objected. It accepts only a refusal, also when its time is over or the authority was restarted.
+	Objection(ctx context.Context, r DecisionRequest, envelope any) (Ruling, error)
+	// Reviewer asks whether an account may sign decisions now, without one. It is for the choice of a reviewer and permits nothing.
+	Reviewer(ctx context.Context, id string) error
 	// Begin uses a decision up for one effect.
 	Begin(ctx context.Context, r DecisionRequest, envelope any) (Begun, error)
 	// Ready is the last question before the effect. Until it was asked, the record counts for nobody.
@@ -86,6 +90,14 @@ type Decisions interface {
 func (None) Verify(context.Context, DecisionRequest, any) (Ruling, error) {
 	return Ruling{}, ErrNoAuthority
 }
+
+// Objection refuses.
+func (None) Objection(context.Context, DecisionRequest, any) (Ruling, error) {
+	return Ruling{}, ErrNoAuthority
+}
+
+// Reviewer refuses.
+func (None) Reviewer(context.Context, string) error { return ErrNoAuthority }
 
 // Begin refuses.
 func (None) Begin(context.Context, DecisionRequest, any) (Begun, error) {
@@ -123,8 +135,40 @@ func (x Ruling) about(r DecisionRequest) error {
 
 // Verify passes the envelope on and never reads it.
 func (r Remote) Verify(ctx context.Context, q DecisionRequest, envelope any) (Ruling, error) {
+	return r.rule(ctx, "decision.verify", q, envelope)
+}
+
+// Objection passes the envelope on and never reads it.
+func (r Remote) Objection(ctx context.Context, q DecisionRequest, envelope any) (Ruling, error) {
+	got, err := r.rule(ctx, "decision.objection", q, envelope)
+	if err == nil && got.Decision["outcome"] != "deny" {
+		return Ruling{}, wire.Fail(wire.Refused, "ruling_for_something_else")
+	}
+	return got, err
+}
+
+// Reviewer accepts only an answer about the same account.
+func (r Remote) Reviewer(ctx context.Context, id string) error {
+	var got struct {
+		Reviewer   string `json:"reviewer"`
+		Active     bool   `json:"active"`
+		TrustEpoch int64  `json:"trust_epoch"`
+	}
+	if err := r.ask(ctx, "reviewer.standing", map[string]any{"reviewer": id}, &got); err != nil {
+		return err
+	}
+	if got.Reviewer != id {
+		return wire.Fail(wire.Refused, "ruling_for_something_else")
+	}
+	if !got.Active {
+		return bad("answer_malformed")
+	}
+	return nil
+}
+
+func (r Remote) rule(ctx context.Context, command string, q DecisionRequest, envelope any) (Ruling, error) {
 	var got Ruling
-	err := r.ask(ctx, "decision.verify", map[string]any{"request": q, "envelope": envelope}, &got)
+	err := r.ask(ctx, command, map[string]any{"request": q, "envelope": envelope}, &got)
 	if err == nil {
 		err = got.about(q)
 	}

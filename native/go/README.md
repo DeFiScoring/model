@@ -21,7 +21,7 @@ You need Go 1.27, a C compiler and Git. After `go mod download` everything runs 
 | `internal/githubsnapshot` | Read-only GitHub snapshots, CI verdicts and work packets, without secrets. Command `github` | `src/connectors/github` |
 | `internal/planning` | Backlog reconciliation, specifications, task proposals and schedules for a person to decide. Command `plan` | `src/planning` |
 | `internal/orchestration` | Durable tasks, fenced leases, fair dispatch, separate reviews. Every write needs the authority. Command `tasks` | `src/orchestration` |
-| `internal/worktree` | One directory for each lease, and the checked hand-over of its changes | The part of `src/isolation` that is not isolation |
+| `internal/worktree` | One directory for each lease, commands of it in the isolated Rust runner, and the checked hand-over of its changes | The part of `src/isolation` that is not isolation |
 | `internal/repair` | From a failing test to a candidate patch that two reviewers saw. Command `repair` | `src/engineering/repair` |
 | `internal/operations` | Simulated issue and pull request lifecycle with 22 states. Reaches no real service. [Details](internal/operations/README.md) | `src/operations` |
 | `internal/engineering` | From an issue to a checked draft: 12 task families, 72 workflows. Command `engineer`. [Details](internal/engineering/README.md) | `src/engineering/app` |
@@ -86,13 +86,21 @@ These vectors found one mistake in the port: the expression engine counts `é` a
 - Normal tests and `dsi-exercise` use a stand-in for the authority. Tests with the build tag `authority` start the real program and fail without it. CI does not run them yet:
 
   ```bash
-  DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,worktree,operations,repair,engineering}
+  DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,operations,repair,engineering}
   ```
 
+- Commands of a worktree run in `dsi-isolation serve` (#115), on a copy. The runner alone asks the authority for each job, and Go takes over only changes that fit the tree, the lease and their digest. No command of `dsi-engineering` uses it yet, so `repair` still runs tests as plain processes and only for `example/...` repositories. The runner starts anew for each job and probes itself first, which takes about 3 seconds. Its image holds a shell and a few programs, so a project with a toolchain cannot run there yet. The tests need root on a machine to throw away, and `runner_digest` from the report of `dsi-isolation probe`. That digest changes when the machine restarts, so probe again after that:
+
+  ```bash
+  sudo env PATH="$PATH" DSI_AUTHORITY_BIN=/path/to/dsi-authority DSI_ISOLATION_BIN=/path/to/dsi-isolation DSI_ISOLATION_DIGEST=RUNNER_DIGEST go test -tags authority,isolation ./internal/worktree
+  ```
+
+- A tree for the runner leaves out evaluation content by the rule of the runner, which is `is_evaluation` in `dsi-isolation` from `5446642`. An older runner refuses a commit with such a folder with `tree_mismatch`. The rule holds back `src/evaluation/` too, which the code index shows. So a job cannot run tests that need such a folder.
 - The policy of the authority has no operation for `task_effect` or for the effects of the lifecycle, such as `push_commit`. The real service refuses them with `operation_unknown`, so with it `Job.Effect` never acts and a lifecycle stops for a person. Go does not map them to another operation. That is a decision for #114.
-- A withdrawn signing key opens no new session, but a session that it opened before goes on at the service until it ends, at most 8 hours. To stop an agent at once, revoke the actor or halt.
+- A withdrawn signing key or a new trust policy ends every session that depends on it. After a new policy each actor opens a new one.
+- Go asks `reviewer.standing` before it chooses or keeps a reviewer who has not answered. Only a clear answer that an account cannot review replaces a reviewer. A halt or a silent service stops the step.
 - `repair` uses the real service when its host names one, see [Connect the authority](#connect-the-authority). The lifecycle and the workbench have no such command yet. A host connects them in code, with `bridge.Remote` and `operations.Connect`.
-- The real Python service answers `cli.run` only. Citations come from it, and [this request](internal/engineering/README.md#request-to-the-owners-of-the-python-service-117-to-120) lists what is missing. The normal tests use a stand-in, and those with the build tag `intelligence` start the real program.
+- The Python service gives released text, reviewed memory and the answer of one local model, see [its interface](internal/engineering/README.md#interface-of-the-python-service-117-to-120). The normal tests use a stand-in. Those with the build tag `intelligence` start the real program, and those for memory and a model need the tag `authority` as well. No real model was used, and CI does not run them yet.
 - `dsi-engineering serve` answers `cli.run` for the `dsi` command (#109). The schemas `dsi.cli-call.v1` and `dsi.cli-result.v1` are not published yet.
 - `wire.ParseStrict` is for messages and new documents. `wire.Parse` reads old documents, whose digests must not change.
 - CI (`Go`) runs everything with the race detector and with loopback only. A skipped test fails it. `golangci-lint` runs by hand.

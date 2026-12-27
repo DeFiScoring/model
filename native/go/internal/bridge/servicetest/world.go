@@ -209,6 +209,22 @@ func (w *World) Process(who string) bridge.Process {
 	return bridge.Process{Program: w.program, Args: append(args, "--tools", filepath.Join(w.dir, "tools.json")), Env: []string{}, Timeout: 20 * time.Second}
 }
 
+// Runner registers the isolated runner (#115) with this authority and returns a process of it for jobs on commits of repo. The program comes
+// from DSI_ISOLATION_BIN, and the digest that its command probe reported from DSI_ISOLATION_DIGEST. It needs root on a machine that will be thrown away, and starts with a test of itself.
+func (w *World) Runner(repo string, leaveOut ...string) bridge.Process {
+	w.t.Helper()
+	program, digest := os.Getenv("DSI_ISOLATION_BIN"), os.Getenv("DSI_ISOLATION_DIGEST")
+	if !filepath.IsAbs(program) || digest == "" {
+		w.t.Fatal("DSI_ISOLATION_BIN must be the absolute path of the program dsi-isolation, and DSI_ISOLATION_DIGEST the runner_digest that it reports")
+	}
+	tools := w.write("runner-tools.json", Object{"sandbox-runner": Object{"version": "2", "digest": digest}})
+	args := slices.Concat([]string{"serve"}, w.store(), []string{"--tools", tools, "--repo", repo, "--runner", filepath.Join(w.dir, "runner"), "--disposable-vm", "synthetic-test-operator"})
+	for _, f := range leaveOut {
+		args = append(args, "--leave-out", f)
+	}
+	return bridge.Process{Program: program, Args: args, Env: []string{"PATH=/usr/bin:/bin"}, Timeout: 40 * time.Second}
+}
+
 // Now is the clock of the service.
 func Now() int64 { return time.Now().UnixMilli() }
 

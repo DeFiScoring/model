@@ -34,7 +34,7 @@ func runs(t *testing.T, c wire.Command, env wire.Env, args ...string) ran {
 	return r
 }
 
-func jsonFile(t *testing.T, dir, name string, v any) string {
+func jsonFile(t testing.TB, dir, name string, v any) string {
 	t.Helper()
 	f := filepath.Join(dir, name+".json")
 	if err := os.WriteFile(f, []byte(text(v)), 0o600); err != nil {

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeFiScoring/model/native/go/internal/bridge"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration/authoritytest"
@@ -46,11 +45,13 @@ func newWorld(t *testing.T) *world {
 	return &world{t, m, s, authoritytest.New(wall), repo, shas[0]}
 }
 
-func (w *world) add(id string) {
+func (w *world) add(id string) { w.addFor(id, writer) }
+
+func (w *world) addFor(id string, who orchestration.Actor) {
 	w.t.Helper()
 	now := wire.FormatUTC(wall())
 	_, err := w.store.Admit(bg, []orchestration.Task{{
-		Schema: "dsi.task.v1", ID: "task." + id, Title: "Synthetic", Goal: "Repair.", Profile: writer.Role, Mode: orchestration.Write, State: orchestration.Proposed,
+		Schema: "dsi.task.v1", ID: "task." + id, Title: "Synthetic", Goal: "Repair.", Profile: who.Role, Mode: orchestration.Write, State: orchestration.Proposed,
 		Target: orchestration.Target{Repo: "example/synthetic", BaseSHA: w.sha}, Scope: orchestration.Scope{Read: []string{"src/"}, Write: []string{id + "/"}},
 		Budget: orchestration.Budget{MaxSteps: 9, MaxWallMS: 60000, MaxFiles: 9, MaxChangedLines: 99}, CreatedAt: now, UpdatedAt: now,
 	}}, lead, wall())
@@ -82,25 +83,11 @@ func (w *world) empty() {
 	}
 }
 
-// runner is a stand-in for the isolated runner. It works in the directory without any isolation, so it only fits a test.
-type runner func(ctx context.Context, x Execution) error
-
-func (r runner) Call(ctx context.Context, method string, in, out any) error {
-	if method != OpExecute {
-		return wire.Fail(wire.Usage, "unknown_method")
-	}
-	if err := r(ctx, in.(Execution)); err != nil {
-		return err
-	}
-	*out.(*string) = "done"
-	return nil
-}
-
-func edit(t *testing.T) runner {
-	return func(_ context.Context, x Execution) error {
-		put(t, x.Directory, "a.txt", 0o644, []byte("b\n"))
-		put(t, x.Directory, "n/new.sh", 0o755, []byte("n"))
-		return os.Remove(filepath.Join(x.Directory, "gone.txt"))
+func edit(t *testing.T) func(context.Context, string) error {
+	return func(_ context.Context, dir string) error {
+		put(t, dir, "a.txt", 0o644, []byte("b\n"))
+		put(t, dir, "n/new.sh", 0o755, []byte("n"))
+		return os.Remove(filepath.Join(dir, "gone.txt"))
 	}
 }
 
@@ -119,9 +106,9 @@ func TestALeasedTreeRunsAndItsOutputIsAccepted(t *testing.T) {
 				t.Errorf("%s is there", name)
 			}
 		}
-		out := ""
-		check(t, tree.Execute(ctx, edit(t), "step.1", []string{"/usr/bin/true"}, &out))
-		equal(t, out, "done")
+		out, err := tree.Execute(ctx, w.runner(edit(t)), sh("x"))
+		check(t, err)
+		equal(t, out.Stdout, "done")
 		done, err := tree.Finish(ctx, HarvestOptions{})
 		check(t, err)
 		equal(t, done, map[string]any{"base_sha": w.sha, "files": []any{
@@ -129,7 +116,8 @@ func TestALeasedTreeRunsAndItsOutputIsAccepted(t *testing.T) {
 		}, "files_digest": wire.MustDigest(done.Files), "fencing_token": j.WriteLease().Token})
 		_, err = tree.Finish(ctx, HarvestOptions{})
 		refused(t, err, "worktree_closed")
-		refused(t, tree.Execute(ctx, edit(t), "step.2", nil, &out), "worktree_closed")
+		_, err = tree.Execute(ctx, w.runner(edit(t)), sh("x"))
+		refused(t, err, "worktree_closed")
 		check(t, tree.Abandon())
 		w.empty()
 	})
@@ -138,37 +126,25 @@ func TestALeasedTreeRunsAndItsOutputIsAccepted(t *testing.T) {
 	}
 	calls := w.fake.Calls("")
 	order := []string{}
-	for _, c := range calls[len(calls)-4:] {
+	for _, c := range calls[len(calls)-3:] {
 		order = append(order, c.Name)
 	}
-	equal(t, order, []string{"settle", "accept", "settle", "release"}) // of the execution, the output, the work, the lease
-	a := w.fake.Calls("authorize")[1].Action
-	equal(t, []any{a.Operation, a.Key, a.Revision, a.Subject, a.Paths, a.Lease != nil}, []any{OpExecute, "step.1", w.sha, "task.a", []string{"worktree/"}, true})
+	equal(t, order, []string{"accept", "settle", "release"}) // of the output, the work, the lease
 }
 
-func TestNoGrantMeansNoExecution(t *testing.T) {
+func TestARefusalOfTheRunnerOrTheAuthorityHandsNothingOver(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.add("a")
-	ran := runner(func(context.Context, Execution) error { t.Error("it ran"); return nil })
 	_ = w.with("a", "wt.1", writer, time.Minute, func(ctx context.Context, j *orchestration.Job) {
 		tree, err := w.m.Open(ctx, j, w.repo)
 		check(t, err)
-		out := ""
-		refused(t, tree.Execute(ctx, nil, "k", nil, &out), "runner_not_connected")
-		w.fake.On = func(_ context.Context, c authoritytest.Call) error {
-			if c.Name == "authorize" {
-				return wire.Fail(wire.Refused, "budget_exhausted")
-			}
-			return nil
+		_, err = tree.Execute(ctx, nil, sh("x"))
+		refused(t, err, "runner_not_connected")
+		for _, code := range []string{"halted", "budget_exhausted", "tree_mismatch"} {
+			_, err = tree.Execute(ctx, w.runner(func(context.Context, string) error { return wire.Fail(wire.Refused, code) }), sh("x"))
+			refused(t, err, code)
 		}
-		refused(t, tree.Execute(ctx, ran, "k", nil, &out), "budget_exhausted")
-		w.fake.On, w.fake.Grant = nil, func(g bridge.Grant) bridge.Grant { g.ActionDigest = strings.Repeat("0", 64); return g }
-		refused(t, tree.Execute(ctx, ran, "k", nil, &out), "grant_for_something_else")
-		w.fake.Grant = nil
-		w.fake.Halt(true)
-		refused(t, tree.Execute(ctx, ran, "k", nil, &out), "halted")
-		w.fake.Halt(false)
 		w.fake.On = func(_ context.Context, c authoritytest.Call) error {
 			if c.Name == "accept" {
 				return wire.Fail(wire.Refused, "stale_token")
@@ -191,14 +167,13 @@ func TestOneOperationAtATime(t *testing.T) {
 		in, finish := make(chan struct{}), make(chan struct{})
 		var all sync.WaitGroup
 		all.Go(func() {
-			out := ""
-			if err := tree.Execute(ctx, runner(func(context.Context, Execution) error { close(in); <-finish; return nil }), "k", nil, &out); err != nil {
+			if _, err := tree.Execute(ctx, w.runner(func(context.Context, string) error { close(in); <-finish; return nil }), sh("x")); err != nil {
 				t.Error(err)
 			}
 		})
 		<-in
-		out := ""
-		refused(t, tree.Execute(ctx, edit(t), "k", nil, &out), "workspace_busy")
+		_, err = tree.Execute(ctx, w.runner(edit(t)), sh("x"))
+		refused(t, err, "workspace_busy")
 		_, err = tree.Finish(ctx, HarvestOptions{})
 		refused(t, err, "workspace_busy")
 		refused(t, tree.Abandon(), "workspace_busy")
@@ -218,8 +193,7 @@ func TestAHaltStopsARunningExecution(t *testing.T) {
 		defer close(returned)
 		tree, err := w.m.Open(ctx, j, w.repo)
 		check(t, err)
-		out := ""
-		err = tree.Execute(ctx, runner(func(ctx context.Context, _ Execution) error {
+		_, err = tree.Execute(ctx, w.runner(func(ctx context.Context, _ string) error {
 			w.fake.Halt(true)
 			select {
 			case <-ctx.Done():
@@ -227,7 +201,7 @@ func TestAHaltStopsARunningExecution(t *testing.T) {
 				t.Error("the halt did not stop it")
 			}
 			return wire.Fail(wire.Unavailable, "call_cancelled")
-		}), "k", nil, &out)
+		}), sh("x"))
 		refused(t, err, "call_cancelled")
 		_, err = tree.Finish(ctx, HarvestOptions{})
 		if err == nil {
@@ -253,14 +227,13 @@ func TestALostLeaseStopsTheExecutionAndTheNextWriterHasItsOwnTree(t *testing.T) 
 		tree, err := w.m.Open(ctx, j, w.repo)
 		check(t, err)
 		old = tree
-		out := ""
-		err = tree.Execute(ctx, runner(func(ctx context.Context, _ Execution) error {
+		_, err = tree.Execute(ctx, w.runner(func(ctx context.Context, _ string) error {
 			if _, err := w.store.Cancel(bg, "task.a", lead, wall()); err != nil {
 				return err
 			}
 			<-ctx.Done()
 			return wire.Fail(wire.Unavailable, "call_cancelled")
-		}), "k", nil, &out)
+		}), sh("x"))
 		refused(t, err, "call_cancelled")
 	})
 	refused(t, err, "wrong_state")
@@ -273,8 +246,8 @@ func TestALostLeaseStopsTheExecutionAndTheNextWriterHasItsOwnTree(t *testing.T) 
 			t.Error("two leases share a directory")
 		}
 		// The late worker gets nothing through, and does not remove the tree of its successor.
-		out := ""
-		refused(t, old.Execute(bg, edit(t), "k", nil, &out), "wrong_state")
+		_, err = old.Execute(bg, w.runner(edit(t)), sh("x"))
+		refused(t, err, "wrong_state")
 		_, err = old.Finish(bg, HarvestOptions{})
 		if err == nil {
 			t.Error("late output was accepted")
@@ -326,10 +299,9 @@ func TestParallelTreesStayApart(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				out := ""
-				err = tree.Execute(ctx, runner(func(_ context.Context, x Execution) error {
-					return os.WriteFile(filepath.Join(x.Directory, "id"), []byte(id), 0o600)
-				}), "k", nil, &out)
+				_, err = tree.Execute(ctx, w.runner(func(_ context.Context, dir string) error {
+					return os.WriteFile(filepath.Join(dir, "id"), []byte(id), 0o600)
+				}), sh("x"))
 				if err != nil {
 					t.Error(err)
 				}

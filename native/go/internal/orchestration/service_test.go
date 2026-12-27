@@ -458,17 +458,12 @@ func TestARunWithTheRealService(t *testing.T) {
 	}
 }
 
-// Several tasks at once, and one more grant for a step of the runner.
+// Several tasks at once.
 func TestADispatcherWithTheRealService(t *testing.T) {
 	t.Parallel()
 	r := withService(t)
 	worker := servicetest.RemoteBy(r.w.Process("worker"))
 	steps := r.steps(func(ctx context.Context, j *Job) (any, error) {
-		done, err := j.Authorize(ctx, "sandbox_execute", "step.1", []string{"worktree/"}, nil)
-		if err != nil {
-			return nil, err
-		}
-		done()
 		return doc{"patch": j.Task.ID}, nil
 	})
 	d := must(NewDispatcher(Config{
@@ -524,6 +519,7 @@ func TestAStopDuringAStepOfARealRun(t *testing.T) {
 		code string
 	}{
 		"halt": {(*servicetest.World).Halt, "halted"}, "announced": {(*servicetest.World).Announce, "halted"}, "revoked": {func(w *servicetest.World) { w.Revoke("actor", modelWriter.ID) }, "actor_revoked"},
+		"key revoked": {func(w *servicetest.World) { w.Revoke("signing-key", "key-"+modelWriter.ID) }, "session_key_revoked"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

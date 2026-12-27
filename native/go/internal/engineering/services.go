@@ -9,15 +9,12 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
-// This file is what Go needs from the Python services. The README of this package holds the same as a request to their owners (#117 to
-// #120). It has no inference, no routing, no ranking and no count of tokens: Python owns those. Every answer is untrusted. Go reads it
-// strictly, so a member that is not listed here is refused, and then checks it against what it knows itself. An error of a service stops
-// the work. It never counts as "nothing found".
-//
-// The service of today answers none of these methods. It answers cli.run, which gives citations without their text: see ask.go. A method
-// that it does not know is refused as service_method_missing.
+// This file holds the four questions that Go asks the Python program (#117 to #120), and their answers. The README of this package
+// describes them. It has no inference, no routing, no ranking and no count of tokens: Python owns those. Every answer is untrusted. Go
+// reads it strictly, so a member that is not listed here is refused, and then checks it against what it knows itself. An error of the
+// service stops the work. It never counts as "nothing found". An older program that lacks a method is refused as service_method_missing.
 const (
-	// MethodPropose asks a qualified gateway for one candidate patch: ProposeQuestion to ProposeAnswer.
+	// MethodPropose asks the gateway to one local model for one candidate patch: ProposeQuestion to ProposeAnswer.
 	MethodPropose = "inference.propose_patch"
 	// MethodSearch asks for released text and code: SearchQuestion to SearchAnswer.
 	MethodSearch = "retrieval.search"
@@ -41,7 +38,7 @@ type ProposeQuestion struct {
 	Classification   string    `json:"classification"` // always public
 	Actor            string    `json:"actor"`
 	TaskID           string    `json:"task_id"`
-	Attempt          int       `json:"attempt"`
+	Attempt          int       `json:"attempt"` // from 1
 	ModelID          string    `json:"model_id"`
 	ModelDigest      string    `json:"model_digest"`
 	AllowUnqualified bool      `json:"allow_unqualified"` // always true until a model is qualified, because an operator opted in
@@ -163,7 +160,7 @@ type MemoryQuestion struct {
 	Sources *SourcesConfig `json:"sources"`
 }
 
-// MemoryHit is one entry. The service checks its signatures and says so in Authenticated.
+// MemoryHit is one entry. Authenticated says that its signed decision was checked when it was admitted. A lookup does not check it again.
 type MemoryHit struct {
 	ID                 string   `json:"id"`
 	Kind               string   `json:"kind"`
