@@ -39,7 +39,7 @@ const fn review(name: &'static str, audience: &'static str, subjects: &'static [
 }
 
 /// Every operation that needs a signed decision.
-pub static OPERATIONS: [Rule; 20] = [
+pub static OPERATIONS: [Rule; 30] = [
     approval("pr_submit", "review", &["permission"]),
     approval("rights_grant", "knowledge", &["evidence"]),
     approval("knowledge_admit", "knowledge", &["evidence"]),
@@ -58,6 +58,17 @@ pub static OPERATIONS: [Rule; 20] = [
     approval("workflow_close", "operations", &["task"]),
     approval("lifecycle_restart", "operations", &["task"]),
     approval("lifecycle_adopt", "operations", &["task"]),
+    // Each step of a lifecycle on GitHub has its own signature. The subject is the permission, so it names the exact step.
+    approval("create_branch", "operations", &["permission"]),
+    approval("push_commit", "operations", &["permission"]),
+    approval("create_draft_pull", "operations", &["permission"]),
+    approval("request_reviewers", "operations", &["permission"]),
+    approval("create_comment", "operations", &["permission"]),
+    approval("rerun_checks", "operations", &["permission"]),
+    approval("create_draft_release", "operations", &["permission"]),
+    approval("delete_draft_release", "operations", &["permission"]),
+    approval("close_pull", "operations", &["permission"]),
+    approval("delete_branch", "operations", &["permission"]),
     approval("authority_resume", "authority", &["permission"]),
     approval("clock_reset", "authority", &["permission"]),
     approval("operation_resolve", "authority", &["receipt"]),
