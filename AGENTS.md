@@ -2,6 +2,10 @@
 
 These rules apply to every session in this repository. The programme is [#1](https://github.com/DeFiScoring/model/issues/1). The owner-directed [language migration #107](https://github.com/DeFiScoring/model/issues/107) and [architecture decision](docs/architecture/language-migration.md) supersede the Node-first convention. Follow [migration/README.md](migration/README.md).
 
+## Specialized AI model language priority
+
+Python is the primary language for all specialist AI/ML, research, inference, data/feature pipelines and independent evaluation. Rust is the primary language for exact financial and blockchain computation, security, native tools and performance-critical kernels. Go and TypeScript are supporting infrastructure/client layers only. Reuse the native ports and existing interfaces. See [specialist model architecture](docs/architecture/specialist-model-portfolio.md) and [portfolio epic #209](https://github.com/DeFiScoring/model/issues/209). No new JavaScript, unauthorized model acquisition, training or hosted inference. A role profile or synthetic test is not a qualified model.
+
 ## Boundaries
 
 1. Work only in `DeFiScoring/model`. Never write to `DeFiScoring/website`: no branch, issue, comment or workflow run. Read it through Git objects at a pinned revision.
@@ -22,7 +26,7 @@ These rules apply to every session in this repository. The programme is [#1](htt
 
 ## Commands
 
-The native target is Rust/Python/Go with TypeScript limited to thin integration clients. New first-party JavaScript (.js/.mjs/.cjs/.jsx) is prohibited; no generated JavaScript is committed. Do not expand legacy functionality. Existing JavaScript is migration debt, retained temporarily for behavioral parity and reviewed critical fixes. Run `python3 migration/check_legacy.py` and its unittest suite. Native workstreams pin their runtimes and lockfiles, run their native lint/build/test checks, and coordinate shared workspace and CI changes with #108/#110. Until reviewed cutover, retain all existing checks. For the temporary legacy baseline only use Node 22.18 or later in the 22 line and `npm ci`, then:
+The native target is Rust/Python/Go with TypeScript limited to thin integration clients. Python-first specialist work and Rust deterministic tools follow #209–#221; consult the existing ownership map and active PRs. New first-party JavaScript (.js/.mjs/.cjs/.jsx) is prohibited; no generated JavaScript is committed. Do not expand legacy functionality. Existing JavaScript is migration debt, retained temporarily for behavioral parity and reviewed critical fixes. Run `python3 migration/check_legacy.py` and its unittest suite. Native workstreams pin their runtimes and lockfiles, run their native lint/build/test checks, and coordinate shared workspace and CI changes with #108/#110. Until reviewed cutover, retain all existing checks. For the temporary legacy baseline only use Node 22.18 or later in the 22 line and `npm ci`, then:
 
 | Command | Purpose |
 |---|---|
