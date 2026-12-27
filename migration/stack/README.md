@@ -68,12 +68,13 @@ python3 migration/stack/scenarios.py --dsi PREFIX/bin/dsi
 
 `review.py` is ready for the scenario "a failing test becomes a repair, an independent receipt and a draft for a person". It probes the jail, has `dsi-review` run hidden cases with Node inside it, and builds the draft in a process without a key. The scenario itself waits until `dsi repair` can ask the authority of Rust (#123). It needs root on a machine that can be thrown away.
 
-Three more are inside one part, so named tests of that part show them (`SHOWN_BY` in `report.py`). They count only when every named test passed in the same rehearsal:
+Four more are inside one part, so named tests of that part show them (`SHOWN_BY` in `report.py`). They count only when every named test passed in the same rehearsal:
 
 | Scenario | Tests |
 |---|---|
 | 7-8: a store checks the signatures of its reviewers | `TestReviewsAreSignedByAPort` in Go |
 | 4: an issue becomes a read-only task. The reader cannot queue it, a model cannot either, and the task cannot write | `TestAGitHubIssueBecomesAReadOnlyTaskThatOnlyTheOrchestratorAdmits` in Go |
+| research without a score: exact amounts are calculated twice, a wrong method is blocked, and no score is made up | `research_without_a_score_is_validated_without_inventing_one` in Rust |
 | 11: a killed writer, and the old writer stays out | `TestAKillAtEveryPointLosesNothingAndRepeatsNoWrite` and `TestALateWorkerCannotWriteAfterItsLease` in Go |
 
 A branch can change these tests. The rehearsal sees only that they passed, so a reviewer has to read them.
