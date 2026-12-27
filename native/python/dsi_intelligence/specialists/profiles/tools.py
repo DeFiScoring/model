@@ -141,6 +141,19 @@ def as_evidence(r: Mapping[str, Any], request: Mapping[str, Any], *, classificat
     }
 
 
+def not_final(r: Mapping[str, Any]) -> bool:
+    """Whether a result rests on a block that may still be replaced: its input does, or a replay was read beyond the finalized block.
+
+    A method that names the finality itself, such as `chain.finality`, needs no second hint. Without a receipt of the program nothing is known.
+    """
+    if any(e.get("block") is not None and e.get("finality") != "final" for e in (r["origin"] or {}).get("evidence", ())):
+        return True
+    if r["method"] != "chain.replay" or r["output"] is None:
+        return False
+    tip = (r["output"].get("projection") or {}).get("tip")
+    return tip is not None and tip["position"] > r["output"]["finalized"]["position"]
+
+
 def method_problem(methods: Sequence[str], family: Mapping[str, Any]) -> str | None:
     allowed = [*family["one_tool_of"], *family["optional_tools"]]
     if any(m not in allowed for m in methods):

@@ -1,7 +1,7 @@
 """Connects the Rust program `dsi-domain-tools` (#214) to the tool port of the specialists.
 
 The client of `domain_tools` asks and checks. This module only translates the form, so no figure changes on the way and a
-partial result stays partial.
+partial result stays partial. One result is made stricter: an assurance claim that `applies` was never compared in full (#230).
 """
 
 from __future__ import annotations
@@ -30,6 +30,10 @@ def _receipt(request: Json, c: Calculation, *, synthetic: bool) -> Json:
     if output is not None and too_long(output):
         # A part of it would look like the whole, so nothing of it is shown.
         status, reason, output = "refused", "result_too_long_to_cite", None
+    if status == "ok" and request["method"] == "assurance.claim" and output["state"] == "applies":
+        # "applies" means that nothing recorded speaks against the claim. It has no row for the chain, for dependencies without a
+        # record or for withdrawn sources, so it is never a finished comparison. This ends when the program returns the projection of #230.
+        status, reason = "partial", "comparison_incomplete"
     return {
         "schema": RECEIPT, "method": request["method"], "engine": {"name": tool["name"], "version": tool["version"], "build_digest": tool["digest"]},
         "request_digest": digest(request), "status": status, "reason": reason, "output": output, "units": {}, "notes": _notes(c.receipt),
