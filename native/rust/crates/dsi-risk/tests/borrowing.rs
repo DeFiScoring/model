@@ -132,6 +132,10 @@ fn no_price_is_made_up_when_the_bids_are_used_up() {
     frozen.max_rounds = 1;
     let r = forced_selling(&frozen).unwrap();
     assert_eq!((r.status, r.units_unsold, r.last_price), ("not_converged", Rat::zero(), Some(rat("100"))));
+    // Half a unit that nobody buys ends it there too.
+    frozen.bids[0].size = rat("5");
+    let r = forced_selling(&frozen).unwrap();
+    assert_eq!((r.status, r.units_unsold), ("book_exhausted", rat("0.5")));
 }
 
 #[test]
