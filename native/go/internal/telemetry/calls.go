@@ -56,9 +56,6 @@ func WithTask(ctx context.Context, task string) context.Context {
 	return context.WithValue(ctx, taskKey{}, task)
 }
 
-// Checked is an answer that can say itself that the service did not do what was asked, for example with an exit code.
-type Checked interface{ Failure() error }
-
 // Observed passes calls on to another caller, at most a fixed number at the same time, and records each one.
 type Observed struct {
 	next    bridge.Caller
@@ -125,9 +122,6 @@ func (o *Observed) Call(ctx context.Context, method string, input, out any) (err
 	c.BytesOut = int64(len(answer))
 	if wire.Decode(answer, out) != nil {
 		return wire.Fail(wire.Unavailable, "answer_malformed")
-	}
-	if x, ok := out.(Checked); ok {
-		return x.Failure()
 	}
 	return nil
 }
