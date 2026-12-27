@@ -18,3 +18,18 @@ func TestExitCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestAnErrorNamesItsKindAndTheOption(t *testing.T) {
+	for want, args := range map[string][]string{
+		"usage: invalid_random\n":    {"evaluate", "--random", "x"},
+		"usage: invalid_variants\n":  {"evaluate", "--variants", "-1"},
+		"usage: invalid_first\n":     {"evaluate", "--first", "1000000"},
+		"usage: invalid_arguments\n": {"evaluate", "--none", "1"},
+		"usage: input_required\n":    {"ci"},
+	} {
+		var out, errs bytes.Buffer
+		if code := run(t.Context(), append([]string{"operations"}, args...), wire.IO{Out: &out, Err: &errs}); code != 2 || errs.String() != want {
+			t.Errorf("%v: %d %q", args, code, errs.String())
+		}
+	}
+}

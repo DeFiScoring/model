@@ -11,7 +11,7 @@
 What is different:
 
 - **Authority.** The lifecycle knows only `bridge.Authority`. It asks before each effect, for each review and approval, and once more right before sending. A missing or silent authority is a refusal. Go checks no signature. That is the job of the Rust service, and no Rust service has been connected to this package yet.
-- **`AuthorityPort` and `--authority test`.** There is no port to the JavaScript authority. `--authority test` runs the stand-in with the stricter rules listed under "Who checks the signatures". It qualifies nothing.
+- **`AuthorityPort` and `--authority test`.** There is no port to the JavaScript authority. `--authority test` runs the stand-in with the stricter rules listed under "Who checks the signatures". It qualifies nothing. Its `outcome_digest` never equals that of the JavaScript, which made new random keys for each run and so got another digest each time. The digest covers the last hash of each ledger, and the ledgers hold the signatures. Without that hash, all 92 scenarios and 300 random workflows ended the same in both on 27 December 2026. In Go the keys are fixed, so the digest repeats.
 - **GitHub.** The simulator is the only service that the executor accepts. A test checks that no HTTP client is linked.
 - **Evaluation runs in parallel.** `--workers N` sets how many workflows run at the same time. The outcome digest does not depend on it.
 - **One fix.** If a worker died right after it removed the draft of a replaced release candidate, nobody could complete the workflow until the 48 hours for a decision were over. The next step now closes that record.

@@ -363,14 +363,16 @@ func TestTheFirstFailureInOrderIsReportedAndStopsWhatFollows(t *testing.T) {
 
 func TestNothingIsAskedAfterARateLimit(t *testing.T) {
 	t.Parallel()
-	calls, limited := &callLog{}, make(chan struct{})
+	calls, asked, limited := &callLog{}, make(chan struct{}), make(chan struct{})
 	inner := mkWorld(pulls(mkPull(1), mkPull(2), mkPull(3), mkPull(4)), func(w *fakeWorld) { w.pageSize = 100 }).transport(calls)
 	_, err := collectFrom(func(ctx context.Context, q Request) (Response, error) {
 		switch strings.TrimPrefix(q.URL, fakeAPI) {
 		case "/pulls/1": // still on its way when the limit comes. Its list of files must not be asked
+			close(asked)
 			<-limited
 			time.Sleep(20 * time.Millisecond)
 		case "/pulls/2":
+			<-asked // the limit comes while the other request is out, never before it
 			defer close(limited)
 			return Response{429, nil, "", fakeAt}, nil
 		}

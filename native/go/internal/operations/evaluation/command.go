@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"strconv"
 
 	"github.com/DeFiScoring/model/native/go/internal/operations"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
@@ -98,16 +99,19 @@ func evaluate(ctx context.Context, f *flag.FlagSet, args []string) (bool, any, e
 		into       *int
 		start, max int
 	}{{"variants", &p.Variants, 2, 100}, {"random", &p.Random, 100, 100_000}, {"first", &p.First, 0, 999_999}, {"baseline", &p.Baseline, 20, 1000}, {"workers", &p.Workers, p.Workers, 256}}
-	for _, l := range limits {
-		f.IntVar(l.into, l.name, l.start, "")
+	given := make([]*string, len(limits))
+	for i, l := range limits {
+		given[i] = f.String(l.name, strconv.Itoa(l.start), "")
 	}
 	if err := parse(f, args); err != nil {
 		return false, nil, err
 	}
-	for _, l := range limits {
-		if *l.into < 0 || *l.into > l.max {
+	for i, l := range limits {
+		n, err := strconv.ParseUint(*given[i], 10, 31)
+		if err != nil || int(n) > l.max {
 			return false, nil, wire.Fail(wire.Usage, "invalid_"+l.name)
 		}
+		*l.into = int(n)
 	}
 	if *authority != "mock" && *authority != "test" {
 		return false, nil, wire.Fail(wire.Usage, "expected_mock_or_test")
