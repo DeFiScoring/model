@@ -4,15 +4,12 @@ The program is `lending_trace` of `dsi-finance`: one `[kind, input]` for each li
 out. It sends no identifiers. So every answer is compared with the evaluator's own formulas (`finance/oracle/`), which
 share no code with it. An answer that is wrong, in another unit, or on the wrong line cannot pass.
 
-The digest of the program is required. Checked bytes are copied and the copy is what runs, so a file that changes between
-the check and the start is not run. A program that is absent gives `unavailable`, other bytes give `drift`, and every
-other problem gives `failed`. Nothing here is a sandbox: name only a program that you built.
+`program.py` checks its digest, runs it and says how each problem ends.
 """
 
 from __future__ import annotations
 
 import json
-import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -22,15 +19,13 @@ from ..core.errors import fail
 from ..finance.oracle import comet as comet_rules
 from ..finance.oracle import morpho as morpho_rules
 from ..finance.oracle.rounding import WAD, Unknown, down
-from ..runner.process import ProcessFailure, run_process
 from .live import Accrual, CometPosition, CometVerdict, MorphoMarket, MorphoPosition, MorphoVerdict
+from .program import Program, named
 
 Json = dict[str, Any]
 PROGRAM, DIGEST = "DSI_LENDING_PROGRAM", "DSI_LENDING_PROGRAM_SHA256"
 MAX_ROWS = 20_000
-MAX_PROGRAM_BYTES = 1 << 28
 _ROW_BYTES = 4096  # the longest answer has a dozen numbers of 78 digits
-_CODES = {"tool_timeout": "lending_program_timeout", "output_too_large": "lending_answer_too_large"}
 
 
 def _comet_job(p: CometPosition) -> Json:
@@ -81,41 +76,15 @@ def _morpho_expected(p: MorphoPosition, rate: int, seconds: int) -> Json:
     return {"borrowAssets": str(assets), "debt": str(debt), "limit": str(limit), "liquidatable": p.shares > 0 and limit < debt}
 
 
-def _program_bytes(path: Path) -> bytes:
-    try:
-        if not path.is_absolute() or not path.is_file():
-            fail("unavailable", "lending_program_missing")
-        if path.stat().st_size > MAX_PROGRAM_BYTES:
-            fail("failed", "lending_program_too_large")
-        return path.read_bytes()
-    except OSError:
-        fail("unavailable", "lending_program_missing")
-
-
 class NativeLending:
     """Runs one bounded process for each batch and keeps a record of what was asked and answered."""
 
     def __init__(self, program: Path, program_sha256: str, *, timeout_s: float = 60) -> None:
-        self.program, self.program_sha256, self.timeout_s = program, program_sha256, timeout_s
+        self.program = Program("lending", program, program_sha256, timeout_s)
         self.batches: list[Json] = []
 
     def record(self) -> Json:
-        return {"program_sha256": self.program_sha256, "batches": self.batches}
-
-    def _run(self, data: bytes, rows: int) -> bytes:
-        body = _program_bytes(self.program)
-        if sha256(body) != self.program_sha256:
-            fail("drift", "lending_program_changed")
-        with tempfile.TemporaryDirectory(prefix="dsi-lending-") as folder:
-            copy = Path(folder).resolve() / "program"
-            copy.write_bytes(body)
-            copy.chmod(0o500)
-            try:
-                return run_process([str(copy)], data, timeout_s=self.timeout_s, max_output=rows * _ROW_BYTES)
-            except ProcessFailure as e:
-                if e.code == "tool_unavailable":
-                    fail("unavailable", "lending_program_cannot_start")
-                fail("failed", _CODES.get(e.code, "lending_program_failed"))
+        return {"program_sha256": self.program.sha256, "batches": self.batches}
 
     def _ask(self, kind: str, jobs: Sequence[Json], expected: Sequence[Json]) -> list[Json]:
         if len(jobs) > MAX_ROWS:
@@ -123,7 +92,7 @@ class NativeLending:
         if not jobs:
             return []
         data = b"".join(json.dumps([kind, job], separators=(",", ":")).encode("ascii") + b"\n" for job in jobs)
-        out = self._run(data, len(jobs))
+        out = self.program.run(data, max_output=len(jobs) * _ROW_BYTES)
         lines = out.split(b"\n")
         if lines.pop() != b"" or len(lines) != len(jobs):
             fail("failed", "lending_answer_count")
@@ -168,10 +137,6 @@ def _own(rule: Any, *row: Any) -> Json:
 
 
 def from_environment(variables: Mapping[str, str]) -> NativeLending | None:
-    """None when no program is named. A program without its digest is a mistake in the call."""
-    program, wanted = variables.get(PROGRAM), variables.get(DIGEST)
-    if not program and not wanted:
-        return None
-    if not program or not wanted or len(wanted) != 64 or not set(wanted) <= set("0123456789abcdef"):
-        fail("usage", "lending_program_and_digest_are_needed")
-    return NativeLending(Path(program), wanted)
+    """None when no program is named."""
+    program = named("lending", variables, PROGRAM, DIGEST)
+    return None if program is None else NativeLending(program.path, program.sha256)
