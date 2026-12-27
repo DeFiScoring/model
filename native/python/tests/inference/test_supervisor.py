@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import re
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -12,9 +13,9 @@ import pytest
 from inference.inference_support import ask, code_of, in_loop, rig, task
 
 from dsi_intelligence.core.cancel import CancelToken
-from dsi_intelligence.core.canonical import sha256
+from dsi_intelligence.core.canonical import digest, sha256
 from dsi_intelligence.inference.errors import InferenceError
-from dsi_intelligence.inference.supervisor import create_supervisor
+from dsi_intelligence.inference.supervisor import create_supervisor, model_digest
 
 
 @contextlib.asynccontextmanager
@@ -134,6 +135,52 @@ async def test_changed_weights_are_refused_at_every_start(tmp_path: Path) -> Non
         await asyncio.sleep(0.001)
         assert await code_of(f.sup.acquire("a")) == "backend_identity_mismatch"
         assert len(f.log) == 1
+
+
+@in_loop
+async def test_a_folder_of_weights_is_pinned_by_the_name_size_and_bytes_of_every_file(tmp_path: Path) -> None:
+    root = tmp_path / "m"
+    async with setup(root, {"a": 10}) as f:
+        folder = root / "mlx"
+        (folder / "sub").mkdir(parents=True)
+        (folder / "model.safetensors").write_text("w")
+        (folder / "sub" / "b.json").write_text("{}")
+        rows = [{"path": p, "size_bytes": len(x), "sha256": sha256(x)} for p, x in (("model.safetensors", "w"), ("sub/b.json", "{}"))]
+        assert await model_digest(str(folder)) == digest(rows)
+        target = {"dialect": "mlx-lm", "model_root": str(root), "model_file": "mlx", "alias": "a", "context_tokens": 100}
+        model = {"model_id": "a", "required_bytes": 10, "weights_sha256": digest(rows), "max_output_tokens": 10, "target": target}
+
+        async def answer() -> str:
+            sup = create_supervisor(models=[model], budget_bytes=100, start=f.sup._start)
+            try:
+                return await code_of(sup.acquire("a"))
+            finally:
+                await sup.close()
+
+        assert await answer() == "ok"
+
+        def put(name: str, how: Callable[[Path], object]) -> Path:
+            how(folder / name)
+            return folder / name
+
+        for extra in (
+            lambda: put("more.py", Path.touch), lambda: put("link", lambda p: p.symlink_to("model.safetensors")), lambda: put("way", lambda p: p.symlink_to("sub")),
+            lambda: put("pipe", os.mkfifo),
+        ):
+            added = extra()
+            assert await answer() == "backend_identity_mismatch", added.name
+            added.unlink()
+        assert await answer() == "ok"
+        (folder / "sub" / "b.json").rename(tmp_path / "away")
+        (folder / "sub" / "b.json").symlink_to(tmp_path / "away")
+        assert await answer() == "backend_identity_mismatch", "a link to the same bytes can be turned later"
+        (folder / "sub" / "b.json").unlink()
+        (tmp_path / "away").rename(folder / "sub" / "b.json")
+        assert await answer() == "ok"
+        (folder / "sub" / "b.json").rename(folder / "sub" / "c.json")
+        assert await answer() == "backend_identity_mismatch", "a new name"
+        target["model_file"] = "none"
+        assert await answer() == "backend_identity_mismatch", "a missing folder"
 
 
 @in_loop

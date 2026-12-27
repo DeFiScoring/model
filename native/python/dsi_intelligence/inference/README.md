@@ -36,6 +36,8 @@
 - `llama-server` keeps up to 8 GiB of earlier prompts outside its slots by default. The sidecar turns this off (`prompt_cache_mb=0`), because that memory is not reserved and holds text of finished tasks.
 - `memory_of(server)` lets the supervisor compare real memory with the reservation, after loading and after each use. A server above it is stopped and refused until `reset()`. This is a check at those moments and not a limit in between. Use `MemoryMax=` for that.
 - **`llama-server` keeps the text of the last prompt in memory until the slot is used again.** `release(forget=True)` stops the process after its last user, so the text goes with it and a cancelled prompt stops at once. The next request loads the model again. Use it for restricted text. No caller sets it yet.
+- A server and the processes that it starts are one group. When the server ends for any reason, the rest of its group is ended, and its memory counts as free only after that.
+- MLX-LM loads a folder. `weights_sha256` is then `model_digest(folder)`, over the name, size and bytes of every file. A link in the folder is refused.
 - Every run is marked `unqualified`. Matching digests show which model ran, not how good it is.
 
 ## Known gaps
@@ -45,5 +47,5 @@
 - The real `llama-server` ran once by hand with random weights over a Unix socket. That proves the transport and says nothing about a model.
 - `llama-server` looks for a closed connection once a second. A cancelled caller is free at once, but the server works on for about a second, unless the lease is released with `forget`.
 - The supervisor is not connected to a command yet.
-- If this process is killed outright, a model server can outlive it. Run both in one container or systemd unit.
+- If this process is killed outright, a small guard process ends the group of the model server. A process stays when the guard is killed too, when a worker leaves the group of its server, or when this process is killed in the moment between the start of the server and the message to the guard. A child that this process forked without starting another program delays the guard until that child ends. A container or a systemd unit covers these cases.
 - A gateway belongs to one event loop at a time.
