@@ -12,7 +12,7 @@ use dsi_authority::ledger::Ledger;
 use dsi_contracts::contract::assert_contract;
 use dsi_contracts::error::{DsiError, Kind, Result};
 use dsi_contracts::process::Request;
-use dsi_isolation::leased::{Desk, Who};
+use dsi_isolation::leased::{Desk, Who, with_reason};
 use dsi_isolation::limits::Limits;
 use dsi_isolation::runner::Jail;
 use dsi_policy::policy::Policy;
@@ -61,10 +61,6 @@ fn risks(v: &Value) -> Result<Vec<Finding>> {
         Some(Finding { code: code.into(), path })
     };
     v.as_array().filter(|l| l.len() <= MAX_RISKS).and_then(|l| l.iter().map(one).collect()).ok_or_else(malformed)
-}
-/// The protocol carries no detail, and the reason of the authority is in it.
-fn with_reason(e: DsiError) -> DsiError {
-    if e.code == "broker_denied" && is_reason(&e.detail) { DsiError::new(e.kind, e.detail) } else { e }
 }
 
 impl<'a, J: Jail> Service<'a, J> {
