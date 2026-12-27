@@ -52,7 +52,7 @@ Go never authorizes. Before a writer starts, `workbench.go` opens a session at t
   "exclusions": "…",
   "memory": null,
   "pin": { "generation": 3, "manifest_sha256": "…" },
-  "service": { "program": "…/bin/dsi-intelligence", "git": "/usr/bin/git", "timeout_ms": 60000, "calls": 2 }
+  "service": { "program": "…/bin/dsi-intelligence", "git": "/usr/bin/git", "timeout_ms": 150000, "calls": 2 }
 }
 ```
 
@@ -204,7 +204,7 @@ There is no clear difference in speed, because both start the same Node processe
 - **Interruptions.** In twelve workflows the process dies in every state, and at the points of each operation, the writer and the verifier. Each family leaves out one point, because a process that dies after an effect finds it again and never reaches the next point. Together they cover all but one. Between the intent and the answer of a draft release, nobody can tell what happened, so a person decides. A separate workflow covers that.
 - **Hidden test.** The finished files are written to a new directory and tested there with other values. The application never sees this test. A candidate that repeats the expected answer in a disguised way passes every check of the application, and the hidden test finds it. In real work nobody has such a test, so reviewers must look for this.
 
-**Python service.** Each call starts the real program anew, so most of the time is its start. 40 calls each, on a shared machine with 4 cores (load 5 to 7), with synthetic stores of one or two records. The model server answers at once, so `inference.propose_patch` is the cost without a model.
+**Python service.** Each call starts the real program anew, and its start is probably most of the time. That was not measured on its own. 40 calls each, on a shared machine with 4 cores (load 5 to 7), with synthetic stores of one or two records. The model server answers at once, so `inference.propose_patch` is the cost without a model.
 
 | Call | p50 / p95, 1 caller | p50 / p95, 2 callers |
 |---|---|---|
