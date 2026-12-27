@@ -1,0 +1,691 @@
+{
+ "note": "Synthetic. Every value was computed by the legacy reference.",
+ "calls": [
+  {
+   "file": "src/inference/providers/loopback.mjs",
+   "name": "parseEndpoint",
+   "args": [
+    "http://127.0.0.1:8080"
+   ],
+   "result": {
+    "ok": {
+     "host": "127.0.0.1",
+     "port": 8080
+    }
+   }
+  },
+  {
+   "file": "src/inference/providers/loopback.mjs",
+   "name": "parseEndpoint",
+   "args": [
+    "http://[::1]:9000"
+   ],
+   "result": {
+    "ok": {
+     "host": "::1",
+     "port": 9000
+    }
+   }
+  },
+  {
+   "file": "src/inference/providers/loopback.mjs",
+   "name": "parseEndpoint",
+   "args": [
+    "unix:/run/a.sock"
+   ],
+   "result": {
+    "ok": {
+     "socketPath": "/run/a.sock",
+     "host": "localhost"
+    }
+   }
+  },
+  {
+   "file": "src/inference/providers/loopback.mjs",
+   "name": "parseEndpoint",
+   "args": [
+    "http://localhost:8080"
+   ],
+   "result": {
+    "error": "remote_denied"
+   }
+  },
+  {
+   "file": "src/inference/providers/loopback.mjs",
+   "name": "parseEndpoint",
+   "args": [
+    "http://10.0.0.1:8080"
+   ],
+   "result": {
+    "error": "remote_denied"
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "schemaProblems",
+   "args": [
+    {
+     "type": "object",
+     "required": [
+      "n"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "n": {
+       "type": "integer",
+       "maximum": 3
+      }
+     }
+    }
+   ],
+   "result": {
+    "ok": []
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "schemaProblems",
+   "args": [
+    {
+     "type": "date",
+     "pattern": "a"
+    }
+   ],
+   "result": {
+    "ok": [
+     "$: unsupported keyword pattern",
+     "$: unknown type"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "schemaProblems",
+   "args": [
+    {
+     "required": 5,
+     "items": 3
+    }
+   ],
+   "result": {
+    "ok": [
+     "$: required must be a list of names",
+     "$[]: schema must be an object"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "validateAgainst",
+   "args": [
+    {
+     "n": 3
+    },
+    {
+     "type": "object",
+     "required": [
+      "n"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "n": {
+       "type": "integer",
+       "maximum": 3
+      }
+     }
+    }
+   ],
+   "result": {
+    "ok": []
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "validateAgainst",
+   "args": [
+    {
+     "n": 4
+    },
+    {
+     "type": "object",
+     "required": [
+      "n"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "n": {
+       "type": "integer",
+       "maximum": 3
+      }
+     }
+    }
+   ],
+   "result": {
+    "ok": [
+     "$.n: maximum"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "validateAgainst",
+   "args": [
+    {
+     "n": "1"
+    },
+    {
+     "type": "object",
+     "required": [
+      "n"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "n": {
+       "type": "integer",
+       "maximum": 3
+      }
+     }
+    }
+   ],
+   "result": {
+    "ok": [
+     "$.n: expected integer"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "validateAgainst",
+   "args": [
+    {
+     "m": 1
+    },
+    {
+     "type": "object",
+     "required": [
+      "n"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "n": {
+       "type": "integer",
+       "maximum": 3
+      }
+     }
+    }
+   ],
+   "result": {
+    "ok": [
+     "$.n: required",
+     "$: unexpected property"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/structured.mjs",
+   "name": "validateAgainst",
+   "args": [
+    [],
+    {
+     "type": "object",
+     "required": [
+      "n"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "n": {
+       "type": "integer",
+       "maximum": 3
+      }
+     }
+    }
+   ],
+   "result": {
+    "ok": [
+     "$: expected object"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/gateway.mjs",
+   "name": "estimateContext",
+   "args": [
+    [
+     {
+      "role": "user",
+      "content": ""
+     }
+    ]
+   ],
+   "result": {
+    "ok": 11
+   }
+  },
+  {
+   "file": "src/inference/gateway.mjs",
+   "name": "estimateContext",
+   "args": [
+    [
+     {
+      "role": "user",
+      "content": "\u017c\ud83d\ude00"
+     }
+    ]
+   ],
+   "result": {
+    "ok": 13
+   }
+  },
+  {
+   "file": "src/inference/gateway.mjs",
+   "name": "estimateContext",
+   "args": [
+    [
+     {
+      "role": "user",
+      "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    ]
+   ],
+   "result": {
+    "ok": 44
+   }
+  },
+  {
+   "file": "src/inference/sidecar.mjs",
+   "name": "sidecarArgs",
+   "args": [
+    {
+     "dialect": "llama.cpp",
+     "model_path": "/m/x",
+     "port": 9000,
+     "alias": "t",
+     "context_tokens": 4096,
+     "parallel": 2
+    }
+   ],
+   "result": {
+    "ok": [
+     "--model",
+     "/m/x",
+     "--alias",
+     "t",
+     "--host",
+     "127.0.0.1",
+     "--port",
+     "9000",
+     "--ctx-size",
+     "8192",
+     "--parallel",
+     "2",
+     "--fit",
+     "off",
+     "--no-context-shift",
+     "--no-ui",
+     "--offline",
+     "--jinja",
+     "--no-slots",
+     "--cache-ram",
+     "0",
+     "--batch-size",
+     "512"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/sidecar.mjs",
+   "name": "sidecarArgs",
+   "args": [
+    {
+     "dialect": "mlx-lm",
+     "model_path": "/m/x",
+     "port": 9000,
+     "alias": "t",
+     "context_tokens": 4096,
+     "parallel": 2
+    }
+   ],
+   "result": {
+    "ok": [
+     "-m",
+     "mlx_lm.server",
+     "--model",
+     "/m/x",
+     "--host",
+     "127.0.0.1",
+     "--port",
+     "9000",
+     "--decode-concurrency",
+     "2",
+     "--prompt-concurrency",
+     "2"
+    ]
+   }
+  },
+  {
+   "file": "src/inference/sidecar.mjs",
+   "name": "sidecarArgs",
+   "args": [
+    {
+     "dialect": "vllm",
+     "model_path": "/m/x",
+     "port": 9000,
+     "alias": "t",
+     "context_tokens": 4096,
+     "parallel": 2
+    }
+   ],
+   "result": {
+    "error": "invalid_request"
+   }
+  }
+ ],
+ "runs": {
+  "tool": {
+   "name": "model-gateway",
+   "version": "1",
+   "digest": "1fc2b97b81055e06168ae6a1aac36c0bb98d57fbe1e3296d157e5544fa5f8d0c"
+  },
+  "cases": [
+   {
+    "text": "a synthetic answer",
+    "request": {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "max_output_tokens": 50,
+     "timeout_ms": 5000
+    },
+    "task": {
+     "task_id": "task.one",
+     "attempt": 0,
+     "kind": "triage",
+     "risk": "low",
+     "actor": {
+      "id": "actor.analyst",
+      "role": "repository-analyst",
+      "kind": "model"
+     },
+     "classification": "public"
+    },
+    "result": {
+     "r": {
+      "ok": true,
+      "task_id": "task.one",
+      "attempt": 0,
+      "text": "a synthetic answer",
+      "truncated": false,
+      "structured_mode": null,
+      "model_id": "tiny",
+      "tokens_in": 1,
+      "tokens_out": 5,
+      "tool_proposals": [],
+      "run": {
+       "schema": "dsi.inference-run.v1",
+       "request_digest": "b148ae9b55d66f8dac54a3fec8a14c4eaa648a25eb50ed9e87e5b07404253783",
+       "output_digest": "d68b13a17254f6e7d1c9a163df6b42b5d065799cf23d639748a3cdb5463a017c",
+       "model_id": "tiny",
+       "model_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+       "template_sha256": null,
+       "tokenizer_sha256": null,
+       "backend": "scripted",
+       "served_model": null,
+       "upstream_commit": null,
+       "synthetic": true,
+       "qualification": "unqualified"
+      }
+     },
+     "timing": [
+      "decode_ms",
+      "queue_ms",
+      "run_ms",
+      "total_ms",
+      "ttft_ms"
+     ],
+     "events": [
+      {
+       "event_id": "reserve:task.one:0",
+       "kind": "reserve",
+       "task_id": "task.one",
+       "attempt": 0,
+       "reservation_id": "task.one:0",
+       "owner": "run-1",
+       "pool": "inference",
+       "tokens_reserved": 62,
+       "wall_reserved_ms": 5000,
+       "steps": 1,
+       "shared_bytes": 1000,
+       "own_bytes": 620,
+       "retry": false,
+       "model_id": "tiny",
+       "backend": "scripted",
+       "context_tokens": 12
+      },
+      {
+       "event_id": "settle:task.one:0",
+       "kind": "settle",
+       "task_id": "task.one",
+       "attempt": 0,
+       "reservation_id": "task.one:0",
+       "outcome": "completed",
+       "error_code": null,
+       "tokens_in": 1,
+       "tokens_out": 5,
+       "tokens_charged": 6,
+       "tokens_basis": "actual",
+       "model_id": "tiny",
+       "backend": "scripted",
+       "synthetic": true
+      },
+      {
+       "event_id": "memory:task.one:0",
+       "kind": "memory_released",
+       "reservation_id": "task.one:0"
+      }
+     ]
+    }
+   },
+   {
+    "text": "{\"n\":3}",
+    "request": {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "max_output_tokens": 50,
+     "timeout_ms": 5000,
+     "schema": {
+      "type": "object",
+      "required": [
+       "n"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "n": {
+        "type": "integer",
+        "maximum": 3
+       }
+      }
+     }
+    },
+    "task": {
+     "task_id": "task.one",
+     "attempt": 0,
+     "kind": "triage",
+     "risk": "low",
+     "actor": {
+      "id": "actor.analyst",
+      "role": "repository-analyst",
+      "kind": "model"
+     },
+     "classification": "public"
+    },
+    "result": {
+     "r": {
+      "ok": true,
+      "task_id": "task.one",
+      "attempt": 0,
+      "text": "{\"n\":3}",
+      "json": {
+       "n": 3
+      },
+      "truncated": false,
+      "structured_mode": "backend-constrained",
+      "model_id": "tiny",
+      "tokens_in": 1,
+      "tokens_out": 2,
+      "tool_proposals": [],
+      "run": {
+       "schema": "dsi.inference-run.v1",
+       "request_digest": "eca0660d976702adf9940b557947d0135c87fa3b9f1e25b6281bf118f7d56d92",
+       "output_digest": "215ddd5567ca2590efd4ea109b4e56cbe591e2676fbf54a9262692c539166da6",
+       "model_id": "tiny",
+       "model_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+       "template_sha256": null,
+       "tokenizer_sha256": null,
+       "backend": "scripted",
+       "served_model": null,
+       "upstream_commit": null,
+       "synthetic": true,
+       "qualification": "unqualified"
+      }
+     },
+     "timing": [
+      "decode_ms",
+      "queue_ms",
+      "run_ms",
+      "total_ms",
+      "ttft_ms"
+     ],
+     "events": [
+      {
+       "event_id": "reserve:task.one:0",
+       "kind": "reserve",
+       "task_id": "task.one",
+       "attempt": 0,
+       "reservation_id": "task.one:0",
+       "owner": "run-1",
+       "pool": "inference",
+       "tokens_reserved": 62,
+       "wall_reserved_ms": 5000,
+       "steps": 1,
+       "shared_bytes": 1000,
+       "own_bytes": 620,
+       "retry": false,
+       "model_id": "tiny",
+       "backend": "scripted",
+       "context_tokens": 12
+      },
+      {
+       "event_id": "settle:task.one:0",
+       "kind": "settle",
+       "task_id": "task.one",
+       "attempt": 0,
+       "reservation_id": "task.one:0",
+       "outcome": "completed",
+       "error_code": null,
+       "tokens_in": 1,
+       "tokens_out": 2,
+       "tokens_charged": 3,
+       "tokens_basis": "actual",
+       "model_id": "tiny",
+       "backend": "scripted",
+       "synthetic": true
+      },
+      {
+       "event_id": "memory:task.one:0",
+       "kind": "memory_released",
+       "reservation_id": "task.one:0"
+      }
+     ]
+    }
+   },
+   {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "request": {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "max_output_tokens": 5,
+     "timeout_ms": 5000
+    },
+    "task": {
+     "task_id": "task.one",
+     "attempt": 0,
+     "kind": "triage",
+     "risk": "low",
+     "actor": {
+      "id": "actor.analyst",
+      "role": "repository-analyst",
+      "kind": "model"
+     },
+     "classification": "public"
+    },
+    "result": {
+     "r": {
+      "ok": false,
+      "error": {
+       "code": "truncated",
+       "class": "output",
+       "retryable": false
+      },
+      "task_id": "task.one",
+      "attempt": 0,
+      "model_id": "tiny",
+      "tool_proposals": []
+     },
+     "timing": [],
+     "events": [
+      {
+       "event_id": "reserve:task.one:0",
+       "kind": "reserve",
+       "task_id": "task.one",
+       "attempt": 0,
+       "reservation_id": "task.one:0",
+       "owner": "run-1",
+       "pool": "inference",
+       "tokens_reserved": 17,
+       "wall_reserved_ms": 5000,
+       "steps": 1,
+       "shared_bytes": 1000,
+       "own_bytes": 170,
+       "retry": false,
+       "model_id": "tiny",
+       "backend": "scripted",
+       "context_tokens": 12
+      },
+      {
+       "event_id": "settle:task.one:0",
+       "kind": "settle",
+       "task_id": "task.one",
+       "attempt": 0,
+       "reservation_id": "task.one:0",
+       "outcome": "failed",
+       "error_code": "truncated",
+       "tokens_in": 1,
+       "tokens_out": 5,
+       "tokens_charged": 6,
+       "tokens_basis": "actual",
+       "model_id": "tiny",
+       "backend": "scripted",
+       "synthetic": true
+      },
+      {
+       "event_id": "memory:task.one:0",
+       "kind": "memory_released",
+       "reservation_id": "task.one:0"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

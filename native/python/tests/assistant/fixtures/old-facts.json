@@ -1,0 +1,103 @@
+{
+ "src/api.js@0fc8282393348e4ff2f3ea37e8c7d6d97f745451": {
+  "symbols": [
+   {
+    "name": "handleQuote",
+    "span": {
+     "start": 40,
+     "end": 263,
+     "line": 2,
+     "end_line": 5
+    }
+   }
+  ]
+ },
+ "src/cache.js@859bd8dca28cbe97607f317b5b1e8c7b53efd39f": {
+  "symbols": [
+   {
+    "name": "TTL_S",
+    "span": {
+     "start": 0,
+     "end": 25,
+     "line": 1,
+     "end_line": 1
+    }
+   },
+   {
+    "name": "readEntry",
+    "span": {
+     "start": 26,
+     "end": 74,
+     "line": 2,
+     "end_line": 4
+    }
+   }
+  ]
+ },
+ "src/cache.js@a483ded90069eb1876340ad87d8e3ce7119f6642": {
+  "symbols": [
+   {
+    "name": "TTL_S",
+    "span": {
+     "start": 0,
+     "end": 25,
+     "line": 1,
+     "end_line": 1
+    }
+   },
+   {
+    "name": "readEntry",
+    "span": {
+     "start": 26,
+     "end": 81,
+     "line": 2,
+     "end_line": 4
+    }
+   }
+  ]
+ },
+ "src/lonely.js@7e1831da398aaeebb78f2ae9e73393ac3bc4b9ea": {
+  "symbols": [
+   {
+    "name": "lonelyOne",
+    "span": {
+     "start": 0,
+     "end": 30,
+     "line": 1,
+     "end_line": 1
+    }
+   }
+  ]
+ },
+ "src/odd.js@4b165480f406c8a8d15e8a19ed45594679cf7cc2": {
+  "symbols": [
+   {
+    "name": "LIMIT_\ufb01",
+    "span": {
+     "start": 37,
+     "end": 64,
+     "line": 2,
+     "end_line": 2
+    }
+   },
+   {
+    "name": "constructor",
+    "span": {
+     "start": 65,
+     "end": 115,
+     "line": 3,
+     "end_line": 5
+    }
+   },
+   {
+    "name": "toString",
+    "span": {
+     "start": 116,
+     "end": 142,
+     "line": 6,
+     "end_line": 6
+    }
+   }
+  ]
+ }
+}
