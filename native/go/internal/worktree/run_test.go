@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"context"
+	json "encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -261,13 +262,42 @@ func TestAJobThatFailedIsAResultAndNoSuccess(t *testing.T) {
 	}
 }
 
+// sharedList is the list of the index. The runner and the Python readers are tested with it as well. The other paths show where the runner's
+// rule differs from a rule for all letters or for ordinary code.
+func sharedList(t *testing.T) (held, open []string) {
+	t.Helper()
+	b, err := os.ReadFile("../index/testdata/evaluation-paths.v1.json")
+	check(t, err)
+	var v struct {
+		Held []string `json:"held"`
+		Open []string `json:"open"`
+	}
+	check(t, json.Unmarshal(b, &v))
+	if len(v.Held) < 47 || len(v.Open) < 17 {
+		t.Fatal("the list is too short")
+	}
+	return append(v.Held, "src/evaluation/x.mjs", "Docs/evaluation/x.md", "answer-keyx.md", "y/BLIND/x",
+		"evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "evals-cases/a.md", "x/Evaluation_Tasks.jsonl", "eval-dataset.yml"), append(v.Open, "y/blind", "src/eval-set.mjs", "src/evaluation_settings/a.mjs", "src/medieval-data.mjs")
+}
+
+func TestATreeLeavesOutTheSharedList(t *testing.T) {
+	t.Parallel()
+	held, open := sharedList(t)
+	for _, p := range held {
+		equal(t, []any{p, Hidden(p, nil)}, []any{p, true})
+	}
+	for _, p := range append(open, "an\u017fwers/x", "b\u0130ind/x") {
+		equal(t, []any{p, Hidden(p, nil), Hidden(p, []string{p})}, []any{p, false, true})
+	}
+}
+
 func TestHiddenFoldersReachNobodyAndCannotBeMade(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	repo, _, shas := synthetic(t, map[string]string{"a.txt": "a", "eval/HoldOut/x": "canary", "blind": "canary", "own/x": "canary", "owned/x": "fine", ".env": "SYNTHETIC=1"})
+	repo, _, shas := synthetic(t, map[string]string{"a.txt": "a", "eval/HoldOut/x": "canary", "blind/x": "canary", "own/x": "canary", "owned/x": "fine", ".env": "SYNTHETIC=1"})
 	w.repo, w.sha, w.m.LeaveOut = repo, shas[0], []string{"own/"}
 	w.inTree("a", func(ctx context.Context, _ *orchestration.Job, tree *Tree) {
-		equal(t, tree.Masked, []string{".env", "blind", "eval/HoldOut/x", "own/x"})
+		equal(t, tree.Masked, []string{".env", "blind/x", "eval/HoldOut/x", "own/x"})
 		_, err := tree.Execute(ctx, w.runner(func(_ context.Context, dir string) error {
 			_, err := os.Lstat(filepath.Join(dir, "owned/x"))
 			return err

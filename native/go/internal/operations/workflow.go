@@ -964,6 +964,19 @@ func (e *Engine) rollBack(ctx context.Context, wf string) (StepResult, error) {
 			known[o.Args.SHA] = true
 		}
 	}
+	// A request that timed out and was sent again can still arrive. While its first copy is there, the service refuses the second one, so
+	// nothing is removed before the time for it is over.
+	var wait int64
+	for _, o := range v.Ops {
+		if o.Ambiguous && o.Attempts > 1 && o.State == "confirmed" && specs[o.Kind].ReversedBy != "" {
+			wait = max(wait, o.AnnouncedAt+SettledMS-e.o.Clock.Now())
+		}
+	}
+	if wait > 0 {
+		if err := e.o.Clock.Sleep(ctx, wait); err != nil {
+			return StepResult{}, err
+		}
+	}
 	// Twice, because a request that timed out can still arrive after the first pass.
 	for pass := range 2 {
 		if v, err = e.o.Ledger.View(ctx, wf); err != nil {
