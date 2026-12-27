@@ -79,8 +79,11 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 | Forced selling | 200 accounts | 3.9 ms | 7.1 ms | 9 MiB |
 | Seizure of one position | 1 | 0.02 ms | | 9 MiB |
 | Price of liquidation | 200 assets | 0.6 ms | 1.3 ms | 9 MiB |
+| Recursive borrowing | 32 rounds | 2.8 ms | 12.3 ms | 10 MiB |
 | Clearing of debts | 40 nodes | 0.8 ms | 1.8 ms | 8 MiB |
 | Replay with reorganizations | 1000 blocks | 15 ms | 34 ms | 24 MiB, then 42 MiB |
+
+Recursive borrowing grows faster than its size, because each round makes the exact fractions longer. More than 64 rounds are refused.
 
 | From Python, one process for each message | Median | 95th percentile | Calculations in a second |
 |---|---|---|---|
