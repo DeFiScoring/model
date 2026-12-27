@@ -3,9 +3,9 @@
 mod common;
 use common::{Repo, clean, setup, shared, temporary};
 use dsi_isolation::host::{cgroup_dirs, list_cgroups, mounts_under};
-use dsi_isolation::image::{build, probe_program};
+use dsi_isolation::image::{build, probe_program, programs_with};
 use dsi_isolation::limits::Limits;
-use dsi_isolation::runner::{RunOptions, Runner, Status, Swept};
+use dsi_isolation::runner::{RunOptions, Runner, Setup, Status, Swept};
 use dsi_isolation::tree::ChangeLimits;
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
@@ -215,4 +215,24 @@ fn image_files_belong_to_root_whoever_owns_the_source() {
     assert_eq!(one["bytes"], st.len());
     std::fs::set_permissions(root.join("usr/bin/p"), std::fs::Permissions::from_mode(0o4555)).unwrap();
     assert_eq!(dsi_isolation::image::manifest(&root).unwrap_err().code, "image_unsafe");
+}
+
+#[test]
+fn an_added_program_runs_with_its_libraries_and_gives_the_runner_another_digest() {
+    let (dir, repo) = (temporary(), repo());
+    let more = |name: &str| Runner::prepare(Setup { programs: programs_with(&["/usr/bin/sort"]).unwrap(), ..setup(&dir.path().join(name)) }).unwrap();
+    let (a, b) = (more("a"), more("b"));
+    assert_eq!(a.tool_pin(), b.tool_pin(), "an operator who probes and a verifier get the same");
+    assert_ne!(a.tool_pin(), shared().tool_pin(), "so nobody registered it by registering the plain one");
+    assert_eq!(a.qualification().unwrap()["probes"].as_array().unwrap().len(), shared().qualification().unwrap()["probes"].as_array().unwrap().len());
+    let run = |r: &Runner| {
+        let mut ws = r.create_workspace(&repo.path(), &repo.shas[0], &[]).unwrap();
+        let out = r.run(&mut ws, &["/usr/bin/sort", "a.txt"], &plain()).unwrap();
+        r.destroy(ws).unwrap();
+        out
+    };
+    let out = run(&a);
+    assert!(out.ok() && out.stdout.trim() == "a", "{out:?}");
+    assert!(!run(shared()).ok(), "the plain image does not have it");
+    assert!(clean(&a) && clean(&b));
 }

@@ -69,6 +69,8 @@ sudo dsi-isolation probe --runner /var/lib/dsi-runner --disposable-vm "your name
 
 `DIR` has to be a clean checkout of exactly that commit, and the program has to be built from it. Otherwise nothing runs. The check covers this crate and `Cargo.lock`, not the source of the other DSI crates.
 
+If a project needs one more program, such as an interpreter, add `--program /usr/bin/NAME`, or `--program /usr/bin/NAME=FILE` if it is elsewhere on the host. The image then also holds the libraries that it loads, but no packages. The file and every folder above it must belong to root. This changes the digest of the runner, so use the same options in the same places and register that digest. Untrusted code can use the program too.
+
 It prints every probe with kernel, image and revision, and no host name. That is a self-test and not an independent qualification.
 
 ## Not qualified
@@ -76,5 +78,5 @@ It prints every probe with kernel, image and revision, and no host name. That is
 - **Independent review.** Somebody else has to read the C, the probes and the removed controls, and repeat the run.
 - **A named backend.** The owner chooses the image and kernel of the host. A result counts only for that pair.
 - **Hostile code.** All jobs share the kernel of the VM.
-- **Tools inside.** The image holds a shell and a few programs. A project that needs a toolchain or its packages cannot run its tests there yet.
+- **Tools inside.** The image holds a shell, a few programs, and single programs that an operator adds. A project that needs a whole toolchain or its packages cannot run its tests there yet.
 - **arm64 and macOS** are refused.
