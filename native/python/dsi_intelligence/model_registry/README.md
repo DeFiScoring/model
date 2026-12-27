@@ -15,10 +15,26 @@ Each document has its own digest. A profile names the others by digest, so nobod
 | `runtime` | Backend, version, build and every program file that is pinned |
 | `prompt` | One version of an instruction, by digest. The text is not in the catalogue |
 | `profile` | The parts above, the digest of the specialist profile that uses them, context, slots, memory, kinds of task and scope |
+| `profile` for retrieval | The same parts for a model that gives numbers and no text, with `retrieval` in place of a prompt and an output limit: see below |
 | `admission` | A person lets one profile run in local trials until a date. It says nothing about quality |
 | `qualification` | A person qualifies one profile for one kind of task and scope, on named receipts, until a date |
 
-`null` means unknown. An unknown licence, revision, tokenizer, template, context or quantization stops the model. The schema is `documents.v1.json`. A new form needs a new schema version, because old signatures are about the old form.
+`null` means unknown. An unknown licence, revision, tokenizer, context or quantization stops the model, and so does an unknown template of a chat model or an unknown pooling of an embedder. The schema is `documents.v1.json`. A new form needs a new schema version, because old signatures are about the old form.
+
+### Models for retrieval
+
+A profile with `"schema": "dsi.retrieval-model-profile.v1"` describes a model of one `kind`:
+
+| Kind | Also fixed |
+|---|---|
+| `embed` | Dimension, text form, query prefix, pooling, `min_similarity` |
+| `rerank` | `min_rerank` |
+| `entail` | What each output means (`labels`, in the order of the model), whether the passage or the claim comes first, `min_support`, `max_contradiction` |
+
+- A threshold is the result of a calibration, so it has the digest of the questions behind it. Without one it is `null`, and the model can be tried but not qualified.
+- `context_tokens` is the longest input. A longer one has to be refused, and never cut.
+- `retrieval.py` gives the pin and the settings to `retrieval/`. The pin is about the whole profile, so every change makes stored results stale. `index_digest()` covers only what changes the vector of a passage. The retriever does not compare it yet, so for now an index is built again after every change.
+- The router and `trial` leave these models out: `not_a_chat_model`. Nothing here can start or measure one yet.
 
 ## Files of the operator
 
@@ -63,7 +79,7 @@ Only their owner may be able to write both files, because they decide which prog
 ## Known gaps
 
 - **The Rust authority does not know `model_admit` and `model_qualify` yet**, so it refuses both, and no model can start or qualify. This needs a change in `dsi-policy` ([#114](https://github.com/DeFiScoring/model/issues/114)). The flow with a signature is tested against a stand-in only.
-- `unchanged()` compares size, times and file number, and does not hash again. The supervisor hashes the weights before each start.
+- `unchanged()` compares size, times and file number, and does not hash again. A [trial](../inference/trials/README.md) hashes every file once, and looks for a change right before the start.
 - Pinned program files do not include the shared libraries of the system.
 - The digest of a tokenizer inside a GGUF file is not recomputed. The digest of the file covers its bytes.
 - Everybody who can write as the operator can also change the files between the check and the start.

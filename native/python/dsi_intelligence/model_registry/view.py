@@ -37,6 +37,9 @@ def routing_entries(registry: Registry, task: Mapping[str, Any], at: str) -> tup
     for m in registry.models():
         if kind not in m.profile["tasks"]:
             continue
+        if m.kind != "chat":
+            whys[m.id] = ["not_a_chat_model"]
+            continue
         statement, refusals = registry.qualification(m, str(kind), at)
         if statement is not None and not _covers(statement["scope"], task):
             statement, refusals = None, ["qualification_scope"]
