@@ -40,7 +40,8 @@
         "The words for a replaced issue include those of the open pull request 103, such as \"folded into #14\". `main` does not know them yet.",
         "A specification with an index and no target file says what is unknown. Before, it failed as not valid.",
         "An `--at` that is no time is refused. Before, it switched the age limits off.",
-        "An ownership file that names issue 0, a JSON object with the same key twice and more wrong types are refused."
+        "An ownership file that names issue 0, a JSON object with the same key twice and more wrong types are refused.",
+        "Planning never reads `native/python/eval/`, because the evaluator moved there."
       ],
       "review": null
     },

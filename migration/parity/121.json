@@ -28,7 +28,8 @@
       ],
       "differences": [
         "The record `extractor` names another parser and has another digest. So the digest of an index differs too, and an index of the JavaScript version has to be built again. Files, symbols and edges are equal.",
-        "The actions `map`, `history` and `report` are new."
+        "The actions `map`, `history` and `report` are new.",
+        "`native/python/eval/` is excluded, because the evaluator moved there. So the digest of the policy differs."
       ],
       "review": null
     },
