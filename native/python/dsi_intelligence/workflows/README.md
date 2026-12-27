@@ -58,7 +58,7 @@ It lies under `receipts/workflows/ID` of the private store. The ID is the SHA-25
 | `report.json` | Steps, answer, digests, and what qualifies the result |
 | `evidence.json` | An `Evidence` contract for each passage. Only the calculation has its text here |
 | `receipts.json` | `Receipt` contracts for the calculation, the answer and the whole run. The last stays `incomplete` until somebody evaluates it |
-| `evaluation-request.json` | For the evaluator, who must not be an author |
+| `evaluation-request.json` | For the evaluator, who must not be an author. `candidate` has the digests of the search settings, the prompt and the tools of the model, and the budget. A part that nothing fixes here has a reason instead of a value, such as the time of freezing |
 | `record.json` | The times and the model replies, for `replay` |
 
 `replay` gives the same ID, or says which files differ. The research is read again, so a passage that was withdrawn since then makes a difference.

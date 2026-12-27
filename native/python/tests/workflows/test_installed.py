@@ -40,7 +40,8 @@ async def program(case: Case, *argv: str, stop: Any = None) -> tuple[int, str, s
     child = await asyncio.create_subprocess_exec(
         str(PROGRAM), "workflow", *argv, env=env(case), cwd="/", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if stop:
-        await stop()
+        # A program that ends before it asks the model must fail the test and not hold it.
+        await asyncio.wait_for(stop(), 60)
         child.terminate()
     out, err = await asyncio.wait_for(child.communicate(), 60)
     assert child.returncode is not None
