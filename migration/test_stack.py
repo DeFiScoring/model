@@ -8,14 +8,16 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE / "stack"), str(HERE / "contracts/clients/python")]
 
 import checks  # noqa: E402
+import comparisons  # noqa: E402
 from audit import audit  # noqa: E402
 from combine import LOCK, ancestry, combine, foreign, git, overlaps  # noqa: E402
-from dsi_wire import digest  # noqa: E402
+from dsi_wire import digest, sha256  # noqa: E402
 from graph import StackError, build_manifest, from_github, manifest_problem, stale_reasons, topological  # noqa: E402
 from joints import COMMANDS, joints  # noqa: E402
 from report import CHECKS, SCENARIOS, SHOWN_BY, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
@@ -291,6 +293,31 @@ class CountsTest(unittest.TestCase):
             # c passed in the first run. d was shown nowhere.
             self.assertEqual(checks.second_run(first, second), (row(1, 0, 1), []))
         self.assertEqual(checks.named(["a\x1bb" + "x" * 300]), ["a?b" + "x" * 197])
+
+
+class Comparisons(unittest.TestCase):
+    def test_no_line_and_a_line_without_a_pass_are_failures(self) -> None:
+        def line(name: str, **over: Any) -> str:
+            return json.dumps({"comparison": name, "passed": True, **over}) + "\n"
+
+        self.assertEqual(checks.compared(line("a") + "Finished\n" + line("b")), ({"passed": 2, "failed": 0, "skipped": 0}, []))
+        self.assertEqual(checks.compared(line("a") + line("b", passed=False) + line("c", passed="yes")), ({"passed": 1, "failed": 2, "skipped": 0}, ["b", "c"]))
+        self.assertEqual(checks.compared("Finished\n"), ({"passed": 0, "failed": 1, "skipped": 0}, ["nothing compared"]))
+
+    def test_a_command_that_says_nothing_has_compared_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder)
+            (place / "native/python/eval/dsi_eval").mkdir(parents=True)
+            command = place / "native/python/eval/dsi_eval/coverage.py"
+            (place / "source_answers").write_bytes(b"program")
+            told = "import json, os, sys; print(json.dumps({'digest': sys.argv[1:] + [os.environ['DSI_CHAIN_PROGRAM_SHA256'][:8]]}))"
+            with mock.patch.object(comparisons, "ROOT", place):
+                for text, passed in ((told, True), ("", False), ("print('{}')", False), (told + "; sys.exit(1)", False)):
+                    command.write_text(text)
+                    found = comparisons.compare("chain", "current", place, place)
+                    self.assertIs(found["passed"], passed, text)
+                    if text == told:
+                        self.assertEqual(found["digest"], ["chain", "current", sha256(b"program")[:8]])
 
 
 class RunTest(unittest.TestCase):

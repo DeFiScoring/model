@@ -117,6 +117,13 @@ def unittest(text: str) -> Counts:
     return counts(sum(map(int, ran)) - failed - skipped, failed, skipped, re.findall(r"^(?:FAIL|ERROR): (\S+)", text, re.M))
 
 
+def compared(text: str) -> Counts:
+    """The lines of comparisons.py. No line at all is a failure, because nothing was compared then."""
+    rows = [json.loads(x) for x in text.splitlines() if x.startswith('{"comparison"')]
+    bad = [r["comparison"] for r in rows if r["passed"] is not True] if rows else ["nothing compared"]
+    return counts(len(rows) - len(bad) if rows else 0, len(bad), 0, bad)
+
+
 def tap(text: str) -> Counts:
     def last(key: str) -> int:
         found = re.findall(rf"^(?:#|ℹ) {key} (\d+)$", text, re.M)
@@ -303,6 +310,13 @@ class Checks:
         """Go with the real services of the other languages. These tests are not part of go-tests."""
         line = [sys.executable, str(HERE / "services.py"), str(programs), str(self.tree)]
         self.step("service-tests", ".", [line] if programs else [], go)
+
+    def comparisons(self) -> None:
+        """The real Rust programs against the pinned website. The evaluator's own tests use stand-ins for them."""
+        examples = ["-p", "dsi-chain", "--example", "source_answers", "-p", "dsi-finance", "--example", "lending_trace"]
+        build = ["cargo", "build", "--locked", "--release", "--manifest-path", "native/rust/Cargo.toml", *examples]
+        line = [sys.executable, str(HERE / "comparisons.py"), "native/rust/target/release/examples", str(self.website)]
+        self.step("website-comparisons", ".", [build, line] if self.website else [], compared)
 
     def python(self) -> None:
         found = self.work / "junit.xml"
