@@ -61,7 +61,9 @@ def comparable(argv: list[str], text: str) -> str:
         return re.sub(r'^( +"(?:max|p50|p95)": )[0-9.]+', r"\1-", text, flags=re.M)
     if argv[:2] == ["operations", "evaluate"]:
         # Milliseconds and memory. With the test authority the old version makes new keys for each run, so its digest is never the same.
-        if "test" in argv:
+        # Go waits for a late request before it rolls back. Of the random workflows this first changes the seventh, so with six the digest
+        # is compared, and with twenty only everything else. A Go test holds the list of the workflows that differ.
+        if "test" in argv or "20" in argv:
             text = re.sub(r'^  "outcome_digest": "[0-9a-f]{64}",\n', "", text, flags=re.M)
         return re.sub(r'^( +"(?:max|p50|p95|total|peak_rss_mb)": )[0-9.]+', r"\1-", text, flags=re.M)
     return text
@@ -215,6 +217,7 @@ def stories(folder: Path) -> list[list[list[str]]]:
         [["anomalies", "bench", "--events", "2000", *more] for more in ([], ["--restarts", "2"], ["--baseline"])],
         [["operations", "states"], ["operations", "states", "x"], ["operations", "ci"], ["operations", "ci", "--input", bad], ["operations", "ci", "--input", empty]],
         [["operations", "ci", "--input", str(file)] for file in verdicts(folder)],
+        [["operations", "evaluate", "--variants", "1", "--random", "6"]],
         [["operations", "evaluate", "--variants", "1", "--random", "20", *more] for more in ([], ["--authority", "test"], ["--authority", "x"], ["--random", "x"])],
         *([[name], [name, "nope"], [name, "--nope"], [name, "--nope=1", "x"]] for name in NATIVE),
     ]  # fmt: skip
