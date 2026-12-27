@@ -81,6 +81,11 @@ fn a_price_is_as_old_as_the_question_makes_it() {
     partial("oracle.reading", feed("0", 1), "price_invalid");
     partial("oracle.reading", feed("-5", 1), "price_invalid");
     abstains("oracle.reading", json!({ "rounds": [], "max_age_seconds": 1 }), "no_round_yet");
+    let long = "9".repeat(79);
+    for bad in ["", "-", "-0", "00", "07", "-07", "+5", "5x", "5.0", " 5", &long] {
+        assert_eq!(run("oracle.reading", feed(bad, 1)).unwrap_err(), "input_malformed", "{bad:?}");
+    }
+    assert_eq!(result("oracle.reading", feed(&long[1..], 1))["answer"], long[1..]);
     let leg =
         |id: &str, answer: &str, age: i64, inverse: bool| json!({ "id": id, "upstream": "one", "decimals": 8, "inverse": inverse, "feed": feed(answer, age) });
     // 2.5 / 1.25 = 2, as old as its oldest part.
@@ -89,6 +94,20 @@ fn a_price_is_as_old_as_the_question_makes_it() {
     assert_eq!((&r["answer"], &r["age"], &r["upstreams"]), (&json!("2000000"), &json!(20), &json!(["one"])));
     partial("oracle.composed", q(4000), "price_stale");
     abstains("oracle.composed", json!({ "legs": [leg("a", "0", 10, false)], "decimals": 6 }), "price_unusable");
+}
+
+#[test]
+fn a_liquidation_cascade_that_was_cut_off_is_only_a_part_of_an_answer() {
+    // At 80, 10 units count for 640 and 700 are owed. One round repays a half: 350, for 385 / 80 = 4.8125 units.
+    // The shock lowers the bid from 100 to 80 as well, so a liquidator just gets the bonus.
+    let q = |rounds: u32| {
+        let account = json!({ "id": "a", "debt": "700", "collateral": { "x": { "quantity": "10", "threshold": "0.8" } } });
+        json!({ "assets": { "x": { "price": "100", "oracle": "feed", "bids": [{ "price": "100", "size": "100" }] } }, "oracles": { "feed": "live" }, "accounts": [account],
+            "shock": { "prices": { "x": "0.2" }, "depth_lost": "0" }, "close_factor": "0.5", "bonus": "0.1", "liquidations_paused": false, "max_rounds": rounds, "min_repay": "1" })
+    };
+    let r = partial("stress.liquidation_cascade", q(1), "not_converged");
+    assert_eq!((&r["debt"]["repaid"], &r["assets"]["x"]["sold"]), (&json!("350"), &json!("77/16")));
+    assert_ne!(result("stress.liquidation_cascade", q(50))["state"], "not_converged");
 }
 
 #[test]
