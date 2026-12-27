@@ -8,9 +8,7 @@ fails or skips without them, and a workflow that names one. Use it on the same d
 
 import argparse
 import json
-import re
 import sys
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -19,18 +17,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "contracts/client
 from checks import Checks  # noqa: E402
 from combine import git  # noqa: E402
 
-from rehearse import legacy_files  # noqa: E402
-
-
-def left_behind(tree: Path, removed: list[str]) -> list[str]:
-    """Lines of workflows that name a removed file, or a pattern that now finds nothing."""
-    kept, found = git(tree, "ls-files").split("\n"), []
-    for file in sorted((tree / ".github/workflows").glob("*.y*ml")):
-        for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), 1):
-            names = {n.removeprefix("./") for n in re.findall(r"[\w./*@-]+", line.split(" #")[0])}
-            if any(any(fnmatchcase(p, n) for p in removed) and not any(fnmatchcase(p, n) for p in kept) for n in names):
-                found.append(f"{file.name}:{number}: {line.strip()}")
-    return found
+from cutover import left_behind, missing_jobs, remove  # noqa: E402
 
 
 def main() -> int:
@@ -44,17 +31,14 @@ def main() -> int:
     work.mkdir(parents=True)
     tree = work / "tree"
     git(work, "clone", "--quiet", "--no-hardlinks", str(o.tree.resolve()), str(tree))
-    removed = legacy_files(tree)
-    if not removed:
-        parser.error("there is no JavaScript to remove")
-    git(tree, "rm", "--quiet", "--", *removed)
+    removed = remove(tree)
     git(tree, "commit", "--quiet", "--message", "Rehearsal: remove JavaScript")
     checks = Checks(tree, work, o.legacy.resolve(), o.website.resolve())
     checks.all(False)
-    named = left_behind(tree, removed)
+    named, lost = left_behind(tree, removed), missing_jobs(tree)
     bad = [r for r in checks.rows if r["outcome"] != "passed" or r.get("counts", {}).get("skipped")]
-    print(json.dumps({"removed": len(removed), "checks": checks.rows, "workflows": named}, indent=2))
-    return int(bool(bad or named))
+    print(json.dumps({"removed": len(removed), "checks": checks.rows, "workflows": named, "missing_jobs": lost}, indent=2))
+    return int(bool(bad or named or lost))
 
 
 if __name__ == "__main__":

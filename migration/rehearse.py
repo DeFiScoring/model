@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from check_legacy import LEGACY_ROOT, SUFFIXES  # noqa: E402
+from cutover import left_behind, legacy_files, remove  # noqa: E402
 
 NAME = ["-c", "user.name=rehearsal", "-c", "user.email=rehearsal@example.invalid", "-c", "commit.gpgsign=false"]
 # Git starts a clean-up in the background after a commit. It would still write while the copy is deleted.
@@ -24,11 +24,6 @@ NAME += ["-c", "gc.auto=0", "-c", "maintenance.auto=false"]
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *NAME, *args], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
-
-
-def legacy_files(repo: Path) -> list[str]:
-    paths = [p for p in git(repo, "ls-files", "-z").split("\0") if p]
-    return [p for p in paths if Path(p).suffix.lower() in SUFFIXES or p.lower() in LEGACY_ROOT]
 
 
 def rehearse(source: Path, dsi: Path) -> None:
@@ -57,7 +52,8 @@ def rehearse(source: Path, dsi: Path) -> None:
             raise SystemExit("there is no JavaScript to remove")
         native()
         print(f"start: {start}, {len(files)} legacy files")
-        git(repo, "rm", "--quiet", "--", *files)
+        if remove(repo) != files or left_behind(repo, files):
+            raise SystemExit("a workflow still needs a removed file")
         git(repo, "commit", "--quiet", "--message", "Rehearsal: remove JavaScript")
         if check() or legacy_files(repo):
             raise SystemExit("the final path check found JavaScript after the removal")

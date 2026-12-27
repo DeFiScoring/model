@@ -23,4 +23,9 @@ python3 migration/ledger.py
 python3 migration/install.py install --prefix "$work/dsi"
 python3 migration/install.py verify --prefix "$work/dsi"
 "$work/dsi/bin/dsi" ownership
-python3 migration/rehearse.py --dsi "$work/dsi/bin/dsi"
+# After the removal there is nothing left to rehearse. Then no JavaScript may come back.
+if git ls-files --error-unmatch package.json >/dev/null 2>&1; then
+  python3 migration/rehearse.py --dsi "$work/dsi/bin/dsi"
+else
+  python3 migration/check_legacy.py --cutover
+fi
