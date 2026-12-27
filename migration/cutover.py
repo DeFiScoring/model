@@ -24,7 +24,7 @@ CI = ".github/workflows/ci.yml"
 REPLACED = ("check", "isolation", "compatibility")
 # The old check ran the tests of everything. Now each language has its own job, so main has to require all of them.
 REQUIRED = (
-    *("Check", "Isolation", "Website lock", "Native contracts", "Native core", "Native dependencies", "Rust", "Rust isolation", "Go"),
+    *("Check", "Isolation", "Website lock", "Native contracts", "Native core", "Native dependencies", "Native integration", "Rust", "Rust isolation", "Go"),
     *("Python 3.12", "Python 3.13", "Evaluator, Python 3.12", "Evaluator, Python 3.13", "TypeScript client"),
 )
 COMMAND = re.compile(r"\bnpm (?:ci|run|test)\b|\bnode (?:--|bin/)|[\w/-]+\.mjs\b")

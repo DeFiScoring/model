@@ -284,6 +284,12 @@ class CountsTest(unittest.TestCase):
             file = Path(folder) / "x.xml"
             file.write_text('<t><testcase classname="m" name="a"/><testcase classname="m" name="b"><failure/></testcase><testcase name="c"><skipped/></testcase></t>')
             self.assertEqual(checks.junit(file), (row(1, 1, 1), ["m b"]))
+            first, second = Path(folder) / "first.xml", Path(folder) / "second.xml"
+            self.assertEqual(checks.second_run(first, file), (row(0, 0, 0), []))
+            first.write_text('<t><testcase name="c"/><testcase name="d"><skipped/></testcase></t>')
+            second.write_text('<t><testcase name="c"><skipped/></testcase><testcase name="d"><skipped/></testcase><testcase name="e"/></t>')
+            # c passed in the first run. d was shown nowhere.
+            self.assertEqual(checks.second_run(first, second), (row(1, 0, 1), []))
         self.assertEqual(checks.named(["a\x1bb" + "x" * 300]), ["a?b" + "x" * 197])
 
 
