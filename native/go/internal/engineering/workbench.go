@@ -469,7 +469,7 @@ func (w *Workbench) candidateOf(ctx context.Context, v *operations.View, id stri
 	if _, err := s.Start(always, id, actor, lease.FencingToken, now()); err != nil {
 		return err
 	}
-	right, err := w.o.Leases.Acquire(ctx, bridge.LeaseRequest{Session: session, Worktree: worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: WriterTTL.Milliseconds()})
+	right, err := bridge.Take(ctx, w.o.Leases, bridge.LeaseRequest{Session: session, Worktree: worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: WriterTTL.Milliseconds()})
 	if err == nil {
 		action := bridge.Action{Session: session, Operation: orchestration.OpWrite, Subject: id, Key: "write", Attempt: int(st.Attempts) + 1, InputDigest: sum, Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch, Lease: &right,
 			Limits: bridge.Limits{Bytes: writeBytes, Files: st.Task.Budget.MaxFiles, Lines: st.Task.Budget.MaxChangedLines, WallMS: WriterTTL.Milliseconds()}}
