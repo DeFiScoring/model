@@ -12,7 +12,7 @@ import (
 func TestAGitHubIssueBecomesAReadOnlyTaskThatOnlyTheOrchestratorAdmits(t *testing.T) {
 	t.Parallel()
 	ctx, p := t.Context(), githubsnapshot.SyntheticPacket(t)
-	if p.Status != "ready" || p.Task == nil || p.Task.Mode != "read" {
+	if p.Status != "ready" || p.Task == nil || p.Task.Mode != "read-only" {
 		t.Fatal("no read-only plan", p.Status, p.BlockedBy)
 	}
 	raw, err := wire.Canonical(p.Task)
