@@ -7,6 +7,21 @@ Connects this package to the Rust authority of [#114](https://github.com/DeFiSco
 | `service.py` | `connect()` starts `dsi-authority serve host` once for each question. Each answer has one exact form, and any other answer is a refusal |
 | `operation.py` | `run()`: begin, check, perform, find out what happened, record it |
 | `adapters.py` | `KnowledgeAdmission`, `Rights`, `MemoryAdmission` and `GapClosure` |
+| `command.py` | `dsi-intelligence approvals` for rights and for passages |
+
+## Command
+
+| Command | Purpose |
+|---|---|
+| `dsi-intelligence approvals request rights\|knowledge INPUT.json --at TIME` | Print the request that a person has to sign. Asks no authority and approves nothing |
+| `dsi-intelligence approvals apply rights\|knowledge INPUT.json --envelope FILE --at TIME --program FILE --state DIR --anchor DIR --policy FILE --tools FILE` | Carry out one signed decision |
+
+- The five places of the authority have no default. A wrong default would start a second record of what was approved.
+- `rights` takes `grant`, `context` and `people`. `knowledge` takes `record_id`, `grant`, `grant_context`, `framing`, `exclusion`, `context` and `people`. `context` holds `purpose`, `actor`, `task_id`, `issue`, `repo` and `revision`. `people` gives the registered name of each person in the material.
+- `grant_context` is the context under which the grant was signed. A passage is admitted only while that grant stands.
+- The exporter of the source and the person who granted the rights count as authors, so they cannot admit the passage.
+- With `exclusion: null`, everything counts as evaluation material and nothing is admitted.
+- The result has no text of the source. Exit code 0 means `done` or `already_done`, 3 `refused` or `not_done`, and 1 that somebody has to look.
 
 ## Flow
 
@@ -29,7 +44,7 @@ After a crash, ask the store and call `AuthorityService.reconcile()`. It returns
 
 ## Limits
 
-- No command uses this yet. The host sets the paths of the program and its store, and there is no setting for them.
+- Memory and research gaps have adapters and no command yet.
 - The policy of Rust accepts test identities only.
 - The Rust operations do not include model claims (`claim-review`) or model calls (`read-only-inference`). Those stay refused.
 - Whoever can write the files of the authority controls it. Run it as another user than the agents.
