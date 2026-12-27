@@ -134,7 +134,8 @@ def _cause(query: str) -> Test:
         ss = _sentences(text)
         # A reason often stands in the sentence after the event, so the neighbours count too.
         return not any(_UNKNOWN.search(s) for s in ss) and any(
-            (_CAUSE.search(s) or (general and _CONDITION.search(s))) and (not about or not about.isdisjoint(words(" ".join(ss[max(0, n - 2) : n + 2])))) for n, s in enumerate(ss)
+            (_CAUSE.search(s) or (general and _CONDITION.search(s))) and (not about or not about.isdisjoint(words(" ".join(ss[max(0, n - 2) : n + 2]))))
+            for n, s in enumerate(ss)
         )
 
     return met
@@ -186,7 +187,8 @@ _HOW_MUCH = ignoring_case(
 )
 _HOW_LONG = ignoring_case(r"\bhow (?:long|often|frequently|soon|quickly|fast)\b|\bhow much (?:longer|time|notice|later|earlier)\b")
 _SPAN = ignoring_case(
-    rf"{_DURATION.pattern}|\b(?:(?:\d+|{_WORD_NUMBER}|several|many) times|once|twice|daily|hourly|weekly|monthly|yearly|annually|quarterly|continuously|immediately|instantly|at once|until|forever|permanently)\b"
+    rf"{_DURATION.pattern}|\b(?:(?:\d+|{_WORD_NUMBER}|several|many) times|once|twice|daily|hourly|weekly|monthly|yearly"
+    r"|annually|quarterly|continuously|immediately|instantly|at once|until|forever|permanently)\b"
 )
 _PERSON = (
     r"(?:person|people|individual|engineer|member|signer|guardian|auditor|developer|reviewer|researcher|founder|author|delegate|operator)s?"

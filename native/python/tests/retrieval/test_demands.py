@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from retrieval.test_question import T, alone
 
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
-from dsi_intelligence.retrieval.bench.corpus import document_of, memory_store
-from dsi_intelligence.retrieval.bench.support import GATE, _row, gate_problems, summary
+from dsi_intelligence.retrieval.bench.corpus import REVISION, document_of, load_cases, memory_store, pools_of
+from dsi_intelligence.retrieval.bench.support import GATE, SETS, _row, evaluate_support, gate_problems, summary
 from dsi_intelligence.retrieval.demands import demands_of
 from dsi_intelligence.retrieval.retriever import Retriever, create_retriever
 
@@ -32,6 +34,15 @@ def over(texts: dict[str, str], **config: object) -> Retriever:
     ("How much of the 500 was lost?", "Of the 500, it lost 20.", True), ("How long did it stop?", "It stopped for three hours.", True),
     ("How long did it stop?", "It stopped on 6 February 2026 and lost 400.", False), ("What are the names of the members?", "It has seven members.", False),
     ("What are the names of the members?", "The members are Ada Quill and Bo Marsh.", True),
+    ("Why did the bridge stop?", "The bridge stopped because of a fault. The operator has not published a cause.", False),
+    ("What fee does the bridge charge?", "The bridge moves 400 tokens each day.", False), ("What fee does the bridge charge?", "It costs 3 points.", True),
+    ("What fee does the bridge charge?", "The fee is set by the council.", False), ("What is the supply cap?", "It may hold up to 30 million.", True),
+    ("What was the reserve in January 2026?", "In March 2026 the reserve was 40.", False), ("What was the reserve in January 2026?", "The reserve is 40.", True),
+    ("Who chairs the council?", "The council sets the fee.", False), ("Who chairs the council?", "Ada Quill chairs the council.", True),
+    ("Why did the bridge stop?", "The team ate because of hunger. It rained. It snowed. It thawed. The bridge stopped.", False),
+    ("How much of the 500 was lost?", "Of the 500 a part was lost.", False), ("What is the name of the auditor of Ada Quill?", "Ada Quill has an auditor.", False),
+    ("What is the name of the auditor?", "The auditor came after March Marlow says.", False),
+    ("Why does the token trade lower?", "The token trades lower when the queue is long.", True),
 ])
 def test_the_text_has_to_hold_the_kind_of_thing_that_was_asked(question: str, text: str, met: bool) -> None:
     demands = demands_of(question)
@@ -62,6 +73,33 @@ def test_the_rule_is_off_unless_it_is_asked_for_and_then_nothing_changes() -> No
     docs = {"documents": {"store": memory_store([]), "purpose": "engineering", "audience": "programme"}}
     assert create_retriever(**docs).config["demands"] is False
     assert "gaps" not in alone(over(MARLOW, demands=False), "Why did the Marlow bridge stop on 6 February?") and T
+
+
+def test_fewer_shared_words_are_enough_when_the_demand_is_met() -> None:
+    texts = {"doc.halt": "The Marlow bridge halted because a disk was full."}
+    question = "Why was the Marlow bridge halted with little warning?"
+    assert alone(over(texts), question)["status"] == "ok"
+    assert alone(over(texts, demand_coverage=0.45), question)["status"] == "refused" == alone(over(texts, demands=False), question)["status"]
+
+
+def test_a_reason_that_is_not_valid_yet_does_not_count() -> None:
+    question = "Why did the Marlow bridge stop on 6 February?"
+    cause = {"id": "doc.cause", "title": "c", "topic": "t", "text": "The Marlow bridge stopped on 6 February because a disk was full."}
+    for start, status in (("2026-01-02T00:00:00Z", "ok"), ("2027-01-02T00:00:00Z", "refused")):
+        documents = {"store": memory_store([document_of({**cause, "valid_from": start})]), "purpose": "engineering", "audience": "programme"}
+        r = create_retriever(documents=documents, exclusion=exclusion_list(version="q"), config={"cache_size": 0, "demands": True})
+        assert alone(r, question)["status"] == status
+
+
+@pytest.mark.parametrize(("name", "on", "answered", "refused"), [
+    ("development", False, 27, 18), ("development", True, 15, 14), ("opened", False, 30, 13), ("opened", True, 19, 8),
+])
+def test_the_published_result_is_the_real_one_and_misses_the_gate(name: str, on: bool, answered: int, refused: int) -> None:
+    cases = load_cases(SETS[name])
+    r = create_retriever(**pools_of(cases, exclusion_list(version="q")), config={"cache_size": 0, "demands": on})
+    out = asyncio.run(evaluate_support(r, questions=cases["questions"], revision=REVISION, as_of="2026-03-01T00:00:00Z"))
+    assert (out["unanswerable"], out["answered_without_an_answer"], out["refused_with_an_answer"], out["invalid_citations"]) == (45, answered, refused, 0)
+    assert "abstention_recall" in gate_problems(out), "it now passes: that is no proof, because both sets are spent"
 
 
 def test_the_score_counts_refusals_and_half_answers_as_the_protocol_says() -> None:

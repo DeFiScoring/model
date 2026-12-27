@@ -15,7 +15,7 @@ from ...core.canonical import digest, sha256
 from .scoring import _ids_of, _percentile, _rate
 
 Row = dict[str, Any]
-SETS: Mapping[str, str] = {"development": "support-development.v1.json"}
+SETS: Mapping[str, str] = {"development": "support-development.v1.json", "opened": "support-opened.v1.json"}
 #: What a change has to reach on questions that nobody saw before. It was fixed before the sealed set was opened.
 GATE: Mapping[str, float] = {"abstention_recall": 0.85, "abstention_precision": 0.75, "answered_correctly": 0.65, "invalid_citations": 0}
 

@@ -192,6 +192,6 @@ async def run(argv: Sequence[str], io: Any) -> int:
         case ["bench"] if passages is None:
             out = await _bench(models, rows)
         case _:
-            fail("usage", "unknown_action", "bench, scenarios, independent, support or scale")
+            fail("usage", "unknown_action", "bench, scenarios, independent or scale")  # the exact words of the reference; the usage line has `support`
     io.out(pretty(out))
     return EXIT["ok"]

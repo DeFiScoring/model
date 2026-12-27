@@ -27,9 +27,10 @@ Retrieval has no store. Indexes and the result cache live in memory and are buil
 | `dsi-intelligence retrieval bench [--rows] [--models FILE]` | 51 development questions, one entry for each arm |
 | `dsi-intelligence retrieval scenarios [--rows]` | 30 questions on protocols, contradictions, time and history |
 | `dsi-intelligence retrieval independent [--rows]` | 90 questions by an author who had not seen the retriever |
+| `dsi-intelligence retrieval support [--rows]` | How well it knows that nothing answers a question: 180 questions, half without an answer |
 | `dsi-intelligence retrieval scale [--passages N]` | Index time, query time and memory at N and 2N synthetic passages |
 
-The first three need a checkout. An installed package has no questions. It reads them from the checkout around the working directory, and without one it refuses with `bench_cases_missing`. Nothing outside `command.py` imports `bench/`, and a search never opens a file of it.
+All but `scale` need a checkout. An installed package has no questions. It reads them from the checkout around the working directory, and without one it refuses with `bench_cases_missing`. Nothing outside `command.py` imports `bench/`, and a search never opens a file of it.
 
 ## Rules
 
@@ -42,6 +43,7 @@ The first three need a checkout. An installed package has no questions. It reads
 - A passage supports an answer only when it uses every name in that part of the question. Names are capitals inside a sentence, versions such as "V3" and numbered things such as "audit 2".
 - It also has to have the form of the answer: a number for "how many", a date for "when", an actor for "who", and the same ordinal for "the second audit". These rules can only cause an abstention.
 - "What does X charge, and who can change it?" is searched as two questions. `parts` then lists each one as `supported`, `insufficient_evidence`, or `not_shown` when `k` was too small for its passage. A passage that supports one part does not support the other. A part without a name takes the names of the part next to it.
+- With `demands: true` a passage must also state what was asked for: a cause, an amount, a duration, a name, the property or the right month. `gaps` then says what no passage stated. **It is off by default, because it missed its gate** ([ABSTENTION.md](ABSTENTION.md)).
 - With `min_rerank`, the reranker alone decides what supports an answer. A passage that it did not score supports nothing.
 - A passage that this reader may not see counts only from its own `valid_from` date.
 - Text whose correction was revoked stays superseded.
@@ -119,7 +121,7 @@ The tables were measured with the JavaScript reference. The Python port gives th
 - No arm did better. Exact matching adds nothing to words on the unseen half. The hashed arm changes no answer there and costs twice the time. It is the only local hybrid that was run, because no learned model was available for this run.
 - Conflicts are marked only between passages that carry the same claim ID. The others are missed.
 - After the unseen half was opened, one rule was extended ("which exchange" needs the word "exchange"), because the older set above requires every refusal. A code review then found that compound questions could borrow evidence from another part, and that was fixed. No number of this table changed, apart from the times.
-- **Both halves are spent.** The next change needs new questions.
+- **Both halves are spent.** Two newer sets are in [ABSTENTION.md](ABSTENTION.md). There, 30 of 45 unseen questions without an answer got one.
 
 ### Time and memory
 
