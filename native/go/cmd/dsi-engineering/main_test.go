@@ -21,7 +21,7 @@ func TestRunReportsCodesAndNeverRawText(t *testing.T) {
 		args []string
 		code int
 		err  string
-	}{{[]string{"good"}, 0, ""}, {[]string{"typed"}, 4, "stale: d\n"}, {[]string{"raw"}, 70, "internal_error\n"}, {[]string{"nope"}, 2, "unknown_command\n"}, {nil, 0, ""}} {
+	}{{[]string{"good"}, 0, ""}, {[]string{"typed"}, 4, "drift: stale: d\n"}, {[]string{"raw"}, 70, "internal: internal_error\n"}, {[]string{"nope"}, 2, "usage: unknown_command\n"}, {nil, 0, ""}} {
 		var out, errs bytes.Buffer
 		if code := run(context.Background(), c.args, wire.IO{Out: &out, Err: &errs}); code != c.code || errs.String() != c.err {
 			t.Errorf("%v: %d %q", c.args, code, errs.String())
@@ -56,7 +56,7 @@ func TestServeRunsACommandForTheCLI(t *testing.T) {
 	if got := ask(call("say", "a", "b c")); !strings.Contains(got, `"output":{"exit":5,"schema":"dsi.cli-result.v1","stderr":"","stdout":"a|b c"}`) {
 		t.Error(got)
 	}
-	if got := ask(call("none")); !strings.Contains(got, `"exit":2,"schema":"dsi.cli-result.v1","stderr":"unknown_command\n"`) {
+	if got := ask(call("none")); !strings.Contains(got, `"exit":2,"schema":"dsi.cli-result.v1","stderr":"usage: unknown_command\n"`) {
 		t.Error(got)
 	}
 	extra := call("say")
