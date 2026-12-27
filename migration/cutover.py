@@ -98,8 +98,10 @@ def missing_jobs(repo: Path) -> list[str]:
 
 
 def guides(repo: Path) -> list[str]:
-    """Documents that still tell a reader to use Node. A person has to rewrite them."""
-    return [p for p in tracked(repo) if p.endswith(".md") and COMMAND.search((repo / p).read_text(encoding="utf-8"))]
+    """Documents of the old version that tell a reader to use Node. A person has to rewrite them. New ones name Node for the comparison."""
+    return [
+        p for p in tracked(repo) if p.endswith(".md") and not p.startswith(("native/", "migration/", "docs/migration/")) and COMMAND.search((repo / p).read_text(encoding="utf-8"))
+    ]
 
 
 def remove(repo: Path) -> list[str]:
