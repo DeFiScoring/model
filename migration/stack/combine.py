@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from graph import Ancestry, StackError, manifest_problem
+from graph import Ancestry, Foreign, StackError, manifest_problem
 
 LOCK = "native/rust/Cargo.lock"
 WHO = {"NAME": "Rehearsal", "EMAIL": "rehearsal@example.invalid", "DATE": "2026-01-01T00:00:00Z"}
@@ -39,6 +39,13 @@ def ancestry(repo: Path) -> Ancestry:
     def ask(older: str, newer: str) -> bool | None:
         argv = ["git", "-C", str(repo), "merge-base", "--is-ancestor", older, newer]
         return {0: True, 1: False}.get(subprocess.run(argv, env=ENVIRONMENT, capture_output=True).returncode)
+
+    return ask
+
+
+def foreign(repo: Path) -> Foreign:
+    def ask(commit: str, known: Sequence[str]) -> bool:
+        return git(repo, "rev-list", "--no-merges", "--max-count=1", commit, "--not", *known) != ""
 
     return ask
 
