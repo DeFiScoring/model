@@ -50,7 +50,7 @@ A pass approves nothing and qualifies nothing. A person reviews and merges.
 
 ## Scenarios
 
-`report.py` names twelve end-to-end scenarios. Eleven are those of the JavaScript version. No rehearsal can pass until all are here. `scenarios.py` has seven, which go through an installed `dsi`:
+`report.py` names twelve end-to-end scenarios. Eleven are those of the JavaScript version. No rehearsal can pass without all of them. `scenarios.py` has eight, which go through an installed `dsi`:
 
 | Scenario | Goes through |
 |---|---|
@@ -59,14 +59,17 @@ A pass approves nothing and qualifies nothing. A person reviews and merges.
 | 3: restricted research reaches no model | The same |
 | 3: ordinary internal research is answered when the authority allows each request. Without an authority, or with restricted text, no prompt leaves | The same, and `dsi-authority` of Rust with a signed session |
 | 5: an instruction in research never reaches the model, and the authority refuses seven requests of an analyst | The same, and `dsi-authority` of Rust with a signed session |
+| 4, 6-9: a failing test becomes a repair, an independent receipt and a draft that waits for a person. A patch that only satisfies the failing test is rejected. Without an authority nothing is written, and the writer cannot verify its own work | `dsi repair` of Go, `dsi-authority` and `dsi-review` of Rust, and the probed jail with hidden cases |
 | 10: a revoked passage leaves the evidence, the prompt and the answer | The same |
 | 12: a changed website file makes the lock stale | `dsi` |
 
 ```bash
-python3 migration/stack/scenarios.py --dsi PREFIX/bin/dsi
+python3 migration/stack/scenarios.py --dsi PREFIX/bin/dsi --checkout DIR
 ```
 
-`review.py` is ready for the scenario "a failing test becomes a repair, an independent receipt and a draft for a person". It probes the jail, has `dsi-review` run hidden cases with Node inside it, and builds the draft in a process without a key. The scenario itself waits until `dsi repair` can ask the authority of Rust (#123). It needs root on a machine that can be thrown away.
+Without `--checkout`, this checkout has to be the one that the installation was built from. The scenario of the repair needs root on a machine that can be thrown away, and Node in a place that only root can change. It is the only one that uses Node, because the synthetic product is written for it. Its `review.py` makes the keys of all people for one run, and `signer.py` signs with them. **This is no signer for real keys.** A person has to decide on one.
+
+The check `service-tests` runs the Go tests that need the installed `dsi-authority` or `dsi-intelligence`. They are not part of `go-tests`, and CI does not run them yet.
 
 Four more are inside one part, so named tests of that part show them (`SHOWN_BY` in `report.py`). They count only when every named test passed in the same rehearsal:
 

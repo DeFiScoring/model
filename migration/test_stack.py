@@ -19,7 +19,7 @@ from dsi_wire import digest  # noqa: E402
 from graph import StackError, build_manifest, from_github, manifest_problem, stale_reasons, topological  # noqa: E402
 from joints import COMMANDS, joints  # noqa: E402
 from report import CHECKS, SCENARIOS, SHOWN_BY, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
-from scenarios import RUN, commit  # noqa: E402
+from scenarios import commit, every  # noqa: E402
 
 REPO = "example/stack"
 NINE = "9" * 40
@@ -332,7 +332,16 @@ class TreeTest(unittest.TestCase):
 
     def test_this_checkout_has_no_fault_and_scenarios_have_known_names(self) -> None:
         self.assertEqual(audit(HERE.parent)["problems"], [])
-        self.assertLessEqual(set(RUN), set(SCENARIOS))
+        self.assertLessEqual(set(every(Path("/not/there"))), set(SCENARIOS))
+
+    def test_only_tests_that_need_another_program_are_service_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder) / "internal/x"
+            place.mkdir(parents=True)
+            body = "\n\nfunc TestMain(m *testing.M) {}\nfunc TestB(t *testing.T) {}\nfunc helper() {}\n"
+            for name, tag in (("a", "//go:build authority"), ("b", "//go:build race"), ("c", "package x")):
+                (place / f"{name}_test.go").write_text(tag + body.replace("TestB", f"Test{name.upper()}"))
+            self.assertEqual(checks.service_tests(Path(folder)), ["TestA"])
 
     def test_a_changed_harness_is_noticed(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

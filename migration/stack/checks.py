@@ -97,6 +97,16 @@ def cargo_passed(text: str) -> set[str]:
     return {n for n, end in ends if end == "ok"} - {n for n, end in ends if end != "ok"}
 
 
+def service_tests(root: Path) -> list[str]:
+    """The Go tests that need the installed program of another language. Without their build tag they are not even compiled."""
+    found: set[str] = set()
+    for file in root.glob("internal/**/*_test.go"):
+        source = file.read_text(encoding="utf-8")
+        if re.match(r"//go:build (authority|intelligence)\n", source):
+            found.update(n for n in re.findall(r"^func (Test\w+)\(", source, re.M) if n != "TestMain")
+    return sorted(found)
+
+
 PASSED = {"go-tests": go_passed, "rust-tests": cargo_passed}
 
 
@@ -226,6 +236,7 @@ class Checks:
             git(self.tree, "commit", "--quiet", "--all", "--message", "rehearse the lock")
         self.step("ledger", ".", [[python, "migration/check_legacy.py"], [python, "migration/ledger.py"]])
         installed = self.step("install", ".", [[python, "migration/install.py", "install", "--prefix", str(self.work / "dsi")]])
+        self.services(self.work / "dsi/libexec/dsi" if installed else None)
         self.step("ownership", ".", [[str(dsi), "ownership"]] if installed else [])
         self.step("website-lock", ".", [[str(dsi), "compat", "verify", "--website", str(self.website)]] if installed and self.website else [])
         # Exit code 4 is an answer: the website moved after the lock was made. Such a tree is not ready to be released.
@@ -248,6 +259,13 @@ class Checks:
         ]
         self.step("contracts", ".", contracts if self.legacy else [])
         self.scenarios(dsi if installed else None)
+
+    def services(self, programs: Path | None) -> None:
+        """Go with the real authority and the real Python service. These tests are not part of go-tests."""
+        names = service_tests(self.tree / "native/go")
+        given = [f"DSI_AUTHORITY_BIN={programs}/dsi-authority", f"DSI_INTELLIGENCE_BIN={programs}/dsi-intelligence"]
+        line = ["env", *given, "go", "test", "-json", "-tags", "authority intelligence", "-run", f"^({'|'.join(names)})$", "./internal/..."]
+        self.step("service-tests", "native/go", [line] if programs and names else [], go)
 
     def python(self) -> None:
         found = self.work / "junit.xml"
@@ -272,7 +290,7 @@ class Checks:
             bad = [t["scenario"] for t in told if not t["passed"]]
             return counts(len(told) - len(bad), len(bad), 0, bad)
 
-        self.step("scenarios", ".", [[sys.executable, str(HERE / "scenarios.py"), "--dsi", str(dsi)]] if dsi else [], read)
+        self.step("scenarios", ".", [[sys.executable, str(HERE / "scenarios.py"), "--dsi", str(dsi), "--checkout", str(self.tree)]] if dsi else [], read)
         inside = shown(lambda check: (self.work / f"{check}.log").read_text() if (self.work / f"{check}.log").exists() else "")
         self.rows[-1]["names"] = sorted([*inside, *(t["scenario"] for t in told if t["passed"])])
 
