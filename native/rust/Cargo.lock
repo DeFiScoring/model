@@ -139,6 +139,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-anomaly"
+version = "0.1.0"
+dependencies = [
+ "dsi-chain",
+ "dsi-contracts",
+ "dsi-replay",
+ "num-bigint",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dsi-assurance"
 version = "0.1.0"
 dependencies = [
