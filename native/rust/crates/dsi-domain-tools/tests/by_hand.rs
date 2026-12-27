@@ -81,6 +81,11 @@ fn a_price_is_as_old_as_the_question_makes_it() {
     partial("oracle.reading", feed("0", 1), "price_invalid");
     partial("oracle.reading", feed("-5", 1), "price_invalid");
     abstains("oracle.reading", json!({ "rounds": [], "max_age_seconds": 1 }), "no_round_yet");
+    let long = "9".repeat(79);
+    for bad in ["", "-", "-0", "00", "07", "-07", "+5", "5x", "5.0", " 5", &long] {
+        assert_eq!(run("oracle.reading", feed(bad, 1)).unwrap_err(), "input_malformed", "{bad:?}");
+    }
+    assert_eq!(result("oracle.reading", feed(&long[1..], 1))["answer"], long[1..]);
     let leg =
         |id: &str, answer: &str, age: i64, inverse: bool| json!({ "id": id, "upstream": "one", "decimals": 8, "inverse": inverse, "feed": feed(answer, age) });
     // 2.5 / 1.25 = 2, as old as its oldest part.
@@ -89,6 +94,20 @@ fn a_price_is_as_old_as_the_question_makes_it() {
     assert_eq!((&r["answer"], &r["age"], &r["upstreams"]), (&json!("2000000"), &json!(20), &json!(["one"])));
     partial("oracle.composed", q(4000), "price_stale");
     abstains("oracle.composed", json!({ "legs": [leg("a", "0", 10, false)], "decimals": 6 }), "price_unusable");
+}
+
+#[test]
+fn a_liquidation_cascade_that_was_cut_off_is_only_a_part_of_an_answer() {
+    // At 80, 10 units count for 640 and 700 are owed. One round repays a half: 350, for 385 / 80 = 4.8125 units.
+    // The shock lowers the bid from 100 to 80 as well, so a liquidator just gets the bonus.
+    let q = |rounds: u32| {
+        let account = json!({ "id": "a", "debt": "700", "collateral": { "x": { "quantity": "10", "threshold": "0.8" } } });
+        json!({ "assets": { "x": { "price": "100", "oracle": "feed", "bids": [{ "price": "100", "size": "100" }] } }, "oracles": { "feed": "live" }, "accounts": [account],
+            "shock": { "prices": { "x": "0.2" }, "depth_lost": "0" }, "close_factor": "0.5", "bonus": "0.1", "liquidations_paused": false, "max_rounds": rounds, "min_repay": "1" })
+    };
+    let r = partial("stress.liquidation_cascade", q(1), "not_converged");
+    assert_eq!((&r["debt"]["repaid"], &r["assets"]["x"]["sold"]), (&json!("350"), &json!("77/16")));
+    assert_ne!(result("stress.liquidation_cascade", q(50))["state"], "not_converged");
 }
 
 #[test]
@@ -131,7 +150,7 @@ fn a_milestone_counts_with_two_thirds_of_the_power() {
     };
     let verdict = |power: &str| v(power, "300000000000000000000").unwrap().result["verdict"].clone();
     assert_eq!((verdict("200000000000000000000"), verdict("199999999999999999999")), (json!("finalized"), json!("observed")));
-    assert_eq!(v("1", "1").unwrap().result["verdict"], "finalized");
+    assert_eq!((verdict("0"), v("1", "1").unwrap().result["verdict"].clone()), (json!("observed"), json!("finalized")));
     for bad in ["", "02", "-1", "+1", "0x2", "2.0"] {
         assert_eq!(v(bad, "3").unwrap_err(), "input_malformed", "{bad}");
     }
@@ -202,19 +221,20 @@ fn a_reorganization_replaces_the_balance_and_adds_nothing() {
     let doubled: Vec<Value> = twice["messages"].as_array().unwrap().chunks(3).flat_map(|c| c.iter().chain(c).cloned().collect::<Vec<_>>()).collect();
     twice["messages"] = doubled.into();
     assert_eq!(balance(&result("chain.replay", twice)), balance(&r));
+    assert_eq!(balance(&result("chain.replay", story(true, "2026-01-01T00:00:00Z"))), balance(&r), "seen in the last moment that counts");
     assert_eq!(run("chain.replay", story(true, "2026-01-01T00:00:01Z")).unwrap_err(), "message_after_as_of");
 }
 
 #[test]
 fn a_small_question_cannot_ask_for_a_huge_answer() {
-    // 1000 holdings with 97 letters each, and three bytes around each name.
+    // 1024 holdings with 93 letters each, and three bytes around each name. 64 times that are exactly 6 MiB.
     let graph = |links: usize| {
-        let holdings: Vec<Value> = (0..1000).map(|i| json!({ "id": format!("{i:0>97}"), "asset": "x", "value": "1" })).collect();
+        let holdings: Vec<Value> = (0..1024).map(|i| json!({ "id": format!("{i:0>93}"), "asset": "x", "value": "1" })).collect();
         let links: Vec<Value> = (0..links).map(|i| json!({ "from": "x", "to": format!("t{i}"), "kind": "price" })).collect();
         run("exposure.dependency", json!({ "holdings": holdings, "links": links, "incomplete": [] }))
     };
-    assert_eq!(graph(62).unwrap().state, "calculated");
-    assert_eq!(graph(63).unwrap_err(), "too_many_combinations");
+    assert_eq!(graph(64).unwrap().state, "calculated");
+    assert_eq!(graph(65).unwrap_err(), "too_many_combinations");
 }
 
 #[test]
@@ -273,4 +293,19 @@ fn a_seizure_names_only_the_releases_that_were_read() {
     assert_eq!(read, ["aave-v3.3", "aave-v3.4"]);
     assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.6"))).unwrap_err(), "unsupported_release");
     abstains("lending.aave.seizure", put(q, "debt.price", Value::Null), "missing_price");
+}
+
+#[test]
+fn a_wrong_factor_is_an_error_and_not_a_missing_price() {
+    // 100 units of debt at 1, and one unit of collateral. With a factor of 80 percent it has to be worth 125.
+    let one = json!({ "price": "100000000", "scale": "1000000" });
+    let q = |factor: &str, balance: &str| {
+        let asset = json!({ "balance": balance, "scale": "1000000", "liquidate_factor": factor });
+        let v = json!({ "principal": "100000000", "borrow_index": "1000000000000000", "base": one, "asset": asset });
+        let v = put(put(call("lending.comet.first_safe_price", v), "chain_id", json!("eip155:1")), "evidence.0.chain_id", json!("eip155:1"));
+        ask(&v).map(|a| a.result)
+    };
+    assert_eq!(q("800000000000000000", "1000000").unwrap(), json!({ "outcome": "price", "price": "12500000000" }));
+    assert_eq!(q("800000000000000000", "0").unwrap(), json!({ "outcome": "no_price_is_enough", "price": null }));
+    assert_eq!(q("1000000000000000001", "1000000").unwrap_err(), "bad_factor");
 }
