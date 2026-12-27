@@ -10,17 +10,17 @@ dsi-intelligence specialists demo
 
 The demo is synthetic: the model is a script and the tools give fixed answers. It shows that the rules hold, not that a model answers well.
 
-| Profile | Job | Deterministic tools it needs |
+| Profile | Job | Deterministic tools. `profiles.v1.json` has the full list |
 |---|---|---|
 | `protocol-intelligence` | How one deployed version of a protocol works | none |
-| `cross-chain-reasoning` | Events, finality and messages across chains | `chain.finality.status`, `chain.message.lifecycle` (optional) |
-| `contract-assurance` | What reviewed sources say about controls, upgrades and audit scope | `assurance.register` (optional) |
-| `oracle-integrity` | Freshness, disagreement and common origin of feeds | `oracle.freshness`, `oracle.comparison` |
-| `risk-explanation` | Explains computed account, exposure and price figures | `finance.account.health`, `finance.liquidation.price`, `risk.exposure` |
-| `liquidity-liquidation` | Explains simulated depth and cascades | `risk.liquidity.impact`, `risk.cascade` |
-| `systemic-stress` | Explains simulated contagion | `risk.contagion`, `risk.scenario.comparison` |
-| `anomaly-incident` | Why a detector raised a family, and incident timelines | `anomaly.classify` |
-| `scenario-forecasting` | Explains research estimates with interval and baseline | `lab.experiment.summary` |
+| `cross-chain-reasoning` | Events, finality and messages across chains | one of `chain.finality`, `chain.replay`, `chain.completeness` for finality. `bridge.reconcile`, `chain.providers` (optional) |
+| `contract-assurance` | What reviewed sources say about controls, upgrades and audit scope | `assurance.claim`, `assurance.gaps`, `governance.timelock`, `governance.exit_window` (optional) |
+| `oracle-integrity` | Freshness, disagreement and common origin of feeds | `oracle.reading` or `oracle.composed`. For disagreement also `chain.providers` |
+| `risk-explanation` | Explains computed account, exposure and price figures | one of the account methods of Aave, Compound III and Morpho, or one of `exposure.*` |
+| `liquidity-liquidation` | Explains simulated depth and cascades | one of `liquidity.depth`, `liquidity.constant_product`, `liquidity.stable_swap`, `stress.forced_selling`, `stress.liquidation_cascade` |
+| `systemic-stress` | Explains simulated contagion | one of `stress.*` or `exposure.factor_loss` |
+| `anomaly-incident` | Why a detector raised a family, and incident timelines | `anomaly.classify`, which is no Rust method |
+| `scenario-forecasting` | Explains research estimates with interval and baseline | `lab.experiment.summary` of the [lab](../quant_lab/README.md) |
 | `research-synthesis` | Combines independent research and shows disagreement | none |
 
 ## Files
@@ -31,6 +31,7 @@ The demo is synthetic: the model is a script and the tools give fixed answers. I
 | `catalog.py` | Checks that file. A profile that qualifies itself or sets its own pass mark is refused |
 | `packet.py` | Chooses the evidence and names what it leaves out |
 | `tools.py` | The port to the deterministic tools and the check of their receipts |
+| `rust.py` | Connects the Rust program of [#214](../../domain_tools/README.md) to that port |
 | `guards.py` | What a specialist must not say |
 | `run.py` | `run_specialist()` and `review_specialist()` |
 | `demo.py`, `command.py` | The synthetic demo and the command |
@@ -44,6 +45,7 @@ A changed profile needs a new version. `tests/specialists/profiles/profile-lock.
 1. The task names one profile, one task family, the subject (protocol, version, chains, deployment) and an as-of time. A family or a tool of another specialist is refused.
 2. Evidence is left out, with a reason, when it is about another chain, version or deployment, was not known at the as-of time, was reorganized away, is above the stated access class, comes from evaluation files, or reads like an instruction.
 3. The caller chooses the tool requests. **A model never chooses a tool or an input.** A receipt has to match its request and its output digest, and hold no floating-point number.
+   A family that needs a tool needs one of its methods, because each protocol has its own.
 4. Too few independent sources, a missing chain or a missing required result ends in an abstention before a model is asked.
 5. `ask()` of the [assistant](../../assistant/README.md) asks the model through the existing gateway and checks each claim against its quote.
 6. Each claim has a type. `guards.py` withholds a claim of a type that the family does not have, advice, a weakness that no reviewed source reports, a forecast told as a fact, the blame of people, and a figure that differs from the tool result.
@@ -51,13 +53,28 @@ A changed profile needs a new version. `tests/specialists/profiles/profile-lock.
 
 `review_specialist()` applies signed decisions of people about single claims. It settles claims and qualifies nothing.
 
+## With the Rust tools
+
+```python
+client = connect("/path/to/domain-tools.json", role="quant-researcher")
+tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_seconds=3600, synthetic=False)
+```
+
+- `admitted` holds the records of the inputs that the host has admitted. A request that names another digest is refused.
+- `partial` stays partial. The model reads what is missing, a claim that does not say so is withheld, the receipt is `failed`, and a person has to look. A partial result still counts as an answer, because "the price is stale" is one.
+- An assumed input makes a scenario, and a claim has to call it one.
+- Numbers in units and assumptions are not results. A claim cannot use them as figures.
+- A result above 200 lines or 12,000 characters is refused and never cut.
+- The whole Rust receipt is kept in `tool_receipts[].origin`.
+
 ## Criteria
 
 Each profile lists what an evaluation has to measure, always with a comparison against the same task without a model at an equal budget. All thresholds are `null`. The independent evaluator (#220) sets them, and this package does not read its cases or answers.
 
 ## Open
 
-- **The Rust tools are not connected.** The port expects the bridge of #214. Its method names and receipt form can still change.
+- No Rust method compares two price feeds, and none compares two scenarios. The specialist gets both results and may name both. It cannot state a difference that no tool has calculated.
+- `anomaly.classify` has no program behind it yet.
 - No real model has run. That needs, for one exact model: an accepted licence, approved weights with a digest, a host with enough memory, a registry entry (#210) and an independent evaluation (#220).
 - No approved research export exists, so no profile has seen real evidence.
 - `about` (chain, version, finality, origin) comes from the caller. This package checks that it fits the task and cannot check that it is true.

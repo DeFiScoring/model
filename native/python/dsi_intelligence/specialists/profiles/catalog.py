@@ -31,8 +31,8 @@ _FINALITY = ("any", "finalized")
 _TOP = ("schema", "status", "note", "profiles")
 _KEYS = (
     "id", "version", "title", "role", "answers_as", "router_kind", "purpose", "instructions", "families", "criteria", "out_of_scope")
-_FAMILY = ("identity", "claim_types", "required_tools", "optional_tools", "min_origins", "finality", "min_chains")
-_ID, _VERSION, _METHOD = js(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$"), js(r"^\d+\.\d+\.\d+$"), js(r"^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$")
+_FAMILY = ("identity", "claim_types", "one_tool_of", "optional_tools", "min_origins", "finality", "min_chains")
+_ID, _VERSION, _METHOD = js(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$"), js(r"^\d+\.\d+\.\d+$"), js(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 
 
 def _texts(v: Any, *, empty: bool = True) -> bool:
@@ -46,7 +46,7 @@ def _family_problem(f: Any) -> str | None:
         return "identity"
     if not _texts(f["claim_types"], empty=False) or any(x not in CLAIM_TYPES for x in f["claim_types"]):
         return "claim_types"
-    tools = [f["required_tools"], f["optional_tools"]]
+    tools = [f["one_tool_of"], f["optional_tools"]]
     if not all(map(_texts, tools)) or not _texts(tools[0] + tools[1]) or any(not _METHOD.search(x) for x in tools[0] + tools[1]):
         return "tools"
     if not is_int(f["min_origins"], 1) or not is_int(f["min_chains"], 1) or f["finality"] not in _FINALITY:

@@ -6,7 +6,7 @@ use dsi_contracts::Kind;
 use dsi_contracts::json::{MAX_SAFE_INTEGER, parse};
 use dsi_policy::denials;
 use dsi_policy::paths::resolve_inside;
-use dsi_policy::policy::{DUTIES, Limits, Policy};
+use dsi_policy::policy::{DUTIES, LIFECYCLE_OPERATIONS, Limits, Policy, problems};
 use dsi_policy::principals::Principals;
 use dsi_policy::redaction::{redact, redact_value};
 use dsi_policy::shapes::valid;
@@ -149,6 +149,28 @@ fn the_shipped_policy_keeps_writer_and_verifier_apart() {
     if let Ok(text) = fs::read_to_string(legacy) {
         assert_eq!(text, include_str!("../data/policy.v1.json"));
     }
+}
+
+#[test]
+fn no_policy_lets_a_step_on_github_out_without_a_person() {
+    let shipped: Value = serde_json::from_str(include_str!("../data/policy.v1.json")).unwrap();
+    assert!(problems(&shipped).is_empty());
+    for name in LIFECYCLE_OPERATIONS.into_iter().chain(["pr_submit"]) {
+        assert!(dsi_policy::trust::rule(name).is_some_and(|r| r.person && r.kind == "human-approval"), "{name}");
+        // The broker asks for a signature because of the destination. A policy without one would skip it.
+        for to in [Some(json!(["local-model"])), Some(json!(["github-mock", "local-model"])), Some(json!([])), None] {
+            let mut p = shipped.clone();
+            let o = p["operations"][name].as_object_mut().unwrap();
+            match to {
+                Some(l) => o.insert("destinations".into(), l),
+                None => o.remove("destinations"),
+            };
+            assert_eq!(problems(&p), [format!("operation-approval:{name}")]);
+        }
+    }
+    let mut p = shipped;
+    p["destinations"]["github-mock"]["approval"] = json!(false);
+    assert_eq!(problems(&p).len(), LIFECYCLE_OPERATIONS.len() + 1);
 }
 
 #[test]

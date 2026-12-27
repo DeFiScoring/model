@@ -8,7 +8,7 @@ from typing import Any
 
 from ...core.canonical import digest, sha256
 from ...core.errors import fail
-from ..profiles.tools import DomainTools
+from ..profiles.tools import RECEIPT, DomainTools
 
 Json = dict[str, Any]
 METHOD = "lab.experiment.summary"
@@ -49,9 +49,10 @@ def lab_tool(experiments: Sequence[Mapping[str, Any]]) -> DomainTools:
             fail("drift", "experiment_altered")
         output, units = summary(e, str(request["inputs"].get("model"))) if e is not None else (None, {})
         return {
-            "schema": "dsi.domain-receipt.v1", "method": METHOD, "engine": {"name": "quant-lab", "version": "1", "build_digest": build_digest()},
+            "schema": RECEIPT, "method": METHOD, "engine": {"name": "quant-lab", "version": "1", "build_digest": build_digest()},
             "request_digest": digest(request), "status": "ok" if output else "unknown", "reason": None if output else "experiment_not_found",
-            "output": output, "units": units, "output_digest": digest(output) if output else None, "synthetic": e is None or e["synthetic"],
+            "output": output, "units": units,
+            "notes": [], "basis": "observed", "origin": None, "output_digest": digest(output) if output else None, "synthetic": e is None or e["synthetic"],
         }
 
     return call

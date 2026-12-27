@@ -21,6 +21,7 @@ _WEAKNESS = rx(
     r"|(?:can|could|might|may) (?:be )?(?:stolen|steal|hacked|bypass\w*|manipulat\w+))\b", "i")
 _FORECAST = rx(r"\b(?:will|shall|going to|is expected to|are expected to|is likely to|are likely to|forecasts?|predict\w*)\b", "i")
 _SCENARIO = rx(r"\b(?:scenarios?|simulat\w+|estimat\w+|experiments?|assum\w+|hypothetical\w*|under (?:a|the|this) (?:shock|stress))\b", "i")
+_INCOMPLETE = rx(r"\b(?:incomplete|partial(?:ly)?|not complete|only (?:a )?part|missing|unknown|stale|outdated|invalid)\b", "i")
 _CAUSE = rx(r"\b(?:insiders?|the team|founders?|employees?|hackers?|stole|theft|fraud\w*|criminal\w*)\b", "i")
 _FIGURE = rx(r"(?<![\w.])\d+(?:[.,]\d+)*")
 
@@ -51,10 +52,12 @@ def _numbers(s: str) -> set[str]:
     return {m[0].replace(",", "") for m in _FIGURE.finditer(s)}
 
 
-def guard(claim: Json, kind: str | None, allowed: Sequence[str], used: Sequence[Json], about: Mapping[str, Json], computed: str) -> str | None:
+def guard(
+    claim: Json, kind: str | None, allowed: Sequence[str], used: Sequence[Json], about: Mapping[str, Json], computed: str, results: Sequence[Json] = (),
+) -> str | None:
     """Why a claim that passed ask() is withheld for this specialist, or None.
 
-    computed: the text of the tool results that it cites.
+    computed: the figures of the tool results that it cites. results: their receipts.
     """
     text = units(claim["text"])
     if kind is None or kind not in allowed:
@@ -69,6 +72,10 @@ def guard(claim: Json, kind: str | None, allowed: Sequence[str], used: Sequence[
         return "forecast_as_fact"
     if why := _type_problem(kind, text, used, about):
         return why
+    if any(r["status"] == "partial" for r in results) and not _INCOMPLETE.search(text):
+        return "incomplete_result_not_named"
+    if any(r["basis"] == "scenario" for r in results) and not _SCENARIO.search(text):
+        return "scenario_not_named"
     # ask() accepts a number that any cited passage holds. Beside a tool result, prose must not replace the figure of the tool.
     if kind in ("computed_figure", "scenario_result", "classification") and not _numbers(text) <= _numbers(units(computed)):
         return "figure_differs_from_tool_result"
