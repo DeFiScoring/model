@@ -293,6 +293,22 @@
    "open": "The check is the caller's here too."
   },
   {
+   "file": "native/rust/crates/dsi-domain-tools/src/command.rs",
+   "owner": 214,
+   "needs": "policy",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-domain-tools/src/service.rs",
+   "owner": 214,
+   "needs": "policy",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
    "file": "native/typescript/src/handler.ts",
    "owner": 127,
    "needs": "simulated",
