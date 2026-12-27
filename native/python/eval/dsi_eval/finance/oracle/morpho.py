@@ -152,13 +152,15 @@ def oracle_price(q: Mapping[str, Any]) -> dict[str, Any]:
     """Price of the base token in the quote token, scaled by 10**(36 + quote decimals - base decimals)."""
 
     def side(name: str) -> tuple[int, int, int, int]:
-        s, product, feed_decimals = q[name], 1, 0
+        # The order is the one of price(): assets * feed 1 * feed 2, where every step has to fit.
+        s, feed_decimals = q[name], 0
+        product = whole(s["assets"])
         for feed in s["feeds"]:
             answer = whole(feed["answer"], "price")
             if feed.get("status", "observed") != "observed":
                 raise Unknown("price_not_observed")
             product, feed_decimals = u256(product * answer), feed_decimals + small(feed["decimals"], 0, 36, "decimals")
-        return u256(product * whole(s["assets"])), positive(whole(s["sample"])), small(s["decimals"], 0, 36, "decimals"), feed_decimals
+        return product, positive(whole(s["sample"])), small(s["decimals"], 0, 36, "decimals"), feed_decimals
 
     top, base_sample, base_decimals, base_feeds = side("base")
     bottom, quote_sample, quote_decimals, quote_feeds = side("quote")

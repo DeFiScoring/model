@@ -269,6 +269,19 @@ class Morpho(unittest.TestCase):
         self.assertEqual(answer("morpho.oracle_price", {"base": side(18), "quote": side(6, (0, 8))})["reason"], "division_by_zero")
         self.assertEqual(answer("morpho.oracle_price", {"base": side(18, (0, 8)), "quote": side(6)})["value"]["price"], "0")
 
+    def test_the_oracle_price_multiplies_in_the_order_of_the_contract(self):
+        """price() has assets * feed 1 * feed 2, and each step can overflow. A zero that comes later does not undo it.
+
+        A blind run against the Rust engine found this. The oracle multiplied the assets last.
+        """
+        big, quote = str(2**255 - 1), {"assets": "1", "sample": "1", "decimals": 8, "feeds": []}
+        zero, large = {"answer": "0", "decimals": 8}, {"answer": big, "decimals": 8}
+        for assets, feeds, overflows in (("3", [large, zero], True), ("3", [zero, large], False), ("0", [large, large], False), ("1", [large, zero], False)):
+            out = answer("morpho.oracle_price", {"base": {"assets": assets, "sample": "1", "decimals": 6, "feeds": feeds}, "quote": quote})
+            with self.subTest(assets=assets, feeds=feeds):
+                self.assertEqual(out.get("reason"), "uint256_overflow" if overflows else None)
+                self.assertEqual(out["status"], "unknown" if overflows else "ok")
+
 
 class Measures(unittest.TestCase):
     def test_leverage(self):
