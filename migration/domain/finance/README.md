@@ -43,7 +43,7 @@ All data is synthetic. A frozen answer of the old code shows that the port agree
 | `lending/properties.test.mjs` | `dsi-finance/tests/accounts.rs`, `numbers.rs` |
 | `lending/reference.py`, `markets_reference.py`, `risk/*_reference.py`, `risk/reference.py` | Kept. They are Python and independent of both versions. Their answers are frozen in the vectors |
 | `risk/risk.test.mjs`, `mechanics.test.mjs`, `mechanics2.test.mjs`, `laboratory.test.mjs`, `comparison.test.mjs` | `dsi-risk/tests/figures.rs`, `properties.rs`, `vectors.rs` |
-| `lending/upstream/` | **Open.** It runs lending modules of the website, in JavaScript, against the reference. A Rust crate cannot run them, so the check needs a decision on the boundary between the two products |
+| `lending/upstream/` | **Kept outside Rust**, by a decision of the owner on 2026-12-27. It runs lending modules of the website, in JavaScript, against the reference, and a Rust crate cannot run them. The three files stay where they are. They test the website and the old code, not `dsi-finance`, so they need another home before the old code is removed |
 
 ### A calculation without a score
 
