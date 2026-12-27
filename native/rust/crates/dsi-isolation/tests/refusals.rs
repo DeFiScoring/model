@@ -277,3 +277,27 @@ fn a_copy_of_evaluation_content_is_left_out_under_every_name() {
     // The Go tree leaves out the same ones: `TestACopyOfAHiddenFileReachesNobody`.
     assert_eq!(left_out.into_iter().collect::<Vec<_>>(), ["docs/copy", "eval/none", "eval/x", "own/y"]);
 }
+
+#[test]
+fn a_commit_shows_the_open_paths_of_the_shared_list() {
+    let v: serde_json::Value = serde_json::from_str(include_str!("data/evaluation-paths.v1.json")).unwrap();
+    let list = |k: &str| v[k].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let mut held = list("held");
+    held.retain(|p| !p.contains('\\'));
+    held.extend(["src/evaluation/x.mjs", "Docs/evaluation/x.md", "answer-keyx.md", "y/BLIND/x"].map(String::from));
+    let mut open = [list("open"), list("assistant"), vec!["y/blind".into()]].concat();
+    let files: Vec<_> = held.iter().map(|p| (p.as_str(), Some("canary"))).chain(open.iter().map(|p| (p.as_str(), Some("fine")))).collect();
+    let r = Repo::new(&[&files]);
+    let mut rev = read_revision(&r.path(), &r.shas[0]).unwrap();
+    let hidden = dsi_isolation::service::left_out(&rev.files, &dsi_isolation::service::is_evaluation);
+    rev.files.retain(|p, _| !hidden.contains(p));
+    open.sort();
+    assert_eq!(rev.files.keys().cloned().collect::<Vec<_>>(), open);
+    // Go has the same digest: `TestACommitShowsTheOpenPathsOfTheSharedList`. With another one the runner refuses every job.
+    assert_eq!(tree_digest(&rev.files).unwrap(), "b39b5ef5b5b7c1ddd4de97b3239b3cd247a33b71156d65f50a93b8519d6a89d9");
+    // A path that the runner cannot use refuses the whole commit, whether it would be left out or not.
+    for p in ["eval\\a.md", "x\\a.md", "eval/\u{fc}.md"] {
+        let r = Repo::new(&[&[(p, Some("canary"))]]);
+        assert_eq!(read_revision(&r.path(), &r.shas[0]).unwrap_err().code, "tree_path_unsupported", "{p}");
+    }
+}
