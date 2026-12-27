@@ -37,6 +37,16 @@ python3 migration/stack verify --git . --report /tmp/stack.report.json
 
 `verify` returns 4 when a branch moved, or a pull request was opened, closed or merged. Make a new manifest then.
 
+## Without JavaScript
+
+This copies the combined tree of a rehearsal, removes every JavaScript and Node file from the copy, and runs all checks again. It also names each line of a workflow that needs a removed file.
+
+```bash
+python3 migration/stack/removal.py --tree /tmp/stack/tree --work /tmp/removal --legacy LEGACY --website WEBSITE
+```
+
+It ends with 0 only if nothing fails, nothing is skipped and no workflow names a removed file.
+
 ## What decides
 
 - The result is calculated from the content of the report, and `verify` calculates it again. It cannot pass with a part of the pull requests, a missing check, a skipped test or a missing scenario.
