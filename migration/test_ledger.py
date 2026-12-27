@@ -49,6 +49,14 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(report(index=index).complete(), [])
         self.assertEqual(report({"legacy": {"src/x/b.mjs": A}}, index).complete(), ["src/x/a.mjs: open"])
 
+    def test_after_the_removal_a_later_file_is_known_by_its_claim(self) -> None:
+        later = {"legacy": {"src/x/a.mjs": A, "src/x/b.mjs": A, "src/x/new.mjs": A}}
+        self.assertEqual(report(later, {**INDEX, "src/x/new.mjs": A}).complete(), [])
+        gone = {k: v for k, v in INDEX.items() if not k.endswith(".mjs") and k != "package.json"}
+        self.assertEqual(report(later, gone).complete(), [])
+        # As long as one script is there, a name that nobody knows is a mistake.
+        self.assertIn("does not belong", report(later).problems[0])
+
     def test_a_new_script_belongs_to_the_nearest_issue(self) -> None:
         r = report(index={**INDEX, "src/x/new.mjs": A, "src/y/c.mjs": A})
         self.assertEqual([(p, row.issue) for p, row in r.files.items() if row.state == "open"], [("src/x/new.mjs", 109), ("src/y/c.mjs", 111)])
