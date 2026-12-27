@@ -275,3 +275,18 @@ fn a_seizure_names_only_the_releases_that_were_read() {
     assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.6"))).unwrap_err(), "unsupported_release");
     abstains("lending.aave.seizure", put(q, "debt.price", Value::Null), "missing_price");
 }
+
+#[test]
+fn a_wrong_factor_is_an_error_and_not_a_missing_price() {
+    // 100 units of debt at 1, and one unit of collateral. With a factor of 80 percent it has to be worth 125.
+    let one = json!({ "price": "100000000", "scale": "1000000" });
+    let q = |factor: &str, balance: &str| {
+        let asset = json!({ "balance": balance, "scale": "1000000", "liquidate_factor": factor });
+        let v = json!({ "principal": "100000000", "borrow_index": "1000000000000000", "base": one, "asset": asset });
+        let v = put(put(call("lending.comet.first_safe_price", v), "chain_id", json!("eip155:1")), "evidence.0.chain_id", json!("eip155:1"));
+        ask(&v).map(|a| a.result)
+    };
+    assert_eq!(q("800000000000000000", "1000000").unwrap(), json!({ "outcome": "price", "price": "12500000000" }));
+    assert_eq!(q("800000000000000000", "0").unwrap(), json!({ "outcome": "no_price_is_enough", "price": null }));
+    assert_eq!(q("1000000000000000001", "1000000").unwrap_err(), "bad_factor");
+}
