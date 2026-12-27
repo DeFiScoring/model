@@ -1,0 +1,57 @@
+"""Gives finished experiments to the forecasting specialist, in the form of a tool receipt. It computes nothing new."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from ...core.canonical import digest, sha256
+from ...core.errors import fail
+from ..profiles.tools import DomainTools
+
+Json = dict[str, Any]
+METHOD = "lab.experiment.summary"
+
+
+def build_digest() -> str:
+    """Digest of the code of this package. A result names the code that made it."""
+    return digest({p.name: sha256(p.read_bytes()) for p in sorted(Path(__file__).parent.glob("*.py"))})
+
+
+def _text(v: float | None) -> str | None:
+    return None if v is None else f"{v:.6f}"
+
+
+def summary(experiment: Mapping[str, Any], model: str) -> tuple[Json, Json]:
+    """(output, units). The unit says "research estimate", so no figure stands alone as a fact."""
+    r = experiment["models"].get(model)
+    if r is None or r["gain_over_best_baseline"] is None:
+        fail("usage", "no_candidate_with_this_name")
+    measure, gain = experiment["measure"], r["gain_over_best_baseline"]
+    best = experiment["best_baseline"]
+    figures = {
+        "candidate_error": _text(r[measure]), "baseline_error": _text(experiment["models"][best][measure]),
+        "gain": _text(gain["mean"]), "gain_low": _text(gain["low"]), "gain_high": _text(gain["high"])}
+    output = {"experiment": experiment["family"], "candidate": model, "baseline": best, "measure": measure, "verdict": r["verdict"], **figures}
+    return output, dict.fromkeys(figures, "(research estimate)")
+
+
+def lab_tool(experiments: Sequence[Mapping[str, Any]]) -> DomainTools:
+    """call(request) for run_specialist(). The request names one experiment by its digest and one model."""
+    by = {e["digest"]: e for e in experiments}
+
+    def call(request: Json) -> Json:
+        if request["method"] != METHOD:
+            fail("usage", "method_of_another_tool")
+        e = by.get(request["inputs"].get("experiment"))
+        if e is not None and digest({k: v for k, v in e.items() if k != "digest"}) != e["digest"]:
+            fail("drift", "experiment_altered")
+        output, units = summary(e, str(request["inputs"].get("model"))) if e is not None else (None, {})
+        return {
+            "schema": "dsi.domain-receipt.v1", "method": METHOD, "engine": {"name": "quant-lab", "version": "1", "build_digest": build_digest()},
+            "request_digest": digest(request), "status": "ok" if output else "unknown", "reason": None if output else "experiment_not_found",
+            "output": output, "units": units, "output_digest": digest(output) if output else None, "synthetic": e is None or e["synthetic"],
+        }
+
+    return call
