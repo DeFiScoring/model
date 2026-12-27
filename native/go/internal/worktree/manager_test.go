@@ -214,7 +214,7 @@ func TestAHaltStopsARunningExecution(t *testing.T) {
 	w := newWorld(t)
 	w.add("a")
 	returned := make(chan struct{})
-	err := w.with("a", "wt.1", writer, 600*time.Millisecond, func(ctx context.Context, j *orchestration.Job) {
+	err := w.with("a", "wt.1", writer, 3*time.Second, func(ctx context.Context, j *orchestration.Job) {
 		defer close(returned)
 		tree, err := w.m.Open(ctx, j, w.repo)
 		check(t, err)
@@ -242,12 +242,13 @@ func TestAHaltStopsARunningExecution(t *testing.T) {
 
 func TestALostLeaseStopsTheExecutionAndTheNextWriterHasItsOwnTree(t *testing.T) {
 	t.Parallel()
+	const ttl = 3 * time.Second
 	w := newWorld(t)
 	w.add("a")
 	w.add("b")
 	var old *Tree
 	stopped := make(chan struct{})
-	err := w.with("a", "wt.1", writer, 900*time.Millisecond, func(ctx context.Context, j *orchestration.Job) {
+	err := w.with("a", "wt.1", writer, ttl, func(ctx context.Context, j *orchestration.Job) {
 		defer close(stopped)
 		tree, err := w.m.Open(ctx, j, w.repo)
 		check(t, err)
@@ -264,7 +265,7 @@ func TestALostLeaseStopsTheExecutionAndTheNextWriterHasItsOwnTree(t *testing.T) 
 	})
 	refused(t, err, "wrong_state")
 	<-stopped
-	time.Sleep(900 * time.Millisecond) // the lease of the authority was not given back, because the step could still run
+	time.Sleep(ttl) // the lease of the authority was not given back, because the step could still run
 	err = w.with("b", "wt.1", later, time.Minute, func(ctx context.Context, j *orchestration.Job) {
 		tree, err := w.m.Open(ctx, j, w.repo)
 		check(t, err)
