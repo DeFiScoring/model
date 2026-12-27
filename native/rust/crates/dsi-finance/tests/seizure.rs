@@ -83,6 +83,21 @@ fn what_is_left_is_worth_a_thousand_or_nothing() {
 }
 
 #[test]
+fn at_a_limit_nothing_is_cut_down_to_it() {
+    // 1000 units and the smallest part of one, at 3. Their value is cut to 3000, which is half of the whole debt and not above it.
+    let mut c = call(10 * ETHER, 0, WAD * 97 / 100, 0);
+    c.debt = Debt { balance: n(1_000 * ETHER + 1), decimals: 18, price: Some(n(300_000_000)) };
+    (c.total_debt_base, c.debt_to_cover) = (n(6_000 * 100_000_000), n(2_000 * ETHER));
+    assert_eq!(done(&c).debt_left, U256::ZERO);
+    // 1000.000001 of debt are worth 0.500000 units of 6 decimals, with 5 percent on top 0.525000. That is all there is, and enough.
+    let mut c = call(525_000, 0, WAD * 9 / 10, 0);
+    c.collateral.decimals = 6;
+    (c.debt.balance, c.debt_to_cover) = (n(1_000_000_001), n(1_000_000_001));
+    let s = done(&c);
+    assert_eq!((s.repaid, s.seized, s.collateral_left), (n(1_000_000_001), n(525_000), U256::ZERO));
+}
+
+#[test]
 fn a_call_without_effect_says_why() {
     assert_eq!(seizure(&call(ETHER, 100, WAD, 100)).unwrap(), Outcome::Healthy);
     for (ether, debt, offered) in [(0, 100, 100), (ETHER, 0, 100), (ETHER, 100, 0)] {
