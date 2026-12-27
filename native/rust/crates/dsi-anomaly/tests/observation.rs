@@ -2,7 +2,8 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // a test may fail loudly
 mod common;
 use common::{at, dev, find, mark};
-use dsi_anomaly::observation::{ChainEvent, Draft, Record, Time, fixed, ppm, read};
+use dsi_anomaly::config::Config;
+use dsi_anomaly::observation::{Block, Chain, ChainEvent, Draft, Observation, Record, Time, fixed, ppm, read};
 use dsi_anomaly::parts;
 use dsi_anomaly::robust::{Estimator, Half, center, limit, median, median_level, mode, spread_limit};
 use dsi_anomaly::synthetic::{FAMILIES, between};
@@ -205,4 +206,57 @@ fn time_is_strict_utc_and_keeps_its_spelling() {
         }
     }
     assert!(valid > 2_000);
+}
+#[test]
+fn a_moment_can_always_show_its_milliseconds() {
+    for (ms, want) in [(1_768_003_200_000, "2026-01-10T00:00:00.000Z"), (1_768_003_200_001, "2026-01-10T00:00:00.001Z")] {
+        let t = Time::long(ms);
+        assert_eq!((t.to_string().as_str(), Time::parse(want)), (want, Some(t)));
+    }
+    assert_eq!(Time::at(1_768_003_200_000).to_string(), "2026-01-10T00:00:00Z");
+}
+#[test]
+fn names_and_hashes_have_one_spelling() {
+    let o = find(&dev("reorganization").records, |_| true);
+    let named = |name: &str| Draft::Observation(Observation { provider: name.into(), ..o.clone() }).read().is_ok();
+    for (name, good) in
+        [("feed.B2", true), ("a", true), ("feed.b?", false), ("feed.b.?", false), ("feed..b", false), ("feed.", false), (".feed", false), ("feeD", false)]
+    {
+        assert_eq!(named(name), good, "{name}");
+    }
+    let hashed = |hash: &str| {
+        let block = o.block.clone().map(|b| Block { hash: hash.into(), ..b });
+        Draft::Observation(Observation { block, ..o.clone() }).read().is_ok()
+    };
+    for (hash, good) in [("0x0123abcd", true), ("0x0123abc", false), ("0x0123abcg", false), ("0x0123ABCD", false), ("0123abcd", false)] {
+        assert_eq!(hashed(hash), good, "{hash}");
+    }
+    assert!(hashed(&format!("0x{}", "a".repeat(64))) && !hashed(&format!("0x{}", "a".repeat(65))));
+    let replay = |name: &str| Config { replay_source: name.into(), ..Config::default() }.checked().is_ok();
+    for (name, good) in [("abc", true), ("a.b-1", true), ("ab", false), ("1ab", false), ("a_b", false), ("aBc", false)] {
+        assert_eq!(replay(name), good, "{name}");
+    }
+    assert!(replay(&"a".repeat(64)) && !replay(&"a".repeat(65)));
+}
+#[test]
+fn a_record_belongs_to_the_network_that_it_names() {
+    let x = dev("reorganization");
+    let o = Observation { network: "net.other".into(), ..find(&x.records, |_| true) };
+    let c = Chain { network: "net.third".into(), ..mark(&x.records, ChainEvent::Head) };
+    assert_eq!([Draft::Observation(o).network(), Draft::Chain(c).network()], ["net.other", "net.third"]);
+}
+#[test]
+fn halves_round_up_and_keep_their_sign_in_json() {
+    assert_eq!([1, 2, -1, -3].map(|n| Half::halves(n).round()), [1, 1, 0, -1]);
+    for (n, text) in [(5, "2.5"), (-5, "-2.5"), (-1, "-0.5"), (6, "3")] {
+        assert_eq!(serde_json::to_string(&Half::halves(n)).unwrap(), text);
+        assert_eq!(serde_json::from_str::<Half>(text).unwrap(), Half::halves(n));
+    }
+}
+#[test]
+fn a_spread_limit_is_the_next_whole_number_and_never_wraps() {
+    let std = |devs: &[i64]| spread_limit(devs, Estimator::Std, 1);
+    // The roots of 4 and 9 are whole. The mean square of the third is 29 / 6, above 4.
+    assert_eq!([std(&[2, 2]), std(&[3, 3]), std(&[2, 2, 2, 2, 2, 3])], [2, 3, 3]);
+    assert_eq!(spread_limit(&[1 << 61], Estimator::Mad, 6), i64::MAX);
 }

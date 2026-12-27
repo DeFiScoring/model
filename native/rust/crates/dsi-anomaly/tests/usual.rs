@@ -146,3 +146,17 @@ fn two_sources_are_compared_when_they_read_within_half_a_tick() {
     let known = |late| pair(0, late).subjects[SUBJECT].divergence_ppm.is_some();
     assert_eq!([known(TICK / 2), known(TICK / 2 + 1)], [true, false]);
 }
+#[test]
+fn an_offset_must_be_larger_than_its_own_spread() {
+    // The middle of the two feeds stays at one hundred million units, so each is exactly `d` parts per million from it.
+    let of = |usual: i128| {
+        let distances: Vec<i128> = (0..40).map(|i| usual + if i % 2 == 0 { 1 } else { -1 }).collect();
+        let side = |sign: i128| readings(&distances.iter().map(|d| 100_000_000 + sign * 100 * d).collect::<Vec<_>>());
+        let c = side(1).into_iter().map(|o| Observation { id: format!("{}.c", o.id), provider: "feed.c".into(), upstream: Some("up.three".into()), ..o });
+        let rows = side(-1).into_iter().chain(c).map(Draft::Observation);
+        let got = learned(rows, &json!({ "k": 5_000 }));
+        ["feed.b", "feed.c"].map(|f| got.subjects[SUBJECT].providers[f].offset_ppm)
+    };
+    // The median deviation is 1, and 5,000 * 1.4826 is 7,413.
+    assert_eq!([of(7_413), of(7_414)], [[0, 0], [-7_414, 7_414]]);
+}

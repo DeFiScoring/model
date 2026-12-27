@@ -465,3 +465,23 @@ fn a_final_block_that_an_unrelated_reorganization_replaced_is_not_cited() {
     h.chain().reorgs[0].orphaned = vec![hash, last];
     assert_eq!(h.kinds(), ["chain_incident/finalized_block_replaced"]);
 }
+#[test]
+fn without_a_known_distance_nobody_disagrees_and_two_movers_need_no_excuse() {
+    const SCALE: [&str; 1] = ["insufficient_evidence/no_comparison_scale"];
+    let mut h = flat(&FIVE[..2]);
+    h.subject().divergence_ppm = None;
+    assert_eq!(h.kinds(), SCALE);
+    shift(&mut h, "feed.b", 10 * USUAL);
+    assert_eq!(h.kinds(), SCALE);
+    // Both moved, and neither has read near the other.
+    ["feed.a", "feed.b"].into_iter().for_each(|f| shift(&mut h, f, 0));
+    ["feed.a", "feed.b"].into_iter().for_each(|f| set(&mut h, f, 0, USUAL + 1));
+    time(&mut h, "feed.b", 0, T - TICK / 2 - 1);
+    assert_eq!(h.kinds(), SCALE);
+}
+#[test]
+fn a_source_with_too_little_history_does_not_contradict_one_with_the_same_level() {
+    let mut h = flat(&FIVE[..2]);
+    h.feed("feed.b").sufficient = false;
+    assert!(!h.kinds().contains(&"unknown/conflicting_sources".to_owned()), "{:?}", h.kinds());
+}

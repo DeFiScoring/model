@@ -317,3 +317,21 @@ fn a_subject_without_calibration_still_cites_the_newest_readings() {
     let f = named(&v, "insufficient_evidence/no_calibration");
     assert_eq!(ids(f, "reading"), ["a", "b", "c", "d"].map(|p| format!("obs.one.{p}.120")), "tick 30 after 90 of calibration");
 }
+#[test]
+fn a_height_that_is_no_longer_stored_counts_as_the_first_block() {
+    let mut h = relaxed(2);
+    for s in h.chain().sources.values_mut() {
+        let rise = newest(&s.finalized).rise;
+        s.head.retain(|m| m.known > rise);
+        s.lost[0] = Some(rise);
+    }
+    let tops: BTreeSet<i64> = h.sources().map(|s| newest(&s.head).top).collect();
+    let [top] = tops.into_iter().collect::<Vec<_>>()[..] else { panic!("both nodes report one chain") };
+    assert_eq!(h.config.finality_missed, 2);
+    h.rhythm().wait_ms = Half::whole(0);
+    // From -1, one below the first block, to the top: exactly two updates, or half a block short of them.
+    h.rhythm().step_blocks = Half::halves(top + 1);
+    assert!(late(&h));
+    h.rhythm().step_blocks = Half::halves(top + 2);
+    assert!(!late(&h));
+}
