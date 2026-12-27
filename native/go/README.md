@@ -1,0 +1,48 @@
+# Go engineering services
+
+Issues: [#121](https://github.com/DeFiScoring/model/issues/121), [#122](https://github.com/DeFiScoring/model/issues/122), [#123](https://github.com/DeFiScoring/model/issues/123). Programme: [#107](https://github.com/DeFiScoring/model/issues/107).
+
+```bash
+cd native/go
+go vet ./... && go test -race ./...
+go run ./cmd/dsi-engineering help
+```
+
+You need Go 1.27, a C compiler and Git. After `go mod download` everything runs offline.
+
+| Package | Purpose | Replaces |
+|---|---|---|
+| `internal/wire` | Canonical bytes, digests, typed failures, contract validation, private state paths | `src/lib`, `src/contracts`, the checks in `src/repo/check.mjs` |
+| `internal/gitread` | Read-only access to Git objects, until `dsi-git` (#109) serves them | `src/git` |
+| `internal/bridge` | Bounded calls to the Rust authority and the Python services | New |
+| `internal/jsre` | The old text rules with their exact meaning | The regular expressions of Node |
+| `internal/githubsnapshot` | GitHub text without secrets | `src/connectors/github` |
+
+## Rules
+
+- **Go never authorizes.** Every consequential step asks `bridge.Authority`. Without a configured service, `bridge.None` refuses it.
+- **No write access to GitHub.** The lifecycle runs against a simulator only.
+- No financial calculation, inference or signature policy lives here.
+- An answer of a service counts only when it repeats the request ID and the digest of the input. After a timeout or a crash nobody knows whether the service acted, so the caller reconciles and does not repeat.
+
+## Known answers
+
+`testdata/*.json` holds inputs with the answers of the first implementation. `source` names its revision. The program that wrote them is not in the repository, because it is JavaScript. Each input is in the file, so anyone can ask the old code again.
+
+These vectors found one mistake in the port: the expression engine counts `é` as a part of a word, so a token right after it stayed in the text.
+
+## Differences from the first implementation
+
+| Input | Before | Now |
+|---|---|---|
+| A repeated key in JSON | The last one counted | Refused |
+| A whole number that a reader would round | Rounded in silence | Refused |
+| Text that is not valid Unicode, in a digest | Escaped or replaced | Refused |
+
+## Limits
+
+- The schemas and exit codes come straight from `contracts/`, which is a small Go module for that purpose (#108).
+- `bridge` speaks version 1 of the shared process protocol (`migration/contracts`). Commands of the authority and their fields are still a draft until #114 publishes them. No real authority or Python service has answered yet. The tests use a stand-in.
+- `dsi-engineering serve` answers `cli.run` for the `dsi` command (#109). The schemas `dsi.cli-call.v1` and `dsi.cli-result.v1` are not published yet.
+- `wire.ParseStrict` is for messages and new documents. `wire.Parse` reads old documents, whose digests must not change.
+- The CI workflow does not run these tests yet. That file belongs to #110.
