@@ -296,8 +296,11 @@ fn the_audit_check_lets_writers_in_between_its_parts() {
     h.a().tx(NORMAL, |_, _| (0..1300).try_for_each(|_| h.a().audit(json!({ "at": 1, "event": "synthetic", "code": "allowed" })).map(|_| ()))).unwrap();
     let mut w = other(&h, json!({ "do": "write", "ms": 1 }));
     w.line();
-    let mut between = 0;
-    for _ in 0..60 {
+    let (mut between, mut checks) = (0, 0);
+    // A slow machine can keep the other process from writing for longer than sixty checks take.
+    let until = Instant::now() + Duration::from_secs(30);
+    while checks < 60 || (between == 0 && Instant::now() < until) {
+        checks += 1;
         let before = h.a().floor().unwrap().audit_seq;
         let v = h.a().verify_audit().unwrap().to_value();
         assert_eq!(v["ok"], true);
