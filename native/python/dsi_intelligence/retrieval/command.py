@@ -20,7 +20,7 @@ from .vectors import build_vectors, finite_number
 NAME = "retrieval"
 SUMMARY = (
     "Compare retrieval arms on the synthetic development set: retrieval bench [--models FILE.json] [--rows] | retrieval scenarios [--rows] | "
-    "retrieval independent [--rows] | retrieval scale [--passages N]"
+    "retrieval independent [--rows] | retrieval support [--rows] | retrieval scale [--passages N]"
 )
 
 _ARMS = {
@@ -69,6 +69,31 @@ async def _independent(rows: bool) -> dict[str, Any]:
             for label in ("lexical", "exact+lexical", "exact+lexical+hashed", "+symbol")
         }
     return {"schema": "dsi.retrieval-independent-bench.v1", "dataset": digest(INDEPENDENT), "halves": halves}
+
+
+#: The same questions, passages, time and k for each. The last two use the rules of demands.py.
+_SUPPORT = {
+    "lexical": {"arms": ["lexical"]}, "default": {}, "+hashed": {"arms": ["exact", "lexical", "hashed"]}, "demands": {"demands": True},
+    "demands+hashed": {"demands": True, "arms": ["exact", "lexical", "hashed"]},
+}
+
+
+async def _support(rows: bool) -> dict[str, Any]:
+    """How well each setting knows that nothing answers a question. See ABSTENTION.md."""
+    from ..knowledge.release.exclusion import exclusion_list
+    from .bench.corpus import REVISION, load_cases, pools_of
+    from .bench.support import SETS, evaluate_support, gate_problems
+
+    sets: dict[str, Any] = {}
+    for name, file in SETS.items():
+        cases, sets[name] = load_cases(file), {}
+        for label, config in _SUPPORT.items():
+            r = create_retriever(**pools_of(cases, exclusion_list(version="support")), config={**config, "cache_size": 0})
+            out = await evaluate_support(r, questions=cases["questions"], revision=REVISION, as_of="2026-03-01T00:00:00Z")
+            if not rows:
+                del out["rows"]
+            sets[name][label] = {**out, "misses": gate_problems(out)}
+    return {"schema": "dsi.retrieval-support-bench.v1", "sets": sets}
 
 
 def _whole_number(text: str) -> int | None:
@@ -160,11 +185,13 @@ async def run(argv: Sequence[str], io: Any) -> int:
             out = await _scenarios(rows)
         case ["independent"] if models is None and passages is None:
             out = await _independent(rows)
+        case ["support"] if models is None and passages is None:
+            out = await _support(rows)
         case ["scale"] if models is None and not rows:
             out = await _scale(passages)
         case ["bench"] if passages is None:
             out = await _bench(models, rows)
         case _:
-            fail("usage", "unknown_action", "bench, scenarios, independent or scale")
+            fail("usage", "unknown_action", "bench, scenarios, independent, support or scale")
     io.out(pretty(out))
     return EXIT["ok"]

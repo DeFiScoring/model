@@ -39,7 +39,7 @@ ARMS = ("exact", "lexical", "hashed", "learned", "symbol", "entity")
 DEFAULTS: Mapping[str, Any] = MappingProxyType({
     "arms": ["exact", "lexical"], "depth": 50, "rrf": 60, "rerank_depth": 20, "max_per_source": 3, "max_pool_share": 0.7, "min_coverage": 0.45,
     "min_similarity": 0.6, "min_rerank": None, "max_opposing": 2, "absent_weight": 0.5, "names": True, "answer_form": True, "parts": True,
-    "demands": False, "cache_size": 256,
+    "demands": False, "demand_coverage": 0.35, "cache_size": 256,
 })
 _NOW: Any = object()
 _NO_FILTERS: Mapping[str, Any] = MappingProxyType({})
@@ -160,8 +160,10 @@ class Retriever:
     def _pinned(self) -> str:
         """Digest of everything besides the passages that decides an order."""
         r, e = self._reranker, self._embedder
+        # A rule that is off leaves no trace, so the keys stay those of the reference.
+        cfg = {k: v for k, v in self.config.items() if self.config["demands"] or not k.startswith("demand")}
         return digest({
-            "cfg": self.config, "reranker": None if r is None else {"name": r.name, "version": r.version}, "embedder": None if e is None else pin_of(e),
+            "cfg": cfg, "reranker": None if r is None else {"name": r.name, "version": r.version}, "embedder": None if e is None else pin_of(e),
             "vectors": [[k, v["model"], v["scope"]] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
         })
 
@@ -295,6 +297,8 @@ class Retriever:
         index, names = self._index_of(name, docs), part["names"] if cfg["names"] else []
         form = answer_form(query) if cfg["answer_form"] else None
         demands = demands_of(query) if cfg["demands"] else []
+        # With demands, words only have to show the subject. The demands decide about the rest.
+        enough = cfg["demand_coverage"] if cfg["demands"] else cfg["min_coverage"]
         strict = cfg["names"] and "exact" in cfg["arms"] and len(literals(query)) > 0
         lists = await self._arms(name, index, docs, part, scope, degraded, signal, linked)
         ranked = fuse(docs, lists, constant=cfg["rrf"], depth=cfg["depth"])
@@ -305,15 +309,16 @@ class Retriever:
         for x in ranked[: cfg["depth"]]:
             i = x["i"]
             covered, match, close = index.coverage(query, i, cfg["absent_weight"]), exact.get(i, 0), similar.get(i, 0)
-            about = index.about(query, i, cfg["absent_weight"]) >= cfg["min_coverage"]
+            about = index.about(query, i, cfg["absent_weight"]) >= enough
             # A passage about another version, or one without a number for "how many", does not answer, however many words it shares.
             holds = index.holds(names, i) and (form is None or form(docs[i]["text"]))
-            unmet = [d.kind for d in demands if not d.met(docs[i]["text"])]
             if cfg["min_rerank"] is not None:
                 supported = "rerank" in x and x["rerank"] >= cfg["min_rerank"]
             else:
-                worded = (match == 1 or covered >= cfg["min_coverage"]) and about
+                worded = (match == 1 or covered >= enough) and about
                 supported = holds and not (strict and match == 0) and (worded or close >= cfg["min_similarity"])
+            # Most passages fail before, and these tests read every sentence.
+            unmet = [d.kind for d in demands if not d.met(docs[i]["text"])] if supported or (holds and about) else []
             missing, supported, holds = unmet if supported else [], supported and not unmet, holds and not unmet
             out.append({
                 # A rank says nothing about the other pool. How much of the query a passage covers does, so the merge uses both.
