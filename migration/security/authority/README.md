@@ -143,36 +143,43 @@ A halt after that load took 2.8 ms. The process used at most 13 MB.
 ## Limits
 
 - A process of the same system user can read and change the files directly (D12). Run the authority as another user than the agents. Nothing here checks that.
-- Nothing calls the service yet. The callers in Go and Python show in their own tests that they ask it.
+- The callers in Go and Python are in their own pull requests, with their own tests.
 - Existing state of the JavaScript is not imported here. #116 does that.
 
 - Redaction lowers the harm of a leak and is no boundary. See the module text for what passes.
 - Only test identities work. `environment` must be `test`, as before.
 - The author of the code wrote these tests. #114 asks for an independent security review, and none has happened yet.
 
-## Tests that other issues have to port
+## Tests that other issues ported
 
-These parts of four JavaScript test files drive other services. The parity ledger keeps the files open until each issue names its own test.
+These parts of three JavaScript test files drive other services. Each was compared with its counterpart by its assertions. The Go and Python tests ran with the program of this branch.
 
-| Issue | File below `test/authority` | Test |
-|---|---|---|
-| #117 | `integration.test.mjs` | knowledge: an unsigned or self-made admission is refused, a signed one is admitted once |
-| #117 | `release.test.mjs` | a record that a person admitted through the ledger can be released, and says that it was checked |
-| #117, #118, #119, #122 and #123 each bring their own part | `paths.test.mjs` | every place that acts on a decision is listed with what it needs |
-| #118 | `integration.test.mjs` | memory: an experience is admitted once by a registered person |
-| #118 | `programme.test.mjs` | research: a queue that never asks who decided does not close a gap with a signature |
-| #118 | `programme.test.mjs` | research: only a signed decision of a person who did not write the answer closes a gap, once |
-| #118 | `programme.test.mjs` | research: code keeps a model from closing a gap, whatever the trust policy says |
-| #119 | `integration.test.mjs` | hosted stub: a consent stays used after a restart, and a timeout is not repeated |
-| #122 | `integration.test.mjs` | scheduler: reviews need a signature, for this task, and are recorded as what they are |
-| #122 | `integration.test.mjs` | scheduler: a receipt of a verifier whose key or name was withdrawn counts for nobody |
-| #122 | `integration.test.mjs` | scheduler: two names of one reviewer are still one review |
-| #122 | `integration.test.mjs` | scheduler: only a person settles a disagreement, once |
-| #122 | `integration.test.mjs` | scheduler: a reviewer does not settle their own disagreement under a second name |
-| #122 | `integration.test.mjs` | scheduler: a person signs what happened to an unfinished write, and nobody can state it otherwise |
-| #122 | `integration.test.mjs` | scheduler: a settlement that somebody else overtook is not recorded as this one |
-| #122 | `integration.test.mjs` | scheduler: a settlement by another person does not count for one that failed without a refusal |
-| #122 | `integration.test.mjs` | scheduler: a restored store that somebody else adopted first is not adopted twice |
-| #122 | `integration.test.mjs` | scheduler: a store that was opened without the check never yields a signed review |
-| #122 | `integration.test.mjs` | scheduler: a restored task store is adopted by a signed decision |
-| #122 | `paths.test.mjs` | each step of the lifecycle has its own operation, and the owner can give each to other people |
+| Issue | File below `test/authority` | Test | Native test |
+|---|---|---|---|
+| #114 | `paths.test.mjs` | every place that acts on a decision is listed with what it needs | **Open.** Written when the services are on `main`, because it has to read all of them |
+| #114 | `queue.test.mjs` | stop: a write that ends early does not cut a refusal | **Open.** Written when the services are on `main`, because it has to read all of them |
+| #114 | `services.test.mjs` | receipt keys come from the same policy | **Open.** Written when the services are on `main`, because it has to read all of them |
+| #114 | `services.test.mjs` | submission: author, verifier, other bundle and lost replies | **Open.** Written when the services are on `main`, because it has to read all of them |
+| #117 | `integration.test.mjs` | knowledge: an unsigned or self-made admission is refused, a signed one is admitted once | `native/python/tests/approvals/`: `test_a_signed_admission_is_written_once_and_its_record_can_be_released`, `test_an_admission_without_a_fitting_signature_writes_nothing` |
+| #117 | `release.test.mjs` | a record that a person admitted through the ledger can be released, and says that it was checked | `native/python/tests/approvals/`: `test_a_signed_admission_is_written_once_and_its_record_can_be_released` |
+| #118 | `integration.test.mjs` | memory: an experience is admitted once by a registered person | `native/python/tests/approvals/`: `test_an_experience_is_admitted_once_by_a_registered_person` |
+| #118 | `programme.test.mjs` | research: a queue that never asks who decided does not close a gap with a signature | `native/python/tests/approvals/`: `test_a_service_that_never_asked_who_decided_is_not_recorded_as_signed` |
+| #118 | `programme.test.mjs` | research: only a signed decision of a person who did not write the answer closes a gap, once | `native/python/tests/approvals/`: `test_a_gap_is_closed_once_by_a_signed_review`, `test_no_signature_a_foreign_signature_and_an_author_who_approves_are_refused` |
+| #119 | `integration.test.mjs` | hosted stub: a consent stays used after a restart, and a timeout is not repeated | **Open.** The Python stub remembers used consents only in its own process and does not ask the authority. A real transfer is refused in any case |
+| #122 | `integration.test.mjs` | scheduler: a person signs what happened to an unfinished write, and nobody can state it otherwise | `native/go/internal/orchestration/service_test.go`: `TestAPersonSignsWhatHappenedToAnUnfinishedWrite` |
+| #122 | `integration.test.mjs` | scheduler: a receipt of a verifier whose key or name was withdrawn counts for nobody | `native/go/internal/orchestration/service_test.go`: `TestAWithdrawnVerifierCountsForNobody` |
+| #122 | `integration.test.mjs` | scheduler: a restored store that somebody else adopted first is not adopted twice | `native/go/internal/orchestration/service_test.go`: `TestARestoredStoreIsNotAdoptedTwice` |
+| #122 | `integration.test.mjs` | scheduler: a restored task store is adopted by a signed decision | `native/go/internal/orchestration/service_test.go`: `TestARestoredStoreIsAdoptedByASignedDecision` |
+| #122 | `integration.test.mjs` | scheduler: a reviewer does not settle their own disagreement under a second name | `native/go/internal/orchestration/service_test.go`: `TestAReviewerDoesNotSettleUnderASecondName` |
+| #122 | `integration.test.mjs` | scheduler: a settlement by another person does not count for one that failed without a refusal | `native/go/internal/orchestration/service_test.go`: `TestASettlementCountsOnlyForWhoMadeIt` |
+| #122 | `integration.test.mjs` | scheduler: a settlement that somebody else overtook is not recorded as this one | `native/go/internal/orchestration/service_test.go`: `TestAnOvertakenSettlementIsNotRecorded` |
+| #122 | `integration.test.mjs` | scheduler: a store that was opened without the check never yields a signed review | `native/go/internal/orchestration/service_test.go`: `TestAStoreWithoutTheCheckNeverYieldsASignedReview` |
+| #122 | `integration.test.mjs` | scheduler: only a person settles a disagreement, once | `native/go/internal/orchestration/service_test.go`: `TestOnlyAPersonSettlesADisagreementOnce` |
+| #122 | `integration.test.mjs` | scheduler: reviews need a signature, for this task, and are recorded as what they are | `native/go/internal/orchestration/service_test.go`: `TestReviewsNeedASignatureForThisTask` |
+| #122 | `integration.test.mjs` | scheduler: two names of one reviewer are still one review | `native/go/internal/orchestration/service_test.go`: `TestTwoNamesOfOneReviewerAreOneReview` |
+
+What differs:
+
+- **Verifier.** A receipt has no signature of its own any more. The verifier signs a decision that names the digest of the receipt, so nobody else can bring the receipt in. A withdrawn key or name then refuses the decision itself.
+- **Settlement.** The old adapter guessed from the events whose settlement the store had taken. The Go store knows how its own change ended, so the five cases of the guess became two: somebody else settles first, and the store fails after the approval was used.
+- **Gap.** The rules for a second account of one person and for a changed policy are tested here, in `tests/ledger.rs`. The rule that only released records close a gap is tested with the queue, in `native/python/tests/research/test_research.py`.

@@ -271,7 +271,10 @@
   },
   {
    "legacy": "test/authority/paths.test.mjs#each step of the lifecycle has its own operation, and the owner can give each to other people",
-   "moves": "The scheduler, #122. The operations exist here."
+   "native": [
+    "each_step_of_the_lifecycle_has_its_own_operation_for_a_person",
+    "an_operation_that_the_policy_does_not_name_is_not_allowed"
+   ]
   },
   {
    "legacy": "test/authority/paths.test.mjs#an abstention is signed, says nothing in favour, and cannot be passed off as a review",
@@ -337,7 +340,9 @@
   },
   {
    "legacy": "test/authority/programme.test.mjs#research: code keeps a model from closing a gap, whatever the trust policy says",
-   "moves": "The research service, #118"
+   "native": [
+    "no_model_closes_a_gap_whatever_the_policy_says"
+   ]
   },
   {
    "legacy": "test/authority/release.test.mjs#a record that a person admitted through the ledger can be released, and says that it was checked",
