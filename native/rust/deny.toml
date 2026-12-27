@@ -11,6 +11,8 @@ unmaintained = "all"
 [licenses]
 allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Zlib"]
 unused-allowed-license = "allow"
+# It holds tables of the Unicode standard. Only the compiler uses it, so no program contains it.
+exceptions = [{ allow = ["Unicode-3.0"], crate = "unicode-ident" }]
 # The licence of this repository itself is a decision of the owner.
 private = { ignore = true }
 
