@@ -189,12 +189,12 @@ class Search(unittest.TestCase):
         old = legacy.call([{"module": "benchmarks/scaling/search.mjs", "export": "corpus", "args": list(c)} for c in cases])
         self.assertEqual([search.corpus(*c) for c in cases], [r["ok"] for r in old])
         self.assertEqual(digest(old[2]["ok"]), CORPUS_20)
-        text = (ROOT / "benchmarks/scaling/search.mjs").read_text("utf-8")
+        text = (legacy.REPO / "benchmarks/scaling/search.mjs").read_text("utf-8")
         self.assertEqual(json.loads(re.search(r"const QUESTIONS = (\[.*?\]);", text)[1]), list(search.QUESTIONS))
 
     @unittest.skipUnless(legacy.available(), "needs Node and the old code")
     def test_the_old_search_runs_under_the_new_bench(self):
-        run = search.process(["node", "--no-warnings", str(ROOT / "benchmarks/scaling/search-child.mjs")])
+        run = search.process(["node", "--no-warnings", str(legacy.REPO / "benchmarks/scaling/search-child.mjs")])
         row = search.made_up(run, (30,), warm=2, cold=1, plain=2)["rows"][0]
         self.assertEqual((row["files"], row["answers_that_differ"]), (30, 0))
         self.assertGreater(row["word_index_bytes"], 0)
