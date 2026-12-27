@@ -194,3 +194,40 @@ fn rubbish_ends_in_a_refusal_for_every_method() {
         }
     }
 }
+
+/// Every receipt quotes these texts, so a change of one has to be visible in a review. After an intended change, write the output
+/// of `dsi-domain-tools methods` to the file, and raise the version of a method whose result changed.
+#[test]
+fn the_catalogue_is_the_reviewed_one() {
+    let reviewed: Value = serde_json::from_str(include_str!("data/methods.v1.json")).unwrap();
+    let now = to_value().unwrap();
+    for (now, reviewed) in now["methods"].as_array().unwrap().iter().zip(reviewed["methods"].as_array().unwrap()) {
+        assert_eq!(now, reviewed);
+        for text in ["measures", "units", "rounding"] {
+            assert!(!now[text].as_str().unwrap().is_empty(), "{}: {text}", now["id"]);
+        }
+        assert!(!now["sources"].as_array().unwrap().is_empty(), "{}", now["id"]);
+    }
+    assert_eq!(now, reviewed);
+}
+
+#[test]
+fn a_receipt_names_the_sources_of_its_method_and_only_of_its_chain() {
+    let listed = |id: &str| {
+        let all = to_value().unwrap();
+        all["methods"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap()["sources"].clone()
+    };
+    let r = ask(&accrue()).unwrap().receipt;
+    assert_eq!(r["method"]["sources"], listed("lending.comet.accrue"), "a contract runs the same rule on every chain");
+    let finality = |chain: &str| {
+        // No number is needed: what an abstention rests on is stated as well.
+        let v = put(put(call("chain.finality", json!({})), "chain_id", json!(chain)), "evidence.0.chain_id", json!(chain));
+        let v = put(v, "evidence.0.observed_at", json!("2025-01-01T00:00:00Z"));
+        let a = ask(&put(v, "evidence.0.known_at", json!("2025-01-01T00:00:00Z"))).unwrap();
+        assert_eq!((a.state, a.reason), ("abstained", Some("evidence_stale")));
+        a.receipt["method"]["sources"].as_array().unwrap().clone()
+    };
+    let (one, other) = (finality("eip155:1"), finality("eip155:10"));
+    assert!(!one.is_empty() && one.iter().all(|s| s["network"] == "eip155:1"), "{one:?}");
+    assert!(!other.is_empty() && other.iter().all(|s| s["network"] == "eip155:10"), "{other:?}");
+}

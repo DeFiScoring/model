@@ -1,0 +1,1570 @@
+{
+ "methods": [
+  {
+   "assumptions": [
+    "only the given records are known",
+    "a review that applies does not make a contract safe"
+   ],
+   "assumptions_allowed": false,
+   "id": "assurance.claim",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "whether a review still covers the code that runs, and why not",
+   "needs_final_evidence": false,
+   "numeraire": false,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-assurance: evaluate"
+    }
+   ],
+   "units": "states with reasons",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "evidence on file does not mean that the protocol is safe"
+   ],
+   "assumptions_allowed": false,
+   "id": "assurance.gaps",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "which assurance evidence is missing, old or never verified",
+   "needs_final_evidence": false,
+   "numeraire": false,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-assurance: checklist"
+    }
+   ],
+   "units": "states, days",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "one token and one pair of chains",
+    "a lock-and-mint bridge"
+   ],
+   "assumptions_allowed": false,
+   "id": "bridge.reconcile",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "whether locked tokens cover the claims on them, message by message",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "none",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "raw token units",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the headers are of one branch"
+   ],
+   "assumptions_allowed": false,
+   "id": "chain.completeness",
+   "independent_reference": null,
+   "max_input_bytes": 4194304,
+   "measures": "which positions of a range are held, missing, skipped or pruned",
+   "needs_final_evidence": false,
+   "numeraire": false,
+   "rounding": "none",
+   "scope": "one_chain",
+   "sources": [
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "f6c5571616b2e22b1975a7da6757a026f909c49b",
+      "path": "specs/phase0/beacon-chain.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/consensus-specs"
+     }
+    },
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "074c220c6a19b89f5c75642c23a44e036c35a60c",
+      "path": "src/schemas/block.yaml",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/execution-apis"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "813ba3fb5eae85cfdfffe91d12f2df653ea8b725",
+      "path": "devguide/payment_processing.rst",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin-dot-org/developer.bitcoin.org"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "f53ba7ee780a5d49b8bdaf0339c8a8c40fd2f55b",
+      "path": "src/rpc/blockchain.cpp",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin/bitcoin"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "094f07d172c5c34c539ef6e0f6c1455877bf6512",
+      "path": "apps/docs/content/docs/en/defi/finality.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-com"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "eeeeb966deb9169b19a81cb03368b981b8d1cb31",
+      "path": "proposals/0326-alpenglow.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-improvement-documents"
+     }
+    },
+    {
+     "network": "eip155:42161",
+     "source": {
+      "commit": "1036aad14f200a2c7e29a6e9dd8223ee1893994c",
+      "path": "content/docs/how-arbitrum-works/reference/finality-and-reorgs.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/OffchainLabs/arbitrum-docs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/glossary.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "36cedd9185512d8664721ab3fd89381ddd0fcd97",
+      "path": "README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/base/node"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "82764b3d4ed4e9a71e226f93b88a6f3aad9f7e22",
+      "path": "PIPs/PIP-11.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/Polygon-Improvement-Proposals"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "e4c1268d92af702c1c4ac937bb38c21f4a1ae11b",
+      "path": "eth/api.go",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/maticnetwork/bor"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "85d41462ae1c5f71743c051d2457e161f3830c9b",
+      "path": "x/milestone/README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/heimdall-v2"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "a7ad87045089d11ce45a0cc73696b9a778c36e43",
+      "path": "content/docs/nodes/architecture/execution/index.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/builders-hub"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "088d735d20a9f6b5362cfe0b2740275f8e9cc53d",
+      "path": "RELEASES.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/avalanchego"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP126.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP-590.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    }
+   ],
+   "units": "positions",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the marks came from a source that the caller trusts",
+    "a depth is a policy of the caller and never final"
+   ],
+   "assumptions_allowed": false,
+   "id": "chain.finality",
+   "independent_reference": null,
+   "max_input_bytes": 4194304,
+   "measures": "how sure a block is under the rule of its own network",
+   "needs_final_evidence": false,
+   "numeraire": false,
+   "rounding": "none",
+   "scope": "one_chain",
+   "sources": [
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "f6c5571616b2e22b1975a7da6757a026f909c49b",
+      "path": "specs/phase0/beacon-chain.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/consensus-specs"
+     }
+    },
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "074c220c6a19b89f5c75642c23a44e036c35a60c",
+      "path": "src/schemas/block.yaml",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/execution-apis"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "813ba3fb5eae85cfdfffe91d12f2df653ea8b725",
+      "path": "devguide/payment_processing.rst",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin-dot-org/developer.bitcoin.org"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "f53ba7ee780a5d49b8bdaf0339c8a8c40fd2f55b",
+      "path": "src/rpc/blockchain.cpp",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin/bitcoin"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "094f07d172c5c34c539ef6e0f6c1455877bf6512",
+      "path": "apps/docs/content/docs/en/defi/finality.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-com"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "eeeeb966deb9169b19a81cb03368b981b8d1cb31",
+      "path": "proposals/0326-alpenglow.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-improvement-documents"
+     }
+    },
+    {
+     "network": "eip155:42161",
+     "source": {
+      "commit": "1036aad14f200a2c7e29a6e9dd8223ee1893994c",
+      "path": "content/docs/how-arbitrum-works/reference/finality-and-reorgs.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/OffchainLabs/arbitrum-docs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/glossary.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "36cedd9185512d8664721ab3fd89381ddd0fcd97",
+      "path": "README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/base/node"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "82764b3d4ed4e9a71e226f93b88a6f3aad9f7e22",
+      "path": "PIPs/PIP-11.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/Polygon-Improvement-Proposals"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "e4c1268d92af702c1c4ac937bb38c21f4a1ae11b",
+      "path": "eth/api.go",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/maticnetwork/bor"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "85d41462ae1c5f71743c051d2457e161f3830c9b",
+      "path": "x/milestone/README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/heimdall-v2"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "a7ad87045089d11ce45a0cc73696b9a778c36e43",
+      "path": "content/docs/nodes/architecture/execution/index.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/builders-hub"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "088d735d20a9f6b5362cfe0b2740275f8e9cc53d",
+      "path": "RELEASES.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/avalanchego"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP126.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP-590.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    }
+   ],
+   "units": "positions, voting power",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "an undeclared upstream counts as one common group",
+    "nothing is decided by majority"
+   ],
+   "assumptions_allowed": false,
+   "id": "chain.providers",
+   "independent_reference": null,
+   "max_input_bytes": 4194304,
+   "measures": "whether independent providers describe the same chain",
+   "needs_final_evidence": false,
+   "numeraire": false,
+   "rounding": "none",
+   "scope": "one_chain",
+   "sources": [
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "f6c5571616b2e22b1975a7da6757a026f909c49b",
+      "path": "specs/phase0/beacon-chain.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/consensus-specs"
+     }
+    },
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "074c220c6a19b89f5c75642c23a44e036c35a60c",
+      "path": "src/schemas/block.yaml",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/execution-apis"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "813ba3fb5eae85cfdfffe91d12f2df653ea8b725",
+      "path": "devguide/payment_processing.rst",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin-dot-org/developer.bitcoin.org"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "f53ba7ee780a5d49b8bdaf0339c8a8c40fd2f55b",
+      "path": "src/rpc/blockchain.cpp",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin/bitcoin"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "094f07d172c5c34c539ef6e0f6c1455877bf6512",
+      "path": "apps/docs/content/docs/en/defi/finality.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-com"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "eeeeb966deb9169b19a81cb03368b981b8d1cb31",
+      "path": "proposals/0326-alpenglow.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-improvement-documents"
+     }
+    },
+    {
+     "network": "eip155:42161",
+     "source": {
+      "commit": "1036aad14f200a2c7e29a6e9dd8223ee1893994c",
+      "path": "content/docs/how-arbitrum-works/reference/finality-and-reorgs.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/OffchainLabs/arbitrum-docs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/glossary.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "36cedd9185512d8664721ab3fd89381ddd0fcd97",
+      "path": "README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/base/node"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "82764b3d4ed4e9a71e226f93b88a6f3aad9f7e22",
+      "path": "PIPs/PIP-11.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/Polygon-Improvement-Proposals"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "e4c1268d92af702c1c4ac937bb38c21f4a1ae11b",
+      "path": "eth/api.go",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/maticnetwork/bor"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "85d41462ae1c5f71743c051d2457e161f3830c9b",
+      "path": "x/milestone/README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/heimdall-v2"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "a7ad87045089d11ce45a0cc73696b9a778c36e43",
+      "path": "content/docs/nodes/architecture/execution/index.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/builders-hub"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "088d735d20a9f6b5362cfe0b2740275f8e9cc53d",
+      "path": "RELEASES.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/avalanchego"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP126.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP-590.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    }
+   ],
+   "units": "positions, hashes",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the trusted start is right",
+    "each log set states how many entries it has"
+   ],
+   "assumptions_allowed": false,
+   "id": "chain.replay",
+   "independent_reference": null,
+   "max_input_bytes": 4194304,
+   "measures": "balances from an event tape, with reorganizations, late data and finality",
+   "needs_final_evidence": false,
+   "numeraire": false,
+   "rounding": "none",
+   "scope": "one_chain",
+   "sources": [
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "f6c5571616b2e22b1975a7da6757a026f909c49b",
+      "path": "specs/phase0/beacon-chain.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/consensus-specs"
+     }
+    },
+    {
+     "network": "eip155:1",
+     "source": {
+      "commit": "074c220c6a19b89f5c75642c23a44e036c35a60c",
+      "path": "src/schemas/block.yaml",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum/execution-apis"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "813ba3fb5eae85cfdfffe91d12f2df653ea8b725",
+      "path": "devguide/payment_processing.rst",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin-dot-org/developer.bitcoin.org"
+     }
+    },
+    {
+     "network": "bip122:000000000019d6689c085ae165831e93",
+     "source": {
+      "commit": "f53ba7ee780a5d49b8bdaf0339c8a8c40fd2f55b",
+      "path": "src/rpc/blockchain.cpp",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bitcoin/bitcoin"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "094f07d172c5c34c539ef6e0f6c1455877bf6512",
+      "path": "apps/docs/content/docs/en/defi/finality.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-com"
+     }
+    },
+    {
+     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+     "source": {
+      "commit": "eeeeb966deb9169b19a81cb03368b981b8d1cb31",
+      "path": "proposals/0326-alpenglow.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/solana-foundation/solana-improvement-documents"
+     }
+    },
+    {
+     "network": "eip155:42161",
+     "source": {
+      "commit": "1036aad14f200a2c7e29a6e9dd8223ee1893994c",
+      "path": "content/docs/how-arbitrum-works/reference/finality-and-reorgs.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/OffchainLabs/arbitrum-docs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:10",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/glossary.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "36cedd9185512d8664721ab3fd89381ddd0fcd97",
+      "path": "README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/base/node"
+     }
+    },
+    {
+     "network": "eip155:8453",
+     "source": {
+      "commit": "a372bef1a8be0bfd3a4c7c73ae956a2288696f07",
+      "path": "specs/protocol/derivation.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ethereum-optimism/specs"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "82764b3d4ed4e9a71e226f93b88a6f3aad9f7e22",
+      "path": "PIPs/PIP-11.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/Polygon-Improvement-Proposals"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "e4c1268d92af702c1c4ac937bb38c21f4a1ae11b",
+      "path": "eth/api.go",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/maticnetwork/bor"
+     }
+    },
+    {
+     "network": "eip155:137",
+     "source": {
+      "commit": "85d41462ae1c5f71743c051d2457e161f3830c9b",
+      "path": "x/milestone/README.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/0xPolygon/heimdall-v2"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "a7ad87045089d11ce45a0cc73696b9a778c36e43",
+      "path": "content/docs/nodes/architecture/execution/index.mdx",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/builders-hub"
+     }
+    },
+    {
+     "network": "eip155:43114",
+     "source": {
+      "commit": "088d735d20a9f6b5362cfe0b2740275f8e9cc53d",
+      "path": "RELEASES.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/ava-labs/avalanchego"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP126.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    },
+    {
+     "network": "eip155:56",
+     "source": {
+      "commit": "be0d859d041aa05cbb94d803bd1f0fcfa753598f",
+      "path": "BEPs/BEP-590.md",
+      "read_on": "2026-12-24",
+      "repository": "https://github.com/bnb-chain/BEPs"
+     }
+    }
+   ],
+   "units": "raw token units, positions",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "every collateral counts with its stated factor",
+    "no caps, no isolation mode"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.borrow_capacity",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "units of an asset that can still be borrowed",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "down to a raw unit",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "raw token units with stated decimals, prices in the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "a source without a known upstream may still share one"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.common_oracle",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "value that fails together when one price source fails",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: oracle.common_source"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "values are not negative"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.concentration",
+   "independent_reference": "measure.exposure",
+   "max_input_bytes": 1048576,
+   "measures": "sum of squared shares, as a range when a part belongs to nobody known",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: concentration.herfindahl"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "only the stated links are known"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.dependency",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "value that rests on each bridge, custodian, price source and governance",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "dependence is stated by the factors and not estimated",
+    "a hedge gives no gain",
+    "no position loses more than its value"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.factor_loss",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "losses when several positions fall for one reason",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: mechanics::portfolio::factor_loss"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "prices are of the same moment"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.loan_to_value",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "debt over collateral",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "raw token units with stated decimals, prices in the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "a reserve that is not marked cannot be recognised",
+    "what no share explains stays unresolved"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.look_through",
+   "independent_reference": "measure.exposure",
+   "max_input_bytes": 1048576,
+   "measures": "what wrapped assets finally rest on, each unit counted once",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: collateral.shared"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "all claims on a pool are listed"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.reuse",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "how often one unit of backing is claimed",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: collateral.reuse"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "every way to change the contract is listed"
+   ],
+   "assumptions_allowed": true,
+   "id": "governance.exit_window",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "whether users can leave before a change takes effect",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "none",
+   "scope": "none",
+   "sources": [
+    {
+     "name": "@openzeppelin/contracts",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "4e4d51f18935b32f0c877bf666ac37f5e5a98e75f03e7a77eb7569f84701f680",
+     "version": "5.4.0"
+    }
+   ],
+   "units": "seconds",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the minimum delay is the one in force when it was scheduled"
+   ],
+   "assumptions_allowed": true,
+   "id": "governance.timelock",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "stage of a scheduled operation at the moment of the question",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "the moment of the question is cut to a whole second",
+   "scope": "none",
+   "sources": [
+    {
+     "name": "@openzeppelin/contracts",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "4e4d51f18935b32f0c877bf666ac37f5e5a98e75f03e7a77eb7569f84701f680",
+     "version": "5.4.0"
+    }
+   ],
+   "units": "seconds",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the contract runs the stated release",
+    "no efficiency or isolation mode",
+    "all legs are of one block"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.aave.accounts",
+   "independent_reference": "aave.account",
+   "max_input_bytes": 1048576,
+   "measures": "health, limits and eligibility for liquidation of Aave V3 accounts",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "by release, as the contract; exact fractions are given beside it",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "5431379f8beb4d7128c84a81ced3917d856efa84",
+     "release": "aave-v3.3",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.3.0"
+    },
+    {
+     "commit": "d7a64127dbecb944a73670fbe6fba136329d9e15",
+     "release": "aave-v3.4",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.4.0"
+    },
+    {
+     "commit": "6138e1fda45884b6547d094a1ddeef43dcab4977",
+     "release": "aave-v3.5",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.5.0"
+    },
+    {
+     "commit": "5a230ec82fcb10afc7fe7cffa8978752fb17aa2b",
+     "release": "aave-v3.6",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.6.0"
+    },
+    {
+     "commit": "cff15de6d1271b0c800fc001f4aea4c263e8a597",
+     "release": "aave-v3.7",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.7.0"
+    }
+   ],
+   "units": "scaled balances, indices of 1e27, prices with the stated decimals, basis points",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the market runs the release that was read",
+    "only entered assets are listed"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.comet.account",
+   "independent_reference": "comet.account",
+   "max_input_bytes": 1048576,
+   "measures": "debt, limits, eligibility and absorption of a Compound III account",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "down; a new principal goes up",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometWithExtendedAssetList.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    },
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometCore.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    }
+   ],
+   "units": "whole token units, scales of 10^decimals, factors and rates of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "no other change in between"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.comet.accrue",
+   "independent_reference": "comet.accrue",
+   "max_input_bytes": 1048576,
+   "measures": "indexes of a Compound III market after some seconds",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "down",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometWithExtendedAssetList.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    },
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometCore.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    }
+   ],
+   "units": "whole token units, scales of 10^decimals, factors and rates of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "one collateral asset",
+    "the price of the base asset stays"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.comet.first_safe_price",
+   "independent_reference": "comet.first_safe_price",
+   "max_input_bytes": 1048576,
+   "measures": "lowest collateral price at which a Compound III account with one asset is safe",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "to the unit, by search",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometWithExtendedAssetList.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    },
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometCore.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    }
+   ],
+   "units": "whole token units, scales of 10^decimals, factors and rates of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the market has the collateral"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.comet.quote",
+   "independent_reference": "comet.quote",
+   "max_input_bytes": 1048576,
+   "measures": "collateral that a Compound III market sells for an amount of base",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "down",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometWithExtendedAssetList.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    },
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometCore.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    }
+   ],
+   "units": "whole token units, scales of 10^decimals, factors and rates of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the rate is the one that the rate model gives",
+    "the liquidator names the collateral to seize"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.morpho.liquidate",
+   "independent_reference": "morpho.liquidate",
+   "max_input_bytes": 1048576,
+   "measures": "what a liquidation of a Morpho Blue position repays and leaves, and its bad debt",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "for the protocol, as the contract",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "name": "@morpho-org/morpho-blue",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "876c5022282b50d66aa263d9341944ef04078a907190bdf75fd3a45260d57f06",
+     "version": "1.0.0"
+    }
+   ],
+   "units": "whole token units, scales of 10^decimals, factors and rates of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the market uses this oracle"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.morpho.oracle_price",
+   "independent_reference": "morpho.oracle_price",
+   "max_input_bytes": 1048576,
+   "measures": "price that the usual oracle of a Morpho Blue market gives",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "down",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "faf932e42ede1d466226be9539f20ecc5b273e33",
+     "path": "MorphoChainlinkOracleV2.sol",
+     "read_on": "2026-12-26",
+     "repository": "https://github.com/morpho-org/morpho-blue-oracles"
+    }
+   ],
+   "units": "feed answers with stated decimals; the price has 36 decimals, plus those of the loan token, minus those of the collateral",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the rate is the one that the rate model gives"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.morpho.position",
+   "independent_reference": "morpho.position",
+   "max_input_bytes": 1048576,
+   "measures": "debt, limit, headroom and lowest safe price of a Morpho Blue position",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "debt up, limit down",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "name": "@morpho-org/morpho-blue",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "876c5022282b50d66aa263d9341944ef04078a907190bdf75fd3a45260d57f06",
+     "version": "1.0.0"
+    }
+   ],
+   "units": "whole token units, scales of 10^decimals, factors and rates of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "no transfer fee",
+    "no other swap in between"
+   ],
+   "assumptions_allowed": true,
+   "id": "liquidity.constant_product",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "output and slippage of a swap in a constant-product pool with a fee of 0.3%",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "output down",
+   "scope": "none",
+   "sources": [
+    {
+     "name": "@uniswap/v2-core",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "f01288aaf73a89d2ff541b7276cec215ce2c480cafbed33b0da9c89853f976a2",
+     "version": "1.0.1"
+    },
+    {
+     "name": "@uniswap/v2-periphery",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "c3f1cda4ee1e00e877eb15ab508e574dfd6ae5e742be97fef41105d84a198784",
+     "version": "1.1.0-beta.0"
+    }
+   ],
+   "units": "raw token units, parts per million",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the bids are still there",
+    "each bid is used once"
+   ],
+   "assumptions_allowed": true,
+   "id": "liquidity.depth",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "what recorded bids at or above a lowest price pay for a quantity, and what finds no bid",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: liquidity.depth"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "first come, first served"
+   ],
+   "assumptions_allowed": true,
+   "id": "liquidity.withdrawal_queue",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "which withdrawal requests a budget pays, in order",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "down",
+   "scope": "none",
+   "sources": [
+    {
+     "commit": "7f496389d66dd66cdb1c3bff7a13b092aa724729",
+     "path": "contracts/0.8.9/WithdrawalQueueBase.sol",
+     "read_on": "2026-12-26",
+     "repository": "https://github.com/lidofinance/core",
+     "sha256": "68d8919f89198c3d39272b2259a3144bf87a4aa48c570624b025fd86da47d2bb"
+    }
+   ],
+   "units": "wei and raw shares, share rate of 1e27, seconds",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "feeds with one upstream are one dependency"
+   ],
+   "assumptions_allowed": false,
+   "id": "oracle.composed",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "a price made of several feeds, as old as its oldest feed",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "down",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "raw price with stated decimals, seconds",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "a round is known from its own time on"
+   ],
+   "assumptions_allowed": false,
+   "id": "oracle.reading",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "what a contract gets from a feed at the moment of the question, and its age",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "the moment of the question is cut to a whole second",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "raw price with the decimals of the feed, seconds",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "no default costs",
+    "creditors share in proportion to what they are owed",
+    "one clearing date"
+   ],
+   "assumptions_allowed": true,
+   "id": "stress.clearing",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "who cannot pay after a loss, and which defaults others caused",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: counterparty.clearing"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "liquidators sell only at break-even or better",
+    "bids are used once and never refilled",
+    "no probability"
+   ],
+   "assumptions_allowed": true,
+   "id": "stress.liquidation_cascade",
+   "independent_reference": "stress.break_even_cascade",
+   "max_input_bytes": 1048576,
+   "measures": "debt repaid and debt left when prices fall and liquidators sell into recorded bids",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: leverage.cascade"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the module holds the stated reserve"
+   ],
+   "assumptions_allowed": true,
+   "id": "stress.peg_module",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "a swap in a module that keeps a stablecoin at one",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "fee down",
+   "scope": "none",
+   "sources": [
+    {
+     "commit": "7d717d88d6b6dfcb346119369647969df6cadad3",
+     "path": "src/psm.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/sky-ecosystem/dss-psm"
+    }
+   ],
+   "units": "raw reserve units, stablecoin with 18 decimals, fees of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "first come, first served",
+    "liquid reserves go first",
+    "no new reserves"
+   ],
+   "assumptions_allowed": true,
+   "id": "stress.redemption_run",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "coins paid and backing left when holders redeem at par",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "an unverified reserve is worth between nothing and its claim"
+   ],
+   "assumptions_allowed": true,
+   "id": "stress.stablecoin_backing",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "reserves over liabilities, as a range when a reserve is not verified",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "this repository"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  }
+ ],
+ "networks": [
+  {
+   "admission": "research_only",
+   "id": "eip155:1",
+   "name": "Ethereum",
+   "product_decision": "candidate-only"
+  },
+  {
+   "admission": "research_only",
+   "id": "bip122:000000000019d6689c085ae165831e93",
+   "name": "Bitcoin",
+   "product_decision": "blocked"
+  },
+  {
+   "admission": "research_only",
+   "id": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+   "name": "Solana",
+   "product_decision": "blocked"
+  },
+  {
+   "admission": "research_only",
+   "id": "eip155:42161",
+   "name": "Arbitrum One",
+   "product_decision": "blocked"
+  },
+  {
+   "admission": "research_only",
+   "id": "eip155:10",
+   "name": "OP Mainnet",
+   "product_decision": "blocked"
+  },
+  {
+   "admission": "research_only",
+   "id": "eip155:8453",
+   "name": "Base",
+   "product_decision": "blocked"
+  },
+  {
+   "admission": "research_only",
+   "id": "eip155:137",
+   "name": "Polygon PoS",
+   "product_decision": "blocked"
+  },
+  {
+   "admission": "research_only",
+   "id": "eip155:43114",
+   "name": "Avalanche C-Chain",
+   "product_decision": "blocked"
+  },
+  {
+   "admission": "research_only",
+   "id": "eip155:56",
+   "name": "BNB Smart Chain",
+   "product_decision": "blocked"
+  }
+ ],
+ "schema": "dsi.domain-methods/1",
+ "unsupported": {
+  "algorithmic-stablecoin": "The backing is the coin's own market, so no reserve value exists.",
+  "balancer-weighted": "Source not read.",
+  "burn-and-mint-bridge": "Nothing is locked, so there is nothing to compare claims with.",
+  "collateralized-debt-stablecoin": "Liquidation auctions are not modelled.",
+  "curve-amplification-ramp": "The amplification is taken as fixed.",
+  "curve-crypto-pool": "Another invariant with a moving price scale.",
+  "fee-on-transfer-token": "The pool receives less than was sent.",
+  "governance-token-vote": "Turnout and capture have no defensible model here.",
+  "liquidity-network-bridge": "Claims are met from separate pools.",
+  "rebasing-token-in-pool": "The balance changes without a transfer.",
+  "rollup-exit-window": "Proof and challenge periods depend on the rollup release.",
+  "uniswap-v3-swap": "Swaps across ticks and fee growth are not modelled. Only the holdings of one position are.",
+  "uniswap-v4-hooks": "A hook can change every rule of a pool.",
+  "vault-performance-fee": "Each vault dilutes its holders in its own way."
+ }
+}
