@@ -10,10 +10,12 @@ pub mod host;
 pub mod image;
 pub mod leased;
 pub mod limits;
+pub mod options;
 pub mod probes;
 pub mod revision;
 pub mod runner;
 pub mod seccomp;
+pub mod service;
 pub mod tree;
 #[cfg(all(test, feature = "jail-tests"))]
 mod weakened;

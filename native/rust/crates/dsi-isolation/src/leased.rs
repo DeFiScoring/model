@@ -5,8 +5,9 @@ use crate::refusal;
 use crate::runner::{Jail, Outcome, RunOptions};
 use crate::tree::Change;
 use dsi_authority::broker::{Broker, Decided, Grant, Held, Lease};
-use dsi_contracts::error::Result;
+use dsi_contracts::error::{DsiError, Result};
 use dsi_contracts::time::utc_text;
+use dsi_policy::shapes::is_reason;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -21,6 +22,11 @@ pub struct Who {
     pub task_id: String,
     /// The purpose of the session.
     pub purpose: String,
+}
+/// The process protocol carries no detail, and the reason of the authority is in it.
+#[must_use]
+pub fn with_reason(e: DsiError) -> DsiError {
+    if e.code == "broker_denied" && is_reason(&e.detail) { DsiError::new(e.kind, e.detail) } else { e }
 }
 fn must<T>(d: Decided<T>) -> Result<T> {
     let code = d.code;
@@ -50,7 +56,7 @@ pub struct Place<'a> {
     pub lease: Option<(&'a str, i64)>,
 }
 impl<J: Jail> Desk<'_, '_, J> {
-    /// One metered execution: authorize, redeem, run, settle.
+    /// One metered execution: authorize, redeem, run, settle. A `check` in the options can also end it.
     pub fn run(&self, who: &Who, ws: &mut J::Space, at: Place, argv: &[&str], options: RunOptions) -> Result<Outcome> {
         let limits = options.limits.clone().checked()?;
         let t = (self.now)();
@@ -68,7 +74,8 @@ impl<J: Jail> Desk<'_, '_, J> {
         });
         let Grant { grant_id, .. } = must(self.broker.authorize(&request).0)?;
         must(self.broker.redeem(&grant_id, &request))?;
-        let check = || self.broker.check(&grant_id).map(str::to_owned);
+        let more = options.check;
+        let check = || self.broker.check(&grant_id).map(str::to_owned).or_else(|| more.and_then(|c| c()));
         let ran = self.runner.run(ws, argv, &RunOptions { limits: limits.clone(), check: Some(&check), ..options });
         // Without a measurement the whole reservation is charged.
         let (bytes, wall_ms) = ran.as_ref().ok().and_then(|r| r.usage.as_ref()).map_or((max_bytes, limits.wall_ms), |u| (u.output_bytes, u.wall_ms));
