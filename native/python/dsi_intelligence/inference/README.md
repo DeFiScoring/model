@@ -18,13 +18,14 @@
 | `embedder.py` | Embedder for the retrieval index |
 | `upstream.py`, `_gate.py` | Check the approval and the bytes of website modules. They are JavaScript and cannot run here, so the end is always a refusal |
 
-`dsi-intelligence inference status|stop|enable` controls the emergency stop. The gateway writes to the ledger of `telemetry` and keeps no store of its own.
+`dsi-intelligence inference status|stop|enable` controls the emergency stop, and `inference pin BACKEND.json` prints the entry of a backend for the tools file of the authority. The gateway writes to the ledger of `telemetry` and keeps no store of its own.
 
 ## Rules it enforces
 
 - A broker must allow the exact request, both on arrival and again at dispatch. Without a broker, every request is denied.
 - Requests use the names of the capability policy: operation `model_infer`, tool `model-gateway`, host `local-model`. The policy must pin the digest in `gateway.tool`, which changes with any model binding.
 - `session_broker(broker, session)` connects the capability broker. A withdrawn grant, a halt or a silent broker stops running work at the next check, every 250 ms by default. If settling fails, the broker keeps the full reservation charged.
+- `approvals/worker.py` is such a broker for the installed `dsi-authority`. `ask --authority FILE` uses it.
 - `timeout_ms` covers the whole request, including the permission checks and the wait in the queue. A cancellation or a halt ends any step, also for an embedding. Cancelling the task of the caller has the same effect as its `CancelToken`.
 - Embeddings share the concurrency limit. A second one is refused as `overloaded`, and a generation waits for the slot.
 - A request may name `model_digest`. It is refused if other bytes are served. The router always names it.

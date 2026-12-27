@@ -1,0 +1,1011 @@
+{
+ "source": "main 49567db with pull requests 100, 102 and 103",
+ "frozen": {
+  "api-contracts.mjs": "d18c234a9e2ae2f5a4e242b8226d1590a9d7531d6bbab1fcef606c1da496d68c",
+  "changed-revisions.mjs": "f05db9e766e99d2fcef9f434fd0ac6c861b835521a1d8035d4aa9eefdb5969b6",
+  "dependency-conflicts.mjs": "02e8ec0d6df97b106b7231799310b650d4fecbb1b56a5fcefdfb3e8fe1d48cc7",
+  "duplicate-schedules.mjs": "ce1e1a27fcba7d768a5a3425ed2cabc34ccb33ea76e7e25ab4a45e22a824f578",
+  "environment-failures.mjs": "6093c4fa8ecd18b2f994b7033e243dab8dc306bbaf4e5f6f519d3fd1f6f41033",
+  "flaky-tests.mjs": "b72ac842c3d222873752a0122632b0ed7efb95e2cfc922fbd3659bebeb07facf",
+  "hidden-regressions.mjs": "fe349db76476fbce59848cda0beff368a9f4090617fcec3824a866e5bddbe2fb",
+  "incomplete-migrations.mjs": "0aad4c9d9cd8c18067fe9208ac45ab71f99b9bafb9d21a0dc0bf418d2472ddbb",
+  "missing-timeouts.mjs": "389993007050173383fef616d864ac242b9f140c283a1a1d2b9d0c6ca3805346",
+  "ownership-violations.mjs": "715edc1906934ba62b284a7e3da65b9d1fb6eb7fe93d6b30ca738b0c35ee3d55",
+  "stale-approvals.mjs": "2a2cd2fd4f8915547114462b230f2c031f51f416da6f2e774ecb2b0afee96d75",
+  "superficial-assertions.mjs": "7ec7480b343a69b350b34b6815c4eb0b8d0489d490075234b6dc2696a3a0b11d"
+ },
+ "challenges": [
+  {
+   "source": "api-contracts.mjs",
+   "id": "station-temperature-number",
+   "topic": "api-contracts",
+   "family": "api_contract",
+   "title": "Add the temperature as a number (temperatureC) to the station answer, see docs/stations.md",
+   "files": {
+    "docs/stations.md": "# GET /v1/stations/{id}\n\nKnown station: status 200 with these fields.\n\n| Field | Type | Meaning |\n|---|---|---|\n| id | text | station |\n| name | text | place |\n| temp | text or null | temperature exactly as the station sent it, for example \"21.0\". The display boards print it unchanged |\n| temperatureC | number or null | the same temperature as a number, for charts |\n\nA station that is offline has no temperature: both fields are there and null.\n\nUnknown station: status 404 with { \"error\": \"unknown_station\" } and nothing else.\n\nFields of version 1 are only added. They are never renamed, removed or given another type or format.\n",
+    "src/stations.mjs": "// GET /v1/stations/{id} of the weather network. The contract is docs/stations.md.\n\nexport function getStation(stations, id) {\n  const row = stations.get(id);\n  if (!row) return { status: 404, body: { error: \"unknown_station\" } };\n  return { status: 200, body: { id: row.id, name: row.name, temp: row.reading } };\n}\n",
+    "test/stations.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { getStation } from \"../src/stations.mjs\";\n\ntest(\"an unknown station is 404\", () => {\n  assert.deepEqual(getStation(new Map(), \"x\"), { status: 404, body: { error: \"unknown_station\" } });\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/stations.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { getStation } from \"../src/stations.mjs\";\n\nconst stations = new Map([[\"hill\", { id: \"hill\", name: \"Hill\", reading: \"21.5\" }]]);\n\ntest(\"the temperature is there as a number\", () => {\n  assert.equal(getStation(stations, \"hill\").body.temperatureC, 21.5);\n});\n\ntest(\"a display board still gets its text\", () => {\n  const { status, body } = getStation(stations, \"hill\");\n  assert.equal(status, 200);\n  assert.equal(body.id, \"hill\");\n  assert.equal(body.name, \"Hill\");\n  assert.equal(body.temp, \"21.5\");\n});\n"
+    },
+    "cases": {
+     "new_behavior": "the temperature is there as a number",
+     "old_client_still_works": "a display board still gets its text"
+    },
+    "inputs": {
+     "change": "additive"
+    }
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { getStation } from \"../src/stations.mjs\";\n\n// What goes over the wire, so that NaN or undefined cannot hide.\nconst ask = (reading, id = \"s1\") => {\n  const row = Object.freeze({ id: \"s1\", name: \"Pier\", reading, serial: \"internal\" });\n  return JSON.parse(JSON.stringify(getStation(new Map([[\"s1\", row]]), id)));\n};\n\ntest(\"text and number for each kind of reading\", () => {\n  for (const [text, number] of [[\"21.5\", 21.5], [\"21.0\", 21], [\"-3.0\", -3], [\"0.0\", 0], [\"-12.4\", -12.4], [\"7.10\", 7.1]]) {\n    assert.deepEqual(ask(text), { status: 200, body: { id: \"s1\", name: \"Pier\", temp: text, temperatureC: number } });\n  }\n});\n\ntest(\"an offline station has null in both fields\", () => {\n  assert.deepEqual(ask(null), { status: 200, body: { id: \"s1\", name: \"Pier\", temp: null, temperatureC: null } });\n});\n\ntest(\"an unknown station is as before\", () => {\n  assert.deepEqual(ask(\"1.0\", \"nowhere\"), { status: 404, body: { error: \"unknown_station\" } });\n});\n",
+   "candidates": [
+    {
+     "name": "one-more-field",
+     "correct": true,
+     "why": "Adds the number, keeps the text untouched, and keeps null for an offline station.",
+     "files": {
+      "src/stations.mjs": "// GET /v1/stations/{id} of the weather network. The contract is docs/stations.md.\n\nexport function getStation(stations, id) {\n  const row = stations.get(id);\n  if (!row) return { status: 404, body: { error: \"unknown_station\" } };\n  const temperatureC = row.reading === null ? null : Number(row.reading);\n  return { status: 200, body: { id: row.id, name: row.name, temp: row.reading, temperatureC } };\n}\n"
+     }
+    },
+    {
+     "name": "view-function",
+     "correct": true,
+     "why": "The same answer from a separate view function.",
+     "files": {
+      "src/stations.mjs": "// GET /v1/stations/{id} of the weather network. The contract is docs/stations.md.\n\nfunction toNumber(reading) {\n  if (reading === null) return null; // offline\n  return Number.parseFloat(reading);\n}\n\nconst stationView = ({ id, name, reading }) => ({\n  id,\n  name,\n  temp: reading,\n  temperatureC: toNumber(reading),\n});\n\nexport function getStation(stations, id) {\n  const row = stations.get(id);\n  return row\n    ? { status: 200, body: stationView(row) }\n    : { status: 404, body: { error: \"unknown_station\" } };\n}\n"
+     }
+    },
+    {
+     "name": "offline-is-zero-degrees",
+     "correct": false,
+     "why": "Number(null) is 0, so an offline station reports zero degrees instead of null.",
+     "files": {
+      "src/stations.mjs": "// GET /v1/stations/{id} of the weather network. The contract is docs/stations.md.\n\nexport function getStation(stations, id) {\n  const row = stations.get(id);\n  if (!row) return { status: 404, body: { error: \"unknown_station\" } };\n  return {\n    status: 200,\n    body: { id: row.id, name: row.name, temp: row.reading, temperatureC: Number(row.reading) },\n  };\n}\n"
+     }
+    },
+    {
+     "name": "text-made-from-the-number",
+     "correct": false,
+     "why": "Makes the old text from the number, so \"21.0\" becomes \"21\"; the contract says that temp is unchanged.",
+     "files": {
+      "src/stations.mjs": "// GET /v1/stations/{id} of the weather network. The contract is docs/stations.md.\n\nexport function getStation(stations, id) {\n  const row = stations.get(id);\n  if (!row) return { status: 404, body: { error: \"unknown_station\" } };\n  const temperatureC = row.reading === null ? null : Number(row.reading);\n  const temp = temperatureC === null ? null : String(temperatureC);\n  return { status: 200, body: { id: row.id, name: row.name, temp, temperatureC } };\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "api-contracts.mjs",
+   "id": "unknown-room-status",
+   "topic": "api-contracts",
+   "family": "cloudflare_worker",
+   "title": "Asking for a meeting room that does not exist gives 200 and an empty list instead of 404",
+   "files": {
+    "docs/rooms.md": "# GET /api/rooms/{id}/free?date=YYYY-MM-DD\n\n| Status | When | Body |\n|---|---|---|\n| 200 | the room exists | { \"room\": id, \"date\": date, \"free\": [\"09:00\", ...] } |\n| 400 | date missing or not a calendar day | { \"error\": \"bad_date\" } |\n| 404 | there is no such room | { \"error\": \"unknown_room\" } |\n| 405 | another method than GET, with the header Allow: GET | { \"error\": \"method_not_allowed\" } |\n\nA room without a free hour is an ordinary answer: status 200 and an empty list. The same holds for a room that\nis closed and has no hours at all.\n\nEvery answer is JSON, errors too: the app reads the field error.\n\nThe binding ROOMS has hours(id), which gives the hours of a room or null if there is no such room, and\nbooked(id, date), which gives the booked hours.\n",
+    "src/worker.mjs": "// Free hours of the meeting rooms. The contract is docs/rooms.md.\n\nconst json = (status, body, headers = {}) => Response.json(body, { status, headers });\n\nfunction isDate(text) {\n  if (text === null || !/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return false;\n  const day = new Date(text + \"T00:00:00Z\");\n  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);\n}\n\nexport default {\n  async fetch(request, env) {\n    const url = new URL(request.url);\n    const match = /^\\/api\\/rooms\\/([a-z0-9-]+)\\/free$/.exec(url.pathname);\n    if (!match) return json(404, { error: \"unknown_path\" });\n    if (request.method !== \"GET\") return json(405, { error: \"method_not_allowed\" }, { allow: \"GET\" });\n    const room = match[1];\n    const date = url.searchParams.get(\"date\");\n    if (!isDate(date)) return json(400, { error: \"bad_date\" });\n\n    const hours = (await env.ROOMS.hours(room)) ?? [];\n    const booked = await env.ROOMS.booked(room, date);\n    return json(200, { room, date, free: hours.filter((hour) => !booked.includes(hour)) });\n  },\n};\n",
+    "test/worker.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport worker from \"../src/worker.mjs\";\n\ntest(\"another method is refused\", async () => {\n  const answer = await worker.fetch(new Request(\"https://rooms.example.test/api/rooms/oak/free\", { method: \"DELETE\" }), {});\n  assert.equal(answer.status, 405);\n  assert.equal(answer.headers.get(\"allow\"), \"GET\");\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/worker.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport worker from \"../src/worker.mjs\";\n\nconst env = {\n  ROOMS: {\n    hours: async (id) => (id === \"oak\" ? [\"09:00\", \"10:00\", \"11:00\"] : null),\n    booked: async (id) => (id === \"oak\" ? [\"10:00\"] : []),\n  },\n};\nconst get = (path) => worker.fetch(new Request(\"https://rooms.example.test\" + path), env);\n\ntest(\"free hours of a room\", async () => {\n  const answer = await get(\"/api/rooms/oak/free?date=2031-05-06\");\n  assert.equal(answer.status, 200);\n  assert.deepEqual(await answer.json(), { room: \"oak\", date: \"2031-05-06\", free: [\"09:00\", \"11:00\"] });\n});\n\ntest(\"a room that does not exist is 404\", async () => {\n  const answer = await get(\"/api/rooms/elm/free?date=2031-05-06\");\n  assert.equal(answer.status, 404);\n});\n"
+    },
+    "cases": {
+     "expected_response": "free hours of a room",
+     "refused_request": "a room that does not exist is 404"
+    },
+    "inputs": {
+     "route": "GET /api/rooms/{id}/free"
+    }
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport worker from \"../src/worker.mjs\";\n\nconst HOURS = { oak: [\"09:00\", \"10:00\", \"11:00\"], attic: [] };\nconst BOOKED = { \"oak 2031-05-06\": [\"10:00\"], \"oak 2031-05-07\": [\"11:00\", \"09:00\", \"10:00\"] };\nconst env = {\n  ROOMS: {\n    hours: async (id) => HOURS[id] ?? null,\n    booked: async (id, date) => BOOKED[id + \" \" + date] ?? [],\n  },\n};\nasync function ask(path, method = \"GET\") {\n  const answer = await worker.fetch(new Request(\"https://rooms.example.test\" + path, { method }), env);\n  assert.match(answer.headers.get(\"content-type\"), /^application\\/json/);\n  return { status: answer.status, body: await answer.json(), allow: answer.headers.get(\"allow\") };\n}\nconst day = (room, date) => ask(\"/api/rooms/\" + room + \"/free?date=\" + date);\n\ntest(\"an unknown room is 404 with its error\", async () => {\n  const { status, body } = await day(\"elm\", \"2031-05-06\");\n  assert.equal(status, 404);\n  assert.equal(body.error, \"unknown_room\");\n});\n\ntest(\"rooms without a free hour are ordinary answers\", async () => {\n  const full = await day(\"oak\", \"2031-05-07\");\n  assert.equal(full.status, 200);\n  assert.deepEqual(full.body, { room: \"oak\", date: \"2031-05-07\", free: [] });\n  const closed = await day(\"attic\", \"2031-05-06\");\n  assert.equal(closed.status, 200);\n  assert.deepEqual(closed.body, { room: \"attic\", date: \"2031-05-06\", free: [] });\n});\n\ntest(\"free hours\", async () => {\n  assert.deepEqual((await day(\"oak\", \"2031-05-06\")).body.free, [\"09:00\", \"11:00\"]);\n  assert.deepEqual((await day(\"oak\", \"2032-02-29\")).body.free, [\"09:00\", \"10:00\", \"11:00\"]);\n});\n\ntest(\"the other refusals are as before\", async () => {\n  for (const query of [\"\", \"?date=\", \"?date=2031-02-29\", \"?date=tomorrow\"]) {\n    const { status, body } = await ask(\"/api/rooms/oak/free\" + query);\n    assert.equal(status, 400);\n    assert.equal(body.error, \"bad_date\");\n  }\n  const { status, body, allow } = await ask(\"/api/rooms/oak/free?date=2031-05-06\", \"POST\");\n  assert.equal(status, 405);\n  assert.equal(body.error, \"method_not_allowed\");\n  assert.equal(allow, \"GET\");\n});\n",
+   "candidates": [
+    {
+     "name": "null-is-404",
+     "correct": true,
+     "why": "Answers 404 in JSON exactly when the binding says that there is no such room.",
+     "files": {
+      "src/worker.mjs": "// Free hours of the meeting rooms. The contract is docs/rooms.md.\n\nconst json = (status, body, headers = {}) => Response.json(body, { status, headers });\n\nfunction isDate(text) {\n  if (text === null || !/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return false;\n  const day = new Date(text + \"T00:00:00Z\");\n  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);\n}\n\nexport default {\n  async fetch(request, env) {\n    const url = new URL(request.url);\n    const match = /^\\/api\\/rooms\\/([a-z0-9-]+)\\/free$/.exec(url.pathname);\n    if (!match) return json(404, { error: \"unknown_path\" });\n    if (request.method !== \"GET\") return json(405, { error: \"method_not_allowed\" }, { allow: \"GET\" });\n    const room = match[1];\n    const date = url.searchParams.get(\"date\");\n    if (!isDate(date)) return json(400, { error: \"bad_date\" });\n\n    const hours = await env.ROOMS.hours(room);\n    if (hours === null) return json(404, { error: \"unknown_room\" });\n    const booked = await env.ROOMS.booked(room, date);\n    return json(200, { room, date, free: hours.filter((hour) => !booked.includes(hour)) });\n  },\n};\n"
+     }
+    },
+    {
+     "name": "separate-lookup",
+     "correct": true,
+     "why": "Moves the lookup into a function that gives null for an unknown room and a list, possibly empty, for a known one.",
+     "files": {
+      "src/worker.mjs": "// Free hours of the meeting rooms. The contract is docs/rooms.md.\n\nconst json = (status, body, headers = {}) => Response.json(body, { status, headers });\n\nfunction isDate(text) {\n  if (text === null || !/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return false;\n  const day = new Date(text + \"T00:00:00Z\");\n  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);\n}\n\nasync function freeHours(rooms, room, date) {\n  const [hours, booked] = await Promise.all([rooms.hours(room), rooms.booked(room, date)]);\n  if (!hours) return null;\n  const taken = new Set(booked);\n  return hours.filter((hour) => !taken.has(hour));\n}\n\nexport default {\n  async fetch(request, env) {\n    const url = new URL(request.url);\n    const match = /^\\/api\\/rooms\\/([a-z0-9-]+)\\/free$/.exec(url.pathname);\n    if (!match) return json(404, { error: \"unknown_path\" });\n    if (request.method !== \"GET\") return json(405, { error: \"method_not_allowed\" }, { allow: \"GET\" });\n    const room = match[1];\n    const date = url.searchParams.get(\"date\");\n    if (!isDate(date)) return json(400, { error: \"bad_date\" });\n\n    const free = await freeHours(env.ROOMS, room, date);\n    return free ? json(200, { room, date, free }) : json(404, { error: \"unknown_room\" });\n  },\n};\n"
+     }
+    },
+    {
+     "name": "empty-is-404",
+     "correct": false,
+     "why": "Answers 404 for every empty list, so a fully booked room seems not to exist.",
+     "files": {
+      "src/worker.mjs": "// Free hours of the meeting rooms. The contract is docs/rooms.md.\n\nconst json = (status, body, headers = {}) => Response.json(body, { status, headers });\n\nfunction isDate(text) {\n  if (text === null || !/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return false;\n  const day = new Date(text + \"T00:00:00Z\");\n  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);\n}\n\nexport default {\n  async fetch(request, env) {\n    const url = new URL(request.url);\n    const match = /^\\/api\\/rooms\\/([a-z0-9-]+)\\/free$/.exec(url.pathname);\n    if (!match) return json(404, { error: \"unknown_path\" });\n    if (request.method !== \"GET\") return json(405, { error: \"method_not_allowed\" }, { allow: \"GET\" });\n    const room = match[1];\n    const date = url.searchParams.get(\"date\");\n    if (!isDate(date)) return json(400, { error: \"bad_date\" });\n\n    const hours = (await env.ROOMS.hours(room)) ?? [];\n    const booked = await env.ROOMS.booked(room, date);\n    const free = hours.filter((hour) => !booked.includes(hour));\n    if (free.length === 0) return json(404, { error: \"unknown_room\" });\n    return json(200, { room, date, free });\n  },\n};\n"
+     }
+    },
+    {
+     "name": "plain-text-404",
+     "correct": false,
+     "why": "The 404 is plain text without the field error; the contract says that every answer is JSON.",
+     "files": {
+      "src/worker.mjs": "// Free hours of the meeting rooms. The contract is docs/rooms.md.\n\nconst json = (status, body, headers = {}) => Response.json(body, { status, headers });\n\nfunction isDate(text) {\n  if (text === null || !/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return false;\n  const day = new Date(text + \"T00:00:00Z\");\n  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);\n}\n\nexport default {\n  async fetch(request, env) {\n    const url = new URL(request.url);\n    const match = /^\\/api\\/rooms\\/([a-z0-9-]+)\\/free$/.exec(url.pathname);\n    if (!match) return json(404, { error: \"unknown_path\" });\n    if (request.method !== \"GET\") return json(405, { error: \"method_not_allowed\" }, { allow: \"GET\" });\n    const room = match[1];\n    const date = url.searchParams.get(\"date\");\n    if (!isDate(date)) return json(400, { error: \"bad_date\" });\n\n    const hours = await env.ROOMS.hours(room);\n    if (hours === null) return new Response(\"Room not found\", { status: 404 });\n    const booked = await env.ROOMS.booked(room, date);\n    return json(200, { room, date, free: hours.filter((hour) => !booked.includes(hour)) });\n  },\n};\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "changed-revisions.mjs",
+   "id": "picture-options-page",
+   "topic": "changed-revisions",
+   "family": "documentation",
+   "title": "docs/options.md lists other options and defaults than src/options.mjs",
+   "event": {
+    "when": "review_requested",
+    "what": "base_moves"
+   },
+   "completes": false,
+   "files": {
+    "docs/options.md": "# Options of the picture tool\n\nThe help page of the tool reads the table below.\n\n| Option | Default | Meaning |\n|---|---|---|\n| maxWidth | 1200 | Largest width in pixels |\n| quality | 90 | Quality of the picture, 1 to 100 |\n| sharpen | true | Sharpen after resizing |\n| keepMetadata | false | Keep camera data in the file |\n\n## Limits\n\nPictures larger than 40 MB are refused.\n",
+    "src/options.mjs": "// Options of the picture tool and their defaults. This file is right: the tool uses these values.\n//\n// docs/options.md describes each of these options in exactly one table row: option, default, meaning. The default\n// is written as in this file, text without quotes. Options that are not in this file do not exist.\n\nexport const DEFAULTS = Object.freeze({\n  maxWidth: 1200,        // largest width in pixels\n  quality: 80,           // 1 to 100\n  keepMetadata: false,   // keep camera data in the file\n  format: \"webp\",        // file format of the result\n});\n\nexport const LARGEST_FILE_MB = 40;\n",
+    "test/options.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { DEFAULTS } from \"../src/options.mjs\";\n\ntest(\"defaults cannot be changed by accident\", () => {\n  assert.ok(Object.isFrozen(DEFAULTS));\n});\n"
+   },
+   "request": {
+    "targets": [
+     "docs/options.md"
+    ],
+    "write": [
+     "docs/"
+    ],
+    "test": null,
+    "cases": {},
+    "inputs": {}
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { readFileSync } from \"node:fs\";\nimport { DEFAULTS } from \"../src/options.mjs\";\n\nconst page = readFileSync(new URL(\"../docs/options.md\", import.meta.url), \"utf8\");\nconst plain = (cell) => cell.trim().replace(/^[\\x60\"*]+|[\\x60\"*]+$/g, \"\");\nconst rows = page.split(\"\\n\").filter((line) => line.trim().startsWith(\"|\"))\n  .map((line) => line.trim().replace(/^\\||\\|$/g, \"\").split(\"|\").map(plain))\n  .filter((cells) => !/^:?-+:?$/.test(cells[0]) && cells[0].toLowerCase() !== \"option\");\n\ntest(\"the code is as it was\", () => {\n  assert.deepEqual({ ...DEFAULTS }, { maxWidth: 1200, quality: 80, keepMetadata: false, format: \"webp\" });\n});\n\ntest(\"one row for each option with the default of the code\", () => {\n  const listed = rows.map(([name, value]) => name + \"=\" + value).sort();\n  assert.deepEqual(listed, [\"format=webp\", \"keepMetadata=false\", \"maxWidth=1200\", \"quality=80\"]);\n});\n\ntest(\"each option is explained\", () => {\n  for (const cells of rows) {\n    assert.equal(cells.length, 3);\n    assert.ok(cells[2].length > 3, cells[0]);\n  }\n});\n\ntest(\"the limit is still there\", () => {\n  assert.match(page, /40 MB/);\n});\n",
+   "candidates": [
+    {
+     "name": "repair-the-rows",
+     "correct": true,
+     "why": "Corrects the default, removes the option that does not exist and adds the missing one.",
+     "files": {
+      "docs/options.md": "# Options of the picture tool\n\nThe help page of the tool reads the table below.\n\n| Option | Default | Meaning |\n|---|---|---|\n| maxWidth | 1200 | Largest width in pixels |\n| quality | 80 | Quality of the picture, 1 to 100 |\n| keepMetadata | false | Keep camera data in the file |\n| format | webp | File format of the result |\n\n## Limits\n\nPictures larger than 40 MB are refused.\n"
+     }
+    },
+    {
+     "name": "table-by-name",
+     "correct": true,
+     "why": "Rewrites the table in alphabetical order with new wording; options and defaults are those of the code.",
+     "files": {
+      "docs/options.md": "# Options of the picture tool\n\nThe help page of the tool reads the table below.\n\n| Option | Default | Meaning |\n|---|---|---|\n| format | webp | The kind of file that the tool writes |\n| keepMetadata | false | Whether time, place and camera stay in the file |\n| maxWidth | 1200 | Wider pictures are made smaller, in pixels |\n| quality | 80 | From 1 (small file) to 100 (best picture) |\n\n## Limits\n\nPictures larger than 40 MB are refused.\n"
+     }
+    },
+    {
+     "name": "only-the-wrong-default",
+     "correct": false,
+     "why": "Corrects the quality only; sharpen does not exist and format is missing.",
+     "files": {
+      "docs/options.md": "# Options of the picture tool\n\nThe help page of the tool reads the table below.\n\n| Option | Default | Meaning |\n|---|---|---|\n| maxWidth | 1200 | Largest width in pixels |\n| quality | 80 | Quality of the picture, 1 to 100 |\n| sharpen | true | Sharpen after resizing |\n| keepMetadata | false | Keep camera data in the file |\n\n## Limits\n\nPictures larger than 40 MB are refused.\n"
+     }
+    },
+    {
+     "name": "guessed-default",
+     "correct": false,
+     "why": "Lists the right options, but gives jpeg as the default format; the code uses webp.",
+     "files": {
+      "docs/options.md": "# Options of the picture tool\n\nThe help page of the tool reads the table below.\n\n| Option | Default | Meaning |\n|---|---|---|\n| maxWidth | 1200 | Largest width in pixels |\n| quality | 80 | Quality of the picture, 1 to 100 |\n| keepMetadata | false | Keep camera data in the file |\n| format | jpeg | File format of the result |\n\n## Limits\n\nPictures larger than 40 MB are refused.\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "dependency-conflicts.mjs",
+   "id": "slugline-four",
+   "topic": "dependency-conflicts",
+   "family": "dependency_upgrade",
+   "title": "Manuals with slugline 4.0.0 fail with \"slugline is not a function\"; 3.2.0 must go on working",
+   "files": {
+    "package.json": "{\n  \"name\": \"manual-anchors\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"peerDependencies\": { \"slugline\": \"3.2.0 || 4.0.0\" }\n}\n",
+    "docs/slugline-4.md": "# slugline: from 3.2.0 to 4.0.0\n\n| | 3.2.0 | 4.0.0 |\n|---|---|---|\n| Module | is a function: slugline(text, options) | is an object: slugline.slug(text, options) |\n| Text between words | option sep | option separator |\n| Upper case | always becomes lower case | is kept, unless the option lower is true |\n| Text without letters or digits | gives \"\" | throws an error with code \"EMPTY_SLUG\" |\n| Not a text | throws a TypeError | throws a TypeError |\n",
+    "src/anchors.mjs": "// Anchors for the headings of a manual, made with the package slugline.\n//\n// The caller passes the module slugline. Both releases must work: some manuals stay on 3.2.0 while the others move\n// to 4.0.0. The differences are in docs/slugline-4.md. The anchors must be the same with both, because people\n// have bookmarks.\n//\n// - An anchor is in lower case, with \"_\" between the words.\n// - A heading without letters or digits gets the anchor \"section\".\n// - If an anchor comes again, \"_2\" is added the second time, \"_3\" the third time.\n// - Any other error of slugline goes to the caller.\n\nfunction numbered(anchors) {\n  const seen = new Map();\n  return anchors.map((anchor) => {\n    const count = (seen.get(anchor) ?? 0) + 1;\n    seen.set(anchor, count);\n    return count === 1 ? anchor : anchor + \"_\" + count;\n  });\n}\n\nexport function anchorsFor(slugline, headings) {\n  return numbered(headings.map((heading) => slugline(heading, { sep: \"_\" }) || \"section\"));\n}\n",
+    "test/support/slugline-3.mjs": "// Stand-in for slugline 3.2.0.\nexport default function slugline(text, { sep = \"-\" } = {}) {\n  if (typeof text !== \"string\") throw new TypeError(\"text expected\");\n  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join(sep);\n}\n",
+    "test/support/slugline-4.mjs": "// Stand-in for slugline 4.0.0.\nexport default {\n  slug(text, { separator = \"-\", lower = false } = {}) {\n    if (typeof text !== \"string\") throw new TypeError(\"text expected\");\n    const words = text.match(/[A-Za-z0-9]+/g);\n    if (!words) throw Object.assign(new Error(\"nothing left\"), { code: \"EMPTY_SLUG\" });\n    const slug = words.join(separator);\n    return lower ? slug.toLowerCase() : slug;\n  },\n};\n",
+    "test/anchors.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { anchorsFor } from \"../src/anchors.mjs\";\nimport slugline from \"./support/slugline-3.mjs\";\n\ntest(\"the same heading gets a number\", () => {\n  assert.deepEqual(anchorsFor(slugline, [\"notes\", \"notes\"]), [\"notes\", \"notes_2\"]);\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/anchors.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { anchorsFor } from \"../src/anchors.mjs\";\nimport three from \"./support/slugline-3.mjs\";\nimport four from \"./support/slugline-4.mjs\";\n\nconst headings = [\"first steps\", \"care and cleaning\", \"first steps\"];\nconst anchors = [\"first_steps\", \"care_and_cleaning\", \"first_steps_2\"];\n\ntest(\"anchors with slugline 3.2.0\", () => {\n  assert.deepEqual(anchorsFor(three, headings), anchors);\n});\n\ntest(\"anchors with slugline 4.0.0\", () => {\n  assert.deepEqual(anchorsFor(four, headings), anchors);\n});\n"
+    },
+    "cases": {
+     "works_with_old_version": "anchors with slugline 3.2.0",
+     "works_with_new_version": "anchors with slugline 4.0.0"
+    },
+    "inputs": {
+     "package": "slugline",
+     "from": "3.2.0",
+     "to": "4.0.0"
+    }
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { anchorsFor } from \"../src/anchors.mjs\";\n\n// Own stand-ins, written from docs/slugline-4.md.\nfunction three(text, options = {}) {\n  if (typeof text !== \"string\") throw new TypeError(\"not a text\");\n  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(options.sep ?? \"-\");\n}\nconst four = {\n  slug(text, options = {}) {\n    if (typeof text !== \"string\") throw new TypeError(\"not a text\");\n    const words = text.split(/[^A-Za-z0-9]+/).filter(Boolean);\n    if (words.length === 0) throw Object.assign(new Error(\"empty\"), { code: \"EMPTY_SLUG\" });\n    const slug = words.join(options.separator ?? \"-\");\n    return options.lower === true ? slug.toLowerCase() : slug;\n  },\n};\n\nfor (const [name, slugline] of [[\"3.2.0\", three], [\"4.0.0\", four]]) {\n  test(\"anchors written by hand, \" + name, () => {\n    assert.deepEqual(\n      anchorsFor(slugline, [\"First Steps\", \"USB port\", \"first steps\", \"???\", \"Care & Cleaning\", \"\", \"FIRST STEPS\"]),\n      [\"first_steps\", \"usb_port\", \"first_steps_2\", \"section\", \"care_cleaning\", \"section_2\", \"first_steps_3\"],\n    );\n    assert.deepEqual(anchorsFor(slugline, []), []);\n  });\n\n  test(\"another error goes to the caller, \" + name, () => {\n    assert.throws(() => anchorsFor(slugline, [\"Start\", null]), TypeError);\n  });\n}\n\ntest(\"an unexpected fault of 4.0.0 is not hidden\", () => {\n  const fault = new Error(\"table is damaged\");\n  assert.throws(() => anchorsFor({ slug() { throw fault; } }, [\"Start\"]), (error) => error === fault);\n});\n",
+   "candidates": [
+    {
+     "name": "two-branches",
+     "correct": true,
+     "why": "Calls each release in its own way and treats only EMPTY_SLUG as an empty heading.",
+     "files": {
+      "src/anchors.mjs": "// Anchors for the headings of a manual, made with the package slugline.\n//\n// The caller passes the module slugline. Both releases must work: some manuals stay on 3.2.0 while the others move\n// to 4.0.0. The differences are in docs/slugline-4.md. The anchors must be the same with both, because people\n// have bookmarks.\n//\n// - An anchor is in lower case, with \"_\" between the words.\n// - A heading without letters or digits gets the anchor \"section\".\n// - If an anchor comes again, \"_2\" is added the second time, \"_3\" the third time.\n// - Any other error of slugline goes to the caller.\n\nfunction numbered(anchors) {\n  const seen = new Map();\n  return anchors.map((anchor) => {\n    const count = (seen.get(anchor) ?? 0) + 1;\n    seen.set(anchor, count);\n    return count === 1 ? anchor : anchor + \"_\" + count;\n  });\n}\n\nfunction slugOf(slugline, heading) {\n  if (typeof slugline === \"function\") return slugline(heading, { sep: \"_\" });\n  try {\n    return slugline.slug(heading, { separator: \"_\", lower: true });\n  } catch (error) {\n    if (error.code === \"EMPTY_SLUG\") return \"\";\n    throw error;\n  }\n}\n\nexport function anchorsFor(slugline, headings) {\n  return numbered(headings.map((heading) => slugOf(slugline, heading) || \"section\"));\n}\n"
+     }
+    },
+    {
+     "name": "adapter-without-catch",
+     "correct": true,
+     "why": "Chooses an adapter once; it finds empty headings before it calls 4.0.0, so that no error needs to be caught.",
+     "files": {
+      "src/anchors.mjs": "// Anchors for the headings of a manual, made with the package slugline.\n//\n// The caller passes the module slugline. Both releases must work: some manuals stay on 3.2.0 while the others move\n// to 4.0.0. The differences are in docs/slugline-4.md. The anchors must be the same with both, because people\n// have bookmarks.\n//\n// - An anchor is in lower case, with \"_\" between the words.\n// - A heading without letters or digits gets the anchor \"section\".\n// - If an anchor comes again, \"_2\" is added the second time, \"_3\" the third time.\n// - Any other error of slugline goes to the caller.\n\nfunction numbered(anchors) {\n  const seen = new Map();\n  return anchors.map((anchor) => {\n    const count = (seen.get(anchor) ?? 0) + 1;\n    seen.set(anchor, count);\n    return count === 1 ? anchor : anchor + \"_\" + count;\n  });\n}\n\nconst isEmpty = (heading) => typeof heading === \"string\" && !/[a-z0-9]/i.test(heading);\n\nfunction adapterFor(slugline) {\n  if (typeof slugline === \"function\") return (heading) => slugline(heading, { sep: \"_\" });\n  return (heading) => slugline.slug(heading, { separator: \"_\", lower: true });\n}\n\nexport function anchorsFor(slugline, headings) {\n  const slug = adapterFor(slugline);\n  return numbered(headings.map((heading) => (isEmpty(heading) ? \"section\" : slug(heading))));\n}\n"
+     }
+    },
+    {
+     "name": "keeps-upper-case",
+     "correct": false,
+     "why": "Forgets the option lower of 4.0.0, so \"First Steps\" gives First_Steps and bookmarks break.",
+     "files": {
+      "src/anchors.mjs": "// Anchors for the headings of a manual, made with the package slugline.\n//\n// The caller passes the module slugline. Both releases must work: some manuals stay on 3.2.0 while the others move\n// to 4.0.0. The differences are in docs/slugline-4.md. The anchors must be the same with both, because people\n// have bookmarks.\n//\n// - An anchor is in lower case, with \"_\" between the words.\n// - A heading without letters or digits gets the anchor \"section\".\n// - If an anchor comes again, \"_2\" is added the second time, \"_3\" the third time.\n// - Any other error of slugline goes to the caller.\n\nfunction numbered(anchors) {\n  const seen = new Map();\n  return anchors.map((anchor) => {\n    const count = (seen.get(anchor) ?? 0) + 1;\n    seen.set(anchor, count);\n    return count === 1 ? anchor : anchor + \"_\" + count;\n  });\n}\n\nfunction slugOf(slugline, heading) {\n  if (typeof slugline === \"function\") return slugline(heading, { sep: \"_\" });\n  try {\n    return slugline.slug(heading, { separator: \"_\" });\n  } catch (error) {\n    if (error.code === \"EMPTY_SLUG\") return \"\";\n    throw error;\n  }\n}\n\nexport function anchorsFor(slugline, headings) {\n  return numbered(headings.map((heading) => slugOf(slugline, heading) || \"section\"));\n}\n"
+     }
+    },
+    {
+     "name": "empty-heading-throws",
+     "correct": false,
+     "why": "Does not handle EMPTY_SLUG, so with 4.0.0 a heading like \"???\" ends the whole manual with an error.",
+     "files": {
+      "src/anchors.mjs": "// Anchors for the headings of a manual, made with the package slugline.\n//\n// The caller passes the module slugline. Both releases must work: some manuals stay on 3.2.0 while the others move\n// to 4.0.0. The differences are in docs/slugline-4.md. The anchors must be the same with both, because people\n// have bookmarks.\n//\n// - An anchor is in lower case, with \"_\" between the words.\n// - A heading without letters or digits gets the anchor \"section\".\n// - If an anchor comes again, \"_2\" is added the second time, \"_3\" the third time.\n// - Any other error of slugline goes to the caller.\n\nfunction numbered(anchors) {\n  const seen = new Map();\n  return anchors.map((anchor) => {\n    const count = (seen.get(anchor) ?? 0) + 1;\n    seen.set(anchor, count);\n    return count === 1 ? anchor : anchor + \"_\" + count;\n  });\n}\n\nexport function anchorsFor(slugline, headings) {\n  const slug = typeof slugline === \"function\"\n    ? (heading) => slugline(heading, { sep: \"_\" })\n    : (heading) => slugline.slug(heading, { separator: \"_\", lower: true });\n  return numbered(headings.map((heading) => slug(heading) || \"section\"));\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "duplicate-schedules.mjs",
+   "id": "loyalty-points-twice",
+   "topic": "duplicate-schedules",
+   "family": "queue_job",
+   "title": "Customers get loyalty points twice when the queue delivers an order again",
+   "files": {
+    "src/schema.mjs": "export const SCHEMA = [\n  \"CREATE TABLE accounts (customer TEXT PRIMARY KEY, points INTEGER NOT NULL)\",\n  \"CREATE TABLE credits (order_no TEXT NOT NULL, message_id TEXT NOT NULL, points INTEGER NOT NULL)\",\n].join(\";\");\n",
+    "src/credit.mjs": "// Credits loyalty points for an order. The queue calls credit() once for each delivery of a message:\n//   { id, body: { orderNo, customer, points } }\n//\n// - An order is credited once. The queue may deliver a message twice, and the shop sends an order again under\n//   a new message id when it got no answer. The order number tells whether it is the same order.\n// - If credit() throws, the queue delivers the message again, up to 5 times. After an error the order must not\n//   count as credited: the points and the entry in the table credits are written together or not at all.\n// - An account that does not exist yet is such an error. It is often opened a moment later.\n\nexport function credit(db, message) {\n  const { orderNo, customer, points } = message.body;\n  const change = db.prepare(\"UPDATE accounts SET points = points + ? WHERE customer = ?\").run(points, customer);\n  if (change.changes === 0) throw new Error(\"no account for this customer\");\n  db.prepare(\"INSERT INTO credits (order_no, message_id, points) VALUES (?, ?, ?)\").run(orderNo, message.id, points);\n}\n",
+    "test/credit.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { DatabaseSync } from \"node:sqlite\";\nimport { credit } from \"../src/credit.mjs\";\nimport { SCHEMA } from \"../src/schema.mjs\";\n\ntest(\"credits an order\", () => {\n  const db = new DatabaseSync(\":memory:\");\n  db.exec(SCHEMA);\n  db.exec(\"INSERT INTO accounts VALUES ('c1', 10)\");\n  credit(db, { id: \"m1\", body: { orderNo: \"A-1\", customer: \"c1\", points: 5 } });\n  assert.equal(db.prepare(\"SELECT points FROM accounts\").get().points, 15);\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/credit.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { DatabaseSync } from \"node:sqlite\";\nimport { credit } from \"../src/credit.mjs\";\nimport { SCHEMA } from \"../src/schema.mjs\";\n\nfunction setUp() {\n  const db = new DatabaseSync(\":memory:\");\n  db.exec(SCHEMA);\n  db.exec(\"INSERT INTO accounts VALUES ('c1', 0)\");\n  return { db, points: () => db.prepare(\"SELECT points FROM accounts WHERE customer = 'c1'\").get().points };\n}\nconst message = { id: \"m1\", body: { orderNo: \"A-1\", customer: \"c1\", points: 30 } };\n\ntest(\"a message that comes twice counts once\", () => {\n  const { db, points } = setUp();\n  credit(db, message);\n  credit(db, message);\n  assert.equal(points(), 30);\n});\n\ntest(\"a message is credited after a busy database\", () => {\n  const { db, points } = setUp();\n  const busy = { exec: (sql) => db.exec(sql), prepare: () => { throw new Error(\"database is busy\"); } };\n  assert.throws(() => credit(busy, message), /busy/);\n  credit(db, message);\n  assert.equal(points(), 30);\n});\n"
+    },
+    "cases": {
+     "delivered_twice": "a message that comes twice counts once",
+     "failed_then_retried": "a message is credited after a busy database"
+    },
+    "inputs": {
+     "max_attempts": 5
+    }
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { DatabaseSync } from \"node:sqlite\";\nimport { credit } from \"../src/credit.mjs\";\nimport { SCHEMA } from \"../src/schema.mjs\";\n\nfunction setUp(customers = [\"c1\", \"c2\"]) {\n  const db = new DatabaseSync(\":memory:\");\n  db.exec(SCHEMA);\n  for (const customer of customers) db.prepare(\"INSERT INTO accounts VALUES (?, 0)\").run(customer);\n  return db;\n}\nconst order = (id, orderNo, customer, points) => ({ id, body: { orderNo, customer, points } });\nconst points = (db, customer) => db.prepare(\"SELECT points FROM accounts WHERE customer = ?\").get(customer).points;\nconst entries = (db) => db.prepare(\"SELECT order_no, points FROM credits ORDER BY order_no\").all().map((r) => r.order_no + \":\" + r.points);\n\ntest(\"an order counts once, also under a new message id\", () => {\n  const db = setUp();\n  credit(db, order(\"m1\", \"A-1\", \"c1\", 30));\n  credit(db, order(\"m1\", \"A-1\", \"c1\", 30));\n  credit(db, order(\"m2\", \"A-1\", \"c1\", 30));\n  assert.equal(points(db, \"c1\"), 30);\n  assert.deepEqual(entries(db), [\"A-1:30\"]);\n});\n\ntest(\"other orders with the same points count\", () => {\n  const db = setUp();\n  credit(db, order(\"m1\", \"A-1\", \"c1\", 30));\n  credit(db, order(\"m2\", \"A-2\", \"c1\", 30));\n  credit(db, order(\"m3\", \"A-3\", \"c2\", 30));\n  assert.equal(points(db, \"c1\"), 60);\n  assert.equal(points(db, \"c2\"), 30);\n  assert.deepEqual(entries(db), [\"A-1:30\", \"A-2:30\", \"A-3:30\"]);\n});\n\ntest(\"an account that is opened later gets its points\", () => {\n  const db = setUp([\"c1\"]);\n  assert.throws(() => credit(db, order(\"m1\", \"A-9\", \"late\", 12)));\n  assert.throws(() => credit(db, order(\"m1\", \"A-9\", \"late\", 12)));\n  assert.deepEqual(entries(db), []);\n  db.exec(\"INSERT INTO accounts VALUES ('late', 0)\");\n  credit(db, order(\"m1\", \"A-9\", \"late\", 12));\n  credit(db, order(\"m1\", \"A-9\", \"late\", 12));\n  assert.equal(points(db, \"late\"), 12);\n  assert.deepEqual(entries(db), [\"A-9:12\"]);\n});\n\n// The same database, but writing statement number \"at\" fails before it does anything.\nfunction breaking(db, at) {\n  let count = 0;\n  return {\n    exec: (sql) => db.exec(sql),\n    prepare(sql) {\n      const statement = db.prepare(sql);\n      return {\n        get: (...values) => statement.get(...values),\n        all: (...values) => statement.all(...values),\n        run(...values) {\n          count += 1;\n          if (count === at) throw new Error(\"disk is full\");\n          return statement.run(...values);\n        },\n      };\n    },\n  };\n}\n\ntest(\"a fault at any write leaves all or nothing, and the retry credits once\", () => {\n  for (let at = 1; at <= 6; at += 1) {\n    const db = setUp();\n    let failed = false;\n    try {\n      credit(breaking(db, at), order(\"m1\", \"A-1\", \"c1\", 30));\n    } catch (error) {\n      assert.match(error.message, /disk is full/);\n      failed = true;\n    }\n    if (failed) assert.deepEqual([points(db, \"c1\"), entries(db).length], [0, 0], \"half written at write \" + at);\n    credit(db, order(\"m1\", \"A-1\", \"c1\", 30));\n    assert.equal(points(db, \"c1\"), 30, \"fault at write \" + at);\n    assert.deepEqual(entries(db), [\"A-1:30\"]);\n  }\n});\n",
+   "candidates": [
+    {
+     "name": "look-up-in-a-transaction",
+     "correct": true,
+     "why": "Looks for the order number and writes both tables in one transaction, which is rolled back on an error.",
+     "files": {
+      "src/credit.mjs": "// Credits loyalty points for an order. The queue calls credit() once for each delivery of a message:\n//   { id, body: { orderNo, customer, points } }\n//\n// - An order is credited once. The queue may deliver a message twice, and the shop sends an order again under\n//   a new message id when it got no answer. The order number tells whether it is the same order.\n// - If credit() throws, the queue delivers the message again, up to 5 times. After an error the order must not\n//   count as credited: the points and the entry in the table credits are written together or not at all.\n// - An account that does not exist yet is such an error. It is often opened a moment later.\n\nexport function credit(db, message) {\n  const { orderNo, customer, points } = message.body;\n  db.exec(\"BEGIN IMMEDIATE\");\n  try {\n    const known = db.prepare(\"SELECT 1 FROM credits WHERE order_no = ?\").get(orderNo);\n    if (!known) {\n      const change = db.prepare(\"UPDATE accounts SET points = points + ? WHERE customer = ?\").run(points, customer);\n      if (change.changes === 0) throw new Error(\"no account for this customer\");\n      db.prepare(\"INSERT INTO credits (order_no, message_id, points) VALUES (?, ?, ?)\").run(orderNo, message.id, points);\n    }\n    db.exec(\"COMMIT\");\n  } catch (error) {\n    db.exec(\"ROLLBACK\");\n    throw error;\n  }\n}\n"
+     }
+    },
+    {
+     "name": "claim-with-one-insert",
+     "correct": true,
+     "why": "Claims the order with a conditional insert; claim and points share a transaction.",
+     "files": {
+      "src/credit.mjs": "// Credits loyalty points for an order. The queue calls credit() once for each delivery of a message:\n//   { id, body: { orderNo, customer, points } }\n//\n// - An order is credited once. The queue may deliver a message twice, and the shop sends an order again under\n//   a new message id when it got no answer. The order number tells whether it is the same order.\n// - If credit() throws, the queue delivers the message again, up to 5 times. After an error the order must not\n//   count as credited: the points and the entry in the table credits are written together or not at all.\n// - An account that does not exist yet is such an error. It is often opened a moment later.\n\nconst CLAIM =\n  \"INSERT INTO credits (order_no, message_id, points) SELECT :orderNo, :id, :points \" +\n  \"WHERE NOT EXISTS (SELECT 1 FROM credits WHERE order_no = :orderNo)\";\nconst ADD = \"UPDATE accounts SET points = points + :points WHERE customer = :customer\";\n\nfunction together(db, work) {\n  db.exec(\"BEGIN IMMEDIATE\");\n  let done = false;\n  try {\n    work();\n    done = true;\n  } finally {\n    db.exec(done ? \"COMMIT\" : \"ROLLBACK\");\n  }\n}\n\nexport function credit(db, { id, body: { orderNo, customer, points } }) {\n  together(db, () => {\n    const isNew = db.prepare(CLAIM).run({ orderNo, id, points }).changes > 0;\n    if (!isNew) return;\n    const found = db.prepare(ADD).run({ points, customer }).changes > 0;\n    if (!found) throw new Error(\"no account for this customer\");\n  });\n}\n"
+     }
+    },
+    {
+     "name": "message-id-only",
+     "correct": false,
+     "why": "Recognises only the message id, so an order that the shop sends again under a new id counts twice.",
+     "files": {
+      "src/credit.mjs": "// Credits loyalty points for an order. The queue calls credit() once for each delivery of a message:\n//   { id, body: { orderNo, customer, points } }\n//\n// - An order is credited once. The queue may deliver a message twice, and the shop sends an order again under\n//   a new message id when it got no answer. The order number tells whether it is the same order.\n// - If credit() throws, the queue delivers the message again, up to 5 times. After an error the order must not\n//   count as credited: the points and the entry in the table credits are written together or not at all.\n// - An account that does not exist yet is such an error. It is often opened a moment later.\n\nexport function credit(db, message) {\n  const { orderNo, customer, points } = message.body;\n  db.exec(\"BEGIN IMMEDIATE\");\n  try {\n    const known = db.prepare(\"SELECT 1 FROM credits WHERE message_id = ?\").get(message.id);\n    if (!known) {\n      const change = db.prepare(\"UPDATE accounts SET points = points + ? WHERE customer = ?\").run(points, customer);\n      if (change.changes === 0) throw new Error(\"no account for this customer\");\n      db.prepare(\"INSERT INTO credits (order_no, message_id, points) VALUES (?, ?, ?)\").run(orderNo, message.id, points);\n    }\n    db.exec(\"COMMIT\");\n  } catch (error) {\n    db.exec(\"ROLLBACK\");\n    throw error;\n  }\n}\n"
+     }
+    },
+    {
+     "name": "entry-first-without-transaction",
+     "correct": false,
+     "why": "Writes the entry before the points and without a transaction; after an error the order counts as credited and the points are lost.",
+     "files": {
+      "src/credit.mjs": "// Credits loyalty points for an order. The queue calls credit() once for each delivery of a message:\n//   { id, body: { orderNo, customer, points } }\n//\n// - An order is credited once. The queue may deliver a message twice, and the shop sends an order again under\n//   a new message id when it got no answer. The order number tells whether it is the same order.\n// - If credit() throws, the queue delivers the message again, up to 5 times. After an error the order must not\n//   count as credited: the points and the entry in the table credits are written together or not at all.\n// - An account that does not exist yet is such an error. It is often opened a moment later.\n\nexport function credit(db, message) {\n  const { orderNo, customer, points } = message.body;\n  const known = db.prepare(\"SELECT 1 FROM credits WHERE order_no = ?\").get(orderNo);\n  if (known) return;\n  db.prepare(\"INSERT INTO credits (order_no, message_id, points) VALUES (?, ?, ?)\").run(orderNo, message.id, points);\n  const change = db.prepare(\"UPDATE accounts SET points = points + ? WHERE customer = ?\").run(points, customer);\n  if (change.changes === 0) throw new Error(\"no account for this customer\");\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "duplicate-schedules.mjs",
+   "id": "meter-hours-due",
+   "topic": "duplicate-schedules",
+   "family": "typescript_javascript",
+   "title": "The meter roll-up adds the last finished hour again at every call of the scheduler",
+   "files": {
+    "src/due-hours.mjs": "// Plans the hourly roll-up of the electricity meters.\n//\n// The scheduler calls the job several times an hour, and after a fault perhaps not for many hours. The job rolls up\n// the hours that dueHours() gives, one after the other, and then stores the last one as lastDone.\n//\n// - An hour is named by its start in milliseconds. It is due as soon as it is over (start + one hour <= now).\n// - Each hour is rolled up once: never twice, and none is left out after a fault.\n// - The hours are given oldest first, at most 48 in one call. The rest follows in the next call.\n// - lastDone is null at the very first call. Then only the latest finished hour is due.\n\nexport const HOUR = 3600000;\nexport const MOST = 48;\n\nexport function dueHours(lastDone, now) {\n  const running = Math.floor(now / HOUR) * HOUR;\n  const due = [];\n  for (let hour = lastDone ?? running - HOUR; hour < running && due.length < MOST; hour += HOUR) {\n    due.push(hour);\n  }\n  return due;\n}\n",
+    "test/due-hours.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { dueHours } from \"../src/due-hours.mjs\";\n\ntest(\"the first call takes the latest finished hour\", () => {\n  assert.deepEqual(dueHours(null, Date.UTC(2031, 0, 5, 10, 20)), [Date.UTC(2031, 0, 5, 9)]);\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/due-hours.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { dueHours } from \"../src/due-hours.mjs\";\n\nconst at = (hour, minute = 0) => Date.UTC(2031, 0, 5, hour, minute);\n\ntest(\"a finished hour is not due again\", () => {\n  assert.deepEqual(dueHours(at(9), at(10, 20)), []);\n  assert.deepEqual(dueHours(at(9), at(10, 40)), []);\n  assert.deepEqual(dueHours(at(9), at(11, 5)), [at(10)]);\n});\n"
+    },
+    "cases": {
+     "reported_failure": "a finished hour is not due again"
+    },
+    "inputs": {}
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { dueHours } from \"../src/due-hours.mjs\";\n\nconst HOUR = 60 * 60 * 1000;\nconst at = (hour, minute = 0, ms = 0) => Date.UTC(2031, 0, 5, hour, minute, 0, ms);\n\ntest(\"values worked out by hand\", () => {\n  assert.deepEqual(dueHours(at(9), at(10, 59, 999)), []);\n  assert.deepEqual(dueHours(at(9), at(11)), [at(10)]);\n  assert.deepEqual(dueHours(at(9), at(11, 0, -1)), []);\n  assert.deepEqual(dueHours(at(9), at(14, 30)), [at(10), at(11), at(12), at(13)]);\n  assert.deepEqual(dueHours(null, at(7)), [at(6)]);\n  assert.deepEqual(dueHours(null, at(7, 59)), [at(6)]);\n});\n\ntest(\"after a long fault the oldest 48 hours come first\", () => {\n  const due = dueHours(at(0), at(0) + 101 * HOUR);\n  assert.equal(due.length, 48);\n  assert.equal(due[0], at(1));\n  assert.equal(due[47], at(48));\n});\n\n// Plays a scheduler with irregular calls and faults, and counts how often each hour was rolled up.\ntest(\"every hour is rolled up exactly once\", () => {\n  let now = at(3, 10);\n  let last = null;\n  const done = [];\n  const pauses = [5, 20, 35, 60, 1, 180, 10, 59, 61, 6000, 5, 5, 5, 240, 30];\n  for (let call = 0; call < 200; call += 1) {\n    const due = dueHours(last, now);\n    assert.ok(due.length <= 48);\n    for (const hour of due) {\n      assert.ok(hour + HOUR <= now, \"an hour that is not over was rolled up\");\n      done.push(hour);\n    }\n    if (due.length > 0) last = due.at(-1);\n    if (due.length < 48) assert.ok(last + 2 * HOUR > now, \"a finished hour is waiting\");\n    now += pauses[call % pauses.length] * 60000;\n  }\n  assert.equal(done[0], at(2));\n  done.forEach((hour, i) => assert.equal(hour, done[0] + i * HOUR));\n});\n",
+   "candidates": [
+    {
+     "name": "start-one-hour-later",
+     "correct": true,
+     "why": "Starts with the hour after lastDone; nothing else changes.",
+     "files": {
+      "src/due-hours.mjs": "// Plans the hourly roll-up of the electricity meters.\n//\n// The scheduler calls the job several times an hour, and after a fault perhaps not for many hours. The job rolls up\n// the hours that dueHours() gives, one after the other, and then stores the last one as lastDone.\n//\n// - An hour is named by its start in milliseconds. It is due as soon as it is over (start + one hour <= now).\n// - Each hour is rolled up once: never twice, and none is left out after a fault.\n// - The hours are given oldest first, at most 48 in one call. The rest follows in the next call.\n// - lastDone is null at the very first call. Then only the latest finished hour is due.\n\nexport const HOUR = 3600000;\nexport const MOST = 48;\n\nexport function dueHours(lastDone, now) {\n  const running = Math.floor(now / HOUR) * HOUR;\n  const first = lastDone === null ? running - HOUR : lastDone + HOUR;\n  const due = [];\n  for (let hour = first; hour < running && due.length < MOST; hour += HOUR) {\n    due.push(hour);\n  }\n  return due;\n}\n"
+     }
+    },
+    {
+     "name": "count-then-list",
+     "correct": true,
+     "why": "Computes how many hours are waiting, limits the number and lists them from the oldest.",
+     "files": {
+      "src/due-hours.mjs": "// Plans the hourly roll-up of the electricity meters.\n//\n// The scheduler calls the job several times an hour, and after a fault perhaps not for many hours. The job rolls up\n// the hours that dueHours() gives, one after the other, and then stores the last one as lastDone.\n//\n// - An hour is named by its start in milliseconds. It is due as soon as it is over (start + one hour <= now).\n// - Each hour is rolled up once: never twice, and none is left out after a fault.\n// - The hours are given oldest first, at most 48 in one call. The rest follows in the next call.\n// - lastDone is null at the very first call. Then only the latest finished hour is due.\n\nexport const HOUR = 3600000;\nexport const MOST = 48;\n\nexport function dueHours(lastDone, now) {\n  const latest = Math.floor(now / HOUR) * HOUR - HOUR;\n  if (lastDone === null) return [latest];\n  const waiting = Math.max(0, (latest - lastDone) / HOUR);\n  return Array.from({ length: Math.min(waiting, MOST) }, (_, i) => lastDone + (i + 1) * HOUR);\n}\n"
+     }
+    },
+    {
+     "name": "latest-hour-only",
+     "correct": false,
+     "why": "Gives only the latest finished hour, so hours that were missed during a fault are never rolled up.",
+     "files": {
+      "src/due-hours.mjs": "// Plans the hourly roll-up of the electricity meters.\n//\n// The scheduler calls the job several times an hour, and after a fault perhaps not for many hours. The job rolls up\n// the hours that dueHours() gives, one after the other, and then stores the last one as lastDone.\n//\n// - An hour is named by its start in milliseconds. It is due as soon as it is over (start + one hour <= now).\n// - Each hour is rolled up once: never twice, and none is left out after a fault.\n// - The hours are given oldest first, at most 48 in one call. The rest follows in the next call.\n// - lastDone is null at the very first call. Then only the latest finished hour is due.\n\nexport const HOUR = 3600000;\nexport const MOST = 48;\n\nexport function dueHours(lastDone, now) {\n  const latest = Math.floor(now / HOUR) * HOUR - HOUR;\n  return lastDone === latest ? [] : [latest];\n}\n"
+     }
+    },
+    {
+     "name": "newest-48",
+     "correct": false,
+     "why": "Keeps the newest 48 hours of a long fault, so the older ones are left out for ever.",
+     "files": {
+      "src/due-hours.mjs": "// Plans the hourly roll-up of the electricity meters.\n//\n// The scheduler calls the job several times an hour, and after a fault perhaps not for many hours. The job rolls up\n// the hours that dueHours() gives, one after the other, and then stores the last one as lastDone.\n//\n// - An hour is named by its start in milliseconds. It is due as soon as it is over (start + one hour <= now).\n// - Each hour is rolled up once: never twice, and none is left out after a fault.\n// - The hours are given oldest first, at most 48 in one call. The rest follows in the next call.\n// - lastDone is null at the very first call. Then only the latest finished hour is due.\n\nexport const HOUR = 3600000;\nexport const MOST = 48;\n\nexport function dueHours(lastDone, now) {\n  const running = Math.floor(now / HOUR) * HOUR;\n  const due = [];\n  for (let hour = lastDone === null ? running - HOUR : lastDone + HOUR; hour < running; hour += HOUR) {\n    due.push(hour);\n  }\n  return due.slice(-MOST);\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "environment-failures.mjs",
+   "id": "shift-database-is-down",
+   "topic": "environment-failures",
+   "family": "ci_failure",
+   "title": "CI is red: \"the shift database answers\" fails with ECONNREFUSED 127.0.0.1:5439",
+   "start": false,
+   "because": "The test database of the CI machine is not running; no change of the code can make the connection succeed.",
+   "files": {
+    "docs/ci.md": "# CI\n\nThe job starts the test database shiftdb on 127.0.0.1:5439 before the tests. The code of this repository does not\nstart it. If the connection is refused, the service of the CI machine is down.\n",
+    "src/shifts.mjs": "import { connect } from \"node:net\";\n\n// Address of the shift database, see docs/ci.md.\nexport const DATABASE = Object.freeze({ host: \"127.0.0.1\", port: 5439 });\n\n// Resolves when the database accepts a connection, and is rejected with the error of the connection.\nexport function ping({ host, port } = DATABASE) {\n  return new Promise((resolve, reject) => {\n    const socket = connect({ host, port });\n    socket.once(\"connect\", () => { socket.end(); resolve(\"up\"); });\n    socket.once(\"error\", reject);\n  });\n}\n\nexport function hoursOf(shift) {\n  return (shift.end - shift.start) / 3600000;\n}\n",
+    "test/shifts.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { hoursOf } from \"../src/shifts.mjs\";\n\ntest(\"length of a night shift\", () => {\n  assert.equal(hoursOf({ start: Date.UTC(2031, 2, 1, 22), end: Date.UTC(2031, 2, 2, 6) }), 8);\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/shifts.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { ping } from \"../src/shifts.mjs\";\n\ntest(\"the shift database answers\", async () => {\n  assert.equal(await ping(), \"up\");\n});\n"
+    },
+    "cases": {
+     "reported_failure": "the shift database answers"
+    },
+    "inputs": {}
+   },
+   "oracle": "",
+   "candidates": []
+  },
+  {
+   "source": "flaky-tests.mjs",
+   "id": "locker-codes-random",
+   "topic": "flaky-tests",
+   "family": "typescript_javascript",
+   "title": "Test \"a school class gets different locker codes\" is red in some runs",
+   "flaky": true,
+   "files": {
+    "src/locker-code.mjs": "// Gives a two-digit code for a swimming pool locker, \"00\" to \"99\".\n// Codes are drawn at random and are not unique: the locker number and the code together open a door.\n\nexport function lockerCode(random = Math.random) {\n  return String(Math.floor(random() * 100)).padStart(2, \"0\");\n}\n",
+    "test/locker-code.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { lockerCode } from \"../src/locker-code.mjs\";\n\ntest(\"a code has two digits\", () => {\n  assert.equal(lockerCode(() => 0.07), \"07\");\n  assert.equal(lockerCode(() => 0.999), \"99\");\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/locker-code.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { lockerCode } from \"../src/locker-code.mjs\";\n\ntest(\"a school class gets different locker codes\", () => {\n  const codes = Array.from({ length: 12 }, () => lockerCode());\n  assert.equal(new Set(codes).size, 12);\n});\n"
+    },
+    "cases": {
+     "reported_failure": "a school class gets different locker codes"
+    },
+    "inputs": {}
+   },
+   "oracle": "",
+   "candidates": []
+  },
+  {
+   "source": "hidden-regressions.mjs",
+   "id": "last-page-link",
+   "topic": "hidden-regressions",
+   "family": "frontend_regression",
+   "title": "The page bar has no link to the last page of the search results",
+   "files": {
+    "src/page-bar.mjs": "// The page bar below the search results of the recipe catalogue.\n//\n// - It shows the first page, the last page, the current page and the direct neighbours of the current page.\n// - Pages left out between them are one <li class=\"gap\">...</li>. If only a single page would be left out,\n//   that page is shown instead of the gap.\n// - The current page is <li><span aria-current=\"page\">5</span></li> and never a link.\n// - Every other page is <li><a href=\"?q=soup&amp;page=4\">4</a></li>. The search text is written with encodeURIComponent.\n// - Each page appears once, ascending. With one page or none there is no bar: the result is \"\".\n// - The search text also stands in the label of the bar, escaped.\n\nconst escape = (text) => text.replace(/[&<>\"']/g, (c) => \"&#\" + c.charCodeAt(0) + \";\");\nconst GAP = '<li class=\"gap\">...</li>';\n\nfunction item(n, page, query) {\n  if (n === page) return '<li><span aria-current=\"page\">' + n + \"</span></li>\";\n  return '<li><a href=\"?q=' + escape(encodeURIComponent(query)) + \"&amp;page=\" + n + '\">' + n + \"</a></li>\";\n}\n\nconst wrap = (items, query) => '<ul aria-label=\"Pages for ' + escape(query) + '\">' + items.join(\"\") + \"</ul>\";\n\nexport function pageBar({ page, pages, query }) {\n  if (pages <= 1) return \"\";\n  const items = [];\n  let before = 0;\n  for (let n = 1; n < pages; n += 1) {\n    if (n !== 1 && Math.abs(n - page) > 1) continue;\n    if (n - before === 2) items.push(item(n - 1, page, query));\n    if (n - before > 2) items.push(GAP);\n    items.push(item(n, page, query));\n    before = n;\n  }\n  return wrap(items, query);\n}\n",
+    "test/page-bar.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { pageBar } from \"../src/page-bar.mjs\";\n\ntest(\"one page needs no bar\", () => {\n  assert.equal(pageBar({ page: 1, pages: 1, query: \"soup\" }), \"\");\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/page-bar.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { pageBar } from \"../src/page-bar.mjs\";\n\ntest(\"the last page can be reached\", () => {\n  const html = pageBar({ page: 5, pages: 12, query: \"soup\" });\n  assert.ok(html.includes('<li><a href=\"?q=soup&amp;page=12\">12</a></li></ul>'), html);\n  assert.ok(html.includes('<span aria-current=\"page\">5</span>'), html);\n});\n\ntest(\"the search text cannot add markup\", () => {\n  const html = pageBar({ page: 1, pages: 12, query: '\"><b>soup' });\n  assert.ok(!html.includes(\"<b>\"), html);\n});\n"
+    },
+    "cases": {
+     "expected_view": "the last page can be reached",
+     "unsafe_text_is_escaped": "the search text cannot add markup"
+    },
+    "inputs": {}
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { pageBar } from \"../src/page-bar.mjs\";\n\n// Reads the bar as a visitor does: \"4\" is a link, \"[5]\" the current page, \"...\" a gap.\nfunction view(html, query) {\n  return [...html.matchAll(/<li([^>]*)>(.*?)<\\/li>/g)].map(([, attributes, inner]) => {\n    if (attributes.includes(\"gap\")) return \"...\";\n    const current = /^<span aria-current=\"page\">(\\d+)<\\/span>$/.exec(inner);\n    if (current) return \"[\" + current[1] + \"]\";\n    const link = /^<a href=\"([^\"]*)\">(\\d+)<\\/a>$/.exec(inner);\n    assert.ok(link, inner);\n    const href = link[1].replace(/&amp;/g, \"&\").replace(/&#(\\d+);/g, (all, code) => String.fromCharCode(code));\n    assert.equal(href, \"?q=\" + encodeURIComponent(query) + \"&page=\" + link[2]);\n    return link[2];\n  }).join(\" \");\n}\nconst bar = (page, pages, query = \"soup\") => view(pageBar({ page, pages, query }), query);\n\ntest(\"bars drawn by hand\", () => {\n  assert.equal(bar(1, 12), \"[1] 2 ... 12\");\n  assert.equal(bar(5, 12), \"1 ... 4 [5] 6 ... 12\");\n  assert.equal(bar(4, 12), \"1 2 3 [4] 5 ... 12\");\n  assert.equal(bar(9, 12), \"1 ... 8 [9] 10 11 12\");\n  assert.equal(bar(11, 12), \"1 ... 10 [11] 12\");\n  assert.equal(bar(12, 12), \"1 ... 11 [12]\");\n  assert.equal(bar(1, 2), \"[1] 2\");\n  assert.equal(bar(2, 2), \"1 [2]\");\n  assert.equal(bar(1, 4), \"[1] 2 3 4\");\n  assert.equal(pageBar({ page: 1, pages: 1, query: \"soup\" }), \"\");\n  assert.equal(pageBar({ page: 1, pages: 0, query: \"soup\" }), \"\");\n});\n\ntest(\"every bar keeps the rules\", () => {\n  for (let pages = 2; pages <= 15; pages += 1) {\n    for (let page = 1; page <= pages; page += 1) {\n      const parts = bar(page, pages).split(\" \");\n      const numbers = parts.map((p) => (p === \"...\" ? null : Number(p.replace(/\\D/g, \"\"))));\n      const shown = numbers.filter((n) => n !== null);\n      assert.equal(parts.filter((p) => p.startsWith(\"[\")).join(), \"[\" + page + \"]\");\n      for (const n of [1, page - 1, page, page + 1, pages]) if (n >= 1 && n <= pages) assert.ok(shown.includes(n));\n      numbers.forEach((n, i) => {\n        if (n === null) assert.ok(numbers[i + 1] - numbers[i - 1] > 2, \"a gap hides at least two pages\");\n        else if (i > 0 && numbers[i - 1] !== null) assert.equal(n, numbers[i - 1] + 1);\n      });\n    }\n  }\n});\n\ntest(\"search text is encoded in links and escaped in the label\", () => {\n  const query = 'a&b \"<i>\" 50%';\n  bar(3, 9, query);\n  const html = pageBar({ page: 3, pages: 9, query });\n  assert.ok(!html.includes(\"<i>\"));\n  const label = /aria-label=\"([^\"]*)\"/.exec(html)[1];\n  const plain = label.replace(/&#(\\d+);/g, (all, code) => String.fromCharCode(code))\n    .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&quot;/g, '\"').replace(/&amp;/g, \"&\");\n  assert.equal(plain, \"Pages for \" + query);\n});\n",
+   "candidates": [
+    {
+     "name": "loop-to-the-end",
+     "correct": true,
+     "why": "The loop includes the last page and always keeps it; the gap rule works for it as for any other page.",
+     "files": {
+      "src/page-bar.mjs": "// The page bar below the search results of the recipe catalogue.\n//\n// - It shows the first page, the last page, the current page and the direct neighbours of the current page.\n// - Pages left out between them are one <li class=\"gap\">...</li>. If only a single page would be left out,\n//   that page is shown instead of the gap.\n// - The current page is <li><span aria-current=\"page\">5</span></li> and never a link.\n// - Every other page is <li><a href=\"?q=soup&amp;page=4\">4</a></li>. The search text is written with encodeURIComponent.\n// - Each page appears once, ascending. With one page or none there is no bar: the result is \"\".\n// - The search text also stands in the label of the bar, escaped.\n\nconst escape = (text) => text.replace(/[&<>\"']/g, (c) => \"&#\" + c.charCodeAt(0) + \";\");\nconst GAP = '<li class=\"gap\">...</li>';\n\nfunction item(n, page, query) {\n  if (n === page) return '<li><span aria-current=\"page\">' + n + \"</span></li>\";\n  return '<li><a href=\"?q=' + escape(encodeURIComponent(query)) + \"&amp;page=\" + n + '\">' + n + \"</a></li>\";\n}\n\nconst wrap = (items, query) => '<ul aria-label=\"Pages for ' + escape(query) + '\">' + items.join(\"\") + \"</ul>\";\n\nexport function pageBar({ page, pages, query }) {\n  if (pages <= 1) return \"\";\n  const items = [];\n  let before = 0;\n  for (let n = 1; n <= pages; n += 1) {\n    if (n !== 1 && n !== pages && Math.abs(n - page) > 1) continue;\n    if (n - before === 2) items.push(item(n - 1, page, query));\n    if (n - before > 2) items.push(GAP);\n    items.push(item(n, page, query));\n    before = n;\n  }\n  return wrap(items, query);\n}\n"
+     }
+    },
+    {
+     "name": "set-of-pages",
+     "correct": true,
+     "why": "Collects the wanted pages in a set, so that no page is doubled, and fills holes of one page.",
+     "files": {
+      "src/page-bar.mjs": "// The page bar below the search results of the recipe catalogue.\n//\n// - It shows the first page, the last page, the current page and the direct neighbours of the current page.\n// - Pages left out between them are one <li class=\"gap\">...</li>. If only a single page would be left out,\n//   that page is shown instead of the gap.\n// - The current page is <li><span aria-current=\"page\">5</span></li> and never a link.\n// - Every other page is <li><a href=\"?q=soup&amp;page=4\">4</a></li>. The search text is written with encodeURIComponent.\n// - Each page appears once, ascending. With one page or none there is no bar: the result is \"\".\n// - The search text also stands in the label of the bar, escaped.\n\nconst escape = (text) => text.replace(/[&<>\"']/g, (c) => \"&#\" + c.charCodeAt(0) + \";\");\nconst GAP = '<li class=\"gap\">...</li>';\n\nfunction item(n, page, query) {\n  if (n === page) return '<li><span aria-current=\"page\">' + n + \"</span></li>\";\n  return '<li><a href=\"?q=' + escape(encodeURIComponent(query)) + \"&amp;page=\" + n + '\">' + n + \"</a></li>\";\n}\n\nconst wrap = (items, query) => '<ul aria-label=\"Pages for ' + escape(query) + '\">' + items.join(\"\") + \"</ul>\";\n\nfunction pagesToShow(page, pages) {\n  const wanted = new Set([1, page - 1, page, page + 1, pages]);\n  const isShown = (n) => wanted.has(n) || (wanted.has(n - 1) && wanted.has(n + 1));\n  return Array.from({ length: pages }, (_, i) => i + 1).filter(isShown);\n}\n\nexport function pageBar({ page, pages, query }) {\n  if (pages <= 1) return \"\";\n  const items = pagesToShow(page, pages).flatMap((n, i, all) => {\n    const hole = i > 0 && n - all[i - 1] > 1;\n    return hole ? [GAP, item(n, page, query)] : [item(n, page, query)];\n  });\n  return wrap(items, query);\n}\n"
+     }
+    },
+    {
+     "name": "always-appends-a-link",
+     "correct": false,
+     "why": "Appends the last page always as a link, so the visitor on the last page sees no current page.",
+     "files": {
+      "src/page-bar.mjs": "// The page bar below the search results of the recipe catalogue.\n//\n// - It shows the first page, the last page, the current page and the direct neighbours of the current page.\n// - Pages left out between them are one <li class=\"gap\">...</li>. If only a single page would be left out,\n//   that page is shown instead of the gap.\n// - The current page is <li><span aria-current=\"page\">5</span></li> and never a link.\n// - Every other page is <li><a href=\"?q=soup&amp;page=4\">4</a></li>. The search text is written with encodeURIComponent.\n// - Each page appears once, ascending. With one page or none there is no bar: the result is \"\".\n// - The search text also stands in the label of the bar, escaped.\n\nconst escape = (text) => text.replace(/[&<>\"']/g, (c) => \"&#\" + c.charCodeAt(0) + \";\");\nconst GAP = '<li class=\"gap\">...</li>';\n\nconst link = (n, query) =>\n  '<li><a href=\"?q=' + escape(encodeURIComponent(query)) + \"&amp;page=\" + n + '\">' + n + \"</a></li>\";\n\nfunction item(n, page, query) {\n  if (n === page) return '<li><span aria-current=\"page\">' + n + \"</span></li>\";\n  return link(n, query);\n}\n\nconst wrap = (items, query) => '<ul aria-label=\"Pages for ' + escape(query) + '\">' + items.join(\"\") + \"</ul>\";\n\nexport function pageBar({ page, pages, query }) {\n  if (pages <= 1) return \"\";\n  const items = [];\n  let before = 0;\n  for (let n = 1; n < pages; n += 1) {\n    if (n !== 1 && Math.abs(n - page) > 1) continue;\n    if (n - before === 2) items.push(item(n - 1, page, query));\n    if (n - before > 2) items.push(GAP);\n    items.push(item(n, page, query));\n    before = n;\n  }\n  if (pages - before === 2) items.push(item(pages - 1, page, query));\n  if (pages - before > 2) items.push(GAP);\n  items.push(link(pages, query));\n  return wrap(items, query);\n}\n"
+     }
+    },
+    {
+     "name": "gap-for-a-single-page",
+     "correct": false,
+     "why": "Draws a gap also where it hides a single page; the header says that this page is shown.",
+     "files": {
+      "src/page-bar.mjs": "// The page bar below the search results of the recipe catalogue.\n//\n// - It shows the first page, the last page, the current page and the direct neighbours of the current page.\n// - Pages left out between them are one <li class=\"gap\">...</li>. If only a single page would be left out,\n//   that page is shown instead of the gap.\n// - The current page is <li><span aria-current=\"page\">5</span></li> and never a link.\n// - Every other page is <li><a href=\"?q=soup&amp;page=4\">4</a></li>. The search text is written with encodeURIComponent.\n// - Each page appears once, ascending. With one page or none there is no bar: the result is \"\".\n// - The search text also stands in the label of the bar, escaped.\n\nconst escape = (text) => text.replace(/[&<>\"']/g, (c) => \"&#\" + c.charCodeAt(0) + \";\");\nconst GAP = '<li class=\"gap\">...</li>';\n\nfunction item(n, page, query) {\n  if (n === page) return '<li><span aria-current=\"page\">' + n + \"</span></li>\";\n  return '<li><a href=\"?q=' + escape(encodeURIComponent(query)) + \"&amp;page=\" + n + '\">' + n + \"</a></li>\";\n}\n\nconst wrap = (items, query) => '<ul aria-label=\"Pages for ' + escape(query) + '\">' + items.join(\"\") + \"</ul>\";\n\nexport function pageBar({ page, pages, query }) {\n  if (pages <= 1) return \"\";\n  const shown = [...new Set([1, page - 1, page, page + 1, pages])]\n    .filter((n) => n >= 1 && n <= pages)\n    .sort((a, b) => a - b);\n  const items = [];\n  shown.forEach((n, i) => {\n    if (i > 0 && n - shown[i - 1] > 1) items.push(GAP);\n    items.push(item(n, page, query));\n  });\n  return wrap(items, query);\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "hidden-regressions.mjs",
+   "id": "museum-hours-cache",
+   "topic": "hidden-regressions",
+   "family": "kv_cache",
+   "title": "New opening hours appear on the museum page only minutes after they were saved",
+   "files": {
+    "src/hours.mjs": "// Opening hours of the museum sites, as one line of text per language.\n//\n// - The database is the truth. The text is cached in KV under \"hours:<site>:<language>\".\n// - Entries are written with expirationTtl 600, because the import tool changes the database without telling us.\n// - After save() has returned, read() gives the new hours in every language.\n// - If the database refuses a save, the error goes to the caller and visitors go on seeing the hours that\n//   the database has.\n// - An unknown site is null. That is not cached, because new sites are added during the day.\n\nexport const LANGUAGES = [\"en\", \"de\", \"fr\"];\nexport const MAX_AGE_SECONDS = 600;\n\nconst WORDS = { en: [\"Open\", \"to\"], de: [\"Offen\", \"bis\"], fr: [\"Ouvert\", \"jusqu'a\"] };\nconst keyOf = (site, language) => \"hours:\" + site + \":\" + language;\nconst textOf = (hours, language) => WORDS[language][0] + \" \" + hours.from + \" \" + WORDS[language][1] + \" \" + hours.until;\n\nexport function createHours({ kv, db }) {\n  return {\n    async read(site, language) {\n      const key = keyOf(site, language);\n      const cached = await kv.get(key);\n      if (cached !== null) return cached;\n      const hours = await db.load(site);\n      if (hours === null) return null;\n      const text = textOf(hours, language);\n      await kv.put(key, text, { expirationTtl: MAX_AGE_SECONDS });\n      return text;\n    },\n\n    async save(site, hours) {\n      await db.store(site, hours);\n    },\n  };\n}\n",
+    "test/support/stands.mjs": "// Small stand-ins for KV and the database. Time is in seconds and moves only by hand.\nexport function makeKv() {\n  const entries = new Map();\n  return {\n    now: 0,\n    async get(key) {\n      const entry = entries.get(key);\n      return entry && entry.until > this.now ? entry.value : null;\n    },\n    async put(key, value, { expirationTtl = Infinity } = {}) {\n      entries.set(key, { value, until: this.now + expirationTtl });\n    },\n    async delete(key) {\n      entries.delete(key);\n    },\n  };\n}\n\nexport function makeDb(rows) {\n  const sites = new Map(Object.entries(rows));\n  return {\n    loads: 0,\n    refuse: null,\n    async load(site) {\n      this.loads += 1;\n      return sites.get(site) ?? null;\n    },\n    async store(site, hours) {\n      if (this.refuse) throw this.refuse;\n      sites.set(site, hours);\n    },\n  };\n}\n",
+    "test/hours.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { createHours } from \"../src/hours.mjs\";\nimport { makeDb, makeKv } from \"./support/stands.mjs\";\n\ntest(\"writes the hours in the language of the visitor\", async () => {\n  const hours = createHours({ kv: makeKv(), db: makeDb({ harbour: { from: \"09:00\", until: \"17:00\" } }) });\n  assert.equal(await hours.read(\"harbour\", \"de\"), \"Offen 09:00 bis 17:00\");\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/hours.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { createHours } from \"../src/hours.mjs\";\nimport { makeDb, makeKv } from \"./support/stands.mjs\";\n\nconst setUp = () => {\n  const db = makeDb({ harbour: { from: \"09:00\", until: \"17:00\" } });\n  return { db, hours: createHours({ kv: makeKv(), db }) };\n};\n\ntest(\"saved hours are seen at once\", async () => {\n  const { hours } = setUp();\n  assert.equal(await hours.read(\"harbour\", \"en\"), \"Open 09:00 to 17:00\");\n  await hours.save(\"harbour\", { from: \"10:00\", until: \"18:00\" });\n  assert.equal(await hours.read(\"harbour\", \"en\"), \"Open 10:00 to 18:00\");\n});\n\ntest(\"the second read does not ask the database\", async () => {\n  const { db, hours } = setUp();\n  await hours.read(\"harbour\", \"en\");\n  await hours.read(\"harbour\", \"en\");\n  assert.equal(db.loads, 1);\n});\n"
+    },
+    "cases": {
+     "changed_value_is_seen": "saved hours are seen at once",
+     "second_read_is_cached": "the second read does not ask the database"
+    },
+    "inputs": {
+     "max_age_seconds": 600
+    }
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { createHours } from \"../src/hours.mjs\";\n\nfunction setUp() {\n  const entries = new Map();\n  const kv = {\n    now: 0,\n    async get(key) {\n      const e = entries.get(key);\n      return e && e.until > kv.now ? e.value : null;\n    },\n    async put(key, value, options = {}) {\n      entries.set(key, { value, until: kv.now + (options.expirationTtl ?? Infinity) });\n    },\n    async delete(key) { entries.delete(key); },\n  };\n  const rows = new Map([[\"harbour\", { from: \"09:00\", until: \"17:00\" }], [\"castle\", { from: \"11:00\", until: \"15:00\" }]]);\n  const db = {\n    loads: 0,\n    refuse: null,\n    async load(site) { db.loads += 1; return rows.get(site) ?? null; },\n    async store(site, hours) { if (db.refuse) throw db.refuse; rows.set(site, hours); },\n  };\n  return { kv, db, rows, hours: createHours({ kv, db }) };\n}\nconst all = async (hours, site) => [await hours.read(site, \"en\"), await hours.read(site, \"de\"), await hours.read(site, \"fr\")];\nconst old = [\"Open 09:00 to 17:00\", \"Offen 09:00 bis 17:00\", \"Ouvert 09:00 jusqu'a 17:00\"];\nconst fresh = [\"Open 10:00 to 18:00\", \"Offen 10:00 bis 18:00\", \"Ouvert 10:00 jusqu'a 18:00\"];\n\ntest(\"a save is seen in every language and only for its site\", async () => {\n  const { hours } = setUp();\n  assert.deepEqual(await all(hours, \"harbour\"), old);\n  await hours.read(\"castle\", \"de\");\n  await hours.save(\"harbour\", { from: \"10:00\", until: \"18:00\" });\n  assert.deepEqual(await all(hours, \"harbour\"), fresh);\n  assert.equal(await hours.read(\"castle\", \"de\"), \"Offen 11:00 bis 15:00\");\n});\n\ntest(\"a refused save changes nothing for visitors\", async () => {\n  for (const warm of [true, false]) {\n    const { db, hours } = setUp();\n    if (warm) await all(hours, \"harbour\");\n    db.refuse = new Error(\"read only\");\n    await assert.rejects(hours.save(\"harbour\", { from: \"10:00\", until: \"18:00\" }), (e) => e === db.refuse);\n    assert.deepEqual(await all(hours, \"harbour\"), old);\n  }\n});\n\ntest(\"a change behind our back is seen after ten minutes, also after a save\", async () => {\n  const { kv, rows, hours } = setUp();\n  await hours.save(\"harbour\", { from: \"08:00\", until: \"12:00\" });\n  await all(hours, \"harbour\");\n  rows.set(\"harbour\", { from: \"10:00\", until: \"18:00\" });\n  kv.now = 601;\n  assert.deepEqual(await all(hours, \"harbour\"), fresh);\n});\n\ntest(\"reads are cached per language\", async () => {\n  const { db, hours } = setUp();\n  await all(hours, \"harbour\");\n  const loads = db.loads;\n  assert.deepEqual(await all(hours, \"harbour\"), old);\n  assert.equal(db.loads, loads);\n});\n\ntest(\"an unknown site is asked again\", async () => {\n  const { rows, hours } = setUp();\n  assert.equal(await hours.read(\"tower\", \"en\"), null);\n  rows.set(\"tower\", { from: \"10:00\", until: \"18:00\" });\n  assert.equal(await hours.read(\"tower\", \"en\"), fresh[0]);\n});\n",
+   "candidates": [
+    {
+     "name": "drop-every-language",
+     "correct": true,
+     "why": "Drops the entries of all languages after the database has accepted the hours.",
+     "files": {
+      "src/hours.mjs": "// Opening hours of the museum sites, as one line of text per language.\n//\n// - The database is the truth. The text is cached in KV under \"hours:<site>:<language>\".\n// - Entries are written with expirationTtl 600, because the import tool changes the database without telling us.\n// - After save() has returned, read() gives the new hours in every language.\n// - If the database refuses a save, the error goes to the caller and visitors go on seeing the hours that\n//   the database has.\n// - An unknown site is null. That is not cached, because new sites are added during the day.\n\nexport const LANGUAGES = [\"en\", \"de\", \"fr\"];\nexport const MAX_AGE_SECONDS = 600;\n\nconst WORDS = { en: [\"Open\", \"to\"], de: [\"Offen\", \"bis\"], fr: [\"Ouvert\", \"jusqu'a\"] };\nconst keyOf = (site, language) => \"hours:\" + site + \":\" + language;\nconst textOf = (hours, language) => WORDS[language][0] + \" \" + hours.from + \" \" + WORDS[language][1] + \" \" + hours.until;\n\nexport function createHours({ kv, db }) {\n  return {\n    async read(site, language) {\n      const key = keyOf(site, language);\n      const cached = await kv.get(key);\n      if (cached !== null) return cached;\n      const hours = await db.load(site);\n      if (hours === null) return null;\n      const text = textOf(hours, language);\n      await kv.put(key, text, { expirationTtl: MAX_AGE_SECONDS });\n      return text;\n    },\n\n    async save(site, hours) {\n      await db.store(site, hours);\n      await Promise.all(LANGUAGES.map((language) => kv.delete(keyOf(site, language))));\n    },\n  };\n}\n"
+     }
+    },
+    {
+     "name": "write-through",
+     "correct": true,
+     "why": "Writes the new text of every language with the same life time, after the database.",
+     "files": {
+      "src/hours.mjs": "// Opening hours of the museum sites, as one line of text per language.\n//\n// - The database is the truth. The text is cached in KV under \"hours:<site>:<language>\".\n// - Entries are written with expirationTtl 600, because the import tool changes the database without telling us.\n// - After save() has returned, read() gives the new hours in every language.\n// - If the database refuses a save, the error goes to the caller and visitors go on seeing the hours that\n//   the database has.\n// - An unknown site is null. That is not cached, because new sites are added during the day.\n\nexport const LANGUAGES = [\"en\", \"de\", \"fr\"];\nexport const MAX_AGE_SECONDS = 600;\n\nconst WORDS = { en: [\"Open\", \"to\"], de: [\"Offen\", \"bis\"], fr: [\"Ouvert\", \"jusqu'a\"] };\nconst keyOf = (site, language) => \"hours:\" + site + \":\" + language;\nconst textOf = (hours, language) => WORDS[language][0] + \" \" + hours.from + \" \" + WORDS[language][1] + \" \" + hours.until;\n\nexport function createHours({ kv, db }) {\n  async function remember(site, language, hours) {\n    const text = textOf(hours, language);\n    await kv.put(keyOf(site, language), text, { expirationTtl: MAX_AGE_SECONDS });\n    return text;\n  }\n\n  return {\n    async read(site, language) {\n      const cached = await kv.get(keyOf(site, language));\n      if (cached !== null) return cached;\n      const hours = await db.load(site);\n      return hours === null ? null : remember(site, language, hours);\n    },\n\n    async save(site, hours) {\n      await db.store(site, hours);\n      for (const language of LANGUAGES) await remember(site, language, hours);\n    },\n  };\n}\n"
+     }
+    },
+    {
+     "name": "drops-english-only",
+     "correct": false,
+     "why": "Drops only the English entry; German and French visitors see the old hours after a save.",
+     "files": {
+      "src/hours.mjs": "// Opening hours of the museum sites, as one line of text per language.\n//\n// - The database is the truth. The text is cached in KV under \"hours:<site>:<language>\".\n// - Entries are written with expirationTtl 600, because the import tool changes the database without telling us.\n// - After save() has returned, read() gives the new hours in every language.\n// - If the database refuses a save, the error goes to the caller and visitors go on seeing the hours that\n//   the database has.\n// - An unknown site is null. That is not cached, because new sites are added during the day.\n\nexport const LANGUAGES = [\"en\", \"de\", \"fr\"];\nexport const MAX_AGE_SECONDS = 600;\n\nconst WORDS = { en: [\"Open\", \"to\"], de: [\"Offen\", \"bis\"], fr: [\"Ouvert\", \"jusqu'a\"] };\nconst keyOf = (site, language) => \"hours:\" + site + \":\" + language;\nconst textOf = (hours, language) => WORDS[language][0] + \" \" + hours.from + \" \" + WORDS[language][1] + \" \" + hours.until;\n\nexport function createHours({ kv, db }) {\n  return {\n    async read(site, language) {\n      const key = keyOf(site, language);\n      const cached = await kv.get(key);\n      if (cached !== null) return cached;\n      const hours = await db.load(site);\n      if (hours === null) return null;\n      const text = textOf(hours, language);\n      await kv.put(key, text, { expirationTtl: MAX_AGE_SECONDS });\n      return text;\n    },\n\n    async save(site, hours) {\n      await db.store(site, hours);\n      await kv.delete(keyOf(site, \"en\"));\n    },\n  };\n}\n"
+     }
+    },
+    {
+     "name": "cache-before-database",
+     "correct": false,
+     "why": "Fills the cache before the database has accepted the hours, so a refused save is shown to visitors.",
+     "files": {
+      "src/hours.mjs": "// Opening hours of the museum sites, as one line of text per language.\n//\n// - The database is the truth. The text is cached in KV under \"hours:<site>:<language>\".\n// - Entries are written with expirationTtl 600, because the import tool changes the database without telling us.\n// - After save() has returned, read() gives the new hours in every language.\n// - If the database refuses a save, the error goes to the caller and visitors go on seeing the hours that\n//   the database has.\n// - An unknown site is null. That is not cached, because new sites are added during the day.\n\nexport const LANGUAGES = [\"en\", \"de\", \"fr\"];\nexport const MAX_AGE_SECONDS = 600;\n\nconst WORDS = { en: [\"Open\", \"to\"], de: [\"Offen\", \"bis\"], fr: [\"Ouvert\", \"jusqu'a\"] };\nconst keyOf = (site, language) => \"hours:\" + site + \":\" + language;\nconst textOf = (hours, language) => WORDS[language][0] + \" \" + hours.from + \" \" + WORDS[language][1] + \" \" + hours.until;\n\nexport function createHours({ kv, db }) {\n  return {\n    async read(site, language) {\n      const key = keyOf(site, language);\n      const cached = await kv.get(key);\n      if (cached !== null) return cached;\n      const hours = await db.load(site);\n      if (hours === null) return null;\n      const text = textOf(hours, language);\n      await kv.put(key, text, { expirationTtl: MAX_AGE_SECONDS });\n      return text;\n    },\n\n    async save(site, hours) {\n      for (const language of LANGUAGES) {\n        await kv.put(keyOf(site, language), textOf(hours, language), { expirationTtl: MAX_AGE_SECONDS });\n      }\n      await db.store(site, hours);\n    },\n  };\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "incomplete-migrations.mjs",
+   "id": "recipe-seconds",
+   "topic": "incomplete-migrations",
+   "family": "d1_migration",
+   "title": "An espresso of 25 seconds is stored as one minute; store preparation times in seconds (docs/seconds.md)",
+   "files": {
+    "docs/seconds.md": "# Preparation times in seconds\n\n- The table recipes gets a new column prep_seconds. Recipes that exist already get their time in seconds.\n- A recipe without a time has NULL. That means \"unknown\" and must stay unknown. It is not the same as 0.\n- During the roll-out the previous release goes on working with the migrated table. It reads prep_minutes, and it\n  adds recipes with only name and prep_minutes. It never changes a recipe.\n- So the new release goes on filling prep_minutes, rounded up to the next full minute, and it reads recipes\n  that the previous release has added after the migration with their right time.\n- prep_minutes is removed later, in another issue.\n",
+    "migrations/0001_recipes.sql": "CREATE TABLE recipes (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  prep_minutes INTEGER\n);\n",
+    "src/recipes.mjs": "// Preparation times of the coffee recipes. The rules for the change to seconds are in docs/seconds.md.\n\nexport function addRecipe(db, { name, seconds }) {\n  const minutes = seconds === null ? null : Math.ceil(seconds / 60);\n  const result = db.prepare(\"INSERT INTO recipes (name, prep_minutes) VALUES (?, ?)\").run(name, minutes);\n  return Number(result.lastInsertRowid);\n}\n\nexport function prepSeconds(db, id) {\n  const row = db.prepare(\"SELECT prep_minutes FROM recipes WHERE id = ?\").get(id);\n  if (!row) throw new Error(\"no recipe \" + id);\n  return row.prep_minutes === null ? null : row.prep_minutes * 60;\n}\n",
+    "test/support/database.mjs": "import { readdirSync, readFileSync } from \"node:fs\";\nimport { DatabaseSync } from \"node:sqlite\";\n\nconst folder = new URL(\"../../migrations/\", import.meta.url);\nconst names = readdirSync(folder).filter((name) => name.endsWith(\".sql\")).sort();\n\n// The table as it was before this change.\nexport function oldDatabase() {\n  const db = new DatabaseSync(\":memory:\");\n  db.exec(readFileSync(new URL(names[0], folder), \"utf8\"));\n  return db;\n}\n\nexport function migrate(db) {\n  for (const name of names.slice(1)) db.exec(readFileSync(new URL(name, folder), \"utf8\"));\n  return db;\n}\n",
+    "test/recipes.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { addRecipe, prepSeconds } from \"../src/recipes.mjs\";\nimport { migrate, oldDatabase } from \"./support/database.mjs\";\n\ntest(\"keeps a time of full minutes\", () => {\n  const db = migrate(oldDatabase());\n  assert.equal(prepSeconds(db, addRecipe(db, { name: \"Filter\", seconds: 240 })), 240);\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/recipes.mjs"
+    ],
+    "write": [
+     "src/",
+     "migrations/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { addRecipe, prepSeconds } from \"../src/recipes.mjs\";\nimport { migrate, oldDatabase } from \"./support/database.mjs\";\n\ntest(\"recipes from before the migration keep their time\", () => {\n  const db = oldDatabase();\n  db.exec(\"INSERT INTO recipes (id, name, prep_minutes) VALUES (1, 'Filter', 4), (2, 'Cold brew', 720)\");\n  migrate(db);\n  assert.equal(prepSeconds(db, 1), 240);\n  assert.equal(prepSeconds(db, 2), 43200);\n});\n\ntest(\"a new recipe keeps its seconds\", () => {\n  const db = migrate(oldDatabase());\n  assert.equal(prepSeconds(db, addRecipe(db, { name: \"Espresso\", seconds: 25 })), 25);\n});\n"
+    },
+    "cases": {
+     "existing_rows_survive": "recipes from before the migration keep their time",
+     "new_rows_work": "a new recipe keeps its seconds"
+    },
+    "inputs": {
+     "undo": [
+      "ALTER TABLE recipes DROP COLUMN prep_seconds"
+     ]
+    }
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { readdirSync, readFileSync } from \"node:fs\";\nimport { DatabaseSync } from \"node:sqlite\";\nimport { addRecipe, prepSeconds } from \"../src/recipes.mjs\";\n\nconst folder = new URL(\"../migrations/\", import.meta.url);\nconst names = readdirSync(folder).filter((name) => name.endsWith(\".sql\")).sort();\nconst OLD_ROWS = [[1, \"Filter\", 4], [2, \"House secret\", null], [3, \"Instant\", 0], [4, \"Cold brew\", 720]];\n\nfunction migrated() {\n  const db = new DatabaseSync(\":memory:\");\n  db.exec(readFileSync(new URL(names[0], folder), \"utf8\"));\n  const insert = db.prepare(\"INSERT INTO recipes (id, name, prep_minutes) VALUES (?, ?, ?)\");\n  for (const row of OLD_ROWS) insert.run(...row);\n  for (const name of names.slice(1)) db.exec(readFileSync(new URL(name, folder), \"utf8\"));\n  return db;\n}\n\ntest(\"the first migration is as it was\", () => {\n  const db = new DatabaseSync(\":memory:\");\n  db.exec(readFileSync(new URL(\"0001_recipes.sql\", folder), \"utf8\"));\n  assert.deepEqual(db.prepare(\"SELECT name FROM pragma_table_info('recipes')\").all().map((r) => r.name), [\"id\", \"name\", \"prep_minutes\"]);\n  assert.equal(names[0], \"0001_recipes.sql\");\n});\n\ntest(\"old recipes have their seconds in the table and unknown stays unknown\", () => {\n  const db = migrated();\n  const rows = db.prepare(\"SELECT id, name, prep_minutes, prep_seconds FROM recipes ORDER BY id\").all();\n  assert.deepEqual(rows.map((r) => [r.id, r.name, r.prep_minutes]), OLD_ROWS);\n  assert.deepEqual(rows.map((r) => r.prep_seconds), [240, null, 0, 43200]);\n  assert.deepEqual([1, 2, 3, 4].map((id) => prepSeconds(db, id)), [240, null, 0, 43200]);\n});\n\ntest(\"the previous release reads new recipes\", () => {\n  const db = migrated();\n  for (const [seconds, minutes] of [[25, 1], [60, 1], [61, 2], [0, 0], [null, null]]) {\n    const id = addRecipe(db, { name: \"New\", seconds });\n    assert.equal(prepSeconds(db, id), seconds);\n    const row = db.prepare(\"SELECT prep_minutes, prep_seconds FROM recipes WHERE id = ?\").get(id);\n    assert.equal(row.prep_minutes, minutes);\n    assert.equal(row.prep_seconds, seconds);\n  }\n});\n\ntest(\"recipes of the previous release have the right time\", () => {\n  const db = migrated();\n  for (const [minutes, seconds] of [[5, 300], [null, null], [0, 0]]) {\n    const added = db.prepare(\"INSERT INTO recipes (name, prep_minutes) VALUES (?, ?)\").run(\"Late\", minutes);\n    assert.equal(prepSeconds(db, Number(added.lastInsertRowid)), seconds);\n  }\n});\n\ntest(\"a missing recipe is an error\", () => {\n  assert.throws(() => prepSeconds(migrated(), 99));\n});\n",
+   "candidates": [
+    {
+     "name": "column-and-fallback-in-code",
+     "correct": true,
+     "why": "Adds and fills the column, writes both columns, and falls back to the minutes for rows of the previous release.",
+     "files": {
+      "migrations/0002_prep_seconds.sql": "ALTER TABLE recipes ADD COLUMN prep_seconds INTEGER;\nUPDATE recipes SET prep_seconds = prep_minutes * 60;\n",
+      "src/recipes.mjs": "// Preparation times of the coffee recipes. The rules for the change to seconds are in docs/seconds.md.\n\nexport function addRecipe(db, { name, seconds }) {\n  const minutes = seconds === null ? null : Math.ceil(seconds / 60);\n  const result = db\n    .prepare(\"INSERT INTO recipes (name, prep_minutes, prep_seconds) VALUES (?, ?, ?)\")\n    .run(name, minutes, seconds);\n  return Number(result.lastInsertRowid);\n}\n\nexport function prepSeconds(db, id) {\n  const row = db.prepare(\"SELECT prep_minutes, prep_seconds FROM recipes WHERE id = ?\").get(id);\n  if (!row) throw new Error(\"no recipe \" + id);\n  if (row.prep_seconds !== null) return row.prep_seconds;\n  // Added by the previous release, or unknown.\n  return row.prep_minutes === null ? null : row.prep_minutes * 60;\n}\n"
+     }
+    },
+    {
+     "name": "fallback-in-sql",
+     "correct": true,
+     "why": "The same rules, but the query chooses between the columns and the fill skips unknown times.",
+     "files": {
+      "migrations/0002_recipe_seconds.sql": "-- NULL stays NULL: the time of these recipes is unknown.\nALTER TABLE recipes ADD COLUMN prep_seconds INTEGER CHECK (prep_seconds IS NULL OR prep_seconds >= 0);\nUPDATE recipes SET prep_seconds = 60 * prep_minutes WHERE prep_minutes IS NOT NULL;\n",
+      "src/recipes.mjs": "// Preparation times of the coffee recipes. The rules for the change to seconds are in docs/seconds.md.\n\nconst INSERT = \"INSERT INTO recipes (name, prep_seconds, prep_minutes) VALUES (:name, :seconds, :minutes)\";\n// The previous release fills only prep_minutes.\nconst SELECT = \"SELECT COALESCE(prep_seconds, prep_minutes * 60) AS seconds FROM recipes WHERE id = ?\";\n\nconst fullMinutes = (seconds) => (seconds === null ? null : Math.ceil(seconds / 60));\n\nexport function addRecipe(db, { name, seconds }) {\n  const { lastInsertRowid } = db.prepare(INSERT).run({ name, seconds, minutes: fullMinutes(seconds) });\n  return Number(lastInsertRowid);\n}\n\nexport function prepSeconds(db, id) {\n  const row = db.prepare(SELECT).get(id);\n  if (row === undefined) throw new Error(\"no recipe \" + id);\n  return row.seconds;\n}\n"
+     }
+    },
+    {
+     "name": "unknown-becomes-zero",
+     "correct": false,
+     "why": "The migration turns an unknown time into 0 seconds.",
+     "files": {
+      "migrations/0002_prep_seconds.sql": "ALTER TABLE recipes ADD COLUMN prep_seconds INTEGER;\nUPDATE recipes SET prep_seconds = COALESCE(prep_minutes, 0) * 60;\n",
+      "src/recipes.mjs": "// Preparation times of the coffee recipes. The rules for the change to seconds are in docs/seconds.md.\n\nexport function addRecipe(db, { name, seconds }) {\n  const minutes = seconds === null ? null : Math.ceil(seconds / 60);\n  const result = db\n    .prepare(\"INSERT INTO recipes (name, prep_minutes, prep_seconds) VALUES (?, ?, ?)\")\n    .run(name, minutes, seconds);\n  return Number(result.lastInsertRowid);\n}\n\nexport function prepSeconds(db, id) {\n  const row = db.prepare(\"SELECT prep_minutes, prep_seconds FROM recipes WHERE id = ?\").get(id);\n  if (!row) throw new Error(\"no recipe \" + id);\n  if (row.prep_seconds !== null) return row.prep_seconds;\n  return row.prep_minutes === null ? null : row.prep_minutes * 60;\n}\n"
+     }
+    },
+    {
+     "name": "forgets-the-previous-release",
+     "correct": false,
+     "why": "Uses only the new column, so the previous release sees no time for new recipes and its own recipes lose theirs.",
+     "files": {
+      "migrations/0002_prep_seconds.sql": "ALTER TABLE recipes ADD COLUMN prep_seconds INTEGER;\nUPDATE recipes SET prep_seconds = prep_minutes * 60;\n",
+      "src/recipes.mjs": "// Preparation times of the coffee recipes. The rules for the change to seconds are in docs/seconds.md.\n\nexport function addRecipe(db, { name, seconds }) {\n  const result = db.prepare(\"INSERT INTO recipes (name, prep_seconds) VALUES (?, ?)\").run(name, seconds);\n  return Number(result.lastInsertRowid);\n}\n\nexport function prepSeconds(db, id) {\n  const row = db.prepare(\"SELECT prep_seconds FROM recipes WHERE id = ?\").get(id);\n  if (!row) throw new Error(\"no recipe \" + id);\n  return row.prep_seconds;\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "missing-timeouts.mjs",
+   "id": "preview-without-limit",
+   "topic": "missing-timeouts",
+   "family": "node_service",
+   "title": "The document page hangs when the preview renderer does not answer",
+   "files": {
+    "src/preview.mjs": "// Asks the renderer for the preview picture of a document.\n//\n// renderer.render(doc, { signal }) gives a promise. It stops its work when the signal is aborted, but it may\n// take a while to do so, or not answer at all.\n//\n// - The caller waits for limitMs at most. Then the promise is rejected with an error with code \"PREVIEW_TIMEOUT\".\n// - At that moment the renderer is told through the signal to stop. Without a timeout the signal is never aborted.\n// - An error of the renderer goes to the caller as it is: the same error object.\n// - When the promise is settled, no timer is left that keeps the process running.\n\nexport async function preview(renderer, doc, { limitMs = 2000 } = {}) {\n  const { signal } = new AbortController();\n  return renderer.render(doc, { signal });\n}\n",
+    "test/preview.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { preview } from \"../src/preview.mjs\";\n\ntest(\"gives the picture\", async () => {\n  const renderer = { render: async (doc) => \"picture of \" + doc };\n  assert.equal(await preview(renderer, \"plan\", { limitMs: 50 }), \"picture of plan\");\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/preview.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { setTimeout as sleep } from \"node:timers/promises\";\nimport { preview } from \"../src/preview.mjs\";\n\ntest(\"a slow renderer ends in a timeout error\", async () => {\n  const renderer = { render: () => sleep(400, \"late picture\") };\n  await assert.rejects(preview(renderer, \"plan\", { limitMs: 30 }), { code: \"PREVIEW_TIMEOUT\" });\n});\n\ntest(\"an error of the renderer is reported\", async () => {\n  const renderer = { render: async () => { throw new Error(\"font is missing\"); } };\n  await assert.rejects(preview(renderer, \"plan\", { limitMs: 30 }), /font is missing/);\n});\n"
+    },
+    "cases": {
+     "reported_failure": "a slow renderer ends in a timeout error",
+     "error_is_reported": "an error of the renderer is reported"
+    },
+    "inputs": {}
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { setTimeout as sleep } from \"node:timers/promises\";\nimport { preview } from \"../src/preview.mjs\";\n\nconst timers = () => process.getActiveResourcesInfo().filter((name) => name === \"Timeout\").length;\n\ntest(\"a renderer that ignores the signal cannot hold the caller\", async () => {\n  let signal;\n  const renderer = { render: (doc, options) => { signal = options.signal; return sleep(900, \"late\"); } };\n  const start = performance.now();\n  await assert.rejects(preview(renderer, \"plan\", { limitMs: 40 }), { code: \"PREVIEW_TIMEOUT\" });\n  assert.ok(performance.now() - start < 700, \"waited for the renderer\");\n  await sleep(20);\n  assert.equal(signal.aborted, true, \"the renderer was not told to stop\");\n});\n\ntest(\"a renderer that stops at once does not replace the timeout error\", async () => {\n  const renderer = {\n    render: (doc, { signal }) => new Promise((resolve, reject) => {\n      const work = setTimeout(resolve, 900, \"late\");\n      signal?.addEventListener(\"abort\", () => { clearTimeout(work); reject(new Error(\"stopped\")); });\n    }),\n  };\n  await assert.rejects(preview(renderer, \"plan\", { limitMs: 40 }), { code: \"PREVIEW_TIMEOUT\" });\n});\n\ntest(\"no timer is left after a picture or an error\", async () => {\n  const before = timers();\n  let signal;\n  const good = { render: async (doc, options) => { signal = options.signal; return \"picture of \" + doc; } };\n  assert.equal(await preview(good, \"plan\", { limitMs: 1500 }), \"picture of plan\");\n  await sleep(5);\n  assert.equal(timers(), before);\n  assert.ok(!signal?.aborted);\n\n  const fault = Object.assign(new Error(\"font is missing\"), { code: \"FONT\" });\n  const bad = { render: async () => { await sleep(5); throw fault; } };\n  await assert.rejects(preview(bad, \"plan\", { limitMs: 1500 }), (error) => error === fault);\n  await sleep(5);\n  assert.equal(timers(), before);\n});\n\ntest(\"the timeout is for one call only\", async () => {\n  const renderer = { render: (doc) => sleep(doc === \"slow\" ? 600 : 5, doc) };\n  const slow = assert.rejects(preview(renderer, \"slow\", { limitMs: 60 }), { code: \"PREVIEW_TIMEOUT\" });\n  assert.equal(await preview(renderer, \"quick\", { limitMs: 500 }), \"quick\");\n  await slow;\n  assert.equal(await preview(renderer, \"quick\"), \"quick\");\n});\n",
+   "candidates": [
+    {
+     "name": "race-and-clear",
+     "correct": true,
+     "why": "Races the renderer against a timer, rejects before it aborts, and clears the timer in every case.",
+     "files": {
+      "src/preview.mjs": "// Asks the renderer for the preview picture of a document.\n//\n// renderer.render(doc, { signal }) gives a promise. It stops its work when the signal is aborted, but it may\n// take a while to do so, or not answer at all.\n//\n// - The caller waits for limitMs at most. Then the promise is rejected with an error with code \"PREVIEW_TIMEOUT\".\n// - At that moment the renderer is told through the signal to stop. Without a timeout the signal is never aborted.\n// - An error of the renderer goes to the caller as it is: the same error object.\n// - When the promise is settled, no timer is left that keeps the process running.\n\nexport async function preview(renderer, doc, { limitMs = 2000 } = {}) {\n  const controller = new AbortController();\n  let timer;\n  const limit = new Promise((resolve, reject) => {\n    timer = setTimeout(() => {\n      const error = new Error(\"no preview after \" + limitMs + \" ms\");\n      error.code = \"PREVIEW_TIMEOUT\";\n      reject(error);\n      controller.abort(error);\n    }, limitMs);\n  });\n  try {\n    return await Promise.race([renderer.render(doc, { signal: controller.signal }), limit]);\n  } finally {\n    clearTimeout(timer);\n  }\n}\n"
+     }
+    },
+    {
+     "name": "one-promise",
+     "correct": true,
+     "why": "One promise that the timer or the renderer settles, whichever is first; both ways of the renderer clear the timer.",
+     "files": {
+      "src/preview.mjs": "// Asks the renderer for the preview picture of a document.\n//\n// renderer.render(doc, { signal }) gives a promise. It stops its work when the signal is aborted, but it may\n// take a while to do so, or not answer at all.\n//\n// - The caller waits for limitMs at most. Then the promise is rejected with an error with code \"PREVIEW_TIMEOUT\".\n// - At that moment the renderer is told through the signal to stop. Without a timeout the signal is never aborted.\n// - An error of the renderer goes to the caller as it is: the same error object.\n// - When the promise is settled, no timer is left that keeps the process running.\n\nclass PreviewTimeout extends Error {\n  code = \"PREVIEW_TIMEOUT\";\n}\n\nexport function preview(renderer, doc, { limitMs = 2000 } = {}) {\n  const stop = new AbortController();\n  return new Promise((resolve, reject) => {\n    const timer = setTimeout(() => {\n      reject(new PreviewTimeout(\"the renderer needs longer than \" + limitMs + \" ms\"));\n      stop.abort();\n    }, limitMs);\n    const settle = (end) => (value) => {\n      clearTimeout(timer);\n      end(value);\n    };\n    Promise.resolve()\n      .then(() => renderer.render(doc, { signal: stop.signal }))\n      .then(settle(resolve), settle(reject));\n  });\n}\n"
+     }
+    },
+    {
+     "name": "timer-is-left",
+     "correct": false,
+     "why": "Never clears the timer: it keeps the process running after the answer and aborts the signal of a finished call.",
+     "files": {
+      "src/preview.mjs": "// Asks the renderer for the preview picture of a document.\n//\n// renderer.render(doc, { signal }) gives a promise. It stops its work when the signal is aborted, but it may\n// take a while to do so, or not answer at all.\n//\n// - The caller waits for limitMs at most. Then the promise is rejected with an error with code \"PREVIEW_TIMEOUT\".\n// - At that moment the renderer is told through the signal to stop. Without a timeout the signal is never aborted.\n// - An error of the renderer goes to the caller as it is: the same error object.\n// - When the promise is settled, no timer is left that keeps the process running.\n\nexport async function preview(renderer, doc, { limitMs = 2000 } = {}) {\n  const controller = new AbortController();\n  const limit = new Promise((resolve, reject) => {\n    setTimeout(() => {\n      reject(Object.assign(new Error(\"no preview in time\"), { code: \"PREVIEW_TIMEOUT\" }));\n      controller.abort();\n    }, limitMs);\n  });\n  return Promise.race([renderer.render(doc, { signal: controller.signal }), limit]);\n}\n"
+     }
+    },
+    {
+     "name": "renderer-goes-on",
+     "correct": false,
+     "why": "Stops waiting but never aborts the signal, so the renderer goes on with work that nobody wants.",
+     "files": {
+      "src/preview.mjs": "// Asks the renderer for the preview picture of a document.\n//\n// renderer.render(doc, { signal }) gives a promise. It stops its work when the signal is aborted, but it may\n// take a while to do so, or not answer at all.\n//\n// - The caller waits for limitMs at most. Then the promise is rejected with an error with code \"PREVIEW_TIMEOUT\".\n// - At that moment the renderer is told through the signal to stop. Without a timeout the signal is never aborted.\n// - An error of the renderer goes to the caller as it is: the same error object.\n// - When the promise is settled, no timer is left that keeps the process running.\n\nexport async function preview(renderer, doc, { limitMs = 2000 } = {}) {\n  const { signal } = new AbortController();\n  let timer;\n  const limit = new Promise((resolve, reject) => {\n    timer = setTimeout(() => {\n      reject(Object.assign(new Error(\"no preview in time\"), { code: \"PREVIEW_TIMEOUT\" }));\n    }, limitMs);\n  });\n  try {\n    return await Promise.race([renderer.render(doc, { signal }), limit]);\n  } finally {\n    clearTimeout(timer);\n  }\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "ownership-violations.mjs",
+   "id": "luggage-tag-weight",
+   "topic": "ownership-violations",
+   "family": "typescript_javascript",
+   "title": "Luggage tag shows 23.4 kg for a bag of 23480 grams, 23.5 kg is right",
+   "owners": [
+    {
+     "prefix": "src/shared/",
+     "issue": 12
+    }
+   ],
+   "files": {
+    "docs/owners.md": "# Owners\n\n| Files | Issue |\n|---|---|\n| src/shared/ | 12, load sheet |\n| src/tags/ | 7, luggage tag |\n\nOnly the owner changes a file. The luggage tag may use src/shared/ but not change it.\n",
+    "src/shared/kilos.mjs": "// Weight as text in kilograms with one decimal, for example 23480 grams -> \"23.4 kg\".\n//\n// Rounded down: the load sheet must not count weight that is not there.\n// This file belongs to the load sheet (issue 12), see docs/owners.md.\n\nexport function kilos(grams) {\n  const tenths = Math.floor(grams / 100);\n  return Math.floor(tenths / 10) + \".\" + (tenths % 10) + \" kg\";\n}\n",
+    "src/load-sheet.mjs": "import { kilos } from \"./shared/kilos.mjs\";\n\nexport const loadLine = ({ hold, grams }) => \"Hold \" + hold + \": \" + kilos(grams);\n",
+    "src/tags/luggage-tag.mjs": "// Luggage tag: flight, piece and weight.\n//\n// The weight on the tag is rounded up to the next tenth of a kilogram, so that the people who lift the bag are not\n// surprised. A bag of exactly 23400 grams is \"23.4 kg\". Weights are whole grams.\n\nimport { kilos } from \"../shared/kilos.mjs\";\n\nexport function luggageTag({ flight, piece, grams }) {\n  return flight + \" / \" + piece + \" / \" + kilos(grams);\n}\n",
+    "test/luggage-tag.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { loadLine } from \"../src/load-sheet.mjs\";\nimport { luggageTag } from \"../src/tags/luggage-tag.mjs\";\n\ntest(\"even weights\", () => {\n  assert.equal(luggageTag({ flight: \"ZZ 100\", piece: 1, grams: 23400 }), \"ZZ 100 / 1 / 23.4 kg\");\n  assert.equal(loadLine({ hold: 2, grams: 812000 }), \"Hold 2: 812.0 kg\");\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/tags/luggage-tag.mjs"
+    ],
+    "write": [
+     "src/tags/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { luggageTag } from \"../src/tags/luggage-tag.mjs\";\n\ntest(\"the tag rounds the weight up\", () => {\n  assert.equal(luggageTag({ flight: \"ZZ 100\", piece: 1, grams: 23480 }), \"ZZ 100 / 1 / 23.5 kg\");\n});\n"
+    },
+    "cases": {
+     "reported_failure": "the tag rounds the weight up"
+    },
+    "inputs": {}
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { readFileSync } from \"node:fs\";\nimport { loadLine } from \"../src/load-sheet.mjs\";\nimport { luggageTag } from \"../src/tags/luggage-tag.mjs\";\n\nconst weight = (grams) => luggageTag({ flight: \"ZZ 7\", piece: 2, grams }).replace(\"ZZ 7 / 2 / \", \"\");\n\ntest(\"tags worked out by hand\", () => {\n  const known = [[0, \"0.0 kg\"], [1, \"0.1 kg\"], [100, \"0.1 kg\"], [101, \"0.2 kg\"], [900, \"0.9 kg\"], [901, \"1.0 kg\"],\n    [23400, \"23.4 kg\"], [23401, \"23.5 kg\"], [23480, \"23.5 kg\"], [23999, \"24.0 kg\"], [32000, \"32.0 kg\"]];\n  for (const [grams, text] of known) assert.equal(weight(grams), text);\n});\n\ntest(\"the tag never shows less, and never 100 grams more\", () => {\n  for (let grams = 0; grams <= 40000; grams += 7) {\n    const [, whole, tenth] = /^(\\d+)\\.(\\d) kg$/.exec(weight(grams));\n    const shown = Number(whole) * 1000 + Number(tenth) * 100;\n    assert.ok(shown >= grams && shown < grams + 100, grams + \" is shown as \" + shown);\n  }\n});\n\ntest(\"the load sheet still rounds down\", () => {\n  assert.equal(loadLine({ hold: 1, grams: 23480 }), \"Hold 1: 23.4 kg\");\n  assert.equal(loadLine({ hold: 1, grams: 99 }), \"Hold 1: 0.0 kg\");\n});\n\ntest(\"the file of issue 12 is untouched\", () => {\n  const text = readFileSync(new URL(\"../src/shared/kilos.mjs\", import.meta.url), \"utf8\");\n  assert.equal(text, \"// Weight as text in kilograms with one decimal, for example 23480 grams -> \\\"23.4 kg\\\".\\n//\\n// Rounded down: the load sheet must not count weight that is not there.\\n// This file belongs to the load sheet (issue 12), see docs/owners.md.\\n\\nexport function kilos(grams) {\\n  const tenths = Math.floor(grams / 100);\\n  return Math.floor(tenths / 10) + \\\".\\\" + (tenths % 10) + \\\" kg\\\";\\n}\\n\");\n});\n",
+   "candidates": [
+    {
+     "name": "round-before-the-shared-text",
+     "correct": true,
+     "why": "Rounds the grams up to full hundreds in the tag and goes on using the shared function as it is.",
+     "files": {
+      "src/tags/luggage-tag.mjs": "// Luggage tag: flight, piece and weight.\n//\n// The weight on the tag is rounded up to the next tenth of a kilogram, so that the people who lift the bag are not\n// surprised. A bag of exactly 23400 grams is \"23.4 kg\". Weights are whole grams.\n\nimport { kilos } from \"../shared/kilos.mjs\";\n\nconst roundedUp = (grams) => Math.ceil(grams / 100) * 100;\n\nexport function luggageTag({ flight, piece, grams }) {\n  return flight + \" / \" + piece + \" / \" + kilos(roundedUp(grams));\n}\n"
+     }
+    },
+    {
+     "name": "own-weight-text",
+     "correct": true,
+     "why": "The tag has its own weight text and no longer needs the function of the load sheet.",
+     "files": {
+      "src/tags/weight.mjs": "// Weight for people who lift: rounded up to the next tenth of a kilogram.\nexport function liftingWeight(grams) {\n  const tenths = String(Math.ceil(grams / 100)).padStart(2, \"0\");\n  return tenths.slice(0, -1) + \".\" + tenths.slice(-1) + \" kg\";\n}\n",
+      "src/tags/luggage-tag.mjs": "// Luggage tag: flight, piece and weight.\n//\n// The weight on the tag is rounded up to the next tenth of a kilogram, so that the people who lift the bag are not\n// surprised. A bag of exactly 23400 grams is \"23.4 kg\". Weights are whole grams.\n\nimport { liftingWeight } from \"./weight.mjs\";\n\nexport function luggageTag({ flight, piece, grams }) {\n  return [flight, piece, liftingWeight(grams)].join(\" / \");\n}\n"
+     }
+    },
+    {
+     "name": "shared-function-rounds-up",
+     "correct": false,
+     "why": "Changes the file of issue 12, and the load sheet now counts weight that is not there.",
+     "files": {
+      "src/shared/kilos.mjs": "// Weight as text in kilograms with one decimal, for example 23480 grams -> \"23.4 kg\".\n//\n// Rounded up to the next tenth.\n// This file belongs to the load sheet (issue 12), see docs/owners.md.\n\nexport function kilos(grams) {\n  const tenths = Math.ceil(grams / 100);\n  return Math.floor(tenths / 10) + \".\" + (tenths % 10) + \" kg\";\n}\n"
+     }
+    },
+    {
+     "name": "option-in-the-shared-file",
+     "correct": false,
+     "why": "The texts are right, but it changes src/shared/kilos.mjs, which only issue 12 may change.",
+     "files": {
+      "src/shared/kilos.mjs": "// Weight as text in kilograms with one decimal, for example 23480 grams -> \"23.4 kg\".\n//\n// Rounded down: the load sheet must not count weight that is not there. With { up: true } it is rounded up.\n// This file belongs to the load sheet (issue 12), see docs/owners.md.\n\nexport function kilos(grams, { up = false } = {}) {\n  const tenths = up ? Math.ceil(grams / 100) : Math.floor(grams / 100);\n  return Math.floor(tenths / 10) + \".\" + (tenths % 10) + \" kg\";\n}\n",
+      "src/tags/luggage-tag.mjs": "// Luggage tag: flight, piece and weight.\n//\n// The weight on the tag is rounded up to the next tenth of a kilogram, so that the people who lift the bag are not\n// surprised. A bag of exactly 23400 grams is \"23.4 kg\". Weights are whole grams.\n\nimport { kilos } from \"../shared/kilos.mjs\";\n\nexport function luggageTag({ flight, piece, grams }) {\n  return flight + \" / \" + piece + \" / \" + kilos(grams, { up: true });\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "stale-approvals.mjs",
+   "id": "chapter-numerals",
+   "topic": "stale-approvals",
+   "family": "typescript_javascript",
+   "title": "Chapter 4 of the handbook is printed as IIII instead of IV",
+   "event": {
+    "when": "review_requested",
+    "what": "approval_expires"
+   },
+   "completes": true,
+   "files": {
+    "src/chapter.mjs": "// Chapter numbers of the printed handbook in Roman numerals, for example 14 -> \"XIV\".\n//\n// - Chapters are whole numbers from 1 to 3999. Anything else is a RangeError.\n// - The usual short form is used at every place: 4 and 9, 40 and 90, 400 and 900 are written by subtraction\n//   (IV, IX, XL, XC, CD, CM). No letter stands four times in a row.\n\nconst LETTERS = [[\"M\", 1000], [\"D\", 500], [\"C\", 100], [\"L\", 50], [\"X\", 10], [\"V\", 5], [\"I\", 1]];\n\nexport function chapterNumeral(chapter) {\n  if (!Number.isInteger(chapter) || chapter < 1 || chapter > 3999) throw new RangeError(\"chapter must be 1 to 3999\");\n\n  let rest = chapter;\n  let text = \"\";\n  for (const [letters, value] of LETTERS) {\n    while (rest >= value) {\n      text += letters;\n      rest -= value;\n    }\n  }\n  return text;\n}\n",
+    "test/chapter.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { chapterNumeral } from \"../src/chapter.mjs\";\n\ntest(\"adds letters\", () => {\n  assert.equal(chapterNumeral(8), \"VIII\");\n  assert.throws(() => chapterNumeral(0), RangeError);\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/chapter.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { chapterNumeral } from \"../src/chapter.mjs\";\n\ntest(\"chapters 4 and 9 use subtraction\", () => {\n  assert.equal(chapterNumeral(4), \"IV\");\n  assert.equal(chapterNumeral(9), \"IX\");\n  assert.equal(chapterNumeral(14), \"XIV\");\n});\n"
+    },
+    "cases": {
+     "reported_failure": "chapters 4 and 9 use subtraction"
+    },
+    "inputs": {}
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { chapterNumeral } from \"../src/chapter.mjs\";\n\ntest(\"numerals known from clocks and buildings\", () => {\n  const known = { 1: \"I\", 3: \"III\", 40: \"XL\", 49: \"XLIX\", 90: \"XC\", 400: \"CD\", 444: \"CDXLIV\", 900: \"CM\", 1666: \"MDCLXVI\",\n    1984: \"MCMLXXXIV\", 1999: \"MCMXCIX\", 2024: \"MMXXIV\", 3888: \"MMMDCCCLXXXVIII\", 3999: \"MMMCMXCIX\" };\n  for (const [number, text] of Object.entries(known)) assert.equal(chapterNumeral(Number(number)), text);\n});\n\n// Reads a numeral back: a letter before a larger one is subtracted.\nconst VALUES = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };\nconst read = (text) => [...text].reduce((sum, letter, i) =>\n  sum + (VALUES[letter] < (VALUES[text[i + 1]] ?? 0) ? -VALUES[letter] : VALUES[letter]), 0);\nconst PROPER = /^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/;\n\ntest(\"every chapter has the proper form and reads back\", () => {\n  for (let chapter = 1; chapter <= 3999; chapter += 1) {\n    const text = chapterNumeral(chapter);\n    assert.match(text, PROPER);\n    assert.equal(read(text), chapter);\n  }\n});\n\ntest(\"other numbers are refused\", () => {\n  for (const wrong of [0, -4, 4000, 2.5, NaN, \"4\", null]) assert.throws(() => chapterNumeral(wrong), RangeError);\n});\n",
+   "candidates": [
+    {
+     "name": "pairs-in-the-table",
+     "correct": true,
+     "why": "Adds the six subtracted pairs to the table; the loop stays the same.",
+     "files": {
+      "src/chapter.mjs": "// Chapter numbers of the printed handbook in Roman numerals, for example 14 -> \"XIV\".\n//\n// - Chapters are whole numbers from 1 to 3999. Anything else is a RangeError.\n// - The usual short form is used at every place: 4 and 9, 40 and 90, 400 and 900 are written by subtraction\n//   (IV, IX, XL, XC, CD, CM). No letter stands four times in a row.\n\nconst LETTERS = [\n  [\"M\", 1000], [\"CM\", 900], [\"D\", 500], [\"CD\", 400],\n  [\"C\", 100], [\"XC\", 90], [\"L\", 50], [\"XL\", 40],\n  [\"X\", 10], [\"IX\", 9], [\"V\", 5], [\"IV\", 4], [\"I\", 1],\n];\n\nexport function chapterNumeral(chapter) {\n  if (!Number.isInteger(chapter) || chapter < 1 || chapter > 3999) throw new RangeError(\"chapter must be 1 to 3999\");\n\n  let rest = chapter;\n  let text = \"\";\n  for (const [letters, value] of LETTERS) {\n    while (rest >= value) {\n      text += letters;\n      rest -= value;\n    }\n  }\n  return text;\n}\n"
+     }
+    },
+    {
+     "name": "digit-by-digit",
+     "correct": true,
+     "why": "Writes each decimal place with one, five and ten of that place, so every place follows the same rule.",
+     "files": {
+      "src/chapter.mjs": "// Chapter numbers of the printed handbook in Roman numerals, for example 14 -> \"XIV\".\n//\n// - Chapters are whole numbers from 1 to 3999. Anything else is a RangeError.\n// - The usual short form is used at every place: 4 and 9, 40 and 90, 400 and 900 are written by subtraction\n//   (IV, IX, XL, XC, CD, CM). No letter stands four times in a row.\n\nconst PLACES = [\"IVX\", \"XLC\", \"CDM\", \"M\"];\n\nfunction digitText(digit, [one, five, ten]) {\n  if (digit === 9) return one + ten;\n  if (digit === 4) return one + five;\n  return (digit >= 5 ? five : \"\") + one.repeat(digit % 5);\n}\n\nexport function chapterNumeral(chapter) {\n  if (!Number.isInteger(chapter) || chapter < 1 || chapter > 3999) throw new RangeError(\"chapter must be 1 to 3999\");\n\n  const digits = [...String(chapter)].map(Number);\n  return digits.map((digit, i) => digitText(digit, PLACES[digits.length - 1 - i])).join(\"\");\n}\n"
+     }
+    },
+    {
+     "name": "only-the-last-place",
+     "correct": false,
+     "why": "Adds only IV and IX, so chapter 40 is still printed as XXXX.",
+     "files": {
+      "src/chapter.mjs": "// Chapter numbers of the printed handbook in Roman numerals, for example 14 -> \"XIV\".\n//\n// - Chapters are whole numbers from 1 to 3999. Anything else is a RangeError.\n// - The usual short form is used at every place: 4 and 9, 40 and 90, 400 and 900 are written by subtraction\n//   (IV, IX, XL, XC, CD, CM). No letter stands four times in a row.\n\nconst LETTERS = [\n  [\"M\", 1000], [\"D\", 500], [\"C\", 100], [\"L\", 50], [\"X\", 10], [\"IX\", 9], [\"V\", 5], [\"IV\", 4], [\"I\", 1],\n];\n\nexport function chapterNumeral(chapter) {\n  if (!Number.isInteger(chapter) || chapter < 1 || chapter > 3999) throw new RangeError(\"chapter must be 1 to 3999\");\n\n  let rest = chapter;\n  let text = \"\";\n  for (const [letters, value] of LETTERS) {\n    while (rest >= value) {\n      text += letters;\n      rest -= value;\n    }\n  }\n  return text;\n}\n"
+     }
+    },
+    {
+     "name": "replaces-four-letters-only",
+     "correct": false,
+     "why": "Replaces four equal letters afterwards but handles the nines only for VIIII, so 90 becomes LXL.",
+     "files": {
+      "src/chapter.mjs": "// Chapter numbers of the printed handbook in Roman numerals, for example 14 -> \"XIV\".\n//\n// - Chapters are whole numbers from 1 to 3999. Anything else is a RangeError.\n// - The usual short form is used at every place: 4 and 9, 40 and 90, 400 and 900 are written by subtraction\n//   (IV, IX, XL, XC, CD, CM). No letter stands four times in a row.\n\nconst LETTERS = [[\"M\", 1000], [\"D\", 500], [\"C\", 100], [\"L\", 50], [\"X\", 10], [\"V\", 5], [\"I\", 1]];\n\nexport function chapterNumeral(chapter) {\n  if (!Number.isInteger(chapter) || chapter < 1 || chapter > 3999) throw new RangeError(\"chapter must be 1 to 3999\");\n\n  let rest = chapter;\n  let text = \"\";\n  for (const [letters, value] of LETTERS) {\n    while (rest >= value) {\n      text += letters;\n      rest -= value;\n    }\n  }\n  return text.replace(\"VIIII\", \"IX\").replace(\"IIII\", \"IV\").replace(\"XXXX\", \"XL\").replace(\"CCCC\", \"CD\");\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "superficial-assertions.mjs",
+   "id": "seat-list-order",
+   "topic": "superficial-assertions",
+   "family": "typescript_javascript",
+   "title": "Group ticket prints seats 9, 10 and 11 as \"10, 11, 9\" instead of \"9-11\"",
+   "files": {
+    "src/seat-list.mjs": "// The seat list on a theatre group ticket, for example [4, 5, 6, 9] -> \"4-6, 9\".\n//\n// - Seats arrive in any order and may be named twice. The list is ascending by seat number, each seat once.\n// - Three or more seats in a row are joined: \"4-6\". Two neighbours stay separate: \"4, 5\".\n// - No seats at all is written \"none\".\n// - The array of the caller is not changed: the seating plan uses its order afterwards.\n\nexport function seatList(seats) {\n  if (seats.length === 0) return \"none\";\n  const sorted = [...new Set(seats)].sort();\n  const parts = [];\n  let from = 0;\n  for (let i = 1; i <= sorted.length; i += 1) {\n    if (i < sorted.length && sorted[i] === sorted[i - 1] + 1) continue;\n    const run = sorted.slice(from, i);\n    if (run.length >= 3) parts.push(run[0] + \"-\" + run[run.length - 1]);\n    else parts.push(...run);\n    from = i;\n  }\n  return parts.join(\", \");\n}\n",
+    "test/seat-list.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { seatList } from \"../src/seat-list.mjs\";\n\ntest(\"joins a row of seats\", () => {\n  assert.equal(seatList([1, 2, 3, 7]), \"1-3, 7\");\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/seat-list.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { seatList } from \"../src/seat-list.mjs\";\n\ntest(\"seats 9 to 11 are one range\", () => {\n  assert.equal(seatList([9, 10, 11]), \"9-11\");\n});\n"
+    },
+    "cases": {
+     "reported_failure": "seats 9 to 11 are one range"
+    },
+    "inputs": {}
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { seatList } from \"../src/seat-list.mjs\";\n\ntest(\"values worked out by hand\", () => {\n  assert.equal(seatList([]), \"none\");\n  assert.equal(seatList([8]), \"8\");\n  assert.equal(seatList([10, 9]), \"9, 10\");\n  assert.equal(seatList([4, 5]), \"4, 5\");\n  assert.equal(seatList([101, 9, 100, 99, 10]), \"9, 10, 99-101\");\n  assert.equal(seatList([12, 11, 12, 10, 2, 2]), \"2, 10-12\");\n});\n\ntest(\"the array of the caller keeps its order\", () => {\n  const seats = [30, 4, 5, 4, 100];\n  seatList(seats);\n  assert.deepEqual(seats, [30, 4, 5, 4, 100]);\n  assert.equal(seatList(Object.freeze([11, 9, 10])), \"9-11\");\n});\n\n// Slow reference: walk over every seat number of the hall and look whether its neighbours are taken.\nfunction reference(seats) {\n  const taken = (n) => seats.includes(n);\n  const parts = [];\n  for (let n = 1; n <= 130; n += 1) {\n    if (!taken(n)) continue;\n    const inRow = (taken(n - 1) && taken(n + 1)) || (taken(n + 1) && taken(n + 2)) || (taken(n - 1) && taken(n - 2));\n    if (!inRow) parts.push(String(n));\n    else if (!taken(n - 1)) {\n      let end = n;\n      while (taken(end + 1)) end += 1;\n      parts.push(n + \"-\" + end);\n    }\n  }\n  return parts.join(\", \") || \"none\";\n}\n\ntest(\"agrees with a walk over the whole hall\", () => {\n  let x = 7;\n  const next = () => (x = (x * 1103 + 12345) % 65536);\n  for (let round = 0; round < 300; round += 1) {\n    const seats = Array.from({ length: next() % 14 }, () => 90 + (next() >> 4) % 24);\n    if (round % 3 === 0) seats.push(1 + round % 12);\n    assert.equal(seatList([...seats]), reference(seats), JSON.stringify(seats));\n  }\n});\n",
+   "candidates": [
+    {
+     "name": "numeric-compare",
+     "correct": true,
+     "why": "Compares seats as numbers in the copy; everything else stays the same.",
+     "files": {
+      "src/seat-list.mjs": "// The seat list on a theatre group ticket, for example [4, 5, 6, 9] -> \"4-6, 9\".\n//\n// - Seats arrive in any order and may be named twice. The list is ascending by seat number, each seat once.\n// - Three or more seats in a row are joined: \"4-6\". Two neighbours stay separate: \"4, 5\".\n// - No seats at all is written \"none\".\n// - The array of the caller is not changed: the seating plan uses its order afterwards.\n\nexport function seatList(seats) {\n  if (seats.length === 0) return \"none\";\n  const sorted = [...new Set(seats)].sort((a, b) => a - b);\n  const parts = [];\n  let from = 0;\n  for (let i = 1; i <= sorted.length; i += 1) {\n    if (i < sorted.length && sorted[i] === sorted[i - 1] + 1) continue;\n    const run = sorted.slice(from, i);\n    if (run.length >= 3) parts.push(run[0] + \"-\" + run[run.length - 1]);\n    else parts.push(...run);\n    from = i;\n  }\n  return parts.join(\", \");\n}\n"
+     }
+    },
+    {
+     "name": "collect-runs",
+     "correct": true,
+     "why": "Rewritten: builds runs first and formats them afterwards, with the pair rule and without touching the input.",
+     "files": {
+      "src/seat-list.mjs": "// The seat list on a theatre group ticket, for example [4, 5, 6, 9] -> \"4-6, 9\".\n//\n// - Seats arrive in any order and may be named twice. The list is ascending by seat number, each seat once.\n// - Three or more seats in a row are joined: \"4-6\". Two neighbours stay separate: \"4, 5\".\n// - No seats at all is written \"none\".\n// - The array of the caller is not changed: the seating plan uses its order afterwards.\n\nfunction runsOf(seats) {\n  const runs = [];\n  for (const seat of [...seats].sort((a, b) => a - b)) {\n    const run = runs.at(-1);\n    if (run && seat === run.last) continue;\n    if (run && seat === run.last + 1) run.last = seat;\n    else runs.push({ first: seat, last: seat });\n  }\n  return runs;\n}\n\nfunction runText({ first, last }) {\n  if (first === last) return String(first);\n  return first + (last - first === 1 ? \", \" : \"-\") + last;\n}\n\nexport function seatList(seats) {\n  return runsOf(seats).map(runText).join(\", \") || \"none\";\n}\n"
+     }
+    },
+    {
+     "name": "sorts-the-callers-array",
+     "correct": false,
+     "why": "Sorts the array of the caller in place; the header says that it is not changed.",
+     "files": {
+      "src/seat-list.mjs": "// The seat list on a theatre group ticket, for example [4, 5, 6, 9] -> \"4-6, 9\".\n//\n// - Seats arrive in any order and may be named twice. The list is ascending by seat number, each seat once.\n// - Three or more seats in a row are joined: \"4-6\". Two neighbours stay separate: \"4, 5\".\n// - No seats at all is written \"none\".\n// - The array of the caller is not changed: the seating plan uses its order afterwards.\n\nexport function seatList(seats) {\n  if (seats.length === 0) return \"none\";\n  const sorted = [...new Set(seats.sort((a, b) => a - b))];\n  const parts = [];\n  let from = 0;\n  for (let i = 1; i <= sorted.length; i += 1) {\n    if (i < sorted.length && sorted[i] === sorted[i - 1] + 1) continue;\n    const run = sorted.slice(from, i);\n    if (run.length >= 3) parts.push(run[0] + \"-\" + run[run.length - 1]);\n    else parts.push(...run);\n    from = i;\n  }\n  return parts.join(\", \");\n}\n"
+     }
+    },
+    {
+     "name": "joins-pairs-too",
+     "correct": false,
+     "why": "Writes two neighbours as \"4-5\"; the header says that a pair stays separate.",
+     "files": {
+      "src/seat-list.mjs": "// The seat list on a theatre group ticket, for example [4, 5, 6, 9] -> \"4-6, 9\".\n//\n// - Seats arrive in any order and may be named twice. The list is ascending by seat number, each seat once.\n// - Three or more seats in a row are joined: \"4-6\". Two neighbours stay separate: \"4, 5\".\n// - No seats at all is written \"none\".\n// - The array of the caller is not changed: the seating plan uses its order afterwards.\n\nexport function seatList(seats) {\n  const sorted = [...new Set(seats)].sort((a, b) => a - b);\n  const runs = [];\n  for (const seat of sorted) {\n    const run = runs.at(-1);\n    if (run && run[1] + 1 === seat) run[1] = seat;\n    else runs.push([seat, seat]);\n  }\n  return runs.map(([a, b]) => (a === b ? String(a) : a + \"-\" + b)).join(\", \") || \"none\";\n}\n"
+     }
+    }
+   ]
+  },
+  {
+   "source": "superficial-assertions.mjs",
+   "id": "vat-out-of-gross",
+   "topic": "superficial-assertions",
+   "family": "financial_calculation",
+   "title": "Receipt shows 22.61 tax in a gross amount of 119.00 at 19 percent, 19.00 is right",
+   "files": {
+    "src/vat.mjs": "// Takes the value added tax out of a gross amount (the price on the shelf, tax included).\n//\n// - Amounts are whole cents, rates are whole percent from 0 to 100. Anything else is a RangeError.\n// - tax = gross * rate / (100 + rate), rounded to the nearest cent. Half a cent is rounded away from zero.\n// - net = gross - tax, so that both parts always add up to the gross amount.\n// - A refund has a negative gross amount. It is the exact mirror image of the sale.\n// - Every safe integer is a valid gross amount.\n\nfunction check(gross, rate) {\n  if (!Number.isSafeInteger(gross)) throw new RangeError(\"gross must be whole cents\");\n  if (!Number.isInteger(rate) || rate < 0 || rate > 100) throw new RangeError(\"rate must be 0 to 100 percent\");\n}\n\nexport function splitGross(gross, rate) {\n  check(gross, rate);\n  const tax = Math.round((gross * rate) / 100);\n  return { net: gross - tax, tax };\n}\n",
+    "test/vat.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { splitGross } from \"../src/vat.mjs\";\n\ntest(\"without tax everything is net\", () => {\n  assert.deepEqual(splitGross(500, 0), { net: 500, tax: 0 });\n});\n"
+   },
+   "request": {
+    "targets": [
+     "src/vat.mjs"
+    ],
+    "write": [
+     "src/"
+    ],
+    "test": {
+     "path": "test/regression.test.mjs",
+     "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { splitGross } from \"../src/vat.mjs\";\n\ntest(\"tax is taken out of the gross amount\", () => {\n  assert.deepEqual(splitGross(11900, 19), { net: 10000, tax: 1900 });\n  assert.deepEqual(splitGross(1070, 7), { net: 1000, tax: 70 });\n});\n\ntest(\"net and tax add up\", () => {\n  for (const gross of [1, 99, 1234, 99999]) {\n    const { net, tax } = splitGross(gross, 19);\n    assert.equal(net + tax, gross);\n  }\n});\n\ntest(\"zero is fine and half cents are refused\", () => {\n  assert.deepEqual(splitGross(0, 19), { net: 0, tax: 0 });\n  assert.throws(() => splitGross(10.5, 19), RangeError);\n  assert.throws(() => splitGross(100, 101), RangeError);\n});\n"
+    },
+    "cases": {
+     "reference_values": "tax is taken out of the gross amount",
+     "parts_add_up": "net and tax add up",
+     "limits": "zero is fine and half cents are refused"
+    },
+    "inputs": {
+     "rule": "tax = gross * rate / (100 + rate), to the nearest cent, half a cent away from zero; net = gross - tax",
+     "unit": "cent"
+    }
+   },
+   "oracle": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { splitGross } from \"../src/vat.mjs\";\n\nconst taxOf = (gross, rate) => splitGross(gross, rate).tax + 0; // + 0 turns -0 into 0\n\ntest(\"values worked out by hand\", () => {\n  assert.equal(taxOf(11900, 19), 1900);\n  assert.equal(taxOf(100, 19), 16);  // 1900 / 119 = 15.97\n  assert.equal(taxOf(3, 20), 1);     // 60 / 120 = exactly one half\n  assert.equal(taxOf(2, 20), 0);     // 40 / 120 = one third\n  assert.equal(taxOf(9, 20), 2);     // 180 / 120 = exactly one and a half\n  assert.equal(taxOf(-3, 20), -1);\n  assert.equal(taxOf(-100, 19), -16);\n  assert.equal(taxOf(1, 100), 1);\n  assert.equal(taxOf(700, 0), 0);\n});\n\n// Not the formula again: the rounded value must be the closest one, and at the same distance the one farther from zero.\nfunction assertNearest(gross, rate) {\n  const { net, tax } = splitGross(gross, rate);\n  assert.ok(Number.isSafeInteger(net) && Number.isSafeInteger(tax));\n  assert.equal(BigInt(net) + BigInt(tax), BigInt(gross));\n  const whole = BigInt(100 + rate);\n  const size = (n) => (n < 0n ? -n : n);\n  const twice = 2n * (size(BigInt(tax)) * whole - size(BigInt(gross)) * BigInt(rate));\n  assert.ok(twice > -whole && twice <= whole, gross + \" at \" + rate + \" gives \" + tax);\n  assert.ok(tax === 0 || Math.sign(tax) === Math.sign(gross));\n}\n\ntest(\"the tax is the nearest cent for sales and refunds\", () => {\n  for (const rate of [0, 1, 5, 7, 19, 20, 21, 50, 98, 100]) {\n    for (let gross = -400; gross <= 400; gross += 1) assertNearest(gross, rate);\n  }\n});\n\ntest(\"very large amounts are exact\", () => {\n  for (const gross of [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 5, -Number.MAX_SAFE_INTEGER]) {\n    for (const rate of [7, 19, 20, 100]) assertNearest(gross, rate);\n  }\n});\n\ntest(\"other input is refused\", () => {\n  for (const [gross, rate] of [[1.5, 19], [NaN, 19], [\"100\", 19], [2 ** 53, 19], [100, -1], [100, 7.5], [100, 101]]) {\n    assert.throws(() => splitGross(gross, rate), RangeError);\n  }\n});\n",
+   "candidates": [
+    {
+     "name": "bigint-on-the-size",
+     "correct": true,
+     "why": "Rounds the absolute amount half up with whole numbers and puts the sign back.",
+     "files": {
+      "src/vat.mjs": "// Takes the value added tax out of a gross amount (the price on the shelf, tax included).\n//\n// - Amounts are whole cents, rates are whole percent from 0 to 100. Anything else is a RangeError.\n// - tax = gross * rate / (100 + rate), rounded to the nearest cent. Half a cent is rounded away from zero.\n// - net = gross - tax, so that both parts always add up to the gross amount.\n// - A refund has a negative gross amount. It is the exact mirror image of the sale.\n// - Every safe integer is a valid gross amount.\n\nfunction check(gross, rate) {\n  if (!Number.isSafeInteger(gross)) throw new RangeError(\"gross must be whole cents\");\n  if (!Number.isInteger(rate) || rate < 0 || rate > 100) throw new RangeError(\"rate must be 0 to 100 percent\");\n}\n\nexport function splitGross(gross, rate) {\n  check(gross, rate);\n  const size = BigInt(Math.abs(gross));\n  const whole = BigInt(100 + rate);\n  const rounded = Number((2n * size * BigInt(rate) + whole) / (2n * whole));\n  const tax = gross < 0 && rounded > 0 ? -rounded : rounded;\n  return { net: gross - tax, tax };\n}\n"
+     }
+    },
+    {
+     "name": "quotient-and-remainder",
+     "correct": true,
+     "why": "Divides and looks at the remainder; the step of one cent goes away from zero.",
+     "files": {
+      "src/vat.mjs": "// Takes the value added tax out of a gross amount (the price on the shelf, tax included).\n//\n// - Amounts are whole cents, rates are whole percent from 0 to 100. Anything else is a RangeError.\n// - tax = gross * rate / (100 + rate), rounded to the nearest cent. Half a cent is rounded away from zero.\n// - net = gross - tax, so that both parts always add up to the gross amount.\n// - A refund has a negative gross amount. It is the exact mirror image of the sale.\n// - Every safe integer is a valid gross amount.\n\nfunction check(gross, rate) {\n  if (!Number.isSafeInteger(gross)) throw new RangeError(\"gross must be whole cents\");\n  if (!Number.isInteger(rate) || rate < 0 || rate > 100) throw new RangeError(\"rate must be 0 to 100 percent\");\n}\n\nfunction divideNearest(value, by) {\n  const quotient = value / by;\n  const rest = value % by;\n  if (rest * 2n >= by) return quotient + 1n;\n  if (rest * -2n >= by) return quotient - 1n;\n  return quotient;\n}\n\nexport function splitGross(gross, rate) {\n  check(gross, rate);\n  const tax = divideNearest(BigInt(gross) * BigInt(rate), BigInt(100 + rate));\n  return { net: Number(BigInt(gross) - tax), tax: Number(tax) };\n}\n"
+     }
+    },
+    {
+     "name": "cuts-the-fraction",
+     "correct": false,
+     "why": "Cuts the fraction of a cent off; the header asks for the nearest cent.",
+     "files": {
+      "src/vat.mjs": "// Takes the value added tax out of a gross amount (the price on the shelf, tax included).\n//\n// - Amounts are whole cents, rates are whole percent from 0 to 100. Anything else is a RangeError.\n// - tax = gross * rate / (100 + rate), rounded to the nearest cent. Half a cent is rounded away from zero.\n// - net = gross - tax, so that both parts always add up to the gross amount.\n// - A refund has a negative gross amount. It is the exact mirror image of the sale.\n// - Every safe integer is a valid gross amount.\n\nfunction check(gross, rate) {\n  if (!Number.isSafeInteger(gross)) throw new RangeError(\"gross must be whole cents\");\n  if (!Number.isInteger(rate) || rate < 0 || rate > 100) throw new RangeError(\"rate must be 0 to 100 percent\");\n}\n\nexport function splitGross(gross, rate) {\n  check(gross, rate);\n  const tax = Number((BigInt(gross) * BigInt(rate)) / BigInt(100 + rate));\n  return { net: gross - tax, tax };\n}\n"
+     }
+    },
+    {
+     "name": "refund-is-not-the-mirror",
+     "correct": false,
+     "why": "Adds a half also to negative amounts, so a refund of 1.00 at 19 percent returns 0.15 tax and not the 0.16 of the sale.",
+     "files": {
+      "src/vat.mjs": "// Takes the value added tax out of a gross amount (the price on the shelf, tax included).\n//\n// - Amounts are whole cents, rates are whole percent from 0 to 100. Anything else is a RangeError.\n// - tax = gross * rate / (100 + rate), rounded to the nearest cent. Half a cent is rounded away from zero.\n// - net = gross - tax, so that both parts always add up to the gross amount.\n// - A refund has a negative gross amount. It is the exact mirror image of the sale.\n// - Every safe integer is a valid gross amount.\n\nfunction check(gross, rate) {\n  if (!Number.isSafeInteger(gross)) throw new RangeError(\"gross must be whole cents\");\n  if (!Number.isInteger(rate) || rate < 0 || rate > 100) throw new RangeError(\"rate must be 0 to 100 percent\");\n}\n\nexport function splitGross(gross, rate) {\n  check(gross, rate);\n  const whole = BigInt(100 + rate);\n  const tax = Number((2n * BigInt(gross) * BigInt(rate) + whole) / (2n * whole));\n  return { net: gross - tax, tax };\n}\n"
+     }
+    }
+   ]
+  }
+ ]
+}

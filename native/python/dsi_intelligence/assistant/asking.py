@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..approvals.worker import Sessions, open_sessions
 from ..core.canonical import pretty
 from ..core.errors import EXIT, fail
 from ..core.git import git_read, resolve_commit
@@ -60,13 +61,16 @@ def _check(v: Mapping[str, Any], questions: Sequence[str], clone: str) -> None:
         fail("usage", "proposal_needs_path")
     if any(v.get(k) for k in (_NOT_ROUTED if v.get("routed") else _ONLY_ROUTED)):
         fail("usage", "options_do_not_fit")
+    if v.get("authority") and not v.get("backend") and not v.get("backends"):
+        fail("usage", "authority_needs_a_backend")
 
 
 class _Backends:
     """Opens a named server only when the router has chosen it."""
 
-    def __init__(self, backends: Sequence[dict[str, Any]], env: Mapping[str, str], provider: Any) -> None:
+    def __init__(self, backends: Sequence[dict[str, Any]], env: Mapping[str, str], provider: Any, sessions: Sessions | None) -> None:
         self._config, self._env, self._provider = {b["config"].get("model_id"): b["config"] for b in backends}, env, provider
+        self._sessions = sessions
         self._open: dict[str, Any] = {}
 
     def __call__(self, model_id: str) -> Any:
@@ -75,13 +79,20 @@ class _Backends:
         if model_id not in self._open:
             provider = self._provider(model_id) if self._provider else None
             self._open[model_id] = create_backend(
-                self._config[model_id], switch_file=switch_file(self._env), state_dir=store_dir("attempts", self._env), provider=provider)
+                self._config[model_id], switch_file=switch_file(self._env), state_dir=store_dir("attempts", self._env), provider=provider,
+                sessions=self._sessions)
         return self._open[model_id]
 
     def close(self) -> None:
         for b in self._open.values():
             if b is not None:
                 b.close()
+
+
+def _say_refusals(sessions: Sessions | None, io: Any) -> None:
+    """The answer only says that the policy refused. The reason of the authority goes to the operator."""
+    for code in dict.fromkeys(sessions.refusals if sessions else ()):
+        io.err(f"authority: {code}\n")
 
 
 def _route_text(r: Mapping[str, Any], tokens: int) -> str:
@@ -98,14 +109,16 @@ async def _routed(v: Mapping[str, Any], io: Any, ports: Mapping[str, Any], query
     backends = check_backends(read_json(v["backends"], "bad_backend_file")) if v.get("backends") else []
     if backends and v["specialist"] not in SPECIALISTS:
         fail("usage", "unknown_specialist")
+    sessions = open_sessions(v["authority"]) if v.get("authority") else None
     router = development_router(backends, SPECIALISTS[v["specialist"]]["kind"], now) if backends else production_router()
-    opened = _Backends(backends, env, provider)
+    opened = _Backends(backends, env, provider, sessions)
     try:
         r = await ask_routed(
             query, **ports, router=router, specialist=v["specialist"], backend_of=opened, budget=budget,
             budget_bytes=_whole(v.get("memory-bytes"), _free_bytes()), needs_review=not v.get("no-review"), classification=v["classification"], at=now)
     finally:
         opened.close()
+        _say_refusals(sessions, io)
     io.out(pretty(r) if v.get("json") else render(r["answer"]) + _route_text(r, budget["tokens"]))
     return EXIT["ok"] if r["answer"]["status"] == "answered" else EXIT["abstained"]
 
@@ -138,11 +151,14 @@ async def answer(
     config = read_json(v["backend"], "bad_backend_file") if v.get("backend") else None
     if config is not None and not isinstance(config, dict):
         fail("usage", "bad_backend_file")
-    backend = None if config is None else create_backend(config, switch_file=switch_file(env), state_dir=store_dir("attempts", env), provider=provider)
+    sessions = open_sessions(v["authority"]) if v.get("authority") else None
+    backend = None if config is None else create_backend(
+        config, switch_file=switch_file(env), state_dir=store_dir("attempts", env), provider=provider, sessions=sessions)
     try:
         a = await ask(query, source=source, facts=facts, infer=backend.infer if backend else None, ctx=ctx)
     finally:
         if backend:
             backend.close()
+        _say_refusals(sessions, io)
     io.out(pretty(a) if v.get("json") else render(a))
     return EXIT["ok"] if a["status"] == "answered" else EXIT["abstained"]

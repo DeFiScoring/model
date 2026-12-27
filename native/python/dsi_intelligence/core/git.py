@@ -55,6 +55,11 @@ class TreeEntry:
     valid_path: bool
 
 
+def commit_time(repo: str | Path, commit: str) -> int:
+    """When the commit was made, in milliseconds."""
+    return int(git_read(repo, ["show", "-s", "--format=%ct", resolve_commit(repo, commit)])[1]) * 1000
+
+
 def list_tree(repo: str | Path, commit: str) -> list[TreeEntry]:
     """Every entry of a commit's tree, sorted by path. Paths that are not valid UTF-8 are reported, not guessed."""
     entries = []

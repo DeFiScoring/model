@@ -16,12 +16,13 @@ from ..core.options import parse
 NAME = "ask"
 SUMMARY = (
     "Read-only question: ask --revision SHA --release ID|none [--as-of T] [--exclusion FILE] [--knowledge FILE] [--path PATH [--proposal REV]] "
-    "[--backend FILE | --routed [--specialist NAME] [--backends FILE] [--no-review] [--tokens N] [--seconds N] [--memory-bytes N]] [--json] QUESTION"
+    "[--backend FILE | --routed [--specialist NAME] [--backends FILE] [--no-review] [--tokens N] [--seconds N] [--memory-bytes N]] "
+    "[--authority FILE] [--json] QUESTION"
 )
 _OPTIONS = {
     **dict.fromkeys((
         "revision", "release", "as-of", "website", "exclusion", "knowledge", "repo", "backend", "specialist", "backends", "tokens", "seconds", "memory-bytes",
-        "classification"), "text"),
+        "classification", "authority"), "text"),
     "path": "many", "proposal": "many", "json": "flag", "routed": "flag", "no-review": "flag",
 }
 _DEFAULTS = {"repo": "DeFiScoring/website", "specialist": "repository-analyst", "classification": "restricted"}
