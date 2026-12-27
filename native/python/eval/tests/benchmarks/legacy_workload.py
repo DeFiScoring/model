@@ -50,7 +50,7 @@ def works(task):
     from tests.benchmarks import legacy_workload as here
 
     data = given(task)
-    old = Work(f"old {task}", ("node", "--no-warnings", "--input-type=module", "-e", _OLD), data, cwd=ROOT)
+    old = Work(f"old {task}", ("node", "--no-warnings", "--input-type=module", "-e", _OLD), data, cwd=legacy.REPO)
     return old, call_of(here.new, data, label=f"new {task}")
 
 
