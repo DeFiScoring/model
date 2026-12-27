@@ -27,6 +27,7 @@ The owner directed full migration from JavaScript to Rust/Python/Go/TypeScript. 
 | [`contracts/`](contracts/README.md) | Vectors, reference clients and the process protocol |
 | [`cli/`](cli/README.md) | The native command line next to the JavaScript one |
 | [`oracle/`](oracle) | Calls functions of the frozen JavaScript version |
+| [`stack/`](stack/README.md) | Do the open pull requests work together? |
 | [`install.py`](install.py), [`state.py`](state.py), [`rehearse.py`](rehearse.py), [`core.sh`](core.sh) | Installation, copies of private data, rehearsal of the removal. See [the guide](../docs/migration/README.md) |
 
 ## Progress

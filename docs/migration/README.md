@@ -70,4 +70,6 @@ Then, in one pull request without any other change:
 python3 migration/rehearse.py --dsi DIR/bin/dsi
 ```
 
+This rehearses only the steps. [`migration/stack/removal.py`](../../migration/stack/README.md#without-javascript) runs every check without the removed files, and names the workflows that still need one.
+
 **Way back:** revert that one pull request. The last commit with JavaScript stays in the history, and no archive of it is kept on `main`.

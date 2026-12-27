@@ -10,9 +10,7 @@ INVENTORY = {
     "files": [["src/x/a.mjs", A, 109, "port"], ["src/x/b.mjs", A, 109, "port"], ["package.json", A, 110, "port"], ["docs/x.md", A, 109, "preserve"]],
     "pending_candidates": [{"path": "src/y/c.mjs", "issue": 111}],
 }
-COMMANDS = {
-    "commands": [{"name": "x", "issue": 109, "state": "native", "legacy": "src/x/a.mjs"}, {"name": "serve", "issue": 109, "state": "native", "legacy": None}]
-}
+COMMANDS = {"commands": [{"name": "x", "issue": 109, "state": "native", "legacy": "src/x/a.mjs"}, {"name": "serve", "issue": 109, "state": "native", "legacy": None}]}
 STORES = {"stores": [{"path": "S", "issue": 109}]}
 INDEX = {"src/x/a.mjs": A, "src/x/b.mjs": A, "package.json": A, "docs/x.md": B, "native/x/lib.rs": A, "native/x/test.rs": A}
 CLAIM = {"state": "ported", "legacy": {"src/x/a.mjs": A, "src/x/b.mjs": A}, "native": ["native/x/"], "tests": ["native/x/test.rs"], "review": REVIEW}
@@ -40,9 +38,7 @@ class LedgerTest(unittest.TestCase):
     def test_everything_claimed_and_reviewed(self) -> None:
         r = report()
         self.assertEqual((r.problems, r.complete()), ([], []))
-        self.assertEqual(
-            {p: row.state for p, row in r.files.items()}, {"docs/x.md": "kept", "package.json": "retired", "src/x/a.mjs": "ported", "src/x/b.mjs": "ported"}
-        )
+        self.assertEqual({p: row.state for p, row in r.files.items()}, {"docs/x.md": "kept", "package.json": "retired", "src/x/a.mjs": "ported", "src/x/b.mjs": "ported"})
 
     def test_a_later_fix_makes_a_claim_stale(self) -> None:
         r = report(index={**INDEX, "src/x/a.mjs": B})
@@ -52,6 +48,14 @@ class LedgerTest(unittest.TestCase):
         index = {k: v for k, v in INDEX.items() if k != "src/x/a.mjs"}
         self.assertEqual(report(index=index).complete(), [])
         self.assertEqual(report({"legacy": {"src/x/b.mjs": A}}, index).complete(), ["src/x/a.mjs: open"])
+
+    def test_after_the_removal_a_later_file_is_known_by_its_claim(self) -> None:
+        later = {"legacy": {"src/x/a.mjs": A, "src/x/b.mjs": A, "src/x/new.mjs": A}}
+        self.assertEqual(report(later, {**INDEX, "src/x/new.mjs": A}).complete(), [])
+        gone = {k: v for k, v in INDEX.items() if not k.endswith(".mjs") and k != "package.json"}
+        self.assertEqual(report(later, gone).complete(), [])
+        # As long as one script is there, a name that nobody knows is a mistake.
+        self.assertIn("does not belong", report(later).problems[0])
 
     def test_a_new_script_belongs_to_the_nearest_issue(self) -> None:
         r = report(index={**INDEX, "src/x/new.mjs": A, "src/y/c.mjs": A})
@@ -82,6 +86,9 @@ class LedgerTest(unittest.TestCase):
         self.assertTrue(any("twice" in p for p in report(claims=[CLAIM, CLAIM]).problems))
         self.assertTrue(report(issue=110).problems and report(schema="x").problems)
         self.assertIn("store S: no migration", report(stores=[]).complete())
+        # A claim that nobody has reviewed is another gap than a missing one.
+        unread = report(stores=[{"path": "S", "native": ["native/x/lib.rs"], "tests": ["native/x/test.rs"]}])
+        self.assertEqual([x for x in unread.complete() if "store" in x], ["store S: not reviewed"])
 
     def test_a_pending_command_is_missing(self) -> None:
         commands = {"commands": [{"name": "x", "issue": 109, "state": "pending", "legacy": "src/x/a.mjs"}]}
