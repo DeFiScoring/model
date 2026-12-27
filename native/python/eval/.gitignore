@@ -1,0 +1,2 @@
+# The root file ignores every folder named "coverage", which here holds source code.
+!coverage/

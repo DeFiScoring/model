@@ -9,7 +9,8 @@ A typed client for the native DSI processes, issue [#127](https://github.com/DeF
 | `src/exact.ts` | Text forms of exact amounts. Checked and carried, never computed with |
 | `src/protocol.ts` | The two messages, version 1 of [`migration/contracts`](../../migration/contracts/README.md) ([#108](https://github.com/DeFiScoring/model/issues/108)) |
 | `src/client.ts` | One typed call: form, deadline, cancellation, identity of the answer |
-| `src/process.ts` | Transport to local programs, one process for each call. The only file that needs Node |
+| `src/process.ts` | Transport to local programs, one process for each call. The only file of the client that needs Node |
+| `website/*.mts` | No part of the client. The evaluator starts them to run pinned website modules, which are JavaScript, without a network |
 | `src/handler.ts`, `src/mock.ts` | A request handler in the form of a Worker. **Mock only** |
 
 ## Use
@@ -52,4 +53,4 @@ npm run check
 - No MCP server and no API client. No product contract asks for one yet: `compat/int-map.v1.json` names only Workers, and those are not deployed.
 - The handler has not run in the Workers runtime, only in Node with the same standard classes. It needs a bundler there.
 - Each call starts a process. With a Python program that took about 50 ms at the median here, so a caller sends one large question and not many small ones. `npm run measure` prints the times of your machine.
-- Rollback: delete `native/typescript/`. Nothing else depends on it.
+- Rollback: delete `native/typescript/`. Only the website comparisons of the evaluator use its `website/` folder, and they then answer `unavailable`.
