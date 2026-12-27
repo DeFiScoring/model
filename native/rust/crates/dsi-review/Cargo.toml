@@ -1,0 +1,37 @@
+[package]
+name = "dsi-review"
+description = "Independent verification of candidate patches: static checks, isolated runs, signed receipts and reviews, and a draft that a person has to approve."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# See dsi-isolation.
+jail-tests = []
+
+[dependencies]
+dsi-authority = { path = "../dsi-authority" }
+dsi-contracts.workspace = true
+dsi-isolation = { path = "../dsi-isolation" }
+dsi-policy = { path = "../dsi-policy" }
+ed25519-dalek = { workspace = true, features = ["pem", "pkcs8"] }
+regex.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+getrandom.workspace = true
+rusqlite.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "in_jail"
+required-features = ["jail-tests"]
+
+[[example]]
+name = "review_times"
+required-features = ["jail-tests"]

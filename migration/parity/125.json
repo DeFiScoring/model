@@ -1,0 +1,276 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 125,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/network-coverage/bench.mjs": "37e1d0f70f3738ce6541b63f2245b8b8a4fd7a04",
+        "evaluation/network-coverage/coverage.mjs": "0e0082cb040c651753d2bf16e10b46091946e6c2",
+        "evaluation/network-coverage/evidence.mjs": "140a7bc36a0d3f3f766dccec38e93e090c93382a",
+        "evaluation/network-coverage/generate.mjs": "30a0e1e67945120f050cf6e4b2f7096c808e8b57",
+        "evaluation/network-coverage/mutate.mjs": "f159c06dda85ef4f12fe2b498cab8c6c3c44095e",
+        "evaluation/network-coverage/snapshot.mjs": "7fccdf24a3329bcbe20acdb664a271ae9290f446"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/benchmarks/measure.py",
+        "native/python/eval/dsi_eval/coverage/__main__.py",
+        "native/python/eval/dsi_eval/coverage/evidence.py",
+        "native/python/eval/dsi_eval/coverage/generate.py",
+        "native/python/eval/dsi_eval/coverage/shares.py",
+        "native/python/eval/dsi_eval/coverage/snapshot.py",
+        "native/python/eval/tests/coverage/mutate.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/coverage/"
+      ],
+      "differences": [
+        "bench.mjs is replaced by the measuring tool of the benchmarks. Timing the calculator of the website is not ported.",
+        "The website commands exit with 6 when something is unavailable and 4 on drift. The old ones always used 2."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/network-coverage/live/child.mjs": "6d583a7973d0d04ade57a6ac8bc0223f1a5091c3",
+        "evaluation/network-coverage/live/compare.mjs": "b56ffa39f036e18fa24468a513a3b1af4925a641"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/coverage/live.py",
+        "native/typescript/website/jobs.mts",
+        "native/typescript/website/live.mts",
+        "native/typescript/website/no-network.mts"
+      ],
+      "tests": [
+        "native/python/eval/tests/coverage/"
+      ],
+      "differences": [
+        "The lending reference is passed in and waits for #112. Without it the command says unavailable."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/network-coverage/upstream/child.mjs": "cc681f49494d672aeda4a774e80d3ddcbc2230a3",
+        "evaluation/network-coverage/upstream/compare.mjs": "7fcb862ca21aadfb328c665e6e451bab0668f297",
+        "evaluation/network-coverage/upstream/launch.mjs": "34649b56a14bb0b9b01006d62a8babaab85711e6"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/coverage/pinned.py",
+        "native/python/eval/dsi_eval/coverage/upstream.py",
+        "native/typescript/website/jobs.mts",
+        "native/typescript/website/no-network.mts",
+        "native/typescript/website/upstream.mts"
+      ],
+      "tests": [
+        "native/python/eval/tests/coverage/"
+      ],
+      "differences": [
+        "A NaN from the website counts as disagreement. The old comparison did not end."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/network-coverage/verification/aave.mjs": "0caea9abc8ddb17369a9ce3d362a5ec2cbacd2a6",
+        "evaluation/network-coverage/verification/child.mjs": "af2263c7155a9d9aac2f60b90e385e9c2ec87afb",
+        "evaluation/network-coverage/verification/compare.mjs": "c95dea26e223406a8723013b591e1ef171570596",
+        "evaluation/network-coverage/verification/history.mjs": "d12a7ac775d9a009ae4e87fdef5094dd3fb77f6d"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/coverage/aave.py",
+        "native/python/eval/dsi_eval/coverage/history.py",
+        "native/python/eval/dsi_eval/coverage/verification.py",
+        "native/typescript/website/jobs.mts",
+        "native/typescript/website/no-network.mts",
+        "native/typescript/website/verification.mts"
+      ],
+      "tests": [
+        "native/python/eval/tests/coverage/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/evaluation/network-coverage/coverage.test.mjs": "613d93731d41bd08b1ad56277f2c543e5f9a2c7c",
+        "test/evaluation/network-coverage/evidence.test.mjs": "f42dd222033087c6cb92bef1dd38d6eb79a0c923",
+        "test/evaluation/network-coverage/live.test.mjs": "91113b60823daf8d52a32b165b4b2e1dabff65d8",
+        "test/evaluation/network-coverage/regression.test.mjs": "2d08df2f20827b9a03901f29a2151a0554502e11",
+        "test/evaluation/network-coverage/upstream.test.mjs": "29d4705e9fba91cfa7c8e5d3ce158cb74b9eb3f1"
+      },
+      "native": [
+        "native/python/eval/tests/coverage/test_evidence.py",
+        "native/python/eval/tests/coverage/test_references.py",
+        "native/python/eval/tests/coverage/test_shares.py",
+        "native/python/eval/tests/coverage/test_website.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/coverage/test_evidence.py",
+        "native/python/eval/tests/coverage/test_references.py",
+        "native/python/eval/tests/coverage/test_shares.py",
+        "native/python/eval/tests/coverage/test_website.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/validation/compare.mjs": "5c2f4481c7d562e95c612bb48f433126be058b57",
+        "src/validation/packet.mjs": "def133b817b2d0880ef055f1c811e2b93a3d62eb",
+        "src/validation/point-in-time.mjs": "584f60c2cdbcc5998f895960ba6fd30962e444f0",
+        "src/validation/replay.mjs": "20d0e933830c704cdf71524730824a9327ba7b40",
+        "src/validation/robustness.mjs": "24f5f873e577bc4cacf3614e4e8786aab1eb6375",
+        "src/validation/table-model.mjs": "7dc6e6075ee80f40ca9c58d3a4cad2726fd41a51",
+        "src/validation/upstream.mjs": "50b43803d87112bce040a0354fe9e4ab0a4f4756",
+        "src/validation/walk-forward.mjs": "ebe4947660b9b213449dc4bb3e5bc0ca0b977154",
+        "src/validation/wallet-credit-reference.mjs": "736661c12b38c7b9baef51f617b30878dceb7789"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/finance/compare.py",
+        "native/python/eval/dsi_eval/finance/packet.py",
+        "native/python/eval/dsi_eval/finance/point_in_time.py",
+        "native/python/eval/dsi_eval/finance/replay.py",
+        "native/python/eval/dsi_eval/finance/robustness.py",
+        "native/python/eval/dsi_eval/finance/table_model.py",
+        "native/python/eval/dsi_eval/finance/upstream.py",
+        "native/python/eval/dsi_eval/finance/walk_forward.py",
+        "native/python/eval/dsi_eval/finance/wallet_credit.py",
+        "native/python/eval/dsi_eval/finance/website.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/finance/",
+        "native/python/eval/tests/monitoring/"
+      ],
+      "differences": [
+        "Exact fractions replace doubles inside the comparisons. No published figure changed."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/validation/kernel/canonical.mjs": "a862f8da2f7f20c334cbf8c68c0748d888c1cc67",
+        "src/validation/kernel/prng.mjs": "564ff78041e8b5d771d4593cd5a6375e9fb14187",
+        "src/validation/kernel/rational.mjs": "7c37c93f28ef78b2ec272da722c00ebf304feeb5",
+        "src/validation/kernel/stats.mjs": "214cb212ce6de920d0e9f0a8b0e21dd6b908d4fc"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/core/canonical.py",
+        "native/python/eval/dsi_eval/core/exact.py",
+        "native/python/eval/dsi_eval/core/prng.py",
+        "native/python/eval/dsi_eval/core/stats.py",
+        "native/python/eval/dsi_eval/core/times.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/finance/",
+        "native/python/eval/tests/monitoring/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/validation/monitoring/agent-drift.mjs": "a46e2ba69e752229184ef47f7c478773ffc82513",
+        "src/validation/monitoring/delivery.mjs": "c134616d5051e42af9c4eeda5cb2989a0c1495cd",
+        "src/validation/monitoring/detection.mjs": "270cbf26b86744767bbdf1623c76dc4fe06f001c",
+        "src/validation/monitoring/explain.mjs": "1e416b43bbcf4fd82c0208e340af51aec657b888",
+        "src/validation/monitoring/incident-record.mjs": "a4bafe5ac94350667883137e57c0cf2e72a5ab12",
+        "src/validation/monitoring/timeline.mjs": "0d60fa65d108174b4fd004bf62a548b1dc9eff0c"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/monitoring/agent_drift.py",
+        "native/python/eval/dsi_eval/monitoring/delivery.py",
+        "native/python/eval/dsi_eval/monitoring/detection.py",
+        "native/python/eval/dsi_eval/monitoring/explain.py",
+        "native/python/eval/dsi_eval/monitoring/incident_record.py",
+        "native/python/eval/dsi_eval/monitoring/timeline.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/finance/",
+        "native/python/eval/tests/monitoring/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/validation/thresholds/check.mjs": "15b92ab8cb7c4d8344c5267a37bb5f1d160d2ff9",
+        "src/validation/thresholds/product.mjs": "e8ac71b91836fabae8ecb2d775a427e801951f17",
+        "src/validation/thresholds/reference.mjs": "2308871328ecee07a9d92e86f20e9c590a40a0ad",
+        "src/validation/thresholds/scenarios.mjs": "e2d1a29ab3d4bd8b5d28699b8f674085e192d137"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/finance/thresholds/check.py",
+        "native/python/eval/dsi_eval/finance/thresholds/product.py",
+        "native/python/eval/dsi_eval/finance/thresholds/reference.py",
+        "native/python/eval/dsi_eval/finance/thresholds/scenarios.py",
+        "native/python/eval/dsi_eval/finance/website.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/finance/",
+        "native/python/eval/tests/monitoring/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/validation/fixtures.mjs": "18f5814b5524721a0301969b784ca65d2c2a58c3",
+        "test/validation/kernel.test.mjs": "87aedef2134ff04ca0b27ad349563f91ace6700c",
+        "test/validation/replay.test.mjs": "382fc539f06e014293680fec54e53dd0f4a47039",
+        "test/validation/walk-forward.test.mjs": "ee1c36aae99c3a87266981ff46f1fbe17f36f9dc",
+        "test/validation/wallet-credit.test.mjs": "ecdd1039a936ef1f72debd9f1874ad923035dd9b"
+      },
+      "native": [
+        "native/python/eval/tests/finance/fixtures.py",
+        "native/python/eval/tests/finance/test_kernel.py",
+        "native/python/eval/tests/finance/test_replay.py",
+        "native/python/eval/tests/finance/test_walk_forward.py",
+        "native/python/eval/tests/finance/test_wallet_credit.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/finance/test_kernel.py",
+        "native/python/eval/tests/finance/test_replay.py",
+        "native/python/eval/tests/finance/test_walk_forward.py",
+        "native/python/eval/tests/finance/test_wallet_credit.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/validation/monitoring/agent-drift.test.mjs": "4ce6d1703412bc3a56c2a9969107c8d3184b4e40",
+        "test/validation/monitoring/monitoring.test.mjs": "9f007aab85735ea6da1334115c6639dd927cd8a8"
+      },
+      "native": [
+        "native/python/eval/tests/monitoring/test_agent_drift.py",
+        "native/python/eval/tests/monitoring/test_explain.py",
+        "native/python/eval/tests/monitoring/test_timeline.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/monitoring/test_agent_drift.py",
+        "native/python/eval/tests/monitoring/test_explain.py",
+        "native/python/eval/tests/monitoring/test_timeline.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/validation/thresholds/thresholds.test.mjs": "28ab0593d41844ea366a6dc0f91fc2c982bb50c2"
+      },
+      "native": [
+        "native/python/eval/tests/finance/test_thresholds.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/finance/test_thresholds.py"
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}
