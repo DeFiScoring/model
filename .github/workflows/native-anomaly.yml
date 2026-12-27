@@ -1,0 +1,75 @@
+name: Anomaly benchmark
+
+# The Rust job tests a debug build, which takes one seed for each family and no report. This job runs all of it in release.
+on:
+  pull_request:
+    paths:
+      - native/rust/Cargo.toml
+      - native/rust/Cargo.lock
+      - native/rust/crates/dsi-anomaly/**
+      - native/rust/crates/dsi-chain/**
+      - native/rust/crates/dsi-replay/**
+      - native/python/eval/dsi_eval/benchmarks/anomaly_run.py
+      - migration/domain/monitoring/**
+      - .github/workflows/native-anomaly.yml
+  push:
+    branches: [main]
+    paths:
+      - native/rust/Cargo.toml
+      - native/rust/Cargo.lock
+      - native/rust/crates/dsi-anomaly/**
+      - native/rust/crates/dsi-chain/**
+      - native/rust/crates/dsi-replay/**
+      - native/python/eval/dsi_eval/benchmarks/anomaly_run.py
+      - migration/domain/monitoring/**
+      - .github/workflows/native-anomaly.yml
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anomaly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  anomaly:
+    name: Anomaly benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: native/rust
+    env:
+      RUST_VERSION: 1.97.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - run: cargo fetch --locked
+      - name: Build offline
+        env:
+          CARGO_NET_OFFLINE: "true"
+        run: cargo test --locked --release -p dsi-anomaly --no-run
+      - name: Run every output and report without a network
+        run: |
+          start=$SECONDS
+          # Only loopback exists in this network. A failed test stops the step here, because the shell uses pipefail.
+          sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" -- env "$@"' "$USER" \
+            PATH="$PATH" HOME="$HOME" CARGO_NET_OFFLINE=true cargo test --locked --release -p dsi-anomaly --no-fail-fast -- --show-output 2>&1 \
+            | tee "$RUNNER_TEMP/anomaly.txt" | grep -E '^(test |failures:|error)'
+          echo "seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
+      - name: Compare with the frozen vectors
+        if: ${{ !cancelled() }}
+        working-directory: native/python/eval
+        run: |
+          touch "$RUNNER_TEMP/anomaly.txt"
+          python3 -m dsi_eval.benchmarks.anomaly_run "$RUNNER_TEMP/anomaly.txt" \
+            --revision "$(git rev-parse HEAD)" --toolchain "$(rustc --version)" --seconds "${seconds:-0}" | tee "$RUNNER_TEMP/anomaly.json"
+      # Counts and digests of invented data.
+      - name: Show the summary
+        if: ${{ !cancelled() }}
+        run: (echo '```json'; cat "$RUNNER_TEMP/anomaly.json"; echo '```') >> "$GITHUB_STEP_SUMMARY"
