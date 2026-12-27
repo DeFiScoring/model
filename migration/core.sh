@@ -1,14 +1,29 @@
 #!/bin/sh
 # Shows that the core works without Node. The job "Native core" runs it in an image with
-# Rust, Git and Python, with the repository at /repo and the fetched Rust packages at /packages.
+# Rust, Git and Python, with the repository at /repo, Go at /opt/go and uv in /opt/uv.
+#
+#   core.sh fetch    with a network: puts the locked packages of all languages into /packages
+#   core.sh          without a network: everything else
 set -eu
+export PATH="/opt/go/bin:/opt/uv:$PATH" GOTOOLCHAIN=local GOFLAGS=-mod=readonly UV_PYTHON_DOWNLOADS=never
+if [ "${1:-}" = fetch ]; then
+  export HOME=/packages CARGO_HOME=/packages/cargo GOMODCACHE=/packages/go UV_CACHE_DIR=/packages/uv
+  # A copy, because uv writes beside the project.
+  copy=$(mktemp -d)
+  cp -r /repo/native /repo/contracts "$copy"
+  cd "$copy"
+  cargo fetch --locked --manifest-path native/rust/Cargo.toml
+  if [ -f native/go/go.mod ]; then (cd native/go && go mod download); fi
+  if [ -f native/python/uv.lock ]; then (cd native/python && uv sync --quiet --locked --no-dev --no-editable); fi
+  exit
+fi
 for name in node npm npx bun deno; do
   if command -v "$name"; then echo "$name must not be here" >&2; exit 1; fi
 done
 work=$(mktemp -d)
-export HOME="$work" CARGO_HOME="$work/cargo" CARGO_NET_OFFLINE=true
-mkdir -p "$CARGO_HOME"
-cp -r /packages "$CARGO_HOME/registry"
+cp -r /packages "$work/packages"
+export HOME="$work" CARGO_HOME="$work/packages/cargo" CARGO_NET_OFFLINE=true
+export GOMODCACHE="$work/packages/go" GOPROXY=off UV_CACHE_DIR="$work/packages/uv" UV_OFFLINE=1
 git config --global --add safe.directory '*'
 # Only what is committed counts, so the check runs on a clone.
 git clone --quiet /repo "$work/model"
