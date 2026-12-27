@@ -1,0 +1,155 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 111,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/domain/replay/cache.mjs": "5fac7aa373c27de59d7d6344a8ba85206338f8cf",
+        "src/domain/replay/faults.mjs": "555d4901e73c589811f7e74bf0abb10e4c0f2839",
+        "src/domain/replay/ledger.mjs": "d415e059fab6a7e53908a185f37a8d9dc8a0468f",
+        "src/domain/replay/lib/canonical.mjs": "61e4e6d34640fd4acc57a3f406f74d7b00646601",
+        "src/domain/replay/lib/evidence.mjs": "a2dd99ff0d5cef0ced910df91cfa2f44cd044f42",
+        "src/domain/replay/lib/prng.mjs": "3371353c9409c6902cb1889b6edb03802c6352b2",
+        "src/domain/replay/lib/rational.mjs": "f4fb8c40fde77d761ecd074eabf6152fa43cccc8",
+        "src/domain/replay/lib/refuse.mjs": "3472c14fea45e43dc915a206d4b0014200ad43d2"
+      },
+      "native": [
+        "native/rust/crates/dsi-replay/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-replay/tests/",
+        "migration/domain/chain/vectors/"
+      ],
+      "differences": [
+        "All known differences are listed in migration/domain/chain/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/domain/chains/finality.mjs": "79ce463302d30dec07cda67f3a5a00d3fa272e39",
+        "src/domain/chains/fleet.mjs": "511f55e2dbdb5fe914f86bbdaf4d6bbd07d8b536",
+        "src/domain/chains/history.mjs": "4f67af64b6dc378ca7b18dcac486624b6a61fc03",
+        "src/domain/chains/infrastructure.mjs": "da483b48a8ffb8ee2fce37c2778601292b43f480",
+        "src/domain/chains/profiles.mjs": "4600bc432d39880f4db65b1a1eab97be23c251db",
+        "src/domain/chains/providers.mjs": "eaae0083d9d8cef6d2a9fc8e33050c6fc5197636",
+        "src/domain/chains/recovery.mjs": "b574e810d8f90d2ba5fc192f2c8639d250c1a939",
+        "src/domain/chains/replay.mjs": "fc9d3c34e234501d85e91b06516b9c261846d401",
+        "src/domain/chains/source.mjs": "f2d57f645ec351261247a3e8834ceaf70f675480"
+      },
+      "native": [
+        "native/rust/crates/dsi-chain/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-chain/tests/",
+        "migration/domain/chain/vectors/"
+      ],
+      "differences": [
+        "All known differences are listed in migration/domain/chain/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/replay/lib.test.mjs": "e6ccf496d0f8bd0e08dc98e620191e9c2503e0ab",
+        "test/domain/replay/replay.test.mjs": "94c0bce4ed0e6e2dbab28814137905ba944d9e6e"
+      },
+      "native": [
+        "native/rust/crates/dsi-replay/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-replay/tests/ledger.rs",
+        "native/rust/crates/dsi-replay/tests/lib_parts.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/replay/purity.test.mjs": "151d5811f5ff780a8dcd327a1ec5904aff935125",
+        "test/domain/replay/refusals.test.mjs": "e927d4d652bce7a2d28c225b118621d7a5ece393"
+      },
+      "native": [
+        "native/rust/crates/dsi-replay/src/",
+        "native/rust/crates/dsi-chain/src/",
+        "native/rust/crates/dsi-finance/src/",
+        "native/rust/crates/dsi-risk/src/",
+        "native/rust/crates/dsi-assurance/src/",
+        "native/rust/crates/dsi-anomaly/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-replay/tests/purity.rs",
+        "native/rust/crates/dsi-chain/tests/purity.rs",
+        "native/rust/crates/dsi-chain/tests/operations.rs",
+        "native/rust/crates/dsi-finance/tests/purity.rs",
+        "native/rust/crates/dsi-finance/tests/accounts.rs",
+        "native/rust/crates/dsi-risk/tests/purity.rs",
+        "native/rust/crates/dsi-risk/tests/figures.rs",
+        "native/rust/crates/dsi-assurance/tests/purity.rs",
+        "native/rust/crates/dsi-assurance/tests/register.rs",
+        "native/rust/crates/dsi-anomaly/tests/purity.rs",
+        "native/rust/crates/dsi-anomaly/tests/observation.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/chains/finality.test.mjs": "0cd85cabab9aa38a548b70412e51e1d5bac5497d",
+        "test/domain/chains/operations.test.mjs": "9a736d82845d856f901edcb9a77667d0c67131c5",
+        "test/domain/chains/recovery.test.mjs": "02da0b2b0a3eaf2fedad4a8922789c3919c88c71",
+        "test/domain/chains/replay.test.mjs": "244c13f6d0281852dc457ceaf884a59cf9786be4",
+        "test/domain/chains/source.test.mjs": "5be241888dda0744e67bc48d30eddc9c8e90d8a3"
+      },
+      "native": [
+        "native/rust/crates/dsi-chain/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-chain/tests/finality.rs",
+        "native/rust/crates/dsi-chain/tests/operations.rs",
+        "native/rust/crates/dsi-chain/tests/recovery.rs",
+        "native/rust/crates/dsi-chain/tests/replay.rs",
+        "native/rust/crates/dsi-chain/tests/source.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/chains/tapes.mjs": "031dac116a4d743abbdb9438f28353e46fac3253",
+        "test/domain/replay/performance.mjs": "f44b192a49fb2e94b1943e3ba0f0b53c85598a0f",
+        "test/domain/replay/workload.mjs": "a18f3e909adb373f4c6a9f39c1ce77f40a99359c"
+      },
+      "native": [
+        "native/rust/crates/dsi-chain/examples/workload.rs",
+        "native/rust/crates/dsi-replay/examples/ledger_load.rs",
+        "native/rust/crates/dsi-finance/examples/",
+        "native/rust/crates/dsi-risk/examples/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-chain/tests/vectors.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "retired",
+      "legacy": {
+        "test/domain/replay/mutation/mutate.mjs": "5c8e005046d7628b412e4712170390af6104ced2"
+      },
+      "reason": "cargo-mutants 27.1.0 takes its place. The runs and what they found are in the README files under migration/domain.",
+      "review": null
+    },
+    {
+      "state": "retired",
+      "legacy": {
+        "test/domain/replay/acceptance.test.mjs": "575da44d6890cf5e08fdb3110c4c0923f2a4bfde"
+      },
+      "reason": "It checks that a page about the JavaScript version quotes test names of that version. The mapping tables in migration/domain take the place of the page.",
+      "review": null
+    }
+  ],
+  "stores": []
+}

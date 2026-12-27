@@ -45,6 +45,10 @@ All data is synthetic. A frozen answer of the old code shows that the port agree
 | `risk/risk.test.mjs`, `mechanics.test.mjs`, `mechanics2.test.mjs`, `laboratory.test.mjs`, `comparison.test.mjs` | `dsi-risk/tests/figures.rs`, `properties.rs`, `vectors.rs` |
 | `lending/upstream/` | **Open.** It runs lending modules of the website, in JavaScript, against the reference. A Rust crate cannot run them, so the check needs a decision on the boundary between the two products |
 
+### A calculation without a score
+
+`dsi-risk` `calculation` ports `test/integration/stack/calculation.mjs`, a proposal of #110. It compares a calculation with a separate one, case by case, and refuses a metric or a result that looks like a score, a grade or a rating. `tests/calculation.rs` holds the legacy tests and the scenario `research_without_a_score_is_validated_without_inventing_one`. Three report digests equal the legacy ones. Differences: `sCore`, `pD`, `PDs` and `recommendations` are refused too, an empty assumption is refused, and two methods with one name are not separate. A run that panics is not caught. The first assertion of the scenario is not here, because it is about the validation of scoring models.
+
 ## Differences from the legacy code
 
 In each one the port refuses something, gives another reason, or states the same answer in one form.
@@ -104,6 +108,10 @@ Session 06 wrote the oracle of #125 in Python before its author read the old len
 - The author of the oracle reported three defects of the old code: the Morpho and Compound rows of the table above. They were corrected here before the first run. That run then found a sum that overflowed before a bad factor was seen, which is corrected too. So these seeds are no longer a blind test of those four rules.
 - The upper end of a shortfall equals the exact worst order of sales in 1,820 of 1,957 cases, is higher in 106 and was not judged in 31.
 - `stress.break_even_cascade` was not written blind and is weaker evidence.
+
+**A blind check.** The session of #125 then ran `dsi-risk` at `f5295485a3504266bd473af2ac33d1a722f2b0ae` on 8 random seeds of 20,000 cases each that this port had not seen. It reports 117,336 that agree, 0 that differ and 42,664 without an engine. The upper end of a shortfall was never below the worst case. During that run one case differed, and there the oracle was wrong: it multiplied the factors of a Morpho price in another order than the contract, so it missed an overflow. The oracle is corrected in `241aa37e05120e97d62b834f0472bf4e2962a719`. Its cases and answers for seed 1 with 1,400 cases are the same bytes as before, so `oracle.v1.jsonl` stays as it is.
+
+**Open for both sides.** A feed answer above 2^255 - 1 is treated as a normal number. A Chainlink feed returns a signed number, so the contract would see it as negative and refuse it.
 
 ## Where numbers are not exact
 
