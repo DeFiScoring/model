@@ -65,8 +65,9 @@
       "summary": "From an issue to a checked draft, in a simulation: engineer families | template FAMILY | check --request FILE | prepare --request FILE --backlog FILE --ownership FILE --repo DIR --name example/NAME --head REV [--from REV] [--sources FILE] | evaluate [--authority mock|test] [--only TEXT] [--part I/N]",
       "issue": 123,
       "legacy": "src/engineering/app/command.mjs",
-      "program": "dsi-engineering",
-      "state": "pending"
+      "program": "dsi-exercise",
+      "starts_with": ["engineer"],
+      "state": "native"
     },
     {
       "name": "repair",

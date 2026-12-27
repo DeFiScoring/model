@@ -49,6 +49,10 @@ def comparable(argv: list[str], text: str) -> str:
     if argv[:1] == ["retrieval"]:
         # Measured milliseconds. Every score, count and row stays.
         return re.sub(r'^( +"p(?:50|95)": )[0-9.]+', r"\1-", text, flags=re.M)
+    if argv[:2] == ["engineer", "evaluate"]:
+        # As above, and the digest covers the one of the index. Two measured values are new. Every count stays.
+        text = re.sub(r'^  "(?:outcome_digest": "[0-9a-f]{64}"|(?:peak_rss_mb|wall_ms)": [0-9.]+),\n', "", text, flags=re.M)
+        return re.sub(r'^( +"(?:max|p50|p95)": )[0-9.]+', r"\1-", text, flags=re.M)
     if argv[:2] == ["operations", "evaluate"]:
         # Milliseconds and memory. The digest of all outcomes stays.
         return re.sub(r'^( +"(?:max|p50|p95|total|peak_rss_mb)": )[0-9.]+', r"\1-", text, flags=re.M)
@@ -174,6 +178,10 @@ def stories(folder: Path) -> list[list[list[str]]]:
         [["tasks", "list"], ["tasks", "show", "task.none"], ["tasks", "cancel", "task.none"], ["tasks", "cancel", "task.none", "--actor", "owner"], ["tasks", "list"]],
         [["tasks", "profile", work, *write] for work in ("architecture", "python-implementation", "nope") for write in ([], ["--write"])],
         [["repair", "--repo", str(folder / "repo")], ["repair", *repo[:4], "--base", two, "--test", "gone.test.mjs", "--write", "src/"]],
+        [["engineer", "families"], *(["engineer", "template", f] for f in ("d1_migration", "nope")), ["engineer", "template"], ["engineer", "check", "--request", empty]],
+        [["engineer", "check"], ["engineer", "check", "--request", bad], ["engineer", "prepare", "--request", empty]],
+        [["engineer", "prepare", *repo[:4], "--head", two, "--request", empty]],
+        [["engineer", "evaluate", "--part", part] for part in ("1/24", "2/24", "0/1", "3/2")] + [["engineer", "evaluate", "--only", "no-such-one"]],
         [["operations", "states"], ["operations", "states", "x"], ["operations", "ci"], ["operations", "ci", "--input", bad], ["operations", "ci", "--input", empty]],
         [["operations", "ci", "--input", str(file)] for file in verdicts(folder)],
         [["operations", "evaluate", "--variants", "1", "--random", "20", *more] for more in ([], ["--authority", "test"], ["--authority", "x"], ["--random", "x"])],

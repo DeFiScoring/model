@@ -21,8 +21,8 @@ It needs Git and no Node. `ownership` and `compat` work anywhere inside a checko
 | `dsi` | Rust | `contract`, `compat`, `ownership`, `serve` |
 | `dsi-authority`, `dsi-anomaly` | Rust | `authority` (#114), `anomalies` (#113) |
 | `dsi-intelligence` | Python | `intake`, `release` (#117), `research`, `retrieval` (#118), `ask`, `route`, `inference` (#119) |
-| `dsi-engineering` | Go | `github`, `index` (#121), `tasks`, `plan` (#122), `engineer`, `repair` (#123) |
-| `dsi-exercise` | Go | `operations` (#123). It holds a stand-in for the authority with keys that anyone can derive, so it is a program of its own |
+| `dsi-engineering` | Go | `github`, `index` (#121), `tasks`, `plan` (#122), `repair` (#123) |
+| `dsi-exercise` | Go | `engineer`, `operations` (#123). It holds a stand-in for the authority with keys that anyone can derive, so it is a program of its own |
 
 - A command that is not ported ends with exit code 6 and `command_not_ported`. It never starts JavaScript. Use the JavaScript version for it until its issue is done.
 - An unknown command ends with exit code 2.
@@ -60,6 +60,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | `index build`, `index update` | A digest over the index | Another digest, because the index names the program that made it. The counts are the same |
 | `retrieval` | Its measured milliseconds | Other times. Every score is the same |
 | `operations evaluate` | Its measured milliseconds and memory | Other values. The digest of all outcomes is the same |
+| `engineer evaluate` | A digest of all outcomes, which covers the digest of the index | Another digest, and two more measured values. The counts are the same, and a Go test compares every other field of the 72 workflows |
 | Help | Lists the commands | Adds which ones are not ported, and `serve` |
 | Text after the code of an error | Text of Node | Own text. Kind, code and exit code are the same in the comparison |
 | JSON files | A name twice: the last one counts | Refused, see [the rules](../contracts/README.md) |
