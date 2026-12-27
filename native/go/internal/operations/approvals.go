@@ -126,6 +126,17 @@ func sameValue(a, b any) bool {
 // Verify has the authority check an approval. The readable copy must say what was signed. The approval of a person is used up for exactly
 // this step, and Finish must follow.
 func (c connected) Verify(ctx context.Context, q Question) (Ruling, error) {
+	if q.SubjectKind == "reviewer" {
+		err := c.decisions.Reviewer(ctx, q.About.Reviewer)
+		switch code := wire.CodeOf(err); {
+		case err == nil:
+			return Ruling{DecidedBy: q.About.Reviewer}, nil
+		case code == "reviewer_unknown", code == "reviewer_withdrawn", code == "key_withdrawn":
+			return Ruling{Reason: code}, nil
+		default:
+			return Ruling{}, err
+		}
+	}
 	envelope, readable, ok := carried(q.Envelope)
 	s, known := readSigned(q.Envelope)
 	if !ok || !known {

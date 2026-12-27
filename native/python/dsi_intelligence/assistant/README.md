@@ -20,7 +20,7 @@ It needs two things under `DSI_HOME`:
 
 Exit code 5 means that it abstained. **Exit code 0 means that an answer was printed, not that its claims are settled**: look at `claims_to_review` and at the result of the receipt.
 
-Files whose names suggest evaluation cases or answers (`held_out_path()` in `evidence.py`) are never shown, on any route. Names are a guess, so the exclusion list stays the real protection.
+Files whose names suggest evaluation cases or answers (`held_out_path()` in `evidence.py`) are never shown, on any route. Names are a guess, so the exclusion list stays the real protection. The names that every reader has to leave out are in [`tests/fixtures/evaluation-paths.v1.json`](../../tests/fixtures/evaluation-paths.v1.json), as cases for the other programs too.
 
 ## How a question is answered
 

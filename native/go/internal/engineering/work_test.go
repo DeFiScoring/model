@@ -23,7 +23,7 @@ var host = sync.OnceValues(func() (evaluation.Host, error) {
 })
 
 // hostOf is the Node of this machine. Where DSI_REQUIRE_NODE=1 is set, a missing one is a failure and not a skipped test.
-func hostOf(t *testing.T) evaluation.Host {
+func hostOf(t testing.TB) evaluation.Host {
 	t.Helper()
 	h, err := host()
 	if err == nil {
@@ -36,7 +36,7 @@ func hostOf(t *testing.T) evaluation.Host {
 	return h
 }
 
-func must[T any](t *testing.T) func(T, error) T {
+func must[T any](t testing.TB) func(T, error) T {
 	return func(v T, err error) T {
 		t.Helper()
 		if err != nil {
@@ -47,7 +47,7 @@ func must[T any](t *testing.T) func(T, error) T {
 }
 
 // setup is a synthetic repository with everything that the intake needs.
-func setup(t *testing.T, family string, changes ...func(*evaluation.Scenario)) *evaluation.Setup {
+func setup(t testing.TB, family string, changes ...func(*evaluation.Scenario)) *evaluation.Setup {
 	t.Helper()
 	s := evaluation.Scenario{Family: family}
 	for _, c := range changes {
@@ -56,7 +56,7 @@ func setup(t *testing.T, family string, changes ...func(*evaluation.Scenario)) *
 	return must[*evaluation.Setup](t)(evaluation.NewSetup(t.Context(), filepath.Join(t.TempDir(), "repo"), s, hostOf(t)))
 }
 
-func prepared(t *testing.T, w Work) *Prepared {
+func prepared(t testing.TB, w Work) *Prepared {
 	t.Helper()
 	return must[*Prepared](t)(Prepare(t.Context(), w))
 }
@@ -76,14 +76,14 @@ func text(v any) string {
 	return string(b)
 }
 
-func equal(t *testing.T, got, want any) {
+func equal(t testing.TB, got, want any) {
 	t.Helper()
 	if text(got) != text(want) {
 		t.Errorf("\n got %s\nwant %s", text(got), text(want))
 	}
 }
 
-func gitIn(t *testing.T, dir, input string, args ...string) string {
+func gitIn(t testing.TB, dir, input string, args ...string) string {
 	t.Helper()
 	c := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
 	if input != "" {
@@ -118,7 +118,7 @@ func (s service) Call(_ context.Context, method string, in, out any) error {
 	return nil
 }
 
-func stuckWith(t *testing.T, err error, reason string) {
+func stuckWith(t testing.TB, err error, reason string) {
 	t.Helper()
 	var e *operations.Escalation
 	if !errors.As(err, &e) || e.Reason != reason {
@@ -142,7 +142,7 @@ var errDied = errors.New("died")
 
 // place is a prepared piece of work with a directory for workbenches.
 type place struct {
-	t        *testing.T
+	t        testing.TB
 	x        *evaluation.Setup
 	ready    *Prepared
 	clock    *clock
@@ -153,7 +153,7 @@ type place struct {
 	defaults []func(*WorkbenchOptions)
 }
 
-func placeFor(t *testing.T, family string, changes ...func(*evaluation.Scenario)) *place {
+func placeFor(t testing.TB, family string, changes ...func(*evaluation.Scenario)) *place {
 	t.Helper()
 	p := &place{t: t, x: setup(t, family, changes...), clock: newClock(), dir: t.TempDir(), fixture: evaluation.FixtureOf(family)}
 	p.ready = prepared(t, p.x.Work)
@@ -191,7 +191,7 @@ func (p *place) view(wf string) *operations.View {
 }
 
 // sealed is the view after the lifecycle recorded a candidate.
-func sealed(t *testing.T, v *operations.View, files []operations.FileChange) *operations.View {
+func sealed(t testing.TB, v *operations.View, files []operations.FileChange) *operations.View {
 	t.Helper()
 	out := *v
 	out.Files, out.PatchDigest = files, must[string](t)(operations.PatchDigest(v.Repo, v.BaseSHA, files))
@@ -200,7 +200,7 @@ func sealed(t *testing.T, v *operations.View, files []operations.FileChange) *op
 }
 
 // both writes and verifies one candidate.
-func both(t *testing.T, b *Workbench, v *operations.View) (*operations.View, *operations.Receipt) {
+func both(t testing.TB, b *Workbench, v *operations.View) (*operations.View, *operations.Receipt) {
 	t.Helper()
 	done := sealed(t, v, must[[]operations.FileChange](t)(b.Tools().Prepare(t.Context(), v)))
 	return done, must[*operations.Receipt](t)(b.Tools().Verify(t.Context(), done))

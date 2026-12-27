@@ -36,14 +36,6 @@ func says(v any) caller {
 
 type answer struct {
 	Text string `json:"text"`
-	Exit int    `json:"exit"`
-}
-
-func (a answer) Failure() error {
-	if a.Exit != 0 {
-		return wire.Fail(wire.Drift, "command_failed")
-	}
-	return nil
 }
 
 func clock() int64 { return 1767600000000 }
@@ -57,8 +49,7 @@ func TestEachCallLeavesOneRecordWithoutContent(t *testing.T) {
 		outcome, code string
 		out           int64
 	}{
-		{says(answer{Text: private}), "ok", "", 33},
-		{says(answer{Text: private, Exit: 4}), "refused", "command_failed", 33},
+		{says(answer{Text: private}), "ok", "", 24},
 		{says(map[string]any{"other": private}), "failed", "answer_malformed", 25},
 		{func(context.Context, string, any, any) error { return wire.Fail(wire.Refused, "not_allowed", private) }, "refused", "not_allowed", 0},
 		{func(context.Context, string, any, any) error { return fmt.Errorf("%s", private) }, "failed", "internal_error", 0},

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -92,10 +93,18 @@ func TestPatchesEqualTheOldOnes(t *testing.T) {
 		same(t, "diff", Unified("src/a b.mjs", &d.A, d.B), d.Diff)
 		same(t, "new file", Unified("src/n.mjs", nil, d.B), d.Fresh)
 	}
+	// The old rules knew evaluation folders in a few places only. Everything they held back is still held back.
+	below, more := regexp.MustCompile(`(?i)/(evals?|evaluations?)/`), 0
 	for _, p := range v.Paths {
 		path := p[0].(string)
-		same(t, path, []any{IsVerifier(path), Restricted(path)}, []any{p[1] == 1.0, p[2] == 1.0})
+		was, is := p[2] == 1.0, Restricted(path)
+		if is && !was && below.MatchString(path) {
+			more++
+			was = true
+		}
+		same(t, path, []any{IsVerifier(path), is}, []any{p[1] == 1.0, was})
 	}
+	same(t, "newly held back", more, 15)
 	tree := Tree{strings.Repeat("a", 40), v.Tree.Files, v.Tree.Blobs, v.Tree.Modes}
 	for _, p := range v.Patches {
 		made, err := MakePatch("example/a", tree.Commit, tree, p.Changes)

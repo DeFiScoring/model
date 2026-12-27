@@ -304,6 +304,42 @@ func TestGrantMustFit(t *testing.T) {
 	}
 }
 
+// noWord is an authority that gives no answer about accounts.
+type noWord struct {
+	operations.Authority
+	err error
+}
+
+func (n *noWord) Verify(ctx context.Context, q operations.Question) (operations.Ruling, error) {
+	if q.SubjectKind == "reviewer" && n.err != nil {
+		return operations.Ruling{}, n.err
+	}
+	return n.Authority.Verify(ctx, q)
+}
+
+// A halt or a silent service withdraws nobody, so it replaces no reviewer and chooses none.
+func TestNoWordAboutAnAccountReplacesNobody(t *testing.T) {
+	t.Parallel()
+	k := setup(t, evaluation.Scenario{Reviews: []plan{{codeR: "silent", secR: "silent"}}})
+	a, l := &noWord{Authority: k.w.Authority}, k.ledger()
+	e := k.engine(l, func(o *operations.EngineOptions) { o.Authority = a })
+	k.start(e)
+	was := k.until(e, "review_requested")
+	for _, a.err = range []error{wire.Fail(wire.Refused, "halted"), wire.Fail(wire.Unavailable, "call_timeout")} {
+		_, err := e.Step(t.Context(), k.wf)
+		refused(t, err, wire.CodeOf(a.err))
+		now := k.view(l)
+		equal(t, []any{now.State, now.Reviewers}, []any{was.State, was.Reviewers})
+	}
+	a.err = nil
+	k.w.Authority.Revoke(was.Reviewers[0].ID)
+	_, err := e.Step(t.Context(), k.wf)
+	must(t, err)
+	if now := k.view(l); now.Reviewers[0].ID == was.Reviewers[0].ID {
+		t.Error("a withdrawn reviewer was kept")
+	}
+}
+
 // The digests, keys and answers of the first implementation.
 func TestDigestsAndSignaturesMatchTheFirstImplementation(t *testing.T) {
 	t.Parallel()

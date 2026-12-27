@@ -2,7 +2,6 @@ package engineering
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path"
 	"path/filepath"
@@ -33,7 +32,7 @@ type SourcesConfig struct {
 	Release    ReleaseStore  `json:"release"`
 	Exclusions string        `json:"exclusions"`
 	Memory     *MemoryStores `json:"memory"`
-	// Pin names the one release that may be read, or nil. The service of today needs it, because it cannot say which one is active.
+	// Pin names the one release that may be read, or nil for the active one.
 	Pin *Release `json:"pin,omitzero"`
 	// Service says how to reach the Python program, or nil. No question holds it.
 	Service *ServiceConfig `json:"service,omitzero"`
@@ -116,7 +115,7 @@ func ReadSources(data []byte) (*SourcesConfig, error) {
 	if x, has := o["pin"]; has && !exactly(x, "generation", "manifest_sha256") {
 		return nil, bad("pin")
 	}
-	if x, has := o["service"]; has && !exactly(x, "program", "git", "knowledge", "timeout_ms", "calls") {
+	if x, has := o["service"]; has && !exactly(x, "program", "git", "timeout_ms", "calls") {
 		return nil, bad("service")
 	}
 	c := &SourcesConfig{}
@@ -154,7 +153,7 @@ func ReadSources(data []byte) (*SourcesConfig, error) {
 		return nil, err
 	}
 	if c.Service != nil {
-		if err := c.Service.check(c.Release, keys); err != nil {
+		if err := c.Service.check(); err != nil {
 			return nil, err
 		}
 	}
@@ -219,9 +218,6 @@ type CitedPassage struct {
 	Supported        bool   `json:"supported"`
 	Disputed         bool   `json:"disputed"`
 	InjectionSuspect bool   `json:"injection_suspect"`
-	// CitationOnly means that the service checked the citation and said nothing about State, Trust, Supported, Disputed or
-	// InjectionSuspect. Such a passage is for a person only, and its text never reaches a writer.
-	CitationOnly bool `json:"citation_only,omitzero"`
 }
 
 // Evidence names the passages that were found for one commit and one time. Known false is an abstention with its reason.
@@ -235,7 +231,7 @@ type Evidence struct {
 	QuestionsDigest *string        `json:"questions_digest"`
 	Passages        []CitedPassage `json:"passages"`
 	Excluded        int            `json:"excluded"`
-	Gaps            []string       `json:"gaps,omitzero"` // codes of the service for what it left out or could not do
+	Gaps            []string       `json:"gaps,omitzero"` // reasons of the service for what it left out
 }
 
 // MarshalJSON writes a short form when nobody asked at all, as the first implementation did.
@@ -298,6 +294,9 @@ func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 	if s == nil {
 		return none("sources_not_supplied"), nil
 	}
+	if !filepath.IsAbs(q.Clone) {
+		return nil, wire.Fail(wire.Usage, "clone_path_not_absolute")
+	}
 	if q.K == 0 {
 		q.K = 6
 	}
@@ -305,33 +304,28 @@ func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 	digest := wire.MustDigest(questions)
 	e.QuestionsDigest = &digest
 	var refusals []string
-	answered := false
 	at := map[string]int{}
 	invalid := wire.Fail(wire.Refused, "evidence_not_valid")
-	for i, query := range questions {
+	for n, query := range questions {
 		var a SearchAnswer
-		err := s.ask(ctx, MethodSearch, SearchQuestion{q.Name, q.Clone, q.Commit, q.AsOf, query, q.K, s.config.stores()}, &a)
-		if i == 0 && errors.Is(err, errMethodMissing) {
-			return s.cite(ctx, q, questions, e)
-		}
-		if err != nil {
+		if err := s.ask(ctx, MethodSearch, SearchQuestion{q.Name, q.Clone, q.Commit, q.AsOf, query, q.K, s.config.stores()}, &a); err != nil {
 			return nil, err
 		}
+		refusal := ""
 		if a.Status != "ok" {
-			code := "retrieval_not_valid"
+			refusal = "retrieval_not_valid"
 			if a.Code != nil && wire.IsReason(*a.Code) {
-				code = *a.Code
-				if !foundNothing(code) {
-					return nil, wire.Fail(wire.Refused, code)
+				refusal = *a.Code
+				if !foundNothing(refusal) {
+					return nil, wire.Fail(wire.Refused, refusal)
 				}
 			}
-			refusals = append(refusals, code)
-			continue
 		}
+		// An abstention has to be about the same commit and release, and as fresh, as an answer.
 		if a.Revision == nil || *a.Revision != q.Commit {
 			return nil, wire.Fail(wire.Drift, "evidence_of_another_revision")
 		}
-		if answered && !sameRelease(e.Release, a.Release) {
+		if n > 0 && !sameRelease(e.Release, a.Release) {
 			return nil, wire.Fail(wire.Drift, "release_changed_between_questions")
 		}
 		if err := s.release(a.Release, a.Notice); err != nil {
@@ -340,7 +334,14 @@ func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 		if len(a.Passages) > maxPassages || slices.ContainsFunc(a.Excluded, func(x LeftOut) bool { return x.ID == "" || !wire.IsReason(x.Reason) }) {
 			return nil, invalid
 		}
-		answered, e.Release, e.Excluded = true, a.Release, max(e.Excluded, len(a.Excluded))
+		e.Release, e.Excluded = a.Release, max(e.Excluded, len(a.Excluded))
+		for _, x := range a.Excluded {
+			e.Gaps = append(e.Gaps, x.Reason)
+		}
+		if refusal != "" {
+			refusals = append(refusals, refusal)
+			continue
+		}
 		for _, p := range a.Passages {
 			if p.ID == "" || wire.SHA256Hex([]byte(p.Text)) != p.Digest || !citation(p.Source, q.Name, q.Commit) || a.Release == nil && p.Kind != "code" {
 				return nil, invalid
@@ -358,6 +359,8 @@ func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 			e.Passages[i] = row
 		}
 	}
+	slices.SortFunc(e.Gaps, wire.Compare)
+	e.Gaps = slices.Compact(e.Gaps)
 	// A record can be withdrawn between two questions, so each one is looked up again at the end.
 	now, err := s.current(ctx, q, e.Release, e.Passages)
 	if err != nil {
@@ -422,13 +425,12 @@ func (s *Sources) current(ctx context.Context, q About, from *Release, list []Ci
 	if len(a.Items) != len(list) {
 		return nil, wire.Fail(wire.Unavailable, "service_answer_malformed")
 	}
-	if from != nil {
-		if a.Release == nil {
-			return nil, wire.Fail(wire.Drift, "release_changed_between_questions")
-		}
-		if err := s.release(a.Release, a.Notice); err != nil {
-			return nil, err
-		}
+	// Another release can hold the other side of a dispute, and the answer would not say so.
+	if !sameRelease(a.Release, from) {
+		return nil, wire.Fail(wire.Drift, "release_changed_between_questions")
+	}
+	if err := s.release(a.Release, a.Notice); err != nil {
+		return nil, err
 	}
 	out := make([]*string, len(list))
 	for i, x := range a.Items {
@@ -464,11 +466,12 @@ type Passage struct {
 }
 
 // Current gives the text of the passages again, right before somebody uses it, and the IDs of those that were withdrawn since.
-// Rejected, superseded, proposed, disputed and suspicious passages are for a person only.
+// Rejected, superseded, proposed, disputed and suspicious passages are for a person only, and so are those whose approval nobody checked.
 func (s *Sources) Current(ctx context.Context, d *Dossier, clone string) (usable []Passage, gone []string, err error) {
 	var list []CitedPassage
 	for _, p := range d.Evidence.Passages {
-		if !p.CitationOnly && p.Supported && !p.Disputed && !p.InjectionSuspect && p.Kind != "proposal" && (p.State == "current" || p.State == "verified") {
+		checked := p.Trust == "reviewed" || p.Trust == "deterministic" && p.Kind == "code"
+		if checked && p.Supported && !p.Disputed && !p.InjectionSuspect && p.Kind != "proposal" && (p.State == "current" || p.State == "verified") {
 			list = append(list, p)
 		}
 	}
