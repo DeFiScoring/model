@@ -3,6 +3,7 @@
 mod common;
 use common::{Repo, disposable, setup, temporary};
 use dsi_isolation::host::Facts;
+use dsi_isolation::image::{PROBE, programs_with};
 use dsi_isolation::limits::Limits;
 use dsi_isolation::revision::{check, source};
 use dsi_isolation::runner::{Disposable, Runner, host_refusals};
@@ -174,4 +175,42 @@ fn evidence_names_only_the_commit_that_this_program_was_built_from() {
     assert_eq!(dsi_isolation::command::run(&argv.map(str::to_owned)).unwrap_err().code, "program_is_not_the_revision");
     assert!(!dir.exists());
     assert_eq!(dsi_isolation::command::run(&argv[..7].iter().map(|x| (*x).to_owned()).collect::<Vec<_>>()).unwrap_err().code, "command_usage");
+}
+
+#[test]
+fn an_operator_adds_programs_but_replaces_none_and_takes_none_that_others_can_change() {
+    let ask = |a: &[&str]| programs_with(a).map_err(|e| (e.code, e.kind.exit()));
+    let refused = |code: &str, exit: u8| Err((code.to_owned(), exit));
+    let plain = ask(&[]).unwrap();
+    let more = ask(&["/usr/bin/sort", "/usr/bin/other-name=/usr/bin/sort"]).unwrap();
+    assert_eq!((more.len(), &more["/usr/bin/sort"]), (plain.len() + 2, &more["/usr/bin/other-name"]));
+    assert!(plain.iter().all(|(to, from)| more[to] == *from));
+    let probe = format!("{PROBE}=/usr/bin/sort");
+    for bad in [
+        &["/bin/sh=/usr/bin/sort"][..],
+        &["/usr/bin/cat=/usr/bin/sort"],
+        &[&probe],
+        &["/usr/bin/sort", "/usr/bin/sort"],
+        &["/lib64/ld-linux-x86-64.so.2=/usr/bin/sort"],
+        &["/work/sort=/usr/bin/sort"],
+        &["/usr/bin/../../work/sort=/usr/bin/sort"],
+        &["/usr/bin/..=/usr/bin/sort"],
+        &["/usr/bin/=/usr/bin/sort"],
+        &["/usr/bin/a b=/usr/bin/sort"],
+        &["/usr/bin/x=sort"],
+        &["sort"],
+        &[""],
+    ] {
+        assert_eq!(ask(bad), refused("image_program_invalid", 2), "{bad:?}");
+    }
+    assert_eq!(ask(&["/usr/bin/x=/usr/bin/there-is-none"]).unwrap_err().0, "image_program_missing");
+    let dir = temporary();
+    let own = dir.path().join("own");
+    std::fs::copy("/usr/bin/sort", &own).unwrap();
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let link = dir.path().join("link");
+    symlink(&own, &link).unwrap();
+    for p in [&own, &link, &std::path::PathBuf::from("/usr/bin")] {
+        assert_eq!(ask(&[&format!("/usr/bin/x={}", p.display())]).unwrap_err().0, "image_program_unsafe", "{p:?}");
+    }
 }

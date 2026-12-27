@@ -149,6 +149,17 @@
     "evidence_names_only_the_commit_that_this_program_was_built_from"
    ],
    "status": "tested"
+  },
+  {
+   "id": "I15",
+   "threat": "A program that an operator adds to the image replaces the shell or the probes, comes from somebody else, or runs without anybody knowing.",
+   "control": "Only new names below `/usr/bin`. The file and each folder above it must belong to root. The digest of the runner covers it, and all probes run on that image.",
+   "residual": "The program can do in the jail what the jail allows. An interpreter gives untrusted code more to work with than a shell.",
+   "tests": [
+    "an_operator_adds_programs_but_replaces_none_and_takes_none_that_others_can_change",
+    "an_added_program_runs_with_its_libraries_and_gives_the_runner_another_digest"
+   ],
+   "status": "tested"
   }
  ]
 }

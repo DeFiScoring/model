@@ -219,10 +219,23 @@ fn the_program_refuses_a_key_or_plan_that_others_can_read_and_a_key_of_somebody_
         let (e, c, out) = with_key(key, plan, who);
         assert_eq!((e, c.as_str(), out.as_str()), (exit, code, ""), "{key} {plan} {who}");
     }
+    // Another file for the shell is refused before a runner exists.
+    let own =
+        [&["serve", "verify"], &store[..], &["--tools", "tools.json", "--key", "key.pem", "--verifier", "agent-b", "--plan", "plan.json", "--repo", "repo"]]
+            .concat();
+    let own = [&own[..], &["--runner", "runner", "--disposable-vm", "x", "--program", "/bin/sh=/usr/bin/sort"]].concat();
+    assert_eq!(start(&w, &own, "").1, "image_program_invalid");
     assert!(!at("runner").exists(), "nothing was prepared");
     let bundle = [&["serve", "bundle"], &store[..]].concat();
-    for bad in [vec![], vec!["serve"], vec!["submit"], bundle[..6].to_vec(), [&bundle[..], &["--key", "key.pem"]].concat(), [&bundle[..], &store[..2]].concat()]
-    {
+    for bad in [
+        vec![],
+        vec!["serve"],
+        vec!["submit"],
+        bundle[..6].to_vec(),
+        [&bundle[..], &["--key", "key.pem"]].concat(),
+        [&bundle[..], &store[..2]].concat(),
+        [&bundle[..], &["--program", "/usr/bin/sort"]].concat(),
+    ] {
         assert_eq!(start(&w, &bad, "").0, 2, "{bad:?}");
     }
     assert_eq!(start(&w, &bundle, ""), (0, String::new(), String::new()));

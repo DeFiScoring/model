@@ -1,7 +1,7 @@
 //! The root file system of the jail: a minimal folder with named programs and the libraries that they load, identified
 //! by one digest. Nothing else of the host is visible inside, such as `/usr`, `/etc`, a package manager or a setuid program.
 use crate::{no, refusal};
-use dsi_contracts::error::{DsiError, Result};
+use dsi_contracts::error::{DsiError, Kind, Result};
 use dsi_contracts::{compare, digest};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -24,6 +24,39 @@ pub type Programs = BTreeMap<String, PathBuf>;
 pub fn default_programs(probe: &Path) -> Programs {
     let tools = ["/bin/sh", "/usr/bin/cat", "/usr/bin/ls", "/usr/bin/mkdir", "/usr/bin/rm", "/usr/bin/cp", "/usr/bin/true", "/usr/bin/sleep"];
     tools.iter().map(|t| ((*t).to_owned(), PathBuf::from(t))).chain([(PROBE.to_owned(), probe.to_owned())]).collect()
+}
+/// The default programs and what the operator adds: `/usr/bin/NAME`, or `/usr/bin/NAME=FILE` if it is elsewhere on the host.
+/// The digest of the image covers each one with its libraries, so a broker refuses a runner whose programs nobody registered.
+///
+/// # Errors
+/// `image_program_invalid` for another place or a program that is already there, such as the shell or the probes, and
+/// `image_program_unsafe` if somebody other than root could change the file.
+pub fn programs_with(added: &[&str]) -> Result<Programs> {
+    let invalid = || DsiError::new(Kind::Usage, "image_program_invalid");
+    let mut out = default_programs(&probe_program()?);
+    for a in added {
+        let (to, from) = a.split_once('=').unwrap_or((a, a));
+        let name = to.strip_prefix("/usr/bin/").ok_or_else(invalid)?;
+        let plain = name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b));
+        if !plain || name.len() > 64 || !from.starts_with('/') || out.contains_key(to) {
+            return Err(invalid());
+        }
+        out.insert(to.to_owned(), trusted(Path::new(from))?);
+    }
+    Ok(out)
+}
+/// `ldd` starts the loader of the program as root, before any isolation.
+fn trusted(program: &Path) -> Result<PathBuf> {
+    let real = fs::canonicalize(program).map_err(|_| refusal("image_program_missing", ""))?;
+    for (i, p) in real.ancestors().enumerate() {
+        let m = fs::symlink_metadata(p).map_err(|_| refusal("image_program_missing", ""))?;
+        // In a folder with the sticky bit, nobody can replace a file of root.
+        let closed = m.mode() & 0o022 == 0 || (m.is_dir() && m.mode() & 0o1000 != 0);
+        if m.uid() != 0 || !closed || (i == 0 && !m.is_file()) {
+            return no("image_program_unsafe");
+        }
+    }
+    Ok(real)
 }
 /// The probe program is installed beside the program that runs now.
 pub fn probe_program() -> Result<PathBuf> {
