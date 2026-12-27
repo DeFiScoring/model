@@ -1,0 +1,21 @@
+[package]
+name = "dsi-policy"
+description = "Pure policy, identity and signature rules of the DSI authority. No state and no network."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+base64.workspace = true
+dsi-contracts.workspace = true
+ed25519-dalek = { workspace = true, features = ["pem", "pkcs8"] }
+regex = { workspace = true, features = ["unicode-case", "unicode-perl"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

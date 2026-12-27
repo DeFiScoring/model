@@ -1,0 +1,53 @@
+{
+ "made_by": "the legacy Node 22 catalogue, from its synthetic register",
+ "tabs": {
+  "94": {
+   "source_key": "src_bd074db413f5a9452a821196e9501448",
+   "content_digest": "148cc94640363faedea5cf7e951f3288f75b2f35248025e6b2e8bbc29bc2a26d",
+   "snapshot": "3c2d000e29ca2acf3b25a310124e01fa27d5099ae78b8780ba2c885c74f58059",
+   "reconciliation": "4c474a3dd0a5f9397cffbddf9c5e73cac3f1401b81946df5e956b06078d9bd52",
+   "totals": {
+    "observed": 94,
+    "baseline": 95,
+    "lines": 94,
+    "missing": 0,
+    "review_required": 87,
+    "import": 6,
+    "hold": 88,
+    "out-of-scope": 0
+   }
+  },
+  "95": {
+   "source_key": "src_bd074db413f5a9452a821196e9501448",
+   "content_digest": "4fa485ef19047bef88a25676c96bf3ff0870bf166b36863b8ec236dedfefefed",
+   "snapshot": "f8ef378cd36d3e923572ffa06adb7ca405072d66a6690b997cc8daf726e0cff8",
+   "reconciliation": "72d691f9e97697e93fc0afd6a53953c3c1c84bd6794b7e63e948748242d40175",
+   "totals": {
+    "observed": 95,
+    "baseline": 95,
+    "lines": 95,
+    "missing": 0,
+    "review_required": 88,
+    "import": 6,
+    "hold": 89,
+    "out-of-scope": 0
+   }
+  },
+  "96": {
+   "source_key": "src_bd074db413f5a9452a821196e9501448",
+   "content_digest": "3572ac68fd3a9a4ce82149f44e2474fc231354805a88230bde4b88e4ec24e896",
+   "snapshot": "ced5238af010a915d9e6166e7369232a7055f313d3a74cb0f2fc11a72fee0d23",
+   "reconciliation": "e4031ea6b346ac6d3b1b3f09b5dfdb78f36a8c09ec579fed11e2ef02675c8caa",
+   "totals": {
+    "observed": 96,
+    "baseline": 95,
+    "lines": 96,
+    "missing": 0,
+    "review_required": 89,
+    "import": 6,
+    "hold": 90,
+    "out-of-scope": 0
+   }
+  }
+ }
+}
