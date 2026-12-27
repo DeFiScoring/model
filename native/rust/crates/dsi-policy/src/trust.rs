@@ -298,9 +298,20 @@ impl Trust {
     pub fn issuer(&self, id: &str) -> Option<&Issuer> {
         self.issuers.get(id)
     }
+    /// Every key that can sign for this reviewer at this time, whoever holds it.
+    pub fn keys_for<'a>(&'a self, id: &'a str, now: i64) -> impl Iterator<Item = (&'a str, &'a Key)> {
+        let vouched = move |k: &Key| self.issuers.get(&k.issuer).is_some_and(|i| i.principals.iter().any(|p| p == id));
+        self.keys.iter().filter(move |(_, k)| k.active && (k.from..k.to).contains(&now) && vouched(k)).map(|(id, k)| (id.as_str(), k))
+    }
     /// The key with this ID.
     pub fn key_of(&self, keyid: &str) -> Option<&Key> {
         self.keys.get(keyid)
+    }
+    /// The keys that speak for this name alone at this time: valid keys of issuers with no other reviewer. Receipts and
+    /// signed reviews use such keys.
+    pub fn direct_keys<'a>(&'a self, id: &'a str, now: i64) -> impl Iterator<Item = (&'a str, &'a Key)> {
+        let own = move |k: &Key| self.issuer(&k.issuer).is_some_and(|i| i.principals.len() == 1 && i.principals.first().is_some_and(|p| p == id));
+        self.keys.iter().filter(move |(_, k)| k.active && (k.from..k.to).contains(&now) && own(k)).map(|(n, k)| (n.as_str(), k))
     }
     /// The conditions of this operation.
     pub fn limit(&self, operation: &str) -> Option<&Limit> {

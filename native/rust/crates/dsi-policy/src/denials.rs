@@ -15,6 +15,10 @@ fn steps() -> impl Iterator<Item = (&'static String, &'static Value)> {
 pub fn codes() -> Vec<&'static str> {
     steps().flat_map(|(_, x)| x["codes"].as_array().into_iter().flatten()).filter_map(Value::as_str).collect()
 }
+/// The same code, when the authority can give it.
+pub fn known(code: &str) -> Option<&'static str> {
+    codes().into_iter().find(|c| *c == code)
+}
 /// An unknown code is not echoed: it can come from anywhere.
 pub fn explain(code: &str) -> Value {
     for (step, x) in steps() {

@@ -1,0 +1,187 @@
+{
+  "sources": {
+    "src/memory/README.md": [
+      "dsi_intelligence/memory/README.md"
+    ],
+    "src/memory/accepted.mjs": [
+      "dsi_intelligence/memory/accepted.py"
+    ],
+    "src/memory/access.mjs": [
+      "dsi_intelligence/memory/access.py"
+    ],
+    "src/memory/admission.mjs": [
+      "dsi_intelligence/memory/admission.py"
+    ],
+    "src/memory/fingerprint.mjs": [
+      "dsi_intelligence/memory/fingerprint.py"
+    ],
+    "src/memory/fixture.mjs": [
+      "dsi_intelligence/memory/fixture.py"
+    ],
+    "src/memory/history.mjs": [
+      "dsi_intelligence/memory/history.py"
+    ],
+    "src/memory/replay.mjs": [
+      "dsi_intelligence/memory/replay.py"
+    ],
+    "src/memory/store.mjs": [
+      "dsi_intelligence/memory/store.py"
+    ]
+  },
+  "tests": {
+    "test/memory/memory.test.mjs": {
+      "a reproduced and approved repair is found with its evidence": [
+        "tests/memory/test_memory.py::test_a_reproduced_and_approved_repair_is_found_with_its_evidence"
+      ],
+      "a model conclusion stays an unverified attempt and never appears as experience": [
+        "tests/memory/test_memory.py::test_a_model_conclusion_stays_an_unverified_attempt"
+      ],
+      "a repair needs a failing test before, independent passes after, and a different approver": [
+        "tests/memory/test_memory.py::test_a_repair_needs_a_failing_test_independent_passes_and_a_different_approver"
+      ],
+      "one symptom with two causes returns both and says that it is ambiguous": [
+        "tests/memory/test_memory.py::test_one_symptom_with_two_causes_returns_both_and_is_ambiguous"
+      ],
+      "superseded and reverted repairs become history from that date on": [
+        "tests/memory/test_memory.py::test_superseded_and_reverted_repairs_become_history_from_that_date_on"
+      ],
+      "a replay of a past task sees neither later entries nor the entry that solved it": [
+        "tests/memory/test_memory.py::test_a_replay_sees_neither_later_entries_nor_the_entry_that_solved_it"
+      ],
+      "revoking an input removes the memories derived from it and marks pending plans stale": [
+        "tests/memory/test_memory.py::test_revoking_an_input_removes_its_memories_and_marks_pending_plans_stale"
+      ],
+      "a whole entry can be withdrawn": [
+        "tests/memory/test_memory.py::test_a_whole_entry_can_be_withdrawn"
+      ],
+      "a restored backup does not bring back what was withdrawn or revoked": [
+        "tests/memory/test_memory.py::test_a_restored_backup_does_not_bring_back_what_was_withdrawn"
+      ],
+      "an older or missing revocation state returns nothing": [
+        "tests/memory/test_memory.py::test_an_older_or_missing_revocation_state_returns_nothing"
+      ],
+      "a revoked release record reaches the memory built on it": [
+        "tests/memory/test_released.py::test_a_revoked_release_record_reaches_the_memory_built_on_it"
+      ],
+      "a changed, reordered or forked journal is refused; a torn last line is ignored": [
+        "tests/memory/test_memory.py::test_a_changed_reordered_or_forked_journal_is_refused_and_a_torn_line_ignored"
+      ],
+      "an interrupted write is repeated without a second entry": [
+        "tests/memory/test_memory.py::test_an_interrupted_write_is_repeated_without_a_second_entry"
+      ],
+      "blind prompts, answers, reviewer secrets and credentials are refused as a whole": [
+        "tests/memory/test_memory.py::test_blind_prompts_answers_reviewer_secrets_and_credentials_are_refused"
+      ],
+      "decisions and review findings need a citation and a human approval": [
+        "tests/memory/test_memory.py::test_decisions_and_review_findings_need_a_citation_and_a_human_approval"
+      ],
+      "the two stores must be separate directories": [
+        "tests/memory/test_memory.py::test_the_two_stores_must_be_separate_directories"
+      ],
+      "a fingerprint ignores paths, times and numbers and keeps the test and the error": [
+        "tests/memory/test_memory.py::test_a_fingerprint_ignores_paths_times_and_numbers"
+      ],
+      "a fixture is minimal, repeatable and paired with a negative example": [
+        "tests/memory/test_memory.py::test_a_fixture_is_minimal_repeatable_and_paired_with_a_negative_example"
+      ],
+      "a replay measures the effect of memory and is invalid when an answer is visible": [
+        "tests/memory/test_memory.py::test_a_replay_measures_the_effect_and_is_invalid_when_an_answer_is_visible"
+      ],
+      "a revoked ancestor stays revoked after the next release and a restart": [
+        "tests/memory/test_released.py::test_a_revoked_ancestor_stays_revoked_after_the_next_release_and_a_restart"
+      ],
+      "withdrawing by a plain ID works, and an unused input is reported": [
+        "tests/memory/test_memory.py::test_withdrawing_by_a_plain_id_works_and_an_unused_input_is_reported"
+      ],
+      "revoking the source of an attempt reaches the attempt, the repair that names it and its plans": [
+        "tests/memory/test_memory.py::test_revoking_the_source_of_an_attempt_reaches_the_repair_and_its_plans"
+      ],
+      "a cited source is a parent, and a cited evaluation file is refused": [
+        "tests/memory/test_memory.py::test_a_cited_source_is_a_parent_and_a_cited_evaluation_file_is_refused"
+      ],
+      "an exclusion that is added later hides stored entries and attempts": [
+        "tests/memory/test_memory.py::test_an_exclusion_that_is_added_later_hides_stored_entries_and_attempts"
+      ],
+      "a second writer cannot replace an entry between check and write": [
+        "tests/memory/test_memory.py::test_a_second_writer_cannot_replace_an_entry_between_check_and_write"
+      ],
+      "an attempt counts from the day it was written down": [
+        "tests/memory/test_memory.py::test_an_attempt_counts_from_the_day_it_was_written_down"
+      ],
+      "a replay hides the answer, what replaced it and its traces, and refuses a task that it cannot check": [
+        "tests/memory/test_memory.py::test_a_replay_hides_the_answer_and_its_traces_and_refuses_a_task_it_cannot_check"
+      ],
+      "an attempt cannot take the name of a record, and a plain parent id reaches an entry": [
+        "tests/memory/test_memory.py::test_an_attempt_cannot_take_the_name_of_a_record_and_a_plain_parent_id_reaches_an_entry"
+      ],
+      "an entry that was withdrawn before it existed stays out": [
+        "tests/memory/test_memory.py::test_an_entry_that_was_withdrawn_before_it_existed_stays_out"
+      ],
+      "a replay shows nothing that was derived from the answer, at any distance": [
+        "tests/memory/test_memory.py::test_a_replay_shows_nothing_that_was_derived_from_the_answer_at_any_distance"
+      ],
+      "a replay follows the receipts and the patch of the answer": [
+        "tests/memory/test_memory.py::test_a_replay_follows_the_receipts_and_the_patch_of_the_answer"
+      ],
+      "a replay hides an entry that carries the patch of the answer in its body": [
+        "tests/memory/test_memory.py::test_a_replay_hides_an_entry_that_carries_the_patch_of_the_answer"
+      ],
+      "with an authenticator, only a proven decision admits an experience": [
+        "tests/memory/test_memory.py::test_with_an_authenticator_only_a_proven_decision_admits"
+      ],
+      "withdrawing anything that an entry states about its origin ends it, before and after the admission": [
+        "tests/memory/test_memory.py::test_withdrawing_anything_that_an_entry_states_about_its_origin_ends_it"
+      ],
+      "the author of the patch cannot verify the fixture, whoever wrote that one": [
+        "tests/memory/test_memory.py::test_the_author_of_the_patch_cannot_verify_the_fixture"
+      ],
+      "an entry that was written down in June is not known in February, whatever date it states": [
+        "tests/memory/test_memory.py::test_an_entry_that_was_written_down_in_june_is_not_known_in_february"
+      ],
+      "a digest or a commit in upper case, with its prefix or with spaces around it names the same input": [
+        "tests/memory/test_memory.py::test_one_digest_or_commit_in_several_spellings_names_the_same_input"
+      ]
+    },
+    "test/memory/accepted.test.mjs": {
+      "an accepted patch with a diagnosis and proof becomes a complete draft that a person still has to admit": [
+        "tests/memory/test_accepted.py::test_an_accepted_patch_becomes_a_complete_draft_that_a_person_still_has_to_admit"
+      ],
+      "a merge alone teaches nothing, and the message of the commit is never used": [
+        "tests/memory/test_accepted.py::test_a_merge_alone_teaches_nothing_and_the_commit_message_is_never_used"
+      ],
+      "a missing contraindication, a test that is not in the source and receipts without proof are named": [
+        "tests/memory/test_accepted.py::test_what_is_missing_for_a_draft_is_named"
+      ],
+      "only a commit on the accepted branch counts": [
+        "tests/memory/test_accepted.py::test_only_a_commit_on_the_accepted_branch_counts"
+      ],
+      "a revert in Git ends the entry and what was built on it, once, and a second revert restores nothing": [
+        "tests/memory/test_accepted.py::test_a_revert_ends_the_entry_and_what_was_built_on_it_once"
+      ],
+      "an entry built on a corrected one has to be proven again, and the correction itself stays": [
+        "tests/memory/test_accepted.py::test_an_entry_built_on_a_corrected_one_has_to_be_proven_again"
+      ],
+      "a reverted parent is reported with its dependents, and two entries that name each other do not hang": [
+        "tests/memory/test_accepted.py::test_a_reverted_parent_is_reported_with_its_dependents_and_a_loop_does_not_hang"
+      ],
+      "a withdrawn incident record removes the lesson that rests on it": [
+        "tests/memory/test_accepted.py::test_a_withdrawn_incident_record_removes_the_lesson_that_rests_on_it"
+      ],
+      "unclear reverts, removed tests and a rewritten branch are reported and not guessed": [
+        "tests/memory/test_accepted.py::test_unclear_reverts_removed_tests_and_a_rewritten_branch_are_reported"
+      ],
+      "a revert of one commit of the change, or of the merge that brought it in, ends the entry": [
+        "tests/memory/test_accepted.py::test_a_revert_of_one_commit_or_of_the_merge_that_brought_it_in_ends_the_entry"
+      ],
+      "a reapplied change can be proven again from the commit that reapplied it": [
+        "tests/memory/test_accepted.py::test_a_reapplied_change_can_be_proven_again"
+      ],
+      "lists of commits, upper case and a revert without an ID are read or reported": [
+        "tests/memory/test_accepted.py::test_lists_of_commits_upper_case_and_a_revert_without_an_id_are_read_or_reported"
+      ],
+      "many shared parents stay fast": [
+        "tests/memory/test_accepted.py::test_many_shared_parents_stay_fast"
+      ]
+    }
+  }
+}

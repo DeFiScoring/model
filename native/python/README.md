@@ -18,13 +18,29 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 | `DSI_LEGACY_REPO=DIR uv run pytest` | The same, and compare with the JavaScript reference. Needs Node and a checkout with `npm ci` done |
 | `uv build --wheel` | Build the wheel. It carries a copy of `/contracts/schemas` |
 
+## What is here
+
+| Package | Command | What it does |
+|---|---|---|
+| [`intake`](dsi_intelligence/intake/README.md) | `intake` | Research catalogue, offline imports, extraction in a restricted process, quarantine and rights |
+| [`knowledge/release`](dsi_intelligence/knowledge/release/README.md) | `release` | Admission, signed releases, revocation and contamination |
+| [`protocols`](dsi_intelligence/protocols/README.md) | | Protocol dossiers with two clocks, and the graph of relationships |
+| [`retrieval`](dsi_intelligence/retrieval/README.md) | `retrieval` | Exact, lexical and optional semantic search, evidence packs and contradictions |
+| [`inference`](dsi_intelligence/inference/README.md) | | Gateway to local model servers |
+| [`routing`](dsi_intelligence/routing/README.md) | `route` | Which local route a task takes, and why |
+| [`telemetry`](dsi_intelligence/telemetry/README.md) | `inference` | Usage ledger, budgets and the emergency stop |
+| [`assistant`](dsi_intelligence/assistant/README.md) | `ask` | Answers with checked citations, or an abstention |
+| [`memory`](dsi_intelligence/memory/README.md) | | Accepted repair history and its invalidation |
+| [`research`](dsi_intelligence/research/README.md) | `research` | Research gaps and maintenance |
+
+**What works today without the Rust authority and without a model:** the catalogue, imports into quarantine that a second person approved in the manifest, repository questions from a code index, the route explanation and the research plan. Admissions wait for the Rust authority. The code index still comes from the JavaScript version, until the Go one replaces it.
+
 ## Borders
 
 - **Rust decides about approvals.** Every admission needs an `authenticate` function. `core/authority.py` refuses each question until [#114](https://github.com/DeFiScoring/model/issues/114) publishes its process protocol.
 - **Rust does the financial calculations.** Nothing here computes a score, a grade or a probability.
 - **Go owns the code index.** Python only reads the index.
 - **Session 06 owns `eval/`.** The runtime never imports it, and never reads its cases.
-
 - **Processes** talk through version 1 of the shared protocol in [`migration/contracts`](../../migration/contracts/README.md). `core/wire.py` is the client. `dsi-intelligence serve` answers `cli.run` for the native command line. A message is never an authorization.
 
 ## Rules for the port

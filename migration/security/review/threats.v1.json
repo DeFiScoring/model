@@ -1,0 +1,155 @@
+{
+ "schema": "dsi.migration-threats.v1",
+ "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+ "note": "Threats to the independent verification.",
+ "threats": [
+  {
+   "id": "R01",
+   "threat": "A writer verifies or reviews its own patch, also under a second name.",
+   "control": "Names, identities, roles and keys come from the trust policy. Author, verifier and both reviewers have to be four identities.",
+   "residual": "One person with two registrations is not found.",
+   "tests": [
+    "the_author_cannot_verify_and_the_inputs_must_belong_together",
+    "reviews_that_are_missing_rejected_foreign_expired_or_by_a_participant",
+    "receipts_of_the_author_for_other_bytes_or_without_a_pass_do_not_count",
+    "a_verifier_does_not_also_review"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R02",
+   "threat": "A caller hides the real writer.",
+   "control": "The authority knows who held the duty to write for the task.",
+   "residual": "A patch that was made without a session leaves no trace there.",
+   "tests": [
+    "a_wrongly_named_author_is_refused_and_nothing_is_signed_after_a_stop"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R03",
+   "threat": "A receipt or review is forged, edited or used for another patch.",
+   "control": "Ed25519 signatures over canonical bytes. The digest of the patch covers repository, base, paths, modes and bytes.",
+   "residual": "Keys of real people do not exist yet.",
+   "tests": [
+    "a_receipt_that_was_edited_unsigned_or_signed_by_someone_else_is_refused",
+    "reviews_that_are_missing_rejected_foreign_expired_or_by_a_participant",
+    "a_candidate_digest_covers_repository_base_path_mode_and_every_byte"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R04",
+   "threat": "Somebody who left, or a stolen key, still counts.",
+   "control": "The authority is asked for every name of the person and for the key, each time.",
+   "residual": "None known.",
+   "tests": [
+    "whoever_was_withdrawn_no_longer_counts_in_the_verdict_the_report_and_the_bundle",
+    "a_stolen_key_no_longer_counts_whoever_holds_the_name"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R05",
+   "threat": "A patch passes because it weakens the tests, the checks or the dependencies.",
+   "control": "Static checks before any of its code runs.",
+   "residual": "They find known patterns only.",
+   "tests": [
+    "static_findings_fail_the_candidate_before_any_of_its_code_runs",
+    "every_check_answers_as_the_legacy_version_did"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R06",
+   "threat": "A patch cheats the cases of the verifier.",
+   "control": "Exact output, several runs, one failing run on the base, a read-only candidate, and the expected output stays outside the jail.",
+   "residual": "The candidate can read the driver files while it runs, but not the expected output.",
+   "tests": [
+    "what_a_run_must_show_to_count",
+    "patches_that_try_to_cheat_fail",
+    "a_plan_that_could_pass_without_evidence_is_refused"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R07",
+   "threat": "The writer learns the plan.",
+   "control": "Findings, receipts and handoffs hold codes and digests only. A copied mark is found.",
+   "residual": "A small set of possible answers can be guessed from its digest.",
+   "tests": [
+    "findings_and_receipts_never_show_the_expected_answers_of_the_verifier",
+    "a_handoff_holds_digests_and_the_revision_but_never_the_plan"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R08",
+   "threat": "A hostile file holds the verifier up.",
+   "control": "All searches take linear time. Files and bytes have limits.",
+   "residual": "None known.",
+   "tests": [
+    "a_hostile_file_of_the_largest_size_is_checked_in_seconds"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R09",
+   "threat": "A draft is sent without an approval, twice, or with other content.",
+   "control": "One approval for the digest of one bundle. The draft is built again from its parts before it is sent.",
+   "residual": "Only a mock in memory was tried. A real service can answer late.",
+   "tests": [
+    "one_approval_one_draft_and_no_second_call",
+    "nothing_is_sent_when_anything_changed",
+    "a_lost_reply_is_reconciled_and_a_failure_needs_a_new_approval",
+    "through_the_ledger_one_envelope_covers_both_and_a_repeated_delivery_finds_the_record"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R10",
+   "threat": "Text of an agent notifies people, closes issues or hides content in a draft.",
+   "control": "Plain ASCII only. Mentions, closing words, HTML and headings are taken apart, and secrets are refused.",
+   "residual": "A person can still be misled by plain words.",
+   "tests": [
+    "a_verified_candidate_becomes_one_deterministic_ready_draft"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R11",
+   "threat": "Incomplete evidence is read as a yes.",
+   "control": "The report names each kind and what is missing, and always says that it is not qualified.",
+   "residual": "None known.",
+   "tests": [
+    "each_kind_is_named_and_what_is_missing_stays_missing",
+    "a_model_review_is_only_independent_when_somebody_else_signed_it",
+    "incomplete_failed_foreign_or_old_evidence_is_never_ready"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R12",
+   "threat": "A caller of the service chooses the plan, the key, the repository or the runner, or gets to know the plan.",
+   "control": "The host names them when it starts the process. A message with any other field is refused. Key and plan files must be readable for their owner only. No answer holds a part of the plan.",
+   "residual": "Whoever starts the process as the same user can read both files. Run it as another user than the agents.",
+   "tests": [
+    "a_message_cannot_choose_the_plan_the_key_the_repository_or_the_verifier",
+    "the_program_refuses_a_key_or_plan_that_others_can_read_and_a_key_of_somebody_else",
+    "a_failed_patch_gets_reasons_but_nothing_of_the_plan"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "R13",
+   "threat": "A service that is already running goes on after a stop or with an old trust policy.",
+   "control": "It asks the authority before each answer and again before the answer leaves.",
+   "residual": "A policy that is adopted after that moment does not call a receipt back. A draft asks again.",
+   "tests": [
+    "a_stop_and_a_new_policy_end_a_service_that_is_already_running",
+    "a_receipt_does_not_leave_when_the_policy_changes_while_the_cases_run"
+   ],
+   "status": "tested"
+  }
+ ]
+}
