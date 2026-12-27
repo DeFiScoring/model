@@ -158,7 +158,7 @@ func nothing(t *testing.T, p *place, why string, change func(*WorkbenchOptions))
 	})
 	_, err := b.Tools().Prepare(t.Context(), p.view("wf.one"))
 	hasCode(t, err, why)
-	if c := must[*orchestration.Candidate](t)(b.Store().Candidate(t.Context(), "task.one.r0")); c != nil || ran && why != "lease_lost" {
+	if c := must[*orchestration.Candidate](t)(b.Store().Candidate(t.Context(), "task.one.r0")); c != nil || ran && why != "lease_lost" && why != "grant_revoked" {
 		t.Errorf("%s: ran %t, candidate %v", why, ran, c)
 	}
 }
@@ -175,6 +175,14 @@ type authority struct {
 	bridge.Authority
 	authorize func(bridge.Grant, error) (bridge.Grant, error)
 	halted    func() (bool, error)
+	check     error
+}
+
+func (a authority) Check(ctx context.Context, g bridge.Grant) error {
+	if a.check != nil {
+		return a.check
+	}
+	return a.Authority.Check(ctx, g)
 }
 
 func (a authority) Authorize(ctx context.Context, x bridge.Action) (bridge.Grant, error) {
@@ -231,6 +239,10 @@ func TestWithoutTheAuthorityNobodyWrites(t *testing.T) {
 			}}
 		},
 		"lease_for_something_else": func(o *WorkbenchOptions) { o.Leases = foreign{p.writes} },
+		// The writer ran, but its grant was withdrawn meanwhile.
+		"grant_revoked": func(o *WorkbenchOptions) {
+			o.Authority = authority{Authority: p.writes, check: wire.Fail(wire.Refused, "grant_revoked")}
+		},
 		// The writer ran, but its lease ended meanwhile, so its output is lost.
 		"lease_lost": func(o *WorkbenchOptions) { o.Leases = lost{p.writes} },
 	} {

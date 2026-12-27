@@ -42,9 +42,10 @@ type Fake struct {
 	Clock func() int64
 	// On runs before each answer, outside of the lock. It can refuse, wait, panic or count. An error is the answer.
 	On func(ctx context.Context, c Call) error
-	// Grant and Lease change an answer.
-	Grant func(bridge.Grant) bridge.Grant
-	Lease func(c Call, l bridge.WriteLease) bridge.WriteLease
+	// Session, Grant and Lease change an answer.
+	Session func(bridge.Session) bridge.Session
+	Grant   func(bridge.Grant) bridge.Grant
+	Lease   func(c Call, l bridge.WriteLease) bridge.WriteLease
 	// Rule accepts or refuses a decision. Without it nothing is signed.
 	Rule func(q bridge.DecisionRequest, envelope any) (bridge.Ruling, error)
 
@@ -122,7 +123,11 @@ func (f *Fake) Open(ctx context.Context, o bridge.Opening) (bridge.Session, erro
 	if f.halted {
 		return bridge.Session{}, refuse("halted")
 	}
-	return bridge.Session{Token: "session." + strconv.Itoa(c.N), Actor: o.Actor, Purpose: o.Purpose, Task: o.Task, Epoch: 1}, nil
+	s := bridge.Session{Token: "session." + strconv.Itoa(c.N), Actor: o.Actor, Purpose: o.Purpose, Task: o.Task, Epoch: 1}
+	if f.Session != nil {
+		s = f.Session(s)
+	}
+	return s, nil
 }
 
 // Authorize grants an action for one minute.
