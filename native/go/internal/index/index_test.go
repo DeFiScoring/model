@@ -833,7 +833,7 @@ func TestTheSharedListOfEvaluationPaths(t *testing.T) {
 	if err := wire.Decode(own, &v); err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Held) < 47 || len(v.Open) < 17 {
+	if len(v.Held) < 54 || len(v.Open) < 21 {
 		t.Fatal("the list is too short")
 	}
 	for _, p := range v.Held {
