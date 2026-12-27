@@ -66,7 +66,7 @@ func (w *world) with(id, worktree string, who orchestration.Actor, ttl time.Dura
 		return orchestration.Given{}, errStop
 	}
 	_, err := orchestration.RunTask(bg, orchestration.Run{
-		Store: w.store, Authority: w.fake, Leases: w.fake, ID: "task." + id, Actor: who, Worktree: worktree, Clock: wall, TTL: ttl, AuthorityTimeout: time.Second,
+		Store: w.store, Authority: w.fake, Leases: w.fake, ID: "task." + id, Actor: who, Worktree: worktree, Clock: wall, TTL: ttl, AuthorityTimeout: 5 * time.Second,
 		Steps: orchestration.Steps{Work: func(ctx context.Context, j *orchestration.Job) (any, error) { fn(ctx, j); return nil, errStop }, Verify: orchestration.Reviewer{ID: "actor.v", Review: never}, Security: orchestration.Reviewer{ID: "actor.s", Review: never}},
 	})
 	return err

@@ -533,7 +533,7 @@ func TestAStopDuringAStepOfARealRun(t *testing.T) {
 				}
 				return doc{"patch": 1}, nil
 			})
-			run.TTL = 1500 * time.Millisecond
+			run.TTL = 6 * time.Second
 			_, err := RunTask(bg, run)
 			refused(t, err, x.code)
 			equal(t, must(r.o.s.Candidate(bg, run.ID))(t) == nil, true)

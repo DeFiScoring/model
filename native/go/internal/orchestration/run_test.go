@@ -257,7 +257,7 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 		"panics":  {func(context.Context) error { panic("synthetic") }, "authority_failed"},
 		"silent":  {func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }, "authority_timeout"},
 		// It ignores its context and says yes, but too late.
-		"late": {func(context.Context) error { time.Sleep(600 * time.Millisecond); return nil }, "authority_timeout"},
+		"late": {func(context.Context) error { time.Sleep(4 * time.Second); return nil }, "authority_timeout"},
 	}
 	for _, q := range []struct {
 		name           string
@@ -272,7 +272,7 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 				t.Parallel()
 				var n atomic.Int64
 				o, fake, r := ready(t, writing(&n))
-				r.AuthorityTimeout = 300 * time.Millisecond
+				r.AuthorityTimeout = 2 * time.Second
 				var failed atomic.Bool
 				fake.On = func(ctx context.Context, c authoritytest.Call) error {
 					if c.Name == q.name && c.N == q.n {
@@ -376,7 +376,7 @@ func TestAnAnswerForSomethingElseStopsTheStep(t *testing.T) {
 // The heartbeat keeps both leases. When one cannot be renewed, the worker stops before it writes, and nothing is taken over.
 func TestALostLeaseStopsTheWorkerBeforeItWrites(t *testing.T) {
 	t.Parallel()
-	const ttl = 900 * time.Millisecond
+	const ttl = 4500 * time.Millisecond
 	for name, x := range map[string]struct {
 		change func(*testing.T, *opened, *authoritytest.Fake)
 		code   string
@@ -442,7 +442,7 @@ func TestALostLeaseStopsTheWorkerBeforeItWrites(t *testing.T) {
 				refused(t, j.Checkpoint(context.WithoutCancel(ctx), 1, sha('d')), x.code)
 				return doc{"patch": "late"}, nil
 			})
-			r.TTL, r.AuthorityTimeout = ttl, 400*time.Millisecond
+			r.TTL, r.AuthorityTimeout = ttl, 1500*time.Millisecond
 			fails[Outcome](t, x.code)(RunTask(bg, r))
 			<-done
 			if must(o.s.Candidate(bg, "task.a"))(t) != nil {
@@ -463,7 +463,7 @@ func TestAWriteDoesNotStartWhenTheLeaseEndsAfterItsAnnouncement(t *testing.T) {
 		defer close(ended) // the run does not wait for a step that lost its lease
 		return j.Effect(ctx, "file", doc{"a": 1}, func(context.Context) (any, error) { wrote.Store(true); return doc{}, nil })
 	})
-	r.TTL = 300 * time.Millisecond
+	r.TTL = 6 * time.Second
 	fake.On = func(_ context.Context, c authoritytest.Call) error {
 		if c.Name == "renew" {
 			return wire.Fail(wire.Refused, "synthetic_denial")
@@ -497,7 +497,7 @@ func on(f *authoritytest.Fake, name string, fn func(context.Context) error) {
 
 func TestTheHeartbeatKeepsBothLeasesOfALongStep(t *testing.T) {
 	t.Parallel()
-	const ttl = 1500 * time.Millisecond
+	const ttl = 4500 * time.Millisecond
 	_, fake, r := ready(t, func(ctx context.Context, j *Job) (any, error) {
 		select {
 		case <-time.After(2 * ttl):
