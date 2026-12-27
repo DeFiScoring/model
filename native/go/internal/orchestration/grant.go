@@ -69,21 +69,31 @@ func ask[T any](ctx context.Context, g gate, fn func(context.Context) (T, error)
 	case r := <-got:
 		// An answer that comes after the end of the wait does not count.
 		if ctx.Err() == nil {
-			var typed *wire.Error
-			if r.err != nil && !errors.As(r.err, &typed) {
-				r.err = wire.Fail(wire.Unavailable, "authority_failed")
-			}
 			if r.err != nil {
-				return none, r.err
+				return none, known(r.err)
 			}
 			return r.v, nil
 		}
 	case <-ctx.Done():
 	}
-	if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
-		return none, wire.Fail(wire.Unavailable, "authority_timeout")
+	return none, unanswered(ctx)
+}
+
+// known gives an error without a type the type of a failed authority.
+func known(err error) error {
+	var typed *wire.Error
+	if errors.As(err, &typed) {
+		return err
 	}
-	return none, stopCause(ctx)
+	return wire.Fail(wire.Unavailable, "authority_failed")
+}
+
+// unanswered is why the wait for an answer ended.
+func unanswered(ctx context.Context) error {
+	if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+		return wire.Fail(wire.Unavailable, "authority_timeout")
+	}
+	return stopCause(ctx)
 }
 
 // halted is a code when the authority stopped all work or does not answer, or else "".
@@ -157,12 +167,18 @@ func (g gate) current(l bridge.WriteLease, worktree string, token int64) error {
 	return nil
 }
 
+// acquire does not use ask, because a lease that comes too late must be given back.
 func (g gate) acquire(ctx context.Context, q bridge.LeaseRequest) (bridge.WriteLease, error) {
-	l, err := ask(ctx, g, func(ctx context.Context) (bridge.WriteLease, error) { return g.leases.Acquire(ctx, q) })
-	if err == nil {
-		err = g.current(l, q.Worktree, 0)
+	ctx, cancel := context.WithTimeout(ctx, g.timeout)
+	defer cancel()
+	l, err := bridge.Take(ctx, g.leases, q)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return bridge.WriteLease{}, unanswered(ctx)
+	case err != nil:
+		return bridge.WriteLease{}, known(err)
 	}
-	if err != nil {
+	if err := g.current(l, q.Worktree, 0); err != nil {
 		return bridge.WriteLease{}, err
 	}
 	return l, nil

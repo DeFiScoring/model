@@ -364,6 +364,18 @@ func (f *Fake) Accept(ctx context.Context, l bridge.WriteLease) error {
 	return f.current(l)
 }
 
+// Held returns the worktrees that have a writer.
+func (f *Fake) Held() (out []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for worktree, h := range f.held {
+		if f.Clock() < h.end {
+			out = append(out, worktree)
+		}
+	}
+	return out
+}
+
 // Release ends a lease.
 func (f *Fake) Release(ctx context.Context, l bridge.WriteLease) error {
 	if _, err := f.ask(ctx, Call{Name: "release", Lease: l}); err != nil {

@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -30,6 +32,59 @@ type Leases interface {
 	// Accept must be the last question before output is taken over. An error means that the output is lost.
 	Accept(ctx context.Context, l WriteLease) error
 	Release(ctx context.Context, l WriteLease) error
+}
+
+// lateLease is how long a question for a lease goes on after its caller stopped waiting, and how long giving that lease back may take.
+const lateLease = 30 * time.Second
+
+// Take asks for a lease and waits until ctx ends. The authority may still give the lease after that, and it would then keep every other
+// writer out until it expires. So the question goes on in the background, and a lease that nobody waits for is given back with its own token.
+// A lease that comes after the end of ctx is never returned. If this process ends first, the lease ends by itself.
+func Take(ctx context.Context, leases Leases, q LeaseRequest) (WriteLease, error) {
+	if ctx.Err() != nil {
+		return WriteLease{}, bad("peer_not_asked")
+	}
+	type answer struct {
+		l   WriteLease
+		err error
+	}
+	always, stop := context.WithCancel(context.WithoutCancel(ctx))
+	got := make(chan answer) // without a buffer: either the caller has the answer, or this function still owns it
+	go func() {
+		defer stop()
+		var a answer
+		func() {
+			defer func() {
+				if recover() != nil {
+					a = answer{err: errors.New("the authority failed")}
+				}
+			}()
+			a.l, a.err = leases.Acquire(always, q)
+		}()
+		if ctx.Err() == nil {
+			select {
+			case got <- a:
+				return
+			case <-ctx.Done():
+			}
+		}
+		if a.err == nil && a.l.Token > 0 {
+			end, done := context.WithTimeout(context.WithoutCancel(ctx), lateLease)
+			defer done()
+			defer func() { _ = recover() }()
+			_ = leases.Release(end, a.l)
+		}
+	}()
+	select {
+	case a := <-got:
+		return a.l, a.err
+	case <-ctx.Done():
+	}
+	time.AfterFunc(lateLease, stop)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return WriteLease{}, bad("deadline_exceeded")
+	}
+	return WriteLease{}, bad("call_cancelled")
 }
 
 // Acquire refuses.
