@@ -52,6 +52,7 @@ It ends with 0 only if nothing fails, nothing is skipped and no workflow names a
 - The result is calculated from the content of the report, and `verify` calculates it again. It cannot pass with a part of the pull requests, a missing check, a skipped test or a missing scenario.
 - The comparison programs of the combined tree must be the same as those of the checkout that runs the rehearsal. The scenarios come from that checkout.
 - `native/rust/Cargo.lock` is calculated. When only this file conflicts, the merge continues and Cargo writes it again. The row names it under `recalculated`.
+- A base branch that is no pull request may only join others with merges. Work of its own is refused, because no pull request would show it. A merge commit can still hold a change, so a reviewer has to look at such a branch.
 - The audit finds faults that no single branch shows: two crates, commands or schema identifiers with one name, a package version outside the workspace, an unknown role, an action without a fixed commit, a store with two writers.
 
 The digest is not a signature. Whoever writes a false report can also write its digest. Compare it with one from another place (`verify --expect DIGEST`) or repeat the rehearsal.

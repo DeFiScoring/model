@@ -14,7 +14,7 @@ sys.path[:0] = [str(HERE / "stack"), str(HERE / "contracts/clients/python")]
 
 import checks  # noqa: E402
 from audit import audit  # noqa: E402
-from combine import LOCK, ancestry, combine, git, overlaps  # noqa: E402
+from combine import LOCK, ancestry, combine, foreign, git, overlaps  # noqa: E402
 from dsi_wire import digest  # noqa: E402
 from graph import StackError, build_manifest, from_github, manifest_problem, stale_reasons, topological  # noqa: E402
 from joints import COMMANDS, joints  # noqa: E402
@@ -48,7 +48,7 @@ class Stack:
         return [{**p, **over} if p["number"] == number else p for p in self.pulls]
 
     def manifest(self, pulls: Any = None, tips: Any = None, only: Any = None) -> dict[str, Any]:
-        return build_manifest(REPO, "main", self.pulls if pulls is None else pulls, self.tips if tips is None else tips, self.ask, only)
+        return build_manifest(REPO, "main", self.pulls if pulls is None else pulls, self.tips if tips is None else tips, self.ask, foreign(self.dir), only)
 
 
 class StackTest(unittest.TestCase):
@@ -73,6 +73,20 @@ class StackTest(unittest.TestCase):
         part = s.manifest(only=[2])
         self.assertEqual((part["order"], part["scope"]), ([1, 2], "partial"))
         self.assertEqual(s.manifest([])["order"], [])
+
+    def test_a_base_may_join_pull_requests_but_hide_no_work(self) -> None:
+        s = Stack(self.work)
+        git(s.dir, "checkout", "-q", "-b", "join", "b")
+        git(s.dir, "merge", "-q", "--no-edit", "c")
+        s.tips["join"] = git(s.dir, "rev-parse", "HEAD")
+        git(s.dir, "checkout", "-q", "-b", "d")
+        s.tips["d"] = commit(s.dir, {"d.txt": "d"})
+        s.pulls.append(s.pull(4, "d", "join"))
+        m = s.manifest()
+        self.assertEqual((m["order"], m["pulls"][3]["depends_on"], m["pulls"][3]["base_tip"]), ([1, 2, 3, 4], [1, 2, 3], s.tips["join"]))
+        git(s.dir, "checkout", "-q", "join")
+        s.tips["join"] = commit(s.dir, {"hidden.txt": "x"})
+        self.refused("refused", "base_has_work_of_its_own", s.manifest)
 
     def test_refuses_what_it_cannot_order(self) -> None:
         s = Stack(self.work)

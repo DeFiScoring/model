@@ -226,6 +226,8 @@ class Checks:
         self.step("rust-tests", "native/rust", [["cargo", "test", "--locked", "--no-fail-fast"]], cargo)
         self.step("go-lint", "native/go", [[python, "-c", GOFMT], ["go", "vet", "./..."]])
         self.step("go-tests", "native/go", [["go", "test", "-json", "./..."]], go)
+        # The evaluator reads with the Python part, so its packages have to be there first.
+        self.step("python-packages", "native/python", [["uv", "sync", "--locked"]])
         # These use four processors together. Everything before and after them runs alone, because some tests measure time.
         with ThreadPoolExecutor(3) as pool:
             for done in [pool.submit(suite) for suite in (self.python, self.evaluator, self.typescript)]:
@@ -270,14 +272,12 @@ class Checks:
 
     def python(self) -> None:
         found = self.work / "junit.xml"
-        self.step("python-lint", "native/python", [["uv", "sync", "--locked"], ["uv", "run", "--no-sync", "ruff", "check", "."]])
+        self.step("python-lint", "native/python", [["uv", "run", "--no-sync", "ruff", "check", "."]])
         self.step("python-tests", "native/python", [["uv", "run", "--no-sync", "pytest", "-q", f"--junitxml={found}"]], lambda _: junit(found))
 
     def evaluator(self) -> None:
-        # Until the cutover this suite also asks the JavaScript of the tree, which needs its packages.
-        old = [["npm", "ci", "--prefix", str(self.tree)]] if (self.tree / "package.json").exists() else []
         tests = ["uv", "run", "--no-sync", "python", str(HERE / "parts.py"), "tests"]
-        self.step("evaluator-tests", "native/python/eval", [*old, ["uv", "sync", "--locked"], tests], unittest)
+        self.step("evaluator-tests", "native/python/eval", [["uv", "sync", "--locked"], tests], unittest)
 
     def typescript(self) -> None:
         self.step("typescript-tests", "native/typescript", [["npm", "ci"], ["npm", "run", "check"]], tap)

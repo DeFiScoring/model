@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "contracts/clients/python")]
 
 from checks import rehearse  # noqa: E402
-from combine import ancestry  # noqa: E402
+from combine import ancestry, foreign  # noqa: E402
 from graph import Pull, StackError, build_manifest, from_github, manifest_problem, stale_reasons  # noqa: E402
 from report import regressions, report_problem  # noqa: E402
 
@@ -66,7 +66,7 @@ def main() -> int:
     if o.action == "manifest":
         pulls, tips = live(o.repo, o.git)
         only = [int(n) for n in o.only.split(",")] if o.only else None
-        manifest = build_manifest(o.repo, o.root, pulls, tips, ancestry(o.git), only)
+        manifest = build_manifest(o.repo, o.root, pulls, tips, ancestry(o.git), foreign(o.git), only)
         write(o.out, manifest)
         print(manifest["digest"], " ".join(f"#{n}" for n in manifest["order"]), sep="\n")
         return 0

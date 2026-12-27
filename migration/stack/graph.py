@@ -14,6 +14,8 @@ OID = re.compile(r"[0-9a-f]{40}", re.ASCII)
 REF = re.compile(r"(?!-)(?!.*\.\.)[\w./-]{1,200}", re.ASCII)
 Pull = dict[str, Any]
 Ancestry = Callable[[str, str], bool | None]
+Foreign = Callable[[str, Sequence[str]], bool]
+"""Has a commit work that is in none of the others? A merge is no work."""
 
 
 class StackError(Exception):
@@ -72,7 +74,7 @@ def is_ref(value: object) -> bool:
     return isinstance(value, str) and REF.fullmatch(value) is not None
 
 
-def build_manifest(repo: str, root: str, pulls: Sequence[Pull], tips: Mapping[str, str], is_ancestor: Ancestry, only: Sequence[int] | None = None) -> Pull:
+def build_manifest(repo: str, root: str, pulls: Sequence[Pull], tips: Mapping[str, str], is_ancestor: Ancestry, foreign: Foreign, only: Sequence[int] | None = None) -> Pull:
     """`only` keeps some numbers and everything below them. The scope is then partial, and a partial run never passes."""
     if not is_oid(tips.get(root)):
         raise StackError("drift", "root_branch_missing")
@@ -101,8 +103,14 @@ def build_manifest(repo: str, root: str, pulls: Sequence[Pull], tips: Mapping[st
             raise StackError("drift", "tip_moved", at)
         parent = heads.get(p["base"])
         if parent is None and p["base"] != root:
-            raise StackError("refused", "unknown_base", at)
-        needs = [] if parent is None else [parent]
+            # A branch can join several pull requests, so that another one can be based on all of them.
+            if p["base"] not in tips:
+                raise StackError("refused", "unknown_base", at)
+            if foreign(tips[p["base"]], [tips[root], *(o["tip"] for o in opened if o is not p)]):
+                raise StackError("refused", "base_has_work_of_its_own", at)
+            needs = sorted(o["number"] for o in opened if o is not p and is_ancestor(o["tip"], tips[p["base"]]))
+        else:
+            needs = [] if parent is None else [parent]
         nodes.append({"number": p["number"], "head": p["head"], "tip": p["tip"], "base": p["base"], "base_tip": tips[p["base"]], "depends_on": needs})
     topological(nodes)
     scope = "all_open"
