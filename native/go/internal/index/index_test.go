@@ -895,3 +895,14 @@ func TestRemovedMigrationReachesTheReaders(t *testing.T) {
 		t.Error(b.Delta.Invalidated)
 	}
 }
+
+// The evaluator moved to native/python/eval. The rules of the first implementation do not know that place.
+func TestTheWholeEvaluatorIsExcluded(t *testing.T) {
+	t.Parallel()
+	for _, p := range []string{"native/python/eval/README.md", "native/python/eval/dsi_eval/finance/README.md", "native/python/eval/tests/test_finance.py", "native/python/eval/eval-answers/a.json"} {
+		same2(t, p, reasonFor(t, p), "restricted-heldout")
+	}
+	for _, p := range []string{"native/python/evaluate.py", "native/python/dsi_intelligence/README.md"} {
+		same2(t, p, reasonFor(t, p), "")
+	}
+}
