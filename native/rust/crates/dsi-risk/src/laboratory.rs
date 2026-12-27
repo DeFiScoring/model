@@ -397,7 +397,7 @@ pub fn assess_stress(id: &str, points: i64) -> Result<Value> {
     // The first of equal points counts.
     let least = known.iter().min_by(|a, b| a.0.cmp(b.0));
     let most = known.iter().rev().max_by(|a, b| a.0.cmp(b.0));
-    let inner = |c: Option<&(&Rat, &Cell)>| c.is_some_and(|(_, c)| c.at.iter().any(|(k, v)| ranges[k][0] != *v && ranges[k][2] != *v));
+    // An extreme that no corner has lies inside a range.
     let outside = match (least, most, &s.corners.lowest, &s.corners.highest) {
         (Some(least), Some(most), Some(low), Some(high)) => high < most.0 || least.0 < low,
         _ => false,
@@ -413,7 +413,7 @@ pub fn assess_stress(id: &str, points: i64) -> Result<Value> {
             "without_number": cells.len() - known.len(), "upper_end_of_a_range": cells.iter().filter(|c| c.only_a_range).count(),
         },
         "strongest": s.single.first().map(|x| &x.parameter), "single": write(&s.single)?,
-        "corners_missed_an_extreme": outside && (inner(most) || inner(least)),
+        "corners_missed_an_extreme": outside,
         "uncertainty": {
             "probability": null, "reason": "Synthetic system and chosen ranges. How likely any point is was not estimated.",
             "not_covered": ["values between the evaluated points", "behaviour outside the ranges", "parameters that are not listed"],

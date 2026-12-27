@@ -41,7 +41,7 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | `anomalies/mutation/mutate.mjs` | Replaced by `cargo-mutants` |
 | none | `dsi-anomaly/tests/random.rs`: random damage and restarts, with an account of every record |
 
-**`anomalies/integration/neighbours.test.mjs` is not finished.** Three of its eight tests are in `tests/neighbours.rs`. The other five also need the alert timeline, the delivery and the reads at a past time in `src/validation/`. Issue #125 has ported those to Python. `vectors/alerts.v1.jsonl` holds what they take from the classifier, and `tests/alert_vectors.rs` fails when it changes. The old JavaScript gives the same readings, observations and reads for all seven lines. The Python tests that read the file are still to come, so `parity/113.json` does not claim this file yet.
+**`anomalies/integration/neighbours.test.mjs` is in two languages.** Three of its eight tests are in `tests/neighbours.rs`. The other five also need the alert timeline, the delivery and the reads at a past time in `src/validation/`, which #125 has ported to Python. They are in `native/python/eval/tests/monitoring/test_alert_vectors.py` of that issue. `vectors/alerts.v1.jsonl` holds what they take from the classifier, and `tests/alert_vectors.rs` fails when it changes. The old JavaScript gives the same readings, observations and reads for all seven lines. The ledger accepts the claim only where the branch of #125 is merged too.
 
 ## Differences from the legacy code
 
