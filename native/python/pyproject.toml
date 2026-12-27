@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dsi-intelligence"
+version = "0.1.0"
+description = "Local research, retrieval, inference and assistant runtime of DeFi Scoring Intelligence. No capability or model is qualified."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "cryptography==50.0.0",
+  "jsonschema==4.25.1",
+  "referencing==0.37.0",
+  "regex==2025.11.3",
+]
+
+[dependency-groups]
+dev = ["pytest==9.0.3", "ruff==0.14.10"]
+
+[project.scripts]
+dsi-intelligence = "dsi_intelligence.entrypoints.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["dsi_intelligence"]
+
+# The shared schemas stay in one place, /contracts. A wheel carries a copy that is made when it is built.
+[tool.hatch.build.targets.wheel.force-include]
+"../../contracts/schemas" = "dsi_intelligence/_contracts/schemas"
+"../../contracts/exit-codes.v1.json" = "dsi_intelligence/_contracts/exit-codes.v1.json"
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --import-mode=importlib"
+pythonpath = [".", "tests"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+ignore = ["S101", "S603", "S607", "S311", "E731", "RUF001", "RUF002", "RUF003", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E501", "S", "B"]

@@ -1,0 +1,215 @@
+{
+  "sources": {
+    "src/intake/command.mjs": [
+      "dsi_intelligence/intake/command.py"
+    ],
+    "src/intake/importer.mjs": [
+      "dsi_intelligence/intake/importer.py"
+    ],
+    "src/intake/manifest.mjs": [
+      "dsi_intelligence/intake/manifest.py"
+    ],
+    "src/intake/operator.mjs": [
+      "dsi_intelligence/intake/operator.py"
+    ],
+    "src/intake/parse-worker.mjs": [
+      "dsi_intelligence/intake/parse_worker.py"
+    ],
+    "src/intake/parsers/csv.mjs": [
+      "dsi_intelligence/intake/parsers/csv.py"
+    ],
+    "src/intake/parsers/index.mjs": [
+      "dsi_intelligence/intake/parsers/index.py"
+    ],
+    "src/intake/parsers/ooxml.mjs": [
+      "dsi_intelligence/intake/parsers/ooxml.py"
+    ],
+    "src/intake/restricted.mjs": [
+      "dsi_intelligence/intake/restricted.py"
+    ],
+    "src/intake/store.mjs": [
+      "dsi_intelligence/intake/store.py"
+    ],
+    "src/intake/xml.mjs": [
+      "dsi_intelligence/intake/xml.py"
+    ],
+    "src/intake/zip.mjs": [
+      "dsi_intelligence/intake/zip.py"
+    ],
+    "src/intake/README.md": [
+      "dsi_intelligence/intake/README.md"
+    ]
+  },
+  "tests": {
+    "test/intake/formats.test.mjs": {
+      "valid JSON and JSON lines are imported, and broken ones are counted as corrupt": [
+        "tests/intake/test_formats.py::test_valid_json_is_imported_and_a_broken_file_is_corrupt"
+      ],
+      "an escape in JSON hides neither a credential nor an order": [
+        "tests/intake/test_formats.py::test_an_escape_in_json_hides_neither_a_credential_nor_an_order"
+      ],
+      "attribution stays a statement of the source: it reaches the candidate and grants nothing": [
+        "tests/intake/test_formats.py::test_attribution_reaches_the_candidate_and_grants_nothing"
+      ],
+      "a malformed or private attribution refuses the manifest": [
+        "tests/intake/test_formats.py::test_a_malformed_or_private_attribution_refuses_the_manifest"
+      ],
+      "a revision with other bytes is a correction and keeps the first version": [
+        "tests/intake/test_formats.py::test_a_revision_with_other_bytes_is_a_correction_and_keeps_the_first_version"
+      ],
+      "a hidden credential is found in an archive member and behind a repeated key, and a long JSON lines file is read": [
+        "tests/intake/test_formats.py::test_a_hidden_credential_is_found_in_an_archive_and_behind_a_repeated_key"
+      ]
+    },
+    "test/intake/importer.test.mjs": {
+      "all supported types import through the restricted process with native locators": [
+        "tests/intake/test_importer.py::test_all_supported_types_import_through_the_restricted_process_with_native_locators"
+      ],
+      "replaying an export adds nothing; a new export of the same bytes adds nothing": [
+        "tests/intake/test_importer.py::test_replaying_an_export_or_its_bytes_adds_nothing"
+      ],
+      "a correction preserves both versions and only the latest is served": [
+        "tests/intake/test_importer.py::test_a_correction_preserves_both_versions_and_only_the_latest_is_served"
+      ],
+      "a source that becomes withheld stops serving; its older version does not stand in": [
+        "tests/intake/test_importer.py::test_a_source_that_becomes_withheld_stops_serving_and_no_older_version_stands_in"
+      ],
+      "withheld, held, unsupported and corrupt members are counted, stored nowhere and not searchable": [
+        "tests/intake/test_importer.py::test_members_that_are_not_candidates_are_counted_stored_nowhere_and_not_searchable"
+      ],
+      "altered, missing and extra members and credentials refuse the whole bundle": [
+        "tests/intake/test_importer.py::test_altered_missing_and_extra_members_and_credentials_refuse_the_whole_bundle"
+      ],
+      "hostile archives are refused before their content is used": [
+        "tests/intake/test_importer.py::test_hostile_archives_are_refused_before_their_content_is_used"
+      ],
+      "prompt-like cells and formulas stay inert, flagged text": [
+        "tests/intake/test_importer.py::test_prompt_like_cells_and_formulas_stay_inert_flagged_text"
+      ],
+      "one original id in two records is ambiguous; duplicate ids in one tab are not imported": [
+        "tests/intake/test_importer.py::test_one_original_id_in_two_records_is_ambiguous_and_duplicates_in_a_tab_are_not_imported"
+      ],
+      "identical content under two sources is linked, never merged": [
+        "tests/intake/test_importer.py::test_identical_content_under_two_sources_is_linked_never_merged"
+      ],
+      "one revision token with two contents is refused": [
+        "tests/intake/test_importer.py::test_one_revision_token_with_two_contents_is_refused"
+      ],
+      "an interrupted import leaves nothing visible and a restart completes it": [
+        "tests/intake/test_importer.py::test_an_interrupted_import_leaves_nothing_visible_and_a_restart_completes_it"
+      ],
+      "tab schema: a missing tab, id column or header stops the member": [
+        "tests/intake/test_importer.py::test_a_missing_tab_id_column_or_header_stops_the_member"
+      ],
+      "a tampered object or index is detected": [
+        "tests/intake/test_importer.py::test_a_tampered_object_or_index_is_detected"
+      ],
+      "the store refuses a path inside a checkout, also through a symlink": [
+        "tests/intake/test_importer.py::test_the_store_refuses_a_path_inside_a_checkout_also_through_a_symlink"
+      ],
+      "source states map exact words only": [
+        "tests/intake/test_importer.py::test_source_states_map_exact_words_only"
+      ],
+      "a long cell becomes parts that keep one locator and every character": [
+        "tests/intake/test_importer.py::test_a_long_cell_becomes_parts_that_keep_one_locator_and_every_character"
+      ],
+      "a citation resolves to its own version only, and a changed field resolves to nothing": [
+        "tests/intake/test_importer.py::test_a_citation_resolves_to_its_own_version_only_and_a_changed_field_to_nothing"
+      ],
+      "the text of a held tab is not in the stored text of its workbook": [
+        "tests/intake/test_importer.py::test_the_text_of_a_held_tab_is_not_in_the_stored_text_of_its_workbook"
+      ],
+      "the command imports an export and registers a workbook, and prints no private value": [
+        "tests/intake/test_importer.py::test_the_command_imports_an_export_registers_a_workbook_and_prints_no_private_value"
+      ],
+      "an older export neither releases a withheld source nor undoes a correction": [
+        "tests/intake/test_importer.py::test_an_older_export_neither_releases_a_withheld_source_nor_undoes_a_correction"
+      ],
+      "a repeated export adds no version, also after a reclassification": [
+        "tests/intake/test_importer.py::test_a_repeated_export_adds_no_version_also_after_a_reclassification"
+      ],
+      "a tab needs a second person, the public policy wins and hidden content is held or counted": [
+        "tests/intake/test_importer.py::test_a_tab_needs_a_second_person_the_public_policy_wins_and_hidden_content_is_held_or_counted"
+      ],
+      "a CSV row is cited by its place in the file, and a described CSV follows its description": [
+        "tests/intake/test_importer.py::test_a_csv_row_is_cited_by_its_place_and_a_described_csv_follows_its_description"
+      ],
+      "empty shared cells, phonetic text and dates give what the sheet shows": [
+        "tests/intake/test_importer.py::test_empty_shared_cells_phonetic_text_and_dates_give_what_the_sheet_shows"
+      ],
+      "text hidden by a style is dropped, notes are counted and a key in any stored part refuses the file": [
+        "tests/intake/test_importer.py::test_text_hidden_by_a_style_is_dropped_notes_are_counted_and_a_key_in_any_part_refuses_the_file"
+      ],
+      "CSV records follow RFC 4180, and malformed quoting is refused": [
+        "tests/intake/test_importer.py::test_csv_records_follow_rfc_4180_and_malformed_quoting_is_refused"
+      ],
+      "a source that is withheld or held stops serving, also when its bytes changed under the same revision": [
+        "tests/intake/test_importer.py::test_a_source_that_is_withheld_or_held_stops_serving_also_with_other_bytes_under_the_same_revision",
+        "tests/intake/test_importer.py::test_other_bytes_under_the_same_revision_do_not_replace_the_text"
+      ],
+      "an export from the future is refused, and at an equal time only stricter labels count": [
+        "tests/intake/test_importer.py::test_an_export_from_the_future_is_refused_and_at_an_equal_time_only_stricter_labels_count"
+      ],
+      "two revisions in one export are ordered by date, and a replay adds nothing": [
+        "tests/intake/test_importer.py::test_two_revisions_in_one_export_are_ordered_by_date_and_a_replay_adds_nothing"
+      ],
+      "a source below an archive member reaches the archive, and a withheld parent takes its children along": [
+        "tests/intake/test_importer.py::test_a_source_below_an_archive_member_reaches_the_archive_and_a_withheld_parent_takes_its_children"
+      ],
+      "a public hold covers every spelling of its tab title": [
+        "tests/intake/test_importer.py::test_a_public_hold_covers_every_spelling_of_its_tab_title"
+      ],
+      "an amount with padding is no date, elapsed time stays a number and a hidden header names its columns": [
+        "tests/intake/test_importer.py::test_an_amount_is_no_date_elapsed_time_stays_a_number_and_a_hidden_header_names_its_columns"
+      ],
+      "text hidden by the default style or by the document defaults is dropped and counted": [
+        "tests/intake/test_importer.py::test_text_hidden_by_the_default_style_or_the_document_defaults_is_dropped_and_counted"
+      ],
+      "a key split over runs or inside a nested archive refuses the file, and a very long CSV field is read": [
+        "tests/intake/test_importer.py::test_a_key_split_over_runs_or_in_a_nested_archive_refuses_the_file_and_a_very_long_csv_field_is_read"
+      ],
+      "role changes and spaced key requests are flagged, and credential fields are found in any spelling": [
+        "tests/intake/test_importer.py::test_role_changes_and_spaced_key_requests_are_flagged_and_credential_fields_are_found_in_any_spelling"
+      ],
+      "at an equal time a withholding or a hold wins, whatever the other labels say, and no tab is opened": [
+        "tests/intake/test_importer.py::test_at_an_equal_time_a_withholding_or_a_hold_wins_and_no_tab_is_opened"
+      ],
+      "text that starts like an archive is text, a broken nested archive is skipped and hostile parts end quickly": [
+        "tests/intake/test_importer.py::test_text_that_starts_like_an_archive_is_text_a_broken_nested_one_is_skipped_and_hostile_parts_end_quickly"
+      ],
+      "an undated revision does not replace a dated one, and an evaluation label on an old revision ends the text": [
+        "tests/intake/test_importer.py::test_an_undated_revision_does_not_replace_a_dated_one_and_an_evaluation_label_ends_the_text"
+      ],
+      "the rollback example of the guide: the copy of the index undoes an import, and the import can run again": [
+        "tests/intake/test_importer.py::test_the_rollback_example_of_the_guide"
+      ]
+    },
+    "test/intake/operator.test.mjs": {
+      "from a download to an approved import, one file at a time": [
+        "tests/intake/test_operator.py::test_from_a_download_to_an_approved_import_one_file_at_a_time"
+      ],
+      "a changed file closes itself until someone reviews the new bytes, and the old version stays": [
+        "tests/intake/test_operator.py::test_a_changed_file_closes_itself_until_someone_reviews_the_new_bytes"
+      ],
+      "closing a file again ends its text": [
+        "tests/intake/test_operator.py::test_closing_a_file_again_ends_its_text"
+      ],
+      "a review is refused from the exporter, for other bytes, for unknown files, for the evaluation and without a reason": [
+        "tests/intake/test_operator.py::test_a_review_is_refused_unless_a_second_person_reviewed_these_bytes"
+      ],
+      "discovery sorts the inbox without opening it, and refuses what leads out of it": [
+        "tests/intake/test_operator.py::test_discovery_sorts_the_inbox_and_refuses_what_leads_out_of_it"
+      ],
+      "options that do not belong to an action are refused": [
+        "tests/intake/test_operator.py::test_options_that_do_not_belong_to_an_action_are_refused"
+      ],
+      "a reviewer who becomes the exporter, an older decision and a mark of the evaluation open nothing": [
+        "tests/intake/test_operator.py::test_an_exporter_an_older_decision_and_a_mark_of_the_evaluation_open_nothing",
+        "tests/intake/test_operator.py::test_a_review_from_the_future_is_refused"
+      ],
+      "discovery knows an approved download by its bytes, and sees a change after the import": [
+        "tests/intake/test_operator.py::test_discovery_knows_an_approved_download_by_its_bytes"
+      ]
+    }
+  }
+}

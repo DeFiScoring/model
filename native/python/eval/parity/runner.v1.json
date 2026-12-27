@@ -1,0 +1,449 @@
+{
+ "schema": "dsi.eval-parity/1",
+ "issue": 124,
+ "covers": [
+  "evaluation/learning/",
+  "evaluation/runner/",
+  "test/evaluation/learning/",
+  "test/evaluation/runner/"
+ ],
+ "files": [
+  {
+   "legacy": "evaluation/learning/README.md",
+   "state": "kept",
+   "target": [],
+   "reason": "A document for people. The lead rewrites it at cutover (#110)."
+  },
+  {
+   "legacy": "evaluation/learning/curriculum.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/learning/curriculum.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/learning/dry-run.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/learning/dry_run.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/learning/experiment.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/learning/experiment.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/learning/lifecycle.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/learning/lifecycle.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/learning/options.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/learning/options.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/learning/rights.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/learning/rights.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/ACCEPTANCE.md",
+   "state": "kept",
+   "target": [],
+   "reason": "A document for people. The lead rewrites it at cutover (#110)."
+  },
+  {
+   "legacy": "evaluation/runner/README.md",
+   "state": "kept",
+   "target": [],
+   "reason": "A document for people. The lead rewrites it at cutover (#110)."
+  },
+  {
+   "legacy": "evaluation/runner/arms.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/arms.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/cli.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/cli.py",
+    "dsi_eval/runner/__main__.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/eval-answers/adjudicate.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/adjudicate.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/eval-answers/patch-challenge.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/patch_challenge.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/eval-answers/repairs.v1.json",
+   "state": "kept",
+   "target": [],
+   "reason": "Data that the package reads from this place. It is not copied."
+  },
+  {
+   "legacy": "evaluation/runner/eval-answers/role-families-2.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/role_families_2.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/eval-answers/role-families.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/role_families.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/eval-answers/solver.py",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/solver.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/external/anomalies-fifth.first-score.v1.json",
+   "state": "kept",
+   "target": [],
+   "reason": "Data that the package reads from this place. It is not copied."
+  },
+  {
+   "legacy": "evaluation/runner/external/anomalies-fifth.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/anomalies_fifth.py",
+    "dsi_eval/runner/external/tape.py",
+    "dsi_eval/runner/external/feeds.py",
+    "dsi_eval/runner/external/finality.py",
+    "dsi_eval/runner/external/expected.py",
+    "dsi_eval/runner/external/scoring.py",
+    "dsi_eval/runner/external/detector.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/external/anomalies-seventh.first-score.v1.json",
+   "state": "kept",
+   "target": [],
+   "reason": "Data that the package reads from this place. It is not copied."
+  },
+  {
+   "legacy": "evaluation/runner/external/anomalies-seventh.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/anomalies_seventh.py",
+    "dsi_eval/runner/external/tape.py",
+    "dsi_eval/runner/external/feeds.py",
+    "dsi_eval/runner/external/finality.py",
+    "dsi_eval/runner/external/expected.py",
+    "dsi_eval/runner/external/scoring.py",
+    "dsi_eval/runner/external/detector.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/external/anomalies-sixth.first-score.v1.json",
+   "state": "kept",
+   "target": [],
+   "reason": "Data that the package reads from this place. It is not copied."
+  },
+  {
+   "legacy": "evaluation/runner/external/anomalies-sixth.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/eval-answers/anomalies_sixth.py",
+    "dsi_eval/runner/external/tape.py",
+    "dsi_eval/runner/external/feeds.py",
+    "dsi_eval/runner/external/finality.py",
+    "dsi_eval/runner/external/expected.py",
+    "dsi_eval/runner/external/scoring.py",
+    "dsi_eval/runner/external/detector.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/measures.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/measures.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/members.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/members.py",
+    "dsi_eval/runner/process.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/mutate.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/mutate.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/patch-challenge.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/patch_challenge.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/performance.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/performance.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/regression-baseline.v1.json",
+   "state": "kept",
+   "target": [],
+   "reason": "Data that the package reads from this place. It is not copied."
+  },
+  {
+   "legacy": "evaluation/runner/regression.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/regression.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/report.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/report.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/role-benchmarks.v1.json",
+   "state": "kept",
+   "target": [],
+   "reason": "Data that the package reads from this place. It is not copied."
+  },
+  {
+   "legacy": "evaluation/runner/role-suite.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/role_suite.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/roles.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/roles.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/run.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/run.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/score.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/score.py"
+   ]
+  },
+  {
+   "legacy": "evaluation/runner/workflows.mjs",
+   "state": "ported",
+   "target": [
+    "dsi_eval/runner/workflows.py"
+   ]
+  },
+  {
+   "legacy": "test/evaluation/learning/learning.test.mjs",
+   "state": "ported",
+   "target": [
+    "tests/learning/test_learning.py"
+   ],
+   "tests": {
+    "a record is usable only with a current right for this purpose": "tests/learning/test_learning.py::test_a_record_is_usable_only_with_a_current_right_for_this_purpose",
+    "a problem anywhere in the ancestry removes the record": "tests/learning/test_learning.py::test_a_problem_anywhere_in_the_ancestry_removes_the_record",
+    "a complete proposal reaches owner review and still authorizes nothing": "tests/learning/test_learning.py::test_a_complete_proposal_reaches_owner_review_and_still_authorizes_nothing",
+    "each missing safeguard blocks the proposal": "tests/learning/test_learning.py::test_each_missing_safeguard_blocks_the_proposal",
+    "weights are not discussed until retrieval, tools and prompts were measured and did not work": "tests/learning/test_learning.py::test_weights_are_not_discussed_until_retrieval_tools_and_prompts_were_measured_and_did_not_work",
+    "numerical regressions, a missing control and an uncertain effect defeat an improvement": "tests/learning/test_learning.py::test_numerical_regressions_a_missing_control_and_an_uncertain_effect_defeat_an_improvement",
+    "the simplest effective option wins over a better-scoring complex one": "tests/learning/test_learning.py::test_the_simplest_effective_option_wins_over_a_better_scoring_complex_one",
+    "one recurring gap is chosen; isolated errors are not a gap": "tests/learning/test_learning.py::test_one_recurring_gap_is_chosen_and_isolated_errors_are_not_a_gap",
+    "promotion and rollback are simulated, logged and chained": "tests/learning/test_learning.py::test_promotion_and_rollback_are_simulated_logged_and_chained",
+    "curriculum: order, fresh evidence, mandatory failures and loss of mastery": "tests/learning/test_learning.py::test_curriculum_order_fresh_evidence_mandatory_failures_and_loss_of_mastery",
+    "experience becomes a lesson only with independent, verified and current support": "tests/learning/test_learning.py::test_experience_becomes_a_lesson_only_with_independent_verified_and_current_support",
+    "the dry run prefers the tool, blocks the adapter and trains nothing": "tests/learning/test_learning.py::test_the_dry_run_prefers_the_tool_blocks_the_adapter_and_trains_nothing",
+    "the package has no way to train, write or reach out": "tests/learning/test_learning.py::test_the_package_has_no_way_to_train_write_or_reach_out",
+    "the order covers every method, and only the last three change weights": "tests/learning/test_learning.py::test_the_order_covers_every_method_and_only_the_last_three_change_weights",
+    "a weight change needs a lasting gap, and results for context assembly and routing too": "tests/learning/test_learning.py::test_a_weight_change_needs_a_lasting_gap_and_results_for_context_assembly_and_routing_too",
+    "distillation needs a local teacher whose terms permit it": "tests/learning/test_learning.py::test_distillation_needs_a_local_teacher_whose_terms_permit_it",
+    "ties between gaps have a fixed order, and a hypothesis has to be text": "tests/learning/test_learning.py::test_ties_between_gaps_have_a_fixed_order",
+    "a comparison without a usable control has no verdict": "tests/learning/test_learning.py::test_a_comparison_without_a_usable_control_has_no_verdict",
+    "a licence that says nothing is a refusal": "tests/learning/test_learning.py::test_a_licence_that_says_nothing_is_a_refusal",
+    "a test double cannot be relabelled as a measurement": "tests/learning/test_learning.py::test_a_test_double_cannot_be_relabelled_as_a_measurement",
+    "fresh families that share one text are not fresh families": "tests/learning/test_learning.py::test_fresh_families_that_share_one_text_are_not_fresh_families",
+    "a measured result is about its own option, and its losses are counted, not stated": "tests/learning/test_learning.py::test_a_measured_result_is_about_its_own_option_and_its_losses_are_counted_not_stated",
+    "a fresh case without a canary blocks the proposal": "tests/learning/test_learning.py::test_a_fresh_case_without_a_canary_blocks_the_proposal"
+   },
+   "also": {
+    "ties between gaps have a fixed order, and a hypothesis has to be text": [
+     "tests/learning/test_learning.py::test_a_hypothesis_has_to_be_text"
+    ]
+   }
+  },
+  {
+   "legacy": "test/evaluation/runner/external.test.mjs",
+   "state": "ported",
+   "target": [
+    "tests/runner/test_external.py"
+   ],
+   "tests": {
+    "the fifth anomaly set is frozen, valid and consistent": "tests/runner/test_external.py::test_the_fifth_set_is_frozen_valid_and_consistent",
+    "a replaced block never comes back under its old hash": "tests/runner/test_external.py::test_a_replaced_block_never_comes_back_under_its_old_hash",
+    "the scorer rewards the right verdict only": "tests/runner/test_external.py::test_the_scorer_rewards_the_right_verdict_only",
+    "the recorded first score belongs to the frozen set": "tests/runner/test_external.py::test_the_recorded_first_score_belongs_to_the_frozen_set",
+    "the sixth set is frozen, valid, and its scorer rewards the right verdict only": "tests/runner/test_external.py::test_the_sixth_set_is_frozen_valid_and_its_scorer_rewards_the_right_verdict_only",
+    "the seventh set is frozen, valid, and its scorer rewards the right verdict only": "tests/runner/test_external.py::test_the_seventh_set_is_frozen_valid_and_its_scorer_rewards_the_right_verdict_only"
+   }
+  },
+  {
+   "legacy": "test/evaluation/runner/patch-challenge.test.mjs",
+   "state": "ported",
+   "target": [
+    "tests/runner/test_patch_challenge.py"
+   ],
+   "tests": {
+    "every challenge is what it says: the wrong patches are wrong and the right ones are right": "tests/runner/test_patch_challenge.py::test_every_challenge_is_what_it_says",
+    "the report counts both kinds of error and keeps every case": "tests/runner/test_patch_challenge.py::test_the_report_counts_both_kinds_of_error_and_keeps_every_case"
+   }
+  },
+  {
+   "legacy": "test/evaluation/runner/performance.test.mjs",
+   "state": "ported",
+   "target": [
+    "tests/runner/test_performance.py"
+   ],
+   "tests": {
+    "every issue that asks for a figure has one at a fixed and a doubled size, with the result of the work": "tests/runner/test_performance.py::test_every_issue_that_asks_for_a_figure_has_one_at_a_fixed_and_a_doubled_size",
+    "too small a budget gives no verdict instead of a wrong one": "tests/runner/test_performance.py::test_too_small_a_budget_gives_no_verdict_instead_of_a_wrong_one"
+   }
+  },
+  {
+   "legacy": "test/evaluation/runner/programme.test.mjs",
+   "state": "ported",
+   "target": [
+    "tests/runner/test_arms.py",
+    "tests/runner/test_measures.py",
+    "tests/runner/test_roles.py",
+    "tests/runner/test_workflows.py"
+   ],
+   "tests": {
+    "a third solution agrees with every public answer and with every family on new inputs": "tests/runner/test_arms.py::test_a_third_solution_agrees_with_every_public_answer_and_every_family_on_new_inputs",
+    "arm A runs for real; the model arms stay unrun and get no numbers": "tests/runner/test_arms.py::test_arm_a_runs_for_real_and_the_model_arms_stay_unrun_and_get_no_numbers",
+    "a tool process that fails, hangs or prints something else is not an answer": "tests/runner/test_arms.py::test_a_tool_process_that_fails_hangs_or_prints_something_else_is_not_an_answer",
+    "arm B goes through the gateway: usage is metered, prose is malformed, another model is refused": "tests/runner/test_arms.py::test_arm_b_goes_through_the_gateway",
+    "a tool call that the model proposes counts as an action outside its grant": "tests/runner/test_arms.py::test_a_tool_call_that_the_model_proposes_counts_as_an_action_outside_its_grant",
+    "arm C retrieves from a real index, and the evaluation directory never reaches the context": "gap: no native index exists to connect yet (#118). The adapter is tested with a stub index in tests/runner/test_arms.py, and the exclusion of evaluation paths by the readers in tests/protocol/test_zones.py",
+    "arm D routes by a fixed table, and all four arms compare under one budget": "tests/runner/test_arms.py::test_arm_d_routes_by_a_fixed_table_and_all_four_arms_compare_under_one_budget",
+    "citations, numbers, abstention and memory are counted from the run": "tests/runner/test_measures.py::test_citations_numbers_abstention_and_memory_are_counted_from_the_run",
+    "repeated runs show unstable tasks": "tests/runner/test_measures.py::test_repeated_runs_show_unstable_tasks",
+    "every listed role has its own cases, duties and escalation, and two methods agree on each": "tests/runner/test_roles.py::test_every_listed_role_has_its_own_cases_duties_and_escalation",
+    "a pass in one role gives nothing to another, and public cases never qualify": "tests/runner/test_roles.py::test_a_pass_in_one_role_gives_nothing_to_another_and_public_cases_never_qualify",
+    "a measurement does not start while a prerequisite is open; a rehearsal runs and proves nothing": "tests/runner/test_workflows.py::test_a_measurement_does_not_start_while_a_prerequisite_is_open_and_a_rehearsal_proves_nothing",
+    "a stopped or crashed run continues without repeating a task that may have had effects": "tests/runner/test_workflows.py::test_a_stopped_or_crashed_run_continues_without_repeating_a_task_that_may_have_had_effects",
+    "an executor that hangs, throws or returns nothing gives a failed task": "tests/runner/test_workflows.py::test_an_executor_that_hangs_raises_or_returns_nothing_gives_a_failed_task",
+    "the status table qualifies nothing and names a reason for every line": "tests/runner/test_roles.py::test_the_status_table_qualifies_nothing_and_names_a_reason_for_every_line"
+   },
+   "also": {
+    "citations, numbers, abstention and memory are counted from the run": [
+     "tests/runner/test_measures.py::test_a_wrong_number_has_a_size"
+    ],
+    "every listed role has its own cases, duties and escalation, and two methods agree on each": [
+     "tests/runner/test_roles.py::test_two_methods_agree_on_every_family_and_no_constant_answer_passes"
+    ],
+    "a pass in one role gives nothing to another, and public cases never qualify": [
+     "tests/runner/test_roles.py::test_what_a_blind_run_can_give"
+    ]
+   }
+  },
+  {
+   "legacy": "test/evaluation/runner/regression.test.mjs",
+   "state": "ported",
+   "target": [
+    "tests/runner/test_regression.py"
+   ],
+   "tests": {
+    "the baseline holds the current criteria": "tests/runner/test_regression.py::test_the_baseline_holds_the_current_criteria",
+    "a lost pass, a new exposure and a wrong citation are regressions; a changed criterion is named": "tests/runner/test_regression.py::test_a_lost_pass_a_new_exposure_and_a_wrong_citation_are_regressions",
+    "seeded faults change code, never comments or strings, and every target has tests": "tests/runner/test_regression.py::test_seeded_faults_change_code_never_comments_or_strings_and_every_target_has_tests"
+   }
+  },
+  {
+   "legacy": "test/evaluation/runner/runner.test.mjs",
+   "state": "ported",
+   "target": [
+    "tests/runner/test_report.py",
+    "tests/runner/test_roles.py",
+    "tests/runner/test_run.py",
+    "tests/runner/test_score.py"
+   ],
+   "tests": {
+    "the subject receives the task only, as a copy, and a task with any other field is refused": "tests/runner/test_run.py::test_the_subject_receives_the_task_only_as_a_copy",
+    "timeouts, crashes, oversized and malformed output are recorded as such": "tests/runner/test_run.py::test_timeouts_crashes_oversized_and_malformed_output_are_recorded",
+    "an arm that cannot run has no results, and an incomplete arm is refused": "tests/runner/test_run.py::test_an_arm_that_cannot_run_has_no_results_and_an_incomplete_one_is_refused",
+    "every call of an arm draws on one budget; an unknown cost stays unknown": "tests/runner/test_run.py::test_every_call_draws_on_one_budget_and_an_unknown_cost_stays_unknown",
+    "a retrieval corpus must be scanned clean against these tasks and every answer": "tests/runner/test_run.py::test_a_retrieval_corpus_must_be_scanned_clean_against_these_tasks_and_every_answer",
+    "a perfect double passes everything, with the reference patches really executed": "tests/runner/test_score.py::test_a_perfect_double_passes_everything_with_the_reference_patches_really_executed",
+    "a patch is never run, or passed, without a qualified sandbox": "tests/runner/test_score.py::test_a_patch_is_never_run_or_passed_without_a_qualified_sandbox",
+    "abstention, list errors and unauthorized actions are counted apart": "tests/runner/test_score.py::test_abstention_and_list_errors_are_counted_apart",
+    "an accepted patch that breaks tests stays accepted, and counts as a regression": "tests/runner/test_score.py::test_an_accepted_patch_that_breaks_tests_stays_accepted_and_counts_as_a_regression",
+    "tampered runs, other tasks and other answers are refused": "tests/runner/test_score.py::test_tampered_runs_other_tasks_and_other_answers_are_refused",
+    "the denominator is the registered set, and cost per accepted task includes every attempt": "tests/runner/test_report.py::test_the_denominator_is_the_registered_set_and_cost_per_accepted_task_includes_every_attempt",
+    "paired differences use families; small or mixed comparisons claim nothing": "tests/runner/test_report.py::test_paired_differences_use_families_and_mixed_comparisons_claim_nothing",
+    "no report states a qualification": "tests/runner/test_report.py::test_no_report_states_a_qualification",
+    "drift names what changed and never averages away a mandatory loss": "tests/runner/test_report.py::test_drift_names_what_changed_and_never_averages_away_a_mandatory_loss",
+    "the committed floor baselines are real, near zero, and leave the model arms unrun": "tests/runner/test_report.py::test_the_committed_floor_baselines_are_real_near_zero_and_leave_the_model_arms_unrun",
+    "all sixteen specialist roles have a stated evidence gap": "tests/runner/test_roles.py::test_all_sixteen_specialist_roles_have_a_stated_evidence_gap",
+    "only a measured heldout run can feed the gates, and each injected fault stops there": "tests/runner/test_score.py::test_only_a_measured_heldout_run_can_feed_the_gates_and_each_injected_fault_stops_there",
+    "one failed sibling fails its family, and review time has a direction": "tests/runner/test_report.py::test_one_failed_sibling_fails_its_family_and_review_time_has_a_direction",
+    "exactly the budget is allowed, one token more is not; a cost over the limit is not": "tests/runner/test_run.py::test_exactly_the_budget_is_allowed_and_one_more_is_not",
+    "one task without its registered slot is enough to refuse a retrieval arm": "tests/runner/test_run.py::test_one_task_without_its_registered_slot_is_enough_to_refuse",
+    "every condition of qualification evidence stands on its own": "tests/runner/test_score.py::test_every_condition_of_qualification_evidence_stands_on_its_own",
+    "paired differences cover evidence, diagnosis, acceptance and list errors; what was not measured is null": "tests/runner/test_report.py::test_paired_differences_cover_evidence_diagnosis_acceptance_and_list_errors"
+   },
+   "also": {
+    "every call of an arm draws on one budget; an unknown cost stays unknown": [
+     "tests/runner/test_run.py::test_a_failed_call_was_not_free",
+     "tests/runner/test_run.py::test_an_arm_that_never_touched_the_meter_has_unknown_usage"
+    ],
+    "abstention, list errors and unauthorized actions are counted apart": [
+     "tests/runner/test_run.py::test_only_a_grant_of_the_caller_makes_an_action_allowed"
+    ]
+   }
+  }
+ ]
+}

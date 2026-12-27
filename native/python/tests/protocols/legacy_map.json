@@ -1,0 +1,201 @@
+{
+ "sources": {
+  "src/domain/protocols/README.md": [
+   "dsi_intelligence/protocols/README.md"
+  ],
+  "src/domain/protocols/asof.mjs": [
+   "dsi_intelligence/protocols/asof.py"
+  ],
+  "src/domain/protocols/dossier.mjs": [
+   "dsi_intelligence/protocols/dossier.py"
+  ],
+  "src/domain/protocols/graph-build.mjs": [
+   "dsi_intelligence/protocols/graph_build.py"
+  ],
+  "src/domain/protocols/graph-synthetic.mjs": [
+   "dsi_intelligence/protocols/graph_synthetic.py"
+  ],
+  "src/domain/protocols/graph-view.mjs": [
+   "dsi_intelligence/protocols/graph_view.py"
+  ],
+  "src/domain/protocols/graph.mjs": [
+   "dsi_intelligence/protocols/graph.py"
+  ],
+  "src/domain/protocols/origins.mjs": [
+   "dsi_intelligence/protocols/origins.py"
+  ],
+  "src/domain/protocols/registry.mjs": [
+   "dsi_intelligence/protocols/registry.py"
+  ],
+  "src/domain/protocols/synthetic.mjs": [
+   "dsi_intelligence/protocols/synthetic.py"
+  ]
+ },
+ "tests": {
+  "test/domain/protocols/dossier.test.mjs": {
+   "every edge shows its evidence, source versions and dates": [
+    "tests/protocols/test_dossier.py::test_every_edge_shows_its_evidence_source_versions_and_dates"
+   ],
+   "an as-of query never shows or mentions a later governance change": [
+    "tests/protocols/test_dossier.py::test_an_as_of_query_never_shows_or_mentions_a_later_governance_change"
+   ],
+   "one upgraded proxy has the right implementation on both sides of the block": [
+    "tests/protocols/test_dossier.py::test_one_upgraded_proxy_has_the_right_implementation_on_both_sides_of_the_block"
+   ],
+   "two pools with one name stay two pools": [
+    "tests/protocols/test_dossier.py::test_two_pools_with_one_name_stay_two_pools"
+   ],
+   "a mirrored source adds no independence, and dependent price feeds are shown": [
+    "tests/protocols/test_dossier.py::test_a_mirrored_source_adds_no_independence_and_dependent_price_feeds_are_shown"
+   ],
+   "a wrapped asset brings its bridge into the dependencies, with the path": [
+    "tests/protocols/test_dossier.py::test_a_wrapped_asset_brings_its_bridge_into_the_dependencies_with_the_path"
+   ],
+   "claims that only rest on each other are dropped as circular": [
+    "tests/protocols/test_dossier.py::test_claims_that_only_rest_on_each_other_are_dropped_as_circular"
+   ],
+   "contradictory findings are both kept and marked, and no implementation is chosen": [
+    "tests/protocols/test_dossier.py::test_contradictory_findings_are_both_kept_and_marked_and_no_implementation_is_chosen"
+   ],
+   "unsupported deployments and missing facts abstain": [
+    "tests/protocols/test_dossier.py::test_unsupported_deployments_and_missing_facts_abstain"
+   ],
+   "a past incident does not claim a current exposure": [
+    "tests/protocols/test_dossier.py::test_a_past_incident_does_not_claim_a_current_exposure"
+   ],
+   "a withdrawn source removes its claims and what was derived from them, and nothing else": [
+    "tests/protocols/test_dossier.py::test_a_withdrawn_source_removes_its_claims_and_what_was_derived_from_them_and_nothing_else"
+   ],
+   "claims past their review date are left out": [
+    "tests/protocols/test_dossier.py::test_claims_past_their_review_date_are_left_out"
+   ],
+   "lending, borrowing, receipts and derivatives are separate typed claims": [
+    "tests/protocols/test_dossier.py::test_lending_borrowing_receipts_and_derivatives_are_separate_typed_claims"
+   ],
+   "addresses need a source, and an unknown one needs a reason": [
+    "tests/protocols/test_dossier.py::test_addresses_need_a_source_and_an_unknown_one_needs_a_reason"
+   ],
+   "provenance errors are refused": [
+    "tests/protocols/test_dossier.py::test_provenance_errors_are_refused"
+   ],
+   "a withdrawal claim removes the claim it replaces from the day it was known": [
+    "tests/protocols/test_dossier.py::test_a_withdrawal_claim_removes_the_claim_it_replaces_from_the_day_it_was_known"
+   ],
+   "equal dossiers have equal digests, and a view does not change its input": [
+    "tests/protocols/test_dossier.py::test_equal_dossiers_have_equal_digests_and_a_view_does_not_change_its_input"
+   ],
+   "a hypothesis is never an implementation or an edge, and real evidence is not blocked by one": [
+    "tests/protocols/test_dossier.py::test_a_hypothesis_is_never_an_implementation_or_an_edge_and_blocks_no_real_evidence"
+   ],
+   "an address is unknown before its source was captured and after that source was withdrawn": [
+    "tests/protocols/test_dossier.py::test_an_address_is_unknown_before_its_source_was_captured_and_after_it_was_withdrawn"
+   ],
+   "a conclusion ends with its premise, at an upgrade and at a review date": [
+    "tests/protocols/test_dossier.py::test_a_conclusion_ends_with_its_premise_at_an_upgrade_and_at_a_review_date"
+   ],
+   "a conclusion is as independent as its weakest premise, and long chains stay fast": [
+    "tests/protocols/test_dossier.py::test_a_conclusion_is_as_independent_as_its_weakest_premise_and_long_chains_stay_fast"
+   ],
+   "two governors or token supplies conflict, equal findings do not, and another network abstains": [
+    "tests/protocols/test_dossier.py::test_two_governors_or_token_supplies_conflict_equal_findings_do_not_and_another_network_abstains"
+   ],
+   "a calculation on a guess or an opinion is not evidence for an implementation": [
+    "tests/protocols/test_dossier.py::test_a_calculation_on_a_guess_or_an_opinion_is_no_evidence_for_an_implementation"
+   ],
+   "a circle proves nothing, in any order, also when one of its claims has a source": [
+    "tests/protocols/test_dossier.py::test_a_circle_proves_nothing_in_any_order_also_when_one_of_its_claims_has_a_source"
+   ],
+   "the lookup abstains when a dropped circular claim names an implementation": [
+    "tests/protocols/test_dossier.py::test_the_lookup_abstains_when_a_dropped_circular_claim_names_an_implementation"
+   ],
+   "two sources with the same bytes are one origin, also after one was withdrawn": [
+    "tests/protocols/test_dossier.py::test_two_sources_with_the_same_bytes_are_one_origin_also_after_one_was_withdrawn"
+   ]
+  },
+  "test/domain/protocols/graph-build.test.mjs": {
+   "copies with the same bytes are one origin, whatever group was written down for them": [
+    "tests/protocols/test_graph_build.py::test_copies_with_the_same_bytes_are_one_origin_whatever_group_was_written_down_for_them"
+   ],
+   "separate relations that repeat one statement do not add an origin": [
+    "tests/protocols/test_graph_build.py::test_separate_relations_that_repeat_one_statement_do_not_add_an_origin"
+   ],
+   "a withdrawn source takes its copies along, and a record that a reader cannot see does not": [
+    "tests/protocols/test_graph_build.py::test_a_withdrawn_source_takes_its_copies_along_and_a_record_that_a_reader_cannot_see_does_not"
+   ],
+   "contract versions and governance decisions have a history that knows nothing from later": [
+    "tests/protocols/test_graph_build.py::test_contract_versions_and_governance_decisions_have_a_history_that_knows_nothing_from_later"
+   ],
+   "shared infrastructure is what can reach every one of the entities": [
+    "tests/protocols/test_graph_build.py::test_shared_infrastructure_is_what_can_reach_every_one_of_the_entities"
+   ],
+   "a graph from released records takes source, citation and place from the record": [
+    "tests/protocols/test_graph_build.py::test_a_graph_from_released_records_takes_source_citation_and_place_from_the_record"
+   ],
+   "a relation without its words, with a dead source or with a false observation makes no graph": [
+    "tests/protocols/test_graph_build.py::test_a_relation_without_its_words_with_a_dead_source_or_with_a_false_observation_makes_no_graph"
+   ],
+   "an address has to be in its record, and an earlier relation cannot be changed or dropped": [
+    "tests/protocols/test_graph_build.py::test_an_address_has_to_be_in_its_record_and_an_earlier_relation_cannot_be_changed_or_dropped"
+   ],
+   "a withdrawn copy still connects its groups": [
+    "tests/protocols/test_graph_build.py::test_a_withdrawn_copy_still_connects_its_groups"
+   ],
+   "a replaced record, one whose review ends earlier and a longer number are no evidence": [
+    "tests/protocols/test_graph_build.py::test_a_replaced_record_one_whose_review_ends_earlier_and_a_longer_number_are_no_evidence"
+   ],
+   "a graph goes on after a source was withdrawn, and its origin is not forgotten": [
+    "tests/protocols/test_graph_build.py::test_a_graph_goes_on_after_a_source_was_withdrawn_and_its_origin_is_not_forgotten"
+   ]
+  },
+  "test/domain/protocols/graph.test.mjs": {
+   "every kind of the graph is used, and every relation shows its source, locator and evidence status": [
+    "tests/protocols/test_graph.py::test_every_kind_is_used_and_every_relation_shows_its_source_locator_and_evidence_status"
+   ],
+   "effective time and first-known time are separate, and nothing from the future shows": [
+    "tests/protocols/test_graph.py::test_effective_time_and_first_known_time_are_separate_and_nothing_from_the_future_shows"
+   ],
+   "an overlap of announcement and observation is a conflict until it is corrected": [
+    "tests/protocols/test_graph.py::test_an_overlap_of_announcement_and_observation_is_a_conflict_until_it_is_corrected"
+   ],
+   "one name can stand for several contracts, and none is chosen": [
+    "tests/protocols/test_graph.py::test_one_name_can_stand_for_several_contracts_and_none_is_chosen"
+   ],
+   "two sources with one upstream count once": [
+    "tests/protocols/test_graph.py::test_two_sources_with_one_upstream_count_once"
+   ],
+   "dependencies include parts, the network and the governance of the whole, and not the sibling deployment": [
+    "tests/protocols/test_graph.py::test_dependencies_include_parts_network_and_governance_and_not_the_sibling_deployment"
+   ],
+   "dependents are exactly the reverse of dependencies, for every pair": [
+    "tests/protocols/test_graph.py::test_dependents_are_exactly_the_reverse_of_dependencies_for_every_pair"
+   ],
+   "an audit of the earlier code does not cover the upgraded proxy": [
+    "tests/protocols/test_graph.py::test_an_audit_of_the_earlier_code_does_not_cover_the_upgraded_proxy"
+   ],
+   "an incident keeps its corrections and never states a current exposure": [
+    "tests/protocols/test_graph.py::test_an_incident_keeps_its_corrections_and_never_states_a_current_exposure"
+   ],
+   "a withdrawn source or record removes the relations that rest on it alone": [
+    "tests/protocols/test_graph.py::test_a_withdrawn_source_or_record_removes_the_relations_that_rest_on_it_alone"
+   ],
+   "a review that expired ends the relation": [
+    "tests/protocols/test_graph.py::test_a_review_that_expired_ends_the_relation"
+   ],
+   "malformed graphs are refused": [
+    "tests/protocols/test_graph.py::test_malformed_graphs_are_refused"
+   ],
+   "the entity port finds the longest name, reports a shared one and follows a revocation": [
+    "tests/protocols/test_graph.py::test_the_entity_port_finds_the_longest_name_reports_a_shared_one_and_follows_a_revocation"
+   ],
+   "copies in one graph keep their own identity": [
+    "tests/protocols/test_graph.py::test_copies_in_one_graph_keep_their_own_identity"
+   ],
+   "an audit of a proxy says nothing when the code behind it is unknown, and a chain of proxies is followed": [
+    "tests/protocols/test_graph.py::test_an_audit_of_a_proxy_says_nothing_when_the_code_behind_it_is_unknown_and_a_chain_of_proxies_is_followed"
+   ],
+   "the entity port names nothing that only an unavailable record mentions": [
+    "tests/protocols/test_graph.py::test_the_entity_port_names_nothing_that_only_an_unavailable_record_mentions"
+   ]
+  }
+ }
+}

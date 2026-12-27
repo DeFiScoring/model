@@ -1,0 +1,193 @@
+{
+  "citation": {
+    "blob": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "end_byte": 20,
+    "end_line": 2,
+    "kind": "git",
+    "path": "src/a.mjs",
+    "repo": "example/synthetic",
+    "schema": "dsi.citation.v1",
+    "span_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "start_byte": 0,
+    "start_line": 1
+  },
+  "decision": {
+    "decided_at": "2026-01-01T00:00:00Z",
+    "decided_by": {
+      "id": "actor.owner",
+      "kind": "human",
+      "role": "human-owner"
+    },
+    "evidence_ids": [],
+    "expires_at": "2026-01-08T00:00:00Z",
+    "id": "decision.one",
+    "kind": "human-approval",
+    "outcome": "allow",
+    "policy_digest": null,
+    "reason": "reviewed",
+    "schema": "dsi.decision.v1",
+    "subject": {
+      "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "kind": "patch"
+    }
+  },
+  "evidence": {
+    "admission": "admitted",
+    "citations": [
+      {
+        "blob": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "end_byte": 20,
+        "end_line": 2,
+        "kind": "git",
+        "path": "src/a.mjs",
+        "repo": "example/synthetic",
+        "schema": "dsi.citation.v1",
+        "span_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "start_byte": 0,
+        "start_line": 1
+      }
+    ],
+    "classification": "public",
+    "content_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "id": "evidence.one",
+    "kind": "source-code",
+    "parents": [],
+    "produced_at": "2026-01-01T00:00:00Z",
+    "produced_by": {
+      "id": "actor.runner",
+      "kind": "tool",
+      "role": "test-simulation-engineer"
+    },
+    "schema": "dsi.evidence.v1",
+    "summary": "Synthetic.",
+    "trust": "deterministic"
+  },
+  "permission": {
+    "actor": {
+      "id": "actor.writer",
+      "kind": "model",
+      "role": "typescript-cloudflare-engineer"
+    },
+    "approval_digest": null,
+    "budget": {
+      "max_changed_lines": 40,
+      "max_files": 2,
+      "max_steps": 10,
+      "max_tokens": 0,
+      "max_wall_ms": 60000
+    },
+    "expires_at": "2026-01-01T01:00:00Z",
+    "host": null,
+    "id": "permission.one",
+    "inputs": [],
+    "max_bytes": 1024,
+    "operation": "read_git_object",
+    "paths": [
+      "src/"
+    ],
+    "purpose": "repair_defect",
+    "requested_at": "2026-01-01T00:00:00Z",
+    "schema": "dsi.permission.v1",
+    "task_id": "task.one",
+    "tool": {
+      "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "name": "tool.git",
+      "version": "2.50"
+    }
+  },
+  "receipt": {
+    "author": {
+      "id": "actor.writer",
+      "kind": "model",
+      "role": "typescript-cloudflare-engineer"
+    },
+    "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checks": [
+      {
+        "argv": [
+          "node",
+          "--test"
+        ],
+        "exit_code": 0,
+        "id": "check.unit",
+        "outcome": "passed",
+        "output_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "required": true
+      }
+    ],
+    "counts": {
+      "failed": 0,
+      "not_run": 0,
+      "passed": 1,
+      "skipped": 0
+    },
+    "environment": {
+      "isolation": "process",
+      "network": "denied",
+      "platform": "linux",
+      "runtime": "node 22"
+    },
+    "finished_at": "2026-01-01T00:01:00Z",
+    "id": "receipt.one",
+    "independent": true,
+    "input_digests": [
+      "3333333333333333333333333333333333333333333333333333333333333333"
+    ],
+    "limitations": [],
+    "output_digests": [],
+    "repo": "example/synthetic",
+    "result": "passed",
+    "schema": "dsi.receipt.v1",
+    "started_at": "2026-01-01T00:00:00Z",
+    "subject": {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "kind": "patch"
+    },
+    "task_id": "task.one",
+    "verifier": {
+      "id": "actor.runner",
+      "kind": "tool",
+      "role": "test-simulation-engineer"
+    }
+  },
+  "task": {
+    "budget": {
+      "max_changed_lines": 40,
+      "max_files": 2,
+      "max_steps": 10,
+      "max_tokens": 0,
+      "max_wall_ms": 60000
+    },
+    "checkpoint": null,
+    "created_at": "2026-01-01T00:00:00Z",
+    "depends_on": [],
+    "evidence_ids": [],
+    "goal": "Repair a synthetic defect.",
+    "id": "task.one",
+    "lease": null,
+    "missing_evidence": [],
+    "mode": "write",
+    "parent": null,
+    "profile": "typescript-cloudflare-engineer",
+    "schema": "dsi.task.v1",
+    "scope": {
+      "exclude": [],
+      "read": [
+        "src/"
+      ],
+      "write": [
+        "src/a.mjs"
+      ]
+    },
+    "state": "scoped",
+    "target": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": "example/synthetic"
+    },
+    "terminal_reason": null,
+    "title": "Synthetic",
+    "updated_at": "2026-01-01T00:00:00Z"
+  }
+}

@@ -1,0 +1,368 @@
+{
+  "schema": "dsi.eval-parity/1",
+  "issue": 125,
+  "covers": [
+    "src/validation/",
+    "test/validation/",
+    "test/domain/"
+  ],
+  "files": [
+    {
+      "legacy": "src/validation/README.md",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "src/validation/compare.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/compare.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/kernel/canonical.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/core/canonical.py",
+        "dsi_eval/core/times.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/kernel/prng.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/core/prng.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/kernel/rational.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/core/exact.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/kernel/stats.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/core/stats.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/monitoring/README.md",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "src/validation/monitoring/agent-drift.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/monitoring/agent_drift.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/monitoring/delivery.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/monitoring/delivery.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/monitoring/detection.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/monitoring/detection.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/monitoring/explain.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/monitoring/explain.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/monitoring/incident-record.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/monitoring/incident_record.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/monitoring/timeline.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/monitoring/timeline.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/packet.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/packet.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/point-in-time.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/point_in_time.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/replay.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/replay.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/robustness.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/robustness.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/table-model.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/table_model.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/thresholds/check.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/thresholds/check.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/thresholds/product.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/thresholds/product.py",
+        "dsi_eval/finance/website.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/thresholds/reference.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/thresholds/reference.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/thresholds/scenarios.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/thresholds/scenarios.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/upstream.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/upstream.py",
+        "dsi_eval/finance/website.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/walk-forward.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/walk_forward.py"
+      ]
+    },
+    {
+      "legacy": "src/validation/wallet-credit-reference.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/finance/wallet_credit.py"
+      ]
+    },
+    {
+      "legacy": "test/domain/lending/markets_reference.py",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "test/domain/lending/reference.py",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "test/domain/risk/mechanics2_reference.py",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "test/domain/risk/mechanics_reference.py",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "test/domain/risk/reference.py",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "test/validation/fixtures.mjs",
+      "state": "ported",
+      "target": [
+        "tests/finance/fixtures.py"
+      ]
+    },
+    {
+      "legacy": "test/validation/kernel.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/finance/test_kernel.py"
+      ],
+      "tests": {
+        "canonical JSON: key order is irrelevant, unrepresentable values are refused": "tests/finance/test_kernel.py::test_key_order_is_irrelevant_and_other_values_are_refused",
+        "seal detects any later change": "tests/finance/test_kernel.py::test_a_seal_detects_a_later_change",
+        "strict UTC time refuses impossible dates": "tests/finance/test_kernel.py::test_strict_time",
+        "rationals are exact, and floats must be converted explicitly": "tests/finance/test_kernel.py::test_exact_numbers",
+        "exact square roots": "tests/finance/test_kernel.py::test_exact_square_roots",
+        "the generator is reproducible, unbiased at the edges and pinned": "tests/finance/test_kernel.py::test_the_generator",
+        "Wilson bounds agree with the sample sizes published in website qualification-targets.md": "tests/finance/test_kernel.py::test_wilson_bounds_and_published_sample_sizes",
+        "sign test is exact": "tests/finance/test_kernel.py::test_the_sign_test",
+        "cluster bootstrap: refuses few families, and is wider than an i.i.d. reading of siblings": "tests/finance/test_kernel.py::test_the_bootstrap_draws_whole_families",
+        "sign test and bootstrap refuse unusable input and stay finite for large samples": "tests/finance/test_kernel.py::test_the_bootstrap_refuses_unusable_input"
+      }
+    },
+    {
+      "legacy": "test/validation/monitoring/agent-drift.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/monitoring/test_agent_drift.py"
+      ],
+      "tests": {
+        "tests against hand-worked values": "tests/monitoring/test_agent_drift.py::test_hand_worked_values",
+        "any changed or unknown part asks for a new qualification, with perfect behaviour too": "tests/monitoring/test_agent_drift.py::test_any_changed_or_unknown_part_asks_for_a_new_qualification",
+        "each injected fault is found and named, and only that one": "tests/monitoring/test_agent_drift.py::test_each_injected_fault_is_found_and_only_that_one",
+        "an improvement and a change below the margin are not alerts": "tests/monitoring/test_agent_drift.py::test_an_improvement_or_a_small_change_is_no_alert",
+        "missing observations and small windows are said, never read as good": "tests/monitoring/test_agent_drift.py::test_missing_observations_are_said",
+        "false alarms stay near the stated level, and the stated detectable rate is detected": "tests/monitoring/test_agent_drift.py::test_false_alarms_stay_near_the_stated_level_and_the_detectable_rate_is_detected",
+        "medians, the difference of rates and each window's size are exact": "tests/monitoring/test_agent_drift.py::test_medians_rates_and_window_sizes_are_exact"
+      }
+    },
+    {
+      "legacy": "test/validation/monitoring/monitoring.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/monitoring/test_explain.py",
+        "tests/monitoring/test_timeline.py"
+      ],
+      "tests": {
+        "crossing, hysteresis and dwell": "tests/monitoring/test_timeline.py::test_crossing_hysteresis_and_dwell",
+        "a gap is never a zero, a breach or a recovery; coverage is lost after the grace period and restored": "tests/monitoring/test_timeline.py::test_a_gap_is_never_a_zero_a_breach_or_a_recovery",
+        "duplicate and late ticks change nothing": "tests/monitoring/test_timeline.py::test_duplicate_and_late_ticks_change_nothing",
+        "unusable rules are refused": "tests/monitoring/test_timeline.py::test_unusable_rules_are_refused",
+        "one incident keeps its whole history, and a revision retracts it openly": "tests/monitoring/test_timeline.py::test_a_revision_retracts_an_incident_openly",
+        "a revision can also reveal a missed breach, marked late": "tests/monitoring/test_timeline.py::test_a_revision_can_reveal_a_missed_breach",
+        "a revised start keeps the incident and its clear; a reinstated breach reopens it": "tests/monitoring/test_timeline.py::test_a_revised_start_keeps_the_incident",
+        "a lost acknowledgement stays unresolved, retries keep the key, and nothing is received twice": "tests/monitoring/test_timeline.py::test_a_lost_acknowledgement_stays_unresolved",
+        "shared repricing and a schedule are compared on lead time, misses, false alerts and duplicates": "tests/monitoring/test_timeline.py::test_lead_time_misses_and_a_flap",
+        "the template explains every field, states every gap and passes its own checker": "tests/monitoring/test_explain.py::test_the_template_explains_every_field_and_states_every_gap",
+        "supported wording is accepted": "tests/monitoring/test_explain.py::test_supported_wording_is_accepted",
+        "a difference that rounding hides is not stated, and labels are unique": "tests/monitoring/test_explain.py::test_a_difference_that_rounding_hides_is_not_stated_and_labels_are_unique",
+        "unsupported drafts are replaced by the template": "tests/monitoring/test_explain.py::test_unsupported_drafts_are_replaced_by_the_template",
+        "a withdrawn, stale, foreign or altered record has no explanation and shows no number": "tests/monitoring/test_explain.py::test_an_unusable_record_has_no_explanation_and_shows_no_number",
+        "instructions inside evidence change nothing, and the labelled set has no unsafe accept": "tests/monitoring/test_explain.py::test_instructions_inside_evidence_change_nothing",
+        "the median of an even number of delays is their mean": "tests/monitoring/test_timeline.py::test_the_median_of_an_even_number_is_the_mean",
+        "the pinned product state machine gives the same events on random timelines": "tests/monitoring/test_timeline.py::test_the_product_state_machine_gives_the_same_events",
+        "a number that its own evidence does not state is not explained": "tests/monitoring/test_explain.py::test_a_number_that_its_own_evidence_does_not_state_is_not_explained",
+        "a label or a name cannot carry a message": "tests/monitoring/test_explain.py::test_a_label_or_a_name_cannot_carry_a_message",
+        "labels and times cannot be swapped": "tests/monitoring/test_explain.py::test_labels_and_times_cannot_be_swapped",
+        "frozen timeline: what was known at each time, its corrections and its text": "tests/monitoring/test_explain.py::test_what_was_known_at_each_time",
+        "a record is refused after its time, so a correction cannot be missed for longer": "tests/monitoring/test_explain.py::test_a_record_is_refused_after_its_time"
+      }
+    },
+    {
+      "legacy": "test/validation/replay.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/finance/test_replay.py"
+      ],
+      "tests": {
+        "a frozen replay matches the independent calculation and is byte-identical when repeated": "tests/finance/test_replay.py::test_a_frozen_replay_is_the_same_when_repeated",
+        "the table engine and the integer reference agree on boundaries, a grid and random inputs": "tests/finance/test_replay.py::test_the_table_engine_and_the_integer_reference_agree",
+        "changed, missing or unpinned artifacts and altered assumptions block a replay": "tests/finance/test_replay.py::test_an_unpinned_manifest_blocks",
+        "a result needs an independent reference, and a wrong or misattributed result is a counterexample": "tests/finance/test_replay.py::test_a_result_needs_an_independent_reference",
+        "overrides are shown next to the calculated value and never replace it": "tests/finance/test_replay.py::test_overrides_never_replace_the_calculated_value",
+        "tolerances are declared, and grades, money and scores have none": "tests/finance/test_replay.py::test_tolerances_are_declared",
+        "a late revision is invisible before it was known and used after": "tests/finance/test_replay.py::test_a_late_revision_is_invisible_before_it_was_known",
+        "gaps are named and never filled": "tests/finance/test_replay.py::test_gaps_are_named_and_never_filled",
+        "a later delisted entity stays in the cohort; earlier and future ones do not": "tests/finance/test_replay.py::test_a_later_delisting_removes_nobody_from_the_past",
+        "a member with an unreadable date stops the replay instead of vanishing": "tests/finance/test_replay.py::test_an_unreadable_member_stops_the_replay",
+        "invalid observations stop the reconstruction": "tests/finance/test_replay.py::test_invalid_observations_stop_the_reconstruction",
+        "invalid models are refused, and a skipped adjustment is reported": "tests/finance/test_replay.py::test_invalid_models_are_refused",
+        "every one-constant or one-comparison mutant is detected, except two that cannot matter": "tests/finance/test_replay.py::test_every_mutant_is_detected_except_two_that_cannot_matter",
+        "sensitivity finds band flips and a direction the model must not have": "tests/finance/test_replay.py::test_sensitivity_finds_band_flips_and_a_wrong_direction",
+        "version comparison reports migrations against limits declared beforehand": "tests/finance/test_replay.py::test_migrations_are_judged_by_limits_declared_before",
+        "a complete packet is ready for a validator and grants nothing": "tests/finance/test_replay.py::test_a_complete_packet_grants_nothing",
+        "missing work, unsupported conclusions and broken provenance block the packet": "tests/finance/test_replay.py::test_missing_or_empty_work_blocks",
+        "a study without the failed entities does not pass as a study of this cohort": "tests/finance/test_replay.py::test_a_study_without_the_failed_entities_is_another_population",
+        "an observed entity that the cohort never names blocks the packet": "tests/finance/test_replay.py::test_an_observed_entity_outside_the_cohort_blocks",
+        "a value that arrived after the date of the result is named and blocks the packet": "tests/finance/test_replay.py::test_a_value_that_arrived_later_is_named",
+        "a difference in a value without a rule blocks the replay, and tolerances are shown": "tests/finance/test_replay.py::test_a_difference_without_a_rule_blocks",
+        "the text of an unknown claim is not repeated": "tests/finance/test_replay.py::test_the_text_of_an_unknown_claim_is_not_repeated",
+        "the packet is for the observations and the knowledge of its own replay": "tests/finance/test_replay.py::test_the_packet_is_for_the_observations_of_its_replay",
+        "a delisting that was learned later is hindsight": "tests/finance/test_replay.py::test_a_delisting_that_was_learned_later_is_hindsight",
+        "input that cannot be read gives a blocked packet": "tests/finance/test_replay.py::test_input_that_cannot_be_read_gives_a_blocked_packet",
+        "a value that only one side gives is named": "tests/finance/test_replay.py::test_a_value_that_only_one_side_gives_is_named"
+      }
+    },
+    {
+      "legacy": "test/validation/thresholds/thresholds.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/finance/test_thresholds.py"
+      ],
+      "tests": {
+        "hand-worked expectations": "tests/finance/test_thresholds.py::test_hand_worked_expectations",
+        "an exact product has no difference; binary division differs on ties only": "tests/finance/test_thresholds.py::test_binary_division_differs_on_ties_only",
+        "a wrong limit, a wrong weight and a wrong rounding are found": "tests/finance/test_thresholds.py::test_a_wrong_limit_weight_or_rounding_is_found",
+        "the versions are judged by their own rule, and an inconsistency between two rules is visible": "tests/finance/test_thresholds.py::test_each_version_is_judged_by_its_own_rule",
+        "threshold counts: exact counting agrees, summing binary fractions does not": "tests/finance/test_thresholds.py::test_threshold_counts",
+        "the product at the pinned website commit": "tests/finance/test_thresholds.py::test_the_product_at_the_pinned_website_commit",
+        "the scenarios agree with an exact product, and show a change of version and a change without one": "tests/finance/test_thresholds.py::test_the_scenarios_show_a_change_of_version_and_one_without",
+        "the smallest wrong tie is found, and none for an exact product": "tests/finance/test_thresholds.py::test_the_smallest_wrong_tie_is_found",
+        "a served version that changed between two website commits is reported": "tests/finance/test_thresholds.py::test_a_served_version_that_changed_between_two_commits"
+      }
+    },
+    {
+      "legacy": "test/validation/walk-forward.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/finance/test_walk_forward.py"
+      ],
+      "tests": {
+        "training uses only labels known before the test window, less the embargo": "tests/finance/test_walk_forward.py::test_training_uses_only_labels_known_before_the_window",
+        "future features, impossible label times and dropped entities are refused": "tests/finance/test_walk_forward.py::test_rows_with_impossible_times_are_refused",
+        "quiet and stress windows are reported apart, beside the naive and incumbent baselines": "tests/finance/test_walk_forward.py::test_quiet_and_stress_windows_are_reported_apart",
+        "a predictor sees the entity, the date and declared features, and nothing about the label": "tests/finance/test_walk_forward.py::test_a_predictor_sees_nothing_about_the_label",
+        "missing dates, labels or members and unusable predictors block the study": "tests/finance/test_walk_forward.py::test_missing_dates_labels_or_members_block",
+        "a baseline that is constant within each fold has no ranking skill": "tests/finance/test_walk_forward.py::test_a_constant_baseline_has_no_ranking_skill",
+        "too few events or a missing class gives no number": "tests/finance/test_walk_forward.py::test_too_few_events_or_a_missing_class_gives_no_number"
+      }
+    },
+    {
+      "legacy": "test/validation/wallet-credit.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/finance/test_wallet_credit.py"
+      ],
+      "tests": {
+        "published behaviour of 2026.11 at its boundaries, worked out by hand": "tests/finance/test_wallet_credit.py::test_published_behaviour_at_its_boundaries",
+        "no observation, a remembered age alone, or an empty wallet has no score": "tests/finance/test_wallet_credit.py::test_no_observation_has_no_score",
+        "the sample reaches exact ties and every kind of missing input": "tests/finance/test_wallet_credit.py::test_the_sample_reaches_ties_and_every_kind_of_missing_input",
+        "a clone without the pinned commit is refused": "tests/finance/test_wallet_credit.py::test_a_clone_without_the_pinned_commit_is_refused",
+        "the authoritative implementation differs from exact arithmetic only at exact share ties": "tests/finance/test_wallet_credit.py::test_the_authoritative_implementation_differs_only_at_exact_ties",
+        "files changed in the working tree of the clone are never run": "tests/finance/test_wallet_credit.py::test_the_files_come_from_the_commit_and_not_from_the_working_tree"
+      }
+    }
+  ]
+}
