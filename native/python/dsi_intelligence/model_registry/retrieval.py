@@ -5,6 +5,7 @@ It starts nothing and scores nothing. retrieval/ compares the pin with that of i
 
 from __future__ import annotations
 
+from ..core.canonical import digest
 from ..core.errors import fail
 from .documents import Json
 from .registry import Model
@@ -12,11 +13,23 @@ from .registry import Model
 
 def pin(m: Model) -> Json:
     """What an index and a result have to name. model_digest is that of the whole profile, so a changed prefix, pooling or
-    threshold is another model too, and an index has to be built again."""
+    threshold is another model too."""
     if m.kind == "chat":
         fail("usage", "not_a_retrieval_model")
     out = {"name": m.id, "version": str(m.profile["revision"]), "model_digest": m.digest}
     return {**out, "dim": m.profile["retrieval"]["dimension"]} if m.kind == "embed" else out
+
+
+def index_digest(m: Model) -> str:
+    """The digest of everything that can change the vector of a passage. The query prefix, the threshold and the memory cannot, so
+    an index stays usable when only they change. A cache of results needs the pin instead."""
+    if m.kind != "embed":
+        fail("usage", "not_an_embedder")
+    p, r = m.profile, m.profile["retrieval"]
+    return digest({
+        "schema": "dsi.passage-vectors.v1", **{k: p[k] for k in ("weights", "adapter", "runtime")}, **{k: r[k] for k in ("dimension", "text_form", "pooling")},
+        "max_input_tokens": p["serving"]["context_tokens"], "over_limit": p["serving"]["over_limit"],
+    })
 
 
 def settings(m: Model) -> Json:

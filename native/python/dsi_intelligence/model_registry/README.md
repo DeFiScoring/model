@@ -33,7 +33,7 @@ A profile with `"schema": "dsi.retrieval-model-profile.v1"` describes a model of
 
 - A threshold is the result of a calibration, so it has the digest of the questions behind it. Without one it is `null`, and the model can be tried but not qualified.
 - `context_tokens` is the longest input. A longer one has to be refused, and never cut.
-- `retrieval.py` gives the pin and the settings to `retrieval/`. The pin is about the whole profile, so an index has to be built again after every change of it, also of a threshold.
+- `retrieval.py` gives the pin and the settings to `retrieval/`. The pin is about the whole profile, so every change makes stored results stale. `index_digest()` covers only what changes the vector of a passage. The retriever does not compare it yet, so for now an index is built again after every change.
 - The router and `trial` leave these models out: `not_a_chat_model`. Nothing here can start or measure one yet.
 
 ## Files of the operator

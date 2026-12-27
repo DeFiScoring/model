@@ -15,7 +15,7 @@ from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.inference.trials.trial import Settings, refusals
 from dsi_intelligence.model_registry.documents import Catalogue, check
-from dsi_intelligence.model_registry.retrieval import pin, settings
+from dsi_intelligence.model_registry.retrieval import index_digest, pin, settings
 from dsi_intelligence.model_registry.view import routing_entries
 from dsi_intelligence.retrieval.vectors import VECTOR_TEXT, pin_of
 
@@ -80,6 +80,29 @@ def test_every_setting_is_part_of_the_identity(tmp_path: Path, change: dict[str,
     s.profile["retrieval"] |= change
     check("profile", s.profile)
     assert s.id != old
+
+
+def test_an_index_outlives_only_changes_that_cannot_touch_a_vector(tmp_path: Path) -> None:
+    def digest_after(where: str = "", weights: bool = False, runtime: bool = False, **change: Any) -> tuple[str, str]:
+        s = shelf(tmp_path / f"s{len(list(tmp_path.iterdir()))}", "embed")
+        (s.profile[where] if where else s.profile).update(change)
+        s.weights["family"] = "other" if weights else s.weights["family"]
+        s.runtime["version"] = "b2" if runtime else s.runtime["version"]
+        s.profile |= {"weights": digest(s.weights), "runtime": digest(s.runtime)}
+        m = s.open().find("triage-tiny")
+        return index_digest(m), pin(m)["model_digest"]
+
+    index, model = digest_after()
+    for same in (digest_after("retrieval", threshold=None), digest_after("retrieval", query_prefix="q: "), digest_after("serving", memory_bytes=5)):
+        assert same[0] == index and same[1] != model
+    others = [
+        digest_after("retrieval", dimension=6), digest_after("retrieval", pooling="cls"), digest_after("serving", context_tokens=1024), digest_after(weights=True),
+        digest_after(runtime=True),
+    ]
+    assert len({index, *(o[0] for o in others)}) == 6
+    with pytest.raises(DsiError) as e:
+        index_digest(shelf(tmp_path / "rerank", "rerank").open().find("triage-tiny"))
+    assert e.value.code == "not_an_embedder"
 
 
 def test_what_nobody_knows_stops_the_model(tmp_path: Path) -> None:
