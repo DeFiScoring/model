@@ -115,7 +115,7 @@ type WriteAuthority struct {
 
 // NewWriteAuthority lets one writer ask for leases. now is the time of its world.
 func NewWriteAuthority(writer string, now func() int64) WriteAuthority {
-	return WriteAuthority{authoritytest.New(authoritytest.Options{Policy: map[string][]string{writer: {orchestration.OpLease}}, Now: now}), &Leases{now: now, held: map[string]bridge.WriteLease{}}}
+	return WriteAuthority{authoritytest.New(authoritytest.Options{Policy: map[string][]string{writer: {orchestration.OpWrite}}, Now: now}), &Leases{now: now, held: map[string]bridge.WriteLease{}}}
 }
 
 // Leases stands for the write leases of the authority service. Like it, it gives one lease for each worktree and rising numbers.
@@ -128,8 +128,7 @@ type Leases struct {
 
 func (l *Leases) current(x bridge.WriteLease) error {
 	have, ok := l.held[x.Worktree]
-	end, _ := wire.UTCMillis(have.ExpiresAt)
-	if !ok || have.Token != x.Token || l.now() >= end {
+	if !ok || have.Token != x.Token || l.now() >= have.ExpiresAt {
 		return wire.Fail(wire.Refused, "lease_lost")
 	}
 	return nil
@@ -143,7 +142,7 @@ func (l *Leases) Acquire(_ context.Context, q bridge.LeaseRequest) (bridge.Write
 		return bridge.WriteLease{}, wire.Fail(wire.Refused, "worktree_busy")
 	}
 	l.last++
-	x := bridge.WriteLease{Worktree: q.Worktree, Token: l.last, ExpiresAt: wire.FormatUTC(l.now() + q.TTLMS)}
+	x := bridge.WriteLease{Session: q.Session, Worktree: q.Worktree, Token: l.last, ExpiresAt: l.now() + q.TTLMS}
 	l.held[q.Worktree] = x
 	return x, nil
 }
@@ -155,7 +154,7 @@ func (l *Leases) Renew(_ context.Context, x bridge.WriteLease, ttl int64) (bridg
 	if err := l.current(x); err != nil {
 		return bridge.WriteLease{}, err
 	}
-	x.ExpiresAt = wire.FormatUTC(l.now() + ttl)
+	x.ExpiresAt = l.now() + ttl
 	l.held[x.Worktree] = x
 	return x, nil
 }
@@ -407,7 +406,7 @@ func signer(ctx context.Context, w *lifecycle.World, v *operations.View, epoch i
 		e, _ := envelope.(map[string]any)
 		d, _ := e["decision"].(map[string]any)
 		kind, _ := d["kind"].(string)
-		question := bridge.Question{Kind: "review", SubjectKind: "evidence", Subject: subject, Actor: w.Engine.ID, Exclude: v.Author.ID, Epoch: epoch, Envelope: envelope}
+		question := operations.Question{Kind: "review", SubjectKind: "evidence", Subject: subject, Actor: w.Engine.ID, Exclude: v.Author.ID, Epoch: epoch, Envelope: envelope}
 		if kind == "human-approval" {
 			question.Kind, question.SubjectKind = kind, "task"
 		}
@@ -417,7 +416,7 @@ func signer(ctx context.Context, w *lifecycle.World, v *operations.View, epoch i
 			return nil
 		}
 		if r.Ticket != "" {
-			_ = w.Authority.Settle(ctx, r.Ticket, true)
+			_ = w.Authority.Finish(ctx, r.Ticket, true)
 		}
 		if r.DecidedBy == "owner.ola" {
 			return &engineering.Signer{ID: r.DecidedBy, Person: "ola", Kind: "human"}

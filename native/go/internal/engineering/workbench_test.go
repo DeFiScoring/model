@@ -226,7 +226,7 @@ func TestWithoutTheAuthorityNobodyWrites(t *testing.T) {
 		},
 		"grant_expired": func(o *WorkbenchOptions) {
 			o.Authority = authority{Authority: p.writes, authorize: func(g bridge.Grant, err error) (bridge.Grant, error) {
-				g.ExpiresAt = wire.FormatUTC(morning)
+				g.ExpiresAt = morning
 				return g, err
 			}}
 		},

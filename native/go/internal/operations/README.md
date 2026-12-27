@@ -10,7 +10,7 @@
 
 What is different:
 
-- **Authority.** The lifecycle knows only `bridge.Authority`. It asks before each effect, for each review and approval, and once more right before sending. A missing or silent authority is a refusal. Go checks no signature. That is the job of the Rust service, and no Rust service has been connected to this package yet.
+- **Authority.** The lifecycle knows only `operations.Authority`. It asks before each effect, for each review and approval, and once more right before sending. A missing or silent authority is a refusal. Go checks no signature. That is the job of the Rust service (#114), and `Connect` asks it. Reviews are only read. An approval of a person is used up once, and the service hears how it ended. The policy of the service has no operation for the ten effects, so with the real service the first effect stops the workflow for a person (`operation_unknown`).
 - **`AuthorityPort` and `--authority test`.** There is no port to the JavaScript authority. `--authority test` runs the stand-in with the stricter rules listed under "Who checks the signatures". It qualifies nothing.
 - **GitHub.** The simulator is the only service that the executor accepts. A test checks that no HTTP client is linked.
 - **Evaluation runs in parallel.** `--workers N` sets how many workflows run at the same time. The outcome digest does not depend on it.

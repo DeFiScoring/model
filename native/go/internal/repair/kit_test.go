@@ -40,17 +40,23 @@ type granting struct {
 
 func (g *granting) Halted(context.Context) (bool, error) { return false, nil }
 
+func (g *granting) Open(_ context.Context, o bridge.Opening) (bridge.Session, error) {
+	return bridge.Session{Token: "session.one", Actor: o.Actor, Purpose: o.Purpose, Task: o.Task, Epoch: 1}, nil
+}
+func (g *granting) Check(context.Context, bridge.Grant) error                { return nil }
+func (g *granting) Settle(context.Context, bridge.Grant, bridge.Usage) error { return nil }
+
 func (g *granting) Authorize(_ context.Context, a bridge.Action) (bridge.Grant, error) {
 	g.asked.Add(1)
-	return bridge.Grant{ID: "grant.one", ActionDigest: wire.MustDigest(a), ExpiresAt: wire.FormatUTC(g.clock() + 3600_000)}, nil
+	return bridge.Grant{ID: "grant.one", ActionDigest: wire.MustDigest(a), ExpiresAt: g.clock() + 3600_000}, nil
 }
 
 func (g *granting) Acquire(_ context.Context, r bridge.LeaseRequest) (bridge.WriteLease, error) {
-	return bridge.WriteLease{Worktree: r.Worktree, Token: g.token.Add(1), ExpiresAt: wire.FormatUTC(g.clock() + r.TTLMS)}, nil
+	return bridge.WriteLease{Session: r.Session, Worktree: r.Worktree, Token: g.token.Add(1), ExpiresAt: g.clock() + r.TTLMS}, nil
 }
 
 func (g *granting) Renew(_ context.Context, l bridge.WriteLease, ttl int64) (bridge.WriteLease, error) {
-	l.ExpiresAt = wire.FormatUTC(g.clock() + ttl)
+	l.ExpiresAt = g.clock() + ttl
 	return l, nil
 }
 func (g *granting) Accept(context.Context, bridge.WriteLease) error  { return nil }

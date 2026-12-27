@@ -387,27 +387,12 @@ func (d *Dispatcher) CancelAll(ctx context.Context, actor Actor) error {
 	return errors.Join(all...)
 }
 
-// Resolve gives the decision of a person to the store, after the authority granted exactly this use of it. See Store.Resolve.
+// Resolve gives the decision of a person to the store, which has the authority use it up. See Store.Resolve.
 func (d *Dispatcher) Resolve(ctx context.Context, id string, envelope any, effects map[string]any) (t Task, err error) {
 	from := time.Now()
 	defer func() { d.note(id, "resolve", from, err) }()
-	st, err := d.c.Store.Status(ctx, id)
-	if err != nil {
-		return Task{}, err
-	}
-	sum, err := digest(envelope)
-	if err != nil {
-		return Task{}, err
-	}
-	if effects == nil {
-		effects = map[string]any{}
-	}
-	whole, err := digest(map[string]any{"effects": effects, "envelope": sum, "task": st.Task})
-	if err != nil {
-		return Task{}, err
-	}
-	if _, err := d.gate.allow(ctx, bridge.Action{Operation: OpResolve, Actor: d.c.Actor.ID, Subject: id, Key: "resolve", Attempt: int(st.Attempts), InputDigest: whole, Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch}); err != nil {
-		return Task{}, err
+	if why := d.gate.halted(ctx); why != "" {
+		return Task{}, wire.Fail(wire.Refused, why)
 	}
 	t, err = d.c.Store.Resolve(ctx, id, envelope, effects, d.c.Clock())
 	d.poke()

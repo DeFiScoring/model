@@ -204,7 +204,8 @@ func writing(n *atomic.Int64) work {
 func TestTheAuthorityIsAskedBeforeEachStepAndAcceptIsTheLastQuestion(t *testing.T) {
 	t.Parallel()
 	var n atomic.Int64
-	o, fake, r := ready(t, writing(&n))
+	var seen Task
+	o, fake, r := ready(t, func(ctx context.Context, j *Job) (any, error) { seen = j.Task; return writing(&n)(ctx, j) })
 	fake.On = func(_ context.Context, c authoritytest.Call) error {
 		if c.Name == "accept" && must(o.s.Candidate(bg, "task.a"))(t) != nil {
 			t.Error("sealed before the last question")
@@ -216,11 +217,19 @@ func TestTheAuthorityIsAskedBeforeEachStepAndAcceptIsTheLastQuestion(t *testing.
 	}
 	st := must(o.s.Status(bg, "task.a"))(t)
 	equal(t, must(RunTask(bg, r))(t).Task.State, Verified)
-	equal(t, names(fake.Calls("")), strings.Fields("halted halted authorize acquire halted authorize accept halted accept release halted halted"))
-	lease, effect := fake.Calls("authorize")[0].Action, fake.Calls("authorize")[1].Action
-	equal(t, lease, bridge.Action{Operation: OpLease, Actor: writer.ID, Subject: "task.a", Key: "lease", Attempt: 1, InputDigest: wire.MustDigest(doc{"task": st.Task, "worktree": "wt.1"}), Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch})
-	equal(t, effect, bridge.Action{Operation: OpEffect, Actor: writer.ID, Subject: "task.a", Key: "file", Attempt: 1, InputDigest: wire.MustDigest(doc{"input": wire.MustDigest(doc{"a": 1}), "key": "file", "task": "task.a", "token": 1, "worktree": "wt.1"}), Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch})
-	equal(t, fake.Calls("acquire")[0].Asked, bridge.LeaseRequest{Worktree: "wt.1", BaseSHA: st.Task.Target.BaseSHA, TTLMS: 60000})
+	equal(t, names(fake.Calls("")), strings.Fields("halted open acquire authorize authorize accept settle settle halted accept release halted halted"))
+	session := bridge.Session{Token: "session.1", Actor: bridge.Actor(writer), Purpose: "implement", Task: "task.a", Epoch: 1}
+	equal(t, fake.Calls("open")[0].Open, bridge.Opening{Actor: session.Actor, Purpose: "implement", Task: "task.a", TTLMS: 720000})
+	equal(t, fake.Calls("acquire")[0].Asked, bridge.LeaseRequest{Session: session, Worktree: "wt.1", BaseSHA: st.Task.Target.BaseSHA, TTLMS: 60000})
+	work, effect := fake.Calls("authorize")[0].Action, fake.Calls("authorize")[1].Action
+	right := fake.Calls("accept")[0].Lease
+	limits := bridge.Limits{Bytes: 1 << 20, Files: st.Task.Budget.MaxFiles, Lines: st.Task.Budget.MaxChangedLines, WallMS: 600000}
+	input := func(key string, input any) string {
+		return wire.MustDigest(doc{"input": input, "key": key, "task": "task.a", "token": 1, "worktree": "wt.1"})
+	}
+	view := View{Task: seen, Facts: []map[string]any{}}
+	equal(t, work, bridge.Action{Session: session, Operation: "worktree_write", Subject: "task.a", Key: "work", Attempt: 1, InputDigest: input("work", view), Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch, Paths: []string{"worktree/src/a/"}, Lease: &right, Limits: limits})
+	equal(t, effect, bridge.Action{Session: session, Operation: "task_effect", Subject: "task.a", Key: "file", Attempt: 1, InputDigest: input("file", wire.MustDigest(doc{"a": 1})), Revision: st.Task.Target.BaseSHA, Epoch: st.Epoch, Lease: &right, Limits: limits})
 }
 
 func TestNoAuthorityMeansNoWork(t *testing.T) {
@@ -255,8 +264,8 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 		n              int
 		writes, sealed bool
 	}{
-		{"halted", 1, false, false}, {"halted", 2, false, false}, {"authorize", 1, false, false}, {"acquire", 1, false, false}, {"halted", 3, false, false}, {"authorize", 2, false, false},
-		{"accept", 1, true, false}, {"halted", 4, true, false}, {"accept", 2, true, false}, {"halted", 5, true, true}, {"halted", 6, true, true},
+		{"halted", 1, false, false}, {"open", 1, false, false}, {"acquire", 1, false, false}, {"authorize", 1, false, false}, {"authorize", 2, false, false},
+		{"accept", 1, true, false}, {"halted", 2, true, false}, {"accept", 2, true, false}, {"halted", 3, true, true}, {"halted", 4, true, true},
 	} {
 		for way, x := range ways {
 			t.Run(q.name+strconv.Itoa(q.n)+"-"+way, func(t *testing.T) {
@@ -302,9 +311,19 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 	}
 }
 
+// The report of what a step used is not a permission. Without it the authority charges the whole limit.
+func TestALostSettlementStopsNothing(t *testing.T) {
+	t.Parallel()
+	var n atomic.Int64
+	_, fake, r := ready(t, writing(&n))
+	on(fake, "settle", func(context.Context) error { return errors.New("reset") })
+	equal(t, must(RunTask(bg, r))(t).Task.State, Verified)
+	equal(t, []int64{n.Load(), int64(len(fake.Calls("settle")))}, []int64{1, 2})
+}
+
 func TestAnAnswerForSomethingElseStopsTheStep(t *testing.T) {
 	t.Parallel()
-	past := wire.FormatUTC(wall() - 1)
+	past := wall() - 1
 	for name, x := range map[string]struct {
 		change func(*authoritytest.Fake)
 		code   string
@@ -317,7 +336,7 @@ func TestAnAnswerForSomethingElseStopsTheStep(t *testing.T) {
 			f.Grant = func(g bridge.Grant) bridge.Grant { g.ExpiresAt = past; return g }
 		}, "grant_expired"},
 		"endless grant": {func(f *authoritytest.Fake) {
-			f.Grant = func(g bridge.Grant) bridge.Grant { g.ExpiresAt = ""; return g }
+			f.Grant = func(g bridge.Grant) bridge.Grant { g.ExpiresAt = 0; return g }
 		}, "grant_expired"},
 		"other worktree": {func(f *authoritytest.Fake) {
 			f.Lease = func(_ authoritytest.Call, l bridge.WriteLease) bridge.WriteLease { l.Worktree = "wt.2"; return l }
@@ -355,6 +374,9 @@ func TestALostLeaseStopsTheWorkerBeforeItWrites(t *testing.T) {
 		"silent": {func(_ *testing.T, _ *opened, f *authoritytest.Fake) {
 			on(f, "renew", func(ctx context.Context) error { <-ctx.Done(); return nil })
 		}, "authority_timeout"},
+		"grant withdrawn": {func(_ *testing.T, _ *opened, f *authoritytest.Fake) {
+			on(f, "check", func(context.Context) error { return wire.Fail(wire.Refused, "grant_revoked") })
+		}, "grant_revoked"},
 		"other token": {func(_ *testing.T, _ *opened, f *authoritytest.Fake) {
 			f.Change(func() {
 				f.Lease = func(c authoritytest.Call, l bridge.WriteLease) bridge.WriteLease {
@@ -369,7 +391,7 @@ func TestALostLeaseStopsTheWorkerBeforeItWrites(t *testing.T) {
 			f.Change(func() {
 				f.Lease = func(c authoritytest.Call, l bridge.WriteLease) bridge.WriteLease {
 					if c.Name == "renew" {
-						l.ExpiresAt = wire.FormatUTC(wall())
+						l.ExpiresAt = wall()
 					}
 					return l
 				}
@@ -548,11 +570,11 @@ func TestEachTransitionIsOneRecordWithoutInput(t *testing.T) {
 	steps := []string{}
 	for _, x := range seen {
 		steps = append(steps, x.Step)
-		if x.Task != "task.a" || x.Attempt != 1 || x.Trace != seen[0].Trace || x.Outcome != "ok" || x.Step != "authorize_lease" && x.Token != 1 {
+		if x.Task != "task.a" || x.Attempt != 1 || x.Trace != seen[0].Trace || x.Outcome != "ok" || x.Step != "open_session" && x.Token != 1 {
 			t.Errorf("%+v", x)
 		}
 	}
-	equal(t, steps, strings.Fields("authorize_lease lease start acquire_right authorize_effect accept effect work accept seal release_right verification record_verification security record_security"))
+	equal(t, steps, strings.Fields("open_session lease start acquire_right authorize_work authorize_effect accept settle_effect effect work settle_work accept seal release_right verification record_verification security record_security"))
 	if strings.Contains(text.String(), "SYNTHETIC") || strings.Count(text.String(), "\n") != len(seen) {
 		t.Error("wrong log")
 	}

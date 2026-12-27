@@ -29,84 +29,254 @@ func (c Checked) settle(ctx context.Context, recordedIt bool) error {
 }
 
 // trusted opens an envelope. Without Authenticate it is taken as it is.
-func (s *Store) trusted(ctx context.Context, envelope any, purpose string, now int64, id string) (Checked, error) {
+func (s *Store) trusted(ctx context.Context, envelope any, about Asked, now int64) (Checked, error) {
 	if s.authenticate == nil || envelope == nil {
 		return Checked{Value: envelope}, nil
 	}
-	about := Asked{Purpose: purpose, Now: now}
-	if id != "" {
-		t, err := s.Get(ctx, id)
-		if err != nil {
-			return Checked{}, err
-		}
-		about.Task = &AskedTask{t.ID, t.Target.Repo, t.Target.BaseSHA}
-	}
+	about.Now = now
 	return s.authenticate(ctx, envelope, about)
 }
 
 // person opens an approval. One that nobody checked must not pass for a person's decision.
-func (s *Store) person(ctx context.Context, envelope any, now int64, id string) (Checked, error) {
+func (s *Store) person(ctx context.Context, envelope any, now int64, about Asked) (Checked, error) {
 	if s.authenticate == nil {
 		return Checked{}, wire.Fail(wire.Refused, "authenticator_required")
 	}
-	return s.trusted(ctx, envelope, PurposeHuman, now, id)
+	return s.trusted(ctx, envelope, about, now)
 }
 
-// AskAuthority makes an Authenticate function that asks the authority service about each envelope.
+// The operations of the authority that this store acts on.
+const (
+	OpReview  = "task_review"
+	OpResolve = "task_resolve"
+	OpAdopt   = "store_adopt"
+)
+
+// AskReview is what a review of a candidate decides. The receipt is part of it, as it goes to the store, so the signature of the
+// reviewer covers the receipt too. The store adds the authors.
+func AskReview(t Task, kind, candidate string, receipt any) (Asked, error) {
+	var paper any
+	if receipt != nil {
+		sum, err := digest(receipt)
+		if err != nil {
+			return Asked{}, err
+		}
+		paper = sum
+	}
+	a := askAbout(t, OpReview, Subject{candidateKind(t), candidate})
+	var err error
+	a.Purpose = PurposeReview
+	a.Input, err = digest(map[string]any{"kind": kind, "candidate": candidate, "receipt": paper})
+	return a, err
+}
+
+func askAbout(t Task, operation string, subject Subject) Asked {
+	a := Asked{Purpose: PurposeHuman, Operation: operation, Task: &AskedTask{t.ID, t.Target.Repo, t.Target.BaseSHA}, Subject: subject}
+	if subject.Kind == "patch" {
+		a.Patch = &subject.Digest
+	}
+	return a
+}
+
+// involved lists everyone who worked on a task or judged it. The authority compares persons, so two names
+// of one person are one reviewer.
+func involved(c *conn, id string) ([]string, error) {
+	return column(c, "SELECT actor AS id FROM authors WHERE task_id = ? UNION SELECT reviewer FROM reviews WHERE task_id = ? ORDER BY id", id, id)
+}
+
+func askReview(c *conn, r *row, kind string, receipt any) (Asked, error) {
+	a, err := AskReview(r.doc, kind, r.candidate, receipt)
+	if err == nil {
+		a.Authors, err = involved(c, r.doc.ID)
+	}
+	return a, err
+}
+
+func askResolve(c *conn, r *row, effects map[string]any) (Asked, error) {
+	if effects == nil {
+		effects = map[string]any{}
+	}
+	subject := Subject{candidateKind(r.doc), r.candidate}
+	if r.candidate == "" {
+		sum, err := digest(ReturnSubject(r.doc, effects))
+		if err != nil {
+			return Asked{}, err
+		}
+		subject = Subject{"task", sum}
+	}
+	state, err := digest(r.doc)
+	if err != nil {
+		return Asked{}, err
+	}
+	a := askAbout(r.doc, OpResolve, subject)
+	if a.Input, err = digest(map[string]any{"subject": subject, "state": state, "effects": effects}); err == nil {
+		a.Authors, err = involved(c, r.doc.ID)
+	}
+	return a, err
+}
+
+func (s *Store) asking(ctx context.Context, id string, fn func(*conn, *row) (Asked, error)) (a Asked, err error) {
+	err = s.look(ctx, func(c *conn) error {
+		r, err := getRow(c, id)
+		if err == nil {
+			a, err = fn(c, r)
+		}
+		return err
+	})
+	return a, err
+}
+
+// AskResolve is what a person signs to settle a stopped task, with what happened to each open write.
+func (s *Store) AskResolve(ctx context.Context, id string, effects map[string]any) (Asked, error) {
+	return s.asking(ctx, id, func(c *conn, r *row) (Asked, error) { return askResolve(c, r, effects) })
+}
+
+// AskAdoption is what a person signs to take a restored database into use.
+func (s *Store) AskAdoption(ctx context.Context) (Asked, error) {
+	back, err := s.Rollback(ctx)
+	if err != nil {
+		return Asked{}, err
+	}
+	if back == nil {
+		return Asked{}, wire.Fail(wire.Refused, "nothing_was_restored")
+	}
+	sum, err := digest(back)
+	return Asked{Purpose: PurposeHuman, Operation: OpAdopt, Subject: Subject{"evidence", sum}, Input: sum}, err
+}
+
+// unchanged refuses when the facts of the store are not those that the authority was asked about.
+func unchanged(asked, now Asked) error {
+	asked.Now = 0
+	x, err1 := digest(asked)
+	y, err2 := digest(now)
+	if err := either(err1, err2); err != nil {
+		return err
+	}
+	if x != y {
+		return wire.Fail(wire.Drift, "changed_since_the_question")
+	}
+	return nil
+}
+
+// Host names the service that acts on decisions, as the trust policy of the authority knows it.
+type Host struct {
+	Actor   string
+	Purpose string
+	Issue   func(task string) int64 // of a task. 0 is refused by the authority
+	Store   AskedTask               // stands for the store itself when a restored one is adopted
+}
+
+// Request is the form in which the authority is asked, and in which a decision is signed.
+func (h Host) Request(a Asked) bridge.DecisionRequest {
+	about := h.Store
+	if a.Task != nil {
+		about = *a.Task
+	}
+	var issue int64
+	if h.Issue != nil {
+		issue = h.Issue(about.ID)
+	}
+	authors := a.Authors
+	if len(authors) == 0 { // the authority wants a name
+		authors = []string{h.Actor}
+	}
+	return bridge.DecisionRequest{
+		Operation: a.Operation, Audience: "scheduler", Purpose: h.Purpose, Actor: h.Actor, Task: about.ID, Issue: issue, Repo: about.Repo, Revision: about.BaseSHA,
+		InputDigest: a.Input, PatchDigest: a.Patch, Subject: bridge.Subject(a.Subject), Authors: authors,
+	}
+}
+
+// AskAuthority makes an Authenticate function that has the authority use up each signed decision for exactly this change of the store.
 //
-// The envelope is {"value": decision or receipt, "envelope": signed form}. The authority verifies the signed form and says
-// whether it stands for exactly this value: its digest, who decided and the outcome. Go compares the answer and opens nothing.
-// A late answer is a refusal, as everywhere.
-func AskAuthority(a bridge.Authority) Authenticate {
-	g := newGate(a, nil, nil, 0)
+// The authority opens the envelope and returns the decision in it. Go reads no envelope. A receipt has no question of its own: the
+// decision that the authority accepted covers its digest, and the store takes it only from the verifier who signed that decision.
+// When the store has made the change or refused it, the authority is told. A late answer is a refusal, as everywhere.
+func AskAuthority(d bridge.Decisions, h Host) Authenticate {
+	if d == nil {
+		d = bridge.None{}
+	}
+	g := newGate(nil, nil, nil, 0)
 	return func(ctx context.Context, envelope any, about Asked) (Checked, error) {
-		o, _ := envelope.(map[string]any)
-		if len(o) != 2 || o["value"] == nil || o["envelope"] == nil {
-			return Checked{}, wire.Fail(wire.Refused, "envelope_malformed")
-		}
-		value := o["value"]
-		sum, err := digest(value)
-		if err != nil {
-			return Checked{}, err
-		}
-		q := bridge.Question{Kind: about.Purpose, SubjectKind: "value", Subject: sum, About: map[string]any{"at": wire.FormatUTC(about.Now), "task": about.Task}, Envelope: o["envelope"]}
-		var who, outcome string
 		if about.Purpose == PurposeReceipt {
-			var r Receipt
-			if len(wire.Problems("receipt", value)) > 0 || recode(value, &r) != nil {
-				return Checked{}, wire.Fail(wire.Refused, "receipt_required")
-			}
-			who, outcome, q.Exclude = r.Verifier.ID, r.Result, r.Author.ID
-		} else {
-			if len(wire.Problems("decision", value)) > 0 {
-				return Checked{}, wire.Fail(wire.Usage, "invalid_decision")
-			}
-			d := decided(value)
-			who, outcome = d.DecidedBy.ID, d.Outcome
+			return Checked{Value: envelope}, nil
 		}
-		q.Actor = who
-		r, err := ask(ctx, g, func(ctx context.Context) (bridge.Ruling, error) { return g.authority.Verify(ctx, q) })
+		if about.Subject.Digest == "" {
+			return Checked{}, wire.Fail(wire.Refused, "nothing_to_review")
+		}
+		q := h.Request(about)
+		if about.Recorded != nil {
+			if there, err := about.Recorded(ctx); err != nil {
+				return Checked{}, err
+			} else if there {
+				return Checked{}, already(ctx, g, d, h, q)
+			}
+		}
+		begin := func(ctx context.Context) (bridge.Begun, error) { return d.Begin(ctx, q, envelope) }
+		b, err := ask(ctx, g, begin)
+		if err == nil && b.State != bridge.Started {
+			if err = earlier(ctx, g, d, h, b.OpKey); err == nil {
+				b, err = ask(ctx, g, begin)
+			}
+		}
 		if err != nil {
 			return Checked{}, err
 		}
-		out := Checked{Value: value}
-		if r.Ticket != "" {
-			out.Settle = func(ctx context.Context, used bool) error {
-				_, err := ask(ctx, g, func(ctx context.Context) (struct{}, error) {
-					return struct{}{}, g.authority.Settle(ctx, r.Ticket, used)
-				})
-				return err
-			}
+		if b.State != bridge.Started {
+			return Checked{}, wire.Fail(wire.Refused, "decision_"+b.State)
 		}
-		if r.Reason != "" || r.DecidedBy != who || r.Outcome != outcome {
+		out := Checked{Value: b.Ruling.Decision, Settle: func(ctx context.Context, used bool) error { return finished(ctx, g, d, q, b.Ticket, used) }}
+		if _, err := ask(ctx, g, func(ctx context.Context) (struct{}, error) { return struct{}{}, d.Ready(ctx, b.Ticket) }); err != nil {
 			_ = out.settle(ctx, false)
-			if wire.IsReason(r.Reason) {
-				return Checked{}, wire.Fail(wire.Refused, r.Reason)
-			}
-			return Checked{}, wire.Fail(wire.Refused, "ruling_for_something_else")
+			return Checked{}, err
 		}
 		return out, nil
 	}
+}
+
+// earlier looks at a decision that somebody began to use before, and that the store does not have. Without an error it may be tried again.
+func earlier(ctx context.Context, g gate, d bridge.Decisions, h Host, opKey string) error {
+	state, err := ask(ctx, g, func(ctx context.Context) (string, error) { return d.Reconcile(ctx, opKey, bridge.NotDone, h.Actor) })
+	switch {
+	case err != nil:
+		return err
+	case state == "": // whoever began still has time
+		return wire.Fail(wire.Unavailable, "decision_in_progress")
+	case state != bridge.NotDone:
+		return wire.Fail(wire.Refused, "decision_"+state)
+	}
+	return nil
+}
+
+// already is for a change that the store has already: the answer after the change was lost. The authority hears about it now.
+func already(ctx context.Context, g gate, d bridge.Decisions, h Host, q bridge.DecisionRequest) error {
+	var key string
+	state, err := ask(ctx, g, func(ctx context.Context) (state string, err error) {
+		key, state, err = d.Outcome(ctx, q)
+		return state, err
+	})
+	if err == nil && state != "" && state != bridge.Done {
+		_, err = ask(ctx, g, func(ctx context.Context) (string, error) { return d.Reconcile(ctx, key, bridge.Done, h.Actor) })
+	}
+	return either(err, wire.Fail(wire.Refused, "already_reviewed"))
+}
+
+// finished tells the authority how the use of a decision ended. When the answer is lost, it asks what is recorded and tells it again.
+func finished(ctx context.Context, g gate, d bridge.Decisions, q bridge.DecisionRequest, t bridge.Ticket, used bool) error {
+	want := bridge.NotDone
+	if used {
+		want = bridge.Done
+	}
+	finish := func(ctx context.Context) (string, error) { return d.Finish(ctx, t, want) }
+	got, err := ask(ctx, g, finish)
+	if err != nil {
+		if got, err = ask(ctx, g, func(ctx context.Context) (string, error) { _, state, err := d.Outcome(ctx, q); return state, err }); err != nil || got != want {
+			got, err = ask(ctx, g, finish)
+		}
+	}
+	if err == nil && got != want {
+		err = wire.Fail(wire.Drift, "recorded_otherwise")
+	}
+	return err
 }
 
 // Subject names what a decision or a receipt is about.
@@ -394,21 +564,38 @@ func (s *Store) Review(ctx context.Context, id, kind string, given Given, now in
 	if _, err := stamp(now); err != nil {
 		return Task{}, err
 	}
-	decision, err := s.trusted(ctx, given.Decision, PurposeReview, now, id)
+	about, err := s.asking(ctx, id, func(c *conn, r *row) (Asked, error) { return askReview(c, r, kind, given.Receipt) })
 	if err != nil {
 		return Task{}, err
 	}
-	receipt, err := s.trusted(ctx, given.Receipt, PurposeReceipt, now, id)
+	about.Recorded = func(ctx context.Context) (bool, error) { return s.reviewed(ctx, id, kind) }
+	decision, err := s.trusted(ctx, given.Decision, about, now)
+	if err != nil {
+		return Task{}, err
+	}
+	receipt, err := s.trusted(ctx, given.Receipt, Asked{Purpose: PurposeReceipt, Task: about.Task}, now)
 	if err != nil {
 		_ = decision.settle(ctx, false)
 		return Task{}, err
 	}
-	t, err := tx(ctx, s, func(c *conn) (Task, error) { return s.review(c, id, kind, given, decision.Value, receipt.Value, now) })
+	t, err := tx(ctx, s, func(c *conn) (Task, error) {
+		return s.review(c, id, kind, given, decision.Value, receipt.Value, about, now)
+	})
 	used := committed(err)
 	return t, errors.Join(err, decision.settle(ctx, used), receipt.settle(ctx, used))
 }
 
-func (s *Store) review(c *conn, id, kind string, given Given, decision, receipt any, now int64) (Task, error) {
+// reviewed tells whether the store has a review of this kind. There is one for each task and it never changes, so a second reviewer who
+// signs the same question comes too late as well.
+func (s *Store) reviewed(ctx context.Context, id, kind string) (there bool, err error) {
+	err = s.look(ctx, func(c *conn) error {
+		there, err = c.has("SELECT 1 FROM reviews WHERE task_id = ? AND kind = ?", id, kind)
+		return err
+	})
+	return there, err
+}
+
+func (s *Store) review(c *conn, id, kind string, given Given, decision, receipt any, about Asked, now int64) (Task, error) {
 	refuse := func(code string) (Task, error) { return Task{}, wire.Fail(wire.Refused, code) }
 	r, err := getRow(c, id)
 	if err != nil {
@@ -463,6 +650,11 @@ func (s *Store) review(c *conn, id, kind string, given Given, decision, receipt 
 		if err := checkReceipt(c, r, receipt, who); err != nil {
 			return Task{}, err
 		}
+	}
+	if facts, err := askReview(c, r, kind, given.Receipt); err != nil {
+		return Task{}, err
+	} else if err := unchanged(about, facts); err != nil {
+		return Task{}, err
 	}
 	if err := once(c, r, decision, given.Decision); err != nil {
 		return Task{}, err
@@ -596,15 +788,19 @@ func (s *Store) Resolve(ctx context.Context, id string, envelope any, effects ma
 	if _, err := stamp(now); err != nil {
 		return Task{}, err
 	}
-	decision, err := s.person(ctx, envelope, now, id)
+	about, err := s.AskResolve(ctx, id, effects)
 	if err != nil {
 		return Task{}, err
 	}
-	t, err := tx(ctx, s, func(c *conn) (Task, error) { return s.resolve(c, id, envelope, decision.Value, effects, now) })
+	decision, err := s.person(ctx, envelope, now, about)
+	if err != nil {
+		return Task{}, err
+	}
+	t, err := tx(ctx, s, func(c *conn) (Task, error) { return s.resolve(c, id, envelope, decision.Value, about, effects, now) })
 	return t, errors.Join(err, decision.settle(ctx, committed(err)))
 }
 
-func (s *Store) resolve(c *conn, id string, envelope, decision any, effects map[string]any, now int64) (Task, error) {
+func (s *Store) resolve(c *conn, id string, envelope, decision any, about Asked, effects map[string]any, now int64) (Task, error) {
 	r, err := getRow(c, id)
 	if err != nil {
 		return Task{}, err
@@ -658,12 +854,15 @@ func (s *Store) resolve(c *conn, id string, envelope, decision any, effects map[
 		return Task{}, wire.Fail(wire.Refused, why)
 	}
 	who := d.DecidedBy.ID
-	involved, err := column(c, "SELECT actor AS id FROM authors WHERE task_id = ? UNION SELECT reviewer FROM reviews WHERE task_id = ?", id, id)
+	facts, err := askResolve(c, r, effects)
 	if err != nil {
 		return Task{}, err
 	}
-	if slices.ContainsFunc(involved, func(a string) bool { return same(a, who) }) {
+	if slices.ContainsFunc(facts.Authors, func(a string) bool { return same(a, who) }) {
 		return Task{}, wire.Fail(wire.Refused, "not_independent")
+	}
+	if err := unchanged(about, facts); err != nil {
+		return Task{}, err
 	}
 	if err := once(c, r, decision, envelope); err != nil {
 		return Task{}, err

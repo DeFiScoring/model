@@ -163,9 +163,10 @@ type Options struct {
 	Clock     func() int64
 	Tools     Toolchain
 	TaskID    string // "" chooses one from the commit and the failure
-	// Sign returns the envelope that the store can authenticate. The purpose is review or receipt, and the host holds the keys.
+	// Sign returns the envelope that the store can authenticate. The host holds the keys. about is what the value has to be signed for:
+	// orchestration.Host.Request makes the request of the authority from it. A receipt has no question of its own, so it can stay as it is.
 	// Without it reviews are stored as given, and a store that checks signatures refuses them.
-	Sign func(ctx context.Context, value any, purpose string, by orchestration.Actor) (any, error)
+	Sign func(ctx context.Context, value any, about orchestration.Asked, by orchestration.Actor) (any, error)
 	// Behavior runs the old and the new code side by side and returns questions about what changed. Without it the report says that nobody did.
 	Behavior func(ctx context.Context, c Compared) ([]Doubt, error)
 }

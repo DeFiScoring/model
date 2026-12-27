@@ -11,10 +11,17 @@ import (
 
 // The operations that need a grant.
 const (
-	OpLease   = "task_lease"
-	OpEffect  = "task_effect"
-	OpResolve = "task_resolve"
+	// OpWrite is the work of a writer in its worktree.
+	OpWrite = "worktree_write"
+	// OpEffect is a write to anything else. The policy of the authority (#114) has no such operation, so the real service refuses every one.
+	OpEffect = "task_effect"
 )
+
+// PurposeWork is why a writer asks, in the words of the policy.
+const PurposeWork = "implement"
+
+// stepBytes is reserved for what one step writes. Nobody measures it, so all of it is charged.
+const stepBytes = 1 << 20
 
 // gate stands before every consequential step. It passes an action only with a grant for exactly this action that has not ended,
 // and a write lease only for exactly this worktree. No answer, a late answer and a stopped authority are refusals.
@@ -98,17 +105,15 @@ func (g gate) valid(grant bridge.Grant, a bridge.Action) error {
 	if err != nil || grant.ID == "" || grant.ActionDigest != want {
 		return wire.Fail(wire.Refused, "grant_for_something_else")
 	}
-	if end, ok := wire.UTCMillis(grant.ExpiresAt); !ok || g.clock() >= end {
+	if g.clock() >= grant.ExpiresAt {
 		return wire.Fail(wire.Refused, "grant_expired")
 	}
 	return nil
 }
 
-// allow asks for a grant for this action, and checks the answer again, whoever gave it.
+// allow asks for a grant for this action, and checks the answer again, whoever gave it. A stopped authority grants nothing, so there is
+// no question before this one.
 func (g gate) allow(ctx context.Context, a bridge.Action) (bridge.Grant, error) {
-	if why := g.halted(ctx); why != "" {
-		return bridge.Grant{}, wire.Fail(wire.Refused, why)
-	}
 	grant, err := ask(ctx, g, func(ctx context.Context) (bridge.Grant, error) { return g.authority.Authorize(ctx, a) })
 	if err == nil {
 		err = g.valid(grant, a)
@@ -119,12 +124,34 @@ func (g gate) allow(ctx context.Context, a bridge.Action) (bridge.Grant, error) 
 	return grant, nil
 }
 
+// open asks for a session of one actor for one task. Everything that this actor does for the task needs it.
+func (g gate) open(ctx context.Context, o bridge.Opening) (bridge.Session, error) {
+	s, err := ask(ctx, g, func(ctx context.Context) (bridge.Session, error) { return g.authority.Open(ctx, o) })
+	if err != nil {
+		return bridge.Session{}, err
+	}
+	if s.Token == "" || s.Actor != o.Actor || s.Task != o.Task || s.Purpose != o.Purpose {
+		return bridge.Session{}, wire.Fail(wire.Refused, "session_for_something_else")
+	}
+	return s, nil
+}
+
+func (g gate) check(ctx context.Context, grant bridge.Grant) error {
+	_, err := ask(ctx, g, func(ctx context.Context) (struct{}, error) { return struct{}{}, g.authority.Check(ctx, grant) })
+	return err
+}
+
+func (g gate) settle(ctx context.Context, grant bridge.Grant, u bridge.Usage) error {
+	_, err := ask(ctx, g, func(ctx context.Context) (struct{}, error) { return struct{}{}, g.authority.Settle(ctx, grant, u) })
+	return err
+}
+
 // current checks a write lease that the authority gave: this worktree, this token when one is known, and time left.
 func (g gate) current(l bridge.WriteLease, worktree string, token int64) error {
 	if l.Worktree != worktree || l.Token < 1 || token != 0 && l.Token != token {
 		return wire.Fail(wire.Refused, "lease_for_something_else")
 	}
-	if end, ok := wire.UTCMillis(l.ExpiresAt); !ok || g.clock() >= end {
+	if g.clock() >= l.ExpiresAt {
 		return wire.Fail(wire.Refused, "lease_expired")
 	}
 	return nil

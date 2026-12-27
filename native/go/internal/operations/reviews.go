@@ -259,7 +259,7 @@ func about(v *View) About {
 }
 
 // ask returns "" when the authority confirms the envelope, a reason when it does not, and an error when it gave no answer.
-func ask(ctx context.Context, a bridge.Authority, q bridge.Question, s signed) (code, ticket string, err error) {
+func ask(ctx context.Context, a Authority, q Question, s signed) (code, ticket string, err error) {
 	r, err := a.Verify(ctx, q)
 	if err != nil {
 		if bridge.IsRefusal(err) {
@@ -276,10 +276,10 @@ func ask(ctx context.Context, a bridge.Authority, q bridge.Question, s signed) (
 	return "", r.Ticket, nil
 }
 
-// revoked asks whether an account may still review. The bridge has no question for this, so it is one about the account itself
-// (subject_kind "reviewer"). Everything except a clear yes counts as revoked.
-func revoked(ctx context.Context, a bridge.Authority, actor, id string, epoch int64) (bool, error) {
-	r, err := a.Verify(ctx, bridge.Question{Kind: "review", SubjectKind: "reviewer", Subject: wire.MustDigest(map[string]any{"reviewer": id}), Actor: actor, About: About{Reviewer: id}, Epoch: epoch})
+// revoked asks whether an account may still review. The real service (#114) has no command for this, so it is one about the
+// account itself (subject_kind "reviewer"), which is refused there. Everything except a clear yes counts as revoked.
+func revoked(ctx context.Context, a Authority, actor, id string, epoch int64) (bool, error) {
+	r, err := a.Verify(ctx, Question{Kind: "review", SubjectKind: "reviewer", Subject: wire.MustDigest(map[string]any{"reviewer": id}), Actor: actor, About: About{Reviewer: id}, Epoch: epoch})
 	if err != nil {
 		if bridge.IsRefusal(err) {
 			return true, nil
@@ -294,7 +294,7 @@ type Hearing struct {
 	View      *View
 	Envelopes []any // signed decisions as they came in
 	Threads   []Thread
-	Authority bridge.Authority
+	Authority Authority
 	Actor     string // who asks
 	Epoch     int64  // generation of the ledger
 	Now       int64
@@ -319,7 +319,7 @@ func (h Hearing) hear(ctx context.Context, envelope any) (out heard) {
 	at := about(h.View)
 	at.ExcludePerson = h.View.AuthorPerson
 	// The patch digest covers repository, base, paths, modes and bytes. A changed candidate has another one.
-	q := bridge.Question{Kind: "review", SubjectKind: "patch", Subject: h.View.PatchDigest, Actor: h.Actor, About: at, Exclude: h.View.Author.ID, Epoch: h.Epoch, Envelope: envelope}
+	q := Question{Kind: "review", SubjectKind: "patch", Subject: h.View.PatchDigest, Actor: h.Actor, About: at, Exclude: h.View.Author.ID, Epoch: h.Epoch, Envelope: envelope}
 	if out.code, _, out.err = ask(ctx, h.Authority, q, out.s); out.err != nil {
 		return out
 	}
