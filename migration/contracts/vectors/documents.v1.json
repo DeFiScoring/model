@@ -1,0 +1,465 @@
+{
+ "schema": "dsi.vectors.documents.v1",
+ "oracle": "49567db85ca88c7311200e70c33b6c842ade472b",
+ "accepted": [
+  {
+   "name": "null",
+   "text": "null",
+   "strict": null,
+   "canonical": "null",
+   "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+   "pretty": "null\n"
+  },
+  {
+   "name": "true",
+   "text": "true",
+   "strict": null,
+   "canonical": "true",
+   "digest": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+   "pretty": "true\n"
+  },
+  {
+   "name": "empty-text",
+   "text": "\"\"",
+   "strict": null,
+   "canonical": "\"\"",
+   "digest": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+   "pretty": "\"\"\n"
+  },
+  {
+   "name": "empty-array",
+   "text": "[]",
+   "strict": null,
+   "canonical": "[]",
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "pretty": "[]\n"
+  },
+  {
+   "name": "empty-object",
+   "text": "{}",
+   "strict": null,
+   "canonical": "{}",
+   "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "pretty": "{}\n"
+  },
+  {
+   "name": "empty-nested",
+   "text": "{\"a\":[],\"b\":{},\"c\":[{}]}",
+   "strict": null,
+   "canonical": "{\"a\":[],\"b\":{},\"c\":[{}]}",
+   "digest": "bab09cc6eaf6b4ecb7304da6011ce5f786e3dc29ef8dd255e99365c41e23eb32",
+   "pretty": "{\n  \"a\": [],\n  \"b\": {},\n  \"c\": [\n    {}\n  ]\n}\n"
+  },
+  {
+   "name": "space",
+   "text": " \t\r\n{ \"a\" : [ 1 , 2 ] }\n",
+   "strict": null,
+   "canonical": "{\"a\":[1,2]}",
+   "digest": "01530d164d479cf08e26d3b1ad9bdba927120d97e2d057a6d792db778780d720",
+   "pretty": "{\n  \"a\": [\n    1,\n    2\n  ]\n}\n"
+  },
+  {
+   "name": "null-is-not-missing",
+   "text": "{\"a\":null}",
+   "strict": null,
+   "canonical": "{\"a\":null}",
+   "digest": "d091f9c83c091f79652fe8786375b3fe4ce0861a56f5bfbafedbe431877ff0e8",
+   "pretty": "{\n  \"a\": null\n}\n"
+  },
+  {
+   "name": "order",
+   "text": "{\"b\":1,\"a\":2,\"B\":3,\"_\":4,\"\":5}",
+   "strict": null,
+   "canonical": "{\"\":5,\"B\":3,\"_\":4,\"a\":2,\"b\":1}",
+   "digest": "dfba262200fbfcba41b45c65db8924d5cfe6ed9789a66095c2c9037a131afaef",
+   "pretty": "{\n  \"\": 5,\n  \"B\": 3,\n  \"_\": 4,\n  \"a\": 2,\n  \"b\": 1\n}\n"
+  },
+  {
+   "name": "order-utf16-units",
+   "text": "{\"\\ue000\":1,\"\\ud83d\\ude00\":2,\"z\":3,\"\\uffff\":4}",
+   "strict": null,
+   "canonical": "{\"z\":3,\"\ud83d\ude00\":2,\"\ue000\":1,\"\uffff\":4}",
+   "digest": "9556163b2d42dcb27fc75b93cc2766f3ec8277f3b35cd129a343ae0989f999a7",
+   "pretty": "{\n  \"z\": 3,\n  \"\ud83d\ude00\": 2,\n  \"\ue000\": 1,\n  \"\uffff\": 4\n}\n"
+  },
+  {
+   "name": "order-array-index",
+   "text": "{\"10\":1,\"9\":2,\"a\":3,\"01\":4,\"-1\":5,\"4294967295\":6,\"4294967294\":7,\"1.5\":8}",
+   "strict": null,
+   "canonical": "{\"-1\":5,\"01\":4,\"1.5\":8,\"10\":1,\"4294967294\":7,\"4294967295\":6,\"9\":2,\"a\":3}",
+   "digest": "bc73a8ce9e72c165a0ae222b387493514d43b41bc00d6047d82cab36425a72e9",
+   "pretty": "{\n  \"9\": 2,\n  \"10\": 1,\n  \"4294967294\": 7,\n  \"-1\": 5,\n  \"01\": 4,\n  \"1.5\": 8,\n  \"4294967295\": 6,\n  \"a\": 3\n}\n"
+  },
+  {
+   "name": "name-proto",
+   "text": "{\"__proto__\":{\"a\":1},\"constructor\":2}",
+   "strict": null,
+   "canonical": "{\"__proto__\":{\"a\":1},\"constructor\":2}",
+   "digest": "c0a3fca668d9d0cb37e0be9cfa43519b2b84f5be3d98be476916ed77eef14d15",
+   "pretty": "{\n  \"__proto__\": {\n    \"a\": 1\n  },\n  \"constructor\": 2\n}\n"
+  },
+  {
+   "name": "not-normalized",
+   "text": "[\"\\u00e9\",\"e\\u0301\"]",
+   "strict": null,
+   "canonical": "[\"\u00e9\",\"e\u0301\"]",
+   "digest": "4f9aefe2a56dde33aa0522021cb5e8692f35b700043dbee664b3611e2b92f724",
+   "pretty": "[\n  \"\u00e9\",\n  \"e\u0301\"\n]\n"
+  },
+  {
+   "name": "escapes",
+   "text": "\"\\u0000\\u0001\\b\\t\\n\\u000b\\f\\r\\u001f\\u007f\\u0080\\\"\\\\\\/\"",
+   "strict": null,
+   "canonical": "\"\\u0000\\u0001\\b\\t\\n\\u000b\\f\\r\\u001f\u007f\u0080\\\"\\\\/\"",
+   "digest": "859f4393b9fbfea939e007b9a0ecda15ed1a737f3e334bc931c8a2d2fe2f7c4c",
+   "pretty": "\"\\u0000\\u0001\\b\\t\\n\\u000b\\f\\r\\u001f\u007f\u0080\\\"\\\\/\"\n"
+  },
+  {
+   "name": "line-separators",
+   "text": "\"\\u2028\\u2029\"",
+   "strict": null,
+   "canonical": "\"\u2028\u2029\"",
+   "digest": "e3a0e2262ac7790f4df36b522a8fbdd4ee3370d568eb15dc25c5f1775f14ed6c",
+   "pretty": "\"\u2028\u2029\"\n"
+  },
+  {
+   "name": "emoji",
+   "text": "\"\\ud83d\\ude80 \u2764\ufe0f \ud83d\ude80\"",
+   "strict": null,
+   "canonical": "\"\ud83d\ude80 \u2764\ufe0f \ud83d\ude80\"",
+   "digest": "b73ab95787307f61deb58cd869c950e83db73d4589503a15e373685031481431",
+   "pretty": "\"\ud83d\ude80 \u2764\ufe0f \ud83d\ude80\"\n"
+  },
+  {
+   "name": "integer-safe",
+   "text": "[0,1,-1,9007199254740991,-9007199254740991]",
+   "strict": null,
+   "canonical": "[0,1,-1,9007199254740991,-9007199254740991]",
+   "digest": "3fb2e7f7f27e956bb936d78c13514cd21af6c7b32d370de937ceafbd01005d88",
+   "pretty": "[\n  0,\n  1,\n  -1,\n  9007199254740991,\n  -9007199254740991\n]\n"
+  },
+  {
+   "name": "integer-forms",
+   "text": "[1.0,10e-1,1E2,100e-2,-0,-0.0,0e5]",
+   "strict": null,
+   "canonical": "[1,1,100,1,0,0,0]",
+   "digest": "23456e2def74eee5322647a5da25cfff5724d9506920adfaaf1de9a3305c0adc",
+   "pretty": "[\n  1,\n  1,\n  100,\n  1,\n  0,\n  0,\n  0\n]\n"
+  },
+  {
+   "name": "fraction",
+   "text": "[0.1,0.25,1.5,-2.75,123456.789,0.30000000000000004]",
+   "strict": null,
+   "canonical": "[0.1,0.25,1.5,-2.75,123456.789,0.30000000000000004]",
+   "digest": "1ca5ecbc2a0cc350b1ce93a1a60bcee63de1c9d9b264ad1a423b401aac1e7c0a",
+   "pretty": "[\n  0.1,\n  0.25,\n  1.5,\n  -2.75,\n  123456.789,\n  0.30000000000000004\n]\n"
+  },
+  {
+   "name": "fraction-tie",
+   "text": "[2051889818556.2812,844881044507240.2,83917143298907.12,-2051889818556.2812]",
+   "strict": null,
+   "canonical": "[2051889818556.2812,844881044507240.2,83917143298907.12,-2051889818556.2812]",
+   "digest": "43e8dab27fdabde4c0a15e29c5da972fefd0d012bcb3b3bd2a86424d9b7a150a",
+   "pretty": "[\n  2051889818556.2812,\n  844881044507240.2,\n  83917143298907.12,\n  -2051889818556.2812\n]\n"
+  },
+  {
+   "name": "small",
+   "text": "[0.000001,0.0000012,1e-7,1.5e-7,5e-324,2.2250738585072014e-308]",
+   "strict": null,
+   "canonical": "[0.000001,0.0000012,1e-7,1.5e-7,5e-324,2.2250738585072014e-308]",
+   "digest": "0af933cc1dd427f05bfdd83928e36879a1746e8aca11ff1f8c00c798c47c0bf1",
+   "pretty": "[\n  0.000001,\n  0.0000012,\n  1e-7,\n  1.5e-7,\n  5e-324,\n  2.2250738585072014e-308\n]\n"
+  },
+  {
+   "name": "integer-above-safe",
+   "text": "9007199254740992",
+   "strict": "unsafe_integer",
+   "canonical": "9007199254740992",
+   "digest": "c681da39d7273a6a24c15c9cac3a75526ff2ecf8ba4ee60346a0c70c8163bdb2",
+   "pretty": "9007199254740992\n"
+  },
+  {
+   "name": "integer-below-safe",
+   "text": "-9007199254740992",
+   "strict": "unsafe_integer",
+   "canonical": "-9007199254740992",
+   "digest": "83e109bfd7fb4984b47a46f363627c18dbbd7e57e36b05a04cd162d304df72e9",
+   "pretty": "-9007199254740992\n"
+  },
+  {
+   "name": "integer-loses-digits",
+   "text": "9007199254740993",
+   "strict": "unsafe_integer",
+   "canonical": "9007199254740992",
+   "digest": "c681da39d7273a6a24c15c9cac3a75526ff2ecf8ba4ee60346a0c70c8163bdb2",
+   "pretty": "9007199254740992\n"
+  },
+  {
+   "name": "integer-exponent",
+   "text": "1e21",
+   "strict": "unsafe_integer",
+   "canonical": "1e+21",
+   "digest": "241c4643fa70b1dcde1205b71be4e3bebb17e9f880c8e1a33d0ead6c27271d3c",
+   "pretty": "1e+21\n"
+  },
+  {
+   "name": "integer-large",
+   "text": "[100000000000000000000,123456789012345680000,1e20,1.2e21,1e300]",
+   "strict": "unsafe_integer",
+   "canonical": "[100000000000000000000,123456789012345680000,100000000000000000000,1.2e+21,1e+300]",
+   "digest": "8f371a41456502bca18a5e90e41b6ea7b4361595e09b5d1cd342aa762ccfc6d5",
+   "pretty": "[\n  100000000000000000000,\n  123456789012345680000,\n  100000000000000000000,\n  1.2e+21,\n  1e+300\n]\n"
+  },
+  {
+   "name": "double-largest",
+   "text": "1.7976931348623157e308",
+   "strict": "unsafe_integer",
+   "canonical": "1.7976931348623157e+308",
+   "digest": "c2784e1abd6317452708f3fbf9641c16b959561bc621a1d408c23a20aa2cb585",
+   "pretty": "1.7976931348623157e+308\n"
+  },
+  {
+   "name": "fraction-loses-digits",
+   "text": "0.1234567890123456789",
+   "strict": "inexact_number",
+   "canonical": "0.12345678901234568",
+   "digest": "162d0205331896193ea0b09a9bf973bb64188453dde74ac35b7749b1447973a3",
+   "pretty": "0.12345678901234568\n"
+  },
+  {
+   "name": "fraction-lost",
+   "text": "1.00000000000000000000001",
+   "strict": "inexact_number",
+   "canonical": "1",
+   "digest": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+   "pretty": "1\n"
+  },
+  {
+   "name": "underflow",
+   "text": "1e-400",
+   "strict": "number_out_of_range",
+   "canonical": "0",
+   "digest": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+   "pretty": "0\n"
+  },
+  {
+   "name": "overflow",
+   "text": "1e400",
+   "strict": "number_out_of_range",
+   "canonical": null,
+   "digest": null,
+   "pretty": null
+  },
+  {
+   "name": "name-twice",
+   "text": "{\"a\":1,\"a\":2}",
+   "strict": "duplicate_name",
+   "canonical": "{\"a\":2}",
+   "digest": "7e8059f495589fcd981232cc11d00b00da3802c01d688fa1cf1f6bed6e5bb33c",
+   "pretty": "{\n  \"a\": 2\n}\n"
+  },
+  {
+   "name": "name-twice-escaped",
+   "text": "{\"a\":1,\"\\u0061\":2}",
+   "strict": "duplicate_name",
+   "canonical": "{\"a\":2}",
+   "digest": "7e8059f495589fcd981232cc11d00b00da3802c01d688fa1cf1f6bed6e5bb33c",
+   "pretty": "{\n  \"a\": 2\n}\n"
+  },
+  {
+   "name": "surrogate-high",
+   "text": "\"\\ud800\"",
+   "strict": "lone_surrogate",
+   "canonical": "\"\\ud800\"",
+   "digest": "8c0c59dd0d275aadcd462a5fe12eb352cbdfeaf961eae4f85a4660521df7d2f5",
+   "pretty": "\"\\ud800\"\n"
+  },
+  {
+   "name": "surrogate-low",
+   "text": "\"\\udc00\"",
+   "strict": "lone_surrogate",
+   "canonical": "\"\\udc00\"",
+   "digest": "353c7370beca95e64c258c908edac60c2ab30d355ca1b5b7fc31c5bce4a4c65a",
+   "pretty": "\"\\udc00\"\n"
+  },
+  {
+   "name": "surrogate-reversed",
+   "text": "\"\\ude00\\ud83d\"",
+   "strict": "lone_surrogate",
+   "canonical": "\"\\ude00\\ud83d\"",
+   "digest": "cb91344a6d81e322394ff40c42c8ce0564018477448256a47bf611ed63dfe1e9",
+   "pretty": "\"\\ude00\\ud83d\"\n"
+  },
+  {
+   "name": "surrogate-in-name",
+   "text": "{\"\\ud800\":1}",
+   "strict": "lone_surrogate",
+   "canonical": "{\"\\ud800\":1}",
+   "digest": "02724f63cc02840d4a3eaa7063b83466eb5a385438138fdbdd235c86874d8ff7",
+   "pretty": "{\n  \"\\ud800\": 1\n}\n"
+  },
+  {
+   "name": "depth-64",
+   "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "strict": null,
+   "canonical": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "digest": "b3ff3b51ce17ef2a2a68203329ff0e73738c07df874044149c283b28841a0035",
+   "pretty": "[\n  [\n    [\n      [\n        [\n          [\n            [\n              [\n                [\n                  [\n                    [\n                      [\n                        [\n                          [\n                            [\n                              [\n                                [\n                                  [\n                                    [\n                                      [\n                                        [\n                                          [\n                                            [\n                                              [\n                                                [\n                                                  [\n                                                    [\n                                                      [\n                                                        [\n                                                          [\n                                                            [\n                                                              [\n                                                                [\n                                                                  [\n                                                                    [\n                                                                      [\n                                                                        [\n                                                                          [\n                                                                            [\n                                                                              [\n                                                                                [\n                                                                                  [\n                                                                                    [\n                                                                                      [\n                                                                                        [\n                                                                                          [\n                                                                                            [\n                                                                                              [\n                                                                                                [\n                                                                                                  [\n                                                                                                    [\n                                                                                                      [\n                                                                                                        [\n                                                                                                          [\n                                                                                                            [\n                                                                                                              [\n                                                                                                                [\n                                                                                                                  [\n                                                                                                                    [\n                                                                                                                      [\n                                                                                                                        [\n                                                                                                                          [\n                                                                                                                            [\n                                                                                                                              []\n                                                                                                                            ]\n                                                                                                                          ]\n                                                                                                                        ]\n                                                                                                                      ]\n                                                                                                                    ]\n                                                                                                                  ]\n                                                                                                                ]\n                                                                                                              ]\n                                                                                                            ]\n                                                                                                          ]\n                                                                                                        ]\n                                                                                                      ]\n                                                                                                    ]\n                                                                                                  ]\n                                                                                                ]\n                                                                                              ]\n                                                                                            ]\n                                                                                          ]\n                                                                                        ]\n                                                                                      ]\n                                                                                    ]\n                                                                                  ]\n                                                                                ]\n                                                                              ]\n                                                                            ]\n                                                                          ]\n                                                                        ]\n                                                                      ]\n                                                                    ]\n                                                                  ]\n                                                                ]\n                                                              ]\n                                                            ]\n                                                          ]\n                                                        ]\n                                                      ]\n                                                    ]\n                                                  ]\n                                                ]\n                                              ]\n                                            ]\n                                          ]\n                                        ]\n                                      ]\n                                    ]\n                                  ]\n                                ]\n                              ]\n                            ]\n                          ]\n                        ]\n                      ]\n                    ]\n                  ]\n                ]\n              ]\n            ]\n          ]\n        ]\n      ]\n    ]\n  ]\n]\n"
+  },
+  {
+   "name": "depth-65",
+   "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "strict": "nested_too_deep",
+   "canonical": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "digest": "d3ee90dfd8c7ae285b99965bc228314571a3a09deb168b69aa871a2d5bcef236",
+   "pretty": "[\n  [\n    [\n      [\n        [\n          [\n            [\n              [\n                [\n                  [\n                    [\n                      [\n                        [\n                          [\n                            [\n                              [\n                                [\n                                  [\n                                    [\n                                      [\n                                        [\n                                          [\n                                            [\n                                              [\n                                                [\n                                                  [\n                                                    [\n                                                      [\n                                                        [\n                                                          [\n                                                            [\n                                                              [\n                                                                [\n                                                                  [\n                                                                    [\n                                                                      [\n                                                                        [\n                                                                          [\n                                                                            [\n                                                                              [\n                                                                                [\n                                                                                  [\n                                                                                    [\n                                                                                      [\n                                                                                        [\n                                                                                          [\n                                                                                            [\n                                                                                              [\n                                                                                                [\n                                                                                                  [\n                                                                                                    [\n                                                                                                      [\n                                                                                                        [\n                                                                                                          [\n                                                                                                            [\n                                                                                                              [\n                                                                                                                [\n                                                                                                                  [\n                                                                                                                    [\n                                                                                                                      [\n                                                                                                                        [\n                                                                                                                          [\n                                                                                                                            [\n                                                                                                                              [\n                                                                                                                                []\n                                                                                                                              ]\n                                                                                                                            ]\n                                                                                                                          ]\n                                                                                                                        ]\n                                                                                                                      ]\n                                                                                                                    ]\n                                                                                                                  ]\n                                                                                                                ]\n                                                                                                              ]\n                                                                                                            ]\n                                                                                                          ]\n                                                                                                        ]\n                                                                                                      ]\n                                                                                                    ]\n                                                                                                  ]\n                                                                                                ]\n                                                                                              ]\n                                                                                            ]\n                                                                                          ]\n                                                                                        ]\n                                                                                      ]\n                                                                                    ]\n                                                                                  ]\n                                                                                ]\n                                                                              ]\n                                                                            ]\n                                                                          ]\n                                                                        ]\n                                                                      ]\n                                                                    ]\n                                                                  ]\n                                                                ]\n                                                              ]\n                                                            ]\n                                                          ]\n                                                        ]\n                                                      ]\n                                                    ]\n                                                  ]\n                                                ]\n                                              ]\n                                            ]\n                                          ]\n                                        ]\n                                      ]\n                                    ]\n                                  ]\n                                ]\n                              ]\n                            ]\n                          ]\n                        ]\n                      ]\n                    ]\n                  ]\n                ]\n              ]\n            ]\n          ]\n        ]\n      ]\n    ]\n  ]\n]\n"
+  }
+ ],
+ "refused": [
+  {
+   "name": "empty",
+   "base64": "",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "only-space",
+   "base64": "IAo=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "cut",
+   "base64": "eyJhIjox",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "cut-text",
+   "base64": "ImE=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "cut-escape",
+   "base64": "Ilx1MTIi",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "escape-with-sign",
+   "base64": "Ilx1KzEyMyI=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "escape-unknown",
+   "base64": "Ilx4NDEi",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "control-character",
+   "base64": "ImEKYiI=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "two-values",
+   "base64": "MSAy",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "comma-at-end",
+   "base64": "WzEsXQ==",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "comma-at-end-of-object",
+   "base64": "eyJhIjoxLH0=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "name-without-quotes",
+   "base64": "e2E6MX0=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "single-quotes",
+   "base64": "J2En",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "comment",
+   "base64": "MSAvLyBvbmU=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "leading-zero",
+   "base64": "MDE=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "plus",
+   "base64": "KzE=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "no-digit-before-point",
+   "base64": "LjU=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "no-digit-after-point",
+   "base64": "MS4=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "no-exponent",
+   "base64": "MWU=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "not-a-number",
+   "base64": "TmFO",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "infinity",
+   "base64": "LUluZmluaXR5",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "hexadecimal",
+   "base64": "MHgxMA==",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "wrong-case",
+   "base64": "VHJ1ZQ==",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "other-space",
+   "base64": "wqAx",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "byte-order-mark",
+   "base64": "77u/MQ==",
+   "strict": "byte_order_mark"
+  },
+  {
+   "name": "byte-ff",
+   "base64": "Iv8i",
+   "strict": "invalid_utf8"
+  },
+  {
+   "name": "overlong",
+   "base64": "IsCvIg==",
+   "strict": "invalid_utf8"
+  },
+  {
+   "name": "surrogate-bytes",
+   "base64": "Iu2ggCI=",
+   "strict": "invalid_utf8"
+  },
+  {
+   "name": "cut-character",
+   "base64": "IuKC",
+   "strict": "invalid_utf8"
+  }
+ ]
+}

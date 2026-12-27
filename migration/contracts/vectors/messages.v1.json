@@ -1,0 +1,354 @@
+{
+ "schema": "dsi.vectors.messages.v1",
+ "oracle": "49567db85ca88c7311200e70c33b6c842ade472b",
+ "cases": [
+  {
+   "message": "process-request",
+   "name": "request",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": []
+  },
+  {
+   "message": "process-request",
+   "name": "request-with-revision",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": []
+  },
+  {
+   "message": "process-request",
+   "name": "input-null",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": null,
+    "input_digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "deadline_ms": 5000
+   },
+   "problems": []
+  },
+  {
+   "message": "process-request",
+   "name": "input-missing",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/:required"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "next-version",
+   "value": {
+    "schema": "dsi.process-request.v2",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/schema:const"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "unknown-field",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000,
+    "authorized": true
+   },
+   "problems": [
+    "schema:/:additionalProperties"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "input-changed",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 3]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "rule:input_digest_mismatch"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "no-deadline",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 0
+   },
+   "problems": [
+    "schema:/deadline_ms:minimum"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "deadline-too-long",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 3600001
+   },
+   "problems": [
+    "schema:/deadline_ms:maximum"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "short-revision",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": "aaaaaaa",
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/revision:anyOf",
+    "schema:/revision:pattern",
+    "schema:/revision:type"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "bad-command",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "../sh",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/command:pattern"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "answer",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": [
+     1,
+     2
+    ],
+    "output_digest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "error": null
+   },
+   "problems": []
+  },
+  {
+   "message": "process-response",
+   "name": "answer-null",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": null,
+    "output_digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "error": null
+   },
+   "problems": []
+  },
+  {
+   "message": "process-response",
+   "name": "answer-changed",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": [
+     1,
+     3
+    ],
+    "output_digest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "error": null
+   },
+   "problems": [
+    "rule:output_digest_mismatch"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "answer-without-digest",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": [
+     1,
+     2
+    ],
+    "output_digest": null,
+    "error": null
+   },
+   "problems": [
+    "rule:output_digest_mismatch"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "failure",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": null,
+    "output_digest": null,
+    "error": {
+     "kind": "refused",
+     "code": "not_allowed"
+    }
+   },
+   "problems": []
+  },
+  {
+   "message": "process-response",
+   "name": "failure-with-output",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": 1,
+    "output_digest": null,
+    "error": {
+     "kind": "refused",
+     "code": "not_allowed"
+    }
+   },
+   "problems": [
+    "rule:error_with_output"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "failure-of-unknown-kind",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": null,
+    "output_digest": null,
+    "error": {
+     "kind": "retry",
+     "code": "a"
+    }
+   },
+   "problems": [
+    "schema:/error/kind:enum",
+    "schema:/error:anyOf",
+    "schema:/error:type"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "failure-with-text",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": null,
+    "output_digest": null,
+    "error": {
+     "kind": "failed",
+     "code": "a",
+     "message": "x"
+    }
+   },
+   "problems": [
+    "schema:/error:additionalProperties",
+    "schema:/error:anyOf",
+    "schema:/error:type"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "next-version",
+   "value": {
+    "schema": "dsi.process-response.v2",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": [
+     1,
+     2
+    ],
+    "output_digest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "error": null
+   },
+   "problems": [
+    "schema:/schema:const"
+   ]
+  }
+ ]
+}
