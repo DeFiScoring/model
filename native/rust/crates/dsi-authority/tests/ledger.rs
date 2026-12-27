@@ -440,6 +440,24 @@ fn an_operation_that_the_policy_does_not_name_is_not_allowed() {
 }
 
 #[test]
+fn each_step_of_the_lifecycle_has_its_own_operation_for_a_person() {
+    let steps = ["release_decide", "workflow_restart", "workflow_rollback", "workflow_close", "lifecycle_restart", "lifecycle_adopt"];
+    let listed: Vec<_> = OPERATIONS.iter().filter(|o| o.audience == "operations").map(|o| (o.name, o.person)).collect();
+    assert_eq!(listed, steps.map(|s| (s, true)));
+}
+
+#[test]
+fn no_model_closes_a_gap_whatever_the_policy_says() {
+    let w = W::with(T0, |p| {
+        p["operations"]["gap_close"]["reviewer_roles"] = json!([REVIEWER]);
+        p["issuers"]["issuer-model"]["audiences"].as_array_mut().unwrap().push(json!("research"));
+    });
+    let r = ask("gap_close");
+    let e = w.sign(&r, model());
+    assert_eq!(start(&w.ledger(), &e, &r), "reviewer_not_allowed");
+}
+
+#[test]
 fn an_abstention_is_signed_says_nothing_in_favour_and_is_no_review() {
     let w = W::new();
     let l = w.ledger();
