@@ -1,0 +1,36 @@
+# The core without Node (#110): build, install, the removal of JavaScript and the way back, in an image that has no Node.
+name: Native core
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-core-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  core:
+    name: Native core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IMAGE: rust:1.97.0-trixie@sha256:b92b8c8574f8f3b207fcb0912fb3e2de4041580b5934d90312d53938c9a038a9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image holds Rust, Git and Python.
+      - name: Fetch Rust packages and the image
+        run: |
+          cargo fetch --locked --manifest-path native/rust/Cargo.toml
+          docker pull --quiet "$IMAGE"
+      - name: Build, test, install and rehearse without Node and without a network
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$HOME/.cargo/registry:/packages:ro" \
+            "$IMAGE" /repo/migration/core.sh

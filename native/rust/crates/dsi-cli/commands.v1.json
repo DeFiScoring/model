@@ -1,6 +1,6 @@
 {
   "schema": "dsi.commands.v1",
-  "note": "Every command of the JavaScript version at the baseline, in the order of its help. A pending command is refused and never passed to JavaScript.",
+  "note": "Every command of the JavaScript version at the reference commit, in the order of its help. A pending command is refused and never passed to JavaScript.",
   "programs": {
     "dsi": "rust",
     "dsi-engineering": "go",
@@ -9,7 +9,7 @@
   "commands": [
     {
       "name": "ask",
-      "summary": "Read-only question: ask --revision SHA --release ID|none --path PATH [--as-of T] [--proposal REV] [--backend FILE] [--json] QUESTION",
+      "summary": "Read-only question: ask --revision SHA --release ID|none [--as-of T] [--exclusion FILE] [--knowledge FILE] [--path PATH [--proposal REV]] [--backend FILE | --routed [--specialist NAME] [--backends FILE] [--no-review] [--tokens N] [--seconds N] [--memory-bytes N]] [--json] QUESTION",
       "issue": 119,
       "legacy": "src/assistant/command.mjs",
       "program": "dsi-intelligence",
@@ -137,7 +137,7 @@
     },
     {
       "name": "retrieval",
-      "summary": "Compare retrieval arms on the synthetic development set: retrieval bench [--website DIR] [--models FILE.json] [--rows] | retrieval scenarios [--rows] | retrieval independent [--rows] | retrieval scale [--passages N]",
+      "summary": "Compare retrieval arms on the synthetic development set: retrieval bench [--models FILE.json] [--rows] | retrieval scenarios [--rows] | retrieval independent [--rows] | retrieval scale [--passages N]",
       "issue": 118,
       "legacy": "src/retrieval/command.mjs",
       "program": "dsi-intelligence",
