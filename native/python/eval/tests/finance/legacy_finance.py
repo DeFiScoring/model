@@ -212,11 +212,13 @@ def _morpho_result(row, state, a):
 
 
 def unread(row):
-    """Inputs that the old functions cannot express: they take read values only."""
+    """Inputs that the old functions cannot express: they take read values only, and a feed answer that is negative on chain
+    (above the largest int256) is a normal number for them. The oracle refuses it.
+    """
     q = row["input"]
     if row["family"] == "measure.exposure":
         return any(h["group"] is None or h["value"] is None for h in q["holdings"])
-    return row["family"] == "morpho.oracle_price" and any(f["status"] != "observed" for s in q.values() for f in s["feeds"])
+    return row["family"] == "morpho.oracle_price" and any(f["status"] != "observed" or int(f["answer"]) > 2**255 - 1 for s in q.values() for f in s["feeds"])
 
 
 def answers(rows):

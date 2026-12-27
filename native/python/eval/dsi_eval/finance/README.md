@@ -73,6 +73,8 @@ Each file is JSON Lines in UTF-8: one object per line, at most 1 MiB. The order 
 | `stress.cascade` | `price`, `shock`, `oracle`, `positions`, `bids`, `max_rounds` | None, exact |
 | `stress.break_even_cascade` | The same and `bonus`, `close_factor`, `depth_lost`, `min_repay` | None, exact |
 
+In `morpho.oracle_price` a feed is a Chainlink feed, and its answer is an `int256`. An observed answer above 2^255 - 1 is negative for the contract, so it is `refused` with `invalid_price`, on either side and before any other finding. An answer that was not observed is not judged.
+
 The docstring of each file in `oracle/` says where its formulas come from. Generate a few cases to see every field.
 
 The two cascades differ on purpose. `stress.cascade` is a textbook rule in which liquidators also sell at a loss. `stress.break_even_cascade` follows the rules of the risk laboratory. It was written from their description, not blind, and is weaker evidence.
