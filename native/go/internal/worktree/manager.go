@@ -11,18 +11,17 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/DeFiScoring/model/native/go/internal/bridge"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
-// OpExecute is the operation that the authority grants before each execution.
-const OpExecute = "sandbox_execute"
-
 // Manager keeps the trees below one private directory: <name>/lease.json and <name>/<token>. The name is a digest of the worktree ID.
 // Each lease has a directory of its own, so a late worker of an older lease never writes into the tree of the next one.
-type Manager struct{ dir string }
+type Manager struct {
+	dir      string
+	LeaveOut []string // folders of the repository that no agent may see. The host gives the same ones to the runner
+}
 
 // NewManager uses a directory, for example wire.StoreDir("worktrees", env). It creates it when it does not exist.
 func NewManager(dir string) (*Manager, error) {
@@ -32,7 +31,7 @@ func NewManager(dir string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, wire.Fail(wire.Unavailable, "state_dir_not_writable")
 	}
-	return &Manager{dir}, nil
+	return &Manager{dir: dir}, nil
 }
 
 // journal says whose tree this is. It is written before the tree, so a crash in between is noticed.
@@ -131,13 +130,13 @@ func remove(dir string) error {
 type Tree struct {
 	Dir        string // absolute. Files only, without a Git directory
 	BaseDigest string
-	Masked     []string // files of the commit that were left out because of their names
+	Masked     []string // files of the commit that were left out
 
 	m      *Manager
 	job    *orchestration.Job
 	place  string
 	token  int64
-	base   map[string]File
+	base   Revision
 	mu     sync.Mutex
 	busy   bool
 	closed bool
@@ -149,7 +148,7 @@ func (m *Manager) Open(ctx context.Context, job *orchestration.Job, repo gitread
 	if err := job.Covered(ctx); err != nil {
 		return nil, err
 	}
-	rev, err := ReadRevision(ctx, repo, job.Task.Target.BaseSHA)
+	rev, err := ReadRevision(ctx, repo, job.Task.Target.BaseSHA, m.LeaveOut)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +173,7 @@ func (m *Manager) Open(ctx context.Context, job *orchestration.Job, repo gitread
 	if err := job.Covered(ctx); err != nil {
 		return nil, err
 	}
-	t := &Tree{Dir: filepath.Join(place, strconv.FormatInt(job.Token, 10)), BaseDigest: TreeDigest(rev.Files), Masked: rev.Masked, m: m, job: job, place: place, token: job.Token, base: rev.Files}
+	t := &Tree{Dir: filepath.Join(place, strconv.FormatInt(job.Token, 10)), BaseDigest: TreeDigest(rev.Files), Masked: rev.Masked, m: m, job: job, place: place, token: job.Token, base: rev}
 	err = os.Mkdir(place, 0o700)
 	if err == nil {
 		err = writeJournal(place, journal{journalSchema, job.Worktree(), job.Task.ID, job.Holder(), job.Token, job.WriteLease().Token, rev.SHA})
@@ -183,7 +182,10 @@ func (m *Manager) Open(ctx context.Context, job *orchestration.Job, repo gitread
 		err = os.Mkdir(t.Dir, 0o700)
 	}
 	if err == nil {
-		err = writeTree(ctx, t.Dir, rev.Files)
+		var root *os.Root
+		if root, err = os.OpenRoot(t.Dir); err == nil {
+			err = errors.Join(writeTree(ctx, root, rev.Files), root.Close())
+		}
 	}
 	if err != nil {
 		_ = remove(place)
@@ -213,38 +215,6 @@ func (t *Tree) use(final bool) (done func(), err error) {
 	return func() { t.mu.Lock(); defer t.mu.Unlock(); t.busy = false }, nil
 }
 
-// Execution is what the isolated runner gets. It must check the lease itself, too: this program only prepared the directory.
-type Execution struct {
-	Lease      bridge.WriteLease `json:"lease"`
-	Directory  string            `json:"directory"`
-	BaseSHA    string            `json:"base_sha"`
-	BaseDigest string            `json:"base_digest"`
-	Request    any               `json:"request"`
-}
-
-// Execute has the runner do one request in the tree: only with a grant for exactly this request, and only while the lease holds.
-// The context of a step ends when the lease is lost, and then the call ends too. Nothing outside of the tree can have changed,
-// so after a failure the tree is thrown away and the attempt is repeated.
-func (t *Tree) Execute(ctx context.Context, runner bridge.Caller, key string, request, out any) error {
-	done, err := t.use(false)
-	if err != nil {
-		return err
-	}
-	defer done()
-	if runner == nil {
-		return wire.Fail(wire.Unavailable, "runner_not_connected")
-	}
-	settle, err := t.job.Authorize(ctx, OpExecute, key, []string{"worktree/"}, map[string]any{"base": t.BaseDigest, "request": request})
-	if err != nil {
-		return err
-	}
-	defer settle()
-	if err := runner.Call(ctx, OpExecute, Execution{t.job.WriteLease(), t.Dir, t.job.Task.Target.BaseSHA, t.BaseDigest, request}, out); err != nil {
-		return err
-	}
-	return t.job.Covered(ctx)
-}
-
 // Output is what a finished tree hands over.
 type Output struct {
 	BaseSHA      string   `json:"base_sha"`
@@ -261,7 +231,7 @@ func (t *Tree) Finish(ctx context.Context, o HarvestOptions) (Output, error) {
 		return Output{}, err
 	}
 	defer done()
-	files, err := Harvest(ctx, t.Dir, t.base, o)
+	files, err := t.changes(ctx, o)
 	if err == nil {
 		err = t.job.Accept(ctx)
 	}
