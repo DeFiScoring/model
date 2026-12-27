@@ -277,6 +277,14 @@
    "open": null
   },
   {
+   "file": "native/python/eval/dsi_eval/adaptation/state.py",
+   "owner": 221,
+   "needs": "simulated",
+   "operations": [],
+   "without": "refused",
+   "open": "A copied state for rehearsals. The check of a signature is the caller's, because the trust policy does not know this operation yet."
+  },
+  {
    "file": "native/python/eval/dsi_eval/protocol/record.py",
    "owner": 126,
    "needs": "report",

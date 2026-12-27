@@ -69,6 +69,7 @@ class Rollback(unittest.TestCase):
 
     def ask(self, profile, *, now=NOW, scope=SCOPE, tokens=1024, state=None, task=TASK):
         a = (state or State.load(self.path)).answer(profile, task_kind=task, scope=scope, context_tokens=tokens, trust=self.trust, now=now)
+        self.assertIs(a["simulated"], True)
         return a["reason"] or ("active" if a["active"] else "qualified")
 
     def both(self):

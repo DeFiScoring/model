@@ -218,7 +218,10 @@ class State:
         return None if verified(trust.verify, event["decision"]) else "decision_unverified"
 
     def answer(self, profile: Any, *, task_kind: str, scope: Mapping[str, str], context_tokens: int, trust: Trust, now: str) -> Json:
-        """Is exactly this profile, as it is now, qualified for this use? `active` says whether it is also the one in place."""
+        """Is exactly this profile, as it is now, qualified for this use? `active` says whether it is also the one in place.
+
+        `simulated` is always true: this is a copy for rehearsals, and only the registry can say that a model is qualified.
+        """
         event = self._newest(digest(profile), task_kind) if isinstance(profile, Mapping) else None
         if event is None:
             why: str | None = "not_qualified_for_task"
@@ -229,7 +232,7 @@ class State:
             if why is None and not (is_count(context_tokens, 1) and context_tokens <= event["statement"]["max_context_tokens"]):
                 why = "context_over_qualification"
         active = event is not None and self._active(task_kind) == event["statement"]["profile"]
-        return {"status": "unqualified" if why else "qualified", "reason": why, "active": active and why is None}
+        return {"status": "unqualified" if why else "qualified", "reason": why, "active": active and why is None, "simulated": True}
 
 
 def _during(statement: Json, now: str) -> bool:
