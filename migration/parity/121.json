@@ -1,0 +1,142 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 121,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/index/command.mjs": "4f4bc80ae1b918a36ec9b86abe0dd12abf6b862c",
+        "src/index/facts.mjs": "a94645344b409ad8bf1bc645b504926a02a71194",
+        "src/index/index.mjs": "6cd39982759d57e5e0a2e90f31e4f001334c096f",
+        "src/index/js.mjs": "8305e37a28cc8c2e65f5a4fd714a2455617e999f",
+        "src/index/link.mjs": "e0b5c42c9da65a10e08cd706d70beeee4441cfd4",
+        "src/index/measure.mjs": "27c939166c0d75528e6f6f70daa116f11b975069",
+        "src/index/policy.mjs": "1e57c5b6dd03c14590ec48320c187e9d3426e87e",
+        "src/index/query.mjs": "76da2b0b6ef7dc08f4bee3ec700b6ad892c2079c",
+        "src/index/sql.mjs": "54134d939e98c54f0953b3d862954ab62b214c31",
+        "src/index/store.mjs": "45cadb7ad61f8d4ccd74e9d6aafaa82e84ba385b"
+      },
+      "native": [
+        "native/go/internal/index/"
+      ],
+      "tests": [
+        "native/go/internal/index/parity_test.go",
+        "native/go/internal/index/index_test.go",
+        "native/go/internal/index/parser_test.go",
+        "native/go/internal/index/map_test.go",
+        "native/go/internal/index/history_test.go"
+      ],
+      "differences": [
+        "The record `extractor` names another parser and has another digest. So the digest of an index differs too, and an index of the JavaScript version has to be built again. Files, symbols and edges are equal.",
+        "The actions `map`, `history` and `report` are new."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/index/index.test.mjs": "9a6fc74991c98c87494ac4b8bd809fa80273aa48",
+        "test/index/parser-cases.mjs": "05d7f05a290d4b078a89b01cc95985d11b198604",
+        "test/index/parser.test.mjs": "096f5eaedfeecaa2739fceeb89744af0f2377f09"
+      },
+      "native": [
+        "native/go/internal/index/"
+      ],
+      "tests": [
+        "native/go/internal/index/parity_test.go",
+        "native/go/internal/index/index_test.go",
+        "native/go/internal/index/parser_test.go"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/index/measure.mjs": "65e4c3fff7011b1fe222374f975f52b087fa1fbb"
+      },
+      "native": [
+        "native/go/internal/index/bench_test.go"
+      ],
+      "tests": [
+        "native/go/internal/index/bench_test.go"
+      ],
+      "review": null
+    },
+    {
+      "state": "retired",
+      "legacy": {
+        "test/index/compare-parsers.mjs": "b9aa02bf22f53bf29e905dffe656e71e5a249c0e"
+      },
+      "reason": "It compared two JavaScript parsers, to choose one. The Go version has its parser compiled in, and its cases are in index/parser_test.go.",
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/connectors/github/client.mjs": "7ea68760aedc7d18f2ccf5fc31233c00f0fc2553",
+        "src/connectors/github/command.mjs": "95337ac3ca4e8ffb5cd87825f0ef623afe2c4d5b",
+        "src/connectors/github/packet.mjs": "d613ae7eaa2d30c6d9ff511bab7d6b850800f262",
+        "src/connectors/github/sanitize.mjs": "dd35972ee0142dfbc8d35ed76dc8fefd6afd49ba",
+        "src/connectors/github/snapshot.mjs": "f91f262d7041ba5cd9e6c037a17dc3511dcfe5d6",
+        "src/connectors/github/verdict.mjs": "3363a278ae804489e0052c6219227c3132b16a3b"
+      },
+      "native": [
+        "native/go/internal/githubsnapshot/"
+      ],
+      "tests": [
+        "native/go/internal/githubsnapshot/parity_test.go",
+        "native/go/internal/githubsnapshot/github_test.go",
+        "native/go/internal/githubsnapshot/evidence_test.go",
+        "native/go/internal/githubsnapshot/http_test.go",
+        "native/go/internal/githubsnapshot/sanitize_test.go"
+      ],
+      "differences": [
+        "Text right after a letter that JavaScript regular expressions treat in a special way is cleaned the same, by a test over every character."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/connectors/github/evidence.test.mjs": "eaf33296fcc6d0cdd6e0f97ea189e244dfd3cc39",
+        "test/connectors/github/fake.mjs": "c4b08f761c077eb4547f10d726bd718e1d9b6223",
+        "test/connectors/github/github.test.mjs": "d88e1639a9f09fd3a09f4f00c3d496c925f722b6",
+        "test/connectors/github/measure.mjs": "a310b05023fe15dd95d2e6eb5f4efcd55ebb9125"
+      },
+      "native": [
+        "native/go/internal/githubsnapshot/"
+      ],
+      "tests": [
+        "native/go/internal/githubsnapshot/parity_test.go",
+        "native/go/internal/githubsnapshot/github_test.go",
+        "native/go/internal/githubsnapshot/evidence_test.go",
+        "native/go/internal/githubsnapshot/http_test.go",
+        "native/go/internal/githubsnapshot/sanitize_test.go",
+        "native/go/internal/githubsnapshot/fake_test.go"
+      ],
+      "review": null
+    }
+  ],
+  "stores": [
+    {
+      "path": "DSI_HOME/code-index",
+      "native": [
+        "native/go/internal/index/store.go"
+      ],
+      "tests": [
+        "native/go/internal/index/index_test.go"
+      ],
+      "review": null
+    },
+    {
+      "path": "DSI_HOME/github",
+      "native": [
+        "native/go/internal/githubsnapshot/command.go"
+      ],
+      "tests": [
+        "native/go/internal/githubsnapshot/http_test.go"
+      ],
+      "review": null
+    }
+  ]
+}
