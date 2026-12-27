@@ -298,6 +298,11 @@ impl Trust {
     pub fn issuer(&self, id: &str) -> Option<&Issuer> {
         self.issuers.get(id)
     }
+    /// Every key that can sign for this reviewer at this time, whoever holds it.
+    pub fn keys_for<'a>(&'a self, id: &'a str, now: i64) -> impl Iterator<Item = (&'a str, &'a Key)> {
+        let vouched = move |k: &Key| self.issuers.get(&k.issuer).is_some_and(|i| i.principals.iter().any(|p| p == id));
+        self.keys.iter().filter(move |(_, k)| k.active && (k.from..k.to).contains(&now) && vouched(k)).map(|(id, k)| (id.as_str(), k))
+    }
     /// The key with this ID.
     pub fn key_of(&self, keyid: &str) -> Option<&Key> {
         self.keys.get(keyid)
