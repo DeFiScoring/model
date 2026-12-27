@@ -4,8 +4,8 @@
   "comment": "Rules run in this order and the first match names the exclusion. An excluded file keeps its path and reason only. Its content is never parsed.",
   "exclude": [
     { "reason": "secret-file", "patterns": ["(?:^|/)\\.env(?:$|[._-])", "(?:^|/)\\.dev\\.vars", "(?:^|/)\\.(?:npmrc|netrc|pgpass|htpasswd)$", "(?:^|/)id_(?:rsa|dsa|ecdsa|ed25519)", "\\.(?:pem|key|p12|pfx|jks|keystore|kdbx|p8)$"] },
-    { "reason": "dependency", "patterns": ["(?:^|/)node_modules/", "(?:^|/)vendor/"] },
-    { "reason": "generated", "patterns": ["^(?:dist|_site|coverage|\\.wrangler)/", "(?:^|/)package-lock\\.json$", "\\.min\\.(?:js|css)$", "\\.map$"] }
+    { "reason": "dependency", "patterns": ["(?:^|/)node_modules/", "(?:^|/)vendor/", "(?:^|/)(?:site-packages|\\.venv)/"] },
+    { "reason": "generated", "patterns": ["^(?:dist|_site|coverage|\\.wrangler)/", "(?:^|/)package-lock\\.json$", "\\.min\\.(?:js|css)$", "\\.map$", "(?:^|/)__pycache__/", "_pb2(?:_grpc)?\\.py$", "(?:^|/)target/(?:debug|release|doc)/"] }
   ],
   "languages": {
     "javascript": "\\.(?:mjs|cjs|js|jsx)$",
@@ -14,6 +14,9 @@
     "sql": "\\.sql$",
     "markdown": "\\.md$",
     "workflow": "^\\.github/workflows/[^/]+\\.ya?ml$",
+    "python": "\\.py$",
+    "rust": "\\.rs$",
+    "cargo": "(?:^|/)Cargo\\.toml$",
     "manifest": "(?:^|/)(?:package\\.json|wrangler\\.jsonc?)$"
   }
 }

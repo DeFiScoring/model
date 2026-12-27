@@ -26,7 +26,7 @@ EXTRACTOR: Mapping[str, Any] = MappingProxyType({
 })
 #: The Go extractor (native/go/internal/index). Its version is raised when its facts change. Its digest covers the source
 #: text, so it also changes when no fact does, and only the Go program compares it.
-NATIVE = ("dsi-index", "3")
+NATIVE = ("dsi-index", "4")
 _REPO, _DOTS, _COMMIT = js(r"^[\w.-]+\/[\w.-]+$"), js(r"(?:^|\/)\.{1,2}(?:\/|$)"), js(r"^[0-9a-f]{40}$")
 Index = Mapping[str, Any]
 

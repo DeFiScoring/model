@@ -215,7 +215,7 @@ def install_index(repo: Repo, commit: str, dir: Path) -> Path:
 def index_of(repo: Repo, commit: str) -> Json:
     """The index document itself, without its file."""
     index = json.loads(recorded_index(repo, commit).partition(b"\n")[2])["index"]
-    assert index["extractor"]["digest"] == EXTRACTOR["digest"] or (ENGINEERING and index["extractor"]["version"] == "3")
+    assert index["extractor"]["digest"] == EXTRACTOR["digest"] or (ENGINEERING and index["extractor"]["version"] == "4")
     return index
 
 

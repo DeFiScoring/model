@@ -254,7 +254,7 @@ func safePath(p string) bool {
 var (
 	inFixtures  = regexp.MustCompile(`(?:^|/)(?:fixtures|__fixtures__)/`)
 	inSupport   = regexp.MustCompile(`(?:^|/)(?:test|tests|__tests__)/(?:lib|support|helpers)/`)
-	inTests     = regexp.MustCompile(`(?:^|/)(?:test|tests|__tests__)/|\.(?:test|spec)\.[cm]?[jt]sx?$`)
+	inTests     = regexp.MustCompile(`(?:^|/)(?:test|tests|__tests__)/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.py$`)
 	isMigration = regexp.MustCompile(`(?:^|/)migrations/[^/]+\.sql$`)
 	inDecisions = regexp.MustCompile(`(?:^|/)(?:adr|adrs|decisions)/`)
 )

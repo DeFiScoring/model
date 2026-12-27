@@ -14,7 +14,7 @@ import (
 )
 
 // ParserVersion names the grammars that give facts. A test compares it with go.mod, because another grammar can give other facts.
-const ParserVersion = "2+core-0.25.0+javascript-0.25.0+typescript-0.23.2"
+const ParserVersion = "2+core-0.25.0+javascript-0.25.0+typescript-0.23.2+python-0.25.0+rust-0.24.2"
 
 type grammar struct {
 	lang   *sitter.Language

@@ -1,6 +1,6 @@
 # Code index in Go
 
-This maps one repository at one commit and gives the same content as `src/index`. The [guide](../../../../docs/index/README.md) explains the index, its limits and its measured precision. It still describes the JavaScript version, which stays in use until a person approves the switch.
+This maps one repository at one commit. For JavaScript, TypeScript and SQL it gives the same content as `src/index`, and it also reads Python and Rust. The [guide](../../../../docs/index/README.md) explains the index, its limits and its measured precision. It still describes the JavaScript version, which stays in use until a person approves the switch.
 
 ```bash
 dsi-engineering index build  --repo DIR --name OWNER/REPO --rev REV
@@ -43,6 +43,72 @@ Time and peak memory, both on the same machine with 4 processors. Other work ran
 `go test -run '^$' -bench Index ./internal/index` in `native/go` times both sizes again, without the store.
 
 On the same day the built program and `dsi index` each indexed two commits that were not used while this was written: `315d506cc887fe0871a93ced8a59ce8870487e5a` of this repository and `d740b7258cf955ba16dcd1bbd9726634cf62a8a4` of the website. Everything in the stored files is equal except the extractor and the digests that follow from it.
+
+## Python and Rust
+
+Version 4 of the extractor reads `.py`, `.rs` and `Cargo.toml` with the pinned Tree-sitter grammars `tree-sitter-python` 0.25.0 and `tree-sitter-rust` 0.24.2. Files are parsed, never imported, expanded or run. The website languages give the same facts and edges as before.
+
+| | Python | Rust |
+|---|---|---|
+| Symbols | Functions, `async` functions, classes, methods, nested classes, module variables, type aliases. The decorator belongs to the range. An `@overload` or a property setter is no second definition | Functions, structs, enums, unions, traits, types, constants, statics, macros (`name!`), inline modules and the methods of an `impl` or trait (`Type.name`). A symbol of `mod tests { }` is `tests.name` |
+| Public | `__all__` if it is a plain list, otherwise no leading underscore | Any `pub`, and `#[macro_export]` |
+| Imports | Relative, absolute, aliases, star, re-exports, inside functions, and `importlib.import_module("name")` | `use` with aliases, lists and globs, re-exports, `mod`, `#[path]`, paths without a `use`, and crates of this repository by the name in `Cargo.toml` |
+| Tests | `test_*.py`, `*_test.py`, `conftest.py` | Files in `tests/`, and `#[test]` functions beside the code. Such a function is the end of its own `tested-by` edge, and its file is listed under `tests` of an impact answer |
+
+What cannot be known from the text is never guessed:
+
+- A call on a value (`x.save()`), a parameter or a type parameter is only counted, in `unresolved_member_calls` of its file. `self.name()` resolves only when the class or type itself has the method. That is most calls: see the table below.
+- An absolute Python import depends on where Python is started. It resolves when exactly one directory around the file, or `src` in it, has the package (basis `import_probed`). Two are `ambiguous-import`, and a module that is only elsewhere in the repository is `not-on-a-known-path`. A name that is bound in two ways is ambiguous too.
+- A macro is not expanded: `macro-not-expanded`. Types and functions that a macro or `derive` makes are `no-such-export` or `no-such-member`. Calls in the arguments of the standard macros and of `json!` are read. `#[cfg]` is not evaluated, so two variants of one function are `duplicate-symbol`.
+- A file that no crate reaches is `module-in-no-crate`. `Cargo.toml` is read line by line: a value over several lines and a renamed dependency are not understood.
+- An import of a crate or package from outside has no gap, as for npm packages.
+- Go files are listed and searchable by path, but have no symbols.
+
+### Checks
+
+27 December 2026, commit `641317f6d5c2c6ca1aa474a4a4cdf740dd9f39c8` of this repository, 1,917 indexed files:
+
+| | Indexed files | Excluded files | Symbols | Calls resolved | Calls on values, not resolved | Gaps |
+|---|---|---|---|---|---|---|
+| Python | 363 | 267 evaluation content | 5,615 | 8,474 edges | 10,325 | 50 |
+| Rust | 291 | 0 | 4,639 | 8,375 edges | 31,361 | 1,046, of them 648 macros |
+| JavaScript | 598 | 114 evaluation content | 4,772 | 8,611 edges | 22,837 | 339 |
+| TypeScript | 22 | 0 | 144 | 138 edges | 219 | 5 |
+| Go | 266 | 18 evaluation content | none | none | not counted | none |
+
+| Compared with | What | Result |
+|---|---|---|
+| `ast` of CPython 3.13 | 4,091 definitions with their ranges, 5,453 imported names | 0 missing, 0 extra. 14 ranges also hold a comment at the end of the last line |
+| `syn` 2 | 4,639 Rust definitions by name | 0 missing, 0 extra |
+| `jedi` 0.20.2 | 450 random Python call edges | 450 equal |
+| `rust-analyzer` 1.97 | 450 random Rust call edges | 439 equal, 10 without an answer from it, and 1 names the same type through `Self` |
+| Full builds | Updates over 15 following commits, stored files byte for byte | 15 of 15 equal, 140 files parsed |
+
+The two samples measure whether an edge is right, not how many edges are missing. The author of the extractor made all of these comparisons.
+
+Median of 3 runs, 4 processors, saving included, on commit `92456b54b60c0da1284a4bc7f6bc884a63c79e35` (1,904 files). "Before" is version 3, which had no symbols for these languages. An update spans 15 merges.
+
+| | Before | Now |
+|---|---|---|
+| Symbols, edges | 5,724, 22,954 | 15,972, 61,723 |
+| Full build | 1.37 s, 92 MiB | 2.95 s, 170 MiB |
+| Update | 0.69 s, 94 MiB, 26 files parsed | 1.62 s, 203 MiB, 130 files parsed |
+| Stored file | 12 MB | 36 MB |
+| Full build of a tree with every file twice | 2.58 s, 137 MiB | 5.59 s, 323 MiB |
+
+`testdata/interop.v4.json` holds two revisions with their stored indexes. A Go test checks that this program still writes them, and `native/python/tests/assistant/test_native_index.py` answers questions from them. After a change on purpose, raise the version and run `go test ./internal/index -run StoredForm -record-interop`.
+
+Three questions on this repository:
+
+```bash
+dsi-engineering index impact --repo . --name DeFiScoring/model --rev REV native/python/dsi_intelligence/inference/gateway.py#create_gateway
+dsi-engineering index impact --repo . --name DeFiScoring/model --rev REV native/rust/crates/dsi-finance/src/release.rs#method_for
+dsi-engineering index find   --repo . --name DeFiScoring/model --rev REV read_private
+```
+
+The first reaches `native/python/tests/inference/test_gateway.py`, the second the test `only_a_release_whose_source_was_read_has_a_method`. The third finds nothing at `d0f0463ca7401e66018b153bf67bc9f82fb38638`, where the function was `_private`, and one definition at its child `e4f87f6686cb8febea41a91d7e552c44553a930a`.
+
+Rollback: revert the change and build the indexes again. Both programs refuse an index of another version, so old and new ones are never mixed.
 
 ## Architecture map, history and change report
 

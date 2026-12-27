@@ -25,7 +25,7 @@ from ..retrieval.numbers import log
 from .patterns import rx
 
 _TOOL = MappingProxyType({"id": "tool.git-evidence", "role": "repository-analyst", "kind": "tool"})
-_TEXT_FILE = rx(r"\.(?:m?js|cjs|ts|json|md|sql|toml|ya?ml|txt|sh|css|html)$")
+_TEXT_FILE = rx(r"\.(?:m?js|cjs|ts|json|md|sql|toml|ya?ml|txt|sh|css|html|py|rs)$")
 _STOP = frozenset(
     "a an and are as at be by can do does for from has how in is it its of on or that the this to was what when where which who why will with".split())
 _JOINT, _WORD = rx(r"([a-z])([A-Z])"), rx(r"[a-z]{2,}|\d+")

@@ -6,7 +6,7 @@ dsi-intelligence ask --website DIR --revision FULL_SHA --release none "QUESTION"
 
 It needs two things under `DSI_HOME`:
 
-- a code index of that revision. This package only reads one (`code_index.py`). It accepts `dsi-index` version 2 of the Go program and version 1 of the JavaScript reference. It refuses a damaged index, one of another extractor and one of another commit
+- a code index of that revision. This package only reads one (`code_index.py`). It accepts `dsi-index` version 4 of the Go program and version 1 of the JavaScript reference. It refuses a damaged index, one of another extractor and one of another commit
 - `research/exclusion.v1.json`, the evaluation exclusion list of #4: `{ "version", "ids", "digests", "families" }`. `--exclusion FILE` names another one. Without a list the command stops.
 
 | Option | Effect |

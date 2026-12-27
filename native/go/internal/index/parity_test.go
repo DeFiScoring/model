@@ -76,6 +76,12 @@ func firstPolicy(t *testing.T) string {
 		t.Fatal("the rules for evaluation content are in two places")
 	}
 	p.Exclude = slices.Insert(p.Exclude, 0, Rule{firstHeldout, "restricted-heldout"})
+	// It read neither Python nor Rust. Nothing else in the policy is new.
+	p.Languages = slices.DeleteFunc(p.Languages, func(l LanguageRule) bool { return slices.Contains([]string{"python", "rust", "cargo"}, l.Name) })
+	added := []string{`(?:^|/)(?:site-packages|\.venv)/`, `(?:^|/)__pycache__/`, `_pb2(?:_grpc)?\.py$`, `(?:^|/)target/(?:debug|release|doc)/`}
+	for i := range p.Exclude {
+		p.Exclude[i].Patterns = slices.DeleteFunc(slices.Clone(p.Exclude[i].Patterns), func(x string) bool { return slices.Contains(added, x) })
+	}
 	return wire.MustDigest(p)
 }
 
@@ -356,7 +362,7 @@ func TestParserVersionNamesTheGrammars(t *testing.T) {
 		}
 		return string(m[1])
 	}
-	same2(t, "versions", ParserVersion, "2+core-"+version("go-tree-sitter")+"+javascript-"+version("tree-sitter-javascript")+"+typescript-"+version("tree-sitter-typescript"))
+	same2(t, "versions", ParserVersion, "2+core-"+version("go-tree-sitter")+"+javascript-"+version("tree-sitter-javascript")+"+typescript-"+version("tree-sitter-typescript")+"+python-"+version("tree-sitter-python")+"+rust-"+version("tree-sitter-rust"))
 	if len(Extractor.Digest) != 64 {
 		t.Error("no digest")
 	}
@@ -480,6 +486,7 @@ func TestOtherVectorsNeedAnotherVersion(t *testing.T) {
 	published := map[string]string{
 		"2": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2",
 		"3": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2", // the same answers, but fewer files: the rules of evalpath
+		"4": "fe394ef19a7efa3c0e5688450b9d4f1347346053a6ac91e0f314b42902174a8a", // the same answers for the languages of the first implementation, and Python and Rust
 	}
 	parts := []any{ParserVersion}
 	for _, file := range []string{"facts.v1.json", "repositories.v1.json", "slices.v1.json"} {

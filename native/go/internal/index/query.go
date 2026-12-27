@@ -113,11 +113,13 @@ type step struct {
 // symbol. A file follows its own edges and those of all its symbols.
 func Impact(x *Index, starts []string, o ImpactOptions) (*ImpactReport, error) {
 	back := map[string][]step{}
+	tests := map[string]bool{} // a Rust test beside the code that it tests is a test in a source file
 	add := func(to Node, e *Edge, node Node) { k := to.Key(); back[k] = append(back[k], step{e, node}) }
 	for i := range x.Edges {
 		e := &x.Edges[i]
 		if e.Type == "tested-by" {
 			add(e.From, e, e.To)
+			tests[e.To.Key()] = true
 			continue
 		}
 		add(e.To, e, e.From)
@@ -212,9 +214,10 @@ func Impact(x *Index, starts []string, o ImpactOptions) (*ImpactReport, error) {
 		return n
 	}
 	r.Cut, r.CutConfidence = missing(deep), missing(weak)
-	r.Tests = r.files(x, "test", nil)
-	r.Sources = r.files(x, "source", scope)
-	r.Docs = append(r.files(x, "doc", nil), r.files(x, "decision", nil)...)
+	r.Tests = r.files(func(n Node) bool { return x.Files[n.Path].Role == "test" || tests[n.Key()] })
+	r.Sources = r.files(func(n Node) bool { return x.Files[n.Path].Role == "source" && !scope[n.Path] })
+	hasRole := func(role OrNull) func(Node) bool { return func(n Node) bool { return x.Files[n.Path].Role == role } }
+	r.Docs = append(r.files(hasRole("doc")), r.files(hasRole("decision"))...)
 	for _, g := range x.Unresolved {
 		if scope[g.From.Path] || g.Target != nil && names[*g.Target] {
 			r.Unresolved++
@@ -225,12 +228,12 @@ func Impact(x *Index, starts []string, o ImpactOptions) (*ImpactReport, error) {
 
 func round4(x float64) float64 { return math.Floor(float64(x*1e4)+0.5) / 1e4 }
 
-// files lists the reached files of a role, the strongest first.
-func (r *ImpactReport) files(x *Index, role OrNull, without map[string]bool) []Affected {
+// files lists the files of some reached nodes, the strongest first.
+func (r *ImpactReport) files(which func(Node) bool) []Affected {
 	out, seen := []Affected{}, map[string]bool{}
 	for _, b := range r.Reached {
 		p := b.Node.Path
-		if p == "" || seen[p] || without[p] || x.Files[p].Role != role {
+		if p == "" || seen[p] || !which(b.Node) {
 			continue
 		}
 		seen[p] = true

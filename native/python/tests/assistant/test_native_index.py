@@ -1,0 +1,116 @@
+"""Reads an index of the Go program that holds Python and Rust. The Go tests check that the program still writes exactly this file."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from assistant.assistant_support import NOW, ctx, never, run
+from conftest import Repo
+
+from dsi_intelligence.assistant.ask import ask
+from dsi_intelligence.assistant.code_index import impact, load_index
+from dsi_intelligence.assistant.facts import create_repository_facts
+from dsi_intelligence.core.canonical import sha256
+from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.knowledge.release.exclusion import exclusion_list
+from dsi_intelligence.retrieval.code_pool import code_pool
+
+RECORDED = Path(__file__).resolve().parents[3] / "go/internal/index/testdata/interop.v4.json"
+NAME = "example/app"
+GATE, RISK = "native/app/app/core/gate.py", "native/rust/crates/dsi-fin/src/risk.rs"
+
+
+class _NoSearch:
+    def search(self, **_: Any) -> dict[str, Any]:
+        raise AssertionError("retrieval must not run")
+
+    def verify(self, *_: Any, **__: Any) -> None:
+        return None
+
+
+class Revisions:
+    """Both recorded revisions in a real repository, each with its stored index."""
+
+    def __init__(self, repo: Repo, dir: Path) -> None:
+        self.repo, self.dir, self.commits = repo, dir, []
+        for r in json.loads(RECORDED.read_text("utf-8"))["revisions"]:
+            assert repo.commit(r["files"]) == r["commit"], "the fixture belongs to these files"
+            self.commits.append(r["commit"])
+            self.store({"index": r["index"], "facts": r["facts"], "digest": "", "facts_digest": ""})
+
+    def store(self, built: dict[str, Any]) -> None:
+        text = json.dumps(built).encode()
+        file = self.dir / NAME.replace("/", "__") / f"{built['index']['commit']}.json"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(sha256(text).encode() + b"\n" + text)
+
+    def index(self, i: int) -> dict[str, Any]:
+        return load_index(self.dir, NAME, self.commits[i])["index"]
+
+    def ask(self, i: int, question: str) -> dict[str, Any]:
+        facts = create_repository_facts(index=self.index(i), clone=self.repo.dir, exclusion=exclusion_list(version="t"), now=NOW)
+        q = {"question": question, "repo": NAME, "revision": self.commits[i], "release": "none"}
+        a = run(ask(q, source=_NoSearch(), facts=facts, infer=never, ctx=ctx()))
+        for e in a["evidence"]:
+            for c in e["citations"]:
+                data = self.repo.git("show", f"{c['commit']}:{c['path']}").encode() + b"\n"
+                assert c["blob"] == self.repo.git("rev-parse", f"{c['commit']}:{c['path']}") and 0 < c["start_line"] <= c["end_line"] <= data.count(b"\n")
+        return a
+
+
+@pytest.fixture
+def revisions(repo: Repo, tmp_path: Path) -> Revisions:
+    return Revisions(repo, tmp_path / "code-index")
+
+
+def texts(a: dict[str, Any]) -> str:
+    return "\n".join(f["text"] for f in a["facts"])
+
+
+def test_a_python_definition_leads_to_its_tests(revisions: Revisions) -> None:
+    where = revisions.ask(0, "Where is `open_gate` defined?")
+    assert f"`open_gate` is defined as a function in {GATE}" in texts(where)
+    tests = revisions.ask(0, "Which tests cover `open_gate`?")
+    assert tests["workflow"]["name"] == "tests" and "native/app/tests/test_gate.py" in texts(tests)
+
+
+def test_a_rust_finance_symbol_leads_to_its_callers_and_to_the_test_beside_it(revisions: Revisions) -> None:
+    callers = texts(revisions.ask(0, "What calls `health`?"))
+    assert "`main` in native/rust/crates/dsi-cli/src/start.rs" in callers and "`end_to_end`" in callers
+    assert "`tests.is_healthy`" in texts(revisions.ask(0, "Which tests cover `health`?"))
+    assert {n["node"]["path"] for n in impact(revisions.index(0), [f"{RISK}#health"])} >= {"native/rust/crates/dsi-cli/src/start.rs"}
+
+
+def test_a_renamed_symbol_is_known_by_its_own_name_at_each_revision(revisions: Revisions) -> None:
+    assert f"in {RISK}" in texts(revisions.ask(0, "Where is `health` defined?"))
+    assert f"in {RISK}" in texts(revisions.ask(1, "Where is `healthy` defined?"))
+    for i, name in ((0, "healthy"), (1, "health")):
+        assert revisions.ask(i, f"Where is `{name}` defined?")["status"] == "abstained"
+    # The callers use the old name, which is a new export of the renamed function.
+    assert "`main` in native/rust/crates/dsi-cli/src/start.rs" in texts(revisions.ask(1, "What calls `healthy`?"))
+
+
+def test_passages_of_python_and_rust_are_cut_at_definitions_and_hold_no_evaluation_content(revisions: Revisions) -> None:
+    index = revisions.index(0)
+    git = revisions.repo.git
+    contents = {p: git("cat-file", "blob", f["blob"]).encode() + b"\n" * (f["bytes"] > 0) for p, f in index["files"].items()}
+    pool = code_pool(index=index, read=lambda paths: {p: contents[p][: index["files"][p]["bytes"]] for p in paths}, max_bytes=200)
+    chunks = pool.chunks()
+    assert {"Gate", "open_gate"} <= {s for c in chunks if c["citation"]["path"] == GATE for s in c["symbols"]}
+    assert "health" in {s for c in chunks if c["citation"]["path"] == RISK for s in c["symbols"]}
+    assert not pool.skipped and all("secret_case" not in c["text"] and "/evals/" not in c["citation"]["path"] for c in chunks)
+    for c in chunks:
+        cited = c["citation"]
+        assert sha256(contents[cited["path"]][cited["start_byte"] : cited["end_byte"]]) == cited["span_sha256"]
+
+
+def test_an_index_of_the_version_before_is_refused(revisions: Revisions) -> None:
+    index = revisions.index(0)
+    index["extractor"]["version"] = "3"
+    revisions.store({"index": index, "facts": {}, "digest": "", "facts_digest": ""})
+    with pytest.raises(DsiError) as e:
+        revisions.index(0)
+    assert e.value.code == "index_not_reusable"

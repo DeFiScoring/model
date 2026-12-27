@@ -191,6 +191,7 @@ type SyntaxError struct {
 // Facts is what one file says, read from its path and bytes alone. When Unreadable is set, it is the only member.
 type Facts struct {
 	Calls                 []Call         `json:"calls"`
+	Crate                 *Crate         `json:"crate,omitzero"`
 	Errors                []SyntaxError  `json:"errors"`
 	Exports               []Export       `json:"exports"`
 	Imports               []Import       `json:"imports"`
