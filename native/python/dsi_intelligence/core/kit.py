@@ -184,7 +184,11 @@ _EVALUATION = js(
 
 
 #: The legacy version does not have these. The Go index leaves them out, so nothing else may show them.
-ANSWER_PATH = js(r"(^|\/)(answers|answer[-_]keys?)\/|(^|\/)answer_keys?([^\/a-z][^\/]*)?$", "i")
+#: A folder can have a short ending, such as holdout-2/ or blind-set/. Any ending would also hide blind-signatures/.
+ANSWER_PATH = js(
+    r"(^|\/)(answers|answer[-_]keys?)\/|(^|\/)(answer_keys?|eval[-_]answers)([^\/a-z][^\/]*)?$"
+    r"|(^|\/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?\d+|sets?|data|cases?)\/", "i",
+)
 
 
 def evaluation_path(p: object) -> bool:
