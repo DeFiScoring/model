@@ -134,6 +134,20 @@ def junit(file: Path) -> Counts:
     return counts(len(cases) - len(bad) - skipped, len(bad), skipped, bad)
 
 
+def junit_ends(file: Path) -> tuple[set[str], set[str]]:
+    """The tests that passed, and those that were skipped."""
+    cases = [(f"{c.get('classname')} {c.get('name')}", {part.tag for part in c}) for c in ET.parse(file).getroot().iter("testcase")]  # noqa: S314
+    return {n for n, tags in cases if not tags & {"failure", "error", "skipped"}}, {n for n, tags in cases if "skipped" in tags}
+
+
+def second_run(first: Path, second: Path) -> Counts:
+    """The same suite with other programs beside it. A test that was skipped only here and passed in the first run was shown there."""
+    found, failed = junit(second)
+    if not first.exists() or not second.exists():
+        return counts(0, 0, 0)
+    return {**found, "skipped": len(junit_ends(second)[1] - junit_ends(first)[0])}, failed
+
+
 def harness(root: Path) -> dict[str, str]:
     """The programs that decide whether two versions agree. A branch could replace one, and a pass would say nothing."""
     files = [p for area in ("cli", "contracts", "oracle") for p in sorted((root / "migration" / area).rglob("*.py"))]
@@ -175,6 +189,17 @@ def checkout(website: Path, tree: Path, target: Path) -> Path:
     return target
 
 
+def rust_programs(tree: Path) -> list[str]:
+    """The variables in which the Python tests look for a Rust program. A test without its program is skipped, and a skip is no pass."""
+    text = "".join(f.read_text("utf-8") for f in sorted((tree / "native/python/tests").rglob("*.py")))
+    return sorted(set(re.findall(r"\bDSI_[A-Z_]+_BIN\b", text)) - {"DSI_ENGINEERING_BIN"})  # Go, see python_with_go()
+
+
+def program_of(name: str) -> str:
+    """DSI_AUTHORITY_BIN is the place of dsi-authority."""
+    return name.removesuffix("_BIN").replace("_", "-").lower()
+
+
 class Checks:
     def __init__(self, tree: Path, work: Path, legacy: Path | None, website: Path | None) -> None:
         self.tree, self.work, self.legacy, self.website = tree, work, legacy, website
@@ -182,19 +207,21 @@ class Checks:
         # Without these a suite skips its tests against the frozen version, the website or another part, and a skip is no pass.
         files = checkout(website, tree, work / "website") if website else None
         beside = {"DSI_LEGACY_REPO": legacy, "DSI_WEBSITE_REPO": files, "DSI_WEBSITE_CHECKOUT": files}
-        beside["DSI_AUTHORITY_BIN"] = tree / "native/rust/target/debug/dsi-authority"
+        beside |= {name: tree / "native/rust/target/debug" / program_of(name) for name in rust_programs(tree)}
         self.env = environment(work / "home", Path(self.temporary.name))
         self.env |= {"DSI_REQUIRE_NODE": "1", **{name: str(path) for name, path in beside.items() if path}}
         self.rows: list[dict[str, Any]] = []
         self.times: list[dict[str, Any]] = []
 
-    def step(self, name: str, where: str, commands: Sequence[Sequence[str]], read: Callable[[str], Counts] | None = None, **more: Any) -> bool:
+    def step(
+        self, name: str, where: str, commands: Sequence[Sequence[str]], read: Callable[[str], Counts] | None = None, env: Mapping[str, str] | None = None, **more: Any
+    ) -> bool:
         """A step without its directory or its input is not run, and that is no pass."""
         folder = self.tree / where
         if not folder.is_dir() or not commands:
             self.rows.append({"id": name, "outcome": "not_run", "exit_code": None})
             return False
-        done = [run(c, folder, self.env) for c in commands]
+        done = [run(c, folder, self.env if env is None else env) for c in commands]
         code = next((r.code for r in done if r.code != 0), 0)
         text = "\n".join(r.out for r in done)
         row: dict[str, Any] = {"id": name, "exit_code": code, **more}
@@ -217,7 +244,7 @@ class Checks:
         self.step("go-lint", "native/go", [[python, "-c", GOFMT], ["go", "vet", "./..."]])
         self.step("go-tests", "native/go", [["go", "test", "-json", "./..."]], go)
         # The evaluator reads with the Python part, so its packages have to be there first.
-        self.step("python-packages", "native/python", [["uv", "sync", "--locked"]])
+        self.packages()
         # These use four processors together. Everything before and after them runs alone, because some tests measure time.
         with ThreadPoolExecutor(3) as pool:
             for done in [pool.submit(suite) for suite in (self.python, self.evaluator, self.typescript)]:
@@ -227,17 +254,16 @@ class Checks:
         if recalculated:
             git(self.tree, "commit", "--quiet", "--all", "--message", "rehearse the lock")
         self.step("ledger", ".", [[python, "migration/check_legacy.py"], [python, "migration/ledger.py"]])
-        installed = self.step("install", ".", [[python, "migration/install.py", "install", "--prefix", str(self.work / "dsi")]])
-        # `bin/dsi` is a link to the installed version, and the other programs are beside that one.
-        self.services(dsi.resolve().parents[1] / "libexec/dsi" if installed else None)
+        programs = self.install()
+        installed = programs is not None
+        self.services(programs)
+        self.python_with_go(programs)
         self.step("ownership", ".", [[str(dsi), "ownership"]] if installed else [])
         self.step("website-lock", ".", [[str(dsi), "compat", "verify", "--website", str(self.website)]] if installed and self.website else [])
         # Exit code 4 is an answer: the website moved after the lock was made. Such a tree is not ready to be released.
         drift = [str(dsi), "compat", "drift", "--website", str(self.website), "--rev", "HEAD"]
         self.step("website-current", ".", [drift] if installed and self.website else [])
-        both = installed and self.legacy and self.website
-        line = [python, "migration/cli/differential.py", "--legacy", str(self.legacy), "--dsi", str(dsi), "--website", str(self.website), "--all"]
-        self.step("command-line", ".", [line] if both else [])
+        self.command_line(dsi if installed else None)
         peer = self.tree / "native/rust/target/release/examples/peer"
         build = ["cargo", "build", "--locked", "--release", "--manifest-path", "native/rust/Cargo.toml", "--example", "peer"]
         client = self.work / "peer-go"
@@ -252,6 +278,26 @@ class Checks:
         ]
         self.step("contracts", ".", contracts if self.legacy else [])
         self.scenarios(dsi if installed else None)
+
+    def packages(self) -> None:
+        self.step("python-packages", "native/python", [["uv", "sync", "--locked"]])
+
+    def install(self) -> Path | None:
+        """The folder of the installed programs. `bin/dsi` is a link to the installed version, and the other programs are beside that one."""
+        prefix = self.work / "dsi"
+        installed = self.step("install", ".", [[sys.executable, "migration/install.py", "install", "--prefix", str(prefix)]])
+        return (prefix / "bin/dsi").resolve().parents[1] / "libexec/dsi" if installed else None
+
+    def command_line(self, dsi: Path | None) -> None:
+        line = [sys.executable, "migration/cli/differential.py", "--legacy", str(self.legacy), "--dsi", str(dsi), "--website", str(self.website), "--all"]
+        self.step("command-line", ".", [line] if dsi and self.legacy and self.website else [])
+
+    def python_with_go(self, programs: Path | None) -> None:
+        """The assistant reads indexes that the Go program builds. The frozen version refuses those, so python-tests cannot have both."""
+        found = self.work / "junit-go.xml"
+        env = {**{k: v for k, v in self.env.items() if k != "DSI_LEGACY_REPO"}, "DSI_ENGINEERING_BIN": str(programs and programs / "dsi-engineering")}
+        line = ["uv", "run", "--no-sync", "pytest", "-q", f"--junitxml={found}"]
+        self.step("python-with-go", "native/python", [line] if programs else [], lambda _: second_run(self.work / "junit.xml", found), env)
 
     def services(self, programs: Path | None) -> None:
         """Go with the real services of the other languages. These tests are not part of go-tests."""

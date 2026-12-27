@@ -121,6 +121,24 @@
       "review": null
     },
     {
+      "state": "ported",
+      "legacy": {
+        "test/integration/stack/calculation.mjs": "cdedb30b62c77364cb596d413a9f21320f265630",
+        "test/integration/stack/calculation.test.mjs": "7090022dcb8608b07dda67f17edfe616934e9ed0"
+      },
+      "native": [
+        "native/rust/crates/dsi-risk/src/calculation.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-risk/tests/calculation.rs"
+      ],
+      "differences": [
+        "A run and its reference are named functions. Two with one name are refused, also when their code differs.",
+        "More words count as a verdict: pds, recommendations, and names that hide one behind capitals, such as upGrade. An empty assumption is refused too."
+      ],
+      "review": null
+    },
+    {
       "state": "retired",
       "legacy": {
         ".npmrc": "77102bfe6c6f24c2de8876f361c19c74fccb8709",

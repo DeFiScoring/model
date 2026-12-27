@@ -284,6 +284,12 @@ class CountsTest(unittest.TestCase):
             file = Path(folder) / "x.xml"
             file.write_text('<t><testcase classname="m" name="a"/><testcase classname="m" name="b"><failure/></testcase><testcase name="c"><skipped/></testcase></t>')
             self.assertEqual(checks.junit(file), (row(1, 1, 1), ["m b"]))
+            first, second = Path(folder) / "first.xml", Path(folder) / "second.xml"
+            self.assertEqual(checks.second_run(first, file), (row(0, 0, 0), []))
+            first.write_text('<t><testcase name="c"/><testcase name="d"><skipped/></testcase></t>')
+            second.write_text('<t><testcase name="c"><skipped/></testcase><testcase name="d"><skipped/></testcase><testcase name="e"/></t>')
+            # c passed in the first run. d was shown nowhere.
+            self.assertEqual(checks.second_run(first, second), (row(1, 0, 1), []))
         self.assertEqual(checks.named(["a\x1bb" + "x" * 300]), ["a?b" + "x" * 197])
 
 
@@ -365,6 +371,16 @@ class TreeTest(unittest.TestCase):
                 (place / "e_test.go").write_text(tag + body)
                 with self.assertRaises(SystemExit):
                     service_tests(Path(folder))
+
+    def test_every_program_that_a_python_test_starts_is_given_to_it(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            tests = Path(folder, "native/python/tests/area")
+            tests.mkdir(parents=True)
+            (tests / "a.py").write_text('BIN = os.environ.get("DSI_DOMAIN_TOOLS_BIN")\nGO = "DSI_ENGINEERING_BIN"')
+            (tests.parent / "b.py").write_text('reason="set DSI_AUTHORITY_BIN to it", "XDSI_NO_BIN"')
+            self.assertEqual(checks.rust_programs(Path(folder)), ["DSI_AUTHORITY_BIN", "DSI_DOMAIN_TOOLS_BIN"])
+        self.assertEqual(checks.program_of("DSI_DOMAIN_TOOLS_BIN"), "dsi-domain-tools")
+        self.assertIn("DSI_AUTHORITY_BIN", checks.rust_programs(HERE.parent))
 
     def test_a_workflow_that_needs_a_removed_file_is_named(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
