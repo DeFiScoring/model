@@ -12,7 +12,7 @@ type ReportFacts struct {
 	Cut           int             `json:"cut"`
 	CutConfidence int             `json:"cut_confidence"`
 	Docs          []Affected      `json:"docs"`
-	PossibleCalls []PossibleCalls `json:"possible_calls"`
+	PossibleCalls []PossibleCalls `json:"possible_calls,omitempty"`
 	Routes        []AffectedRoute `json:"routes"`
 	Sources       []Affected      `json:"sources"`
 	Tables        []AffectedTable `json:"tables"`

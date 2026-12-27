@@ -90,13 +90,14 @@ type AffectedTable struct {
 
 // ImpactReport is what a change can affect. Cut counts the steps that the depth left out, and CutConfidence those that
 // the confidence left out. Unresolved counts the references that this answer cannot see, and PossibleCalls the calls that
-// may lead here, but on a value that only running or compiling the code shows. An empty answer proves nothing.
+// may lead here, but on a value that only running or compiling the code shows. Without such a call the JSON has no
+// possible_calls and is what the first implementation wrote. An empty answer proves nothing.
 type ImpactReport struct {
 	Commit        string          `json:"commit"`
 	Cut           int             `json:"cut"`
 	CutConfidence int             `json:"cut_confidence"`
 	Docs          []Affected      `json:"docs"`
-	PossibleCalls []PossibleCalls `json:"possible_calls"`
+	PossibleCalls []PossibleCalls `json:"possible_calls,omitempty"`
 	Reached       []Reached       `json:"reached"`
 	Routes        []AffectedRoute `json:"routes"`
 	Sources       []Affected      `json:"sources"`

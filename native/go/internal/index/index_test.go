@@ -1035,6 +1035,9 @@ func TestImpactCountsTheCallsThatMayLeadToAMethod(t *testing.T) {
 	same2(t, "a file", calls(x, "m/a.py"), `[{"calls":6,"files":2,"name":"lookup"}]`)
 	for _, none := range []string{"m/a.py#M.other", "src/a.js#M.find", "src/lib.rs#T.run"} {
 		same2(t, none, calls(x, none), "[]")
+		if strings.Contains(canonical(t, impactOf(t, x, DefaultImpact, none)), "possible_calls") {
+			t.Error("an answer without such a call differs from the one of the first implementation")
+		}
 	}
 	// The count of a file has every such call, so the map does not call the area complete.
 	same2(t, "counted", []int{x.Files["m/b.py"].UnresolvedMemberCalls, x.Files["src/b.ts"].UnresolvedMemberCalls}, []int{6, 3})
