@@ -1,19 +1,24 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from inference.inference_support import ask, clean, code_of, event, fake_server, in_loop, rig, say, sse, task, until, within
+from inference.inference_support import allow, ask, broker, clean, code_of, event, fake_server, in_loop, rig, say, sse, task, until, within
+from retrieval.retrieval_support import AT, NONE, doc, pool
 
 from dsi_intelligence.core.cancel import CancelToken
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.inference.embedder import create_embedder
 from dsi_intelligence.inference.providers.loopback import create_loopback_provider, get_json, parse_endpoint
+from dsi_intelligence.inference.reranker import create_reranker
 from dsi_intelligence.inference.scope import new_scope, run_in_scope
 from dsi_intelligence.inference.sidecar import sidecar_args
+from dsi_intelligence.inference.supervisor import Supervisor
+from dsi_intelligence.retrieval.retriever import create_retriever
 
 MODEL = {"id": "tiny", "context_tokens": 4096, "max_output_tokens": 1024}
 
@@ -223,8 +228,6 @@ async def test_a_schema_reaches_llama_cpp_as_a_constraint_and_mlx_output_is_chec
 
 @in_loop
 async def test_embeddings_keep_input_order_and_must_have_one_shape(tmp_path: Path) -> None:
-    import json
-
     rows: list[Any] = []
 
     async with fake_server(tmp_path, lambda _r, res: res.end(json.dumps({"data": rows, "usage": {"prompt_tokens": 4}}))) as s:
@@ -251,6 +254,88 @@ async def test_embeddings_keep_input_order_and_must_have_one_shape(tmp_path: Pat
         assert x.value.code == "embedder_digest_required"
         r = await rig(provider=provider(s.endpoint)).gateway.embed(task(), model_id="tiny", texts=["a"])
         assert r["error"]["code"] == "capability_unsupported"
+
+
+@in_loop
+async def test_scores_come_back_in_the_order_of_the_texts_or_not_at_all(tmp_path: Path) -> None:
+    rows: list[Any] = []
+    usage: dict[str, Any] = {"prompt_tokens": 9}
+
+    async with fake_server(tmp_path, lambda _r, res: res.end(json.dumps({"results": rows, "usage": usage}))) as s:
+        f = rig(provider=provider(s.endpoint, reranking=True))
+        o = {"gateway": f.gateway, "model_id": "tiny", "version": "1", "model_digest": "1" * 64}
+        r = create_reranker(**o, task=task())
+        rows[:] = [{"index": 1, "relevance_score": 2.5}, {"index": 0, "relevance_score": -7}]
+        assert await r.score("q", ["a", "b"]) == [-7, 2.5]
+        assert (s.seen[-1].url, s.seen[-1].body) == ("/v1/rerank", {"model": "tiny", "query": "q", "documents": ["a", "b"]})
+        assert (r.name, r.version, r.model_digest) == ("tiny", "1", "1" * 64)
+        one, two = {"index": 0, "relevance_score": 1}, {"index": 1, "relevance_score": 1}
+        for bad in ([one], [one, one], [one, one, two], [one, two, {"index": 2, "relevance_score": 1}], [one, {"index": 5, "relevance_score": 1}], [one, {"index": 1}],
+                    [one, {"index": 1, "relevance_score": "1"}], [one, {"index": 1, "relevance_score": True}], []):
+            rows[:] = bad
+            assert await code_of(r.score("q", ["a", "b"])) == "malformed_output", bad
+        rows[:] = [one]
+        usage.clear()
+        assert await code_of(r.score("q", ["a"])) == "usage_missing"
+        usage["prompt_tokens"] = 1
+        before, gone = len(s.seen), CancelToken()
+        gone.cancel()
+        assert await code_of(r.score("q", ["a"], signal=gone)) == "cancelled"
+        assert await code_of(create_reranker(**{**o, "model_digest": "2" * 64}, task=task(task_id="t.2")).score("q", ["a"])) == "backend_identity_mismatch"
+        for n, (query, texts) in enumerate((("", ["a"]), (None, ["a"]), ("q", []), ("q", [""]), ("q", "a"))):
+            out = await f.gateway.rerank(task(task_id=f"bad.{n}"), model_id="tiny", query=query, texts=texts)
+            assert out["error"]["code"] == "invalid_request"
+        assert len(s.seen) == before, "a refused call sends nothing"
+        with pytest.raises(DsiError) as x:
+            create_reranker(**{**o, "model_digest": "latest"})
+        assert x.value.code == "reranker_digest_required"
+        for p in (provider(s.endpoint), provider(s.endpoint, "mlx-lm", reranking=True)):
+            assert (await rig(provider=p).gateway.rerank(task(), model_id="tiny", query="q", texts=["a"]))["error"]["code"] == "capability_unsupported"
+        clean(f.meter)
+
+
+def test_the_supervisor_passes_on_what_a_model_can_do() -> None:
+    m = {"model_id": "m", "max_output_tokens": 1, "target": {"alias": "m", "context_tokens": 10, "dialect": "llama.cpp"}}
+    for given, wanted in (({}, []), ({"reranking": True}, ["reranking"]), ({"embeddings": True, "reranking": False}, ["embeddings"])):
+        assert Supervisor._provider({**m, **given}, "http://127.0.0.1:8080")._features[5:] == wanted
+
+
+@in_loop
+async def test_a_reranking_reserves_the_query_for_every_text_and_an_error_of_the_server_gives_no_score(tmp_path: Path) -> None:
+    def answer(_r: Any, res: Any) -> None:
+        res.status = 500
+        res.end('{"error":{"message":"input is too large to process"}}')
+
+    asked: list[Any] = []
+    async with fake_server(tmp_path, answer) as s:
+        f = rig(provider=provider(s.endpoint, reranking=True), gateway={"broker": broker(lambda p: asked.append(p) or allow(p))})
+        out = await f.gateway.rerank(task(), model_id="tiny", query="q" * 30, texts=["a" * 3, "b" * 3])
+        await f.gateway.rerank(task(attempt=1), model_id="tiny", query="p" * 30, texts=["a" * 3, "b" * 3])
+        assert out["ok"] is False and "scores" not in out and "too large" not in json.dumps(out)
+        clean(f.meter)
+        assert (await rig().gateway.rerank(task(), model_id="tiny", query="q", texts=["a"]))["error"]["code"] == "capability_unsupported"
+    first, second = asked
+    assert first["max_bytes"] == 2 * 30 + 6 and first["inputs"][0]["digest"] != second["inputs"][0]["digest"], "another query is another request"
+    assert "aaa" not in json.dumps(first) and "qqq" not in json.dumps(first)
+
+
+@in_loop
+async def test_the_retriever_orders_its_passages_with_the_scores_of_the_gateway(tmp_path: Path) -> None:
+    def answer(r: Any, res: Any) -> None:
+        scores = [("share" in x) - 0.5 for x in r.body["documents"]]
+        rows = [{"index": i, "relevance_score": x} for i, x in enumerate(scores)]
+        res.end(json.dumps({"results": rows[::-1], "usage": {"prompt_tokens": 9}}))
+
+    docs = [doc("a", "The reserve factor, the reserve factor."), doc("b", "The reserve factor is a share.")]
+    async with fake_server(tmp_path, answer) as s:
+        f = rig(provider=provider(s.endpoint, reranking=True))
+        ports = {"documents": pool(docs), "exclusion": NONE, "config": {"arms": ["exact", "lexical"]}}
+        model = create_reranker(gateway=f.gateway, task=task(), model_id="tiny", version="1", model_digest="1" * 64)
+        plain = await create_retriever(**ports).search(query="reserve factor", as_of=AT)
+        found = await create_retriever(**ports, reranker=model).search(query="reserve factor", as_of=AT)
+        assert [p["id"] for p in plain["passages"]] == ["doc.a", "doc.b"] and [p["id"] for p in found["passages"]] == ["doc.b", "doc.a"]
+        assert len(s.seen) == 1
+        clean(f.meter)
 
 
 @in_loop
