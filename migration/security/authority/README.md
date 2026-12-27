@@ -195,3 +195,9 @@ What differs:
 - **Verifier.** A receipt has no signature of its own any more. The verifier signs a decision that names the digest of the receipt, so nobody else can bring the receipt in. A withdrawn key or name then refuses the decision itself.
 - **Settlement.** The old adapter guessed from the events whose settlement the store had taken. The Go store knows how its own change ended, so the five cases of the guess became two: somebody else settles first, and the store fails after the approval was used.
 - **Gap.** The rules for a second account of one person and for a changed policy are tested here, in `tests/ledger.rs`. The rule that only released records close a gap is tested with the queue, in `native/python/tests/research/test_research.py`.
+
+## Calculations
+
+The operation `domain_calculate` (#214) lets a role ask `dsi-domain-tools` for a calculation. It has one tool, `domain-tools`, and no workspace, destination or write. The tools file has to name the exact program, and `dsi-domain-tools pin` prints that entry. Only this program asks for the operation. A caller that asks as well pays twice.
+
+The operation changed the digest of the policy. Identities and approvals that are bound to the older digest have to be signed again.
