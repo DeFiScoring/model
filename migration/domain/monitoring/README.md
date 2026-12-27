@@ -174,6 +174,8 @@ The history is bounded, so memory does not grow with the tape. A restart writes 
 
 `cargo-mutants` 27.1.0 changed `dsi-assurance` in 275 places: 227 were caught, 39 did not compile, 1 ran out of time and 8 were not caught. New tests cover the 8. The 38 changes of those functions were then tried again, and all were caught.
 
+For #230 it changed `completeness.rs` in 30 places (21 caught, 9 did not compile) and `is_chain` in `records.rs` in 6 places (6 caught).
+
 In `dsi-anomaly` it changed 1,673 places: 1,498 were caught, 153 did not compile, 3 never ended and 19 were not caught. The run was made in parts while tests were added, and a change that was caught once was not tried again. `synthetic.rs` and `bench.rs` are left out, because they only make tapes and measure.
 
 No test can catch the 19, as far as the author can tell from the code:
