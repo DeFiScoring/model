@@ -11,6 +11,7 @@ use crate::tree::{self, Change, ChangeLimits, Entry, Files};
 use crate::{no, refusal};
 use dsi_contracts::error::Result;
 use dsi_contracts::{digest, sha256};
+use dsi_policy::paths::check_relative_path;
 use dsi_policy::redaction::redact;
 use dsi_policy::shapes::is_id;
 use serde_json::{Map, Value, json};
@@ -143,6 +144,11 @@ impl Workspace {
     #[must_use]
     pub fn id(&self) -> &str {
         &self.id
+    }
+    /// Of all files at the start, see [`tree::tree_digest`].
+    #[must_use]
+    pub fn tree_digest(&self) -> &str {
+        &self.base_digest
     }
     /// The writable folder, as the host sees it.
     #[must_use]
@@ -569,15 +575,26 @@ impl Runner {
     }
     /// The files of a pinned commit with the changes of `overlay`, once as the read-only `/base` and once as `/work`.
     pub fn create_workspace(&self, repo: &Path, sha: &str, overlay: &[Change]) -> Result<Workspace> {
+        self.create_workspace_without(repo, sha, overlay, &|_| false).map(|w| w.0)
+    }
+    /// The same without the files that `leave_out` names, and how many these are.
+    pub fn create_workspace_without(&self, repo: &Path, sha: &str, overlay: &[Change], leave_out: &dyn Fn(&str) -> bool) -> Result<(Workspace, usize)> {
         self.require_qualified()?;
+        // Root writes these files, so a path may never lead out of the folder.
+        if overlay.iter().any(|c| check_relative_path(&c.path).is_some()) {
+            return no("change_path_refused");
+        }
         let mut rev = tree::read_revision(repo, sha)?;
+        let all = rev.files.len();
+        rev.files.retain(|p, _| !leave_out(p));
+        let left_out = all - rev.files.len();
         for c in overlay {
             match &c.now {
                 Some((content, executable)) => rev.files.insert(c.path.clone(), Entry::new(content.clone().into_bytes(), *executable)),
                 None => rev.files.remove(&c.path),
             };
         }
-        self.allocate(rev.files, Some(sha.to_owned()), rev.masked)
+        Ok((self.allocate(rev.files, Some(sha.to_owned()), rev.masked)?, left_out))
     }
     /// Removes processes, mounts and files of a job, and says so if that fails.
     pub fn destroy(&self, mut ws: Workspace) -> Result<()> {

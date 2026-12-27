@@ -10,7 +10,7 @@ macro_rules! built_from {
     ($($path:literal),* $(,)?) => { [$(($path, include_str!(concat!("../", $path)))),*] };
 }
 /// What this program was built from: this crate, and the exact versions of everything that it uses.
-const SOURCE: [(&str, &str); 19] = built_from![
+const SOURCE: [(&str, &str); 21] = built_from![
     "Cargo.toml",
     "native/jail.c",
     "native/probe.c",
@@ -22,10 +22,12 @@ const SOURCE: [(&str, &str); 19] = built_from![
     "src/lib.rs",
     "src/limits.rs",
     "src/main.rs",
+    "src/options.rs",
     "src/probes.rs",
     "src/revision.rs",
     "src/runner.rs",
     "src/seccomp.rs",
+    "src/service.rs",
     "src/tree.rs",
     "src/weakened.rs",
     "../../Cargo.toml",

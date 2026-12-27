@@ -160,6 +160,37 @@
     "an_added_program_runs_with_its_libraries_and_gives_the_runner_another_digest"
    ],
    "status": "tested"
+  },
+  {
+   "id": "I16",
+   "threat": "A caller of the service names a folder of the host, or writes outside the workspace, with the rights of root.",
+   "control": "The host names the repository and the runner. A message with another field is refused. Paths of changes are checked before root writes them.",
+   "residual": "Whoever starts the service chooses the folders.",
+   "tests": [
+    "a_message_cannot_reach_beyond_its_session_its_tree_or_its_limits",
+    "the_service_starts_only_with_every_name_from_the_host"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I17",
+   "threat": "A job reads answers of the evaluation out of the commit and prints them.",
+   "control": "Folders with a known name and those that the host names are left out, and their number is in the answer.",
+   "residual": "Answers in a folder with another name are shown, unless the host names it. The verifier does not use this rule: its report holds no output of a job.",
+   "tests": [
+    "another_program_gets_the_result_and_the_changes_of_its_own_tree"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I18",
+   "threat": "A job goes on when the program that asked for it is gone.",
+   "control": "The service notices that nobody reads its answer and ends the job. What it used is still charged.",
+   "residual": "A caller that hangs with an open pipe keeps the job until its limit or the end of its lease.",
+   "tests": [
+    "a_job_ends_with_its_lease_and_with_the_program_that_asked"
+   ],
+   "status": "tested"
   }
  ]
 }
