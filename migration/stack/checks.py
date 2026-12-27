@@ -236,7 +236,8 @@ class Checks:
             git(self.tree, "commit", "--quiet", "--all", "--message", "rehearse the lock")
         self.step("ledger", ".", [[python, "migration/check_legacy.py"], [python, "migration/ledger.py"]])
         installed = self.step("install", ".", [[python, "migration/install.py", "install", "--prefix", str(self.work / "dsi")]])
-        self.services(self.work / "dsi/libexec/dsi" if installed else None)
+        # `bin/dsi` is a link to the installed version, and the other programs are beside that one.
+        self.services(dsi.resolve().parents[1] / "libexec/dsi" if installed else None)
         self.step("ownership", ".", [[str(dsi), "ownership"]] if installed else [])
         self.step("website-lock", ".", [[str(dsi), "compat", "verify", "--website", str(self.website)]] if installed and self.website else [])
         # Exit code 4 is an answer: the website moved after the lock was made. Such a tree is not ready to be released.
