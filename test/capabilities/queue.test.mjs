@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -148,4 +148,35 @@ test('stop: the refusal log has a limit, and beyond it the refusals are counted'
   writeFileSync(join(h.dirs.anchorDir, 'refused'), 'half a li', { flag: 'a' });
   h.broker.halt({ by: 'owner-1', reason: 'drill' }); const all = events(h.authority, 'stop.refusals'); const sum = (k) => all.reduce((n, e) => n + e[k], 0);
   assert.equal(sum('entries') + sum('only_counted'), 100); assert.ok(sum('only_counted') > 0); assert.deepEqual([sum('unreadable'), all.every((e) => e.only_counted_is_exact)], [1, true]);
+});
+
+test('stop: a refusal with its own reason is recorded too', (t) => {
+  const h = harness(t); h.broker.announceHalt(); const [a, b] = [h.broker.settle('0'.repeat(64), { calls: 1, bytes: 1, tokens: 0, wall_ms: 1 }), h.broker.settle('x', {})];
+  assert.deepEqual([a.code, b.code, h.authority.refusalsPending()], ['grant_unknown', 'request_malformed', true]);
+  h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.deepEqual(events(h.authority, 'stop.refused').map((e) => [e.refused_event, e.code]), [['settle', 'grant_unknown'], ['settle', 'request_malformed']]);
+});
+
+test('stop: a pipe in place of the log makes nobody wait', { timeout: 30_000 }, async (t) => {
+  for (const name of ['refused', 'refused.more']) {
+    const h = harness(t); execFileSync('mkfifo', [join(h.dirs.anchorDir, name)]); if (name.endsWith('more')) writeFileSync(join(h.dirs.anchorDir, 'refused'), ' '.repeat(262_144));
+    const p = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', `import { openAuthority } from ${JSON.stringify(MODULE)}; const a = openAuthority(${JSON.stringify(h.dirs)}); a.announceStop(); a.noteRefusal({ event: 'authorize', code: 'halted' }); try { a.recordRefusals(); } catch {} a.close();`], { stdio: 'ignore' });
+    const late = setTimeout(() => p.kill('SIGKILL'), 10_000); const code = await new Promise((ok) => { p.once('close', ok); }); clearTimeout(late); assert.equal(code, 0, name);
+    h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.equal(h.authority.meta().halted, 1);
+  }
+});
+
+test('stop: a planted log is read up to a limit, and the audit says that there was more', (t) => {
+  const h = harness(t); h.authority.announceStop(); writeFileSync(join(h.dirs.anchorDir, 'refused'), '{"at":1,"event":"x"}\n'.repeat(100_000)); h.broker.halt({ by: 'owner-1', reason: 'drill' });
+  const [b] = events(h.authority, 'stop.refusals'); assert.ok(b.entries > 0 && b.entries < 26_000, String(b.entries)); assert.deepEqual([b.only_counted_is_exact, b.unreadable > 0, h.authority.refusalsPending()], [false, true, false]);
+});
+
+test('stop: a refusal keeps its details also when the clock gives no number', (t) => {
+  const h = harness(t); h.authority.announceStop(); const at = h.clock.t; h.clock.t = NaN; h.authority.noteRefusal({ event: 'authorize', code: 'halted' }); h.clock.t = at;
+  h.broker.halt({ by: 'owner-1', reason: 'drill' }); assert.deepEqual(events(h.authority, 'stop.refused').map((e) => [e.refused_event, e.refused_at]), [['authorize', 0]]);
+});
+
+test('stop: a write that ends early does not cut a refusal', (t) => {
+  const h = harness(t); h.authority.announceStop(); const real = fs.writeSync; t.after(() => { fs.writeSync = real; syncBuiltinESMExports(); });
+  fs.writeSync = (fd, text) => real(fd, String(text).slice(0, 5)); syncBuiltinESMExports(); h.authority.noteRefusal({ event: 'authorize', code: 'halted' }); fs.writeSync = real; syncBuiltinESMExports();
+  assert.match(readFileSync(join(h.dirs.anchorDir, 'refused'), 'utf8'), /^\{.*\}\n$/);
 });

@@ -2,7 +2,7 @@
 //   node src/assistant/demo.mjs --website DIR
 // The "model" is a script. It shows that the checks hold, not that any model answers well.
 // Quotes are read from the evidence at run time, so no website text is stored here.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,6 +58,8 @@ export async function runDemo({ website, revision = REVISION, cases = CASES, clo
     const env = { DSI_HOME: home }, backend = path.join(home, "backend.json"), results = [];
     writeFileSync(backend, JSON.stringify(DEMO_BACKEND));
     setSwitch(switchFile(env), "enabled");
+    mkdirSync(path.join(home, "research"), { recursive: true });
+    writeFileSync(path.join(home, "research", "exclusion.v1.json"), '{"version":"demo","ids":[],"digests":[],"families":[]}');
     for (const c of cases) {
       let out = "";
       await run(["--website", website, "--revision", revision, "--release", "none", "--path", c.path, "--backend", backend, "--json", c.question], { out: (s) => { out += s; } }, { env, provider: scriptedModel(c), ...(clock ? { clock } : {}) });
