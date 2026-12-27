@@ -42,4 +42,4 @@ The authority is asked for every request. The trial ends when it refuses, when t
 - vLLM and adapters cannot be started yet.
 - MLX-LM runs as a module of a Python program. The program is resolved to its real path, so a virtual environment is not found. Its packages have to be listed in the runtime manifest.
 - Memory is resident memory. The memory of a separate graphics card is not in it.
-- If this program is killed outright (SIGKILL), the server stays. Run both in one container or systemd unit.
+- If this program is killed outright (SIGKILL), a guard process ends the server, but no receipt is written and an empty folder of its socket stays in the temporary directory.

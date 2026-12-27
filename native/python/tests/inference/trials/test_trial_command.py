@@ -90,6 +90,29 @@ def test_a_signal_ends_the_server_and_still_gives_a_receipt(desk: Desk, name: st
     assert [gone(int(p)) for p in desk.bench.lines("pids")] == [True]
 
 
+def test_a_trial_that_is_killed_outright_leaves_no_server(desk: Desk) -> None:
+    """In a program of its own, because nothing of the trial runs after SIGKILL."""
+    pid = os.fork()
+    if pid == 0:
+        try:
+            desk("run", ID, *desk.model, "--repeats", 300)
+        finally:
+            os._exit(1)
+    left = time.monotonic() + 20
+    while len(desk.bench.lines("asked")) < 3 and time.monotonic() < left:
+        time.sleep(0.005)
+    asked = len(desk.bench.lines("asked"))
+    os.kill(pid, signal.SIGKILL)
+    os.waitpid(pid, 0)
+    server = int(desk.bench.lines("pids")[0])
+    while not gone(server) and time.monotonic() < left:
+        time.sleep(0.005)
+    ended = gone(server)
+    if not ended:
+        os.kill(server, signal.SIGKILL)
+    assert ended and asked >= 3
+
+
 @pytest.mark.parametrize("argv", [
     [], ["run"], ["run", ID], ["nothing"], ["control", "--repeats", "0"], ["control", "--repeats", "x"], ["control", "--repeats", "²"], ["control", "--nothing"],
     ["control", "--memory-bytes", "-1"], ["control", "--rates", "/none"], ["check", ID, "--memory-bytes", "5"],
