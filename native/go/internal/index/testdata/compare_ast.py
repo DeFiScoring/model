@@ -45,7 +45,7 @@ def main(repo: str, file: str) -> int:
     for path, entry in built["index"]["files"].items():
         if entry["language"] != "python":
             continue
-        data = subprocess.run(["git", "-C", repo, "cat-file", "blob", entry["blob"]], capture_output=True, check=True).stdout  # noqa: S603, S607
+        data = subprocess.run(["git", "-C", repo, "cat-file", "blob", entry["blob"]], capture_output=True, check=True).stdout
         tree, facts, starts = ast.parse(data), built["facts"][path], [0]
         for line in data.split(b"\n"):
             starts.append(starts[-1] + len(line) + 1)
@@ -61,7 +61,8 @@ def main(repo: str, file: str) -> int:
             want.subtract({w: 1 for w in before})
         wrong += [("missing", path, w[0]) for w in want - got]
         names = Counter(imports(tree))
-        found = Counter((i["specifier"], b["imported"], b["local"].split(".<locals>.")[-1]) for i in facts["imports"] if i["kind"] == "static" for b in i["bindings"])
+        static = [i for i in facts["imports"] if i["kind"] == "static"]
+        found = Counter((i["specifier"], b["imported"], b["local"].split(".<locals>.")[-1]) for i in static for b in i["bindings"])
         wrong += [("import", path, n) for n in (names - found) + (found - names)]
         total.update(files=1, definitions=sum(got.values()), imported_names=sum(names.values()))
     print(json.dumps({**total, "differences": len(wrong), "ranges_with_a_comment_at_the_end": comments}))
