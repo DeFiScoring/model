@@ -41,7 +41,7 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | `anomalies/mutation/mutate.mjs` | Replaced by `cargo-mutants` |
 | none | `dsi-anomaly/tests/random.rs`: random damage and restarts, with an account of every record |
 
-**`anomalies/integration/neighbours.test.mjs` is not finished.** Three of its eight tests are in `tests/neighbours.rs`. The other five also need the alert timeline, the delivery and the reads at a past time in `src/validation/`. Issue #125 has ported those to Python. `vectors/alerts.v1.jsonl` holds what they take from the classifier, and `tests/alert_vectors.rs` fails when it changes. The old JavaScript gives the same readings, observations and reads for all seven lines. The Python tests that read the file are still to come, so `parity/113.json` does not claim this file yet.
+**`anomalies/integration/neighbours.test.mjs` is in two languages.** Three of its eight tests are in `tests/neighbours.rs`. The other five also need the alert timeline, the delivery and the reads at a past time in `src/validation/`, which #125 has ported to Python. They are in `native/python/eval/tests/monitoring/test_alert_vectors.py` of that issue. `vectors/alerts.v1.jsonl` holds what they take from the classifier, and `tests/alert_vectors.rs` fails when it changes. The old JavaScript gives the same readings, observations and reads for all seven lines. The ledger accepts the claim only where the branch of #125 is merged too.
 
 ## Differences from the legacy code
 
@@ -136,7 +136,23 @@ The history is bounded, so memory does not grow with the tape. A restart writes 
 
 `cargo-mutants` 27.1.0 changed `dsi-assurance` in 275 places: 227 were caught, 39 did not compile, 1 ran out of time and 8 were not caught. New tests cover the 8. The 38 changes of those functions were then tried again, and all were caught.
 
-A mutation run of `dsi-anomaly` is still to come.
+In `dsi-anomaly` it changed 1,673 places: 1,498 were caught, 153 did not compile, 3 never ended and 19 were not caught. The run was made in parts while tests were added, and a change that was caught once was not tried again. `synthetic.rs` and `bench.rs` are left out, because they only make tapes and measure.
+
+No test can catch the 19, as far as the author can tell from the code:
+
+| Place | Why nothing changes |
+|---|---|
+| `calibrate.rs` 208 and 348 | Another condition already decides these cases |
+| `classify.rs` 294 and 296, `command.rs` 84 | The next arm gives the same answer |
+| `classify.rs` 666 | A report is also compared with itself, and it is never independent of itself |
+| `classify.rs` 841 | One step down is as far as one step up |
+| `classify.rs` 1100 and 1103 | The moment is one millisecond before or after 1970, and no reading is near it |
+| `classify.rs` 1245, `observation.rs` 601 | Equal values were handled before |
+| `evaluate.rs` 229 | The tick at the end belongs to the incident, so it was counted before |
+| `observation.rs` 336 | The part before the separator was already checked |
+| `robust.rs` 126, two changes | Only a value above the limit gets there, never one below zero |
+| `robust.rs` 152, two changes | The place is always inside the list |
+| `state.rs` 39 and 40 | Every list grows by one at a time |
 
 ## Limits
 
