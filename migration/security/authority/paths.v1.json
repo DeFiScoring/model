@@ -261,6 +261,14 @@
    "open": "The authority has no operation for the review of a claim. Without a check a claim never becomes reviewed."
   },
   {
+   "file": "native/python/dsi_intelligence/specialists/profiles/run.py",
+   "owner": 216,
+   "needs": "signed",
+   "operations": [],
+   "without": "accepted_and_marked",
+   "open": "assistant/review.py checks the decision. The authority has no operation for the review of a claim. Without a check a claim never becomes reviewed."
+  },
+  {
    "file": "native/python/dsi_intelligence/inference/grants.py",
    "owner": 119,
    "needs": "policy",
