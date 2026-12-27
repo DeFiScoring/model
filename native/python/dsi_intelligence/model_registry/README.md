@@ -63,7 +63,7 @@ Only their owner may be able to write both files, because they decide which prog
 ## Known gaps
 
 - **The Rust authority does not know `model_admit` and `model_qualify` yet**, so it refuses both, and no model can start or qualify. This needs a change in `dsi-policy` ([#114](https://github.com/DeFiScoring/model/issues/114)). The flow with a signature is tested against a stand-in only.
-- `unchanged()` compares size, times and file number, and does not hash again. The supervisor hashes the weights before each start.
+- `unchanged()` compares size, times and file number, and does not hash again. A [trial](../inference/trials/README.md) hashes every file once, and looks for a change right before the start.
 - Pinned program files do not include the shared libraries of the system.
 - The digest of a tokenizer inside a GGUF file is not recomputed. The digest of the file covers its bytes.
 - Everybody who can write as the operator can also change the files between the check and the start.
