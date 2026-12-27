@@ -19,6 +19,8 @@ from ..core.times import utc_ms
 
 Json = dict[str, Any]
 KINDS = ("weights", "adapter", "runtime", "prompt", "profile", "admission", "qualification", "catalogue", "places")
+#: The form of a profile whose model writes text. A model for retrieval has the other form.
+CHAT = "dsi.model-profile.v1"
 #: The lists of a catalogue that hold documents with a name.
 NAMED = ("weights", "adapters", "runtimes", "prompts", "profiles")
 CLASSES, RISKS = ("public", "internal", "restricted"), ("low", "medium", "high")
@@ -51,7 +53,7 @@ def _own_rules(kind: str, v: Json) -> Iterator[str]:
         yield "program_not_listed"
     if kind == "weights" and v["format"] == "gguf" and any(not p.endswith(".gguf") for p in files):
         yield "format_mismatch"
-    if kind == "profile" and v["serving"]["max_output_tokens"] >= v["serving"]["context_tokens"]:
+    if kind == "profile" and v["schema"] == CHAT and v["serving"]["max_output_tokens"] >= v["serving"]["context_tokens"]:
         yield "output_fills_context"
     if kind in ("admission", "qualification"):
         start, end = utc_ms(v["issued_at"]), utc_ms(v["expires_at"])

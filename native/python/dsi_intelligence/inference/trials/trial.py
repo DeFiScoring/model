@@ -109,6 +109,8 @@ def pin(m: Model) -> Json:
 def refusals(registry: Registry, m: Model, settings: Settings, sessions: Sessions | None, at: str) -> list[str]:
     """Every reason not to start this model, from what is already on this machine. Call registry.verify(m) first."""
     s, free, out = m.profile["serving"], machine.free_memory(), registry.run_refusals(m, at)
+    if m.kind != "chat":
+        return [*out, "not_a_chat_model"]
     if m.runtime["dialect"] not in STARTABLE:
         out.append("runtime_cannot_be_started")
     if m.adapter is not None:
