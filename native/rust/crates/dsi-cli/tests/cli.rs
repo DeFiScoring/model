@@ -1,7 +1,6 @@
 //! The command line, from its arguments to its exit code.
 #![allow(clippy::unwrap_used, clippy::panic)]
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use dsi_cli::args::parse;
@@ -267,8 +266,11 @@ mod other_programs {
     fn call_as(name: &str, program: &str, answer: &str) -> (u8, String, String) {
         let dir = Repo::new();
         let program = dir.path().join(program);
-        fs::write(&program, format!("#!/bin/sh\n{answer}\n")).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        // Another process writes the script. If this one did, a child that another test starts at the same moment could
+        // still hold the file open for writing, and Linux refuses to start such a file.
+        let write = "printf '%s' \"$2\" >\"$1\" && chmod 755 \"$1\"";
+        let done = std::process::Command::new("/bin/sh").args(["-c", write, "sh"]).arg(&program).arg(format!("#!/bin/sh\n{answer}\n")).status();
+        assert!(done.unwrap().success());
         let mut at = context(dir.path());
         at.programs = dir.path().to_owned();
         at.authority_host = Some("/host.json".into());
