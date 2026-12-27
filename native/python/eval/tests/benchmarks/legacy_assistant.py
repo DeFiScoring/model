@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from dsi_eval.core.errors import ROOT
+from tests import legacy
 
 _BRIDGE = """
 import readline from 'node:readline';
@@ -49,12 +50,12 @@ REPO = "example/product"
 def sources(revision=None):
     """A folder with the old code: this checkout, or a copy at the commit."""
     if revision is None:
-        yield ROOT
+        yield legacy.REPO
         return
     with TemporaryDirectory(prefix="dsi-old-") as folder:
         packed = subprocess.run(["git", "archive", revision, "src", "contracts", "package.json"], cwd=ROOT, capture_output=True, check=True).stdout
         subprocess.run(["tar", "-x", "-C", folder], input=packed, check=True)
-        Path(folder, "node_modules").symlink_to(ROOT / "node_modules")
+        Path(folder, "node_modules").symlink_to(legacy.REPO / "node_modules")
         yield Path(folder)
 
 
@@ -116,15 +117,15 @@ def _open(root, **start):
         bridge.close()
 
 
-def assistant(root=ROOT):
+def assistant(root=legacy.REPO):
     return lambda place: _open(root, kind="assistant", clone=str(place.clone), home=str(place.home), revision=place.revision, repo=REPO)
 
 
 def meter(file):
-    return _open(ROOT, kind="meter", file=str(file))
+    return _open(legacy.REPO, kind="meter", file=str(file))
 
 
 @contextmanager
 def asker(place):
-    with _open(ROOT, kind="evidence", clone=str(place.clone), revision=place.revision, repo=REPO) as bridge:
+    with _open(legacy.REPO, kind="evidence", clone=str(place.clone), revision=place.revision, repo=REPO) as bridge:
         yield lambda question, infer: bridge.ask(question, infer, with_index=False)
