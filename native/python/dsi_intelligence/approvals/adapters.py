@@ -1,0 +1,181 @@
+"""One adapter for each service that needs a person's approval. Each builds the request from the service's own facts.
+
+The rules of the services still run. context is {purpose, actor, task_id, issue, repo, revision}: what the work runs under.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+from ..core.canonical import digest, u16
+from ..core.errors import refuse
+from ..knowledge.release.admissions import AdmissionLog, logged_admission
+from ..knowledge.release.record import check_grant
+from ..memory.admission import experience_subject
+from ..memory.store import Memory
+from ..research.queue import ResearchQueue, closure_subject
+from .operation import Visit, run
+from .service import AuthorityService, Json
+
+Authenticate = Callable[[Any, Json], Json]
+_LAST = "9999-12-31T23:59:59Z"
+
+
+def request_of(operation: str, audience: str, context: Mapping[str, Any], subject: Any, authors: Sequence[str]) -> Json:
+    """The request that a person signs. authors: the registered names of everyone who made or granted the material."""
+    d = digest(subject)
+    return {
+        "operation": operation, "audience": audience, **context, "input_digest": d, "patch_digest": None, "subject": {"kind": "evidence", "digest": d},
+        "authors": list(authors),
+    }
+
+
+class _Door:
+    """Lets a decision through only during one call of one thread, and only the one that the authority has just accepted."""
+
+    def __init__(self, purpose: str) -> None:
+        self._purpose, self._here = purpose, threading.local()
+
+    def authenticate(self, envelope: Any, asked: Json) -> Json:
+        visit: Visit | None = getattr(self._here, "visit", None)
+        if visit is None:
+            refuse("authenticator_context_missing")
+        if asked["purpose"] != self._purpose:
+            refuse("envelope_not_authorized")
+        return visit.authenticate(envelope, asked["subject"])
+
+    def within(self, visit: Visit, act: Callable[[], Any]) -> Any:
+        self._here.visit = visit
+        try:
+            return act()
+        finally:
+            self._here.visit = None
+
+
+class KnowledgeAdmission:
+    """Admits candidates into the private admission log. given: see LoggedAdmission. It also holds context and authors.
+
+    ready(given) can name a reason to refuse, such as Rights.problem(). It is asked before the decision is used and again
+    right before the effect.
+    """
+
+    def __init__(self, service: AuthorityService, log: AdmissionLog, *, ready: Callable[[Mapping[str, Any]], str | None] = lambda _: None) -> None:
+        self._service, self._log, self._ready, self._door = service, logged_admission(log), ready, _Door("knowledge_admit")
+
+    def request_for(self, given: Mapping[str, Any]) -> Json:
+        return request_of("knowledge_admit", "knowledge", given["context"], self._log.subject_of(given), self._log.authors_of(given))
+
+    def admit(self, given: Mapping[str, Any], envelope: Any) -> Json:
+        why = self._ready(given)
+        if why is not None:
+            return {"status": "refused", "code": why}
+
+        def perform(visit: Visit) -> Json:
+            now = self._ready(given)
+            if now is not None:
+                refuse(now)
+            return self._door.within(visit, lambda: self._log.admit({**given, "decision": envelope, "authenticate": self._door.authenticate}))
+
+        return run(self._service, self.request_for(given), envelope, perform=perform, probe=lambda _: self._log.probe(given))
+
+
+class MemoryAdmission:
+    """Admits repair experience. open(authenticate) opens the memory with this check, so nothing else can admit to it."""
+
+    def __init__(self, service: AuthorityService, open: Callable[[Authenticate], Memory]) -> None:
+        self._service, self._door = service, _Door("experience_admit")
+        self.memory = open(self._door.authenticate)
+
+    def request_for(self, *, experience: Json, receipts: Sequence[Json], context: Mapping[str, Any], authors: Sequence[str]) -> Json:
+        return request_of("experience_admit", "memory", context, experience_subject(experience, receipts), authors)
+
+    def admit(self, envelope: Any, *, experience: Json, receipts: Sequence[Json], context: Mapping[str, Any], authors: Sequence[str], at: str) -> Json:
+        request = self.request_for(experience=experience, receipts=receipts, context=context, authors=authors)
+
+        def perform(visit: Visit) -> Json:
+            return self._door.within(visit, lambda: self.memory.admit(experience=experience, receipts=receipts, decision=envelope, at=at))
+
+        def probe(visit: Visit) -> str | None:
+            seen = self.memory.lookup(as_of=_LAST)
+            if any(e["id"] == experience["id"] and e["decision_digest"] == digest(visit.decision) for e in (*seen["hits"], *seen["history"])):
+                return "done"
+            # A withheld entry is only counted, and it can be this one.
+            return None if seen["withheld"] else "not_done"
+
+        return run(self._service, request, envelope, perform=perform, probe=probe)
+
+
+class Rights:
+    """Rights grants. The reviewer whom a grant names has to sign it, and it holds until somebody withdraws that.
+
+    person_of(name) gives the registered name of a person, or None.
+    """
+
+    def __init__(self, service: AuthorityService, person_of: Callable[[str], str | None]) -> None:
+        self._service, self._person_of = service, person_of
+
+    def _registered(self, name: str) -> str:
+        id = self._person_of(name)
+        return refuse("person_not_registered") if id is None else id
+
+    def request_for(self, grant: Json, context: Mapping[str, Any]) -> Json:
+        return request_of("rights_grant", "knowledge", context, check_grant(grant), [self._registered(grant["granted_by"])])
+
+    def grant(self, grant: Json, envelope: Any, context: Mapping[str, Any]) -> Json:
+        """Keep the request of the answer beside the grant. It leads to the record and proves nothing by itself."""
+        request, reviewer = self.request_for(grant, context), self._registered(grant["reviewer"])
+
+        def perform(visit: Visit) -> Json:
+            decision = visit.authenticate(envelope, grant)
+            if decision["decided_by"]["id"] != reviewer:
+                refuse("signer_is_not_the_named_reviewer")
+            return {"grant": request["input_digest"]}
+
+        # The record of the authority is the whole effect.
+        return {**run(self._service, request, envelope, perform=perform, probe=lambda _: "not_done"), "request": request}
+
+    def problem(self, grant: Json, request: Any) -> str | None:
+        """None when this exact grant was signed and still stands."""
+        d = digest(grant)
+        if not isinstance(request, dict) or request.get("operation") != "rights_grant" or request.get("input_digest") != d:
+            return "grant_not_signed"
+        if request.get("subject") != {"kind": "evidence", "digest": d}:
+            return "grant_not_signed"
+        why = self._service.standing(request)
+        return "grant_not_signed" if why == "not_recorded" else why
+
+
+class GapClosure:
+    """Closes research gaps. open(authenticate) opens the queue with this check.
+
+    authors_of(gap, record_ids) names everyone who made the records that are meant to answer the gap.
+    """
+
+    def __init__(
+        self, service: AuthorityService, open: Callable[[Authenticate], ResearchQueue], authors_of: Callable[[Json, Sequence[str]], Sequence[str]],
+    ) -> None:
+        self._service, self._authors_of, self._door = service, authors_of, _Door("gap_close")
+        self.queue = open(self._door.authenticate)
+
+    def _items(self, at: str, *statuses: str) -> list[Json]:
+        return [i for s in statuses for i in self.queue.list(at=at, status=s)]
+
+    def request_for(self, *, gap_id: str, record_ids: Sequence[str], context: Mapping[str, Any], at: str) -> Json:
+        # A closed gap keeps its request, so a repeated delivery finds the record instead of an error.
+        gap = next((i["gap"] for i in self._items(at, "open", "covered", "closed") if i["gap"]["id"] == gap_id), None)
+        if gap is None:
+            refuse("gap_not_open")
+        return request_of("gap_close", "research", context, closure_subject(gap, record_ids), self._authors_of(gap, record_ids))
+
+    def close(self, envelope: Any, *, gap_id: str, record_ids: list[str], context: Mapping[str, Any], at: str) -> Json:
+        def perform(visit: Visit) -> Json:
+            self._door.within(visit, lambda: self.queue.close(gap_id=gap_id, record_ids=record_ids, decision=envelope, at=at))
+            return {"closed": gap_id}
+
+        def probe(_: Visit) -> str:
+            wanted = sorted(record_ids, key=u16)
+            return "done" if any(i["gap"]["id"] == gap_id and sorted(i["record_ids"], key=u16) == wanted for i in self._items(at, "closed")) else "not_done"
+
+        return run(self._service, self.request_for(gap_id=gap_id, record_ids=record_ids, context=context, at=at), envelope, perform=perform, probe=probe)

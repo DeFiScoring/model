@@ -1,0 +1,115 @@
+{
+  "sources": {
+    "intake/catalog/catalog.mjs": [
+      "dsi_intelligence/intake/catalog/catalog.py"
+    ],
+    "intake/catalog/inventory.mjs": [
+      "dsi_intelligence/intake/catalog/inventory.py"
+    ],
+    "intake/catalog/reconcile.mjs": [
+      "dsi_intelligence/intake/catalog/reconcile.py"
+    ],
+    "intake/catalog/snapshot.mjs": [
+      "dsi_intelligence/intake/catalog/snapshot.py"
+    ],
+    "intake/catalog/synthetic.mjs": [
+      "dsi_intelligence/intake/catalog/synthetic.py"
+    ],
+    "intake/catalog/upstream-bundle.mjs": [
+      "dsi_intelligence/intake/catalog/upstream_bundle.py"
+    ],
+    "intake/catalog/ACCEPTANCE.md": [
+      "dsi_intelligence/intake/catalog/ACCEPTANCE.md"
+    ],
+    "intake/catalog/EXPORT-REQUEST.md": [
+      "dsi_intelligence/intake/catalog/EXPORT-REQUEST.md"
+    ],
+    "intake/catalog/README.md": [
+      "dsi_intelligence/intake/catalog/README.md"
+    ],
+    "intake/catalog/required-exports.v1.json": [
+      "dsi_intelligence/intake/catalog/required-exports.v1.json"
+    ],
+    "intake/catalog/tab-policy.v1.json": [
+      "dsi_intelligence/intake/catalog/tab-policy.v1.json"
+    ]
+  },
+  "tests": {
+    "test/catalog/catalog.test.mjs": {
+      "95 tabs reconcile with one line each; unnamed tabs are held, not dropped": [
+        "tests/catalog/test_catalog.py::test_95_tabs_reconcile_with_one_line_each_and_unnamed_tabs_are_held"
+      ],
+      "94 or 96 tabs do not reconcile with the baseline": [
+        "tests/catalog/test_catalog.py::test_94_or_96_tabs_do_not_reconcile_with_the_baseline"
+      ],
+      "a missing tab, a new tab and a rename each need review": [
+        "tests/catalog/test_catalog.py::test_a_missing_tab_a_new_tab_and_a_rename_each_need_review"
+      ],
+      "without tab ids a rename is a candidate for review, never assumed": [
+        "tests/catalog/test_catalog.py::test_without_tab_ids_a_rename_is_a_candidate_for_review_never_assumed"
+      ],
+      "duplicate titles and conflicting tab ids hold every tab involved": [
+        "tests/catalog/test_catalog.py::test_duplicate_titles_and_conflicting_tab_ids_hold_every_tab_involved"
+      ],
+      "a renamed header holds an import tab": [
+        "tests/catalog/test_catalog.py::test_a_renamed_header_holds_an_import_tab"
+      ],
+      "a formula change moves the formula digest and not the value digest": [
+        "tests/catalog/test_catalog.py::test_a_formula_change_moves_the_formula_digest_and_not_the_value_digest"
+      ],
+      "partial pagination, a truncated tab and a mid-read edit are refused": [
+        "tests/catalog/test_catalog.py::test_partial_pagination_a_truncated_tab_and_a_mid_read_edit_are_refused"
+      ],
+      "two identical exports are one capture; a correction appends and keeps the prior evidence": [
+        "tests/catalog/test_catalog.py::test_two_identical_exports_are_one_capture_and_a_correction_keeps_the_prior_evidence"
+      ],
+      "same content under two keys stays two sources until a reviewer decides; a split never guesses": [
+        "tests/catalog/test_catalog.py::test_same_content_under_two_keys_stays_two_sources_until_a_reviewer_decides_and_a_split_never_guesses"
+      ],
+      "an overlay needs an independent reviewer and cannot loosen the public policy": [
+        "tests/catalog/test_catalog.py::test_an_overlay_needs_an_independent_reviewer_and_cannot_loosen_the_public_policy"
+      ],
+      "the redacted summary holds no private title, id or value": [
+        "tests/catalog/test_catalog.py::test_the_redacted_summary_holds_no_private_title_id_or_value"
+      ],
+      "an owner-downloaded XLSX gives the same tab inventory offline": [
+        "tests/catalog/test_catalog.py::test_an_owner_downloaded_xlsx_gives_the_same_tab_inventory_offline"
+      ],
+      "a folder inventory is stable, keeps lineage and exposes no Drive id": [
+        "tests/catalog/test_catalog.py::test_a_folder_inventory_is_stable_keeps_lineage_and_exposes_no_drive_id"
+      ],
+      "the synthetic export passes the website's own importer": [
+        "tests/catalog/test_catalog.py::test_the_synthetic_export_passes_the_websites_own_importer"
+      ],
+      "register exits with 1 until every tab is reviewed and the snapshot is accepted, and a reviewed rename clears": [
+        "tests/catalog/test_catalog.py::test_register_exits_with_1_until_every_tab_is_reviewed_and_the_snapshot_is_accepted"
+      ],
+      "a reclassified source, a withdrawn alias and new formulas are all seen": [
+        "tests/catalog/test_catalog.py::test_a_reclassified_source_a_withdrawn_alias_and_new_formulas_are_all_seen"
+      ]
+    },
+    "test/catalog/inventory.test.mjs": {
+      "every export and topic of the list is well formed, and a topic without a public title says so": [
+        "tests/catalog/test_inventory.py::test_every_export_and_topic_is_well_formed_and_a_topic_without_a_public_title_says_so"
+      ],
+      "a title is found after a download changed its punctuation, and its revision stays unconfirmed": [
+        "tests/catalog/test_inventory.py::test_a_title_is_found_after_a_download_changed_its_punctuation_and_its_revision_stays_unconfirmed"
+      ],
+      "two inventories give one status for each file, and a move is only a proposal": [
+        "tests/catalog/test_inventory.py::test_two_inventories_give_one_status_for_each_file_and_a_move_is_only_a_proposal"
+      ],
+      "a draft manifest opens nothing: an import of it stores no text": [
+        "tests/catalog/test_inventory.py::test_a_draft_manifest_opens_nothing_and_an_import_of_it_stores_no_text"
+      ],
+      "the public report has no path, digest or unknown title": [
+        "tests/catalog/test_inventory.py::test_the_public_report_has_no_path_digest_or_unknown_title"
+      ],
+      "the command keeps the paths private, compares with the last run and imports with a separate manifest": [
+        "tests/catalog/test_inventory.py::test_the_command_keeps_the_paths_private_compares_with_the_last_run_and_imports_with_a_separate_manifest"
+      ],
+      "changed values of a tab are recorded without a review, and 95 tabs stay 95 lines": [
+        "tests/catalog/test_inventory.py::test_changed_values_of_a_tab_are_recorded_without_a_review_and_95_tabs_stay_95_lines"
+      ]
+    }
+  }
+}

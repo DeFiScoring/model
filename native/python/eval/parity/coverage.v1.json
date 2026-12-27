@@ -1,0 +1,270 @@
+{
+  "schema": "dsi.eval-parity/1",
+  "issue": 125,
+  "covers": [
+    "evaluation/network-coverage/",
+    "test/evaluation/network-coverage/",
+    "docs/network-coverage/"
+  ],
+  "files": [
+    {
+      "legacy": "docs/network-coverage/README.md",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "docs/network-coverage/findings.md",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "docs/network-coverage/network-evidence.md",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/network-coverage/bench.mjs",
+      "state": "replaced",
+      "target": [
+        "dsi_eval/coverage/__main__.py",
+        "dsi_eval/benchmarks/measure.py"
+      ],
+      "reason": "The measuring tool of #126 times `python3 -m dsi_eval.coverage digest ROWS`. The two published digests are the same. Timing the website's own calculator is not ported."
+    },
+    {
+      "legacy": "evaluation/network-coverage/coverage.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/shares.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/evidence.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/evidence.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/generate.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/generate.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/live/child.mjs",
+      "state": "ported",
+      "target": [
+        "../../typescript/website/live.mts",
+        "../../typescript/website/jobs.mts",
+        "../../typescript/website/no-network.mts"
+      ],
+      "reason": "The website is JavaScript, so a small program in Node has to load it. It is TypeScript now, is not compiled, and nothing that is installed uses it."
+    },
+    {
+      "legacy": "evaluation/network-coverage/live/compare.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/live.py"
+      ],
+      "reason": "The lending arithmetic is a typed parameter. It waits on #112; the tests give it the old module."
+    },
+    {
+      "legacy": "evaluation/network-coverage/live/lock.current.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/network-coverage/live/lock.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/network-coverage/networks.v1.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/network-coverage/upstream/lock.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/network-coverage/verification/lock.current.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/network-coverage/verification/lock.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/network-coverage/mutate.mjs",
+      "state": "ported",
+      "target": [
+        "tests/coverage/mutate.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/snapshot.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/snapshot.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/upstream/child.mjs",
+      "state": "ported",
+      "target": [
+        "../../typescript/website/upstream.mts",
+        "../../typescript/website/jobs.mts",
+        "../../typescript/website/no-network.mts"
+      ],
+      "reason": "The website is JavaScript, so a small program in Node has to load it. It is TypeScript now, is not compiled, and nothing that is installed uses it."
+    },
+    {
+      "legacy": "evaluation/network-coverage/upstream/compare.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/upstream.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/upstream/launch.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/pinned.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/verification/aave.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/aave.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/verification/child.mjs",
+      "state": "ported",
+      "target": [
+        "../../typescript/website/verification.mts",
+        "../../typescript/website/jobs.mts",
+        "../../typescript/website/no-network.mts"
+      ],
+      "reason": "The website is JavaScript, so a small program in Node has to load it. It is TypeScript now, is not compiled, and nothing that is installed uses it."
+    },
+    {
+      "legacy": "evaluation/network-coverage/verification/compare.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/verification.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/network-coverage/verification/history.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/coverage/history.py"
+      ]
+    },
+    {
+      "legacy": "test/evaluation/network-coverage/coverage.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/coverage/test_shares.py"
+      ],
+      "reason": "The old file also has a loop with one test for each hand case (`hand case: ${c.id}`). It is test_each_hand_case. The check of this map finds only tests that start a line.",
+      "tests": {
+        "inputs that cannot support the calculation are refused, without repeating them": "tests/coverage/test_shares.py::test_inputs_that_cannot_support_the_calculation_are_refused",
+        "queries are checked, and a misspelled network is reported": "tests/coverage/test_shares.py::test_queries_are_checked_and_a_misspelled_network_is_reported",
+        "names that match object internals are ordinary data": "tests/coverage/test_shares.py::test_names_of_object_internals_are_ordinary_data",
+        "ranks never change a share, and contradictions are listed": "tests/coverage/test_shares.py::test_ranks_never_change_a_share_and_contradictions_are_listed",
+        "every rank conflict is listed, against the lowest cap of any better rank": "tests/coverage/test_shares.py::test_every_rank_conflict_is_listed_against_the_lowest_better_cap",
+        "a row that nobody knew yet changes nothing, not even names and families": "tests/coverage/test_shares.py::test_a_row_that_nobody_knew_yet_changes_nothing",
+        "odd input types are refused with a stated error": "tests/coverage/test_shares.py::test_odd_input_types_are_refused_with_a_stated_error",
+        "claims whose underlying asset is absent are listed": "tests/coverage/test_shares.py::test_claims_whose_underlying_asset_is_absent_are_listed",
+        "the result carries its provenance and grants nothing": "tests/coverage/test_shares.py::test_the_result_carries_its_provenance_and_grants_nothing",
+        "properties hold on 400 generated snapshots": "tests/coverage/test_shares.py::test_properties_hold_on_generated_snapshots",
+        "a later correction never changes what was known earlier": "tests/coverage/test_shares.py::test_a_later_correction_never_changes_what_was_known_earlier",
+        "which row is in force at the boundary": "tests/coverage/test_shares.py::test_which_row_is_in_force_at_the_boundary",
+        "ratios round half to even": "tests/coverage/test_shares.py::test_ratios_round_half_to_even",
+        "the separate Python implementation agrees on every case": "tests/coverage/test_shares.py::test_the_separate_reference_agrees_on_every_case",
+        "parsing does not depend on key order": "tests/coverage/test_shares.py::test_parsing_does_not_depend_on_key_order"
+      }
+    },
+    {
+      "legacy": "test/evaluation/network-coverage/evidence.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/coverage/test_evidence.py"
+      ],
+      "tests": {
+        "the evidence record is complete for the five core networks and matches its document": "tests/coverage/test_evidence.py::test_the_record_is_complete_and_matches_its_document",
+        "a record that scores, activates, overstates or hides a gap is refused": "tests/coverage/test_evidence.py::test_a_record_that_scores_activates_overstates_or_hides_a_gap_is_refused"
+      }
+    },
+    {
+      "legacy": "test/evaluation/network-coverage/hand-cases.v1.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "test/evaluation/network-coverage/live.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/coverage/test_website.py"
+      ],
+      "tests": {
+        "each recorded gap differs from what its inputs support": "tests/coverage/test_website.py::test_each_recorded_gap_differs_from_what_its_inputs_support",
+        "the lending readers that the product serves, before and after the website's fix": "tests/coverage/test_website.py::test_the_readers_that_the_product_serves_before_and_after_the_fix",
+        "the alert check uses the saved value or says partial when a read fails, and keeps no list from it": "tests/coverage/test_website.py::test_the_alert_check_uses_the_saved_value_or_says_partial_and_keeps_no_list"
+      }
+    },
+    {
+      "legacy": "test/evaluation/network-coverage/reference.py",
+      "state": "kept",
+      "target": [],
+      "reason": "It is Python already. It was written on its own, so it stays apart from the port and runs in another process."
+    },
+    {
+      "legacy": "test/evaluation/network-coverage/regression.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/coverage/test_references.py",
+        "tests/coverage/test_website.py"
+      ],
+      "tests": {
+        "health factor boundary: exactly one is not liquidatable": "tests/coverage/test_references.py::test_exactly_one_is_not_liquidatable",
+        "rounding direction of balances, worked by hand": "tests/coverage/test_references.py::test_rounding_direction_of_balances",
+        "the average threshold is cut before v3.5 and not after": "tests/coverage/test_references.py::test_the_average_threshold_is_cut_before_v3_5_and_not_after",
+        "zero-threshold collateral: left out, counted, and never an effect on v3.7 health": "tests/coverage/test_references.py::test_zero_threshold_collateral",
+        "equal values in different decimals give equal results": "tests/coverage/test_references.py::test_equal_values_in_different_decimals_give_equal_results",
+        "leg order never matters, and rounding stays within its bound": "tests/coverage/test_references.py::test_leg_order_never_matters_and_rounding_stays_within_its_bound",
+        "health moves the right way where the rules require it": "tests/coverage/test_references.py::test_health_moves_the_right_way",
+        "before v3.5, extra collateral can lower the health factor, because the average is cut": "tests/coverage/test_references.py::test_before_v3_5_extra_collateral_can_lower_the_health_factor",
+        "missing, stale and future prices withhold the whole account": "tests/coverage/test_references.py::test_missing_stale_and_future_prices_withhold_the_whole_account",
+        "large valid numbers are exact and overflow is refused": "tests/coverage/test_references.py::test_large_numbers_are_exact_and_overflow_is_refused",
+        "chain replacement at, below and above the held tip": "tests/coverage/test_references.py::test_chain_replacement_at_below_and_above_the_held_tip",
+        "late revisions: order never matters with a source revision, and is ambiguous without one": "tests/coverage/test_references.py::test_late_revisions",
+        "generated forks: the reference agrees with how each case was built": "tests/coverage/test_references.py::test_generated_forks_agree_with_how_they_were_built",
+        "the lending module of #22 agrees with this separate reference on every release it supports": "tests/coverage/test_references.py::test_the_lending_module_agrees_on_every_release_it_supports",
+        "the differences reported with PR 52, against the pinned website": "tests/coverage/test_website.py::test_the_reported_differences_at_the_first_revision",
+        "the same questions against website main of 2026-12-25: what is fixed and what is not": "tests/coverage/test_website.py::test_the_same_questions_against_current_main"
+      }
+    },
+    {
+      "legacy": "test/evaluation/network-coverage/upstream.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/coverage/test_website.py"
+      ],
+      "tests": {
+        "doubles are read exactly": "tests/coverage/test_website.py::test_doubles_are_read_exactly",
+        "pinned code cannot connect, write, start a process, read elsewhere or see the environment": "tests/coverage/test_website.py::test_pinned_code_cannot_connect_write_start_a_process_read_elsewhere_or_see_the_environment",
+        "the website calculator before and after PR 1582": "tests/coverage/test_website.py::test_the_website_calculator_before_and_after_pr_1582"
+      }
+    }
+  ]
+}
