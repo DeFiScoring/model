@@ -276,7 +276,8 @@ func sharedList(t *testing.T) (held, open []string) {
 	if len(v.Held) < 47 || len(v.Open) < 17 {
 		t.Fatal("the list is too short")
 	}
-	return append(v.Held, "src/evaluation/x.mjs", "Docs/evaluation/x.md", "answer-keyx.md", "y/BLIND/x"), append(v.Open, "y/blind")
+	return append(v.Held, "src/evaluation/x.mjs", "Docs/evaluation/x.md", "answer-keyx.md", "y/BLIND/x",
+		"evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "evals-cases/a.md", "x/Evaluation_Tasks.jsonl", "eval-dataset.yml"), append(v.Open, "y/blind", "src/eval-set.mjs", "src/evaluation_settings/a.mjs", "src/medieval-data.mjs")
 }
 
 func TestATreeLeavesOutTheSharedList(t *testing.T) {

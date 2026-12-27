@@ -25,7 +25,8 @@ const RunCommand = "run"
 var evaluation = regexp.MustCompile(`(^|/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?|answers|answer[-_]keys?)/` +
 	`|(^|/)answer-key[^/]*$|(^|/)(answer_keys?|eval[-_]answers)([^/a-z][^/]*)?$` +
 	`|(^|/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?[0-9]+|sets?|data|cases?)/` +
-	`|^tools/intel/(bench|replay/data)/`)
+	`|^tools/intel/(bench|replay/data)/` +
+	`|(^|/)eval(uation)?s?[-_](sets?|data(sets?)?|cases?|tasks?)(/|\.(jsonl?|csv|tsv|ya?ml|md|txt)$)`)
 
 // lower changes ASCII letters only, as the runner does. Another letter that looks the same is another name.
 func lower(s string) string {
