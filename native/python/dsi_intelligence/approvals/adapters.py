@@ -5,17 +5,19 @@ The rules of the services still run. context is {purpose, actor, task_id, issue,
 
 from __future__ import annotations
 
+import asyncio
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from ..core.canonical import digest, u16
-from ..core.errors import refuse
+from ..core.errors import fail, refuse
 from ..knowledge.release.admissions import AdmissionLog, logged_admission
 from ..knowledge.release.record import check_grant
 from ..memory.admission import experience_subject
 from ..memory.store import Memory
 from ..research.queue import ResearchQueue, closure_subject
+from ..routing.hosted import Hosted, consent_subject
 from .operation import Visit, run
 from .service import AuthorityService, Json
 
@@ -23,11 +25,11 @@ Authenticate = Callable[[Any, Json], Json]
 _LAST = "9999-12-31T23:59:59Z"
 
 
-def request_of(operation: str, audience: str, context: Mapping[str, Any], subject: Any, authors: Sequence[str]) -> Json:
+def request_of(operation: str, audience: str, context: Mapping[str, Any], subject: Any, authors: Sequence[str], kind: str = "evidence") -> Json:
     """The request that a person signs. authors: the registered names of everyone who made or granted the material."""
     d = digest(subject)
     return {
-        "operation": operation, "audience": audience, **context, "input_digest": d, "patch_digest": None, "subject": {"kind": "evidence", "digest": d},
+        "operation": operation, "audience": audience, **context, "input_digest": d, "patch_digest": None, "subject": {"kind": kind, "digest": d},
         "authors": list(authors),
     }
 
@@ -179,3 +181,68 @@ class GapClosure:
             return "done" if any(i["gap"]["id"] == gap_id and sorted(i["record_ids"], key=u16) == wanted for i in self._items(at, "closed")) else "not_done"
 
         return run(self._service, self.request_for(gap_id=gap_id, record_ids=record_ids, context=context, at=at), envelope, perform=perform, probe=probe)
+
+
+def _in_a_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+class _OneCall:
+    """The transport as the hosted service sees it. It carries one call during HostedGate.send(), and nothing outside of it."""
+
+    def __init__(self, transport: Any, here: threading.local) -> None:
+        self._transport, self._here = transport, here
+        self.stub = getattr(transport, "stub", None) is True
+
+    def send(self, **x: Any) -> Any:
+        used = getattr(self._here, "used", None)
+        if used is None:
+            refuse("authenticator_context_missing")
+        if used:
+            refuse("consent_already_used")
+        # Before the call: if it fails, nobody knows whether the data left.
+        self._here.used = True
+        return self._transport.send(**x)
+
+
+class HostedGate:
+    """The hosted fallback stub. The authority remembers that a consent was used, also after a restart.
+
+    open(guard) returns create_hosted(transport=guard(stub), ...). The guard takes only a stub, as the service itself does, so
+    nothing leaves this machine. send() starts its own event loop: call it from a thread that runs none.
+    """
+
+    def __init__(self, service: AuthorityService, open: Callable[[Callable[[Any], Any]], Hosted]) -> None:
+        self._service, self._here = service, threading.local()
+        self.hosted = open(lambda transport: _OneCall(transport, self._here))
+
+    def request_for(self, transfer: Json, *, context: Mapping[str, Any], authors: Sequence[str]) -> Json:
+        return request_of("hosted_send", "hosted", context, consent_subject(**transfer), authors, kind="permission")
+
+    def send(self, transfer: Json, envelope: Any, *, context: Mapping[str, Any], authors: Sequence[str], at: str, **options: Any) -> Json:
+        """options: see Hosted.send(). A timeout ends as "unknown", and a new approval for the same transfer does not repeat it."""
+        # Found before the decision is used.
+        if _in_a_loop():
+            fail("usage", "event_loop_running")
+        reached = False
+
+        def perform(visit: Visit) -> Json:
+            nonlocal reached
+            # Outside the time limit of the transfer, and with only local checks before the transport is called.
+            decision = visit.authenticate(envelope, consent_subject(**transfer))
+            self._here.used = False
+            try:
+                r = asyncio.run(self.hosted.send(transfer, **{**options, "decision": decision, "at": at}))
+            finally:
+                reached, self._here.used = self._here.used, None
+            # A reply that broke its limits still means that the data left. Without a reply nobody knows.
+            if r["ok"] is not True and (not r["sent"] or r["code"] in ("provider_timeout", "provider_unavailable")):
+                refuse(r["code"])
+            return r
+
+        request = self.request_for(transfer, context=context, authors=authors)
+        return run(self._service, request, envelope, perform=perform, probe=lambda _: "unknown" if reached else "not_done")

@@ -6,7 +6,7 @@ Connects this package to the Rust authority of [#114](https://github.com/DeFiSco
 |---|---|
 | `service.py` | `connect()` starts `dsi-authority serve host` once for each question. Each answer has one exact form, and any other answer is a refusal |
 | `operation.py` | `run()`: begin, check, perform, find out what happened, record it |
-| `adapters.py` | `KnowledgeAdmission`, `Rights`, `MemoryAdmission` and `GapClosure` |
+| `adapters.py` | `KnowledgeAdmission`, `Rights`, `MemoryAdmission`, `GapClosure` and `HostedGate` |
 | `worker.py` | Sessions for `ask`: each model request is decided by `dsi-authority serve worker` |
 | `command.py` | `dsi-intelligence approvals` for rights and for passages |
 
@@ -43,6 +43,15 @@ After a crash, ask the store and call `AuthorityService.reconcile()`. It returns
 
 `Rights.problem()` and `AuthorityService.standing()` ask whether an earlier decision still counts. The release gate uses `standing` for each record.
 
+## Hosted fallback
+
+Hosted inference stays off, and `HostedGate` does not change that: it passes only a stub, and a real transport ends as `real_transfer_not_authorized`. It adds what `routing/hosted.py` keeps only in memory.
+
+- One consent carries one call, also after a restart. A second delivery is `already_done`, and a second call inside the first is `consent_already_used`.
+- A timeout or an outage ends as `unknown`. A new approval for the same transfer does not repeat it.
+- A reply that breaks its caps ends as `done`, with `ok: false` in the result, because the data has left.
+- A call past the gate, with a decision that nobody signed, reaches no transport.
+
 ## Sessions for `ask`
 
 `dsi-intelligence ask --backend FILE --authority FILE …` asks the authority before each model request, once a second while it runs, and afterwards to record the use. The shipped policy allows `internal` text for a `repository-analyst` and refuses `restricted`. Without the option, only public text goes to a model.
@@ -62,7 +71,7 @@ After a crash, ask the store and call `AuthorityService.reconcile()`. It returns
 
 ## Limits
 
-- Memory and research gaps have adapters and no command yet.
+- Memory, research gaps and the hosted stub have adapters and no command.
 - The policy of Rust accepts test identities only.
 - The Rust operations do not include model claims (`claim-review`) or model calls (`read-only-inference`). Those stay refused.
 - Whoever can write the files of the authority controls it. Run it as another user than the agents.
