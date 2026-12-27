@@ -266,7 +266,7 @@
    "needs": "signed",
    "operations": [],
    "without": "accepted_and_marked",
-   "open": "It passes the decisions on to assistant/review.py, which checks them. The authority has no operation for the review of a claim. Without a check a claim never becomes reviewed."
+   "open": "assistant/review.py checks the decision. The authority has no operation for the review of a claim. Without a check a claim never becomes reviewed."
   },
   {
    "file": "native/python/dsi_intelligence/inference/grants.py",
