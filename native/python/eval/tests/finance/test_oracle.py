@@ -7,6 +7,7 @@ import json
 import unittest
 from fractions import Fraction
 from itertools import permutations
+from unittest import mock
 
 from dsi_eval.core.canonical import canonical, sha256
 from dsi_eval.core.prng import Rng
@@ -282,6 +283,23 @@ class Morpho(unittest.TestCase):
                 self.assertEqual(out.get("reason"), "uint256_overflow" if overflows else None)
                 self.assertEqual(out["status"], "unknown" if overflows else "ok")
 
+    def test_a_feed_answer_that_the_contract_reads_as_negative_is_refused(self):
+        """Chainlink returns an int256, so 2**255 and more are negative there. This comes before everything else that can be wrong."""
+        limit, fine = 2**255, {"answer": "7", "decimals": 8}
+        side = {"assets": "1", "sample": "1", "decimals": 8, "feeds": [fine]}
+        bad = {"answer": str(limit), "decimals": 8}
+        refused = {"status": "refused", "reason": "invalid_price"}
+
+        def run(base, quote):
+            return answer("morpho.oracle_price", {"base": side | {"feeds": base}, "quote": side | {"feeds": quote}})
+
+        gone, zero = {"answer": "0", "decimals": 8, "status": "missing"}, {"answer": "0", "decimals": 8}
+        for base, quote in (([bad], [fine]), ([fine], [bad]), ([gone], [bad]), ([bad, zero], [zero]), ([fine], [zero, bad])):
+            with self.subTest(base=base, quote=quote):
+                self.assertEqual(run(base, quote), refused)
+        self.assertEqual(run([bad | {"status": "missing"}], [fine]), {"status": "unknown", "reason": "price_not_observed"}, "an answer that is not used is not judged")
+        self.assertEqual(run([{"answer": str(limit - 1), "decimals": 8}], [{"answer": str(10**40), "decimals": 8}])["status"], "ok")
+
 
 class Measures(unittest.TestCase):
     def test_leverage(self):
@@ -433,6 +451,8 @@ class Shortfall(unittest.TestCase):
 
 class Frozen(unittest.TestCase):
     def test_the_answers_did_not_change_since_they_were_written_down(self):
+        # The refusal of feed answers above int256 came later. Without it, every other answer is still the same.
+        self.enterContext(mock.patch("dsi_eval.finance.oracle.morpho.INT256", U256))
         ranges, lines = [], []
         for row in vectors.cases("frozen-1", 2800):
             expected = vectors.expected(row)
