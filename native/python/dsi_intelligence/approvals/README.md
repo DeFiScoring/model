@@ -8,17 +8,20 @@ Connects this package to the Rust authority of [#114](https://github.com/DeFiSco
 | `operation.py` | `run()`: begin, check, perform, find out what happened, record it |
 | `adapters.py` | `KnowledgeAdmission`, `Rights`, `MemoryAdmission`, `GapClosure` and `HostedGate` |
 | `worker.py` | Sessions for `ask`: each model request is decided by `dsi-authority serve worker` |
-| `command.py` | `dsi-intelligence approvals` for rights and for passages |
+| `command.py` | `dsi-intelligence approvals` for rights, passages, memory and research gaps |
 
 ## Command
 
 | Command | Purpose |
 |---|---|
-| `dsi-intelligence approvals request rights\|knowledge INPUT.json --at TIME` | Print the request that a person has to sign. Asks no authority and approves nothing |
-| `dsi-intelligence approvals apply rights\|knowledge INPUT.json --envelope FILE --at TIME --program FILE --state DIR --anchor DIR --policy FILE --tools FILE` | Carry out one signed decision |
+| `dsi-intelligence approvals request rights\|knowledge\|memory\|gap INPUT.json --at TIME` | Print the request that a person has to sign. Asks no authority and approves nothing |
+| `dsi-intelligence approvals apply rights\|knowledge\|memory\|gap INPUT.json --envelope FILE --at TIME --program FILE --state DIR --anchor DIR --policy FILE --tools FILE` | Carry out one signed decision |
 
 - The five places of the authority have no default. A wrong default would start a second record of what was approved.
 - `rights` takes `grant`, `context` and `people`. `knowledge` takes `record_id`, `grant`, `grant_context`, `framing`, `exclusion`, `context` and `people`. `context` holds `purpose`, `actor`, `task_id`, `issue`, `repo` and `revision`. `people` gives the registered name of each person in the material.
+- `memory` takes `experience`, `receipts`, `release`, `exclusion`, `context` and `people`. An entry that the store would refuse for its form or its receipts is refused before anybody signs it. Whoever proposed it, wrote the change or ran the checks counts as an author.
+- `gap` takes `gap_id`, `record_ids`, `release`, `exclusion` and `context`. The records have to be in the active release and in the admission log. Whoever exported them or granted their rights counts as an author.
+- `release` holds `dir`, `watermark`, `keyring`, `channel`, `purpose` and `audience`, as for `ask --knowledge`. It says what was withdrawn, so an expired notice stops the approval.
 - `grant_context` is the context under which the grant was signed. A passage is admitted only while that grant stands.
 - The exporter of the source and the person who granted the rights count as authors, so they cannot admit the passage.
 - With `exclusion: null`, everything counts as evaluation material and nothing is admitted.
@@ -71,7 +74,7 @@ Hosted inference stays off, and `HostedGate` does not change that: it passes onl
 
 ## Limits
 
-- Memory, research gaps and the hosted stub have adapters and no command.
+- The hosted stub has an adapter and no command.
 - The policy of Rust accepts test identities only.
 - The Rust operations do not include model claims (`claim-review`) or model calls (`read-only-inference`). Those stay refused.
 - Whoever can write the files of the authority controls it. Run it as another user than the agents.

@@ -90,7 +90,8 @@ class MemoryAdmission:
         self._service, self._door = service, _Door("experience_admit")
         self.memory = open(self._door.authenticate)
 
-    def request_for(self, *, experience: Json, receipts: Sequence[Json], context: Mapping[str, Any], authors: Sequence[str]) -> Json:
+    @staticmethod
+    def request_for(*, experience: Json, receipts: Sequence[Json], context: Mapping[str, Any], authors: Sequence[str]) -> Json:
         return request_of("experience_admit", "memory", context, experience_subject(experience, receipts), authors)
 
     def admit(self, envelope: Any, *, experience: Json, receipts: Sequence[Json], context: Mapping[str, Any], authors: Sequence[str], at: str) -> Json:
