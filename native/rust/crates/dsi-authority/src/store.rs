@@ -42,7 +42,10 @@ const STOP_FILE: &str = "stopping";
 const AUDIT_BATCH: usize = 500;
 const BUSY: Duration = Duration::from_secs(10);
 
-const DDL: &str = "
+/// Between an authority and its migrated copy. No authority is stopped a million times.
+const EPOCHS_APART: i64 = 1_000_000;
+
+pub(crate) const DDL: &str = "
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL, generation INTEGER NOT NULL, epoch INTEGER NOT NULL, halted INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL);
 CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, session_ref TEXT NOT NULL UNIQUE, actor TEXT NOT NULL, role TEXT NOT NULL, duty TEXT NOT NULL, purpose TEXT NOT NULL, task_id TEXT NOT NULL, epoch INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, taint INTEGER NOT NULL DEFAULT 0, limits TEXT NOT NULL, used TEXT NOT NULL, reserved TEXT NOT NULL);
 CREATE TABLE duties (task_id TEXT NOT NULL, actor TEXT NOT NULL, duty TEXT NOT NULL, PRIMARY KEY (task_id, actor, duty));
@@ -454,14 +457,22 @@ impl Authority {
     /// Accepts a restored `authority.sqlite` under the surviving anchor. Everything that carried authority is dropped.
     /// The audit history and the record of used approvals stay. The result is halted. Gives the number of lost entries.
     pub fn recover(dirs: &Dirs, clock: Clock) -> Result<(Self, i64)> {
+        Self::recover_after(dirs, clock, 1)
+    }
+    /// The same for a copy whose original stays where it is. The epoch goes so far ahead that a signature for one of the
+    /// two never counts at the other.
+    pub fn recover_apart(dirs: &Dirs, clock: Clock) -> Result<(Self, i64)> {
+        Self::recover_after(dirs, clock, EPOCHS_APART)
+    }
+    fn recover_after(dirs: &Dirs, clock: Clock, epochs: i64) -> Result<(Self, i64)> {
         Self::files_there(dirs)?;
         for d in [&dirs.dir, &dirs.anchor] {
             fs::set_permissions(d, fs::Permissions::from_mode(0o700))?;
         }
-        let (db, lost) = Self::recover_files(dirs, &clock).map_err(Fault::while_opening)?;
+        let (db, lost) = Self::recover_files(dirs, &clock, epochs).map_err(Fault::while_opening)?;
         Ok((Self::with(db, dirs, clock), lost))
     }
-    fn recover_files(dirs: &Dirs, clock: &Clock) -> Result<(Connection, i64)> {
+    fn recover_files(dirs: &Dirs, clock: &Clock, epochs: i64) -> Result<(Connection, i64)> {
         let broken = || Fault::Authority("audit_broken");
         let db = attach(dirs, false)?;
         match snapshot(&db, || check_state(&db)) {
@@ -472,7 +483,7 @@ impl Authority {
         db.execute_batch("BEGIN IMMEDIATE")?;
         let (m, f) = (meta(&db)?, floor(&db)?);
         let generation = m.generation.max(f.generation) + 1;
-        let epoch = m.epoch.max(f.epoch) + 1;
+        let epoch = m.epoch.max(f.epoch).checked_add(epochs).filter(|e| is_count(*e)).ok_or(Fault::Authority("authority_corrupt"))?;
         let seen = m.last_seen_ms.max(f.last_seen_ms);
         db.execute_batch(
             "UPDATE sessions SET revoked = 1; UPDATE grants SET state = 'revoked' WHERE state IN ('issued','redeemed'); UPDATE leases SET state = 'released';",
@@ -510,6 +521,35 @@ impl Authority {
     /// Where the files are.
     pub fn dirs(&self) -> &Dirs {
         &self.dirs
+    }
+    /// What an operator needs to see beside the status of the ledger. No payload, path or token.
+    pub fn overview(&self) -> Result<Value> {
+        let mut out = self.read(|| {
+            let m = self.meta()?;
+            let n = |sql: &str| Ok::<i64, Fault>(self.get(sql, &[&m.epoch, &m.last_seen_ms], |r| r.get(0))?.unwrap_or(0));
+            let open = self.all("SELECT cost FROM grants WHERE state != 'settled'", &[], |r| r.get::<_, String>(0))?;
+            // Work that never reported its use stays charged in full until a person looks at it.
+            let mut unsettled = json!({ "grants": open.len(), "calls": 0, "bytes": 0, "tokens": 0, "wall_ms": 0 });
+            for cost in &open {
+                let cost = dsi_contracts::json::parse(cost.as_bytes())?;
+                for k in ["calls", "bytes", "tokens", "wall_ms"] {
+                    let sum = as_count(&unsettled[k]).zip(as_count(&cost[k])).and_then(|(a, b)| a.checked_add(b));
+                    unsettled[k] = sum.ok_or(Fault::Tables)?.into();
+                }
+            }
+            Ok(json!({
+                "halted": m.halted, "epoch": m.epoch, "generation": m.generation,
+                // More than a few seconds: the clock of this host ran ahead before, and everything is refused.
+                "clock_ahead_ms": self.now().map(|t| m.last_seen_ms.saturating_sub(t).max(0)),
+                "sessions": n("SELECT COUNT(*) FROM sessions WHERE revoked = 0 AND epoch = ? AND expires_at > ?")?,
+                "leases": n("SELECT COUNT(*) FROM leases WHERE state = 'active' AND epoch = ? AND expires_at > ?")?,
+                "unsettled": unsettled,
+            }))
+        })?;
+        out["stopping"] = self.stopping().into();
+        out["refusals_not_in_audit"] = self.refusals_pending().into();
+        out["audit"] = self.verify_audit()?.to_value();
+        Ok(out)
     }
     /// The time of this host, or None when it is no usable number.
     pub fn now(&self) -> Option<i64> {

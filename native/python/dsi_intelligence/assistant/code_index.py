@@ -18,12 +18,14 @@ from ..core.canonical import canonical, sha256, u16
 from ..core.errors import fail
 from ..core.jsre import js
 
-#: Who has to have made the index. Other rules give other answers, so an index of another extractor never answers a question.
-#: When the owner of the index changes its rules, this digest changes in the same pull request.
+#: The JavaScript extractor of the reference. Its indexes stay readable until the native program replaces it.
 EXTRACTOR: Mapping[str, Any] = MappingProxyType({
     "name": "dsi-index", "version": "1", "js": MappingProxyType({"name": "dsi-tree-sitter", "version": "1+0.3.1"}),
     "digest": "f8a1b32d87c6c5355412730feeeed21cdffd153fbd3c53f3dc1b0eed1ebac55c",
 })
+#: The Go extractor (native/go/internal/index). Its version is raised when its facts change. Its digest covers the source
+#: text, so it also changes when no fact does, and only the Go program compares it.
+NATIVE = ("dsi-index", "2")
 _REPO, _DOTS, _COMMIT = js(r"^[\w.-]+\/[\w.-]+$"), js(r"(?:^|\/)\.{1,2}(?:\/|$)"), js(r"^[0-9a-f]{40}$")
 Index = Mapping[str, Any]
 
@@ -34,8 +36,15 @@ def _file_of(dir: str | Path, repo: str, commit: str) -> Path:
     return Path(dir) / repo.replace("/", "__") / f"{commit}.json"
 
 
+def _known(extractor: Any) -> bool:
+    """Other rules give other answers, so an index of any other extractor never answers a question."""
+    if not isinstance(extractor, dict):
+        return False
+    return extractor.get("digest") == EXTRACTOR["digest"] or (extractor.get("name"), extractor.get("version")) == NATIVE
+
+
 def load_index(dir: str | Path, repo: str, commit: str) -> dict[str, Any]:
-    """{index, digest, facts, facts_digest}. A damaged file and one of another extractor are refused."""
+    """{index, digest, facts, facts_digest}. A damaged file, one of another extractor and one of another commit are refused."""
     try:
         raw = _file_of(dir, repo, commit).read_bytes()
     except FileNotFoundError:
@@ -45,8 +54,14 @@ def load_index(dir: str | Path, repo: str, commit: str) -> dict[str, Any]:
         fail("drift", "index_corrupt")
     # The bytes are the ones that were written, so the plain reader is safe here, and it is several times faster.
     built = json.loads(body)
-    if built["index"]["extractor"]["digest"] != EXTRACTOR["digest"]:
+    index = built.get("index") if isinstance(built, dict) else None
+    if not isinstance(index, dict):
+        fail("drift", "index_corrupt")
+    if not _known(index.get("extractor")):
         fail("drift", "index_not_reusable", "the extractor changed, run a full build")
+    # A sound index under the name of another commit would answer for the wrong code.
+    if (index.get("repo"), index.get("commit")) != (repo, commit):
+        fail("drift", "index_corrupt")
     return built
 
 

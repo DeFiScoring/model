@@ -1,0 +1,174 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 122,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/planning/catalog.mjs": "f06cf57f3461ec32b6ec56cb4defc1309c03dd11",
+        "src/planning/changes.mjs": "02eb3aba8ae1ea97efc8f31bbb2402181aedf7e8",
+        "src/planning/command.mjs": "a0a105f87afd498943dada50669ab572e7a869e5",
+        "src/planning/evaluate.mjs": "8eb6def1ee3be78fa3e6723d3dc5f9f60731a8e6",
+        "src/planning/experience.mjs": "77e996537b5da206faac87d70757aa16459d9bb6",
+        "src/planning/graph.mjs": "5866600536bae0c2a44b284fb64cf01a3f376993",
+        "src/planning/history.mjs": "d301c9ab32c0d7e6ae095934a2a219660019365a",
+        "src/planning/reconcile.mjs": "c4e1d0e0e702351c7908207b127e508260753d81",
+        "src/planning/records.mjs": "8ba5f781d5704047404f89ffb7c001ca77cccc0f",
+        "src/planning/related.mjs": "a0b25405fa9e478584cc6dec3cd733984a4302e6",
+        "src/planning/render.mjs": "49e579d37a71e8c65201229759cdd49bf58e9dae",
+        "src/planning/repository.mjs": "711eb75a33c2f341de403b10652ce776fe9052b4",
+        "src/planning/schedule.mjs": "562bf1ed4a9b51d3de05c4b53b9a78e18cad147e",
+        "src/planning/scopes.mjs": "3ec6943594b87deac6a25cc59ab32d035f73850b",
+        "src/planning/similar.mjs": "e01e43a8f76ee1fd9324b72249cb354b224c2284",
+        "src/planning/spec.mjs": "4509816d5be6713f4fa9b3a4aae3750c8b5cab35",
+        "src/planning/synthetic.mjs": "defd6c60caa939bef7a8209e376cf53400507786",
+        "src/planning/text.mjs": "d48170c3bdd3ac0afc634f25091bac7ee8059b70"
+      },
+      "native": [
+        "native/go/internal/planning/"
+      ],
+      "tests": [
+        "native/go/internal/planning/vectors_test.go",
+        "native/go/internal/planning/spec_test.go",
+        "native/go/internal/planning/records_test.go",
+        "native/go/internal/planning/reconcile_test.go",
+        "native/go/internal/planning/adversarial_test.go",
+        "native/go/internal/planning/evaluate_test.go",
+        "native/go/internal/planning/synthetic_test.go"
+      ],
+      "differences": [
+        "The words for a replaced issue include those of the open pull request 103, such as \"folded into #14\". `main` does not know them yet.",
+        "A specification with an index and no target file says what is unknown. Before, it failed as not valid.",
+        "An `--at` that is no time is refused. Before, it switched the age limits off.",
+        "An ownership file that names issue 0, a JSON object with the same key twice and more wrong types are refused.",
+        "Planning never reads `native/python/eval/`, because the evaluator moved there."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/planning/adversarial.test.mjs": "eadf28f05f46d2c8db2694235ca746c8bd37d0eb",
+        "test/planning/connector.test.mjs": "c8f813b71942254054b5f606377c261dda3b4e48",
+        "test/planning/evaluate.test.mjs": "6b6f055d3f8ab60e9b574e08e44f184a77dcebb0",
+        "test/planning/frozen.test.mjs": "6e1c66c29f0cd4e231e4a4e827637febd4289b42",
+        "test/planning/reconcile.test.mjs": "f8c5a0ba576e8d694ae09f41e7f92f1ab55251a4",
+        "test/planning/records.test.mjs": "8a78ff6c170225065111c4858beac9406442b817",
+        "test/planning/related.test.mjs": "facfadbf412f50553d234d28975e6fdc4b05c91a",
+        "test/planning/spec.test.mjs": "7adb0ac88d14db4114ca3d3f2152f26ae4eca542",
+        "test/planning/support.mjs": "85416d758a1ca984eb23a0d0cc699f4cbf7bdb96"
+      },
+      "native": [
+        "native/go/internal/planning/"
+      ],
+      "tests": [
+        "native/go/internal/planning/vectors_test.go",
+        "native/go/internal/planning/spec_test.go",
+        "native/go/internal/planning/records_test.go",
+        "native/go/internal/planning/reconcile_test.go",
+        "native/go/internal/planning/adversarial_test.go",
+        "native/go/internal/planning/evaluate_test.go",
+        "native/go/internal/planning/synthetic_test.go",
+        "native/go/internal/planning/support_test.go"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/planning/measure.mjs": "f97b489de14df96ce3c54b919402cac2835a6c59",
+        "test/planning/speed.test.mjs": "5163700905777103717588fa0ab5298de1c6ffe7"
+      },
+      "native": [
+        "native/go/internal/planning/bench_test.go"
+      ],
+      "tests": [
+        "native/go/internal/planning/bench_test.go",
+        "native/go/internal/planning/adversarial_test.go"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/orchestration/anchor.mjs": "1e55d15f2a464284485e80faf7356256f13bad51",
+        "src/orchestration/command.mjs": "8a5c070ab5ed26e387936fb2bbe4cdd80ed5d530",
+        "src/orchestration/profiles.mjs": "40a296b4f692e32894a710b7ca1b4d5a8eb16331",
+        "src/orchestration/queue.mjs": "6d778d358754bd55bc1d1da26d8b915e3efc1970",
+        "src/orchestration/run.mjs": "21a9c7ed1cea365f10bbb053f02959f92023fcce",
+        "src/orchestration/store.mjs": "e9998f5b976683356dad0785b13bcdf38f7e9821"
+      },
+      "native": [
+        "native/go/internal/orchestration/",
+        "native/go/internal/worktree/"
+      ],
+      "tests": [
+        "native/go/internal/orchestration/store_test.go",
+        "native/go/internal/orchestration/queue_test.go",
+        "native/go/internal/orchestration/run_test.go",
+        "native/go/internal/orchestration/trust_test.go",
+        "native/go/internal/orchestration/parity_test.go",
+        "native/go/internal/orchestration/old_test.go",
+        "native/go/internal/orchestration/dispatch_test.go",
+        "native/go/internal/orchestration/proc_test.go",
+        "native/go/internal/orchestration/command_test.go",
+        "native/go/internal/worktree/manager_test.go",
+        "native/go/internal/worktree/tree_test.go"
+      ],
+      "differences": [
+        "A write asks the authority for a grant and for the write lease first. Without an authority nothing is written.",
+        "Signatures are checked by the authority and never in Go.",
+        "A waiting task no longer ends with an error while a task that waits for a person holds its worktree.",
+        "An empty candidate in a verified part counts as no answer. Before, the comparison ended with an error."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/orchestration/contend.mjs": "dab92be4f5f1d9a8f82df8dcd1fe8f58a458d790",
+        "test/orchestration/kit.mjs": "fb8ade34c0c33fa2605f4ec6d5e32ced03dd100a",
+        "test/orchestration/measure.mjs": "b5eb3a5d6d9fab6c009442ad1ae313c7044a35cb",
+        "test/orchestration/queue.test.mjs": "08dab943474d30f1af0b51fa8c71e9240b070609",
+        "test/orchestration/race.mjs": "33f05a9f63b895eb1ece323c6cd15f11d53f43a1",
+        "test/orchestration/run.test.mjs": "101ddb3058bc94455589df332e5cc64fec5b128f",
+        "test/orchestration/store.test.mjs": "1afa108f0f79ff90b10a6683f9214e5913e319ae",
+        "test/orchestration/trust.test.mjs": "8ab1ac3440461f6cd865db20fa5bcdd464bf1fe3",
+        "test/orchestration/wait.mjs": "5e2931b3729b9ab656c2e49b088be9d8fb84c79a",
+        "test/orchestration/worker.mjs": "ffd0e2a5b41608225b5550e8de13537011f22ab6",
+        "test/orchestration/workload.mjs": "e8e66bddd9c5853a9762367a8795d74b942fc295"
+      },
+      "native": [
+        "native/go/internal/orchestration/"
+      ],
+      "tests": [
+        "native/go/internal/orchestration/store_test.go",
+        "native/go/internal/orchestration/queue_test.go",
+        "native/go/internal/orchestration/run_test.go",
+        "native/go/internal/orchestration/trust_test.go",
+        "native/go/internal/orchestration/parity_test.go",
+        "native/go/internal/orchestration/old_test.go",
+        "native/go/internal/orchestration/dispatch_test.go",
+        "native/go/internal/orchestration/proc_test.go",
+        "native/go/internal/orchestration/kit_test.go",
+        "native/go/internal/orchestration/measure_test.go",
+        "native/go/internal/orchestration/property_test.go"
+      ],
+      "review": null
+    }
+  ],
+  "stores": [
+    {
+      "path": "DSI_HOME/tasks/tasks.sqlite and ANCHOR",
+      "native": [
+        "native/go/internal/orchestration/store.go",
+        "native/go/internal/orchestration/anchor.go"
+      ],
+      "tests": [
+        "native/go/internal/orchestration/old_test.go",
+        "native/go/internal/orchestration/proc_test.go"
+      ],
+      "review": null
+    }
+  ]
+}

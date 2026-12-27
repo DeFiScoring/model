@@ -12,7 +12,7 @@ from intake.intake_support import command, make_export, refused
 
 from dsi_intelligence.core.times import iso
 from dsi_intelligence.intake.importer import list_candidates
-from dsi_intelligence.intake.store import Store, open_store
+from dsi_intelligence.intake.store import Store, index_digest, open_store
 
 OPEN = {"disposition": "import", "access_class": "programme-internal", "source_state": "proposed"}
 Edit = Callable[[dict[str, Any]], dict[str, Any]]
@@ -92,6 +92,25 @@ def test_from_a_download_to_an_approved_import_one_file_at_a_time(desk: Desk) ->
     assert "PRIVATE" not in text
     history = desk.report("history", c["candidate_id"])["versions"]
     assert [(v["change"], v["outcome"]) for v in history] == [("added", "held"), ("reclassified", "candidate")]
+
+
+def test_an_import_names_the_newest_index_outside_the_store_and_the_documented_undo_still_works(desk: Desk) -> None:
+    mark = desk.home / "watermarks" / "research-index.json"
+    desk.put("Oracle.md", "Prices can be stale.")
+    desk.inventory()
+    desk.decide(lambda _: OPEN)
+    assert not mark.exists()
+    desk.import_approved()
+    assert json.loads(mark.read_text()) == {"index": index_digest(desk.research), "next": None}
+    before = (desk.research / "index.json").read_bytes()
+    desk.put("Oracle.md", "Prices can be stale for an hour.")
+    desk.inventory()
+    desk.import_approved()
+    assert desk.candidates() == []
+    (desk.research / "index.json").write_bytes(before)
+    assert len(desk.candidates()) == 1
+    assert desk.import_approved()["status"] == "imported"
+    assert json.loads(mark.read_text()) == {"index": index_digest(desk.research), "next": None}
 
 
 def test_a_changed_file_closes_itself_until_someone_reviews_the_new_bytes(desk: Desk) -> None:
