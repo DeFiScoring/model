@@ -9,12 +9,13 @@ from pathlib import PurePosixPath
 from dsi_eval.core.canonical import loads
 from dsi_eval.core.errors import ROOT
 
+from ..legacy import COMPARED
+
 HERE = ROOT / "native/python/eval"
 STATES = {"ported", "kept", "replaced", "pending", "not_ported"}
 _TEST = re.compile(r"""^\s*(?:test|it)\(\s*(["'`])((?:\\.|(?!\1).)*)\1""", re.M)
 
 
-COMPARED = "315d506cc887fe0871a93ced8a59ce8870487e5a"  # main, the version that the port is compared with
 SCRIPTS = (".mjs", ".js", ".cjs")
 
 
@@ -25,8 +26,10 @@ def legacy_text(path):
 
 
 def tracked():
-    """Files of this checkout. The inventory is older and does not know the ones that came later."""
-    return subprocess.run(["git", "ls-files", "-z"], capture_output=True, cwd=ROOT, check=True).stdout.decode().split("\0")
+    """Files of the compared revision and of this checkout. The inventory is older, and at cutover the JavaScript leaves the checkout."""
+    then = subprocess.run(["git", "ls-tree", "-rz", "--name-only", COMPARED], capture_output=True, cwd=ROOT, check=False).stdout
+    now = subprocess.run(["git", "ls-files", "-z"], capture_output=True, cwd=ROOT, check=True).stdout
+    return set((then + now).decode().split("\0"))
 
 
 def owner(path, issues):
