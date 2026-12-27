@@ -92,7 +92,7 @@ The two samples measure whether an edge is right, not how many edges are missing
 Another AI session repeated the first comparison at `efd6abf` and measured the missing edges for Python: it ran 15 test folders and looked up each call that it observed. In the index were 6,159 of 6,174 calls by a bare name, 467 of 472 on `self` or `cls`, and **35 of 1,529 on another value or through a module**. It also found that an impact answer did not show this. `possible_calls` is the repair, at commit `154a441260a429582761d784b60605476470e3f2`:
 
 - `Memory.lookup` of `memory/store.py` had no caller and no unresolved reference. Now the answer says 17 possible calls in 11 files.
-- Calls on an imported instance (`store.save()`) were counted nowhere, 40 in Python and 804 in JavaScript and TypeScript. The table above is from before and lacks them.
+- Calls on an imported instance (`store.save()`) were counted nowhere, 26 in Python and 820 in JavaScript and TypeScript. The table above is from before and lacks them.
 - 6,114 Python calls `x.name()` with the name of a method of this repository, read with CPython's `ast`: 0 without an edge, a gap, a count, or an import that leads outside or has a gap itself.
 - A full build went from 3.12 to 3.46 s and from 168 to 195 MiB, an update from 1.78 to 1.86 s, and the stored file from 35.7 to 36.2 MB (median of 3 runs).
 
