@@ -9,30 +9,33 @@ import (
 )
 
 // Command shows and cancels tasks. It has no authority service, so it accepts no approval and no review.
-var Command = wire.Command{Name: "tasks", Summary: "Task state: tasks list|show ID|cancel ID --actor ID|profile WORK [--write]", Run: command}
+var Command = wire.Command{Name: "tasks", Summary: "Task state: tasks list|show ID|cancel ID --actor ID|profile WORK [--write]|restored DIR --anchor DIR", Run: command}
 
 type options struct {
 	words []string
 	actor *string
-	write bool
+	// anchor is the folder that stayed on the machine, for restored.
+	anchor *string
+	write  bool
 }
 
 func parseOptions(args []string) (o options, err error) {
 	bad := wire.Fail(wire.Usage, "bad_option") // its text is not shown, because it can hold a key
+	values := map[string]**string{"--actor": &o.actor, "--anchor": &o.anchor}
 	for i := 0; i < len(args); i++ {
 		name, value, joined := strings.Cut(args[i], "=")
 		switch {
 		case args[i] == "--":
 			o.words = append(o.words, args[i+1:]...)
 			return o, nil
-		case name == "--actor" && joined:
-			o.actor = &value
-		case name == "--actor":
+		case values[name] != nil && joined:
+			*values[name] = &value
+		case values[name] != nil:
 			// A value that looks like an option is a forgotten value.
 			if i++; i >= len(args) || len(args[i]) > 1 && args[i][0] == '-' {
 				return o, bad
 			}
-			o.actor = &args[i]
+			*values[name] = &args[i]
 		case args[i] == "--write":
 			o.write = true
 		case len(args[i]) > 1 && args[i][0] == '-':
@@ -52,9 +55,9 @@ func command(ctx context.Context, args []string, io wire.IO) (code int, err erro
 	words := append(o.words, "", "")
 	action, id := words[0], words[1]
 	switch action {
-	case "list", "show", "cancel", "profile":
+	case "list", "show", "cancel", "profile", "restored":
 	default:
-		return 0, wire.Fail(wire.Usage, "unknown_action", "list, show, cancel or profile")
+		return 0, wire.Fail(wire.Usage, "unknown_action", "list, show, cancel, profile or restored")
 	}
 	if action != "list" && id == "" {
 		return 0, wire.Fail(wire.Usage, "argument_required")
@@ -77,6 +80,17 @@ func command(ctx context.Context, args []string, io wire.IO) (code int, err erro
 		}
 		p := Profiles[name]
 		return show(map[string]any{"profile": name, "work": p.Work, "may_write": p.MayWrite, "reviews": p.Reviews})
+	}
+	if action == "restored" {
+		if o.anchor == nil {
+			return 0, wire.Fail(wire.Usage, "anchor_required")
+		}
+		report, exit, err := restored(ctx, id, *o.anchor)
+		if err != nil {
+			return 0, err
+		}
+		_, err = show(report)
+		return exit, err
 	}
 	dir, err := wire.StoreDir("tasks", io.Env)
 	if err != nil {

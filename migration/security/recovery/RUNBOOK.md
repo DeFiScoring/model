@@ -70,7 +70,7 @@ The target must be a new folder. The state in use is not changed.
 
 3. Read the result. `withheld` counts records that were withdrawn, or that rest on one. They are not on the restored disk. `lost_audit_entries` is the loss window.
 4. Rebuild every index under `rebuild` from the restored stores. Never copy an old index: it can hold withdrawn text.
-5. Check the private Python stores, see [below](#private-python-stores). Go on only if nothing is refused.
+5. Check the [private Python stores](#private-python-stores) and the [tasks](#tasks).
 6. Point DSI at the new folder. It is halted.
 7. Start again with a signature: `dsi-authority resume`. Old sessions, leases and approvals stay void.
 
@@ -101,10 +101,30 @@ dsi-intelligence restored check "$STATE-restored" --watermarks "$DSI_HOME/waterm
 | Exit code | Do |
 |---|---|
 | 0 | Go on |
-| 1 | A person reads what is `unproven` and decides. For `attempts/calls.jsonl` and `attempts/inference.switch` this is normal. For `research` it means that no import has written a watermark yet: import the newest export again |
+| 1 | A person reads what is `unproven` and decides. For `attempts/ledgers` this is normal. For `research` it means that no import has written a watermark yet: import the newest export again |
 | 3 | Do not use the copy. Take a newer backup. If there is none, the owner of the store decides. Never edit or copy a watermark to get past this |
 
-The emergency stop of inference can be older in the copy. Run `dsi-intelligence inference stop` on the copy first, and enable it again after the check.
+A restore leaves every file `inference.switch` out and names it under `inference_stopped`, so inference is stopped in the copy. After the checks, a person runs `dsi-intelligence inference enable`.
+
+### Tasks
+
+Save the folder `tasks` with the kind `files`. Its anchor is `tasks.anchor.json` in `DSI_ANCHOR_DIR`, or in the folder `$DSI_HOME-anchor`. It is not the anchor of the authority. Never put it in a backup. Compare the copy with it:
+
+```bash
+dsi tasks restored "$STATE-restored" --anchor "$DSI_HOME-anchor"
+```
+
+| Exit code | Do |
+|---|---|
+| 0 | Go on |
+| 1 | Nobody can tell how old the copy is: the anchor is missing, is older than the copy, or comes out of it. The owner of the store decides |
+| 3 | `store_rolled_back`: the copy is older than the anchor. The store refuses every change until a person signs `store_adopt`. Then all unfinished tasks wait for a person, and no lease of the copy counts. No command asks for that signature yet: only a program of the host can, with `AdoptRestored`. Any other code: do not use the copy |
+
+`leases` counts tasks that a worker held when the copy was made.
+
+## Go back
+
+A restore changes neither the backup nor the old state. If the copy is not good, restore another backup into a new folder. What was withdrawn since then stays withdrawn, because the anchor keeps it. Do not go back to the old state: it no longer opens.
 
 ## Update and downgrade
 
@@ -115,6 +135,8 @@ The emergency stop of inference can be older in the copy. Run `dsi-intelligence 
 To go back, build the old commit. If the tables changed, the old version refuses the state with `authority_schema`. Restore the backup from step 1. Everything since then is lost, except withdrawals and the record of operations.
 
 ## Drills
+
+One drill runs all three languages on one machine: `native/go/internal/orchestration/drill_test.go`. The job `Native integration` runs it with the installed programs.
 
 ```bash
 cargo test --locked -p dsi-recovery

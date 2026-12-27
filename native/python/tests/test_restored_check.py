@@ -20,6 +20,8 @@ from dsi_intelligence.core.journal import Journal
 from dsi_intelligence.intake.store import index_digest, open_store
 from dsi_intelligence.recovery import command
 from dsi_intelligence.recovery.check import JOURNALS, check_restored
+from dsi_intelligence.telemetry.kill_switch import set_switch
+from dsi_intelligence.telemetry.ledger import open_ledger
 
 FIXTURE = Path(__file__).parent / "fixtures" / "moved-home.v1.json"
 #: The fixture has two stores elsewhere, because its tests open them by hand.
@@ -73,7 +75,7 @@ def test_a_newest_copy_is_current_where_a_watermark_can_say_so(machine: Machine)
     journals = {s["store"]: s["state"] for s in out["stores"] if s["store"] in JOURNALS}
     assert journals == dict.fromkeys(("attempts", "research/admissions", "research/queue", "research/review", "verified"), "current")
     assert {s["store"]: s["code"] for s in out["stores"] if s["state"] == "unproven"} == dict.fromkeys(
-        ("attempts/calls.jsonl", "attempts/inference.switch", "research"), "no_watermark")
+        ("attempts/ledgers", "research"), "no_watermark")
     for f in ("attempts/calls.jsonl", "attempts/calls.jsonl.head", "attempts/inference.switch", "research/index.json"):
         (machine.copy / f).unlink()
     shutil.rmtree(machine.copy / "research" / "objects")
@@ -141,6 +143,53 @@ def test_a_damaged_or_missing_research_file_is_refused(machine: Machine) -> None
     assert line(machine.check()[1], "research") == ("refused", "index_corrupt")
     index.unlink()
     assert line(machine.check()[1], "research") == ("refused", "index_missing")
+
+
+def test_an_old_permission_for_inference_is_refused_and_a_stop_is_not(machine: Machine) -> None:
+    switch = "attempts/inference.switch"
+    set_switch(machine.home / switch, "enabled")
+    machine.backup()
+    set_switch(machine.home / switch, "stopped")
+    code, out = machine.check()
+    assert (code, line(out, switch)) == (EXIT["refused"], ("refused", "inference_enabled"))
+    set_switch(machine.copy / switch, "stopped")
+    assert line(machine.check()[1], switch) == ("current", None)
+    # Without the file nothing runs either, and there is nothing to report.
+    (machine.copy / switch).unlink()
+    assert switch not in {s["store"] for s in machine.check()[1]["stores"]}
+
+
+def test_every_ledger_is_read_and_open_reservations_are_counted(machine: Machine) -> None:
+    ledger = open_ledger(file=machine.home / "attempts" / "ask-1.jsonl", now=lambda: 0.0)
+    held = {"task_id": "t", "pool": "ask", "owner": "o", "tokens_reserved": 5, "wall_reserved_ms": 1, "steps": 1, "shared_bytes": 0, "own_bytes": 0}
+    for n in (1, 2):
+        ledger.append({"event_id": f"r{n}", "kind": "reserve", "reservation_id": f"t:{n}", "attempt": n, **held})
+    ledger.append({
+        "event_id": "s1", "kind": "settle", "reservation_id": "t:1", "attempt": 1, "task_id": "t", "outcome": "completed", "tokens_charged": 5,
+        "tokens_basis": "reserved", "wall_ms": 1})
+    ledger.close()
+    machine.backup()
+    copy = machine.copy / "attempts" / "ask-1.jsonl"
+    good = copy.read_bytes()
+
+    def seen() -> Any:
+        return next(s for s in machine.check()[1]["stores"] if s["store"] == "attempts/ledgers")
+
+    assert seen() == {"store": "attempts/ledgers", "state": "unproven", "code": "no_watermark", "entries": 4, "unsettled": 1}
+    # An append that a crash cut short was never confirmed. The check leaves it there.
+    copy.write_bytes(good + b'{"seq":3,')
+    assert (seen()["state"], seen()["entries"]) == ("unproven", 4)
+    for bad in (good[: good[:-1].rfind(b"\n") + 1], good.replace(b'"tokens_charged":5', b'"tokens_charged":0'), b""):
+        copy.write_bytes(bad)
+        assert (seen()["state"], seen()["code"]) == ("refused", "ledger_corrupt")
+    copy.unlink()
+    assert (seen()["state"], seen()["code"]) == ("refused", "ledger_missing")
+    copy.write_bytes(good)
+    head = machine.copy / "attempts" / "ask-1.jsonl.head"
+    head.write_bytes(b"not a database, although it is long enough")
+    assert (seen()["state"], seen()["code"]) == ("refused", "ledger_unavailable")
+    head.unlink()
+    assert (seen()["state"], seen()["code"]) == ("refused", "ledger_corrupt")
 
 
 def test_the_original_and_its_extracted_text_are_both_checked(machine: Machine) -> None:
