@@ -6,6 +6,7 @@ import base64
 import contextlib
 import json
 import shutil
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -190,6 +191,23 @@ def test_every_ledger_is_read_and_open_reservations_are_counted(machine: Machine
     assert (seen()["state"], seen()["code"]) == ("refused", "ledger_unavailable")
     head.unlink()
     assert (seen()["state"], seen()["code"]) == ("refused", "ledger_corrupt")
+
+
+def test_a_ledger_that_was_copied_during_a_write_is_read_with_its_journal(machine: Machine) -> None:
+    machine.backup()
+    head = machine.copy / "attempts" / "calls.jsonl.head"
+    with contextlib.closing(sqlite3.connect(head, isolation_level=None)) as db:
+        # A change that is larger than the cache reaches the file before it is confirmed.
+        for sql in ("PRAGMA cache_size = 5", "BEGIN", "UPDATE head SET count = count + 5", "CREATE TABLE large (x)", "INSERT INTO large VALUES (zeroblob(3000000))"):
+            db.execute(sql)
+        kept = {f.name: f.read_bytes() for f in head.parent.glob("calls.jsonl.head*")}
+        db.execute("ROLLBACK")
+    assert set(kept) == {"calls.jsonl.head", "calls.jsonl.head-journal"}
+    for name, data in kept.items():
+        (head.parent / name).write_bytes(data)
+    assert line(machine.check()[1], "attempts/ledgers") == ("unproven", "no_watermark")
+    head.with_name("calls.jsonl.head-journal").unlink()
+    assert line(machine.check()[1], "attempts/ledgers")[0] == "refused"
 
 
 def test_the_original_and_its_extracted_text_are_both_checked(machine: Machine) -> None:

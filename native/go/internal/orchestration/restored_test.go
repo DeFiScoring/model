@@ -3,6 +3,7 @@ package orchestration
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -162,6 +163,11 @@ func TestDamageAndOtherStoresAreRefused(t *testing.T) {
 		code, r := m.said(m.anchors)
 		equal(t, []any{code, r["state"]}, []any{3, "refused"})
 	}
+	// Every row can be read, but the count of free pages in the header is wrong.
+	odd := bytes.Clone(good)
+	odd[39]++
+	check(t, os.WriteFile(file, odd, 0o600))
+	m.is(3, "refused", "store_unreadable")
 	check(t, os.Remove(file))
 	m.is(3, "refused", "store_missing")
 	// A link could lead to the store in use.
@@ -179,25 +185,25 @@ func TestACopyThatWasCutDuringAChange(t *testing.T) {
 	t.Parallel()
 	m := newMachine(t)
 	must(m.s.Propose(bg, task("a"), lead, at(0)))(t)
-	file := filepath.Join(m.home, "tasks", "tasks.sqlite")
-	// The journal of SQLite is beside the database while a change is written. The change was never confirmed.
-	check(t, m.s.locked(bg, false, func(c *conn) error {
-		if err := c.exec("PRAGMA cache_spill = 1"); err != nil {
-			return err
-		}
-		if err := c.exec("UPDATE meta SET generation = generation + 50"); err != nil {
-			return err
-		}
-		if _, err := os.Stat(file + "-journal"); err != nil {
-			return err
+	// A change that is larger than the cache reaches the file before it is confirmed. Only the journal beside it can take it back.
+	stop := errors.New("synthetic")
+	err := m.s.locked(bg, false, func(c *conn) error {
+		for _, q := range []string{"PRAGMA cache_size = 5", "UPDATE meta SET generation = generation + 50", "CREATE TABLE large (x)", "INSERT INTO large VALUES (zeroblob(3000000))"} {
+			if err := c.exec(q); err != nil {
+				return err
+			}
 		}
 		m.backup()
-		return c.exec("UPDATE meta SET generation = generation - 50")
-	}))
-	if _, err := os.Stat(filepath.Join(m.copy, "tasks", "tasks.sqlite-journal")); err != nil {
+		return stop
+	})
+	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
 	m.is(0, "current", nil)
+	check(t, os.Remove(filepath.Join(m.copy, "tasks", "tasks.sqlite-journal")))
+	if _, r := m.said(m.anchors); r["state"] == "current" {
+		t.Error("the unconfirmed change never reached the file, so this shows nothing")
+	}
 }
 
 func TestTheRestoredActionNeedsItsFolders(t *testing.T) {
