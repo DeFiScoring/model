@@ -153,6 +153,14 @@ fn an_abstention_that_was_expected_has_a_recall_and_no_precision() {
     let beside = Said { findings: vec![ChainIncident], ..says("t", 12, Quiet) };
     let s = scored(&[label("s", 10, 20, ChainIncident), label("t", 10, 20, ChainIncident)], &[says("s", 12, ChainIncident), beside]);
     assert_eq!(summarize(&[s])["overall"]["found_only_beside"], 1);
+    let missed = |found: i64| {
+        let (labels, rows): (Vec<_>, Vec<_>) = [("s", 1), ("t", 2), ("u", 3), ("v", 4)]
+            .map(|(subject, i)| (label(subject, 10, 20, ChainIncident), says(subject, 12, if i <= found { ChainIncident } else { Quiet })))
+            .into_iter()
+            .unzip();
+        summarize(&[scored(&labels, &rows)])["overall"]["false_negative_rate"].clone()
+    };
+    assert_eq!([missed(0), missed(1), missed(3), missed(4)], [json!(1), json!(0.75), json!(0.25), json!(0)]);
 }
 #[test]
 fn a_lead_is_counted_only_where_both_saw_the_incident() {
