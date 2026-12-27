@@ -21,7 +21,7 @@ from ..core.kit import is_int
 from .errors import InferenceError
 from .ports import deadline_in, now_ms
 from .preflight import matches, resolve_inside
-from .providers.loopback import check_health, parse_endpoint
+from .providers.loopback import SOCKET_TOO_LONG, check_health, parse_endpoint, socket_too_long
 
 _SOCKET = re.compile(r"/[^\n\r\u2028\u2029]{1,100}\.sock")
 _EXTRA = re.compile(
@@ -42,6 +42,8 @@ def sidecar_args(
     sizes_ok = all(_within(n, low, high) for n, low, high in (
         (context_tokens, 1, 10_000_000), (parallel, 1, 64), (batch_tokens, 32, 8192), (prompt_cache_mb, 0, 1_000_000)
     ))
+    if isinstance(socket, str) and socket_too_long(socket):
+        raise InferenceError("invalid_request", SOCKET_TOO_LONG)
     if not os.path.isabs(model_path) or not place_ok or not sizes_ok:
         raise InferenceError("invalid_request", "sidecar")
     if not all(isinstance(a, str) and _EXTRA.fullmatch(a) for a in extra):

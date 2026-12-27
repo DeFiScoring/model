@@ -6,20 +6,21 @@ dsi-intelligence ask --website DIR --revision FULL_SHA --release none "QUESTION"
 
 It needs two things under `DSI_HOME`:
 
-- a code index of that revision. This package only reads one (`code_index.py`). It refuses a damaged index and one of another extractor
+- a code index of that revision. This package only reads one (`code_index.py`). It accepts `dsi-index` version 2 of the Go program and version 1 of the JavaScript reference. It refuses a damaged index, one of another extractor and one of another commit
 - `research/exclusion.v1.json`, the evaluation exclusion list of #4: `{ "version", "ids", "digests", "families" }`. `--exclusion FILE` names another one. Without a list the command stops.
 
 | Option | Effect |
 |---|---|
 | `--release GENERATION:SHA256 --knowledge FILE` | Also searches released research. FILE holds the arguments of `open_release_store()` plus `purpose` and `audience` |
 | `--as-of TIME` | Refuses a revision that is newer |
+| `--authority FILE` | The Rust authority decides what the model may read, in a session that the operator opened. See [approvals](../approvals/README.md#sessions-for-ask) |
 | `--json` | Prints the full answer with its receipt |
 | `--path PATH` | Plain word search over the named paths, without index or research. It needs the exclusion list as well |
 | `--proposal REV` | With `--path`: also searches an unmerged revision and labels what it finds |
 
 Exit code 5 means that it abstained. **Exit code 0 means that an answer was printed, not that its claims are settled**: look at `claims_to_review` and at the result of the receipt.
 
-Files whose names suggest evaluation cases or answers (`held_out_path()` in `evidence.py`) are never shown, on any route. Names are a guess, so the exclusion list stays the real protection.
+Files whose names suggest evaluation cases or answers (`held_out_path()` in `evidence.py`) are never shown, on any route. Names are a guess, so the exclusion list stays the real protection. The names that every reader has to leave out are in [`tests/fixtures/evaluation-paths.v1.json`](../../tests/fixtures/evaluation-paths.v1.json), as cases for the other programs too.
 
 ## How a question is answered
 
@@ -78,7 +79,7 @@ The JavaScript reference has the same layout and another key, because its rule f
 2. Every claim must quote its evidence exactly. Its numbers, code names and `name is true` statements must match the cited text.
 3. A claim that mentions a live or deployed state is withheld, because source code cannot show it. Only a plain denial such as "is not live" passes. Any claim that mentions a score, grade, rating or probability is withheld too, even a harmless one.
 4. When admitted sources disagree, a claim that cites only one side is withheld.
-5. A request carries the highest classification of its passages. A research passage has the access class of its record, and is `restricted` when that class is missing or unknown. The built-in policy allows public text only, so other research is refused until a person approves a policy for it.
+5. A request carries the highest classification of its passages. A research passage has the access class of its record, and is `restricted` when that class is missing or unknown. The built-in policy allows public text only, so other research is refused. With `--authority FILE` the Rust authority decides instead, about each request.
 6. Tool calls that a model proposes are counted and ignored.
 
 ## Does the claim follow from the quote?
@@ -125,9 +126,31 @@ python -m dsi_intelligence.assistant.demo --website DIR
 
 It asks about cache failure versus miss, the Ethereum pilot and an unavailable deployment fact. A fourth case plays a hostile model, and all four of its claims are withheld. The model is a script, so the demo shows that the checks hold, not that a model answers well.
 
+## Answers for another program
+
+`dsi-intelligence serve` also answers the engineering program in Go (`service.py`). The first three questions read only, apart from the stored word index.
+
+| Command | Answer |
+|---|---|
+| `retrieval.search` | Passages with their exact text, citation, state and marks, the release, the notice and what was left out |
+| `retrieval.resolve` | The text behind up to 50 citations at this moment, or `ok: false` for one that was withdrawn |
+| `memory.lookup` | Reviewed engineering experience without its text |
+
+- The answers have no member for the access class, and the caller sends the text to a model as public. So only passages that a reviewer called `public` are given. The others are listed as `not_public`. Code counts as public, as it does for `ask`.
+- `insufficient_evidence` and `no_eligible_evidence` are answers. A release, notice or store that does not hold is an error.
+- `authenticated` says that the decision was checked when the entry was admitted. A lookup does not check that signature again.
+
+`inference.propose_patch` (`proposals.py`) asks one local model for one patch and gives its text back. A message alone never starts a model:
+
+1. The operator writes `DSI_HOME/engineering.v1.json` with mode 600: `{"backend": "/…/backend.json", "authority": "/…/authority.json", "role": "typescript-cloudflare-engineer"}`. The two files are those of `ask --backend FILE --authority FILE`. Without this file the answer is `model_not_configured`.
+2. The Rust authority decides about each request in the session of that role. The shipped policy allows this role to call a model for the purpose `implement`.
+3. The request has to name the same model and digest as the backend file. It cannot choose another file, model or role.
+
+`actor` and `task_id` of the request are bound by its digest only. For the authority, the session says who asks. The reason of a refusal goes to standard error, and the answer says `policy_denied`. Nothing here applies a patch, and no model is qualified.
+
 ## Tests
 
-`uv run pytest tests/assistant`. The parity tests compare whole answers, digests, prompts, reviews and routes with the JavaScript reference and need `DSI_LEGACY_REPO`. Without it they are skipped, and recorded answers in `tests/assistant/fixtures` are checked instead. The code indexes there were built by the reference from synthetic repositories.
+`uv run pytest tests/assistant`. With `DSI_ENGINEERING_BIN=FILE`, the tests build their indexes with the Go program instead of reading recorded ones. The parity tests compare whole answers, digests, prompts, reviews and routes with the JavaScript reference and need `DSI_LEGACY_REPO`. Without it they are skipped, and recorded answers in `tests/assistant/fixtures` are checked instead. The code indexes there were built by the reference from synthetic repositories.
 
 ## Open
 

@@ -13,6 +13,7 @@ from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.inference.embedder import create_embedder
 from dsi_intelligence.inference.providers.loopback import create_loopback_provider, get_json, parse_endpoint
 from dsi_intelligence.inference.scope import new_scope, run_in_scope
+from dsi_intelligence.inference.sidecar import sidecar_args
 
 MODEL = {"id": "tiny", "context_tokens": 4096, "max_output_tokens": 1024}
 
@@ -39,6 +40,19 @@ def test_only_a_unix_socket_or_a_literal_loopback_address_is_an_endpoint() -> No
         with pytest.raises(DsiError) as e:
             parse_endpoint(x)
         assert e.value.code == "remote_denied", x
+
+
+def test_a_socket_path_that_linux_cannot_take_is_named_as_the_cause() -> None:
+    fits = "/" + "a" * 100 + ".sock"
+    assert parse_endpoint(f"unix:{fits}")["socketPath"] == fits
+    # 100 characters are allowed, and here they are 200 bytes.
+    for path in ("/" + "a" * 120 + ".sock", "/" + "ż" * 100 + ".sock", "/" + "\ud800" * 60 + ".sock"):
+        with pytest.raises(DsiError) as e:
+            parse_endpoint(f"unix:{path}")
+        assert e.value.code == "remote_denied" and "107 bytes" in e.value.detail
+        with pytest.raises(DsiError) as e:
+            sidecar_args(dialect="llama.cpp", model_path="/m/x", socket=path, alias="t", context_tokens=1)
+        assert e.value.code == "invalid_request" and "107 bytes" in e.value.detail
 
 
 @in_loop

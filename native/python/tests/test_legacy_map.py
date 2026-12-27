@@ -86,3 +86,14 @@ def test_the_runtime_never_imports_the_evaluators(package: str) -> None:
         for node in ast.walk(ast.parse(f.read_text("utf-8"))):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             assert not any(n.split(".")[0] == "eval" or ".eval" in n for n in names), f
+
+
+def test_the_parity_claims_name_the_files_of_the_maps() -> None:
+    """migration/ledger.py checks the claims themselves. This only keeps the two lists together."""
+    claims = [c for i in ISSUES for c in json.loads((REPO / f"migration/parity/{i}.json").read_text("utf-8"))["claims"]]
+    claimed = [f for c in claims for f in c["legacy"]]
+    mapped = {f for f in (*merged("sources"), *merged("tests")) if f.endswith(".mjs")} | set(CORE)
+    assert len(claimed) == len(set(claimed)) and mapped <= set(claimed)
+    # Helpers of the legacy tests are claimed too, and they need no map.
+    assert all(f.startswith("test/") and not f.endswith(".test.mjs") for f in set(claimed) - mapped)
+    assert [f for c in claims if c["state"] == "retired" for f in c["legacy"]] == [f for f, t in merged("sources").items() if isinstance(t, str)]

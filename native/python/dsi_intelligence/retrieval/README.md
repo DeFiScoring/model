@@ -29,7 +29,7 @@ Retrieval has no store. Indexes and the result cache live in memory and are buil
 | `dsi-intelligence retrieval independent [--rows]` | 90 questions by an author who had not seen the retriever |
 | `dsi-intelligence retrieval scale [--passages N]` | Index time, query time and memory at N and 2N synthetic passages |
 
-The first three need a checkout. An installed package has no questions and refuses with `bench_cases_missing`. Nothing outside `command.py` imports `bench/`, and a search never opens a file of it.
+The first three need a checkout. An installed package has no questions. It reads them from the checkout around the working directory, and without one it refuses with `bench_cases_missing`. Nothing outside `command.py` imports `bench/`, and a search never opens a file of it.
 
 ## Rules
 
