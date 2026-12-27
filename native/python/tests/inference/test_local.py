@@ -19,6 +19,7 @@ from dsi_intelligence.core.contracts import problems
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.inference import sidecar
 from dsi_intelligence.inference._gate import import_gate, review_subject
+from dsi_intelligence.inference.errors import InferenceError
 from dsi_intelligence.inference.preflight import preflight, resolve_inside, smoke_receipt
 from dsi_intelligence.inference.sidecar import resolve_model, sidecar_args, sidecar_env, start_sidecar
 from dsi_intelligence.inference.structured import schema_problems, validate_against
@@ -280,6 +281,70 @@ async def test_the_end_of_a_server_is_the_end_of_its_workers(tmp_path: Path) -> 
             assert (await asyncio.wait_for(server.stop(), 5))["signal"] == "SIGTERM"
         assert gone(worker), end
         (tmp_path / "worker").unlink()
+
+
+@pytest.mark.parametrize(("mode", "ready"), [("orphan", "worker"), ("hang", "pid")], ids=["after the start", "during the start"])
+def test_a_server_ends_when_its_owner_is_killed_outright(tmp_path: Path, mode: str, ready: str) -> None:
+    code = "import asyncio, json, sys\nfrom dsi_intelligence.inference.sidecar import start_sidecar\nasync def main():\n    await start_sidecar(**json.loads(sys.argv[1]))\n    await asyncio.sleep(60)\nasyncio.run(main())"
+    owner = subprocess.Popen([sys.executable, "-c", code, json.dumps(program(tmp_path, mode))])
+    left = time.monotonic() + 20
+    while not ((f := tmp_path / ready).exists() and f.read_text()) and time.monotonic() < left:
+        time.sleep(0.01)
+    owner.kill()  # SIGKILL: no code of the owner runs after this
+    owner.wait()
+    pids = [int((tmp_path / name).read_text()) for name in {"pid", ready}]
+    while not all(map(gone, pids)) and time.monotonic() < left:
+        time.sleep(0.01)
+    left_over = [pid for pid in pids if not gone(pid)]
+    for pid in left_over:
+        os.kill(pid, 9)
+    assert left_over == []
+
+
+@in_loop
+async def test_a_guard_ends_with_its_server_and_kills_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    guards, real = [], sidecar._start_guard
+    monkeypatch.setattr(sidecar, "_start_guard", lambda: guards.append(real()) or guards[-1])
+    server = await start_sidecar(**program(tmp_path, "ok"))
+    assert guards[0].poll() is None and os.getpgid(guards[0].pid) not in (os.getpgid(0), server.pid)
+    guards[0].kill()  # a lost guard does not disturb the normal end
+    assert (await asyncio.wait_for(server.stop(), 5))["signal"] == "SIGTERM"
+    with pytest.raises(InferenceError):
+        await start_sidecar(**{**program(tmp_path, "ok"), "binary": str(tmp_path / "m"), "binary_sha256": sha256("w")})
+    assert [g.poll() for g in guards] == [-9, 0]
+
+    def none() -> None:
+        raise OSError
+
+    monkeypatch.setattr(sidecar, "_start_guard", none)
+    (tmp_path / "pid").unlink()
+    with pytest.raises(InferenceError) as e:
+        await start_sidecar(**program(tmp_path, "ok"))
+    assert e.value.code == "backend_unavailable" and not (tmp_path / "pid").exists(), "no server without a guard"
+
+
+@in_loop
+async def test_the_guard_hears_that_a_group_has_ended_because_its_number_is_free_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    heard = tmp_path / "heard"
+    with heard.open("wb") as f:
+        monkeypatch.setattr(sidecar, "_start_guard", lambda: subprocess.Popen(["/bin/cat"], stdin=subprocess.PIPE, stdout=f, bufsize=0))
+        server = await start_sidecar(**program(tmp_path, "ok"))
+        await until(lambda: heard.read_bytes() != b"")
+        assert heard.read_bytes() == b"%d\n" % server.pid
+        await server.stop()
+    assert heard.read_bytes() == b"%d\n." % server.pid
+
+
+def test_the_guard_leaves_a_group_alone_that_has_ended() -> None:
+    for said, alive in ((b"%d\n.", True), (b"%d\n", False), (b"%d", True)):
+        other = subprocess.Popen(["/bin/sleep", "30"], start_new_session=True)
+        guard = sidecar._start_guard()
+        guard.communicate(said % other.pid, timeout=10)
+        try:
+            assert (other.poll() is None) is alive if alive else other.wait(5) == -9
+        finally:
+            other.kill()
+            other.wait()
 
 
 @in_loop

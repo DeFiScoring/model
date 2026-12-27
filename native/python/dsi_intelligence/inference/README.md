@@ -47,5 +47,5 @@
 - The real `llama-server` ran once by hand with random weights over a Unix socket. That proves the transport and says nothing about a model.
 - `llama-server` looks for a closed connection once a second. A cancelled caller is free at once, but the server works on for about a second, unless the lease is released with `forget`.
 - The supervisor is not connected to a command yet.
-- If this process is killed outright, a model server can outlive it, and so can a worker that leaves the group of its server. Run both in one container or systemd unit.
+- If this process is killed outright, a small guard process ends the group of the model server. If the guard is killed too, or a worker leaves the group of its server, that process stays. A container or a systemd unit covers these cases.
 - A gateway belongs to one event loop at a time.

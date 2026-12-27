@@ -99,6 +99,43 @@ def _uses_memory(group: int) -> bool:
     return False
 
 
+# Runs beside each server. Its input ends when this process is gone for any reason, also after SIGKILL. Without the final dot the
+# group is still there, and with it the text of the last prompts, so the guard ends it.
+_GUARD = """\
+import os, signal, time
+said = b""
+while more := os.read(0, 64):
+    said += more
+group, line, done = said.partition(b"\\n")
+if line and not done:
+    for _ in range(200):
+        try:
+            os.killpg(int(group), signal.SIGKILL)
+        except OSError:
+            break
+        time.sleep(0.01)
+"""
+
+
+def _start_guard() -> subprocess.Popen[bytes]:
+    return subprocess.Popen(
+        [sys.executable, "-I", "-S", "-c", _GUARD], env={}, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, bufsize=0,
+        start_new_session=True,  # Ctrl-C in a terminal goes to a whole group, and the guard has to outlive this process
+    )
+
+
+def _tell_guard(guard: subprocess.Popen[bytes], text: bytes) -> None:
+    try:
+        guard.stdin.write(text)
+    except BrokenPipeError:
+        return  # someone ended the guard. The server is still ended in every other case
+
+
+def _end_guard(guard: subprocess.Popen[bytes]) -> None:
+    guard.stdin.close()
+    guard.wait()
+
+
 class _Process:
     """A server with every process that it starts, as one group. Its end is a future, and it comes when the whole group is gone.
 
@@ -111,16 +148,22 @@ class _Process:
         self.exit: asyncio.Future[dict[str, Any]] = self._loop.create_future()
         self.exited: dict[str, Any] | None = None
         try:
+            self._guard = _start_guard()
+        except OSError:
+            raise InferenceError("backend_unavailable", "guard") from None
+        try:
             self._child = subprocess.Popen(
                 argv, env=sidecar_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0, start_new_session=True,
             )
         except OSError:
+            _end_guard(self._guard)
             raise InferenceError("backend_unavailable", "exited during startup") from None
         self.pid = self._child.pid  # also the number of the group
+        _tell_guard(self._guard, b"%d\n" % self.pid)
         # The number belongs to this server only until its end is collected.
         self._ours, self._lock = True, threading.Lock()
         # A server that outlives this process keeps its memory and its endpoint. This covers a normal end and an uncaught
-        # error. It cannot cover a signal that ends this process at once: use a container or a systemd unit for that.
+        # error, and the guard covers a signal that ends this process at once.
         atexit.register(self.kill)
         for work in (self._wait, lambda: self._read(on_log)):
             threading.Thread(target=work, name="dsi-sidecar", daemon=True).start()
@@ -135,6 +178,8 @@ class _Process:
             self._signal(signal.SIGKILL, group=True)
             time.sleep(0.005)
         atexit.unregister(self.kill)
+        _tell_guard(self._guard, b".")  # from here on the number can belong to another program
+        _end_guard(self._guard)
         self.exited = {"code": code, "signal": None} if code >= 0 else {"code": None, "signal": signal.Signals(-code).name}
         self._tell(lambda: None if self.exit.done() else self.exit.set_result(self.exited))
 
