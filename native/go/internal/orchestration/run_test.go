@@ -631,6 +631,9 @@ func killable(file, anchor string) (*Store, error) {
 	return Open(bg, file, Options{Anchor: anchor, Authenticate: asGiven, Limits: Limits{BackoffMS: 1, MaxAttempts: 20}})
 }
 
+// A heartbeat adds points. With this lease none comes before the end, so each run has the same points, on a slow machine too.
+const killedTTL = 10 * time.Second
+
 // killChild runs a task and kills itself at the n-th point.
 func killChild(a []string) error {
 	s, err := killable(a[0], a[1])
@@ -645,7 +648,7 @@ func killChild(a []string) error {
 		}
 	}
 	fake := authoritytest.New(wall)
-	if _, err := RunTask(bg, Run{Store: s, Authority: fake, Leases: fake, ID: "task.a", Actor: writer, Worktree: "wt.1", Clock: wall, TTL: time.Second, Steps: reviewed(logged(a[2]))}); err != nil {
+	if _, err := RunTask(bg, Run{Store: s, Authority: fake, Leases: fake, ID: "task.a", Actor: writer, Worktree: "wt.1", Clock: wall, TTL: killedTTL, Steps: reviewed(logged(a[2]))}); err != nil {
 		return err
 	}
 	fmt.Println("points", seen.Load())
@@ -691,7 +694,7 @@ func TestAKillAtEveryPointLosesNothingAndRepeatsNoWrite(t *testing.T) {
 				}
 				return string(b)
 			}
-			clock := func() int64 { return wall() + 3000 } // after the lease of the dead process
+			clock := func() int64 { return wall() + killedTTL.Milliseconds() + 2000 } // after the lease of the dead process
 			fake := authoritytest.New(clock)
 			run := func() (Outcome, error) {
 				time.Sleep(30 * time.Millisecond)
