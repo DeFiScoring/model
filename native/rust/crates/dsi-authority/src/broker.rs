@@ -12,7 +12,7 @@ use crate::fault::{Fault, Result};
 use crate::ledger::{Context, Ledger};
 use crate::side_files::random_hex;
 use crate::store::{Authority, HALTS, Meta, Mode, NORMAL, REVOCABLE, URGENT};
-use dsi_contracts::json::MAX_SAFE_INTEGER as MAX_SAFE;
+use dsi_contracts::json::{MAX_SAFE_INTEGER as MAX_SAFE, parse};
 use dsi_contracts::time::{utc_millis, utc_text};
 use dsi_contracts::{canonical, digest};
 use dsi_policy::approval::{At, Expected, approval_problem};
@@ -348,10 +348,10 @@ impl<'a> Broker<'a> {
     // ---------------------------------------------------------- sessions
     /// Only for a host that has authenticated `actor` itself. Everybody else uses [`Broker::open_session_signed`].
     pub fn open_session(&self, o: Opening) -> Decided<Session> {
-        self.session_with(o, |_, _| Ok(()))
+        self.session_with(o, |_, _| Ok(None))
     }
 
-    fn session_with(&self, o: Opening, mut proof: impl FnMut(i64, &Meta) -> Result<()>) -> Decided<Session> {
+    fn session_with(&self, o: Opening, mut proof: impl FnMut(i64, &Meta) -> Result<Option<Proof>>) -> Decided<Session> {
         let known = [o.actor, o.role, o.purpose, o.task_id].iter().all(|x| (1..=128).contains(&x.len()));
         // Names of a caller reach the audit only when they are registered.
         let fields = json!({
@@ -366,7 +366,7 @@ impl<'a> Broker<'a> {
             if m.halted {
                 return deny("halted");
             }
-            proof(now, m)?;
+            let proof = proof(now, m)?;
             let who = self.actor_ok(o.actor)?;
             let Some(role) = self.policy.roles.get(o.role) else { return deny("role_unknown") };
             if !who.roles.iter().any(|r| r == o.role) {
@@ -385,10 +385,15 @@ impl<'a> Broker<'a> {
             let token = random_hex(32)?;
             let session_ref = format!("s-{}", random_hex(8)?);
             let zero = store(Limits::default())?;
+            // A session ends with the key that opened it.
+            let ends = (now + o.ttl_ms).min(proof.as_ref().map_or(i64::MAX, |p| p.ends));
+            if let Some(p) = proof {
+                self.a.run("INSERT INTO approvals_used VALUES (?, ?, ?)", &[&proof_of(&session_ref), &p.body, &now])?;
+            }
             self.a.run(
                 "INSERT INTO sessions (token_hash, session_ref, actor, role, duty, purpose, task_id, epoch, expires_at, limits, used, reserved) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 &[
-                    &hash(&token), &session_ref, &o.actor, &o.role, &role.duty, &o.purpose, &o.task_id, &m.epoch, &(now + o.ttl_ms),
+                    &hash(&token), &session_ref, &o.actor, &o.role, &role.duty, &o.purpose, &o.task_id, &m.epoch, &ends,
                     &store(role.limits)?, &zero, &zero,
                 ],
             )?;
@@ -442,8 +447,24 @@ impl<'a> Broker<'a> {
                 return deny("session_request_reused");
             }
             self.a.run("INSERT INTO approvals_used VALUES (?, ?, ?)", &[&used, &digest(envelope)?, &now])?;
-            Ok(())
+            Ok(Some(Proof { body: canonical(&json!({ "key": keyid, "issuer": key.issuer, "policy": trust.digest }))?, ends: key.to }))
         })
+    }
+
+    /// Who can use a stolen key can also use every session that it opened. So these end when the key, or whoever vouches for
+    /// it, is withdrawn, and when another trust policy is adopted.
+    fn proof_ok(&self, session_ref: &str) -> Result<()> {
+        let body = self.a.get("SELECT binding FROM approvals_used WHERE approval_id = ?", &[&proof_of(session_ref)], |r| r.get::<_, String>(0))?;
+        // The host opened this one itself, see `open_session`.
+        let Some(body) = body else { return Ok(()) };
+        let p = parse(body.as_bytes()).map_err(|_| Fault::Authority("authority_unavailable"))?;
+        if self.a.is_revoked("signing-key", text(&p, "key"))? || self.a.is_revoked("actor", text(&p, "issuer"))? {
+            return deny("session_key_revoked");
+        }
+        if !self.a.exists("SELECT 1 FROM anchor.trust WHERE digest = ?", &[&text(&p, "policy")])? {
+            return deny("trust_policy_changed");
+        }
+        Ok(())
     }
 
     fn session(&self, token: &str, now: i64, m: &Meta) -> Result<Row> {
@@ -463,6 +484,7 @@ impl<'a> Broker<'a> {
             return deny("session_expired");
         }
         self.actor_ok(&s.actor)?;
+        self.proof_ok(&s.session_ref)?;
         Ok(s)
     }
 
@@ -786,6 +808,7 @@ impl<'a> Broker<'a> {
             return deny("session_expired");
         }
         self.actor_ok(&s.actor)?;
+        self.proof_ok(&s.session_ref)?;
         if let Some(w) = worktree
             && !self.lease_current(&w, token.unwrap_or(-1), &session_ref, now, m.epoch)?
         {
@@ -1032,6 +1055,16 @@ impl<'a> Broker<'a> {
     pub fn accept_output<T>(&self, l: Held, mut accept: impl FnMut() -> Result<T>) -> Decided<T> {
         self.lease_op("lease.accept", l, |_, _| accept())
     }
+}
+
+/// The key behind a session, and until when it counts.
+struct Proof {
+    body: String,
+    ends: i64,
+}
+/// A slash is in no decision ID, and no nonce starts like this.
+fn proof_of(session_ref: &str) -> String {
+    format!("session/key/{session_ref}")
 }
 
 pub(crate) fn map(v: Value) -> Map<String, Value> {

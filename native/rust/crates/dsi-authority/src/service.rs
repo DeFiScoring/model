@@ -26,8 +26,9 @@ pub enum Audience {
 pub const WORKER_COMMANDS: [&str; 11] =
     ["status", "explain", "session.open", "authorize", "redeem", "check", "settle", "lease.acquire", "lease.renew", "lease.release", "lease.accept"];
 /// The further commands of [`Audience::Host`].
-pub const HOST_COMMANDS: [&str; 8] = [
+pub const HOST_COMMANDS: [&str; 9] = [
     "decision.verify",
+    "decision.objection",
     "operation.begin",
     "operation.confirm",
     "operation.check",
@@ -187,7 +188,7 @@ impl<'a> Service<'a> {
 
     fn operation(&self, command: &str, v: &Value) -> Result<Value> {
         let keys: &[&str] = match command {
-            "decision.verify" => &["request", "envelope"],
+            "decision.verify" | "decision.objection" => &["request", "envelope"],
             "operation.begin" => &["request", "envelope", "asks"],
             "operation.confirm" | "operation.check" => &["ticket"],
             "operation.finish" => &["ticket", "state", "result_digest", "code"],
@@ -204,6 +205,7 @@ impl<'a> Service<'a> {
         let state = |k: &str| State::from_text(word(v, k)?).filter(|s| *s != State::Started).ok_or_else(malformed);
         match command {
             "decision.verify" => self.ledger.verify(&v["envelope"], asked(v).as_ref()).map(|a| accepted(&a)).map_err(error),
+            "decision.objection" => self.ledger.objection(&v["envelope"], asked(v).as_ref()).map(|a| accepted(&a)).map_err(error),
             "operation.begin" => {
                 let asks = v["asks"].as_bool().ok_or_else(malformed)?;
                 self.ledger.begin(&v["envelope"], asked(v).as_ref(), asks).map(begun).map_err(refused)
