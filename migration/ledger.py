@@ -1,0 +1,223 @@
+"""The parity ledger: for every legacy file, command and store, what replaces it and which test shows that.
+
+    python3 migration/ledger.py                      check the claims and print the state for each issue
+    python3 migration/ledger.py --open [ISSUE]       list what has no claim yet
+    python3 migration/ledger.py --fill ISSUE PATH... print the entries of these files for a claim
+    python3 migration/ledger.py --complete           fail unless nothing is open and everything is reviewed
+
+Each issue writes its claims in migration/parity/ISSUE.json. A claim names the exact content of each legacy file. When a reviewed fix
+changes that file later, the claim is stale until its issue ports the fix too. A claim is no proof and no approval.
+"""
+
+import argparse
+import collections
+import json
+import re
+import subprocess
+import sys
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = {".js", ".mjs", ".cjs", ".jsx", ".es6"}
+MANIFESTS = {"package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc", ".nvmrc"}
+NEW = ("native/", "migration/", "docs/migration/")
+OID = re.compile(r"[0-9a-f]{40}")
+STATES = ("ported", "kept", "retired", "open", "stale")
+
+
+@dataclass
+class Row:
+    """One legacy file."""
+
+    issue: int
+    blob: str | None
+    removed_later: bool
+    state: str = "open"
+    reviewed: bool = False
+
+
+@dataclass
+class Report:
+    files: dict[str, Row]
+    commands: dict[str, tuple[int, bool]]
+    stores: dict[str, tuple[int, bool]]
+    problems: list[str] = field(default_factory=list)
+
+    def complete(self) -> list[str]:
+        """What is still missing before a person can decide on the cutover."""
+        out = [f"{path}: {row.state}" for path, row in self.files.items() if row.state in ("open", "stale")]
+        out += [f"{path}: not reviewed" for path, row in self.files.items() if row.state in ("ported", "retired") and not row.reviewed]
+        out += [f"command {name}: not ported" for name, (_, done) in self.commands.items() if not done]
+        out += [f"store {path}: no migration" for path, (_, done) in self.stores.items() if not done]
+        return self.problems + out
+
+
+def tracked(root: Path) -> dict[str, str]:
+    """Path and blob of every file in the index."""
+    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=root, check=True, stdout=subprocess.PIPE).stdout.decode()
+    rows = (entry.split("\t", 1) for entry in out.split("\0") if entry)
+    return {path: meta.split()[1] for meta, path in rows}
+
+
+def is_script(path: str) -> bool:
+    return PurePosixPath(path).suffix.lower() in SCRIPTS or path in MANIFESTS
+
+
+def nearest(path: str, issues: dict[str, int]) -> int | None:
+    """The issue that has most files in the closest directory. A file that came later has no entry in the inventory."""
+    for parent in PurePosixPath(path).parents:
+        prefix = "" if str(parent) == "." else f"{parent}/"
+        found = collections.Counter(issue for p, issue in issues.items() if p.startswith(prefix)) if prefix else None
+        if found:
+            return found.most_common(1)[0][0]
+    return None
+
+
+def build(index: dict[str, str], inventory: Any, commands: Any, stores: Any, claims: dict[str, Any]) -> Report:
+    """Everything is an argument, so that a test needs no repository."""
+    issues: dict[str, int] = {path: issue for path, _, issue, _ in inventory["files"]}
+    issues |= {row["path"]: row["issue"] for row in inventory["pending_candidates"] if row["path"] not in issues}
+    problems: list[str] = []
+    files: dict[str, Row] = {}
+    baseline = {row[0]: row[1] for row in inventory["files"]}
+    for path in sorted({*baseline, *(p for p in index if not p.startswith(NEW))}):
+        issue = issues.get(path) or nearest(path, issues)
+        if issue is None:
+            # New files at the top belong to the ownership map and are no legacy, unless they are scripts.
+            if is_script(path):
+                problems.append(f"{path}: no issue is responsible")
+            continue
+        files[path] = Row(issue, index.get(path), path not in index)
+        if not is_script(path) and path in index:
+            files[path].state, files[path].reviewed = "kept", True
+    names: dict[str, tuple[int, bool]] = {c["name"]: (c["issue"], c["state"] == "native") for c in commands["commands"] if c["legacy"]}
+    kept: dict[str, tuple[int, bool]] = {s["path"]: (s["issue"], False) for s in stores["stores"]}
+    seen: set[str] = set()
+    for source, document in sorted(claims.items()):
+        problems += [f"{source}: {p}" for p in apply(document, source, index, files, kept, seen)]
+    return Report(files, names, kept, problems)
+
+
+def exists(target: Any, index: dict[str, str]) -> bool:
+    if not isinstance(target, str) or not target.startswith(("native/", "migration/", "contracts/")):
+        return False
+    return target in index or (target.endswith("/") and any(p.startswith(target) for p in index))
+
+
+def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Row], stores: dict[str, tuple[int, bool]], seen: set[str]) -> Iterable[str]:
+    """Marks what a document claims, and yields what is wrong with it."""
+    if not isinstance(document, dict) or document.get("schema") != "dsi.migration.parity.v1" or f"{document.get('issue')}.json" != source:
+        yield "no claim document of this issue"
+        return
+    issue = document["issue"]
+    for number, claim in enumerate(document.get("claims", [])):
+        at = f"claim {number}"
+        state, native, tests = claim.get("state"), claim.get("native", []), claim.get("tests", [])
+        if state not in ("ported", "retired") or not claim.get("legacy"):
+            yield f"{at}: needs a state and legacy files"
+            continue
+        if state == "ported" and not (native and tests):
+            yield f"{at}: a ported file needs its native files and tests"
+            continue
+        if state == "retired" and not claim.get("reason"):
+            yield f"{at}: a retired file needs a reason"
+            continue
+        missing = [t for t in [*native, *tests] if not exists(t, index)]
+        if missing:
+            yield f"{at}: not tracked: {', '.join(map(str, missing))}"
+            continue
+        for path, blob in claim["legacy"].items():
+            row = files.get(path)
+            if row is None or row.issue != issue:
+                yield f"{at}: {path} does not belong to issue {issue}"
+            elif path in seen:
+                yield f"{at}: {path} is claimed twice"
+            elif not OID.fullmatch(str(blob)):
+                yield f"{at}: {path} needs the blob that was compared"
+            else:
+                seen.add(path)
+                row.state = "stale" if row.blob is not None and row.blob != blob else state
+                row.reviewed = row.state != "stale" and is_review(claim.get("review"))
+    for number, claim in enumerate(document.get("stores", [])):
+        path, native, tests = claim.get("path"), claim.get("native", []), claim.get("tests", [])
+        if path not in stores or stores[path][0] != issue:
+            yield f"store {number}: not a store of issue {issue}"
+        elif not native or not tests or not all(exists(t, index) for t in [*native, *tests]):
+            yield f"store {number}: needs tracked native files and tests"
+        else:
+            stores[path] = (issue, is_review(claim.get("review")))
+
+
+def is_review(review: Any) -> bool:
+    """A place where another person or session wrote down the review. This check cannot tell who wrote it. A person has to."""
+    return (
+        isinstance(review, dict)
+        and str(review.get("url", "")).startswith("https://github.com/DeFiScoring/model/")
+        and OID.fullmatch(str(review.get("revision"))) is not None
+    )
+
+
+def load(root: Path) -> Report:
+    def read(path: str) -> Any:
+        return json.loads((root / path).read_text(encoding="utf-8"))
+
+    claims = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (root / "migration/parity").glob("*.json")}
+    return build(
+        tracked(root), read("migration/legacy-inventory.v1.json"), read("native/rust/crates/dsi-cli/commands.v1.json"), read("migration/stores.v1.json"), claims
+    )
+
+
+def table(report: Report) -> str:
+    lines = ["| Issue | " + " | ".join(s.capitalize() for s in STATES) + " | Reviewed | Commands | Stores |", "|---" * (len(STATES) + 4) + "|"]
+    issues = sorted({r.issue for r in report.files.values()})
+    for issue in [*issues, None]:
+        rows = [r for r in report.files.values() if issue in (None, r.issue)]
+        states = collections.Counter(r.state for r in rows)
+        claimed = [r for r in rows if r.state in ("ported", "retired")]
+
+        def done(items: dict[str, tuple[int, bool]], issue: int | None = issue) -> str:
+            mine = [d for i, d in items.values() if issue in (None, i)]
+            return f"{sum(mine)}/{len(mine)}" if mine else ""
+
+        lines.append(
+            f"| {f'#{issue}' if issue else 'All'} | {' | '.join(str(states[s]) for s in STATES)} "
+            f"| {sum(r.reviewed for r in claimed)}/{len(claimed)} | {done(report.commands)} | {done(report.stores)} |"
+        )
+    return "\n".join(lines)
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    p.add_argument("--open", nargs="?", const=0, type=int, metavar="ISSUE")
+    p.add_argument("--fill", nargs="+", metavar=("ISSUE", "PATH"))
+    p.add_argument("--complete", action="store_true")
+    a = p.parse_args()
+    report = load(ROOT)
+    if a.fill:
+        issue, wanted = int(a.fill[0]), a.fill[1:]
+        entries = {
+            p: r.blob for p, r in report.files.items() if r.issue == issue and r.blob and is_script(p) and any(p == w or p.startswith(w) for w in wanted)
+        }
+        print(json.dumps(entries, indent=2))
+        return 0 if entries else 1
+    if a.open is not None:
+        for path, row in report.files.items():
+            if row.state in ("open", "stale") and a.open in (0, row.issue):
+                print(f"#{row.issue}\t{row.state}\t{path}")
+        return 0
+    print(table(report))
+    missing = report.complete() if a.complete else report.problems
+    for text in missing[:50]:
+        print(text, file=sys.stderr)
+    if a.complete:
+        print(
+            f"{len(missing)} things are missing before a person can decide on the cutover" if missing else "Nothing is missing. A person decides on the cutover"
+        )
+    return 1 if missing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
