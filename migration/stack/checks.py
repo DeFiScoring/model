@@ -189,8 +189,10 @@ def checkout(website: Path, tree: Path, target: Path) -> Path:
     return target
 
 
-#: Rust programs that the Python tests start. A test without its program is skipped, and a skip is no pass.
-RUST_PROGRAMS = ("DSI_AUTHORITY_BIN", "DSI_ANOMALY_BIN")
+def rust_programs(tree: Path) -> list[str]:
+    """The variables in which the Python tests look for a Rust program. A test without its program is skipped, and a skip is no pass."""
+    text = "".join(f.read_text("utf-8") for f in sorted((tree / "native/python/tests").rglob("*.py")))
+    return sorted(set(re.findall(r"\bDSI_[A-Z_]+_BIN\b", text)) - {"DSI_ENGINEERING_BIN"})  # Go, see python_with_go()
 
 
 def program_of(name: str) -> str:
@@ -205,7 +207,7 @@ class Checks:
         # Without these a suite skips its tests against the frozen version, the website or another part, and a skip is no pass.
         files = checkout(website, tree, work / "website") if website else None
         beside = {"DSI_LEGACY_REPO": legacy, "DSI_WEBSITE_REPO": files, "DSI_WEBSITE_CHECKOUT": files}
-        beside |= {name: tree / "native/rust/target/debug" / program_of(name) for name in RUST_PROGRAMS}
+        beside |= {name: tree / "native/rust/target/debug" / program_of(name) for name in rust_programs(tree)}
         self.env = environment(work / "home", Path(self.temporary.name))
         self.env |= {"DSI_REQUIRE_NODE": "1", **{name: str(path) for name, path in beside.items() if path}}
         self.rows: list[dict[str, Any]] = []

@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "contracts/clients/python")]
 
-from checks import ROOT, RUST_PROGRAMS, Checks, program_of  # noqa: E402
+from checks import ROOT, Checks, program_of, rust_programs  # noqa: E402
 from combine import git  # noqa: E402
 
 
@@ -33,7 +33,7 @@ def main() -> int:
         checks.packages()
         programs = checks.install()
         # The tests use the installed programs, not those from a build for tests. python_with_go() adds the Go program.
-        for name in RUST_PROGRAMS:
+        for name in rust_programs(tree):
             checks.env[name] = str(programs and programs / program_of(name))
         checks.python()
         checks.python_with_go(programs)
