@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 TAGS = {"authority", "intelligence", "isolation"}
@@ -34,11 +35,15 @@ def main(programs: Path, tree: Path) -> int:
     if not names:
         raise SystemExit("no test needs a service")
     revision = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
-    probe = [str(programs / "dsi-isolation"), "probe", "--disposable-vm", "synthetic-rehearsal", "--revision", revision, "--checkout", str(tree)]
-    done = subprocess.run(probe, capture_output=True, text=True, timeout=300)
+    with tempfile.TemporaryDirectory() as folder:
+        # In the order of its usage line. It takes no other.
+        where = ["--runner", str(Path(folder) / "runner"), "--disposable-vm", "synthetic-rehearsal", "--revision", revision, "--checkout", str(tree)]
+        probe = [str(programs / "dsi-isolation"), "probe", *where]
+        done = subprocess.run(probe, env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=300)
     if done.returncode != 0:
         raise SystemExit(f"the jail is not qualified: {done.stderr.strip()[-300:]}")
-    given = {f"DSI_{n.upper()}_BIN": str(programs / f"dsi-{n}") for n in TAGS}
+    # Without links: some tests use the Python that stands beside the real file.
+    given = {f"DSI_{n.upper()}_BIN": str((programs / f"dsi-{n}").resolve(strict=True)) for n in TAGS}
     given["DSI_ISOLATION_DIGEST"] = json.loads(done.stdout)["qualification"]["runner_digest"]
     argv = ["go", "test", "-json", "-tags", " ".join(sorted(TAGS)), "-run", f"^({'|'.join(names)})$", "./internal/..."]
     return subprocess.run(argv, cwd=tree / "native/go", env={**os.environ, **given}).returncode
