@@ -370,3 +370,19 @@ func FuzzExtractFacts(f *testing.F) {
 		}
 	})
 }
+
+// Other programs accept an index by the name and version of its extractor. So other vectors need another version: raise it, and enter it here
+// with the new digest. Never change the digest of a version that has been published.
+func TestOtherVectorsNeedAnotherVersion(t *testing.T) {
+	t.Parallel()
+	published := map[string]string{"2": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2"}
+	parts := []any{ParserVersion}
+	for _, file := range []string{"facts.v1.json", "repositories.v1.json", "slices.v1.json"} {
+		b, err := os.ReadFile("testdata/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, file, wire.SHA256Hex(b))
+	}
+	same2(t, "vectors of version "+Extractor.Version, wire.MustDigest(parts), published[Extractor.Version])
+}
