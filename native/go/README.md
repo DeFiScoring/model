@@ -90,7 +90,7 @@ These vectors found one mistake in the port: the expression engine counts `é` a
   ```
 
 - The policy of the authority has no operation for `task_effect` or for the effects of the lifecycle, such as `push_commit`. The real service refuses them with `operation_unknown`, so with it `Job.Effect` never acts and a lifecycle stops for a person. Go does not map them to another operation. That is a decision for #114.
-- A withdrawn signing key opens no new session, but a session that it opened before goes on at the service until it ends, at most 8 hours. To stop an agent at once, revoke the actor or halt.
+- A withdrawn signing key or a new trust policy ends every session that depends on it. After a new policy each actor opens a new one.
 - `repair` uses the real service when its host names one, see [Connect the authority](#connect-the-authority). The lifecycle and the workbench have no such command yet. A host connects them in code, with `bridge.Remote` and `operations.Connect`.
 - The real Python service answers `cli.run` only. Citations come from it, and [this request](internal/engineering/README.md#request-to-the-owners-of-the-python-service-117-to-120) lists what is missing. The normal tests use a stand-in, and those with the build tag `intelligence` start the real program.
 - `dsi-engineering serve` answers `cli.run` for the `dsi` command (#109). The schemas `dsi.cli-call.v1` and `dsi.cli-result.v1` are not published yet.
