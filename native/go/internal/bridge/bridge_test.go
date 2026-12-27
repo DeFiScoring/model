@@ -23,18 +23,9 @@ func TestMain(m *testing.M) {
 	if mode == "" {
 		os.Exit(m.Run())
 	}
-	lease := func(id string, token int, end string) any {
-		return map[string]any{"worktree_id": id, "fencing_token": token, "expires_at": end}
-	}
-	grant := func(digest, end string) any {
-		return map[string]any{"id": "g", "action_digest": digest, "expires_at": end}
-	}
-	const later, now = "2026-01-01T00:00:10Z", "2026-01-01T00:00:05Z"
 	outputs := map[string]any{
-		"empty": map[string]any{}, "null": nil, "running": map[string]any{"halted": false},
+		"empty": map[string]any{}, "null": nil,
 		"unknown-member": map[string]any{"text": "a", "more": 1}, "env": text{strings.Join(os.Environ(), " ")},
-		"lease": lease("w", 7, later), "other-lease": lease("x", 7, later), "old-lease": lease("w", 7, now), "new-token": lease("w", 8, later),
-		"other-grant": grant(strings.Repeat("0", 64), later),
 	}
 	faults := map[string]error{"refuse": wire.Fail(wire.Refused, "actor_revoked"), "untyped": errors.New("raw text")}
 	answer := func(_ context.Context, input any) (any, error) {
@@ -44,10 +35,7 @@ func TestMain(m *testing.M) {
 		if out, ok := outputs[mode]; ok {
 			return out, nil
 		}
-		switch mode {
-		case "grant", "old-grant":
-			return grant(wire.MustDigest(input), map[string]string{"grant": later, "old-grant": now}[mode]), nil
-		case "many":
+		if mode == "many" {
 			return text{strings.Repeat("x", MaxLine)}, nil
 		}
 		return input, nil
@@ -103,9 +91,7 @@ func TestMain(m *testing.M) {
 	os.Exit(0)
 }
 
-func handlers(h Handler) map[string]Handler {
-	return map[string]Handler{"m": h, "authority.authorize": h, "authority.status": h, "authority.settle": h, "authority.verify": h, "lease.acquire": h, "lease.renew": h, "lease.accept": h, "lease.release": h}
-}
+func handlers(h Handler) map[string]Handler { return map[string]Handler{"m": h} }
 
 type text struct {
 	Text string `json:"text"`
@@ -227,67 +213,6 @@ func TestServeStopsAtTheFirstBadMessage(t *testing.T) {
 			if !strings.Contains(got[i], w) {
 				t.Errorf("%s has no %s", got[i], w)
 			}
-		}
-	}
-}
-
-func TestAGrantNamesTheActionAndEnds(t *testing.T) {
-	now := func() int64 { ms, _ := wire.UTCMillis("2026-01-01T00:00:05Z"); return ms }
-	a := Action{Operation: "task_lease", Actor: "a", Subject: "t", Key: "k", Attempt: 1}
-	for mode, want := range map[string]string{"grant": "", "other-grant": "grant_for_something_else", "old-grant": "grant_expired", "refuse": "actor_revoked", "crash": "peer_failed"} {
-		g, err := Remote{service(t, mode), now}.Authorize(context.Background(), a)
-		if want == "" && (err != nil || g.ID != "g") || want != "" && (wire.CodeOf(err) != want || g != (Grant{})) {
-			t.Errorf("%s: %+v %v", mode, g, err)
-		}
-	}
-}
-
-func TestWithoutAnAuthorityNothingIsAllowed(t *testing.T) {
-	var a Authority = None{}
-	ctx := context.Background()
-	_, err1 := a.Authorize(ctx, Action{})
-	_, err2 := a.Verify(ctx, Question{})
-	halted, _ := a.Halted(ctx)
-	if !errors.Is(err1, ErrNoAuthority) || !errors.Is(err2, ErrNoAuthority) || !errors.Is(a.Settle(ctx, "", true), ErrNoAuthority) || !halted {
-		t.Error("something was allowed")
-	}
-	if halted, err := (Remote{service(t, "crash"), nil}).Halted(ctx); !halted || err == nil {
-		t.Error("an authority that does not answer counts as stopped")
-	}
-	for mode, want := range map[string]bool{"running": false, "empty": true, "null": true, "refuse": true} {
-		if halted, _ := (Remote{service(t, mode), nil}).Halted(ctx); halted != want {
-			t.Errorf("%s: halted %v", mode, halted)
-		}
-	}
-	if !IsRefusal(ErrNoAuthority) || IsRefusal(errors.New("x")) || IsRefusal(bad("deadline_exceeded")) {
-		t.Error("refusals")
-	}
-}
-
-func TestALeaseNamesTheWorktreeAndKeepsItsToken(t *testing.T) {
-	now := func() int64 { ms, _ := wire.UTCMillis("2026-01-01T00:00:05Z"); return ms }
-	ctx, held := context.Background(), WriteLease{"w", 7, "2026-01-01T00:00:10Z"}
-	for mode, want := range map[string]string{"lease": "", "other-lease": "lease_for_something_else", "old-lease": "lease_expired", "new-token": "lease_for_something_else", "refuse": "actor_revoked", "crash": "peer_failed"} {
-		r := Remote{service(t, mode), now}
-		if got, err := r.Renew(ctx, held, 1000); wire.CodeOf(err) != want && want != "" || want == "" && (err != nil || got != held) {
-			t.Errorf("renew, %s: %+v %v", mode, got, err)
-		}
-		if mode == "new-token" { // a fresh lease may have any token, and accept refuses only an older one
-			continue
-		}
-		if got, err := r.Acquire(ctx, LeaseRequest{"w", strings.Repeat("a", 40), 1000}); wire.CodeOf(err) != want && want != "" || want == "" && (err != nil || got != held) {
-			t.Errorf("acquire, %s: %+v %v", mode, got, err)
-		}
-		if err := r.Accept(ctx, held); want == "" && err != nil || want != "" && wire.CodeOf(err) != want {
-			t.Errorf("accept, %s: %v", mode, err)
-		}
-	}
-	var none Leases = None{}
-	_, err1 := none.Acquire(ctx, LeaseRequest{})
-	_, err2 := none.Renew(ctx, held, 1)
-	for _, err := range []error{err1, err2, none.Accept(ctx, held), none.Release(ctx, held)} {
-		if !errors.Is(err, ErrNoAuthority) {
-			t.Error("a lease without an authority")
 		}
 	}
 }

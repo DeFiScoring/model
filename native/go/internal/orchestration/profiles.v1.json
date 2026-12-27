@@ -1,0 +1,22 @@
+{
+  "schema": "dsi.profiles.v1",
+  "note": "A profile names a responsibility and its limits. It is not a model and it grants nothing: the capability broker does. `may_write` allows a write task. `reviews` lists the reviews that the profile may give.",
+  "profiles": {
+    "lead-orchestrator": { "work": ["coordination"], "may_write": false, "reviews": [] },
+    "principal-architect": { "work": ["architecture"], "may_write": false, "reviews": [] },
+    "repository-analyst": { "work": ["code-analysis", "failure-analysis"], "may_write": false, "reviews": [] },
+    "defi-researcher": { "work": ["defi-research"], "may_write": false, "reviews": [] },
+    "protocol-specialist": { "work": ["protocol-analysis"], "may_write": false, "reviews": [] },
+    "contract-assurance-analyst": { "work": ["contract-analysis"], "may_write": false, "reviews": [] },
+    "quant-researcher": { "work": ["risk-method-research"], "may_write": false, "reviews": [] },
+    "financial-mathematician": { "work": ["financial-computation"], "may_write": false, "reviews": [] },
+    "python-ml-engineer": { "work": ["python-implementation"], "may_write": true, "reviews": [] },
+    "typescript-cloudflare-engineer": { "work": ["javascript-implementation"], "may_write": true, "reviews": [] },
+    "blockchain-data-engineer": { "work": ["chain-data-implementation"], "may_write": true, "reviews": [] },
+    "test-simulation-engineer": { "work": ["test-implementation"], "may_write": true, "reviews": ["verification"] },
+    "data-integrity-analyst": { "work": ["data-integrity-analysis"], "may_write": false, "reviews": ["verification"] },
+    "security-reviewer": { "work": ["security-analysis"], "may_write": false, "reviews": ["security"] },
+    "independent-code-reviewer": { "work": ["code-review"], "may_write": false, "reviews": ["verification"] },
+    "documentation-evidence-editor": { "work": ["documentation"], "may_write": true, "reviews": [] }
+  }
+}
