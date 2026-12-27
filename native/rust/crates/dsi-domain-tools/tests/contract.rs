@@ -67,6 +67,7 @@ fn a_call_that_is_wrong_in_itself_is_refused() {
         ("input.amount_in", json!("101"), "input_digest_mismatch"),
         ("input.amount_in", json!(0.5), "number_not_exact"),
         ("input.amount_in", json!(9_007_199_254_740_993_u64), "number_not_exact"),
+        ("input.amount_in", json!([1, [0.5]]), "number_not_exact"),
         ("evidence", json!([]), "evidence_required"),
         ("evidence", json!(many), "too_much_evidence"),
         ("evidence", json!([evidence, evidence]), "evidence_listed_twice"),
@@ -126,6 +127,14 @@ fn evidence_that_is_not_good_enough_gives_no_number() {
     let at = |t: &str| put(swap(), "evidence.0.observed_at", json!(t));
     assert_eq!(code(&at("2025-12-31T23:00:00Z")), "calculated");
     no_number(&at("2025-12-31T22:59:59.999Z"), "evidence_stale");
+    // What is seen or known at the very moment of the question belongs to it, and a millisecond later does not.
+    let both = |t: &str| put(at(t), "evidence.0.known_at", json!(t));
+    assert_eq!(code(&both("2026-01-01T00:00:00Z")), "calculated");
+    assert_eq!(code(&both("2026-01-01T00:00:00.001Z")), "evidence_after_as_of");
+    // An assumption is not observed before it is known, but neither time may be after the question.
+    let mut later = put(put(at("2026-01-01T00:00:01Z"), "evidence.0.block", Value::Null), "evidence.0.finality", Value::Null);
+    later = put(later, "evidence.0.basis", json!("assumed"));
+    assert_eq!(code(&later), "evidence_after_as_of");
     for f in ["not_final", "unknown"] {
         no_number(&put(swap(), "evidence.0.finality", json!(f)), "evidence_not_final");
     }

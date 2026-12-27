@@ -1,14 +1,15 @@
 //! What a portfolio finally rests on: `dsi-risk`.
 use super::{Context, Outcome, input, json, whole};
+use crate::service::MAX_ANSWER_BYTES;
 use dsi_finance::u256::U256;
-use dsi_replay::Result;
 use dsi_replay::rational::Rat;
+use dsi_replay::{Error, Result};
 use dsi_risk::exposure::{self, Claim, Concentration, Holding, Reliance, Wraps};
 use dsi_risk::mechanics::dependency::{self, Link};
 use dsi_risk::mechanics::portfolio::{self, Amount, Position};
 use serde::Deserialize;
 use serde_json::{Value, json as object};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,8 +17,15 @@ struct Holdings {
     holdings: Vec<Holding>,
     wraps: Wraps,
 }
+/// Every name can come back once for each thing that it rests on, so a small question could fill the memory.
+fn bounded<'a>(names: impl Iterator<Item = &'a str>, things: usize) -> Result<()> {
+    let bytes: usize = names.collect::<HashSet<_>>().into_iter().map(|n| n.len() + 3).sum();
+    if bytes.saturating_mul(things) > MAX_ANSWER_BYTES { Err(Error::usage("too_many_combinations")) } else { Ok(()) }
+}
 pub(crate) fn look_through(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Holdings = input(v)?;
+    let behind: HashSet<&str> = q.wraps.values().flatten().map(|b| b.underlying.as_str()).collect();
+    bounded(q.holdings.iter().map(|h| h.holder.as_str()), behind.len())?;
     whole(&exposure::look_through(&q.holdings, &q.wraps)?)
 }
 
@@ -72,6 +80,8 @@ struct Graph {
 }
 pub(crate) fn dependency(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Graph = input(v)?;
+    let reached: HashSet<&str> = q.links.iter().map(|l| l.to.as_str()).collect();
+    bounded(q.holdings.iter().map(|h| h.id.as_str()), reached.len())?;
     let out = json(&dependency::dependency_exposure(&q.holdings, &q.links, &q.incomplete)?)?;
     Ok(if q.incomplete.is_empty() { Outcome::Calculated(out) } else { Outcome::Partial(out, "dependencies_not_fully_known") })
 }

@@ -48,6 +48,7 @@ The receipt (`dsi.domain-receipt/1`) repeats what the result rests on: program v
 - Every message needs an open session and the operation `domain_calculate`. The tools file has to name this exact program: its version and the SHA-256 of its own file.
 - The roles are `defi-researcher`, `protocol-specialist`, `contract-assurance-analyst`, `quant-researcher` and `financial-mathematician`. The highest class of the input has to be inside the clearance of the role.
 - At most 64 questions in a message, 6 MiB of answers, and 2 minutes. An input is at most 1 MiB, and 4 MiB for the chain methods.
+- In a look-through and in a dependency graph every name can come back once for each thing behind it. When that could be more than 6 MiB, the question is refused before it is calculated (`too_many_combinations`).
 - A running calculation asks the authority every 50 ms. A halt, a withdrawn session, the deadline, or a caller that is gone ends it. The program then refuses further calculations until it is started again, because a thread cannot be stopped from outside.
 
 The caller states the finality of its evidence. `chain.finality` can work it out, but nothing here compares the statement with a chain.

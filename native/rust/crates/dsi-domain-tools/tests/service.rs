@@ -57,6 +57,10 @@ impl World {
     fn ask(&self, input: Value) -> Result<Value, String> {
         self.send("calculate", None, input, 60_000)
     }
+    /// The program reads the real clock, so the one of this test must not stay behind.
+    fn turn(&self) {
+        self.w.clock.set(dsi_authority::store::system_clock()().unwrap());
+    }
     fn used(&self) -> Value {
         serde_json::from_str(&self.w.text("SELECT used FROM sessions")).unwrap()
     }
@@ -102,7 +106,44 @@ fn another_program_gets_numbers_with_their_receipts() {
     let again = w.ask(w.input(&calls)).unwrap();
     assert_eq!(again["answers"], v["answers"]);
     assert_ne!(again["authority"]["decision"], v["authority"]["decision"]);
+    // What went in and what came out is charged, to the byte.
+    let bytes = |v: &Value| canonical(v).unwrap().len();
+    let one = calls.iter().map(bytes).sum::<usize>() + bytes(&v["answers"]);
+    assert_eq!(w.used()["bytes"], json!(2 * one));
     assert_eq!((&w.used()["calls"], w.w.number("SELECT count(*) FROM grants WHERE state = 'settled'")), (&json!(2), 2));
+}
+
+#[test]
+fn the_operator_can_read_the_catalogue_and_the_pin_without_an_authority() {
+    let run = |args: &[&str]| Command::new(PROGRAM).args(args).output().unwrap();
+    let out = run(&["methods"]);
+    assert!(out.status.success());
+    assert_eq!(serde_json::from_slice::<Value>(&out.stdout).unwrap(), dsi_domain_tools::catalog::to_value().unwrap());
+    // The pin is the digest of the file itself, as any other program calculates it.
+    let file = dsi_contracts::sha256(&std::fs::read(PROGRAM).unwrap());
+    assert_eq!(pin(), json!({ "domain-tools": { "version": env!("CARGO_PKG_VERSION"), "digest": file } }));
+    let out = run(&["serve?"]);
+    assert_eq!((out.status.code(), out.stdout.len()), (Some(2), 0));
+    assert!(String::from_utf8(out.stderr).unwrap().contains("command_usage"));
+}
+
+/// Many holders of one wrapper. Each name comes back for each of the assets in it.
+fn wide(assets: usize) -> Value {
+    let holdings: Vec<Value> = (0..100).map(|i| json!({ "holder": format!("{i:0>97}"), "asset": "w", "value": "1" })).collect();
+    let backing: Vec<Value> = (0..assets).map(|i| json!({ "underlying": format!("u{i}"), "share": "1/1000" })).collect();
+    call("exposure.look_through", json!({ "holdings": holdings, "wraps": { "w": backing } }))
+}
+#[test]
+fn a_large_answer_comes_back_whole_or_not_at_all() {
+    let w = World::new();
+    let size = |v: &Value| canonical(v).unwrap().len();
+    // 100 names of 100 bytes for each of 150 assets are 1.5 MB, from a question of some 20 KB.
+    let one = w.ask(w.input(&[wide(150)])).unwrap();
+    assert!((1_400_000..1_700_000).contains(&size(&one["answers"])), "{}", size(&one["answers"]));
+    assert_eq!(w.ask(w.input(&vec![wide(150); 5])).unwrap_err(), "answer_too_large");
+    // One question alone that could get there is not even calculated: 6 MiB are 629.1 assets.
+    assert_eq!(w.ask(w.input(&[wide(629)])).unwrap_err(), "answer_too_large");
+    assert_eq!(w.ask(w.input(&[wide(630)])).unwrap()["answers"][0]["error"]["code"], "too_many_combinations");
 }
 
 #[test]
@@ -132,6 +173,7 @@ fn only_the_session_of_the_task_gets_a_number() {
     assert!(w.send("methods", None, json!({}), 60_000).unwrap()["methods"].as_array().unwrap().len() > 30);
     assert_eq!(w.w.number("SELECT count(*) FROM grants"), 0, "none of them was allowed");
     // A role that writes code has no calculations.
+    w.turn();
     let l = w.w.ledger();
     let s =
         w.w.broker(&l)
@@ -159,11 +201,13 @@ fn a_program_that_is_not_the_registered_one_calculates_nothing() {
 fn a_stop_or_a_withdrawal_ends_every_calculation() {
     let w = World::new();
     assert!(w.ask(w.input(&[swap()])).is_ok());
+    w.turn();
     let l = w.w.ledger();
     w.w.broker(&l).revoke_session(&w.session_ref, "owner-1").unwrap();
     drop(l);
     assert_eq!(w.ask(w.input(&[swap()])).unwrap_err(), "session_revoked");
     let w = World::new();
+    w.turn();
     let l = w.w.ledger();
     w.w.broker(&l).halt("owner-1", "drill").unwrap();
     drop(l);
@@ -202,6 +246,7 @@ fn a_running_calculation_stops_when_it_is_withdrawn_or_nobody_waits() {
         (c, stdin, Instant::now())
     };
     let (mut c, stdin, at) = start(&w);
+    w.turn();
     let l = w.w.ledger();
     w.w.broker(&l).revoke_session(&w.session_ref, "owner-1").unwrap();
     drop(l);

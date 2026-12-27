@@ -187,3 +187,15 @@ fn a_reorganization_replaces_the_balance_and_adds_nothing() {
     assert_eq!(balance(&result("chain.replay", twice)), balance(&r));
     assert_eq!(run("chain.replay", story(true, "2026-01-01T00:00:01Z")).unwrap_err(), "message_after_as_of");
 }
+
+#[test]
+fn a_small_question_cannot_ask_for_a_huge_answer() {
+    // 1000 holdings with 97 letters each, and three bytes around each name.
+    let graph = |links: usize| {
+        let holdings: Vec<Value> = (0..1000).map(|i| json!({ "id": format!("{i:0>97}"), "asset": "x", "value": "1" })).collect();
+        let links: Vec<Value> = (0..links).map(|i| json!({ "from": "x", "to": format!("t{i}"), "kind": "price" })).collect();
+        run("exposure.dependency", json!({ "holdings": holdings, "links": links, "incomplete": [] }))
+    };
+    assert_eq!(graph(62).unwrap().state, "calculated");
+    assert_eq!(graph(63).unwrap_err(), "too_many_combinations");
+}
