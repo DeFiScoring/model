@@ -23,6 +23,7 @@ from ..core.git import commit_time, resolve_commit
 from ..core.state import store_dir
 from ..core.strict import parse
 from ..core.times import iso
+from ..retrieval.retriever import DEFAULTS as RETRIEVER
 from ..telemetry.command import switch_file
 from . import bundle
 from .calculation import AnomalyReplay
@@ -55,7 +56,7 @@ def _parts(r: Json, given: Mapping[str, Any], *, env: Mapping[str, str], clock: 
             knowledge_file=given.get("knowledge"), env=env, clock=clock, now=now)
 
     environment = {"platform": sys.platform, "runtime": f"python {platform.python_version()}", "isolation": "none", "network": "unverified"}
-    return Parts(source_at, AnomalyReplay(os.path.abspath(given["calculator"])), iso(commit_time(clone, r["revision"])), environment)
+    return Parts(source_at, AnomalyReplay(os.path.abspath(given["calculator"])), iso(commit_time(clone, r["revision"])), environment, RETRIEVER)
 
 
 def _show(id: str, files: Mapping[str, bytes], io: Any, *, json: bool) -> int:

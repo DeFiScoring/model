@@ -381,3 +381,14 @@ def test_supported_contested_and_withdrawn_observations_stay_apart(repo: Repo, t
     assert [c["reason"] for c in answer["rejected_claims"]] == ["one_sided_claim", "quote_not_in_evidence"]
     assert all(GONE.encode() not in r["files"][n] for n in ("report.json", "evidence.json"))
     assert case.replay(r["bundle"]) == (0, {"bundle": r["bundle"], "same": True, "differs": [], "status": "answered", "reason": "claims_need_a_reader"})
+
+
+def test_the_evaluator_learns_what_was_fixed_and_what_was_not(fake: Case) -> None:
+    asked = [json.loads(fake.go(m, **over)["files"]["evaluation-request.json"]) for m, over in ((good_model, {}), (None, {}), (good_model, {"specialist": "repository-analyst"}))]
+    first, silent, other = (a["candidate"] for a in asked)
+    assert {a["status"] for a in asked} == {"not_run"}
+    parts = [p for c in (first, silent, other) for p in (*(v for k, v in c.items() if k != "budget"), *c["budget"].values())]
+    assert all(set(p) == {"value", "absent"} and (p["value"] is None) != (p["absent"] is None) for p in parts)
+    assert first["frozen_at"]["absent"] == "not_frozen_before_the_run" and first["budget"]["answer_ms"]["value"] == 20_000
+    assert (first["budget"]["tokens"]["absent"], silent["budget"]["tokens"]["absent"]) == ("set_by_the_backend_file", "no_model")
+    assert first["prompt"] == silent["prompt"] != other["prompt"] and first["retriever_config"] == other["retriever_config"]

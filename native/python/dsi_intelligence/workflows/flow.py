@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from ..assistant.ask import build_messages, output_schema
 from ..assistant.specialists import SPECIALISTS, answer_as
 from ..core.cancel import Cancelled, CancelToken, guarded
 from ..core.canonical import canonical, digest, sha256
@@ -48,6 +49,8 @@ class Parts:
     calculator: Calculator
     revision_time: str
     environment: Json
+    #: The settings of the search, for whoever repeats it.
+    retriever: Mapping[str, Any] | None = None
 
 
 class Tape:
@@ -242,6 +245,7 @@ class _Run:
             "subject": {
                 "status": self.status, "answer": digest(a) if a else None, "calculation": c.result_digest if c else None,
                 "model_digest": report["qualification"]["model_digest"], "program_sha256": c.program_sha256 if c else None},
+            "candidate": self._candidate(),
             "authors": [{"id": "model.local", "role": author, "kind": "model"}, dict(_TOOL)], "evaluator_must_not_be_an_author": True,
         }
         out = {
@@ -249,6 +253,20 @@ class _Run:
             "evidence.json": as_bytes(evidence), "receipts.json": as_bytes(receipts), "evaluation-request.json": as_bytes(evaluation),
         }
         return out if c is None else {**out, "calculation.ndjson": c.output}
+
+    def _candidate(self) -> Json:
+        """What an evaluator has to pin. A part that nobody fixed here says why, so that nobody takes it as fixed."""
+        r, search = self.request, self.parts.retriever
+        role = SPECIALISTS[r["specialist"]]["profile"]
+        known = lambda value: {"value": value, "absent": None}
+        absent = lambda reason: {"value": None, "absent": reason}
+        by_backend = absent("set_by_the_backend_file" if self.tape.has_model else "no_model")
+        return {
+            "retriever_revision": absent("program_does_not_know_its_commit"),
+            "retriever_config": absent("not_given") if search is None else known(digest(dict(search))),
+            "prompt": known(digest([build_messages("", [], role), output_schema()])), "model_tools": known(digest([])),
+            "frozen_at": absent("not_frozen_before_the_run"),
+            "budget": {"answer_ms": known(r["limits"]["answer_ms"]), "calls": by_backend, "tokens": by_backend, "context_tokens": by_backend}}
 
     def _calculation_receipt(self) -> Json | None:
         c = self.calculation
