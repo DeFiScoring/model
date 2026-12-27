@@ -45,7 +45,9 @@ impl Votes {
 #[serde(deny_unknown_fields)]
 struct Stake {
     block: At,
+    #[serde(deserialize_with = "Option::deserialize")]
     round_one: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
     round_two: Option<String>,
     total_stake: String,
 }
@@ -65,6 +67,7 @@ impl Stake {
 struct Posted {
     first: i64,
     last: i64,
+    #[serde(deserialize_with = "Option::deserialize")]
     last_hash: Option<String>,
     parent: At,
 }
@@ -73,7 +76,9 @@ struct Posted {
 #[serde(deny_unknown_fields)]
 struct Below {
     chain: Vec<At>,
+    #[serde(deserialize_with = "Option::deserialize")]
     finalized: Option<At>,
+    #[serde(deserialize_with = "Option::deserialize")]
     safe: Option<At>,
 }
 #[derive(Default, Deserialize)]
@@ -106,7 +111,9 @@ fn held(blocks: Vec<At>) -> Result<BTreeMap<i64, String>> {
 #[serde(deny_unknown_fields)]
 struct Question {
     block: At,
+    #[serde(deserialize_with = "Option::deserialize")]
     epoch: Option<i64>,
+    #[serde(deserialize_with = "Option::deserialize")]
     time: Option<String>,
     /// The canonical blocks that are held.
     chain: Vec<At>,
@@ -203,6 +210,7 @@ struct Header {
     position: i64,
     hash: String,
     parent: String,
+    #[serde(deserialize_with = "Option::deserialize")]
     parent_position: Option<i64>,
 }
 #[derive(Deserialize)]
@@ -238,6 +246,7 @@ pub(crate) fn history_completeness(c: &Context, v: &Value) -> Result<Outcome> {
 struct Beginning {
     position: i64,
     hash: String,
+    #[serde(deserialize_with = "Option::deserialize")]
     total_work: Option<String>,
 }
 #[derive(Deserialize)]
@@ -256,8 +265,11 @@ enum End {
 #[serde(deny_unknown_fields)]
 struct Tape {
     /// Either the trusted block, or where an earlier replay stopped.
+    #[serde(deserialize_with = "Option::deserialize")]
     start: Option<Beginning>,
+    #[serde(deserialize_with = "Option::deserialize")]
     checkpoint: Option<Saved>,
+    #[serde(deserialize_with = "Option::deserialize")]
     max_rewind: Option<usize>,
     messages: Vec<Value>,
     through: End,

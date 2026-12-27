@@ -216,6 +216,8 @@ pub fn deviation(feeds: &[Quote], limit: &Rat) -> Result<Deviation> {
                     None => unknown = true,
                 }
             }
+            // A price of zero or less that somebody built by hand is no price.
+            Reading::Fresh(_) => left_out.push(Failed { id: f.id.clone(), state: "invalid" }),
             other => left_out.push(Failed { id: f.id.clone(), state: other.state() }),
         }
     }

@@ -70,6 +70,9 @@ fn what_no_reserve_accepts_has_no_rate() {
         (r.curve.optimal_usage_bps, r.curve.slope_2_bps, r.reserve_factor_bps) = (optimal, high, 10_000);
         assert_eq!(rates(&r).unwrap().supply_rate, U256::ZERO, "the protocol keeps everything");
     }
+    let mut straight = reserve(0, 100);
+    (straight.curve.slope_1_bps, straight.curve.slope_2_bps) = (400, 400);
+    assert_eq!(rates(&straight).unwrap().borrow_rate, n(9 * PERCENT));
 }
 
 #[test]

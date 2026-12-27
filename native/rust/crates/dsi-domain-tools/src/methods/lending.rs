@@ -20,8 +20,33 @@ struct Accounts {
     release: String,
     snapshot: Value,
 }
+/// The fields of a snapshot. The engine ignores any other one, and a caller who states an efficiency mode has to hear that it
+/// does not count.
+const SNAPSHOT: [&str; 5] = ["schema", "as_of", "base_currency", "max_price_age_seconds", "accounts"];
+const LEG: [&str; 10] =
+    ["leg_id", "asset", "side", "decimals", "scaled_balance", "index_ray", "price", "liquidation_threshold_bps", "ltv_bps", "enabled_as_collateral"];
+const PRICE: [&str; 6] = ["status", "value", "observed_at", "known_at", "source_id", "reason"];
+fn only(v: &Value, known: &[&str]) -> Result<()> {
+    let ok = v.as_object().is_some_and(|m| m.keys().all(|k| known.contains(&k.as_str())));
+    if ok { Ok(()) } else { Err(Error::usage("input_malformed")) }
+}
+fn no_unknown_field(snapshot: &Value) -> Result<()> {
+    only(snapshot, &SNAPSHOT)?;
+    only(&snapshot["base_currency"], &["symbol", "decimals"])?;
+    for a in snapshot["accounts"].as_array().into_iter().flatten() {
+        only(a, &["account_id", "legs"])?;
+        for l in a["legs"].as_array().into_iter().flatten() {
+            only(l, &LEG)?;
+            if !l["price"].is_null() {
+                only(&l["price"], &PRICE)?;
+            }
+        }
+    }
+    Ok(())
+}
 pub(crate) fn aave_accounts(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Accounts = input(v)?;
+    no_unknown_field(&q.snapshot)?;
     if q.snapshot["as_of"] != c.as_of.as_str() {
         return Err(Error::usage("snapshot_of_another_time"));
     }

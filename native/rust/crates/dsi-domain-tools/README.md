@@ -16,7 +16,7 @@ The four paths come from the operator. No message can name a file, a program, a 
 
 ## A question: `dsi.domain-call/1`
 
-Every field has to be there. `null` is allowed where the table says so. An unknown field is refused.
+Every field has to be there. `null` is allowed where the table says so. An unknown field is refused, at every depth of the input. The one exception are the `marks` of `chain.finality`: a mark that is left out counts as not seen, which never makes a block more final. `tests/pack.rs` tries an unknown field in every object, a missing field and a binary fraction for every method.
 
 | Field | Meaning |
 |---|---|

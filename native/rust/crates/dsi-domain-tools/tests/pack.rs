@@ -5,7 +5,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 use dsi_domain_tools::calculate::{Build, answer};
 use dsi_domain_tools::catalog::METHODS;
-use dsi_replay::canonical::canonical;
+use dsi_replay::canonical::{canonical, digest};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -29,4 +29,50 @@ fn every_method_still_gives_the_same_answer_and_receipt() {
     }
     assert_eq!(calculated, METHODS.iter().map(|m| m.id.to_owned()).collect(), "a method without an answer in the pack");
     assert_eq!(states.len(), 4, "{states:?}");
+}
+
+/// Paths of all objects in a value, as JSON pointers.
+fn objects(v: &Value, at: &str, out: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => {
+            out.push(at.to_owned());
+            for (k, x) in m {
+                objects(x, &format!("{at}/{}", k.replace('~', "~0").replace('/', "~1")), out);
+            }
+        }
+        Value::Array(xs) => xs.iter().enumerate().for_each(|(i, x)| objects(x, &format!("{at}/{i}"), out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn no_method_ignores_a_field_or_guesses_a_missing_one() {
+    let build = Build { version: "0.1.0".into(), digest: "b".repeat(64) };
+    let mut wrong = BTreeSet::new();
+    for q in CALLS.lines().zip(ANSWERS.lines()).filter(|(_, a)| a.contains(r#""state":"calculated""#)).map(|(q, _)| q) {
+        let q: Value = serde_json::from_str(q).unwrap();
+        let method = q["method"].as_str().unwrap();
+        let refused = |change: &dyn Fn(&mut Value)| {
+            let mut q = q.clone();
+            change(&mut q["input"]);
+            q["input_digest"] = json!(digest(&q["input"]).unwrap_or_default());
+            answer(&q, &build).is_err()
+        };
+        let mut at = vec![];
+        objects(&q["input"], "", &mut at);
+        for path in at {
+            if !refused(&|v| v.pointer_mut(&path).unwrap()["surprise"] = json!(1)) {
+                wrong.insert(format!("{method}: takes an unknown field at '{path}'"));
+            }
+        }
+        for k in q["input"].as_object().unwrap().keys() {
+            if !refused(&|v| drop(v.as_object_mut().unwrap().remove(k))) {
+                wrong.insert(format!("{method}: does not miss '{k}'"));
+            }
+            if !refused(&|v| v[k] = json!(0.5)) {
+                wrong.insert(format!("{method}: takes a binary fraction as '{k}'"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

@@ -144,7 +144,7 @@ fn tape(network: &str, input: &Value) -> Value {
 
 #[test]
 fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
-    let (mut checked, mut halted) = (0, 0);
+    let (mut checked, mut halted, mut refused) = (0, 0, BTreeMap::<_, usize>::new());
     for v in lines(TAPES) {
         let (t, want) = (&v["tape"], &v["want"]);
         // A replay that has to refuse a message in the middle is a refusal here, and a fleet has several networks.
@@ -152,12 +152,18 @@ fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
             continue;
         }
         let network = t["network"].as_str().unwrap();
-        let start = json!({ "position": 100, "hash": "g100" });
+        let start = json!({ "position": 100, "hash": "g100", "total_work": null });
         let one = |start: Value, checkpoint: Value, rewind: Value, messages: &[Value], through: &str| json!({ "start": start, "checkpoint": checkpoint, "max_rewind": rewind, "messages": messages, "through": through, "return_checkpoint": true });
         let messages = t["messages"].as_array().unwrap();
         for through in ["head", "finalized"] {
             let q = one(start.clone(), Value::Null, t["max_rewind"].clone(), messages, through);
-            let Ok(whole) = ask(&tape(network, &q)) else { continue };
+            let whole = match ask(&tape(network, &q)) {
+                Ok(whole) => whole,
+                Err(code) => {
+                    *refused.entry(code).or_default() += 1;
+                    continue;
+                }
+            };
             let expected = &want["view"][through];
             assert_eq!(whole.result["status"], want["view"]["status"]);
             assert_eq!(whole.result["checkpoint"]["digest"], want["view"]["checkpoint"]);
@@ -185,6 +191,7 @@ fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
         }
     }
     assert!(checked >= 20 && halted > 0, "{checked} {halted}");
+    assert!(refused.is_empty(), "{refused:?}");
 }
 
 #[test]

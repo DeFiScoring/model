@@ -376,6 +376,8 @@ fn feeds_with_one_source_agree_without_confirming_each_other() {
     let r = result("oracle.deviation", q(one("a", json!("x"), 6, "100000000", 70)));
     assert_eq!((&r["spread"], &r["exceeds"], &r["seconds_apart"], &r["independent"]), (&json!("1/50"), &json!(true), &json!(60), &json!(true)));
     assert_eq!(result("oracle.deviation", q(one("a", json!("y"), 6, "100000000", 70)))["independent"], false);
+    let at_the_limit = put(q(one("a", json!("x"), 6, "100000000", 70)), "limit", json!("0.02"));
+    assert_eq!(result("oracle.deviation", at_the_limit)["exceeds"], false);
     assert_eq!(result("oracle.deviation", q(one("a", json!("x"), 6, "101000000", 70)))["exceeds"], false, "1/101 is below 1/100");
     assert_eq!(partial("oracle.deviation", q(one("a", Value::Null, 6, "100000000", 70)), "upstream_unknown")["independent"], Value::Null);
     // An old price and a price of nothing are no evidence for a difference.
@@ -403,4 +405,33 @@ fn a_provider_loses_against_holding_when_the_price_moves() {
     let moved = put(q.clone(), "reserves", json!({ "a": "100", "b": "100" }));
     assert_eq!(result("liquidity.reserve_value", moved), json!({ "spot": "500", "fair": "400" }));
     assert_eq!(run("liquidity.reserve_value", put(q, "prices.a", json!("0"))).unwrap_err(), "positive_amount_required");
+}
+
+#[test]
+fn an_unread_price_decides_nothing_and_an_old_one_only_for_the_contract() {
+    let value = |v: &str, at: Value| json!({ "value": { "value": v, "block": 100, "updated_at": at } });
+    let q = |price: Value| {
+        json!({ "block": 100, "max_price_age_seconds": 3600, "morpho": [], "searched": [{ "place": "comet", "answered": true }], "comet": [{
+            "id": "one", "principal": value("1000000000", Value::Null), "borrow_index": value("1000000000000000", Value::Null),
+            "base_price": value("100000000", json!(T - 10)), "base_scale": "1000000", "assets_listed": true,
+            "assets": [{ "id": "x", "balance": value("1000000000000000000", Value::Null), "price": price, "scale": "1000000000000000000", "liquidate_factor": "800000000000000000" }],
+        }] })
+    };
+    // 1250 * 0.8 is exactly the debt of 1000, and that is still enough.
+    let sure = json!({ "liquidatable": false, "health_at_least": "1", "health_at_most": "1" });
+    let r = result("exposure.positions", q(value("125000000000", json!(T - 10))));
+    assert_eq!((&r["positions"][0]["contract"], &r["positions"][0]["current"], &r["current"]["state"]), (&sure, &sure, &json!("no_breach")));
+    let r = result("exposure.positions", q(value("124999999999", json!(T - 10))));
+    assert_eq!((&r["positions"][0]["current"]["liquidatable"], &r["current"]["breached"]), (&json!(true), &json!(["one"])));
+    // No price is known now, so the health can be anything. The contract still uses the old one.
+    let r = partial("exposure.positions", q(value("125000000000", json!(T - 3601))), "values_not_read");
+    let p = &r["positions"][0];
+    assert_eq!((&p["contract"], &p["current"]["liquidatable"], &p["current"]["health_at_most"]), (&sure, &Value::Null, &Value::Null));
+    assert_eq!(
+        (&p["unread"], &r["contract"]["state"], &r["current"]["state"]),
+        (&json!([{ "field": "x.price", "reason": "stale" }]), &json!("no_breach"), &json!("undetermined"))
+    );
+    let mut silent = q(value("125000000000", json!(T - 10)));
+    silent["searched"][0]["answered"] = json!(false);
+    assert_eq!(partial("exposure.positions", silent, "values_not_read")["current"]["unanswered"], json!(["comet"]));
 }
