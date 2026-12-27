@@ -80,6 +80,18 @@ A session ends when the key that opened it expires or is withdrawn, or when a ne
 
 Rust owns the write lease. The Go scheduler keeps the waiting line and the worktree, and asks `lease.accept` immediately before it takes output over.
 
+## Steps on GitHub
+
+The owner decided that a person approves each step of a lifecycle on GitHub. So each of these is an operation of its own: `create_branch`, `push_commit`, `create_draft_pull`, `request_reviewers`, `create_comment`, `rerun_checks`, `create_draft_release`, `delete_draft_release`, `close_pull` and `delete_branch`. All of them still reach only the simulated GitHub, `github-mock`.
+
+1. A session with the role `pr-submitter` and the purpose `submit` describes the step in a `dsi.permission.v1`: the operation, the tool `github-lifecycle`, the host `github-mock`, and one public input. That input is the digest of everything that defines the step, so of its arguments, the revision and the attempt.
+2. A person signs a `human-approval` for the audience `operations`. Its subject has the kind `permission`, and its digest is that of the permission without `id`, times and `approval_digest`.
+3. The host calls `operation.begin` with that envelope, then `authorize` and `redeem` with the envelope as `approval`, and at the end `operation.finish`.
+
+One signature permits one step once. A second attempt, another step or other arguments need a new one. A trust policy that does not name a step refuses it with `operation_not_enabled`. A capability policy that would let a step or `pr_submit` out without an approval is refused whole (`operation-approval`). A signature lasts as long as the trust policy says for that step.
+
+`task_effect`, a write of a task outside its worktree, has no operation. It stays refused.
+
 ## Tests
 
 `tests/vectors.rs` compares against known answers in `tests/data/`. They were recorded by running the JavaScript at the revision above. Each file holds the input beside the answer, so a case can be replayed against that revision at any time.
@@ -90,7 +102,7 @@ Rust owns the write lease. The Go scheduler keeps the waiting line and the workt
 | `strings` | 90 | Timestamps, identifiers, relative paths |
 | `contracts` | 2,201 | Verdict on permissions, decisions and receipts after edits. |
 | `signatures` | 85 | Signature bytes, envelope bytes, public keys, the code of every refused approval and decision |
-| `policies` | 50 | Problems of edited capability and trust policies |
+| `policies` | 50 | Problems of edited capability and trust policies. The digest of the policy was taken again with the JavaScript when the steps on GitHub were added |
 | `redaction` | 662 | Redacted text, class and detectors. The test assembles each text, so the file holds nothing that looks like a secret |
 | `untrusted` | 37 | Signals, and refusals of proposals |
 
@@ -156,10 +168,10 @@ These parts of three JavaScript test files drive other services. Each was compar
 
 | Issue | File below `test/authority` | Test | Native test |
 |---|---|---|---|
-| #114 | `paths.test.mjs` | every place that acts on a decision is listed with what it needs | **Open.** Written when the services are on `main`, because it has to read all of them |
-| #114 | `queue.test.mjs` | stop: a write that ends early does not cut a refusal | **Open.** Written when the services are on `main`, because it has to read all of them |
-| #114 | `services.test.mjs` | receipt keys come from the same policy | **Open.** Written when the services are on `main`, because it has to read all of them |
-| #114 | `services.test.mjs` | submission: author, verifier, other bundle and lost replies | **Open.** Written when the services are on `main`, because it has to read all of them |
+| #114 | `paths.test.mjs` | every place that acts on a decision is listed with what it needs | `native/rust/crates/dsi-authority/tests/paths.rs`: `every_native_place_that_acts_on_a_decision_is_listed_with_what_it_needs`, with the list `paths.v1.json` |
+| #114 | `queue.test.mjs` | stop: a write that ends early does not cut a refusal | Not needed: `write_all` of the Rust standard library repeats a short write, and no test can make it short |
+| #115 | `services.test.mjs` | receipt keys come from the same policy | `native/rust/crates/dsi-review/tests/evidence_kinds.rs`: `one_key_cannot_belong_to_two_names`, `a_stolen_key_no_longer_counts_whoever_holds_the_name` |
+| #115 | `services.test.mjs` | submission: author, verifier, other bundle and lost replies | `native/rust/crates/dsi-review/tests/submit.rs`: `nothing_is_sent_when_anything_changed`, `a_lost_reply_is_reconciled_and_a_failure_needs_a_new_approval`, `one_approval_one_draft_and_no_second_call` |
 | #117 | `integration.test.mjs` | knowledge: an unsigned or self-made admission is refused, a signed one is admitted once | `native/python/tests/approvals/`: `test_a_signed_admission_is_written_once_and_its_record_can_be_released`, `test_an_admission_without_a_fitting_signature_writes_nothing` |
 | #117 | `release.test.mjs` | a record that a person admitted through the ledger can be released, and says that it was checked | `native/python/tests/approvals/`: `test_a_signed_admission_is_written_once_and_its_record_can_be_released` |
 | #118 | `integration.test.mjs` | memory: an experience is admitted once by a registered person | `native/python/tests/approvals/`: `test_an_experience_is_admitted_once_by_a_registered_person` |

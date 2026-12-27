@@ -1,7 +1,7 @@
 """python3 -m dsi_eval.coverage evidence | digest ROWS | upstream | verification [current|before] | live [current|before]
 
 The last three need DSI_WEBSITE_REPO, a clone of the website that has the locked commits, and Node. Without them they
-exit with code 6 (unavailable). Exit 1 means that a result differs from what is recorded.
+exit with code 6 (unavailable). `live` also needs DSI_LENDING_PROGRAM and DSI_LENDING_PROGRAM_SHA256, see the README. Exit 1 means that a result differs from what is recorded.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from ..core.errors import DsiError
 from .evidence import check_evidence, load_record, render
 from .generate import QUERY, snapshot
 from .live import compare as compare_live
+from .native_lending import from_environment
 from .shares import coverage
 from .upstream import compare as compare_upstream
 from .verification import verify
@@ -31,7 +32,10 @@ def _website_check(name: str, revision: str) -> int:
         result = verify(repo, revision=revision)
         wrong = result["unexplained"] > 0
     else:
-        result = compare_live(repo, None, revision=revision)  # no lending reference is connected yet (#112)
+        lending = from_environment(os.environ)
+        result = compare_live(repo, lending, revision=revision)
+        if lending is not None:  # beside the digest of the result, which does not depend on who did the arithmetic
+            result["lending"] = lending.record()
         wrong = bool(result["changed"] or result["morpho_boundary"]["unexplained"])
     sys.stdout.write(pretty(result))
     return 1 if wrong else 0

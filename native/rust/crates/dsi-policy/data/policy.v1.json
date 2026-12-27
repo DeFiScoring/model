@@ -300,6 +300,106 @@
       ],
       "mode": null
     },
+    "create_branch": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "push_commit": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "create_draft_pull": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "request_reviewers": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "create_comment": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "rerun_checks": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "create_draft_release": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "delete_draft_release": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "close_pull": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
+    "delete_branch": {
+      "tools": [
+        "github-lifecycle"
+      ],
+      "workspaces": [],
+      "destinations": [
+        "github-mock"
+      ],
+      "mode": null
+    },
     "integrity_write": {
       "tools": [
         "store-writer"
@@ -885,7 +985,17 @@
       ],
       "operations": [
         "receipt_read",
-        "pr_submit"
+        "pr_submit",
+        "create_branch",
+        "push_commit",
+        "create_draft_pull",
+        "request_reviewers",
+        "create_comment",
+        "rerun_checks",
+        "create_draft_release",
+        "delete_draft_release",
+        "close_pull",
+        "delete_branch"
       ],
       "workspaces": {
         "receipts": [

@@ -455,3 +455,14 @@ fn the_score_counts_what_a_reader_would_call_wrong() {
     let beside: Vec<Said> = (1..=80).map(|i| Said { findings: vec![ChainIncident], ..verdict(i, Quiet) }).collect();
     assert_eq!(overall(&[], &beside)["false_positive_rate"]["k"], 80);
 }
+#[test]
+fn a_verdict_whose_history_is_gone_is_reported_once() {
+    let ahead = |o: &Observation, k: i64| Observation { effective_at: o.effective_at.plus(3_600_000 + k * 1_000), ..named(o, &format!(".{k}")) };
+    let clocks = reading(move |o, x| if x.provider == "feed.b" && x.one(20, 55) { (0..6).map(|k| ahead(&o, k)).collect() } else { vec![o] });
+    let x = with(&ABCD, clocks);
+    // The second correction comes a tick after the first one and concerns the same verdicts.
+    let r = run(&add(&x, [small_fix(&x, "feed.a", 21, 36), small_fix(&x, "feed.c", 21, 37)]));
+    let lost: Vec<_> = r.restatements().filter(|e| e.subject == SUBJECT && e.reason == Some("history_no_longer_stored")).map(|e| e.at.unwrap().ms).collect();
+    let distinct: std::collections::BTreeSet<_> = lost.iter().collect();
+    assert!(!lost.is_empty() && distinct.len() == lost.len(), "{lost:?}");
+}
