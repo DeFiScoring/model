@@ -58,7 +58,7 @@ Version 4 of the extractor reads `.py`, `.rs` and `Cargo.toml` with the pinned T
 What cannot be known from the text is never guessed:
 
 - A call on a value (`x.save()`), a parameter or a type parameter is only counted, in `unresolved_member_calls` of its file. `self.name()` resolves only when the class or type itself has the method. That is most calls: see the table below.
-- **An impact answer therefore misses most callers of a method.** `possible_calls` counts the unresolved calls with the name of a start or of a reached symbol, in files of the same language. Many of them call something else with this name. An empty list is still no proof: a call of a parameter (`f()`), a computed name (`x["save"]()`, `getattr`) and a method that is passed on or read without a call are not in it. A change report has the gap `calls_on_values`.
+- **An impact answer therefore misses most callers of a method.** `possible_calls` counts the unresolved calls with the name of a start or of a reached symbol, in files of the same language. Many of them call something else with this name. An empty list is still no proof: a call of a parameter (`f()`), a computed name (`x["save"]()`, `getattr`) a method that is passed on or read without a call, and an override that its base class calls through `self` (the edge leads to the method of the base class) are not in it. A change report has the gap `calls_on_values`.
 - An absolute Python import depends on where Python is started. It resolves when exactly one directory around the file, or `src` in it, has the package (basis `import_probed`). Two are `ambiguous-import`, and a module that is only elsewhere in the repository is `not-on-a-known-path`. A name that is bound in two ways is ambiguous too.
 - A macro is not expanded: `macro-not-expanded`. Types and functions that a macro or `derive` makes are `no-such-export` or `no-such-member`. Calls in the arguments of the standard macros and of `json!` are read. `#[cfg]` is not evaluated, so two variants of one function are `duplicate-symbol`.
 - A file that no crate reaches is `module-in-no-crate`. `Cargo.toml` is read line by line: a value over several lines and a renamed dependency are not understood.
@@ -94,6 +94,7 @@ Another AI session repeated the first comparison at `efd6abf` and measured the m
 - `Memory.lookup` of `memory/store.py` had no caller and no unresolved reference. Now the answer says 17 possible calls in 11 files.
 - Calls on an imported instance (`store.save()`) were counted nowhere, 26 in Python and 820 in JavaScript and TypeScript. The table above is from before and lacks them.
 - 6,114 Python calls `x.name()` with the name of a method of this repository, read with CPython's `ast`: 0 without an edge, a gap, a count, or an import that leads outside or has a gap itself.
+- The other session traced the 15 folders again at `6c1642a`, Python only: 1,498 of 1,499 observed calls without an edge are now in `possible_calls` of their method. The one left is such an override.
 - A full build went from 3.12 to 3.46 s and from 168 to 195 MiB, an update from 1.78 to 1.86 s, and the stored file from 35.7 to 36.2 MB (median of 3 runs).
 
 Median of 3 runs, 4 processors, saving included, on commit `92456b54b60c0da1284a4bc7f6bc884a63c79e35` (1,904 files). "Before" is version 3, which had no symbols for these languages. An update spans 15 merges.
