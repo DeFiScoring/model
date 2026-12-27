@@ -36,6 +36,10 @@ pub fn pass_on(command: &Entry, argv: &[String], context: &Context, io: &mut Io)
     let state =
         [("PATH", &context.path), ("HOME", &context.state.home), ("DSI_HOME", &context.state.dsi_home), ("XDG_STATE_HOME", &context.state.xdg_state_home)];
     let mut env: Vec<_> = state.into_iter().filter_map(|(k, v)| Some((OsString::from(k), v.clone()?))).collect();
+    // No other program learns where the authority is.
+    if command.program == "dsi-engineering" {
+        env.extend(context.authority_host.iter().map(|f| (OsString::from("DSI_AUTHORITY_HOST"), f.clone())));
+    }
     if let Some(first) = &command.starts_with {
         return start(&path, &[first, argv].concat(), env, context, io);
     }

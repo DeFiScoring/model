@@ -24,6 +24,7 @@ fn context(dir: &Path) -> Context {
         website: None,
         programs: "/not/there".into(),
         state: Environment::default(),
+        authority_host: None,
         path: std::env::var_os("PATH"),
     }
 }
@@ -270,6 +271,7 @@ mod other_programs {
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         let mut at = context(dir.path());
         at.programs = dir.path().to_owned();
+        at.authority_host = Some("/host.json".into());
         let command = Registry::load().unwrap().get(name).unwrap().as_native();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let result = dsi_cli::pass_on(&command, &["build".into(), "--x".into()], &at, &mut Io { input: &mut &b""[..], out: &mut out, err: &mut err });
@@ -290,6 +292,16 @@ mod other_programs {
     fn its_texts_and_exit_code_are_passed_on() {
         let result = json!({ "schema": "dsi.cli-result.v1", "exit": 4, "stdout": "changed\n", "stderr": "note\n" });
         assert_eq!(call(&answer(&result)), (4, "changed\n".into(), "note\n".into()));
+    }
+
+    #[test]
+    fn only_the_program_of_repair_learns_where_the_authority_is() {
+        let tell = |file| {
+            let result = json!({ "schema": "dsi.cli-result.v1", "exit": 0, "stdout": file, "stderr": "" });
+            call(&format!("test \"$DSI_AUTHORITY_HOST\" = /host.json || exit 9\n{}", answer(&result)))
+        };
+        assert_eq!(tell("yes"), (0, "yes".into(), String::new()));
+        assert_eq!(call_as("authority", "dsi-authority", "echo \"<$DSI_AUTHORITY_HOST>\""), (0, "<>\n".into(), String::new()));
     }
 
     #[test]

@@ -25,6 +25,7 @@ It needs Git and no Node. `ownership` and `compat` work anywhere inside a checko
 | `dsi-exercise` | Go | `engineer`, `operations` (#123). It holds a stand-in for the authority with keys that anyone can derive, so it is a program of its own |
 
 - A command that is not ported ends with exit code 6 and `command_not_ported`. It never starts JavaScript. Use the JavaScript version for it until its issue is done.
+- `DSI_AUTHORITY_HOST` names the file that connects `dsi repair` to an authority. `dsi` takes it from the environment of the operator and passes it to `dsi-engineering` only. A request, a task and a repository cannot set it.
 - An unknown command ends with exit code 2.
 - A native command whose program is not installed ends with exit code 6 and `program_not_installed`.
 - To turn a command on, its issue changes `state` to `native` after the comparison below shows no difference, and #109 reviews that.

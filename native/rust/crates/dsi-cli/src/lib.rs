@@ -52,6 +52,8 @@ pub struct Context {
     pub programs: PathBuf,
     /// The variables that select the private directory.
     pub state: Environment,
+    /// `DSI_AUTHORITY_HOST`: the file that connects the repair command to an authority. Only the operator who starts `dsi` can set it.
+    pub authority_host: Option<std::ffi::OsString>,
     /// `PATH`.
     pub path: Option<std::ffi::OsString>,
 }
