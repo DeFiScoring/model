@@ -85,6 +85,7 @@
     {
       "state": "ported",
       "legacy": {
+        "test/authority/integration.test.mjs": "cd365e540f5bce618a0be31352a450eda5027cf8",
         "test/authority/programme.test.mjs": "aa8eea07b4343d5a8d5d7d2c66adc19ec5926449",
         "test/authority/release.test.mjs": "73714e75f2d0768bba19b8abb2b79430e6171b8c"
       },
@@ -96,7 +97,8 @@
         "native/rust/crates/dsi-authority/tests/withdrawal.rs"
       ],
       "differences": [
-        "The parts of these files that drive a Python service are ported in native/python/tests/approvals/ (#117, #118): test_a_signed_admission_is_written_once_and_its_record_can_be_released, test_a_service_that_never_asked_who_decided_is_not_recorded_as_signed and test_a_gap_is_closed_once_by_a_signed_review. The table in migration/security/authority/README.md names every test."
+        "The parts of these files that drive a Python service are ported in native/python/tests/approvals/ (#117, #118): test_a_signed_admission_is_written_once_and_its_record_can_be_released, test_a_service_that_never_asked_who_decided_is_not_recorded_as_signed and test_a_gap_is_closed_once_by_a_signed_review. The table in migration/security/authority/README.md names every test.",
+        "integration.test.mjs drives only services of others: the scheduler in native/go/internal/orchestration/service_test.go (#122), knowledge, memory and the hosted stub in native/python/tests/approvals/ (#117, #118, #119). They run with the real program dsi-authority."
       ],
       "review": null
     }
