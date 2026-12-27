@@ -1,0 +1,237 @@
+{
+  "cases": [
+    {
+      "canonical": "null",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "json": "null",
+      "name": "null",
+      "pretty": "null\n"
+    },
+    {
+      "canonical": "{}",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "json": "{}",
+      "name": "empty object",
+      "pretty": "{}\n"
+    },
+    {
+      "canonical": "[]",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "json": "[]",
+      "name": "empty list",
+      "pretty": "[]\n"
+    },
+    {
+      "canonical": "[true,false]",
+      "digest": "153c9dbcc7025ecd7e50ce6d83f1995233dfc636bc869098e3a8d84288fd938a",
+      "json": "[true,false]",
+      "name": "booleans",
+      "pretty": "[\n  true,\n  false\n]\n"
+    },
+    {
+      "canonical": "{\"B\":3,\"a\":2,\"b\":1}",
+      "digest": "dc90221191d2b22a8989ea4861ef4e166dbadb94b59c1275c1a5bf361475ce17",
+      "json": "{\"b\":1,\"a\":2,\"B\":3}",
+      "name": "key order",
+      "pretty": "{\n  \"B\": 3,\n  \"a\": 2,\n  \"b\": 1\n}\n"
+    },
+    {
+      "canonical": "{\"a\":[],\"z\":{\"y\":[{\"x\":null}]}}",
+      "digest": "0747923f34b14e5ce0d4d8bc09b17ca6e85adce3b0e53054d5219677a0ea99b0",
+      "json": "{\"z\":{\"y\":[{\"x\":null}]},\"a\":[]}",
+      "name": "nested",
+      "pretty": "{\n  \"a\": [],\n  \"z\": {\n    \"y\": [\n      {\n        \"x\": null\n      }\n    ]\n  }\n}\n"
+    },
+    {
+      "canonical": "{\"01\":4,\"10\":1,\"9\":2,\"a\":3}",
+      "digest": "41fc3ba4a66050aabf6f19692852d5f5adef5f5cea627ac9ce4696696b60c3b7",
+      "json": "{\"10\":1,\"9\":2,\"a\":3,\"01\":4}",
+      "name": "index-like keys",
+      "pretty": "{\n  \"9\": 2,\n  \"10\": 1,\n  \"01\": 4,\n  \"a\": 3\n}\n"
+    },
+    {
+      "canonical": "{\"😀\":2,\"\":1}",
+      "digest": "28c95d1bbb2209223307e62f489020e8f9e0cfa16adf2daf6d88127a1e8dd22a",
+      "json": "{\"\\ue000\":1,\"\\ud83d\\ude00\":2}",
+      "name": "above U+FFFF sorts by code unit",
+      "pretty": "{\n  \"😀\": 2,\n  \"\": 1\n}\n"
+    },
+    {
+      "canonical": "\"\\ud83d\"",
+      "digest": "2ef39d7e532783c70326bd1414557d41c30b77c9a5293288de1df7eb67575ffc",
+      "json": "\"\\ud83d\"",
+      "name": "lone surrogate",
+      "pretty": "\"\\ud83d\"\n"
+    },
+    {
+      "canonical": "\"\\u0000\\b\\t\\n\\f\\r\\u001f\\\"\\\\/\"",
+      "digest": "fd04cf6facf8b3a423aae0c8dbf4d381e2943847e911f68e2f8e5bb2fcb9a2c2",
+      "json": "\"\\u0000\\b\\t\\n\\f\\r\\u001f\\\"\\\\/\"",
+      "name": "escapes",
+      "pretty": "\"\\u0000\\b\\t\\n\\f\\r\\u001f\\\"\\\\/\"\n"
+    },
+    {
+      "canonical": "\"  é\"",
+      "digest": "779a4138cd2d29ea6fef85492ee68ef212eb5014132cf6838146da7946d8adb8",
+      "json": "\"\\u007f\\u2028\\u2029é\"",
+      "name": "not escaped",
+      "pretty": "\"  é\"\n"
+    },
+    {
+      "canonical": "[\"é\",\"é\"]",
+      "digest": "4f9aefe2a56dde33aa0522021cb5e8692f35b700043dbee664b3611e2b92f724",
+      "json": "[\"é\",\"e\\u0301\"]",
+      "name": "not normalised",
+      "pretty": "[\n  \"é\",\n  \"é\"\n]\n"
+    },
+    {
+      "canonical": "1",
+      "digest": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "json": "1.0",
+      "name": "integer as double",
+      "pretty": "1\n"
+    },
+    {
+      "canonical": "0",
+      "digest": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+      "json": "-0.0",
+      "name": "minus zero",
+      "pretty": "0\n"
+    },
+    {
+      "canonical": "9007199254740991",
+      "digest": "f40b423c2dd95ff2b2f027e22208f438cf7242862e5e746860e697308c9add26",
+      "json": "9007199254740991",
+      "name": "largest safe",
+      "pretty": "9007199254740991\n"
+    },
+    {
+      "canonical": "-9007199254740991",
+      "digest": "4c933a456bb8f2e9894b2d0b26480439cd72d52fb8a27cbf8fd7f323f22c7815",
+      "json": "-9007199254740991",
+      "name": "smallest safe",
+      "pretty": "-9007199254740991\n"
+    },
+    {
+      "canonical": "100000000000000000000",
+      "digest": "c344e9487bfbd5c4e03c9fb90d62a5dde5e00b54d55c46e9f4a803aea162b80c",
+      "json": "1e20",
+      "name": "1e20",
+      "pretty": "100000000000000000000\n"
+    },
+    {
+      "canonical": "1e+21",
+      "digest": "241c4643fa70b1dcde1205b71be4e3bebb17e9f880c8e1a33d0ead6c27271d3c",
+      "json": "1e21",
+      "name": "1e21",
+      "pretty": "1e+21\n"
+    },
+    {
+      "canonical": "123456789012345680000",
+      "digest": "725abf175290195635e55a971cf88e02a46d6d56e964ec2d8bc47614b9559062",
+      "json": "1.2345678901234568e20",
+      "name": "123456789012345680000",
+      "pretty": "123456789012345680000\n"
+    },
+    {
+      "canonical": "0.000001",
+      "digest": "159fb29a827ad04b260aa6c8ab6d8637f8f2b38af5c4f3cb49d6a21205e040f8",
+      "json": "1e-6",
+      "name": "1e-6",
+      "pretty": "0.000001\n"
+    },
+    {
+      "canonical": "1e-7",
+      "digest": "5b33e02f2c5103a05d32f6ba9cb058294452bfbf393967f68bb30c1bdcbbab22",
+      "json": "1e-7",
+      "name": "1e-7",
+      "pretty": "1e-7\n"
+    },
+    {
+      "canonical": "1.5e-7",
+      "digest": "bbe54b73760f9025086de0202c3caa81352dc0260869890c9dca3cda39ba767f",
+      "json": "1.5e-7",
+      "name": "1.5e-7",
+      "pretty": "1.5e-7\n"
+    },
+    {
+      "canonical": "0.1",
+      "digest": "14be4b45f18e0d8c67b4f719b5144eee88497e413709d11d85b096d8e2346310",
+      "json": "0.1",
+      "name": "0.1",
+      "pretty": "0.1\n"
+    },
+    {
+      "canonical": "0.30000000000000004",
+      "digest": "06bad31060c1212ae832de4c031f7b31e3b48aed57858294478cb19450cf34ca",
+      "json": "0.30000000000000004",
+      "name": "0.1+0.2",
+      "pretty": "0.30000000000000004\n"
+    },
+    {
+      "canonical": "5e-324",
+      "digest": "c46e7ca1be4c8734f373a56530787288fa2058d73d07855e9247e949f811a42a",
+      "json": "5e-324",
+      "name": "smallest double",
+      "pretty": "5e-324\n"
+    },
+    {
+      "canonical": "1.7976931348623157e+308",
+      "digest": "c2784e1abd6317452708f3fbf9641c16b959561bc621a1d408c23a20aa2cb585",
+      "json": "1.7976931348623157e308",
+      "name": "largest double",
+      "pretty": "1.7976931348623157e+308\n"
+    },
+    {
+      "canonical": "-1.25e-10",
+      "digest": "fb5498a0a5034cbb22bb0c1f1e1a4f51812da18adc2e1e2bf677eb00a62298a8",
+      "json": "-1.25e-10",
+      "name": "negative exponent",
+      "pretty": "-1.25e-10\n"
+    },
+    {
+      "canonical": "1.5e+300",
+      "digest": "ba5b9d007ed3bac3aed4e53fff4395ec6e034ab008e90969287e3b8860c31b12",
+      "json": "1.5e300",
+      "name": "big round",
+      "pretty": "1.5e+300\n"
+    },
+    {
+      "canonical": "{\"wei\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}",
+      "digest": "cd5c3b97e5ea81ddc5826b3ed97b5d18394e54e68004e9d5a3630e64b54800a5",
+      "json": "{\"wei\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}",
+      "name": "money stays text",
+      "pretty": "{\n  \"wei\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\"\n}\n"
+    },
+    {
+      "canonical": "{\"a\":null}",
+      "digest": "d091f9c83c091f79652fe8786375b3fe4ce0861a56f5bfbafedbe431877ff0e8",
+      "json": "{\"a\":null}",
+      "name": "null is not absent",
+      "pretty": "{\n  \"a\": null\n}\n"
+    },
+    {
+      "canonical": "{\"\":0}",
+      "digest": "6d741b146801696dd35e34575e778730f06b2ec4bb5ccee13166f36c0761a55a",
+      "json": "{\"\":0}",
+      "name": "empty key",
+      "pretty": "{\n  \"\": 0\n}\n"
+    },
+    {
+      "canonical": "[[[[[[[[[[1]]]]]]]]]]",
+      "digest": "dd95cd92bc4a76ac3ef290dfb31136ca7cd66ad57278787bb9ebcf6906e3d379",
+      "json": "[[[[[[[[[[1]]]]]]]]]]",
+      "name": "deep",
+      "pretty": "[\n  [\n    [\n      [\n        [\n          [\n            [\n              [\n                [\n                  [\n                    1\n                  ]\n                ]\n              ]\n            ]\n          ]\n        ]\n      ]\n    ]\n  ]\n]\n"
+    },
+    {
+      "canonical": "{\"l\":[1,\"1\",true,null],\"n\":-1.5,\"s\":\"x\"}",
+      "digest": "a88a52054de256e58dd06e645d1575b8480c9f47af1766aa42d8a6f5ab1ff89c",
+      "json": "{\"n\":-1.5,\"s\":\"x\",\"l\":[1,\"1\",true,null]}",
+      "name": "mixed",
+      "pretty": "{\n  \"l\": [\n    1,\n    \"1\",\n    true,\n    null\n  ],\n  \"n\": -1.5,\n  \"s\": \"x\"\n}\n"
+    }
+  ],
+  "schema": "dsi.eval-vectors.canonical/1",
+  "source": "src/lib/canonical.mjs at 49567db85ca88c7311200e70c33b6c842ade472b"
+}

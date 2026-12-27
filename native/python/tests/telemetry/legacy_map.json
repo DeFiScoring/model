@@ -1,0 +1,84 @@
+{
+ "sources": {
+  "src/telemetry/README.md": [
+   "dsi_intelligence/telemetry/README.md"
+  ],
+  "src/telemetry/command.mjs": [
+   "dsi_intelligence/telemetry/command.py"
+  ],
+  "src/telemetry/economics.mjs": [
+   "dsi_intelligence/telemetry/economics.py"
+  ],
+  "src/telemetry/kill-switch.mjs": [
+   "dsi_intelligence/telemetry/kill_switch.py"
+  ],
+  "src/telemetry/ledger.mjs": [
+   "dsi_intelligence/telemetry/ledger.py",
+   "dsi_intelligence/telemetry/jsontext.py"
+  ],
+  "src/telemetry/meter.mjs": [
+   "dsi_intelligence/telemetry/meter.py"
+  ]
+ },
+ "tests": {
+  "test/telemetry/telemetry.test.mjs": {
+   "prompts, paths, secrets and free text have no field to be written to": [
+    "tests/telemetry/test_ledger.py::test_prompts_paths_secrets_and_free_text_have_no_field_to_be_written_to"
+   ],
+   "the ledger detects edits, drops a torn tail and treats repeats as one event": [
+    "tests/telemetry/test_ledger.py::test_the_ledger_detects_edits_drops_a_torn_tail_and_treats_repeats_as_one_event"
+   ],
+   "one ledger has one writer, also across processes, and a dead writer frees it": [
+    "tests/telemetry/test_ledger.py::test_one_ledger_has_one_writer_also_across_processes_and_a_dead_writer_frees_it"
+   ],
+   "a ledger that lost its last lines, or its record of them, is refused": [
+    "tests/telemetry/test_ledger.py::test_a_ledger_that_lost_its_last_lines_or_its_record_of_them_is_refused"
+   ],
+   "disk pressure stops dispatch, leaves the file readable and never reports success": [
+    "tests/telemetry/test_ledger.py::test_disk_pressure_stops_dispatch_leaves_the_file_readable_and_never_reports_success"
+   ],
+   "two requests share weights but each adds its own cache; pools do not mix": [
+    "tests/telemetry/test_meter.py::test_two_requests_share_weights_but_each_adds_its_own_cache_and_pools_do_not_mix"
+   ],
+   "a second completion changes nothing": [
+    "tests/telemetry/test_meter.py::test_a_second_completion_changes_nothing"
+   ],
+   "a dead worker's reservation is closed at full charge after a restart": [
+    "tests/telemetry/test_meter.py::test_a_dead_workers_reservation_is_closed_at_full_charge_after_a_restart"
+   ],
+   "a breach is recorded, survives a restart and blocks only its scope": [
+    "tests/telemetry/test_meter.py::test_a_breach_is_recorded_survives_a_restart_and_blocks_only_its_scope"
+   ],
+   "a halt reaches listeners and needs a named person to resume": [
+    "tests/telemetry/test_meter.py::test_a_halt_reaches_listeners_and_needs_a_named_person_to_resume"
+   ],
+   "a short write is finished, and one that cannot finish is a failure": [
+    "tests/telemetry/test_ledger.py::test_a_short_write_is_finished_and_one_that_cannot_finish_is_a_failure"
+   ],
+   "a missing or unreadable switch means stopped": [
+    "tests/telemetry/test_meter.py::test_a_missing_or_unreadable_switch_means_stopped"
+   ],
+   "cost counts retries and rejected work, and only an independent review accepts": [
+    "tests/telemetry/test_economics.py::test_cost_counts_retries_and_rejected_work_and_only_an_independent_review_accepts"
+   ],
+   "work that was reserved and never settled makes the cost unknown": [
+    "tests/telemetry/test_economics.py::test_work_that_was_reserved_and_never_settled_makes_the_cost_unknown"
+   ],
+   "a rejected attempt that is repaired counts as one accepted task with the cost of both": [
+    "tests/telemetry/test_economics.py::test_a_rejected_attempt_that_is_repaired_counts_as_one_accepted_task_with_the_cost_of_both"
+   ],
+   "one reviewer can review two attempts, and cannot change a review": [
+    "tests/telemetry/test_meter.py::test_one_reviewer_can_review_two_attempts_and_cannot_change_a_review"
+   ],
+   "a missing input makes cost unknown and zero acceptances make it undefined": [
+    "tests/telemetry/test_economics.py::test_a_missing_input_makes_cost_unknown_and_zero_acceptances_make_it_undefined"
+   ],
+   "percentiles use nearest rank and report missing values": [
+    "tests/telemetry/test_economics.py::test_percentiles_use_nearest_rank_and_report_missing_values"
+   ],
+   "an acceptance of work that never ran, or failed, is not counted and makes the cost per task unknown": [
+    "tests/telemetry/test_economics.py::test_an_acceptance_of_work_that_never_ran_or_failed_is_not_counted_and_makes_the_cost_per_task_unknown"
+   ]
+  }
+ }
+}

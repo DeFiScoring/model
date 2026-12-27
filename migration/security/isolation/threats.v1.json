@@ -1,0 +1,197 @@
+{
+ "schema": "dsi.migration-threats.v1",
+ "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+ "note": "Threats to the isolated execution.",
+ "threats": [
+  {
+   "id": "I01",
+   "threat": "A job reads or changes files of the host.",
+   "control": "Own mount namespace with a minimal read-only image. Only /work and /tmp are writable.",
+   "residual": "/proc/self/mountinfo shows a job where the runner keeps its files.",
+   "tests": [
+    "every_probe_passes_here_and_nothing_is_left",
+    "the_probes_notice_every_control_that_is_missing"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I02",
+   "threat": "A job reaches a network.",
+   "control": "Own network namespace without a route. Seccomp refuses every socket family except AF_UNIX.",
+   "residual": "None known.",
+   "tests": [
+    "every_probe_passes_here_and_nothing_is_left",
+    "the_probes_notice_every_control_that_is_missing"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I03",
+   "threat": "A job gains rights.",
+   "control": "Unprivileged user, no capabilities, no_new_privs, locked securebits, seccomp.",
+   "residual": "Seccomp is a deny list. A new system call below the highest known number is allowed until somebody adds it.",
+   "tests": [
+    "every_probe_passes_here_and_nothing_is_left",
+    "the_probes_notice_every_control_that_is_missing"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I04",
+   "threat": "A job uses up the host, or what another job needs.",
+   "control": "cgroup limits, a CPU time limit, sizes of /work and /tmp, and an own user for each job.",
+   "residual": "Disk throughput has no limit.",
+   "tests": [
+    "every_probe_passes_here_and_nothing_is_left",
+    "a_busy_host_does_not_hide_a_missing_cpu_limit_and_a_sound_jail_still_passes",
+    "beside_real_jobs_the_jobs_stay_correct_and_missing_limits_are_still_found"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I05",
+   "threat": "A job forges its result.",
+   "control": "The status channel is not open in the command. The first line has to come from the jail itself.",
+   "residual": "None known.",
+   "tests": [
+    "commands_and_variables_that_reach_too_far_are_refused",
+    "every_probe_passes_here_and_nothing_is_left",
+    "the_probes_notice_every_control_that_is_missing"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I06",
+   "threat": "A job outlives its end, a stop or its supervisor.",
+   "control": "A result is returned only when the cgroup is empty. The jail ends with the thread that started it.",
+   "residual": "Loss of power and a full disk during removal were not tried.",
+   "tests": [
+    "a_check_or_a_cancellation_ends_the_job_also_when_it_has_closed_its_output",
+    "a_crashed_supervisor_takes_its_job_with_it_and_the_next_sweep_removes_the_rest",
+    "a_halt_a_lost_lease_and_a_spent_budget_stop_leased_work"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I07",
+   "threat": "A runner starts on a host that lacks a control, or its files change later.",
+   "control": "Every probe has to pass in this start of the host. Each run compares image, jail and filter with what was probed.",
+   "residual": "An operator states that the VM is disposable. Nobody checks that.",
+   "tests": [
+    "an_unsafe_host_is_refused_and_never_relaxed",
+    "no_job_without_a_current_matching_and_passing_qualification"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I08",
+   "threat": "A repository runs code while it is read.",
+   "control": "Git reads objects only: no hooks, filters, replacement objects, lazy fetches or configuration of the host.",
+   "residual": "Git itself parses hostile objects outside the jail.",
+   "tests": [
+    "a_hostile_repository_runs_nothing_while_it_is_read"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I09",
+   "threat": "The output of a job carries a link, a device, a setuid file, binary data or too much.",
+   "control": "The screen takes only a small set of plain UTF-8 files with safe names.",
+   "residual": "It does not judge the text. The review does.",
+   "tests": [
+    "unsafe_output_is_refused"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I10",
+   "threat": "A job starts without a permission or goes on without it.",
+   "control": "leased.rs authorizes, redeems, asks the broker every 50 ms and settles. Output counts only under the current fencing token.",
+   "residual": "A program that calls the runner directly is not bound by the broker. The host user decides who can.",
+   "tests": [
+    "an_authorized_run_is_metered_and_its_output_accepted_under_the_fencing_token",
+    "a_halt_a_lost_lease_and_a_spent_budget_stop_leased_work"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I11",
+   "threat": "A cleanup removes a job that is alive.",
+   "control": "Every folder names its owner from the first moment to the last.",
+   "residual": "None known.",
+   "tests": [
+    "a_sweep_never_takes_a_job_that_is_just_being_made"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I12",
+   "threat": "A job uses a hole in the kernel.",
+   "control": "None. All jobs share the kernel of the VM.",
+   "residual": "Hostile code needs a VM for each job. That is not built.",
+   "tests": [],
+   "status": "unqualified"
+  },
+  {
+   "id": "I13",
+   "threat": "Jobs that run at the same time signal each other.",
+   "control": "None. A lock with fcntl on a file of the shared image is one way.",
+   "residual": "Programs need such locks for their own files, so they are allowed.",
+   "tests": [],
+   "status": "unqualified"
+  },
+  {
+   "id": "I14",
+   "threat": "Evidence names a commit whose code never ran.",
+   "control": "The checkout has to be that commit without changes, and the program compares its own source with it.",
+   "residual": "The source of the other DSI crates is not compared.",
+   "tests": [
+    "evidence_names_only_the_commit_that_this_program_was_built_from"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I15",
+   "threat": "A program that an operator adds to the image replaces the shell or the probes, comes from somebody else, or runs without anybody knowing.",
+   "control": "Only new names below `/usr/bin`. The file and each folder above it must belong to root. The digest of the runner covers it, and all probes run on that image.",
+   "residual": "The program can do in the jail what the jail allows. An interpreter gives untrusted code more to work with than a shell.",
+   "tests": [
+    "an_operator_adds_programs_but_replaces_none_and_takes_none_that_others_can_change",
+    "an_added_program_runs_with_its_libraries_and_gives_the_runner_another_digest"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I16",
+   "threat": "A caller of the service names a folder of the host, or writes outside the workspace, with the rights of root.",
+   "control": "The host names the repository and the runner. A message with another field is refused. Paths of changes are checked before root writes them.",
+   "residual": "Whoever starts the service chooses the folders.",
+   "tests": [
+    "a_message_cannot_reach_beyond_its_session_its_tree_or_its_limits",
+    "the_service_starts_only_with_every_name_from_the_host"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I17",
+   "threat": "A job reads answers of the evaluation out of the commit and prints them.",
+   "control": "Paths of evaluation cases and answers, by one list shared with Go and Python, and folders that the host names are left out. Their number is in the answer.",
+   "residual": "Answers in a folder with another name are shown, unless the host names it. The verifier does not use this rule: its report holds no output of a job.",
+   "tests": [
+    "another_program_gets_the_result_and_the_changes_of_its_own_tree",
+    "a_job_sees_no_evaluation_path_that_go_and_python_leave_out"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "I18",
+   "threat": "A job goes on when the program that asked for it is gone.",
+   "control": "The service notices that nobody reads its answer and ends the job. What it used is still charged.",
+   "residual": "A caller that hangs with an open pipe keeps the job until its limit or the end of its lease.",
+   "tests": [
+    "a_job_ends_with_its_lease_and_with_the_program_that_asked"
+   ],
+   "status": "tested"
+  }
+ ]
+}
