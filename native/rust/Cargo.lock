@@ -213,7 +213,6 @@ dependencies = [
  "getrandom",
  "regex",
  "rusqlite",
- "rustix",
  "serde_json",
  "tempfile",
 ]

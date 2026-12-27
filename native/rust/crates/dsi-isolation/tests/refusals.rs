@@ -214,3 +214,28 @@ fn an_operator_adds_programs_but_replaces_none_and_takes_none_that_others_can_ch
         assert_eq!(ask(&[&format!("/usr/bin/x={}", p.display())]).unwrap_err().0, "image_program_unsafe", "{p:?}");
     }
 }
+
+#[test]
+fn the_service_starts_only_with_every_name_from_the_host() {
+    use std::os::fd::AsFd;
+    let dir = temporary();
+    let ask = |argv: &[&str]| {
+        let argv: Vec<String> = argv.iter().map(|x| (*x).to_owned()).collect();
+        let to = std::fs::File::open("/dev/null").unwrap();
+        dsi_isolation::command::serve(&argv, dir.path(), &mut &b""[..], &mut vec![], to.as_fd()).unwrap_err().code
+    };
+    let all = ["serve", "--state", "s", "--anchor", "a", "--policy", "p", "--tools", "t", "--repo", "r", "--runner", "n", "--disposable-vm", "x"];
+    assert_eq!(ask(&all), "file_unreadable");
+    let more = |x: &[&'static str]| [&all[..], x].concat();
+    for bad in [
+        all[..13].to_vec(),
+        more(&["--state", "t"]),
+        more(&["--plan", "x"]),
+        more(&["--leave-out", "../x"]),
+        more(&["--leave-out", ""]),
+        more(&["--leave-out"]),
+    ] {
+        assert_eq!(ask(&bad), "command_usage", "{bad:?}");
+    }
+    assert!(!dir.path().join("n").exists());
+}

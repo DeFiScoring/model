@@ -17,7 +17,7 @@ dsi-authority = { path = "../dsi-authority" }
 dsi-contracts.workspace = true
 dsi-policy = { path = "../dsi-policy" }
 getrandom.workspace = true
-rustix = { workspace = true, features = ["fs", "mount", "system"] }
+rustix = { workspace = true, features = ["event", "fs", "mount", "system"] }
 serde_json.workspace = true
 sha2.workspace = true
 
@@ -34,6 +34,10 @@ required-features = ["jail-tests"]
 
 [[test]]
 name = "leased"
+required-features = ["jail-tests"]
+
+[[test]]
+name = "service"
 required-features = ["jail-tests"]
 
 [[example]]

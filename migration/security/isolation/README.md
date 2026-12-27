@@ -19,6 +19,45 @@ Reference: `8ab62fa8d950cec2ebb2eb1e9961e76b23355943`, the head of [#101](https:
 
 `tests.v1.json` lists every legacy test with its native tests. `threats.v1.json` is the threat model. A test compares both with the code.
 
+## Jobs for other programs
+
+`dsi-isolation serve` answers in the [shared process protocol](../../contracts/README.md). It needs root on a disposable VM.
+
+```bash
+sudo dsi-isolation serve --state DIR --anchor DIR --policy FILE --tools FILE --repo DIR --runner DIR --disposable-vm NAME
+```
+
+The host names every folder, and a message cannot. The host can also add `--program`, see below, and `--leave-out FOLDER` for folders of the repository that no job may see. `--tools` holds `{ "sandbox-runner": { "version": "2", "digest": DIGEST } }`, where `DIGEST` is `qualification.runner_digest` of `probe`.
+
+One command, `run`. All fields are needed, and no other one is accepted:
+
+| Input | Meaning |
+|---|---|
+| `session`, `actor`, `task_id`, `purpose` | Whose job it is. `actor` has `id`, `role` and `kind` |
+| `lease` | `worktree_id` and `fencing_token`, or null for a verifier |
+| `base_sha` | The commit. `revision` of the message is the same or null |
+| `changes` | `path`, `mode` (`100644`, `100755`) and `content` against the commit. Null in both deletes the file. At most 50 files and 512 KiB, text only |
+| `tree_digest` | What the job has to start with, or null. Another tree is refused before anything runs |
+| `argv`, `cwd` | The command, with a full path, and a folder below `/work` |
+| `limits` | Any of the fields in `src/limits.rs`. `output_bytes` is at most 262144 for each stream, and `wall_ms` has to be below the deadline of the message |
+| `return_changes` | False if the changes do not matter, for example after a test run that leaves many files |
+
+| Output | Meaning |
+|---|---|
+| `status`, `code`, `exit_code`, `exit_signal` | `completed`, `limit`, `cancelled` or `refused`. **An answer without an error is no success:** read `status` and `exit_code` |
+| `stdout`, `stderr`, `truncated` | Raw output of an untrusted program |
+| `receipt` | Usage, limits and digests |
+| `changes`, `changes_digest` | What the job changed, compared with its start |
+| `tree_digest`, `fencing_token`, `left_out` | The start, the lease, and how many files of the commit no job sees |
+
+- **Only this program asks the authority for `sandbox_execute`.** A caller that asks as well pays twice.
+- **Changes that are links, binary, too many or in a folder that is left out** refuse the whole answer. Nothing is cut silently.
+- **Never shown to a job:** files whose name says that they hold credentials, and folders with the name `heldout`, `held-out`, `holdout`, `eval-answers` or `blind`.
+- **The end of a job:** within about 50 ms after a stop, a withdrawal, the end of the lease, or when nobody reads the answer any more. If this program is killed, the kernel ends the job.
+- **Afterwards** the caller still asks `lease.accept` before it takes the changes over.
+
+`tree_digest` is the SHA-256 of the canonical JSON of `[{ "path", "mode", "digest" }]` in the order of the paths, with `mode` as the number 420 or 493 and `digest` as the SHA-256 of the content. Files that are left out are not in it.
+
 ## Tests
 
 | Command in `native/rust` | Needs |
