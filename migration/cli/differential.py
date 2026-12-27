@@ -57,7 +57,9 @@ def comparable(argv: list[str], text: str) -> str:
         text = re.sub(r'^  "(?:outcome_digest": "[0-9a-f]{64}"|(?:peak_rss_mb|wall_ms)": [0-9.]+),\n', "", text, flags=re.M)
         return re.sub(r'^( +"(?:max|p50|p95)": )[0-9.]+', r"\1-", text, flags=re.M)
     if argv[:2] == ["operations", "evaluate"]:
-        # Milliseconds and memory. The digest of all outcomes stays.
+        # Milliseconds and memory. With the test authority the old version makes new keys for each run, so its digest is never the same.
+        if "test" in argv:
+            text = re.sub(r'^  "outcome_digest": "[0-9a-f]{64}",\n', "", text, flags=re.M)
         return re.sub(r'^( +"(?:max|p50|p95|total|peak_rss_mb)": )[0-9.]+', r"\1-", text, flags=re.M)
     return text
 
