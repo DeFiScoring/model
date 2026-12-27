@@ -328,6 +328,18 @@ func TestAnAnswerForSomethingElseStopsTheStep(t *testing.T) {
 		change func(*authoritytest.Fake)
 		code   string
 	}{
+		"session without token": {func(f *authoritytest.Fake) {
+			f.Session = func(s bridge.Session) bridge.Session { s.Token = ""; return s }
+		}, "session_for_something_else"},
+		"session of another actor": {func(f *authoritytest.Fake) {
+			f.Session = func(s bridge.Session) bridge.Session { s.Actor.ID = "actor.other"; return s }
+		}, "session_for_something_else"},
+		"session for another task": {func(f *authoritytest.Fake) {
+			f.Session = func(s bridge.Session) bridge.Session { s.Task = "task.other"; return s }
+		}, "session_for_something_else"},
+		"session for another purpose": {func(f *authoritytest.Fake) {
+			f.Session = func(s bridge.Session) bridge.Session { s.Purpose = "other"; return s }
+		}, "session_for_something_else"},
 		"other action": {func(f *authoritytest.Fake) {
 			f.Grant = func(g bridge.Grant) bridge.Grant { g.ActionDigest = sha('0'); return g }
 		}, "grant_for_something_else"},

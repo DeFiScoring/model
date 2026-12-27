@@ -474,3 +474,28 @@ func TestASecondDeliveryOfADecisionRepeatsNothing(t *testing.T) {
 	f.On = nil
 	equal(t, must(s.Review(bg, "task.a", "verification", x, at(3)))(t).State, Verified)
 }
+
+// used says that a decision is in use already, and permits everything else.
+type used struct {
+	bridge.Decisions
+	state string
+}
+
+func (u used) Begin(context.Context, bridge.DecisionRequest, any) (bridge.Begun, error) {
+	return bridge.Begun{State: u.state, OpKey: "op"}, nil
+}
+
+func (used) Ready(context.Context, bridge.Ticket) error { return nil }
+
+func (used) Reconcile(context.Context, string, string, string) (string, error) {
+	return bridge.NotDone, nil
+}
+
+// Only a decision that this call began to use counts, whatever else the authority says.
+func TestADecisionThatIsInUseNeverCountsTwice(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{bridge.InProgress, bridge.Unknown, bridge.Already, ""} {
+		_, err := AskAuthority(used{state: state}, host)(bg, doc{}, Asked{Operation: OpReview, Subject: Subject{Digest: sha('d')}})
+		refused(t, err, "decision_"+state)
+	}
+}
