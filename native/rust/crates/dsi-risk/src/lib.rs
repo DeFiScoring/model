@@ -6,6 +6,7 @@
 //! in [`estimators`] and [`hypotheses`]. Nothing here is a score, a grade or
 //! the probability of a real event. Where the inputs do not fix an answer, the
 //! result is a range or an abstention with its reason.
+pub mod calculation;
 pub mod cascade;
 pub mod catalog;
 pub mod comparison;

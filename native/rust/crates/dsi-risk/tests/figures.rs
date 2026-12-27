@@ -212,7 +212,28 @@ fn a_hand_worked_cascade() {
     );
 }
 #[test]
+fn a_small_repayment_closes_the_debt_and_the_largest_holding_is_sold_first() {
+    // Half of the debt of 790 is 395. Below the smallest repayment the whole debt is due, and the bid at 90 takes 5 units.
+    let first = |min: &str| cascade(&with(&[("min_repay", json!(min))])).unwrap()["rounds"][0]["repaid"].clone();
+    assert_eq!([first("395"), first("395.01")], [json!("395"), json!("3000/7")]);
+    let asset = |price: &str| json!({"price": price, "oracle": "o", "bids": [{"price": price, "size": "100"}]});
+    let hold = |quantity: &str| json!({"quantity": quantity, "threshold": "0.5"});
+    // Y is worth 120 and X 100. Y alone pays for half of the debt.
+    let c = cascade(&with(&[
+        ("assets", json!({"X": asset("100"), "Y": asset("2")})),
+        ("accounts", json!([{"id": "a", "debt": "120", "collateral": {"X": hold("1"), "Y": hold("60")}}])),
+        ("shock", json!({"prices": {}, "depth_lost": "0"})),
+        ("max_rounds", json!(1)),
+    ]))
+    .unwrap();
+    assert_eq!([&c["assets"]["X"]["sold"], &c["assets"]["Y"]["sold"]], [&json!("0"), &json!("63/2")]);
+}
+#[test]
 fn a_cascade_refuses_what_it_cannot_calculate() {
+    for bid in [json!({"price": "-1", "size": "5"}), json!({"price": "1", "size": "-5"})] {
+        let assets = json!({"X": {"price": "100", "oracle": "o", "bids": [bid]}});
+        assert_eq!(code(cascade(&with(&[("assets", assets)]))), "bids");
+    }
     let refused = |k: &str, v: Value| code(cascade(&with(&[(k, v)])));
     let without = |k: &str| {
         let mut b = base();

@@ -25,6 +25,8 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | none | `dsi-assurance` `adapter`: reads the dossier views of the Python port of #117 |
 | `anomalies/adapters.mjs`, `bench.mjs`, `calibrate.mjs`, `classify.mjs`, `command.mjs`, `config.mjs`, `engine.mjs`, `evaluate.mjs`, `observation.mjs`, `robust.mjs`, `state.mjs`, `synthetic.mjs` | `dsi-anomaly`, a module of the same name each |
 
+`dsi-anomaly` is also a program, with the arguments of `dsi anomalies`: `families`, `run`, `replay` and `bench`. It needs no word before them and no input. The library reads nothing by itself. The program lends it one file, a clock and the two outputs. For `run outlier_feed --seed dev-1` its output is the same as that of the old command, byte for byte.
+
 ## Test files
 
 | Legacy file in `test/domain/` | Rust |
