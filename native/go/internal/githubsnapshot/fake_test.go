@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -349,14 +351,19 @@ func fails(t testing.TB, what string, err error, code string) {
 // inTime runs fn for every text on all processors and fails when the whole takes longer than the limit.
 func inTime(t *testing.T, limit time.Duration, texts []string, fn func(string)) {
 	t.Helper()
-	start, next := time.Now(), make(chan string)
+	next, workers := make(chan string), runtime.NumCPU()
 	var wg sync.WaitGroup
-	for range runtime.NumCPU() {
+	var total atomic.Int64
+	for range workers {
 		wg.Go(func() {
+			runtime.LockOSThread()
+			defer runtime.UnlockOSThread()
 			for s := range next {
-				one := time.Now()
+				from := threadTime()
 				fn(s)
-				if d := time.Since(one); d > limit*slow {
+				d := threadTime() - from
+				total.Add(int64(d))
+				if d > limit*slow {
 					t.Errorf("%q took %v", s, d)
 				}
 			}
@@ -367,9 +374,19 @@ func inTime(t *testing.T, limit time.Duration, texts []string, fn func(string)) 
 	}
 	close(next)
 	wg.Wait()
-	d := time.Since(start)
-	t.Logf("%d texts took %v", len(texts), d)
+	d := time.Duration(total.Load()) / time.Duration(workers)
+	t.Logf("%d texts took %v on each of %d processors", len(texts), d, workers)
 	if d > limit*slow {
 		t.Error("the whole took", d)
 	}
+}
+
+// threadTime is the processor time of this thread. Other programs on the machine do not change it, as they would change a clock.
+func threadTime() time.Duration {
+	const thisThread = 1 // RUSAGE_THREAD of Linux
+	var u syscall.Rusage
+	if err := syscall.Getrusage(thisThread, &u); err != nil {
+		panic(err)
+	}
+	return time.Duration(u.Utime.Nano() + u.Stime.Nano())
 }
