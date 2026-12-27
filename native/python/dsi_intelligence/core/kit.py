@@ -183,13 +183,20 @@ _EVALUATION = js(
 )
 
 
+#: The legacy version does not have these. The Go index leaves them out, so nothing else may show them.
+ANSWER_PATH = js(r"(^|\/)(answers|answer[-_]keys?)\/|(^|\/)answer_keys?([^\/a-z][^\/]*)?$", "i")
+
+
 def evaluation_path(p: object) -> bool:
     """Files that hold evaluation cases or answers. Their content must not become knowledge.
 
     A folder with such a name counts at every level and in every spelling. Only docs/evaluation/ is open, because it
     describes the method.
     """
-    return isinstance(p, str) and _EVALUATION.search(p.removeprefix("docs/evaluation/")) is not None
+    if not isinstance(p, str):
+        return False
+    p = p.removeprefix("docs/evaluation/")
+    return _EVALUATION.search(p) is not None or ANSWER_PATH.search(p) is not None
 
 
 #: Drive and Docs locations and IDs must not reach a public artifact.
