@@ -23,11 +23,12 @@ use std::sync::OnceLock;
 /// The most of each output stream. With the largest set of changes, an answer then always fits into one message.
 pub const OUTPUT_BYTES: i64 = 262_144;
 /// Paths with evaluation cases or answers. The Go and Python readers leave out the same ones.
-const EVALUATION: [&str; 5] = [
+const EVALUATION: [&str; 6] = [
     r"(^|/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?|answers|answer[-_]keys?)/",
     r"(^|/)answer-key(?u:[^/])*$",
     r"(^|/)(answer_keys?|eval[-_]answers)((?u-i:[^/a-zA-Z])(?u:[^/])*)?$",
     r"(^|/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?[0-9]+|sets?|data|cases?)/",
+    r"(^|/)eval(uation)?s?[-_](sets?|data(sets?)?|cases?|tasks?)(/|\.(jsonl?|csv|tsv|ya?ml|md|txt)$)",
     r"^tools/intel/(bench|replay/data)/",
 ];
 /// Whether no job may see this path, whatever the host says. Only `docs/evaluation/` is open, because it describes the method.
