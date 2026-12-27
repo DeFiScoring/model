@@ -177,7 +177,7 @@ func dispatchChild(a []string) error {
 		return err
 	}
 	f := authoritytest.New(wall)
-	d, err := NewDispatcher(Config{Store: s, Authority: f, Leases: f, Actor: lead, Workers: 4, Clock: wall, TTL: 1500 * time.Millisecond, Poll: 20 * time.Millisecond, Retry: 20 * time.Millisecond, Adopt: 1500 * time.Millisecond, Plan: planned(func(ctx context.Context, j *Job) (any, error) {
+	d, err := NewDispatcher(Config{Store: s, Authority: f, Leases: f, Actor: lead, Workers: 4, Clock: wall, TTL: 6 * time.Second, Poll: 20 * time.Millisecond, Retry: 20 * time.Millisecond, Adopt: 1500 * time.Millisecond, Plan: planned(func(ctx context.Context, j *Job) (any, error) {
 		return j.Effect(ctx, "write", nil, func(ctx context.Context) (any, error) {
 			f, err := os.OpenFile(a[2], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 			if err != nil {
