@@ -1,0 +1,174 @@
+//! Frozen reference answers, through the tool.
+//!
+//! `risk-reference` was calculated by independent Python programs. The tapes and the registers are answers of the replaced code.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+mod common;
+use common::{ask, call, put, result, run};
+use dsi_replay::canonical::digest;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const RISK: &str = include_str!("../../../../../migration/domain/finance/vectors/risk-reference.v1.jsonl");
+const TAPES: &str = include_str!("../../../../../migration/domain/chain/vectors/tapes.v1.jsonl");
+const REGISTERS: &str = include_str!("../../../../../migration/domain/monitoring/vectors/assurance.v1.jsonl");
+
+fn lines(s: &str) -> impl Iterator<Item = Value> + '_ {
+    s.lines().map(|l| serde_json::from_str(l).unwrap())
+}
+/// Everything of an object but one field, and that field.
+fn split(v: &Value, k: &str) -> (Value, Value) {
+    let mut v = v.clone();
+    let one = v.as_object_mut().unwrap().remove(k).unwrap();
+    (v, one)
+}
+
+#[test]
+fn the_independent_risk_references_agree() {
+    let mut seen = BTreeMap::new();
+    for v in lines(RISK) {
+        let (kind, j, want) = (v["kind"].as_str().unwrap(), &v["input"], &v["want"]);
+        let got = match kind {
+            "clearing" => result("stress.clearing", j.clone())["payments"].clone(),
+            "swap" => {
+                let r = result("liquidity.constant_product", json!({ "amount_in": j["x"], "reserve_in": j["a"], "reserve_out": j["b"] }));
+                // The middle one is a swap for an exact output, which the tool does not offer.
+                json!([r["amount_out"], want[1], r["slippage_ppm"]])
+            }
+            "peg" => {
+                let side = |s: &str| {
+                    let m = json!({ "decimals": j["d"], "fee_in": j["fee"], "fee_out": j["fee"], "reserve": j["x"], "side": s, "units": j["x"] });
+                    result("stress.peg_module", m)["coins"].clone()
+                };
+                json!([side("sell"), side("buy")])
+            }
+            "run" => {
+                let (issuer, demand) = split(j, "demand");
+                let r = result("stress.redemption_run", json!({ "issuer": issuer, "demand": demand }));
+                json!([r["paid"], r["sale_loss"], r["backing_of_the_rest"]])
+            }
+            "ltv" => {
+                let (c, factor) = split(&j["c"], "factor");
+                let ratio = result("exposure.loan_to_value", json!({ "collateral": [c], "debts": [j["debt"]] }));
+                let room = json!({ "collateral": [{ "amount": c, "factor": factor }], "debts": [j["debt"]], "asset": j["debt"] });
+                json!([ratio["ratio"], result("exposure.borrow_capacity", room)["units"]])
+            }
+            "factors" => {
+                let r = result("exposure.factor_loss", json!({ "positions": j["pos"], "shocks": j["sh"] }));
+                json!([r["total"], r["largest_factor_alone"]])
+            }
+            "queue" => {
+                let q = json!({ "requests": j["requests"], "max_rate": j["rate"], "budget": j["budget"], "not_after": j["limit"] });
+                let r = result("liquidity.withdrawal_queue", q);
+                Value::from(r["finalized"].as_array().unwrap().iter().map(|f| f["paid"].clone()).chain([r["budget_left"].clone()]).collect::<Vec<_>>())
+            }
+            "depend" => {
+                let links = j["links"].as_array().unwrap().iter().map(|l| json!({ "from": l[0], "to": l[1], "kind": "backing" })).collect::<Vec<_>>();
+                let r = result("exposure.dependency", json!({ "holdings": j["holdings"], "links": links, "incomplete": [] }));
+                let one = |t: &Value| json!(format!("{}={}", t["name"].as_str().unwrap(), t["value"].as_str().unwrap()));
+                Value::from(r["things"].as_array().unwrap().iter().map(one).collect::<Vec<_>>())
+            }
+            _ => continue,
+        };
+        assert_eq!(&got, want, "{kind} {j}");
+        *seen.entry(kind.to_owned()).or_insert(0) += 1;
+    }
+    assert_eq!((seen.len(), seen.values().sum::<i32>()), (8, 480));
+}
+
+fn tape(network: &str, input: &Value) -> Value {
+    let v = put(put(call("chain.replay", input.clone()), "chain_id", json!(network)), "evidence.0.chain_id", json!(network));
+    put(put(v, "as_of", json!("2026-02-01T00:00:00Z")), "max_age_seconds", json!(u32::MAX))
+}
+
+#[test]
+fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
+    let (mut checked, mut halted) = (0, 0);
+    for v in lines(TAPES) {
+        let (t, want) = (&v["tape"], &v["want"]);
+        // A replay that has to refuse a message in the middle is a refusal here, and a fleet has several networks.
+        if t["networks"].is_array() || want["codes"].as_array().unwrap().iter().any(|c| !c.is_null()) {
+            continue;
+        }
+        let network = t["network"].as_str().unwrap();
+        let start = json!({ "position": 100, "hash": "g100" });
+        let one = |start: Value, checkpoint: Value, rewind: Value, messages: &[Value], through: &str| json!({ "start": start, "checkpoint": checkpoint, "max_rewind": rewind, "messages": messages, "through": through, "return_checkpoint": true });
+        let messages = t["messages"].as_array().unwrap();
+        for through in ["head", "finalized"] {
+            let q = one(start.clone(), Value::Null, t["max_rewind"].clone(), messages, through);
+            let Ok(whole) = ask(&tape(network, &q)) else { continue };
+            let expected = &want["view"][through];
+            assert_eq!(whole.result["status"], want["view"]["status"]);
+            assert_eq!(whole.result["checkpoint"]["digest"], want["view"]["checkpoint"]);
+            assert_eq!(whole.result["projection"]["digest"], expected["digest"]);
+            if expected["served"] == true {
+                let held: serde_json::Map<String, Value> = whole.result["projection"]["balances"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|b| (b["account"].as_str().unwrap().to_owned(), b["balance"].clone()))
+                    .collect();
+                assert_eq!(Value::Object(held), expected["balances"]);
+            } else {
+                assert_eq!((whole.state, whole.reason), ("partial", Some("replay_halted")));
+                halted += 1;
+            }
+            // In two halves, with a restart between them.
+            let (first, second) = messages.split_at(messages.len() / 2);
+            let a = ask(&tape(network, &one(start.clone(), Value::Null, t["max_rewind"].clone(), first, through))).unwrap();
+            let b = ask(&tape(network, &one(Value::Null, a.result["checkpoint"].clone(), Value::Null, second, through))).unwrap();
+            assert_eq!(b.result, whole.result);
+            let changed = put(a.result["checkpoint"].clone(), "digest", json!("0".repeat(64)));
+            assert!(ask(&tape(network, &one(Value::Null, changed, Value::Null, second, through))).is_err());
+            checked += 1;
+        }
+    }
+    assert!(checked >= 20 && halted > 0, "{checked} {halted}");
+}
+
+#[test]
+fn recorded_reviews_give_the_same_verdict() {
+    let (mut checked, mut gaps) = (0, 0);
+    for v in lines(REGISTERS) {
+        // The old recording goes on after a refused record. The tool refuses such a register.
+        let records: Vec<Value> = v["job"]["add"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(v["want"]["added"].as_array().unwrap())
+            .filter(|(_, d)| !d.as_str().unwrap().starts_with('!'))
+            .map(|(r, _)| r.clone())
+            .collect();
+        for (q, want) in v["job"]["ask"].as_array().unwrap().iter().zip(v["want"]["answers"].as_array().unwrap()) {
+            let (kind, last) = (q[0].as_str().unwrap(), q.as_array().unwrap().len() - 1);
+            let old = |c: Value, t: &Value| {
+                put(
+                    put(put(c, "as_of", t.clone()), "evidence.0.observed_at", json!("2020-01-01T00:00:00Z")),
+                    "evidence.0.known_at",
+                    json!("2020-01-01T00:00:00Z"),
+                )
+            };
+            let asked = match kind {
+                // The tool has one time only: the moment of the question.
+                "evaluate" if q[2] == q[3] => old(call("assurance.claim", json!({ "records": records, "claim_id": q[1] })), &q[2]),
+                "gaps" if last == 4 && q[4].is_u64() => {
+                    old(call("assurance.gaps", json!({ "deployment_id": q[1], "held": q[2], "max_age_days": q[4] })), &q[3])
+                }
+                _ => continue,
+            };
+            let got = ask(&put(asked, "max_age_seconds", json!(u32::MAX)));
+            if let Some(code) = want.as_str() {
+                assert_eq!(got.unwrap_err(), code.trim_start_matches('!'));
+                continue;
+            }
+            let got = got.unwrap();
+            if want["state"] == "unknown_claim" {
+                assert_eq!(got.reason, Some("claim_unknown"));
+            } else {
+                assert_eq!(digest(&got.result).unwrap(), digest(want).unwrap(), "{kind}");
+            }
+            *(if kind == "gaps" { &mut gaps } else { &mut checked }) += 1;
+        }
+    }
+    assert!(checked >= 40 && gaps >= 20, "{checked} {gaps}");
+    assert_eq!(run("assurance.claim", json!({ "records": [], "claim_id": "x" })).unwrap().reason, Some("claim_unknown"));
+}

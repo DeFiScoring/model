@@ -1,0 +1,136 @@
+//! What a portfolio finally rests on: `dsi-risk`.
+use super::{Context, Outcome, input, json, whole};
+use dsi_finance::u256::U256;
+use dsi_replay::Result;
+use dsi_replay::rational::Rat;
+use dsi_risk::exposure::{self, Claim, Concentration, Holding, Reliance, Wraps};
+use dsi_risk::mechanics::dependency::{self, Link};
+use dsi_risk::mechanics::portfolio::{self, Amount, Position};
+use serde::Deserialize;
+use serde_json::{Value, json as object};
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Holdings {
+    holdings: Vec<Holding>,
+    wraps: Wraps,
+}
+pub(crate) fn look_through(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Holdings = input(v)?;
+    whole(&exposure::look_through(&q.holdings, &q.wraps)?)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Claims {
+    claims: Vec<Claim>,
+    backing: BTreeMap<String, Rat>,
+}
+pub(crate) fn reuse(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Claims = input(v)?;
+    let all = exposure::reuse(&q.claims, &q.backing);
+    let unknown = all.iter().any(|r| r.state == "backing_unknown");
+    let out = object!({ "pools": json(&all)? });
+    Ok(if unknown { Outcome::Partial(out, "backing_unknown") } else { Outcome::Calculated(out) })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reliances {
+    exposures: Vec<Reliance>,
+    upstreams: BTreeMap<String, String>,
+}
+pub(crate) fn common_oracle(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Reliances = input(v)?;
+    let all = exposure::common_oracle(&q.exposures, &q.upstreams)?;
+    let unknown = all.iter().any(|g| !g.independence_known);
+    let out = object!({ "groups": json(&all)? });
+    Ok(if unknown { Outcome::Partial(out, "upstream_unknown") } else { Outcome::Calculated(out) })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Shares {
+    values: Vec<Rat>,
+    unattributed: Rat,
+}
+pub(crate) fn concentration(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Shares = input(v)?;
+    match exposure::concentration(&q.values, &q.unattributed)? {
+        Concentration::Abstained { .. } => Ok(Outcome::Abstained("nothing_held")),
+        c => whole(&c),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Graph {
+    holdings: Vec<dependency::Holding>,
+    links: Vec<Link>,
+    incomplete: Vec<String>,
+}
+pub(crate) fn dependency(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Graph = input(v)?;
+    let out = json(&dependency::dependency_exposure(&q.holdings, &q.links, &q.incomplete)?)?;
+    Ok(if q.incomplete.is_empty() { Outcome::Calculated(out) } else { Outcome::Partial(out, "dependencies_not_fully_known") })
+}
+
+/// The engine ignores fields that it does not know, and a caller should hear of them.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Priced {
+    units: U256,
+    decimals: u32,
+    price: U256,
+    price_decimals: u32,
+}
+impl From<Priced> for Amount {
+    fn from(x: Priced) -> Self {
+        Self { units: x.units, decimals: x.decimals, price: x.price, price_decimals: x.price_decimals }
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Loan {
+    collateral: Vec<Priced>,
+    debts: Vec<Priced>,
+}
+fn amounts(xs: &[Priced]) -> Vec<Amount> {
+    xs.iter().map(|x| (*x).into()).collect()
+}
+pub(crate) fn loan_to_value(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Loan = input(v)?;
+    whole(&portfolio::loan_to_value(&amounts(&q.collateral), &amounts(&q.debts))?)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Counted {
+    amount: Priced,
+    factor: Rat,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Capacity {
+    collateral: Vec<Counted>,
+    debts: Vec<Priced>,
+    asset: Priced,
+}
+pub(crate) fn borrow_capacity(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Capacity = input(v)?;
+    let collateral: Vec<(Amount, Rat)> = q.collateral.into_iter().map(|c| (c.amount.into(), c.factor)).collect();
+    let units = portfolio::borrow_capacity(&collateral, &amounts(&q.debts), &q.asset.into())?;
+    Ok(Outcome::Calculated(object!({ "units": units.to_string() })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Factors {
+    positions: Vec<Position>,
+    shocks: BTreeMap<String, Rat>,
+}
+pub(crate) fn factor_loss(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Factors = input(v)?;
+    whole(&portfolio::factor_loss(&q.positions, &q.shocks)?)
+}
