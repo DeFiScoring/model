@@ -11,6 +11,7 @@ from ..core.canonical import loads, u16len
 from ..core.errors import DsiError, fail
 from ..core.git import read_blobs
 from ..core.state import store_dir
+from ..core.times import utc_ms
 from ..knowledge.release.exclusion import ExclusionList, exclusion_list
 from ..knowledge.release.store import open_release_store
 from ..retrieval.code_pool import code_pool
@@ -58,6 +59,11 @@ def _open_knowledge(file: str | Path, exclusion: Any, clock: Callable[[], float]
     k = read_json(file, "bad_knowledge_file")
     if not isinstance(k, dict) or not all(k.get(f) for f in _KNOWLEDGE) or set(k) - set(_KNOWLEDGE):
         fail("usage", "bad_knowledge_file", ", ".join(_KNOWLEDGE))
+    return open_knowledge(k, exclusion, clock)
+
+
+def open_knowledge(k: Mapping[str, Any], exclusion: Any, clock: Callable[[], float]) -> dict[str, Any]:
+    """The documents port of the retriever."""
     store = open_release_store(dir=k["dir"], watermark=k["watermark"], keyring=k["keyring"], channel=k["channel"], exclusion=exclusion, now=clock)
     return {"store": store, "purpose": k["purpose"], "audience": k["audience"]}
 
@@ -76,6 +82,7 @@ class Sources:
         self._stored: WordIndex | None = None
         self._whole: Any = None
         self._port: RetrievalEvidence | None = None
+        self._retriever: Any = None
         self._last: Any = None
         self.facts = create_repository_facts(index=self._index, clone=clone, exclusion=exclusion, now=now, extract_facts=extract_facts)
 
@@ -147,11 +154,26 @@ class Sources:
         self._stored = self._build(key)
         return choose()
 
+    def _over(self, pool: Any) -> Any:
+        return create_retriever(documents=self._documents, code=pool, exclusion=self._exclusion, config=self._config)
+
+    async def passages(self, *, query: str, as_of: str, release: Mapping[str, Any] | None, k: int) -> dict[str, Any]:
+        """The result of the retriever as it is, for a caller that applies its own rules."""
+        self._evidence(query)
+        return await self._retriever.search(query=query, revision=self._index["commit"], release=release, as_of=as_of, k=k)
+
+    def current(self, citations: Sequence[Mapping[str, Any]], *, as_of: str) -> dict[str, Any]:
+        """See Retriever.current(). Only the cited files are cut into passages again."""
+        paths = {c["path"] for c in citations if c["kind"] == "git"}
+        pool = code_pool(index=self._index, read=self._read, include=lambda p, _: p in paths)
+        return self._over(pool).current(citations, as_of=utc_ms(as_of))
+
     def _evidence(self, query: str) -> RetrievalEvidence:
         pool = self._code(query)
         if self._port is None or pool is not self._last:
-            retriever = create_retriever(documents=self._documents, code=pool, exclusion=self._exclusion, config=self._config)
-            self._port = create_retrieval_evidence(retriever=retriever, clone=self._clone, now=self._now, **({"limit": self._limit} if self._limit else {}))
+            self._retriever = self._over(pool)
+            self._port = create_retrieval_evidence(
+                retriever=self._retriever, clone=self._clone, now=self._now, **({"limit": self._limit} if self._limit else {}))
         self._last = pool
         return self._port
 
@@ -159,21 +181,22 @@ class Sources:
 def open_sources(
     *, clone: str | Path, repo: str, revision: str, release: str, exclusion_file: str | Path | None = None, knowledge_file: str | Path | None = None,
     env: Mapping[str, str] | None = None, clock: Callable[[], float], now: str, limit: int | None = None, config: Mapping[str, Any] | None = None,
-    use_cache: bool = True, tick: Callable[[], float] = lambda: time.perf_counter() * 1000, extract_facts: ExtractFacts | None = None,
+    use_cache: bool = True, documents: Any = None, tick: Callable[[], float] = lambda: time.perf_counter() * 1000, extract_facts: ExtractFacts | None = None,
 ) -> Sources:
     """Code is searched with the stored word index of search_cache.py, which is made on the first search of a revision.
 
     Research is never stored here: each search opens the signed release again and checks its revocations.
-    extract_facts: see create_repository_facts().
+    extract_facts: see create_repository_facts(). documents: from open_knowledge(), in place of knowledge_file.
     """
     timing: dict[str, float] = {}
     exclusion = exclusion_for(exclusion_file, env)
-    if release != "none" and not knowledge_file:
+    if release != "none" and not knowledge_file and documents is None:
         fail("unavailable", "release_store_required", "pass --knowledge FILE")
     dir, t = store_dir("code-index", env), tick()
     built = load_index(dir, repo, revision)
     timing["load_index"] = tick() - t
-    documents = None if release == "none" or knowledge_file is None else _open_knowledge(knowledge_file, exclusion, clock)
+    if release != "none" and knowledge_file:
+        documents = _open_knowledge(knowledge_file, exclusion, clock)
     return Sources(
         clone=clone, dir=dir, built=built, documents=documents, exclusion=exclusion, now=now, limit=limit, config=config, use_cache=use_cache, tick=tick,
         timing=timing, extract_facts=extract_facts,

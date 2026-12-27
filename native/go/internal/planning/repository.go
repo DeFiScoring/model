@@ -14,6 +14,7 @@ import (
 
 	"github.com/DeFiScoring/model/native/go/internal/githubsnapshot"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
+	"github.com/DeFiScoring/model/native/go/internal/index"
 	"github.com/DeFiScoring/model/native/go/internal/jsre"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -24,11 +25,17 @@ const FactsSchema = "dsi.planning-facts.v1"
 
 const maxFileBytes = 512 * 1024
 
-var never = jsre.Compile(`^(?:test/)?evaluation/|^native/python/eval/|(?:^|/)(?:heldout|held-out|holdout|eval-answers|blind|node_modules|vendor)/|(?:^|/)(?:\.env|\.dev\.vars|\.npmrc|answer-key)|\.(?:pem|key|p12)$`, "i")
+var never = jsre.Compile(`(?:^|/)(?:node_modules|vendor)/|(?:^|/)(?:\.env|\.dev\.vars|\.npmrc)|\.(?:pem|key|p12)$`, "i")
+
+// restricted are the evaluation content and the secrets as the code index (#9) names them, so that both leave out the same files.
+var restricted = index.DefaultPolicy().Restricted()
 
 // Excluded tells whether planning never reads a path. Evaluation content and secrets never reach a plan, with or without an
 // index. A different spelling is no way in.
-func Excluded(path string) bool { return never.Test(shadow(path)) }
+func Excluded(path string) bool {
+	path = shadow(path)
+	return never.Test(path) || slices.ContainsFunc(restricted, func(r *jsre.RE) bool { return r.Test(path) })
+}
 
 var codeFile = jsre.Compile(`\.(?:mjs|cjs|js|ts|jsx|tsx)$`, "")
 var testFile = jsre.Compile(`(?:^|/)(?:tests?|__tests__)/|\.(?:test|spec)\.[a-z]+$`, "")

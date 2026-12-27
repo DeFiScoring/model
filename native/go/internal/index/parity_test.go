@@ -59,15 +59,21 @@ func TestFactsEqualTheFirstImplementation(t *testing.T) {
 	}
 }
 
-// firstPolicy is the digest of the policy without the one rule that the first implementation does not have.
+// firstHeldout are the rules of the first implementation for evaluation content.
+var firstHeldout = []string{
+	"^(?:test/)?(?:evaluation|evals?)/", "^(?:apps|libs|packages|pkg)/(?:[^/]+/)?(?:evaluation|evals?)/",
+	"(?:^|/)(?:held[-_]?out|holdouts?|answers|answer[_-]keys?|eval[_-]answers|blind)/", "^tools/intel/bench/", "^tools/intel/replay/data/",
+	"(?:^|/)answer[_-]keys?(?:[^/a-z][^/]*)?$",
+}
+
+// firstPolicy is the digest of the policy with the rules of the first implementation.
 func firstPolicy(t *testing.T) string {
 	t.Helper()
 	p := DefaultPolicy()
-	rules := &p.Exclude[0].Patterns
-	n := len(*rules)
-	if *rules = slices.DeleteFunc(*rules, func(r string) bool { return r == "^native/python/eval/" }); len(*rules) != n-1 {
-		t.Fatal("the rule is not there")
+	if p.Exclude[0].Reason != "restricted-heldout" {
+		t.Fatal("the first rule is another one")
 	}
+	p.Exclude[0].Patterns = firstHeldout
 	return wire.MustDigest(p)
 }
 
@@ -206,6 +212,50 @@ func TestFastRulesFindWhatTheExpressionsFind(t *testing.T) {
 type foundAt struct {
 	value string
 	at    int
+}
+
+// The rules spell out "but not below src or docs", because the fast engine knows no exception. Here the same is said in plain code.
+func TestEvaluationFoldersInPlainWords(t *testing.T) {
+	t.Parallel()
+	first := []*jsre.RE{}
+	for _, p := range firstHeldout {
+		first = append(first, jsre.Compile(p, "i"))
+	}
+	rules, err := DefaultPolicy().Compile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rand.New(rand.NewPCG(5, 6))
+	names := []string{"src", "SRC", "s", "sr", "sx", "srx", "srcs", "docs", "Docs", "d", "do", "doc", "dx", "dox", "docx", "docs2", "x", "test", "pkg", "apps", "evaluation", "evaluation", "Evaluation", "evals", "eval", "evaluations", "evaluator"}
+	seen := map[bool]int{}
+	for range 20_000 {
+		parts := []string{}
+		for range 1 + r.IntN(4) {
+			parts = append(parts, names[r.IntN(len(names))])
+		}
+		path, want := strings.Join(parts, "/")+"/a.js", false
+		for i, s := range parts {
+			parent := ""
+			if i > 0 {
+				parent = strings.ToLower(parts[i-1])
+			}
+			switch strings.ToLower(s) {
+			case "eval", "evals", "evaluations":
+				want = true
+			case "evaluation":
+				want = want || parent != "src" && (parent != "docs" || i > 1)
+			}
+		}
+		old := slices.ContainsFunc(first, func(p *jsre.RE) bool { return p.Test(path) })
+		got := rules.Excluded(gitread.Entry{ValidPath: true, Mode: "100644", Type: "blob", Path: path, Bytes: 1}) == "restricted-heldout"
+		if got != (want || old) {
+			t.Fatal(path, got)
+		}
+		seen[want]++
+	}
+	if seen[true] < 1000 || seen[false] < 1000 {
+		t.Error("the paths are too poor", seen)
+	}
 }
 
 func TestBothPatternEnginesAgree(t *testing.T) {
