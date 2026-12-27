@@ -60,6 +60,7 @@ Only with `host`:
 |---|---|---|
 | `decision.verify` | `request`, `envelope` | Who decided and how strong that is. It permits no effect |
 | `decision.objection` | `request`, `envelope` | The same for a signed `deny`, also after a stop, a restart or its expiry. Any other outcome is refused. A new trust policy or a withdrawal still ends it |
+| `reviewer.standing` | `reviewer` | `active` and `trust_epoch`, while this reviewer can still decide. Otherwise `reviewer_unknown`, `reviewer_withdrawn` (also if another account of the same person is withdrawn) or `key_withdrawn` (no key counts now) |
 | `operation.begin` | `request`, `envelope`, `asks` | `state`. Only `started` has a `ticket`, and only a ticket permits the effect |
 | `operation.confirm`, `operation.check` | `ticket` | `confirmed`, `active`. Ask right before the effect |
 | `operation.finish` | `ticket`, `state`, `result_digest`, `code` | The recorded `state` |
@@ -70,6 +71,10 @@ Only with `host`:
 A stop, a withdrawal, a restart, a change of the clock and a new trust policy have no command here. They are in [the runbook](RUNBOOK.md).
 
 A session ends when the key that opened it expires or is withdrawn, or when a new trust policy is adopted. Running work gets `session_key_revoked` or `trust_policy_changed` from the next `check`.
+
+`reviewer.standing` is for choosing a reviewer. Whether an approval still counts is another question: `decision.verify` answers it before the effect, and `operation.standing` afterwards. They also notice a withdrawn key or approval.
+
+**Nobody approves their own work through a second account.** Name everybody who made it in `authors`. The trust policy says which accounts belong to one person (`identity`), and the reviewer is refused as `reviewer_is_author`. An author without a registration is refused as `author_unknown`. A message cannot say who is behind an account.
 
 `op_key` is the digest of `operation`, `audience`, `task_id`, `repo`, `revision`, `input_digest` and `patch_digest`. It does not name the reviewer, so two reviews of one patch share it unless `input_digest` differs. Keep the `op_key` of each started operation: `operation.reconcile` needs it.
 
