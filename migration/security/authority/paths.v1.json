@@ -277,6 +277,22 @@
    "open": null
   },
   {
+   "file": "native/python/dsi_intelligence/model_registry/command.py",
+   "owner": 210,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "It carries the decisions of decisions.py."
+  },
+  {
+   "file": "native/python/dsi_intelligence/model_registry/decisions.py",
+   "owner": 210,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "It asks for model_admit and model_qualify. The authority has neither, so it refuses every admission and qualification of a model."
+  },
+  {
    "file": "native/python/eval/dsi_eval/protocol/record.py",
    "owner": 126,
    "needs": "report",
