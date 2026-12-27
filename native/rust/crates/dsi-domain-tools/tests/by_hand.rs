@@ -39,10 +39,11 @@ fn positions_that_share_a_feed_fail_together() {
 fn a_reserve_that_nobody_checked_gives_a_range() {
     let one =
         |id: &str, value: &str, haircut: &str, verified: bool| json!({ "id": id, "value": value, "haircut": haircut, "verified": verified, "liquid": true });
-    let r =
-        result("stress.stablecoin_backing", json!({ "reserves": [one("bills", "90", "0.1", true), one("loan", "40", "0.5", false)], "liabilities": "100" }));
+    let q = |reserves: Value| json!({ "reserves": reserves, "liabilities": "100" });
+    let r = partial("stress.stablecoin_backing", q(json!([one("bills", "90", "0.1", true), one("loan", "40", "0.5", false)])), "reserves_not_verified");
     // 90*0.9 = 81 is sure, and 40*0.5 = 20 more is possible.
     assert_eq!((&r["ratio"]["lower"], &r["ratio"]["upper"], &r["state"]), (&json!("81/100"), &json!("101/100"), &json!("unknown")));
+    assert_eq!(result("stress.stablecoin_backing", q(json!([one("bills", "90", "0.1", true)])))["state"], "short");
 }
 
 #[test]
@@ -50,8 +51,9 @@ fn only_the_bids_above_the_limit_pay() {
     let level = |price: &str, size: &str| json!({ "price": price, "size": size });
     let book = json!([level("99", "5"), level("90", "100"), level("100", "5")]);
     let q = |levels: Value| json!({ "levels": levels, "quantity": "12", "reference": "100", "limit": "95" });
-    let r = result("liquidity.depth", q(book));
+    let r = partial("liquidity.depth", q(book.clone()), "book_exhausted");
     assert_eq!((&r["filled"], &r["unfilled"], &r["proceeds"]), (&json!("10"), &json!("2"), &json!("995")));
+    assert_eq!(result("liquidity.depth", put(q(book), "quantity", json!("10")))["unfilled"], "0", "just enough");
     abstains("liquidity.depth", q(json!([])), "no_depth_recorded");
 }
 
@@ -434,4 +436,33 @@ fn an_unread_price_decides_nothing_and_an_old_one_only_for_the_contract() {
     let mut silent = q(value("125000000000", json!(T - 10)));
     silent["searched"][0]["answered"] = json!(false);
     assert_eq!(partial("exposure.positions", silent, "values_not_read")["current"]["unanswered"], json!(["comet"]));
+}
+
+#[test]
+fn what_nobody_explains_is_only_a_part_of_an_answer() {
+    let shares = |unknown: &str| json!({ "values": ["60", "20"], "unattributed": unknown });
+    // 0.6 and 0.2, and the other 0.2 are either dust or belong to the largest: 0.36 + 0.04, or 0.64 + 0.04.
+    let r = partial("exposure.concentration", shares("20"), "owners_not_known");
+    assert_eq!((&r["lower"], &r["upper"]), (&json!("2/5"), &json!("17/25")));
+    assert_eq!(result("exposure.concentration", shares("0"))["lower"], "5/8");
+
+    let held = json!([{ "holder": "h", "asset": "w", "value": "100", "backs": null }]);
+    let q = |part: &str| json!({ "holdings": held, "wraps": { "w": [{ "underlying": "u", "share": part }] } });
+    let r = partial("exposure.look_through", q("0.7"), "backing_not_explained");
+    assert_eq!(r["by_underlying"], json!({ "u": "70", "unresolved:w": "30" }));
+    assert_eq!(result("exposure.look_through", q("1"))["by_underlying"], json!({ "u": "100" }));
+}
+
+#[test]
+fn a_shortfall_that_is_a_range_is_only_a_part_of_an_answer() {
+    // Nothing is sold while liquidations are paused. 100 are owed, and 10 units have bids for 5 at 9 and 5 at 1.
+    let q = |second: &str| {
+        let bids = json!([{ "price": "9", "size": "5" }, { "price": second, "size": "5" }]);
+        let account = json!({ "id": "a", "debt": "100", "collateral": { "x": { "quantity": "10", "threshold": "0.8" } } });
+        json!({ "assets": { "x": { "price": "9", "oracle": "feed", "bids": bids } }, "oracles": { "feed": "live" }, "accounts": [account],
+            "shock": { "prices": {}, "depth_lost": "0" }, "close_factor": "0.5", "bonus": "0.1", "liquidations_paused": true, "max_rounds": 5, "min_repay": "1" })
+    };
+    let r = partial("stress.liquidation_cascade", q("1"), "shortfall_is_a_range");
+    assert_eq!(r["shortfall"]["bounds"], json!({ "lower": "10", "upper": "50" }));
+    assert_eq!(result("stress.liquidation_cascade", q("9"))["shortfall"]["value"], "10");
 }

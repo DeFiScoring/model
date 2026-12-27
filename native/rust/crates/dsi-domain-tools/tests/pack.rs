@@ -45,6 +45,22 @@ fn objects(v: &Value, at: &str, out: &mut Vec<String>) {
     }
 }
 
+/// Fields that may be left out. A map has names and no fields. The records of an assurance claim and the messages of a replay
+/// have their own format, which their engine reads. A mark that is left out counts as not seen, and a price as missing.
+const OPTIONAL: [(&str, &str); 11] = [
+    ("assurance.claim", "/records/#"),
+    ("assurance.gaps", "/held"),
+    ("chain.finality", "/marks"),
+    ("chain.replay", "/messages/#"),
+    ("exposure.common_oracle", "/upstreams"),
+    ("exposure.factor_loss", "/positions/#/factors"),
+    ("exposure.look_through", "/wraps"),
+    ("exposure.reuse", "/backing"),
+    ("lending.aave.accounts", "/snapshot/accounts/#/legs/#"),
+    ("lending.aave.accounts", "/snapshot/accounts/#/legs/#/price"),
+    ("stress.liquidation_cascade", "/accounts/#/collateral"),
+];
+
 #[test]
 fn no_method_ignores_a_field_or_guesses_a_missing_one() {
     let build = Build { version: "0.1.0".into(), digest: "b".repeat(64) };
@@ -63,6 +79,15 @@ fn no_method_ignores_a_field_or_guesses_a_missing_one() {
         for path in at {
             if !refused(&|v| v.pointer_mut(&path).unwrap()["surprise"] = json!(1)) {
                 wrong.insert(format!("{method}: takes an unknown field at '{path}'"));
+            }
+            let place = path.split('/').map(|s| if s.parse::<usize>().is_ok() { "#" } else { s }).collect::<Vec<_>>().join("/");
+            if OPTIONAL.contains(&(method, place.as_str())) {
+                continue;
+            }
+            for k in q["input"].pointer(&path).unwrap().as_object().unwrap().keys() {
+                if !refused(&|v| drop(v.pointer_mut(&path).unwrap().as_object_mut().unwrap().remove(k))) {
+                    wrong.insert(format!("{method}: does not miss '{k}' at '{place}'"));
+                }
             }
         }
         for k in q["input"].as_object().unwrap().keys() {

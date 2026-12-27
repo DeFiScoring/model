@@ -93,7 +93,7 @@ fn clearing(nodes: usize) -> Value {
     call("stress.clearing", None, json!({ "nodes": (0..nodes).map(name).collect::<Vec<_>>(), "assets": assets, "owes": owes }))
 }
 fn look_through(holdings: usize) -> Value {
-    let one = |i: usize| json!({ "holder": format!("h{}", i % 5), "asset": format!("t{}", i % 97), "value": format!("{}.5", i + 1) });
+    let one = |i: usize| json!({ "holder": format!("h{}", i % 5), "asset": format!("t{}", i % 97), "value": format!("{}.5", i + 1), "backs": null });
     call("exposure.look_through", None, json!({ "holdings": (0..holdings).map(one).collect::<Vec<_>>(), "wraps": {} }))
 }
 /// Highest resident memory of this process so far, in KiB.

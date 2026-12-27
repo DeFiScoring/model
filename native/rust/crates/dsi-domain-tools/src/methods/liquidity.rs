@@ -1,5 +1,5 @@
 //! What a market or a queue can really pay out, and what a bridge holds: `dsi-risk`.
-use super::{Context, Outcome, input, json, whole};
+use super::{Context, Outcome, input, json, part_if, whole};
 use dsi_finance::u256::U256;
 use dsi_replay::rational::Rat;
 use dsi_replay::{Error, Result};
@@ -20,7 +20,7 @@ struct Book {
 pub(crate) fn depth(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Book = input(v)?;
     let out = liquidity::executable(&q.levels, &q.quantity, &q.reference, &q.limit)?;
-    if out.state == "no_depth_recorded" { Ok(Outcome::Abstained("no_depth_recorded")) } else { whole(&out) }
+    if out.state == "no_depth_recorded" { Ok(Outcome::Abstained("no_depth_recorded")) } else { part_if(out.state == "partial", "book_exhausted", &out) }
 }
 
 #[derive(Deserialize)]

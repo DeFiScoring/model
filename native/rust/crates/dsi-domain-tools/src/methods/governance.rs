@@ -1,5 +1,5 @@
 //! Who can change a contract and when, and what a review still covers: `dsi-risk` and `dsi-assurance`.
-use super::{Context, Outcome, input, json, whole};
+use super::{Context, Outcome, input, json, stated, whole};
 use dsi_assurance::checklist::gap_report;
 use dsi_assurance::evaluate::evaluate;
 use dsi_assurance::records::Register;
@@ -17,6 +17,7 @@ struct Lock {
 }
 pub(crate) fn timelock(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Lock = input(v)?;
+    stated(&v["operation"], &["scheduled_at", "executed_at", "cancelled_at"])?;
     let now = u64::try_from(c.seconds()).map_err(|_| Error::usage("as_of_malformed"))?;
     let (stage, ready_at) = governance::operation_state(&q.operation, now, q.min_delay)?;
     Ok(Outcome::Calculated(object!({ "stage": json(&stage)?, "ready_at": ready_at })))

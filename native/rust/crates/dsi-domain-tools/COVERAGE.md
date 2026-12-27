@@ -32,8 +32,8 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 | `exposure.loan_to_value` | 1 | own definition | - | - | Python of #112, 60 |
 | `exposure.borrow_capacity` | 1 | own definition | Caps, isolation mode | - | Python of #112, 60 |
 | `exposure.factor_loss` | 1 | own definition | Estimated correlation: the factors are stated | - | Python of #112, 60 |
-| `exposure.look_through` | 1 | own definition | Reserves that nobody marked as such | The rest of a wrapper is `unresolved` | oracle of #125, 47 |
-| `exposure.concentration` | 1 | own definition | - | Nothing held. An unknown owner gives a range | oracle of #125, 47, together with the one above |
+| `exposure.look_through` | 1 | own definition | Reserves that nobody marked as such | A wrapper that nothing explains fully gives a part (`backing_not_explained`) | oracle of #125, 47 |
+| `exposure.concentration` | 1 | own definition | - | Nothing held. An unknown owner gives a part with a range (`owners_not_known`) | oracle of #125, 47, together with the one above |
 | `exposure.reuse` | 1 | own definition | - | Unknown backing gives a part | by hand |
 | `exposure.common_oracle` | 1 | own definition | - | An unknown upstream gives a part | by hand |
 | `exposure.dependency` | 1 | own definition | Links that nobody listed | A list that is not complete gives a part | Python of #112, 60 |
@@ -49,7 +49,7 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 | `liquidity.reserve_value` | 1 | uniswap/v2-core | Pools with another curve | - | by hand |
 | `liquidity.stable_swap` | 1 | curve-contract `574f4402` | A ramp of the amplification, crypto pools | Overflow | Python of #112, 60, within the last units of the iteration |
 | `liquidity.range_position` | 1 | uniswap/v3-core `5ea68a77` | Swaps across ticks, fees that were not collected, hooks of v4 | Overflow | Python of #112, 60 |
-| `liquidity.depth` | 1 | own definition | Bids that nobody recorded | No bid recorded | by hand |
+| `liquidity.depth` | 1 | own definition | Bids that nobody recorded | No bid recorded. Too few bids give a part (`book_exhausted`) | by hand |
 | `liquidity.withdrawal_queue` | 1 | lidofinance/core `7f496389` | Several rates in one batch | Overflow | Python of #112, 60 |
 | `shares.vault` | 1 | OpenZeppelin 5.4.0 (ERC-4626) | Performance fees | Overflow | Python of #112, 60, and by hand |
 | `shares.vault_with_fees` | 1 | openzeppelin-contracts `c64a1edb`, example | Fees that stay in the vault | Overflow | Python of #112, 60, and by hand |
@@ -68,11 +68,11 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 
 | Method | Version | Rule read in | Not covered | No whole number when | Independent check |
 |---|---|---|---|---|---|
-| `stress.liquidation_cascade` | 1 | own definition | Behaviour outside the stated rule | `not_converged` gives a part, a shortfall can be a range | oracle of #125, 46. Weaker evidence: that reference was not written blind |
+| `stress.liquidation_cascade` | 1 | own definition | Behaviour outside the stated rule | `not_converged` and `shortfall_is_a_range` give a part | oracle of #125, 46. Weaker evidence: that reference was not written blind |
 | `stress.forced_selling` | 1 | own definition | More than one asset | `book_exhausted` and `not_converged` give a part | oracle of #125, 46, and by hand |
 | `stress.clearing` | 1 | own definition (Eisenberg and Noe) | Costs of a default, several dates | No single solution | Python of #112, 60 |
 | `stress.redemption_run` | 1 | own definition | - | - | Python of #112, 60 |
-| `stress.stablecoin_backing` | 1 | own definition | Coins that back themselves, coins with debt auctions | A reserve that nobody checked gives a range | by hand |
+| `stress.stablecoin_backing` | 1 | own definition | Coins that back themselves, coins with debt auctions | A reserve that nobody checked gives a part with a range (`reserves_not_verified`) | by hand |
 | `stress.peg_module` | 1 | dss-psm `7d717d88` | The debt ceiling | Overflow | Python of #112, 60 |
 
 ## Chains
