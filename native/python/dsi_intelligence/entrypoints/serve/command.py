@@ -1,13 +1,16 @@
 """`dsi-intelligence serve`: answers the shared process protocol on standard input and output.
 
-One command, `cli.run`: input dsi.cli-call.v1 {command, argv}, output dsi.cli-result.v1 {exit, stdout, stderr}. The caller
+`cli.run` runs a command of this program: input dsi.cli-call.v1 {command, argv}, output dsi.cli-result.v1 {exit, stdout, stderr}. The caller
 sets the working directory and the environment. A message authorizes nothing: a command checks the same as at the prompt.
+
+Three commands read for another program and return data: see assistant/service.py.
 """
 
 from __future__ import annotations
 
 import contextlib
 import io as streams
+import os
 import sys
 from collections.abc import Sequence
 from typing import Any
@@ -62,9 +65,13 @@ def cli_run(value: Any) -> dict[str, Any]:
 
 
 def answer(request: dict[str, Any]) -> Any:
-    if request["command"] != "cli.run":
+    if request["command"] == "cli.run":
+        return cli_run(request["input"])
+    from ...assistant import service
+
+    if request["command"] not in service.METHODS:
         fail("usage", "unknown_command")
-    return cli_run(request["input"])
+    return service.answer(request["command"], request["input"], env=os.environ)
 
 
 def run(argv: Sequence[str], io: Any) -> int:
