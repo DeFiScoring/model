@@ -80,6 +80,18 @@ A session ends when the key that opened it expires or is withdrawn, or when a ne
 
 Rust owns the write lease. The Go scheduler keeps the waiting line and the worktree, and asks `lease.accept` immediately before it takes output over.
 
+## Steps on GitHub
+
+The owner decided that a person approves each step of a lifecycle on GitHub. So each of these is an operation of its own: `create_branch`, `push_commit`, `create_draft_pull`, `request_reviewers`, `create_comment`, `rerun_checks`, `create_draft_release`, `delete_draft_release`, `close_pull` and `delete_branch`. All of them still reach only the simulated GitHub, `github-mock`.
+
+1. A session with the role `pr-submitter` and the purpose `submit` describes the step in a `dsi.permission.v1`: the operation, the tool `github-lifecycle`, the host `github-mock`, and one public input. That input is the digest of everything that defines the step, so of its arguments, the revision and the attempt.
+2. A person signs a `human-approval` for the audience `operations`. Its subject has the kind `permission`, and its digest is that of the permission without `id`, times and `approval_digest`.
+3. The host calls `operation.begin` with that envelope, then `authorize` and `redeem` with the envelope as `approval`, and at the end `operation.finish`.
+
+One signature permits one step once. A second attempt, another step or other arguments need a new one. A trust policy that does not name a step refuses it with `operation_not_enabled`. A capability policy that would let a step or `pr_submit` out without an approval is refused whole (`operation-approval`). A signature lasts as long as the trust policy says for that step.
+
+`task_effect`, a write of a task outside its worktree, has no operation. It stays refused.
+
 ## Tests
 
 `tests/vectors.rs` compares against known answers in `tests/data/`. They were recorded by running the JavaScript at the revision above. Each file holds the input beside the answer, so a case can be replayed against that revision at any time.
@@ -90,7 +102,7 @@ Rust owns the write lease. The Go scheduler keeps the waiting line and the workt
 | `strings` | 90 | Timestamps, identifiers, relative paths |
 | `contracts` | 2,201 | Verdict on permissions, decisions and receipts after edits. |
 | `signatures` | 85 | Signature bytes, envelope bytes, public keys, the code of every refused approval and decision |
-| `policies` | 50 | Problems of edited capability and trust policies |
+| `policies` | 50 | Problems of edited capability and trust policies. The digest of the policy was taken again with the JavaScript when the steps on GitHub were added |
 | `redaction` | 662 | Redacted text, class and detectors. The test assembles each text, so the file holds nothing that looks like a secret |
 | `untrusted` | 37 | Signals, and refusals of proposals |
 

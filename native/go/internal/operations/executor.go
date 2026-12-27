@@ -173,8 +173,8 @@ const PurposeOperate = "plan"
 // sendMS is the time for one request to the service.
 const sendMS = 60_000
 
-// authorize asks for a grant for exactly this attempt. The policy of the real service (#114) has none of these operations yet, so it
-// refuses each one with operation_unknown, and the workflow stops for a person.
+// authorize asks for a grant for exactly this attempt. The real service (#114) lets only the role pr-submitter ask for them, and
+// only with the signature of a person for exactly this step. The engine does not carry one yet, so each is refused and the workflow stops.
 func (x *Executor) authorize(ctx context.Context, v *View, key string, kind Kind, args Args, attempt int, epoch int64) (bridge.Grant, error) {
 	input, err := wire.Digest(args)
 	if err != nil {

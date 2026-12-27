@@ -96,7 +96,8 @@ These vectors found one mistake in the port: the expression engine counts `é` a
   ```
 
 - A tree for the runner leaves out evaluation content by the rule of the runner, which is `is_evaluation` in `dsi-isolation` from `5446642`. An older runner refuses a commit with such a folder with `tree_mismatch`. The rule holds back `src/evaluation/` too, which the code index shows. So a job cannot run tests that need such a folder.
-- The policy of the authority has no operation for `task_effect` or for the effects of the lifecycle, such as `push_commit`. The real service refuses them with `operation_unknown`, so with it `Job.Effect` never acts and a lifecycle stops for a person. Go does not map them to another operation. That is a decision for #114.
+- A person approves each effect of the lifecycle, such as `push_commit`. That is the decision of the owner for #114. The real service lets only the role `pr-submitter` ask, with a signature for exactly that step ([how](../../migration/security/authority/README.md#steps-on-github)). The engine neither has that role nor collects the signature yet, so the service refuses with `operation_not_allowed` and a lifecycle stops for a person.
+- The policy has no operation for `task_effect`. The real service refuses it with `operation_unknown`, so with it `Job.Effect` never acts. Go does not map it to another operation.
 - A withdrawn signing key or a new trust policy ends every session that depends on it. After a new policy each actor opens a new one.
 - Go asks `reviewer.standing` before it chooses or keeps a reviewer who has not answered. Only a clear answer that an account cannot review replaces a reviewer. A halt or a silent service stops the step.
 - `repair` uses the real service when its host names one, see [Connect the authority](#connect-the-authority). The lifecycle and the workbench have no such command yet. A host connects them in code, with `bridge.Remote` and `operations.Connect`.
