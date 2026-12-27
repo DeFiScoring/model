@@ -5,6 +5,8 @@ package worktree
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +114,36 @@ func TestJobsInTheRealJail(t *testing.T) {
 	if open, _ := s.Command("status")["open"].([]any); len(open) != 0 {
 		t.Error("work is still open at the authority", open)
 	}
+}
+
+// Go and the runner leave out the same paths of the shared list. One path more or less would be another tree, which the runner refuses.
+func TestTheRealJailHoldsNoPathOfTheSharedList(t *testing.T) {
+	t.Parallel()
+	held, open := sharedList(t)
+	files := map[string]string{}
+	for _, p := range held {
+		files[p] = "canary"
+	}
+	for _, p := range open {
+		files[p] = "fine"
+	}
+	repo, _, shas := synthetic(t, files)
+	s := servicetest.New(t)
+	v, err := s.Remote("worker").Open(bg, bridge.Opening{Actor: servicetest.Verifier, Purpose: "verify", Task: "task.a", TTLMS: 600_000})
+	check(t, err)
+	base, err := ReadRevision(bg, repo, shas[0], nil)
+	check(t, err)
+	got, err := Check(bg, s.Runner(repo.Dir), v, base, nil, jailed(`list() { for f in "$1"/*; do if [ -d "$f" ]; then (list "$f"); else echo "$f:$(cat "$f")"; fi; done; }; list .`), nil)
+	check(t, err)
+	check(t, got.Err())
+	lines := strings.Fields(got.Stdout)
+	slices.Sort(lines)
+	want := []string{}
+	for _, p := range open {
+		want = append(want, "./"+p+":fine")
+	}
+	slices.Sort(want)
+	equal(t, lines, want)
 }
 
 func TestAHaltEndsAJobInTheRealJail(t *testing.T) {

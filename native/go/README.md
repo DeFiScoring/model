@@ -95,6 +95,7 @@ These vectors found one mistake in the port: the expression engine counts `é` a
   sudo env PATH="$PATH" DSI_AUTHORITY_BIN=/path/to/dsi-authority DSI_ISOLATION_BIN=/path/to/dsi-isolation DSI_ISOLATION_DIGEST=RUNNER_DIGEST go test -tags authority,isolation ./internal/worktree
   ```
 
+- A tree for the runner leaves out evaluation content by the rule of the runner, which is `is_evaluation` in `dsi-isolation` from `ae01765`. An older runner refuses a commit with such a folder with `tree_mismatch`. The rule holds back `src/evaluation/` too, which the code index shows. So a job cannot run tests that need such a folder.
 - The policy of the authority has no operation for `task_effect` or for the effects of the lifecycle, such as `push_commit`. The real service refuses them with `operation_unknown`, so with it `Job.Effect` never acts and a lifecycle stops for a person. Go does not map them to another operation. That is a decision for #114.
 - A withdrawn signing key or a new trust policy ends every session that depends on it. After a new policy each actor opens a new one.
 - Go asks `reviewer.standing` before it chooses or keeps a reviewer who has not answered. Only a clear answer that an account cannot review replaces a reviewer. A halt or a silent service stops the step.

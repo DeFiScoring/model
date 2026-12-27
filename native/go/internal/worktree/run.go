@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -19,16 +20,30 @@ import (
 // execute anything and asks for none.
 const RunCommand = "run"
 
-// hidden are folders with answers that no agent may see. The runner leaves out the same ones, or the digests of the trees differ.
-var hidden = []string{"heldout", "held-out", "holdout", "eval-answers", "blind"}
+// evaluation names the paths with cases or answers that no agent may see. They are the rules of the runner (is_evaluation in dsi-isolation),
+// word for word, for lower case. With any other rule the digests of the trees differ, and the runner refuses the job.
+var evaluation = regexp.MustCompile(`(^|/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?|answers|answer[-_]keys?)/` +
+	`|(^|/)answer-key[^/]*$|(^|/)(answer_keys?|eval[-_]answers)([^/a-z][^/]*)?$` +
+	`|(^|/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?[0-9]+|sets?|data|cases?)/` +
+	`|^tools/intel/(bench|replay/data)/`)
 
-// Hidden tells whether a path is left out of every tree, at any depth or because it is below one of the folders of the host.
+// lower changes ASCII letters only, as the runner does. Another letter that looks the same is another name.
+func lower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// Hidden tells whether a path is left out of every tree, because of its name or because it is below one of the folders of the host.
 func Hidden(p string, leaveOut []string) bool {
-	return slices.ContainsFunc(strings.Split(p, "/"), func(s string) bool { return slices.Contains(hidden, strings.ToLower(s)) }) ||
-		slices.ContainsFunc(leaveOut, func(f string) bool {
-			f = strings.TrimSuffix(f, "/")
-			return p == f || strings.HasPrefix(p, f+"/")
-		})
+	return evaluation.MatchString(lower(strings.TrimPrefix(p, "docs/evaluation/"))) || slices.ContainsFunc(leaveOut, func(f string) bool {
+		f = strings.TrimSuffix(f, "/")
+		return p == f || strings.HasPrefix(p, f+"/")
+	})
 }
 
 // Command is one program with its arguments, and never a shell line. The program is a full path inside the jail.
