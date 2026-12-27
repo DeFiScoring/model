@@ -66,6 +66,8 @@ A pass approves nothing and qualifies nothing. A person reviews and merges.
 python3 migration/stack/scenarios.py --dsi PREFIX/bin/dsi
 ```
 
+`review.py` is ready for the scenario "a failing test becomes a repair, an independent receipt and a draft for a person". It probes the jail, has `dsi-review` run hidden cases with Node inside it, and builds the draft in a process without a key. The scenario itself waits until `dsi repair` can ask the authority of Rust (#123). It needs root on a machine that can be thrown away.
+
 Two more are inside one part, so named tests of that part show them (`SHOWN_BY` in `report.py`). They count only when every named test passed in the same rehearsal:
 
 | Scenario | Tests |
