@@ -26,9 +26,10 @@ pub enum Audience {
 pub const WORKER_COMMANDS: [&str; 11] =
     ["status", "explain", "session.open", "authorize", "redeem", "check", "settle", "lease.acquire", "lease.renew", "lease.release", "lease.accept"];
 /// The further commands of [`Audience::Host`].
-pub const HOST_COMMANDS: [&str; 9] = [
+pub const HOST_COMMANDS: [&str; 10] = [
     "decision.verify",
     "decision.objection",
+    "reviewer.standing",
     "operation.begin",
     "operation.confirm",
     "operation.check",
@@ -189,6 +190,7 @@ impl<'a> Service<'a> {
     fn operation(&self, command: &str, v: &Value) -> Result<Value> {
         let keys: &[&str] = match command {
             "decision.verify" | "decision.objection" => &["request", "envelope"],
+            "reviewer.standing" => &["reviewer"],
             "operation.begin" => &["request", "envelope", "asks"],
             "operation.confirm" | "operation.check" => &["ticket"],
             "operation.finish" => &["ticket", "state", "result_digest", "code"],
@@ -206,6 +208,11 @@ impl<'a> Service<'a> {
         match command {
             "decision.verify" => self.ledger.verify(&v["envelope"], asked(v).as_ref()).map(|a| accepted(&a)).map_err(error),
             "decision.objection" => self.ledger.objection(&v["envelope"], asked(v).as_ref()).map(|a| accepted(&a)).map_err(error),
+            "reviewer.standing" => {
+                let id = word(v, "reviewer")?;
+                let yes = || json!({ "reviewer": id, "active": true, "trust_epoch": self.ledger.trust().epoch });
+                self.ledger.reviewer_problem(id).map_or_else(|| Ok(yes()), |code| Err(error(code)))
+            }
             "operation.begin" => {
                 let asks = v["asks"].as_bool().ok_or_else(malformed)?;
                 self.ledger.begin(&v["envelope"], asked(v).as_ref(), asks).map(begun).map_err(refused)

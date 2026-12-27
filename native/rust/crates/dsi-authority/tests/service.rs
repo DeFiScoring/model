@@ -318,6 +318,28 @@ fn a_service_performs_one_effect_for_one_signed_decision() {
 }
 
 #[test]
+fn only_a_reviewer_who_can_still_sign_is_chosen() {
+    let w = world();
+    let standing = |w: &W, id: &str| ask(w, "host", "reviewer.standing", json!({ "reviewer": id }));
+    assert_eq!(standing(&w, "owner-1"), Ok(json!({ "reviewer": "owner-1", "active": true, "trust_epoch": 1 })));
+    assert_eq!(standing(&w, "nobody-1"), no("reviewer_unknown"));
+    assert_eq!(ask(&w, "host", "reviewer.standing", json!({ "reviewer": null })), no("request_malformed"));
+    // The person is withdrawn, whichever of the accounts was named.
+    w.revoke("actor", "owner-1b");
+    assert_eq!(standing(&w, "owner-1"), no("reviewer_withdrawn"));
+    assert!(standing(&w, "owner-2").is_ok());
+    w.revoke("signing-key", "key-people");
+    assert_eq!(standing(&w, "owner-2"), no("key_withdrawn"));
+    // The key is over, and a stop.
+    let w = world();
+    w.clock.add(31 * 24 * 60 * MINUTE);
+    assert_eq!(standing(&w, "owner-1"), no("key_withdrawn"));
+    let w = world();
+    w.a().announce_stop().unwrap();
+    assert_eq!(standing(&w, "owner-1"), no("halted"));
+}
+
+#[test]
 fn a_probe_after_a_crash_states_the_outcome_but_not_before_the_time_is_over() {
     let w = world();
     let r = request();
