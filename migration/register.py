@@ -4,8 +4,8 @@
     python3 migration/register.py --write       write it
     python3 migration/register.py --summary     only the counts
 
-The claims come from `ledger.py`. This adds the use, which it reads from the source. A file that another one starts through a computed
-name is found by its name, so a use can be missed. It is never a reason to remove a file.
+The claims come from `ledger.py`. This adds the use, which it reads from the source. A load through a computed
+name is not seen, so a use can be missed. It is never a reason to remove a file.
 """
 
 import argparse
@@ -156,7 +156,7 @@ It lists tracked JavaScript and the Node files of the repository. It approves no
 """
 GROUPS = """
 
-All of these files are removed in one step, with `migration/cutover.py`, and never one by one. `Loaded by` shows why: most groups need each other.
+All of these files are removed in one step, with `migration/cutover.py`, and never one by one. `Loaded by` shows why: most groups need each other. It does not show a load through a computed name. The old command line loads every `command.mjs` that way.
 
 ## Groups
 
