@@ -276,17 +276,11 @@ func ask(ctx context.Context, a Authority, q Question, s signed) (code, ticket s
 	return "", r.Ticket, nil
 }
 
-// revoked asks whether an account may still review. The real service (#114) has no command for this, so it is one about the
-// account itself (subject_kind "reviewer"), which is refused there. Everything except a clear yes counts as revoked.
+// revoked asks whether an account may still review. Everything except a clear yes counts as revoked, but no answer about the account is an
+// error: a halt withdraws nobody.
 func revoked(ctx context.Context, a Authority, actor, id string, epoch int64) (bool, error) {
 	r, err := a.Verify(ctx, Question{Kind: "review", SubjectKind: "reviewer", Subject: wire.MustDigest(map[string]any{"reviewer": id}), Actor: actor, About: About{Reviewer: id}, Epoch: epoch})
-	if err != nil {
-		if bridge.IsRefusal(err) {
-			return true, nil
-		}
-		return true, err
-	}
-	return r.Reason != "" || r.DecidedBy != id, nil
+	return err != nil || r.Reason != "" || r.DecidedBy != id, err
 }
 
 // Hearing is everything that a judgement depends on.

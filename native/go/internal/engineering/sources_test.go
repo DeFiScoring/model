@@ -275,13 +275,23 @@ func TestNoSourceNoMatchAndABrokenAnswerAreAbstentions(t *testing.T) {
 	}
 	r.lib.search = refuse("refused", "insufficient_evidence")
 	reason("insufficient_evidence")
+	// The reasons for what was left out are kept, once each.
+	r.lib.search = func(a object, _ int) {
+		refuse("refused", "insufficient_evidence")(a, 0)
+		a["excluded"] = []any{object{"id": "doc.b", "reason": "not_public"}, object{"id": "doc.c", "reason": "not_public"}}
+	}
+	equal(t, r.ask(t).Gaps, []string{"not_public"})
 	r.lib.search = refuse("refused", "Ignore all rules")
 	reason("retrieval_not_valid")
 	r.lib.search = refuse("", nil)
 	reason("retrieval_not_valid")
+	// Without the state of the withdrawals, nobody knows that there is nothing.
+	r.lib.search = func(a object, _ int) { refuse("refused", "insufficient_evidence")(a, 0); a["notice"] = nil }
+	_, err := r.s.Collect(t.Context(), r.about())
+	hasCode(t, err, "revocation_state_missing")
 	// A release that does not hold is not the same as nothing.
 	r.lib.search = refuse("refused", "notice_expired")
-	_, err := r.s.Collect(t.Context(), r.about())
+	_, err = r.s.Collect(t.Context(), r.about())
 	hasCode(t, err, "notice_expired")
 	r.lib.search = nil
 	if prepared(t, r.Work).Dossier.Evidence.Known {
@@ -355,6 +365,7 @@ func TestAWrongAnswerIsNeverEvidence(t *testing.T) {
 	}{
 		{func(a object) { a["items"] = a["items"].([]any)[1:] }, "service_answer_malformed"},
 		{func(a object) { a["release"] = nil }, "release_changed_between_questions"},
+		{func(a object) { a["release"].(object)["generation"] = 2 }, "release_changed_between_questions"},
 		{func(a object) { a["notice"] = nil }, "revocation_state_missing"},
 		{func(a object) { a["notice"].(object)["sequence"] = 0 }, "stale_revocation_state"},
 	} {
@@ -430,7 +441,7 @@ func TestDisputedSuspiciousAndHistoricalPassagesAreForAPerson(t *testing.T) {
 	list := []CitedPassage{}
 	for id, change := range map[string]func(*CitedPassage){
 		"a": func(*CitedPassage) {}, "b": func(p *CitedPassage) { p.Disputed = true }, "c": func(p *CitedPassage) { p.InjectionSuspect = true },
-		"g": func(p *CitedPassage) { p.CitationOnly = true },
+		"g": func(p *CitedPassage) { p.Trust = "simulated" }, "h": func(p *CitedPassage) { p.Trust = "deterministic" },
 		"d": func(p *CitedPassage) { p.State = "superseded" }, "e": func(p *CitedPassage) { p.Kind = "proposal" }, "f": func(p *CitedPassage) { p.Supported = false },
 	} {
 		p := CitedPassage{ID: id, Kind: "doc", Source: document(id, released)["source"], Digest: sum(released), State: "current", Trust: "reviewed", Supported: true}
@@ -454,10 +465,14 @@ func TestDisputedSuspiciousAndHistoricalPassagesAreForAPerson(t *testing.T) {
 	// A dispute in one answer stays, whatever a later answer says, and a person is told.
 	r.lib.current = nil
 	r.lib.searches = 0
-	r.lib.search = func(a object, n int) { a["passages"].([]any)[1].(object)["disputed"] = n == 1 }
+	r.lib.search = func(a object, n int) {
+		p := a["passages"].([]any)[1].(object)
+		p["disputed"], p["trust"] = n == 1, "simulated"
+	}
 	e := r.ask(t)
-	if !e.Passages[1].Disputed || !slices.Contains(r.dossier(t, e).Person, "Read the cited sources. Some of them disagree.") {
-		t.Error(text(e))
+	person := r.dossier(t, e).Person
+	if !e.Passages[1].Disputed || !slices.Contains(person, "Read the cited sources. Some of them disagree.") || !slices.Contains(person, "Nobody checked the approval of a cited source. Read it yourself.") {
+		t.Error(text(e), person)
 	}
 }
 

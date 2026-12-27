@@ -246,3 +246,29 @@ func TestALedgerResumesWithARealSignature(t *testing.T) {
 	must(t, err)
 	must(t, s.w.Remote("host").Standing(t.Context(), r))
 }
+
+// Who may be chosen as a reviewer. A halt is no answer about anybody.
+func TestTheRealServiceSaysWhoMayReview(t *testing.T) {
+	t.Parallel()
+	s := withService(t)
+	ask := func(id string) string {
+		r, err := s.a.Verify(t.Context(), operations.Question{Kind: "review", SubjectKind: "reviewer", Actor: servicetest.Host.ID, About: operations.About{Reviewer: id}})
+		must(t, err) // a clear answer, also when it is no
+		if r.Reason == "" {
+			equal(t, []any{r.DecidedBy, r.Ticket}, []any{id, ""})
+		}
+		return r.Reason
+	}
+	equal(t, ask("nobody"), "reviewer_unknown")
+	for _, a := range []string{servicetest.Reviewer.ID, servicetest.Security.ID, servicetest.OwnerTwice.ID} {
+		equal(t, ask(a), "")
+	}
+	s.w.Revoke("signing-key", "key-"+servicetest.Reviewer.ID)
+	s.w.Revoke("actor", servicetest.Owner.ID)
+	equal(t, ask(servicetest.Reviewer.ID), "key_withdrawn")
+	equal(t, ask(servicetest.OwnerTwice.ID), "reviewer_withdrawn") // the same person
+	equal(t, ask(servicetest.OwnerTwo.ID), "")
+	s.w.Halt()
+	_, err := s.a.Verify(t.Context(), operations.Question{Kind: "review", SubjectKind: "reviewer", About: operations.About{Reviewer: servicetest.Security.ID}})
+	refused(t, err, "halted")
+}

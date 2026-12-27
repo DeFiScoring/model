@@ -199,6 +199,9 @@ func (f *Fake) Verify(ctx context.Context, q bridge.DecisionRequest, envelope an
 	return f.rule(q, envelope)
 }
 
+// Reviewer accepts everybody.
+func (f *Fake) Reviewer(context.Context, string) error { return nil }
+
 // Objection answers with Rule.
 func (f *Fake) Objection(ctx context.Context, q bridge.DecisionRequest, envelope any) (bridge.Ruling, error) {
 	return f.Verify(ctx, q, envelope)

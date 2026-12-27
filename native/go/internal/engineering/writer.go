@@ -409,7 +409,7 @@ func ModelWriter(caller bridge.Caller, m Model) (Writer, error) {
 			return nil, stuck("writer_token_budget_too_small")
 		}
 		q := ProposeQuestion{
-			Purpose: "patch_proposal", Risk: "low", Classification: "public", Actor: m.Actor.ID, TaskID: a.TaskID, Attempt: a.Round, ModelID: m.ID, ModelDigest: m.Digest, AllowUnqualified: true,
+			Purpose: "patch_proposal", Risk: "low", Classification: "public", Actor: m.Actor.ID, TaskID: a.TaskID, Attempt: a.Round + 1, ModelID: m.ID, ModelDigest: m.Digest, AllowUnqualified: true,
 			Messages: []Message{{"system", writerRules}, {"user", string(prompt)}}, Schema: answerSchema, MaxOutputTokens: m.Limits.OutputTokens, TimeoutMS: m.Limits.TimeoutMS,
 		}
 		want, err := wire.Digest(q)
@@ -422,7 +422,7 @@ func ModelWriter(caller bridge.Caller, m Model) (Writer, error) {
 			if !modelCodeRE.MatchString(code) {
 				code = "failed"
 			}
-			return nil, stuck("model_" + code)
+			return nil, stuck("model_" + strings.TrimPrefix(code, "model_"))
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, wire.Fail(wire.Unavailable, "cancelled")
