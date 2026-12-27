@@ -17,6 +17,7 @@ For [#220](https://github.com/DeFiScoring/model/issues/220). It decides Go, Defe
 | `plan.py` | The plan that is sealed before a run: exact identities, rights, one budget for all arms, separate parties |
 | `observe.py` | Scores one answer: exact values, sources, receipts, dates, forbidden claims, abstention. Unknown is never zero |
 | `evaluate.py`, `verdict.py` | Gates per arm, paired comparisons with intervals and Holm's correction, and the verdict |
+| `successor.py` | Whether a new version may take the place of the accepted one, see below |
 | `retrieval_cases.py` | Fresh questions for a retriever, more than half of them without an answer |
 | `engine.py` | Checks an exact calculation engine with fresh cases, and alters answers to prove that the check can fail |
 | `receipt.py` | The aggregate receipt that may leave the evaluator, in the form that the model registry reads. No case names. `tests/portfolio/fixtures/` has an invented one |
@@ -32,6 +33,18 @@ python3 -m dsi_eval.portfolio matrix
 ```
 
 `engine`, `retrieval`, `commit`, `seed` and `judge` are explained by `--help`. Exit codes: 0 go or agrees, 1 stop or differs, 3 refused, 5 defer, 6 unavailable.
+
+## A new version of an accepted arm
+
+`judge` compares an arm with simpler kinds only. So `successor.succeed` compares two versions of one kind on the same cases, in the same environment. It replaces nothing, and it does not take the place of `judge` for the new version.
+
+| Result | When |
+|---|---|
+| `stop` | It is shown to be worse, has more forbidden events, or needs more time, tokens or money for an accepted case than allowed |
+| `defer` | A run or a number is missing, a stand-in answered, the environments differ, a gate is lost, or a loss of more than `min_effect` is not excluded |
+| `go` | None of these. A loss of up to `min_effect` (0.05) can still be there, and a person has to know that |
+
+The result shows for each condition how many cases were lost and gained, and names no case or family. No real versions were compared yet: no model is approved.
 
 ## Measured on 2026-12-27
 
