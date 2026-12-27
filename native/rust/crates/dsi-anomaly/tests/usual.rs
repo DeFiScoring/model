@@ -121,3 +121,28 @@ fn a_repeat_exactly_one_hold_ago_still_counts() {
     };
     assert_eq!([of(hold), of(hold + 1)], [2, 1]);
 }
+/// Two feeds with 40 readings each. `feed.c` is `off` from 900,000 units and reads `late` after `feed.b`.
+/// Both read every second tick, so the next reading is never the nearer one.
+fn pair(off: i128, late: i64) -> Calibration {
+    let level = 900_000;
+    let slow = |n| (0..).zip(readings(&[n; 40])).map(|(i, o)| timed(o, tick(2 * i), tick(2 * i), tick(2 * i)));
+    let b = slow(level);
+    let c = slow(level + off).map(|o| {
+        let t = o.effective_at.ms + late;
+        let o = Observation { id: format!("{}.c", o.id), provider: "feed.c".into(), upstream: Some("up.three".into()), ..o };
+        timed(o, t, t, t)
+    });
+    subject(b.chain(c).collect())
+}
+#[test]
+fn an_offset_is_more_than_one_millionth_and_less_than_half() {
+    // Each feed is half of the distance away from the middle.
+    let offsets = |off| ["feed.b", "feed.c"].map(|f| pair(off, 0).subjects[SUBJECT].providers[f].offset_ppm);
+    assert_eq!([offsets(2), offsets(4)], [[0, 0], [-2, 2]]);
+    assert_eq!([offsets(1_799_990), offsets(1_800_000)], [[-499_998, 499_998], [0, 0]]);
+}
+#[test]
+fn two_sources_are_compared_when_they_read_within_half_a_tick() {
+    let known = |late| pair(0, late).subjects[SUBJECT].divergence_ppm.is_some();
+    assert_eq!([known(TICK / 2), known(TICK / 2 + 1)], [true, false]);
+}

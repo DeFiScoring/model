@@ -2,92 +2,19 @@
 //! small tape first, then the calibrated limit is set to it: a value at its limit is usual, and one above it is not.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // a test may fail loudly
 mod common;
-use common::{SUBJECT, add, calibrated, checked, custom, dev, edit, keep, kind, mark, providers, reading, scaled, tick};
-use dsi_anomaly::calibrate::{Calibration, NetworkCalibration, ProviderCalibration, Rhythm};
-use dsi_anomaly::classify::{Category, Certainty, Features, Finding, Measured, Moment, Verdict, assess};
-use dsi_anomaly::config::Config;
+use common::held::{FAR, Held, NET, NOW, ids, named, quiet};
+use common::{SUBJECT, add, custom, dev, edit, keep, mark, providers, reading, scaled, tick};
+use dsi_anomaly::calibrate::ProviderCalibration;
+use dsi_anomaly::classify::{Category, Certainty};
 use dsi_anomaly::observation::{Basis, Chain, ChainEvent, Draft, Observation};
 use dsi_anomaly::robust::Half;
-use dsi_anomaly::state::{Bounds, Mark, Source, State};
-use dsi_anomaly::synthetic::{BLOCK, Plan, Scenario, TICK};
+use dsi_anomaly::state::Mark;
+use dsi_anomaly::synthetic::{BLOCK, Plan, TICK};
 use dsi_replay::canonical::digest;
-use serde_json::json;
-use std::cell::Cell;
 use std::collections::BTreeSet;
 
-const NET: &str = "net.synthetic";
-/// Every record of tick 30 is known by then.
-const NOW: i64 = tick(30) + 10_000;
-/// A limit that nothing reaches.
-const FAR: i64 = 1 << 40;
-
-/// What is known at one moment.
-struct Held {
-    state: State,
-    cal: Calibration,
-    config: Config,
-    at: i64,
-}
-impl Held {
-    fn new(x: &Scenario, at: i64) -> Self {
-        let config = Config::default();
-        let mut state = State::default();
-        for r in x.records.iter().filter(|r| r.known() <= at) {
-            state.apply(&checked(r), Bounds { skew_ms: config.skew_ms, max_subjects: 8, tick_ms: TICK });
-        }
-        Self { state, cal: calibrated(x, &json!({})), config, at }
-    }
-    fn at(&self, at: i64) -> Verdict {
-        let moment = Moment { at, known_by: at, calibration: &self.cal, config: &self.config, evicted: &Cell::new(false) };
-        assess(&self.state.subjects[SUBJECT], &self.state.networks[NET], moment)
-    }
-    fn say(&self) -> Verdict {
-        self.at(self.at)
-    }
-    fn kinds(&self) -> Vec<String> {
-        self.say().all().map(kind).collect()
-    }
-    fn net(&mut self) -> &mut NetworkCalibration {
-        self.cal.networks.get_mut(NET).unwrap()
-    }
-    fn rhythm(&mut self) -> &mut Rhythm {
-        self.net().finality.as_mut().unwrap()
-    }
-    fn feed(&mut self, name: &str) -> &mut ProviderCalibration {
-        self.cal.subjects.get_mut(SUBJECT).unwrap().providers.get_mut(name).unwrap()
-    }
-    fn measured(&self, name: &str) -> Measured {
-        match &self.say().features[name] {
-            Features::Present(m) => m.clone(),
-            Features::Absent { .. } => panic!("{name} is absent"),
-        }
-    }
-    /// Every node repeats its newest head now, so it is not silent and only the age of the head counts.
-    fn poll(&mut self) {
-        for s in self.state.networks.get_mut(NET).unwrap().sources.values_mut() {
-            s.head.last_mut().unwrap().seen.push(NOW);
-        }
-    }
-    /// The newest reading of `feed.b` names this height.
-    fn answered_from(&mut self, number: i64) {
-        let slots = &mut self.state.subjects.get_mut(SUBJECT).unwrap().providers.get_mut("feed.b").unwrap().slots;
-        slots.iter_mut().rev().find(|s| s.eff <= NOW).unwrap().revs[0].record.block.as_mut().unwrap().number = number;
-    }
-    fn sources(&self) -> impl Iterator<Item = &Source> {
-        self.state.networks[NET].sources.values()
-    }
-}
-fn quiet() -> Held {
-    Held::new(&custom(Plan::default()), NOW)
-}
 fn newest(marks: &[Mark]) -> &Mark {
     marks.last().unwrap()
-}
-fn named<'a>(v: &'a Verdict, k: &str) -> &'a Finding {
-    v.all().find(|f| kind(f) == k).unwrap_or_else(|| panic!("{k} not in {:?}", v.all().map(kind).collect::<Vec<_>>()))
-}
-fn ids(f: &Finding, role: &str) -> Vec<String> {
-    f.evidence.iter().filter(|e| e.role == role).map(|e| e.id.clone()).collect()
 }
 const NODES: [(&str, &str); 3] = [("node.x", "up.nodes-x"), ("node.y", "up.nodes-y"), ("node.z", "up.nodes-z")];
 
