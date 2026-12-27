@@ -252,6 +252,13 @@
       ],
       "mode": "execute"
     },
+    "domain_calculate": {
+      "tools": [
+        "domain-tools"
+      ],
+      "workspaces": [],
+      "mode": null
+    },
     "finding_write": {
       "tools": [
         "store-writer"
@@ -534,7 +541,8 @@
         "repo_read",
         "knowledge_read",
         "model_infer",
-        "finding_write"
+        "finding_write",
+        "domain_calculate"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -568,7 +576,8 @@
         "knowledge_read",
         "model_infer",
         "finding_write",
-        "fixture_read"
+        "fixture_read",
+        "domain_calculate"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -604,7 +613,8 @@
         "repo_read",
         "knowledge_read",
         "model_infer",
-        "finding_write"
+        "finding_write",
+        "domain_calculate"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -638,7 +648,8 @@
         "knowledge_read",
         "model_infer",
         "finding_write",
-        "fixture_read"
+        "fixture_read",
+        "domain_calculate"
       ],
       "workspaces": {
         "product-snapshot": [
@@ -673,7 +684,8 @@
       "operations": [
         "fixture_read",
         "sandbox_execute",
-        "receipt_write"
+        "receipt_write",
+        "domain_calculate"
       ],
       "workspaces": {
         "fixtures": [
