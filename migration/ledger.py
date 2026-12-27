@@ -26,7 +26,7 @@ MANIFESTS = {"package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc
 # A command is native when its program is in the repository, not only when the list says so.
 PROGRAMS = {
     "dsi": "native/rust/crates/dsi-cli/src/main.rs",
-    "dsi-anomaly": "native/rust/crates/dsi-anomaly/src/main.rs",
+    "dsi-anomaly": "native/rust/crates/dsi-anomaly/bin/main.rs",
     "dsi-authority": "native/rust/crates/dsi-authority/src/main.rs",
     "dsi-engineering": "native/go/cmd/dsi-engineering/main.go",
     "dsi-exercise": "native/go/cmd/dsi-exercise/main.go",
