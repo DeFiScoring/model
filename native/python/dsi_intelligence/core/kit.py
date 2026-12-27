@@ -187,7 +187,8 @@ _EVALUATION = js(
 #: A folder can have a short ending, such as holdout-2/ or blind-set/. Any ending would also hide blind-signatures/.
 ANSWER_PATH = js(
     r"(^|\/)(answers|answer[-_]keys?)\/|(^|\/)(answer_keys?|eval[-_]answers)([^\/a-z][^\/]*)?$"
-    r"|(^|\/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?\d+|sets?|data|cases?)\/", "i",
+    r"|(^|\/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?\d+|sets?|data|cases?)\/"
+    r"|(^|\/)eval(uation)?s?[-_](sets?|data(sets?)?|cases?|tasks?)(\/|\.(jsonl?|csv|tsv|ya?ml|md|txt)$)", "i",
 )
 
 

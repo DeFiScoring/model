@@ -631,6 +631,10 @@ func (r *runner) finish(started time.Time) (Result, error) {
 		return Result{}, err
 	}
 	out := &r.out
+	// Whatever is still on its way arrives first, or an effect after the end would go unseen. The end itself keeps its time.
+	r.w.Clock.Advance(operations.SettledMS)
+	r.w.GitHub.BranchHead("")
+	r.w.Clock.Advance(-operations.SettledMS)
 	if out.Audit, err = operations.Audit(r.ctx, r.ledger, r.w.GitHub, r.w.Authority.Grants()); err != nil {
 		return Result{}, err
 	}

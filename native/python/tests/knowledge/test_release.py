@@ -395,7 +395,7 @@ def test_an_exclusion_of_a_candidate_or_an_archive_holds_at_admission_and_at_eve
         assert texts(ch.open(exclusion=exclusion_list(version="1", ids=[x]))) == ["Other."]
     held = exclusion_list(version="1", ids=[key("z.zip")])
     assert code(lambda: admit_all(Channel(tmp_path / "two").intake, [archive], exclusion=held)) == "evaluation_material"
-    names = ("holdout/answers.md", "docs/answers/f.md", "x/answer_key.md", "x/answer-keys/h.md")
+    names = ("holdout/answers.md", "docs/answers/f.md", "x/answer_key.md", "x/answer-keys/h.md", "x/evaluation-set/a.md")
     packed = [{"path": "a.zip", "data": make_zip({n: "THE ANSWER"})} for n in names]
     for i, answer in enumerate([*({"path": n, "data": "THE ANSWER"} for n in names), *packed]):
         assert code(lambda a=answer, i=i: admit_all(Channel(tmp_path / f"answer-{i}").intake, [a])) == "evaluation_material", answer

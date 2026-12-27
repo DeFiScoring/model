@@ -846,10 +846,11 @@ func TestTheSharedListOfEvaluationPaths(t *testing.T) {
 
 func TestPlacesOfEvaluationAnswers(t *testing.T) {
 	t.Parallel()
-	for _, p := range []string{"evals/a.js", "eval/a.js", "test/evals/a.js", "pkg/evaluation/a.js", "packages/core/evals/a.js", "src/answers/a.json", "x/answer_key/a.json", "x/answer_key.json", "x/answer-key-2.json", "x/answer-keys"} {
+	for _, p := range []string{"evals/a.js", "eval/a.js", "test/evals/a.js", "pkg/evaluation/a.js", "packages/core/evals/a.js", "src/answers/a.json", "x/answer_key/a.json", "x/answer_key.json", "x/answer-key-2.json", "x/answer-keys",
+		"evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "evals-cases/a.md", "x/Evaluation_Tasks.jsonl", "eval-dataset.yml"} {
 		same2(t, p, reasonFor(t, p), "restricted-heldout")
 	}
-	for _, p := range []string{"src/evaluation/keep.js", "src/evaluator.js", "src/answers.js", "src/answer-keyboard.js", "src/eval.js"} {
+	for _, p := range []string{"src/evaluation/keep.js", "src/evaluator.js", "src/answers.js", "src/answer-keyboard.js", "src/eval.js", "src/eval-set.mjs", "src/evaluation_settings/a.mjs", "src/medieval-data.mjs"} {
 		same2(t, p, reasonFor(t, p), "")
 	}
 }

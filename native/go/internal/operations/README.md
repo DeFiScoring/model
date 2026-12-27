@@ -24,11 +24,13 @@ cd native/go
 go test ./internal/operations/...
 ```
 
-## Known defect: a late request can create something twice
+## A rollback waits for late requests
 
-The JavaScript has it too, and the port keeps it, so that both give the same answers. A request to make a branch or a draft pull request times out, and is sent again after 40 seconds. If a rollback then removes the second result while the first request is still on its way, the first one is no longer refused and makes the object again. The rollback finds it and removes it as well.
+A request to make a branch or a draft pull request can time out, be sent again after 40 seconds, and still arrive later. Before the first removal, a rollback therefore waits until 150 seconds have passed since the last try. As long as the object is there, the service refuses the late request. The JavaScript did not wait. In 4,000 random workflows, 24 left an object behind that way, and with the wait none do. The old evaluation did not notice, because it looked before the late request arrived. Now it looks 150 seconds later.
 
-In 5,000 random workflows (seeds 1000 to 3499 and 500000 to 502499) this happened 6 times. Nothing was left behind, and no effect was unauthorized. Seed 777042 shows it. To wait 150 seconds before the first removal cuts 6 to 1, but changes the times in the recorded answers. That is a change of its own.
+If somebody else deletes the branch in the meantime, the late request still makes it again. The rollback then removes it. This happened in 4 of the 4,000 workflows.
+
+`testdata/late-request.json` holds the 16 of 516 recorded workflows that take longer now. Only their times and hashes differ.
 
 ## Names in Go
 
