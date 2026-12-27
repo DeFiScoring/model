@@ -37,7 +37,7 @@ Amounts, prices and fractions are text, such as `"100"`, `"0.05"` or `"3/2"`. A 
 |---|---|
 | `calculated` | The whole result |
 | `partial` | A part, and `reason` says what is missing, for example `price_stale`, `not_converged` or `history_incomplete` |
-| `abstained` | No number, and `reason` says why: `evidence_conflict`, `evidence_stale`, `evidence_not_final`, a missing price, or a value that does not fit in 256 bits |
+| `abstained` | No number, and `reason` says why: `evidence_conflict`, `evidence_stale`, `evidence_not_final`, a missing price, or a value that does not fit in the integer of the contract (`u256_overflow`, and `u64_overflow` for an index or a rate of Comet) |
 
 A question that is wrong in itself is an error with a code, and does not take the other questions of its message away.
 

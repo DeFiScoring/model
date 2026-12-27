@@ -93,10 +93,12 @@ pub(crate) fn deviation(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Feeds = input(v)?;
     let one = |f: &Compared| Ok(oracle::Quote { id: f.id.clone(), upstream: f.upstream.clone(), decimals: f.decimals, reading: read(c, &f.feed)? });
     let out = oracle::deviation(&q.feeds.iter().map(one).collect::<Result<Vec<_>>>()?, &q.limit)?;
-    Ok(match (&out.spread, out.left_out.is_empty(), out.independent) {
+    // Two feeds with one upstream settle `independent`, but the list of upstreams still lacks the unknown one.
+    let unknown = q.feeds.iter().any(|f| f.upstream.is_none());
+    Ok(match (&out.spread, out.left_out.is_empty(), unknown) {
         (None, ..) => Outcome::Abstained("fewer_than_two_prices"),
         (_, false, _) => Outcome::Partial(json(&out)?, "price_not_usable"),
-        (_, _, None) => Outcome::Partial(json(&out)?, "upstream_unknown"),
+        (_, _, true) => Outcome::Partial(json(&out)?, "upstream_unknown"),
         _ => return whole(&out),
     })
 }

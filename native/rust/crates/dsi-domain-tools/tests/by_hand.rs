@@ -346,6 +346,8 @@ fn a_market_that_is_half_used_is_below_its_kink() {
     // 1000 of 2000 are lent: 0.5 * 1e9, and 0.5e9 + 0.5 * 2e9.
     assert_eq!([&r["utilization"], &r["supply_rate"], &r["borrow_rate"]], ["500000000000000000", "500000000", "1500000000"].map(Value::from).each_ref());
     // At 90 percent: 0.8e9 + 0.1 * 9e9, and 0.5e9 + 1.6e9 + 0.9e9.
+    // The contract keeps a rate in 64 bits.
+    abstains("lending.comet.rates", put(q.clone(), "borrow_curve.base", json!("18446744073709551616")), "u64_overflow");
     let r = result("lending.comet.rates", put(q, "borrow_principal", json!("1800")));
     assert_eq!([&r["supply_rate"], &r["borrow_rate"]], ["1700000000", "3000000000"].map(Value::from).each_ref());
 }
@@ -389,6 +391,10 @@ fn feeds_with_one_source_agree_without_confirming_each_other() {
     three["feeds"].as_array_mut().unwrap().push(one("c", json!("z"), 0, "500", 4000));
     let r = partial("oracle.deviation", three.clone(), "price_not_usable");
     assert_eq!((&r["spread"], &r["left_out"]), (&json!("1/50"), &json!([{ "id": "c", "state": "stale" }])));
+    // Two of three share an upstream, so they are not independent. The third upstream is still unknown.
+    let mut shared = q(one("a", json!("y"), 6, "100000000", 70));
+    shared["feeds"].as_array_mut().unwrap().push(one("c", Value::Null, 0, "100", 5));
+    assert_eq!(partial("oracle.deviation", shared, "upstream_unknown")["independent"], false);
     assert_eq!(run("oracle.deviation", put(three.clone(), "feeds.2.id", json!("a"))).unwrap_err(), "feed_listed_twice");
     assert_eq!(run("oracle.deviation", put(three.clone(), "limit", json!("-0.1"))).unwrap_err(), "bad_feeds");
     assert_eq!(run("oracle.deviation", put(three, "feeds", json!([]))).unwrap_err(), "bad_feeds");

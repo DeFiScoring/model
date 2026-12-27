@@ -62,7 +62,7 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 |---|---|---|---|---|---|
 | `oracle.reading` | 1 | own definition | Whether a feed is honest | No round yet. An old or invalid price gives a part | by hand |
 | `oracle.composed` | 1 | own definition | The same | One part without a usable price. With an old one the state is `partial` | by hand |
-| `oracle.deviation` | 1 | own definition | Which feed is right. Prices of different pairs | Fewer than two usable prices. One that is left out, or an unknown upstream, gives a part | by hand |
+| `oracle.deviation` | 1 | own definition | Which feed is right. Prices of different pairs | Fewer than two usable prices. One that is left out, or an unknown upstream, gives a part. A question with only one feed is wrong in itself (`bad_feeds`) | by hand |
 
 ## Stress scenarios
 
