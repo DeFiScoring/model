@@ -93,6 +93,34 @@
       "review": null
     },
     {
+      "state": "ported",
+      "legacy": {
+        "test/integration/stack/flows.mjs": "637aa630f9fee2f849f14976e32cee806fa32cb9",
+        "test/integration/stack/flows.test.mjs": "2620058802fbf681157f8858e6d0288cab2b7203",
+        "test/integration/stack/killed-writer.mjs": "143ddcf87220661b584d4099a704d6797590c3e7"
+      },
+      "native": [
+        "migration/stack/scenarios.py",
+        "migration/stack/research.py",
+        "migration/stack/guard.py",
+        "migration/stack/review.py",
+        "migration/stack/signer.py",
+        "migration/stack/report.py"
+      ],
+      "tests": [
+        "migration/stack/scenarios.py",
+        "migration/test_stack.py"
+      ],
+      "differences": [
+        "Eight scenarios go through the installed programs, not through functions in one process. They run only in a rehearsal, because no single branch has every program.",
+        "Four scenarios count through named tests of Go and Rust (SHOWN_BY in report.py). Among them is the killed writer, which Go stops at every point, not at one.",
+        "The scenario of the repair ends with the draft. That a person signs exactly this draft, and that it is then submitted once to a stand-in for GitHub, is tested in native/rust/crates/dsi-review/tests/submit.rs, because no installed program can submit.",
+        "The receipt of the jail goes into the draft. It is not stored as a review of the task. The task has the two signed reviews of the repair itself.",
+        "That a clearing result cannot pass as a scoring model is tested by the evaluator, in tests/finance/test_replay.py."
+      ],
+      "review": null
+    },
+    {
       "state": "retired",
       "legacy": {
         ".npmrc": "77102bfe6c6f24c2de8876f361c19c74fccb8709",
