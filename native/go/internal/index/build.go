@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	json "encoding/json/v2"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -188,6 +189,14 @@ func assemble(name, commit string, c *collected) (*Built, error) {
 			continue
 		}
 		f.Role, f.Module, f.Errors, f.Tests, f.UnresolvedMemberCalls = OrNull(facts.Role), facts.Module, facts.Errors, len(facts.Tests), facts.UnresolvedMemberCalls
+		f.MemberCalls = maps.Clone(facts.MemberCalls)
+		for name, n := range graph.OnValues[path] {
+			if f.MemberCalls == nil {
+				f.MemberCalls = Counts{}
+			}
+			f.MemberCalls[name] += n
+			f.UnresolvedMemberCalls += n
+		}
 		c.files[path] = f
 		for _, s := range facts.Symbols {
 			symbols = append(symbols, SymbolAt{Exported: s.Exported, Kind: s.Kind, Name: s.Name, Path: path, Span: s.Span})

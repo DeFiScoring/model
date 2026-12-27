@@ -18,7 +18,7 @@ func TestTheStoredFormThatOtherProgramsRead(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
 	const risk = "native/rust/crates/dsi-fin/src/risk.rs"
-	first := with(mixed, tree{"native/app/evals/cases.py": "def secret_case(): ...\n"})
+	first := with(mixed, tree{"native/app/evals/cases.py": "def secret_case(): ...\n", "native/app/app/ns/user.py": "def use(gate):\n    gate.close()\n"})
 	second := tree{risk: strings.ReplaceAll(mixed[risk].(string), "health()", "healthy()"), "native/rust/crates/dsi-fin/src/lib.rs": "pub mod risk;\nmod util;\npub use risk::{healthy as health, Health};\npub use util::round;\n"}
 	type revision struct {
 		Files  tree   `json:"files"`

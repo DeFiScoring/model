@@ -469,7 +469,11 @@ func (r *rsReader) callExpression(n Syn, at rsPlace, s *rsScope) {
 		r.walk(f.Field("value"), at, s)
 	} else {
 		if path := pathOf(f); path == "" || !r.pathCall(path, n, at, s) {
-			r.f.UnresolvedMemberCalls++
+			name := ""
+			if f.Is("scoped_identifier") {
+				name = f.Field("name").Text()
+			}
+			r.f.valueCall(name)
 			if path == "" {
 				r.walk(f, at, s)
 			}
@@ -511,7 +515,7 @@ func (r *rsReader) methodCall(value, name string, n Syn, at rsPlace) {
 	if value == "self" && at.self != "" && r.names.has(at.prefix+at.self+"."+name) {
 		r.call(n, "known", at.self+"::"+name)
 	} else {
-		r.f.UnresolvedMemberCalls++
+		r.f.valueCall(name)
 	}
 }
 
@@ -562,7 +566,7 @@ func (r *rsReader) tokens(n Syn, at rsPlace, s *rsScope) {
 		opens := after.Kind() == "token_tree" && strings.HasPrefix(after.Text(), "(")
 		switch {
 		case typed && opens:
-			r.f.UnresolvedMemberCalls++
+			r.f.valueCall(lastName(path))
 		case typed:
 		case after.Text() == "!" && further.Kind() == "token_tree" && !member:
 			r.macro(path, further, x, at, s)
@@ -576,7 +580,11 @@ func (r *rsReader) tokens(n Syn, at rsPlace, s *rsScope) {
 		case member || path == "self":
 		case opens:
 			if !r.pathCall(path, x, at, s) {
-				r.f.UnresolvedMemberCalls++
+				name := ""
+				if strings.Contains(path, "::") {
+					name = lastName(path)
+				}
+				r.f.valueCall(name)
 			}
 		default:
 			r.refer(path, x, at, s)

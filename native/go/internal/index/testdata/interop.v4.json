@@ -6,6 +6,7 @@
     "native/app/app/core/__init__.py": "from .gate import Gate, open_gate\n__all__ = [\"Gate\", \"open_gate\"]\n",
     "native/app/app/core/gate.py": "LIMIT = 1\nclass Gate:\n    def ask(self):\n        return self.check()\n    def check(self): ...\ndef open_gate():\n    return Gate()\ndef hidden(): ...\n",
     "native/app/app/ns/deep.py": "from ..core import gate\nfrom ... import nothing\ndef dig():\n    return gate.open_gate()\n",
+    "native/app/app/ns/user.py": "def use(gate):\n    gate.close()\n",
     "native/app/evals/cases.py": "def secret_case(): ...\n",
     "native/app/pyproject.toml": "[project]\nname = \"app\"\n",
     "native/app/tests/conftest.py": "import app\n",
@@ -21,9 +22,9 @@
     "native/rust/crates/dsi-fin/tests/common/mod.rs": "pub fn ready() {}\n",
     "native/rust/crates/dsi-fin/tests/fin.rs": "mod common;\nuse dsi_fin::{exact, health, risk, Health};\n#[test]\nfn end_to_end() {\n    common::ready();\n    health();\n    risk::health();\n    Health::new();\n    Health::default();\n    exact!();\n}\n"
    },
-   "commit": "862f1d6e2d8014439ee8df5304f8da78f7e64075",
+   "commit": "0f32e48445cc0e24ec570a1c6a9d498a9adf005f",
    "index": {
-    "commit": "862f1d6e2d8014439ee8df5304f8da78f7e64075",
+    "commit": "0f32e48445cc0e24ec570a1c6a9d498a9adf005f",
     "edges": [
      {
       "basis": "call_import",
@@ -1553,6 +1554,19 @@
       "tests": 0,
       "unresolved_member_calls": 0
      },
+     "native/app/app/ns/user.py": {
+      "blob": "4f62bddeee619edef776afb1b00499776477e1e9",
+      "bytes": 32,
+      "errors": [],
+      "language": "python",
+      "member_calls": {
+       "close": 1
+      },
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 1
+     },
      "native/app/pyproject.toml": {
       "blob": "7e936bc9b664034b7605fc4e32cdf7ab4c02f7e3",
       "bytes": 23,
@@ -1783,6 +1797,18 @@
        "end_line": 4,
        "line": 3,
        "start": 48
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "use",
+      "path": "native/app/app/ns/user.py",
+      "span": {
+       "end": 31,
+       "end_line": 2,
+       "line": 1,
+       "start": 0
       }
      },
      {
@@ -2365,6 +2391,40 @@
      ],
      "tests": [],
      "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/ns/user.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "python",
+     "member_calls": {
+      "close": 1
+     },
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "use",
+       "span": {
+        "end": 31,
+        "end_line": 2,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 1,
      "uses": []
     },
     "native/app/tests/conftest.py": {
@@ -3526,9 +3586,9 @@
     "native/rust/crates/dsi-fin/src/lib.rs": "pub mod risk;\nmod util;\npub use risk::{healthy as health, Health};\npub use util::round;\n",
     "native/rust/crates/dsi-fin/src/risk.rs": "mod parts;\nuse crate::round;\nuse parts::*;\npub struct Health;\nimpl Health {\n    pub fn new() -> Self { Health }\n}\npub fn healthy() { round(); piece(); Health::new(); }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    fn set_up() {}\n    #[test]\n    fn is_healthy() { set_up(); healthy(); }\n}\n"
    },
-   "commit": "83b6dbf8c98dfe3a5ff3a4b8e27a2ed550d9c676",
+   "commit": "a629c3e0a0447784d7a0a6922b72740fb046dc68",
    "index": {
-    "commit": "83b6dbf8c98dfe3a5ff3a4b8e27a2ed550d9c676",
+    "commit": "a629c3e0a0447784d7a0a6922b72740fb046dc68",
     "edges": [
      {
       "basis": "call_import",
@@ -5058,6 +5118,19 @@
       "tests": 0,
       "unresolved_member_calls": 0
      },
+     "native/app/app/ns/user.py": {
+      "blob": "4f62bddeee619edef776afb1b00499776477e1e9",
+      "bytes": 32,
+      "errors": [],
+      "language": "python",
+      "member_calls": {
+       "close": 1
+      },
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 1
+     },
      "native/app/pyproject.toml": {
       "blob": "7e936bc9b664034b7605fc4e32cdf7ab4c02f7e3",
       "bytes": 23,
@@ -5288,6 +5361,18 @@
        "end_line": 4,
        "line": 3,
        "start": 48
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "use",
+      "path": "native/app/app/ns/user.py",
+      "span": {
+       "end": 31,
+       "end_line": 2,
+       "line": 1,
+       "start": 0
       }
      },
      {
@@ -5886,6 +5971,40 @@
      ],
      "tests": [],
      "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/ns/user.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "python",
+     "member_calls": {
+      "close": 1
+     },
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "use",
+       "span": {
+        "end": 31,
+        "end_line": 2,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 1,
      "uses": []
     },
     "native/app/tests/conftest.py": {

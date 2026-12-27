@@ -578,12 +578,16 @@ func (r *pyReader) walk(n Syn, s *pyScope) {
 func (r *pyReader) callExpression(n Syn, s *pyScope) {
 	f := n.Field("function")
 	if parts := chain(f); parts == nil {
-		r.f.UnresolvedMemberCalls++
+		r.f.valueCall(f.Field("attribute").Text())
 		r.walk(f, s)
 	} else if !r.dynamicImport(n, parts, s) {
 		callee, status, known := r.callee(parts, s)
 		if !known {
-			r.f.UnresolvedMemberCalls++
+			if len(parts) == 1 {
+				r.f.valueCall("")
+			} else {
+				r.f.valueCall(parts[len(parts)-1])
+			}
 			r.reference(parts, f, s)
 		} else if callee != nil {
 			r.call(n, status, callee...)

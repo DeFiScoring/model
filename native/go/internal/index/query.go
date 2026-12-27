@@ -89,12 +89,14 @@ type AffectedTable struct {
 }
 
 // ImpactReport is what a change can affect. Cut counts the steps that the depth left out, and CutConfidence those that
-// the confidence left out. Unresolved counts the references that this answer cannot see. An empty answer proves nothing.
+// the confidence left out. Unresolved counts the references that this answer cannot see, and PossibleCalls the calls that
+// may lead here, but on a value that only running or compiling the code shows. An empty answer proves nothing.
 type ImpactReport struct {
 	Commit        string          `json:"commit"`
 	Cut           int             `json:"cut"`
 	CutConfidence int             `json:"cut_confidence"`
 	Docs          []Affected      `json:"docs"`
+	PossibleCalls []PossibleCalls `json:"possible_calls"`
 	Reached       []Reached       `json:"reached"`
 	Routes        []AffectedRoute `json:"routes"`
 	Sources       []Affected      `json:"sources"`
@@ -102,6 +104,14 @@ type ImpactReport struct {
 	Tables        []AffectedTable `json:"tables"`
 	Tests         []Affected      `json:"tests"`
 	Unresolved    int             `json:"unresolved"`
+}
+
+// PossibleCalls counts the unresolved calls of a member that has the name of a start or of a reached symbol, in files of
+// the same language. Most are calls of something else with this name.
+type PossibleCalls struct {
+	Calls int    `json:"calls"`
+	Files int    `json:"files"`
+	Name  string `json:"name"`
 }
 
 type step struct {
@@ -223,7 +233,63 @@ func Impact(x *Index, starts []string, o ImpactOptions) (*ImpactReport, error) {
 			r.Unresolved++
 		}
 	}
+	r.PossibleCalls = possibleCalls(x, best)
 	return r, nil
+}
+
+func family(language OrNull) OrNull {
+	if language == "typescript" || language == "tsx" {
+		return "javascript"
+	}
+	return language
+}
+
+func possibleCalls(x *Index, reached map[string]*Reached) []PossibleCalls {
+	type member struct {
+		language OrNull
+		name     string
+	}
+	wanted, found := map[member]bool{}, map[string]*PossibleCalls{}
+	for _, b := range reached {
+		if n := b.Node; n.Path != "" && Text(n.Symbol) != "" {
+			wanted[member{family(x.Files[n.Path].Language), lastName(*n.Symbol)}] = true
+		}
+	}
+	perFile := map[string]Counts{}
+	count := func(path, name string, n int) {
+		if !wanted[member{family(x.Files[path].Language), name}] {
+			return
+		}
+		if perFile[path] == nil {
+			perFile[path] = Counts{}
+		}
+		perFile[path][name] += n
+	}
+	for path := range x.Files {
+		for name, n := range x.Files[path].MemberCalls {
+			count(path, name, n)
+		}
+	}
+	// "S::run()" where S has no such function can be the one of a trait.
+	for _, g := range x.Unresolved {
+		if g.Type == "calls" && g.Reason == "no-such-member" && g.Target != nil {
+			count(g.From.Path, lastName(*g.Target), g.Count)
+		}
+	}
+	for _, names := range perFile {
+		for name, n := range names {
+			if found[name] == nil {
+				found[name] = &PossibleCalls{Name: name}
+			}
+			found[name].Calls += n
+			found[name].Files++
+		}
+	}
+	out := []PossibleCalls{}
+	for _, name := range sortedKeys(found) {
+		out = append(out, *found[name])
+	}
+	return out
 }
 
 func round4(x float64) float64 { return math.Floor(float64(x*1e4)+0.5) / 1e4 }

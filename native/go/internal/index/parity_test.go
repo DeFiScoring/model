@@ -3,6 +3,7 @@ package index
 import (
 	"context"
 	json "encoding/json/v2"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"regexp"
@@ -36,6 +37,24 @@ func canonical(t *testing.T, v any) string {
 	return string(b)
 }
 
+// asFirst takes out what the first implementation did not have: the names of the calls on values, and in the count of a file
+// the calls that only the other files show to be on a value.
+func asFirst(b *Built) {
+	for p, f := range b.Index.Files {
+		f.MemberCalls = nil
+		if facts := b.Facts[p]; facts != nil {
+			f.UnresolvedMemberCalls = facts.UnresolvedMemberCalls
+		}
+		b.Index.Files[p] = f
+	}
+}
+
+func firstFacts(f *Facts) *Facts {
+	c := *f
+	c.MemberCalls = nil
+	return &c
+}
+
 // Each input has the answer of the first implementation. About a third of them is damaged source.
 func TestFactsEqualTheFirstImplementation(t *testing.T) {
 	t.Parallel()
@@ -53,7 +72,7 @@ func TestFactsEqualTheFirstImplementation(t *testing.T) {
 		t.Fatal("too few cases", len(v.Cases))
 	}
 	for i, c := range v.Cases {
-		got, want := canonical(t, ExtractFacts(c.Path, c.Language, []byte(c.Text))), canonical(t, c.Answer)
+		got, want := canonical(t, firstFacts(ExtractFacts(c.Path, c.Language, []byte(c.Text)))), canonical(t, c.Answer)
 		if got != want {
 			t.Errorf("case %d %s\n%s\nwant %s\ngot  %s", i, c.Language, c.Text, want, got)
 		}
@@ -130,7 +149,14 @@ func TestIndexesEqualTheFirstImplementation(t *testing.T) {
 			if k > 0 {
 				same2(t, "delta", canonical(t, cur.Delta), canonical(t, s.Delta))
 			}
-			plain, err := wire.Generic(cur.Index)
+			facts := FactsByPath{}
+			for p, f := range cur.Facts {
+				facts[p] = firstFacts(f)
+			}
+			old := *cur.Index
+			old.Files = maps.Clone(old.Files)
+			asFirst(&Built{Index: &old, Facts: cur.Facts})
+			plain, err := wire.Generic(&old)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -139,11 +165,16 @@ func TestIndexesEqualTheFirstImplementation(t *testing.T) {
 			bound.Evaluation = evalpath.Digest()
 			same2(t, "policy", cur.Index.PolicyDigest, wire.MustDigest(bound))
 			plain.(map[string]any)["policy_digest"] = first
-			if wire.MustDigest(plain) != s.Index || cur.FactsDigest != s.Facts || len(cur.Index.Edges) != s.Edges {
+			if wire.MustDigest(plain) != s.Index || wire.MustDigest(facts) != s.Facts || len(cur.Index.Edges) != s.Edges {
 				t.Errorf("repository %d revision %d has another index, %d of %d edges", i, k, len(cur.Index.Edges), s.Edges)
 			}
 			for _, a := range s.Asks {
-				same2(t, "impact", wire.MustDigest(impactOf(t, cur.Index, ImpactOptions{a.Min, a.Depth}, a.Start...)), a.Answer)
+				answer, err := wire.Generic(impactOf(t, cur.Index, ImpactOptions{a.Min, a.Depth}, a.Start...))
+				if err != nil {
+					t.Fatal(err)
+				}
+				delete(answer.(map[string]any), "possible_calls")
+				same2(t, "impact", wire.MustDigest(answer), a.Answer)
 			}
 		}
 	}

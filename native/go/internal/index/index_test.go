@@ -1011,3 +1011,48 @@ func TestTheEvaluationRulesAreBoundToEveryIndex(t *testing.T) {
 		t.Error("the digest of the policy does not cover the evaluation rules")
 	}
 }
+
+// A caller through a value has no edge. The answer has to say so, or "nothing is affected" is read as true.
+func TestImpactCountsTheCallsThatMayLeadToAMethod(t *testing.T) {
+	t.Parallel()
+	calls := func(x *Index, starts ...string) string {
+		return canonical(t, impactOf(t, x, DefaultImpact, starts...).PossibleCalls)
+	}
+	x := indexOf(t, tree{
+		"m/__init__.py": "",
+		"m/a.py":        "class M:\n    def lookup(self): ...\n    def other(self): ...\nclass N(M): ...\nstore = M()\ndef top():\n    M().lookup()\n",
+		"m/b.py": "from m.a import store, N\nfrom m import a\ndef g(memory, lookup):\n    store.lookup()\n    memory.lookup()\n    a.store.lookup()\n" +
+			"    memory.x.lookup()\n    N.lookup(store)\n    lookup()\n",
+		"src/a.js":   "export class M { lookup() {} find() {} }\nexport const store = new M();\nexport function f() { store.lookup(); }\n",
+		"src/b.ts":   "import { store } from './a.js';\nexport function g(m, Map) { store.lookup(); m?.lookup(); Map.lookup(); }\n",
+		"Cargo.toml": "[package]\nname = \"x\"\n",
+		"src/lib.rs": "pub trait T { fn lookup() {} fn run(&self) {} }\npub struct S;\nimpl T for S {}\n" +
+			"pub fn f<U: T>(s: S) { S::lookup(); U::lookup(); <S as T>::lookup(); assert!(s.lookup()); assert!(<S>::lookup()); assert!(U::lookup()); s.other(); }\n",
+	})
+	same2(t, "python", calls(x, "m/a.py#M.lookup"), `[{"calls":6,"files":2,"name":"lookup"}]`)
+	same2(t, "javascript", calls(x, "src/a.js#M.lookup"), `[{"calls":4,"files":2,"name":"lookup"}]`)
+	same2(t, "rust", calls(x, "src/lib.rs#T.lookup"), `[{"calls":6,"files":1,"name":"lookup"}]`)
+	same2(t, "a file", calls(x, "m/a.py"), `[{"calls":6,"files":2,"name":"lookup"}]`)
+	for _, none := range []string{"m/a.py#M.other", "src/a.js#M.find", "src/lib.rs#T.run"} {
+		same2(t, none, calls(x, none), "[]")
+	}
+	// The count of a file has every such call, so the map does not call the area complete.
+	same2(t, "counted", []int{x.Files["m/b.py"].UnresolvedMemberCalls, x.Files["src/b.ts"].UnresolvedMemberCalls}, []int{6, 3})
+	same2(t, "names", x.Files["m/b.py"].MemberCalls, Counts{"lookup": 5}) // lookup() alone names no member
+	r, err := Report(x, nil, []string{"m/a.py#M.lookup"}, DefaultImpact, MapOptions{Depth: 2})
+	if err != nil || !slices.Contains(r.Gaps, "calls_on_values") || len(r.Facts.PossibleCalls) != 1 {
+		t.Error("the report hides them", err)
+	}
+	// What is reached is asked for as well: a method can stand between the change and its callers.
+	x = indexOf(t, tree{"src/a.js": "function low() {}\nexport class M { save() { low(); } }\n", "src/b.js": "export const go = (m) => m.save();\n"})
+	// A call on an imported value is known as one only through the file that defines it.
+	r2 := newRepo(t)
+	old := r2.build(r2.commit(tree{"src/a.js": "export class M { save() {} }\nexport const store = new M();\n", "src/b.js": "import { store } from './a.js';\nstore.save();\nstore.save();\nstore.x.save();\n"}))
+	same2(t, "before", calls(old.Index, "src/a.js#M.save"), `[{"calls":3,"files":1,"name":"save"}]`)
+	same2(t, "reused facts", canonical(t, r2.update(old, r2.commit(tree{"src/c.js": "export const c = 1;\n"})).Index.Files["src/b.js"]), canonical(t, old.Index.Files["src/b.js"]))
+	rev := r2.commit(tree{"src/a.js": "export class M { save() {} }\nexport class store { static save() {} }\n"})
+	next := r2.update(old, rev)
+	same2(t, "after", calls(next.Index, "src/a.js#M.save"), `[{"calls":1,"files":1,"name":"save"}]`)
+	same2(t, "update", next.Digest, r2.build(rev).Digest)
+	same2(t, "through a method", calls(x, "src/a.js#low"), `[{"calls":1,"files":1,"name":"save"}]`)
+}

@@ -947,12 +947,12 @@ func (r *reader) member(n, f, first Syn, sc *scopes) {
 		if owner != "" && r.names.has(owner+"."+prop) {
 			r.call(n, "known", owner, prop)
 		} else {
-			r.f.UnresolvedMemberCalls++
+			r.f.valueCall(prop)
 		}
 	case object.Kind() == "identifier" && !sc.has(name) && r.known(name):
 		r.call(n, "known", name, prop)
-	case object.Kind() != "identifier" || !globals.has(name):
-		r.f.UnresolvedMemberCalls++
+	case object.Kind() != "identifier" || sc.has(name) || !globals.has(name):
+		r.f.valueCall(prop)
 	}
 	// path.startsWith("/api/x/")
 	if value, _ := Literal(first); prop == "startsWith" && strings.HasPrefix(value, "/") && pathName.MatchString(name) {

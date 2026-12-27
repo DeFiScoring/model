@@ -121,6 +121,7 @@ type Graph struct {
 	Unresolved []Gap
 	Routes     []Route
 	Tables     []Table
+	OnValues   map[string]Counts // for each file the calls that turned out to be on a value, by the name of the member
 }
 
 // definition is what a name refers to: a symbol, a whole file, or a reason. outside marks a package.
@@ -151,6 +152,7 @@ type linker struct {
 	gapKeys  []string
 	gapAt    map[string]int
 	err      error
+	onValues map[string]Counts
 
 	targets  map[string][]target
 	symbols  map[string]map[string]int      // definitions of a name in a file
@@ -168,7 +170,7 @@ type linker struct {
 // Link joins the facts of files into one graph. It depends on the facts and the path list only. What cannot be resolved
 // is kept with a reason. excluded maps a path to its reason and can be nil. Files with Unreadable facts are left out.
 func Link(facts FactsByPath, excluded map[string]string) (*Graph, error) {
-	l := &linker{facts: FactsByPath{}, excluded: excluded, edgeAt: map[string]int{}, gapAt: map[string]int{}, targets: map[string][]target{},
+	l := &linker{facts: FactsByPath{}, excluded: excluded, onValues: map[string]Counts{}, edgeAt: map[string]int{}, gapAt: map[string]int{}, targets: map[string][]target{},
 		symbols: map[string]map[string]int{}, exports: map[string]map[string]int{}, local: map[string]map[string]*Binding{}, importAt: map[string]map[string]int{},
 		bindings: map[string]map[string]importBinding{}, namesAt: map[string]map[string][][2]int{}, resolved: map[[2]string]definition{}}
 	for p, f := range facts {
@@ -194,7 +196,7 @@ func Link(facts FactsByPath, excluded map[string]string) (*Graph, error) {
 	if l.err != nil {
 		return nil, wire.Fail(wire.Internal, "index_not_canonical")
 	}
-	return &Graph{Edges: ordered(l.edgeKeys, l.edges), Unresolved: ordered(l.gapKeys, l.gaps), Routes: ordered(routeKeys, routes), Tables: tables}, nil
+	return &Graph{Edges: ordered(l.edgeKeys, l.edges), Unresolved: ordered(l.gapKeys, l.gaps), Routes: ordered(routeKeys, routes), Tables: tables, OnValues: l.onValues}, nil
 }
 
 // ordered sorts values by their keys. Without a character above U+FFFF the order of bytes is the order of UTF-16 units, and it is faster.
@@ -507,7 +509,12 @@ func (l *linker) linkCalls() {
 			}
 			if d.path != "" {
 				l.edge(Edge{Type: "calls", From: symbolIn(p, c.From), To: symbolIn(d.path, d.symbol), Basis: d.basis, Span: c.Span})
-			} else if d.reason != "" && d.reason != "member-of-value" {
+			} else if d.reason == "member-of-value" {
+				if l.onValues[p] == nil {
+					l.onValues[p] = Counts{}
+				}
+				l.onValues[p][lastName(c.Callee[len(c.Callee)-1])] += c.Count
+			} else if d.reason != "" {
 				name := strings.Join(c.Callee, ".")
 				l.gap("calls", symbolIn(p, c.From), &name, d.reason, c.Span)
 			}
