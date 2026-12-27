@@ -1,0 +1,821 @@
+{
+ "schema": "dsi.index-slices.v1",
+ "repo": "DeFiScoring/website",
+ "commit": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+ "note": "Read by hand from the source at this commit before the extractor output was compared. Paths and names only.",
+ "slices": [
+  {
+   "name": "narrative-provenance",
+   "groups": [
+    {
+     "name": "importers",
+     "type": "imports",
+     "grain": "file",
+     "select": {
+      "to": [
+       "worker/lib/ai-narrative.js"
+      ]
+     },
+     "expected": [
+      [
+       "test/ai-narrative.mjs",
+       "worker/lib/ai-narrative.js"
+      ],
+      [
+       "test/e2e-evidence-reports.mjs",
+       "worker/lib/ai-narrative.js"
+      ],
+      [
+       "worker/lib/risk/research-assistant.js",
+       "worker/lib/ai-narrative.js"
+      ]
+     ]
+    },
+    {
+     "name": "dependencies",
+     "type": "imports",
+     "grain": "file",
+     "select": {
+      "from": [
+       "worker/lib/ai-narrative.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/lib/ai-narrative.js",
+       "worker/lib/quantity.js"
+      ],
+      [
+       "worker/lib/ai-narrative.js",
+       "worker/lib/bands.js"
+      ]
+     ]
+    },
+    {
+     "name": "tests",
+     "type": "tested-by",
+     "grain": "file",
+     "select": {
+      "from": [
+       "worker/lib/ai-narrative.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/lib/ai-narrative.js",
+       "test/ai-narrative.mjs"
+      ],
+      [
+       "worker/lib/ai-narrative.js",
+       "test/e2e-evidence-reports.mjs"
+      ]
+     ]
+    },
+    {
+     "name": "calls",
+     "type": "calls",
+     "grain": "symbol",
+     "select": {
+      "from": [
+       "worker/lib/ai-narrative.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/lib/ai-narrative.js#generateNarrative",
+       "worker/lib/ai-narrative.js#inputHash"
+      ],
+      [
+       "worker/lib/ai-narrative.js#generateNarrative",
+       "worker/lib/ai-narrative.js#withTimeout"
+      ],
+      [
+       "worker/lib/ai-narrative.js#generateNarrative",
+       "worker/lib/ai-narrative.js#parseModelJson"
+      ],
+      [
+       "worker/lib/ai-narrative.js#generateNarrative",
+       "worker/lib/ai-narrative.js#stripScores"
+      ],
+      [
+       "worker/lib/ai-narrative.js#attachNarrative",
+       "worker/lib/ai-narrative.js#displayFor"
+      ],
+      [
+       "worker/lib/ai-narrative.js#narrativeContext",
+       "worker/lib/ai-narrative.js#NarrativeInputError"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "client-route-handler-table",
+   "groups": [
+    {
+     "name": "references",
+     "type": "references-route",
+     "grain": "file",
+     "select": {
+      "to": [
+       "GET /api/v1/rankings/{}",
+       "GET /api/v1/rankings/{}/snapshots",
+       "GET /api/v1/assets/{}/capitalization",
+       "GET /api/v1/assets/{}/capitalization/history"
+      ],
+      "role": "source"
+     },
+     "expected": [
+      [
+       "assets/js/api-client.js",
+       "GET /api/v1/rankings/{}"
+      ],
+      [
+       "assets/js/api-client.js",
+       "GET /api/v1/rankings/{}/snapshots"
+      ],
+      [
+       "assets/js/api-client.js",
+       "GET /api/v1/assets/{}/capitalization"
+      ],
+      [
+       "assets/js/api-client.js",
+       "GET /api/v1/assets/{}/capitalization/history"
+      ],
+      [
+       "assets/js/research-source.js",
+       "GET /api/v1/rankings/{}"
+      ],
+      [
+       "worker/handlers/v1/evidence.js",
+       "GET /api/v1/assets/{}/capitalization"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "GET /api/v1/rankings/{}"
+      ],
+      [
+       "worker/lib/reliability/ranking-journey.js",
+       "GET /api/v1/rankings/{}"
+      ],
+      [
+       "worker/lib/reliability/ranking-journey.js",
+       "GET /api/v1/rankings/{}/snapshots"
+      ],
+      [
+       "worker/lib/reliability/ranking-journey.js",
+       "GET /api/v1/assets/{}/capitalization"
+      ],
+      [
+       "worker/lib/reliability/ranking-journey.js",
+       "GET /api/v1/assets/{}/capitalization/history"
+      ]
+     ]
+    },
+    {
+     "name": "handlers",
+     "type": "implements-route",
+     "grain": "symbol",
+     "select": {
+      "to": [
+       "GET /api/v1/rankings/{}",
+       "GET /api/v1/rankings/{}/snapshots",
+       "GET /api/v1/assets/{}/capitalization",
+       "GET /api/v1/assets/{}/capitalization/history"
+      ],
+      "handlers": true
+     },
+     "expected": [
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "GET /api/v1/rankings/{}"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "GET /api/v1/rankings/{}/snapshots"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "GET /api/v1/assets/{}/capitalization"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "GET /api/v1/assets/{}/capitalization/history"
+      ]
+     ]
+    },
+    {
+     "name": "importers",
+     "type": "imports",
+     "grain": "file",
+     "select": {
+      "to": [
+       "worker/handlers/v1/rankings.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/handlers/v1/index.js",
+       "worker/handlers/v1/rankings.js"
+      ],
+      [
+       "test/cap-scenarios-api.mjs",
+       "worker/handlers/v1/rankings.js"
+      ],
+      [
+       "test/cohort-expansion.mjs",
+       "worker/handlers/v1/rankings.js"
+      ],
+      [
+       "test/coverage.mjs",
+       "worker/handlers/v1/rankings.js"
+      ],
+      [
+       "test/first-cohort.mjs",
+       "worker/handlers/v1/rankings.js"
+      ],
+      [
+       "test/read-api-v1-caps.mjs",
+       "worker/handlers/v1/rankings.js"
+      ],
+      [
+       "test/read-api-v1-lineage.mjs",
+       "worker/handlers/v1/rankings.js"
+      ],
+      [
+       "test/v1-dispatch.mjs",
+       "worker/handlers/v1/rankings.js"
+      ]
+     ]
+    },
+    {
+     "name": "dependencies",
+     "type": "imports",
+     "grain": "file",
+     "select": {
+      "from": [
+       "worker/handlers/v1/rankings.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/handlers/v1/rankings.js",
+       "worker/lib/ids.js"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "worker/lib/cap-math.js"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "worker/lib/read-envelope.js"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "worker/lib/classification.js"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "worker/lib/registry.js"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "worker/lib/corrections.js"
+      ]
+     ]
+    },
+    {
+     "name": "tables",
+     "type": "reads-table",
+     "grain": "file",
+     "select": {
+      "from": [
+       "worker/handlers/v1/rankings.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/handlers/v1/rankings.js",
+       "rank_snapshots"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "rank_snapshot_rows"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "registry_names"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "registry_labels"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "registry_deployments"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "coverage_metrics"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "price_observations"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "supply_observations"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "fx_observations"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "fdv_observations"
+      ]
+     ]
+    },
+    {
+     "name": "tests",
+     "type": "tested-by",
+     "grain": "file",
+     "select": {
+      "from": [
+       "worker/handlers/v1/rankings.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/handlers/v1/rankings.js",
+       "test/cap-scenarios-api.mjs"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "test/cohort-expansion.mjs"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "test/coverage.mjs"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "test/first-cohort.mjs"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "test/read-api-v1-caps.mjs"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "test/read-api-v1-lineage.mjs"
+      ],
+      [
+       "worker/handlers/v1/rankings.js",
+       "test/v1-dispatch.mjs"
+      ]
+     ]
+    },
+    {
+     "name": "calls",
+     "type": "calls",
+     "grain": "symbol",
+     "select": {
+      "from": [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#capRowFor",
+       "worker/handlers/v1/rankings.js#handleV1Rankings"
+      ]
+     },
+     "expected": [
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/lib/ids.js#parseId"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#capRowFor"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/lib/read-envelope.js#envelope"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/lib/read-envelope.js#respond"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#measureKeyFor"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#measureTag"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#ms"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#obsRow"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#divergence"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#capFields"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#fdvFor"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#safePath"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capitalization",
+       "worker/handlers/v1/rankings.js#summary"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capRowFor",
+       "worker/handlers/v1/rankings.js#snapshotFor"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#capRowFor",
+       "worker/handlers/v1/rankings.js#stamp"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "worker/lib/read-envelope.js#respond"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "worker/lib/read-envelope.js#errorBody"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "worker/handlers/v1/rankings.js#rankings"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "worker/handlers/v1/rankings.js#snapshots"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "worker/handlers/v1/rankings.js#capitalization"
+      ],
+      [
+       "worker/handlers/v1/rankings.js#handleV1Rankings",
+       "worker/handlers/v1/rankings.js#history"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "migration-store-jobs-tests",
+   "groups": [
+    {
+     "name": "migration",
+     "type": "migrates",
+     "grain": "file",
+     "select": {
+      "from": [
+       "migrations/0016_job_state.sql"
+      ]
+     },
+     "expected": [
+      [
+       "migrations/0016_job_state.sql",
+       "jobs"
+      ],
+      [
+       "migrations/0016_job_state.sql",
+       "job_runs"
+      ],
+      [
+       "migrations/0016_job_state.sql",
+       "job_checkpoints"
+      ],
+      [
+       "migrations/0016_job_state.sql",
+       "work_items"
+      ]
+     ]
+    },
+    {
+     "name": "readers",
+     "type": "reads-table",
+     "grain": "file",
+     "select": {
+      "to": [
+       "job_runs",
+       "job_checkpoints",
+       "work_items"
+      ],
+      "role": "source"
+     },
+     "expected": [
+      [
+       "worker/lib/jobs.js",
+       "job_runs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "job_checkpoints"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "work_items"
+      ],
+      [
+       "worker/handlers/rescore.js",
+       "work_items"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "job_checkpoints"
+      ],
+      [
+       "worker/lib/health-baseline.js",
+       "job_runs"
+      ],
+      [
+       "worker/lib/job-lag.js",
+       "job_runs"
+      ],
+      [
+       "worker/lib/job-lag.js",
+       "work_items"
+      ]
+     ]
+    },
+    {
+     "name": "writers",
+     "type": "writes-table",
+     "grain": "file",
+     "select": {
+      "to": [
+       "job_runs",
+       "job_checkpoints",
+       "work_items"
+      ],
+      "role": "source"
+     },
+     "expected": [
+      [
+       "worker/lib/jobs.js",
+       "job_runs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "job_checkpoints"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "work_items"
+      ],
+      [
+       "worker/handlers/cron.js",
+       "job_checkpoints"
+      ],
+      [
+       "worker/handlers/rescore.js",
+       "work_items"
+      ],
+      [
+       "worker/lib/workload-isolation.js",
+       "job_checkpoints"
+      ]
+     ]
+    },
+    {
+     "name": "importers",
+     "type": "imports",
+     "grain": "file",
+     "select": {
+      "to": [
+       "worker/lib/jobs.js"
+      ]
+     },
+     "expected": [
+      [
+       "test/cron-completion.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/ingest-market-sink.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/ingest-market.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/ingest-retry.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/job-lag.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/jobs.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/lane-admission-jobs.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/operational-verification.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "test/workload-isolation.mjs",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/handlers/cron.js",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/handlers/ingest-market.js",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/handlers/ingest.js",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/handlers/rescore.js",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/lib/job-lag.js",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/lib/retention-prune.js",
+       "worker/lib/jobs.js"
+      ],
+      [
+       "worker/lib/scheduled-run.js",
+       "worker/lib/jobs.js"
+      ]
+     ]
+    },
+    {
+     "name": "callers",
+     "type": "calls",
+     "grain": "file-to-symbol",
+     "select": {
+      "to": [
+       "worker/lib/jobs.js"
+      ],
+      "role": "source",
+      "external": true
+     },
+     "expected": [
+      [
+       "worker/handlers/cron.js",
+       "worker/lib/jobs.js#readCheckpoint"
+      ],
+      [
+       "worker/handlers/cron.js",
+       "worker/lib/jobs.js#advanceCheckpoint"
+      ],
+      [
+       "worker/handlers/ingest-market.js",
+       "worker/lib/jobs.js#withJobRun"
+      ],
+      [
+       "worker/handlers/ingest-market.js",
+       "worker/lib/jobs.js#readCheckpoint"
+      ],
+      [
+       "worker/handlers/ingest-market.js",
+       "worker/lib/jobs.js#advanceCheckpoint"
+      ],
+      [
+       "worker/handlers/ingest.js",
+       "worker/lib/jobs.js#readCheckpoint"
+      ],
+      [
+       "worker/handlers/ingest.js",
+       "worker/lib/jobs.js#advanceCheckpoint"
+      ],
+      [
+       "worker/handlers/rescore.js",
+       "worker/lib/jobs.js#claimDue"
+      ],
+      [
+       "worker/handlers/rescore.js",
+       "worker/lib/jobs.js#completeItem"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js#guardedCheckpointStatements"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js#workItemStatement"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js#advanceCheckpoint"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js#upsertWorkItem"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js#readCheckpoint"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js#claimDue"
+      ],
+      [
+       "worker/lib/backfill.js",
+       "worker/lib/jobs.js#completeItem"
+      ],
+      [
+       "worker/lib/job-lag.js",
+       "worker/lib/jobs.js#runStatus"
+      ],
+      [
+       "worker/lib/retention-prune.js",
+       "worker/lib/jobs.js#pruneJobRuns"
+      ],
+      [
+       "worker/lib/scheduled-run.js",
+       "worker/lib/jobs.js#withJobRun"
+      ],
+      [
+       "worker/lib/scheduled-run.js",
+       "worker/lib/jobs.js#outcomeOf"
+      ]
+     ]
+    },
+    {
+     "name": "tests",
+     "type": "tested-by",
+     "grain": "file",
+     "select": {
+      "from": [
+       "worker/lib/jobs.js"
+      ]
+     },
+     "expected": [
+      [
+       "worker/lib/jobs.js",
+       "test/cron-completion.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/ingest-market-sink.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/ingest-market.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/ingest-retry.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/job-lag.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/jobs.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/lane-admission-jobs.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/operational-verification.mjs"
+      ],
+      [
+       "worker/lib/jobs.js",
+       "test/workload-isolation.mjs"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

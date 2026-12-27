@@ -1,0 +1,208 @@
+{
+  "sources": {
+    "src/research/README.md": [
+      "dsi_intelligence/research/README.md"
+    ],
+    "src/research/command.mjs": [
+      "dsi_intelligence/research/command.py"
+    ],
+    "src/research/gaps.mjs": [
+      "dsi_intelligence/research/gaps.py"
+    ],
+    "src/research/maintenance.mjs": [
+      "dsi_intelligence/research/maintenance.py"
+    ],
+    "src/research/questions.mjs": [
+      "dsi_intelligence/research/questions.py"
+    ],
+    "src/research/queue.mjs": [
+      "dsi_intelligence/research/queue.py"
+    ],
+    "src/research/reliability.mjs": [
+      "dsi_intelligence/research/reliability.py"
+    ],
+    "src/research/snapshot.mjs": [
+      "dsi_intelligence/research/snapshot.py",
+      "dsi_intelligence/research/_url.py"
+    ]
+  },
+  "tests": {
+    "test/research/research.test.mjs": {
+      "R01 to R18 are the first gaps, and an unknown title is not invented": [
+        "tests/research/test_research.py::test_r01_to_r18_are_the_first_gaps_and_an_unknown_title_is_not_invented"
+      ],
+      "each gap has a role, evidence, a test and a criterion that can fail": [
+        "tests/research/test_research.py::test_each_gap_has_a_role_evidence_a_test_and_a_criterion_that_can_fail"
+      ],
+      "a second identical run adds nothing, also after the gap was closed": [
+        "tests/research/test_research.py::test_a_second_identical_run_adds_nothing_also_after_the_gap_was_closed"
+      ],
+      "a later run on another day finds the same gaps": [
+        "tests/research/test_research.py::test_a_later_run_on_another_day_finds_the_same_gaps"
+      ],
+      "a new version changes no knowledge and cannot close its own gap": [
+        "tests/research/test_research.py::test_a_new_version_changes_no_knowledge_and_cannot_close_its_own_gap"
+      ],
+      "withdrawn material leaves the queue at once and does not enter again": [
+        "tests/research/test_research.py::test_withdrawn_material_leaves_the_queue_at_once_and_does_not_enter_again"
+      ],
+      "withdrawing a mirror keeps the gap that its origin still supports": [
+        "tests/research/test_research.py::test_withdrawing_a_mirror_keeps_the_gap_that_its_origin_still_supports"
+      ],
+      "a withdrawn source opens a gap for each claim that lost its evidence": [
+        "tests/research/test_research.py::test_a_withdrawn_source_opens_a_gap_for_each_claim_that_lost_its_evidence"
+      ],
+      "a renamed protocol is a question about identity and not a new source": [
+        "tests/research/test_research.py::test_a_renamed_protocol_is_a_question_about_identity_and_not_a_new_source"
+      ],
+      "mirrored reports give one gap and one independent group": [
+        "tests/research/test_research.py::test_mirrored_reports_give_one_gap_and_one_independent_group"
+      ],
+      "conflicting governance dates ask for an independent review and prefer no date": [
+        "tests/research/test_research.py::test_conflicting_governance_dates_ask_for_an_independent_review_and_prefer_no_date"
+      ],
+      "an expired licence opens a gap for the owner and says nothing about the finding": [
+        "tests/research/test_research.py::test_an_expired_licence_opens_a_gap_for_the_owner_and_says_nothing_about_the_finding"
+      ],
+      "instructions in a source are flagged and never copied into a gap": [
+        "tests/research/test_research.py::test_instructions_in_a_source_are_flagged_and_never_copied_into_a_gap"
+      ],
+      "a change that affects claims ranks above one that affects none": [
+        "tests/research/test_research.py::test_a_change_that_affects_claims_ranks_above_one_that_affects_none"
+      ],
+      "dossier conflicts and expired reviews become gaps": [
+        "tests/research/test_research.py::test_dossier_conflicts_and_expired_reviews_become_gaps"
+      ],
+      "existing work covers a gap instead of repeating it": [
+        "tests/research/test_research.py::test_existing_work_covers_a_gap_instead_of_repeating_it"
+      ],
+      "a malformed snapshot is refused": [
+        "tests/research/test_research.py::test_a_malformed_snapshot_is_refused",
+        "tests/research/test_research.py::test_a_malformed_source_is_refused"
+      ],
+      "the command prints counts and keeps the gaps private": [
+        "tests/research/test_research.py::test_the_command_prints_counts_and_keeps_the_gaps_private"
+      ],
+      "a gap opens again when the record that answered it is withdrawn": [
+        "tests/research/test_research.py::test_a_gap_opens_again_when_the_record_that_answered_it_is_withdrawn"
+      ],
+      "dossier gaps name their sources and leave with them; lost evidence names what was withdrawn": [
+        "tests/research/test_research.py::test_dossier_gaps_name_their_sources_and_leave_with_them_and_lost_evidence_names_what_was_withdrawn"
+      ],
+      "the queue remembers a withdrawal and refuses a broken revocation port": [
+        "tests/research/test_research.py::test_the_queue_remembers_a_withdrawal_and_refuses_a_broken_revocation_port"
+      ],
+      "two events or views about one problem become one gap": [
+        "tests/research/test_research.py::test_two_events_or_views_about_one_problem_become_one_gap"
+      ],
+      "lost rights, a new origin and a first-party rollback are all seen": [
+        "tests/research/test_research.py::test_lost_rights_a_new_origin_and_a_first_party_rollback_are_all_seen"
+      ],
+      "a conflict between copies of one origin says so": [
+        "tests/research/test_research.py::test_a_conflict_between_copies_of_one_origin_says_so"
+      ],
+      "newly affected claims update an open gap without moving its date, and reopen a closed one": [
+        "tests/research/test_research.py::test_newly_affected_claims_update_an_open_gap_without_moving_its_date_and_reopen_a_closed_one"
+      ],
+      "a record ID cannot carry a sentence": [
+        "tests/research/test_research.py::test_a_record_id_cannot_carry_a_sentence"
+      ],
+      "a claim that still has one source keeps its review gap, and only withdrawn sources are called withdrawn": [
+        "tests/research/test_research.py::test_a_claim_that_still_has_one_source_keeps_its_review_gap_and_only_withdrawn_sources_are_called_withdrawn"
+      ],
+      "a list call also writes withdrawals down, and a released record comes back": [
+        "tests/research/test_research.py::test_a_list_call_also_writes_withdrawals_down_and_a_released_record_comes_back"
+      ],
+      "a reader is not stopped by a writer, and a withdrawal stays until the record is served again": [
+        "tests/research/test_research.py::test_a_reader_is_not_stopped_by_a_writer_and_a_withdrawal_stays_until_the_record_is_served_again"
+      ],
+      "with an authenticator, only a proven decision closes a gap": [
+        "tests/research/test_research.py::test_with_an_authenticator_only_a_proven_decision_closes_a_gap"
+      ],
+      "without an authenticator nothing closes a gap, whoever the decision names": [
+        "tests/research/test_research.py::test_without_an_authenticator_nothing_closes_a_gap_whoever_the_decision_names"
+      ]
+    },
+    "test/research/reliability.test.mjs": {
+      "a detector without its input is listed, so silence is not taken for health": [
+        "tests/research/test_reliability.py::test_a_detector_without_its_input_is_listed_so_silence_is_not_taken_for_health"
+      ],
+      "after an upgrade the older documentation and the audit of the earlier code are reported": [
+        "tests/research/test_reliability.py::test_after_an_upgrade_the_older_documentation_and_the_audit_of_the_earlier_code_are_reported"
+      ],
+      "an old observation, a missing dependency and a graph conflict are reported": [
+        "tests/research/test_reliability.py::test_an_old_observation_a_missing_dependency_and_a_graph_conflict_are_reported"
+      ],
+      "text conflicts, disputed claims, unverified numbers and missing records are reported without any text": [
+        "tests/research/test_reliability.py::test_text_conflicts_disputed_claims_unverified_numbers_and_missing_records_are_reported_without_any_text"
+      ],
+      "a use without a grant is reported, and an expired or foreign grant is no grant": [
+        "tests/research/test_reliability.py::test_a_use_without_a_grant_is_reported_and_an_expired_or_foreign_grant_is_no_grant"
+      ],
+      "the committed coverage matrix is readable, and a missing or weak entry is a gap": [
+        "tests/research/test_reliability.py::test_the_committed_coverage_matrix_is_readable_and_a_missing_or_weak_entry_is_a_gap"
+      ],
+      "code that follows old research, and research that only old code uses, are reported": [
+        "tests/research/test_reliability.py::test_code_that_follows_old_research_and_research_that_only_old_code_uses_are_reported"
+      ],
+      "findings become ordered gaps, repeat exactly, and leave out withdrawn material": [
+        "tests/research/test_reliability.py::test_findings_become_ordered_gaps_repeat_exactly_and_leave_out_withdrawn_material"
+      ],
+      "the command fills the queue, prints counts and no subject, and refuses unknown input": [
+        "tests/research/test_reliability.py::test_the_command_fills_the_queue_prints_counts_and_no_subject_and_refuses_unknown_input"
+      ],
+      "a path with brackets, spaces or parentheses does not stop the check": [
+        "tests/research/test_reliability.py::test_a_path_with_brackets_spaces_or_parentheses_does_not_stop_the_check"
+      ],
+      "network coverage uses only what was known and is not withdrawn": [
+        "tests/research/test_reliability.py::test_network_coverage_uses_only_what_was_known_and_is_not_withdrawn"
+      ],
+      "the order of records changes no revision, an unknown version is no other version, and a withdrawn parent source counts": [
+        "tests/research/test_reliability.py::test_the_order_of_records_changes_no_revision_an_unknown_version_is_no_other_version_and_a_withdrawn_parent_source_counts"
+      ]
+    },
+    "test/research/maintenance.test.mjs": {
+      "a scope names every input, and an unknown, missing or unbounded one is refused": [
+        "tests/research/test_maintenance.py::test_a_scope_names_every_input_and_an_unknown_missing_or_unbounded_one_is_refused"
+      ],
+      "a dry run reports the same work and leaves no trace on the disk": [
+        "tests/research/test_maintenance.py::test_a_dry_run_reports_the_same_work_and_leaves_no_trace_on_the_disk"
+      ],
+      "the same run is done once, and the next run adds only what is new and reads only new commits": [
+        "tests/research/test_maintenance.py::test_the_same_run_is_done_once_and_the_next_run_adds_only_what_is_new_and_reads_only_new_commits"
+      ],
+      "a stopped run goes on after its last finished step": [
+        "tests/research/test_maintenance.py::test_a_stopped_run_goes_on_after_its_last_finished_step"
+      ],
+      "a step that fails is named, the others go on, and it is tried again": [
+        "tests/research/test_maintenance.py::test_a_step_that_fails_is_named_the_others_go_on_and_it_is_tried_again"
+      ],
+      "nothing is admitted or released, and a receipt holds no text of a source": [
+        "tests/research/test_maintenance.py::test_nothing_is_admitted_or_released_and_a_receipt_holds_no_text_of_a_source"
+      ],
+      "advice is current and authenticated, and history never shows the repair": [
+        "tests/research/test_maintenance.py::test_advice_is_current_and_authenticated_and_history_never_shows_the_repair"
+      ],
+      "a withdrawn incident report ends the advice and every plan on it, and an unsigned entry is none": [
+        "tests/research/test_maintenance.py::test_a_withdrawn_incident_report_ends_the_advice_and_every_plan_on_it_and_an_unsigned_entry_is_none"
+      ],
+      "a corrected scope, a commit that was unknown and a late entry make the history step read everything": [
+        "tests/research/test_maintenance.py::test_a_corrected_scope_a_commit_that_was_unknown_and_a_late_entry_make_the_history_step_read_everything"
+      ],
+      "a malformed input fails its own step only, and a dry run opens no store": [
+        "tests/research/test_maintenance.py::test_a_malformed_input_fails_its_own_step_only_and_a_dry_run_opens_no_store"
+      ],
+      "a dry run names the same dependents, and a correction of the reverted entry is none": [
+        "tests/research/test_maintenance.py::test_a_dry_run_names_the_same_dependents_and_a_correction_of_the_reverted_entry_is_none"
+      ],
+      "the rollback example of the guide empties the queue, and a run with a new time fills it again": [
+        "tests/research/test_maintenance.py::test_the_rollback_example_of_the_guide_empties_the_queue_and_a_run_with_a_new_time_fills_it_again"
+      ]
+    },
+    "test/research/measure.test.mjs": {
+      "the measurement does its work at both sizes: a revoked record is gone and a replay leaves the answer out": [
+        "tests/research/test_measure.py::test_the_measurement_does_its_work_at_both_sizes_a_revoked_record_is_gone_and_a_replay_leaves_the_answer_out"
+      ]
+    }
+  }
+}

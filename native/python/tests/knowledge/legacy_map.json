@@ -1,0 +1,218 @@
+{
+ "sources": {
+  "src/knowledge/release/README.md": [
+   "dsi_intelligence/knowledge/release/README.md"
+  ],
+  "src/knowledge/release/admissions.mjs": [
+   "dsi_intelligence/knowledge/release/admissions.py"
+  ],
+  "src/knowledge/release/command.mjs": [
+   "dsi_intelligence/knowledge/release/command.py"
+  ],
+  "src/knowledge/release/corpus.mjs": [
+   "dsi_intelligence/knowledge/release/corpus.py"
+  ],
+  "src/knowledge/release/envelope.mjs": [
+   "dsi_intelligence/knowledge/release/envelope.py"
+  ],
+  "src/knowledge/release/exclusion.mjs": [
+   "dsi_intelligence/knowledge/release/exclusion.py"
+  ],
+  "src/knowledge/release/gate.mjs": [
+   "dsi_intelligence/knowledge/release/gate.py"
+  ],
+  "src/knowledge/release/impact.mjs": [
+   "dsi_intelligence/knowledge/release/impact.py"
+  ],
+  "src/knowledge/release/prepare.mjs": [
+   "dsi_intelligence/knowledge/release/prepare.py"
+  ],
+  "src/knowledge/release/record.mjs": [
+   "dsi_intelligence/knowledge/release/record.py"
+  ],
+  "src/knowledge/release/store.mjs": [
+   "dsi_intelligence/knowledge/release/store.py"
+  ],
+  "src/knowledge/release/wire.mjs": [
+   "dsi_intelligence/knowledge/release/wire.py"
+  ]
+ },
+ "tests": {
+  "test/knowledge/corpus.test.mjs": {
+   "a manifest lists every entry with its permitted uses and holds no text": [
+    "tests/knowledge/test_corpus.py::test_a_manifest_lists_every_entry_with_its_permitted_uses_and_holds_no_text"
+   ],
+   "a leaked answer leaves retrieval with its whole family, and the report names no case": [
+    "tests/knowledge/test_corpus.py::test_a_leaked_answer_leaves_retrieval_with_its_whole_family_and_the_report_names_no_case",
+    "tests/knowledge/test_contamination_in_search.py::test_a_search_refuses_when_only_a_leaked_answer_would_match"
+   ],
+   "a scan that is incomplete, for another corpus or altered supports nothing": [
+    "tests/knowledge/test_corpus.py::test_a_scan_that_is_incomplete_for_another_corpus_or_altered_supports_nothing"
+   ],
+   "a scan without the answer of one protected case, with other settings or without its seal clears nothing": [
+    "tests/knowledge/test_corpus.py::test_a_scan_without_one_protected_answer_with_other_settings_or_without_its_seal_clears_nothing"
+   ],
+   "only records that the authority admitted reach a release": [
+    "tests/knowledge/test_corpus.py::test_only_records_that_the_authority_admitted_reach_a_release"
+   ],
+   "a framing field that no record holds is refused, and the order of dependencies changes nothing": [
+    "tests/knowledge/test_corpus.py::test_a_framing_field_that_no_record_holds_is_refused_and_the_order_of_dependencies_changes_nothing"
+   ],
+   "a decision that was withdrawn later, or an answer that is no answer, proves no admission": [
+    "tests/knowledge/test_corpus.py::test_a_decision_that_was_withdrawn_later_or_an_answer_that_is_no_answer_proves_no_admission"
+   ],
+   "a record from an unsigned decision says so, and is released only in the synthetic channel": [
+    "tests/knowledge/test_corpus.py::test_a_record_from_an_unsigned_decision_says_so_and_is_released_only_in_the_synthetic_channel"
+   ],
+   "a store of a real channel refuses an unchecked record, also from a valid signature": [
+    "tests/knowledge/test_corpus.py::test_a_store_of_a_real_channel_refuses_an_unchecked_record_also_from_a_valid_signature"
+   ],
+   "both known scan formats give the same exclusion, and the newer one says how many cases have no canary": [
+    "tests/knowledge/test_corpus.py::test_both_known_scan_formats_give_the_same_exclusion_and_the_newer_one_counts_cases_without_a_canary"
+   ]
+  },
+  "test/knowledge/prepare.test.mjs": {
+   "a file that can be read has no right to any use until someone grants it": [
+    "tests/knowledge/test_prepare.py::test_a_file_that_can_be_read_has_no_right_to_any_use_until_someone_grants_it"
+   ],
+   "the worklist says what each passage still needs": [
+    "tests/knowledge/test_prepare.py::test_the_worklist_says_what_each_passage_still_needs"
+   ],
+   "a decision for the old subject admits nothing and is named as such": [
+    "tests/knowledge/test_prepare.py::test_a_decision_for_the_old_subject_admits_nothing_and_is_named_as_such"
+   ],
+   "admissions through the authority are logged, prove the release and end when the source changes": [
+    "tests/knowledge/test_prepare.py::test_admissions_through_the_authority_are_logged_prove_the_release_and_end_when_the_source_changes"
+   ],
+   "a crash after the log entry does not lose the admission": [
+    "tests/knowledge/test_prepare.py::test_a_crash_after_the_log_entry_does_not_lose_the_admission"
+   ],
+   "the command prints counts, keeps the list private and blocks everything without the exclusion list": [
+    "tests/knowledge/test_prepare.py::test_the_command_prints_counts_keeps_the_list_private_and_blocks_everything_without_the_exclusion_list"
+   ],
+   "an admission ends with its review date, and one that fits the source again counts again": [
+    "tests/knowledge/test_prepare.py::test_an_admission_ends_with_its_review_date_and_one_that_fits_the_source_again_counts_again"
+   ],
+   "a decision that the caller wrote admits nothing, and the exporter cannot be the one who checked the rights": [
+    "tests/knowledge/test_prepare.py::test_a_decision_that_the_caller_wrote_admits_nothing_and_the_exporter_cannot_have_checked_the_rights"
+   ]
+  },
+  "test/knowledge/release.test.mjs": {
+   "a valid release serves text with its document citation, and the citation resolves": [
+    "tests/knowledge/test_release.py::test_a_valid_release_serves_text_with_a_citation_that_resolves"
+   ],
+   "no text without a release, a notice or a valid signature": [
+    "tests/knowledge/test_release.py::test_no_text_without_a_release_a_notice_or_a_valid_signature"
+   ],
+   "unknown, revoked, expired, wrongly used and weak keys are refused": [
+    "tests/knowledge/test_release.py::test_unknown_revoked_expired_wrongly_used_and_weak_keys_are_refused"
+   ],
+   "a changed byte in any stored file stops all text": [
+    "tests/knowledge/test_release.py::test_a_changed_byte_in_any_stored_file_stops_all_text"
+   ],
+   "admission needs a licence, a grant for this source and an independent reviewer": [
+    "tests/knowledge/test_release.py::test_admission_needs_a_licence_a_grant_for_this_source_and_an_independent_reviewer"
+   ],
+   "object, text and passage digests are not interchangeable": [
+    "tests/knowledge/test_release.py::test_object_text_and_passage_digests_are_not_interchangeable"
+   ],
+   "revoking a parent removes every descendant and nothing else": [
+    "tests/knowledge/test_release.py::test_revoking_a_parent_removes_every_descendant_and_nothing_else"
+   ],
+   "a source is revoked as a whole": [
+    "tests/knowledge/test_release.py::test_a_source_is_revoked_as_a_whole"
+   ],
+   "a revocation during a query is seen before the answer is shown": [
+    "tests/knowledge/test_release.py::test_a_revocation_during_a_query_is_seen_before_the_answer_is_shown"
+   ],
+   "older, equivocating and expired releases and notices are refused": [
+    "tests/knowledge/test_release.py::test_older_equivocating_and_expired_releases_and_notices_are_refused"
+   ],
+   "a notice may not drop an entry or skip its chain": [
+    "tests/knowledge/test_release.py::test_a_notice_may_not_drop_an_entry_or_skip_its_chain"
+   ],
+   "a revoked generation rolls back only to a named, stored target; otherwise nothing is served": [
+    "tests/knowledge/test_release.py::test_a_revoked_generation_rolls_back_only_to_a_named_stored_target"
+   ],
+   "a store restored from before a revocation refuses until the current notice is applied again": [
+    "tests/knowledge/test_release.py::test_a_store_from_before_a_revocation_refuses_until_the_current_notice_is_applied_again"
+   ],
+   "an interrupted activation leaves the earlier release in use": [
+    "tests/knowledge/test_release.py::test_an_interrupted_activation_leaves_the_earlier_release_in_use"
+   ],
+   "missing, extra and swapped objects refuse a release": [
+    "tests/knowledge/test_release.py::test_missing_extra_and_swapped_objects_refuse_a_release"
+   ],
+   "a grant is bound to its use, purpose, audience and dates": [
+    "tests/knowledge/test_release.py::test_a_grant_is_bound_to_its_use_purpose_audience_and_dates"
+   ],
+   "evaluation material and what derives from it are never served, and a missing exclusion list serves nothing": [
+    "tests/knowledge/test_release.py::test_evaluation_material_and_what_derives_from_it_are_never_served"
+   ],
+   "a release cannot be built with a dangling dependency or an altered record": [
+    "tests/knowledge/test_release.py::test_a_release_cannot_be_built_with_a_dangling_dependency_or_an_altered_record"
+   ],
+   "a withdrawal reaches chunks, vectors, caches, memories and drafts, also when they arrive late": [
+    "tests/knowledge/test_release.py::test_a_withdrawal_reaches_everything_derived_also_when_it_arrives_late"
+   ],
+   "releases and notices are interchangeable with the website's own code": "not ported: the test imports the code of the website from a checkout and is JavaScript on both sides. The Python tests show byte equality with the legacy writer in both directions (test_knowledge_parity.py), and the legacy keeps the test against the website",
+   "the same records always give the same release bytes": [
+    "tests/knowledge/test_release.py::test_the_same_records_always_give_the_same_release_bytes"
+   ],
+   "revoking an archive or a parent document reaches what came from it": [
+    "tests/knowledge/test_release.py::test_revoking_an_archive_or_a_parent_document_reaches_what_came_from_it"
+   ],
+   "a revoked generation withdraws its records, and descendants stay withdrawn after a clean release": [
+    "tests/knowledge/test_release.py::test_a_revoked_generation_withdraws_its_records_and_descendants_stay_withdrawn"
+   ],
+   "the impact map marks a grandchild that was registered before its parent": [
+    "tests/knowledge/test_release.py::test_the_impact_map_marks_a_grandchild_that_was_registered_before_its_parent"
+   ],
+   "an exclusion of a candidate or an archive holds at admission and at every view": [
+    "tests/knowledge/test_release.py::test_an_exclusion_of_a_candidate_or_an_archive_holds_at_admission_and_at_every_view"
+   ],
+   "restoring only the store never brings back an older release": [
+    "tests/knowledge/test_release.py::test_restoring_only_the_store_never_brings_back_an_older_release"
+   ],
+   "a passage that was withheld or corrected after listing is refused, and its record is reported": [
+    "tests/knowledge/test_release.py::test_a_passage_that_was_withheld_after_listing_is_refused_and_its_record_is_reported"
+   ],
+   "a revocation can be applied after the old key was revoked, after damage and after a kill": [
+    "tests/knowledge/test_release.py::test_a_revocation_can_be_applied_after_the_old_key_was_revoked_after_damage_and_after_a_kill"
+   ],
+   "a running writer keeps its lock, against this process and another one": [
+    "tests/knowledge/test_release.py::test_a_running_writer_keeps_its_lock_against_this_process_and_another_one"
+   ],
+   "many writers never overlap": [
+    "tests/knowledge/test_release.py::test_many_writers_never_overlap"
+   ],
+   "an emoji at the cut and source code about surrogates do not break a release": [
+    "tests/knowledge/test_release.py::test_an_emoji_at_the_cut_and_source_code_about_surrogates_do_not_break_a_release"
+   ],
+   "a record with an outdated label is reported, only that version is revoked, and it can be admitted again": [
+    "tests/knowledge/test_release.py::test_a_record_with_an_outdated_label_is_reported_and_only_that_version_is_revoked"
+   ],
+   "an expired notice and a damaged object are repaired by the same signed files, and a lost generation is reported": [
+    "tests/knowledge/test_release.py::test_an_expired_notice_and_a_damaged_object_are_repaired_by_the_same_signed_files"
+   ],
+   "revoking an unknown source is refused, and a repeated parent registers twice without a change": [
+    "tests/knowledge/test_release.py::test_revoking_an_unknown_source_is_refused_and_a_repeated_parent_registers_twice"
+   ],
+   "the signed files of any earlier generation repair it, and change nothing else": [
+    "tests/knowledge/test_release.py::test_the_signed_files_of_any_earlier_generation_repair_it_and_change_nothing_else"
+   ],
+   "a repair with a wrong signature is replaced by the correct file": [
+    "tests/knowledge/test_release.py::test_a_repair_with_a_wrong_signature_is_replaced_by_the_correct_file"
+   ],
+   "an authenticator proves who decided, and registered names catch a second spelling": [
+    "tests/knowledge/test_release.py::test_an_authenticator_proves_who_decided_and_registered_names_catch_a_second_spelling"
+   ],
+   "a revocation with a misspelled field is refused and not signed as an empty notice": [
+    "tests/knowledge/test_release.py::test_a_revocation_with_a_misspelled_field_is_not_signed_as_an_empty_notice"
+   ],
+   "a notice needs text for each ID and digest, and takes no unknown argument": [
+    "tests/knowledge/test_release.py::test_a_notice_needs_text_for_each_id_and_digest_and_takes_no_unknown_argument"
+   ]
+  }
+ }
+}

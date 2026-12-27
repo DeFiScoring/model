@@ -1,0 +1,204 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 119,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/assistant/ask.mjs": "520e95854b23d9b41693038902db972314078ecd",
+        "src/assistant/backend.mjs": "872e4e3e9595457bfffddb8df970ccb3bf48d1c2",
+        "src/assistant/claims.mjs": "af1fd39f765ead02029a0159f43f341375f81399",
+        "src/assistant/command.mjs": "760a706d00bc4b3f46632fe47a340f1feeec32e1",
+        "src/assistant/dates.mjs": "9ea0bd3659b266b6ee9493423e9f48c48e247f33",
+        "src/assistant/demo.mjs": "2817f3bf46491a5a46648ddd5e5eb37d312761d3",
+        "src/assistant/engineering-port.mjs": "a7042e7c65a67cf0d2a7eb4cd6cf1e0f27a28eb2",
+        "src/assistant/evidence.mjs": "a04eefe2a7391561487fa93504b770435b176821",
+        "src/assistant/facts.mjs": "fcfb705a705afa8703df2d2d530d242497b2af2c",
+        "src/assistant/quantities.mjs": "646fb21586e42092629945c26cc4d52e29a26441",
+        "src/assistant/question.mjs": "327650c2865d3a890eccbf424b62b17c47d3b596",
+        "src/assistant/retrieval.mjs": "9f34d477f28c3d75a642f4102c82bbdb94410623",
+        "src/assistant/review.mjs": "1fc5fbe1dfe378255778b1ff1a5547cf5d2f1f28",
+        "src/assistant/routed.mjs": "df5baf8a43235d888d5a87f712486e2a4c7c5f5e",
+        "src/assistant/search-cache.mjs": "cc333b1543123170d138d1ae43cd9536f606eb2a",
+        "src/assistant/sources.mjs": "d1a56b06ce52794087dae027a6f72a97a3fa9a9e",
+        "src/assistant/specialists.mjs": "e24017ddc31d0e69550bbb329c25d47ebcf632a2",
+        "src/assistant/support.mjs": "7246fcbc788bec0b9185318d8fd81e4d06714611",
+        "src/assistant/values.mjs": "2b22e4deecf5f0e71ac1d7e304e7de65ae07f065",
+        "test/assistant/ask.test.mjs": "0e164e27cf6f14d472c3f2f343e89f99c8fc4c19",
+        "test/assistant/facts.test.mjs": "dce88d51f6cde95076791583fcc3543a7c3ff42f",
+        "test/assistant/release.test.mjs": "9ae52fd2fd6f97d40be005a6966050956abe21b8",
+        "test/assistant/retrieval.test.mjs": "7500c842d43611d2f3a3d2b4cc139ee6e8f41a93",
+        "test/assistant/review.test.mjs": "911e3e2bd990f61978c019146159f4b6d0ecfb06",
+        "test/assistant/routed.test.mjs": "4993b8173acf90976d3ebc8cdabf867eadb5f2a0",
+        "test/assistant/search-cache.test.mjs": "3402b19caf2b0deb462e45a1db7733dd75ed33e5",
+        "test/assistant/support.test.mjs": "1de636fb0758c5d0f31321ebde3abcc889c31b9e"
+      },
+      "native": [
+        "native/python/dsi_intelligence/assistant/ask.py",
+        "native/python/dsi_intelligence/assistant/asking.py",
+        "native/python/dsi_intelligence/assistant/backend.py",
+        "native/python/dsi_intelligence/assistant/claims.py",
+        "native/python/dsi_intelligence/assistant/code_index.py",
+        "native/python/dsi_intelligence/assistant/command.py",
+        "native/python/dsi_intelligence/assistant/dates.py",
+        "native/python/dsi_intelligence/assistant/demo.py",
+        "native/python/dsi_intelligence/assistant/engineering_port.py",
+        "native/python/dsi_intelligence/assistant/evidence.py",
+        "native/python/dsi_intelligence/assistant/facts.py",
+        "native/python/dsi_intelligence/assistant/plain_text.py",
+        "native/python/dsi_intelligence/assistant/quantities.py",
+        "native/python/dsi_intelligence/assistant/question.py",
+        "native/python/dsi_intelligence/assistant/retrieval.py",
+        "native/python/dsi_intelligence/assistant/review.py",
+        "native/python/dsi_intelligence/assistant/routed.py",
+        "native/python/dsi_intelligence/assistant/search_cache.py",
+        "native/python/dsi_intelligence/assistant/sources.py",
+        "native/python/dsi_intelligence/assistant/specialists.py",
+        "native/python/dsi_intelligence/assistant/support.py",
+        "native/python/dsi_intelligence/assistant/values.py"
+      ],
+      "tests": [
+        "native/python/tests/assistant/legacy_map.json",
+        "native/python/tests/assistant/test_ask.py",
+        "native/python/tests/assistant/test_assistant_release.py",
+        "native/python/tests/assistant/test_assistant_retrieval.py",
+        "native/python/tests/assistant/test_facts.py",
+        "native/python/tests/assistant/test_review.py",
+        "native/python/tests/assistant/test_routed.py",
+        "native/python/tests/assistant/test_search_cache.py",
+        "native/python/tests/assistant/test_support.py"
+      ],
+      "differences": [
+        "A claim that only repeats its source also goes to a reader. The owner has not decided yet which rule stays.",
+        "The history of a function lists only commits with the same text as today and names the gap. The full answer needs the extractor of the Go index."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/inference/embedder.mjs": "5575a5d6f883c966078a7896df539b5cb6c8ab0c",
+        "src/inference/errors.mjs": "c27be889591c09497fde63d820eac1bfa2f08606",
+        "src/inference/gateway.mjs": "22b7573a8dbaa659a47483964bfccf84516b99ba",
+        "src/inference/grants.mjs": "e6cca0444fcdcf8ca6e6428f8c891d059ad0226d",
+        "src/inference/ports.mjs": "6e26e05f9d4e1b0f9fa0b6d7fa193ed2d8bd8690",
+        "src/inference/preflight.mjs": "3bfecfc07a01959c5b7b64bd422e9c56b5fa9269",
+        "src/inference/providers/loopback.mjs": "c1b35bcdbe5c37868b3b013f91c28006944de36d",
+        "src/inference/providers/scripted.mjs": "f8b94f32534a55d9a648c6547142c9353b70ef6e",
+        "src/inference/scope.mjs": "bab585043a226de96e6c48f8b78bbb307d1733a2",
+        "src/inference/sidecar.mjs": "e1961f714645fb1086fbbe1e81fb57d6f7a262eb",
+        "src/inference/structured.mjs": "3f2bb0fafa1033cb31f7ef641550c1a56ca6b0ea",
+        "src/inference/supervisor.mjs": "9e8e26c135e9a7a49949bcca0cd23016af56269d",
+        "src/inference/upstream.mjs": "ce64e9a2df6e562dd992a2c30dca854796395f16",
+        "test/inference/gateway.test.mjs": "9574b5c260b8bb43fb27fd81689e2636df7bf974",
+        "test/inference/grants.test.mjs": "63d80a88db04a8d20341ec7df281f36e23ae2116",
+        "test/inference/limits.test.mjs": "23623b4c8cfc8dbaceb9d20969bc8447ae34a662",
+        "test/inference/local.test.mjs": "e53c96eedca16dd1b53109f240e95fe7e6655bc5",
+        "test/inference/loopback.test.mjs": "5407b60e721f459c6f8493937ad8b72ece4a7637",
+        "test/inference/supervisor.test.mjs": "d10a6b038736f95f86378bb52aad790344f1a3d5",
+        "test/inference/support.mjs": "290b6e1ef57dcf239374adf660125b486e0464fc"
+      },
+      "native": [
+        "native/python/dsi_intelligence/inference/embedder.py",
+        "native/python/dsi_intelligence/inference/errors.py",
+        "native/python/dsi_intelligence/inference/gateway.py",
+        "native/python/dsi_intelligence/inference/grants.py",
+        "native/python/dsi_intelligence/inference/ports.py",
+        "native/python/dsi_intelligence/inference/preflight.py",
+        "native/python/dsi_intelligence/inference/providers/http.py",
+        "native/python/dsi_intelligence/inference/providers/loopback.py",
+        "native/python/dsi_intelligence/inference/providers/scripted.py",
+        "native/python/dsi_intelligence/inference/scope.py",
+        "native/python/dsi_intelligence/inference/sidecar.py",
+        "native/python/dsi_intelligence/inference/structured.py",
+        "native/python/dsi_intelligence/inference/supervisor.py",
+        "native/python/dsi_intelligence/inference/upstream.py",
+        "native/python/tests/inference/inference_support.py"
+      ],
+      "tests": [
+        "native/python/tests/inference/legacy_map.json",
+        "native/python/tests/inference/test_gateway.py",
+        "native/python/tests/inference/test_grants.py",
+        "native/python/tests/inference/test_limits.py",
+        "native/python/tests/inference/test_local.py",
+        "native/python/tests/inference/test_loopback.py",
+        "native/python/tests/inference/test_supervisor.py"
+      ],
+      "differences": [
+        "A budget or context that is not a number passes no gate.",
+        "Endpoints need the literal loopback address, and HTTP answers are framed strictly.",
+        "A cancelled request gives its grant back.",
+        "Text of a backend error is not copied into the detail.",
+        "Approved website modules are JavaScript, so they are never loaded."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/routing/command.mjs": "154e1d1a790752119daebb181e5bc88ef54e677e",
+        "src/routing/compare.mjs": "0520bf723f5a55efb9aed60cfee662b178e16740",
+        "src/routing/hosted.mjs": "674b408a5b09fb8890e790edf28921215d7ce74a",
+        "src/routing/ladder.mjs": "bd1f330199fbee5c1b0f8237214a58efa24c0bf4",
+        "src/routing/router.mjs": "a995b3af952af6202ff0246ff20503c01cc96ceb",
+        "test/routing/ladder.test.mjs": "5c15912d4245543e14c0cebe4b674fd3cf80409d",
+        "test/routing/routing.test.mjs": "2419ca9d8a9d42e7e008a99de9e99b59c7a1d751"
+      },
+      "native": [
+        "native/python/dsi_intelligence/routing/command.py",
+        "native/python/dsi_intelligence/routing/compare.py",
+        "native/python/dsi_intelligence/routing/hosted.py",
+        "native/python/dsi_intelligence/routing/ladder.py",
+        "native/python/dsi_intelligence/routing/router.py"
+      ],
+      "tests": [
+        "native/python/tests/routing/legacy_map.json",
+        "native/python/tests/routing/test_compare.py",
+        "native/python/tests/routing/test_hosted.py",
+        "native/python/tests/routing/test_ladder.py",
+        "native/python/tests/routing/test_router.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/telemetry/command.mjs": "82f75868637d0bf073aff3ffc5ea9750f91126f1",
+        "src/telemetry/economics.mjs": "12ffdd15b58949dee822c23caac628610870b516",
+        "src/telemetry/kill-switch.mjs": "1bff54698e041345c196a0f64f65318a5ba9ed0c",
+        "src/telemetry/ledger.mjs": "762e0ecc4df00924300a830c6dc3143b639814ff",
+        "src/telemetry/meter.mjs": "3a91868ab39cbb01778097720f17577d1a886c46",
+        "test/telemetry/telemetry.test.mjs": "ee7c14ed05964da0810ca0a9edaf1393b2121c25"
+      },
+      "native": [
+        "native/python/dsi_intelligence/telemetry/command.py",
+        "native/python/dsi_intelligence/telemetry/economics.py",
+        "native/python/dsi_intelligence/telemetry/jsontext.py",
+        "native/python/dsi_intelligence/telemetry/kill_switch.py",
+        "native/python/dsi_intelligence/telemetry/ledger.py",
+        "native/python/dsi_intelligence/telemetry/meter.py"
+      ],
+      "tests": [
+        "native/python/tests/telemetry/legacy_map.json",
+        "native/python/tests/telemetry/test_economics.py",
+        "native/python/tests/telemetry/test_ledger.py",
+        "native/python/tests/telemetry/test_meter.py"
+      ],
+      "review": null
+    }
+  ],
+  "stores": [
+    {
+      "path": "DSI_HOME/attempts/inference.switch and the ledger of model calls",
+      "native": [
+        "native/python/dsi_intelligence/telemetry/kill_switch.py",
+        "native/python/dsi_intelligence/telemetry/ledger.py"
+      ],
+      "tests": [
+        "native/python/tests/test_moved_stores.py",
+        "native/python/tests/telemetry/test_telemetry_parity.py"
+      ],
+      "review": null
+    }
+  ]
+}

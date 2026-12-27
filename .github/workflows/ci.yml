@@ -150,3 +150,35 @@ jobs:
           python3 migration/contracts/generate.py --legacy "$RUNNER_TEMP/legacy" --check
           python3 migration/contracts/differential.py --legacy "$RUNNER_TEMP/legacy" --rust "$peer"
           python3 migration/contracts/interop.py --rust "$peer" --go "$RUNNER_TEMP/peer-go"
+
+  # No Node here: the runtime has to install and run without it. The comparison with the JavaScript reference is a local
+  # step, because it needs a merge of open pull requests. The known answers in tests/ run here.
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: native/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned installer
+        run: python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.11.32 && echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
+      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync pytest
+      # The wheel must work alone: installed by hash, without the checkout, the network or Node.
+      - name: Smoke test of the wheel
+        run: |
+          uv build --quiet --wheel --out-dir "$RUNNER_TEMP/dist"
+          uv venv --quiet --python ${{ matrix.python }} "$RUNNER_TEMP/clean"
+          uv export --quiet --locked --no-dev --no-emit-project --output-file "$RUNNER_TEMP/requirements.txt"
+          uv pip install --quiet --python "$RUNNER_TEMP/clean" --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+          uv pip install --quiet --python "$RUNNER_TEMP/clean" --no-deps "$RUNNER_TEMP"/dist/*.whl
+          cd / && env -i PATH=/nonexistent DSI_HOME="$RUNNER_TEMP/state" "$RUNNER_TEMP/clean/bin/dsi-intelligence" status
