@@ -1,0 +1,431 @@
+{
+ "note": "Synthetic. Every value was computed by the legacy reference.",
+ "calls": [
+  {
+   "file": "src/telemetry/economics.mjs",
+   "name": "costReport",
+   "args": [
+    [
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 0,
+      "outcome": "failed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": 4
+     },
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 1,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100
+     },
+     {
+      "kind": "settle",
+      "task_id": "b",
+      "attempt": 0,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": null
+     },
+     {
+      "kind": "review",
+      "task_id": "a",
+      "actor": "r1",
+      "decision": "accepted",
+      "review_minutes": 30
+     },
+     {
+      "kind": "review",
+      "task_id": "b",
+      "actor": "r1",
+      "decision": "rejected",
+      "review_minutes": 30
+     }
+    ],
+    {
+     "currency": "USD",
+     "amortization_micros_per_hour": 100000,
+     "energy_micros_per_kwh": 200000,
+     "services_micros": 0,
+     "review_micros_per_hour": 60000000
+    },
+    {
+     "writers": {
+      "a": [
+       "w"
+      ],
+      "b": [
+       "w"
+      ]
+     }
+    }
+   ],
+   "result": {
+    "ok": {
+     "currency": "USD",
+     "parts_micros": {
+      "amortization": 300000,
+      "energy": 60000,
+      "services": 0,
+      "review": 60000000
+     },
+     "total_micros": 60360000,
+     "missing": [],
+     "attempts": 3,
+     "unsettled_attempts": 0,
+     "failed_attempts": 1,
+     "tasks": 2,
+     "accepted": 1,
+     "per_accepted_micros": 60360000,
+     "per_accepted_status": "known",
+     "latency_ms": {
+      "wall": {
+       "n": 3,
+       "missing": 0,
+       "p50": 3600000,
+       "p95": 3600000
+      },
+      "queue": {
+       "n": 0,
+       "missing": 3,
+       "p50": null,
+       "p95": null
+      },
+      "ttft": {
+       "n": 1,
+       "missing": 2,
+       "p50": 4,
+       "p95": 4
+      },
+      "decode": {
+       "n": 0,
+       "missing": 3,
+       "p50": null,
+       "p95": null
+      }
+     },
+     "synthetic": false
+    }
+   }
+  },
+  {
+   "file": "src/telemetry/economics.mjs",
+   "name": "costReport",
+   "args": [
+    [
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 0,
+      "outcome": "failed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": 4
+     },
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 1,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100
+     },
+     {
+      "kind": "settle",
+      "task_id": "b",
+      "attempt": 0,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": null
+     }
+    ],
+    {},
+    {}
+   ],
+   "result": {
+    "ok": {
+     "currency": null,
+     "parts_micros": {
+      "amortization": null,
+      "energy": null,
+      "services": null,
+      "review": null
+     },
+     "total_micros": null,
+     "missing": [
+      "amortization_micros_per_hour",
+      "energy_micros_per_kwh",
+      "review_micros_per_hour",
+      "services_micros"
+     ],
+     "attempts": 3,
+     "unsettled_attempts": 0,
+     "failed_attempts": 1,
+     "tasks": 2,
+     "accepted": 0,
+     "per_accepted_micros": null,
+     "per_accepted_status": "unknown",
+     "latency_ms": {
+      "wall": {
+       "n": 3,
+       "missing": 0,
+       "p50": 3600000,
+       "p95": 3600000
+      },
+      "queue": {
+       "n": 0,
+       "missing": 3,
+       "p50": null,
+       "p95": null
+      },
+      "ttft": {
+       "n": 1,
+       "missing": 2,
+       "p50": 4,
+       "p95": 4
+      },
+      "decode": {
+       "n": 0,
+       "missing": 3,
+       "p50": null,
+       "p95": null
+      }
+     },
+     "synthetic": false
+    }
+   }
+  },
+  {
+   "file": "src/telemetry/economics.mjs",
+   "name": "costReport",
+   "args": [
+    [
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 0,
+      "outcome": "failed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": 4
+     },
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 1,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100
+     },
+     {
+      "kind": "settle",
+      "task_id": "b",
+      "attempt": 0,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": null
+     },
+     {
+      "kind": "review",
+      "task_id": "a",
+      "actor": "r1",
+      "decision": "accepted",
+      "review_minutes": 30
+     },
+     {
+      "kind": "review",
+      "task_id": "b",
+      "actor": "r1",
+      "decision": "rejected",
+      "review_minutes": 30
+     },
+     {
+      "kind": "reserve",
+      "task_id": "c",
+      "attempt": 0,
+      "reservation_id": "c:0"
+     }
+    ],
+    {
+     "currency": "USD",
+     "amortization_micros_per_hour": 100000,
+     "energy_micros_per_kwh": 200000,
+     "services_micros": 0,
+     "review_micros_per_hour": 60000000
+    },
+    {
+     "writers": {
+      "a": [
+       "w"
+      ],
+      "b": [
+       "w"
+      ]
+     }
+    }
+   ],
+   "result": {
+    "ok": {
+     "currency": "USD",
+     "parts_micros": {
+      "amortization": 300000,
+      "energy": 60000,
+      "services": 0,
+      "review": 60000000
+     },
+     "total_micros": null,
+     "missing": [
+      "unsettled_attempts"
+     ],
+     "attempts": 3,
+     "unsettled_attempts": 1,
+     "failed_attempts": 1,
+     "tasks": 2,
+     "accepted": 1,
+     "per_accepted_micros": null,
+     "per_accepted_status": "unknown",
+     "latency_ms": {
+      "wall": {
+       "n": 3,
+       "missing": 0,
+       "p50": 3600000,
+       "p95": 3600000
+      },
+      "queue": {
+       "n": 0,
+       "missing": 3,
+       "p50": null,
+       "p95": null
+      },
+      "ttft": {
+       "n": 1,
+       "missing": 2,
+       "p50": 4,
+       "p95": 4
+      },
+      "decode": {
+       "n": 0,
+       "missing": 3,
+       "p50": null,
+       "p95": null
+      }
+     },
+     "synthetic": false
+    }
+   }
+  },
+  {
+   "file": "src/telemetry/economics.mjs",
+   "name": "acceptedTasks",
+   "args": [
+    [
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 0,
+      "outcome": "failed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": 4
+     },
+     {
+      "kind": "settle",
+      "task_id": "a",
+      "attempt": 1,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100
+     },
+     {
+      "kind": "settle",
+      "task_id": "b",
+      "attempt": 0,
+      "outcome": "completed",
+      "wall_ms": 3600000,
+      "energy_wh": 100,
+      "ttft_ms": null
+     },
+     {
+      "kind": "review",
+      "task_id": "a",
+      "actor": "r1",
+      "decision": "accepted",
+      "review_minutes": 30
+     },
+     {
+      "kind": "review",
+      "task_id": "b",
+      "actor": "r1",
+      "decision": "rejected",
+      "review_minutes": 30
+     }
+    ],
+    {
+     "writers": {
+      "a": [
+       "w"
+      ],
+      "b": [
+       "w"
+      ]
+     }
+    }
+   ],
+   "result": {
+    "ok": [
+     "a"
+    ]
+   }
+  },
+  {
+   "file": "src/telemetry/economics.mjs",
+   "name": "percentile",
+   "args": [
+    [
+     5,
+     1,
+     3,
+     9
+    ],
+    50
+   ],
+   "result": {
+    "ok": 3
+   }
+  },
+  {
+   "file": "src/telemetry/economics.mjs",
+   "name": "percentile",
+   "args": [
+    [],
+    95
+   ],
+   "result": {
+    "ok": null
+   }
+  },
+  {
+   "file": "src/telemetry/economics.mjs",
+   "name": "percentile",
+   "args": [
+    [
+     2.5,
+     null,
+     1
+    ],
+    95
+   ],
+   "result": {
+    "ok": 2.5
+   }
+  }
+ ],
+ "ledger": "{\"seq\":0,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"hash\":\"3a28b53ba581f11e414f0cea88b945ae2dac08b96f14edbf643d5e142ff2b906\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"event_id\":\"halt:x\",\"kind\":\"halt\",\"reason\":\"operator\"}}\n{\"seq\":1,\"prev\":\"3a28b53ba581f11e414f0cea88b945ae2dac08b96f14edbf643d5e142ff2b906\",\"hash\":\"1517e3ceb3bc704aa73cb753198a19ca6d4b59a06cc0fd4abfa7246d3eaf4c68\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:0\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":0,\"energy_wh\":null}}\n{\"seq\":2,\"prev\":\"1517e3ceb3bc704aa73cb753198a19ca6d4b59a06cc0fd4abfa7246d3eaf4c68\",\"hash\":\"1efa1950a0ed7d295ea2f2d0f7b8c7f0a23f3440999924ff942a7a5b14df2631\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:1\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":1,\"energy_wh\":null}}\n{\"seq\":3,\"prev\":\"1efa1950a0ed7d295ea2f2d0f7b8c7f0a23f3440999924ff942a7a5b14df2631\",\"hash\":\"f61b50e45c6616eadb7cca2ff7145dfacaa214015a24131a030d4d917e1cb657\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:2\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":1.5,\"energy_wh\":null}}\n{\"seq\":4,\"prev\":\"f61b50e45c6616eadb7cca2ff7145dfacaa214015a24131a030d4d917e1cb657\",\"hash\":\"ec038c9974ac4d9d6e160667bc9d231b1b722a20a1db77f02ffba5decbf4e49a\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:3\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":0.1,\"energy_wh\":null}}\n{\"seq\":5,\"prev\":\"ec038c9974ac4d9d6e160667bc9d231b1b722a20a1db77f02ffba5decbf4e49a\",\"hash\":\"c214cb7fbc437604d844b4502b5cb74c311c52504f8e05e4904428dc959a5f4c\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:4\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":1e-7,\"energy_wh\":null}}\n{\"seq\":6,\"prev\":\"c214cb7fbc437604d844b4502b5cb74c311c52504f8e05e4904428dc959a5f4c\",\"hash\":\"26b5b7b6b8428b04560b6a98cc9fce3f94e74d410968e122f2e03ef6de6c9d6d\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:5\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":100000000000000000000,\"energy_wh\":null}}\n{\"seq\":7,\"prev\":\"26b5b7b6b8428b04560b6a98cc9fce3f94e74d410968e122f2e03ef6de6c9d6d\",\"hash\":\"bfa5960a5ba28244bfed74eb448724a2610cd70f22d8da202df5d3b665ff90f2\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:6\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":1e+21,\"energy_wh\":null}}\n{\"seq\":8,\"prev\":\"bfa5960a5ba28244bfed74eb448724a2610cd70f22d8da202df5d3b665ff90f2\",\"hash\":\"9c11f2dae1ba64b751ec23723a4f2e2b486a7dfe8a19d04ecbffc549e2cad480\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:7\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":123456789.125,\"energy_wh\":null}}\n{\"seq\":9,\"prev\":\"9c11f2dae1ba64b751ec23723a4f2e2b486a7dfe8a19d04ecbffc549e2cad480\",\"hash\":\"a8802b6e8b4415c7077b89e8f6153d288517ca03b5a01646eb7799a794f14823\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:8\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":5e-324,\"energy_wh\":null}}\n{\"seq\":10,\"prev\":\"a8802b6e8b4415c7077b89e8f6153d288517ca03b5a01646eb7799a794f14823\",\"hash\":\"d1fabdf1bfd4f8d89fd2d05aadb38f62c5c390973887dea683a3bf0969f0eabd\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:9\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":1.7976931348623157e+308,\"energy_wh\":null}}\n{\"seq\":11,\"prev\":\"d1fabdf1bfd4f8d89fd2d05aadb38f62c5c390973887dea683a3bf0969f0eabd\",\"hash\":\"b76bf06960fc61ef4fd70c1dd5f726b7f6e971d79b54467f2e14d50418cb418d\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:10\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":100,\"energy_wh\":null}}\n{\"seq\":12,\"prev\":\"b76bf06960fc61ef4fd70c1dd5f726b7f6e971d79b54467f2e14d50418cb418d\",\"hash\":\"64b72cafd240cf3562240673365985631a354490ba9d72d1881e4d8d8e498d21\",\"event\":{\"at\":\"2026-01-01T00:00:00.000Z\",\"kind\":\"review\",\"event_id\":\"review:x:11\",\"task_id\":\"t\",\"actor\":\"x\",\"decision\":\"accepted\",\"review_minutes\":9007199254740991,\"energy_wh\":null}}\n"
+}

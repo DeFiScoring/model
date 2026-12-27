@@ -1,0 +1,212 @@
+"""The private research queue. It stores gaps and decisions about them.
+
+It starts no work, fetches nothing and never changes knowledge: an answer has to go through intake and admission like any
+other source.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from ..core.canonical import digest, u16
+from ..core.contracts import decision_allows
+from ..core.errors import DsiError, refuse
+from ..core.journal import Journal
+from ..core.kit import Authenticate, decision_from
+from ..core.times import is_utc, utc_ms
+from .gaps import by_priority
+
+Item = dict[str, Any]
+
+
+def closure_subject(gap: Mapping[str, Any], record_ids: Iterable[str]) -> dict[str, Any]:
+    """What a reviewer signs to close a gap: this revision, answered by these released records."""
+    return {"schema": "dsi.gap-closure.v1", "gap_id": gap["id"], "revision": gap["revision"], "record_ids": sorted(record_ids, key=u16)}
+
+
+def _items(events: Iterable[Mapping[str, Any]], gone: set[str]) -> dict[str, Item]:
+    items: dict[str, Item] = {}
+    for e in events:
+        if e["type"] == "gap":
+            old = items.get(e["gap"]["id"])
+            items[e["gap"]["id"]] = {
+                "gap": e["gap"], "status": "open", "first_seen": old["first_seen"] if old else e["at"], "covered_by": None,
+                "reopened": old is not None and old["status"] == "closed",
+            }
+        elif e["type"] == "cover":
+            items[e["gap_id"]].update(status="covered", covered_by=e["work_id"])
+        elif e["type"] == "close":
+            items[e["gap_id"]].update(status="closed", record_ids=e["record_ids"], closed_at=e["at"], authenticated=e.get("authenticated") is True)
+    # An answer that was withdrawn is no answer any more.
+    for i in items.values():
+        if i["status"] == "closed" and any(r in gone for r in i["record_ids"]):
+            i.update(status="open", covered_by=None, reopened=True)
+    return items
+
+
+def _shown(gap: Mapping[str, Any]) -> str:
+    """What a reader of an open gap would see change. Its age is left out, because that changes by itself."""
+    return digest([gap["revision"], gap["evidence"], gap["invalidation_scope"], gap["flags"]])
+
+
+def _is_unchanged(old: Item, gap: Mapping[str, Any]) -> bool:
+    if old["gap"]["revision"] != gap["revision"]:
+        return False
+    # After a closure the affected claims get fewer. Only a claim that was not known before opens the gap again.
+    if old["status"] == "closed":
+        return set(gap["invalidation_scope"]) <= set(old["gap"]["invalidation_scope"])
+    return _shown(old["gap"]) == _shown(gap)
+
+
+def _rests_on(gap: Mapping[str, Any], gone: set[str]) -> bool:
+    return any(x in gone for x in (*gap["evidence"]["source_ids"], *gap["evidence"]["record_ids"]))
+
+
+def _judge(
+    gap: dict[str, Any], old: Item | None, gone: set[str], open_work: Sequence[Mapping[str, Any]],
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """What a submitted gap counts as, and the events that store it. old: the same gap in the queue."""
+    if _rests_on(gap, gone):
+        return ["excluded"], []
+    same = old is not None and _is_unchanged(old, gap)
+    counts, events = ["unchanged" if same else "updated" if old else "added"], []
+    if not same:
+        # The same problem keeps its expiry date, so that repeated runs cannot postpone it for ever.
+        keeps = old is not None and old["status"] != "closed" and old["gap"]["revision"] == gap["revision"]
+        events.append({"type": "gap", "gap": {**gap, "proposed_expiry": old["gap"]["proposed_expiry"]} if old and keeps else gap})
+    work = next((w for w in open_work if gap["id"] in w["gap_ids"]), None)
+    if work and not (same and old and old["status"] != "open"):
+        events.append({"type": "cover", "gap_id": gap["id"], "work_id": work["id"]})
+        counts.append("covered")
+    return counts, events
+
+
+class ResearchQueue:
+    """See open_queue()."""
+
+    def __init__(
+        self, log: Journal, withdrawn: Callable[[], Any], released: Callable[[str], Any], authenticate: Authenticate | None, simulated: bool,
+    ) -> None:
+        self._log, self._withdrawn, self._released, self._authenticate, self._simulated = log, withdrawn, released, authenticate, simulated
+
+    def _gone(self, events: Iterable[Mapping[str, Any]]) -> tuple[set[str], set[str]]:
+        """Everything that was ever withdrawn, and the part of it that was written down.
+
+        A later call that forgets the list does not bring material back. A record comes back only when it is no longer
+        listed and the active release serves it.
+        """
+        now = self._withdrawn()
+        if not isinstance(now, list | tuple) or not all(isinstance(x, str) for x in now):
+            refuse("revocation_state_missing")
+        noted = {x for e in events if e["type"] == "withdrawn" for x in e["ids"]}
+        return {x for x in noted if self._released(x) is not True} | set(now), noted
+
+    def _load(self, at: str, *, writes: bool = True, waits: bool = True) -> tuple[dict[str, Item], set[str], int]:
+        """The gaps, what is withdrawn and the length of the log. New withdrawals are written down, unless writes is False.
+
+        waits=False: a reader does not wait for another writer. The next call writes the withdrawal down.
+        """
+        if not is_utc(at):
+            refuse("as_of_required")
+        events = self._log.entries()
+        (gone, noted), seen = self._gone(events), len(events)
+        if writes and (fresh := sorted(gone - noted, key=u16)):
+            try:
+                self._log.append({"type": "withdrawn", "ids": fresh, "at": at})
+                seen += 1
+            except DsiError as e:
+                if waits or e.code != "store_locked":
+                    raise
+        return _items(events, gone), gone, seen
+
+    def submit(self, gaps: Sequence[dict[str, Any]], *, at: str, open_work: Sequence[Mapping[str, Any]] = (), dry_run: bool = False) -> dict[str, int]:
+        """Adds what is new. A gap that is already known with the same evidence is left alone, whatever its status.
+
+        New evidence updates an open gap and opens a closed one again. With dry_run, nothing is written, and the counts say
+        what would be. open_work: [{id, gap_ids}] is work that already exists elsewhere. It covers the gap instead of
+        repeating it.
+        """
+        items, gone, seen = self._load(at, writes=not dry_run)
+        n = {"added": 0, "updated": 0, "unchanged": 0, "covered": 0, "excluded": 0}
+        for gap in gaps:
+            stored_as = None
+            while True:
+                (counted, *more), events = _judge(gap, items.get(gap["id"]), gone, open_work)
+                written = 0 if dry_run else self._append(events, at, seen)
+                seen += written
+                stored_as = stored_as or (counted if written else None)
+                if dry_run or written == len(events):
+                    break
+                # Another process wrote in the meantime, so the gap has to be judged again.
+                items, gone, seen = self._load(at)
+            for k in (stored_as or counted, *more):
+                n[k] += 1
+        return n
+
+    def _append(self, events: Sequence[dict[str, Any]], at: str, seen: int) -> int:
+        """Writes the events while the log has exactly the length that the caller saw. Returns how many were written."""
+        for i, e in enumerate(events):
+            if self._log.append({**e, "at": at}, lambda now, want=seen + i: len(now) == want) is None:
+                return i
+        return len(events)
+
+    def withdrawn(self) -> list[str]:
+        return sorted(self._gone(self._log.entries())[0], key=u16)
+
+    def list(self, *, at: str, status: str = "open") -> list[Item]:
+        """Gaps, most urgent first. One that rests on withdrawn material is left out from the moment of the withdrawal."""
+        items, gone, _ = self._load(at, waits=False)
+        now = utc_ms(at) or 0
+        out = [
+            {**i, "overdue": (utc_ms(i["gap"]["proposed_expiry"]) or 0) <= now}
+            for i in items.values() if i["status"] == status and not _rests_on(i["gap"], gone)
+        ]
+        return sorted(out, key=lambda i: by_priority(i["gap"]))
+
+    def close(self, *, gap_id: str, record_ids: Any, decision: Any, at: str) -> None:
+        """Closing needs released evidence and a human reviewer. The gap's own finding cannot close it."""
+        items, gone, _ = self._load(at)
+        item = items.get(gap_id)
+        if item is None or item["status"] == "closed":
+            refuse("gap_not_open")
+        if not isinstance(record_ids, list) or not record_ids or any(not isinstance(r, str) or r in gone or self._released(r) is not True for r in record_ids):
+            refuse("closure_without_released_evidence")
+        if all(r in item["gap"]["evidence"]["record_ids"] for r in record_ids):
+            refuse("closure_repeats_the_problem")
+        if self._authenticate is None and self._simulated is not True:
+            refuse("authentication_required")
+        subject = closure_subject(item["gap"], record_ids)
+        decision = decision_from(self._authenticate, decision, {"purpose": "gap_close", "subject": subject, "at": at})
+        ok, reason = decision_allows(decision, kind="review", subject_kind="evidence", subject=subject, at=at)
+        if not ok:
+            refuse("closure_not_reviewed", reason)
+        if decision["decided_by"]["kind"] != "human":
+            refuse("closure_not_reviewed", "a person has to decide")
+
+        def still_open(events: Sequence[Mapping[str, Any]]) -> bool:
+            """Asked under the lock: another process can close the gap or give it new evidence in the meantime."""
+            now = _items(events, gone).get(gap_id)
+            if now is None or now["status"] == "closed" or now["gap"]["revision"] != item["gap"]["revision"]:
+                refuse("gap_not_open")
+            return True
+
+        event = {"type": "close", "gap_id": gap_id, "record_ids": record_ids, "decision_digest": digest(decision)}
+        self._log.append({**event, "authenticated": self._authenticate is not None, "at": at}, still_open)
+
+
+def open_queue(
+    *, dir: str | Path, watermark: str | Path, withdrawn: Callable[[], Any] | None, released: Callable[[str], Any] = lambda _: False,
+    authenticate: Authenticate | None = None, simulated: bool = False,
+) -> ResearchQueue:
+    """withdrawn: () -> IDs of revoked sources and records.
+
+    released: (record_id) -> does the release store serve it now, so is it in the passages of view()? A record that a
+    notice revoked is still in the active release, but it is not served.
+    authenticate: checks who made a decision, see decision_from(). Without it no gap can be closed, except with
+    simulated=True, which is for tests.
+    """
+    if not callable(withdrawn):
+        refuse("revocation_state_missing")
+    return ResearchQueue(Journal(dir=dir, watermark=watermark), withdrawn, released, authenticate, simulated)

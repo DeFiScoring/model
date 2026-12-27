@@ -1,0 +1,224 @@
+{
+ "sources": {
+  "src/inference/README.md": [
+   "dsi_intelligence/inference/README.md"
+  ],
+  "src/inference/embedder.mjs": [
+   "dsi_intelligence/inference/embedder.py"
+  ],
+  "src/inference/errors.mjs": [
+   "dsi_intelligence/inference/errors.py"
+  ],
+  "src/inference/gateway.mjs": [
+   "dsi_intelligence/inference/gateway.py"
+  ],
+  "src/inference/grants.mjs": [
+   "dsi_intelligence/inference/grants.py"
+  ],
+  "src/inference/ports.mjs": [
+   "dsi_intelligence/inference/ports.py"
+  ],
+  "src/inference/preflight.mjs": [
+   "dsi_intelligence/inference/preflight.py"
+  ],
+  "src/inference/providers/loopback.mjs": [
+   "dsi_intelligence/inference/providers/loopback.py",
+   "dsi_intelligence/inference/providers/http.py"
+  ],
+  "src/inference/providers/scripted.mjs": [
+   "dsi_intelligence/inference/providers/scripted.py"
+  ],
+  "src/inference/scope.mjs": [
+   "dsi_intelligence/inference/scope.py"
+  ],
+  "src/inference/sidecar.mjs": [
+   "dsi_intelligence/inference/sidecar.py"
+  ],
+  "src/inference/structured.mjs": [
+   "dsi_intelligence/inference/structured.py"
+  ],
+  "src/inference/supervisor.mjs": [
+   "dsi_intelligence/inference/supervisor.py"
+  ],
+  "src/inference/upstream.mjs": [
+   "dsi_intelligence/inference/upstream.py"
+  ],
+  "test/inference/support.mjs": [
+   "tests/inference/inference_support.py"
+  ]
+ },
+ "tests": {
+  "test/inference/gateway.test.mjs": {
+   "a completed run returns text, counts and an unqualified run record": [
+    "tests/inference/test_gateway.py::test_a_completed_run_returns_text_counts_and_an_unqualified_run_record"
+   ],
+   "request shape and roles are checked before anything is reserved": [
+    "tests/inference/test_gateway.py::test_request_shape_and_roles_are_checked_before_anything_is_reserved"
+   ],
+   "without a broker decision for the exact request nothing runs": [
+    "tests/inference/test_gateway.py::test_without_a_broker_decision_for_the_exact_request_nothing_runs"
+   ],
+   "a permission withdrawn while the job was queued stops the dispatch": [
+    "tests/inference/test_gateway.py::test_a_permission_withdrawn_while_the_job_was_queued_stops_the_dispatch"
+   ],
+   "unqualified, revoked, unapproved and oversized models are refused with no substitute": [
+    "tests/inference/test_gateway.py::test_unqualified_revoked_unapproved_and_oversized_models_are_refused_with_no_substitute"
+   ],
+   "a remote provider cannot be constructed": [
+    "tests/inference/test_gateway.py::test_a_remote_provider_cannot_be_constructed"
+   ],
+   "structured output is parsed and checked; bad output is a typed failure": [
+    "tests/inference/test_gateway.py::test_structured_output_is_parsed_and_checked_and_bad_output_is_a_typed_failure"
+   ],
+   "truncated text is a failure unless the caller accepts it": [
+    "tests/inference/test_gateway.py::test_truncated_text_is_a_failure_unless_the_caller_accepts_it"
+   ],
+   "absent token counts are never treated as metered success": [
+    "tests/inference/test_gateway.py::test_absent_token_counts_are_never_treated_as_metered_success"
+   ],
+   "cancellation returns at once and releases memory once, only after the backend stops": [
+    "tests/inference/test_gateway.py::test_cancellation_returns_at_once_and_releases_memory_once_only_after_the_backend_stops"
+   ],
+   "a timeout, a queued cancellation and an early abort leave nothing reserved": [
+    "tests/inference/test_gateway.py::test_a_timeout_a_queued_cancellation_and_an_early_abort_leave_nothing_reserved"
+   ],
+   "a full queue and a repeated attempt are refused": [
+    "tests/inference/test_gateway.py::test_a_full_queue_and_a_repeated_attempt_are_refused"
+   ],
+   "the emergency stop cancels running and queued work and refuses new work": [
+    "tests/inference/test_gateway.py::test_the_emergency_stop_cancels_running_and_queued_work_and_refuses_new_work"
+   ],
+   "a breached budget stops later work for that task only": [
+    "tests/inference/test_gateway.py::test_a_breached_budget_stops_later_work_for_that_task_only"
+   ],
+   "token counts that are too low for the text fail the run and are charged in full": [
+    "tests/inference/test_gateway.py::test_token_counts_that_are_too_low_for_the_text_fail_the_run_and_are_charged_in_full"
+   ]
+  },
+  "test/inference/grants.test.mjs": {
+   "a grant is redeemed just before the work and settled once with the real use": [
+    "tests/inference/test_grants.py::test_a_grant_is_redeemed_just_before_the_work_and_settled_once_with_the_real_use"
+   ],
+   "a denial at either step dispatches nothing, and an unused grant goes back": [
+    "tests/inference/test_grants.py::test_a_denial_at_either_step_dispatches_nothing_and_an_unused_grant_goes_back"
+   ],
+   "work stops when the grant is withdrawn or the broker stops answering": [
+    "tests/inference/test_grants.py::test_work_stops_when_the_grant_is_withdrawn_or_the_broker_stops_answering"
+   ],
+   "cancelled work settles its grant too": [
+    "tests/inference/test_grants.py::test_cancelled_work_settles_its_grant_too"
+   ],
+   "an allowed answer without a grant is refused": [
+    "tests/inference/test_grants.py::test_an_allowed_answer_without_a_grant_is_refused"
+   ]
+  },
+  "test/inference/limits.test.mjs": {
+   "a server that never answers cannot hold a request past its deadline, a cancellation or a halt": [
+    "tests/inference/test_limits.py::test_a_server_that_never_answers_cannot_hold_a_request_past_its_deadline_a_cancellation_or_a_halt"
+   ],
+   "a broker that never answers cannot hold a request or an embedding": [
+    "tests/inference/test_limits.py::test_a_broker_that_never_answers_cannot_hold_a_request_or_an_embedding"
+   ],
+   "a caller that leaves during either permission check leaves no reservation": [
+    "tests/inference/test_limits.py::test_a_caller_that_leaves_during_either_permission_check_leaves_no_reservation"
+   ],
+   "impossible numbers from a backend are unknown, and the reservation is still settled": [
+    "tests/inference/test_limits.py::test_impossible_numbers_from_a_backend_are_unknown_and_the_reservation_is_still_settled"
+   ],
+   "a malformed schema is refused before a run, and an undefined field is the same as an absent one": [
+    "tests/inference/test_limits.py::test_a_malformed_schema_is_refused_before_a_run_and_an_absent_field_stays_absent"
+   ],
+   "a halt or a cancellation stops an embedding, and embeddings count against the concurrency limit": [
+    "tests/inference/test_limits.py::test_a_halt_or_a_cancellation_stops_an_embedding_and_embeddings_count_against_the_concurrency_limit"
+   ],
+   "the qualified model bytes must be the ones that are served": [
+    "tests/inference/test_limits.py::test_the_qualified_model_bytes_must_be_the_ones_that_are_served"
+   ]
+  },
+  "test/inference/local.test.mjs": {
+   "website modules load only when every imported file is approved": [
+    "tests/inference/test_local.py::test_website_modules_pass_the_gate_only_when_every_imported_file_is_approved"
+   ],
+   "the committed lock and reviews refuse both website entry points today": [
+    "tests/inference/test_local.py::test_the_committed_lock_and_reviews_refuse_both_website_entry_points_today"
+   ],
+   "a schema keyword that is not enforced is refused": [
+    "tests/inference/test_local.py::test_a_schema_keyword_that_is_not_enforced_is_refused"
+   ],
+   "model files stay inside their root": [
+    "tests/inference/test_local.py::test_model_files_stay_inside_their_root"
+   ],
+   "preflight finds a wrong file, build, template or context, and never qualifies": [
+    "tests/inference/test_local.py::test_preflight_finds_a_wrong_file_build_template_or_context_and_never_qualifies"
+   ],
+   "a sidecar is offline, bound to loopback and started only from the expected binary": [
+    "tests/inference/test_local.py::test_the_arguments_and_environment_of_a_sidecar_keep_it_offline_and_on_loopback",
+    "tests/inference/test_local.py::test_a_sidecar_is_started_only_from_the_expected_binary"
+   ],
+   "a server does not outlive a process that ends with an error": [
+    "tests/inference/test_local.py::test_a_server_does_not_outlive_a_process_that_ends_with_an_error"
+   ]
+  },
+  "test/inference/loopback.test.mjs": {
+   "only a Unix socket or a literal loopback address is an endpoint": [
+    "tests/inference/test_loopback.py::test_only_a_unix_socket_or_a_literal_loopback_address_is_an_endpoint"
+   ],
+   "each dialect sends what its server understands": [
+    "tests/inference/test_loopback.py::test_each_dialect_sends_what_its_server_understands"
+   ],
+   "a stream split at any byte decodes to the same text": [
+    "tests/inference/test_loopback.py::test_a_stream_split_at_any_byte_decodes_to_the_same_text"
+   ],
+   "backend faults become typed errors": [
+    "tests/inference/test_loopback.py::test_backend_faults_become_typed_errors"
+   ],
+   "a tool call from the model stays an inert proposal": [
+    "tests/inference/test_loopback.py::test_a_tool_call_from_the_model_stays_an_inert_proposal"
+   ],
+   "cancellation closes the connection to the backend": [
+    "tests/inference/test_loopback.py::test_cancellation_closes_the_connection_to_the_backend"
+   ],
+   "a schema reaches llama.cpp as a constraint and MLX output is checked afterwards": [
+    "tests/inference/test_loopback.py::test_a_schema_reaches_llama_cpp_as_a_constraint_and_mlx_output_is_checked_afterwards"
+   ],
+   "embeddings keep input order and must have one shape": [
+    "tests/inference/test_loopback.py::test_embeddings_keep_input_order_and_must_have_one_shape"
+   ],
+   "the side channel belongs to one call": [
+    "tests/inference/test_loopback.py::test_the_side_channel_belongs_to_one_call"
+   ]
+  },
+  "test/inference/supervisor.test.mjs": {
+   "a model loads once, and the idle one used longest ago makes room": [
+    "tests/inference/test_supervisor.py::test_a_model_loads_once_and_the_idle_one_used_longest_ago_makes_room"
+   ],
+   "a model in use is never evicted, and a refusal evicts nobody": [
+    "tests/inference/test_supervisor.py::test_a_model_in_use_is_never_evicted_and_a_refusal_evicts_nobody"
+   ],
+   "two requests at once cannot both take the last memory": [
+    "tests/inference/test_supervisor.py::test_two_requests_at_once_cannot_both_take_the_last_memory"
+   ],
+   "a crashed server is started again, but not for ever": [
+    "tests/inference/test_supervisor.py::test_a_crashed_server_is_started_again_but_not_for_ever"
+   ],
+   "changed weights are refused at every start": [
+    "tests/inference/test_supervisor.py::test_changed_weights_are_refused_at_every_start"
+   ],
+   "jobs are grouped by model, so mixed work loads each model once": [
+    "tests/inference/test_supervisor.py::test_jobs_are_grouped_by_model_so_mixed_work_loads_each_model_once"
+   ],
+   "close stops every server and refuses later work": [
+    "tests/inference/test_supervisor.py::test_close_stops_every_server_and_refuses_later_work"
+   ],
+   "a preview arrives in pieces, never with a schema and never after a stop": [
+    "tests/inference/test_supervisor.py::test_a_preview_arrives_in_pieces_never_with_a_schema_and_never_after_a_stop"
+   ],
+   "a server that uses more than it reserved is stopped and stays refused until somebody corrects it": [
+    "tests/inference/test_supervisor.py::test_a_server_that_uses_more_than_it_reserved_is_stopped_and_stays_refused_until_somebody_corrects_it"
+   ],
+   "forget stops the server after its last user, and the next request gets a new process": [
+    "tests/inference/test_supervisor.py::test_forget_stops_the_server_after_its_last_user_and_the_next_request_gets_a_new_process"
+   ]
+  }
+ }
+}
