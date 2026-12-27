@@ -53,7 +53,11 @@ export function footprint(c, { context_tokens, requests }) {
   const bad = checkCandidate(c);
   if (bad.length) return { ok: false, reason: bad.some((b) => b.endsWith("weights_smaller_than_total_parameters")) ? "sized_from_active_parameters" : "invalid_candidate" };
   if (!pos(c.weights_bytes.v)) return { ok: false, reason: "weights_unknown" };
-  const kv = pos(c.kv_bytes_per_token.v) ? (c.kv_bytes_per_token.v * context_tokens + (c.kv_fixed_bytes_per_request?.v ?? 0)) * requests : null;
+  /* Without the total nobody can see whether the size was worked out from the active parameters only. */
+  if (!pos(c.parameters.total.v)) return { ok: false, reason: "total_parameters_unknown" };
+  /* A sheet without this field says that the model has no fixed part. One that calls it unknown has a part of unknown size. */
+  const fixed = c.kv_fixed_bytes_per_request === undefined ? 0 : c.kv_fixed_bytes_per_request.v;
+  const kv = pos(c.kv_bytes_per_token.v) && fixed !== null ? (c.kv_bytes_per_token.v * context_tokens + fixed) * requests : null;
   const overhead = Math.ceil(RUNTIME_OVERHEAD.fixed_bytes + c.weights_bytes.v * RUNTIME_OVERHEAD.share_of_weights);
   const known = c.weights_bytes.v + overhead + (kv ?? 0);
   return { ok: true, weights_bytes: c.weights_bytes.v, kv_bytes: kv, overhead_bytes: overhead, total_bytes: kv === null ? null : known, at_least_bytes: known, state: "estimated" };
@@ -71,6 +75,7 @@ export function fit(c, host, workload) {
   const budget = Math.floor(host.memory_bytes.v * host.usable_fraction.v);
   if (f.at_least_bytes > budget) return { fits: false, reason: "over_budget", budget_bytes: budget, headroom_bytes: budget - f.at_least_bytes, footprint: f };
   if (f.total_bytes === null) return { fits: null, reason: "kv_unknown", budget_bytes: budget, footprint: f };
-  if (c.max_context_tokens.v !== null && workload.context_tokens > c.max_context_tokens.v) return { fits: false, reason: "context_over_model_limit", budget_bytes: budget, footprint: f };
+  if (c.max_context_tokens.v === null) return { fits: null, reason: "context_limit_unknown", budget_bytes: budget, footprint: f };
+  if (workload.context_tokens > c.max_context_tokens.v) return { fits: false, reason: "context_over_model_limit", budget_bytes: budget, footprint: f };
   return { fits: true, reason: "fits", budget_bytes: budget, headroom_bytes: budget - f.total_bytes, footprint: f };
 }

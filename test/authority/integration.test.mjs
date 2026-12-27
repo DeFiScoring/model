@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createAdmission, createHostedGate, createScheduler, directKeys } from '../../src/authority/adapters.mjs';
 import { digest } from '../../src/lib/canonical.mjs';
+import { DsiError } from '../../src/lib/errors.mjs';
 import { signReceipt } from '../../src/review/receipt.mjs';
 import { context, utc, world } from './fixtures/kit.mjs';
 
@@ -106,6 +107,49 @@ test('scheduler: a person signs what happened to an unfinished write, and nobody
     const silent = await s.resolve(id, { envelope: w.approve(s.resolveRequest(id)) }); assert.deepEqual([silent.status, silent.code, s.store.get(id).state], ['not_done', 'effect_outcome_required', 'awaiting_human']);
     assert.equal((await s.resolve(id, { envelope: signed, effects })).status, 'done'); assert.equal(s.store.get(id).state, 'scoped');
   }
+});
+
+test('scheduler: a settlement that somebody else overtook is not recorded as this one', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { samples } = await load('test/support/samples.mjs'); const { w, s } = o; const id = 'task.crash';
+  s.store.propose({ ...structuredClone(samples.task), id, state: 'proposed', scope: { read: ['src/'], write: ['src/crash/'], exclude: [] } }, o.lead, o.now()); s.store.accept(id, o.lead, o.now());
+  const { fencing_token: k } = s.store.lease(id, { worktree: 'wt.crash', actor: o.writer, ttlMs: 60_000 }, o.now()); s.store.start(id, o.writer, o.now(), k);
+  s.store.beginEffect(id, o.writer, k, 'write-1', { n: 1 }, o.now()); assert.throws(() => s.store.beginEffect(id, o.writer, k, 'write-1', { n: 1 }, o.now()), { code: 'effect_uncertain' });
+  const effects = { 'write-1': { done: true } }; const request = s.resolveRequest(id, effects); const envelope = w.approve(request);
+  // Another process cancels the task after the approval was used and before the store settles.
+  const check = w.ledger.check.bind(w.ledger); w.ledger.check = (x) => { const why = check(x); s.store.cancel(id, o.lead, o.now()); return why; };
+  const out = await s.resolve(id, { envelope, effects }); delete w.ledger.check;
+  assert.deepEqual([out.status, out.code, w.ledger.standing(request)], ['not_done', 'wrong_state', 'not_recorded']);
+});
+
+test('scheduler: a settlement by another person does not count for one that failed without a refusal', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  // The store settles for owner-2, or for owner-1 as asked, and then the call fails as it does on a held lock.
+  // earlier: the same signer had settled in the same moment, before this call. late: the time does not fit. refused: the store says no.
+  for (const [by, want, how = null] of [['owner-2', 'not_done'], ['owner-1', 'done'], ['owner-1', 'not_done', 'earlier'], ['owner-1', 'not_done', 'late'], ['owner-1', 'not_done', 'refused']]) {
+    const o = await scheduler(t); const { samples } = await load('test/support/samples.mjs'); const { w } = o; const id = 'task.one'; const events = [];
+    const task = { ...structuredClone(samples.task), id, state: 'awaiting_human' };
+    const s = createScheduler({ ledger: w.ledger, verifiers: {}, host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 }, openStore: (authenticate) => ({ get: () => task, candidate: () => null, reviews: () => [], events: () => events, resolve(_id, envelope, at) { authenticate(envelope, { purpose: 'human-approval' }); if (how === 'earlier') events.length = 0; events.push({ type: 'human_returned', actor: by, at: how === 'late' ? `${at}x` : at }); throw how === 'refused' ? new DsiError('refused', 'wrong_state') : Object.assign(new Error('busy'), { code: 'ERR_SQLITE_ERROR' }); } }) });
+    if (how === 'earlier') events.push({}); const out = await s.resolve(id, { envelope: w.approve(s.resolveRequest(id)) }); assert.equal(out.status, want, `${by} ${how}`);
+  }
+});
+
+test('scheduler: a restored store that somebody else adopted first is not adopted twice', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { w } = o; const bak = `${o.file}.bak`; o.seal('a'); copyFileSync(o.file, bak); o.s.store.cancel('task.a', o.lead, o.now()); copyFileSync(bak, o.file);
+  const s = o.restart(); const { purpose: _p, actor: _a, ...rest } = context(); const e = w.approve(s.adoptRequest(rest)); let once = true;
+  const real = s.store.adoptRestored.bind(s.store); s.store.adoptRestored = (...a) => { if (once) { once = false; real(...a); } return real(...a); };
+  const out = await s.adopt(e, rest); assert.deepEqual([out.status, out.code], ['not_done', 'nothing_was_restored']);
+  // Adopted by somebody, and this call failed without a refusal: nobody can tell whose adoption it was.
+  const o2 = await scheduler(t); const bak2 = `${o2.file}.bak`; o2.seal('a'); copyFileSync(o2.file, bak2); o2.s.store.cancel('task.a', o2.lead, o2.now()); copyFileSync(bak2, o2.file); const s2 = o2.restart(); const e2 = o2.w.approve(s2.adoptRequest(rest));
+  const adopt = s2.store.adoptRestored.bind(s2.store); s2.store.adoptRestored = (...a) => { adopt(...a); throw new Error('busy'); }; assert.equal((await s2.adopt(e2, rest)).status, 'unknown');
+  // It failed before anything was adopted: the store still waits.
+  const o3 = await scheduler(t); const bak3 = `${o3.file}.bak`; o3.seal('a'); copyFileSync(o3.file, bak3); o3.s.store.cancel('task.a', o3.lead, o3.now()); copyFileSync(bak3, o3.file); const s3 = o3.restart(); const e3 = o3.w.approve(s3.adoptRequest(rest));
+  s3.store.adoptRestored = () => { throw new Error('busy'); }; assert.equal((await s3.adopt(e3, rest)).status, 'not_done');
+});
+
+test('scheduler: a store that was opened without the check never yields a signed review', needs(39, 'src/orchestration/store.mjs'), async (t) => {
+  const o = await scheduler(t); const { w } = o; const a = o.seal('a');
+  const deaf = createScheduler({ ledger: w.ledger, openStore: () => new Proxy(o.s.store, { get: (x, k) => (k === 'review' ? () => 'stored' : typeof x[k] === 'function' ? x[k].bind(x) : x[k]) }), verifiers: directKeys(w.ledger.trust, w.clock.t), host: { actor: 'host-1', purpose: 'delivery', issueOf: () => 47 } });
+  const r = deaf.reviewRequest(a.id, 'verification', a.signed); const out = await deaf.review(a.id, 'verification', { envelope: w.approve(r, TOOL), receipt: a.signed });
+  assert.equal(out.code, 'authentication_missing'); assert.equal(w.ledger.standing(r), 'not_recorded');
 });
 
 test('scheduler: a restored task store is adopted by a signed decision', needs(39, 'src/orchestration/store.mjs'), async (t) => {

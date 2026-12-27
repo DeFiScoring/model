@@ -71,6 +71,7 @@ fn display_doubles_are_close_at_extreme_sizes() {
     let ten = |e| BigInt::from(10).pow(e);
     assert_eq!(Rat::new(ten(400) * 3, ten(400)).unwrap().to_f64(), 3.0);
     assert!((Rat::new(1, ten(30)).unwrap().to_f64() / 1e-30 - 1.0).abs() < 1e-12);
+    assert_eq!(Rat::int(BigInt::from(-3) << 200).to_f64(), -3.0 * f64::from(2).powi(200), "a large number that a double holds exactly");
     assert_eq!(Rat::int(ten(400)).to_f64(), f64::INFINITY);
     assert_eq!(Rat::new(1, ten(400)).unwrap().to_f64(), 0.0);
     assert!((Rat::new(-1, ten(310)).unwrap().to_f64() / -1e-310 - 1.0).abs() < 1e-12, "below the smallest normal double");
@@ -307,4 +308,27 @@ fn a_refusal_becomes_a_shared_error_without_what_was_sent() {
     let shared = dsi_contracts::DsiError::from(e);
     assert_eq!((shared.kind.exit(), shared.code.as_str(), shared.detail.as_str()), (dsi_contracts::Kind::Refused.exit(), "some_rule", ""));
     assert_ne!(dsi_contracts::Kind::Refused.exit(), 0);
+}
+
+#[test]
+fn fractions_with_one_denominator_add_and_subtract() {
+    assert_eq!((&x(1, 5) + &x(3, 5), &x(1, 5) - &x(3, 5)), (x(4, 5), x(-2, 5)));
+    assert_eq!((&x(1, 6) + &x(1, 6), &x(1, 6) - &x(1, 6)), (x(1, 3), Rat::zero()));
+}
+#[test]
+fn text_of_special_characters_alone_is_escaped() {
+    for s in ["\"", "\\", "\"\"", "\\\\", "\n", "", "a"] {
+        let mut out = String::new();
+        write_str(&mut out, s);
+        assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), json!(s), "{out}");
+    }
+}
+/// A range just above 2^63 refuses almost half of all draws, so a wrong limit shows at once.
+#[test]
+fn both_ways_to_draw_refuse_the_same_numbers() {
+    let (lo, hi) = (-(1i64 << 62), 1i64 << 62);
+    let (mut a, mut b) = (Prng::new(5), Prng::new(5));
+    for _ in 0..200 {
+        assert_eq!(BigInt::from(a.int(lo, hi).unwrap()), b.big(&lo.into(), &hi.into()).unwrap());
+    }
 }

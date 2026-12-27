@@ -10,9 +10,8 @@ repository.workspace = true
 [dependencies]
 dsi-replay = { path = "../dsi-replay" }
 serde_json.workspace = true
-# Requested for [workspace.dependencies] in #108.
-num-bigint = "=0.5.1"
-serde = { version = "=1.0.230", features = ["derive"] }
+num-bigint.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 dsi-contracts.workspace = true

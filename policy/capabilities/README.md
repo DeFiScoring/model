@@ -62,6 +62,8 @@ If the newest audit entry is not the one that the anchor remembers, all work is 
 | 10,000 | 2.0 / 2.4 ms | 232 | 19.7 ms | 2.6 / 5.5 ms |
 | 100,000 | 1.9 / 2.4 ms | 243 | 187 ms | 2.7 / 10.2 ms |
 
+At `046a76a` plus the fixes of the fourth review, one run with `5000 10000` after it: 2.2 / 2.8 ms at 5,000 entries, 2.1 / 2.7 ms at the doubled size. Slower machines or ones under load give other numbers. A reviewer measured p95 11.9 and 14.4 ms.
+
 The last column includes the time spent waiting for the lock. Before the check read in batches, that value at 100,000 entries was 233 ms in an earlier run. With four writers that never pause, a halt took up to 5.8 s to become durable. Now the refusal starts within 1 ms.
 
 `node test/capabilities/fixtures/contend.mjs` lets several processes write for 3 s without a pause. One run each, same VM:
@@ -74,6 +76,10 @@ The last column includes the time spent waiting for the lock. Before the check r
 | 16 | 1 / 291 | 55 / 56 | 3.5 s | 73 ms | 335 / 294 | 3 ms |
 
 Before, a waiter could reach the limit of 10 s and be refused. Eight writers with 100,000 entries gave the same picture in a run on the version before: 133 writes each, longest wait 34 ms. No write failed in any run.
+
+## Rolling back
+
+Take back the code with `git revert`. The store keeps its format, so older code opens it. Do not copy an older store back to undo a decision: every restore needs `recoverAuthority`, which halts, starts a new epoch and keeps withdrawals. Before you go back to code from before a security fix, halt first. The defects that the fix closed are open again.
 
 ## Files
 
@@ -110,4 +116,5 @@ The broker signs its records as a tool with the role `security-reviewer`, becaus
 
 - Accept or change the role limits in `policy.v1.json`.
 - Choose how actors authenticate (D13) and which user runs the authority (D12).
+- Decide who may read `evaluation/` in the product snapshot. The code index leaves it out, but every role with `product-snapshot/` may read it. A permission for the whole workspace covers all of it, so the safe way is a snapshot without that directory.
 - Choose where the anchor is kept. It must not be in the same backup as the authority store.

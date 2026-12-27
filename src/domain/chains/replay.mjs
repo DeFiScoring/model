@@ -10,11 +10,24 @@
 // never prove canonical history. A conflict with finalized history halts the
 // projection. There is no automatic way out of a halt.
 import { canonical, digest } from "../replay/lib/canonical.mjs";
+import { instant } from "../replay/lib/evidence.mjs";
 import { network } from "./profiles.mjs";
 
 export class ReplayError extends Error { constructor(code, detail) { super(code); this.code = code; this.detail = detail ?? null; } }
 
 const CHECKPOINT = "dsi-replay-checkpoint/1";
+const SEEN = ["observed_at", "source_generation"]; // when a source gave the message, and which version of that source
+/** Every field of each message. An unknown one is refused: a value that is dropped in silence looks like one that was checked. */
+const FIELDS = { header: ["position", "hash", "parent", "parent_position", "work", "effective_at", ...SEEN], logs: ["block_hash", "total", "items", ...SEEN], head: ["hash", "seq"], finalized: ["position", "hash"] };
+const isTime = (x) => { try { return Number.isFinite(instant(x)); } catch { return false; } };
+function checkFields(m, detail) {
+  if (!Object.hasOwn(FIELDS, m.op)) throw new ReplayError("unknown_message", m.op);
+  for (const k of Object.keys(m)) if (k !== "network" && k !== "op" && !FIELDS[m.op].includes(k)) throw new ReplayError("unknown_field", k);
+  for (const k of ["effective_at", "observed_at"]) if (m[k] !== undefined && !isTime(m[k])) throw new ReplayError("bad_time", detail);
+  if (m.source_generation !== undefined && !(typeof m.source_generation === "string" && m.source_generation)) throw new ReplayError("bad_source_generation", detail);
+}
+/** Only the given names that have a value, so an absent one stays absent. */
+const given = (m, names) => Object.fromEntries(names.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]));
 const word = (x) => (x === null || x === undefined ? null : x.toString()), number = (x) => (x === null ? null : BigInt(x));
 
 /**
@@ -36,7 +49,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
   if (!Number.isSafeInteger(maxRewind) || maxRewind < 0) throw new ReplayError("max_rewind_required");
   const byWork = profile.regimes[0].kind === "work_depth";
   const headers = new Map([[start.hash, { position: start.position, hash: start.hash, parent: null, parent_position: null, total_work: BigInt(start.total_work ?? 0) }]]);
-  const logs = new Map([[start.hash, { total: 0, items: [] }]]);
+  const logs = new Map([[start.hash, { total: 0, items: [], seen: {} }]]);
   const children = new Map(), order = new Map(); // proof of work only: who builds on whom, and when we learned it
   const adopt = (h) => { order.set(h.hash, order.size); if (!children.has(h.parent)) children.set(h.parent, []); children.get(h.parent).push(h); };
   let chain = [headers.get(start.hash)]; // canonical path, ascending
@@ -51,7 +64,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
     headers.clear(); logs.clear();
     for (const h of resume.headers) headers.set(h.hash, { ...h, work: number(h.work), total_work: number(h.total_work) });
     if (byWork) for (const h of headers.values()) adopt(h);
-    for (const [hash, items] of resume.logs) logs.set(hash, { total: items.length, items });
+    for (const [hash, items, seen = {}] of resume.logs) logs.set(hash, { total: items.length, items, seen });
     for (const [k, v] of resume.heads) heads.set(k, v);
     for (const [k, v] of resume.claimed) claimedByChild.set(k, v);
     for (const [k, v] of resume.orphans) orphans.set(k, v);
@@ -101,11 +114,13 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
   function apply(m) {
     if (halted) return;
     if (m.network !== id) throw new ReplayError("wrong_chain", m.network);
+    checkFields(m, m.hash ?? m.block_hash);
     if (m.op === "header") {
       if (!Number.isSafeInteger(m.position)) throw new ReplayError("bad_position", m.hash);
       const prev = headers.get(m.hash);
       if (prev) {
         if (prev.position !== m.position || (prev.parent !== null && prev.parent !== m.parent)) throw new ReplayError("header_contradiction", m.hash);
+        if (m.effective_at !== undefined) { if (prev.effective_at !== undefined && instant(prev.effective_at) !== instant(m.effective_at)) throw new ReplayError("header_contradiction", m.hash); prev.effective_at ??= m.effective_at; } // the time is part of the block
         stats.duplicates++; return;
       }
       if (profile.position === "height" && m.parent_position !== undefined && m.parent_position !== m.position - 1) throw new ReplayError("height_not_contiguous", m.hash);
@@ -116,7 +131,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
       if ((claimedByChild.get(m.hash) ?? m.position) !== m.position || (claimedByChild.get(m.parent) ?? pp) !== pp) throw new ReplayError("parent_position_mismatch", m.hash);
       if (byWork && !/^[1-9]\d*$/.test(String(m.work))) throw new ReplayError("work_required", m.hash);
       claimedByChild.set(m.parent, pp);
-      const added = { position: m.position, hash: m.hash, parent: m.parent, parent_position: pp, work: m.work === undefined ? null : BigInt(m.work), total_work: null };
+      const added = { position: m.position, hash: m.hash, parent: m.parent, parent_position: pp, work: m.work === undefined ? null : BigInt(m.work), total_work: null, ...given(m, ["effective_at", ...SEEN]) };
       headers.set(m.hash, added); if (byWork) { adopt(added); chooseByWork(added); } else follow();
     } else if (m.op === "logs") {
       if (m.block_hash === start.hash) { stats.duplicates++; return; } // the start state already contains them
@@ -127,7 +142,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
         if (canonical(prev.items) !== canonical(items)) return halt("log_set_disagreement", { block: m.block_hash });
         stats.duplicates++; return;
       }
-      logs.set(m.block_hash, { total: m.total, items });
+      logs.set(m.block_hash, { total: m.total, items, seen: given(m, SEEN) });
     } else if (m.op === "head") {
       if (byWork) throw new ReplayError("head_is_selected_by_work");
       // Heads need an order. `seq` states it, and an older one is ignored.
@@ -147,7 +162,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
     } else if (m.op === "finalized") {
       if (byWork) throw new ReplayError("no_protocol_finality");
       pending.push({ position: m.position, hash: m.hash });
-    } else throw new ReplayError("unknown_message", m.op);
+    }
     settleFinality();
   }
 
@@ -234,11 +249,17 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
     return { supported: true, finality: h.position <= finalized.position ? "finalized" : "observed" };
   }
 
+  /** What is held about a block, on any branch. `header` and `logs` say when, and by which version of the source, each was first given. */
+  function block(hash) {
+    const h = headers.get(hash), l = logs.get(hash); if (!h) return null;
+    return structuredClone({ position: h.position, hash, parent: h.parent, parent_position: h.parent_position, effective_at: h.effective_at ?? null, header: given(h, SEEN), logs: l ? { items: l.items, ...l.seen } : null });
+  }
+
   /** Everything that later messages can depend on, in the order it was learned. */
   function checkpoint() {
     const state = {
-      headers: [...headers.values()].map((h) => ({ position: h.position, hash: h.hash, parent: h.parent, parent_position: h.parent_position, work: word(h.work), total_work: word(h.total_work) })),
-      logs: [...logs].map(([hash, l]) => [hash, l.items]), chain: chain.map((h) => h.hash), heads: [...heads], claimed: [...claimedByChild], orphans: [...orphans],
+      headers: [...headers.values()].map((h) => ({ position: h.position, hash: h.hash, parent: h.parent, parent_position: h.parent_position, work: word(h.work), total_work: word(h.total_work), ...given(h, ["effective_at", ...SEEN]) })),
+      logs: [...logs].map(([hash, l]) => (Object.keys(l.seen).length ? [hash, l.items, l.seen] : [hash, l.items])), chain: chain.map((h) => h.hash), heads: [...heads], claimed: [...claimedByChild], orphans: [...orphans],
       finalized, wanted, halted, lastSeq, stale, incidents, pending, stats,
     };
     const body = structuredClone({ schema: CHECKPOINT, network: id, start, max_rewind: maxRewind, state });
@@ -246,7 +267,7 @@ export function createReplay({ network: id, start, maxRewind }, resume = null) {
   }
 
   return {
-    apply, status, projection, supports, checkpoint,
+    apply, status, projection, supports, block, checkpoint,
     canonicalAt: (p) => at(p)?.hash ?? null,
     snapshot: () => ({ finalized: { ...finalized }, orphans: [...orphans.keys()].sort(), incidents: structuredClone(incidents), stats: { ...stats }, tip: chain.at(-1).hash }),
   };
