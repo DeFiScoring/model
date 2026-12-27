@@ -1,0 +1,201 @@
+{
+  "schema": "dsi-assurance-checklist/1",
+  "sources": {
+    "erc1967": {
+      "repository": "https://github.com/ethereum/ERCs",
+      "commit": "c91d4e82c705ef353a7447069d7c850ea080ac2a",
+      "path": "ERCS/erc-1967.md",
+      "last_verified": "2026-12-24"
+    },
+    "erc2535": {
+      "repository": "https://github.com/ethereum/ERCs",
+      "commit": "c91d4e82c705ef353a7447069d7c850ea080ac2a",
+      "path": "ERCS/erc-2535.md",
+      "last_verified": "2026-12-24"
+    },
+    "solidity_metadata": {
+      "repository": "https://github.com/ethereum/solidity",
+      "commit": "8827887b0501bd3dbc870a8d6cb8f7cae8c1dd63",
+      "path": "docs/metadata.rst",
+      "last_verified": "2026-12-24"
+    },
+    "oz_timelock": {
+      "repository": "https://github.com/OpenZeppelin/openzeppelin-contracts",
+      "commit": "c64a1edb67b6e3f4a15cca8909c9482ad33a02b0",
+      "path": "contracts/governance/TimelockController.sol",
+      "last_verified": "2026-12-24"
+    },
+    "oz_access": {
+      "repository": "https://github.com/OpenZeppelin/openzeppelin-contracts",
+      "commit": "c64a1edb67b6e3f4a15cca8909c9482ad33a02b0",
+      "path": "contracts/access/AccessControl.sol",
+      "last_verified": "2026-12-24"
+    },
+    "oz_init": {
+      "repository": "https://github.com/OpenZeppelin/openzeppelin-contracts",
+      "commit": "c64a1edb67b6e3f4a15cca8909c9482ad33a02b0",
+      "path": "contracts/proxy/utils/Initializable.sol",
+      "last_verified": "2026-12-24"
+    }
+  },
+  "items": [
+    {
+      "id": "scope.source",
+      "area": "scope",
+      "question": "Which source revision and components did the review cover?",
+      "evidence": [
+        "report",
+        "source_revision"
+      ],
+      "why": "A review without a revision cannot be matched to deployed code.",
+      "sources": []
+    },
+    {
+      "id": "scope.build",
+      "area": "scope",
+      "question": "Which compiler version and settings reproduce the deployed code?",
+      "evidence": [
+        "compiler_settings",
+        "reproducible_build"
+      ],
+      "why": "The default bytecode carries a metadata hash, so a filename or whitespace change alters it. A byte difference needs classification before it is called a code change.",
+      "sources": [
+        "solidity_metadata"
+      ]
+    },
+    {
+      "id": "scope.findings",
+      "area": "scope",
+      "question": "Is each finding closed, and did the reviewer check the fix?",
+      "evidence": [
+        "report",
+        "remediation_review"
+      ],
+      "why": "A fix that no reviewer checked is a new, unreviewed change.",
+      "sources": []
+    },
+    {
+      "id": "proxy.pattern",
+      "area": "upgrade",
+      "question": "How does the contract resolve its code?",
+      "evidence": [
+        "deployment_record"
+      ],
+      "why": "A beacon keeps the logic address for many proxies in one place. Its upgrade changes every attached proxy and leaves the proxy's own slot unchanged.",
+      "sources": [
+        "erc1967"
+      ]
+    },
+    {
+      "id": "proxy.facets",
+      "area": "upgrade",
+      "question": "For a diamond, was every facet reviewed?",
+      "evidence": [
+        "deployment_record",
+        "report"
+      ],
+      "why": "Facets share the diamond's storage but are deployed separately. This model holds one code hash per deployment, so a diamond stays unresolved.",
+      "sources": [
+        "erc2535"
+      ]
+    },
+    {
+      "id": "proxy.initializer",
+      "area": "upgrade",
+      "question": "Is the implementation contract itself locked against initialization?",
+      "evidence": [
+        "source_revision"
+      ],
+      "why": "An uninitialized proxy or implementation can be taken over.",
+      "sources": [
+        "oz_init"
+      ]
+    },
+    {
+      "id": "control.upgrade",
+      "area": "access_control",
+      "question": "Who can change the code, and after what delay?",
+      "evidence": [
+        "control_record"
+      ],
+      "why": "The admin slot may be empty or custom, so a missing admin event is not evidence of immutability.",
+      "sources": [
+        "erc1967"
+      ]
+    },
+    {
+      "id": "control.roles",
+      "area": "access_control",
+      "question": "Who administers the role administrators?",
+      "evidence": [
+        "control_record"
+      ],
+      "why": "The default admin role administers itself and every role without its own admin.",
+      "sources": [
+        "oz_access"
+      ]
+    },
+    {
+      "id": "control.timelock",
+      "area": "governance",
+      "question": "Is there an extra timelock admin, and can anyone execute?",
+      "evidence": [
+        "control_record"
+      ],
+      "why": "An optional admin can bypass the delay for role changes. Granting the executor role to the zero address opens execution to everyone.",
+      "sources": [
+        "oz_timelock"
+      ]
+    },
+    {
+      "id": "governance.dates",
+      "area": "governance",
+      "question": "Are proposal, queue, execution and pause dates recorded separately?",
+      "evidence": [
+        "change_history"
+      ],
+      "why": "Only execution changes what is in force.",
+      "sources": []
+    },
+    {
+      "id": "oracle.source",
+      "area": "oracle",
+      "question": "Which feeds are used, how old may a price be, and what happens after that?",
+      "evidence": [
+        "oracle_configuration"
+      ],
+      "why": "Two feeds with one upstream are one source.",
+      "sources": []
+    },
+    {
+      "id": "bridge.trust",
+      "area": "bridge",
+      "question": "Who can mint or release the bridged asset, and under what check?",
+      "evidence": [
+        "bridge_configuration"
+      ],
+      "why": "The bridge is an assumption of every contract that accepts the asset.",
+      "sources": []
+    },
+    {
+      "id": "liquidity.exit",
+      "area": "liquidity",
+      "question": "What market depth does liquidation rely on?",
+      "evidence": [
+        "liquidity_record"
+      ],
+      "why": "Eligibility for liquidation does not mean a liquidator can execute at the oracle price.",
+      "sources": []
+    },
+    {
+      "id": "incident.history",
+      "area": "incident",
+      "question": "Which incidents are published, when did they happen, and which are disputed?",
+      "evidence": [
+        "incident_record"
+      ],
+      "why": "A disclosure date is not an occurrence date.",
+      "sources": []
+    }
+  ]
+}

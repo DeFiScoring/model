@@ -139,6 +139,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-assurance"
+version = "0.1.0"
+dependencies = [
+ "dsi-contracts",
+ "dsi-replay",
+ "dsi-risk",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "dsi-authority"
 version = "0.1.0"
 dependencies = [
