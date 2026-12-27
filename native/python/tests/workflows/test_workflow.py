@@ -11,10 +11,11 @@ from typing import Any
 import pytest
 from conftest import Repo
 from knowledge.knowledge_support import T0, iso
-from workflows.workflow_support import ANOMALY, FOUND, MINUTE, NETWORK, NOTE, Case, Json, StandIn, good_model, label_of, rust, says, tape
+from workflows.workflow_support import ANOMALY, FOUND, MINUTE, NETWORK, NOTE, READ, Case, Json, StandIn, good_model, label_of, rust, says, tape
 
 from dsi_intelligence.core.contracts import problems
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.workflows import bundle
 
 real = pytest.param(rust, id="rust", marks=pytest.mark.skipif(not ANOMALY, reason="set DSI_ANOMALY_BIN to the built dsi-anomaly"))
 
@@ -325,3 +326,58 @@ def test_without_a_release_only_code_and_the_calculation_are_read(fake: Case) ->
     r = fake.go(None, release="none")
     kinds = {x["evidence"]["kind"] for x in json.loads(r["files"]["evidence.json"])}
     assert "computation" in kinds and "research" not in kinds and r["report"]["release"] == "none"
+
+
+def test_what_was_found_has_a_digest_without_the_time_of_the_run(fake: Case) -> None:
+    first = fake.go()
+    fake.ch.time += 1000
+    second, silent = fake.go(), fake.go(None)
+    a, b, c = (r["report"]["semantic_digest"] for r in (first, second, silent))
+    assert first["bundle"] != second["bundle"] and a == b != c
+    last = json.loads(first["files"]["receipts.json"])[-1]
+    assert last["output_digests"][1] == a == json.loads(first["files"]["evaluation-request.json"])["semantic_digest"]
+    assert (first["report"]["qualification"]["stand_ins"], silent["report"]["qualification"]["stand_ins"]) == (["model"], [])
+
+
+def test_another_recorded_reply_gives_another_report(fake: Case) -> None:
+    done = fake.go()
+    files = {n: d for n, d in done["files"].items() if n != bundle.MANIFEST}
+    files["record.json"] = files["record.json"].replace(b"asks for a second", b"wants a second")
+    assert files["record.json"] != done["files"]["record.json"]
+    # Whoever changes the reply can make a new bundle that is whole. Its report then does not follow from its record.
+    forged = bundle.save(done["dir"].parent, files)
+    code, again = fake.replay(forged)
+    assert (code, again["same"]) == (4, False) and "report.json" in again["differs"]
+
+
+# --- one supported, one contested and one withdrawn observation -----------------------------------------------------------
+
+TWO, FIVE = (f"Reviewers paused the Heron market runbook for {n} rounds." for n in ("two", "five"))
+GONE = "Reviewers never paused the Heron market runbook."
+ROUNDS = "For how many rounds did the reviewers pause the Heron market runbook, and which provider incident does the cohort show?"
+
+
+def test_supported_contested_and_withdrawn_observations_stay_apart(repo: Repo, tmp_path: Path) -> None:
+    side = lambda name, text, stance: {"path": name, "data": text, "access_class": "public", "framing": {"claim": "heron.pause", "stance": stance}}
+    case = Case(repo, tmp_path, more=[
+        side("two.md", TWO, "supports"), side("five.md", FIVE, "disputes"), {"path": "gone.md", "data": GONE, "access_class": "public"}])
+    gone = next(r for r in case.records if GONE in json.dumps(r["data"]))
+    case.store.apply_notice(case.ch.notice({"records": [{"record_id": gone["record_id"], "reason_code": "incorrect"}]}))
+
+    def respond(call: Json) -> str:
+        prompt = call["messages"][1]["content"]
+        assert TWO in prompt and FIVE in prompt and GONE not in prompt
+        one, two = label_of(prompt, TWO), label_of(prompt, FIVE)
+        return says(
+            {**READ, "evidence": [label_of(prompt, READ["quote"])]},
+            {"text": "Reviewers paused the runbook for two rounds.", "quote": TWO, "evidence": [one]},
+            {"text": "The sources disagree about the pause: one says two rounds.", "quote": TWO, "evidence": [one, two]},
+            {"text": "Reviewers never paused the runbook.", "quote": GONE, "evidence": [one]})(call)
+
+    r = case.go(respond, question=ROUNDS)
+    answer = r["report"]["answer"]
+    assert answer["status"] == "answered", (r["report"]["reason"], r["report"]["gaps"], answer["rejected_claims"])
+    assert [(c["text"][:12], c["contested"]) for c in answer["claims"]] == [("The runbook ", False), ("The sources ", True)]
+    assert [c["reason"] for c in answer["rejected_claims"]] == ["one_sided_claim", "quote_not_in_evidence"]
+    assert all(GONE.encode() not in r["files"][n] for n in ("report.json", "evidence.json"))
+    assert case.replay(r["bundle"]) == (0, {"bundle": r["bundle"], "same": True, "differs": [], "status": "answered", "reason": "claims_need_a_reader"})
