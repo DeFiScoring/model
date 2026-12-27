@@ -44,11 +44,11 @@ func (g *gateway) Call(ctx context.Context, method string, in, out any) error {
 		x := q.(ProposeQuestion)
 		g.calls = append(g.calls, x)
 		if g.fails != "" {
-			return object{"ok": false, "error": g.fails, "output": nil, "tool_proposals": []any{}, "run": nil, "tokens_in": nil, "tokens_out": nil}, nil
+			return object{"ok": false, "error": object{"code": g.fails}, "text": nil, "tool_proposals": []any{}, "run": nil, "tokens_in": nil, "tokens_out": nil}, nil
 		}
 		output := g.respond(x)
 		a := object{
-			"ok": true, "error": nil, "output": output, "tool_proposals": []any{}, "tokens_in": 100, "tokens_out": 20,
+			"ok": true, "error": nil, "text": output, "tool_proposals": []any{}, "tokens_in": 100, "tokens_out": 20,
 			"run": object{"request_digest": wire.MustDigest(x), "output_digest": wire.SHA256Hex([]byte(output)), "model_id": x.ModelID, "model_digest": x.ModelDigest, "synthetic": true},
 		}
 		if g.change != nil {
@@ -206,8 +206,8 @@ func TestAnAnswerThatIsNotUsableStopsTheWork(t *testing.T) {
 		{run("model_id", "another"), "model_record_does_not_fit"},
 		{run("model_digest", strings.Repeat("1", 64)), "model_record_does_not_fit"},
 		{whole("run", nil), "model_record_does_not_fit"},
-		{whole("output", nil), "model_record_does_not_fit"},
-		{whole("output", answer(object{"reason": "changed on the way"})), "model_record_does_not_fit"},
+		{whole("text", nil), "model_record_does_not_fit"},
+		{whole("text", answer(object{"reason": "changed on the way"})), "model_record_does_not_fit"},
 		{whole("tool_proposals", []any{"shell"}), "model_asked_for_a_tool"},
 		{whole("approved", true), "model_answer_malformed"},
 	} {

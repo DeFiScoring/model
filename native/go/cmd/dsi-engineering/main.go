@@ -19,11 +19,12 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/planning"
 	"github.com/DeFiScoring/model/native/go/internal/repair"
+	"github.com/DeFiScoring/model/native/go/internal/telemetry"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
 // commands lists the subcommands. Each package offers its own.
-var commands = []wire.Command{githubsnapshot.Command, index.Command, planning.Command, orchestration.Command, repair.Command, engineering.Command}
+var commands = []wire.Command{githubsnapshot.Command, index.Command, planning.Command, orchestration.Command, repair.Command, engineering.Command, telemetry.Command}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

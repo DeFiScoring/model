@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,17 +15,19 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/index"
 	"github.com/DeFiScoring/model/native/go/internal/planning"
 	"github.com/DeFiScoring/model/native/go/internal/repair"
+	"github.com/DeFiScoring/model/native/go/internal/telemetry"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
 // CommandName is the name of the command.
 const CommandName = "engineer"
 
-// Command is the engineer command without services: a request with --sources is refused. It has no evaluation, because that needs the
+// Command is the engineer command. A request with --sources is refused when the file does not say how to reach the service. It has no evaluation, because that needs the
 // stand-in authority, which no program may hold. The evaluation package has the complete command for exercises.
 var Command = NewCommand(nil)
 
-// NewCommand returns the engineer command. caller reaches the Python services that look up approved sources, or is nil.
+// NewCommand returns the engineer command. The file of --sources says how to reach the Python services that look up approved sources.
+// Without that part, caller reaches them, or is nil.
 func NewCommand(caller bridge.Caller) wire.Command {
 	return wire.Command{
 		Name:    CommandName,
@@ -234,7 +237,14 @@ func prepareRequest(ctx context.Context, args []string, out wire.IO, caller brid
 		if err != nil {
 			return 0, err
 		}
-		sources = OpenSources(config, caller, func() int64 { return time.Now().UnixMilli() })
+		now := func() int64 { return time.Now().UnixMilli() }
+		if config.Service != nil {
+			// One record for each call goes to the error stream, where the trace command can read it.
+			if caller, err = config.Connect(out.Env, now, telemetry.LogCalls(slog.New(slog.NewJSONHandler(out.Err, nil)))); err != nil {
+				return 0, err
+			}
+		}
+		sources = OpenSources(config, caller, now)
 	}
 	repo := gitread.Repo{Dir: o["repo"]}
 	commit, err := repo.ResolveCommit(ctx, w.Request.Base)

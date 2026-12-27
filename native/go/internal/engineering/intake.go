@@ -425,7 +425,7 @@ func Prepare(ctx context.Context, w Work) (*Prepared, error) {
 	evidence := w.Evidence
 	if evidence == nil {
 		evidence = noSources()
-	} else if why := evidence.problem(commit, snapshot.ObservedAt); why != "" {
+	} else if why := evidence.problem(w.Name, commit, snapshot.ObservedAt); why != "" {
 		return nil, wire.Fail(wire.Drift, why)
 	}
 	code, err := planningIndex(built.Index)
@@ -569,6 +569,7 @@ func (d *Dossier) toRead() {
 	add(n > 0, "Read the reviewed notes about these files from earlier work: "+numberText(float64(n))+".")
 	add(slices.ContainsFunc(d.Evidence.Passages, func(p CitedPassage) bool { return p.Disputed }), "Read the cited sources. Some of them disagree.")
 	add(slices.ContainsFunc(d.Evidence.Passages, func(p CitedPassage) bool { return p.InjectionSuspect }), "A cited source contains text that looks like an instruction. Nobody followed it.")
+	add(slices.ContainsFunc(d.Evidence.Passages, func(p CitedPassage) bool { return p.CitationOnly }), "Read the cited sources yourself. The service checked where they are, but it did not say whether they disagree or how far they were reviewed.")
 }
 
 // test is the regression test file of a dossier, or "".

@@ -12,6 +12,7 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/operations"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/repair"
+	"github.com/DeFiScoring/model/native/go/internal/telemetry"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -416,7 +417,7 @@ func ModelWriter(caller bridge.Caller, m Model) (Writer, error) {
 			return nil, stuck("writer_input_not_canonical")
 		}
 		var r ProposeAnswer
-		if err := caller.Call(ctx, MethodPropose, q, &r); err != nil {
+		if err := askService(telemetry.WithTask(ctx, a.TaskID), caller, MethodPropose, q, &r); err != nil {
 			code := wire.CodeOf(err)
 			if !modelCodeRE.MatchString(code) {
 				code = "failed"
@@ -428,8 +429,8 @@ func ModelWriter(caller bridge.Caller, m Model) (Writer, error) {
 		}
 		if !r.OK {
 			code := "failed"
-			if r.Error != nil && modelCodeRE.MatchString(*r.Error) {
-				code = *r.Error
+			if r.Error != nil && modelCodeRE.MatchString(r.Error.Code) {
+				code = r.Error.Code
 			}
 			return nil, stuck("model_" + code)
 		}
@@ -437,10 +438,10 @@ func ModelWriter(caller bridge.Caller, m Model) (Writer, error) {
 			return nil, stuck("model_asked_for_a_tool")
 		}
 		// The record must fit this request, this output and this model. Otherwise nobody knows what was sealed.
-		if run := r.Run; run == nil || r.Output == nil || run.RequestDigest != want || run.OutputDigest != wire.SHA256Hex([]byte(*r.Output)) || run.ModelID != m.ID || run.ModelDigest != m.Digest {
+		if run := r.Run; run == nil || r.Text == nil || run.RequestDigest != want || run.OutputDigest != wire.SHA256Hex([]byte(*r.Text)) || run.ModelID != m.ID || run.ModelDigest != m.Digest {
 			return nil, stuck("model_record_does_not_fit")
 		}
-		answer, err := readAnswer(*r.Output)
+		answer, err := readAnswer(*r.Text)
 		if err != nil {
 			return nil, err
 		}
