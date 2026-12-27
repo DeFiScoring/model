@@ -121,6 +121,23 @@ fn a_block_is_as_final_as_its_own_network_says() {
 }
 
 #[test]
+fn a_milestone_counts_with_two_thirds_of_the_power() {
+    // Bor. The figures are larger than 64 bits, and one unit decides.
+    let v = |power: &str, total: &str| {
+        let milestone = json!({ "block": at(80_000_001, "b"), "power": power, "total": total });
+        let q = json!({ "block": at(80_000_000, "a"), "epoch": null, "time": "2025-12-01T00:00:00Z",
+            "chain": [at(80_000_000, "a"), at(80_000_001, "b")], "marks": { "milestone": milestone } });
+        ask(&put(put(call("chain.finality", q), "chain_id", json!("eip155:137")), "evidence.0.chain_id", json!("eip155:137")))
+    };
+    let verdict = |power: &str| v(power, "300000000000000000000").unwrap().result["verdict"].clone();
+    assert_eq!((verdict("200000000000000000000"), verdict("199999999999999999999")), (json!("finalized"), json!("observed")));
+    assert_eq!(v("1", "1").unwrap().result["verdict"], "finalized");
+    for bad in ["", "02", "-1", "+1", "0x2", "2.0"] {
+        assert_eq!(v(bad, "3").unwrap_err(), "input_malformed", "{bad}");
+    }
+}
+
+#[test]
 fn a_layer_two_needs_its_parent() {
     let batch = json!({ "first": 90, "last": 100, "last_hash": "l100", "parent": at(500, "p500") });
     let q = |finalized: i64, hash: &str| {

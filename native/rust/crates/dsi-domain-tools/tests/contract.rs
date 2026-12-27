@@ -152,6 +152,10 @@ fn evidence_that_is_not_good_enough_gives_no_number() {
 
 #[test]
 fn a_what_if_is_called_a_scenario() {
+    for one in ["evidence.0.block", "evidence.0.finality"] {
+        let half = put(put(swap(), one, Value::Null), "evidence.0.basis", json!("assumed"));
+        assert_eq!(code(&half), "assumption_has_no_block");
+    }
     let v = put(put(put(swap(), "evidence.0.block", Value::Null), "evidence.0.finality", Value::Null), "evidence.0.basis", json!("assumed"));
     assert_eq!(ask(&v).unwrap().receipt["basis"], "scenario");
     let old = put(v, "evidence.0.observed_at", json!("2020-01-01T00:00:00Z"));
