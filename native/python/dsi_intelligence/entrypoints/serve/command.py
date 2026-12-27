@@ -3,7 +3,7 @@
 `cli.run` runs a command of this program: input dsi.cli-call.v1 {command, argv}, output dsi.cli-result.v1 {exit, stdout, stderr}. The caller
 sets the working directory and the environment. A message authorizes nothing: a command checks the same as at the prompt.
 
-Three commands read for another program and return data: see assistant/service.py.
+Four commands return data to another program: see assistant/service.py.
 """
 
 from __future__ import annotations

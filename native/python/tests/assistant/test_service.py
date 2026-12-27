@@ -274,4 +274,4 @@ def test_the_process_answers_the_same_and_does_not_know_other_methods(desk: Desk
     with pytest.raises(DsiError, match="invalid_query"):
         go("retrieval.search", {**value, "k": 0})
     with pytest.raises(DsiError, match="unknown_command"):
-        go("inference.propose_patch", {})
+        go("inference.other", {})

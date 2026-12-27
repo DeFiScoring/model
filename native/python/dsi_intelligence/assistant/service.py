@@ -1,7 +1,7 @@
 """What `dsi-intelligence serve` answers to the engineering program in Go: passages, the text behind citations, and reviewed experience.
 
-It reads only, apart from the stored word index. Each answer has exactly the listed members, and an error says that a store could
-not be used, so nobody takes a refusal for "nothing found".
+These read only, apart from the stored word index. The fourth command asks a model: see proposals.py. Each answer has
+exactly the listed members, and an error says that a store could not be used, so nobody takes a refusal for "nothing found".
 
 An answer has no member for the access class of a passage, and the caller hands the text to a model as public. So only a passage
 that a reviewer called public leaves here. The others are counted under `not_public`.
@@ -26,6 +26,7 @@ from ..core.times import iso, utc_ms
 from ..knowledge.release.impact import create_impact_map
 from ..memory.store import open_memory, revocations_of
 from .evidence import held_out_path
+from .proposals import propose
 from .sources import Sources, exclusion_for, open_knowledge, open_sources, read_json
 
 Json = dict[str, Any]
@@ -173,7 +174,9 @@ def lookup(value: Any, *, env: Mapping[str, str], clock: Clock) -> Json:
     return {"repo": q["repo"], "as_of": q["as_of"], "notice": stores.notice, "hits": hits, "history": len(found["history"]), "withheld": found["withheld"]}
 
 
-METHODS: Mapping[str, Callable[..., Json]] = MappingProxyType({"retrieval.search": search, "retrieval.resolve": resolve, "memory.lookup": lookup})
+METHODS: Mapping[str, Callable[..., Json]] = MappingProxyType({
+    "retrieval.search": search, "retrieval.resolve": resolve, "memory.lookup": lookup, "inference.propose_patch": lambda v, *, env, clock: propose(v, env=env),
+})
 
 
 def answer(command: str, value: Any, *, env: Mapping[str, str], clock: Clock = lambda: time.time() * 1000) -> Json:

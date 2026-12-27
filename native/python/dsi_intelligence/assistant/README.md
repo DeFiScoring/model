@@ -128,7 +128,7 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 
 ## Answers for another program
 
-`dsi-intelligence serve` also answers three questions of the engineering program in Go (`service.py`). They read only, apart from the stored word index.
+`dsi-intelligence serve` also answers the engineering program in Go (`service.py`). The first three questions read only, apart from the stored word index.
 
 | Command | Answer |
 |---|---|
@@ -139,7 +139,14 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 - The answers have no member for the access class, and the caller sends the text to a model as public. So only passages that a reviewer called `public` are given. The others are listed as `not_public`. Code counts as public, as it does for `ask`.
 - `insufficient_evidence` and `no_eligible_evidence` are answers. A release, notice or store that does not hold is an error.
 - `authenticated` says that the decision was checked when the entry was admitted. A lookup does not check that signature again.
-- No command here starts a model. `inference.propose_patch` is not offered.
+
+`inference.propose_patch` (`proposals.py`) asks one local model for one patch and gives its text back. A message alone never starts a model:
+
+1. The operator writes `DSI_HOME/engineering.v1.json` with mode 600: `{"backend": "/…/backend.json", "authority": "/…/authority.json", "role": "typescript-cloudflare-engineer"}`. The two files are those of `ask --backend FILE --authority FILE`. Without this file the answer is `model_not_configured`.
+2. The Rust authority decides about each request in the session of that role. The shipped policy allows this role to call a model for the purpose `implement`.
+3. The request has to name the same model and digest as the backend file. It cannot choose another file, model or role.
+
+`actor` and `task_id` of the request are bound by its digest only. For the authority, the session says who asks. The reason of a refusal goes to standard error, and the answer says `policy_denied`. Nothing here applies a patch, and no model is qualified.
 
 ## Tests
 
