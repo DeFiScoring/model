@@ -16,6 +16,7 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 | `uv run pytest` | All tests. Outbound network connections are blocked |
 | `uv run ruff check .` | Lint |
 | `DSI_LEGACY_REPO=DIR uv run pytest` | The same, and compare with the JavaScript reference. Needs Node and a checkout with `npm ci` done |
+| `DSI_AUTHORITY_BIN=FILE uv run pytest tests/approvals` | Approvals against the real `dsi-authority` program |
 | `uv build --wheel` | Build the wheel. It carries a copy of `/contracts/schemas` |
 
 ## What is here
@@ -32,12 +33,13 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 | [`assistant`](dsi_intelligence/assistant/README.md) | `ask` | Answers with checked citations, or an abstention |
 | [`memory`](dsi_intelligence/memory/README.md) | | Accepted repair history and its invalidation |
 | [`research`](dsi_intelligence/research/README.md) | `research` | Research gaps and maintenance |
+| [`approvals`](dsi_intelligence/approvals/README.md) | | Asks the Rust authority who decided, and runs one effect for one signed decision |
 
-**What works today without the Rust authority and without a model:** the catalogue, imports into quarantine that a second person approved in the manifest, repository questions from a code index, the route explanation and the research plan. Admissions wait for the Rust authority. The code index still comes from the JavaScript version, until the Go one replaces it.
+**What works today without the Rust authority and without a model:** the catalogue, imports into quarantine that a second person approved in the manifest, repository questions from a code index, the route explanation and the research plan. Admissions need the Rust authority. [`approvals`](dsi_intelligence/approvals/README.md) connects it, and no command uses that yet. The code index still comes from the JavaScript version, until the Go one replaces it.
 
 ## Borders
 
-- **Rust decides about approvals.** Every admission needs an `authenticate` function. `core/authority.py` refuses each question until [#114](https://github.com/DeFiScoring/model/issues/114) publishes its process protocol.
+- **Rust decides about approvals.** Every admission needs an `authenticate` function. [`approvals`](dsi_intelligence/approvals/README.md) asks the program of [#114](https://github.com/DeFiScoring/model/issues/114). Without a connected authority, `core/authority.py` refuses each question.
 - **Rust does the financial calculations.** Nothing here computes a score, a grade or a probability.
 - **Go owns the code index.** Python only reads the index.
 - **Session 06 owns `eval/`.** The runtime never imports it, and never reads its cases.

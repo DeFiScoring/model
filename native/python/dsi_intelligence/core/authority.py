@@ -1,8 +1,8 @@
 """The border to the Rust authority. Python proposes, and Rust decides who approved what.
 
 No Python module checks a signature of an approval, marks one as used, or writes the authority store. A service that needs
-an approval takes `authenticate`. Rust publishes its process protocol with issue #114. Until then the default below refuses,
-so nothing can be admitted by accident. Tests pass their own stand-in, and that proves the caller, not the authority.
+an approval takes `authenticate`. approvals/ connects it to the Rust program. Where no authority is connected, the default below
+refuses, so nothing can be admitted by accident.
 """
 
 from __future__ import annotations
@@ -26,4 +26,4 @@ class UnavailableAuthority:
 
     @staticmethod
     def status() -> dict[str, str]:
-        return {"authority": "unavailable", "reason": "the process protocol of issue 114 is not published"}
+        return {"authority": "unavailable", "reason": "no authority store is configured for this command"}
