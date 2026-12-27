@@ -1,0 +1,69 @@
+# Model registry
+
+Says which local models exist, exactly what they are, and who allowed them to run ([#210](https://github.com/DeFiScoring/model/issues/210)). It reads files that are already on the machine. It downloads nothing, starts nothing and has no function that approves or qualifies a model.
+
+**No model is registered, admitted or qualified today.** It knows nothing about product scores or grades.
+
+## Identities
+
+Each document has its own digest. A profile names the others by digest, so nobody can change a part and keep the profile.
+
+| Document | What it fixes |
+|---|---|
+| `weights` | Files with size and SHA-256, family, upstream revision, quantizer, tokenizer, template, quantization, context, licence and its uses |
+| `adapter` | Files and the one base that it belongs to |
+| `runtime` | Backend, version, build and every program file that is pinned |
+| `prompt` | One version of an instruction, by digest. The text is not in the catalogue |
+| `profile` | The parts above, the digest of the specialist profile that uses them, context, slots, memory, kinds of task and scope |
+| `admission` | A person lets one profile run in local trials until a date. It says nothing about quality |
+| `qualification` | A person qualifies one profile for one kind of task and scope, on named receipts, until a date |
+
+`null` means unknown. An unknown licence, revision, tokenizer, template, context or quantization stops the model. The schema is `documents.v1.json`. A new form needs a new schema version, because old signatures are about the old form.
+
+## Files of the operator
+
+| File | Content |
+|---|---|
+| Catalogue | All documents, the requests that lead to the signed records, and `withdrawn`: digests that must not be used any more. Withdrawing needs no signature |
+| Places | Digest of a document and the folder with its files. It is no part of an identity |
+
+Only their owner may be able to write both files, because they decide which program runs. Keep them outside Git.
+
+## Commands
+
+| `dsi-intelligence models …` | Result |
+|---|---|
+| `describe gguf DIR FILE…` | Size, digest, template, context and quantization of installed files. What a file does not say is `null`, and a person fills it in |
+| `digest KIND FILE.json` | Checks one document and prints its digest |
+| `verify ID --catalogue FILE --places FILE` | Hashes every file. Exit code 3 when something differs |
+| `status --catalogue FILE [--places FILE --verify] [authority]` | Every reason why a model may not run or is not qualified |
+| `request admission\|qualification INPUT.json` | What a person has to sign |
+| `apply admission\|qualification INPUT.json --envelope FILE authority` | Hands one signed decision to the authority |
+
+- `authority` stands for `--program --state --anchor --policy --tools`, as for [approvals](../approvals/README.md).
+- `INPUT.json` has `statement`, `context` and `authors`. A qualification also needs `receipts`.
+- After `apply`, a person adds `{statement, request}` to the catalogue and raises its `version`. No program does that.
+- `--min-version N` refuses an older copy, which could bring back a withdrawn model.
+
+## Rules it enforces
+
+- A model is found by its exact name or digest. Names such as `latest` are no valid names.
+- Files are opened without following a link at any step. A file that others can write, or that changes while it is read, does not pass.
+- The folder of a `safetensors` model or an adapter may hold no other file, because the server reads the whole folder.
+- A GGUF file says its own template, context and quantization. A manifest that says something else is refused.
+- The authority is asked again for every decision. No authority, an odd answer or an error means no.
+- Rust refuses a signer who is one of the authors.
+- A qualification needs receipts of completed real runs of the same profile with a verified identity. Synthetic receipts and synthetic models never count.
+- Only the newest qualification of a profile counts. If it is withdrawn or expired, no older one comes back.
+
+## Routing
+
+`choose()` in `view.py` gives the entries to `routing/router.py`, which stays the only place that chooses. The decision then also has `registry_digest`, the exact parts of the model and the reasons of the registry. The parts are verified in the same process before a digest reaches the router. Two qualified profiles of the same weights for one task are refused until a person withdraws one.
+
+## Known gaps
+
+- **The Rust authority does not know `model_admit` and `model_qualify` yet**, so it refuses both, and no model can start or qualify. This needs a change in `dsi-policy` ([#114](https://github.com/DeFiScoring/model/issues/114)). The flow with a signature is tested against a stand-in only.
+- `unchanged()` compares size, times and file number, and does not hash again. The supervisor hashes the weights before each start.
+- Pinned program files do not include the shared libraries of the system.
+- The digest of a tokenizer inside a GGUF file is not recomputed. The digest of the file covers its bytes.
+- Everybody who can write as the operator can also change the files between the check and the start.
