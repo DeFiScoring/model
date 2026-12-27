@@ -144,7 +144,7 @@ def test_a_family_or_tool_of_another_specialist_is_refused_before_any_model_or_t
     seen: list[Json] = []
     for t, want in (
         (task("protocol-intelligence", "contagion", "x"), ("refused", "family_of_another_specialist")),
-        (task("protocol-intelligence", "mechanism", "x", ["risk.cascade"]), ("refused", "tool_not_allowed")),
+        (task("protocol-intelligence", "mechanism", "x", ["stress.liquidation_cascade"]), ("refused", "tool_not_allowed")),
         (task("nobody", "mechanism", "x"), ("usage", "unknown_specialist")),
         ({**mechanism(), "model": "best"}, ("usage", "bad_specialist_task")),
         (mechanism(as_of="yesterday"), ("usage", "bad_specialist_task")),
@@ -247,7 +247,7 @@ HEALTH = {"type": "computed_figure", "text": "The computed debt value was 6000 U
 
 
 def health(**over: Any) -> Json:
-    return task("risk-explanation", "account-health", "Explain the health factor of the account.", ["finance.account.health"], **over)
+    return task("risk-explanation", "account-health", "Explain the health factor of the account.", ["exposure.loan_to_value"], **over)
 
 
 def altered(change: Any) -> Any:
@@ -261,7 +261,7 @@ def altered(change: Any) -> Any:
 @pytest.mark.parametrize(("change", "want"), [
     (lambda r: r["output"].update(debt_value="1"), "tool_output_altered"),
     (lambda r: r.update(request_digest="1" * 64), "tool_receipt_of_another_request"),
-    (lambda r: r.update(method="risk.cascade"), "tool_receipt_of_another_request"),
+    (lambda r: r.update(method="stress.liquidation_cascade"), "tool_receipt_of_another_request"),
     (lambda r: r["engine"].update(build_digest="unknown"), "tool_engine_unknown"),
     (lambda r: r.update(output={"x": 0.1}, output_digest=digest({"x": 0.1})), "tool_output_not_exact"),
     (lambda r: r.update(output={"x": "1\nhealth_factor: 9"}, output_digest=digest({"x": "1\nhealth_factor: 9"})), "tool_output_not_readable"),
@@ -281,12 +281,12 @@ def test_without_a_result_of_a_required_tool_there_is_no_answer() -> None:
     ):
         r = go(t, tools=tools, say=[HEALTH], seen=seen)
         assert (r["status"], r["reason"]) == ("abstained", why)
-    assert seen == [] and "tool_unknown:finance.account.health:price_missing" in go(health(), tools=unknown)["answer"]["gaps"]
+    assert seen == [] and "tool_unknown:exposure.loan_to_value:price_missing" in go(health(), tools=unknown)["answer"]["gaps"]
 
 
 def test_an_optional_tool_without_a_result_is_only_a_gap() -> None:
     p = Passages()
-    t = task("contract-assurance", "control-inventory", "How does Heron v2 pause new loans?", ["assurance.register"])
+    t = task("contract-assurance", "control-inventory", "How does Heron v2 pause new loans?", ["assurance.claim"])
     r = go(t, [one(p)], port=p, tools=None)
     assert r["status"] == "answered" and r["answer"]["gaps"] == ["no_domain_tools"]
 
@@ -302,8 +302,7 @@ def test_a_tool_request_is_exact_and_about_the_chain_of_the_task() -> None:
 
 def test_the_receipt_is_bound_to_the_as_of_time_and_revision() -> None:
     asked = health()["tools"][0]
-    first = domain_request(asked, as_of="2026-03-01T00:00:00.000Z", revision="a" * 40)
-    later = domain_request(asked, as_of="2026-03-02T00:00:00.000Z", revision="a" * 40)
+    first, later = (domain_request(asked, health(as_of=t)) for t in ("2026-03-01T00:00:00.000Z", "2026-03-02T00:00:00.000Z"))
     assert check_receipt(stand_in_tools(first), first)["status"] == "ok"
     assert code_of(lambda: check_receipt(stand_in_tools(first), later)) == ("drift", "tool_receipt_of_another_request")
 
@@ -409,7 +408,7 @@ def test_a_finding_cannot_add_a_weakness_or_a_culprit_that_its_quote_does_not_na
 
 
 def test_a_scenario_may_speak_of_what_will_happen_inside_it() -> None:
-    t = task("systemic-stress", "contagion", "Explain the simulated loss.", ["risk.contagion"])
+    t = task("systemic-stress", "contagion", "Explain the simulated loss.", ["stress.clearing"])
     r = go(t, say=[said("scenario_result", "In this simulated scenario the loss will reach 700000 USD.", "loss: 700000 USD")])
     assert [c["type"] for c in r["claims"]] == ["scenario_result"]
 

@@ -1,7 +1,7 @@
 """The port to deterministic tools, and the check of what comes back.
 
 A task names the methods and their inputs. A model never does. The figures stay the text that the tool has returned: this
-module renders them and calculates nothing. The tools are those of the Rust domain crates (#214).
+module renders them and calculates nothing. rust.py connects the Rust program of #214, and quant_lab/tool.py an experiment.
 """
 
 from __future__ import annotations
@@ -17,22 +17,27 @@ from ...core.kit import has_exactly, is_digest
 from ...core.times import iso, utc_ms
 
 Json = dict[str, Any]
-#: call(request) -> receipt. "unknown" and "refused" are answers. A process that fails raises DsiError.
+#: call(request) -> receipt. "partial", "unknown" and "refused" are answers. A process that fails raises DsiError.
 DomainTools = Callable[[Json], Mapping[str, Any]]
-_REQUEST = ("method", "chain_id", "inputs", "evidence_digests")
-_RECEIPT = ("schema", "method", "engine", "request_digest", "status", "reason", "output", "units", "output_digest", "synthetic")
+REQUEST, RECEIPT = "dsi.specialist-tool-request.v1", "dsi.specialist-tool-receipt.v1"
+_REQUEST = ("method", "chain_id", "numeraire", "inputs", "evidence_digests")
+_RECEIPT = (
+    "schema", "method", "engine", "request_digest", "status", "reason", "output", "units", "notes", "basis", "output_digest", "synthetic", "origin")
 _CODE, _WORD = js(r"^[a-z][a-z0-9_]{0,63}$"), js(r"^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{0,300}$")
-_MAX_LINES = 60
+MAX_LINES, MAX_CHARS = 200, 12_000
+_FIGURES = "\nfigures:\n"
 
 
-def domain_request(asked: Mapping[str, Any], *, as_of: str, revision: str) -> Json:
-    return {"schema": "dsi.domain-request.v1", **{k: asked[k] for k in _REQUEST}, "as_of": as_of, "revision": revision}
+def domain_request(asked: Mapping[str, Any], task: Mapping[str, Any]) -> Json:
+    """What the task asks of a tool, with the time, revision, age limit, access class and chains of the task."""
+    of_task = {k: task[k] for k in ("as_of", "revision", "max_age_seconds", "classification")}
+    return {"schema": REQUEST, **{k: asked[k] for k in _REQUEST}, **of_task, "subject_chains": task["subject"]["chain_ids"]}
 
 
 def request_problem(asked: Any) -> str | None:
     if not has_exactly(asked, _REQUEST) or not isinstance(asked["method"], str) or not isinstance(asked["inputs"], Mapping):
         return "bad_tool_request"
-    if asked["chain_id"] is not None and not isinstance(asked["chain_id"], str):
+    if any(asked[k] is not None and not isinstance(asked[k], str) for k in ("chain_id", "numeraire")):
         return "bad_tool_request"
     if not isinstance(asked["evidence_digests"], list) or not all(map(is_digest, asked["evidence_digests"])):
         return "bad_tool_request"
@@ -49,6 +54,8 @@ def _inexact(v: Any) -> bool:
 
 
 def _leaves(v: Any, at: str = "") -> list[tuple[str, str]]:
+    if v in ({}, [], ()):
+        return [(at, "none")]  # an empty list is a finding, so it must not vanish
     if isinstance(v, Mapping):
         return [x for k in sorted(v) for x in _leaves(v[k], f"{at}.{k}" if at else str(k))]
     if isinstance(v, list | tuple):
@@ -59,40 +66,60 @@ def _leaves(v: Any, at: str = "") -> list[tuple[str, str]]:
 
 def check_receipt(r: Any, request: Json) -> Json:
     """The receipt, when it answers this request and is whole. Anything else ends the run: a damaged result is no gap."""
-    if not has_exactly(r, _RECEIPT) or r["schema"] != "dsi.domain-receipt.v1":
+    if not has_exactly(r, _RECEIPT) or r["schema"] != RECEIPT:
         fail("drift", "tool_receipt_malformed")
     if r["method"] != request["method"] or r["request_digest"] != digest(request):
         fail("drift", "tool_receipt_of_another_request")
     engine = r["engine"]
     if not has_exactly(engine, ("name", "version", "build_digest")) or not is_digest(engine["build_digest"]):
         fail("drift", "tool_engine_unknown")
-    if not isinstance(r["synthetic"], bool) or not isinstance(r["units"], Mapping):
+    if not isinstance(r["synthetic"], bool) or not isinstance(r["units"], Mapping) or r["basis"] not in ("observed", "scenario"):
         fail("drift", "tool_receipt_malformed")
-    if r["status"] != "ok":
-        if r["status"] not in ("unknown", "refused") or r["output"] is not None or not isinstance(r["reason"], str) or not _CODE.search(r["reason"]):
-            fail("drift", "tool_receipt_malformed")
-        return dict(r)
+    if not isinstance(r["notes"], list) or not all(isinstance(x, str) and _WORD.search(x) for x in r["notes"]):
+        fail("drift", "tool_receipt_malformed")
+    if r["origin"] is not None and not isinstance(r["origin"], Mapping):
+        fail("drift", "tool_receipt_malformed")
+    # Everything but a whole result says why.
+    if r["status"] not in ("ok", "partial", "unknown", "refused") or (r["reason"] is None) != (r["status"] == "ok"):
+        fail("drift", "tool_receipt_malformed")
+    if r["reason"] is not None and (not isinstance(r["reason"], str) or not _CODE.search(r["reason"])):
+        fail("drift", "tool_receipt_malformed")
+    if r["status"] in ("unknown", "refused"):
+        return dict(r) if r["output"] is None else fail("drift", "tool_receipt_malformed")
     if not isinstance(r["output"], Mapping) or not r["output"]:
         fail("drift", "tool_receipt_malformed")
     if _inexact(r["output"]):
         fail("drift", "tool_output_not_exact")
     if r["output_digest"] != digest(r["output"]):
         fail("drift", "tool_output_altered")
-    leaves = _leaves(r["output"])
-    if len(leaves) > _MAX_LINES or any(not _WORD.search(x) for pair in leaves for x in pair):
+    if too_long(r["output"]) or any(not _WORD.search(x) for pair in _leaves(r["output"]) for x in pair):
         fail("drift", "tool_output_not_readable")
     return dict(r)
 
 
+def too_long(output: Any) -> bool:
+    """A result that no model could read as a whole. It is never cut, because a cut one looks whole."""
+    leaves = _leaves(output)
+    return len(leaves) > MAX_LINES or sum(len(a) + len(b) + 3 for a, b in leaves) > MAX_CHARS
+
+
 def render_result(r: Mapping[str, Any], request: Mapping[str, Any]) -> str:
     """One line for each value, in a fixed order. A model sees this text and nothing else of the result."""
-    kind = "synthetic result" if r["synthetic"] else "result"
+    kind = f"{'synthetic ' if r['synthetic'] else ''}{'scenario ' if r['basis'] == 'scenario' else ''}result"
     where = f", chain {request['chain_id']}" if request["chain_id"] else ""
-    lines = [f"{kind} of {r['method']}, computed for {request['as_of']}{where}"]
+    unit = f", in {request['numeraire']}" if request["numeraire"] else ""
+    lines = [f"{kind} of {r['method']}, computed for {request['as_of']}{where}{unit}"]
+    lines += [f"this result is incomplete: {r['reason']}"] if r["status"] == "partial" else []
+    lines += [*r["notes"], _FIGURES.strip("\n")]
     for path, value in _leaves(r["output"]):
         unit = r["units"].get(path)
         lines.append(f"{path}: {value} {unit}" if unit else f"{path}: {value}")
     return "\n".join(lines) + "\n"
+
+
+def figures_of(text: str) -> str:
+    """The first line and the values of a rendered result. A number in a unit or an assumption is no result."""
+    return f"{text.partition(chr(10))[0]}\n{text.partition(_FIGURES)[2]}"
 
 
 def as_evidence(r: Mapping[str, Any], request: Mapping[str, Any], *, classification: str) -> Json:
@@ -115,7 +142,7 @@ def as_evidence(r: Mapping[str, Any], request: Mapping[str, Any], *, classificat
 
 
 def method_problem(methods: Sequence[str], family: Mapping[str, Any]) -> str | None:
-    allowed = [*family["required_tools"], *family["optional_tools"]]
+    allowed = [*family["one_tool_of"], *family["optional_tools"]]
     if any(m not in allowed for m in methods):
         return "tool_not_allowed"
-    return "required_tool_not_requested" if any(m not in methods for m in family["required_tools"]) else None
+    return "required_tool_not_requested" if family["one_tool_of"] and not any(m in family["one_tool_of"] for m in methods) else None
