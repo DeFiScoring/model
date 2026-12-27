@@ -13,8 +13,8 @@ use num_bigint::{BigInt, BigUint};
 /// The answer of a price feed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Feed {
-    /// The number that it gives.
-    pub answer: U256,
+    /// The number that it gives. None when nobody observed it.
+    pub answer: Option<U256>,
     /// Its decimals.
     pub decimals: u32,
 }
@@ -55,7 +55,7 @@ fn parts(side: &Side) -> Result<(U256, i64, U256)> {
     let mut sum = 0;
     for f in &side.feeds {
         sum += digits(f.decimals)?;
-        product = product.times(f.answer)?;
+        product = product.times(f.answer.ok_or(Error::usage("missing_price"))?)?;
     }
     Ok((sample, sum, product))
 }
@@ -63,8 +63,13 @@ fn parts(side: &Side) -> Result<(U256, i64, U256)> {
 /// The price of `base`, the collateral, in `quote`, the loan token.
 ///
 /// # Errors
-/// On more than two feeds, decimals out of range, a scale below one, a quote of zero, and a result that does not fit.
+/// On a feed answer that the contract reads as negative, which comes before every other reason, a feed that was not
+/// observed, more than two feeds, decimals out of range, a scale below one, a quote of zero, and a result that does not fit.
 pub fn price(base: &Side, quote: &Side) -> Result<Price> {
+    // A feed answers with an `int256`. The contract refuses a negative one, on either side.
+    if base.feeds.iter().chain(&quote.feeds).any(|f| f.answer.is_some_and(|a| a > U256::MAX_SIGNED)) {
+        return Err(Error::usage("invalid_price"));
+    }
     let ((base_sample, base_digits, top), (quote_sample, quote_digits, low)) = (parts(base)?, parts(quote)?);
     let power = 36 + i64::from(quote.decimals) + quote_digits - i64::from(base.decimals) - base_digits;
     let power = u32::try_from(power).map_err(|_| Error::usage("scale_below_one"))?;

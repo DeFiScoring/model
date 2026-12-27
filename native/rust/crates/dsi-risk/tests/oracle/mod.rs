@@ -170,10 +170,8 @@ fn morpho_liquidate(q: &Value) -> Result<Value> {
 }
 fn morpho_price(q: &Value) -> Result<Value> {
     let feed = |f: &Value| {
-        if f["status"].as_str().is_some_and(|s| s != "observed") {
-            return Err(Error::usage("missing_price"));
-        }
-        Ok(Feed { answer: uint(&f["answer"])?, decimals: count(&f["decimals"])? })
+        let observed = f["status"].as_str().is_none_or(|s| s == "observed");
+        Ok(Feed { answer: if observed { Some(uint(&f["answer"])?) } else { None }, decimals: count(&f["decimals"])? })
     };
     let side =
         |s: &Value| Ok(Side { decimals: count(&s["decimals"])?, feeds: many(&s["feeds"], feed)?, vault: Some((uint(&s["sample"])?, uint(&s["assets"])?)) });

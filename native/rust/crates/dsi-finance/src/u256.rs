@@ -38,6 +38,8 @@ impl U256 {
     pub const ONE: Self = Self([1, 0, 0, 0]);
     /// 2^256 - 1.
     pub const MAX: Self = Self([u64::MAX; 4]);
+    /// The largest `int256`, 2^255 - 1.
+    pub const MAX_SIGNED: Self = Self([u64::MAX, u64::MAX, u64::MAX, u64::MAX >> 1]);
 
     /// A value that fits 128 bits.
     #[must_use]
