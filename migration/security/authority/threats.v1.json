@@ -423,6 +423,27 @@
     "an_operator_stops_everything_and_only_a_signature_starts_it_again"
    ],
    "status": "tested"
+  },
+  {
+   "id": "N03",
+   "threat": "Somebody uses a stolen key, and the sessions that it opened go on after the key is withdrawn.",
+   "control": "Each signed session records its key, issuer and trust policy. Every step and every `check` compares them with what is withdrawn now. A session ends at the latest with its key.",
+   "residual": "Work that is running stops at its next `check`. A session that the host opened itself, in the same process, has no key.",
+   "tests": [
+    "a_session_ends_with_the_key_that_opened_it_also_in_the_middle_of_work",
+    "a_session_does_not_outlive_the_validity_of_its_key"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "N04",
+   "threat": "A stop or a restart removes a signed objection, and a later approval counts alone.",
+   "control": "`decision.objection` accepts a signed `deny` from an earlier epoch and after its lifetime, and no other outcome.",
+   "residual": "The caller has to ask. Under a new trust policy the reviewer has to sign again.",
+   "tests": [
+    "an_objection_outlives_a_stop_and_its_lifetime_but_an_approval_does_not"
+   ],
+   "status": "tested"
   }
  ]
 }

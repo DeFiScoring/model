@@ -795,3 +795,30 @@ fn writes_outside_a_transaction_and_nested_ones_are_refused() {
     assert_eq!(a.tx(NORMAL, |_, _| a.tx(NORMAL, |_, _| Ok(()))).unwrap_err().code(), "nested_transaction");
     assert_eq!(error("authority_busy").code, "authority_busy");
 }
+
+#[test]
+fn an_objection_outlives_a_stop_and_its_lifetime_but_an_approval_does_not() {
+    let w = W::new();
+    let r = Request { operation: "task_review".into(), audience: "scheduler".into(), subject_kind: "patch".into(), purpose: "delivery".into(), ..request() };
+    let deny = w.sign(&r, By { d: json!({ "kind": "review", "outcome": "deny" }), ..model() });
+    let allow = w.sign(&r, By { d: json!({ "kind": "review", "outcome": "allow" }), ..model() });
+    let object = |e: &Value, r: &Request| w.ledger().objection(e, Some(r)).map(|a| a.reviewer().to_owned());
+    let counts = |e: &Value| w.ledger().verify(e, Some(&r)).map(|a| a.reviewer().to_owned());
+    let yes = Ok("model-reviewer".to_owned());
+    assert_eq!((object(&deny, &r), object(&allow, &r), counts(&allow)), (yes.clone(), Err("not_allowed"), yes.clone()));
+    w.halt();
+    assert_eq!(object(&deny, &r), Err("halted"));
+    assert_eq!(w.resume(), "allowed");
+    assert_eq!((counts(&deny), counts(&allow)), (Err("authority_epoch_changed"), Err("authority_epoch_changed")));
+    assert_eq!((object(&deny, &r), object(&allow, &r)), (yes.clone(), Err("not_allowed")));
+    w.clock.add(2 * HOUR);
+    assert_eq!((object(&deny, &r), object(&allow, &r)), (yes, Err("not_allowed")));
+    // Not for another patch, not with changed bytes, not from a later epoch, and not from a withdrawn key.
+    assert!(object(&deny, &Request { subject_digest: d("other"), ..r.clone() }).is_err());
+    let forged = with(deny.clone(), json!({ "signatures": allow["signatures"] }));
+    assert_eq!(object(&forged, &r), Err("signature_invalid"));
+    let later = w.sign(&r, By { epoch: Some(99), d: json!({ "kind": "review", "outcome": "deny" }), ..model() });
+    assert_eq!(object(&later, &r), Err("authority_epoch_changed"));
+    w.revoke("signing-key", "key-model");
+    assert_eq!(object(&deny, &r), Err("key_withdrawn"));
+}
