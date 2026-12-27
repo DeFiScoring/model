@@ -1,0 +1,21 @@
+[package]
+name = "dsi-finance"
+description = "Exact lending arithmetic and account reconstruction for named contract releases"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsi-replay = { path = "../dsi-replay" }
+serde_json.workspace = true
+num-bigint.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+dsi-contracts.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

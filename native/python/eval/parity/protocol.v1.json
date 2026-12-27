@@ -211,11 +211,13 @@
       "legacy": "test/evaluation/marker-trial.test.mjs",
       "state": "ported",
       "target": [
-        "tests/protocol/test_zones.py"
+        "tests/protocol/test_zones.py",
+        "tests/native/test_marker_trial.py",
+        "tests/native/readers.py"
       ],
       "tests": {
-        "every reader is exercised, and the index, search and planning show no named evaluation file": "gap: six of the nine readers run in tests/protocol/test_zones.py::test_the_six_readers_that_can_be_connected_leak_only_what_is_on_record. repository-search, research-release and engineering-memory take functions, so they wait for the native readers (#117, #118)",
-        "known leaks are only the ones on record": "gap: checked for the six connected readers in tests/protocol/test_zones.py::test_the_six_readers_that_can_be_connected_leak_only_what_is_on_record; the other three wait for the native readers (#117, #118)",
+        "every reader is exercised, and the index, search and planning show no named evaluation file": "tests/native/test_marker_trial.py::test_every_reader_is_exercised_and_shows_no_named_evaluation_file",
+        "known leaks are only the ones on record": "tests/native/test_marker_trial.py::test_no_reader_is_on_record_for_a_leak_by_name",
         "no path rule sees a renamed copy; the content scan needs a canary to see a paraphrase": "tests/protocol/test_zones.py::test_no_path_rule_sees_a_renamed_copy_and_a_paraphrase_needs_a_canary"
       }
     },

@@ -111,11 +111,11 @@
     },
     {
       "legacy": "benchmarks/scaling/search-child.mjs",
-      "state": "pending",
+      "state": "ported",
       "target": [
-        "dsi_eval/benchmarks/search.py"
-      ],
-      "reason": "The bench keeps the form of the job and of its result. The program that answers it belongs to #119 and #121, so the old one stays until then."
+        "adapters/repository_search.py",
+        "tests/native/test_search_bench.py"
+      ]
     },
     {
       "legacy": "benchmarks/scaling/search.mjs",

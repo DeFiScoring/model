@@ -26,6 +26,12 @@ Run them in `native/python/eval`.
 
 "Unavailable" ends with exit code 6 and gives no numbers. The runtime, meter, assistant and search are parameters of the functions. A result made with a stub says `stub: true`.
 
+`adapters/repository_search.py` answers the jobs of `search` with the native assistant and the Go index, without a model. Run it from `native/python/eval`, with the Python of the runtime (see `../../README.md`) and a built `dsi-engineering`:
+
+```bash
+python3 -m dsi_eval.benchmarks search 500 -- ../.venv/bin/python adapters/repository_search.py /path/to/dsi-engineering
+```
+
 ## Committed results
 
 | File | Here |
@@ -106,4 +112,5 @@ These are the first 12 characters. The full documents are not committed.
 | Prompt lengths that do not change the token count gave sizes that are not numbers | `token_counts_do_not_grow` | |
 | A search that lost questions or gave no digest of its answers was summed up | `questions_lost`, `answers_not_reported` | Lost work is not fast work |
 | The peak of some runs without a number was not a number | Unknown | |
+| The peak memory of a search process came from `ru_maxrss` | On Linux from `VmHWM` | `ru_maxrss` can hold the memory of the process that started it |
 | The index of the search was built by the bench | A job with `index` asks the command for it | The index belongs to #121 |

@@ -21,6 +21,25 @@ uv run --locked ruff check . && uv run --locked ruff format --check . && uv run 
 
 Some tests compare with the old JavaScript code. They need Node and `npm ci` in the root of the checkout. When the JavaScript is gone from the checkout, set `DSI_LEGACY_REPO` to the absolute path of another checkout, at the revision `COMPARED` of `tests/legacy.py` and after `npm ci`. Without either they are skipped, and a skipped test is not a pass.
 
+## The native runtime in the tests
+
+`tests/native/` measures the real runtime: the nine readers of the marker trial, arm C and the search bench. It fails without the programs below. It is never skipped.
+
+| Needs | Found by | Install |
+|---|---|---|
+| Go of `native/go/go.mod`, a C compiler | `go` on `PATH` | `go mod download` in `native/go` |
+| A Python with the packages of the runtime | `DSI_RUNTIME_PYTHON`, else `native/python/.venv/bin/python` | `uv sync --locked --no-dev --no-install-project` in `native/python` |
+
+The tests build the Go programs once for each run, into a temporary folder. The Python only supplies packages: the code comes from this checkout.
+
+`dsi_eval` never imports the runtime. It calls public commands and the process protocol. Three files reach further, each in a process of its own, because no public command shows what they need:
+
+| File | What it asks |
+|---|---|
+| `tests/native/probe.go` | The facts of planning, and what the workbench hands to its writer. Built with `go build -overlay`, so `native/go` is not changed |
+| `tests/native/runtime_parts.py` | The search by path with its text, a signed release, the memory store, the passages of an index and the packer |
+| `adapters/repository_search.py` | Answers the jobs of the search bench. See `dsi_eval/benchmarks/README.md` |
+
 ## Rules
 
 - Exact numbers only: `core.exact` refuses a float. Money and shares are integers or decimal texts.

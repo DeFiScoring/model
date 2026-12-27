@@ -1,0 +1,20 @@
+[package]
+name = "dsi-replay"
+description = "Exact arithmetic, evidence time and the expected ingestion ledger for DSI domain calculations"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsi-contracts.workspace = true
+serde_json.workspace = true
+libm.workspace = true
+num-bigint.workspace = true
+num-integer.workspace = true
+num-traits.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true
