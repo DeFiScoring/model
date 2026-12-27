@@ -125,6 +125,14 @@ fn the_operator_can_read_the_catalogue_and_the_pin_without_an_authority() {
     let out = run(&["serve?"]);
     assert_eq!((out.status.code(), out.stdout.len()), (Some(2), 0));
     assert!(String::from_utf8(out.stderr).unwrap().contains("command_usage"));
+    // Only its own name starts the service, also when everything after it is right.
+    let w = World::new();
+    let started = |name: &str| {
+        let mut args = World::args();
+        args[0] = name.into();
+        Command::new(PROGRAM).args(args).current_dir(w.w.path(".")).stdin(std::process::Stdio::null()).output().unwrap().status.code()
+    };
+    assert_eq!((started("serve"), started("server")), (Some(0), Some(2)));
 }
 
 /// Many holders of one wrapper. Each name comes back for each of the assets in it.

@@ -131,7 +131,7 @@ fn a_milestone_counts_with_two_thirds_of_the_power() {
     };
     let verdict = |power: &str| v(power, "300000000000000000000").unwrap().result["verdict"].clone();
     assert_eq!((verdict("200000000000000000000"), verdict("199999999999999999999")), (json!("finalized"), json!("observed")));
-    assert_eq!(v("1", "1").unwrap().result["verdict"], "finalized");
+    assert_eq!((verdict("0"), v("1", "1").unwrap().result["verdict"].clone()), (json!("observed"), json!("finalized")));
     for bad in ["", "02", "-1", "+1", "0x2", "2.0"] {
         assert_eq!(v(bad, "3").unwrap_err(), "input_malformed", "{bad}");
     }
@@ -202,19 +202,20 @@ fn a_reorganization_replaces_the_balance_and_adds_nothing() {
     let doubled: Vec<Value> = twice["messages"].as_array().unwrap().chunks(3).flat_map(|c| c.iter().chain(c).cloned().collect::<Vec<_>>()).collect();
     twice["messages"] = doubled.into();
     assert_eq!(balance(&result("chain.replay", twice)), balance(&r));
+    assert_eq!(balance(&result("chain.replay", story(true, "2026-01-01T00:00:00Z"))), balance(&r), "seen in the last moment that counts");
     assert_eq!(run("chain.replay", story(true, "2026-01-01T00:00:01Z")).unwrap_err(), "message_after_as_of");
 }
 
 #[test]
 fn a_small_question_cannot_ask_for_a_huge_answer() {
-    // 1000 holdings with 97 letters each, and three bytes around each name.
+    // 1024 holdings with 93 letters each, and three bytes around each name. 64 times that are exactly 6 MiB.
     let graph = |links: usize| {
-        let holdings: Vec<Value> = (0..1000).map(|i| json!({ "id": format!("{i:0>97}"), "asset": "x", "value": "1" })).collect();
+        let holdings: Vec<Value> = (0..1024).map(|i| json!({ "id": format!("{i:0>93}"), "asset": "x", "value": "1" })).collect();
         let links: Vec<Value> = (0..links).map(|i| json!({ "from": "x", "to": format!("t{i}"), "kind": "price" })).collect();
         run("exposure.dependency", json!({ "holdings": holdings, "links": links, "incomplete": [] }))
     };
-    assert_eq!(graph(62).unwrap().state, "calculated");
-    assert_eq!(graph(63).unwrap_err(), "too_many_combinations");
+    assert_eq!(graph(64).unwrap().state, "calculated");
+    assert_eq!(graph(65).unwrap_err(), "too_many_combinations");
 }
 
 #[test]
