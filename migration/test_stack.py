@@ -21,6 +21,7 @@ from joints import COMMANDS, joints  # noqa: E402
 from removal import left_behind  # noqa: E402
 from report import CHECKS, SCENARIOS, SHOWN_BY, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
 from scenarios import commit, every  # noqa: E402
+from services import service_tests  # noqa: E402
 
 REPO = "example/stack"
 NINE = "9" * 40
@@ -354,9 +355,15 @@ class TreeTest(unittest.TestCase):
             place = Path(folder) / "internal/x"
             place.mkdir(parents=True)
             body = "\n\nfunc TestMain(m *testing.M) {}\nfunc TestB(t *testing.T) {}\nfunc helper() {}\n"
-            for name, tag in (("a", "//go:build authority"), ("b", "//go:build race"), ("c", "package x")):
+            tags = {"a": "//go:build authority", "b": "//go:build race", "c": "package x", "d": "//go:build isolation && authority"}
+            for name, tag in tags.items():
                 (place / f"{name}_test.go").write_text(tag + body.replace("TestB", f"Test{name.upper()}"))
-            self.assertEqual(checks.service_tests(Path(folder)), ["TestA"])
+            self.assertEqual(service_tests(Path(folder)), ["TestA", "TestD"])
+            # A line that is not understood must not lose a test without a word.
+            for tag in ("//go:build authority || linux", "//go:build !authority", "//go:build authority && gpu"):
+                (place / "e_test.go").write_text(tag + body)
+                with self.assertRaises(SystemExit):
+                    service_tests(Path(folder))
 
     def test_a_workflow_that_needs_a_removed_file_is_named(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
