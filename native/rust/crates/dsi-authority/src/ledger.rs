@@ -502,6 +502,26 @@ impl<'a> Ledger<'a> {
 
     /// Whether this decision would count now. Uses nothing up and records nothing, so it permits no effect.
     pub fn verify(&self, envelope: &Value, request: Option<&Request>) -> std::result::Result<Accepted, &'static str> {
+        self.look(request, |r, now, epoch| self.check_now(envelope, r, now, epoch))
+    }
+    /// Whether somebody objected to this. Unlike an approval, a signed `deny` does not end with its lifetime, a stop or a
+    /// restart: otherwise a stop would remove the objection, and the next approval would count alone. Everything else is
+    /// checked as of now. It can only hold something back, so no other outcome gets through here.
+    pub fn objection(&self, envelope: &Value, request: Option<&Request>) -> std::result::Result<Accepted, &'static str> {
+        self.look(request, |r, now, epoch| {
+            // Not verified yet. Whatever these say, the statement is accepted only if its signature covers them.
+            let s = statement(envelope);
+            let then = s["authority_epoch"].as_i64().filter(|e| *e <= epoch).unwrap_or(epoch);
+            let last = s["decision"]["expires_at"].as_str().and_then(dsi_contracts::time::utc_millis).map_or(now, |end| now.min(end.saturating_sub(1)));
+            let found = self.check_now(envelope, r, last, then)?;
+            Ok(found.and_then(|a| if a.decision()["outcome"] == "deny" { Ok(a) } else { Err("not_allowed") }))
+        })
+    }
+    fn look(
+        &self,
+        request: Option<&Request>,
+        check: impl Fn(&Request, i64, i64) -> Result<std::result::Result<Accepted, &'static str>>,
+    ) -> std::result::Result<Accepted, &'static str> {
         if self.a.stopping() {
             return Err("halted");
         }
@@ -519,7 +539,7 @@ impl<'a> Ledger<'a> {
             let Some(r) = request.filter(|r| r.is_valid()) else {
                 return refuse("request_malformed");
             };
-            self.check_now(envelope, &self.with_writers(r)?, now.max(m.last_seen_ms), m.epoch)
+            check(&self.with_writers(r)?, now.max(m.last_seen_ms), m.epoch)
         });
         match asked {
             Ok(r) => r,

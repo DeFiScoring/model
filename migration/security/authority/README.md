@@ -59,6 +59,7 @@ Only with `host`:
 | Command | Input | Output |
 |---|---|---|
 | `decision.verify` | `request`, `envelope` | Who decided and how strong that is. It permits no effect |
+| `decision.objection` | `request`, `envelope` | The same for a signed `deny`, also after a stop, a restart or its expiry. Any other outcome is refused. A new trust policy or a withdrawal still ends it |
 | `operation.begin` | `request`, `envelope`, `asks` | `state`. Only `started` has a `ticket`, and only a ticket permits the effect |
 | `operation.confirm`, `operation.check` | `ticket` | `confirmed`, `active`. Ask right before the effect |
 | `operation.finish` | `ticket`, `state`, `result_digest`, `code` | The recorded `state` |
@@ -67,6 +68,10 @@ Only with `host`:
 | `operation.reconcile` | `op_key`, `found`, `by` | `state`, or `wait` |
 
 A stop, a withdrawal, a restart, a change of the clock and a new trust policy have no command here. They are in [the runbook](RUNBOOK.md).
+
+A session ends when the key that opened it expires or is withdrawn, or when a new trust policy is adopted. Running work gets `session_key_revoked` or `trust_policy_changed` from the next `check`.
+
+`op_key` is the digest of `operation`, `audience`, `task_id`, `repo`, `revision`, `input_digest` and `patch_digest`. It does not name the reviewer, so two reviews of one patch share it unless `input_digest` differs. Keep the `op_key` of each started operation: `operation.reconcile` needs it.
 
 Rust owns the write lease. The Go scheduler keeps the waiting line and the worktree, and asks `lease.accept` immediately before it takes output over.
 

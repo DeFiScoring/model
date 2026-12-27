@@ -368,3 +368,57 @@ fn the_program_works_as_a_process_of_its_own_and_an_older_policy_does_not_open_i
     file(&w, "other.json", &with(w.policy.clone(), json!({ "epoch": 2 })));
     assert!(one("other.json").is_err());
 }
+
+/// Whoever stole a key also has what it opened.
+#[test]
+fn a_session_ends_with_the_key_that_opened_it_also_in_the_middle_of_work() {
+    type End = fn(&W);
+    let adopt: End = |w| {
+        let mut next = w.policy.clone();
+        next["epoch"] = json!(2);
+        next["issuers"]["issuer-model"]["keys"][0]["status"] = json!("withdrawn");
+        let (next, c) = (dsi_policy::trust::Trust::from_value(&next).unwrap(), context("task.policy"));
+        let e = w.approve(&dsi_authority::ledger::Ledger::policy_update(&next, &c));
+        w.ledger().adopt_policy(next, &e, &c).unwrap();
+    };
+    let ends: [(End, &str); 3] = [
+        (|w| w.revoke("signing-key", "key-model"), "session_key_revoked"),
+        (|w| w.revoke("actor", "issuer-model"), "session_key_revoked"),
+        (adopt, "trust_policy_changed"),
+    ];
+    for (end, why) in ends {
+        let w = world();
+        let l = w.ledger();
+        let b = w.broker(&l);
+        let opened = b.open_session_signed(&l, &session_request(&w, "model-reviewer", REVIEWER, "review", "model", "a")).value.unwrap();
+        let s = Opened { session: opened.token, session_ref: opened.session_ref, task_id: "task-1".into() };
+        let r = read_request(&w, &s);
+        let grant = |n: &str| b.authorize(&with(r.clone(), json!({ "permission.id": n }))).0;
+        let (running, waiting) = (grant("request.a").value.unwrap().grant_id, grant("request.b").value.unwrap().grant_id);
+        assert_eq!(b.redeem(&running, &r).code, "allowed");
+        // The key of somebody else changes nothing.
+        w.revoke("signing-key", "key-security");
+        assert_eq!(b.check(&running), None);
+        end(&w);
+        assert_eq!(b.check(&running), Some(why), "running work stops");
+        assert_eq!((b.redeem(&waiting, &r).code, grant("request.c").code), (why, why));
+        assert_eq!(b.acquire_lease(&s.session, "wt-1", &sha(), MINUTE).code, why);
+        // What was spent stays spent.
+        assert_eq!(b.settle(&running, &usage(1, 10, 0, 5)).code, "allowed");
+        assert!(w.whole());
+    }
+}
+
+#[test]
+fn a_session_does_not_outlive_the_validity_of_its_key() {
+    let w = W::with(T0, |p| p["issuers"]["issuer-model"]["keys"][0]["not_after"] = json!(utc(T0 + 30_000)));
+    let l = w.ledger();
+    let b = w.broker(&l);
+    let opened = b.open_session_signed(&l, &session_request(&w, "model-reviewer", REVIEWER, "review", "model", "a")).value.unwrap();
+    let s = Opened { session: opened.token, session_ref: opened.session_ref, task_id: "task-1".into() };
+    let ask = || b.authorize(&read_request(&w, &s)).0.code;
+    w.clock.add(29_999);
+    assert_eq!(ask(), "allowed");
+    w.clock.add(1);
+    assert_eq!(ask(), "session_expired");
+}
