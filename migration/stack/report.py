@@ -34,6 +34,7 @@ SHOWN_BY = {
         (f"{GO}/orchestration TestAKillAtEveryPointLosesNothingAndRepeatsNoWrite", f"{GO}/orchestration TestALateWorkerCannotWriteAfterItsLease"),
     ),
     SCENARIOS[10]: ("go-tests", (f"{GO}/githubsnapshot TestAGitHubIssueBecomesAReadOnlyTaskThatOnlyTheOrchestratorAdmits",)),
+    SCENARIOS[11]: ("rust-tests", ("research_without_a_score_is_validated_without_inventing_one",)),
 }
 """Scenarios inside one part, and the tests of that part that show them. All of these tests have to pass."""
 COUNTS = ("passed", "failed", "skipped")
