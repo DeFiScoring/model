@@ -225,7 +225,7 @@ func TestAJobThatOutlivedItsLeaseChangesNothing(t *testing.T) {
 			_, err := w.store.Cancel(bg, "task.a", lead, wall())
 			return errors.Join(err, edit(t)(ctx, dir))
 		}), sh("x"))
-		refused(t, err, "wrong_state")
+		refused(t, err, "lease_lost")
 		if b, err := os.ReadFile(filepath.Join(tree.Dir, "a.txt")); err != nil || string(b) != "a\n" {
 			t.Error("the late result was taken over", string(b), err)
 		}

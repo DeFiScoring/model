@@ -21,7 +21,7 @@ You need Go 1.27, a C compiler and Git. After `go mod download` everything runs 
 | `internal/githubsnapshot` | Read-only GitHub snapshots, CI verdicts and work packets, without secrets. Command `github` | `src/connectors/github` |
 | `internal/planning` | Backlog reconciliation, specifications, task proposals and schedules for a person to decide. Command `plan` | `src/planning` |
 | `internal/orchestration` | Durable tasks, fenced leases, fair dispatch, separate reviews. Every write needs the authority. Command `tasks` | `src/orchestration` |
-| `internal/worktree` | One directory for each lease, and the checked hand-over of its changes | The part of `src/isolation` that is not isolation |
+| `internal/worktree` | One directory for each lease, commands of it in the isolated Rust runner, and the checked hand-over of its changes | The part of `src/isolation` that is not isolation |
 | `internal/repair` | From a failing test to a candidate patch that two reviewers saw. Command `repair` | `src/engineering/repair` |
 | `internal/operations` | Simulated issue and pull request lifecycle with 22 states. Reaches no real service. [Details](internal/operations/README.md) | `src/operations` |
 | `internal/engineering` | From an issue to a checked draft: 12 task families, 72 workflows. Command `engineer`. [Details](internal/engineering/README.md) | `src/engineering/app` |
@@ -86,7 +86,13 @@ These vectors found one mistake in the port: the expression engine counts `é` a
 - Normal tests and `dsi-exercise` use a stand-in for the authority. Tests with the build tag `authority` start the real program and fail without it. CI does not run them yet:
 
   ```bash
-  DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,worktree,operations,repair,engineering}
+  DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,operations,repair,engineering}
+  ```
+
+- Commands of a worktree run in `dsi-isolation serve` (#115), on a copy. The runner alone asks the authority for each job, and Go takes over only changes that fit the tree, the lease and their digest. No command of `dsi-engineering` uses it yet, so `repair` still runs tests as plain processes and only for `example/...` repositories. The runner starts anew for each job and probes itself first, which takes about 3 seconds. Its image holds a shell and a few programs, so a project with a toolchain cannot run there yet. The tests need root on a machine to throw away, and `runner_digest` from the report of `dsi-isolation probe`. That digest changes when the machine restarts, so probe again after that:
+
+  ```bash
+  sudo env PATH="$PATH" DSI_AUTHORITY_BIN=/path/to/dsi-authority DSI_ISOLATION_BIN=/path/to/dsi-isolation DSI_ISOLATION_DIGEST=RUNNER_DIGEST go test -tags authority,isolation ./internal/worktree
   ```
 
 - The policy of the authority has no operation for `task_effect` or for the effects of the lifecycle, such as `push_commit`. The real service refuses them with `operation_unknown`, so with it `Job.Effect` never acts and a lifecycle stops for a person. Go does not map them to another operation. That is a decision for #114.

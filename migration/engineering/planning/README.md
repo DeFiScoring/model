@@ -57,7 +57,7 @@ DSI_REQUIRE_NODE=1 go test -race ./...
 ```
 
 ```bash
-DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,worktree,operations,repair,engineering}
+DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,operations,repair,engineering}
 ```
 
 ```bash
