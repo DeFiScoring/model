@@ -43,7 +43,7 @@ All data is synthetic. A frozen answer of the old code shows that the port agree
 | `lending/properties.test.mjs` | `dsi-finance/tests/accounts.rs`, `numbers.rs` |
 | `lending/reference.py`, `markets_reference.py`, `risk/*_reference.py`, `risk/reference.py` | Kept. They are Python and independent of both versions. Their answers are frozen in the vectors |
 | `risk/risk.test.mjs`, `mechanics.test.mjs`, `mechanics2.test.mjs`, `laboratory.test.mjs`, `comparison.test.mjs` | `dsi-risk/tests/figures.rs`, `properties.rs`, `vectors.rs` |
-| `lending/upstream/` | **Open.** It runs lending modules of the website, in JavaScript, against the reference. A Rust crate cannot run them, so the check needs a decision on the boundary between the two products |
+| `lending/upstream/` | **Kept outside Rust**, by a decision of the owner on 2026-12-27. It runs lending modules of the website, in JavaScript, against the reference, and a Rust crate cannot run them. The three files stay where they are. They test the website and the old code, not `dsi-finance`, so they need another home before the old code is removed |
 
 ### A calculation without a score
 
@@ -120,6 +120,8 @@ Session 06 wrote the oracle of #125 in Python before its author read the old len
 | 6 | 20,000 | 14,667 | 5,333 | 0 | `97a5956cdc3a2a7ee7fc10487527fda6fa539f5091eae0ae78329c2248e79be3` | `4932844f988de7613ba3ad6f90ba906cc597797db93777960fc41583e6e853cc` |
 | 7 | 20,000 | 14,667 | 5,333 | 0 | `bd7b07ece778a81d2a79d91a348b1acbda92e31385d7a479b2ad8ac763655e7f` | `4c280fac7ebe3f2235f93748a4d30b293e40c37996ac9ef7823d6917ea0de5f6` |
 
+The session of #125 repeated its blind check on `a63e2016c7d9ab9a5fae9e6d5dc8c582e20a330e` with the oracle at `3d89fda`: 160,000 cases, 117,336 agree, 0 differ, 42,664 have no engine. 968 of the cases use the new rule. That session reported these numbers. They were not measured again here.
+
 ## Where numbers are not exact
 
 Amounts, prices, thresholds and losses are whole numbers or exact fractions. Floating point is used only for statistics, which have no exact form: volatility, correlation, intervals, p-values and simulated paths. The workspace forbids it elsewhere, and each file that uses it says so at its top. `libm` gives the same bits on every platform.
@@ -165,7 +167,16 @@ Another program used the machine during these runs, for both versions. On 2026-1
 
 ### Mutation
 
-`cargo-mutants` 27.1.0 changed `dsi-finance` in 521 places. 456 were caught, 41 did not compile, 3 ran out of time and 21 were not caught. Four of these swap `|` for `^` on bits that never overlap, and one repeats a filter that comes again later, so no input can show them. New tests cover the others. After the corrections of the oracle, 85 changes of the Compound III, Morpho Blue and account functions were tried: 84 caught, 1 did not compile. A complete run for `dsi-risk` is not finished.
+`cargo-mutants` 27.1.0 changed `dsi-finance` in 521 places. 456 were caught, 41 did not compile, 3 ran out of time and 21 were not caught. Four of these swap `|` for `^` on bits that never overlap, and one repeats a filter that comes again later, so no input can show them. New tests cover the others. After the corrections of the oracle, 85 changes of the Compound III, Morpho Blue and account functions were tried: 84 caught, 1 did not compile.
+
+`dsi-risk` was changed in 1,682 places: 1,341 were caught, 228 did not compile, 12 ran out of time and 101 were not caught. New tests cover 68 of these gaps. They include a composed price with a feed at zero, bootstrap blocks that start at every place with the same chance, and a correlation of large numbers. Three more were in a condition of the stress lab that was always true. It was removed. The changes that were not caught, and all code that came later, were tried again. Of the 1,746 changes that the present code allows, 1,479 are caught, 231 do not compile, 6 run out of time and 30 are not caught.
+
+The 30 that are not caught were read one by one:
+
+- 27 cannot change a result by more than rounding. They compare with `<=` in place of `<` where both ways give the same number, stop a series or a search a little earlier or later, square a sign away, visit a row that is replaced anyway, or skip a sale of nothing.
+- Three are not reachable from the listed stresses. A cascade there always ends within 60 rounds, so the guard for one that does not end is not shown to work. No listed stress has its lowest point inside its ranges, and the only range of whole numbers starts at 0.
+
+Changes that ran out of time make a loop endless or very slow.
 
 ## Limits
 

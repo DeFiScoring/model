@@ -43,6 +43,21 @@ fn the_published_table_of_stresses_is_what_the_code_gives() {
         assert_eq!((got, &a["strongest"]), (want, &json!(strongest)), "{id}");
         assert_eq!((&a["uncertainty"]["probability"], &a["evidence_class"]), (&Value::Null, &json!("hypothesis")));
         assert!(!a["assumptions"].as_array().unwrap().is_empty() && !a["uncertainty"]["not_covered"].as_array().unwrap().is_empty());
+        let missed = (a["corners_missed_an_extreme"] == true, &a["range"]["evaluated"]);
+        assert_eq!(
+            missed,
+            (
+                id == "stablecoin_run",
+                &json!(if id == "shared_protocol" {
+                    5
+                } else if id == "provider_failure" {
+                    15
+                } else {
+                    25
+                })
+            ),
+            "{id}"
+        );
         assert!(!a.to_string().contains("score") && !a.to_string().contains("grade"));
         assert_eq!(a, assess_stress(id, 5).unwrap());
         digests.insert(a["input_digest"].to_string());
@@ -340,6 +355,8 @@ fn a_scenario_record_reproduces_and_a_changed_one_does_not() {
         ("evidence", json!([]), "versioned_evidence_required"),
         ("evidence", json!([one, one]), "evidence_listed_twice"),
         ("evidence", json!([{"digest": "zz", "revision": 1}]), "versioned_evidence_required"),
+        ("evidence", json!([{"digest": "a".repeat(63), "revision": 1}]), "versioned_evidence_required"),
+        ("evidence", json!([{"digest": "z".repeat(64), "revision": 1}]), "versioned_evidence_required"),
         ("assumptions", json!([]), "assumptions_required"),
         ("assumptions", json!([""]), "assumptions_required"),
         ("method", json!("score/1"), "malformed_input"),
@@ -356,7 +373,9 @@ fn a_scenario_record_reproduces_and_a_changed_one_does_not() {
         ])
     };
     assert_eq!(simulated(json!(7)).unwrap().result["seed"], 7);
-    assert_eq!(code(simulated(Value::Null)), "seed_required");
+    assert_eq!([Value::Null, json!(1i64 << 53)].map(|seed| code(simulated(seed))), ["seed_required"; 2]);
+    let stress = |x| spec(&[("method", json!("stress/1")), ("input", x)]).unwrap().result_digest;
+    assert_eq!(stress(json!({"stress": "shared_protocol"})), stress(json!({"stress": "shared_protocol", "points": 5})));
 }
 
 #[test]
@@ -477,4 +496,215 @@ fn a_refusal_names_its_reason_and_never_repeats_the_input() {
         let e = e.unwrap_or_else(|| panic!("case {i} was accepted"));
         assert!(!e.to_string().contains(MARK) && !dsi_contracts::DsiError::from(e.clone()).to_string().contains(MARK), "case {i}: {e}");
     }
+}
+
+#[test]
+fn bounds_of_a_network_stop_at_the_limit_or_at_the_tolerance_whichever_comes_first() {
+    // a and b owe each other 10 and an outsider 10, and own 1 each. Every round halves what is still possible.
+    let owe = |id: &str, from: &str, to: &str| json!({"id": id, "from": from, "to": to, "amount": "10"});
+    let net = json!({"nodes": ["a", "b", "c"], "assets": {"a": "1", "b": "1", "c": "0"}, "owes": [owe("1", "a", "b"), owe("2", "b", "a"), owe("3", "a", "c"), owe("4", "b", "c")]});
+    let net: contagion::Network = read(&net).unwrap();
+    let run = |limits: Value| net.bounds(&read(&limits).unwrap()).unwrap();
+    let short = run(json!({"maxIterations": 3, "tolerance": "0"}));
+    assert_eq!((short.state, short.iterations), ("not_converged", 3));
+    let wide = run(json!({"maxIterations": 50, "tolerance": "3"}));
+    assert_eq!((wide.state, wide.iterations, &wide.widest), ("bounded", 3, &rat("2.5")));
+    assert_eq!(run(json!({"maxIterations": 40, "tolerance": "0"})), run(json!({"maxIterations": 40, "tolerance": "0", "digits": 30})));
+}
+#[test]
+fn a_tie_in_the_twelfth_digit_goes_away_from_zero() {
+    assert_eq!([100_000_000_000.5, -100_000_000_000.5, 100_000_000_000.25].map(est::sig), [100_000_000_001.0, -100_000_000_001.0, 100_000_000_000.0]);
+}
+#[test]
+fn a_tail_that_ends_inside_a_loss_counts_its_part() {
+    // 15 percent of ten losses is one and a half: all of 10 and half of 9.
+    let xs: Vec<Rat> = (1..=10).map(Rat::int).collect();
+    let Estimate::Estimated(t) = est::historical_tail(&xs, &rat("0.85"), 1, 0.95).unwrap() else { panic!() };
+    assert_eq!(t.expected_shortfall, rat("29/3"));
+}
+#[test]
+fn a_loss_equal_to_the_quantile_is_no_exceedance() {
+    let Estimate::Estimated(b) = est::tail_backtest(&vec![Rat::one(); 60], &rat("0.9"), 50, 5).unwrap() else { panic!() };
+    assert_eq!((b.trials, b.historical.exceedances, b.normal_baseline.exceedances), (10, 0, 0));
+}
+#[test]
+fn distributions_refuse_a_parameter_out_of_range() {
+    assert_eq!([0.0, 1.0, -0.1, 1.1, f64::NAN].map(|p| code(est::normal_quantile(p))), ["probability"; 5]);
+    assert_eq!([0.0, -1.0, 2e9, f64::NAN].map(|shape| code(est::gamma_cdf(shape, 1.0))), ["shape_out_of_range"; 4]);
+}
+
+#[test]
+fn a_block_bootstrap_draws_whole_blocks_from_a_circle() {
+    let xs: Vec<f64> = (0..43).map(f64::from).collect();
+    let (seen, draws) = (std::cell::RefCell::new(vec![]), est::Draws { seed: 4, block: 5, draws: 100, confidence: 0.5 });
+    let note = |sample: &[f64]| {
+        seen.borrow_mut().push(sample.to_vec());
+        sample[0]
+    };
+    let got = est::block_bootstrap(&xs, note, draws).unwrap().interval;
+    let (mut firsts, mut starts, mut r) = (vec![], BTreeSet::new(), Prng::new(4));
+    for sample in seen.into_inner() {
+        assert_eq!(sample.len(), 43);
+        for block in sample.chunks(5) {
+            assert!(block.windows(2).all(|w| w[1] == (w[0] + 1.0) % 43.0), "{block:?}");
+            assert_eq!(block[0] as i64, r.int(0, 42).unwrap(), "every place is as likely as any other");
+            starts.insert(block[0] as i64);
+        }
+        firsts.push(sample[0]);
+    }
+    assert_eq!(starts, (0..43).collect(), "every place starts a block, the last one too");
+    firsts.sort_by(f64::total_cmp);
+    assert_eq!((firsts.len(), got.lower, got.upper), (100, firsts[24], firsts[74]), "the 25th and the 75th of 100");
+    for confidence in [0.0, 1.0] {
+        assert_eq!(code(est::block_bootstrap(&xs, est::mean, est::Draws { confidence, ..draws })), "confidence_between_0_and_1");
+    }
+}
+#[test]
+fn distributions_agree_with_their_closed_forms() {
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-12 * b.abs().max(1.0), "{a} and {b}");
+    for x in [0.5f64, 3.5, 5.0, 30.0] {
+        near(est::gamma_cdf(1.0, x).unwrap(), 1.0 - (-x).exp());
+        near(est::gamma_cdf(2.0, x).unwrap(), 1.0 - (-x).exp() * (1.0 + x));
+        near(est::gamma_cdf(0.5, x).unwrap(), 2.0 * est::normal_cdf((2.0 * x).sqrt()) - 1.0);
+    }
+    // The last one is beyond the first place where the search looks.
+    for p in [1e-9, 0.5, 0.975, 1.0 - 1e-9] {
+        let x = est::gamma_quantile(p, 1.0).unwrap();
+        assert!((x / -(-p).ln_1p() - 1.0).abs() < 1e-6, "{x} for {p}");
+    }
+    assert_eq!([0.0, 1.0, f64::NAN].map(|p| code(est::gamma_quantile(p, 1.0))), ["probability"; 3]);
+}
+#[test]
+fn an_interval_of_a_correlation_is_the_one_of_fisher() {
+    let xs: Vec<Option<f64>> = (0..28).map(|i| Some(f64::from(i))).collect();
+    let ys: Vec<Option<f64>> = (0..28).map(|i| Some(f64::from(i * 7 % 28))).collect();
+    let Estimate::Estimated(c) = est::correlation(&xs, &ys, 10, 0.95).unwrap() else { panic!() };
+    let far = |v: &[Option<f64>]| v.iter().map(|x| x.map(|x| x + 1e12)).collect::<Vec<_>>();
+    assert_eq!(est::correlation(&far(&xs), &far(&ys), 10, 0.95).unwrap(), Estimate::Estimated(c.clone()), "a shift changes nothing");
+    // 28 pairs: the half width is 1.95996 / 5.
+    let width = 1.959_963_984_540_054 / 5.0;
+    assert!((c.interval.lower - (c.value.atanh() - width).tanh()).abs() < 1e-10 && (c.interval.upper - (c.value.atanh() + width).tanh()).abs() < 1e-10);
+    for confidence in [0.0, 1.0] {
+        assert_eq!(code(est::correlation(&xs, &ys, 10, confidence)), "confidence_between_0_and_1");
+    }
+}
+#[test]
+fn a_simulation_that_misses_its_closed_form_says_so() {
+    // One run in a thousand has two hits where 0.04 are expected.
+    let p = Path { sigma: 0.05, periods: 1, fall: 0.18, draws: 1_000 };
+    let run = |seed| match simulated_breach(&p, seed, &h(Test::SimulatedBreach), AFTER).unwrap() {
+        Outcome::Abstained { reason, found: Some(found), .. } => (reason, found.hits),
+        _ => panic!("no number is given"),
+    };
+    assert_eq!(run(684), ("simulation_disagrees_with_closed_form", 2));
+    assert_eq!(run(1), ("too_few_simulated_events", 0));
+}
+#[test]
+fn a_declaration_has_the_digest_of_its_content_and_the_first_of_equal_changes_counts() {
+    let h = h(Test::LevelChange);
+    assert_eq!(h.digest(), dsi_replay::canonical::digest(&out(h.declaration())).unwrap());
+    // The deviations add up to -2 after two points and to 2 after six, with the same weight.
+    let xs = [-1.0, -1.0, 1.0, 1.0, 1.0, 1.0, -1.0, -1.0];
+    let how = Permutations { seed: 1, block: 1, count: 99, min_each: 2 };
+    let Outcome::Estimated(c) = level_change(&xs, &h, AFTER, how).unwrap() else { panic!() };
+    assert_eq!(c.candidate_index, 2);
+}
+#[test]
+fn a_range_may_have_equal_ends_and_must_be_in_order() {
+    let run = |r: [i64; 3]| code(sensitivity(|v| Ok(v.get("x").cloned()), &BTreeMap::from([("x", r.map(Rat::int))])));
+    assert_eq!(
+        [[1, 1, 1], [1, 1, 2], [1, 2, 2], [2, 1, 3], [1, 3, 2]].map(run),
+        ["accepted", "accepted", "accepted", "range_not_ordered", "range_not_ordered"]
+    );
+}
+#[test]
+fn an_account_exactly_at_its_limit_is_not_hidden_by_a_late_oracle() {
+    let s = even_system().unwrap();
+    let price = |k: &str| Rat::int(BTreeMap::from([("ether", 2000), ("receipt", 2200), ("stable", 1)])[k]);
+    // What an account may owe, and what it owes.
+    let accounts: Vec<(bool, Rat, Rat)> = (s["accounts"].as_array().unwrap().iter())
+        .map(|a| {
+            let (k, c) = a["collateral"].as_object().unwrap().iter().next().unwrap();
+            let of = |v: &Value| rat(v.as_str().unwrap());
+            (k == "stable", of(&c["quantity"]) * price(k) * of(&c["threshold"]), of(&a["debt"]))
+        })
+        .collect();
+    let stress = STRESSES.iter().find(|s| s.id == "oracle_delay").unwrap();
+    for (stable, limit, debt) in &accounts {
+        let left = debt.div(limit).unwrap();
+        if *stable {
+            continue;
+        }
+        let fall = (Rat::one() - &left).to_string();
+        let Measure::Exact(got) = stress.at(&BTreeMap::from([("fall", rat(&fall)), ("passed_on", Rat::zero())])).unwrap() else { panic!() };
+        let want: Rat = accounts.iter().filter(|(stable, limit, debt)| !stable && limit * &left < *debt).map(|a| &a.2).sum();
+        assert_eq!(got, want);
+    }
+}
+#[test]
+fn faults_of_one_message_come_in_the_order_of_their_side() {
+    use dsi_risk::mechanics::bridge::{Event, reconcile};
+    let e = |kind: &str, amount: &str| read::<Event>(&json!({"kind": kind, "message_id": "m", "amount": amount, "final": true})).unwrap();
+    let r = out(&reconcile(&[e("mint", "2"), e("mint", "3"), e("lock", "3"), e("lock", "4"), e("burn", "1"), e("burn", "2")]).unwrap());
+    let sides: Vec<_> =
+        r["faults"].as_array().unwrap().iter().filter(|f| f["fault"] == "message_with_two_amounts").map(|f| f["kind"].as_str().unwrap()).collect();
+    assert_eq!(sides, ["burn", "lock", "mint"]);
+}
+#[test]
+fn a_leg_without_a_positive_price_makes_a_composed_price_unusable() {
+    let leg = |answer: i64, inverse| oracle::Leg {
+        id: format!("leg {inverse}"),
+        upstream: None,
+        decimals: 0,
+        reading: oracle::Reading::Fresh(oracle::Price { round: None, answer: answer.into(), age: 0 }),
+        inverse,
+    };
+    for answer in [0, -1] {
+        for inverse in [false, true] {
+            let c = oracle::composed(&[leg(answer, inverse), leg(1, !inverse)], 8).unwrap();
+            assert_eq!((c.state, c.answer), ("unusable", None), "{answer} {inverse}");
+        }
+    }
+}
+#[test]
+fn a_late_price_hides_invents_both_or_neither() {
+    // An account says what holds at the market price (0) and at the price that is seen (1).
+    let (yes, no) = (Some(true), Some(false));
+    let accounts = [("both", [yes, yes]), ("hidden", [yes, no]), ("early", [no, yes]), ("safe", [no, no]), ("a", [None, yes]), ("b", [no, None])];
+    let got = oracle::delay_effect(&accounts, |a: &[Option<bool>; 2], at: &usize| a[*at], &1, &0);
+    assert_eq!(out(&got), json!({"hidden": ["hidden"], "premature": ["early"], "both": ["both"], "undetermined": ["a", "b"]}));
+}
+#[test]
+fn a_value_needs_a_price_and_two_scales_that_a_token_can_have() {
+    use dsi_risk::mechanics::portfolio::{Amount, value_of};
+    let run = |price, decimals, price_decimals| value_of(&Amount { units: u(1_500), decimals, price: u(price), price_decimals });
+    assert_eq!(run(2_000, 3, 2).unwrap(), Rat::int(30));
+    assert!(run(1, 77, 77).is_ok());
+    assert_eq!([(1, 78, 0), (1, 0, 78), (1, 78, 78)].map(|(p, a, b)| code(run(p, a, b))), ["decimals_required"; 3]);
+    assert_eq!(code(run(0, 0, 0)), "price_required");
+}
+#[test]
+fn a_wrapped_receipt_holds_shares_and_both_ways_round_down() {
+    let pool = dsi_risk::mechanics::shares::Staking::new(u(11), u(10)).unwrap();
+    assert_eq!((pool.wrap(u(12)).unwrap(), pool.unwrap(u(9)).unwrap()), (u(10), u(9)));
+    assert!(pool.wrap(u(0)).is_err() && pool.unwrap(u(0)).is_err());
+}
+#[test]
+fn a_network_without_nodes_clears() {
+    let net: contagion::Network = read(&json!({"nodes": [], "assets": {}, "owes": []})).unwrap();
+    let cleared = net.clear().unwrap().expect("nothing is owed");
+    assert_eq!(out(&cleared)["defaults"], json!([]));
+}
+#[test]
+#[allow(clippy::float_cmp)] // small whole numbers
+fn a_variance_of_large_numbers_does_not_lose_their_small_differences() {
+    assert_eq!(est::variance(&[1e16, 1e16 + 2.0, 1e16 + 4.0]), 4.0);
+}
+#[test]
+#[allow(clippy::float_cmp)] // a certain event, not an estimate
+fn a_certain_count_has_probability_one_exactly() {
+    for n in 1..200 {
+        assert_eq!([(n, 0.07), (n + 3, 0.6), (0, 0.0)].map(|(k, p)| est::binomial_cdf(k, n as usize, p)), [1.0; 3], "{n}");
+    }
+    assert_eq!([(-1, 0.5), (3, 1.0)].map(|(k, p)| est::binomial_cdf(k, 9, p)), [0.0; 2]);
 }

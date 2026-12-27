@@ -54,7 +54,7 @@ All data is synthetic. A frozen answer of the old code shows that the port agree
 | `test/domain/chains/tapes.mjs` | `dsi-chain/examples/workload.rs`, `dsi-replay/examples/ledger_load.rs` | Replaced by a generator with the same digest of all messages |
 | `test/domain/replay/refusals.test.mjs` | `a_refusal_names_its_reason_and_never_repeats_the_input` in `dsi-chain`, and the same check in the tests of the other crates | Translated for this crate |
 | `test/domain/replay/performance.mjs`, `workload.mjs` | `dsi-chain/examples/workload.rs`, `dsi-replay/examples/ledger_load.rs` | Replaced. The parts for lending and risk are measured in their crates |
-| `test/domain/chains/upstream/` | none | **Open.** It runs the website's own JavaScript interface against the source adapter. A Rust crate cannot implement that interface, so the check needs a decision on the boundary between the two products |
+| `test/domain/chains/upstream/` | none | **Kept outside Rust**, by a decision of the owner on 2026-12-27. It runs the website's own JavaScript interface against the source adapter, and a Rust crate cannot implement that interface. The three files stay where they are. They test the old adapter, not `dsi-chain`, so they need another home before the old adapter is removed |
 
 ## Differences from the legacy code
 

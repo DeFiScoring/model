@@ -62,7 +62,7 @@ go run -C migration/contracts/clients/go . verify ../../vectors
 node migration/contracts/clients/typescript/client.mts verify migration/contracts/vectors
 ```
 
-Three more checks need built programs or the frozen JavaScript version. `migration/oracle` calls the exported functions of a clean checkout of the baseline commit, and it goes away with the legacy code.
+Three more checks need built programs or the frozen JavaScript version. `migration/oracle` calls the exported functions of a clean checkout of the `reference` commit of the [inventory](../legacy-inventory.v1.json), and it goes away with the legacy code.
 
 | Check | Purpose |
 |---|---|

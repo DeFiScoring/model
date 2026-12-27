@@ -1,0 +1,20 @@
+[package]
+name = "dsi-compat"
+description = "Lock, drift report and import gate for the interfaces of the website"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsi-contracts.workspace = true
+dsi-git.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+dsi-testkit.workspace = true
+
+[lints]
+workspace = true

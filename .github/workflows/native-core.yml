@@ -1,0 +1,44 @@
+# The core without Node (#110): build, install, the removal of JavaScript and the way back, in an image that has no Node.
+name: Native core
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-core-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  core:
+    name: Native core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IMAGE: rust:1.97.0-trixie@sha256:b92b8c8574f8f3b207fcb0912fb3e2de4041580b5934d90312d53938c9a038a9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/go/go.mod
+          cache: false
+      # The image holds Rust, Git and Python. Go and uv come from here. The packages are fetched in the image, so they fit its Python.
+      - name: Fetch the packages of all languages
+        run: |
+          python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.11.32
+          mkdir "$RUNNER_TEMP/tools" "$RUNNER_TEMP/packages"
+          cp "$RUNNER_TEMP/uv/bin/uv" "$RUNNER_TEMP/tools/"
+          docker pull --quiet "$IMAGE"
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$(go env GOROOT):/opt/go:ro" --volume "$RUNNER_TEMP/tools:/opt/uv:ro" \
+            --volume "$RUNNER_TEMP/packages:/packages" "$IMAGE" /repo/migration/core.sh fetch
+      - name: Build, test, install and rehearse without Node and without a network
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$(go env GOROOT):/opt/go:ro" --volume "$RUNNER_TEMP/tools:/opt/uv:ro" \
+            --volume "$RUNNER_TEMP/packages:/packages:ro" "$IMAGE" /repo/migration/core.sh

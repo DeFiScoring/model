@@ -111,3 +111,39 @@ fn a_bench_reports_counts_digests_and_times_of_the_host_clock() {
     let simple = of(&["bench", "--events", "2000", "--baseline"]);
     assert!(simple["verdicts"].as_i64().unwrap() > 0 && simple["digest"] != a["digest"]);
 }
+#[test]
+fn a_bench_replays_as_many_records_as_asked_and_ranks_their_times() {
+    /// A clock that runs slower and slower, so every record takes a little longer than the one before.
+    #[derive(Default)]
+    struct Slower(Memory, u64);
+    impl Host for Slower {
+        fn out(&mut self, text: &str) {
+            self.0.out(text);
+        }
+        fn err(&mut self, text: &str) {
+            self.0.err(text);
+        }
+        fn read(&mut self, path: &str, max: u64) -> Read {
+            self.0.read(path, max)
+        }
+        fn clock(&mut self) -> u64 {
+            self.1 += 1;
+            self.1 * self.1
+        }
+    }
+    let mut host = Slower::default();
+    run(&["bench", "--events", "2000"].map(str::to_owned), &mut host).unwrap();
+    let v: Value = serde_json::from_str(&host.0.out).unwrap();
+    let n = v["records"].as_u64().unwrap();
+    assert!((2_000..4_000).contains(&n), "{n}");
+    let of = |k: &str| v["nanoseconds"][k].as_u64().unwrap();
+    // Times grow by one step for each record, so the total and the longest give the step.
+    let step = 2 * (n * of("max") - of("total")) / (n * (n - 1));
+    assert!(step > 0);
+    let rank = |percent: u64| of("max") - step * (n - 1 - (n - 1) * percent / 100);
+    assert_eq!((of("p50"), of("p95")), (rank(50), rank(95)));
+}
+#[test]
+fn a_tape_may_be_as_long_as_the_written_limit() {
+    assert_eq!(MAX_BYTES, 268_435_456);
+}
