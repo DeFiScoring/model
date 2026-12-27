@@ -156,7 +156,8 @@ It lists tracked JavaScript and the Node files of the repository. It approves no
 """
 GROUPS = """
 
-All of these files are removed in one step, with `migration/cutover.py`, and never one by one. `Loaded by` shows why: most groups need each other. It does not show a load through a computed name. The old command line loads every `command.mjs` that way.
+All of these files are removed in one step, with `migration/cutover.py`, and never one by one. `Loaded by` shows why: most groups need each other.
+It does not show a load through a computed name. The old command line loads every `command.mjs` that way.
 
 ## Groups
 

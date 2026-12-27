@@ -1,7 +1,7 @@
 # What is left of the JavaScript version
 
 `python3 migration/register.py --write` makes this file from the claims in [`migration/parity`](../../migration/parity/README.md) and the source. Do not edit it.
-It was made from the files after commit `8e894b0d37fc75950ac33ebfbcab81cbf6a00342`. Nothing checks its age, so run the command again before you use it.
+It was made from the files after commit `afca72dd621b50c3036e5c2c1339031259c10b7d`. Nothing checks its age, so run the command again before you use it.
 It lists tracked JavaScript and the Node files of the repository. It approves nothing: [the guide](README.md#remove-javascript) says what comes before a removal.
 
 | Use | Files | Meaning |
@@ -14,7 +14,8 @@ It lists tracked JavaScript and the Node files of the repository. It approves no
 | removable | 0 | Replaced and independently reviewed, and no other file that stays needs it |
 | All | 716 | |
 
-All of these files are removed in one step, with `migration/cutover.py`, and never one by one. `Loaded by` shows why: most groups need each other. It does not show a load through a computed name. The old command line loads every `command.mjs` that way.
+All of these files are removed in one step, with `migration/cutover.py`, and never one by one. `Loaded by` shows why: most groups need each other.
+It does not show a load through a computed name. The old command line loads every `command.mjs` that way.
 
 ## Groups
 
