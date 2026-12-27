@@ -10,7 +10,6 @@ import unittest
 from copy import deepcopy
 
 from dsi_eval.core.canonical import canonical, digest
-from dsi_eval.core.errors import ROOT
 from dsi_eval.core.prng import Rng
 from dsi_eval.finance.compare import compare_all
 from dsi_eval.finance.packet import governance_packet
@@ -45,7 +44,7 @@ process.stdout.write(JSON.stringify(JSON.parse(text).map(({op,q})=>C.canonicalJs
 
 def old_reports(rows):
     argv = ["node", "--no-warnings", "--input-type=module", "-e", _SCRIPT]
-    run = subprocess.run(argv, input=json.dumps([{"op": op, "q": q} for op, q in rows]), capture_output=True, text=True, cwd=ROOT, timeout=300, check=True)
+    run = subprocess.run(argv, input=json.dumps([{"op": op, "q": q} for op, q in rows]), capture_output=True, text=True, cwd=legacy.REPO, timeout=300, check=True)
     return json.loads(run.stdout)
 
 

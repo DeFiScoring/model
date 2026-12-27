@@ -19,7 +19,7 @@ The linter and the type checker are pinned in `uv.lock`:
 uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked mypy
 ```
 
-Some tests compare with the old JavaScript code. They need Node and `npm ci` in the root of the checkout. Without them they are skipped, and a skipped test is not a pass.
+Some tests compare with the old JavaScript code. They need Node and `npm ci` in the root of the checkout. When the JavaScript is gone from the checkout, set `DSI_LEGACY_REPO` to the absolute path of another checkout, at the revision `COMPARED` of `tests/legacy.py` and after `npm ci`. Without either they are skipped, and a skipped test is not a pass.
 
 ## Rules
 

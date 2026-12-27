@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest import mock
 
 from dsi_eval.core.canonical import digest, loads
-from dsi_eval.core.errors import ROOT
 from dsi_eval.finance import upstream
 from dsi_eval.finance.thresholds import product as pinned
 from dsi_eval.finance.thresholds.check import PILLAR_VALUES, base_scores, coverages, pillar_ties, scores_near_80, threshold_counts
@@ -179,8 +178,8 @@ class Thresholds(unittest.TestCase):
 
 def old_child(root):
     """The child process of the old module: no write access and no network. It is what runs the website's code."""
-    allowed = [f"--allow-fs-read={root}/*", f"--allow-fs-read={ROOT}/*"]
-    argv = ["node", "--permission", *allowed, "--no-warnings", str(ROOT / FOLDER / "product.mjs"), "--child", str(root)]
+    allowed = [f"--allow-fs-read={root}/*", f"--allow-fs-read={legacy.REPO}/*"]
+    argv = ["node", "--permission", *allowed, "--no-warnings", str(legacy.REPO / FOLDER / "product.mjs"), "--child", str(root)]
     return loads(subprocess.run(argv, capture_output=True, check=True, timeout=120, env={"TZ": "UTC", "PATH": os.environ["PATH"]}).stdout)
 
 
