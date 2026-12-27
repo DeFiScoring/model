@@ -81,6 +81,8 @@ A release build checks all 862 outputs and both main reports. A debug build, as 
 cargo test --release --locked -p dsi-anomaly --no-fail-fast -- --show-output > anomaly.log
 ```
 
+The workflow `native-anomaly.yml` does this for each pull request and each push to `main` that changes this crate, the two crates below it, or the vectors, and every Monday. On 27 December 2026 a run took about 60 seconds after a build of about 60 to 100 seconds, on 4 processors. It is not a required check: nobody has changed the branch protections.
+
 A debug run is green too, so read the log with the evaluator, in `native/python/eval`. Exit 1 means that a set, family, output, report or test is missing or differs, or that it was a debug build. The summary is JSON.
 
 ```bash
