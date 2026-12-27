@@ -11,7 +11,6 @@
 //! decided like every other one. One report of a reorganization asks for more
 //! evidence and never confirms anything. Nothing here is wired to an alert, and
 //! the classifier does not read it.
-use crate::config::Config;
 use crate::observation::{Basis, ChainEvent, Draft, Observation, Record, Status, Time, names};
 use crate::{Error, Result};
 use dsi_replay::canonical::{digest, sha256};
@@ -641,21 +640,21 @@ impl Monitor {
     }
     fn contrast(&self, network: &str, now: i64) -> Contrast {
         let (Some(nodes), Some(clocks)) = (self.rhythms.nodes.get(network), self.state.nodes.get(network)) else { return Contrast::Unknown };
-        let (mut moves, mut stands, mut silent, mut others) = (false, vec![], 0, 0);
+        let (mut moves, mut stands, mut silent, mut open) = (false, vec![], false, false);
         for (name, n) in nodes {
             let c = &clocks[name];
             match (&n.observed, &n.event) {
-                (Some(o), _) if now - c.observed > o.limit => silent += 1,
+                (Some(o), _) if now - c.observed > o.limit => silent = true,
                 (Some(_), Some(e)) if now - c.event > e.limit => stands.push((n.upstream.as_deref(), c.claims.as_deref())),
                 (Some(_), Some(_)) => moves = true,
-                _ => others += 1,
+                _ => open = true,
             }
         }
         if moves {
             Contrast::ChainMoves
         } else if independent(&stands) >= QUORUM {
             Contrast::ChainStands
-        } else if silent > 0 && stands.is_empty() && others == 0 {
+        } else if silent && stands.is_empty() && !open {
             Contrast::NothingArrives
         } else {
             Contrast::Unknown
@@ -715,9 +714,4 @@ fn independent(sources: &[(Option<&str>, Option<&str>)]) -> usize {
         groups.push(mine);
     }
     groups.len()
-}
-/// The policy that asks the same ticks as the classifier with this configuration.
-#[must_use]
-pub fn beside(c: &Config) -> Policy {
-    Policy { tick_ms: c.tick_ms, hold_ticks: c.hold_ticks, skew_ms: c.skew_ms, ..Policy::default() }
 }

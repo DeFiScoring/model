@@ -7,7 +7,7 @@ use dsi_anomaly::observation::{Basis, Chain, ChainEvent, Draft, Observation, Rec
 use dsi_anomaly::synthetic::{Frame, Plan, Scenario, TICK, world};
 use sets::{ONE, TRIO};
 use std::collections::BTreeMap;
-use tapes::study::listen;
+use tapes::study::{challenger, listen, manifest, score};
 use tapes::{Reorg, tape};
 
 const START: Time = Time::at(1_768_003_200_000);
@@ -50,14 +50,45 @@ fn code<T>(r: dsi_anomaly::Result<T>) -> &'static str {
     r.err().map_or("accepted", |e| e.code)
 }
 
+fn gappy_until(n: i64) -> Vec<i64> {
+    (0..n).filter(|i| i % 4 != 3).collect()
+}
+#[test]
+fn a_repeated_report_belongs_to_the_observation_rhythm_only() {
+    let mut x = quiet_tape(TRIO);
+    let mut last = BTreeMap::new();
+    for r in &mut x.records {
+        let odd = tick_of(r) % 2 != 0;
+        if let Draft::Observation(o) = r {
+            if odd {
+                *o = last.get(&o.provider).map_or_else(|| o.clone(), |past| sets::older(o.clone(), past));
+            } else {
+                last.insert(o.provider.clone(), o.clone());
+            }
+        }
+    }
+    let r = Rhythms::learn(&x.read().unwrap(), x.from, x.start, &policy()).unwrap();
+    let f = &r.feeds.values().next().unwrap()["feed.a"];
+    assert_eq!([&f.observed, &f.event].map(|x| x.as_ref().unwrap().cadence), [1, 2]);
+}
 #[test]
 fn a_rhythm_allows_as_many_misses_as_the_source_usually_has() {
     let learn = |ticks: &[i64]| Rhythm::learn(ticks, &policy());
     let every = |n: i64, count: i64| (0..count).map(|i| i * n).collect::<Vec<_>>();
     assert_eq!(learn(&every(1, 120)), Some(Rhythm { cadence: 1, expected: 119, missed: 0, limit: 3 }));
     assert_eq!(learn(&every(5, 40)).unwrap().limit, 15, "three readings of its own");
+    // A few early readings do not change the usual distance.
+    assert_eq!(learn(&[2, 3, 4].into_iter().chain((1..40).map(|i| i * 5)).collect::<Vec<_>>()).unwrap().cadence, 5);
+    // The longest usual gap is exactly the limit, so nothing is added to it.
+    let edge: Vec<i64> = gappy_until(400).into_iter().filter(|i| !(202..=207).contains(i)).collect();
+    assert_eq!((edge.windows(2).map(|w| w[1] - w[0]).max(), learn(&edge).map(|r| r.limit)), (Some(7), Some(7)));
+    // Without a miss in n readings the share counts as 1 in n + 2. 21 cubed is below 10,000 and 22 cubed is above it.
+    assert_eq!([19, 20].map(|n| learn(&every(1, n + 1)).map(|r| (r.expected, r.limit))), [Some((19, 4)), Some((20, 3))]);
+    // One miss in 18 readings counts as 2 in 20: a tenth, and exactly 1 in 10,000 after four.
+    let one_gap: Vec<i64> = (0..19).filter(|i| *i != 9).collect();
+    assert_eq!(learn(&one_gap).map(|r| (r.expected, r.missed, r.limit)), Some((18, 1, 4)));
     // One of four is missing: 0.25 to the seventh is the first below one in ten thousand.
-    let gappy: Vec<i64> = (0..400).filter(|i| i % 4 != 3).collect();
+    let gappy = gappy_until(400);
     assert_eq!(learn(&gappy).map(|r| (r.cadence, r.missed > 90, r.limit)), Some((1, true, 7)));
     for few in [0, 1, 2, 3, 13, 14] {
         assert_eq!(learn(&every(1, few)), None, "{few} readings are no rhythm");
@@ -88,6 +119,9 @@ fn a_setting_outside_its_range_is_refused() {
         assert_eq!(code(p.clone().checked()), "bad_setting", "{p:?}");
     }
     assert_eq!(code(policy().checked()), "accepted");
+    let least = Policy { tick_ms: 1, least_missed: 1, odds: 2, least_expected: 3, most_missed: 1, blanks: 1, hold_ticks: 1, skew_ms: 0 };
+    assert_eq!(code(least.checked()), "accepted");
+    assert_eq!(code(Policy { odds: 1 << 30, ..policy() }.checked()), "accepted");
     assert!(serde_json::from_str::<Policy>(r#"{"od": 3}"#).is_err());
 }
 #[test]
@@ -195,6 +229,116 @@ fn reorg(x: &Scenario, id: &str, source: &str, upstream: &str, blocks: &[&str], 
     Draft::Chain(c).read().unwrap()
 }
 #[test]
+fn a_feed_that_was_silent_before_the_start_gets_no_new_credit() {
+    let x = quiet_tape(TRIO);
+    let kept: Vec<Record> = x.read().unwrap().into_iter().filter(|r| !is(r, "feed.a") || tick_of(r) < -10).collect();
+    let rhythms = Rhythms::learn(&kept, x.from, x.start, &policy()).unwrap();
+    let first = |prime: bool| {
+        let mut m = Monitor::new(rhythms.clone(), policy(), x.start).unwrap();
+        if prime {
+            m.prime(&kept);
+        }
+        let mut out = None;
+        m.advance(at(1), |s| out = Some(feed(s, "feed.a"))).unwrap();
+        out.unwrap()
+    };
+    assert_eq!((first(true), first(false)), (FeedState::Silent, FeedState::Reporting));
+}
+#[test]
+fn a_record_counts_from_the_tick_at_which_it_was_known() {
+    let x = quiet_tape(TRIO);
+    let one = x.records.iter().filter_map(Draft::reading).find(|o| o.provider == "feed.a" && o.first_known_at.ms > at(20).ms).unwrap();
+    // feed.a says one thing at tick 20 and nothing else, so it is silent from tick 4 to that moment.
+    for (known, want) in [(0, FeedState::Reporting), (1, FeedState::Silent)] {
+        let moment = at(20).plus(known);
+        let r = Draft::Observation(Observation { effective_at: at(20), collected_at: at(20), first_known_at: moment, ..one.clone() });
+        let id = one.id.clone();
+        let all = run(
+            &x,
+            move |d| {
+                if d.id() == id {
+                    vec![r.clone()]
+                } else if is(d, "feed.a") {
+                    vec![]
+                } else {
+                    same(d)
+                }
+            },
+            21,
+        )
+        .0;
+        assert_eq!([feed(&all[18], "feed.a"), feed(&all[19], "feed.a"), feed(&all[20], "feed.a")], [FeedState::Silent, want, FeedState::Reporting]);
+    }
+}
+#[test]
+fn the_number_of_sources_is_limited() {
+    let x = quiet_tape(TRIO);
+    let one = x.records.iter().find_map(Draft::reading).unwrap();
+    let many = |n: usize| {
+        let of = |i: usize| Draft::Observation(Observation { id: format!("o{i}"), provider: format!("feed.n{i}"), ..one.clone() }).read().unwrap();
+        code(Rhythms::learn(&(0..n).map(of).collect::<Vec<_>>(), x.from, x.start, &policy()))
+    };
+    assert_eq!((many(4_096), many(4_097)), ("accepted", "too_many_sources"));
+}
+/// All feeds stop at the start, and the chain sources do what `f` says. Returns the contrast at each tick from 11 to 16.
+fn contrasts(x: &Scenario, f: impl Fn(&Chain) -> Vec<Chain>) -> Vec<Option<Contrast>> {
+    let all = run(x, |r| r.chain().map_or(vec![], |c| f(c).into_iter().map(Draft::Chain).collect()), 16).0;
+    all[10..].iter().map(|s| s.subjects[0].contrast).collect()
+}
+#[test]
+fn the_chain_is_silent_or_stands_only_after_its_own_limit() {
+    let x = quiet_tape(TRIO);
+    let last = |source: &str| {
+        x.records
+            .iter()
+            .filter_map(Draft::chain)
+            .rfind(|c| c.event == ChainEvent::Head && c.source == source && c.first_known_at.ms <= at(10).ms)
+            .unwrap()
+            .clone()
+    };
+    let (moves, nothing, stands) = (Some(Contrast::ChainMoves), Some(Contrast::NothingArrives), Some(Contrast::ChainStands));
+    let stop = |c: &Chain| if c.first_known_at.ms <= at(10).ms { vec![c.clone()] } else { vec![] };
+    assert_eq!(contrasts(&x, stop), [moves, moves, moves, nothing, nothing, nothing], "last heard at tick 10, limit 3");
+    let repeat = |c: &Chain| {
+        let old = last(&c.source);
+        if c.first_known_at.ms <= at(10).ms { vec![c.clone()] } else { vec![Chain { block: old.block.clone(), effective_at: old.effective_at, ..c.clone() }] }
+    };
+    assert_eq!(contrasts(&x, repeat), [moves, moves, moves, stands, stands, stands]);
+    // A finalized mark arrives and says nothing about the newest block.
+    let marks = |c: &Chain| if c.event == ChainEvent::Head { vec![] } else { vec![c.clone()] };
+    assert!(x.records.iter().filter_map(Draft::chain).any(|c| c.event == ChainEvent::Finalized && c.first_known_at.ms > START.ms));
+    assert_eq!(contrasts(&x, marks), [nothing; 6]);
+}
+#[test]
+fn a_chain_source_without_a_rhythm_leaves_the_cause_open() {
+    let mut x = quiet_tape(TRIO);
+    let rare: Vec<Draft> = x.records.iter().filter(|r| is(r, "node.x")).take(4).cloned().collect();
+    x.records
+        .extend(rare.into_iter().filter_map(|r| r.chain().cloned()).map(|c| Draft::Chain(Chain { id: format!("{}.z", c.id), source: "node.z".into(), ..c })));
+    assert_eq!(contrasts(&x, |_| vec![]), [Some(Contrast::Unknown); 6]);
+}
+#[test]
+fn a_full_buffer_refuses_new_records_and_takes_repeats() {
+    let x = quiet_tape(TRIO);
+    let records = x.read().unwrap();
+    let mut m = Monitor::new(Rhythms::learn(&records, x.from, x.start, &policy()).unwrap(), policy(), x.start).unwrap();
+    let one = x.records.iter().filter_map(Draft::reading).find(|o| o.first_known_at.ms > START.ms).unwrap();
+    let nth = |i: usize| Draft::Observation(Observation { id: format!("o{i}"), ..one.clone() }).read().unwrap();
+    assert!((0..20_000).all(|i| m.push(nth(i))));
+    assert_eq!((m.push(nth(20_000)), m.push(nth(7)), m.held().0, m.refused()["buffer_full"]), (false, true, 20_000, 1));
+}
+#[test]
+fn only_heads_make_a_chain_source() {
+    let x = quiet_tape(TRIO);
+    let nodes = |keep: fn(&Draft) -> bool| {
+        let records: Vec<Record> = x.records.iter().filter(|r| keep(r)).map(|r| r.read().unwrap()).collect();
+        Rhythms::learn(&records, x.from, x.start, &policy()).unwrap().nodes
+    };
+    let heads = nodes(|r| r.chain().is_none_or(|c| c.event == ChainEvent::Head));
+    assert_eq!((heads["net.synthetic"].len(), nodes(|_| true) == heads), (2, true));
+    assert!(nodes(|r| r.chain().is_none_or(|c| c.event != ChainEvent::Head)).is_empty(), "a finalized mark says nothing about the newest block");
+}
+#[test]
 fn one_report_asks_for_evidence_and_never_confirms_a_reorganization() {
     let x = quiet_tape(TRIO);
     let after = |reports: &[(&str, &str, &str, &[&str])], until: i64| -> Vec<Report> {
@@ -259,6 +403,7 @@ fn a_record_without_a_time_is_refused_and_gives_its_source_no_credit() {
 
 #[test]
 fn the_order_of_arrival_repeats_and_restarts_do_not_change_what_is_said() {
+    let mut digests = std::collections::BTreeSet::new();
     for family in ["random_gaps_outage", "repeats_only", "one_reorg_report"] {
         let t = tape(family, 11);
         let want = listen(&t, &policy(), |_| {});
@@ -269,9 +414,7 @@ fn the_order_of_arrival_repeats_and_restarts_do_not_change_what_is_said() {
             let mut m = Monitor::new(rhythms.clone(), policy(), t.scenario.start).unwrap();
             m.prime(&records);
             late.reverse();
-            let mut i = 0;
-            while m.digest() != want.digest() && i < 120 {
-                i += step;
+            for i in (0..=120 / step).map(|n| (n + 1) * step) {
                 // Everything is offered again in each round. What is decided is refused, and what waits is a repeat.
                 late.iter().filter(|r| r.known() <= t.scenario.start.ms + (i + 9) * TICK).for_each(|r| {
                     m.push(r.clone());
@@ -282,8 +425,25 @@ fn the_order_of_arrival_repeats_and_restarts_do_not_change_what_is_said() {
                 assert_eq!(m.snapshot().unwrap(), saved, "a restart alone changes nothing");
             }
             assert_eq!(m.digest(), want.digest(), "{family}, restart every {step} ticks");
+            assert!(digests.insert(m.digest().to_owned()) == (step == 1) && m.digest().len() == 64, "each tape has its own digest");
         }
     }
+}
+#[test]
+fn a_restart_keeps_the_records_that_wait() {
+    let t = tape("random_gaps_outage", 13);
+    let want = listen(&t, &policy(), |_| {});
+    let records = t.scenario.read().unwrap();
+    let rhythms = Rhythms::learn(&records, t.scenario.from, t.scenario.start, &policy()).unwrap();
+    let mut m = Monitor::new(rhythms.clone(), policy(), t.scenario.start).unwrap();
+    m.prime(&records);
+    records.into_iter().for_each(|r| {
+        m.push(r);
+    });
+    let mut m = Monitor::restore(rhythms, policy(), &m.snapshot().unwrap()).unwrap();
+    assert!(m.held().0 > 500);
+    m.advance(t.scenario.end, |_| {}).unwrap();
+    assert_eq!(m.digest(), want.digest());
 }
 #[test]
 fn a_later_record_never_changes_an_earlier_answer() {
@@ -389,4 +549,40 @@ fn the_tapes_say_what_they_claim() {
 }
 fn at_of(t: &tapes::Tape, i: i64) -> i64 {
     t.scenario.start.ms + i * TICK
+}
+
+/// The frozen result of the study. The tapes were named before they were scored; see `availability.md`.
+/// A debug build takes the first seed of each family and says so. The workflow `native-anomaly.yml` makes a release build.
+#[test]
+fn the_held_out_tapes_and_what_the_monitor_says_about_them_are_frozen() {
+    let whole = !cfg!(debug_assertions);
+    let seeds = if whole { &tapes::FRESH_SEEDS[..] } else { &tapes::FRESH_SEEDS[..1] };
+    println!("held-out tapes checked: {} of {}", seeds.len() * tapes::HELD_OUT.len(), tapes::FRESH_SEEDS.len() * tapes::HELD_OUT.len());
+    if whole {
+        assert_eq!(manifest(tapes::DEVELOPMENT, &tapes::DEV_SEEDS), "60a3b6a97c4d9bb7a9a2da864f322e0a6f7c712e40aec0a73de1a4982f8e629a");
+        assert_eq!(manifest(tapes::HELD_OUT, seeds), "8a3a3ce7f64851729af12a72e747062ef318e9d237243905ec8252e2613a6fb0");
+    }
+    let n = i64::try_from(seeds.len()).unwrap();
+    let all = score(tapes::HELD_OUT, seeds, |t| challenger(t, &policy()));
+    let s = &all["all"];
+    assert_eq!((s.incidents, s.found, s.alarms, s.right, s.false_ticks, s.median()), (38 * n, 38 * n, 38 * n, 38 * n, 0, Some(4)));
+    assert_eq!((s.unconfirmed, s.confirmed), ([2 * n, 2 * n, 0], [n, n]), "asked each time, confirmed only with two independent sources");
+}
+/// The two published families that the classifier was reported to miss.
+#[test]
+fn the_published_missed_cases_get_a_named_reason() {
+    for (family, want_dark) in [("every_feed_dark", true), ("reorg_one_report", false)] {
+        let set = sets::SETS.iter().find(|s| s.families.contains(&family)).unwrap();
+        for seed in &set.seeds[..if cfg!(debug_assertions) { 2 } else { set.seeds.len() }] {
+            let x = (set.scenario)(family, *seed, true);
+            let t = tapes::Tape { scenario: x, gone: vec![], fork: Reorg::None, heard: 0 };
+            let (mut dark, mut asked, mut confirmed) = (0, 0, 0);
+            listen(&t, &policy(), |s| {
+                dark += s.subjects.iter().filter(|x| x.coverage == Coverage::Dark).count();
+                asked += s.reorganizations.iter().filter(|r| r.state == "evidence_requested").count();
+                confirmed += s.reorganizations.iter().filter(|r| r.state == "confirmed").count();
+            });
+            assert_eq!((dark > 0, asked > 0, confirmed), (want_dark, !want_dark, 0), "{family} {seed}");
+        }
+    }
 }

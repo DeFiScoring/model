@@ -32,3 +32,100 @@ The challenger fails when one of these does not hold on the held-out tapes:
 
 If one fails, the result is reported as it is and the policy is not tuned on these tapes.
 If all hold, the monitor may be proposed for adoption. Adoption itself needs a review by a person.
+
+The commit with this plan is the first one of the pull request. The sections below were added after the tapes were scored.
+
+## Result
+
+| Held-out tapes, 200 | Classifier | Monitor |
+|---|---|---|
+| Incidents found | 320 of 380 (95% interval 0.80 to 0.88) | 380 of 380 (0.99 to 1.00) |
+| Alarms that were right | 320 of 320 | 380 of 380 |
+| False ticks among 132,748 quiet ones | 0 | 0 |
+| Delay in ticks, median and longest | 4 and 16 | 4 and 12 |
+| 20 tapes with reports that do not confirm a reorganization | 0 questions, 0 confirmed | 20 questions, 0 confirmed |
+| 10 tapes with two independent reports of the same blocks | 0 confirmed | 10 confirmed |
+
+The intervals treat each incident as independent. Several incidents share a tape, so the intervals are too narrow.
+
+All six conditions hold. **That does not show that the monitor finds more outages.** All 60 incidents that the classifier misses are in `chain_stands_feeds_dark`.
+There it says `chain_halt` in 352 of 412 answers, which is a fair explanation of the same silence. The truth of these tapes only knows silent feeds. Without that family both find 320 of 320.
+The classifier with a limit of 1 or 2 instead of 3 cadences also finds 380 of 380 without a false tick, because it then names the feeds before the halt.
+So the condition "fewer missed incidents at an equal false-alarm budget" of the issue is not shown, and **adoption is not proposed**.
+
+What it does show:
+
+- One report of a reorganization no longer disappears. It opens a question for 10 ticks and never becomes a confirmation.
+- The reason has a name: silent, empty, stale, too little quorum, everything dark with a moving chain, a standing chain, or nothing at all.
+
+One more comparison was made after the result was known, so it is a hint and no evidence: the two development families with random gaps, on 10 fresh seeds.
+Each row finds 20 of 20 outages.
+
+| Method | False ticks among 13,752 | Median delay |
+|---|---|---|
+| Classifier, 3 cadences (default) | 20 | 4 |
+| Classifier, 8 cadences | 1 | 8 |
+| Monitor, `odds` 1,000 | 2 | 6 |
+| Monitor, `odds` 10,000 (default) | 0 | 8 |
+
+On feeds with random gaps the monitor trades delay for fewer false alarms, much like a longer limit of the classifier would. It needs no longer limit on steady feeds for that.
+
+## Why the classifier missed the published cases
+
+Baseline on `92456b545a9c`, release build. The numbers of `family-scores.v1.json` were reproduced.
+
+| Family | Reported | What happens |
+|---|---|---|
+| `every_feed_dark` | 10 misses | It is not blind. From the fourth tick on it says `all_sources_failed` with the names of all feeds. The label asks for `insufficient_evidence`, and the answer has the category `unknown`. The two names differ, not the finding |
+| `reorg_one_report` | 10 misses | A real gap. `chain_findings` looks only at stored readings that used a removed block. When no reading did, the report leaves no trace |
+| `quiet_random_gaps` | 9 false ticks in 960 | The silence limit of a feed with random gaps is too short for its longest usual gaps |
+| `random_gaps_then_outage` | 11 false quiet ticks, 4 of 13 alarms right | The same cause. Four of the ticks name the right feed before the label begins |
+
+The monitor calls the first family `dark` and asks for evidence in the second, for every published seed. The labels, the vectors and the classifier did not change.
+
+## How it works
+
+- **Two clocks.** The observation clock of a source moves with every arrival, the event clock only with a newer effective time or a greater height. A late correction does not make a feed fresh. A reading dated ahead of its own collection does not either.
+- **Rhythm.** The usual distance between readings and the share of missing ones come from the window before the start. A feed is silent when it missed so many in a row that chance alone does it once in 10,000 readings, and never fewer than 3. One or two long gaps in the window count as faults, three or more as habit. With fewer than 12 expected readings there is no judgement (`not_judged`).
+- **Independence.** Only upstream groups that were learned before the start count. A source that names another upstream later joins that group and never adds one.
+- **Reorganizations.** `confirmed` needs a linked replay of the headers, or two independent groups for the same removed block. Everything else is `evidence_requested` and ends after 10 ticks.
+- **Time.** `advance(until)` decides every tick, also without any record. Records that come after their tick was decided are refused and counted. A record without a time is refused and gives its source no credit.
+- **Restart.** `snapshot` has the schema `dsi.availability-state/1`, is sealed with its digest and belongs to one policy and one set of rhythms. Another version is refused. There is no migration from an older one.
+- **Bounds.** 20,000 waiting records, 4,096 sources, 32 open reports for each source. Over 5,000 ticks the snapshot stays the same size to within 100 bytes.
+
+A policy with other numbers has another digest. The rhythms name it, so a replay with another policy is refused.
+
+## Commands
+
+In `native/rust`:
+
+```bash
+cargo test --release --locked -p dsi-anomaly --test availability -- --show-output
+```
+
+```bash
+cargo run --release --locked -p dsi-anomaly --example availability_study -- held_out
+```
+
+Other parts of the study: `grid`, `development`, `manifest`, `sweep`, `words`, `gaps`. A debug build checks the first seed of each held-out family and prints how many it checked. The workflow `native-anomaly.yml` makes a release build and checks all 200 tapes.
+
+## Mutation
+
+`cargo-mutants` 27.1.0 changed `availability.rs` in 246 places. In the first pass 189 were caught, 26 did not compile, 1 never ended and 30 were not caught. New tests cover them, an unused helper was removed, and two counters became flags. The survivors and every change of the rewritten function were tried again on the final code.
+
+One is left: `run_of_misses` rounds a share up in its twelfth decimal place, and rounding it down changes no limit that the tests could name.
+
+Two groups of changes of the first pass showed real holes in the tests, not in the code: a restart that lost the waiting records, and a digest that was always the same. Both have a test now.
+
+## Limits
+
+- Synthetic tapes only, by the same author. An independent set has to come from #220 before anyone proposes adoption.
+- A chain that stands still in the view of two independent nodes gives `chain_stands`. That is no proof of a halt.
+- A source that nobody calibrated is refused, so a feed that starts after the window is not watched until the next calibration.
+- Three or more long gaps in the window are taken as habit, so a feed that failed often is watched less strictly.
+- The rhythm does not know hours or weekdays. A feed that rests at night can look silent at night.
+- Nothing sends an alert, and no threshold in use has changed.
+
+## Rollback
+
+Revert the merge commit, or remove `availability.rs`, its line in `lib.rs`, its tests, its example and this file. Nothing reads its snapshots.

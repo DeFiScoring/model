@@ -11,6 +11,8 @@ mod sets;
 mod tapes;
 use dsi_anomaly::availability::Policy;
 use dsi_anomaly::config::Config;
+use dsi_anomaly::evaluate::run_scenario;
+use dsi_anomaly::synthetic::TICK;
 use serde_json::{Map, Value, json};
 use tapes::study::{Score, challenger, control, manifest, score};
 use tapes::{DEV_SEEDS, DEVELOPMENT, FRESH_SEEDS, HELD_OUT};
@@ -39,6 +41,22 @@ fn both(families: &[&'static str], seeds: &[u32]) {
     }
     println!("{}", json!({ "policy": Policy::default().digest().unwrap(), "control": of(&old), "challenger": of(&new) }));
 }
+/// How often the classifier gives each finding during the incidents of a held-out family.
+fn words(family: &str) {
+    let family = HELD_OUT.iter().chain(DEVELOPMENT).find(|f| **f == family).expect("a family");
+    let mut out = std::collections::BTreeMap::<String, i64>::new();
+    for seed in FRESH_SEEDS {
+        let t = tapes::tape(family, seed);
+        for d in run_scenario(&t.scenario, &Config::default()).unwrap().events.iter().filter_map(|e| e.verdict()) {
+            let i = (d.verdict.at.ms - t.scenario.start.ms) / TICK;
+            if t.gone.iter().any(|g| i > g.from && i <= g.to) {
+                let said: Vec<_> = d.verdict.all().map(|f| format!("{:?}/{} {:?}", f.category, f.cause.unwrap_or("null"), f.providers)).collect();
+                *out.entry(said.join(" + ")).or_default() += 1;
+            }
+        }
+    }
+    out.iter().for_each(|(k, n)| println!("{n:6} {k}"));
+}
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("grid") => {
@@ -60,8 +78,21 @@ fn main() {
                 line(&format!("control cadences {silence_cadences}"), &all["all"]);
             }
         }
+        // Added after the held-out tapes were scored. They explain a result and decide nothing.
+        Some("words") => words(std::env::args().nth(2).as_deref().unwrap_or("chain_stands_feeds_dark")),
+        Some("gaps") => {
+            const GAPS: &[&str] = &["random_gaps_quiet", "random_gaps_outage"];
+            for silence_cadences in 1..=8 {
+                let all = score(GAPS, &FRESH_SEEDS, |t| control(t, &Config { silence_cadences, ..Config::default() }));
+                line(&format!("control cadences {silence_cadences}"), &all["all"]);
+            }
+            for odds in [100, 1_000, 10_000, 100_000] {
+                let all = score(GAPS, &FRESH_SEEDS, |t| challenger(t, &Policy { odds, ..Policy::default() }));
+                line(&format!("challenger odds {odds}"), &all["all"]);
+            }
+        }
         Some("development") => both(DEVELOPMENT, &DEV_SEEDS),
         Some("held_out") => both(HELD_OUT, &FRESH_SEEDS),
-        _ => panic!("grid | manifest | development | held_out | sweep"),
+        _ => panic!("grid | manifest | development | held_out | sweep | words FAMILY | gaps"),
     }
 }
