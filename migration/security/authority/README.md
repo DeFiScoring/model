@@ -156,10 +156,10 @@ These parts of three JavaScript test files drive other services. Each was compar
 
 | Issue | File below `test/authority` | Test | Native test |
 |---|---|---|---|
-| #114 | `paths.test.mjs` | every place that acts on a decision is listed with what it needs | **Open.** Written when the services are on `main`, because it has to read all of them |
-| #114 | `queue.test.mjs` | stop: a write that ends early does not cut a refusal | **Open.** Written when the services are on `main`, because it has to read all of them |
-| #114 | `services.test.mjs` | receipt keys come from the same policy | **Open.** Written when the services are on `main`, because it has to read all of them |
-| #114 | `services.test.mjs` | submission: author, verifier, other bundle and lost replies | **Open.** Written when the services are on `main`, because it has to read all of them |
+| #114 | `paths.test.mjs` | every place that acts on a decision is listed with what it needs | `native/rust/crates/dsi-authority/tests/paths.rs`: `every_native_place_that_acts_on_a_decision_is_listed_with_what_it_needs`, with the list `paths.v1.json` |
+| #114 | `queue.test.mjs` | stop: a write that ends early does not cut a refusal | Not needed: `write_all` of the Rust standard library repeats a short write, and no test can make it short |
+| #115 | `services.test.mjs` | receipt keys come from the same policy | `native/rust/crates/dsi-review/tests/evidence_kinds.rs`: `one_key_cannot_belong_to_two_names`, `a_stolen_key_no_longer_counts_whoever_holds_the_name` |
+| #115 | `services.test.mjs` | submission: author, verifier, other bundle and lost replies | `native/rust/crates/dsi-review/tests/submit.rs`: `nothing_is_sent_when_anything_changed`, `a_lost_reply_is_reconciled_and_a_failure_needs_a_new_approval`, `one_approval_one_draft_and_no_second_call` |
 | #117 | `integration.test.mjs` | knowledge: an unsigned or self-made admission is refused, a signed one is admitted once | `native/python/tests/approvals/`: `test_a_signed_admission_is_written_once_and_its_record_can_be_released`, `test_an_admission_without_a_fitting_signature_writes_nothing` |
 | #117 | `release.test.mjs` | a record that a person admitted through the ledger can be released, and says that it was checked | `native/python/tests/approvals/`: `test_a_signed_admission_is_written_once_and_its_record_can_be_released` |
 | #118 | `integration.test.mjs` | memory: an experience is admitted once by a registered person | `native/python/tests/approvals/`: `test_an_experience_is_admitted_once_by_a_registered_person` |

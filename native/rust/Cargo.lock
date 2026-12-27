@@ -170,6 +170,7 @@ dependencies = [
  "dsi-contracts",
  "dsi-policy",
  "getrandom",
+ "regex",
  "rusqlite",
  "rustix",
  "serde_json",
