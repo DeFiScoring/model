@@ -1,0 +1,189 @@
+{
+  "schema": "dsi.migration-tests.v1",
+  "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+  "note": "Every test and drill of test/ops at the reference, with the native tests that cover it.",
+  "tests": [
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: lost-state",
+      "native": [
+        "rights_that_were_withdrawn_after_the_backup_stay_withdrawn"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: corrupt-backup",
+      "native": [
+        "a_damaged_or_forged_backup_is_refused_and_the_state_in_use_is_untouched"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: incompatible-schema",
+      "native": [
+        "old_code_refuses_new_state_and_the_backup_from_before_the_update_is_the_way_back"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: stale-revocation",
+      "native": [
+        "an_old_or_missing_anchor_is_refused"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: interrupted-restore",
+      "native": [
+        "a_restore_that_is_killed_leaves_nothing_in_use_and_can_be_repeated"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: killed-restore",
+      "native": [
+        "a_restore_that_is_killed_leaves_nothing_in_use_and_can_be_repeated"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: disk-full",
+      "native": [
+        "a_full_disk_refuses_and_leaves_nothing_half_made",
+        "an_authority_on_a_full_disk_allows_nothing_until_there_is_space"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: disk-fills-during-restore",
+      "native": [
+        "a_full_disk_refuses_and_leaves_nothing_half_made"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: kill-switch",
+      "native": [
+        "a_stop_under_load_ends_every_job_and_nothing_is_handed_over"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: kill-switch-without-authority",
+      "native": [
+        "a_stop_without_an_authority_still_ends_the_jobs_of_this_runner_only"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: abandoned-runner",
+      "native": [
+        "a_job_of_a_killed_supervisor_is_swept_and_nothing_else"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: outdated-permissions",
+      "native": [
+        "used_approvals_a_withdrawn_reviewer_and_an_old_policy_do_not_come_back",
+        "rights_that_were_withdrawn_after_the_backup_stay_withdrawn"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: stale-audit-watermark",
+      "native": [
+        "lost_audit_entries_are_counted_and_the_count_cannot_be_changed"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: restore-at-size",
+      "native": [
+        "a_larger_store_comes_back_complete"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: withdrawal-during-restore",
+      "native": [
+        "a_withdrawal_in_the_middle_of_a_restore_is_honoured_or_refused"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: clock-ran-ahead",
+      "native": [
+        "a_backup_from_a_time_a_year_ahead_comes_back_after_two_signatures"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: expired-lease",
+      "native": [
+        "a_job_ends_with_the_lease_of_its_writer_and_its_output_is_refused"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: stop-during-verification",
+      "native": [
+        "a_stop_during_a_verification_leaves_no_receipt"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#drill: stop-under-load",
+      "native": [
+        "a_stop_under_load_ends_every_job_and_nothing_is_handed_over"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#first run: an answer and a denial match the published digests",
+      "native": [
+        "the_first_run_gives_the_published_answer_and_denial"
+      ]
+    },
+    {
+      "legacy": "test/ops/drills.test.mjs#first run: the patch receipt matches the published digest",
+      "native": [
+        "the_first_run_gives_the_published_patch_receipt"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#operator path: init, revoke, back up, lose everything, restore, resume",
+      "native": [
+        "init_revoke_back_up_lose_everything_restore_and_resume"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#operator errors use the shared exit codes and keep paths out",
+      "native": [
+        "wrong_commands_use_the_shared_exit_codes_and_keep_paths_out"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#a backup never takes the anchor, a key store, a link or itself",
+      "native": [
+        "a_backup_never_takes_an_anchor_a_key_store_a_link_or_itself"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#the stop throws service switches and reports one that stays enabled",
+      "native": [
+        "a_stop_throws_the_switches_of_services_and_reports_one_that_stays_on"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#partial directories are removed by exact name only",
+      "native": [
+        "partial_folders_are_removed_by_exact_name_only"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#withheld evidence: missing parents, cycles and candidates",
+      "native": [
+        "records_with_missing_parents_cycles_and_candidates_are_withheld"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#the runbooks name only commands and drills that exist",
+      "native": [
+        "the_runbooks_name_only_commands_and_options_that_exist"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#stop: works on running processes also when the authority cannot be opened",
+      "native": [
+        "a_stop_works_on_running_processes_also_when_the_authority_cannot_be_opened"
+      ]
+    },
+    {
+      "legacy": "test/ops/operator.test.mjs#restore: plain files need a check or an explicit word, and unfinished writes do not come back",
+      "native": [
+        "plain_files_need_a_check_or_a_word_and_unfinished_writes_do_not_come_back"
+      ]
+    }
+  ]
+}

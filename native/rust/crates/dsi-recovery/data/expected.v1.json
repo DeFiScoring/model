@@ -1,0 +1,7 @@
+{
+  "schema": "dsi.first-run.v1",
+  "$comment": "Digests of the synthetic first run. They change only when the fixture, the shared contracts or the list of checks changes. Answer and denial are the ones of the JavaScript version. The patch differs, because the jail has no Node and the fixture is a shell function.",
+  "answer": "a8f1adb41bffd1e8cf3d04688e0d1cbcfd79cae4c2ed57d4469203fb4c0c60a0",
+  "denial": "operation_forbidden",
+  "patch": "4a7a88c88c54f874e6f60bc2d151b862f0b8c6360b9426021b973261dc64f133"
+}

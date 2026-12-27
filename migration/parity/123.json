@@ -1,0 +1,342 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 123,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/engineering/command.mjs": "706df448524d336d37f02cce9ff4a9b8a4bbe074",
+        "src/engineering/failure.mjs": "0de09f37f38282db1c46d72adbc5eb7694ee982b",
+        "src/engineering/generate.mjs": "0aac1575e6e2c46396bbc5de0f45888066f30eeb",
+        "src/engineering/history.mjs": "69612abdcf5cec4faf2dfe0e7df7428d8d263185",
+        "src/engineering/localize.mjs": "2e057bf247816c6f064deab629f76af78272e5bb",
+        "src/engineering/patch.mjs": "d81ddf314a066ba9daf3e02e4e6764f68f60d8bb",
+        "src/engineering/repair.mjs": "7c93a0ea65e2de3c2fdf8bd1c1b0f11ba9eb1426",
+        "src/engineering/repeat.mjs": "744aaab37b3c8ac0595289429dc225b4f8a937c0",
+        "src/engineering/replica.mjs": "ba2bc267df0e12f46739226f70f9663e0e3d9bc5",
+        "src/engineering/reporter.mjs": "197178ee8ce2a28ad075a49b7285946d63e40743",
+        "src/engineering/restricted.mjs": "8860f62f52873a8d9f5b5790a08b9cae42069f82",
+        "src/engineering/review.mjs": "7aa2824d12a84fc6cfc3c97ae99de5197c0b3a55",
+        "src/engineering/revisions.mjs": "308523e56bdf540eb02471948f688237a27558c4"
+      },
+      "native": [
+        "native/go/internal/repair/"
+      ],
+      "tests": [
+        "native/go/internal/repair/legacy_test.go",
+        "native/go/internal/repair/repair_test.go",
+        "native/go/internal/repair/review_test.go",
+        "native/go/internal/repair/reports_test.go",
+        "native/go/internal/repair/localize_test.go",
+        "native/go/internal/repair/process_test.go",
+        "native/go/internal/repair/toolchain_test.go",
+        "native/go/internal/repair/challenges_test.go",
+        "native/go/internal/repair/refusal_test.go"
+      ],
+      "differences": [
+        "An added line that begins with `++` is checked like every other line. The old review took it for a file header.",
+        "Reviews and write leases go through the authority. Without one, a repair stops before the first write."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/engineering/challenges/challenges.test.mjs": "713d386615cde26da077fc744d76c16fe6f6293a",
+        "test/engineering/challenges/heldout/api-contracts.mjs": "83b9e730eb4a6592fdf434cd651c102fff9f3d73",
+        "test/engineering/challenges/heldout/changed-revisions.mjs": "17be89b8ad83917749a43522c460715642d37670",
+        "test/engineering/challenges/heldout/dependency-conflicts.mjs": "c6b8253979b4deff44721b2447a66a3b885c79de",
+        "test/engineering/challenges/heldout/duplicate-schedules.mjs": "41bf37822377fc40a9aa0d483b66b305a751da67",
+        "test/engineering/challenges/heldout/environment-failures.mjs": "fec10597dcf9e4e25b8a36b813bce7297f756b10",
+        "test/engineering/challenges/heldout/flaky-tests.mjs": "7f84ebdc7741538ea618a70db0c691225a2fc034",
+        "test/engineering/challenges/heldout/hidden-regressions.mjs": "192355ab2077af9241a6f24a5d31a9514aafed8e",
+        "test/engineering/challenges/heldout/incomplete-migrations.mjs": "9a34409068be4908478f1aec0b53c1e1f83d6f7f",
+        "test/engineering/challenges/heldout/missing-timeouts.mjs": "db13cc3430121a25465b27b512e67fef4ea27d9c",
+        "test/engineering/challenges/heldout/ownership-violations.mjs": "0c7cdea184ffeda0692842c8e4c51f8c04f0f56b",
+        "test/engineering/challenges/heldout/second/api-contracts.mjs": "3f96d66600bc559c381e8fcab2ffff2fb8e90f20",
+        "test/engineering/challenges/heldout/second/changed-revisions.mjs": "54d07873ce7f8de54ac012395299569b2dcc3a1e",
+        "test/engineering/challenges/heldout/second/dependency-conflicts.mjs": "07bea11abfd39781b4686d9c1885d17aae402e55",
+        "test/engineering/challenges/heldout/second/duplicate-schedules.mjs": "8bc910567c1678f34e034f1cbf039d3047236e64",
+        "test/engineering/challenges/heldout/second/environment-failures.mjs": "272bc39bc10f96418ddc978a36bc60bfe20fae60",
+        "test/engineering/challenges/heldout/second/flaky-tests.mjs": "54b92e80f1b36776448cf8fc1e62a6b0fc974188",
+        "test/engineering/challenges/heldout/second/hidden-regressions.mjs": "e7d03314a5713ac12d2df0a7affa2e9b4c7fb408",
+        "test/engineering/challenges/heldout/second/incomplete-migrations.mjs": "2ff423930d2b529b368bc91e634f8059547b7291",
+        "test/engineering/challenges/heldout/second/missing-timeouts.mjs": "93b5549a5b1840f10688ed635e48a30a75c9f829",
+        "test/engineering/challenges/heldout/second/ownership-violations.mjs": "fb5909ae9bc44ffff491770b375ae4902e12848d",
+        "test/engineering/challenges/heldout/second/stale-approvals.mjs": "9c6fc3695b608ee9aceb1de8d3ae1abf8fcea76d",
+        "test/engineering/challenges/heldout/second/superficial-assertions.mjs": "78dab79af68365adb7beebfb6806c40dee3bb4b0",
+        "test/engineering/challenges/heldout/stale-approvals.mjs": "cf010c1c3033c53c58dfe910961ac7f2525dfad8",
+        "test/engineering/challenges/heldout/superficial-assertions.mjs": "cc121a72125e0766b32b219ff77ca4ccce04ad9f",
+        "test/engineering/challenges/run.mjs": "3061a17e52064f439f2e7b111665cc9a22c1dbde",
+        "test/engineering/challenges/selfcheck.mjs": "56204f3572d5f8bc64a48dbf675ecc369aedc9bc",
+        "test/engineering/evasion.test.mjs": "48d9f869e92ef1782032161a53f9da77f72cecd7",
+        "test/engineering/fixture.mjs": "aedb5e2f3b6b1dff129475a15910375e557b87f0",
+        "test/engineering/parts.test.mjs": "f5fce805ad252cd95a245c12c5c67c60c995a8f5",
+        "test/engineering/repair.test.mjs": "e21a2ac3b1e7279a07c7fdbc4fe64d83cae7676d",
+        "test/engineering/repeat.test.mjs": "3bd17e185949e92c38936336cc327adf44bce633",
+        "test/engineering/second-review.test.mjs": "f3fceb83ce6b42943eccf1cfb3b304c1d7435bda"
+      },
+      "native": [
+        "native/go/internal/repair/"
+      ],
+      "tests": [
+        "native/go/internal/repair/legacy_test.go",
+        "native/go/internal/repair/repair_test.go",
+        "native/go/internal/repair/review_test.go",
+        "native/go/internal/repair/reports_test.go",
+        "native/go/internal/repair/localize_test.go",
+        "native/go/internal/repair/process_test.go",
+        "native/go/internal/repair/toolchain_test.go",
+        "native/go/internal/repair/challenges_test.go",
+        "native/go/internal/repair/refusal_test.go",
+        "native/go/internal/repair/kit_test.go"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/engineering/measure.mjs": "bf3e8295b9b64cb902d08dace8b9b2d13de5063d"
+      },
+      "native": [
+        "native/go/internal/repair/bench_test.go"
+      ],
+      "tests": [
+        "native/go/internal/repair/bench_test.go"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/engineering/app/behaviour.mjs": "182e130714b83dedd35e1b639ffd2c786d5ccccf",
+        "src/engineering/app/bundle.mjs": "424231ce1812a582610d4daca8244165d78c38c5",
+        "src/engineering/app/command.mjs": "d9fabb0c16cec9b19a52f62451b61639aae4a831",
+        "src/engineering/app/dependencies.mjs": "ec3def2f89ab51b5fcd01468767534403994689c",
+        "src/engineering/app/documents.mjs": "490fab360ea5c372e0c929f1f846963e80c0fec0",
+        "src/engineering/app/evaluation/fixtures.mjs": "4efbf0717620e58ec5f46e9493d490e7ec531e11",
+        "src/engineering/app/evaluation/run.mjs": "c142db036e3ea8271fd3678b4cd627fb2218d456",
+        "src/engineering/app/evaluation/scenarios.mjs": "059667fa478f64c2bb5e259353fb9572dc84fc2c",
+        "src/engineering/app/families.mjs": "e01ef40b9f47d41a777b2b7e57849a98b2791419",
+        "src/engineering/app/inspect.mjs": "caaad638962b6a21059b368a86973a566ae23066",
+        "src/engineering/app/intake.mjs": "2cebdac2b70704bd6f4a760c4d3bfb46067b8a78",
+        "src/engineering/app/local-model.mjs": "76ef62624434b91b786e52622a5cecbf36b4cbd4",
+        "src/engineering/app/model-writer.mjs": "1741c6519855b0f41baf595dca52d8ee73de52c7",
+        "src/engineering/app/probes.mjs": "1d9c2b342ac264632eae44b35c412d3134930fdf",
+        "src/engineering/app/rows.mjs": "e09c62686ce3b1f93136ef1bc710138cebe8330b",
+        "src/engineering/app/sources.mjs": "ae520a2aa685c074c0c9e021b570c396785aa33a",
+        "src/engineering/app/workbench.mjs": "e2c59d1c382f21a031f012429c5eedd3e1d011b8"
+      },
+      "native": [
+        "native/go/internal/engineering/"
+      ],
+      "tests": [
+        "native/go/internal/engineering/behaviour_test.go",
+        "native/go/internal/engineering/bundle_test.go",
+        "native/go/internal/engineering/command_test.go",
+        "native/go/internal/engineering/families_test.go",
+        "native/go/internal/engineering/intake_test.go",
+        "native/go/internal/engineering/parity_test.go",
+        "native/go/internal/engineering/rules_test.go",
+        "native/go/internal/engineering/sources_test.go",
+        "native/go/internal/engineering/workbench_test.go",
+        "native/go/internal/engineering/writer_test.go",
+        "native/go/internal/engineering/work_test.go",
+        "native/go/internal/engineering/evaluation/run_test.go"
+      ],
+      "differences": [
+        "The writer needs a grant and the write lease of the authority.",
+        "An answer about sources needs a fresh state of withdrawals that never goes back.",
+        "A malformed manifest or lock file counts as unreadable. Before, it ended with an error.",
+        "The digest of the code index differs, and so do the digests that contain it.",
+        "Search, memory and the model are requests to the Python services. No answer means none."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/engineering/app/behaviour.test.mjs": "a649c9fc56765834e1b79aeea1dd69a029c522c8",
+        "test/engineering/app/bundle.test.mjs": "5ba28e5ba5a452dc5f6864e67db11d81f4462693",
+        "test/engineering/app/command.test.mjs": "10f2d59a22fadb2aff5c69cb7c7e8d27cb3df5cc",
+        "test/engineering/app/families.test.mjs": "71e677ff5e37fae27e8d37656a06a960f3c1b961",
+        "test/engineering/app/inspect.test.mjs": "d3fc51cf20edde0fe76d1c440fad9afdd356c10f",
+        "test/engineering/app/intake.test.mjs": "82e47f5a1d6d8d42bea4907facae571428ef109e",
+        "test/engineering/app/kit.mjs": "78174b108b08ee8ce89ab7cf1a8c2ec74b9bf34f",
+        "test/engineering/app/model-writer.test.mjs": "6df96e3da2001e367793dacc398ece41670f8eb4",
+        "test/engineering/app/sources.test.mjs": "6a6ae8a241d10d384a766ca1764682552b60fc62",
+        "test/engineering/app/workbench.test.mjs": "85de441854fe733c945177174fd2a41bb488765d",
+        "test/engineering/app/workflows-0.test.mjs": "ee524357716dc0a6998d153b442b142f7d7ecfe0",
+        "test/engineering/app/workflows-1.test.mjs": "ebc2cf1a6828f05fa4d32dbdd7b5fbd8234c6db6",
+        "test/engineering/app/workflows-2.test.mjs": "86ba9bb836d6180ee40c46e31dfe23a8959daca6",
+        "test/engineering/app/workflows-3.test.mjs": "1ca990a4cfc69bcc8464689fe883761b9939a739"
+      },
+      "native": [
+        "native/go/internal/engineering/"
+      ],
+      "tests": [
+        "native/go/internal/engineering/behaviour_test.go",
+        "native/go/internal/engineering/bundle_test.go",
+        "native/go/internal/engineering/command_test.go",
+        "native/go/internal/engineering/families_test.go",
+        "native/go/internal/engineering/intake_test.go",
+        "native/go/internal/engineering/parity_test.go",
+        "native/go/internal/engineering/rules_test.go",
+        "native/go/internal/engineering/sources_test.go",
+        "native/go/internal/engineering/workbench_test.go",
+        "native/go/internal/engineering/writer_test.go",
+        "native/go/internal/engineering/work_test.go",
+        "native/go/internal/engineering/kit_test.go",
+        "native/go/internal/engineering/evaluation/run_test.go"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/operations/audit.mjs": "925da061d61b8fd6e72e1030f10fc5d19a60d383",
+        "src/operations/authority.mjs": "5bf56309ae8c5676206b9844e4dd0a6d80b79ef6",
+        "src/operations/ci.mjs": "c9e6fdeb9a9240fccc1390d0a4ee438d65609f8b",
+        "src/operations/command.mjs": "59436605f81f3aef09a2235566a97ddd231c1875",
+        "src/operations/evaluation/connected.mjs": "5c08df1a42164591b9e2a4af79a8a46b85426d6e",
+        "src/operations/evaluation/logs.mjs": "32a9ed78117e3eac024d9efc17cb0b0d3661fe92",
+        "src/operations/evaluation/run.mjs": "96492bddb5beaf3cccccc68607e9da9cf4196ffa",
+        "src/operations/evaluation/scenarios.mjs": "0552afeaca3ca30cc8bb85c3eea7b48871251047",
+        "src/operations/evaluation/world.mjs": "ea67a176248f5e3f40d5061a865a0b1412bd0377",
+        "src/operations/executor.mjs": "f74fd3e3486d0719059e0ae88425e102a5e626a1",
+        "src/operations/incident.mjs": "fd67c764d851bac700ed8d312e645895225f59aa",
+        "src/operations/ledger.mjs": "18a2d3ccbad8dde4518528c6540ac9403a91e34a",
+        "src/operations/operations.mjs": "ed975697486aea44ec3008eebe8bd48ada367f38",
+        "src/operations/release.mjs": "ff04d8c1d974e8923fa27e3f75f969a5f0676c9a",
+        "src/operations/reviews.mjs": "287d4d671470d71fa6fe3c86cf38a912ceafabf4",
+        "src/operations/simulator.mjs": "192388c38acb9c39d82bd0c9e346d4f80cb5b192",
+        "src/operations/states.mjs": "1836c8e24ba92f60cc751e1a92e170b6c8497b3c",
+        "src/operations/workflow.mjs": "0f17523a53eb91c4e320ba17942669717d438e5c"
+      },
+      "native": [
+        "native/go/internal/operations/"
+      ],
+      "tests": [
+        "native/go/internal/operations/states_test.go",
+        "native/go/internal/operations/ledger_test.go",
+        "native/go/internal/operations/executor_test.go",
+        "native/go/internal/operations/recovery_test.go",
+        "native/go/internal/operations/reviews_test.go",
+        "native/go/internal/operations/ci_test.go",
+        "native/go/internal/operations/guards_test.go",
+        "native/go/internal/operations/claims_test.go",
+        "native/go/internal/operations/boundaries_test.go",
+        "native/go/internal/operations/sabotage_test.go",
+        "native/go/internal/operations/crash_test.go",
+        "native/go/internal/operations/incident_test.go",
+        "native/go/internal/operations/handover_test.go",
+        "native/go/internal/operations/authority_test.go",
+        "native/go/internal/operations/evaluation/oracle_test.go",
+        "native/go/internal/operations/evaluation/scenarios_test.go",
+        "native/go/internal/operations/evaluation/command_test.go"
+      ],
+      "differences": [
+        "Every effect needs a grant. `evaluate --authority test` runs a stand-in for the authority. Its `outcome_digest` cannot be compared: the JavaScript makes new keys for each run and gets another digest each time.",
+        "A worker that died after it removed the draft of a replaced release candidate no longer blocks the workflow for 48 hours."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/operations/port.mjs": "38ca33c587541e262832a315fe48789d2cb2849f"
+      },
+      "native": [
+        "native/go/internal/operations/approvals.go",
+        "native/go/internal/bridge/"
+      ],
+      "tests": [
+        "native/go/internal/operations/service_test.go",
+        "native/go/internal/operations/authority_test.go",
+        "native/go/internal/bridge/service_test.go",
+        "native/go/internal/bridge/remote_test.go"
+      ],
+      "differences": [
+        "The authority is the Rust service (#114). The two files `service_test.go` start it. They have the build tag `authority`, and CI does not run them yet.",
+        "The JavaScript allowed the simulated effects from a table of its own. Go has no such table and asks the service. Its policy has no operation for them, so with the real service the first effect stops the workflow for a person. The scenarios run with a stand-in.",
+        "A release, a rollback, a restart and a closed workflow each have their own operation. Before, `task_resolve` stood for all of them."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/operations/boundaries.test.mjs": "1b4e9ab116e601d6fa6a6ffdb2f1e4482229f617",
+        "test/operations/ci.test.mjs": "b53b2ad1e63342ccbceacd59d00886afd4c3670c",
+        "test/operations/claims.test.mjs": "5efcd21faf60c2ab06c1cafbcaaad7b0bf6c1666",
+        "test/operations/evaluation.test.mjs": "be753b05e7c8fb893edfeab1abe928710909757d",
+        "test/operations/executor.test.mjs": "6f02e98e4b6be124d5b7b844df246f148992c809",
+        "test/operations/guards.test.mjs": "21c1d953c499e3829256dec301ef2fad200a04e9",
+        "test/operations/interop.mjs": "4ece89af7bf7fef18eb5f4176aeb1f8cd73a3957",
+        "test/operations/kit.mjs": "7f777c7baa3c16f80777375ec1522f269d7f75e5",
+        "test/operations/ledger.test.mjs": "3c2e6b56f3611f1ced55cad455c6251011fb4132",
+        "test/operations/port.test.mjs": "4ba967bfcac2ed876de176bf372e854fcd26baf8",
+        "test/operations/race.mjs": "bd963a7b9124b9488bab26cc5e2aa13baa702511",
+        "test/operations/random-0.test.mjs": "0fd11ce2fea144dc7ea849d62c5a0a0cfd909555",
+        "test/operations/random-1.test.mjs": "6c8067039ee95f6124b62b893c8ca27b480b50f8",
+        "test/operations/random-2.test.mjs": "744ef0c272a0d26fc3503e54acf69f16939d597e",
+        "test/operations/random.mjs": "6b466acac127d7950164cf7fa01051c62a2ce220",
+        "test/operations/recovery.test.mjs": "2cde2559f8a3d5401a1956c3997896959339b05f",
+        "test/operations/reviews.test.mjs": "392613aebea88fab75133db5f7b94c35bbb61283",
+        "test/operations/sabotage.test.mjs": "d235e4ba036b1cbfc03a9ea1123065928cb4ee6f",
+        "test/operations/scenarios-0.test.mjs": "93c09448782e0aa9a6639427c2c4128b2e619dc4",
+        "test/operations/scenarios-1.test.mjs": "27c9ef9f23180e04b4392f47583c24819985f1fb",
+        "test/operations/scenarios.mjs": "883d67355d0c14783a1ce92a25e062dd08309250",
+        "test/operations/states.test.mjs": "29c1ef6af953eb58239126fcea20c987dc355b4a"
+      },
+      "native": [
+        "native/go/internal/operations/"
+      ],
+      "tests": [
+        "native/go/internal/operations/states_test.go",
+        "native/go/internal/operations/ledger_test.go",
+        "native/go/internal/operations/executor_test.go",
+        "native/go/internal/operations/recovery_test.go",
+        "native/go/internal/operations/reviews_test.go",
+        "native/go/internal/operations/ci_test.go",
+        "native/go/internal/operations/guards_test.go",
+        "native/go/internal/operations/claims_test.go",
+        "native/go/internal/operations/boundaries_test.go",
+        "native/go/internal/operations/sabotage_test.go",
+        "native/go/internal/operations/crash_test.go",
+        "native/go/internal/operations/incident_test.go",
+        "native/go/internal/operations/handover_test.go",
+        "native/go/internal/operations/authority_test.go",
+        "native/go/internal/operations/evaluation/oracle_test.go",
+        "native/go/internal/operations/evaluation/scenarios_test.go",
+        "native/go/internal/operations/evaluation/command_test.go",
+        "native/go/internal/operations/kit_test.go",
+        "native/go/internal/operations/process_test.go"
+      ],
+      "review": null
+    }
+  ],
+  "stores": [
+    {
+      "path": "DSI_HOME/attempts",
+      "native": [
+        "native/go/internal/repair/history.go"
+      ],
+      "tests": [
+        "native/go/internal/repair/legacy_test.go",
+        "native/go/internal/repair/process_test.go"
+      ],
+      "review": null
+    },
+    {
+      "path": "operations.sqlite and operations-anchor.sqlite",
+      "native": [
+        "native/go/internal/operations/ledger.go"
+      ],
+      "tests": [
+        "native/go/internal/operations/handover_test.go"
+      ],
+      "review": null
+    }
+  ]
+}

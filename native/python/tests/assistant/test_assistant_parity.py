@@ -53,6 +53,7 @@ from dsi_intelligence.assistant.specialists import propose_edits
 from dsi_intelligence.assistant.support import judge_support
 from dsi_intelligence.assistant.values import normal_value, stated_values
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.kit import ANSWER_PATH
 
 pytestmark = needs_legacy
 #: Another number gives other generated input. The runs of every day use 0, so that a failure can be repeated.
@@ -119,7 +120,11 @@ def test_paths_that_may_hold_evaluation_material_are_the_same() -> None:
         "eval", "evaluation", "golden", "heldout", "held-out", "holdout", "test", "tests", "fixtures", "answers", "tasks", "comprehension", "a", "src", "docs", "Eval",
         "/", "/", "/", "-", "_", ".", ".json", ".md", ".mjs", "s", "set", "ſet", "K", "\n", "x",
     ]
-    _same("evidence", "heldOutPath", held_out_path, [[s] for s in _strings(1, 4000, words, 9)])
+    paths = _strings(1, 4000, words, 9)
+    # Folders and files of answers are held out here and not in the legacy version. Every other path has the same result.
+    stricter = [p for p in paths if ANSWER_PATH.search(p.removeprefix("docs/evaluation/"))]
+    assert stricter and all(held_out_path(p) for p in stricter)
+    _same("evidence", "heldOutPath", held_out_path, [[p] for p in paths if p not in stricter])
 
 
 def test_questions_that_no_source_can_settle_are_the_same() -> None:

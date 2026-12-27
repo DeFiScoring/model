@@ -1,0 +1,199 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 118,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/memory/journal.mjs": "f2f6a903f1152c912fe2655cb5924c774a9f6939"
+      },
+      "native": [
+        "native/python/dsi_intelligence/core/journal.py"
+      ],
+      "tests": [
+        "native/python/tests/core/test_core.py",
+        "native/python/tests/test_moved_stores.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/memory/accepted.mjs": "f322c2049810abdec087c11c32f3bfed78a62501",
+        "src/memory/access.mjs": "b0b78c272af509a02e899d32258c9b1d2868e3a3",
+        "src/memory/admission.mjs": "96b8873780d7056c92f6e726f95f70de43b85466",
+        "src/memory/fingerprint.mjs": "3cd133e133c5ae544653cb24559b0c46f3c71f46",
+        "src/memory/fixture.mjs": "ca5742a7a7068368980b89dcc4c4a30ae2bac4d4",
+        "src/memory/history.mjs": "6a98bb83e7c00ee53617fa161fb86a3ab115eca6",
+        "src/memory/replay.mjs": "316123c6a0a1d1de3e400aca93ace01cce5f6d5c",
+        "src/memory/store.mjs": "1604ebd7f6bb64f651c7439b9b992e4fb38a9841",
+        "test/memory/accepted.test.mjs": "829838709081731e078d5435a8f586781849d7af",
+        "test/memory/memory.test.mjs": "1a2803d439d1fa6bdf8cb33c0e2120e608b60815"
+      },
+      "native": [
+        "native/python/dsi_intelligence/memory/accepted.py",
+        "native/python/dsi_intelligence/memory/access.py",
+        "native/python/dsi_intelligence/memory/admission.py",
+        "native/python/dsi_intelligence/memory/fingerprint.py",
+        "native/python/dsi_intelligence/memory/fixture.py",
+        "native/python/dsi_intelligence/memory/history.py",
+        "native/python/dsi_intelligence/memory/replay.py",
+        "native/python/dsi_intelligence/memory/store.py"
+      ],
+      "tests": [
+        "native/python/tests/memory/legacy_map.json",
+        "native/python/tests/memory/test_accepted.py",
+        "native/python/tests/memory/test_memory.py",
+        "native/python/tests/memory/test_released.py"
+      ],
+      "differences": [
+        "Identifiers that are not text, and malformed exclusion or revocation lists, are refused."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/research/command.mjs": "6289e80cd8ea515010cc28005fec9696cbcfb7fd",
+        "src/research/gaps.mjs": "01764641ae1a4fd6157df43df614867cf5598016",
+        "src/research/maintenance.mjs": "34e1435a312ceb898f4ac06445ccfea19844d4af",
+        "src/research/questions.mjs": "841a4bb2711db5af202c25b4afdbca9d84f9f2b9",
+        "src/research/queue.mjs": "7e3d34ed454587a7f96dbbf0a328fd9c76e57b99",
+        "src/research/reliability.mjs": "83d980a8f29ff9405dc7a219fe873dbc149bc05b",
+        "src/research/snapshot.mjs": "23a90e612228cc928c70e3bdaf0db49aa0a4964e",
+        "test/research/maintenance.test.mjs": "947367df12cf9ef8ae3c2803cc6b8bed3be5f003",
+        "test/research/measure.mjs": "ddc728da23e2dfd1606b8bcf539492599d9d05b7",
+        "test/research/measure.test.mjs": "bb2c6c8d0cb48dc0573d5553c97df74230c4f9c4",
+        "test/research/reliability.test.mjs": "32bd13254550c94785dddd8cec842e0c4a20b71d",
+        "test/research/research.test.mjs": "152577cbf7f41e6d0b2208b7a26ce1a6e9fb74d7"
+      },
+      "native": [
+        "native/python/dsi_intelligence/research/_url.py",
+        "native/python/dsi_intelligence/research/command.py",
+        "native/python/dsi_intelligence/research/gaps.py",
+        "native/python/dsi_intelligence/research/maintenance.py",
+        "native/python/dsi_intelligence/research/questions.py",
+        "native/python/dsi_intelligence/research/queue.py",
+        "native/python/dsi_intelligence/research/reliability.py",
+        "native/python/dsi_intelligence/research/snapshot.py"
+      ],
+      "tests": [
+        "native/python/tests/research/legacy_map.json",
+        "native/python/tests/research/measure.py",
+        "native/python/tests/research/test_maintenance.py",
+        "native/python/tests/research/test_measure.py",
+        "native/python/tests/research/test_reliability.py",
+        "native/python/tests/research/test_research.py"
+      ],
+      "differences": [
+        "A gap is stored and closed once, also when two processes try at the same time.",
+        "International host names are checked without the full tables. In a probe of 33,104 mostly hostile names 804 were judged differently, 3 of them more leniently. Addresses are only compared."
+      ],
+      "review": null
+    },
+    {
+      "state": "retired",
+      "legacy": {
+        "src/retrieval/bench/upstream.mjs": "9043f16681dd0a59e9a3538d555d1badf60a799c"
+      },
+      "reason": "Commit 8f11fd5 removed it from the JavaScript version, because it ran a website file that nobody had reviewed. The Python runtime loads no JavaScript.",
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/retrieval/bench/corpus.mjs": "d9de6f868a03734f0da3747dc135b717a596711d",
+        "src/retrieval/bench/evaluate.mjs": "cc846376da5b367bf55192f0e4f0fd590724eea7",
+        "src/retrieval/bench/independent.mjs": "ef06a37590d8d9485eea9e42d0c54c751ae588b0",
+        "src/retrieval/bench/local-models.mjs": "17f24cdc4e1089e72a837ab5f13493561e34b3eb",
+        "src/retrieval/bench/scale.mjs": "b11af959fc4aa3170bbfc630fa4ad8b055c11fb9",
+        "src/retrieval/bench/scenarios.mjs": "2137ca6ef86440e93372abc189384f9d03d41b5a",
+        "src/retrieval/code-pool.mjs": "a877fc1b4542e7baf1819f3cf85d2b15c3c4379f",
+        "src/retrieval/command.mjs": "a8870f4993fcd29e0c5ca4f6640cd44cbf779163",
+        "src/retrieval/contradictions.mjs": "ed37b6333ae8565da511c91174ea76446ec60f25",
+        "src/retrieval/filters.mjs": "7956332855904927d0606fa82ab6cc1f62de02fb",
+        "src/retrieval/interface.mjs": "1e837e1bbbc1046eaf6834bc537de242420cb080",
+        "src/retrieval/pack.mjs": "c0c9852566a422dbeecc6f3e83a66b8bce6b0793",
+        "src/retrieval/question.mjs": "8122ff560dde1102e9535086cdf7c280e570b028",
+        "src/retrieval/rank.mjs": "e7abf3ca5a2901ebcd8cc5d4f2853473d18f289c",
+        "src/retrieval/retriever.mjs": "136a704b30b75caebfe79f5bc8503333fe2b1edf",
+        "src/retrieval/vectors.mjs": "0e572046e01ff2a8b7046c8a6446e5e8cd192143",
+        "test/retrieval/code-pool.test.mjs": "dd2a1f8fa4be8a81d95580ef2b7dcf1310aaad0b",
+        "test/retrieval/knowledge.test.mjs": "a269b3ed3b48784b4f2d0b058e369785f67c5d75",
+        "test/retrieval/question.test.mjs": "e10b412b7d91860a7a54d1dded2e6e0ab6dfa371",
+        "test/retrieval/retrieval.test.mjs": "45421853bad193b5d37469b6430e0a04f986f820"
+      },
+      "native": [
+        "native/python/dsi_intelligence/retrieval/bench/corpus.py",
+        "native/python/dsi_intelligence/retrieval/bench/independent.py",
+        "native/python/dsi_intelligence/retrieval/bench/local_models.py",
+        "native/python/dsi_intelligence/retrieval/bench/scale.py",
+        "native/python/dsi_intelligence/retrieval/bench/scenarios.py",
+        "native/python/dsi_intelligence/retrieval/bench/scoring.py",
+        "native/python/dsi_intelligence/retrieval/code_pool.py",
+        "native/python/dsi_intelligence/retrieval/command.py",
+        "native/python/dsi_intelligence/retrieval/contradictions.py",
+        "native/python/dsi_intelligence/retrieval/filters.py",
+        "native/python/dsi_intelligence/retrieval/interface.py",
+        "native/python/dsi_intelligence/retrieval/numbers.py",
+        "native/python/dsi_intelligence/retrieval/pack.py",
+        "native/python/dsi_intelligence/retrieval/question.py",
+        "native/python/dsi_intelligence/retrieval/rank.py",
+        "native/python/dsi_intelligence/retrieval/retriever.py",
+        "native/python/dsi_intelligence/retrieval/text.py",
+        "native/python/dsi_intelligence/retrieval/vectors.py"
+      ],
+      "tests": [
+        "native/python/tests/retrieval/legacy_map.json",
+        "native/python/tests/retrieval/test_code_pool.py",
+        "native/python/tests/retrieval/test_knowledge_retrieval.py",
+        "native/python/tests/retrieval/test_question.py",
+        "native/python/tests/retrieval/test_retrieval.py"
+      ],
+      "differences": [
+        "The Unicode tables are those of Python: 55 characters get another lower case and 37 another normal form than in Node 22.",
+        "A wrong answer of a local model server gives a typed error."
+      ],
+      "review": null
+    }
+  ],
+  "stores": [
+    {
+      "path": "DSI_HOME/research/queue",
+      "native": [
+        "native/python/dsi_intelligence/research/queue.py",
+        "native/python/dsi_intelligence/core/journal.py"
+      ],
+      "tests": [
+        "native/python/tests/test_moved_stores.py",
+        "native/python/tests/research/test_research_parity.py",
+        "native/python/tests/research/test_research_vectors.py"
+      ],
+      "review": null
+    },
+    {
+      "path": "DSI_HOME/verified",
+      "native": [
+        "native/python/dsi_intelligence/memory/store.py",
+        "native/python/dsi_intelligence/core/journal.py"
+      ],
+      "tests": [
+        "native/python/tests/test_moved_stores.py",
+        "native/python/tests/memory/test_memory_parity.py",
+        "native/python/tests/memory/test_memory_vectors.py"
+      ],
+      "review": null
+    },
+    {
+      "path": "DSI_HOME/watermarks",
+      "native": [
+        "native/python/dsi_intelligence/core/journal.py"
+      ],
+      "tests": [
+        "native/python/tests/test_moved_stores.py",
+        "native/python/tests/core/test_core.py"
+      ],
+      "review": null
+    }
+  ]
+}
