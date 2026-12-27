@@ -2,11 +2,11 @@
 
 How to install the native version, move private data, go back, and remove JavaScript. Part of #110. The [decision](../architecture/language-migration.md) says why.
 
-**State today: the native version is not complete.** `python3 migration/ledger.py` shows how far each issue is. Nobody has approved a cutover.
+**State today:** every command and every store has a native version. Six JavaScript files have none, and no part has an independent review. `python3 migration/ledger.py` shows this for each issue. Nobody has approved a cutover.
 
 ## Install
 
-You need Git, Python 3.12 or later, and Rust. Later also Go and uv, when those parts are merged. Node is not needed.
+You need Git, Python 3.12 or later, uv, and the versions of Rust and Go that `native/rust/rust-toolchain.toml` and `native/go/go.mod` name. Node is not needed.
 
 ```
 python3 migration/install.py install --prefix DIR
