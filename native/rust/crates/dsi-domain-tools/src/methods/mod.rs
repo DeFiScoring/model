@@ -5,6 +5,7 @@ pub(crate) mod governance;
 pub(crate) mod lending;
 pub(crate) mod liquidity;
 pub(crate) mod oracle;
+pub(crate) mod shares;
 pub(crate) mod stress;
 
 use dsi_replay::{Error, Result};

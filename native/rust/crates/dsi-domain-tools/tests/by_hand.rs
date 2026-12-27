@@ -238,6 +238,64 @@ fn a_small_question_cannot_ask_for_a_huge_answer() {
 }
 
 #[test]
+fn leaving_a_pool_takes_the_same_part_of_both_tokens() {
+    let pool = json!({ "a": "1000", "b": "4000", "supply": "2000" });
+    let r = result("liquidity.pool_shares", json!({ "pool": pool, "step": { "withdraw": { "shares": "500" } } }));
+    assert_eq!(r, json!({ "shares": "500", "a": "250", "b": "1000", "next": { "a": "750", "b": "3000", "supply": "1500" } }));
+    // 100 is a tenth of one token, and 500 more than a tenth of the other. The scarcer one decides.
+    let r = result("liquidity.pool_shares", json!({ "pool": pool, "step": { "deposit": { "a": "100", "b": "500" } } }));
+    assert_eq!(r, json!({ "shares": "200", "a": "100", "b": "500", "next": { "a": "1100", "b": "4500", "supply": "2200" } }));
+}
+
+#[test]
+fn a_vault_rounds_against_the_caller_and_pays_only_what_it_has() {
+    // 300 assets for 200 shares, without extra decimals: one share is worth 301/201.
+    let v = json!({ "assets": "300", "supply": "200", "offset": 0 });
+    let step = |step: &str, amount: &str| result("shares.vault", json!({ "vault": v, "step": step, "amount": amount }));
+    let pair = |r: Value| (r["assets"].as_str().unwrap().to_owned(), r["shares"].as_str().unwrap().to_owned());
+    let is = |a: &str, s: &str| (a.to_owned(), s.to_owned());
+    // 100*201/301 = 66.8 and 100*301/201 = 149.8.
+    assert_eq!((pair(step("deposit", "100")), pair(step("withdraw", "100"))), (is("100", "66"), is("100", "67")));
+    assert_eq!((pair(step("mint", "100")), pair(step("redeem", "100"))), (is("150", "100"), is("149", "100")));
+    let fees = |step: &str, cash: &str| {
+        run("shares.vault_with_fees", json!({ "vault": v, "entry_fee_bps": "0", "exit_fee_bps": "100", "cash": cash, "step": step, "amount": "100" }))
+    };
+    // 100 and one of fee: 101*201/301 = 67.4.
+    let r = fees("withdraw", "101").unwrap().result;
+    assert_eq!((&r["fee"], &r["shares"]), (&json!("1"), &json!("68")));
+    assert_eq!(fees("withdraw", "100").unwrap_err(), "not_enough_cash");
+    // 149 with the fee inside: 149*100/10100 = 1.5, so 2. Without an entry fee, minting costs what it costs above.
+    let r = fees("redeem", "300").unwrap().result;
+    assert_eq!((&r["fee"], &r["assets"]), (&json!("2"), &json!("147")));
+    let r = fees("mint", "300").unwrap().result;
+    assert_eq!((&r["fee"], &r["assets"]), (&json!("0"), &json!("150")));
+}
+
+#[test]
+fn a_cascade_that_did_not_end_is_only_a_part_of_an_answer() {
+    let q = |size: &str, rounds: u32| {
+        json!({ "price": "100", "shock": "0.2", "oracle": "live", "max_rounds": rounds, "bids": [{ "price": "70", "size": size }],
+            "positions": [{ "units": "10", "debt": "700", "threshold": "0.8", "bonus": "0.1", "close_factor": "0.5" }] })
+    };
+    assert_eq!(partial("stress.forced_selling", q("1", 9), "book_exhausted")["units_unsold"], "61/16");
+    assert_eq!(partial("stress.forced_selling", q("100", 1), "not_converged")["debt_left"], "350");
+    assert_eq!(result("stress.forced_selling", q("100", 9))["status"], "settled");
+}
+
+#[test]
+fn a_seizure_names_only_the_releases_that_were_read() {
+    let q = json!({ "release": "aave-v3.4", "base_decimals": 8, "total_debt_base": "1500000000000", "health_factor_wad": "970000000000000000", "debt_to_cover": "15000000000",
+        "collateral": { "balance": "10000000000000000000", "decimals": 18, "price": "200000000000", "bonus_bps": 10500, "protocol_fee_bps": 1000 },
+        "debt": { "balance": "15000000000", "decimals": 6, "price": "100000000" } });
+    let a = run("lending.aave.seizure", q.clone()).unwrap();
+    assert_eq!((&a.result["outcome"], &a.result["repaid"], &a.result["seized"]), (&json!("liquidated"), &json!("7500000000"), &json!("3937500000000000000")));
+    let read: Vec<&str> = a.receipt["method"]["sources"].as_array().unwrap().iter().map(|s| s["release"].as_str().unwrap()).collect();
+    assert_eq!(read, ["aave-v3.3", "aave-v3.4"]);
+    assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.6"))).unwrap_err(), "unsupported_release");
+    abstains("lending.aave.seizure", put(q, "debt.price", Value::Null), "missing_price");
+}
+
+#[test]
 fn a_wrong_factor_is_an_error_and_not_a_missing_price() {
     // 100 units of debt at 1, and one unit of collateral. With a factor of 80 percent it has to be worth 125.
     let one = json!({ "price": "100000000", "scale": "1000000" });

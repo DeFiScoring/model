@@ -1,6 +1,7 @@
 //! Every calculation that a program may ask for. What is not listed here is refused, and the nearest method is no substitute.
-use crate::methods::{Context, Outcome, chain, exposure, governance, lending, liquidity, oracle, stress};
+use crate::methods::{Context, Outcome, chain, exposure, governance, lending, liquidity, oracle, shares, stress};
 use dsi_finance::release::{AAVE, AAVE_REPOSITORY};
+use dsi_finance::seizure::RELEASES as SEIZURE;
 use dsi_replay::{Error, Result};
 use dsi_risk::mechanics::methods::catalog as mechanics;
 use serde_json::{Value, json};
@@ -20,6 +21,8 @@ pub enum Scope {
 pub enum Rule {
     /// The releases in `dsi-finance`.
     Aave,
+    /// The releases whose seizure was read.
+    AaveSeizure,
     /// Sources of the lending engines.
     Lending(&'static str),
     /// An entry of the catalog of `dsi-risk`.
@@ -90,7 +93,7 @@ const CHAIN: Method = Method { scope: Scope::OneChain, needs_final: false, assum
 const VALUES: Method = Method { numeraire: true, units: "the stated unit of account", ..BASE };
 
 /// All of them, sorted by name.
-pub const METHODS: [Method; 35] = [
+pub const METHODS: [Method; 46] = [
     Method {
         id: "assurance.claim",
         measures: "whether a review still covers the code that runs, and why not",
@@ -204,6 +207,25 @@ pub const METHODS: [Method; 35] = [
         ..VALUES
     },
     Method {
+        id: "exposure.leverage",
+        measures: "loan-to-value, leverage, equity, and the leverage that repeated borrowing approaches",
+        assumptions: &["values are given", "repeated borrowing has no fee and does not move a price"],
+        rule: Rule::Own("dsi-risk: leverage"),
+        independent_reference: Some("measure.leverage"),
+        run: exposure::leverage,
+        ..VALUES
+    },
+    Method {
+        id: "exposure.liquidation_price",
+        measures: "the price of the first asset at which the health factor is one",
+        units: "raw token units with stated decimals, basis points, prices in the stated unit of account",
+        assumptions: &["every other price and the debt stay as they are", "no contract rounding, so the last unit can differ"],
+        rule: Rule::Own("dsi-risk: liquidation-price"),
+        independent_reference: Some("measure.liquidation_price"),
+        run: exposure::liquidation_price,
+        ..VALUES
+    },
+    Method {
         id: "exposure.loan_to_value",
         measures: "debt over collateral",
         units: "raw token units with stated decimals, prices in the stated unit of account",
@@ -258,6 +280,17 @@ pub const METHODS: [Method; 35] = [
         rule: Rule::Aave,
         independent_reference: Some("aave.account"),
         run: lending::aave_accounts,
+        ..LENDING
+    },
+    Method {
+        id: "lending.aave.seizure",
+        measures: "what one liquidation call repays and seizes, or why it reverts",
+        units: "raw token units, prices with the stated decimals, basis points, health factor of 1e18",
+        rounding: "percentages half up, amounts down",
+        assumptions: &["the contract runs the stated release", "health factor and whole debt are what the contract reports", "no efficiency or isolation mode"],
+        rule: Rule::AaveSeizure,
+        independent_reference: Some("aave.seizure"),
+        run: lending::aave_seizure,
         ..LENDING
     },
     Method {
@@ -350,6 +383,46 @@ pub const METHODS: [Method; 35] = [
         ..VALUES
     },
     Method {
+        id: "liquidity.exact_output",
+        measures: "what a pool of two tokens asks for an exact amount out",
+        units: "raw token units",
+        rounding: "down, and then plus one",
+        assumptions: &["fee of 0.3 percent, kept in the pool", "no transfer fee and no rebase"],
+        rule: Rule::Mechanics("amm-constant-product"),
+        run: liquidity::exact_output,
+        ..BASE
+    },
+    Method {
+        id: "liquidity.pool_shares",
+        measures: "shares and tokens of one deposit into a pool of two tokens, or one withdrawal",
+        units: "raw token units and raw shares",
+        rounding: "down",
+        assumptions: &["no protocol fee is due", "no transfer fee and no rebase"],
+        rule: Rule::Mechanics("amm-constant-product"),
+        run: liquidity::pool_shares,
+        ..BASE
+    },
+    Method {
+        id: "liquidity.range_position",
+        measures: "the tokens of one position in a price range",
+        units: "raw token units, square root of the price with 96 binary places",
+        rounding: "down, as on leaving",
+        assumptions: &["one position", "fees that were not collected are not included"],
+        rule: Rule::Mechanics("range-position"),
+        run: liquidity::range_position,
+        ..BASE
+    },
+    Method {
+        id: "liquidity.stable_swap",
+        measures: "a swap in a pool for coins that should trade near one another",
+        units: "raw token units, rates of 10^(36 - decimals), amplification times 100, fees of 1e10",
+        rounding: "as the source: each step down, and one unit held back",
+        assumptions: &["fixed rates", "fixed amplification", "no transfer fee"],
+        rule: Rule::Mechanics("stable-pool"),
+        run: liquidity::stable_swap,
+        ..BASE
+    },
+    Method {
         id: "liquidity.withdrawal_queue",
         measures: "which withdrawal requests a budget pays, in order",
         units: "wei and raw shares, share rate of 1e27, seconds",
@@ -382,11 +455,50 @@ pub const METHODS: [Method; 35] = [
         ..BASE
     },
     Method {
+        id: "shares.staking",
+        measures: "shares of a staking pool for an amount, and its ether for as many shares",
+        units: "wei and raw shares",
+        rounding: "down, and one form up",
+        assumptions: &["the rate is that of the last accepted report", "a loss that is not reported yet is not in it"],
+        rule: Rule::Mechanics("staking-shares"),
+        run: shares::staking,
+        ..BASE
+    },
+    Method {
+        id: "shares.vault",
+        measures: "assets and shares of one step in a vault without a fee",
+        units: "raw asset units and raw shares",
+        rounding: "against the caller: deposit and redeem down, mint and withdraw up",
+        assumptions: &["the vault reports its assets correctly", "no fee"],
+        rule: Rule::Mechanics("vault-shares"),
+        run: shares::vault,
+        ..BASE
+    },
+    Method {
+        id: "shares.vault_with_fees",
+        measures: "the same with fees on entry and exit, and a limit on what can be paid today",
+        units: "raw asset units, raw shares, fees in basis points",
+        rounding: "fee up, and the rest against the caller",
+        assumptions: &["the fees leave the vault", "a real vault can calculate its fee in another way"],
+        rule: Rule::Mechanics("vault-fees"),
+        run: shares::vault_with_fees,
+        ..BASE
+    },
+    Method {
         id: "stress.clearing",
         measures: "who cannot pay after a loss, and which defaults others caused",
         assumptions: &["no default costs", "creditors share in proportion to what they are owed", "one clearing date"],
         rule: Rule::Own("dsi-risk: counterparty.clearing"),
         run: stress::clearing,
+        ..VALUES
+    },
+    Method {
+        id: "stress.forced_selling",
+        measures: "a cascade in one asset in which liquidators sell at any price",
+        assumptions: &["liquidators also sell at a loss", "bids are used once and never refilled", "no probability"],
+        rule: Rule::Own("dsi-risk: forced-selling"),
+        independent_reference: Some("stress.cascade"),
+        run: stress::forced_selling,
         ..VALUES
     },
     Method {
@@ -444,7 +556,10 @@ impl Method {
     /// When a catalog of the engines is damaged or has lost an entry.
     pub fn sources(&self) -> Result<Vec<Value>> {
         Ok(match self.rule {
-            Rule::Aave => AAVE.iter().map(|r| json!({ "release": r.id, "repository": AAVE_REPOSITORY, "commit": r.commit, "tag": r.tag })).collect(),
+            Rule::Aave | Rule::AaveSeizure => {
+                let read = AAVE.iter().filter(|r| self.rule == Rule::Aave || SEIZURE.contains(&r.id));
+                read.map(|r| json!({ "release": r.id, "repository": AAVE_REPOSITORY, "commit": r.commit, "tag": r.tag })).collect()
+            }
             Rule::Lending("comet") => {
                 let at = |path| file("https://github.com/compound-finance/comet", "f766f51583c23acc33b2a7824654ef2029a96804", path, "2026-12-25");
                 vec![at("CometWithExtendedAssetList.sol"), at("CometCore.sol")]

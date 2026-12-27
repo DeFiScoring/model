@@ -8,7 +8,7 @@ A specialist sends a typed question. The Rust authority decides whether the sess
 
 | Command | Purpose |
 |---|---|
-| `dsi-domain-tools methods` | The catalogue as JSON: 35 methods with units, rounding, assumptions and sources, and the list of what is not supported |
+| `dsi-domain-tools methods` | The catalogue as JSON: 46 methods with units, rounding, assumptions and sources, and the list of what is not supported |
 | `dsi-domain-tools pin` | The entry of this program for the tools file of the authority |
 | `dsi-domain-tools serve --state DIR --anchor DIR --policy FILE --tools FILE` | Answers `methods` and `calculate` over [version 1 of the process protocol](../../../../migration/contracts/README.md) |
 
@@ -57,12 +57,12 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 
 | Reference | Written by | Cases through this program |
 |---|---|---|
-| `oracle.v1.jsonl` | Independent Python of #125 | 513 of 700, in 10 families. 187 cases of 4 families have no engine yet (#215) |
-| `risk-reference.v1.jsonl` | Independent Python of #112 | 480 of 924, the 8 kinds that this program offers |
+| `oracle.v1.jsonl` | Independent Python of #125 | All 700, in 14 families |
+| `risk-reference.v1.jsonl` | Independent Python of #112 | 840 of 924, in 14 of 17 kinds. The others are statistics and one protocol fee, which have no method |
 | `tapes.v1.jsonl`, `assurance.v1.jsonl` | Recorded answers of the replaced code | Every tape without a refused message, also in two halves with a restart; every register question that has one time |
 | `tests/by_hand.rs` | Worked out by hand from the rule | One or more cases for each other method |
 
-`tests/contract.rs` covers what is refused, `tests/service.rs` the real program with a real authority.
+[COVERAGE.md](COVERAGE.md) has one row for each method. `tests/contract.rs` covers what is refused, `tests/service.rs` the real program with a real authority.
 
 ## Speed
 
@@ -73,6 +73,9 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 | Swap in a pool | 1 | 0.06 ms | | 5 MiB |
 | Look-through | 1000 holdings | 2.2 ms | 4.2 ms | 8 MiB |
 | Liquidation cascade | 200 accounts | 4.7 ms | 9.8 ms | 8 MiB |
+| Forced selling | 200 accounts | 3.9 ms | 7.1 ms | 9 MiB |
+| Seizure of one position | 1 | 0.02 ms | | 9 MiB |
+| Price of liquidation | 200 assets | 0.6 ms | 1.3 ms | 9 MiB |
 | Clearing of debts | 40 nodes | 0.8 ms | 1.8 ms | 8 MiB |
 | Replay with reorganizations | 1000 blocks | 15 ms | 34 ms | 24 MiB, then 42 MiB |
 
@@ -90,6 +93,6 @@ This is the release program after `strip`. With its debug information it is 62 M
 
 ## What is missing
 
-- The four families without an engine: Aave seizure, leverage, liquidation price, and the cascade in which liquidators sell at a loss. The methods in the `unsupported` list of the catalogue. All of it is #215.
+- What [COVERAGE.md](COVERAGE.md) lists under `No method`, with the reason for each.
 - The estimators of `dsi-risk` (volatility, tails, correlation) are not offered. They use floating point, and they belong to the laboratory of the specialists.
 - No independent person has reviewed this crate.
