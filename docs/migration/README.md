@@ -2,7 +2,7 @@
 
 How to install the native version, move private data, go back, and remove JavaScript. Part of #110. The [decision](../architecture/language-migration.md) says why.
 
-**State today: the native version is not complete.** `python3 migration/ledger.py` shows how far each issue is, and [the register](register.md) lists every file that is left. Nobody has approved a cutover.
+**State today:** every command and every store has a native version. Six JavaScript files have none, and no part has an independent review. `python3 migration/ledger.py` shows this for each issue, and [the register](register.md) lists every file that is left. Nobody has approved a cutover.
 
 ## Install
 
