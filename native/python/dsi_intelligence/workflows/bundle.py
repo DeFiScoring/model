@@ -18,7 +18,7 @@ Files = Mapping[str, bytes]
 SCHEMA = "dsi.workflow-bundle.v1"
 MANIFEST = "manifest.json"
 _ALWAYS = frozenset({"request.json", "cohort.json", "record.json", "report.json", "evidence.json", "receipts.json", "evaluation-request.json"})
-NAMES = _ALWAYS | {"calculation.ndjson"}
+NAMES = _ALWAYS | {"calculation.ndjson", "specialist.json"}
 
 
 def as_bytes(value: Any) -> bytes:

@@ -198,7 +198,8 @@ func TestReviewsWithTheRealService(t *testing.T) {
 	equal(t, len(judge(objection, fresh).Objections), 0)
 }
 
-// The real policy has no operation for the effects of the lifecycle, so the first one stops the workflow for a person.
+// The real policy wants the role that submits and the signature of a person for each effect. The engine has neither yet, so the first one
+// stops the workflow for a person.
 func TestTheRealServiceLetsNoEffectOut(t *testing.T) {
 	t.Parallel()
 	s := withService(t)
@@ -217,7 +218,7 @@ func TestTheRealServiceLetsNoEffectOut(t *testing.T) {
 	}
 	v := k.view(l)
 	equal(t, []any{v.State, len(k.w.GitHub.Effects())}, []any{"escalated", 0})
-	equal(t, v.Reason, "operation_unknown")
+	equal(t, v.Reason, "operation_not_allowed")
 	s.w.Halt()
 	if err := s.a.Check(t.Context(), bridge.Grant{ID: "none"}); wire.CodeOf(err) != "halted" {
 		t.Error(err)

@@ -15,15 +15,8 @@ use dsi_replay::rational::Rat;
 use dsi_replay::{Error, Result};
 use dsi_risk::cascade::{Outcome, Scenario};
 use dsi_risk::exposure::{Concentration, Holding as Held, Wraps, concentration, look_through};
+use dsi_risk::measures;
 use serde_json::{Value, json};
-
-/// Families without an engine, and why.
-pub const UNSUPPORTED: [(&str, &str); 4] = [
-    ("aave.seizure", "no seizure in this engine"),
-    ("measure.leverage", "no leverage of one account in this engine"),
-    ("measure.liquidation_price", "only a search on the integers of one market"),
-    ("stress.cascade", "liquidators of this engine do not sell at a loss"),
-];
 
 fn uint(v: &Value) -> Result<U256> {
     U256::parse(v.as_str().unwrap_or_default())
@@ -218,8 +211,38 @@ fn break_even(q: &Value) -> Result<Value> {
     )
 }
 
+fn typed<T: serde::de::DeserializeOwned>(v: Value) -> Result<T> {
+    serde_json::from_value(v).map_err(|e| Error::usage("malformed_input").with(e.to_string()))
+}
+fn json_of(v: &impl serde::Serialize) -> Result<Value> {
+    serde_json::to_value(v).map_err(|e| Error::usage("result_not_json").with(e.to_string()))
+}
+fn seizure(q: &Value) -> Result<Value> {
+    json_of(&dsi_finance::seizure::seizure(&typed(q.clone())?)?)
+}
+fn leverage(q: &Value) -> Result<Value> {
+    json_of(&measures::leverage(&rat(&q["collateral_value"])?, &rat(&q["debt_value"])?, &rat(&q["ltv"])?)?)
+}
+fn fall_to_liquidation(q: &Value) -> Result<Value> {
+    let legs: Vec<measures::Leg> = typed(q["legs"].clone())?;
+    json_of(&measures::liquidation_price(&legs, &rat(&q["debt_value"])?)?)
+}
+fn forced_selling(q: &Value) -> Result<Value> {
+    let mut scenario = q.clone();
+    scenario["bids"] = many(&q["bids"], |b| Ok(json!({"price": b[0], "size": b[1]})))?.into();
+    // The reference says `market` for a feed that this engine calls live.
+    scenario["oracle"] = if q["oracle"] == "market" {
+        "live".into()
+    } else if q["oracle"] == "live" {
+        Value::Null
+    } else {
+        q["oracle"].clone()
+    };
+    json_of(&dsi_risk::forced_selling::forced_selling(&typed(scenario)?)?)
+}
+
 /// Codes that mean: the input is valid, but it gives no number.
-const NO_NUMBER: [&str; 6] = ["u256_overflow", "missing_price", "quote_is_zero", "scale_below_one", "unknown_part", "nothing_held"];
+const NO_NUMBER: [&str; 7] = ["unsupported_release", "u256_overflow", "missing_price", "quote_is_zero", "scale_below_one", "unknown_part", "nothing_held"];
 
 /// The line `dsi.finance-result/1` for one line `dsi.finance-case/1`.
 ///
@@ -231,12 +254,9 @@ pub fn answer(case: &Value) -> Result<Value> {
         return Err(Error::usage("case_changed"));
     }
     let mut out = json!({"schema": "dsi.finance-result/1", "id": case["id"], "input_digest": case["input_digest"]});
-    if let Some((_, why)) = UNSUPPORTED.iter().find(|(f, _)| *f == family) {
-        out["unsupported"] = (*why).into();
-        return Ok(out);
-    }
     let engine = match family {
         "aave.account" => aave,
+        "aave.seizure" => seizure,
         "comet.account" => comet_account,
         "comet.accrue" => comet_accrue,
         "comet.first_safe_price" => comet_first_safe,
@@ -245,6 +265,9 @@ pub fn answer(case: &Value) -> Result<Value> {
         "morpho.liquidate" => morpho_liquidate,
         "morpho.oracle_price" => morpho_price,
         "measure.exposure" => exposure,
+        "measure.leverage" => leverage,
+        "measure.liquidation_price" => fall_to_liquidation,
+        "stress.cascade" => forced_selling,
         "stress.break_even_cascade" => break_even,
         _ => return Err(Error::usage("unknown_family")),
     };

@@ -21,7 +21,7 @@ from ..core.errors import DsiError, fail
 from ..core.kit import has_exactly
 from ..core.strict import parse
 from .bundle import as_bytes
-from .calculation import Calculation, Calculator, items_of
+from .calculation import Calculation, items_of
 from .request import Cohort, check_cohort, check_request
 
 Json = dict[str, Any]
@@ -43,10 +43,10 @@ _LIMITATIONS = (
 
 @dataclass(frozen=True)
 class Parts:
-    """What a run works with. source_at(time) opens the approved research and code."""
+    """What a run works with. source_at(time) opens the approved research and code. calculator: a Calculator, or DomainPrograms."""
 
     source_at: Callable[[str], Any]
-    calculator: Calculator
+    calculator: Any
     revision_time: str
     environment: Json
     #: The settings of the search, for whoever repeats it.
@@ -91,7 +91,7 @@ class Replay(Tape):
         super().__init__(lambda: next(times, None) or fail("drift", "more_steps_than_recorded"), reply if record["has_model"] else None)
 
 
-class _Source:
+class Source:
     """The passages that retrieval found, with the results of the calculation. Each side checks its own citations."""
 
     def __init__(self, research: Any, found: Json, computed: Sequence[Json]) -> None:
@@ -104,7 +104,7 @@ class _Source:
         return {"items": self.items, "gaps": self._gaps}
 
     def verify(self, citation: Mapping[str, Any], text: str, *, as_of: str | None = None) -> str | None:
-        if citation["kind"] == "document" and citation["source_id"].startswith("calculation."):
+        if citation["kind"] == "document" and citation["source_id"].startswith(("calculation.", "computation.")):
             return None if self._computed.get(digest(citation)) == text else "citation_not_from_this_result"
         return self._research.verify(citation, text, as_of=as_of)
 
@@ -115,7 +115,13 @@ class _Source:
             if any(self.verify(c, self._text.get(digest(e["citations"]), ""), as_of=as_of) is not None for c in e["citations"])]
 
 
-class _Run:
+class Run:
+    """One run of the steps. domain.py replaces the input, the calculation and the specialist."""
+
+    schema = REPORT
+    #: The field of the request that pins the input.
+    pinned = "cohort"
+
     def __init__(self, request: Json, cohort: bytes, parts: Parts, tape: Tape, signal: CancelToken) -> None:
         self.request, self.data, self.parts, self.tape, self.signal = request, cohort, parts, tape, signal
         self.at = tape.now()
@@ -123,10 +129,11 @@ class _Run:
         self.cohort: Cohort | None = None
         self.calculation: Calculation | None = None
         self.items: list[Json] = []
-        self.source: _Source | None = None
+        self.source: Source | None = None
         self.gaps: list[str] = []
         self.answer: Json | None = None
         self.status, self.reason = "failed", "not_finished"
+        self.role = SPECIALISTS[request["specialist"]]["profile"] if request["specialist"] in SPECIALISTS else ""
 
     def _end(self, step: str, status: str, code: str | None) -> None:
         self.steps[step].update(status=status, code=code)
@@ -189,27 +196,42 @@ class _Run:
         self.items = items_of(self.calculation, self.cohort, at=self.at)
 
     async def _answer(self, token: CancelToken) -> None:
-        r = self.request
-        self.source = _Source(self._research, self._found, self.items)
-
         async def infer(**request: Any) -> Json:
             return await self.tape.infer(signal=token, **request)
 
-        query = {k: r[k] for k in ("question", "repo", "revision", "release", "as_of")}
         ctx = {"started_at": self.at, "clock": self.tape.now, "revision_time": self.parts.revision_time, "environment": self.parts.environment}
-        self.answer = await answer_as(r["specialist"], query, source=self.source, infer=infer if self.tape.has_model else None, ctx=ctx)
+        self.answer = await self._ask(infer if self.tape.has_model else None, ctx)
         if self.answer["status"] != "answered":
             why = self.answer["abstention_reason"]
             self._end("answer", "refused" if why in _DENIED else "failed" if why.startswith("inference_") else "abstained", why)
+
+    async def _ask(self, infer: Any, ctx: Json) -> Json:
+        r = self.request
+        self.source = Source(self._research, self._found, self.items)
+        query = {k: r[k] for k in ("question", "repo", "revision", "release", "as_of")}
+        return await answer_as(r["specialist"], query, source=self.source, infer=infer, ctx=ctx)
+
+    def _forget(self) -> None:
+        self.answer, self.tape.replies = None, []
 
     async def _recheck(self, _: CancelToken) -> None:
         """A passage can be withdrawn while the model writes. Then the claims go, and not only the passage."""
         assert self.source and self.answer
         if self.source.withdrawn(self.answer["evidence"], as_of=self.request["as_of"]):
-            self.answer, self.tape.replies = None, []
+            self._forget()
             fail("refused", "evidence_withdrawn")
 
     # --- the report -------------------------------------------------------------------------------------------------------
+
+    def _more(self) -> Json:
+        """What another form of the report adds to it."""
+        return {}
+
+    def _answer_receipts(self) -> list[Json]:
+        return [self.answer["receipt"]] if self.answer else []
+
+    def _prompt(self) -> str:
+        return digest([build_messages("", [], self.role), output_schema()])
 
     def files(self) -> dict[str, bytes]:
         r, c, a = self.request, self.calculation, self.answer
@@ -218,12 +240,13 @@ class _Run:
             {"evidence": x["evidence"], "gives": "calculation" if x["evidence"]["kind"] == "computation" else "source",
              "text": x["text"] if x["evidence"]["kind"] == "computation" else None}
             for x in shown]
-        run = a["model_run"] if a else None
+        run, more = a["model_run"] if a else None, self._more()
         meaning = {
+            **more,
             "status": self.status, "reason": self.reason, "gaps": self.gaps, "calculation": c.result_digest if c else None, "claims": a["claims"] if a else [],
             "evidence": [[x["evidence"][k] for k in ("id", "kind", "trust", "classification", "content_digest")] for x in evidence]}
         report = {
-            "schema": REPORT, "request": digest(r), "question": r["question"], "specialist": r["specialist"], "repo": r["repo"], "revision": r["revision"],
+            "schema": self.schema, "request": digest(r), "question": r["question"], "specialist": r["specialist"], "repo": r["repo"], "revision": r["revision"],
             "release": r["release"], "as_of": r["as_of"], "started_at": self.at, "status": self.status, "reason": self.reason,
             "steps": list(self.steps.values()), "gaps": self.gaps, "cohort": self.cohort.shown() if self.cohort else None,
             "calculation": None if c is None else {
@@ -232,13 +255,12 @@ class _Run:
                 "evidence": [x["evidence"]["id"] for x in self.items]},
             "answer": a, "evidence_digest": digest(evidence), "semantic_digest": digest(meaning),
             "qualification": {
-                "model": "none" if run is None else "unqualified", "model_digest": (run or {}).get("model_digest"), "data": r["cohort"]["data"],
+                "model": "none" if run is None else "unqualified", "model_digest": (run or {}).get("model_digest"), "data": r[self.pinned]["data"],
                 "stand_ins": ["model"] if (run or {}).get("synthetic") else [], "use": "development_only",
                 "read_by_a_person": False, "independently_evaluated": False, "authorizes": []},
-            "limitations": list(_LIMITATIONS),
+            "limitations": list(_LIMITATIONS), **more,
         }
-        receipts = [x for x in (self._calculation_receipt(), a["receipt"] if a else None, self._receipt(report)) if x]
-        author = SPECIALISTS[r["specialist"]]["profile"]
+        receipts = [x for x in (self._calculation_receipt(), *self._answer_receipts(), self._receipt(report)) if x]
         evaluation = {
             "schema": EVALUATION, "report": digest(report), "semantic_digest": report["semantic_digest"], "request": digest(r),
             "specialist": r["specialist"], "status": "not_run",
@@ -246,7 +268,7 @@ class _Run:
                 "status": self.status, "answer": digest(a) if a else None, "calculation": c.result_digest if c else None,
                 "model_digest": report["qualification"]["model_digest"], "program_sha256": c.program_sha256 if c else None},
             "candidate": self._candidate(),
-            "authors": [{"id": "model.local", "role": author, "kind": "model"}, dict(_TOOL)], "evaluator_must_not_be_an_author": True,
+            "authors": [{"id": "model.local", "role": self.role, "kind": "model"}, dict(_TOOL)], "evaluator_must_not_be_an_author": True,
         }
         out = {
             "request.json": as_bytes(r), "cohort.json": self.data, "record.json": as_bytes(self.tape.record()), "report.json": as_bytes(report),
@@ -257,14 +279,13 @@ class _Run:
     def _candidate(self) -> Json:
         """What an evaluator has to pin. A part that nobody fixed here says why, so that nobody takes it as fixed."""
         r, search = self.request, self.parts.retriever
-        role = SPECIALISTS[r["specialist"]]["profile"]
         known = lambda value: {"value": value, "absent": None}
         absent = lambda reason: {"value": None, "absent": reason}
         by_backend = absent("set_by_the_backend_file" if self.tape.has_model else "no_model")
         return {
             "retriever_revision": absent("program_does_not_know_its_commit"),
             "retriever_config": absent("not_given") if search is None else known(digest(dict(search))),
-            "prompt": known(digest([build_messages("", [], role), output_schema()])), "model_tools": known(digest([])),
+            "prompt": known(self._prompt()), "model_tools": known(digest([])),
             "frozen_at": absent("not_frozen_before_the_run"),
             "budget": {"answer_ms": known(r["limits"]["answer_ms"]), "calls": by_backend, "tokens": by_backend, "context_tokens": by_backend}}
 
@@ -283,7 +304,7 @@ class _Run:
         checks = [_check(f"check.{s['step'].replace('_', '-')}", said.get(s["status"], "failed")) for s in self.steps.values()]
         inputs = [digest(self.request), sha256(self.data), *([self.calculation.program_sha256] if self.calculation else [])]
         return self._signed("workflow", "packet", digest(report), checks, {
-            "author": {"id": "model.local", "role": SPECIALISTS[self.request["specialist"]]["profile"], "kind": "model"},
+            "author": {"id": "model.local", "role": self.role, "kind": "model"},
             "input_digests": list(dict.fromkeys(inputs)), "output_digests": [digest(report), report["semantic_digest"]], "limitations": list(_LIMITATIONS)})
 
     def _signed(self, name: str, kind: str, subject: str, checks: list[Json], more: Json) -> Json:
@@ -304,6 +325,6 @@ async def run_workflow(request: Any, cohort: bytes, *, parts: Parts, tape: Tape,
     """The files of one report. Only a malformed request raises: every other end is a report that names the step and the reason."""
     # A copy, so that nobody changes the request while it runs.
     r = check_request(parse(canonical(request).encode()))
-    run = _Run(r, cohort, parts, tape, signal or CancelToken())
+    run = Run(r, cohort, parts, tape, signal or CancelToken())
     await run.go()
     return run.files()

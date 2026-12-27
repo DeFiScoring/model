@@ -23,10 +23,13 @@ from ..core.git import commit_time, resolve_commit
 from ..core.state import store_dir
 from ..core.strict import parse
 from ..core.times import iso
+from ..domain_tools.client import connect
 from ..retrieval.retriever import DEFAULTS as RETRIEVER
 from ..telemetry.command import switch_file
 from . import bundle
 from .calculation import AnomalyReplay
+from .domain import SCHEMA as DOMAIN
+from .domain import DomainPrograms, check_domain_request, run_domain
 from .flow import Parts, Replay, Tape, run_workflow
 from .request import MAX_COHORT, check_request
 
@@ -43,6 +46,21 @@ def _file(name: str, most: int, code: str) -> bytes:
     return data if len(data) <= most else fail("refused", code)
 
 
+def _checked(r: Any, given: Mapping[str, Any]) -> Json:
+    """The request, when the option for its program is there and the other one is not."""
+    domain = isinstance(r, dict) and r.get("schema") == DOMAIN
+    r = check_domain_request(r) if domain else check_request(r)
+    if (given.get("domain-tools") is not None, given.get("calculator") is not None) != (domain, not domain):
+        fail("usage", "options_do_not_fit", "--domain-tools for a request of version 2, --calculator for version 1")
+    return r
+
+
+def _calculator(r: Json, given: Mapping[str, Any]) -> Any:
+    if r["schema"] == DOMAIN:
+        return DomainPrograms(lambda role, ms: connect(given["domain-tools"], role=role, deadline_ms=ms))
+    return AnomalyReplay(os.path.abspath(given["calculator"]))
+
+
 def _parts(r: Json, given: Mapping[str, Any], *, env: Mapping[str, str], clock: Callable[[], float]) -> Parts:
     clone = given.get("website") or env.get("DSI_WEBSITE_REPO")
     if not clone:
@@ -56,7 +74,7 @@ def _parts(r: Json, given: Mapping[str, Any], *, env: Mapping[str, str], clock: 
             knowledge_file=given.get("knowledge"), env=env, clock=clock, now=now)
 
     environment = {"platform": sys.platform, "runtime": f"python {platform.python_version()}", "isolation": "none", "network": "unverified"}
-    return Parts(source_at, AnomalyReplay(os.path.abspath(given["calculator"])), iso(commit_time(clone, r["revision"])), environment, RETRIEVER)
+    return Parts(source_at, _calculator(r, given), iso(commit_time(clone, r["revision"])), environment, RETRIEVER)
 
 
 def _show(id: str, files: Mapping[str, bytes], io: Any, *, json: bool) -> int:
@@ -73,7 +91,7 @@ def _show(id: str, files: Mapping[str, bytes], io: Any, *, json: bool) -> int:
 
 
 async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str, str], clock: Callable[[], float], provider: Any) -> int:
-    r = check_request(parse(_file(name, 1024 * 1024, "unreadable_request")))
+    r = _checked(parse(_file(name, 1024 * 1024, "unreadable_request")), given)
     cohort, root = _file(given["cohort"], MAX_COHORT, "unreadable_cohort"), store_dir("receipts", env) / "workflows"
     if given.get("authority") and not given.get("backend"):
         fail("usage", "authority_needs_a_backend")
@@ -90,7 +108,8 @@ async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str
         with suppress(RuntimeError, ValueError):
             for s in (signal.SIGINT, signal.SIGTERM):
                 loop.add_signal_handler(s, token.cancel)
-        files = await run_workflow(r, cohort, parts=parts, tape=Tape(lambda: iso(clock()), backend.infer if backend else None), signal=token)
+        go = run_domain if r["schema"] == DOMAIN else run_workflow
+        files = await go(r, cohort, parts=parts, tape=Tape(lambda: iso(clock()), backend.infer if backend else None), signal=token)
     finally:
         with suppress(RuntimeError, ValueError):
             for s in (signal.SIGINT, signal.SIGTERM):
@@ -104,10 +123,10 @@ async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str
 
 async def _replay(id: str, given: Mapping[str, Any], io: Any, *, root: Path, env: Mapping[str, str], clock: Callable[[], float]) -> int:
     old = bundle.read(root, id)
-    r, tape = check_request(loads(old["request.json"])), Replay(loads(old["record.json"]))
+    r, tape = _checked(loads(old["request.json"]), given), Replay(loads(old["record.json"]))
     if loads(old["report.json"])["status"] in ("cancelled", "failed"):
         fail("refused", "run_did_not_finish")
-    files = await run_workflow(r, old["cohort.json"], parts=_parts(r, given, env=env, clock=clock), tape=tape)
+    files = await (run_domain if r["schema"] == DOMAIN else run_workflow)(r, old["cohort.json"], parts=_parts(r, given, env=env, clock=clock), tape=tape)
     report, differs = loads(files["report.json"]), sorted(n for n in {*old, *files} if old.get(n) != files.get(n))
     result = {"bundle": id, "same": not differs, "differs": differs, "status": report["status"], "reason": report["reason"]}
     if given.get("json"):
