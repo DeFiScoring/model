@@ -483,5 +483,9 @@ fn without_a_known_distance_nobody_disagrees_and_two_movers_need_no_excuse() {
 fn a_source_with_too_little_history_does_not_contradict_one_with_the_same_level() {
     let mut h = flat(&FIVE[..2]);
     h.feed("feed.b").sufficient = false;
-    assert!(!h.kinds().contains(&"unknown/conflicting_sources".to_owned()), "{:?}", h.kinds());
+    let v = h.say();
+    assert_eq!((h.kinds(), valid(&v)), (NONE.map(str::to_owned).to_vec(), Some(("feed.a", 0))));
+    // Another level is a contradiction, and then neither value stands.
+    shift(&mut h, "feed.b", USUAL + 1);
+    assert_eq!(valid(&h.say()), None);
 }

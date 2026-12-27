@@ -225,7 +225,8 @@ fn repeats_and_corrections_are_counted() {
         [later(named(&o, ".again"), 1_000), later(fix(&o, 1), 2_000)].map(Draft::Observation)
     };
     let got = run(&add(&x, more(20).into_iter().chain(more(30)))).stats;
-    assert_eq!((got.repeats - first.repeats, got.corrections - first.corrections, got.applied - first.applied), (2, 2, 4));
+    assert_eq!((first.repeats, first.corrections), (0, 0));
+    assert_eq!((got.repeats, got.corrections, got.applied - first.applied), (2, 2, 4));
 }
 #[test]
 fn a_correction_of_the_oldest_retained_tick_is_recomputed_in_full() {
