@@ -75,7 +75,19 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | 16 score reports: five sets with the port and the simple rule, the third set with four other methods, and the comparison of estimators | Every digest is the same |
 | Finality study: 7 rhythms, 8 kinds and 6 seeds, 336 tapes | The same JSON. Digest `1f2c32606132076dc615870255342b0adb058dc1aa097bfc8bbeeba39a071247` |
 
-A release build checks all 862 outputs and both main reports. A debug build, as in CI, takes the first seed of each family, prints how many it checked, and skips the reports. Run the whole check with `cargo test --release --locked -p dsi-anomaly`.
+A release build checks all 862 outputs and both main reports. A debug build, as in CI, takes the first seed of each family, prints how many it checked, and skips the reports. Run the whole check in `native/rust`:
+
+```bash
+cargo test --release --locked -p dsi-anomaly --no-fail-fast -- --show-output > anomaly.log
+```
+
+A debug run is green too, so read the log with the evaluator, in `native/python/eval`. Exit 1 means that a set, family, output, report or test is missing or differs, or that it was a debug build. The summary is JSON.
+
+```bash
+python3 -m dsi_eval.benchmarks.anomaly_run ../../rust/anomaly.log --revision "$(git rev-parse HEAD)" --toolchain "$(rustc --version)" --seconds 0
+```
+
+It covers 10 of the 16 reports. The four other methods on the third set, the comparison of estimators and the finality study need the programs in `examples/`. The summary lists them as `unrun`.
 
 ### Scores
 
