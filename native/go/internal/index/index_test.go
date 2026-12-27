@@ -811,6 +811,39 @@ func TestImpactCountsWhatTheConfidenceLeftOut(t *testing.T) {
 	}
 }
 
+// evaluationPaths is the list that the Python readers are tested with, too.
+type evaluationPaths struct {
+	Schema  string   `json:"schema"`
+	Comment string   `json:"comment"`
+	Held    []string `json:"held"`
+	Open    []string `json:"open"`
+}
+
+func TestTheSharedListOfEvaluationPaths(t *testing.T) {
+	t.Parallel()
+	own, err := os.ReadFile("testdata/evaluation-paths.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The original belongs to #120. Until that is in this checkout there is nothing to compare.
+	if theirs, err := os.ReadFile("../../../python/tests/fixtures/evaluation-paths.v1.json"); err == nil && string(theirs) != string(own) {
+		t.Error("the Python tests have another list")
+	}
+	var v evaluationPaths
+	if err := wire.Decode(own, &v); err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Held) < 47 || len(v.Open) < 17 {
+		t.Fatal("the list is too short")
+	}
+	for _, p := range v.Held {
+		same2(t, p, reasonFor(t, p), "restricted-heldout")
+	}
+	for _, p := range v.Open {
+		same2(t, p, reasonFor(t, p), "")
+	}
+}
+
 func TestPlacesOfEvaluationAnswers(t *testing.T) {
 	t.Parallel()
 	for _, p := range []string{"evals/a.js", "eval/a.js", "test/evals/a.js", "pkg/evaluation/a.js", "packages/core/evals/a.js", "src/answers/a.json", "x/answer_key/a.json", "x/answer_key.json", "x/answer-key-2.json", "x/answer-keys"} {
