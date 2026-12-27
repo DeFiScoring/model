@@ -349,6 +349,10 @@ fn staging(kind: &str) -> Result<String> {
     let me = host::process_identity(std::process::id()).ok_or_else(|| refusal("process_identity_unavailable", ""))?;
     Ok(format!("new-{kind}-{}-{}-{}", me["pid"], me["start"].as_str().unwrap_or_default(), random_hex::<6>()?))
 }
+fn is_staging(name: &str) -> bool {
+    let part: Vec<&str> = name.split('-').collect();
+    matches!(part.as_slice(), ["new", _, pid, _, end] if pid.parse::<u32>().is_ok() && is_name(end, "", 12))
+}
 fn staging_is_alive(name: &str) -> bool {
     let part: Vec<&str> = name.split('-').collect();
     let [_, _, pid, start, _] = part.as_slice() else { return false };
@@ -379,13 +383,20 @@ fn names(dir: &Path) -> Result<Vec<String>> {
 fn is_name(name: &str, prefix: &str, digits: usize) -> bool {
     name.strip_prefix(prefix).is_some_and(|h| h.len() == digits && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
-/// Removes what crashed supervisors left. Jobs of live supervisors are kept.
-fn sweep(dir: &Path) -> Result<Swept> {
+/// What is on the host for this state folder. An operator can ask without a qualified runner.
+pub fn leftovers(dir: &Path) -> Result<Leftovers> {
+    let jobs = names(&dir.join("jobs"))?;
+    let cgroups = host::list_cgroups().into_iter().filter(|id| jobs.contains(id)).collect();
+    Ok(Leftovers { mounts: host::mounts_under(dir), cgroups, jobs })
+}
+/// Removes what crashed supervisors left. Jobs of live supervisors are kept. An operator can ask without a qualified
+/// runner. A folder without `jobs` is refused, and only names that a runner gives are touched.
+pub fn sweep(dir: &Path) -> Result<Swept> {
     let mut out = Swept::default();
     let jobs = dir.join("jobs");
     for id in names(&jobs)? {
         let at = jobs.join(&id);
-        if id.starts_with("new-") {
+        if is_staging(&id) {
             if !staging_is_alive(&id) {
                 remove_job(&id, &at)?;
             }
@@ -403,7 +414,7 @@ fn sweep(dir: &Path) -> Result<Swept> {
     }
     for name in names(dir)? {
         let at = dir.join(&name);
-        let dead = if name.starts_with("new-") {
+        let dead = if is_staging(&name) {
             !staging_is_alive(&name)
         } else {
             is_name(&name, "runner-", 12) && !owner_of(&at, "owner.json").is_some_and(|o| host::is_alive(&o))
@@ -612,9 +623,7 @@ impl Runner {
     }
     /// What is on the host for this state folder.
     pub fn leftovers(&self) -> Result<Leftovers> {
-        let jobs = names(&self.dir.join("jobs"))?;
-        let cgroups = host::list_cgroups().into_iter().filter(|id| jobs.contains(id)).collect();
-        Ok(Leftovers { mounts: host::mounts_under(&self.dir), cgroups, jobs })
+        leftovers(&self.dir)
     }
 
     // ------------------------------------------------------------- execution

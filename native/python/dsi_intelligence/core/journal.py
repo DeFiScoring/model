@@ -20,6 +20,32 @@ from .state import private_dir, state_root
 START = "0" * 64
 
 
+def read_journal(file: Path, mark: Path) -> tuple[list[Any], str, int]:
+    """(events, digest of the last one, length of the confirmed bytes), checked against the watermark. It writes nothing."""
+    seen = loads(mark.read_bytes()) if mark.exists() else None
+    raw = file.read_bytes() if file.exists() else b""
+    # A crash during a write leaves a last line without its newline. That entry was never confirmed.
+    whole = raw[: raw.rfind(b"\n") + 1]
+    entries, head = [], START
+    for i, line in enumerate(whole.split(b"\n")[:-1]):
+        try:
+            e = loads(line.decode("utf-8"))
+            good = e["seq"] == i and e["prev"] == head and digest({k: e[k] for k in ("seq", "prev", "event")}) == e["digest"]
+        except (ValueError, KeyError, TypeError):
+            good = False
+        if not good:
+            refuse("journal_corrupt")
+        head = e["digest"]
+        entries.append(e["event"])
+        if seen and seen["count"] == i + 1 and seen["head"] != head:
+            refuse("journal_forked")
+    if seen is None and entries:
+        refuse("watermark_missing")
+    if seen and seen["count"] > len(entries):
+        refuse("journal_behind_watermark", "this copy is older than the last confirmed entry")
+    return entries, head, len(whole)
+
+
 class Journal:
     def __init__(self, *, dir: str | Path, watermark: str | Path, faults: Callable[[str], None] = lambda _: None) -> None:
         self._root, self._mark = state_root({"DSI_HOME": str(dir)}), state_root({"DSI_HOME": str(watermark)})
@@ -30,28 +56,7 @@ class Journal:
         self._file, self._faults = self._root / "journal.jsonl", faults
 
     def _read(self) -> tuple[list[Any], str, int]:
-        seen = loads(self._mark.read_bytes()) if self._mark.exists() else None
-        raw = self._file.read_bytes() if self._file.exists() else b""
-        # A crash during a write leaves a last line without its newline. That entry was never confirmed.
-        whole = raw[: raw.rfind(b"\n") + 1]
-        entries, head = [], START
-        for i, line in enumerate(whole.split(b"\n")[:-1]):
-            try:
-                e = loads(line.decode("utf-8"))
-                good = e["seq"] == i and e["prev"] == head and digest({k: e[k] for k in ("seq", "prev", "event")}) == e["digest"]
-            except (ValueError, KeyError, TypeError):
-                good = False
-            if not good:
-                refuse("journal_corrupt")
-            head = e["digest"]
-            entries.append(e["event"])
-            if seen and seen["count"] == i + 1 and seen["head"] != head:
-                refuse("journal_forked")
-        if seen is None and entries:
-            refuse("watermark_missing")
-        if seen and seen["count"] > len(entries):
-            refuse("journal_behind_watermark", "this copy is older than the last confirmed entry")
-        return entries, head, len(whole)
+        return read_journal(self._file, self._mark)
 
     def _set_mark(self, value: dict[str, Any]) -> None:
         tmp = self._mark.with_name(f"{self._mark.name}.{secrets.token_hex(6)}")

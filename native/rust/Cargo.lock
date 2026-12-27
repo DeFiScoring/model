@@ -216,6 +216,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-recovery"
+version = "0.1.0"
+dependencies = [
+ "dsi-authority",
+ "dsi-contracts",
+ "dsi-isolation",
+ "dsi-policy",
+ "dsi-review",
+ "getrandom",
+ "rusqlite",
+ "rustix",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "dsi-replay"
 version = "0.1.0"
 dependencies = [

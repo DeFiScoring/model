@@ -43,6 +43,15 @@ DIALECTS: dict[str, dict[str, Any]] = {
 }
 _MAX_CONTROL_BYTES = 4 * 1024 * 1024
 _MAX_EMBEDDING_BYTES = 256 * 1024 * 1024
+#: Linux takes no more bytes in the address of a socket. A long TMPDIR gets there quickly.
+MAX_SOCKET_PATH = 107
+SOCKET_TOO_LONG = f"the socket path has more than {MAX_SOCKET_PATH} bytes, use a shorter folder"
+
+
+def socket_too_long(path: str) -> bool:
+    return len(path.encode("utf-8", "surrogatepass")) > MAX_SOCKET_PATH
+
+
 _SOCKET = re.compile(r"unix:(/[^\0?#]{1,100}\.sock)")
 _ADDRESS = re.compile(r"http://(127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})/?")
 _LEADING = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
@@ -50,8 +59,10 @@ _LEADING = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2
 
 def parse_endpoint(endpoint: object) -> dict[str, Any]:
     text = endpoint if isinstance(endpoint, str) else ""
-    if m := _SOCKET.fullmatch(text):
+    if (m := _SOCKET.fullmatch(text)) and not socket_too_long(m[1]):
         return {"socketPath": m[1], "host": "localhost"}
+    if text.startswith("unix:/") and socket_too_long(text[5:]):
+        raise InferenceError("remote_denied", SOCKET_TOO_LONG)
     m = _ADDRESS.fullmatch(text)
     # Port 80 is not written in a normal URL. A model server has a port of its own.
     if m is None or int(m[2]) > 65535 or int(m[2]) == 80:
