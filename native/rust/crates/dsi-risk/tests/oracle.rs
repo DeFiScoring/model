@@ -45,7 +45,7 @@ fn the_engines_agree_with_the_independent_oracle() {
         }
         *agreed.entry(case["family"].as_str().unwrap().to_string()).or_insert(0) += 1;
     }
-    assert_eq!((agreed.len(), agreed.values().sum::<i32>(), unsupported), (10, 513, 187));
+    assert_eq!((agreed.len(), agreed.values().sum::<i32>(), unsupported), (14, 700, 0));
 }
 
 #[test]

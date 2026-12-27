@@ -13,9 +13,11 @@ pub mod comparison;
 pub mod contagion;
 pub mod estimators;
 pub mod exposure;
+pub mod forced_selling;
 pub mod hypotheses;
 pub mod laboratory;
 pub mod liquidity;
+pub mod measures;
 pub mod mechanics;
 pub mod scenario;
 

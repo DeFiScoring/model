@@ -1,0 +1,12 @@
+{
+ "protocol-intelligence": "1.1.0 3ecb4fa1611f3ccac3cbb2ab260301b948d53d53fbb3b2f60316959e78706dc1",
+ "cross-chain-reasoning": "1.1.0 b8a403a225738adcc62497829b1c8a7387bc7a272b31340ebee852ce491bf7eb",
+ "contract-assurance": "1.1.0 319730029b2b6781ecaa5b03bf68d88d2e305085290cc149b4d3c81cb986bf9b",
+ "oracle-integrity": "1.1.0 40af2f3467f549f46ea620bc928b7819c565d53454d4153a4d528090e5d03cc4",
+ "risk-explanation": "1.1.0 f4b508287a82f34390dbae755a4c29d1c8740de950749d43cab3baa156689786",
+ "liquidity-liquidation": "1.1.0 38498f25e26b1a7195301f446f0094d94b200254013398c2846b9d8be7a7487d",
+ "systemic-stress": "1.1.0 b0876362276b5396c4f0efbf530e07dbf742b9fd83a18c8f9380bcba356a93bd",
+ "anomaly-incident": "1.1.0 b3fc1b0def23c5e3aaae525f71824806ee6133967881c3869f0ffce0c106c1c3",
+ "scenario-forecasting": "1.1.0 fb988d691c62b86ad0cc23d70d0db660f4dddac2b1693c91aaf15212a4de0c5b",
+ "research-synthesis": "1.1.0 3b463a64540c15f3d5a372eb7a373ccf0b9ba791cf0bd0b90d28041ad8eb58a5"
+}
