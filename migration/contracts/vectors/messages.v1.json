@@ -1,6 +1,6 @@
 {
  "schema": "dsi.vectors.messages.v1",
- "oracle": "49567db85ca88c7311200e70c33b6c842ade472b",
+ "oracle": "315d506cc887fe0871a93ced8a59ce8870487e5a",
  "cases": [
   {
    "message": "process-request",

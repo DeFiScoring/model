@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 pub mod finality;
+pub mod held;
 
 pub const SUBJECT: &str = "net.synthetic|market.one|metric.level";
 pub const START: Time = Time::at(1_768_003_200_000);

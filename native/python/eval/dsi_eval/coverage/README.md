@@ -11,6 +11,7 @@ How much market value sits on networks that can be read, as exact fractions. Thi
 | `aave.py`, `history.py` | Independent references for account health, a replaced chain and revised observations |
 | `pinned.py` | Reads locked website files from Git objects and runs them under limits |
 | `upstream.py`, `verification.py`, `live.py` | The three comparisons with the website |
+| `native_lending.py` | Asks the Rust library for the lending arithmetic of `live.py`, and calculates each answer again |
 
 ## Commands
 
@@ -27,7 +28,59 @@ Run them in `native/python/eval`.
 
 The three website commands need Node and `DSI_WEBSITE_REPO`, a clone with the locked commits. They read Git objects only. Exit 6 means `unavailable`, exit 4 means that a locked file differs or is absent, and exit 1 means that a result differs from the recorded one. None of these is a pass.
 
-`live` also needs lending arithmetic that this package does not own. It is a parameter (`LendingReference`) and waits on [#112](https://github.com/DeFiScoring/model/issues/112). Until then the command gives `unavailable`, and only the tests run the comparison, with the old JavaScript module.
+## The lending program for `live`
+
+`live` takes its Compound III and Morpho Blue arithmetic from the Rust library (#231). Build the program in `native/rust`:
+
+```bash
+cargo build --locked --release -p dsi-finance --example lending_trace
+```
+
+Then name it by its absolute path and its digest, in `native/python/eval`:
+
+```bash
+export DSI_LENDING_PROGRAM="$(cd ../../rust && pwd)/target/release/examples/lending_trace"
+```
+
+```bash
+export DSI_LENDING_PROGRAM_SHA256="$(sha256sum "$DSI_LENDING_PROGRAM" | cut -c1-64)"
+```
+
+```bash
+python3 -m dsi_eval.coverage live current
+```
+
+| Situation | Exit |
+|---|---|
+| No program is named, or the file is absent or cannot start | 6 |
+| The file has another digest | 4 |
+| An answer is wrong, missing, extra, too long, late or unreadable | 1 |
+| Only one of the two variables is set, or the digest is malformed | 2 |
+| More than 20,000 rows in one batch, or a question that the evaluator cannot calculate itself | 3 |
+
+- The program sends no identifiers. Each answer is compared with the formulas in `finance/oracle/`, which share no code with it. So a wrong line, unit or method shows as a wrong number.
+- `lending` in the output has the digests of the program and of each request and answer. It is not part of the result's digest, because the result does not depend on who did the arithmetic.
+- The digest shows that the named file ran. It does not show from which source it was built.
+- This is not a sandbox. The program gets no variables except `PATH`, but nothing takes the network away from it.
+
+Measured on 27 December 2026 with a release build of `80d6504`, including the generated cases and both ways of calculation, on a machine with 4 processors that did other work: 2,000 rows 0.2 to 0.3 s, 4,000 rows 0.4 s, 20,000 rows 1.7 to 1.8 s, three runs each.
+
+**The Rust library gives the same two digests as the old JavaScript module** (`eac0eadb`, `34c49bd8`), with 0 unexplained results. CI does not run this yet: the job of the evaluator builds no Rust, and that workflow belongs to #110. The tests use a stand-in in Python, which proves the door and not the library.
+
+## The old website scripts in `test/domain/`
+
+The owner decided on 27 December 2026 that these stay outside Rust ([pull request 224](https://github.com/DeFiScoring/model/pull/224)). This is what each needs before the old JavaScript can go. All of them passed on that day at their own locked revisions (7 tests).
+
+| Script | What replaces it |
+|---|---|
+| `lending/upstream/compare.mjs`: account and position arithmetic, forks | `verification.py`, with references that were written independently |
+| The same: 2,000 generated deliveries of revised values | **Partly.** `verification.py` has the fixed case `old_value_returns_later` and no generated ones |
+| The same: 9 network admissions against the website's record | **Pending.** Nothing native compares them |
+| `lending/upstream/child.mjs` | `native/typescript/website/verification.mts` |
+| `lending/upstream/compare.test.mjs`: pinned bytes, limits of the process | `Repository`, `Unavailable` and the tests of limits in `tests/coverage/test_website.py` |
+| `chains/upstream/conformance.mjs`, `child.mjs`, `conformance.test.mjs`: 320 checks of the website's own adapter kit | **Pending.** They test the old adapter. `dsi-chain` has no interface that the kit can call, and nobody has decided whether it needs one |
+
+To refresh a lock: read the new website revision through Git objects, review each changed file, write the new commit and digests as a new lock file, and keep the old lock. The results of the old revision stay as they are.
 
 ## Digests that are the same as before
 

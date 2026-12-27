@@ -9,7 +9,7 @@ go run ./cmd/dsi-engineering help
 go run ./cmd/dsi-exercise        # synthetic evaluations, with a stand-in for the authority
 ```
 
-You need Go 1.27, a C compiler and Git. After `go mod download` everything runs offline.
+You need Go 1.27.5 or a later 1.27, a C compiler and Git. After `go mod download` everything runs offline.
 
 | Package | Purpose | Replaces |
 |---|---|---|

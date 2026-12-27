@@ -1,0 +1,398 @@
+{
+ "schema": "dsi.native-decision-paths.v1",
+ "comment": "Every native place outside the authority that acts on somebody's decision. A test finds these places in the source and refuses one that is not listed. needs: signed = only through the authority; simulated = the result says that it is a simulation; policy = a fixed rule or the broker, no person; git = the reviewed file in Git is the evidence; report = the result authorizes nothing; stop = takes rights away or only reads, so it waits for nobody. operations: what the trust policy calls the decision. Empty with signed: it checks a signature of another kind, such as a receipt, or open says what is missing. without: what happens to a decision that nobody checked. open: what is still missing or limited, or null.",
+ "definitions": [
+  {
+   "path": "native/go/internal/bridge/",
+   "why": "The border of Go to the authority."
+  },
+  {
+   "path": "native/go/internal/wire/",
+   "why": "The form of a decision."
+  },
+  {
+   "path": "native/python/dsi_intelligence/approvals/service.py",
+   "why": "The border of Python to the authority."
+  },
+  {
+   "path": "native/python/dsi_intelligence/approvals/operation.py",
+   "why": "The order of the questions for one effect."
+  },
+  {
+   "path": "native/python/dsi_intelligence/core/",
+   "why": "The form of a decision, and a default that refuses."
+  },
+  {
+   "path": "native/python/eval/dsi_eval/core/",
+   "why": "The form of a decision."
+  },
+  {
+   "path": "native/rust/crates/dsi-authority/",
+   "why": "The authority."
+  },
+  {
+   "path": "native/rust/crates/dsi-policy/",
+   "why": "The rules of the authority."
+  },
+  {
+   "path": "native/rust/crates/dsi-contracts/",
+   "why": "The form of a decision."
+  }
+ ],
+ "paths": [
+  {
+   "file": "native/go/internal/orchestration/review.go",
+   "owner": 122,
+   "needs": "signed",
+   "operations": [
+    "task_review",
+    "task_resolve",
+    "store_adopt"
+   ],
+   "without": "accepted_and_marked",
+   "open": "A store that is opened without a check takes a review as it is and marks it as not authenticated. It refuses to settle or to adopt."
+  },
+  {
+   "file": "native/go/internal/orchestration/store.go",
+   "owner": 122,
+   "needs": "signed",
+   "operations": [
+    "store_adopt"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/go/internal/repair/host.go",
+   "owner": 122,
+   "needs": "signed",
+   "operations": [
+    "task_review"
+   ],
+   "without": "accepted_and_marked",
+   "open": "Without a configured authority there is no check. No patch is sealed then, because every action is refused."
+  },
+  {
+   "file": "native/go/internal/repair/command.go",
+   "owner": 122,
+   "needs": "signed",
+   "operations": [
+    "task_review"
+   ],
+   "without": "accepted_and_marked",
+   "open": "The same store as in host.go."
+  },
+  {
+   "file": "native/go/internal/operations/approvals.go",
+   "owner": 123,
+   "needs": "signed",
+   "operations": [
+    "task_review",
+    "review_abstain",
+    "release_decide",
+    "workflow_restart",
+    "workflow_rollback",
+    "workflow_close",
+    "lifecycle_restart",
+    "lifecycle_adopt"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/go/internal/operations/reviews.go",
+   "owner": 123,
+   "needs": "signed",
+   "operations": [
+    "task_review",
+    "review_abstain"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/go/internal/operations/ledger.go",
+   "owner": 123,
+   "needs": "signed",
+   "operations": [
+    "release_decide",
+    "workflow_restart",
+    "workflow_rollback",
+    "workflow_close",
+    "lifecycle_restart",
+    "lifecycle_adopt"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/go/internal/operations/evaluation/run.go",
+   "owner": 123,
+   "needs": "simulated",
+   "operations": [],
+   "without": "refused",
+   "open": "A stand-in authority with keys made for one run answers. The report is about synthetic scenarios."
+  },
+  {
+   "file": "native/go/internal/operations/evaluation/world.go",
+   "owner": 123,
+   "needs": "simulated",
+   "operations": [],
+   "without": "refused",
+   "open": "Makes the signatures of the synthetic people."
+  },
+  {
+   "file": "native/go/internal/engineering/evaluation/run.go",
+   "owner": 122,
+   "needs": "simulated",
+   "operations": [],
+   "without": "refused",
+   "open": "Asks the same stand-in authority."
+  },
+  {
+   "file": "native/go/internal/engineering/workbench.go",
+   "owner": 122,
+   "needs": "simulated",
+   "operations": [],
+   "without": "accepted_and_marked",
+   "open": "Its store is opened without a check, so its reviews are marked as not authenticated."
+  },
+  {
+   "file": "native/python/dsi_intelligence/approvals/adapters.py",
+   "owner": 120,
+   "needs": "signed",
+   "operations": [
+    "knowledge_admit",
+    "experience_admit",
+    "rights_grant",
+    "gap_close",
+    "hosted_send"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/python/dsi_intelligence/approvals/command.py",
+   "owner": 120,
+   "needs": "signed",
+   "operations": [
+    "knowledge_admit",
+    "experience_admit",
+    "rights_grant",
+    "gap_close"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/python/dsi_intelligence/knowledge/release/record.py",
+   "owner": 117,
+   "needs": "signed",
+   "operations": [
+    "knowledge_admit"
+   ],
+   "without": "refused",
+   "open": "Tests pass simulated=True. The record says so and fits only into a synthetic release."
+  },
+  {
+   "file": "native/python/dsi_intelligence/knowledge/release/admissions.py",
+   "owner": 117,
+   "needs": "signed",
+   "operations": [
+    "knowledge_admit"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/python/dsi_intelligence/memory/admission.py",
+   "owner": 118,
+   "needs": "signed",
+   "operations": [
+    "experience_admit"
+   ],
+   "without": "refused",
+   "open": "Tests pass simulated=True. The entry says so, and advice leaves it out."
+  },
+  {
+   "file": "native/python/dsi_intelligence/memory/store.py",
+   "owner": 118,
+   "needs": "signed",
+   "operations": [
+    "experience_admit"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/python/dsi_intelligence/research/queue.py",
+   "owner": 118,
+   "needs": "signed",
+   "operations": [
+    "gap_close"
+   ],
+   "without": "refused",
+   "open": "Tests pass simulated=True. The closure is then listed as not authenticated."
+  },
+  {
+   "file": "native/python/dsi_intelligence/routing/hosted.py",
+   "owner": 119,
+   "needs": "signed",
+   "operations": [
+    "hosted_send"
+   ],
+   "without": "accepted_stub_only",
+   "open": "The stub has no check of its own. HostedGate in approvals/adapters.py has it, and a real transport is refused."
+  },
+  {
+   "file": "native/python/dsi_intelligence/assistant/engineering_port.py",
+   "owner": 120,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "The authority has no operation for the use of a local model, so no real check can be passed yet."
+  },
+  {
+   "file": "native/python/dsi_intelligence/assistant/review.py",
+   "owner": 120,
+   "needs": "signed",
+   "operations": [],
+   "without": "accepted_and_marked",
+   "open": "The authority has no operation for the review of a claim. Without a check a claim never becomes reviewed."
+  },
+  {
+   "file": "native/python/dsi_intelligence/inference/grants.py",
+   "owner": 119,
+   "needs": "policy",
+   "operations": [],
+   "without": "refused",
+   "open": "It takes the decision of a broker about one call. Without a session of the authority, ask uses a fixed local rule."
+  },
+  {
+   "file": "native/python/dsi_intelligence/inference/_gate.py",
+   "owner": 119,
+   "needs": "git",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/python/eval/dsi_eval/protocol/record.py",
+   "owner": 126,
+   "needs": "report",
+   "operations": [],
+   "without": "refused",
+   "open": "The check is the caller's. Nobody may pass one that accepts test identities."
+  },
+  {
+   "file": "native/python/eval/dsi_eval/protocol/gates.py",
+   "owner": 126,
+   "needs": "report",
+   "operations": [],
+   "without": "pending",
+   "open": "The check is the caller's here too."
+  },
+  {
+   "file": "native/typescript/src/handler.ts",
+   "owner": 127,
+   "needs": "simulated",
+   "operations": [],
+   "without": "refused",
+   "open": "Mock only. No function is connected to the authority, and without one every request is refused."
+  },
+  {
+   "file": "native/rust/crates/dsi-isolation/src/command.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-isolation/src/service.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-review/src/command.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [
+    "pr_submit"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-review/src/service.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-review/src/submit.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [
+    "pr_submit"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-review/src/evidence.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [
+    "pr_submit"
+   ],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-review/src/verify.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-review/src/receipt.rs",
+   "owner": 115,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-recovery/src/emergency.rs",
+   "owner": 116,
+   "needs": "stop",
+   "operations": [],
+   "without": "accepted",
+   "open": null
+  },
+  {
+   "file": "native/rust/crates/dsi-recovery/src/first_run.rs",
+   "owner": 116,
+   "needs": "simulated",
+   "operations": [],
+   "without": "refused",
+   "open": "A drill with people and keys that are made for one run."
+  },
+  {
+   "file": "native/rust/crates/dsi-recovery/src/migrate.rs",
+   "owner": 116,
+   "needs": "stop",
+   "operations": [],
+   "without": "accepted",
+   "open": null
+  }
+ ]
+}
