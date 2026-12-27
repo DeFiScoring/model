@@ -23,7 +23,7 @@ The owner directed full migration from JavaScript to Rust/Python/Go/TypeScript. 
 
 | Path | Purpose |
 |---|---|
-| [`ledger.py`](ledger.py), [`parity/`](parity/README.md), [`stores.v1.json`](stores.v1.json) | Which file, command and store is ported, and what shows it |
+| [`ledger.py`](ledger.py), [`reviews.py`](reviews.py), [`parity/`](parity/README.md), [`stores.v1.json`](stores.v1.json) | Which file, command and store is ported, and what shows it |
 | [`contracts/`](contracts/README.md) | Vectors, reference clients and the process protocol |
 | [`cli/`](cli/README.md) | The native command line next to the JavaScript one |
 | [`oracle/`](oracle) | Calls functions of the frozen JavaScript version |
@@ -32,7 +32,7 @@ The owner directed full migration from JavaScript to Rust/Python/Go/TypeScript. 
 
 ## Progress
 
-`python3 migration/ledger.py` prints the state for each issue. It counts every file of the inventory and every file that came to the repository later. When a reviewed fix changes a JavaScript file that is already ported, its claim becomes stale. `--complete` is one condition for the cutover. It cannot tell whether a review is good, and it approves nothing.
+`python3 migration/ledger.py` prints the state for each issue. It counts every file of the inventory and every file that came to the repository later. When a reviewed fix changes a JavaScript file that is already ported, its claim becomes stale. `--complete` is one condition for the cutover. A review counts only when GitHub confirms it and nothing that it covers has changed, see [`reviews.py`](parity/README.md#reviews). It cannot tell whether a review is good, and it approves nothing.
 
 ## Transition check
 
