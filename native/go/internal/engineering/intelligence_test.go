@@ -598,21 +598,12 @@ func TestRealServiceStopsWithItsCaller(t *testing.T) {
 func TestRealServiceSideBySideWithABound(t *testing.T) {
 	t.Parallel()
 	l := newLive(t, plain(note, other)...)
-	s := l.open(nil)
+	// Each call writes when it starts and before it ends. A count of the processes would sometimes see one more: a Git process of the service has
+	// the environment of the service until it runs its own program.
+	log := filepath.Join(t.TempDir(), "log")
+	program := l.broken(`echo start >> '` + log + `'; real "$@"; code=$?; echo end >> '` + log + `'; exit $code`)
+	s := l.open(func(service, _ object) { service["program"] = program })
 	want := must[*Evidence](t)(s.Collect(t.Context(), l.about(question)))
-	most, done := 0, make(chan struct{})
-	var watch sync.WaitGroup
-	watch.Go(func() {
-		for {
-			select {
-			case <-done:
-				return
-			case <-time.After(5 * time.Millisecond):
-				// A Git process of the service has its own environment, so only the service counts.
-				most = max(most, l.running())
-			}
-		}
-	})
 	var wg sync.WaitGroup
 	for range 5 {
 		wg.Go(func() {
@@ -623,8 +614,22 @@ func TestRealServiceSideBySideWithABound(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	close(done)
-	watch.Wait()
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now, most := 0, 0
+	for _, x := range strings.Fields(string(b)) {
+		if x == "start" {
+			now++
+		} else {
+			now--
+		}
+		most = max(most, now)
+	}
+	if now != 0 {
+		t.Error("calls without an end:", now)
+	}
 	if most != 2 {
 		t.Error("at the same time:", most)
 	}
