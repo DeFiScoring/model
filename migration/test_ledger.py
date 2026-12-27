@@ -87,6 +87,9 @@ class LedgerTest(unittest.TestCase):
         self.assertTrue(any("twice" in p for p in report(claims=[CLAIM, CLAIM]).problems))
         self.assertTrue(report(issue=110).problems and report(schema="x").problems)
         self.assertIn("store S: no migration", report(stores=[]).complete())
+        # A claim that nobody has reviewed is another gap than a missing one.
+        unread = report(stores=[{"path": "S", "native": ["native/x/lib.rs"], "tests": ["native/x/test.rs"]}])
+        self.assertEqual([x for x in unread.complete() if "store" in x], ["store S: not reviewed"])
 
     def test_a_pending_command_is_missing(self) -> None:
         commands = {"commands": [{"name": "x", "issue": 109, "state": "pending", "legacy": "src/x/a.mjs"}]}

@@ -49,10 +49,19 @@ class Row:
 
 
 @dataclass
+class Store:
+    """One private store. Claimed means that its new writer and its tests are named."""
+
+    issue: int
+    claimed: bool = False
+    reviewed: bool = False
+
+
+@dataclass
 class Report:
     files: dict[str, Row]
     commands: dict[str, tuple[int, bool]]
-    stores: dict[str, tuple[int, bool]]
+    stores: dict[str, Store]
     problems: list[str] = field(default_factory=list)
 
     def complete(self) -> list[str]:
@@ -60,7 +69,8 @@ class Report:
         out = [f"{path}: {row.state}" for path, row in self.files.items() if row.state in ("open", "stale")]
         out += [f"{path}: not reviewed" for path, row in self.files.items() if row.state in ("ported", "retired") and not row.reviewed]
         out += [f"command {name}: not ported" for name, (_, done) in self.commands.items() if not done]
-        out += [f"store {path}: no migration" for path, (_, done) in self.stores.items() if not done]
+        out += [f"store {path}: no migration" for path, s in self.stores.items() if not s.claimed]
+        out += [f"store {path}: not reviewed" for path, s in self.stores.items() if s.claimed and not s.reviewed]
         return self.problems + out
 
 
@@ -105,7 +115,7 @@ def build(index: dict[str, str], inventory: Any, commands: Any, stores: Any, cla
     here = {program for program, file in PROGRAMS.items() if file in index}
     listed = [c for c in commands["commands"] if c["legacy"]]
     names: dict[str, tuple[int, bool]] = {c["name"]: (c["issue"], c["state"] == "native" and c["program"] in here) for c in listed}
-    kept: dict[str, tuple[int, bool]] = {s["path"]: (s["issue"], False) for s in stores["stores"]}
+    kept: dict[str, Store] = {s["path"]: Store(s["issue"]) for s in stores["stores"]}
     seen: set[str] = set()
     for source, document in sorted(claims.items()):
         problems += [f"{source}: {p}" for p in apply(document, source, index, files, kept, seen)]
@@ -118,7 +128,7 @@ def exists(target: Any, index: dict[str, str]) -> bool:
     return target in index or (target.endswith("/") and any(p.startswith(target) for p in index))
 
 
-def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Row], stores: dict[str, tuple[int, bool]], seen: set[str]) -> Iterable[str]:
+def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Row], stores: dict[str, Store], seen: set[str]) -> Iterable[str]:
     """Marks what a document claims, and yields what is wrong with it."""
     if not isinstance(document, dict) or document.get("schema") != "dsi.migration.parity.v1" or f"{document.get('issue')}.json" != source:
         yield "no claim document of this issue"
@@ -154,12 +164,12 @@ def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Ro
                 row.reviewed = row.state != "stale" and is_review(claim.get("review"))
     for number, claim in enumerate(document.get("stores", [])):
         path, native, tests = claim.get("path"), claim.get("native", []), claim.get("tests", [])
-        if path not in stores or stores[path][0] != issue:
+        if path not in stores or stores[path].issue != issue:
             yield f"store {number}: not a store of issue {issue}"
         elif not native or not tests or not all(exists(t, index) for t in [*native, *tests]):
             yield f"store {number}: needs tracked native files and tests"
         else:
-            stores[path] = (issue, is_review(claim.get("review")))
+            stores[path] = Store(issue, claimed=True, reviewed=is_review(claim.get("review")))
 
 
 def is_review(review: Any) -> bool:
@@ -176,20 +186,22 @@ def load(root: Path) -> Report:
 
 
 def table(report: Report) -> str:
-    lines = ["| Issue | " + " | ".join(s.capitalize() for s in STATES) + " | Reviewed | Commands | Stores |", "|---" * (len(STATES) + 4) + "|"]
+    lines = ["| Issue | " + " | ".join(s.capitalize() for s in STATES) + " | Reviewed | Commands | Stores | Stores reviewed |", "|---" * (len(STATES) + 5) + "|"]
     issues = sorted({r.issue for r in report.files.values()})
     for issue in [*issues, None]:
         rows = [r for r in report.files.values() if issue in (None, r.issue)]
         states = collections.Counter(r.state for r in rows)
         claimed = [r for r in rows if r.state in ("ported", "retired")]
 
-        def done(items: dict[str, tuple[int, bool]], issue: int | None = issue) -> str:
-            mine = [d for i, d in items.values() if issue in (None, i)]
+        def done(items: list[tuple[int, bool]], issue: int | None = issue) -> str:
+            mine = [d for i, d in items if issue in (None, i)]
             return f"{sum(mine)}/{len(mine)}" if mine else ""
 
+        stores = report.stores.values()
+        kept = f"{done([(s.issue, s.claimed) for s in stores])} | {done([(s.issue, s.reviewed) for s in stores])}"
         lines.append(
             f"| {f'#{issue}' if issue else 'All'} | {' | '.join(str(states[s]) for s in STATES)} "
-            f"| {sum(r.reviewed for r in claimed)}/{len(claimed)} | {done(report.commands)} | {done(report.stores)} |"
+            f"| {sum(r.reviewed for r in claimed)}/{len(claimed)} | {done(list(report.commands.values()))} | {kept} |"
         )
     return "\n".join(lines)
 
