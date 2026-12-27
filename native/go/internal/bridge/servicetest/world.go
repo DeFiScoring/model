@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -304,4 +305,31 @@ func (w *World) Carry(q bridge.DecisionRequest, decision Object, by By) Object {
 	}, key)
 	e["signatures"].([]any)[0].(Object)["keyid"] = "key-" + issuer
 	return e
+}
+
+// Signer answers one request as the program of a host that holds the keys. A test program calls it when it was started as one.
+func Signer() error {
+	return bridge.Serve(context.Background(), os.Stdin, os.Stdout, map[string]bridge.Handler{bridge.SignCommand: func(_ context.Context, input any) (any, error) {
+		in := input.(Object)
+		statement := in["statement"].(Object)
+		name, _ := statement["actor"].(string)
+		if issuer, ok := statement["issuer"].(string); ok {
+			name = strings.TrimPrefix(issuer, "issuer-")
+		}
+		return Object{"envelope": Seal(in["payload_type"].(string), statement, name)}, nil
+	}})
+}
+
+// HostFile writes the file that connects a command to this authority. signer is a program that calls Signer. actors go by their part.
+func (w *World) HostFile(signer string, issue int64, actors map[string]bridge.Actor) string {
+	w.t.Helper()
+	at := func(name string) string { return filepath.Join(w.dir, name) }
+	h := bridge.Host{
+		Schema: bridge.HostSchema, Program: w.program, State: at("state"), Anchor: at("anchor"), Policy: at("policy.json"), ToolList: at("tools.json"), Tools: w.Remote("worker").Tools,
+		Signer: signer, Purpose: "delivery", Issue: issue, TimeoutMS: 20_000, Actors: map[string]bridge.HostActor{},
+	}
+	for part, a := range actors {
+		h.Actors[part] = bridge.HostActor{ID: a.ID, Kind: a.Kind, Issuer: "issuer-" + a.ID}
+	}
+	return w.write("host.json", h)
 }
