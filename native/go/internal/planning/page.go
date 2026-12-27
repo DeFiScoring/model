@@ -21,8 +21,10 @@ const (
 	markQuote  = '\x03' // the right single quotation mark in "isn’t"
 	markDegree = '\x04'
 	markMicro  = '\x05'
-	markSpace  = '\v' // any space outside ASCII
-	markLine   = '\r' // a line end that is not \n
+	markSpace  = '\v'   // any space outside ASCII
+	markLine   = '\r'   // a line end that is not \n
+	markOpen   = '\x06' // a quotation mark that opens, such as “
+	markClose  = '\x07' // and one that closes
 )
 
 type page struct {
@@ -52,6 +54,10 @@ func mark(r rune) byte {
 		return markDot
 	case r == '’':
 		return markQuote
+	case strings.ContainsRune("“„«", r):
+		return markOpen
+	case strings.ContainsRune("”»", r):
+		return markClose
 	case r == '°':
 		return markDegree
 	case r == 'µ' || r == 'μ' || r == 'Μ': // the last two are Greek and equal without case
