@@ -66,23 +66,25 @@ What cannot be known from the text is never guessed:
 
 ### Checks
 
-27 December 2026, commit `641317f6d5c2c6ca1aa474a4a4cdf740dd9f39c8` of this repository, 1,917 indexed files:
+27 December 2026, commit `502b256936156eb0aeffd10cf866431c7ea90882` of this repository, 1,920 indexed files:
 
 | | Indexed files | Excluded files | Symbols | Calls resolved | Calls on values, not resolved | Gaps |
 |---|---|---|---|---|---|---|
-| Python | 363 | 267 evaluation content | 5,615 | 8,474 edges | 10,325 | 50 |
+| Python | 364 | 267 evaluation content | 5,635 | 8,492 edges | 10,358 | 50 |
 | Rust | 291 | 0 | 4,639 | 8,375 edges | 31,361 | 1,046, of them 648 macros |
 | JavaScript | 598 | 114 evaluation content | 4,772 | 8,611 edges | 22,837 | 339 |
 | TypeScript | 22 | 0 | 144 | 138 edges | 219 | 5 |
-| Go | 266 | 18 evaluation content | none | none | not counted | none |
+| Go | 267 | 18 evaluation content | none | none | not counted | none |
 
 | Compared with | What | Result |
 |---|---|---|
-| `ast` of CPython 3.13 | 4,091 definitions with their ranges, 5,453 imported names | 0 missing, 0 extra. 14 ranges also hold a comment at the end of the last line |
+| `ast` of CPython 3.13 | 4,107 definitions with their ranges, 5,470 imported names | 0 missing, 0 extra. 14 ranges also hold a comment at the end of the last line |
 | `syn` 2 | 4,639 Rust definitions by name | 0 missing, 0 extra |
 | `jedi` 0.20.2 | 450 random Python call edges | 450 equal |
 | `rust-analyzer` 1.97 | 450 random Rust call edges | 439 equal, 10 without an answer from it, and 1 names the same type through `Self` |
 | Full builds | Updates over 15 following commits, stored files byte for byte | 15 of 15 equal, 140 files parsed |
+
+`testdata/compare_ast.py` repeats the first comparison: `python3 compare_ast.py REPOSITORY INDEX_FILE`. The samples took 150 random edges of each basis (`call_import`, `call_member`, `call_local`) and asked the other tool for the definition at the called name.
 
 The two samples measure whether an edge is right, not how many edges are missing. The author of the extractor made all of these comparisons.
 
