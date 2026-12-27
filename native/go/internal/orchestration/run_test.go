@@ -295,6 +295,10 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 				if s := get(t, o.s, "task.a").State; q.sealed && s != Running || !q.sealed && s != Scoped {
 					t.Errorf("state %s", s)
 				}
+				if q.name == "acquire" && way == "late" {
+					// The lease came after all. It is given back, so the next writer does not wait until it expires.
+					eventually(t, "the late lease is given back", func() bool { return len(fake.Held()) == 0 && len(fake.Calls("release")) == 1 })
+				}
 				fake.Change(func() { fake.On = nil })
 				_, err = again(r)
 				if q.name == "accept" && q.n == 1 {
