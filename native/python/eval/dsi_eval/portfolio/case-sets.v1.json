@@ -1,0 +1,9 @@
+{
+ "schema": "dsi.case-sets/1",
+ "sets": [
+  {"id": "development-100", "state": "development", "cases": 100, "families": 64, "digest": "0789885518236327afecb42d164e0fd3074cd20c391d27e522e5337e11679a4d", "reason": "Public tasks and answers. Never fresh."},
+  {"id": "roles-56", "state": "development", "cases": 56, "families": 14, "digest": "9f2539d6a13d2cd666765d13b0e5b07f74b86415c234cfe852d27eb10ff313d1", "reason": "Public tasks and answers. Never fresh."},
+  {"id": "roles-32-later", "state": "development", "cases": 32, "families": 8, "digest": "c896612b4d59d2409ec455cb84e4f422efe1633eb56bd8262e1be960873d6a3c", "reason": "Public tasks and answers. Never fresh. Added later, and kept apart from the first 56."},
+  {"id": "retrieval-independent-90", "state": "spent", "cases": 90, "families": 90, "digest": "701276958cef391aeaee2820fa1cf44f5d432b6d3a49c5af7a59f5fd806ea33d", "reason": "One half chose the rules and the other was opened once."}
+ ]
+}

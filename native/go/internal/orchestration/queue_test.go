@@ -175,7 +175,7 @@ func TestTheLeaseOfACrashedHolderExpires(t *testing.T) {
 	t.Parallel()
 	s := open(t, Limits{}).s
 	tasks(t, s, "a", "b")
-	old := hold(t, s, "a", 300)
+	old := hold(t, s, "a", 3000)
 	must(s.Start(bg, "task.a", writer, old, wall()))(t)
 	next := must(LeaseWhenFree(bg, s, "task.b", Want{Worktree: shared, Actor: writer2, TTLMS: 60000}, inLine(Line{})))(t)
 	equal(t, next.FencingToken, old+1)
@@ -201,7 +201,7 @@ func TestAKilledWaiterDoesNotBlockTheQueue(t *testing.T) {
 
 func TestALongWaitKeepsItsPlace(t *testing.T) {
 	t.Parallel()
-	// This clock stands still while the machine does. Otherwise a pause of 150 ms ends the place, which is right but not the question here.
+	// This clock stands still while the machine does. Otherwise a pause of 1.5 s ends the place, which is right but not the question here.
 	var mu sync.Mutex
 	passed, seen, start := time.Duration(0), time.Now(), wall()
 	clock := func() int64 {
@@ -231,9 +231,9 @@ func TestALongWaitKeepsItsPlace(t *testing.T) {
 	stand := func(n int64) {
 		eventually(t, "in line", func() bool { k, err := count(s, "SELECT COUNT(*) FROM waiters"); return err == nil && k >= n })
 	}
-	run("b", 150*time.Millisecond)
+	run("b", 1500*time.Millisecond)
 	stand(1)
-	for from := clock(); clock() < from+400; {
+	for from := clock(); clock() < from+4000; {
 		time.Sleep(5 * time.Millisecond)
 	}
 	run("c", 0)

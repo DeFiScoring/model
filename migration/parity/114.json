@@ -101,6 +101,26 @@
         "integration.test.mjs drives only services of others: the scheduler in native/go/internal/orchestration/service_test.go (#122), knowledge, memory and the hosted stub in native/python/tests/approvals/ (#117, #118, #119). They run with the real program dsi-authority."
       ],
       "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/authority/decisions.v1.json": "716ce703a2f33b7d10e79b80c3b7051ce63ca8f6",
+        "test/authority/paths.test.mjs": "dae7ecb187b6c49d42b088440b282a6f4143be77"
+      },
+      "native": [
+        "migration/security/authority/paths.v1.json",
+        "native/rust/crates/dsi-policy/src/trust.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-authority/tests/paths.rs",
+        "native/rust/crates/dsi-authority/tests/ledger.rs"
+      ],
+      "differences": [
+        "The new list names the native files of Go, Python, Rust and TypeScript. Places that are not ported yet join it with their own pull request, because the test fails without them.",
+        "A place that takes an unchecked decision has to say why, whatever it needs. Only a stop may just do it."
+      ],
+      "review": null
     }
   ],
   "stores": [

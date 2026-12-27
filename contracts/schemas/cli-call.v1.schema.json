@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/cli-call.v1.schema.json",
+  "title": "Command line call",
+  "description": "Input of the process command `cli.run`: the dsi command passes one command to the program that implements it. The working directory is that of the caller.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "command", "argv"],
+  "properties": {
+    "schema": { "const": "dsi.cli-call.v1" },
+    "command": { "$ref": "common.v1.schema.json#/$defs/id" },
+    "argv": {
+      "description": "The arguments after the name of the command.",
+      "type": "array",
+      "items": { "type": "string", "maxLength": 65536 },
+      "maxItems": 1024
+    }
+  }
+}
