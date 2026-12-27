@@ -985,6 +985,68 @@
   },
   {
    "assumptions": [
+    "every value is from the one stated block",
+    "markets are liquidated one by one, so nothing is pooled",
+    "an unread value is never zero"
+   ],
+   "assumptions_allowed": false,
+   "id": "exposure.positions",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "which positions of one owner on Compound III and Morpho Blue can be liquidated, also when some values were not read",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "as the contracts",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometWithExtendedAssetList.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    },
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometCore.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    },
+    {
+     "name": "@morpho-org/morpho-blue",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "876c5022282b50d66aa263d9341944ef04078a907190bdf75fd3a45260d57f06",
+     "version": "1.0.0"
+    }
+   ],
+   "units": "raw units of the contracts, seconds, health factors as exact fractions",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "prices stay as they are",
+    "no interest, caps or gas",
+    "the same part is lost in each conversion"
+   ],
+   "assumptions_allowed": true,
+   "id": "exposure.recursive_borrowing",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "a position that is built by borrowing against the last purchase, round by round",
+   "needs_final_evidence": true,
+   "numeraire": true,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: recursive-borrowing"
+    }
+   ],
+   "units": "the stated unit of account",
+   "version": "1"
+  },
+  {
+   "assumptions": [
     "all claims on a pool are listed"
    ],
    "assumptions_allowed": true,
@@ -1106,6 +1168,97 @@
   },
   {
    "assumptions": [
+    "the rate does not change in between"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.aave.interest",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "factors of simple and compound interest over some seconds",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "products half up, divisions down, and three terms of the series",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "5431379f8beb4d7128c84a81ced3917d856efa84",
+     "release": "aave-v3.3",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.3.0"
+    },
+    {
+     "commit": "d7a64127dbecb944a73670fbe6fba136329d9e15",
+     "release": "aave-v3.4",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.4.0"
+    },
+    {
+     "commit": "6138e1fda45884b6547d094a1ddeef43dcab4977",
+     "release": "aave-v3.5",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.5.0"
+    },
+    {
+     "commit": "5a230ec82fcb10afc7fe7cffa8978752fb17aa2b",
+     "release": "aave-v3.6",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.6.0"
+    },
+    {
+     "commit": "cff15de6d1271b0c800fc001f4aea4c263e8a597",
+     "release": "aave-v3.7",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.7.0"
+    }
+   ],
+   "units": "annual rate and factors of 1e27, seconds",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "the reserve uses the published curve of the stated release",
+    "a v3.3 reserve has virtual accounting, which GHO had not"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.aave.rates",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "usage, borrow rate and supply rate of a reserve",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "half up in every step",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "5431379f8beb4d7128c84a81ced3917d856efa84",
+     "release": "aave-v3.3",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.3.0"
+    },
+    {
+     "commit": "d7a64127dbecb944a73670fbe6fba136329d9e15",
+     "release": "aave-v3.4",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.4.0"
+    },
+    {
+     "commit": "6138e1fda45884b6547d094a1ddeef43dcab4977",
+     "release": "aave-v3.5",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.5.0"
+    },
+    {
+     "commit": "5a230ec82fcb10afc7fe7cffa8978752fb17aa2b",
+     "release": "aave-v3.6",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.6.0"
+    }
+   ],
+   "units": "raw token units, curve in basis points, usages and annual rates of 1e27",
+   "version": "1"
+  },
+  {
+   "assumptions": [
     "the contract runs the stated release",
     "health factor and whole debt are what the contract reports",
     "no efficiency or isolation mode"
@@ -1131,6 +1284,18 @@
      "release": "aave-v3.4",
      "repository": "https://github.com/aave-dao/aave-v3-origin",
      "tag": "v3.4.0"
+    },
+    {
+     "commit": "6138e1fda45884b6547d094a1ddeef43dcab4977",
+     "release": "aave-v3.5",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.5.0"
+    },
+    {
+     "commit": "5a230ec82fcb10afc7fe7cffa8978752fb17aa2b",
+     "release": "aave-v3.6",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.6.0"
     }
    ],
    "units": "raw token units, prices with the stated decimals, basis points, health factor of 1e18",
@@ -1260,6 +1425,36 @@
   },
   {
    "assumptions": [
+    "the indexes are of the moment of the question"
+   ],
+   "assumptions_allowed": false,
+   "id": "lending.comet.rates",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "utilization of a Compound III market and its two rates",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "down",
+   "scope": "one_evm_chain",
+   "sources": [
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometWithExtendedAssetList.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    },
+    {
+     "commit": "f766f51583c23acc33b2a7824654ef2029a96804",
+     "path": "CometCore.sol",
+     "read_on": "2026-12-25",
+     "repository": "https://github.com/compound-finance/comet"
+    }
+   ],
+   "units": "raw token units, indexes of 1e15, utilization and rates for one second of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
     "the rate is the one that the rate model gives",
     "the liquidator names the collateral to seize"
    ],
@@ -1331,6 +1526,39 @@
     }
    ],
    "units": "whole token units, scales of 10^decimals, factors and rates of 1e18",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "one price for both sides",
+    "fees that were not collected are not in it"
+   ],
+   "assumptions_allowed": true,
+   "id": "liquidity.against_holding",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "what a provider has now against having kept the first amounts",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "name": "@uniswap/v2-core",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "f01288aaf73a89d2ff541b7276cec215ce2c480cafbed33b0da9c89853f976a2",
+     "version": "1.0.1"
+    },
+    {
+     "name": "@uniswap/v2-periphery",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "c3f1cda4ee1e00e877eb15ab508e574dfd6ae5e742be97fef41105d84a198784",
+     "version": "1.1.0-beta.0"
+    }
+   ],
+   "units": "raw token units, price in raw units of b for one of a",
    "version": "1"
   },
   {
@@ -1482,6 +1710,38 @@
   },
   {
    "assumptions": [
+    "both prices have the same scale for one raw unit"
+   ],
+   "assumptions_allowed": true,
+   "id": "liquidity.reserve_value",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "the reserves of a constant-product pool at outside prices, as they are and as no swap can raise them",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "the square root down",
+   "scope": "none",
+   "sources": [
+    {
+     "name": "@uniswap/v2-core",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "f01288aaf73a89d2ff541b7276cec215ce2c480cafbed33b0da9c89853f976a2",
+     "version": "1.0.1"
+    },
+    {
+     "name": "@uniswap/v2-periphery",
+     "read_on": "2026-12-25",
+     "registry": "https://registry.npmjs.org",
+     "tarball_sha256": "c3f1cda4ee1e00e877eb15ab508e574dfd6ae5e742be97fef41105d84a198784",
+     "version": "1.1.0-beta.0"
+    }
+   ],
+   "units": "raw token units times raw price units of one common scale",
+   "version": "1"
+  },
+  {
+   "assumptions": [
     "fixed rates",
     "fixed amplification",
     "no transfer fee"
@@ -1551,6 +1811,29 @@
     }
    ],
    "units": "raw price with stated decimals, seconds",
+   "version": "1"
+  },
+  {
+   "assumptions": [
+    "all feeds quote the same pair",
+    "feeds with one upstream do not confirm each other",
+    "it does not say which feed is right"
+   ],
+   "assumptions_allowed": false,
+   "id": "oracle.deviation",
+   "independent_reference": null,
+   "max_input_bytes": 1048576,
+   "measures": "how far apart feeds of one price are at the moment of the question, and whether they confirm each other",
+   "needs_final_evidence": true,
+   "numeraire": false,
+   "rounding": "none, exact fractions",
+   "scope": "none",
+   "sources": [
+    {
+     "definition": "dsi-risk: oracle.deviation"
+    }
+   ],
+   "units": "prices without decimals, spread as a part of the lowest price, seconds",
    "version": "1"
   },
   {

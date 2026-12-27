@@ -8,7 +8,7 @@ A specialist sends a typed question. The Rust authority decides whether the sess
 
 | Command | Purpose |
 |---|---|
-| `dsi-domain-tools methods` | The catalogue as JSON: 46 methods with units, rounding, assumptions and sources, and the list of what is not supported |
+| `dsi-domain-tools methods` | The catalogue as JSON: 54 methods with units, rounding, assumptions and sources, and the list of what is not supported |
 | `dsi-domain-tools pin` | The entry of this program for the tools file of the authority |
 | `dsi-domain-tools serve --state DIR --anchor DIR --policy FILE --tools FILE` | Answers `methods` and `calculate` over [version 1 of the process protocol](../../../../migration/contracts/README.md) |
 
@@ -41,7 +41,7 @@ Amounts, prices and fractions are text, such as `"100"`, `"0.05"` or `"3/2"`. A 
 
 A question that is wrong in itself is an error with a code, and does not take the other questions of its message away.
 
-The receipt (`dsi.domain-receipt/1`) repeats what the result rests on: program version and digest, method with version, units, rounding, assumptions and sources, times, chain, evidence, and the digests of question, input and result. `basis` is `scenario` as soon as one input is assumed. **Equal questions to equal programs give equal receipts, byte for byte.** What the authority decided is in a separate block, because that changes with each request. This receipt describes a calculation. It is not a verification receipt (`dsi.receipt.v1`) and proves no independent review.
+The receipt (`dsi.domain-receipt/1`) repeats what the result rests on: program version and digest, method with version, units, rounding, assumptions and sources, times, chain, evidence, and the digests of question, input and result. `basis` is `scenario` as soon as one input is assumed. **Equal questions to equal programs give equal receipts, byte for byte.** So a receipt needs no signature to be checked: `DomainTools.repeat` in Python asks the same question again and compares. What the authority decided is in a separate block, because that changes with each request. This receipt describes a calculation. It is not a verification receipt (`dsi.receipt.v1`) and proves no independent review.
 
 ## Authority and limits
 
@@ -60,7 +60,10 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 | `oracle.v1.jsonl` | Independent Python of #125 | All 700, in 14 families |
 | `risk-reference.v1.jsonl` | Independent Python of #112 | 840 of 924, in 14 of 17 kinds. The others are statistics and one protocol fee, which have no method |
 | `tapes.v1.jsonl`, `assurance.v1.jsonl` | Recorded answers of the replaced code | Every tape without a refused message, also in two halves with a restart; every register question that has one time |
+| `aave-contracts.v1.jsonl` | The published contracts of Aave v3.3 to v3.6 themselves, compiled and asked in a local virtual machine ([how](../../../../migration/domain/finance/README.md#the-published-contracts)) | 720: seizures, rates and interest |
 | `tests/by_hand.rs` | Worked out by hand from the rule | One or more cases for each other method |
+
+`domain-calls.v1.jsonl` and `domain-answers.v1.jsonl` hold 262 synthetic questions, at least one for every method, and the whole answer to each. They are for programs that ask this one, for people who recalculate it, and for `tests/pack.rs`, which notices any change. The answers were made by this crate, so they are no evidence that a number is right.
 
 [COVERAGE.md](COVERAGE.md) has one row for each method. `tests/contract.rs` covers what is refused, `tests/service.rs` the real program with a real authority.
 

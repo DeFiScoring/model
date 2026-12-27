@@ -18,6 +18,7 @@ answer = tools.calculate(question, classification="public")
 ```
 
 - `answer.ok` is true only for a whole result. `partial` and `abstained` have a `reason`.
+- `tools.repeat(question, answer.receipt, classification=…)` checks a receipt by calculating again: `same`, `same_result` when another program wrote it, or `different`. A receipt has no signature.
 - `calculate_all` sends up to 64 questions in one message. That is much faster than one message for each.
 - The file has the form of the one for `ask --authority`. Only its owner may read it, because it holds a session token. Its paths never come from a message, a document or a model.
 - An item is a candidate unless the host says that all evidence behind the input was admitted. The assistant refuses candidates.

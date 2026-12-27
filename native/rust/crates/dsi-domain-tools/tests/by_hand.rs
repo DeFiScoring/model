@@ -290,8 +290,8 @@ fn a_seizure_names_only_the_releases_that_were_read() {
     let a = run("lending.aave.seizure", q.clone()).unwrap();
     assert_eq!((&a.result["outcome"], &a.result["repaid"], &a.result["seized"]), (&json!("liquidated"), &json!("7500000000"), &json!("3937500000000000000")));
     let read: Vec<&str> = a.receipt["method"]["sources"].as_array().unwrap().iter().map(|s| s["release"].as_str().unwrap()).collect();
-    assert_eq!(read, ["aave-v3.3", "aave-v3.4"]);
-    assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.6"))).unwrap_err(), "unsupported_release");
+    assert_eq!(read, ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6"]);
+    assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.7"))).unwrap_err(), "unsupported_release");
     abstains("lending.aave.seizure", put(q, "debt.price", Value::Null), "missing_price");
 }
 
@@ -308,4 +308,99 @@ fn a_wrong_factor_is_an_error_and_not_a_missing_price() {
     assert_eq!(q("800000000000000000", "1000000").unwrap(), json!({ "outcome": "price", "price": "12500000000" }));
     assert_eq!(q("800000000000000000", "0").unwrap(), json!({ "outcome": "no_price_is_enough", "price": null }));
     assert_eq!(q("1000000000000000001", "1000000").unwrap_err(), "bad_factor");
+}
+
+#[test]
+fn a_reserve_has_the_rates_of_its_curve() {
+    let q = json!({ "release": "aave-v3.6", "available_liquidity": "60", "total_debt": "40", "deficit": "100", "reserve_factor_bps": 1000,
+        "curve": { "optimal_usage_bps": 8000, "base_bps": 100, "slope_1_bps": 400, "slope_2_bps": 6000 } });
+    let r = result("lending.aave.rates", q.clone());
+    // 1 + 4 * 40/80 = 3 percent. Suppliers are owed 200, so they get 3 * 0.2 * 0.9 = 0.54 percent.
+    assert_eq!((&r["borrow_rate"], &r["supply_rate"]), (&json!("30000000000000000000000000"), &json!("5400000000000000000000000")));
+    assert_eq!(run("lending.aave.rates", put(q.clone(), "release", json!("aave-v3.7"))).unwrap_err(), "unsupported_release");
+    abstains("lending.aave.rates", put(q.clone(), "total_debt", json!(format!("1{}", "0".repeat(77)))), "u256_overflow");
+    assert_eq!(run("lending.aave.rates", put(q, "curve.kink", json!(1))).unwrap_err(), "input_malformed");
+}
+
+#[test]
+fn interest_for_a_year_has_three_terms_of_the_series() {
+    // At 60 percent: 1 + 0.6 + 0.18 + 0.036.
+    let q = |release: &str| json!({ "release": release, "annual_rate": "600000000000000000000000000", "seconds": 31_536_000 });
+    let r = result("lending.aave.interest", q("aave-v3.7"));
+    assert_eq!((&r["linear"], &r["compound"]), (&json!("1600000000000000000000000000"), &json!("1816000000000000000000000000")));
+    // v3.3 counts pairs and triples of seconds. The third power of the rate for one second is cut to four digits, 6887.06...,
+    // which loses about one part in 100000 of the last term.
+    let old = result("lending.aave.interest", q("aave-v3.3"))["compound"].as_str().unwrap().parse::<u128>().unwrap();
+    assert!((1_815_999_600_000_000_000_000_000_000..1_816_000_000_000_000_000_000_000_000).contains(&old), "{old}");
+    assert_eq!(run("lending.aave.interest", q("aave-v2")).unwrap_err(), "unsupported_rounding_profile");
+}
+
+#[test]
+fn a_market_that_is_half_used_is_below_its_kink() {
+    let curve = |base: &str, low: &str, high: &str| json!({ "base": base, "low": low, "high": high, "kink": "800000000000000000" });
+    let q = json!({ "supply_index": "2000000000000000", "borrow_index": "1000000000000000", "supply_principal": "1000", "borrow_principal": "1000",
+        "supply_curve": curve("0", "1000000000", "9000000000"), "borrow_curve": curve("500000000", "2000000000", "9000000000") });
+    let r = result("lending.comet.rates", q.clone());
+    // 1000 of 2000 are lent: 0.5 * 1e9, and 0.5e9 + 0.5 * 2e9.
+    assert_eq!([&r["utilization"], &r["supply_rate"], &r["borrow_rate"]], ["500000000000000000", "500000000", "1500000000"].map(Value::from).each_ref());
+    // At 90 percent: 0.8e9 + 0.1 * 9e9, and 0.5e9 + 1.6e9 + 0.9e9.
+    let r = result("lending.comet.rates", put(q, "borrow_principal", json!("1800")));
+    assert_eq!([&r["supply_rate"], &r["borrow_rate"]], ["1700000000", "3000000000"].map(Value::from).each_ref());
+}
+
+#[test]
+fn a_loop_of_two_rounds_is_added_up() {
+    let q = json!({ "equity": "100", "borrow_fraction": "0.5", "rounds": 2, "conversion_loss": "0", "liquidation_threshold": "0.8" });
+    let r = result("exposure.recursive_borrowing", q.clone());
+    // 100 + 50 + 25 against 50 + 25. At a threshold of 0.8 the collateral counts 140, and 75 is owed.
+    let want = json!({ "collateral": "175", "debt": "75", "lost": "0", "equity": "100", "leverage": "7/4", "leverage_limit": "2",
+        "health_factor": "28/15", "price_fall_to_liquidation": "13/28" });
+    assert_eq!(r, want);
+    // A tenth is lost each time: 50 buys 45, then 22.5 buys 20.25.
+    let r = result("exposure.recursive_borrowing", put(q.clone(), "conversion_loss", json!("0.1")));
+    assert_eq!([&r["collateral"], &r["debt"], &r["lost"], &r["equity"]], ["661/4", "145/2", "29/4", "371/4"].map(Value::from).each_ref());
+    let r = result("exposure.recursive_borrowing", put(q.clone(), "rounds", json!(0)));
+    assert_eq!((&r["leverage"], &r["health_factor"], &r["price_fall_to_liquidation"]), (&json!("1"), &Value::Null, &Value::Null));
+    for (path, x, why) in
+        [("rounds", json!(65), "too_many_rounds"), ("borrow_fraction", json!("1"), "fraction_below_one"), ("equity", json!("0"), "equity_required")]
+    {
+        assert_eq!(run("exposure.recursive_borrowing", put(q.clone(), path, x)).unwrap_err(), why);
+    }
+}
+
+#[test]
+fn feeds_with_one_source_agree_without_confirming_each_other() {
+    let one = |id: &str, upstream: Value, decimals: u32, answer: &str, age: i64| json!({ "id": id, "upstream": upstream, "decimals": decimals, "feed": feed(answer, age) });
+    let q = |b: Value| json!({ "feeds": [one("b", json!("y"), 8, "10200000000", 10), b], "limit": "0.01" });
+    // 102 against 100 is 2 percent of the lower one.
+    let r = result("oracle.deviation", q(one("a", json!("x"), 6, "100000000", 70)));
+    assert_eq!((&r["spread"], &r["exceeds"], &r["seconds_apart"], &r["independent"]), (&json!("1/50"), &json!(true), &json!(60), &json!(true)));
+    assert_eq!(result("oracle.deviation", q(one("a", json!("y"), 6, "100000000", 70)))["independent"], false);
+    assert_eq!(result("oracle.deviation", q(one("a", json!("x"), 6, "101000000", 70)))["exceeds"], false, "1/101 is below 1/100");
+    assert_eq!(partial("oracle.deviation", q(one("a", Value::Null, 6, "100000000", 70)), "upstream_unknown")["independent"], Value::Null);
+    // An old price and a price of nothing are no evidence for a difference.
+    abstains("oracle.deviation", q(one("a", json!("x"), 6, "100000000", 3601)), "fewer_than_two_prices");
+    abstains("oracle.deviation", q(one("a", json!("x"), 6, "0", 70)), "fewer_than_two_prices");
+    let mut three = q(one("a", json!("x"), 6, "100000000", 70));
+    three["feeds"].as_array_mut().unwrap().push(one("c", json!("z"), 0, "500", 4000));
+    let r = partial("oracle.deviation", three.clone(), "price_not_usable");
+    assert_eq!((&r["spread"], &r["left_out"]), (&json!("1/50"), &json!([{ "id": "c", "state": "stale" }])));
+    assert_eq!(run("oracle.deviation", put(three.clone(), "feeds.2.id", json!("a"))).unwrap_err(), "feed_listed_twice");
+    assert_eq!(run("oracle.deviation", put(three.clone(), "limit", json!("-0.1"))).unwrap_err(), "bad_feeds");
+    assert_eq!(run("oracle.deviation", put(three, "feeds", json!([]))).unwrap_err(), "bad_feeds");
+}
+
+#[test]
+fn a_provider_loses_against_holding_when_the_price_moves() {
+    // The price of a goes from 1 to 4, and 100 and 100 become 50 and 200: 400 against 500.
+    let q = json!({ "first": { "a": "100", "b": "100" }, "now": { "a": "50", "b": "200" }, "price": "4" });
+    assert_eq!(result("liquidity.against_holding", q.clone())["change"], "-1/5");
+    assert_eq!(run("liquidity.against_holding", put(q.clone(), "price", json!("-1"))).unwrap_err(), "negative_value");
+    abstains("liquidity.against_holding", put(q, "first", json!({ "a": "0", "b": "0" })), "nothing_held");
+    // Spot is 50 * 4 + 200 = 400. A swap that moves the pool to 100 and 100 shows 500, and the fair value stays 400.
+    let q = json!({ "reserves": { "a": "50", "b": "200" }, "prices": { "a": "4", "b": "1" } });
+    assert_eq!(result("liquidity.reserve_value", q.clone()), json!({ "spot": "400", "fair": "400" }));
+    let moved = put(q.clone(), "reserves", json!({ "a": "100", "b": "100" }));
+    assert_eq!(result("liquidity.reserve_value", moved), json!({ "spot": "500", "fair": "400" }));
+    assert_eq!(run("liquidity.reserve_value", put(q, "prices.a", json!("0"))).unwrap_err(), "positive_amount_required");
 }

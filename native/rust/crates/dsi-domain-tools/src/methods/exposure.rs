@@ -168,3 +168,7 @@ pub(crate) fn liquidation_price(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Limit = input(v)?;
     whole(&measures::liquidation_price(&q.legs, &q.debt_value)?)
 }
+
+pub(crate) fn recursive_borrowing(_: &Context, v: &Value) -> Result<Outcome> {
+    whole(&measures::recursive(&input(v)?)?)
+}

@@ -157,3 +157,29 @@ def test_a_scenario_says_so() -> None:
     c = tools(a).calculate(q, classification="public")
     assert c.is_scenario and "a scenario with assumed inputs" in passage(c)
     assert SEEN.to_json()["basis"] == "observed"
+
+
+def test_a_receipt_is_checked_by_calculating_again() -> None:
+    def say(change: Any = None) -> tuple[Json, str]:
+        r = copy.deepcopy(said(Q)["receipt"])
+        if change:
+            change(r)
+        return r, tools(said(Q)).repeat(Q, r, classification="public")
+
+    assert say()[1] == "same"
+    assert say(lambda r: r["tool"].update(digest="e" * 64))[1] == "same_result"
+    for change in (
+        lambda r: r.update(result_digest="0" * 64),
+        lambda r: r.update(limitation="none"),
+        lambda r: (r["tool"].update(digest="e" * 64), r.update(result_digest="0" * 64)),
+        lambda r: (r["tool"].update(digest="e" * 64), r.update(state="partial", reason="price_stale")),
+    ):
+        assert say(change)[1] == "different"
+    for bad, code in (
+        (lambda r: r.update(call_digest="0" * 64), "receipt_of_another_question"),
+        (lambda r: r["method"].update(id="liquidity.depth"), "receipt_of_another_question"),
+        (lambda r: r.update(schema="dsi.domain-receipt/2"), "receipt_malformed"),
+        (lambda r: r.pop("evidence"), "receipt_malformed"),
+    ):
+        with pytest.raises(DsiError, match=code):
+            say(bad)

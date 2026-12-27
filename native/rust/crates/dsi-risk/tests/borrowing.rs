@@ -10,7 +10,7 @@ use dsi_risk::U256;
 use dsi_risk::cascade::Oracle;
 use dsi_risk::forced_selling::{MAX_ROUNDS, Outcome, Position, Scenario, forced_selling};
 use dsi_risk::liquidity::Level;
-use dsi_risk::measures::{Leg, leverage, liquidation_price};
+use dsi_risk::measures::{Leg, Loop, leverage, liquidation_price, recursive};
 use serde_json::json;
 
 fn leg(units: &str, decimals: u32, price: &str, threshold_bps: u32) -> Leg {
@@ -196,4 +196,58 @@ fn a_cascade_loses_no_debt_and_no_unit_and_the_order_of_the_borrowers_is_no_inpu
         assert_eq!(forced_selling(&turned).unwrap(), r);
         Ok(())
     });
+}
+
+#[test]
+fn a_loop_is_a_geometric_sum_and_its_limits_agree_with_the_other_measures() {
+    let part = |r: &mut Prng, top: i64| Rat::new(r.int(0, top).unwrap(), 1_000).unwrap();
+    for_all(
+        228,
+        300,
+        |r| Loop {
+            equity: Rat::int(r.int(1, 1_000_000).unwrap()),
+            borrow_fraction: part(r, 950),
+            rounds: u32::try_from(r.int(0, 12).unwrap()).unwrap(),
+            conversion_loss: part(r, 50),
+            liquidation_threshold: Rat::new(r.int(1, 1_000).unwrap(), 1_000).unwrap(),
+        },
+        |l| {
+            let x = recursive(l).unwrap();
+            // 1 + q + ... + q^n = (1 - q^(n+1)) / (1 - q), with q as what is deposited again of one unit.
+            let one = Rat::one();
+            let q = &l.borrow_fraction * &(&one - &l.conversion_loss);
+            let power = |n: u32| (0..n).fold(Rat::one(), |a, _| &a * &q);
+            let sum = |n: u32| (&one - &power(n)).div(&(&one - &q)).unwrap();
+            assert_eq!(x.collateral, &l.equity * &sum(l.rounds + 1));
+            assert_eq!(x.debt, &(&l.equity * &l.borrow_fraction) * &sum(l.rounds));
+            assert_eq!(x.equity, &l.equity - &x.lost, "only the conversions cost something");
+            let m = leverage(&x.collateral, &x.debt, &l.borrow_fraction).unwrap();
+            assert_eq!((m.leverage, m.max_loop_leverage), (Some(x.leverage.clone()), Some(x.leverage_limit.clone())));
+            assert!(x.leverage <= x.leverage_limit);
+            // At the fallen price the collateral counts for exactly the debt.
+            if let Some(fall) = &x.price_fall_to_liquidation {
+                assert_eq!(&(&x.collateral * &(&one - fall)) * &l.liquidation_threshold, x.debt);
+            } else {
+                assert!(x.debt.is_zero() && x.health_factor.is_none());
+            }
+            Ok(())
+        },
+    );
+}
+
+#[test]
+fn a_loop_needs_equity_and_ends() {
+    let good = || Loop { equity: rat("1"), borrow_fraction: rat("0.9"), rounds: 64, conversion_loss: rat("0"), liquidation_threshold: rat("1") };
+    let code = |l: &Loop| recursive(l).unwrap_err().code;
+    assert!(recursive(&good()).is_ok());
+    assert_eq!(code(&Loop { rounds: 65, ..good() }), "too_many_rounds");
+    assert_eq!(code(&Loop { equity: rat("0"), ..good() }), "equity_required");
+    assert_eq!(code(&Loop { equity: rat("-1"), ..good() }), "equity_required");
+    for bad in ["1", "-0.1"] {
+        assert_eq!(code(&Loop { borrow_fraction: rat(bad), ..good() }), "fraction_below_one");
+        assert_eq!(code(&Loop { conversion_loss: rat(bad), ..good() }), "fraction_below_one");
+    }
+    for bad in ["0", "1.1"] {
+        assert_eq!(code(&Loop { liquidation_threshold: rat(bad), ..good() }), "fraction_between_0_and_1");
+    }
 }

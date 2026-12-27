@@ -64,6 +64,9 @@ def test_a_refusal_an_abstention_and_a_number_stay_three_things(w: World) -> Non
 def test_the_same_question_gives_the_same_receipt(w: World) -> None:
     first, second = (w.connect().calculate(swap("101"), classification="public") for _ in range(2))
     assert first == second
+    assert w.connect().repeat(swap("101"), first.receipt, classification="public") == "same"
+    forged = {**first.receipt, "result_digest": "0" * 64}
+    assert w.connect().repeat(swap("101"), forged, classification="public") == "different"
 
 
 def test_who_may_not_calculate_gets_nothing(w: World) -> None:

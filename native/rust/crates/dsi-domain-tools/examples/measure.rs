@@ -72,6 +72,12 @@ fn seizure(_: usize) -> Value {
         "debt": { "balance": "15000000000", "decimals": 6, "price": "100000000" } });
     call("lending.aave.seizure", Some("eip155:1"), v)
 }
+/// Fractions grow with every round, so 64 rounds are the slowest question.
+fn recursive(rounds: usize) -> Value {
+    let v =
+        json!({ "equity": "1000000.123456", "borrow_fraction": "0.876543", "rounds": rounds, "conversion_loss": "0.003217", "liquidation_threshold": "0.93" });
+    call("exposure.recursive_borrowing", None, v)
+}
 /// One asset of many, so every other one is looked at.
 fn limit(legs: usize) -> Value {
     let one = |i: usize| json!({ "units": "1000000", "decimals": 6, "price": format!("{}.37", i + 1), "threshold_bps": 8000 });
@@ -100,13 +106,14 @@ type Make = fn(usize) -> Value;
 fn main() {
     let build = Build { version: "0".into(), digest: "0".repeat(64) };
     println!("method | size | input bytes | runs | median us | p99 us | runs/s | peak KiB");
-    let cases: [(&str, Make, usize); 8] = [
+    let cases: [(&str, Make, usize); 9] = [
         ("liquidity.constant_product", swap, 1),
         ("exposure.look_through", look_through, 1000),
         ("stress.liquidation_cascade", cascade, 200),
         ("stress.forced_selling", forced, 200),
         ("lending.aave.seizure", seizure, 1),
         ("exposure.liquidation_price", limit, 200),
+        ("exposure.recursive_borrowing", recursive, 32),
         ("stress.clearing", clearing, 40),
         ("chain.replay", replay, 1000),
     ];

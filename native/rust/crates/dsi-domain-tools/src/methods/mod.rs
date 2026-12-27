@@ -4,6 +4,7 @@ pub(crate) mod exposure;
 pub(crate) mod governance;
 pub(crate) mod lending;
 pub(crate) mod liquidity;
+pub(crate) mod observed;
 pub(crate) mod oracle;
 pub(crate) mod shares;
 pub(crate) mod stress;
