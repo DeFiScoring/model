@@ -45,4 +45,4 @@ These vectors found one mistake in the port: the expression engine counts `é` a
 - `bridge` speaks version 1 of the shared process protocol (`migration/contracts`). Commands of the authority and their fields are still a draft until #114 publishes them. No real authority or Python service has answered yet. The tests use a stand-in.
 - `dsi-engineering serve` answers `cli.run` for the `dsi` command (#109). The schemas `dsi.cli-call.v1` and `dsi.cli-result.v1` are not published yet.
 - `wire.ParseStrict` is for messages and new documents. `wire.Parse` reads old documents, whose digests must not change.
-- The CI workflow does not run these tests yet. That file belongs to #110.
+- CI (`Go`) runs everything with the race detector and with loopback only. A skipped test fails it. `golangci-lint` runs by hand.
