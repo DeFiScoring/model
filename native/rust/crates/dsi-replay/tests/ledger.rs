@@ -469,6 +469,16 @@ fn exhausted_retries_stop_with_a_reason_and_keep_the_checkpoint() {
 }
 
 #[test]
+fn a_real_refusal_during_an_injected_crash_is_not_hidden_as_one_more_retry() {
+    let mut l = mk();
+    l.put(5, &[item(json!({}))]);
+    let faults = [(0, Fault::CrashBeforeCommit); 2];
+    let plan = Plan { max_retries: 1, ..Plan::new("s", &faults) };
+    let e = crawl(&mut l.l, &[vec![item(json!({"event_id": "e2"}))]], &plan, &mut Prng::new(1), || t(1)).unwrap_err();
+    assert_eq!(e.code, "known_at_went_backwards");
+}
+
+#[test]
 fn a_seeded_checkpoint_defect_is_caught_and_reduced_to_one_fault() {
     // Defect: the checkpoint is saved outside the page transaction, before it commits.
     let pages = [vec![item(json!({}))], vec![item(json!({"event_id": "e2"})), item(json!({"event_id": "e3"}))], vec![item(json!({"event_id": "e4"}))]];

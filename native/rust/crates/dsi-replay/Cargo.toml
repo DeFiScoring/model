@@ -10,11 +10,10 @@ repository.workspace = true
 [dependencies]
 dsi-contracts.workspace = true
 serde_json.workspace = true
-# Requested for [workspace.dependencies] in #108.
-libm = "=0.2.16"
-num-bigint = "=0.5.1"
-num-integer = "=0.1.47"
-num-traits = "=0.2.19"
+libm.workspace = true
+num-bigint.workspace = true
+num-integer.workspace = true
+num-traits.workspace = true
 
 [lints]
 workspace = true
