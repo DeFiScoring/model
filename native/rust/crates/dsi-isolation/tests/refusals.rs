@@ -137,7 +137,7 @@ fn evidence_names_only_the_commit_that_this_program_was_built_from() {
     let own: Vec<_> = source().collect();
     // Nothing of this crate is left out.
     let mut there = vec!["native/rust/Cargo.lock".to_owned(), "native/rust/Cargo.toml".into(), "native/rust/crates/dsi-isolation/Cargo.toml".into()];
-    for folder in ["native", "src", "src/bin"] {
+    for folder in ["data", "native", "src", "src/bin"] {
         for f in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(folder)).unwrap().map(|f| f.unwrap()) {
             if f.path().is_file() {
                 there.push(format!("native/rust/crates/dsi-isolation/{folder}/{}", f.file_name().into_string().unwrap()));
@@ -244,18 +244,36 @@ fn the_service_starts_only_with_every_name_from_the_host() {
 fn a_job_sees_no_evaluation_path_that_go_and_python_leave_out() {
     let own = include_str!("data/evaluation-paths.v1.json");
     let v: serde_json::Value = serde_json::from_str(own).unwrap();
-    for (list, held) in [("held", true), ("open", false)] {
+    for (list, held) in [("held", true), ("open", false), ("assistant", false)] {
         let paths = v[list].as_array().unwrap();
-        assert!(paths.len() > 10);
+        assert!(paths.len() > 8);
         for p in paths {
             assert_eq!(dsi_isolation::service::is_evaluation(p.as_str().unwrap()), held, "{p}");
         }
     }
-    // One list for three languages, wherever the others are in the checkout.
+    // One list and one set of rules for three languages, wherever the others are in the checkout.
     let native = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let rules = include_str!("../data/evaluation-rules.v1.json");
+    for theirs in ["python/dsi_intelligence/core/evaluation-rules.v1.json", "go/internal/evalpath/rules.v1.json"] {
+        if let Ok(theirs) = std::fs::read_to_string(native.join(theirs)) {
+            assert_eq!(theirs, rules);
+        }
+    }
     for theirs in ["python/tests/fixtures", "go/internal/index/testdata"] {
         if let Ok(theirs) = std::fs::read_to_string(native.join(theirs).join("evaluation-paths.v1.json")) {
             assert_eq!(theirs, own);
         }
     }
+}
+
+#[test]
+fn a_copy_of_evaluation_content_is_left_out_under_every_name() {
+    use dsi_isolation::tree::{Entry, Files};
+    let files: Files = [("a", "a"), ("eval/x", "canary"), ("docs/copy", "canary"), ("eval/none", ""), ("none", ""), ("own/y", "host"), ("y", "host")]
+        .into_iter()
+        .map(|(p, text)| (p.to_owned(), Entry::new(text.as_bytes().to_vec(), false)))
+        .collect();
+    let left_out = dsi_isolation::service::left_out(&files, &|p| dsi_isolation::service::is_evaluation(p) || p.starts_with("own/"));
+    // The Go tree leaves out the same ones: `TestACopyOfAHiddenFileReachesNobody`.
+    assert_eq!(left_out.into_iter().collect::<Vec<_>>(), ["docs/copy", "eval/none", "eval/x", "own/y"]);
 }

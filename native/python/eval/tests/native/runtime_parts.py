@@ -126,11 +126,12 @@ def _view(base, records):
 
 
 def memory(value):
-    """A finding about every file, with the file as its citation, admitted and looked up again."""
+    """A finding about every file, with the file as its citation, admitted and looked up again. excluded_digests: what the evaluation owner names."""
+    named = exclusion_list(version="marker-trial", digests=value.get("excluded_digests", ()))
     with tempfile.TemporaryDirectory(prefix="dsi-memory-") as made:
         base = Path(made).resolve()
         store = open_memory(
-            attempts=base / "attempts", verified=base / "verified", watermarks=base / "marks", impact=create_impact_map(), exclusion=NONE, simulated=True,
+            attempts=base / "attempts", verified=base / "verified", watermarks=base / "marks", impact=create_impact_map(), exclusion=named, simulated=True,
             revocations=lambda: {"sequence": 1, "withdrawn": []}, now=clock,
         )  # fmt: skip
         for number, (path, blob, data) in enumerate(files_of(value), 1):

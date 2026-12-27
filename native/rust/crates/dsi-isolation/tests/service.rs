@@ -34,6 +34,7 @@ impl World {
         std::fs::write(w.path("policy.json"), w.policy.to_string()).unwrap();
         std::fs::write(w.path("tools.json"), json!({ "sandbox-runner": { "version": version, "digest": pin } }).to_string()).unwrap();
         let files = [("a.txt", Some("a\n")), (".env", Some("SYNTHETIC=1")), ("evaluation/HoldOut/x.txt", Some("canary-h")), ("own/x.txt", Some("canary-o"))];
+        let files = [&files[..], &[("copy.txt", Some("canary-h"))]].concat();
         let repo = Repo::new(&[&files]);
         let l = w.ledger();
         let b = w.broker(&l);
@@ -102,7 +103,7 @@ fn another_program_gets_the_result_and_the_changes_of_its_own_tree() {
     assert_eq!(v["changes"], json!([{ "path": "a.txt", "mode": null, "content": null }, text("c.txt", "c\n")]));
     assert_eq!(v["changes_digest"], digest(&v["changes"]).unwrap());
     assert_eq!((&v["tree_digest"], &v["fencing_token"]), (&job["tree_digest"], &json!(w.lease.fencing_token)));
-    assert_eq!(v["left_out"], json!({ "credentials": 1, "protected": 2 }));
+    assert_eq!(v["left_out"], json!({ "credentials": 1, "protected": 3 }));
     assert_eq!((&v["receipt"]["base_sha"], &v["receipt"]["ok"]), (&json!(w.repo.shas[0]), &json!(false)));
     // One run was charged, by the runner alone.
     let used: Value = serde_json::from_str(&w.w.text("SELECT used FROM sessions")).unwrap();
@@ -134,6 +135,7 @@ fn a_message_cannot_reach_beyond_its_session_its_tree_or_its_limits() {
         (json!({ "changes": [text(".env", "x")] }), "change_path_refused"),
         (json!({ "changes": [text("b", "x"), text("B", "x")] }), "change_path_refused"),
         (json!({ "changes": [text("evaluation/holdout/x.txt", "x")] }), "change_path_left_out"),
+        (json!({ "changes": [text("copy.txt", "x")] }), "change_path_left_out"),
         (json!({ "changes": [text("own/y", "x")] }), "change_path_left_out"),
         (json!({ "changes": [text("big", &"x".repeat(600_000))] }), "changes_too_large"),
         (json!({ "changes": [{ "path": "b", "mode": "120000", "content": "a.txt" }] }), "request_malformed"),
@@ -148,6 +150,7 @@ fn a_message_cannot_reach_beyond_its_session_its_tree_or_its_limits() {
         ("cp -s /work/a.txt l", "output_symlink"),
         ("i=0; while [ $i -lt 51 ]; do echo x > f$i; i=$((i+1)); done", "output_too_large"),
         ("mkdir own; echo x > own/x.txt", "output_path_left_out"),
+        ("echo x > copy.txt", "output_path_left_out"),
     ];
     let mut jobs: Vec<Value> = cases.iter().map(|(over, _)| with(ok.clone(), over.clone())).collect();
     jobs.extend(scripts.map(|s| w.job(s.0)));

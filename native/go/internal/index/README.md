@@ -12,8 +12,7 @@ dsi-engineering index impact --repo DIR --name OWNER/REPO --rev REV src/store.js
 - Every update checks the digests of the old index and its facts first. An index of the JavaScript version counts as another extractor, so build it again.
 - Text with syntax errors is parsed a second time as UTF-16, because the error recovery of Tree-sitter counts bytes and would give other facts.
 - The build needs cgo and a C compiler for the Tree-sitter grammars.
-- Evaluation content is left out at every depth, as `testdata/evaluation-paths.v1.json` lists it. The Python readers are tested with the same list. Planning and repair take the rules from this policy. The policy of the JavaScript version knew fewer folders, so its digest differs.
-- `docs/evaluation/` describes the method, so only answers and held-out folders below it are left out. A folder `src/evaluation/` counts as ordinary code. Python leaves it out.
+- Evaluation content is left out at every depth, and also a copy of it under another name. The rules are in [`internal/evalpath`](../evalpath/README.md), and no policy file can drop them. Their digest is part of the policy digest and of `extractor.evaluation`, so an index that was made under other rules is refused and built again. The JavaScript version knew fewer folders and no copies.
 - The digest of the extractor covers the sources of this package. A change in `jsre` or `wire` that alters facts needs a new extractor version by hand. Other programs accept an index by the name `dsi-index` and the version, so raise the version whenever facts, symbols or edges can change. A test fails when the recorded answers or the grammars change and the version does not.
 
 ## Go against the first implementation

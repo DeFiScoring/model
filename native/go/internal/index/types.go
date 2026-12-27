@@ -358,10 +358,11 @@ type ParserInfo struct {
 
 // ExtractorInfo names the program that made an index. Its digest covers the rules.
 type ExtractorInfo struct {
-	Digest  string     `json:"digest"`
-	JS      ParserInfo `json:"js"`
-	Name    string     `json:"name"`
-	Version string     `json:"version"`
+	Digest     string     `json:"digest"`
+	Evaluation string     `json:"evaluation"` // the digest of the rules in internal/evalpath
+	JS         ParserInfo `json:"js"`
+	Name       string     `json:"name"`
+	Version    string     `json:"version"`
 }
 
 // Index is dsi.code-index.v1.

@@ -358,17 +358,22 @@ def test_the_same_exports_give_the_same_store_byte_for_byte(tmp_path: Path) -> N
     runs = [history(r, 12) for _ in range(40)]
     theirs = node(_IMPORT, [{"dir": str(tmp_path / f"js-{i}"), "exports": [_given(x) for x in exports]} for i, exports in enumerate(runs)])
     reasons: set[str] = set()
-    served = 0
+    served = copies = 0
     for i, (exports, t) in enumerate(zip(runs, theirs, strict=True)):
         ours = _import(tmp_path / f"py-{i}", exports)
         assert ours["out"] == t["out"], i
-        assert canonical(ours["candidates"]) == canonical(t["candidates"]) and ours["status"] == t["status"], i
+        last = {id: x["versions"][-1] for id, x in open_store(tmp_path / f"py-{i}").load_index()["records"].items()}
+        marked = {v["object_digest"] for v in last.values() if v.get("eval_holdout")}
+        # A copy of evaluation material is marked here and not in the legacy version. Nothing else differs.
+        expected = [{**c, "eval_holdout": True} if last[c["candidate_id"]]["object_digest"] in marked else c for c in t["candidates"]]
+        copies += canonical(expected) != canonical(t["candidates"])
+        assert canonical(ours["candidates"]) == canonical(expected) and ours["status"] == t["status"], i
         assert _files(tmp_path / f"py-{i}") == _files(tmp_path / f"js-{i}"), i
         reasons |= {k for o in ours["out"] if "ok" in o for k in o["ok"].get("reasons", {})}
         served += len(ours["candidates"])
         store = open_store(tmp_path / f"js-{i}")
         assert all(resolve_citation(store, c["citation"]) == c["text"] for c in t["candidates"]), i
-    assert served > 100 and {"older_export", "older_revision", "revision_content_conflict", "revision_order_unknown", "access_class_withheld", "disposition_hold"} <= reasons, reasons
+    assert copies > 0 and served > 100 and {"older_export", "older_revision", "revision_content_conflict", "revision_order_unknown", "access_class_withheld", "disposition_hold"} <= reasons, reasons
 
 
 def test_both_implementations_can_take_turns_on_one_store(tmp_path: Path) -> None:

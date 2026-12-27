@@ -128,10 +128,13 @@ class GitEvidence:
         return {"items": [self._item(x) for x in spans[: self._limit]], "gaps": sorted(gaps)}
 
     def _files(self, commit: str, gaps: set[str]) -> list[tuple[TreeEntry, bytes]]:
-        tree = [f for f in list_tree(self._clone, commit) if f.type == "blob" and f.valid_path and f.mode != "120000" and in_scope(f.path, self._scope)]
+        everything = list_tree(self._clone, commit)
+        # A copy of evaluation material under another name is found by its blob, also when the original lies outside of the scope.
+        held = {f.oid for f in everything if f.type == "blob" and f.bytes and f.valid_path and held_out_path(f.path)}
+        tree = [f for f in everything if f.type == "blob" and f.valid_path and f.mode != "120000" and in_scope(f.path, self._scope)]
         if not tree:
             gaps.add("scope_has_no_files")
-        files = [f for f in tree if _TEXT_FILE.search(f.path) and not held_out_path(f.path) and 0 < (f.bytes or 0) <= self._max]
+        files = [f for f in tree if _TEXT_FILE.search(f.path) and not held_out_path(f.path) and f.oid not in held and 0 < (f.bytes or 0) <= self._max]
         if len(files) < len(tree):
             gaps.add("files_skipped")
         blobs, kept = read_blobs(self._clone, [f.oid for f in files]), []

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/jsre"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
@@ -379,14 +380,14 @@ func PatchProblems(patch Patch, task Limits, tree Tree) []string {
 	add(patch.BaseSHA != task.BaseSHA || patch.Repo != task.Repo, "patch_for_another_revision")
 	add(len(patch.Files) == 0, "empty_patch")
 	add(int64(len(patch.Files)) > task.Budget.MaxFiles, "too_many_files")
-	n, seen := 0, map[string]bool{}
+	n, seen, held := 0, map[string]bool{}, evalpath.Paths(tree.Files)
 	for _, f := range patch.Files {
 		before, blob := lookup(tree.Files, f.Path), lookup(tree.Blobs, f.Path)
 		n += ChangedLines(deref(before), f.After)
 		add(seen[f.Path], "file_named_twice")
 		seen[f.Path] = true
 		add(!writes(task.Scope, f.Path), "outside_write_scope")
-		add(Restricted(f.Path), "restricted_file")
+		add(held[f.Path] || Restricted(f.Path), "restricted_file")
 		add((f.BeforeBlob == nil) != (blob == nil) || deref(f.BeforeBlob) != deref(blob), "stale_file")
 		add(f.Mode != modeOf(tree, f.Path), "changes_file_mode")
 		add(f.Diff != Unified(f.Path, before, f.After), "diff_does_not_match_content")

@@ -17,6 +17,7 @@ from typing import Any
 from ..core.canonical import canonical, sha256, u16
 from ..core.errors import fail
 from ..core.jsre import js
+from ..core.kit import EVALUATION_DIGEST
 
 #: The JavaScript extractor of the reference. Its indexes stay readable until the native program replaces it.
 EXTRACTOR: Mapping[str, Any] = MappingProxyType({
@@ -25,7 +26,7 @@ EXTRACTOR: Mapping[str, Any] = MappingProxyType({
 })
 #: The Go extractor (native/go/internal/index). Its version is raised when its facts change. Its digest covers the source
 #: text, so it also changes when no fact does, and only the Go program compares it.
-NATIVE = ("dsi-index", "2")
+NATIVE = ("dsi-index", "3")
 _REPO, _DOTS, _COMMIT = js(r"^[\w.-]+\/[\w.-]+$"), js(r"(?:^|\/)\.{1,2}(?:\/|$)"), js(r"^[0-9a-f]{40}$")
 Index = Mapping[str, Any]
 
@@ -40,7 +41,10 @@ def _known(extractor: Any) -> bool:
     """Other rules give other answers, so an index of any other extractor never answers a question."""
     if not isinstance(extractor, dict):
         return False
-    return extractor.get("digest") == EXTRACTOR["digest"] or (extractor.get("name"), extractor.get("version")) == NATIVE
+    if extractor.get("digest") == EXTRACTOR["digest"]:
+        return True
+    # An index that was made under other rules for evaluation material can hold files that must not be shown.
+    return (extractor.get("name"), extractor.get("version")) == NATIVE and extractor.get("evaluation") == EVALUATION_DIGEST
 
 
 def load_index(dir: str | Path, repo: str, commit: str) -> dict[str, Any]:

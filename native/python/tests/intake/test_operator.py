@@ -236,6 +236,32 @@ def test_an_exporter_an_older_decision_and_a_mark_of_the_evaluation_open_nothing
     assert e.candidates() == [], "the log decides and not an old file"
 
 
+def test_a_copy_of_evaluation_material_cannot_be_opened(tmp_path: Path) -> None:
+    named = Desk(tmp_path / "named")
+    named.put("answers.json", '{"a": "the answer"}')
+    named.put("notes.json", '{"a": "the answer"}')
+    named.inventory()
+    named.go("review")
+    items = named.file("review-queue.json")["items"]
+    assert [i.get("evaluation_material") for i in items] == [True, True]
+    line = [{"source_key": i["source_key"], "sha256": i["sha256"], **OPEN, "reason": "x"} for i in items if i["path"] == "notes.json"]
+    with refused("evaluation_material"):
+        named.send({"schema": "dsi.intake-review.v1", "reviewer": "r", "decided_at": now(), "items": line})
+    # Nothing in a name says so here. The reviewer marks one of the two.
+    by_hand = Desk(tmp_path / "hand")
+    for name in ("one.md", "two.md"):
+        by_hand.put(name, "the answer")
+    by_hand.inventory()
+    first: list[str] = []
+
+    def edit(q: dict[str, Any]) -> dict[str, Any]:
+        first.append(q["source_key"])
+        return {**OPEN, "disposition": "hold", "eval_holdout": True} if q["source_key"] == first[0] else OPEN
+
+    with refused("evaluation_material"):
+        by_hand.decide(edit)
+
+
 def test_a_review_from_the_future_is_refused(desk: Desk) -> None:
     desk.put("a.md", "Text.")
     desk.inventory()

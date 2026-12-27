@@ -550,3 +550,23 @@ def test_the_rollback_example_of_the_guide(store: Store) -> None:
     copy.replace(index)
     assert load(store, one("a.md", "new text"), id="syn-2")["corrected"] == 1
     assert texts(store) == ["new text"]
+
+
+def test_a_copy_of_evaluation_material_is_marked_under_every_name(new_store: NewStore) -> None:
+    def marked(store: Store) -> list[tuple[str, bool]]:
+        return sorted((c["text"], c.get("eval_holdout") is True) for c in list_candidates(store))
+
+    store = new_store()
+    load(store, [*one("answers/a.md", "the answer"), *one("notes.md", "the answer"), *one("own.md", "own text")], **at(12))
+    assert marked(store) == [("own text", False), ("the answer", True), ("the answer", True)]
+    # The copy came first, and a later export says what it is.
+    late = new_store()
+    load(late, one("notes.md", "the answer"), **at(12))
+    assert marked(late) == [("the answer", False)]
+    load(late, one("x.md", "the answer", eval_holdout=True), **at(13))
+    assert marked(late) == [("the answer", True)] * 2
+    load(late, one("again.md", "the answer"), **at(14))
+    assert marked(late) == [("the answer", True)] * 3
+    # The mark was a mistake, and no copy keeps it.
+    load(late, one("x.md", "the answer"), **at(15))
+    assert marked(late) == [("the answer", False)] * 3

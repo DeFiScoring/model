@@ -10,8 +10,9 @@ macro_rules! built_from {
     ($($path:literal),* $(,)?) => { [$(($path, include_str!(concat!("../", $path)))),*] };
 }
 /// What this program was built from: this crate, and the exact versions of everything that it uses.
-const SOURCE: [(&str, &str); 21] = built_from![
+const SOURCE: [(&str, &str); 22] = built_from![
     "Cargo.toml",
+    "data/evaluation-rules.v1.json",
     "native/jail.c",
     "native/probe.c",
     "src/bin/dsi-probe.rs",

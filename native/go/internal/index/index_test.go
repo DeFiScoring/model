@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -224,11 +225,8 @@ func TestLinksUnsafeFilesAndHoldoutsAreExcluded(t *testing.T) {
 	}
 	same2(t, "excluded", got, map[string]string{
 		"src/evil.js": "symlink", "src/up.js": "symlink", "eval/heldout/answers.js": "restricted-heldout", "evaluation/tasks.js": "restricted-heldout",
-		"test/evaluation/tasks.test.js": "restricted-heldout", ".env": "secret-file", "src/bin.js": "binary",
+		"test/evaluation/tasks.test.js": "restricted-heldout", "src/evaluation/keep.js": "restricted-heldout", ".env": "secret-file", "src/bin.js": "binary",
 	})
-	if _, ok := x.Files["src/evaluation/keep.js"]; !ok {
-		t.Error("ordinary code about evaluation is missing")
-	}
 	// The stored form holds the index and the facts.
 	file, err := Save(t.TempDir(), b)
 	if err != nil {
@@ -238,7 +236,7 @@ func TestLinksUnsafeFilesAndHoldoutsAreExcluded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"secretAnswer", "secretTask", "secretCase", "synthetic"} {
+	for _, secret := range []string{"secretAnswer", "secretTask", "secretCase", "synthetic", "keep = 1"} {
 		if bytes.Contains(data, []byte(secret)) {
 			t.Error("the content of an excluded file is stored:", secret)
 		}
@@ -817,6 +815,7 @@ type evaluationPaths struct {
 	Comment string   `json:"comment"`
 	Held    []string `json:"held"`
 	Open    []string `json:"open"`
+	Wider   []string `json:"assistant"`
 }
 
 func TestTheSharedListOfEvaluationPaths(t *testing.T) {
@@ -833,13 +832,18 @@ func TestTheSharedListOfEvaluationPaths(t *testing.T) {
 	if err := wire.Decode(own, &v); err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Held) < 54 || len(v.Open) < 21 {
+	if len(v.Held) < 94 || len(v.Open) < 28 || len(v.Wider) < 9 {
 		t.Fatal("the list is too short")
 	}
 	for _, p := range v.Held {
-		same2(t, p, reasonFor(t, p), "restricted-heldout")
+		want := "restricted-heldout"
+		if strings.Contains(p, `\`) {
+			want = "unsafe-path" // left out before anybody asks what it is
+		}
+		same2(t, p, reasonFor(t, p), want)
+		same2(t, p, evalpath.Held(p), true)
 	}
-	for _, p := range v.Open {
+	for _, p := range slices.Concat(v.Open, v.Wider) {
 		same2(t, p, reasonFor(t, p), "")
 	}
 }
@@ -847,10 +851,10 @@ func TestTheSharedListOfEvaluationPaths(t *testing.T) {
 func TestPlacesOfEvaluationAnswers(t *testing.T) {
 	t.Parallel()
 	for _, p := range []string{"evals/a.js", "eval/a.js", "test/evals/a.js", "pkg/evaluation/a.js", "packages/core/evals/a.js", "src/answers/a.json", "x/answer_key/a.json", "x/answer_key.json", "x/answer-key-2.json", "x/answer-keys",
-		"evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "evals-cases/a.md", "x/Evaluation_Tasks.jsonl", "eval-dataset.yml"} {
+		"evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "evals-cases/a.md", "x/Evaluation_Tasks.jsonl", "eval-dataset.yml", "src/evaluation/keep.js", "src/answer-keyboard.js"} {
 		same2(t, p, reasonFor(t, p), "restricted-heldout")
 	}
-	for _, p := range []string{"src/evaluation/keep.js", "src/evaluator.js", "src/answers.js", "src/answer-keyboard.js", "src/eval.js", "src/eval-set.mjs", "src/evaluation_settings/a.mjs", "src/medieval-data.mjs"} {
+	for _, p := range []string{"src/evaluator.js", "src/answers.js", "src/answer_keyboard.js", "src/eval.js", "src/eval-set.mjs", "src/evaluation_settings/a.mjs", "src/medieval-data.mjs"} {
 		same2(t, p, reasonFor(t, p), "")
 	}
 }
@@ -938,5 +942,72 @@ func TestTheWholeEvaluatorIsExcluded(t *testing.T) {
 	}
 	for _, p := range []string{"native/python/evaluate.py", "native/python/dsi_intelligence/README.md"} {
 		same2(t, p, reasonFor(t, p), "")
+	}
+}
+
+// A renamed copy of an answer is the same answer. The index knows it by its bytes, in a full build and in an update.
+func TestACopyOfEvaluationContentIsNotIndexed(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t)
+	const secret = "export const secretAnswer = 42;\n"
+	start := r.build(r.commit(with(base, tree{"src/copy.js": secret, "src/uses.js": "import { secretAnswer } from \"./copy.js\";\nsecretAnswer();\n"})))
+	if _, ok := start.Index.Files["src/copy.js"]; !ok {
+		t.Fatal("an ordinary file is missing")
+	}
+	// The held file arrives later. The copy did not change, and still has to go.
+	rev := r.commit(tree{"evaluation/answer.js": secret})
+	next := r.update(start, rev)
+	if full := r.build(rev); full.Digest != next.Digest || full.FactsDigest != next.FactsDigest {
+		t.Error("an update differs from a full build")
+	}
+	if !slices.Contains(next.Index.Excluded, Excluded{"src/copy.js", "restricted-heldout"}) || next.Facts["src/copy.js"] != nil || len(FindSymbols(next.Index, "secretAnswer")) > 0 {
+		t.Error("the copy is still in the index")
+	}
+	if !slices.Contains(next.Delta.Removed, "src/copy.js") || !slices.Contains(next.Delta.Invalidated, "src/uses.js") {
+		t.Error("the delta does not say that the copy is gone", next.Delta)
+	}
+	_, err := Cite(t.Context(), r.repo, next.Index, "src/copy.js", 0, 1)
+	refused(t, err, "path_not_indexed")
+	h, err := ReadHistory(t.Context(), r.repo, next.Index, HistoryLimits{List: 10, Commits: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h.withheld("src/copy.js") {
+		t.Error("the history tells about the copy")
+	}
+	// Without the held file nothing says any more what the copy was.
+	back := r.update(next, r.commit(tree{"evaluation/answer.js": nil}))
+	if _, ok := back.Index.Files["src/copy.js"]; !ok {
+		t.Error("the file does not come back")
+	}
+}
+
+// Nobody can leave the rules out with a policy of their own, and an index that was made under other rules is not used again.
+func TestTheEvaluationRulesAreBoundToEveryIndex(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t)
+	rev := r.commit(with(base, tree{"evaluation/answer.js": "export const secretAnswer = 42;\n"}))
+	own := DefaultPolicy()
+	own.Exclude = own.Exclude[:1]
+	b, err := Build(t.Context(), r.repo, Options{Name: name, Rev: rev, Policy: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.Index.Files["evaluation/answer.js"]; ok || b.Index.Extractor.Evaluation != evalpath.Digest() {
+		t.Error("a policy opened evaluation content")
+	}
+	claimed := DefaultPolicy()
+	claimed.Evaluation = strings.Repeat("0", 64)
+	rules, err := claimed.Compile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := DefaultPolicy().Compile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	same2(t, "a claimed digest", rules.Digest(), plain.Digest())
+	if d, err := digestOf(DefaultPolicy()); err != nil || d == plain.Digest() {
+		t.Error("the digest of the policy does not cover the evaluation rules")
 	}
 }

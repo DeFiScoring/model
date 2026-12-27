@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -51,8 +52,13 @@ func collect(ctx context.Context, repo gitread.Repo, commit string, rules *Rules
 	}
 	c := &collected{rules: rules, files: Files{}, excluded: []Excluded{}, facts: FactsByPath{}}
 	var fresh []parseJob
+	held := evalpath.Blobs(tree)
 	for _, e := range tree {
-		if why := rules.Excluded(e); why != "" {
+		why := rules.Excluded(e)
+		if why == "" && held[e.OID] {
+			why = heldOut // evaluation material under another name
+		}
+		if why != "" {
 			c.excluded = append(c.excluded, Excluded{e.Path, why})
 			continue
 		}

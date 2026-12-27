@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -17,10 +18,10 @@ import (
 //go:embed syntax.go js.go text.go facts.go sql.go link.go build.go policy.go types.go
 var sources embed.FS
 
-// Extractor names this program. An index of another extractor is refused.
+// Extractor names this program and the rules for evaluation material. An index of another extractor or with other rules is refused.
 var Extractor = func() ExtractorInfo {
-	x := ExtractorInfo{Name: "dsi-index", Version: "2", JS: ParserInfo{Name: "dsi-tree-sitter", Version: ParserVersion}}
-	parts := []any{x.JS.Name, x.JS.Version}
+	x := ExtractorInfo{Evaluation: evalpath.Digest(), Name: "dsi-index", Version: "3", JS: ParserInfo{Name: "dsi-tree-sitter", Version: ParserVersion}}
+	parts := []any{x.JS.Name, x.JS.Version, x.Evaluation}
 	files, err := fs.Glob(sources, "*.go")
 	if err != nil {
 		panic(err)

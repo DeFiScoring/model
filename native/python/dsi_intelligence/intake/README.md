@@ -32,7 +32,7 @@ Put each download in its own folder under `DSI_HOME/research/inbox`. All lists b
 
 - The reviewer is not the exporter. A changed file closes itself until someone reviews the new bytes, and the old version stays.
 - **Opening a file grants no use.** It may then be read by the import. Search, embedding and training each need a grant.
-- Evaluation files cannot be opened. A file that one review marked as evaluation material stays closed, whatever a later review says.
+- Evaluation files cannot be opened. A file that one review marked as evaluation material stays closed, whatever a later review says. A file with the same bytes is closed as well, and its passages are marked while the mark stands.
 - The decision with the latest date counts. A reviewer who later exports the same file has not reviewed that export.
 - The reviewer's name is a claim here. The admission in #8 is what has to be authenticated.
 
