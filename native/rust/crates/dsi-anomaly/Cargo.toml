@@ -1,0 +1,27 @@
+[package]
+name = "dsi-anomaly"
+description = "Tells a real change of a protocol or chain from data that is wrong, late, repeated or incomplete"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# The library in src/ reads nothing by itself. The program is outside it, and lends it a file, a clock and the two outputs.
+[[bin]]
+name = "dsi-anomaly"
+path = "bin/main.rs"
+
+[dependencies]
+dsi-replay = { path = "../dsi-replay" }
+dsi-contracts.workspace = true
+serde_json.workspace = true
+num-bigint.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+dsi-chain = { path = "../dsi-chain" }
+
+[lints]
+workspace = true

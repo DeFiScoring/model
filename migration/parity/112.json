@@ -1,0 +1,146 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 112,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/domain/lending/boundary.mjs": "c2b473e6ffa26ee64d62cf35f24a3283f792652a",
+        "src/domain/lending/comet.mjs": "0a73827fef196fa89b1b52a654f452875e9915fc",
+        "src/domain/lending/events.mjs": "47f6f5b52d6ffd501af449dba4e8647731adfdc2",
+        "src/domain/lending/fixed.mjs": "69c5eb5140a1963f1856b5b24de3b28fb8b112ed",
+        "src/domain/lending/morpho-oracle.mjs": "b3f49c0560d1bb0b76d7b08bb7e0ea00a1f3bed7",
+        "src/domain/lending/morpho.mjs": "788ea750d348dc7b5b61644fa2135f5e8457fc0a",
+        "src/domain/lending/observed.mjs": "b304586d9093c2eccd77628df127822f593b5b27",
+        "src/domain/lending/position.mjs": "d3c9d7e5ae82108ba0a2bdeb7e6e5eafb3ed4562",
+        "src/domain/lending/profiles.mjs": "0d719e8b5f5873c2631b5e4d701cf16ccb5f2169",
+        "src/domain/lending/units.mjs": "6fb9ba52f2f2717b6de813a0060c6b242ae55967",
+        "src/domain/lending/versions.mjs": "e2e485ee58e31249be3b7a088a8e7989d6ab4861"
+      },
+      "native": [
+        "native/rust/crates/dsi-finance/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-finance/tests/",
+        "native/rust/crates/dsi-risk/tests/oracle.rs",
+        "migration/domain/finance/vectors/"
+      ],
+      "differences": [
+        "All known differences are listed in migration/domain/finance/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/domain/risk/cascade.mjs": "050dd7c54cc09a7dc2468e8af59b4eb71a655616",
+        "src/domain/risk/catalog.mjs": "983266e8501b896b2fdbd6028aa6b29f3c47d05d",
+        "src/domain/risk/comparison.mjs": "603f322eb8d98bcd01e59dc9a01083ae914f5c30",
+        "src/domain/risk/contagion.mjs": "d810ed0313433dd23fc877f6cfbecf4b55c2823f",
+        "src/domain/risk/estimators.mjs": "ce69623ae305714d94c47659e4924e7d575189aa",
+        "src/domain/risk/exposure.mjs": "37c1887cb4c9da2d1d9c8206241d238c3fdd9cea",
+        "src/domain/risk/hypotheses.mjs": "be437a7635fafd46609966f3e260dd61424c0783",
+        "src/domain/risk/laboratory.mjs": "e304afbbee539cb51e08ddee2fc0daed9f68a537",
+        "src/domain/risk/liquidity.mjs": "089f188b799ac781930e2b3519efe333216c4e03",
+        "src/domain/risk/mechanics/amm.mjs": "6ca7dcc29a03c2f77c9da93b2421c19446be6f81",
+        "src/domain/risk/mechanics/bridge.mjs": "d73b29de7bf887d2d733ae06f55d0d2dd5db4c62",
+        "src/domain/risk/mechanics/dependency.mjs": "959ff395fdb5cb1ed7c1e21634d077f0f0f868f5",
+        "src/domain/risk/mechanics/deployment.mjs": "80676ea8f47060101cf419339898ce8e0c21106f",
+        "src/domain/risk/mechanics/governance.mjs": "c2941dd5f2671950f171acbb4d68b982b5cf67ef",
+        "src/domain/risk/mechanics/methods.mjs": "9859ad0ffde903ed20573b61cff0436aa3758464",
+        "src/domain/risk/mechanics/oracle.mjs": "8c916e399ce25766424ee68c403ed18b055f4e69",
+        "src/domain/risk/mechanics/portfolio.mjs": "7112695e7e24c9d7a1ecdfad1ccf16677ea193f3",
+        "src/domain/risk/mechanics/range.mjs": "1cb22b83135a0c638aa2aa84afc9e7bd20eae780",
+        "src/domain/risk/mechanics/shares.mjs": "2991f4230be02d5dcc832391ef3c03ed44f5e39f",
+        "src/domain/risk/mechanics/stable-pool.mjs": "cea8d6f946a2d1f65289dded45e0affa461bb34f",
+        "src/domain/risk/mechanics/stablecoin.mjs": "d7de4ddc2b4c84c1f8193026fd0a9e4950bb16dd",
+        "src/domain/risk/mechanics/withdrawal.mjs": "8af29acd9a30566a38eaedc360ba87ce043d1a74",
+        "src/domain/risk/scenario.mjs": "aa314dd17a969a53008e13ade56e0d1cbf784811"
+      },
+      "native": [
+        "native/rust/crates/dsi-risk/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-risk/tests/",
+        "migration/domain/finance/vectors/"
+      ],
+      "differences": [
+        "All known differences are listed in migration/domain/finance/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/lending/golden.test.mjs": "fcc27c5ee85c888496accb5e2f47207721891b29"
+      },
+      "native": [
+        "native/rust/crates/dsi-finance/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-finance/tests/vectors.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/lending/markets.test.mjs": "6f8ffd3e46c70587e142865ffcd749e2ff96fb73"
+      },
+      "native": [
+        "native/rust/crates/dsi-finance/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-finance/tests/markets.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/lending/observed.test.mjs": "be02efabaeb69ae2b47cc0175cae0feb04276aaf"
+      },
+      "native": [
+        "native/rust/crates/dsi-finance/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-finance/tests/readings.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/lending/properties.test.mjs": "21b775edf0a8dc124148dd576030b7dddc26f271"
+      },
+      "native": [
+        "native/rust/crates/dsi-finance/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-finance/tests/accounts.rs",
+        "native/rust/crates/dsi-finance/tests/numbers.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/risk/comparison.test.mjs": "463417dfec9babf2293aad923d5edea7d289b419",
+        "test/domain/risk/laboratory.test.mjs": "07b4eb5393168f8d6c3364a149f178e2e0f59599",
+        "test/domain/risk/mechanics.test.mjs": "a0fea02415c10e8b506ef43343a8118515521baa",
+        "test/domain/risk/mechanics2.test.mjs": "44b80fb6f48f54c88e88742c739ff13a48aa90a7",
+        "test/domain/risk/risk.test.mjs": "82aa06dc02b5f9f629fbd9a70fc5fdf0b8df8fd0"
+      },
+      "native": [
+        "native/rust/crates/dsi-risk/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-risk/tests/figures.rs",
+        "native/rust/crates/dsi-risk/tests/properties.rs",
+        "native/rust/crates/dsi-risk/tests/vectors.rs"
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}
