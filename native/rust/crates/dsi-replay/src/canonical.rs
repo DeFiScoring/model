@@ -14,6 +14,14 @@ pub const fn is_safe(i: i64) -> bool {
     -MAX_SAFE <= i && i <= MAX_SAFE
 }
 
+/// A whole number that every reader holds exactly. `1.0` is one, as for every reader of the old records.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)] // guarded by the range
+pub fn whole(v: &Value) -> Option<i64> {
+    let exact = |x: f64| (x.fract() == 0.0 && x.abs() <= MAX_SAFE as f64).then_some(x as i64);
+    v.as_i64().or_else(|| v.as_f64().and_then(exact)).filter(|i| is_safe(*i))
+}
+
 /// Order by UTF-16 code units, which is the key order of every digest.
 #[must_use]
 pub fn compare(a: &str, b: &str) -> Ordering {

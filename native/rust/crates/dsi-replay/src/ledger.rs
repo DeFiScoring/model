@@ -120,7 +120,7 @@ impl Fact {
         let (source_id, partition) = (need("source_id", "missing_source_id")?, need("partition", "missing_partition")?);
         let (subject_id, event_id) = (need("subject_id", "missing_subject_id")?, need("event_id", "missing_event_id")?);
         let observed_at = to_text(instant(&need("observed_at", "missing_observed_at")?).map_err(|_| "bad_observed_at")?);
-        let whole = i.get("source_revision").and_then(|v| v.as_i64().or_else(|| whole_double(v)));
+        let whole = i.get("source_revision").and_then(crate::canonical::whole);
         let source_revision = whole.filter(|r| (1..=crate::canonical::MAX_SAFE).contains(r)).ok_or("bad_source_revision")?;
         let status = i.get("status").and_then(Value::as_str).and_then(Status::stored).ok_or("bad_status")?;
         let raw_digest = need("raw_digest", "missing_raw_digest")?;
@@ -175,12 +175,6 @@ impl Fact {
     fn key(&self) -> Result<String> {
         canonical(&json!([self.source_id, self.partition, self.subject_id, self.event_id, self.observed_at, self.chain_ref]))
     }
-}
-
-/// `1.0` in JSON is the whole number 1 for every reader of the old records.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)] // guarded by the range
-fn whole_double(v: &Value) -> Option<i64> {
-    v.as_f64().filter(|x| x.fract() == 0.0 && x.abs() <= crate::canonical::MAX_SAFE as f64).map(|x| x as i64)
 }
 
 /// A stored fact.
