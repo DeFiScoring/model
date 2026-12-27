@@ -52,7 +52,7 @@ One command, `run`. All fields are needed, and no other one is accepted:
 
 - **Only this program asks the authority for `sandbox_execute`.** A caller that asks as well pays twice.
 - **Changes that are links, binary, too many or in a folder that is left out** refuse the whole answer. Nothing is cut silently.
-- **Never shown to a job:** files whose name says that they hold credentials, and folders with the name `heldout`, `held-out`, `holdout`, `eval-answers` or `blind`.
+- **Never shown to a job:** files whose name says that they hold credentials, and evaluation cases or answers. `tests/data/evaluation-paths.v1.json` has examples, the same as in Go and Python. Folders such as `holdout`, `answers`, `evals` and `evaluation` count at every depth, and only `docs/evaluation/` is open. So a job cannot run tests that need such a folder, and cannot change one.
 - **The end of a job:** within about 50 ms after a stop, a withdrawal, the end of the lease, or when nobody reads the answer any more. If this program is killed, the kernel ends the job.
 - **Afterwards** the caller still asks `lease.accept` before it takes the changes over.
 

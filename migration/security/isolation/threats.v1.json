@@ -175,10 +175,11 @@
   {
    "id": "I17",
    "threat": "A job reads answers of the evaluation out of the commit and prints them.",
-   "control": "Folders with a known name and those that the host names are left out, and their number is in the answer.",
+   "control": "Paths of evaluation cases and answers, by one list shared with Go and Python, and folders that the host names are left out. Their number is in the answer.",
    "residual": "Answers in a folder with another name are shown, unless the host names it. The verifier does not use this rule: its report holds no output of a job.",
    "tests": [
-    "another_program_gets_the_result_and_the_changes_of_its_own_tree"
+    "another_program_gets_the_result_and_the_changes_of_its_own_tree",
+    "a_job_sees_no_evaluation_path_that_go_and_python_leave_out"
    ],
    "status": "tested"
   },
