@@ -55,10 +55,10 @@ func TestOnlyTheSimulatorIsAccepted(t *testing.T) {
 func TestWithoutAnAuthorityNothingHappens(t *testing.T) {
 	t.Parallel()
 	k := setup(t, evaluation.Scenario{})
-	l, err := operations.OpenLedger(t.Context(), operations.LedgerOptions{Dir: k.dir, AnchorDir: k.anchor, Authority: bridge.None{}, Actor: "engine.ops"})
+	l, err := operations.OpenLedger(t.Context(), operations.LedgerOptions{Dir: k.dir, AnchorDir: k.anchor, Authority: operations.Connect(nil, nil, operations.Host{}), Actor: "engine.ops"})
 	must(t, err)
 	t.Cleanup(func() { _ = l.Close() })
-	e := k.engine(l, func(o *operations.EngineOptions) { o.Authority = bridge.None{} })
+	e := k.engine(l, func(o *operations.EngineOptions) { o.Authority = operations.Connect(nil, nil, operations.Host{}) })
 	k.start(e)
 	for range 10 {
 		if _, err = e.Step(t.Context(), k.wf); err != nil {

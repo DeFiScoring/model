@@ -44,7 +44,7 @@ type Options struct {
 	Grants []operations.GrantRecord
 }
 
-// Authority implements bridge.Authority.
+// Authority implements operations.Authority.
 type Authority struct {
 	mu         sync.Mutex
 	principals map[string]Principal
@@ -63,7 +63,7 @@ type use struct {
 	state             string // started, done or not_done
 }
 
-var _ bridge.Authority = (*Authority)(nil)
+var _ operations.Authority = (*Authority)(nil)
 
 // New makes an authority.
 func New(o Options) *Authority {
@@ -97,8 +97,6 @@ func Sign(decision map[string]any, epoch int64, key ed25519.PrivateKey) map[stri
 	return map[string]any{"schema": "dsi.signed-decision.v1", "decision": decision, "epoch": epoch, "signature": base64.StdEncoding.EncodeToString(s)}
 }
 
-const carrier = "dsi.operations-approval.v1"
-
 // SignBound makes an envelope for a strict authority. The signature also covers what the decision is about and the present epoch of the
 // authority.
 func (a *Authority) SignBound(decision map[string]any, epoch int64, about operations.About, key ed25519.PrivateKey) map[string]any {
@@ -110,7 +108,7 @@ func (a *Authority) SignBound(decision map[string]any, epoch int64, about operat
 	if err != nil {
 		panic(err)
 	}
-	return map[string]any{"schema": carrier, "epoch": epoch, "decision": decision, "envelope": map[string]any{
+	return map[string]any{"schema": operations.Carrier, "epoch": epoch, "decision": decision, "envelope": map[string]any{
 		"payload": base64.StdEncoding.EncodeToString(b), "signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, payload(statement))),
 	}}
 }
@@ -180,8 +178,8 @@ func (a *Authority) Counts() (started, done, notDone int) {
 	return started, done, notDone
 }
 
-// Open lists the approvals whose step nobody reported.
-func (a *Authority) Open() []operations.OpenApproval {
+// Unsettled lists the approvals whose step nobody reported.
+func (a *Authority) Unsettled() []operations.OpenApproval {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []operations.OpenApproval
@@ -195,6 +193,24 @@ func (a *Authority) Open() []operations.OpenApproval {
 
 func refuse(code string) error { return wire.Fail(wire.Refused, code) }
 
+// Open gives a session to every actor. Authorize looks at the policy.
+func (a *Authority) Open(_ context.Context, o bridge.Opening) (bridge.Session, error) {
+	return bridge.Session{Token: "session." + o.Actor.ID, Actor: o.Actor, Purpose: o.Purpose, Task: o.Task, Epoch: 1}, nil
+}
+
+// Check refuses every grant after a halt.
+func (a *Authority) Check(context.Context, bridge.Grant) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.halted {
+		return refuse("halted")
+	}
+	return nil
+}
+
+// Settle takes every report. This stand-in has no budgets.
+func (a *Authority) Settle(context.Context, bridge.Grant, bridge.Usage) error { return nil }
+
 // Authorize gives one grant for one attempt of one operation.
 func (a *Authority) Authorize(_ context.Context, x bridge.Action) (bridge.Grant, error) {
 	a.mu.Lock()
@@ -202,18 +218,18 @@ func (a *Authority) Authorize(_ context.Context, x bridge.Action) (bridge.Grant,
 	code := ""
 	switch {
 	case a.halted:
-		code = "authority_halted"
-	case a.isRevoked(x.Actor):
+		code = "halted"
+	case a.isRevoked(x.Session.Actor.ID):
 		code = "actor_revoked"
-	case !slices.Contains(a.policy[x.Actor], x.Operation):
+	case !slices.Contains(a.policy[x.Session.Actor.ID], x.Operation):
 		code = "operation_not_allowed"
 	}
-	id := wire.MustDigest(map[string]any{"actor": x.Actor, "operation": x.Operation, "workflow": x.Subject, "key": x.Key, "attempt": x.Attempt, "n": len(a.grants)})
-	a.grants = append(a.grants, operations.GrantRecord{ID: id, Actor: x.Actor, Operation: x.Operation, Workflow: x.Subject, Key: x.Key, Attempt: x.Attempt, Allowed: code == ""})
+	id := wire.MustDigest(map[string]any{"actor": x.Session.Actor.ID, "operation": x.Operation, "workflow": x.Subject, "key": x.Key, "attempt": x.Attempt, "n": len(a.grants)})
+	a.grants = append(a.grants, operations.GrantRecord{ID: id, Actor: x.Session.Actor.ID, Operation: x.Operation, Workflow: x.Subject, Key: x.Key, Attempt: x.Attempt, Allowed: code == ""})
 	if code != "" {
 		return bridge.Grant{}, refuse(code)
 	}
-	return bridge.Grant{ID: id, ActionDigest: wire.MustDigest(x), ExpiresAt: wire.FormatUTC(a.now() + grantMS)}, nil
+	return bridge.Grant{ID: id, ActionDigest: wire.MustDigest(x), ExpiresAt: a.now() + grantMS}, nil
 }
 
 // Halted tells whether everything is stopped.
@@ -223,8 +239,8 @@ func (a *Authority) Halted(context.Context) (bool, error) {
 	return a.halted, nil
 }
 
-// Settle closes a used approval.
-func (a *Authority) Settle(_ context.Context, ticket string, recorded bool) error {
+// Finish closes a used approval.
+func (a *Authority) Finish(_ context.Context, ticket string, recorded bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, u := range a.used {
@@ -242,40 +258,29 @@ func (a *Authority) Settle(_ context.Context, ticket string, recorded bool) erro
 
 // asked is a Question after its way through JSON, as the service would see it.
 type asked struct {
-	bridge.Question
-	about    operations.About
+	operations.Question
 	envelope map[string]any
 }
 
-func receive(q bridge.Question) (asked, error) {
+func receive(q operations.Question) asked {
 	out := asked{Question: q}
-	b, err := wire.Canonical(q.About)
-	if err == nil && string(b) != "null" {
-		err = wire.Decode(b, &out.about)
-	}
-	if err != nil {
-		return out, wire.Fail(wire.Unavailable, "service_answer_malformed")
-	}
 	if g, err := wire.Generic(q.Envelope); err == nil {
 		out.envelope, _ = g.(map[string]any)
 	}
-	return out, nil
+	return out
 }
 
 // Verify checks a signed decision. The reason is "" only when it holds for exactly this question.
-func (a *Authority) Verify(_ context.Context, question bridge.Question) (bridge.Ruling, error) {
-	q, err := receive(question)
-	if err != nil {
-		return bridge.Ruling{}, err
-	}
+func (a *Authority) Verify(_ context.Context, question operations.Question) (operations.Ruling, error) {
+	q := receive(question)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if q.SubjectKind == "reviewer" {
-		id := q.about.Reviewer
+		id := q.About.Reviewer
 		if a.isRevoked(id) {
-			return bridge.Ruling{Reason: "revoked"}, nil
+			return operations.Ruling{Reason: "revoked"}, nil
 		}
-		return bridge.Ruling{DecidedBy: id, Outcome: "allow"}, nil
+		return operations.Ruling{DecidedBy: id, Outcome: "allow"}, nil
 	}
 	d, _ := q.envelope["decision"].(map[string]any)
 	by, _ := d["decided_by"].(map[string]any)
@@ -287,13 +292,13 @@ func (a *Authority) Verify(_ context.Context, question bridge.Question) (bridge.
 	}
 	code := check(q, d, by)
 	if code != "" {
-		return bridge.Ruling{Reason: code}, nil
+		return operations.Ruling{Reason: code}, nil
 	}
-	r := bridge.Ruling{DecidedBy: id, Outcome: outcome}
+	r := operations.Ruling{DecidedBy: id, Outcome: outcome}
 	if a.strict && !q.Historic {
 		if q.Kind == "review" {
 			if a.halted {
-				return bridge.Ruling{Reason: "authority_halted"}, nil
+				return operations.Ruling{Reason: "authority_halted"}, nil
 			}
 			return r, nil
 		}
@@ -326,7 +331,7 @@ func (a *Authority) registered(by map[string]any) (Principal, bool) {
 }
 
 func independent(p Principal, q asked) bool {
-	return q.Exclude == "" || !strings.EqualFold(p.ID, q.Exclude) && !operations.Same(p.Person, q.about.ExcludePerson)
+	return q.Exclude == "" || !strings.EqualFold(p.ID, q.Exclude) && !operations.Same(p.Person, q.About.ExcludePerson)
 }
 
 // timing looks at the life of a decision. A historic question asks whether it was valid when it was made.
@@ -365,7 +370,7 @@ func (a *Authority) plain(q asked, d, by map[string]any) string {
 		return "not_independent"
 	case d["kind"] != q.Kind:
 		return "wrong_kind"
-	case q.Kind == "human-approval" && (who.Kind != "human" || who.Role != "human-owner" || !slices.Contains(who.Approves, q.about.Action)):
+	case q.Kind == "human-approval" && (who.Kind != "human" || who.Role != "human-owner" || !slices.Contains(who.Approves, q.About.Action)):
 		return "not_allowed_to_approve"
 	case !a.signature(who.ID, map[string]any{"decision": d, "epoch": epoch}, e["signature"]):
 		return "bad_signature"
@@ -383,7 +388,7 @@ func (a *Authority) bound(q asked, d, by map[string]any) string {
 	inner, _ := e["envelope"].(map[string]any)
 	text, _ := inner["payload"].(string)
 	raw, err := base64.StdEncoding.DecodeString(text)
-	if e["schema"] != carrier || !ok || inner == nil || err != nil {
+	if e["schema"] != operations.Carrier || !ok || inner == nil || err != nil {
 		return "malformed"
 	}
 	parsed, err := wire.Parse(raw)
@@ -396,7 +401,7 @@ func (a *Authority) bound(q asked, d, by map[string]any) string {
 	who, ok := a.registered(by)
 	subject, _ := d["subject"].(map[string]any)
 	operation, _ := subject["kind"].(string)
-	question, whole := about["question"], q.about.TaskID == ""
+	question, whole := about["question"], q.About.TaskID == ""
 	differs := func(name string, want any) bool { return !whole && !same(about[name], want) }
 	switch {
 	case !ok:
@@ -411,15 +416,15 @@ func (a *Authority) bound(q asked, d, by map[string]any) string {
 		return "wrong_operation"
 	case d["outcome"] == "abstain":
 		return "outcome_not_allowed"
-	case whole != (len(about) == 0) || differs("task_id", q.about.TaskID):
+	case whole != (len(about) == 0) || differs("task_id", q.About.TaskID):
 		return "wrong_task"
-	case differs("issue", q.about.Issue):
+	case differs("issue", q.About.Issue):
 		return "issue_out_of_scope"
-	case differs("repo", q.about.Repo):
+	case differs("repo", q.About.Repo):
 		return "wrong_repository"
-	case differs("revision", q.about.Revision):
+	case differs("revision", q.About.Revision):
 		return "revision_changed"
-	case operation != q.SubjectKind || subject["digest"] != q.Subject || q.SubjectKind == "release" && (q.about.Question == nil || !same(question, *q.about.Question)):
+	case operation != q.SubjectKind || subject["digest"] != q.Subject || q.SubjectKind == "release" && (q.About.Question == nil || !same(question, *q.About.Question)):
 		return "input_changed"
 	}
 	at, _ := numberOf(s["authority_epoch"])
@@ -440,18 +445,18 @@ func same(a, b any) bool {
 }
 
 // useUp consumes the approval of a person. Settle must follow.
-func (a *Authority) useUp(q asked, d map[string]any, r bridge.Ruling) bridge.Ruling {
+func (a *Authority) useUp(q asked, d map[string]any, r operations.Ruling) operations.Ruling {
 	id, _ := d["id"].(string)
-	operation := wire.MustDigest(map[string]any{"kind": q.SubjectKind, "subject": q.Subject, "about": q.about, "epoch": q.Epoch})
+	operation := wire.MustDigest(map[string]any{"kind": q.SubjectKind, "subject": q.Subject, "about": q.About, "epoch": q.Epoch})
 	if a.halted {
-		return bridge.Ruling{Reason: "halted"}
+		return operations.Ruling{Reason: "halted"}
 	}
 	if a.used[id] != nil {
-		return bridge.Ruling{Reason: "decision_used"}
+		return operations.Ruling{Reason: "decision_used"}
 	}
 	for _, u := range a.used {
 		if u.operation == operation && u.state == "done" {
-			return bridge.Ruling{Reason: "authority_already_done"}
+			return operations.Ruling{Reason: "authority_already_done"}
 		}
 	}
 	r.Ticket = fmt.Sprintf("ticket.%d", len(a.used)+1)

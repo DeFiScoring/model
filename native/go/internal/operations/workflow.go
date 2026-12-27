@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DeFiScoring/model/native/go/internal/bridge"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -65,7 +64,7 @@ type Notes struct {
 type EngineOptions struct {
 	Ledger    *Ledger
 	Service   Service
-	Authority bridge.Authority
+	Authority Authority
 	Clock     Clock
 	Actor     Actor
 	Holder    string // name of this worker

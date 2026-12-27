@@ -15,7 +15,7 @@ You need Go 1.27, a C compiler and Git. After `go mod download` everything runs 
 |---|---|---|
 | `internal/wire` | Canonical bytes, digests, typed failures, contract validation, private state paths | `src/lib`, `src/contracts`, the checks in `src/repo/check.mjs` |
 | `internal/gitread` | Read-only access to Git objects, until `dsi-git` (#109) serves them | `src/git` |
-| `internal/bridge` | Bounded calls to the Rust authority and the Python services | New |
+| `internal/bridge` | Bounded calls to the Rust authority and the Python services: sessions, grants, write leases and signed decisions | New |
 | `internal/jsre` | The old text rules with their exact meaning | The regular expressions of Node |
 | `internal/index` | Code index: symbols, dependencies, citations, change impact, architecture map, commit history. Command `index`. [Details](internal/index/README.md) | `src/index` |
 | `internal/githubsnapshot` | Read-only GitHub snapshots, CI verdicts and work packets, without secrets. Command `github` | `src/connectors/github` |
@@ -48,10 +48,51 @@ These vectors found one mistake in the port: the expression engine counts `é` a
 | A whole number that a reader would round | Rounded in silence | Refused |
 | Text that is not valid Unicode, in a digest | Escaped or replaced | Refused |
 
+## Connect the authority
+
+`DSI_AUTHORITY_HOST` holds the absolute path of one file. Whoever starts the program sets it. A request, a task and a repository cannot. Without it, `repair` explains a failure and refuses to seal a patch.
+
+```json
+{
+  "schema": "dsi.authority-host.v1",
+  "program": "/opt/dsi/dsi-authority",
+  "state": "/var/dsi/authority",
+  "anchor": "/var/dsi-anchor",
+  "policy": "/etc/dsi/trust-policy.json",
+  "tool_list": "/etc/dsi/tools.json",
+  "tools": { "worktree_write": { "name": "worktree-editor", "version": "1.0.0", "digest": "<sha256>" } },
+  "signer": "/opt/dsi/signer",
+  "purpose": "delivery",
+  "issue": 123,
+  "timeout_ms": 20000,
+  "actors": {
+    "lead": { "id": "host-1", "kind": "tool", "issuer": "issuer-host-1" },
+    "writer": { "id": "writer-1", "kind": "tool", "issuer": "issuer-writer-1" },
+    "verifier": { "id": "verifier-1", "kind": "tool", "issuer": "issuer-verifier-1" },
+    "security": { "id": "security-1", "kind": "tool", "issuer": "issuer-security-1" }
+  }
+}
+```
+
+- The policy has to know these names with the roles `lead-orchestrator`, `typescript-cloudflare-engineer`, `test-simulation-engineer` and `security-reviewer`. No name can be used twice.
+- **The signer is a program of the host, and it holds the keys.** Go has none. It starts the signer for each signature with the process protocol: command `sign`, input `{ "payload_type", "statement" }`, answer `{ "envelope" }` in DSSE form. This repository has no signer for real keys.
+- A mistake in the file is an error. The program never goes on as if there were no authority. A file that others can write is refused.
+- A signed review counts for ten minutes.
+
 ## Limits
 
 - The schemas and exit codes come straight from `contracts/`, which is a small Go module for that purpose (#108).
-- `bridge` speaks version 1 of the shared process protocol (`migration/contracts`). Commands of the authority and their fields are still a draft until #114 publishes them. No real authority has answered yet. The real Python service answers `cli.run` only. Citations come from it, and [this request](internal/engineering/README.md#request-to-the-owners-of-the-python-service-117-to-120) lists what is missing. The normal tests use a stand-in, and those with the build tag `intelligence` start the real program.
+- `bridge` speaks version 1 of the shared process protocol (`migration/contracts`). It speaks the real commands of the authority service (#114).
+- Normal tests and `dsi-exercise` use a stand-in for the authority. Tests with the build tag `authority` start the real program and fail without it. CI does not run them yet:
+
+  ```bash
+  DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,worktree,operations,repair,engineering}
+  ```
+
+- The policy of the authority has no operation for `task_effect` or for the effects of the lifecycle, such as `push_commit`. The real service refuses them with `operation_unknown`, so with it `Job.Effect` never acts and a lifecycle stops for a person. Go does not map them to another operation. That is a decision for #114.
+- A withdrawn signing key opens no new session, but a session that it opened before goes on at the service until it ends, at most 8 hours. To stop an agent at once, revoke the actor or halt.
+- `repair` uses the real service when its host names one, see [Connect the authority](#connect-the-authority). The lifecycle and the workbench have no such command yet. A host connects them in code, with `bridge.Remote` and `operations.Connect`.
+- The real Python service answers `cli.run` only. Citations come from it, and [this request](internal/engineering/README.md#request-to-the-owners-of-the-python-service-117-to-120) lists what is missing. The normal tests use a stand-in, and those with the build tag `intelligence` start the real program.
 - `dsi-engineering serve` answers `cli.run` for the `dsi` command (#109). The schemas `dsi.cli-call.v1` and `dsi.cli-result.v1` are not published yet.
 - `wire.ParseStrict` is for messages and new documents. `wire.Parse` reads old documents, whose digests must not change.
 - CI (`Go`) runs everything with the race detector and with loopback only. A skipped test fails it. `golangci-lint` runs by hand.

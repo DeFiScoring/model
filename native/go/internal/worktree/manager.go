@@ -234,9 +234,11 @@ func (t *Tree) Execute(ctx context.Context, runner bridge.Caller, key string, re
 	if runner == nil {
 		return wire.Fail(wire.Unavailable, "runner_not_connected")
 	}
-	if err := t.job.Authorize(ctx, OpExecute, key, map[string]any{"base": t.BaseDigest, "request": request}); err != nil {
+	settle, err := t.job.Authorize(ctx, OpExecute, key, []string{"worktree/"}, map[string]any{"base": t.BaseDigest, "request": request})
+	if err != nil {
 		return err
 	}
+	defer settle()
 	if err := runner.Call(ctx, OpExecute, Execution{t.job.WriteLease(), t.Dir, t.job.Task.Target.BaseSHA, t.BaseDigest, request}, out); err != nil {
 		return err
 	}

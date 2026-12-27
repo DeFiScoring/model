@@ -347,9 +347,9 @@ func TestReviewsAreSignedByAPort(t *testing.T) {
 		return orchestration.Checked{Value: value}, nil
 	}
 	var asked []string
-	signed := func(own func(orchestration.Actor) string) func(context.Context, any, string, orchestration.Actor) (any, error) {
-		return func(_ context.Context, v any, purpose string, by orchestration.Actor) (any, error) {
-			asked = append(asked, purpose+" "+by.Role)
+	signed := func(own func(orchestration.Actor) string) func(context.Context, any, orchestration.Asked, orchestration.Actor) (any, error) {
+		return func(_ context.Context, v any, about orchestration.Asked, by orchestration.Actor) (any, error) {
+			asked = append(asked, about.Purpose+" "+by.Role)
 			b, err := wire.Canonical(v)
 			if err != nil {
 				return nil, err
@@ -361,7 +361,7 @@ func TestReviewsAreSignedByAPort(t *testing.T) {
 	one.Store = openStore(t, orchestration.Options{Authenticate: authenticate})
 	one.Sign = signed(func(a orchestration.Actor) string { return a.ID })
 	r := mustRepair(t, one.Options)
-	same(t, "signed", []any{r.Status, asked}, []any{"verified", []string{"review test-simulation-engineer", "receipt test-simulation-engineer", "review security-reviewer"}})
+	same(t, "signed", []any{r.Status, asked}, []any{"verified", []string{"receipt test-simulation-engineer", "review test-simulation-engineer", "review security-reviewer"}})
 	reviews, err := one.Store.Reviews(t.Context(), *r.TaskID)
 	if err != nil || len(reviews) != 2 || !reviews[0].Authenticated || !reviews[1].Authenticated {
 		t.Error("not authenticated", reviews, err)
@@ -369,7 +369,7 @@ func TestReviewsAreSignedByAPort(t *testing.T) {
 	if p := wire.Problems("receipt", *r.Receipt); len(p) > 0 {
 		t.Error("the report keeps the plain receipt", p)
 	}
-	for _, sign := range []func(context.Context, any, string, orchestration.Actor) (any, error){nil, signed(func(orchestration.Actor) string { return security.ID })} {
+	for _, sign := range []func(context.Context, any, orchestration.Asked, orchestration.Actor) (any, error){nil, signed(func(orchestration.Actor) string { return security.ID })} {
 		f := seeded(t, n, nil, nil)
 		f.Store = openStore(t, orchestration.Options{Authenticate: authenticate})
 		f.Sign = sign

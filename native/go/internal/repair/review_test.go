@@ -617,7 +617,7 @@ func TestAReviewOfAnotherPatchIsRefused(t *testing.T) {
 	n := node(t)
 	for _, by := range []orchestration.Actor{verifier, security} {
 		f := seeded(t, n, nil, nil)
-		f.Sign = func(_ context.Context, v any, _ string, who orchestration.Actor) (any, error) {
+		f.Sign = func(_ context.Context, v any, _ orchestration.Asked, who orchestration.Actor) (any, error) {
 			if d, ok := v.(Decision); ok && who == by {
 				d.Subject.Digest = sealedDigest
 				return d, nil

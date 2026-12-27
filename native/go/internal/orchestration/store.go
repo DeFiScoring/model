@@ -64,11 +64,22 @@ const (
 	PurposeHuman   = "human-approval"
 )
 
-// Asked is what an envelope is meant for.
+// Asked is what an envelope is meant for, from the facts of the store. Whoever signs a decision for this store signs these.
 type Asked struct {
 	Purpose string
 	Now     int64
-	Task    *AskedTask // nil when a restored store is adopted
+	// Operation is what the authority calls it: task_review, task_resolve or store_adopt.
+	Operation string
+	Task      *AskedTask // nil when a restored store is adopted
+	Subject   Subject
+	// Input is the digest of everything else that the decision settles: the kind of a review and its receipt, or the state of the task
+	// and what happened to its open writes.
+	Input string
+	Patch *string
+	// Authors made the candidate or reviewed it already. None of them can decide, under any name.
+	Authors []string
+	// Recorded tells whether the store already has the change. Nil when it cannot be known.
+	Recorded func(ctx context.Context) (bool, error) `json:"-"`
 }
 
 // AskedTask names the task of a decision. The digest of a patch does not name it, so the check can compare this with what was signed.
@@ -564,7 +575,14 @@ func (s *Store) AdoptRestored(ctx context.Context, envelope any, now int64) erro
 	if err != nil {
 		return err
 	}
-	checked, err := s.person(ctx, envelope, now, "")
+	if s.authenticate == nil {
+		return wire.Fail(wire.Refused, "authenticator_required")
+	}
+	about, err := s.AskAdoption(ctx)
+	if err != nil {
+		return err
+	}
+	checked, err := s.person(ctx, envelope, now, about)
 	if err != nil {
 		return err
 	}

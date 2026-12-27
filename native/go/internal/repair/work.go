@@ -169,11 +169,19 @@ func (w *worker) sealed(c orchestration.Case) (Submission, error) {
 	return s, nil
 }
 
-func (w *worker) sign(ctx context.Context, v any, purpose string, by orchestration.Actor) (any, error) {
+func (w *worker) sign(ctx context.Context, v any, about orchestration.Asked, by orchestration.Actor) (any, error) {
 	if w.o.Sign == nil {
 		return v, nil
 	}
-	return w.o.Sign(ctx, v, purpose, by)
+	return w.o.Sign(ctx, v, about, by)
+}
+
+func (w *worker) decide(ctx context.Context, c orchestration.Case, kind string, decision, receipt any, by orchestration.Actor) (any, error) {
+	about, err := orchestration.AskReview(c.Task, kind, c.Digest, receipt)
+	if err != nil {
+		return nil, err
+	}
+	return w.sign(ctx, decision, about, by)
 }
 
 func (w *worker) verify(ctx context.Context, c orchestration.Case) (out orchestration.Given, err error) {
@@ -186,10 +194,11 @@ func (w *worker) verify(ctx context.Context, c orchestration.Case) (out orchestr
 		return out, err
 	}
 	w.verdict = &v
-	if out.Decision, err = w.sign(ctx, v.Decision, orchestration.PurposeReview, w.o.Actors.Verifier); err != nil {
+	// The decision covers the receipt, so the receipt comes first.
+	if out.Receipt, err = w.sign(ctx, v.Receipt, orchestration.Asked{Purpose: orchestration.PurposeReceipt}, w.o.Actors.Verifier); err != nil {
 		return out, err
 	}
-	out.Receipt, err = w.sign(ctx, v.Receipt, orchestration.PurposeReceipt, w.o.Actors.Verifier)
+	out.Decision, err = w.decide(ctx, c, "verification", v.Decision, out.Receipt, w.o.Actors.Verifier)
 	return out, err
 }
 
@@ -203,7 +212,7 @@ func (w *worker) security(ctx context.Context, c orchestration.Case) (out orches
 		return out, err
 	}
 	w.report.SecurityFindings = append([]string{}, findings...)
-	out.Decision, err = w.sign(ctx, d, orchestration.PurposeReview, w.o.Actors.Security)
+	out.Decision, err = w.decide(ctx, c, "security", d, nil, w.o.Actors.Security)
 	return out, err
 }
 
