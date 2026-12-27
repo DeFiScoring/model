@@ -20,7 +20,7 @@ from fractions import Fraction
 from typing import Any
 
 from ...core.exact import floor
-from .rounding import WAD, Refused, Unknown, down, positive, show, small, u256, up, whole
+from .rounding import INT256, WAD, Refused, Unknown, down, positive, show, small, u256, up, whole
 
 ORACLE_SCALE = 10**36
 VIRTUAL_SHARES = 10**6
@@ -150,6 +150,11 @@ def liquidate(q: Mapping[str, Any]) -> dict[str, Any]:
 
 def oracle_price(q: Mapping[str, Any]) -> dict[str, Any]:
     """Price of the base token in the quote token, scaled by 10**(36 + quote decimals - base decimals)."""
+
+    # A feed returns an int256. The contract reads anything above its largest value as negative and reverts.
+    for feed in (*q["base"]["feeds"], *q["quote"]["feeds"]):
+        if whole(feed["answer"], "price") > INT256 and feed.get("status", "observed") == "observed":
+            raise Refused("invalid_price")
 
     def side(name: str) -> tuple[int, int, int, int]:
         # The order is the one of price(): assets * feed 1 * feed 2, where every step has to fit.

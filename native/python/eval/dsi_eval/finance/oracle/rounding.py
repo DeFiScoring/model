@@ -13,6 +13,7 @@ from typing import Any
 from ...core.exact import ceil, floor
 
 U256 = 2**256 - 1
+INT256 = 2**255 - 1
 WAD = 10**18
 RAY = 10**27
 BPS = 10_000
