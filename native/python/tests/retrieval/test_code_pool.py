@@ -96,6 +96,13 @@ def test_the_shared_list_of_evaluation_paths_holds() -> None:
     assert [p for p in cases["held"] if not evaluation_path(p)] == [] and [p for p in cases["open"] if evaluation_path(p)] == []
 
 
+def test_folders_and_files_with_evaluation_sets_are_evaluation_material() -> None:
+    for p in ("evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "x/Eval-Datasets/a.md", "evals-cases/a.md", "evaluation_tasks.jsonl", "x/eval-set.csv"):
+        assert evaluation_path(p) is True, p
+    for p in ("src/evaluation_settings/a.mjs", "src/eval-set.mjs", "src/medieval-data/a.md", "src/evaluation-dataset-view/a.mjs"):
+        assert evaluation_path(p) is False, p
+
+
 def test_only_included_files_are_read_and_the_digest_is_that_of_the_index() -> None:
     files, read = {"a.mjs": "one\n", "b.mjs": "two\n"}, []
     p = code_pool(index=index_of(files), read=lambda ps: read.extend(ps) or {x: files[x].encode() for x in ps}, include=lambda path, file: path == "b.mjs" and file["bytes"] == 4)
