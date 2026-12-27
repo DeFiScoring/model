@@ -24,6 +24,7 @@ The owner directed full migration from JavaScript to Rust/Python/Go/TypeScript. 
 | Path | Purpose |
 |---|---|
 | [`ledger.py`](ledger.py), [`parity/`](parity/README.md), [`stores.v1.json`](stores.v1.json) | Which file, command and store is ported, and what shows it |
+| [`register.py`](register.py), [`register.md`](../docs/migration/register.md) | Every file that is left, who still uses it and what is missing |
 | [`contracts/`](contracts/README.md) | Vectors, reference clients and the process protocol |
 | [`cli/`](cli/README.md) | The native command line next to the JavaScript one |
 | [`oracle/`](oracle) | Calls functions of the frozen JavaScript version |
