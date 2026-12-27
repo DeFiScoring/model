@@ -33,3 +33,12 @@ func TestAnErrorNamesItsKindAndTheOption(t *testing.T) {
 		}
 	}
 }
+
+func TestTheEngineerCommandNamesItsEvaluation(t *testing.T) {
+	for _, args := range [][]string{{"engineer"}, {"engineer", "nope"}} {
+		var out, errs bytes.Buffer
+		if code := run(t.Context(), args, wire.IO{Out: &out, Err: &errs}); code != 2 || errs.String() != "usage: expected_families_template_check_prepare_or_evaluate\n" {
+			t.Errorf("%v: %d %q", args, code, errs.String())
+		}
+	}
+}
