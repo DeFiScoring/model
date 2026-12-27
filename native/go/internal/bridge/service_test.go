@@ -107,12 +107,18 @@ func TestTheRealServiceRefusesWhatThePolicyDoesNotSay(t *testing.T) {
 			t.Errorf("%s: %v, want %s", name, err, x.code)
 		}
 	}
-	// The policy has no operation for these steps of the Go services. Each one is refused.
+	// The policy has no operation for the first three. Only the role that submits may ask for the others, the steps on GitHub, and a person
+	// signs each one.
 	host := a.open(servicetest.Host, "plan")
-	for _, name := range []string{"task_lease", "task_effect", "task_resolve", "create_branch", "push_commit", "create_draft_pull", "request_reviewers", "create_comment", "rerun_checks", "create_draft_release", "delete_draft_release", "close_pull", "delete_branch"} {
-		for _, s := range []bridge.Session{s, host} {
-			_, err := a.r.Authorize(ctx, bridge.Action{Session: s, Operation: name, Key: "k", Attempt: 1, Limits: bridge.Limits{WallMS: 1000}})
-			want(t, err, "operation_unknown")
+	for code, names := range map[string][]string{
+		"operation_unknown":     {"task_lease", "task_effect", "task_resolve"},
+		"operation_not_allowed": {"create_branch", "push_commit", "create_draft_pull", "request_reviewers", "create_comment", "rerun_checks", "create_draft_release", "delete_draft_release", "close_pull", "delete_branch"},
+	} {
+		for _, name := range names {
+			for _, s := range []bridge.Session{s, host} {
+				_, err := a.r.Authorize(ctx, bridge.Action{Session: s, Operation: name, Key: "k", Attempt: 1, Limits: bridge.Limits{WallMS: 1000}})
+				want(t, err, code)
+			}
 		}
 	}
 	_, err := a.r.Acquire(ctx, bridge.LeaseRequest{Session: host, Worktree: "wt.2", BaseSHA: sha, TTLMS: 1000})
