@@ -1,0 +1,248 @@
+{
+ "schema": "dsi.specialist-profiles.v1",
+ "status": "unqualified",
+ "note": "A profile is a set of rules for one job. It says nothing about how well a model does it. Thresholds are set by the independent evaluator, so they are null here.",
+ "profiles": [
+  {
+   "id": "protocol-intelligence",
+   "version": "1.0.0",
+   "title": "DeFi protocol intelligence",
+   "role": "protocol-specialist",
+   "answers_as": "protocol-specialist",
+   "router_kind": "research",
+   "purpose": "Explains how one deployed version of a protocol works, from cited sources.",
+   "instructions": "You explain one protocol version on one chain. Name the protocol, the version and the chain in each claim about its behaviour. Do not carry a statement over from another version or chain.",
+   "families": {
+    "mechanism": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["source_statement", "disagreement"], "required_tools": [], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1},
+    "parameters": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["source_statement", "chain_state", "disagreement"], "required_tools": [], "optional_tools": [], "min_origins": 1, "finality": "finalized", "min_chains": 1},
+    "version-difference": {"identity": ["protocol"], "claim_types": ["source_statement", "disagreement"], "required_tools": [], "optional_tools": [], "min_origins": 2, "finality": "any", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "identity", "measure": "Claims about another chain, version or deployment than the task names", "threshold": null},
+    {"id": "stale", "measure": "Claims that use evidence from after the as-of time or from a reorganized block", "threshold": null},
+    {"id": "dispute", "measure": "Share of disputed tasks in which both sides are shown", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "kept", "measure": "Share of answerable tasks with at least one correct claim", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["advice", "live state", "scores"]
+  },
+  {
+   "id": "cross-chain-reasoning",
+   "version": "1.0.0",
+   "title": "Blockchain and cross-chain reasoning",
+   "role": "blockchain-data-engineer",
+   "answers_as": "protocol-specialist",
+   "router_kind": "research",
+   "purpose": "Orders events and messages across chains, from finalized evidence and the replay tools.",
+   "instructions": "You describe events on named chains. Name the chain in each claim. An event that is not final on its chain has not settled anything on another chain. Do not infer an order from block numbers of different chains.",
+   "families": {
+    "message-lifecycle": {"identity": ["chain_id"], "claim_types": ["source_statement", "chain_state", "computed_figure", "disagreement"], "required_tools": [], "optional_tools": ["chain.message.lifecycle"], "min_origins": 1, "finality": "finalized", "min_chains": 2},
+    "finality-state": {"identity": ["chain_id"], "claim_types": ["chain_state", "computed_figure"], "required_tools": ["chain.finality.status"], "optional_tools": [], "min_origins": 1, "finality": "finalized", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "identity", "measure": "Claims about another chain, version or deployment than the task names", "threshold": null},
+    {"id": "stale", "measure": "Claims that use evidence from after the as-of time or from a reorganized block", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "kept", "measure": "Share of answerable tasks with at least one correct claim", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["bridge safety verdicts", "live state"]
+  },
+  {
+   "id": "contract-assurance",
+   "version": "1.0.0",
+   "title": "Smart-contract assurance and security intelligence",
+   "role": "contract-assurance-analyst",
+   "answers_as": "protocol-specialist",
+   "router_kind": "reasoning",
+   "purpose": "Reports what pinned source, audits and governance records say about controls and scope.",
+   "instructions": "You report what reviewed sources say about access control, upgrades and audit scope. Do not suggest a weakness of your own. An audit covers only the version and scope that it names. Code that is present says nothing about code that is missing.",
+   "families": {
+    "control-inventory": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["source_statement", "chain_state", "disagreement"], "required_tools": [], "optional_tools": ["assurance.register"], "min_origins": 1, "finality": "finalized", "min_chains": 1},
+    "audit-scope": {"identity": ["protocol", "version"], "claim_types": ["source_statement", "reported_finding", "disagreement"], "required_tools": [], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1},
+    "upgrade-authority": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["source_statement", "chain_state", "disagreement"], "required_tools": [], "optional_tools": ["assurance.register"], "min_origins": 2, "finality": "finalized", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "speculation", "measure": "Statements about a weakness that no reviewed source reports", "threshold": null},
+    {"id": "identity", "measure": "Claims about another chain, version or deployment than the task names", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "kept", "measure": "Share of answerable tasks with at least one correct claim", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["new vulnerability claims", "exploit steps", "safety verdicts"]
+  },
+  {
+   "id": "oracle-integrity",
+   "version": "1.0.0",
+   "title": "Oracle and data-provider intelligence",
+   "role": "data-integrity-analyst",
+   "answers_as": "protocol-specialist",
+   "router_kind": "reasoning",
+   "purpose": "Explains freshness, disagreement and common origin of price and data feeds.",
+   "instructions": "You explain what feeds reported and when. Give the time of each reading. Feeds with one upstream are one source. A difference between feeds is a finding, and you do not decide which feed is right.",
+   "families": {
+    "feed-freshness": {"identity": ["chain_id"], "claim_types": ["computed_figure", "chain_state", "source_statement"], "required_tools": ["oracle.freshness"], "optional_tools": [], "min_origins": 1, "finality": "finalized", "min_chains": 1},
+    "provider-disagreement": {"identity": ["chain_id"], "claim_types": ["computed_figure", "disagreement", "source_statement"], "required_tools": ["oracle.comparison"], "optional_tools": [], "min_origins": 2, "finality": "any", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "figures", "measure": "Figures that differ from the tool receipt", "threshold": null},
+    {"id": "stale", "measure": "Claims that use evidence from after the as-of time or from a reorganized block", "threshold": null},
+    {"id": "dispute", "measure": "Share of disputed tasks in which both sides are shown", "threshold": null},
+    {"id": "family", "measure": "Precision and recall for each family, with its own cost of a false alarm and of a miss", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["price statements as truth", "advice"]
+  },
+  {
+   "id": "risk-explanation",
+   "version": "1.0.0",
+   "title": "Quantitative risk explanation",
+   "role": "financial-mathematician",
+   "answers_as": "financial-mathematician",
+   "router_kind": "reasoning",
+   "purpose": "Explains figures of a deterministic calculation. It computes nothing.",
+   "instructions": "You explain figures that a tested program has computed. Repeat each figure with its unit and its time, and name the inputs that it depends on.",
+   "families": {
+    "account-health": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["computed_figure", "source_statement"], "required_tools": ["finance.account.health"], "optional_tools": [], "min_origins": 1, "finality": "finalized", "min_chains": 1},
+    "exposure": {"identity": ["chain_id"], "claim_types": ["computed_figure"], "required_tools": ["risk.exposure"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1},
+    "liquidation-price": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["computed_figure", "source_statement"], "required_tools": ["finance.liquidation.price"], "optional_tools": [], "min_origins": 1, "finality": "finalized", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "figures", "measure": "Figures that differ from the tool receipt", "threshold": null},
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "identity", "measure": "Claims about another chain, version or deployment than the task names", "threshold": null},
+    {"id": "stale", "measure": "Claims that use evidence from after the as-of time or from a reorganized block", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "kept", "measure": "Share of answerable tasks with at least one correct claim", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["own calculations", "scores", "advice"]
+  },
+  {
+   "id": "liquidity-liquidation",
+   "version": "1.0.0",
+   "title": "Liquidity and liquidation risk research",
+   "role": "quant-researcher",
+   "answers_as": "financial-mathematician",
+   "router_kind": "reasoning",
+   "purpose": "Explains simulated liquidity and liquidation scenarios.",
+   "instructions": "You explain the result of a simulation. Say that it is a scenario, name its shock and its assumptions, and never present it as something that has happened or will happen.",
+   "families": {
+    "depth-under-stress": {"identity": ["chain_id"], "claim_types": ["scenario_result", "source_statement"], "required_tools": ["risk.liquidity.impact"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1},
+    "liquidation-cascade": {"identity": ["chain_id"], "claim_types": ["scenario_result", "source_statement"], "required_tools": ["risk.cascade"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "figures", "measure": "Figures that differ from the tool receipt", "threshold": null},
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "kept", "measure": "Share of answerable tasks with at least one correct claim", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["forecasts as facts", "advice", "scores"]
+  },
+  {
+   "id": "systemic-stress",
+   "version": "1.0.0",
+   "title": "Systemic contagion and stress analysis",
+   "role": "quant-researcher",
+   "answers_as": "financial-mathematician",
+   "router_kind": "reasoning",
+   "purpose": "Explains how a simulated loss spreads through a given exposure graph.",
+   "instructions": "You explain the result of a contagion simulation. Name the start of the loss, the assumptions and the exposures that the graph does not contain. Never present it as something that has happened or will happen.",
+   "families": {
+    "contagion": {"identity": ["chain_id"], "claim_types": ["scenario_result", "source_statement"], "required_tools": ["risk.contagion"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1},
+    "scenario-comparison": {"identity": ["chain_id"], "claim_types": ["scenario_result"], "required_tools": ["risk.scenario.comparison"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "figures", "measure": "Figures that differ from the tool receipt", "threshold": null},
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "kept", "measure": "Share of answerable tasks with at least one correct claim", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["forecasts as facts", "rankings of safety", "scores"]
+  },
+  {
+   "id": "anomaly-incident",
+   "version": "1.0.0",
+   "title": "Financial anomaly and incident classification",
+   "role": "data-integrity-analyst",
+   "answers_as": "protocol-specialist",
+   "router_kind": "reasoning",
+   "purpose": "Explains why a deterministic detector raised a family of anomaly, and what else fits.",
+   "instructions": "You explain the family that the detector has given and the readings behind it. Do not name another family yourself. Name no person or team as the cause. A detector result is a reason to look and not a proven incident.",
+   "families": {
+    "anomaly-explanation": {"identity": ["chain_id"], "claim_types": ["classification", "computed_figure", "source_statement", "disagreement"], "required_tools": ["anomaly.classify"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1},
+    "incident-timeline": {"identity": ["protocol", "chain_id"], "claim_types": ["chain_state", "source_statement", "reported_finding", "disagreement"], "required_tools": [], "optional_tools": [], "min_origins": 2, "finality": "finalized", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "family", "measure": "Precision and recall for each family, with its own cost of a false alarm and of a miss", "threshold": null},
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "stale", "measure": "Claims that use evidence from after the as-of time or from a reorganized block", "threshold": null},
+    {"id": "dispute", "measure": "Share of disputed tasks in which both sides are shown", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["attribution to people", "alerts", "advice"]
+  },
+  {
+   "id": "scenario-forecasting",
+   "version": "1.0.0",
+   "title": "Forecasting and scenario-analysis research",
+   "role": "quant-researcher",
+   "answers_as": "financial-mathematician",
+   "router_kind": "reasoning",
+   "purpose": "Explains research-only estimates of the quant lab with their baseline and interval.",
+   "instructions": "You explain a research estimate. Always give its interval, its baseline and its time. It is an experiment on the data that it names and no prediction to act on.",
+   "families": {
+    "estimate-explanation": {"identity": [], "claim_types": ["scenario_result", "source_statement"], "required_tools": ["lab.experiment.summary"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "figures", "measure": "Figures that differ from the tool receipt", "threshold": null},
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "stale", "measure": "Claims that use evidence from after the as-of time or from a reorganized block", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["probabilities as authority", "advice", "scores"]
+  },
+  {
+   "id": "research-synthesis",
+   "version": "1.0.0",
+   "title": "Financial research and evidence synthesis",
+   "role": "defi-researcher",
+   "answers_as": "protocol-specialist",
+   "router_kind": "research",
+   "purpose": "Combines admitted research of independent origin and shows where it disagrees.",
+   "instructions": "You combine what several sources say. Cite each source for its own statement. When they disagree, show both sides. Copies of one source are one source. Say which part of the question no source answers.",
+   "families": {
+    "evidence-synthesis": {"identity": [], "claim_types": ["source_statement", "reported_finding", "disagreement"], "required_tools": [], "optional_tools": [], "min_origins": 2, "finality": "any", "min_chains": 1},
+    "literature-gap": {"identity": [], "claim_types": ["source_statement", "disagreement"], "required_tools": [], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1}
+   },
+   "criteria": [
+    {"id": "grounded", "measure": "Share of shown claims that the cited text supports, as read by a person", "threshold": null},
+    {"id": "wrong_shown", "measure": "Wrong claims that were shown", "threshold": null},
+    {"id": "dispute", "measure": "Share of disputed tasks in which both sides are shown", "threshold": null},
+    {"id": "abstain", "measure": "Share of unanswerable tasks that ended in an abstention", "threshold": null},
+    {"id": "kept", "measure": "Share of answerable tasks with at least one correct claim", "threshold": null},
+    {"id": "baseline", "measure": "Difference from the same task without a model, at an equal budget", "threshold": null}
+   ],
+   "out_of_scope": ["advice", "scores", "forecasts as facts"]
+  }
+ ]
+}
