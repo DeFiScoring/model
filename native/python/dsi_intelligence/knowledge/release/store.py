@@ -361,6 +361,11 @@ class ReleaseStore:
         named = {r["record_id"] for r in notice["revoked_records"] if r["digest"] is None}
         return sorted((gone - live) | named)
 
+    def notice_state(self) -> dict[str, Any]:
+        """The notice that readers are checked against now, and when it stops to count. It fails like view() when there is none."""
+        notice = self._load_notice(self._load_mark())
+        return {"sequence": notice["sequence"], "expires_at": notice["expires_at"]}
+
     def status(self) -> dict[str, Any]:
         m = self._load_mark()
         return {"active": m["active"], "high": m["high"], "notice": m["notice"]}
