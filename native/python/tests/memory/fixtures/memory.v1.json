@@ -1,0 +1,3359 @@
+{
+ "ops": [
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "(",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "a1\\\\srv\\a",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "2026-01-01T10:00:00.123file:///a/b cC:\\x\\y.ts:9\u001b[31mfile:///a/b c\\\\srv\\a2026-01-01T10:00:00.1230xABCdeffile:///a/b c\u001b[31m-",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "_9:4:5deadbeefdeadbeefdeadbeefC:\\x\\y.ts:92026-01-01T10:00:00Za1\ud83d\ude00:44:4:5",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "a1\u017f[0;1m:4:5:4:5_9",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "0xABCdef0xABCdef3ms\u0665file:///a/b c:4:5\\\\srv\\aK2026-01-01T10:00:00Zdeadbeefdeadbeefdeadbeef",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "-:4:5:4:50x\u017f\u017f:44\ud83d\ude00\u001b[31m(",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "\t",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "\u2028\ud83d\ude00a1(\u00e9:4:5",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "\n3ms",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "\u2028deadbeefdeadbeefdeadbeef3ms:442026-01-01T10:00:00Z\u017f/home/a/b.mjs:12:3a1\u2028",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": ":44C:\\x\\y.ts:9.:44\ud83d\ude00",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "a10xABCdefC:\\x\\y.ts:9\u00a0/home/a/b.mjs:12:3C:\\x\\y.ts:9:44:44",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "12.5\\\\srv\\a(0xABCdef\u200b//",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "\u017f\u200b2026-01-01T10:00:00.123C:\\x\\y.ts:9\u200b",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "\u200b2026-01-01T10:00:00Z\t",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "(\u0665[0;1mat /home/a/b.mjs:12:3K\u2028-",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "2026-01-01T10:00:00.123file:///a/b cC:\\x\\y.ts:9",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "0xABCdef:4:5:44\n3ms.///..//a1",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "fingerprint",
+   {
+    "test": "t",
+    "error": "E",
+    "message": "/..:44.\n",
+    "frames": [
+     {
+      "file": "/w/a.mjs",
+      "name": "f"
+     }
+    ]
+   }
+  ],
+  [
+   "state",
+   {
+    "sequence": 0,
+    "withdrawn": []
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-03-19T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {}
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-02-24T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-01-15T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-03-19T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": [
+     "docs/x"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.none"
+    ],
+    "as_of": "2026-01-16T00:00:00Z"
+   }
+  ],
+  [
+   "reopen",
+   null
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-20T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-01-27T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-17T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-20T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": [
+     "src/a.mjs"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.none"
+    ],
+    "as_of": "2026-03-22T00:00:00Z"
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-02-07T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {}
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-03-09T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-05T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-02-07T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": [
+     "src/a.mjs"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.none"
+    ],
+    "as_of": "2026-01-27T00:00:00Z"
+   }
+  ],
+  [
+   "withdraw",
+   {
+    "input": "exp.n2",
+    "reason": "Wrong.",
+    "at": "2026-03-22T00:00:00Z"
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-02-02T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t3",
+     "base_sha": "245d6be12be5b462f0b0a52f33e58423aac16d4a"
+    },
+    "environment": {}
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-03-27T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-01-26T00:00:00Z",
+    "replay": {
+     "task_id": "task.t3",
+     "base_sha": "245d6be12be5b462f0b0a52f33e58423aac16d4a"
+    }
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-02-02T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t3",
+     "base_sha": "245d6be12be5b462f0b0a52f33e58423aac16d4a"
+    },
+    "paths": [
+     "src/a.mjs"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.none"
+    ],
+    "as_of": "2026-03-03T00:00:00Z"
+   }
+  ],
+  [
+   "state",
+   {
+    "sequence": 1,
+    "withdrawn": [
+     "doc.c"
+    ]
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-13T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-03-27T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-18T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-13T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": [
+     "docs/x"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.none"
+    ],
+    "as_of": "2026-01-22T00:00:00Z"
+   }
+  ],
+  [
+   "admit",
+   {
+    "experience": {
+     "schema": "dsi.experience.v1",
+     "id": "exp.n5",
+     "kind": "decision",
+     "task_id": "task.t0",
+     "repo": "example/synthetic",
+     "proposed_by": {
+      "id": "actor.model"
+     },
+     "scope": [
+      "src/a.mjs"
+     ],
+     "counterevidence": [
+      "Not relevant when the limiter uses block time."
+     ],
+     "valid_from": "2026-01-03T00:00:00Z",
+     "review_expires_at": "2027-01-01T00:00:00Z",
+     "supersedes": null,
+     "parents": [
+      "doc.\ud83d\ude00",
+      "doc.c"
+     ],
+     "body": {
+      "statement": "S.",
+      "rationale": "R.",
+      "rejected_options": [
+       {
+        "option": "o",
+        "reason": "r"
+       }
+      ],
+      "citations": [
+       {
+        "schema": "dsi.citation.v1",
+        "kind": "git",
+        "repo": "example/synthetic",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "path": "src/a.mjs",
+        "blob": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "start_line": 1,
+        "end_line": 2,
+        "start_byte": 0,
+        "end_byte": 20,
+        "span_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       {
+        "schema": "dsi.citation.v1",
+        "kind": "document",
+        "source_id": "src_11111111111111111111111111111111",
+        "revision": "rev_1",
+        "object_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "text_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "locator": {
+         "start_char": 0,
+         "end_char": 9
+        }
+       }
+      ]
+     }
+    },
+    "receipts": [],
+    "at": "2026-02-20T00:00:00Z",
+    "decision": {
+     "schema": "dsi.decision.v1",
+     "id": "decision.one",
+     "kind": "human-approval",
+     "subject": {
+      "kind": "evidence",
+      "digest": "d65add06db02115440596a0e5536d2599d4da3fb8b994602c4ccb4328d5a0ae4"
+     },
+     "outcome": "allow",
+     "reason": "reviewed",
+     "decided_by": {
+      "id": "actor.owner",
+      "role": "human-owner",
+      "kind": "human"
+     },
+     "policy_digest": null,
+     "evidence_ids": [],
+     "decided_at": "2026-01-05T00:00:00Z",
+     "expires_at": "2027-01-01T00:00:00Z"
+    }
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-15T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-02-05T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-01-21T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-15T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": null
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.none"
+    ],
+    "as_of": "2026-01-07T00:00:00Z"
+   }
+  ],
+  [
+   "revert",
+   {
+    "id": "exp.none",
+    "reverted_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reason": "Undone.",
+    "at": "2026-01-09T00:00:00Z"
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-02-02T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t2",
+     "base_sha": "e77296255a2a9ed918e21da2eff37b6f0b7269bd"
+    },
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-02-06T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-01-01T00:00:00Z",
+    "replay": {
+     "task_id": "task.t2",
+     "base_sha": "e77296255a2a9ed918e21da2eff37b6f0b7269bd"
+    }
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-02-02T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t2",
+     "base_sha": "e77296255a2a9ed918e21da2eff37b6f0b7269bd"
+    },
+    "paths": [
+     "src/a.mjs"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.none"
+    ],
+    "as_of": "2026-01-23T00:00:00Z"
+   }
+  ],
+  [
+   "revert",
+   {
+    "id": "exp.n5",
+    "reverted_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reason": "Undone.",
+    "at": "2026-02-16T00:00:00Z"
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-27T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {}
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-02-11T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-08T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-27T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": [
+     "docs/x"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.none"
+    ],
+    "as_of": "2026-03-27T00:00:00Z"
+   }
+  ],
+  [
+   "admit",
+   {
+    "experience": {
+     "schema": "dsi.experience.v1",
+     "id": "exp.n8",
+     "kind": "repair",
+     "task_id": "task.t2",
+     "repo": "example/synthetic",
+     "proposed_by": {
+      "id": "actor.model"
+     },
+     "scope": [
+      "src/a.mjs"
+     ],
+     "counterevidence": [
+      "Not relevant when the limiter uses block time."
+     ],
+     "valid_from": "2026-01-03T00:00:00Z",
+     "review_expires_at": "2027-01-01T00:00:00Z",
+     "supersedes": null,
+     "parents": [],
+     "body": {
+      "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+      "cause": {
+       "id": "cause.c2",
+       "text": "Why \ud83d\ude00."
+      },
+      "failed_attempts": [],
+      "pre_fix_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+      "post_fix_sha": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+      "patch_digest": "d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7",
+      "test": {
+       "check_id": "check.limiter",
+       "argv": [
+        "node",
+        "--test",
+        "test/limiter.test.mjs"
+       ]
+      },
+      "environment": {
+       "runtime": "node 22"
+      },
+      "fixture_digest": "11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec"
+     }
+    },
+    "receipts": [
+     {
+      "schema": "dsi.receipt.v1",
+      "id": "receipt.one",
+      "task_id": "task.one",
+      "subject": {
+       "kind": "task",
+       "digest": "26c4f38e162a98454d54dcd80b8e01c962b52de3b4c965ccfe9d1a91ae7f1862"
+      },
+      "repo": "example/synthetic",
+      "base_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+      "author": {
+       "id": "actor.writer",
+       "role": "typescript-cloudflare-engineer",
+       "kind": "model"
+      },
+      "verifier": {
+       "id": "actor.runner",
+       "role": "test-simulation-engineer",
+       "kind": "tool"
+      },
+      "independent": true,
+      "checks": [
+       {
+        "id": "check.limiter",
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "required": true,
+        "outcome": "failed",
+        "exit_code": 1,
+        "output_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ],
+      "counts": {
+       "passed": 0,
+       "failed": 1,
+       "skipped": 0,
+       "not_run": 0
+      },
+      "result": "failed",
+      "input_digests": [
+       "3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "output_digests": [],
+      "environment": {
+       "platform": "linux",
+       "runtime": "node 22",
+       "isolation": "process",
+       "network": "denied"
+      },
+      "limitations": [],
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:01:00Z"
+     },
+     {
+      "schema": "dsi.receipt.v1",
+      "id": "receipt.one",
+      "task_id": "task.one",
+      "subject": {
+       "kind": "patch",
+       "digest": "d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7"
+      },
+      "repo": "example/synthetic",
+      "base_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+      "author": {
+       "id": "actor.writer",
+       "role": "typescript-cloudflare-engineer",
+       "kind": "model"
+      },
+      "verifier": {
+       "id": "actor.runner",
+       "role": "test-simulation-engineer",
+       "kind": "tool"
+      },
+      "independent": true,
+      "checks": [
+       {
+        "id": "check.limiter",
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "required": true,
+        "outcome": "passed",
+        "exit_code": 0,
+        "output_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ],
+      "counts": {
+       "passed": 1,
+       "failed": 0,
+       "skipped": 0,
+       "not_run": 0
+      },
+      "result": "passed",
+      "input_digests": [
+       "3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "output_digests": [],
+      "environment": {
+       "platform": "linux",
+       "runtime": "node 22",
+       "isolation": "process",
+       "network": "denied"
+      },
+      "limitations": [],
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:01:00Z"
+     },
+     {
+      "schema": "dsi.receipt.v1",
+      "id": "receipt.one",
+      "task_id": "task.one",
+      "subject": {
+       "kind": "replay",
+       "digest": "11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec"
+      },
+      "repo": "example/synthetic",
+      "base_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+      "author": {
+       "id": "actor.writer",
+       "role": "typescript-cloudflare-engineer",
+       "kind": "model"
+      },
+      "verifier": {
+       "id": "actor.runner",
+       "role": "test-simulation-engineer",
+       "kind": "tool"
+      },
+      "independent": true,
+      "checks": [
+       {
+        "id": "check.limiter",
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "required": true,
+        "outcome": "passed",
+        "exit_code": 0,
+        "output_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ],
+      "counts": {
+       "passed": 1,
+       "failed": 0,
+       "skipped": 0,
+       "not_run": 0
+      },
+      "result": "passed",
+      "input_digests": [
+       "3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "output_digests": [],
+      "environment": {
+       "platform": "linux",
+       "runtime": "node 22",
+       "isolation": "process",
+       "network": "denied"
+      },
+      "limitations": [],
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:01:00Z"
+     }
+    ],
+    "at": "2026-01-10T00:00:00Z",
+    "decision": {
+     "schema": "dsi.decision.v1",
+     "id": "decision.one",
+     "kind": "human-approval",
+     "subject": {
+      "kind": "evidence",
+      "digest": "2c79f4b06b94f0bdbb876d7c31b2e7ca9f825544d8c59d8123e986b96024178f"
+     },
+     "outcome": "allow",
+     "reason": "reviewed",
+     "decided_by": {
+      "id": "actor.owner",
+      "role": "human-owner",
+      "kind": "human"
+     },
+     "policy_digest": null,
+     "evidence_ids": [],
+     "decided_at": "2026-01-05T00:00:00Z",
+     "expires_at": "2027-01-01T00:00:00Z"
+    }
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-06T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t1",
+     "base_sha": "02cfbd4713d5ac6492ffb653765439ff114b79ab"
+    },
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-02-25T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-26T00:00:00Z",
+    "replay": {
+     "task_id": "task.t1",
+     "base_sha": "02cfbd4713d5ac6492ffb653765439ff114b79ab"
+    }
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-06T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t1",
+     "base_sha": "02cfbd4713d5ac6492ffb653765439ff114b79ab"
+    },
+    "paths": [
+     "src/a.mjs"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.none"
+    ],
+    "as_of": "2026-03-23T00:00:00Z"
+   }
+  ],
+  [
+   "exclusion",
+   {
+    "version": "x",
+    "ids": [
+     "exp.n5",
+     "task.t1"
+    ]
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-02-06T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t3",
+     "base_sha": "1102ce9d56ba0eb891d0f9ecc2213bce202f5a8e"
+    },
+    "environment": {}
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-01-15T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-01-09T00:00:00Z",
+    "replay": {
+     "task_id": "task.t3",
+     "base_sha": "1102ce9d56ba0eb891d0f9ecc2213bce202f5a8e"
+    }
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-02-06T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t3",
+     "base_sha": "1102ce9d56ba0eb891d0f9ecc2213bce202f5a8e"
+    },
+    "paths": [
+     "docs/x"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.n8",
+     "exp.none"
+    ],
+    "as_of": "2026-01-15T00:00:00Z"
+   }
+  ],
+  [
+   "revert",
+   {
+    "id": "exp.none",
+    "reverted_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reason": "Undone.",
+    "at": "2026-02-10T00:00:00Z"
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-02-25T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {}
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-02-21T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-01-23T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-02-25T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": null
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.n8",
+     "exp.none"
+    ],
+    "as_of": "2026-03-04T00:00:00Z"
+   }
+  ],
+  [
+   "reopen",
+   null
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-24T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t2",
+     "base_sha": "a7ea592990694835f640f4d512fca5a3818701dd"
+    },
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-02-21T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-03-13T00:00:00Z",
+    "replay": {
+     "task_id": "task.t2",
+     "base_sha": "a7ea592990694835f640f4d512fca5a3818701dd"
+    }
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-24T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t2",
+     "base_sha": "a7ea592990694835f640f4d512fca5a3818701dd"
+    },
+    "paths": [
+     "docs/x"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.n8",
+     "exp.none"
+    ],
+    "as_of": "2026-03-01T00:00:00Z"
+   }
+  ],
+  [
+   "admit",
+   {
+    "experience": {
+     "schema": "dsi.experience.v1",
+     "id": "exp.n12",
+     "kind": "decision",
+     "task_id": "task.t2",
+     "repo": "example/synthetic",
+     "proposed_by": {
+      "id": "actor.model"
+     },
+     "scope": [
+      "src/"
+     ],
+     "counterevidence": [
+      "Not relevant when the limiter uses block time."
+     ],
+     "valid_from": "2026-01-03T00:00:00Z",
+     "review_expires_at": "2027-01-01T00:00:00Z",
+     "supersedes": null,
+     "parents": [
+      "doc.c"
+     ],
+     "body": {
+      "statement": "S.",
+      "rationale": "R.",
+      "rejected_options": [
+       {
+        "option": "o",
+        "reason": "r"
+       }
+      ],
+      "citations": [
+       {
+        "schema": "dsi.citation.v1",
+        "kind": "git",
+        "repo": "example/synthetic",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "path": "src/a.mjs",
+        "blob": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "start_line": 1,
+        "end_line": 2,
+        "start_byte": 0,
+        "end_byte": 20,
+        "span_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       {
+        "schema": "dsi.citation.v1",
+        "kind": "document",
+        "source_id": "src_11111111111111111111111111111111",
+        "revision": "rev_1",
+        "object_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "text_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "locator": {
+         "start_char": 0,
+         "end_char": 9
+        }
+       }
+      ]
+     }
+    },
+    "receipts": [],
+    "at": "2026-01-10T00:00:00Z",
+    "decision": {
+     "schema": "dsi.decision.v1",
+     "id": "decision.one",
+     "kind": "human-approval",
+     "subject": {
+      "kind": "evidence",
+      "digest": "053634b99d5d6a5436057dc25b09d03082d0957efd48d1b6225a971e4402f4a0"
+     },
+     "outcome": "allow",
+     "reason": "reviewed",
+     "decided_by": {
+      "id": "actor.owner",
+      "role": "human-owner",
+      "kind": "human"
+     },
+     "policy_digest": null,
+     "evidence_ids": [],
+     "decided_at": "2026-01-05T00:00:00Z",
+     "expires_at": "2027-01-01T00:00:00Z"
+    }
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-15T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {}
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-01-21T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-16T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-15T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": [
+     "docs/x"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.n8",
+     "exp.none"
+    ],
+    "as_of": "2026-01-09T00:00:00Z"
+   }
+  ],
+  [
+   "admit",
+   {
+    "experience": {
+     "schema": "dsi.experience.v1",
+     "id": "exp.n13",
+     "kind": "decision",
+     "task_id": "task.t1",
+     "repo": "example/synthetic",
+     "proposed_by": {
+      "id": "actor.model"
+     },
+     "scope": [
+      "src/"
+     ],
+     "counterevidence": [
+      "Not relevant when the limiter uses block time."
+     ],
+     "valid_from": "2026-01-03T00:00:00Z",
+     "review_expires_at": "2027-01-01T00:00:00Z",
+     "supersedes": "exp.n8",
+     "parents": [
+      "memory:exp.n5",
+      "doc.a",
+      "doc.c"
+     ],
+     "body": {
+      "statement": "S.",
+      "rationale": "R.",
+      "rejected_options": [
+       {
+        "option": "o",
+        "reason": "r"
+       }
+      ],
+      "citations": [
+       {
+        "schema": "dsi.citation.v1",
+        "kind": "git",
+        "repo": "example/synthetic",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "path": "src/a.mjs",
+        "blob": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "start_line": 1,
+        "end_line": 2,
+        "start_byte": 0,
+        "end_byte": 20,
+        "span_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       {
+        "schema": "dsi.citation.v1",
+        "kind": "document",
+        "source_id": "src_11111111111111111111111111111111",
+        "revision": "rev_1",
+        "object_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "text_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "locator": {
+         "start_char": 0,
+         "end_char": 9
+        }
+       }
+      ]
+     }
+    },
+    "receipts": [],
+    "at": "2026-01-10T00:00:00Z",
+    "decision": {
+     "schema": "dsi.decision.v1",
+     "id": "decision.one",
+     "kind": "human-approval",
+     "subject": {
+      "kind": "evidence",
+      "digest": "fd96380d1692f64c3eae94efe02e9e40b6fcd8faed01c6cb6e78b786522c824e"
+     },
+     "outcome": "allow",
+     "reason": "reviewed",
+     "decided_by": {
+      "id": "actor.owner",
+      "role": "human-owner",
+      "kind": "human"
+     },
+     "policy_digest": null,
+     "evidence_ids": [],
+     "decided_at": "2026-01-05T00:00:00Z",
+     "expires_at": "2027-01-01T00:00:00Z"
+    }
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-02-18T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t0",
+     "base_sha": "06364b769e3fc581da926d407edf5e6d8fa9fb1d"
+    },
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-03-06T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-17T00:00:00Z",
+    "replay": {
+     "task_id": "task.t0",
+     "base_sha": "06364b769e3fc581da926d407edf5e6d8fa9fb1d"
+    }
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-02-18T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t0",
+     "base_sha": "06364b769e3fc581da926d407edf5e6d8fa9fb1d"
+    },
+    "paths": [
+     "docs/x"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n5",
+     "exp.n8",
+     "exp.n12",
+     "exp.none"
+    ],
+    "as_of": "2026-01-11T00:00:00Z"
+   }
+  ],
+  [
+   "recordAttempt",
+   {
+    "schema": "dsi.attempt.v1",
+    "id": "attempt.n14",
+    "task_id": "task.t1",
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "hypothesis": "The timeout is too short.",
+    "outcome": "failed",
+    "why": "The test still failed with a longer timeout.",
+    "repo": "example/synthetic",
+    "pre_fix_sha": "4e02787ecd2646b6b1c695fa37812687c255f133",
+    "patch_digest": "1f3fa89acc7e71345a988f53de7694ea672413079e09fc36ac02316f2f9859e1",
+    "receipt_digest": null,
+    "environment": {
+     "runtime": "node 22"
+    },
+    "produced_by": {
+     "id": "actor.model",
+     "role": "typescript-cloudflare-engineer",
+     "kind": "model"
+    },
+    "recorded_at": "2026-03-21T00:00:00Z",
+    "parents": [
+     "exp.n8",
+     "exp.n13"
+    ]
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-01-08T00:00:00Z",
+    "repo": "example/synthetic",
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-01-24T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-03-02T00:00:00Z"
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-01-08T00:00:00Z",
+    "repo": "example/synthetic",
+    "paths": [
+     "src/a.mjs"
+    ]
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n8",
+     "exp.n12",
+     "exp.n13",
+     "exp.none"
+    ],
+    "as_of": "2026-02-08T00:00:00Z"
+   }
+  ],
+  [
+   "admit",
+   {
+    "experience": {
+     "schema": "dsi.experience.v1",
+     "id": "exp.n15",
+     "kind": "repair",
+     "task_id": "task.t2",
+     "repo": "example/synthetic",
+     "proposed_by": {
+      "id": "actor.model"
+     },
+     "scope": [
+      "src/"
+     ],
+     "counterevidence": [
+      "Not relevant when the limiter uses block time."
+     ],
+     "valid_from": "2026-01-03T00:00:00Z",
+     "review_expires_at": "2027-01-01T00:00:00Z",
+     "supersedes": "exp.n5",
+     "parents": [],
+     "body": {
+      "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+      "cause": {
+       "id": "cause.c1",
+       "text": "Why \ud83d\ude00."
+      },
+      "failed_attempts": [
+       "attempt.n14"
+      ],
+      "pre_fix_sha": "b1d2c19761a5b631a550d70f32c5f52856aa2c4d",
+      "post_fix_sha": "5960eb9dba2ea5e7c31819664952c7bb79b2a0f2",
+      "patch_digest": "95c3dde30f85bc5e4d36af67e65fd6278cb6089a819cd5d08354cfa1b8fac81e",
+      "test": {
+       "check_id": "check.limiter",
+       "argv": [
+        "node",
+        "--test",
+        "test/limiter.test.mjs"
+       ]
+      },
+      "environment": {
+       "runtime": "node 22"
+      },
+      "fixture_digest": "2cfac028dbaefaca30fe904f9f1d078cef6e8a2cda8bf98c3db6cd1596dca8ac"
+     }
+    },
+    "receipts": [
+     {
+      "schema": "dsi.receipt.v1",
+      "id": "receipt.one",
+      "task_id": "task.one",
+      "subject": {
+       "kind": "task",
+       "digest": "26c4f38e162a98454d54dcd80b8e01c962b52de3b4c965ccfe9d1a91ae7f1862"
+      },
+      "repo": "example/synthetic",
+      "base_sha": "b1d2c19761a5b631a550d70f32c5f52856aa2c4d",
+      "author": {
+       "id": "actor.writer",
+       "role": "typescript-cloudflare-engineer",
+       "kind": "model"
+      },
+      "verifier": {
+       "id": "actor.runner",
+       "role": "test-simulation-engineer",
+       "kind": "tool"
+      },
+      "independent": true,
+      "checks": [
+       {
+        "id": "check.limiter",
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "required": true,
+        "outcome": "failed",
+        "exit_code": 1,
+        "output_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ],
+      "counts": {
+       "passed": 0,
+       "failed": 1,
+       "skipped": 0,
+       "not_run": 0
+      },
+      "result": "failed",
+      "input_digests": [
+       "3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "output_digests": [],
+      "environment": {
+       "platform": "linux",
+       "runtime": "node 22",
+       "isolation": "process",
+       "network": "denied"
+      },
+      "limitations": [],
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:01:00Z"
+     },
+     {
+      "schema": "dsi.receipt.v1",
+      "id": "receipt.one",
+      "task_id": "task.one",
+      "subject": {
+       "kind": "patch",
+       "digest": "95c3dde30f85bc5e4d36af67e65fd6278cb6089a819cd5d08354cfa1b8fac81e"
+      },
+      "repo": "example/synthetic",
+      "base_sha": "b1d2c19761a5b631a550d70f32c5f52856aa2c4d",
+      "author": {
+       "id": "actor.writer",
+       "role": "typescript-cloudflare-engineer",
+       "kind": "model"
+      },
+      "verifier": {
+       "id": "actor.runner",
+       "role": "test-simulation-engineer",
+       "kind": "tool"
+      },
+      "independent": true,
+      "checks": [
+       {
+        "id": "check.limiter",
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "required": true,
+        "outcome": "passed",
+        "exit_code": 0,
+        "output_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ],
+      "counts": {
+       "passed": 1,
+       "failed": 0,
+       "skipped": 0,
+       "not_run": 0
+      },
+      "result": "passed",
+      "input_digests": [
+       "3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "output_digests": [],
+      "environment": {
+       "platform": "linux",
+       "runtime": "node 22",
+       "isolation": "process",
+       "network": "denied"
+      },
+      "limitations": [],
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:01:00Z"
+     },
+     {
+      "schema": "dsi.receipt.v1",
+      "id": "receipt.one",
+      "task_id": "task.one",
+      "subject": {
+       "kind": "replay",
+       "digest": "2cfac028dbaefaca30fe904f9f1d078cef6e8a2cda8bf98c3db6cd1596dca8ac"
+      },
+      "repo": "example/synthetic",
+      "base_sha": "b1d2c19761a5b631a550d70f32c5f52856aa2c4d",
+      "author": {
+       "id": "actor.writer",
+       "role": "typescript-cloudflare-engineer",
+       "kind": "model"
+      },
+      "verifier": {
+       "id": "actor.runner",
+       "role": "test-simulation-engineer",
+       "kind": "tool"
+      },
+      "independent": true,
+      "checks": [
+       {
+        "id": "check.limiter",
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "required": true,
+        "outcome": "passed",
+        "exit_code": 0,
+        "output_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ],
+      "counts": {
+       "passed": 1,
+       "failed": 0,
+       "skipped": 0,
+       "not_run": 0
+      },
+      "result": "passed",
+      "input_digests": [
+       "3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "output_digests": [],
+      "environment": {
+       "platform": "linux",
+       "runtime": "node 22",
+       "isolation": "process",
+       "network": "denied"
+      },
+      "limitations": [],
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:01:00Z"
+     }
+    ],
+    "at": "2026-01-10T00:00:00Z",
+    "decision": {
+     "schema": "dsi.decision.v1",
+     "id": "decision.one",
+     "kind": "human-approval",
+     "subject": {
+      "kind": "evidence",
+      "digest": "2e004f99d97bd96dbdda3225b7eb6144b51e0cef32faa26f7c60ce18ce8badf8"
+     },
+     "outcome": "allow",
+     "reason": "reviewed",
+     "decided_by": {
+      "id": "actor.owner",
+      "role": "human-owner",
+      "kind": "human"
+     },
+     "policy_digest": null,
+     "evidence_ids": [],
+     "decided_at": "2026-01-05T00:00:00Z",
+     "expires_at": "2027-01-01T00:00:00Z"
+    }
+   }
+  ],
+  [
+   "lookup",
+   {
+    "as_of": "2026-02-27T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t0",
+     "base_sha": "209a35c8a90acc0ac53c2bf16077f6bff6a02774"
+    },
+    "environment": {
+     "runtime": "node 22"
+    }
+   }
+  ],
+  [
+   "entries",
+   {
+    "as_of": "2026-01-14T00:00:00Z"
+   }
+  ],
+  [
+   "attempts",
+   {
+    "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+    "as_of": "2026-02-17T00:00:00Z",
+    "replay": {
+     "task_id": "task.t0",
+     "base_sha": "209a35c8a90acc0ac53c2bf16077f6bff6a02774"
+    }
+   }
+  ],
+  [
+   "advice",
+   {
+    "as_of": "2026-02-27T00:00:00Z",
+    "repo": "example/synthetic",
+    "replay": {
+     "task_id": "task.t0",
+     "base_sha": "209a35c8a90acc0ac53c2bf16077f6bff6a02774"
+    },
+    "paths": null
+   }
+  ],
+  [
+   "checkPlan",
+   {
+    "plan_id": "plan.a",
+    "memory_ids": [
+     "exp.n8",
+     "exp.n12",
+     "exp.n13",
+     "exp.none"
+    ],
+    "as_of": "2026-03-05T00:00:00Z"
+   }
+  ]
+ ],
+ "answers": [
+  {
+   "ok": {
+    "id": "159ab1cdff822ca5c2c60abe512d87cf5d06b1abd9ac3043f50a0d89749ad4fd",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "(",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "5121ddd6e5cce63de72a493d4e6e8600a8bb672dafcb0fdf6e99e0a40ac7e50a",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "a1\\<path>/a",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "8165f0e330c669d503b67e109287dc40837c532b890cfc03b6961ec75a4adf3e",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "<time><n><path>/b c<path>/y.ts:<line><path>/b c\\<path>/a2026-<n>-<n>T10:<line>.<n>xABCdef<path>/b c-",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "4ea1b3afea2ae40d2d386b41fbd92d0df40d4249ba17abd98a74e51aaafa21d2",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "_9:<line>:<hash>:<path>/y.ts:<line>-<n>-<n>T10:<line>:<n>Za1\ud83d\ude00:<line>:<line>",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "3307a33086aea8785348c19fe20c4f9294fa0124856889a15aafda43a9f970c2",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "a1\u017f:<line>:<line>:<n>_9",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "9215c11d348842058365d9dc6f89ddd71dfed2bae37c51c86e7f96ec6ecf39b6",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "<n>xABCdef0xABCdef3ms\u0665<path>/b c:<line>\\<path>/aK2026-<n>-<n>T10:<line>:<n>Zdeadbeefdeadbeefdeadbeef",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "497694fe38bc58abc410c9f2a2c28e1fbe2ab9667367d187be7a764de574d31c",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "-:<line>:<line>:<n>x\u017f\u017f:<line>\ud83d\ude00(",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "fdf3859fc419036996cb1d30d4ac301763aa5f49b957f94c4feec27f525a51f3",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "fdf3859fc419036996cb1d30d4ac301763aa5f49b957f94c4feec27f525a51f3",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "fdf3859fc419036996cb1d30d4ac301763aa5f49b957f94c4feec27f525a51f3",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "fdf3859fc419036996cb1d30d4ac301763aa5f49b957f94c4feec27f525a51f3",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "393138f34652240e60867138e5414f497ceba13e62cc81e8040fa306e757afea",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": ":<line><path>/y.ts:<line>.:<line>\ud83d\ude00",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "34c24f9f89784304f68f902685f6db90ac1925cb93f09707a7e091dbb10f3c66",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "a10xABCdef<path>/y.ts:<line> <path>/b.mjs:<line><path>/y.ts:<line>:<line>",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "f9322fb6e5eec78d88a1e75ee783bbeff43e2f64fbec0ef8f1f1a738271911cf",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "<n>\\<path>/a(<hex>//",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "36e38fb187d7b85d9117a7bf25b936a376ba16a2d434c7445fe8a16b6bcbcaec",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "\u017f<time><n><path>/y.ts:<line>",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "f0d947ee70bdd35f5d5a6247ccbb3bb645448d73c2cc6b7f743769dcf8caf83a",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "<time>",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "57959d2285b8f2041d92cb44969dc2cb92485f6588619060d682e4574929e33c",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "(\u0665at <path>/b.mjs:<line>:<n>K",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "7fec66c76374072773c80ac94eb5538c6143f6874850ea647b909f23c228d1e4",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "<time><n><path>/b c<path>/y.ts:<line>",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "baaf94292b4cc83a5ffd7e14eb3d432e97f3daddd1a5247ed7ff4804b4abe6b2",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "<hex>:<line>:<line>",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "817b03c4e9e16483379a9503f68ae83edbabacbb2f10a443ac3f88c15ffce102",
+    "signature": {
+     "test": "t",
+     "error": "E",
+     "message": "<path>/..:<line>.",
+     "frames": [
+      "a.mjs#f"
+     ]
+    }
+   }
+  },
+  {
+   "ok": null
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 0
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-03-19T00:00:00Z",
+    "revocation_sequence": 0,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "ok": null
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 0
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-20T00:00:00Z",
+    "revocation_sequence": 0,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 0
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-02-07T00:00:00Z",
+    "revocation_sequence": 0,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "ok": {
+    "purge": [],
+    "invalidate": [],
+    "stale": [],
+    "known": false
+   }
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 0
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-02-02T00:00:00Z",
+    "revocation_sequence": 0,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "ok": null
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-13T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:input_withdrawn"
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-15T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:memory_malformed"
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-02-02T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:memory_malformed"
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-27T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "ok": {
+    "status": "admitted"
+   }
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-06T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "ok": null
+  },
+  {
+   "ok": {
+    "hits": [
+     {
+      "id": "exp.n8",
+      "node": "memory:exp.n8",
+      "kind": "repair",
+      "status": "current",
+      "trust": "simulated",
+      "authenticated": false,
+      "admitted_at": "2026-01-10T00:00:00Z",
+      "scope": [
+       "src/a.mjs"
+      ],
+      "counterevidence": [
+       "Not relevant when the limiter uses block time."
+      ],
+      "body": {
+       "cause": {
+        "id": "cause.c2",
+        "text": "Why \ud83d\ude00."
+       },
+       "environment": {
+        "runtime": "node 22"
+       },
+       "failed_attempts": [],
+       "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+       "fixture_digest": "11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec",
+       "patch_digest": "d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7",
+       "post_fix_sha": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+       "pre_fix_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+       "test": {
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "check_id": "check.limiter"
+       }
+      },
+      "receipt_digests": [
+       "7c03cc05c4e485ba18c32a55db2af9fc9ca736a5e0ce34f774fea8dad43822f2",
+       "2e3873f7891e9eafde20a0f72f8eebad19ac6db3f55aca42ca4aab6aa0d14b9e",
+       "afc75fe943844364264a8845014944c344592fdcef9780181c3bc559b2e16bbf"
+      ],
+      "decision_digest": "35c0cca279e992dd752f25287831f1d43a6c55305abbee57de9d759df4cccb84",
+      "environment_matches": false
+     }
+    ],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-02-06T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 1,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n8",
+      "status": "not_authenticated"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:memory_malformed"
+  },
+  {
+   "ok": {
+    "hits": [
+     {
+      "id": "exp.n8",
+      "node": "memory:exp.n8",
+      "kind": "repair",
+      "status": "current",
+      "trust": "simulated",
+      "authenticated": false,
+      "admitted_at": "2026-01-10T00:00:00Z",
+      "scope": [
+       "src/a.mjs"
+      ],
+      "counterevidence": [
+       "Not relevant when the limiter uses block time."
+      ],
+      "body": {
+       "cause": {
+        "id": "cause.c2",
+        "text": "Why \ud83d\ude00."
+       },
+       "environment": {
+        "runtime": "node 22"
+       },
+       "failed_attempts": [],
+       "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+       "fixture_digest": "11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec",
+       "patch_digest": "d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7",
+       "post_fix_sha": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+       "pre_fix_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+       "test": {
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "check_id": "check.limiter"
+       }
+      },
+      "receipt_digests": [
+       "7c03cc05c4e485ba18c32a55db2af9fc9ca736a5e0ce34f774fea8dad43822f2",
+       "2e3873f7891e9eafde20a0f72f8eebad19ac6db3f55aca42ca4aab6aa0d14b9e",
+       "afc75fe943844364264a8845014944c344592fdcef9780181c3bc559b2e16bbf"
+      ],
+      "decision_digest": "35c0cca279e992dd752f25287831f1d43a6c55305abbee57de9d759df4cccb84",
+      "environment_matches": false
+     }
+    ],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-02-25T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [
+      "exp.n8"
+     ],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n8",
+      "status": "not_authenticated"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "ok": null
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-24T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n8",
+      "status": "not_authenticated"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:input_withdrawn"
+  },
+  {
+   "ok": {
+    "hits": [
+     {
+      "id": "exp.n8",
+      "node": "memory:exp.n8",
+      "kind": "repair",
+      "status": "current",
+      "trust": "simulated",
+      "authenticated": false,
+      "admitted_at": "2026-01-10T00:00:00Z",
+      "scope": [
+       "src/a.mjs"
+      ],
+      "counterevidence": [
+       "Not relevant when the limiter uses block time."
+      ],
+      "body": {
+       "cause": {
+        "id": "cause.c2",
+        "text": "Why \ud83d\ude00."
+       },
+       "environment": {
+        "runtime": "node 22"
+       },
+       "failed_attempts": [],
+       "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+       "fixture_digest": "11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec",
+       "patch_digest": "d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7",
+       "post_fix_sha": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+       "pre_fix_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+       "test": {
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "check_id": "check.limiter"
+       }
+      },
+      "receipt_digests": [
+       "7c03cc05c4e485ba18c32a55db2af9fc9ca736a5e0ce34f774fea8dad43822f2",
+       "2e3873f7891e9eafde20a0f72f8eebad19ac6db3f55aca42ca4aab6aa0d14b9e",
+       "afc75fe943844364264a8845014944c344592fdcef9780181c3bc559b2e16bbf"
+      ],
+      "decision_digest": "35c0cca279e992dd752f25287831f1d43a6c55305abbee57de9d759df4cccb84",
+      "environment_matches": false
+     }
+    ],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-15T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 1,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n8",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:evaluation_material"
+  },
+  {
+   "ok": {
+    "hits": [
+     {
+      "id": "exp.n8",
+      "node": "memory:exp.n8",
+      "kind": "repair",
+      "status": "current",
+      "trust": "simulated",
+      "authenticated": false,
+      "admitted_at": "2026-01-10T00:00:00Z",
+      "scope": [
+       "src/a.mjs"
+      ],
+      "counterevidence": [
+       "Not relevant when the limiter uses block time."
+      ],
+      "body": {
+       "cause": {
+        "id": "cause.c2",
+        "text": "Why \ud83d\ude00."
+       },
+       "environment": {
+        "runtime": "node 22"
+       },
+       "failed_attempts": [],
+       "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+       "fixture_digest": "11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec",
+       "patch_digest": "d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7",
+       "post_fix_sha": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+       "pre_fix_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+       "test": {
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "check_id": "check.limiter"
+       }
+      },
+      "receipt_digests": [
+       "7c03cc05c4e485ba18c32a55db2af9fc9ca736a5e0ce34f774fea8dad43822f2",
+       "2e3873f7891e9eafde20a0f72f8eebad19ac6db3f55aca42ca4aab6aa0d14b9e",
+       "afc75fe943844364264a8845014944c344592fdcef9780181c3bc559b2e16bbf"
+      ],
+      "decision_digest": "35c0cca279e992dd752f25287831f1d43a6c55305abbee57de9d759df4cccb84",
+      "environment_matches": true
+     }
+    ],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-02-18T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 1,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n12",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n5",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n8",
+      "status": "not_authenticated"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:evaluation_material"
+  },
+  {
+   "ok": {
+    "hits": [],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-01-08T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n12",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n13",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n8",
+      "status": "not_authenticated"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  },
+  {
+   "error": "refused:supersedes_unknown_entry"
+  },
+  {
+   "ok": {
+    "hits": [
+     {
+      "id": "exp.n8",
+      "node": "memory:exp.n8",
+      "kind": "repair",
+      "status": "current",
+      "trust": "simulated",
+      "authenticated": false,
+      "admitted_at": "2026-01-10T00:00:00Z",
+      "scope": [
+       "src/a.mjs"
+      ],
+      "counterevidence": [
+       "Not relevant when the limiter uses block time."
+      ],
+      "body": {
+       "cause": {
+        "id": "cause.c2",
+        "text": "Why \ud83d\ude00."
+       },
+       "environment": {
+        "runtime": "node 22"
+       },
+       "failed_attempts": [],
+       "fingerprint": "73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f",
+       "fixture_digest": "11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec",
+       "patch_digest": "d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7",
+       "post_fix_sha": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+       "pre_fix_sha": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+       "test": {
+        "argv": [
+         "node",
+         "--test",
+         "test/limiter.test.mjs"
+        ],
+        "check_id": "check.limiter"
+       }
+      },
+      "receipt_digests": [
+       "7c03cc05c4e485ba18c32a55db2af9fc9ca736a5e0ce34f774fea8dad43822f2",
+       "2e3873f7891e9eafde20a0f72f8eebad19ac6db3f55aca42ca4aab6aa0d14b9e",
+       "afc75fe943844364264a8845014944c344592fdcef9780181c3bc559b2e16bbf"
+      ],
+      "decision_digest": "35c0cca279e992dd752f25287831f1d43a6c55305abbee57de9d759df4cccb84",
+      "environment_matches": true
+     }
+    ],
+    "history": [],
+    "withheld": 0,
+    "ambiguous": false,
+    "revocation_sequence": 1
+   }
+  },
+  {
+   "ok": [
+    {
+     "id": "exp.n8",
+     "kind": "repair",
+     "repo": "example/synthetic",
+     "parents": [],
+     "supersedes": null,
+     "base": "b4d123ee5f7e5cb863692c38401bf343cdb04f33",
+     "revision": "4c8f36925ad6f02dbedfdca41695e33b11c9b834",
+     "argv": [
+      "node",
+      "--test",
+      "test/limiter.test.mjs"
+     ],
+     "status": "current"
+    }
+   ]
+  },
+  {
+   "ok": []
+  },
+  {
+   "ok": {
+    "schema": "dsi.memory-access.v1",
+    "repo": "example/synthetic",
+    "as_of": "2026-02-27T00:00:00Z",
+    "revocation_sequence": 1,
+    "status": "none",
+    "advice": [],
+    "not_advice": {
+     "history": [],
+     "not_authenticated": [
+      "exp.n8"
+     ],
+     "other_environment": [],
+     "other_paths": 0,
+     "withheld": 0
+    }
+   }
+  },
+  {
+   "ok": {
+    "plan_id": "plan.a",
+    "status": "stale",
+    "reasons": [
+     {
+      "id": "exp.n12",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n13",
+      "status": "unknown"
+     },
+     {
+      "id": "exp.n8",
+      "status": "not_authenticated"
+     },
+     {
+      "id": "exp.none",
+      "status": "unknown"
+     }
+    ]
+   }
+  }
+ ],
+ "files": {
+  "verified/journal.jsonl": "{\"digest\":\"4f8fb815f3dccc61485ceb69276d7749bd28a2670f3aa556d6902b0576374460\",\"event\":{\"at\":\"2026-03-22T00:00:00Z\",\"input\":\"memory:exp.n2\",\"reason\":\"Wrong.\",\"revocation_sequence\":0,\"type\":\"withdraw\"},\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"seq\":0}\n{\"digest\":\"22059b9368fe82abdef71e582159a22ab76ef8923168fa272de8fdda0d9d7ad2\",\"event\":{\"at\":\"2026-01-10T00:00:00Z\",\"authenticated\":false,\"decision_digest\":\"35c0cca279e992dd752f25287831f1d43a6c55305abbee57de9d759df4cccb84\",\"experience\":{\"body\":{\"cause\":{\"id\":\"cause.c2\",\"text\":\"Why \ud83d\ude00.\"},\"environment\":{\"runtime\":\"node 22\"},\"failed_attempts\":[],\"fingerprint\":\"73c42ffd73f0f57d5a535a5aa3298280c55b80edc49393d08c185b491fe2d72f\",\"fixture_digest\":\"11b7a0529eb6f109ecaa74c841a5cbae990059c8299866420e9635453245ebec\",\"patch_digest\":\"d09894134df15b0f983ef274b4b85c82d09837a321574e70679ed240b5101dd7\",\"post_fix_sha\":\"4c8f36925ad6f02dbedfdca41695e33b11c9b834\",\"pre_fix_sha\":\"b4d123ee5f7e5cb863692c38401bf343cdb04f33\",\"test\":{\"argv\":[\"node\",\"--test\",\"test/limiter.test.mjs\"],\"check_id\":\"check.limiter\"}},\"counterevidence\":[\"Not relevant when the limiter uses block time.\"],\"id\":\"exp.n8\",\"kind\":\"repair\",\"parents\":[],\"proposed_by\":{\"id\":\"actor.model\"},\"repo\":\"example/synthetic\",\"review_expires_at\":\"2027-01-01T00:00:00Z\",\"schema\":\"dsi.experience.v1\",\"scope\":[\"src/a.mjs\"],\"supersedes\":null,\"task_id\":\"task.t2\",\"valid_from\":\"2026-01-03T00:00:00Z\"},\"logged_at\":\"2026-01-02T00:00:00.000Z\",\"receipt_digests\":[\"7c03cc05c4e485ba18c32a55db2af9fc9ca736a5e0ce34f774fea8dad43822f2\",\"2e3873f7891e9eafde20a0f72f8eebad19ac6db3f55aca42ca4aab6aa0d14b9e\",\"afc75fe943844364264a8845014944c344592fdcef9780181c3bc559b2e16bbf\"],\"revocation_sequence\":1,\"type\":\"admit\"},\"prev\":\"4f8fb815f3dccc61485ceb69276d7749bd28a2670f3aa556d6902b0576374460\",\"seq\":1}\n",
+  "marks/verified.json": "{\"count\":2,\"head\":\"22059b9368fe82abdef71e582159a22ab76ef8923168fa272de8fdda0d9d7ad2\"}"
+ }
+}

@@ -1,0 +1,103 @@
+{
+ "schema": "dsi.migration-tests.v1",
+ "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+ "note": "Every test of test/isolation at the reference, with the native tests that cover it.",
+ "tests": [
+  {
+   "legacy": "test/isolation/jobs.test.mjs#an edit in the jail comes out as a screened diff; the base and the repository stay untouched",
+   "native": [
+    "an_edit_comes_out_as_a_screened_diff_and_base_and_repository_stay_untouched"
+   ]
+  },
+  {
+   "legacy": "test/isolation/jobs.test.mjs#unsafe output is refused at harvest",
+   "native": [
+    "unsafe_output_is_refused"
+   ]
+  },
+  {
+   "legacy": "test/isolation/jobs.test.mjs#a hostile repository runs nothing while it is read",
+   "native": [
+    "a_hostile_repository_runs_nothing_while_it_is_read"
+   ]
+  },
+  {
+   "legacy": "test/isolation/jobs.test.mjs#credential-like or loader variables are refused",
+   "native": [
+    "commands_and_variables_that_reach_too_far_are_refused"
+   ]
+  },
+  {
+   "legacy": "test/isolation/leased-job.test.mjs#leased job: authorized run, metered, output accepted under the fencing token",
+   "native": [
+    "an_authorized_run_is_metered_and_its_output_accepted_under_the_fencing_token"
+   ]
+  },
+  {
+   "legacy": "test/isolation/leased-job.test.mjs#a halt, a lost lease and a budget breach stop leased work",
+   "native": [
+    "a_halt_a_lost_lease_and_a_spent_budget_stop_leased_work"
+   ]
+  },
+  {
+   "legacy": "test/isolation/probes.test.mjs#the probes detect a weakened jail",
+   "native": [
+    "the_probes_notice_every_control_that_is_missing"
+   ]
+  },
+  {
+   "legacy": "test/isolation/probes.test.mjs#a busy host does not hide a missing CPU limit, and a sound jail still passes",
+   "native": [
+    "a_busy_host_does_not_hide_a_missing_cpu_limit_and_a_sound_jail_still_passes"
+   ]
+  },
+  {
+   "legacy": "test/isolation/probes.test.mjs#qualification beside real jobs: the jobs stay correct and missing limits are still found",
+   "native": [
+    "beside_real_jobs_the_jobs_stay_correct_and_missing_limits_are_still_found"
+   ]
+  },
+  {
+   "legacy": "test/isolation/recovery.test.mjs#parallel jobs stay apart and clean up",
+   "native": [
+    "parallel_jobs_stay_apart_and_clean_up"
+   ]
+  },
+  {
+   "legacy": "test/isolation/recovery.test.mjs#a crashed supervisor takes its job with it, and the next start sweeps the rest",
+   "native": [
+    "a_crashed_supervisor_takes_its_job_with_it_and_the_next_sweep_removes_the_rest"
+   ]
+  },
+  {
+   "legacy": "test/isolation/runner.test.mjs#an unsafe host is refused, never relaxed",
+   "native": [
+    "an_unsafe_host_is_refused_and_never_relaxed"
+   ]
+  },
+  {
+   "legacy": "test/isolation/runner.test.mjs#limits outside the range are refused",
+   "native": [
+    "limits_outside_their_range_are_refused"
+   ]
+  },
+  {
+   "legacy": "test/isolation/runner.test.mjs#qualification: every probe passes here and nothing is left",
+   "native": [
+    "every_probe_passes_here_and_nothing_is_left"
+   ]
+  },
+  {
+   "legacy": "test/isolation/runner.test.mjs#no job without a current, matching, passing qualification",
+   "native": [
+    "no_job_without_a_current_matching_and_passing_qualification"
+   ]
+  },
+  {
+   "legacy": "test/isolation/runner.test.mjs#image files belong to root, whoever owns the source",
+   "native": [
+    "image_files_belong_to_root_whoever_owns_the_source"
+   ]
+  }
+ ]
+}

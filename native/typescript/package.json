@@ -1,0 +1,25 @@
+{
+  "name": "@dsi/adapter",
+  "version": "0.1.0",
+  "description": "Typed client for the native DSI processes. It holds no formula, no permission rule, no scheduler and no model.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18 <23"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./process": "./src/process.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit && biome ci . && node --no-warnings --test 'test/*.test.ts'",
+    "test": "node --no-warnings --test 'test/*.test.ts'",
+    "measure": "node --no-warnings test/measure.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "22.20.8",
+    "ajv": "8.20.0",
+    "typescript": "7.1.2"
+  }
+}

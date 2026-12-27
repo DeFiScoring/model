@@ -1,0 +1,437 @@
+{
+ "note": "Synthetic. Every value was computed by the legacy reference.",
+ "calls": [
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "consentSubject",
+   "args": [
+    {
+     "destination": "api.example.com",
+     "model_id": "example/model-2026-01-01",
+     "payload": "Explain this synthetic function.",
+     "purpose": "second_opinion",
+     "terms_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "token_cap": 1000,
+     "cash_cap_micros": 5000,
+     "currency": "USD",
+     "expires_at": "2026-06-02T00:00:00Z",
+     "policy_digest": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   ],
+   "result": {
+    "ok": {
+     "schema": "dsi.hosted-consent.v1",
+     "destination": "api.example.com",
+     "model_id": "example/model-2026-01-01",
+     "payload_sha256": "fcb2dc7b049389666778a36fc757b9cceef01a5acb581acc0cf4a21f1a9de534",
+     "purpose": "second_opinion",
+     "terms_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "token_cap": 1000,
+     "cash_cap_micros": 5000,
+     "currency": "USD",
+     "expires_at": "2026-06-02T00:00:00Z",
+     "policy_digest": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "consentSubject",
+   "args": [
+    {
+     "destination": "api.example.com",
+     "model_id": "a-latest",
+     "payload": "Explain this synthetic function.",
+     "purpose": "second_opinion",
+     "terms_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "token_cap": 1000,
+     "cash_cap_micros": 5000,
+     "currency": "USD",
+     "expires_at": "2026-06-02T00:00:00Z",
+     "policy_digest": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   ],
+   "result": {
+    "error": "exact_model_required"
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "consentSubject",
+   "args": [
+    {
+     "destination": "api.example.com",
+     "model_id": "example/model-2026-01-01",
+     "payload": "\u017c \ud83d\ude00",
+     "purpose": "second_opinion",
+     "terms_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "token_cap": 1000,
+     "cash_cap_micros": 5000,
+     "currency": "USD",
+     "expires_at": "2026-06-02T00:00:00Z",
+     "policy_digest": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   ],
+   "result": {
+    "ok": {
+     "schema": "dsi.hosted-consent.v1",
+     "destination": "api.example.com",
+     "model_id": "example/model-2026-01-01",
+     "payload_sha256": "632512d2fc1add588aa86176f9802889dbaefeb7dc2dd5199a889f68f03e8f6e",
+     "purpose": "second_opinion",
+     "terms_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "token_cap": 1000,
+     "cash_cap_micros": 5000,
+     "currency": "USD",
+     "expires_at": "2026-06-02T00:00:00Z",
+     "policy_digest": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "payloadProblems",
+   "args": [
+    "mail a.person@example.com"
+   ],
+   "result": {
+    "ok": [
+     "email"
+    ]
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "payloadProblems",
+   "args": [
+    "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "result": {
+    "ok": [
+     "wallet_or_key"
+    ]
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "payloadProblems",
+   "args": [
+    "api_key: abcdefghijk"
+   ],
+   "result": {
+    "ok": [
+     "credential"
+    ]
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "payloadProblems",
+   "args": [
+    "/home/someone/x"
+   ],
+   "result": {
+    "ok": [
+     "private_path"
+    ]
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "payloadProblems",
+   "args": [
+    "10.0.0.1"
+   ],
+   "result": {
+    "ok": [
+     "private_address"
+    ]
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "payloadProblems",
+   "args": [
+    "\u002d----BEGIN PRIVATE KEY-----"
+   ],
+   "result": {
+    "ok": [
+     "private_key"
+    ]
+   }
+  },
+  {
+   "file": "src/routing/hosted.mjs",
+   "name": "payloadProblems",
+   "args": [
+    "Explain this function."
+   ],
+   "result": {
+    "ok": []
+   }
+  },
+  {
+   "file": "src/routing/compare.mjs",
+   "name": "compareArms",
+   "args": [
+    [
+     {
+      "arm": "solo",
+      "case_id": "c0",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": true,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "team",
+      "case_id": "c0",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": true,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "solo",
+      "case_id": "c1",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": false,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "team",
+      "case_id": "c1",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": true,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "solo",
+      "case_id": "c2",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": false,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "team",
+      "case_id": "c2",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": true,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "solo",
+      "case_id": "c3",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": false,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "team",
+      "case_id": "c3",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": false,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     }
+    ],
+    [
+     "solo",
+     "team"
+    ],
+    {
+     "expected_cases": 4
+    }
+   ],
+   "result": {
+    "ok": {
+     "schema": "dsi.route-comparison.v1",
+     "arms": [
+      "solo",
+      "team"
+     ],
+     "cases": 4,
+     "evidence": "measured",
+     "solo": {
+      "accepted": 1,
+      "tokens_per_accepted": 360,
+      "wall_ms_per_accepted": 3600,
+      "energy_wh_per_accepted": 4,
+      "review_minutes_per_accepted": 20,
+      "wall_ms_p50": 900,
+      "wall_ms_p95": 900,
+      "peak_bytes": 10
+     },
+     "team": {
+      "accepted": 3,
+      "tokens_per_accepted": 120,
+      "wall_ms_per_accepted": 1200,
+      "energy_wh_per_accepted": 1.3333333333333333,
+      "review_minutes_per_accepted": 6.666666666666667,
+      "wall_ms_p50": 900,
+      "wall_ms_p95": 900,
+      "peak_bytes": 10
+     },
+     "only": {
+      "solo": 0,
+      "team": 2
+     },
+     "acceptance_difference": 0.5,
+     "p_value": 0.5
+    }
+   }
+  },
+  {
+   "file": "src/routing/compare.mjs",
+   "name": "compareArms",
+   "args": [
+    [
+     {
+      "arm": "solo",
+      "case_id": "c0",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": false,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     },
+     {
+      "arm": "team",
+      "case_id": "c0",
+      "split": "development",
+      "evidence": "measured",
+      "accepted": false,
+      "reviewer_independent": true,
+      "budget": {
+       "tokens": 100,
+       "wall_ms": 1000
+      },
+      "tokens": 90,
+      "wall_ms": 900,
+      "energy_wh": 1,
+      "review_minutes": 5,
+      "peak_bytes": 10
+     }
+    ],
+    [
+     "solo",
+     "team"
+    ],
+    {
+     "expected_cases": 2
+    }
+   ],
+   "result": {
+    "error": "cases_missing"
+   }
+  },
+  {
+   "file": "src/routing/compare.mjs",
+   "name": "signTest",
+   "args": [
+    3,
+    9
+   ],
+   "result": {
+    "ok": 0.14599609375
+   }
+  },
+  {
+   "file": "src/routing/compare.mjs",
+   "name": "signTest",
+   "args": [
+    0,
+    5
+   ],
+   "result": {
+    "ok": 0.0625
+   }
+  }
+ ],
+ "policy_digest": "1d122dfd63706abd69400d7a227e472f0a57880b04c142ffa38ab924bd1d6207"
+}
