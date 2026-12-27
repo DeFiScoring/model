@@ -33,6 +33,7 @@ SHOWN_BY = {
         "go-tests",
         (f"{GO}/orchestration TestAKillAtEveryPointLosesNothingAndRepeatsNoWrite", f"{GO}/orchestration TestALateWorkerCannotWriteAfterItsLease"),
     ),
+    SCENARIOS[10]: ("go-tests", (f"{GO}/githubsnapshot TestAGitHubIssueBecomesAReadOnlyTaskThatOnlyTheOrchestratorAdmits",)),
 }
 """Scenarios inside one part, and the tests of that part that show them. All of these tests have to pass."""
 COUNTS = ("passed", "failed", "skipped")
