@@ -102,7 +102,7 @@ class WithTheOldAssistant(unittest.TestCase):
         self.assertIsNone(got["single_model"]["tokens"], "a failed call without a count makes the total unknown")
 
     def test_the_same_numbers_as_the_old_program_on_the_same_assistant(self):
-        run = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", _OLD, json.dumps(RATES)], cwd=ROOT, capture_output=True, text=True, check=True)
+        run = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", _OLD, json.dumps(RATES)], cwd=legacy.REPO, capture_output=True, text=True, check=True)
         self.assertEqual(specialists._without(compare(self.assistant, simulated(**RATES), repeats=3), *TIMES), json.loads(run.stdout))
 
 
@@ -216,7 +216,7 @@ const out=[];for(const{rates,asked}of JSON.parse(text)){const m=simulated(rates)
                 asked.append(["author", {"messages": [{"role": "system", "content": "rules"}, {"role": "user", "content": f"{evidence}\n\nQuestion: {task.q}"}]}])
                 asked.append(["challenger", {"messages": [{"role": "user", "content": "\n\n".join(f"Claim: {c}\nQuote: x" for c in claims)}]}])
             runs.append({"rates": rates, "asked": asked})
-        done = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", old], input=json.dumps(runs), cwd=ROOT, capture_output=True, text=True, check=True)
+        done = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", old], input=json.dumps(runs), cwd=legacy.REPO, capture_output=True, text=True, check=True)
         for run, wanted in zip(runs, json.loads(done.stdout), strict=True):
             models = simulated(**run["rates"])
             self.assertEqual([getattr(models, who)(request) for who, request in run["asked"]], wanted)
