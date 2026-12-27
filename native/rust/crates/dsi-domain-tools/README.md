@@ -73,6 +73,9 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 | Swap in a pool | 1 | 0.06 ms | | 5 MiB |
 | Look-through | 1000 holdings | 2.2 ms | 4.2 ms | 8 MiB |
 | Liquidation cascade | 200 accounts | 4.7 ms | 9.8 ms | 8 MiB |
+| Forced selling | 200 accounts | 3.9 ms | 7.1 ms | 9 MiB |
+| Seizure of one position | 1 | 0.02 ms | | 9 MiB |
+| Price of liquidation | 200 assets | 0.6 ms | 1.3 ms | 9 MiB |
 | Clearing of debts | 40 nodes | 0.8 ms | 1.8 ms | 8 MiB |
 | Replay with reorganizations | 1000 blocks | 15 ms | 34 ms | 24 MiB, then 42 MiB |
 
