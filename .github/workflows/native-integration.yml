@@ -38,7 +38,8 @@ jobs:
         with:
           go-version-file: native/go/go.mod
           cache: false
-      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      # With every component of rust-toolchain.toml. A missing one is fetched at the first build, and there is no network then.
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy --component rustfmt && rustup default "$RUST_VERSION"
       - name: Install the pinned installer
         run: python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.11.32 && echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
       - name: Fetch the packages, because the tests have no network
