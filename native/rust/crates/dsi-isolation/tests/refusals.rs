@@ -251,19 +251,6 @@ fn a_job_sees_no_evaluation_path_that_go_and_python_leave_out() {
             assert_eq!(dsi_isolation::service::is_evaluation(p.as_str().unwrap()), held, "{p}");
         }
     }
-    // Not in the shared list yet.
-    let held = [
-        "evaluation-set/a.md",
-        "x/evaluation-data/a.md",
-        "eval_sets/a.json",
-        "x/Eval-Datasets/a.md",
-        "evals-cases/a.md",
-        "evaluation_tasks.jsonl",
-        "x/eval-set.csv",
-    ];
-    let open = ["src/evaluation_settings/a.mjs", "src/eval-set.mjs", "src/medieval-data/a.md", "src/evaluation-dataset-view/a.mjs"];
-    assert_eq!(held.map(dsi_isolation::service::is_evaluation), [true; 7]);
-    assert_eq!(open.map(dsi_isolation::service::is_evaluation), [false; 4]);
     // One list for three languages, wherever the others are in the checkout.
     let native = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     for theirs in ["python/tests/fixtures", "go/internal/index/testdata"] {
