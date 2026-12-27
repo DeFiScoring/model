@@ -5,6 +5,7 @@ use dsi_finance::u256::U256;
 use dsi_replay::rational::Rat;
 use dsi_replay::{Error, Result};
 use dsi_risk::exposure::{self, Claim, Concentration, Holding, Reliance, Wraps};
+use dsi_risk::measures::{self, Leg};
 use dsi_risk::mechanics::dependency::{self, Link};
 use dsi_risk::mechanics::portfolio::{self, Amount, Position};
 use serde::Deserialize;
@@ -143,4 +144,27 @@ struct Factors {
 pub(crate) fn factor_loss(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Factors = input(v)?;
     whole(&portfolio::factor_loss(&q.positions, &q.shocks)?)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Borrowed {
+    collateral_value: Rat,
+    debt_value: Rat,
+    ltv: Rat,
+}
+pub(crate) fn leverage(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Borrowed = input(v)?;
+    whole(&measures::leverage(&q.collateral_value, &q.debt_value, &q.ltv)?)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Limit {
+    legs: Vec<Leg>,
+    debt_value: Rat,
+}
+pub(crate) fn liquidation_price(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Limit = input(v)?;
+    whole(&measures::liquidation_price(&q.legs, &q.debt_value)?)
 }

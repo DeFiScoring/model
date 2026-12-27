@@ -22,6 +22,19 @@ fn split(v: &Value, k: &str) -> (Value, Value) {
     (v, one)
 }
 
+/// The reference solves the equation exactly. The published loop stops within a few units.
+fn stable(j: &Value, want: &Value) {
+    let decimals: Vec<u32> = j["decimals"].as_array().unwrap().iter().map(|d| u32::try_from(d.as_u64().unwrap()).unwrap()).collect();
+    let rates: Vec<String> = decimals.iter().map(|d| 10u128.pow(36 - d).to_string()).collect();
+    let q = json!({ "pool": { "balances": j["balances"], "rates": rates, "amp": j["amp"] }, "from": 0, "to": 1, "amount_in": j["dx"], "fee": "0", "admin_fee": "0" });
+    let r = result("liquidity.stable_swap", q);
+    let whole = |v: &Value| v.as_str().unwrap().parse::<i128>().unwrap();
+    let unit = 10i128.pow(18 - decimals[1]);
+    assert!((whole(&r["invariant_before"]) - whole(&want[0])).abs() <= 20, "{j}");
+    assert!((whole(&r["amount_out"]) * unit - whole(&want[1])).abs() <= unit + 20, "{j}");
+    assert!(whole(&r["invariant_after"]) + 20 >= whole(&r["invariant_before"]), "a swap takes nothing out of the pool: {j}");
+}
+
 #[test]
 fn the_independent_risk_references_agree() {
     let mut seen = BTreeMap::new();
@@ -31,8 +44,8 @@ fn the_independent_risk_references_agree() {
             "clearing" => result("stress.clearing", j.clone())["payments"].clone(),
             "swap" => {
                 let r = result("liquidity.constant_product", json!({ "amount_in": j["x"], "reserve_in": j["a"], "reserve_out": j["b"] }));
-                // The middle one is a swap for an exact output, which the tool does not offer.
-                json!([r["amount_out"], want[1], r["slippage_ppm"]])
+                let exact = result("liquidity.exact_output", json!({ "amount_out": j["y"], "reserve_in": j["a"], "reserve_out": j["b"] }));
+                json!([r["amount_out"], exact["amount_in"], r["slippage_ppm"]])
             }
             "peg" => {
                 let side = |s: &str| {
@@ -67,12 +80,59 @@ fn the_independent_risk_references_agree() {
                 let one = |t: &Value| json!(format!("{}={}", t["name"].as_str().unwrap(), t["value"].as_str().unwrap()));
                 Value::from(r["things"].as_array().unwrap().iter().map(one).collect::<Vec<_>>())
             }
-            _ => continue,
+            "pool" => {
+                let sum = |k: &str, more: u128| (j[k].as_str().unwrap().parse::<u128>().unwrap() + more).to_string();
+                let times = |k: &str| j[k].as_str().unwrap().parse::<u128>().unwrap() * 1_000_000_000;
+                let add =
+                    |pool: Value, a: String, b: String| result("liquidity.pool_shares", json!({ "pool": pool, "step": { "deposit": { "a": a, "b": b } } }));
+                let first = add(json!({ "a": "0", "b": "0", "supply": "0" }), sum("a", 2_000), sum("b", 2_000));
+                let next = add(first["next"].clone(), sum("x", times("a")), sum("y", times("b")));
+                // The last one is a square root alone, which is no question about a pool.
+                json!([first["shares"], next["shares"], want[2]])
+            }
+            "vault" => {
+                let step = |step: &str, amount: &Value| {
+                    let v = json!({ "vault": { "assets": j["a"], "supply": j["s"], "offset": j["o"] }, "step": step, "amount": amount });
+                    run("shares.vault", v).map(|a| a.result)
+                };
+                let shares = |r: Result<Value, _>| r.map_or(json!("-1"), |r| r["shares"].clone());
+                // The last one is what all shares are worth.
+                let all = step("redeem", &j["s"]).unwrap()["assets"].clone();
+                json!([step("deposit", &j["x"]).unwrap()["shares"], step("mint", &j["x"]).unwrap()["assets"], shares(step("withdraw", &j["x"])), all])
+            }
+            "fees" => {
+                let step = |step: &str| {
+                    let v = json!({ "vault": { "assets": j["a"], "supply": j["s"], "offset": j["o"] }, "entry_fee_bps": j["entry"], "exit_fee_bps": j["exit"],
+                        "cash": j["a"], "step": step, "amount": j["x"] });
+                    run("shares.vault_with_fees", v).map(|a| a.result)
+                };
+                let or = |r: Result<Value, _>, k: &str| r.map_or(json!("-1"), |r| r[k].clone());
+                json!([step("deposit").unwrap()["shares"], or(step("redeem"), "assets"), or(step("withdraw"), "shares")])
+            }
+            "stake" => {
+                let r = result("shares.staking", json!({ "pooled_ether": j["a"], "total_shares": j["b"], "amount": j["x"] }));
+                json!([r["shares_for_ether"], r["ether_for_shares"], r["ether_for_shares_up"]])
+            }
+            "ranged" => {
+                let r = result(
+                    "liquidity.range_position",
+                    json!({ "range": { "liquidity": j["L"], "lower": j["lower"], "upper": j["upper"] }, "sqrt_price": j["p"] }),
+                );
+                json!([r["a"], r["b"]])
+            }
+            "stable" => {
+                stable(j, want);
+                *seen.entry(kind.to_owned()).or_insert(0) += 1;
+                continue;
+            }
+            // Statistics and a protocol fee have no method here.
+            "stats" | "extra" | "growth" => continue,
+            other => panic!("{other}"),
         };
         assert_eq!(&got, want, "{kind} {j}");
         *seen.entry(kind.to_owned()).or_insert(0) += 1;
     }
-    assert_eq!((seen.len(), seen.values().sum::<i32>()), (8, 480));
+    assert_eq!((seen.len(), seen.values().sum::<i32>()), (14, 840));
 }
 
 fn tape(network: &str, input: &Value) -> Value {

@@ -14,9 +14,9 @@ const VECTORS: &str = include_str!("../../../../../migration/domain/finance/vect
 fn rat(v: &Value) -> Rat {
     Rat::parse(v.as_str().unwrap_or("not a text")).unwrap()
 }
-/// The method and its input for a case, or `None` where no engine exists.
-fn question(family: &str, q: &Value) -> Option<(&'static str, Value)> {
-    let same = |m| Some((m, q.clone()));
+/// The method and its input for a case.
+fn question(family: &str, q: &Value) -> (&'static str, Value) {
+    let same = |m| (m, q.clone());
     match family {
         "aave.account" => {
             let mut legs = q["legs"].clone();
@@ -25,22 +25,19 @@ fn question(family: &str, q: &Value) -> Option<(&'static str, Value)> {
             }
             let snapshot = json!({ "schema": "dsi-lending-snapshot/1", "as_of": q["as_of"], "max_price_age_seconds": q["max_price_age_seconds"],
                 "base_currency": { "decimals": q["base_decimals"] }, "accounts": [{ "account_id": "a", "legs": legs }] });
-            Some(("lending.aave.accounts", json!({ "release": q["release"], "snapshot": snapshot })))
+            ("lending.aave.accounts", json!({ "release": q["release"], "snapshot": snapshot }))
         }
         "comet.account" => same("lending.comet.account"),
         "comet.accrue" => same("lending.comet.accrue"),
         "comet.first_safe_price" => {
             let a = &q["asset"];
             let asset = json!({ "balance": a["balance"], "scale": a["scale"], "liquidate_factor": a["liquidate_factor"] });
-            Some((
-                "lending.comet.first_safe_price",
-                json!({ "principal": q["principal"], "borrow_index": q["borrow_index"], "base": q["base"], "asset": asset }),
-            ))
+            ("lending.comet.first_safe_price", json!({ "principal": q["principal"], "borrow_index": q["borrow_index"], "base": q["base"], "asset": asset }))
         }
         "comet.quote" => {
             let a = &q["asset"];
             let asset = json!({ "price": a["price"], "scale": a["scale"], "liquidation_factor": a["liquidation_factor"] });
-            Some(("lending.comet.quote", json!({ "asset": asset, "base": q["base"], "storefront_factor": q["storefront_factor"], "amount": q["amount"] })))
+            ("lending.comet.quote", json!({ "asset": asset, "base": q["base"], "storefront_factor": q["storefront_factor"], "amount": q["amount"] }))
         }
         "morpho.position" => same("lending.morpho.position"),
         "morpho.liquidate" => same("lending.morpho.liquidate"),
@@ -53,7 +50,7 @@ fn question(family: &str, q: &Value) -> Option<(&'static str, Value)> {
                 let feeds: Vec<Value> = s["feeds"].as_array().unwrap().iter().map(feed).collect();
                 json!({ "decimals": s["decimals"], "feeds": feeds, "sample": s["sample"], "assets": s["assets"] })
             };
-            Some(("lending.morpho.oracle_price", json!({ "base": side(&q["base"]), "quote": side(&q["quote"]) })))
+            ("lending.morpho.oracle_price", json!({ "base": side(&q["base"]), "quote": side(&q["quote"]) }))
         }
         "stress.break_even_cascade" => {
             let positions = q["positions"].as_array().unwrap().iter().enumerate();
@@ -64,9 +61,18 @@ fn question(family: &str, q: &Value) -> Option<(&'static str, Value)> {
             let v = json!({ "assets": { "x": { "price": q["price"], "oracle": "feed", "bids": bids } }, "oracles": { "feed": q["oracle"] }, "accounts": accounts,
                 "shock": { "prices": { "x": q["shock"] }, "depth_lost": q["depth_lost"] }, "close_factor": q["close_factor"], "bonus": q["bonus"],
                 "liquidations_paused": false, "max_rounds": q["max_rounds"], "min_repay": q["min_repay"] });
-            Some(("stress.liquidation_cascade", v))
+            ("stress.liquidation_cascade", v)
         }
-        _ => None,
+        "aave.seizure" => same("lending.aave.seizure"),
+        "measure.leverage" => same("exposure.leverage"),
+        "measure.liquidation_price" => same("exposure.liquidation_price"),
+        "stress.cascade" => {
+            let mut v = q.clone();
+            v["oracle"] = if q["oracle"] == "frozen" { "frozen" } else { "live" }.into();
+            v["bids"] = q["bids"].as_array().unwrap().iter().map(|b| json!({ "price": b[0], "size": b[1] })).collect();
+            ("stress.forced_selling", v)
+        }
+        _ => panic!("no method for {family}"),
     }
 }
 /// The answer in the fields of the oracle.
@@ -123,22 +129,18 @@ fn check_shortfall(id: &str, want: &Value, got: &Value) {
 
 #[test]
 fn every_reference_answer_comes_back_through_the_tool() {
-    let (mut agreed, mut none) = (BTreeMap::new(), BTreeMap::new());
+    let mut agreed: BTreeMap<String, u32> = BTreeMap::new();
     for line in VECTORS.lines() {
         let row: Value = serde_json::from_str(line).unwrap();
         let (case, want) = (&row["case"], &row["expected"]);
         let (id, family) = (case["id"].as_str().unwrap(), case["family"].as_str().unwrap());
-        let count = |m: &mut BTreeMap<String, u32>| *m.entry(family.to_owned()).or_default() += 1;
+        *agreed.entry(family.to_owned()).or_default() += 1;
         if family == "measure.exposure" {
             let got = exposure(&case["input"]);
             assert_eq!((&got["status"], &got["value"]), (&want["status"], &want["value"]), "{id}");
-            count(&mut agreed);
             continue;
         }
-        let Some((method, input)) = question(family, &case["input"]) else {
-            count(&mut none);
-            continue;
-        };
+        let (method, input) = question(family, &case["input"]);
         let got = run(method, input);
         match want["status"].as_str().unwrap() {
             "ok" => {
@@ -153,10 +155,6 @@ fn every_reference_answer_comes_back_through_the_tool() {
             "unknown" => assert!(got.as_ref().is_ok_and(|a| a.state == "abstained" || a.reason == Some("price_not_usable")), "{id}: {got:?}"),
             _ => assert!(got.is_err(), "{id}: {got:?}"),
         }
-        count(&mut agreed);
     }
-    println!("{agreed:?} {none:?}");
-    assert_eq!((agreed.len(), agreed.values().sum::<u32>()), (10, 513));
-    // No engine calculates these yet (#215), and the tool offers no method for them.
-    assert_eq!((none.len(), none.values().sum::<u32>()), (4, 187));
+    assert_eq!((agreed.len(), agreed.values().sum::<u32>()), (14, 700));
 }

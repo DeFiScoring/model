@@ -1,10 +1,11 @@
 //! Accounts of lending protocols: `dsi-finance`.
-use super::{Context, Outcome, input};
+use super::{Context, Outcome, input, whole};
 use dsi_finance::boundary::{Boundary, LowestPrice, liquidation_price};
 use dsi_finance::comet::{self, Asset, Base, Borrower, Curve};
 use dsi_finance::morpho::{self, Holding, Market, Part};
 use dsi_finance::morpho_oracle::{self, Feed};
 use dsi_finance::position::reconstruct;
+use dsi_finance::seizure;
 use dsi_finance::u256::U256;
 use dsi_replay::{Error, Result};
 use serde::Deserialize;
@@ -27,6 +28,10 @@ pub(crate) fn aave_accounts(c: &Context, v: &Value) -> Result<Outcome> {
         true => Outcome::Calculated(out),
         false => Outcome::Partial(out, "price_not_usable"),
     })
+}
+
+pub(crate) fn aave_seizure(_: &Context, v: &Value) -> Result<Outcome> {
+    whole(&seizure::seizure(&input(v)?)?)
 }
 
 #[derive(Clone, Copy, Deserialize)]
