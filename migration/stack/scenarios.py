@@ -8,11 +8,13 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 from collections.abc import Callable, Mapping
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -160,10 +162,10 @@ def part(program: Path, name: str) -> Path:
     return program.resolve().parent.parent / "libexec/dsi" / name
 
 
-def helper(program: Path, name: str, *args: str) -> str:
+def helper(program: Path, name: str, *args: str, given: str = "") -> str:
     """Runs a script of this folder with the installed Python part."""
     python = part(program, "python/bin/python")
-    made = subprocess.run([str(python), str(HERE / name), *args], capture_output=True, text=True, timeout=60)
+    made = subprocess.run([str(python), str(HERE / name), *args], input=given, capture_output=True, text=True, timeout=180)
     if made.returncode != 0:
         raise Wrong(made.stderr.strip()[-300:])
     return made.stdout.strip()
@@ -258,23 +260,104 @@ def ordinary_research(program: Path, work: Path) -> None:
             expect((access, code, found["abstention_reason"], seen), (access, 5, "inference_policy_denied", False))
 
 
-RUN: dict[str, Scenario] = {
-    SCENARIOS[0]: indexed_code,
-    SCENARIOS[1]: research_and_code,
-    SCENARIOS[2]: restricted_research,
-    SCENARIOS[3]: ordinary_research,
-    SCENARIOS[4]: hostile_research,
-    SCENARIOS[7]: revoked_research,
-    SCENARIOS[9]: changed_upstream,
+# A small synthetic product with one fault. The name of the provider stands where the name of the model belongs.
+PATIENT = {
+    "package.json": '{ "name": "synthetic", "type": "module", "private": true }\n',
+    "src/narrative.mjs": """import { describeSource } from "./provenance.mjs";
+export function buildNarrative(run, text) {
+  return { text: text.trim() + ".", provenance: describeSource(run) };
 }
+""",
+    "src/provenance.mjs": """export function describeSource(run) {
+  const revision = run.revision ?? "unknown";
+  return {
+    model: run.model,
+    revision,
+    generated: run.generated === true,
+  };
+}
+""",
+    "test/text.test.mjs": """import test from "node:test";
+import assert from "node:assert/strict";
+import { buildNarrative } from "../src/narrative.mjs";
+test("ends with a stop", () => assert.equal(buildNarrative({}, " a ").text, "a."));
+""",
+}
+FAILING = """import test from "node:test";
+import assert from "node:assert/strict";
+import { buildNarrative } from "../src/narrative.mjs";
+test("a narrative names the model that wrote it", () => {
+  const { provenance } = buildNarrative({ model: "synthetic-model", provider: "synthetic-provider", revision: "r1", generated: true }, "Text");
+  assert.deepEqual(provenance, { model: "synthetic-model", revision: "r1", generated: true });
+});
+"""
+CANARY = "synthetic-canary-9c1e"
+
+
+def hidden_plan(node: str) -> dict[str, Any]:
+    """Cases that the writer never sees. The first has other names than the failing test, and the second guards what worked before."""
+
+    def case(name: str, kind: str, shown: str, wanted: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        lines = (
+            f"// {CANARY}",
+            'import { buildNarrative } from "../src/narrative.mjs";',
+            f"console.log({shown.format('buildNarrative({ model: `m-1`, provider: `p-1` }, ` Text `)')});",
+        )
+        file = {"path": f".dsi-verify/{name}.mjs", "content": "\n".join(lines) + "\n"}
+        expected = {"exit_code": 0, "stdout": f"{wanted}\n"}
+        return file, {"id": name, "kind": kind, "argv": [node, f"/work/{file['path']}"], "required": True, "expect": expected}
+
+    names = case("names", "regression", "JSON.stringify({}.provenance)", '{"model":"m-1","revision":"unknown","generated":false}')
+    both = (names, case("text", "preserve", "{}.text", "Text."))
+    return {"id": "plan.narrative", "canary": CANARY, "repeats": 2, "files": [f for f, _ in both], "cases": [c for _, c in both]}
+
+
+def repair_to_draft(checkout: Path, program: Path, work: Path) -> None:
+    """The writer, the verifier and the builder of the draft are different programs, and an authority allows each step of them."""
+    node = shutil.which("node")
+    if node is None:
+        raise Wrong("this scenario needs Node, because the synthetic product is written for it")
+    repo, test, source = work / "patient", "test/narrative.test.mjs", "src/provenance.mjs"
+    good = commit(repo, PATIENT)
+    base = commit(repo, {source: PATIENT[source].replace("run.model", "run.provider")})
+    (work / "failing.txt").write_text(FAILING)
+    argv = ["--repo", str(repo), "--name", "example/narrative", "--base", base, "--good", good, "--test", test, "--regression", str(work / "failing.txt")]
+    # It passes the test that the writer sees, and repairs nothing.
+    cheat = {source: PATIENT[source].replace("run.model", '"synthetic-model"'), test: FAILING}
+    order = {"clone": str(repo), "repo": "example/narrative", "base_sha": base, "write": ["src/", "test/"], "plan": hidden_plan("/usr/bin/node")}
+    order |= {"node": str(Path(node).resolve()), "repair": [*argv, "--write", "src/", "--write", "test/"], "patches": {"cheat": cheat}}
+    desk = work / "desk"
+    desk.mkdir()
+    told = json.loads(helper(program, "review.py", str(desk), str(part(program, "")), str(checkout), given=json.dumps(order)))
+    passed = {"result": "passed", "findings": {}, "same_digest": True, "ready": True, "blockers": []}
+    failed = {"result": "failed", "findings": {"case.names": ["wrong_result"]}, "same_digest": True, "ready": False}
+    wanted: dict[str, Any] = {"alone": [3, "refused: halted"], "writer": "verified", "left open": [], "repair": passed}
+    wanted |= {"cheat": {**failed, "blockers": ["checks_not_all_passed", "verification_failed"]}}
+    expect(told, {**wanted, "the writer as verifier": "verifier_is_author", "submit": "unknown_command"})
+    expect((git(repo, "rev-parse", "HEAD"), git(repo, "status", "--porcelain")), (base, ""))
+
+
+def every(checkout: Path) -> dict[str, Scenario]:
+    return {
+        SCENARIOS[0]: indexed_code,
+        SCENARIOS[1]: research_and_code,
+        SCENARIOS[2]: restricted_research,
+        SCENARIOS[3]: ordinary_research,
+        SCENARIOS[4]: hostile_research,
+        SCENARIOS[5]: partial(repair_to_draft, checkout),
+        SCENARIOS[7]: revoked_research,
+        SCENARIOS[9]: changed_upstream,
+    }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--dsi", type=Path, required=True)
-    program = parser.parse_args().dsi.resolve()
+    parser.add_argument("--checkout", type=Path, default=HERE.parents[1], help="the checkout that the installation was built from")
+    given = parser.parse_args()
+    program = given.dsi.resolve()
     failed = False
-    for name, scenario in RUN.items():
+    for name, scenario in every(given.checkout.resolve()).items():
         with tempfile.TemporaryDirectory() as folder:
             try:
                 scenario(program, Path(folder))

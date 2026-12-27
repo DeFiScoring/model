@@ -1,12 +1,16 @@
-"""Verifies a patch with the installed independent verifier, and builds a draft. It runs with the interpreter of the Python part.
+"""Has `dsi repair` make a patch, verifies it with the installed independent verifier, and builds a draft. It runs with the interpreter of the
+Python part.
 
 review.py FOLDER PROGRAMS CHECKOUT < ORDER prints one JSON object with what the verifier said of each patch. ORDER has `clone`, `repo`,
-`base_sha`, `write`, `plan`, `node` and `patches`: a list of `{path: content}` by name. CHECKOUT is the commit that the programs were built from,
-because the jail is probed first. The jail needs root on a machine that can be thrown away. All keys and people are synthetic, they are made
-for this run, and they approve nothing outside FOLDER.
+`base_sha`, `write`, `plan`, `node`, `patches`: a list of `{path: content}` by name, and `repair`: the arguments of the repair command.
+Its patch comes first, under the name "repair". CHECKOUT is the commit that the programs were built from, because the jail is probed first.
+The jail needs root on a machine that can be thrown away. All keys and people are synthetic, they are made for this run, and they approve
+nothing outside FOLDER.
 """
 
 import json
+import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +22,7 @@ from dsi_intelligence.core.canonical import canonical, digest, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.wire import call
 from guard import SESSION, TOOLS, at, public, text
+from signer import envelope
 
 Json = dict[str, Any]
 PEOPLE = {
@@ -25,7 +30,12 @@ PEOPLE = {
     "verifier": ("tool", "independent-code-reviewer"),
     "code": ("human", "independent-code-reviewer"),
     "security": ("human", "security-reviewer"),
+    "lead": ("tool", "lead-orchestrator"),
+    "tester": ("tool", "test-simulation-engineer"),
+    "scanner": ("tool", "security-reviewer"),
 }
+CREW = {"lead": "lead", "writer": "writer", "verifier": "tester", "security": "scanner"}
+"""Who takes which part in the repair. None of its two reviewers takes part in the review of the draft."""
 REVIEWS = {"review.code": "code", "review.security": "security"}
 TASK = "task.repair"
 
@@ -56,7 +66,8 @@ class Desk:
         self.folder, self.programs, self.order = folder, programs, order
         self.keys = {name: Ed25519PrivateKey.generate() for name in PEOPLE}
         people = {n: {"identity": f"identity-{n}", "kind": k, "roles": [r], "status": "active"} for n, (k, r) in PEOPLE.items()}
-        policy = {"schema": "dsi.trust-policy.v1", "epoch": 1, "environment": "test", "principals": people, "operations": {}}
+        rule = {"reviewer_roles": [PEOPLE[CREW[k]][1] for k in ("verifier", "security")], "purposes": ["delivery"], "max_age_ms": 3_600_000, "max_run_ms": 60_000}
+        policy = {"schema": "dsi.trust-policy.v1", "epoch": 1, "environment": "test", "principals": people, "operations": {"task_review": rule}}
         times = {"not_before": at(-3600), "not_after": at(3600), "status": "active"}
         issuers = {f"issuer-{n}": self.issuer(n, times) for n in PEOPLE}
         (folder / "policy.json").write_text(json.dumps({**policy, "issuers": issuers}))
@@ -67,7 +78,7 @@ class Desk:
         self.epoch = self.authority("status", {})["epoch"]
 
     def issuer(self, name: str, times: Json) -> Json:
-        return {"principals": [name], "audiences": ["review"], "keys": [{"keyid": f"key-{name}", "public_key": public(self.keys[name]), **times}]}
+        return {"principals": [name], "audiences": ["review", "scheduler"], "keys": [{"keyid": f"key-{name}", "public_key": public(self.keys[name]), **times}]}
 
     def runner(self, checkout: Path) -> None:
         """Every probe runs on exactly the image that the verifier will use, and its digest is registered."""
@@ -84,12 +95,42 @@ class Desk:
         argv = [str(self.programs / "dsi-authority"), "serve", "worker", *self.places, "--tools", str(self.folder / "tools.json")]
         return call(argv, env={}, cwd="/", command=command, value=value, deadline_ms=10_000)
 
+    def unfinished(self) -> Any:
+        """Work that the authority allowed and that nobody has reported as ended."""
+        done = subprocess.run([self.programs / "dsi-authority", "status", *self.places], capture_output=True, text=True, timeout=30)
+        return json.loads(done.stdout)["open"]
+
     def session(self, name: str) -> str:
         wish = {"schema": "dsi.session-request.v1", "actor": name, "role": PEOPLE[name][1], "purpose": "review", "task_id": TASK, "ttl_ms": 600_000}
-        body = canonical({**wish, "nonce": digest(name), "issued_at": at(0), "authority_epoch": self.epoch}).encode()
-        signature = self.keys[name].sign(f"DSSEv1 {len(SESSION)} {SESSION} {len(body)} ".encode() + body)
-        envelope = {"payloadType": SESSION, "payload": text(body), "signatures": [{"keyid": f"key-{name}", "sig": text(signature)}]}
-        return str(self.authority("session.open", {"envelope": envelope})["session"])
+        body = {**wish, "nonce": digest(name), "issued_at": at(0), "authority_epoch": self.epoch}
+        return str(self.authority("session.open", {"envelope": envelope(self.keys[name], name, SESSION, body)})["session"])
+
+    def pem(self, name: str) -> bytes:
+        return bytes(self.keys[name].private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+
+    def host(self) -> str:
+        """The file of an operator that connects `dsi repair` to this authority. Its signer has the keys of the crew only."""
+        keys, signer = self.folder / "keys", self.folder / "signer"
+        keys.mkdir(0o700)
+        for name in CREW.values():
+            secret(keys / f"{name}.pem", self.pem(name))
+        signer.write_text(f"#!/bin/sh\nexec {shlex.join([sys.executable, str(Path(__file__).with_name('signer.py')), str(keys)])}\n")
+        signer.chmod(0o700)
+        pins, uses = json.loads((self.folder / "tools.json").read_text()), {"worktree_write": "worktree-editor", "sandbox_execute": "sandbox-runner"}
+        value: Json = {"schema": "dsi.authority-host.v1", "program": str(self.programs / "dsi-authority"), "signer": str(signer)}
+        value |= {"purpose": "delivery", "issue": 110, "timeout_ms": 20_000, "tools": {use: {"name": tool, **pins[tool]} for use, tool in uses.items()}}
+        value |= {"actors": {part: {"id": n, "kind": PEOPLE[n][0], "issuer": f"issuer-{n}"} for part, n in CREW.items()}}
+        places = {"state": "authority", "anchor": "anchor", "policy": "policy.json", "tool_list": "tools.json"}
+        return secret(self.folder / "host.json", json.dumps({**value, **{k: str(self.folder / p) for k, p in places.items()}}).encode())
+
+    def repair(self, host: str | None) -> tuple[int, str, str]:
+        """The command of a user, with or without an authority in the environment of the operator."""
+        home = self.folder / ("connected" if host else "alone")
+        home.mkdir(0o700)
+        env = {"PATH": os.environ["PATH"], "HOME": str(home), "DSI_HOME": str(home / "private"), **({"DSI_AUTHORITY_HOST": host} if host else {})}
+        argv = [str(self.programs.parent.parent / "bin/dsi"), "repair", *self.order["repair"]]
+        done = subprocess.run(argv, cwd=home, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+        return done.returncode, done.stdout, done.stderr.strip()
 
     def signed(self, name: str, subject: str) -> Json:
         d: Json = {"schema": "dsi.decision.v1", "id": f"review.{name}", "kind": "review", "subject": {"kind": "patch", "digest": subject}, "outcome": "allow"}
@@ -101,9 +142,8 @@ class Desk:
         """A process that builds a draft gets no key, no plan and no jail."""
         argv = [str(self.programs / "dsi-review"), "serve", "verify" if command == "verify" else "bundle", *self.places]
         if command == "verify":
-            key = self.keys["verifier"].private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
             plan = secret(self.folder / "plan.json", json.dumps(self.order["plan"]).encode())
-            argv += ["--tools", str(self.folder / "tools.json"), "--key", secret(self.folder / "key.pem", key), "--verifier", "verifier"]
+            argv += ["--tools", str(self.folder / "tools.json"), "--key", secret(self.folder / "key.pem", self.pem("verifier")), "--verifier", "verifier"]
             argv += ["--plan", plan, "--repo", self.order["clone"], "--runner", str(self.folder / "runner"), *self.jail]
         return call(argv, env={}, cwd="/", command=command, value=value, deadline_ms=60_000)
 
@@ -118,9 +158,14 @@ def task_of(order: Json) -> Json:
 
 def main(folder: Path, programs: Path, checkout: Path, order: Json) -> None:
     desk, task = Desk(folder, programs, checkout, order), task_of(order)
-    out: Json = {}
+    alone = desk.repair(None)
+    code, report, problem = desk.repair(desk.host())
+    if code != 0:
+        raise SystemExit(f"the repair ended with {code}: {problem or report}")
+    made = json.loads(report)
+    out: Json = {"alone": [alone[0], alone[2]], "writer": made["status"], "left open": desk.unfinished()}
     session = desk.session("verifier")
-    for name, files in order["patches"].items():
+    for name, files in {"repair": {f["path"]: f["after"] for f in made["patch"]["files"]}, **order["patches"]}.items():
         candidate, subject = candidate_of(order, files)
         ask: Json = {"session": session, "purpose": "review", "task": task, "candidate": candidate, "author": actor("writer")}
         v = desk.review("verify", {**ask, "reviews": {k: desk.signed(who, subject) for k, who in REVIEWS.items()}})
