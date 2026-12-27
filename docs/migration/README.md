@@ -49,7 +49,7 @@ To go back, point both variables to the originals again. What the native version
 
 Only a person decides this. All of these come first:
 
-- [ ] `python3 migration/ledger.py --complete` passes: every file, command and store is ported or retired, and someone other than the author has reviewed it.
+- [ ] `python3 migration/ledger.py --complete --evidence FILE` passes: every file, command and store is ported or retired, and someone other than the author has reviewed it. [Which reviews count](../../migration/parity/README.md#reviews).
 - [ ] Every open pull request with JavaScript is merged and ported, or closed.
 - [ ] An administrator has made all checks required on `main` that `REQUIRED` in `migration/cutover.py` names. The old `Check` ran every test. Now each language has its own check, so one that is not required protects nothing.
 - [ ] An independent person has repeated the installation, the move of the data and the way back.

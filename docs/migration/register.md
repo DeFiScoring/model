@@ -1,7 +1,7 @@
 # What is left of the JavaScript version
 
 `python3 migration/register.py --write` makes this file from the claims in [`migration/parity`](../../migration/parity/README.md) and the source. Do not edit it.
-It was made from the files after commit `92456b54b60c0da1284a4bc7f6bc884a63c79e35`. Nothing checks its age, so run the command again before you use it.
+It was made from the files after commit `98aaaa0beb267ea2e9756f70e7e9535c7a9b7f8a`. Nothing checks its age, so run the command again before you use it.
 It lists tracked JavaScript and the Node files of the repository. It approves nothing: [the guide](README.md#remove-javascript) says what comes before a removal.
 
 | Use | Files | Meaning |
