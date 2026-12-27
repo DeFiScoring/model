@@ -76,7 +76,7 @@ fn seconds(v: &Value) -> u64 {
 }
 fn side(v: &Value) -> Side {
     let digits = |v: &Value| u32::try_from(v.as_u64().unwrap()).unwrap();
-    let feeds = v["feeds"].as_array().unwrap().iter().map(|f| Feed { answer: u(&f["answer"]), decimals: digits(&f["decimals"]) }).collect();
+    let feeds = v["feeds"].as_array().unwrap().iter().map(|f| Feed { answer: Some(u(&f["answer"])), decimals: digits(&f["decimals"]) }).collect();
     Side { decimals: digits(&v["decimals"]), feeds, vault: Some((u(&v["sample"]), u(&v["assets"]))) }
 }
 fn reading(v: &Value) -> Reading {

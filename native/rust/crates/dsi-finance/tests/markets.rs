@@ -339,7 +339,7 @@ fn a_liquidation_conserves_shares_and_never_loses_debt() {
 }
 
 fn usd(x: u128) -> Feed {
-    Feed { answer: n(x * E8), decimals: 8 }
+    Feed { answer: Some(n(x * E8)), decimals: 8 }
 }
 fn token(decimals: u32, feeds: &[Feed]) -> Side {
     Side { decimals, feeds: feeds.to_vec(), vault: None }
@@ -361,35 +361,44 @@ fn the_morpho_oracle_by_hand() {
     );
     assert_eq!(price(&token(6, &[]), &token(6, &[])).price, ten(36));
     // 36 + 0 - 18 - 18 leaves a scale of one, so a price of 2/3 becomes nothing.
-    let thin = price(&token(18, &[Feed { answer: n(2), decimals: 18 }]), &token(0, &[Feed { answer: n(3), decimals: 0 }]));
+    let thin = price(&token(18, &[Feed { answer: Some(n(2)), decimals: 18 }]), &token(0, &[Feed { answer: Some(n(3)), decimals: 0 }]));
     assert_eq!((thin.price, thin.scale_factor, thin.exact.to_string(), thin.lost_ppb.to_string()), (n(0), n(1), "2/3".into(), "1000000000".into()));
-    let zero = price(&token(18, &[Feed { answer: n(0), decimals: 8 }]), &token(6, &[]));
+    let zero = price(&token(18, &[Feed { answer: Some(n(0)), decimals: 8 }]), &token(6, &[]));
     assert_eq!((zero.price, zero.lost_ppb.to_string()), (n(0), "0".into()), "a zero answer is passed on");
     // 10^35 x 1 / 3 is cut before the rate comes in, and 10 / 3 becomes 3.
     assert_eq!(price(&share(n(3), n(9), token(36, &[])), &token(0, &[])).price, n(0));
     assert_eq!(price(&share(n(3), n(9), token(35, &[])), &token(0, &[])).price, n(27), "the exact price is 30");
     assert_eq!(price(&token(77, &[]), &token(77, &[])).price, ten(36));
-    assert_eq!(price(&token(0, &[Feed { answer: ten(77), decimals: 77 }]), &token(41, &[])).price, ten(77));
+    assert_eq!(price(&token(0, &[Feed { answer: Some(ten(76)), decimals: 76 }]), &token(40, &[])).price, ten(76));
     assert_eq!(price(&share(n(1), n(0), token(0, &[])), &token(0, &[])).price, n(0));
 }
 #[test]
 fn the_morpho_oracle_refuses_what_the_contract_cannot_hold() {
-    let one = Feed { answer: n(1), decimals: 0 };
+    let one = Feed { answer: Some(n(1)), decimals: 0 };
+    let (none, negative) = (Feed { answer: None, ..one }, Feed { answer: Some(U256::MAX_SIGNED.plus(n(1)).unwrap()), ..one });
     let b = token(18, &[]);
     let vault = |sample, assets| Side { vault: Some((sample, assets)), ..b.clone() };
     let cases = [
         (token(37, &[]), token(0, &[]), "scale_below_one"),
-        (b.clone(), token(18, &[Feed { answer: n(0), decimals: 8 }]), "quote_is_zero"),
+        (b.clone(), token(18, &[Feed { answer: Some(n(0)), decimals: 8 }]), "quote_is_zero"),
         (token(18, &[one; 3]), b.clone(), "at_most_two_feeds"),
         (vault(n(0), n(1)), b.clone(), "bad_vault_rate"),
         (token(78, &[]), b.clone(), "bad_decimals"),
         (token(0, &[Feed { decimals: 78, ..one }]), b.clone(), "bad_decimals"),
-        (token(0, &[Feed { answer: ten(41), decimals: 0 }]), token(1, &[]), "u256_overflow"),
+        (token(0, &[Feed { answer: Some(ten(41)), decimals: 0 }]), token(1, &[]), "u256_overflow"),
         (token(0, &[]), token(42, &[]), "u256_overflow"),
+        (token(0, &[none]), b.clone(), "missing_price"),
+        (b.clone(), token(18, &[negative]), "invalid_price"),
+        // The feeds are asked first, so nothing else hides a negative answer.
+        (token(0, &[none, negative]), token(18, &[Feed { answer: Some(n(0)), decimals: 0 }]), "invalid_price"),
+        (token(0, &[none]), token(78, &[negative]), "invalid_price"),
     ];
     for (base, quote, want) in cases {
         assert_eq!(code(morpho_oracle::price(&base, &quote)), want);
     }
+    let largest = Side { feeds: vec![Feed { answer: Some(U256::MAX_SIGNED), decimals: 36 }], ..token(0, &[]) };
+    assert_eq!(morpho_oracle::price(&largest, &token(0, &[])).unwrap().price, U256::MAX_SIGNED);
+    assert_eq!(U256::MAX_SIGNED.big(), (num_bigint::BigInt::from(1) << 255) - 1);
 }
 
 #[test]

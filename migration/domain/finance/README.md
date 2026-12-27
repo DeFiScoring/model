@@ -15,7 +15,7 @@ Nothing here is a score, a grade, a probability of default or a credit decision.
 | `vectors/lending.v1.jsonl` | Random calls of every lending module | The legacy code at the revision above |
 | `vectors/risk-reference.v1.jsonl` | 924 cases of 17 kinds of calculation | The three independent Python references `reference.py`, `mechanics_reference.py` and `mechanics2_reference.py` |
 | `vectors/risk.v1.jsonl` | 1,672 calls of 51 functions, as the legacy tests made them | The legacy code. `refused` is the code of this port, and `legacy` is the old answer where it was not the same |
-| `vectors/oracle.v1.jsonl` | 700 cases of 14 families. 513 have an engine here | The independent Python oracle of #125 at `d8809cda8cd1b028d80404e91c4add6dee89241b`, seed 1 |
+| `vectors/oracle.v1.jsonl` | 700 cases of 14 families. 513 have an engine here | The independent Python oracle of #125, seed 1. The cases are from `d8809cda8cd1b028d80404e91c4add6dee89241b`, the answers from `ce805cad6952f8a4ec9dd6d71935237373ecc627` |
 | `vectors/dossier-views.v1.jsonl` | 6 whole views of the synthetic Aave dossier, 4 contracts each | The legacy code |
 
 All data is synthetic. A frozen answer of the old code shows that the port agrees with it. It does not show that either one is right. The Python references were written apart from the JavaScript, but by the same earlier sessions. The oracle of #125 is a separate check, see [below](#the-independent-oracle).
@@ -66,6 +66,7 @@ In each one the port refuses something, gives another reason, or states the same
 | Both an amount and shares for one Morpho liquidation | Refused | Cannot be written. A size of zero is refused (`one_amount_required`) |
 | A Morpho limit of zero, as in an idle market | Refused | Accepted. Nothing can be borrowed there |
 | A Morpho loan as large as limit minus debt | Called the capacity | Called the headroom. `borrowable` gives the largest loan that the contract accepts. It can be smaller, because new shares round up |
+| A Morpho feed answer above 2^255 - 1 | Accepted | Refused (`invalid_price`), as in the contract |
 | A Compound quote at a base price of zero | 0 | Refused (`missing_price`), as in the contract |
 | A Compound asset with a scale of zero | A division by zero | Refused (`bad_scale`) |
 
@@ -109,9 +110,15 @@ Session 06 wrote the oracle of #125 in Python before its author read the old len
 - The upper end of a shortfall equals the exact worst order of sales in 1,820 of 1,957 cases, is higher in 106 and was not judged in 31.
 - `stress.break_even_cascade` was not written blind and is weaker evidence.
 
-**A blind check.** The session of #125 then ran `dsi-risk` at `f5295485a3504266bd473af2ac33d1a722f2b0ae` on 8 random seeds of 20,000 cases each that this port had not seen. It reports 117,336 that agree, 0 that differ and 42,664 without an engine. The upper end of a shortfall was never below the worst case. During that run one case differed, and there the oracle was wrong: it multiplied the factors of a Morpho price in another order than the contract, so it missed an overflow. The oracle is corrected in `241aa37e05120e97d62b834f0472bf4e2962a719`. Its cases and answers for seed 1 with 1,400 cases are the same bytes as before, so `oracle.v1.jsonl` stays as it is.
+**A blind check.** The session of #125 then ran `dsi-risk` at `f5295485a3504266bd473af2ac33d1a722f2b0ae` on 8 random seeds of 20,000 cases each that this port had not seen. It reports 117,336 that agree, 0 that differ and 42,664 without an engine. The upper end of a shortfall was never below the worst case. During that run one case differed, and there the oracle was wrong: it multiplied the factors of a Morpho price in another order than the contract, so it missed an overflow. The oracle is corrected in `241aa37e05120e97d62b834f0472bf4e2962a719`.
 
-**Open for both sides.** A feed answer above 2^255 - 1 is treated as a normal number. A Chainlink feed returns a signed number, so the contract would see it as negative and refuse it.
+**The sign of a feed answer.** A Chainlink feed answers with an `int256`. An answer above 2^255 - 1 is negative for the contract, and both sides now refuse it as `invalid_price`, before every other reason. Both sides changed at `ce805cad6952f8a4ec9dd6d71935237373ecc627` of #125. Its judge then ran again:
+
+| Seed | Cases | Agree | No engine | Different | SHA-256 of the cases | SHA-256 of the answers |
+|---|---|---|---|---|---|---|
+| 1 | 1,400 | 1,027 | 373 | 0 | `c92c5510d70d5c2af21f432006d0e21e1294820b168d988c057acb7adc2c966c` | `27e3a93004ef6a19c986056e1895eb3e2d5f1b7ef88d87fe7c36e6fc539f855e` |
+| 6 | 20,000 | 14,667 | 5,333 | 0 | `97a5956cdc3a2a7ee7fc10487527fda6fa539f5091eae0ae78329c2248e79be3` | `4932844f988de7613ba3ad6f90ba906cc597797db93777960fc41583e6e853cc` |
+| 7 | 20,000 | 14,667 | 5,333 | 0 | `bd7b07ece778a81d2a79d91a348b1acbda92e31385d7a479b2ad8ac763655e7f` | `4c280fac7ebe3f2235f93748a4d30b293e40c37996ac9ef7823d6917ea0de5f6` |
 
 ## Where numbers are not exact
 
