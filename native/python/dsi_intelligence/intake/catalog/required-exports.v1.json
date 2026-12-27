@@ -1,0 +1,37 @@
+{
+  "$comment": "Exports that the DSI issues name (#5). Every title is already public in an issue of this repository. Topics follow the title only: nobody has read these files here. A topic without an entry has no public title yet, and none is guessed.",
+  "schema": "dsi.required-exports.v1",
+  "version": 1,
+  "topics": [
+    "dsi-architecture",
+    "local-ai-engineering",
+    "master-register",
+    "blockchain-infrastructure",
+    "node-rpc-research",
+    "source-integrity",
+    "protocol-architecture",
+    "quantitative-risk",
+    "financial-methodologies",
+    "model-validation",
+    "security-reliability",
+    "engineering-evidence"
+  ],
+  "exports": [
+    {"id": "master-register", "title": "DeFi Scoring — Local AI Intelligence Master Register", "modified_on": "2026-12-17", "kind": "xlsx", "issues": [5, 7, 12, 27], "topics": ["master-register", "dsi-architecture"]},
+    {"id": "coordinator-recovery", "title": "DeFi Scoring — START HERE — Coordinator Recovery & Continuation Prompt", "modified_on": "2026-12-18", "kind": "document", "issues": [5], "topics": ["dsi-architecture"]},
+    {"id": "capability-roadmap", "title": "DeFi Scoring — Local AI Engineering Intelligence — Research Priorities & Capability Roadmap", "modified_on": "2026-12-17", "kind": "document", "issues": [5, 30], "topics": ["dsi-architecture", "local-ai-engineering"]},
+    {"id": "research-register", "title": "DeFiScoring-Research-Register-R01-R18-2026-12-14.csv", "modified_on": "2026-12-14", "kind": "csv", "issues": [7, 30], "topics": ["model-validation", "financial-methodologies"]},
+    {"id": "knowledge-integrity-pack", "title": "CHATGPT2_W16_Knowledge_Integrity.zip", "modified_on": "2026-12-17", "kind": "zip", "issues": [7], "topics": ["source-integrity"]},
+    {"id": "scope-r04", "title": "00 Research Scope — R04 Protocol and Asset Admission.md", "modified_on": "2026-12-14", "kind": "text", "issues": [19], "topics": ["protocol-architecture"]},
+    {"id": "scope-r05", "title": "00 Research Scope — R05 Data Licences and Intended Uses.md", "modified_on": "2026-12-14", "kind": "text", "issues": [8], "topics": ["source-integrity"]},
+    {"id": "scope-r07", "title": "00 Research Scope — R07 Privacy, Corrections and Retention.md", "modified_on": "2026-12-14", "kind": "text", "issues": [8], "topics": ["source-integrity"]},
+    {"id": "scope-r13", "title": "00 Research Scope — R13 Protocol Control and Upgrade Exposure.md", "modified_on": "2026-12-14", "kind": "text", "issues": [19], "topics": ["protocol-architecture", "security-reliability"]},
+    {"id": "admission-specifications", "title": "DeFi Scoring — GEMINI04-DFI-20261218 — Wave 05 — Admission Specifications", "modified_on": "2026-12-18", "kind": "document", "issues": [8, 27], "topics": ["source-integrity"]},
+    {"id": "implementation-specs", "title": "DeFi Scoring — GEMINI03-DFI-20261218 — Wave 06 — Implementation Specs", "modified_on": "2026-12-18", "kind": "document", "issues": [12, 27], "topics": ["dsi-architecture", "engineering-evidence"]},
+    {"id": "explanations-evaluation", "title": "DeFi Scoring — Evidence-Preserving Explanations and AI Evaluation — 2026-12-14", "modified_on": "2026-12-14", "kind": "document", "issues": [12], "topics": ["model-validation", "local-ai-engineering"]},
+    {"id": "claim-graph", "title": "DeFi Scoring — Economic Claim Graph and Systemic Contagion — 2026-12-14", "modified_on": "2026-12-14", "kind": "document", "issues": [19], "topics": ["quantitative-risk", "protocol-architecture"]},
+    {"id": "historical-availability", "title": "DeFi Scoring — Historical Availability and Source Dependence — 2026-12-14", "modified_on": "2026-12-14", "kind": "document", "issues": [19], "topics": ["source-integrity"]},
+    {"id": "programme-guide", "title": "DeFi Scoring — Research Programme and Folder Guide — 2026-12-14", "modified_on": "2026-12-14", "kind": "document", "issues": [30], "topics": ["dsi-architecture"]},
+    {"id": "programme-extension", "title": "DeFi Scoring — Research Programme Extension 2 — R13–R18 — 2026-12-14", "modified_on": "2026-12-14", "kind": "document", "issues": [30], "topics": ["protocol-architecture"]}
+  ]
+}

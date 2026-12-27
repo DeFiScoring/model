@@ -1,0 +1,24 @@
+{
+  "$comment": "Tab dispositions for the Master Register (#5). Only tab names already published in the website contract master-register.v2.json at a76ae67c appear here. The other 88 tabs are known only by count: their names belong in the private overlay, and until a reviewer records a disposition there every one of them is held.",
+  "schema": "dsi.tab-policy.v1",
+  "version": 1,
+  "baseline": { "tab_count": 95, "source": "website docs/intel/master-register.md at a76ae67c40f6171a22bb0bbcb54da8df5bf349c5", "observed_on": "2026-12-22" },
+  "default": { "disposition": "hold", "reason": "unreviewed_tab" },
+  "tabs": {
+    "Evidence Log": { "disposition": "import", "reason": "upstream_contract", "id_column": "Entry ID", "state_column": "Result" },
+    "Test Inventory": { "disposition": "import", "reason": "upstream_contract", "id_column": "Test ID", "state_column": "Verification" },
+    "Regression Library": { "disposition": "import", "reason": "upstream_contract", "id_column": "Fixture ID", "state_column": "Status" },
+    "Verification Oracles": { "disposition": "import", "reason": "upstream_contract", "id_column": "Oracle ID", "state_column": "Status" },
+    "Research Gaps": { "disposition": "import", "reason": "upstream_contract", "id_column": "Gap ID", "state_column": "Status" },
+    "Agent Evaluations": { "disposition": "import", "reason": "upstream_contract", "id_column": "Evaluation ID", "state_column": "Status" },
+    "Coverage Intelligence": { "disposition": "hold", "reason": "no_id_column" }
+  },
+  "required_headers": {
+    "Evidence Log": ["Entry ID", "Claim / field", "Result"],
+    "Test Inventory": ["Test ID", "Assertion"],
+    "Regression Library": ["Fixture ID", "Expected"],
+    "Verification Oracles": ["Oracle ID", "Algorithm", "Status"],
+    "Research Gaps": ["Gap ID", "Capability", "Status"],
+    "Agent Evaluations": ["Evaluation ID", "Task", "Status"]
+  }
+}

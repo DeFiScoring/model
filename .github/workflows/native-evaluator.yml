@@ -1,0 +1,101 @@
+name: Evaluator and TypeScript client
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evaluator-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  evaluator:
+    name: Evaluator, Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    defaults:
+      run:
+        shell: bash
+        working-directory: native/python/eval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Some tests read older revisions of this repository. Without them they are skipped, and a skip fails the job.
+          fetch-depth: 0
+      # Only the comparison with the old code needs Node. The evaluator does not.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # The old code comes from a checkout of the compared revision, so this job works the same after the JavaScript is removed.
+      - name: Install the frozen version for the comparison
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/legacy" "$(python3 -c 'from tests.legacy import COMPARED; print(COMPARED)')"
+          npm ci --prefix "$RUNNER_TEMP/legacy"
+      - name: Install the pinned installer
+        run: python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.11.32 && echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
+      - run: uv sync --locked --python ${{ matrix.python }}
+      # tests/native measures the readers of the runtime. Those tests fail, and are not skipped, when these programs are missing.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: hashFiles('native/go/go.sum') != ''
+        with:
+          go-version-file: native/go/go.mod
+          cache-dependency-path: native/go/go.sum
+      - name: Fetch the modules of the Go programs, and check the probe
+        if: hashFiles('native/go/go.sum') != ''
+        run: |
+          (cd ../../go && go mod download)
+          if [ -d tests/native ]; then test -z "$(gofmt -l tests/native)"; fi
+      - name: Install the packages of the runtime
+        if: hashFiles('native/python/uv.lock') != ''
+        run: uv sync --locked --no-dev --no-install-project --python ${{ matrix.python }}
+        working-directory: native/python
+      - run: uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
+      - run: uv run --no-sync mypy
+      # Anonymous, read-only, no checkout. The comparison reads pinned files of the website. Commits come from the reviewed map.
+      - name: Fetch pinned website objects
+        run: |
+          git clone --quiet --bare https://github.com/DeFiScoring/website "$RUNNER_TEMP/website.git"
+          python3 -c 'import json; print(*(p["head"] for p in json.load(open("../../../compat/int-map.v1.json"))["pull_requests"]), sep="\n")' \
+            | xargs git -C "$RUNNER_TEMP/website.git" fetch --quiet origin
+      - name: Test. A skipped test is not a pass
+        env:
+          DSI_LEGACY_REPO: ${{ runner.temp }}/legacy
+          DSI_WEBSITE_REPO: ${{ runner.temp }}/website.git
+          DSI_WEBSITE_CHECKOUT: ${{ runner.temp }}/website.git
+        run: |
+          uv run --no-sync python -m unittest discover -s tests -t . 2>&1 | tee "$RUNNER_TEMP/tests.txt"
+          ! tail -1 "$RUNNER_TEMP/tests.txt" | grep -E 'skipped|expected failures'
+          tail -4 "$RUNNER_TEMP/tests.txt" | grep -qE '^Ran [1-9][0-9]* test'
+
+  typescript:
+    name: TypeScript client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: native/typescript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+      - name: Compile, lint and test. A skipped test is not a pass
+        run: |
+          npm run check | tee "$RUNNER_TEMP/tests.txt"
+          grep -qE '^(#|ℹ) skipped 0$' "$RUNNER_TEMP/tests.txt"
