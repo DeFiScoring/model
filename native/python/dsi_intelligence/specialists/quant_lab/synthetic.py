@@ -1,0 +1,139 @@
+"""Made-up histories for four research tasks. They follow simple invented rules and describe no real market or protocol.
+
+The same seed gives the same rows. Each family has gaps, late reports, corrections, and a change of regime near its end.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from collections.abc import Callable
+from typing import Any
+
+from ...core.canonical import digest, sha256
+from ...core.errors import fail
+from ...core.times import iso, utc_ms
+
+Json = dict[str, Any]
+FAMILIES = ("liquidity-stress", "provider-anomaly", "failure-class", "scenario-forecast")
+DAY = 86_400_000
+START = utc_ms("2026-01-01T00:00:00.000Z") or 0
+ENTITIES, DAYS = 8, 90
+#: A late change, so that the drift measure has something to find.
+REGIME = 70
+
+
+def _source(family: str) -> str:
+    return sha256(f"synthetic/{family}")
+
+
+class _Writer:
+    def __init__(self, family: str, seed: str) -> None:
+        self.rows: list[Json] = []
+        self._family, self.r = family, random.Random(f"{family}/{seed}")
+
+    def add(self, entity: str, event: int, values: Json, *, group: str | None = None, late: int = 0, of: str | None = None) -> str:
+        row = {
+            "schema": "dsi.observation.v1", "entity": entity, "event_at": iso(event), "known_at": iso(event + late),
+            "fetched_at": iso(event + late), "values": values, "missing": {k: "provider_gave_no_value" for k, v in values.items() if v is None},
+            "source_id": f"src_{_source(self._family)[:32]}",
+            "source_digest": _source(self._family), "correction_of": of, "group": group,
+            "scope": {"network": "synthetic", "protocol": None, "deployment": None, "version": None, "market": None}}
+        # The dataset package (#212) names a row after its content.
+        row["id"] = f"obs.{digest(row)[:40]}"
+        self.rows.append(row)
+        return row["id"]
+
+    def noise(self, size: float) -> float:
+        # A sum of uniform draws. It needs no math function whose last digit could differ between machines.
+        return size * (sum(self.r.random() for _ in range(6)) - 3)
+
+
+def _text(x: float) -> str:
+    return f"{x:.4f}"
+
+
+def _series(w: _Writer, entity: str, day: int, x: float, y: float, state: str, group: str | None) -> None:
+    """One day: two readings, some gaps, some late, some corrected, and the state that a person recorded the next day."""
+    at = START + day * DAY
+    late = DAY * 2 if w.r.random() < 0.05 else 3_600_000
+    gone = w.r.random() < 0.04
+    first = w.add(entity, at, {"x": None if gone else _text(x), "y": _text(y)}, late=late)
+    if w.r.random() < 0.03:
+        w.add(entity, at, {"x": _text(x * 1.02), "y": _text(y)}, late=late + 3 * DAY, of=first)
+    w.add(entity, at + 1000, {"state": state}, group=group, late=DAY // 2)
+
+
+def _episodes(w: _Writer, rate: float) -> list[tuple[int, int]]:
+    out, day = [], 6
+    while day < DAYS:
+        if w.r.random() < rate:
+            length = 2 + w.r.randrange(3)
+            out.append((day, day + length))
+            day += length + 5
+        day += 1
+    return out
+
+
+def _states(w: _Writer, name: Callable[[], str], rate: float) -> None:
+    """Pressure builds before most episodes and also without one, so no single reading gives the label away."""
+    for n in range(ENTITIES):
+        entity, episodes = f"entity-{n}", _episodes(w, rate)
+        names = [name() for _ in episodes]
+        level = 1.0 + 0.1 * n
+        for day in range(DAYS):
+            here = next((i for i, (a, b) in enumerate(episodes) if a <= day < b), None)
+            coming = next((i for i, (a, _) in enumerate(episodes) if 0 < a - day <= 3), None)
+            push = 0.0 if coming is None or w.r.random() < 0.25 else 1.0
+            false_push = 0.8 if w.r.random() < 0.05 else 0.0
+            shift = 0.6 if day >= REGIME else 0.0
+            kind = names[here if here is not None else coming] if (here is not None or coming is not None) else None
+            side = {None: 0.0, "feed-delay": 1.0, "price-gap": -1.0}.get(kind, 0.4)
+            x = level + push + false_push + shift + w.noise(0.35)
+            y = 2.0 + side * (push + (here is not None) * 0.5) + w.noise(0.35)
+            _series(w, entity, day, x, y, "normal" if here is None else names[here], None if here is None else f"{entity}/episode-{here}")
+
+
+def _forecast(w: _Writer) -> None:
+    for n in range(ENTITIES):
+        x, pull = 10.0 + n, 0.12
+        for day in range(DAYS):
+            centre = 10.0 + n + (2.0 if day >= REGIME else 0.0)
+            x += pull * (centre - x) + w.noise(0.4)
+            _series(w, f"entity-{n}", day, x, centre + w.noise(0.8), "none", None)
+
+
+def dataset(family: str, seed: str = "lab-1") -> Json:
+    """{rows, manifest, times, until, costs}"""
+    if family not in FAMILIES:
+        fail("usage", "unknown_lab_family")
+    w = _Writer(family, seed)
+    match family:
+        case "liquidity-stress":
+            _states(w, lambda: "stress", 0.035)
+            classes = ["normal", "stress"]
+        case "provider-anomaly":
+            _states(w, lambda: "anomaly", 0.02)
+            classes = ["normal", "anomaly"]
+        case "failure-class":
+            _states(w, lambda: "feed-delay" if w.r.random() < 0.5 else "price-gap", 0.05)
+            classes = ["normal", "feed-delay", "price-gap"]
+        case _:
+            _forecast(w)
+            classes = None
+
+    def feature(name: str, value: str, transform: str, days: int) -> Json:
+        return {"name": name, "value": value, "transform": transform, "window_seconds": days * 86_400, "max_age_seconds": 3 * 86_400}
+
+    manifest = {
+        "schema": "dsi.feature-manifest.v1", "id": f"synthetic.{family}", "version": "1.0.0", "purpose": "research", "synthetic": True, "rights": "synthetic",
+        "features": [feature("x_last", "x", "last", 7), feature("x_change", "x", "change", 7), feature("x_mean", "x", "mean", 14),
+                     feature("y_last", "y", "last", 7), feature("reports", "x", "count", 7)],
+        "label": {"value": "state" if classes else "x", "kind": "class" if classes else "number", "horizon_seconds": 3 * 86_400, "classes": classes},
+        "source_digests": [_source(family)],
+    }
+    # Decisions are taken at noon, after the first report of the day.
+    times = [START + day * DAY + DAY // 2 for day in range(14, DAYS - 3)]
+    return {
+        "family": family, "seed": seed, "rows": w.rows, "manifest": manifest, "times": times, "until": START + math.ceil(DAYS + 5) * DAY,
+        "costs": {"false_alarm": 1, "miss": 5}}
