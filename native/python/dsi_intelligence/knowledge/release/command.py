@@ -26,7 +26,7 @@ SUMMARY = "What a knowledge release still needs: release prepare INPUT.json --at
 _INPUT = ("grants", "framings", "exclusion", "purpose", "audience", "decisions")
 
 
-def _exclusion(given: Any) -> Any:
+def exclusion_from_input(given: Any) -> Any:
     """Without the list of the evaluation owner nobody knows what is evaluation material, so everything stays blocked."""
     if given is None:
         return None
@@ -52,7 +52,7 @@ def worklist_from(given: Any, *, env: Mapping[str, str], at: str) -> dict[str, A
         or not isinstance(purpose, str) or not isinstance(audience, str)
     ):
         fail("usage", "invalid_arguments", f"input: {', '.join(_INPUT)}")
-    exclusion, root = _exclusion(given.get("exclusion")), store_dir("research", env)
+    exclusion, root = exclusion_from_input(given.get("exclusion")), store_dir("research", env)
     candidates = list_candidates(open_store(root))
     folder, watermark = root / "admissions", state_root(env) / "watermarks" / "admissions.json"
     # Opening a log creates its directory. No log and an empty one mean the same here. A watermark without its log is a

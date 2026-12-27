@@ -177,8 +177,24 @@ def legacy_build(dir: Path, commit: str | None, out: Path, *, name: str = PRODUC
     return json.loads(r.stdout)
 
 
+#: The built dsi-engineering program. With it, every test of the assistant reads an index that Go built now, instead of a recorded one.
+ENGINEERING = os.environ.get("DSI_ENGINEERING_BIN")
+if ENGINEERING and ROOT:
+    raise RuntimeError("set DSI_ENGINEERING_BIN or DSI_LEGACY_REPO: the JavaScript reference refuses an index of the Go program")
+
+
+def native_build(dir: Path, commit: str, home: Path, *, name: str = PRODUCT) -> bytes:
+    """The file of an index that the Go program builds."""
+    argv = [str(ENGINEERING), "index", "build", "--repo", str(dir), "--name", name, "--rev", commit]
+    subprocess.run(argv, env={**os.environ, "DSI_HOME": str(home)}, capture_output=True, check=True)
+    [file] = home.rglob(f"{commit}.json")
+    return file.read_bytes()
+
+
 def recorded_index(repo: Repo, commit: str) -> bytes:
     """The index file of this commit as the legacy wrote it. A missing one is a failure and never a skip."""
+    if ENGINEERING:
+        return native_build(repo.dir, commit, repo.dir.parent / f"native-{commit}")
     file = INDEXES / f"{commit}.json.gz"
     if RECORDING and not file.exists():
         out = repo.dir.parent / "recorded"
@@ -199,7 +215,7 @@ def install_index(repo: Repo, commit: str, dir: Path) -> Path:
 def index_of(repo: Repo, commit: str) -> Json:
     """The index document itself, without its file."""
     index = json.loads(recorded_index(repo, commit).partition(b"\n")[2])["index"]
-    assert index["extractor"]["digest"] == EXTRACTOR["digest"]
+    assert index["extractor"]["digest"] == EXTRACTOR["digest"] or (ENGINEERING and index["extractor"]["version"] == "2")
     return index
 
 

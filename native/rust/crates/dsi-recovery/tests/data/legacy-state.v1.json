@@ -1,0 +1,359 @@
+{
+ "schema": "dsi.legacy-state-vectors.v1",
+ "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+ "note": "A halted state that the JavaScript version wrote, with synthetic people and a fixed clock. Tests put the rows back into files.",
+ "trust": {
+  "schema": "dsi.trust-policy.v1",
+  "epoch": 1,
+  "environment": "test",
+  "principals": {
+   "ada": {
+    "identity": "ada",
+    "kind": "human",
+    "roles": [
+     "human-owner"
+    ],
+    "status": "active"
+   },
+   "writer": {
+    "identity": "writer",
+    "kind": "model",
+    "roles": [
+     "python-ml-engineer"
+    ],
+    "status": "active"
+   },
+   "host": {
+    "identity": "host",
+    "kind": "tool",
+    "roles": [
+     "lead-orchestrator"
+    ],
+    "status": "active"
+   }
+  },
+  "issuers": {
+   "issuer-ada": {
+    "principals": [
+     "ada"
+    ],
+    "audiences": [
+     "knowledge",
+     "authority"
+    ],
+    "keys": [
+     {
+      "keyid": "key-ada",
+      "public_key": "vdX63ZrjVtc02tKkTZMwPAmiVIkq6e8j1r3ZPJ0jbLI",
+      "not_before": "2030-03-16T17:46:40.000Z",
+      "not_after": "2030-03-18T17:46:40.000Z",
+      "status": "active"
+     }
+    ]
+   }
+  },
+  "operations": {
+   "knowledge_admit": {
+    "reviewer_roles": [
+     "human-owner"
+    ],
+    "purposes": [
+     "delivery"
+    ],
+    "max_age_ms": 3600000,
+    "max_run_ms": 60000
+   },
+   "trust_policy_update": {
+    "reviewer_roles": [
+     "human-owner"
+    ],
+    "purposes": [
+     "delivery"
+    ],
+    "max_age_ms": 3600000,
+    "max_run_ms": 60000
+   }
+  }
+ },
+ "state": {
+  "meta": {
+   "sql": "CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL, generation INTEGER NOT NULL, epoch INTEGER NOT NULL, halted INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL)",
+   "rows": [
+    [
+     1,
+     1,
+     14,
+     2,
+     1,
+     1900000000000
+    ]
+   ]
+  },
+  "sessions": {
+   "sql": "CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, session_ref TEXT NOT NULL UNIQUE, actor TEXT NOT NULL, role TEXT NOT NULL, duty TEXT NOT NULL, purpose TEXT NOT NULL, task_id TEXT NOT NULL, epoch INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, taint INTEGER NOT NULL DEFAULT 0, limits TEXT NOT NULL, used TEXT NOT NULL, reserved TEXT NOT NULL)",
+   "rows": [
+    [
+     "9714b26b90a43f467e54eb121709d71c1c0bda457bb87c263afa0a013ea7df8b",
+     "s-ddcf3879f98179d6",
+     "editor",
+     "pr-submitter",
+     "submit",
+     "submit",
+     "task.submit",
+     1,
+     1900003600000,
+     1,
+     0,
+     "{\"bytes\":8388608,\"calls\":200,\"tokens\":0,\"wall_ms\":600000}",
+     "{\"bytes\":0,\"calls\":0,\"tokens\":0,\"wall_ms\":0}",
+     "{\"bytes\":100000,\"calls\":1,\"tokens\":0,\"wall_ms\":1000}"
+    ],
+    [
+     "43606a16ff32c91be7b43b968fc12deab1fd81fcc294af1bacb05d9329577d3b",
+     "s-2f370058d3010cec",
+     "writer",
+     "python-ml-engineer",
+     "write",
+     "implement",
+     "task.write",
+     1,
+     1900003600000,
+     1,
+     0,
+     "{\"bytes\":67108864,\"calls\":1000,\"tokens\":400000,\"wall_ms\":3600000}",
+     "{\"bytes\":0,\"calls\":0,\"tokens\":0,\"wall_ms\":0}",
+     "{\"bytes\":0,\"calls\":0,\"tokens\":0,\"wall_ms\":0}"
+    ]
+   ]
+  },
+  "duties": {
+   "sql": "CREATE TABLE duties (task_id TEXT NOT NULL, actor TEXT NOT NULL, duty TEXT NOT NULL, PRIMARY KEY (task_id, actor, duty))",
+   "rows": [
+    [
+     "task.submit",
+     "editor",
+     "submit"
+    ],
+    [
+     "task.write",
+     "writer",
+     "write"
+    ]
+   ]
+  },
+  "grants": {
+   "sql": "CREATE TABLE grants (grant_id TEXT PRIMARY KEY, session_ref TEXT NOT NULL, operation TEXT NOT NULL, tool_digest TEXT NOT NULL, binding TEXT NOT NULL, epoch INTEGER NOT NULL, expires_at INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('issued','redeemed','settled','revoked')), cost TEXT NOT NULL, lease_worktree TEXT, lease_token INTEGER)",
+   "rows": [
+    [
+     "g-5136b7d0add898065535bdf89df428cd",
+     "s-ddcf3879f98179d6",
+     "pr_submit",
+     "ec25d123c5c9b2434c9caf01307dfd4d622b79d13ee31b4c8c824821f2b90459",
+     "3283808e5a0b602eb7e0a46ef22d076dac285fd2a8557c9b4e4107fabae4a673",
+     1,
+     1900000060000,
+     "revoked",
+     "{\"bytes\":100000,\"calls\":1,\"tokens\":0,\"wall_ms\":1000}",
+     null,
+     null
+    ]
+   ]
+  },
+  "approvals_used": {
+   "sql": "CREATE TABLE approvals_used (approval_id TEXT PRIMARY KEY, binding TEXT NOT NULL, used_at INTEGER NOT NULL)",
+   "rows": [
+    [
+     "approval.used",
+     "3283808e5a0b602eb7e0a46ef22d076dac285fd2a8557c9b4e4107fabae4a673",
+     1900000000000
+    ]
+   ]
+  },
+  "leases": {
+   "sql": "CREATE TABLE leases (worktree_id TEXT PRIMARY KEY, holder TEXT NOT NULL, session_ref TEXT NOT NULL, base_sha TEXT NOT NULL, fencing_token INTEGER NOT NULL, epoch INTEGER NOT NULL, expires_at INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('active','released')))",
+   "rows": [
+    [
+     "wt-1",
+     "writer",
+     "s-2f370058d3010cec",
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     1,
+     1,
+     1900000600000,
+     "released"
+    ]
+   ]
+  },
+  "audit": {
+   "sql": "CREATE TABLE audit (seq INTEGER PRIMARY KEY, prev TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL)",
+   "rows": [
+    [
+     1,
+     "0000000000000000000000000000000000000000000000000000000000000000",
+     "{\"at\":1900000000000,\"code\":\"done\",\"event\":\"trust.install\",\"policy\":\"a6a12625694bf6391e6ba7dd5da2789f52bc46bdcccc00e524cf14c190af1377\",\"trust_epoch\":1}",
+     "085da533e11e77c890613bc6aeccd4444273414eb4fcbfcf5db2e23418624cf5"
+    ],
+    [
+     2,
+     "085da533e11e77c890613bc6aeccd4444273414eb4fcbfcf5db2e23418624cf5",
+     "{\"actor\":\"host\",\"assurance\":\"human-approval\",\"at\":1900000000000,\"attempt\":1,\"code\":\"allowed\",\"decision\":\"10eeda6032dd05a766dc1d35915718aee14de2426ba0a3953e0c6537370d8bf0\",\"envelope\":\"395212146190b62a32f8c9c18bd83950767e96185c0c74a7f09ba2384534ffeb\",\"event\":\"operation.begin\",\"op\":\"fce33fc573018812259262fe8e666e3563ec3ac6cfb3da244e814754ff440e95\",\"operation\":\"knowledge_admit\",\"reviewer\":\"ada\",\"task\":\"d8cbe90b001aa530970a6dccb7737be315d141f2ca613be84d45d2e7a4cea6f3\"}",
+     "39b9100ada381aef29151e97492294705b6985f742091f7c971541698f1f3f97"
+    ],
+    [
+     3,
+     "39b9100ada381aef29151e97492294705b6985f742091f7c971541698f1f3f97",
+     "{\"at\":1900000000000,\"attempt\":1,\"by\":\"executor\",\"code\":\"done\",\"event\":\"operation.end\",\"op\":\"fce33fc573018812259262fe8e666e3563ec3ac6cfb3da244e814754ff440e95\",\"result\":\"2bfd14f43d17fc7cea24e0917a8879b4b2f880b8baeec1b9d90fbaad655e71bd\",\"state\":\"done\"}",
+     "2b586b28d2a244e41ebe5907b9305a615912471f4d6393cfac843969dffe7142"
+    ],
+    [
+     4,
+     "2b586b28d2a244e41ebe5907b9305a615912471f4d6393cfac843969dffe7142",
+     "{\"actor\":\"host\",\"assurance\":\"human-approval\",\"at\":1900000000000,\"attempt\":1,\"code\":\"allowed\",\"decision\":\"cc75c42302be0658daa054cebd3e344df03acd0644158acefbaa4403fc80428e\",\"envelope\":\"16672cb3ff553cd44ef943ec46a4773facd6c8690721666e9c6c4fb84373f3e6\",\"event\":\"operation.begin\",\"op\":\"107bd75f9f08011e7cb91a75ac62aa8b54c48cd3911507efdfc58d38eb9aba45\",\"operation\":\"knowledge_admit\",\"reviewer\":\"ada\",\"task\":\"d8cbe90b001aa530970a6dccb7737be315d141f2ca613be84d45d2e7a4cea6f3\"}",
+     "39194f45264497e6f3d0e62ab93ecb45f9977b1090c53f0ca159b51762686944"
+    ],
+    [
+     5,
+     "39194f45264497e6f3d0e62ab93ecb45f9977b1090c53f0ca159b51762686944",
+     "{\"actor\":\"editor\",\"at\":1900000000000,\"code\":\"allowed\",\"event\":\"session.open\",\"role\":\"pr-submitter\",\"session\":\"s-ddcf3879f98179d6\",\"task\":\"8058bbb47186c853404954d464d7b127527a3c97ad4d48965fd55c6bd5e0a943\"}",
+     "bdbaf39718c8744e594ccbcef1d3271a3fb2ecc7724a22e530370fbd81c7145b"
+    ],
+    [
+     6,
+     "bdbaf39718c8744e594ccbcef1d3271a3fb2ecc7724a22e530370fbd81c7145b",
+     "{\"actor\":\"editor\",\"at\":1900000000000,\"binding\":\"3283808e5a0b602eb7e0a46ef22d076dac285fd2a8557c9b4e4107fabae4a673\",\"code\":\"allowed\",\"event\":\"authorize\",\"grant\":\"0673f07a601504caa8245a7f30018ae6e88bc84eb7911d282b3167c362ff4778\",\"operation\":\"pr_submit\",\"request\":\"367569dfb92a8466a263abba51942c9ef729eb3f495621ccb8fe6036702bb70d\",\"role\":\"pr-submitter\",\"session\":\"s-ddcf3879f98179d6\"}",
+     "907ab03e76a2e3f70f79d791cd9bfcf70a5929877f694781efccf0dbb8dc1c96"
+    ],
+    [
+     7,
+     "907ab03e76a2e3f70f79d791cd9bfcf70a5929877f694781efccf0dbb8dc1c96",
+     "{\"at\":1900000000000,\"code\":\"allowed\",\"event\":\"redeem\",\"grant\":\"0673f07a601504caa8245a7f30018ae6e88bc84eb7911d282b3167c362ff4778\"}",
+     "cf0b493306062f567f6fe77d79f97cbed631130baed2e050a673b42b7e9b52a7"
+    ],
+    [
+     8,
+     "cf0b493306062f567f6fe77d79f97cbed631130baed2e050a673b42b7e9b52a7",
+     "{\"actor\":\"writer\",\"at\":1900000000000,\"code\":\"allowed\",\"event\":\"session.open\",\"role\":\"python-ml-engineer\",\"session\":\"s-2f370058d3010cec\",\"task\":\"0da644aedf9c3070f468d4752e249cb42c2ca9e6c1d90232c9bed84107fcab17\"}",
+     "aab0cfab667b2d45bff36b8aa1aff9ba8fdb09621a3d040ff1b8e97a8ad4d76c"
+    ],
+    [
+     9,
+     "aab0cfab667b2d45bff36b8aa1aff9ba8fdb09621a3d040ff1b8e97a8ad4d76c",
+     "{\"at\":1900000000000,\"code\":\"allowed\",\"event\":\"lease.acquire\",\"fencing_token\":1,\"session\":\"s-2f370058d3010cec\",\"worktree\":\"6f67d28c945fee4ce0f6338505291a6acb1462fc589a245286bf6206d8aa04f5\"}",
+     "b478bd4dff0829689d9fa1d30ae031b9aa6fbab8f53603f41541006822c90174"
+    ],
+    [
+     10,
+     "b478bd4dff0829689d9fa1d30ae031b9aa6fbab8f53603f41541006822c90174",
+     "{\"at\":1900000000000,\"by\":\"owner\",\"code\":\"done\",\"event\":\"revoke\",\"id\":\"3d0941964aa3ebdcb00ccef58b1bb399f9f898465e9886d5aec7f31090a0fb30\",\"kind\":\"actor\",\"reason\":\"360f84035942243c6a36537ae2f8673485e6c04455a0a85a0db19690f2541480\"}",
+     "1fdbda09aa36ae78ede41c00aa6016cbffe787a5d59754aa13a58f16de5db764"
+    ],
+    [
+     11,
+     "1fdbda09aa36ae78ede41c00aa6016cbffe787a5d59754aa13a58f16de5db764",
+     "{\"at\":1900000000000,\"by\":\"owner\",\"code\":\"done\",\"event\":\"revoke\",\"id\":\"accdb7c878d43586b1b80f3a9a81128f9baa4513417c87c60c52683fc57c2219\",\"kind\":\"record\",\"reason\":\"fd60c459d03b66a8600f5c72ca868c83ad2708810fa3140b03abb35b3b91d931\"}",
+     "dad9d9c3fce38c1fa7f34bf84f1beb36d965d5e7f72049dc36da2d69e06dc9ed"
+    ],
+    [
+     12,
+     "dad9d9c3fce38c1fa7f34bf84f1beb36d965d5e7f72049dc36da2d69e06dc9ed",
+     "{\"at\":1900000000000,\"by\":\"owner\",\"code\":\"done\",\"event\":\"halt\",\"reason\":\"8a6cead4385ed4394247b71692fb729b0563f8e1bd4818a8c6c82940e9e099ba\"}",
+     "82e8ab559a5cf2fd7efcc2c824ed36fdcb3f9b1efc515099f2a11e22466cf761"
+    ]
+   ]
+  }
+ },
+ "anchor": {
+  "floor": {
+   "sql": "CREATE TABLE floor (id INTEGER PRIMARY KEY CHECK (id = 1), generation INTEGER NOT NULL, epoch INTEGER NOT NULL, fence INTEGER NOT NULL, audit_seq INTEGER NOT NULL, audit_hash TEXT NOT NULL, last_seen_ms INTEGER NOT NULL)",
+   "rows": [
+    [
+     1,
+     14,
+     2,
+     1,
+     12,
+     "82e8ab559a5cf2fd7efcc2c824ed36fdcb3f9b1efc515099f2a11e22466cf761",
+     1900000000000
+    ]
+   ]
+  },
+  "revoked": {
+   "sql": "CREATE TABLE revoked (kind TEXT NOT NULL, id TEXT NOT NULL, reason TEXT NOT NULL, revoked_at INTEGER NOT NULL, PRIMARY KEY (kind, id))",
+   "rows": [
+    [
+     "actor",
+     "reader",
+     "left",
+     1900000000000
+    ],
+    [
+     "record",
+     "claim.gone",
+     "withdrawn",
+     1900000000000
+    ]
+   ]
+  },
+  "trust": {
+   "sql": "CREATE TABLE trust (id INTEGER PRIMARY KEY CHECK (id = 1), epoch INTEGER NOT NULL, digest TEXT NOT NULL)",
+   "rows": [
+    [
+     1,
+     1,
+     "a6a12625694bf6391e6ba7dd5da2789f52bc46bdcccc00e524cf14c190af1377"
+    ]
+   ]
+  },
+  "operations": {
+   "sql": "CREATE TABLE operations (op_key TEXT NOT NULL, attempt INTEGER NOT NULL, decision_id TEXT NOT NULL UNIQUE, envelope_digest TEXT NOT NULL, operation TEXT NOT NULL, actor TEXT NOT NULL, reviewer TEXT NOT NULL,\n    keyid TEXT NOT NULL, assurance TEXT NOT NULL, epoch INTEGER NOT NULL, ends INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('started','done','not_done','unknown')), token_hash TEXT NOT NULL, started_at INTEGER NOT NULL,\n    deadline INTEGER NOT NULL, finished_at INTEGER, result_digest TEXT, code TEXT, conflict INTEGER NOT NULL DEFAULT 0, begin_audit TEXT NOT NULL, end_audit TEXT, PRIMARY KEY (op_key, attempt))",
+   "rows": [
+    [
+     "fce33fc573018812259262fe8e666e3563ec3ac6cfb3da244e814754ff440e95",
+     1,
+     "decision.done",
+     "395212146190b62a32f8c9c18bd83950767e96185c0c74a7f09ba2384534ffeb",
+     "knowledge_admit",
+     "host",
+     "ada",
+     "key-ada",
+     "human-approval",
+     1,
+     1900001800000,
+     "done",
+     "2eb5b457f0fb23b834bcc9ea3eaf7d5350f796982884e579f1fa98a4ef998a2b",
+     1900000000000,
+     1900000060000,
+     1900000000000,
+     "2bfd14f43d17fc7cea24e0917a8879b4b2f880b8baeec1b9d90fbaad655e71bd",
+     null,
+     0,
+     "audit-2-39b9100ada38",
+     "audit-3-2b586b28d2a2"
+    ],
+    [
+     "107bd75f9f08011e7cb91a75ac62aa8b54c48cd3911507efdfc58d38eb9aba45",
+     1,
+     "decision.cut",
+     "16672cb3ff553cd44ef943ec46a4773facd6c8690721666e9c6c4fb84373f3e6",
+     "knowledge_admit",
+     "host",
+     "ada",
+     "key-ada",
+     "human-approval",
+     1,
+     1900001800000,
+     "started",
+     "898d04f1a654f091371e91f1ea85fcfa662fdb4acda3a7c21ecc097531ddd703",
+     1900000000000,
+     1900000060000,
+     null,
+     null,
+     null,
+     0,
+     "audit-4-39194f452644",
+     null
+    ]
+   ]
+  }
+ }
+}

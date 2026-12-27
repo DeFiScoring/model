@@ -245,9 +245,10 @@ async def run(argv: Sequence[str], io: Any) -> int:
     action, given, values = _arguments(argv)
     now, env = iso(time.time() * 1000), getattr(io, "env", None)
     env = os.environ if env is None else env
-    store = open_store(store_dir("research", env))
+    marks = state_root(env) / "watermarks"
+    store = open_store(store_dir("research", env), watermark=marks / "research-index.json")
     root = store.root
-    log = lambda: Journal(dir=root / "review", watermark=state_root(env) / "watermarks" / "intake-review.json")
+    log = lambda: Journal(dir=root / "review", watermark=marks / "intake-review.json")
 
     def say(report: Record, ok: bool = True) -> int:
         io.out(pretty(report))

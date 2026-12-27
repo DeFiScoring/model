@@ -603,14 +603,21 @@ class Retriever:
     def resolve(self, source: Any, *, as_of: Any = _NOW) -> Record:
         """The current text behind a citation, or a refusal. A citation that was not released cannot be resolved."""
         try:
-            e = self._eligible(int(time.time() * 1000) if as_of is _NOW else utc_ms(as_of))
+            p = self.current([source], as_of=int(time.time() * 1000) if as_of is _NOW else utc_ms(as_of))["passages"][0]
         except Exception as x:
             return {"ok": False, "code": _code_of(x, "knowledge_unavailable")}
-        want = canonical(source)
-        p = next((p for p in (*e.documents, *e.code) if _may_equal(p["citation"], source) and canonical(p["citation"]) == want), None)
         if p is None:
             return {"ok": False, "code": "citation_not_available"}
         return {"ok": True, "id": p["id"], "digest": p["digest"], "text": p["text"], "state": p["state"]}
+
+    def current(self, sources: Sequence[Any], *, as_of: int | None) -> Record:
+        """{release, passages}: the passage behind each citation, or None, all from one reading of the stores. as_of: milliseconds."""
+        e = self._eligible(as_of)
+        out = []
+        for source in sources:
+            want = canonical(source)
+            out.append(next((p for p in (*e.documents, *e.code) if _may_equal(p["citation"], source) and canonical(p["citation"]) == want), None))
+        return {"release": None if e.view is None else {name: e.view["release"][name] for name in ("generation", "manifest_sha256")}, "passages": out}
 
 
 def _may_equal(a: Mapping[str, Any], b: Any) -> bool:

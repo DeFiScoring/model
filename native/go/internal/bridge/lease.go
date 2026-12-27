@@ -6,18 +6,20 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
-// LeaseRequest asks for the right to write in one worktree.
+// LeaseRequest asks for the right to write in one worktree, for the actor of a session.
 type LeaseRequest struct {
-	Worktree string `json:"worktree_id"`
-	BaseSHA  string `json:"base_sha"`
-	TTLMS    int64  `json:"ttl_ms"`
+	Session  Session `json:"session"`
+	Worktree string  `json:"worktree_id"`
+	BaseSHA  string  `json:"base_sha"`
+	TTLMS    int64   `json:"ttl_ms"`
 }
 
 // WriteLease is the right to write in one worktree until ExpiresAt. The authority gives the token, and it only grows.
 type WriteLease struct {
-	Worktree  string `json:"worktree_id"`
-	Token     int64  `json:"fencing_token"`
-	ExpiresAt string `json:"expires_at"`
+	Session   Session `json:"-"` // only its holder can renew, use or return the lease
+	Worktree  string  `json:"worktree_id"`
+	Token     int64   `json:"fencing_token"`
+	ExpiresAt int64   `json:"expires_at"` // milliseconds since 1970
 }
 
 // Leases is the write lease of the authority (#114). It is the only truth about who may write.
@@ -46,43 +48,58 @@ func (None) Accept(context.Context, WriteLease) error { return ErrNoAuthority }
 // Release refuses.
 func (None) Release(context.Context, WriteLease) error { return ErrNoAuthority }
 
-func (r Remote) lease(ctx context.Context, method string, input any, worktree string, least int64) (WriteLease, error) {
-	var l WriteLease
-	if err := r.Caller.Call(ctx, method, input, &l); err != nil {
-		return WriteLease{}, err
-	}
-	end, ok := wire.UTCMillis(l.ExpiresAt)
-	if l.Worktree != worktree || l.Token < max(least, 1) {
-		return WriteLease{}, wire.Fail(wire.Refused, "lease_for_something_else")
-	}
-	if !ok || r.Now() >= end {
+func (r Remote) current(l WriteLease) (WriteLease, error) {
+	if r.Now() >= l.ExpiresAt {
 		return WriteLease{}, wire.Fail(wire.Refused, "lease_expired")
 	}
 	return l, nil
 }
 
-// Acquire returns a lease only for the worktree that was asked for.
+// Acquire returns a lease only for the actor, the worktree and the commit that were asked for.
 func (r Remote) Acquire(ctx context.Context, q LeaseRequest) (WriteLease, error) {
-	return r.lease(ctx, "lease.acquire", q, q.Worktree, 1)
-}
-
-// Renew keeps the token. Another token means that somebody else had the worktree in between.
-func (r Remote) Renew(ctx context.Context, l WriteLease, ttlMS int64) (WriteLease, error) {
-	next, err := r.lease(ctx, "lease.renew", map[string]any{"worktree_id": l.Worktree, "fencing_token": l.Token, "ttl_ms": ttlMS}, l.Worktree, l.Token)
-	if err == nil && next.Token != l.Token {
+	var l struct {
+		Worktree  string `json:"worktree_id"`
+		Holder    string `json:"holder"`
+		BaseSHA   string `json:"base_sha"`
+		Token     int64  `json:"fencing_token"`
+		Epoch     int64  `json:"epoch"`
+		ExpiresAt int64  `json:"expires_at"`
+		AuditID   string `json:"audit_id"`
+	}
+	if err := r.ask(ctx, "lease.acquire", map[string]any{"session": q.Session.Token, "worktree_id": q.Worktree, "base_sha": q.BaseSHA, "ttl_ms": q.TTLMS}, &l); err != nil {
+		return WriteLease{}, err
+	}
+	if l.Worktree != q.Worktree || l.Holder != q.Session.Actor.ID || l.BaseSHA != q.BaseSHA || l.Token < 1 {
 		return WriteLease{}, wire.Fail(wire.Refused, "lease_for_something_else")
 	}
-	return next, err
+	return r.current(WriteLease{q.Session, l.Worktree, l.Token, l.ExpiresAt})
+}
+
+func held(l WriteLease) map[string]any {
+	return map[string]any{"session": l.Session.Token, "worktree_id": l.Worktree, "fencing_token": l.Token}
+}
+
+// Renew moves the end of a lease. The token stays.
+func (r Remote) Renew(ctx context.Context, l WriteLease, ttlMS int64) (WriteLease, error) {
+	var got struct {
+		ExpiresAt int64  `json:"expires_at"`
+		AuditID   string `json:"audit_id"`
+	}
+	input := held(l)
+	input["ttl_ms"] = ttlMS
+	if err := r.ask(ctx, "lease.renew", input, &got); err != nil {
+		return WriteLease{}, err
+	}
+	l.ExpiresAt = got.ExpiresAt
+	return r.current(l)
 }
 
 // Accept asks whether the lease still holds.
 func (r Remote) Accept(ctx context.Context, l WriteLease) error {
-	_, err := r.lease(ctx, "lease.accept", l, l.Worktree, l.Token)
-	return err
+	return r.audited(ctx, "lease.accept", held(l), "accepted")
 }
 
 // Release gives the worktree back.
 func (r Remote) Release(ctx context.Context, l WriteLease) error {
-	var out struct{}
-	return r.Caller.Call(ctx, "lease.release", l, &out)
+	return r.audited(ctx, "lease.release", held(l), "released")
 }
