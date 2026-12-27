@@ -239,3 +239,23 @@ fn the_service_starts_only_with_every_name_from_the_host() {
     }
     assert!(!dir.path().join("n").exists());
 }
+
+#[test]
+fn a_job_sees_no_evaluation_path_that_go_and_python_leave_out() {
+    let own = include_str!("data/evaluation-paths.v1.json");
+    let v: serde_json::Value = serde_json::from_str(own).unwrap();
+    for (list, held) in [("held", true), ("open", false)] {
+        let paths = v[list].as_array().unwrap();
+        assert!(paths.len() > 10);
+        for p in paths {
+            assert_eq!(dsi_isolation::service::is_evaluation(p.as_str().unwrap()), held, "{p}");
+        }
+    }
+    // One list for three languages, wherever the others are in the checkout.
+    let native = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for theirs in ["python/tests/fixtures", "go/internal/index/testdata"] {
+        if let Ok(theirs) = std::fs::read_to_string(native.join(theirs).join("evaluation-paths.v1.json")) {
+            assert_eq!(theirs, own);
+        }
+    }
+}
