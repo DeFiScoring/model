@@ -35,9 +35,13 @@ def run(program: list[str], argv: list[str], cwd: Path, home: Path | None = None
     return Answer(done.returncode, done.stdout.decode(), done.stderr.decode())
 
 
+#: What a native command can do that the old version could not, exactly as its help says it.
+ADDED = "|restored DIR --anchor DIR"
+
+
 def without_notes(text: str) -> str:
-    """The help of the native program without what it says about the migration."""
-    lines = [line for line in NOTE.sub("", text).splitlines() if not line.startswith("  serve ")]
+    """The help of the native program without what it says about the migration and about new actions."""
+    lines = [line for line in NOTE.sub("", text).replace(ADDED, "").splitlines() if not line.startswith("  serve ")]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
