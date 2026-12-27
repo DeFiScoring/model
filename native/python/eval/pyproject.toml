@@ -1,0 +1,30 @@
+[project]
+name = "dsi-eval"
+version = "0.1.0"
+description = "Independent evaluator for DeFi Scoring Intelligence. The runtime must never import it."
+requires-python = ">=3.12,<3.14"
+dependencies = []
+
+[dependency-groups]
+dev = ["mypy==1.18.2", "ruff==0.14.0"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 180
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "PLE"]
+# S101: tests assert. S603/S607: every process gets an argument array and no shell; tests/core/test_policy.py checks that.
+ignore = ["S603", "S607", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S108"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["dsi_eval"]
+disallow_untyped_defs = true
+warn_unreachable = true
