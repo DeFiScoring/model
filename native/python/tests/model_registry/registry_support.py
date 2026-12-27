@@ -27,13 +27,14 @@ def _text(s: str) -> bytes:
     return struct.pack("<Q", len(raw)) + raw
 
 
-def gguf(*, template: str | None = TEMPLATE, context: int = 4096, file_type: int = 15, tail: bytes = b"synthetic") -> bytes:
+def gguf(*, template: str | None = TEMPLATE, context: int = 4096, file_type: int = 15, tail: bytes = b"synthetic", more: dict[str, int | bool] | None = None) -> bytes:
     """A valid start of a GGUF file, without tensors."""
     rows = [
         _text("general.architecture") + struct.pack("<I", 8) + _text("synthetic"), _text("general.file_type") + struct.pack("<II", 4, file_type),
         _text("tokenizer.ggml.tokens") + struct.pack("<IIQ", 9, 8, 2) + _text("a") + _text("b"),
         _text("tokenizer.ggml.scores") + struct.pack("<IIQ", 9, 6, 2) + struct.pack("<ff", 0, 1),
         _text("synthetic.context_length") + struct.pack("<II", 4, context),
+        *(_text(k) + (struct.pack("<I?", 7, v) if isinstance(v, bool) else struct.pack("<II", 4, v)) for k, v in (more or {}).items()),
         *([_text("tokenizer.chat_template") + struct.pack("<I", 8) + _text(template)] if template is not None else []),
     ]
     return b"GGUF" + struct.pack("<IQQ", 3, 0, len(rows)) + b"".join(rows) + tail

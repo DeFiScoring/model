@@ -36,6 +36,15 @@ A profile with `"schema": "dsi.retrieval-model-profile.v1"` describes a model of
 - `retrieval.py` gives the pin and the settings to `retrieval/`. The pin is about the whole profile, so every change makes stored results stale. `index_digest()` covers only what changes the vector of a passage. The retriever does not compare it yet, so for now an index is built again after every change.
 - The router and `trial` leave these models out: `not_a_chat_model`. Nothing here can start or measure one yet.
 
+### From an installed file to a profile
+
+1. `discover` finds the file and `describe` writes the known part of its manifest. The cache folder of Hugging Face holds links, so copy the files into a plain folder first.
+2. A person fills in what is `null`, such as the licence, from its source.
+3. `plan` gives the `serving` part. The estimate is `weights + slots × context × cache + allowance`. The cache is computed for 16-bit numbers from the layers and heads in the file. The allowance for buffers is an assumption of 512 MiB (`--allowance-bytes`). A model with another kind of state, such as Mamba, gets no plan.
+4. A person signs the admission, and a [trial](../inference/trials/README.md) measures the real use. Only then is `memory_basis` `measured`.
+
+The memory that is free includes the limit of a container or systemd unit. A separate graphics card is not looked at, so a plan is for main memory.
+
 ## Files of the operator
 
 | File | Content |
@@ -49,6 +58,8 @@ Only their owner may be able to write both files, because they decide which prog
 
 | `dsi-intelligence models …` | Result |
 |---|---|
+| `discover DIR… [--catalogue FILE]` | Model files and server programs below these folders, what they say about themselves, and why the registry would refuse one. It follows no link and starts nothing |
+| `plan DIR FILE…` | Context and memory for 1, 2, 4 and 8 slots that fit `--memory-bytes`, by default 80% of the memory that is free now. Exit code 1: does not fit, 6: not enough known |
 | `describe gguf DIR FILE…` | Size, digest, template, context and quantization of installed files. What a file does not say is `null`, and a person fills it in |
 | `digest KIND FILE.json` | Checks one document and prints its digest |
 | `verify ID --catalogue FILE --places FILE` | Hashes every file. Exit code 3 when something differs |

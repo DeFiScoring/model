@@ -200,7 +200,10 @@ class _Header:
 
 def gguf_facts(f: BinaryIO) -> dict[str, Any]:
     """What the file says about itself: {architecture, template_sha256, max_context_tokens, quantization}. null when it does not say."""
-    kv = _Header(f).read()
+    return _facts(_Header(f).read())
+
+
+def _facts(kv: Mapping[str, Any]) -> dict[str, Any]:
     name, template, kind = kv.get("general.architecture"), kv.get("tokenizer.chat_template"), kv.get("general.file_type")
     architecture = name.decode("utf-8", "replace") if isinstance(name, bytes) else None
     context = kv.get(f"{architecture}.context_length")
@@ -209,6 +212,31 @@ def gguf_facts(f: BinaryIO) -> dict[str, Any]:
         "architecture": architecture, "template_sha256": sha256(template) if isinstance(template, bytes) else None,
         "max_context_tokens": context if type(context) is int and context > 0 else None, "quantization": {"label": label, "bits": bits},
     }
+
+
+def cache_bytes_per_token(f: BinaryIO) -> int | None:
+    """Memory that llama.cpp needs for each token of context, with its default cache of 16-bit numbers. None when the file does not
+    say enough, or when its architecture keeps another kind of state."""
+    kv = _Header(f).read()
+    name = kv.get("general.architecture")
+    if not isinstance(name, bytes):
+        return None
+    own = {k.removeprefix(f"{name.decode('utf-8', 'replace')}."): v for k, v in kv.items()}
+    if own.get("attention.causal") is False:
+        return 0  # it reads a text once and keeps nothing for a next token
+    if any(k.startswith(("ssm.", "wkv.")) or k.endswith("_mla") for k in own):
+        return None
+
+    def number(key: str, default: int | None = None) -> int | None:
+        v = own.get(key, default)
+        return v if type(v) is int and v > 0 else None
+
+    layers, width, heads = number("block_count"), number("embedding_length"), number("attention.head_count")
+    if layers is None or width is None or heads is None:
+        return None
+    groups = number("attention.head_count_kv", heads)
+    key, value = number("attention.key_length", width // heads), number("attention.value_length", width // heads)
+    return None if None in (groups, key, value) else 2 * layers * groups * (key + value)
 
 
 def describe(root: str, paths: Sequence[str], form: str) -> dict[str, Any]:

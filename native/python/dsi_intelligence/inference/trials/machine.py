@@ -52,8 +52,52 @@ def total_memory() -> int | None:
         return None
 
 
+def _whole_file(f: Path) -> int | None:
+    try:
+        return int(f.read_text("ascii"))
+    except (OSError, ValueError):
+        return None  # "max" means no limit
+
+
+#: Version 2 and version 1 of the control groups of Linux: the files of the limit, the use, and the name of the cache.
+_GROUPS = (("0::", "", "memory.max", "memory.current", "inactive_file "),
+           (":memory:", "memory", "memory.limit_in_bytes", "memory.usage_in_bytes", "total_inactive_file "))
+
+
+def group_room(root: Path = Path("/sys/fs/cgroup"), own: Path = Path("/proc/self/cgroup")) -> int | None:
+    """What a container or a systemd unit still allows, None without a limit. Every level above has a limit of its own."""
+    try:
+        lines = own.read_text("utf-8").splitlines()
+    except (OSError, ValueError):
+        return None
+    rooms = []
+    for mark, folder, most, used, cache in _GROUPS:
+        for path in (line.partition(mark)[2] for line in lines if mark in line):
+            top = root / folder
+            for level in (at := top / path.strip("/"), *at.parents):
+                if not level.is_relative_to(top):
+                    break
+                limit, now = _whole_file(level / most), _whole_file(level / used)
+                if limit is not None and now is not None:
+                    rooms.append(max(0, limit - now + _reclaimable(level, cache)))
+    return min(rooms, default=None)
+
+
+def _reclaimable(level: Path, name: str) -> int:
+    """Pages of files that nobody used lately. The system gives them back before it refuses memory."""
+    try:
+        return next(int(line.removeprefix(name)) for line in (level / "memory.stat").read_text("ascii").splitlines() if line.startswith(name))
+    except (OSError, ValueError, StopIteration):
+        return 0
+
+
 def free_memory() -> int | None:
-    """What a new program can get without swapping. Only Linux says it."""
+    """What a new program can get without swapping, also inside a container with a limit. Only Linux says it."""
+    machine, group = _available(), group_room()
+    return machine if group is None else group if machine is None else min(machine, group)
+
+
+def _available() -> int | None:
     try:
         for line in Path("/proc/meminfo").read_text("ascii").splitlines():
             if line.startswith("MemAvailable:"):

@@ -15,8 +15,10 @@ from ..core.kit import has_exactly
 from ..core.options import OptionError, parse
 from ..core.times import iso
 from .decisions import OPERATIONS, ModelDecisions, evidence_problem, unconnected
+from .discover import discover
 from .documents import KINDS, Json, check, load_catalogue, load_places
 from .files import describe, read_owned
+from .plan import ALLOWANCE, checked, plan
 from .registry import Registry, open_registry
 
 NAME = "models"
@@ -25,8 +27,10 @@ _STORE = "--program FILE --state DIR --anchor DIR --policy FILE --tools FILE"
 SUMMARY = (
     f"Registered local models. It downloads and starts nothing: models status --catalogue FILE [--places FILE [--verify]] [{_STORE}] | "
     f"models verify ID --catalogue FILE --places FILE | models describe gguf|safetensors DIR FILE... | models digest KIND FILE.json | "
+    f"models discover DIR... [--catalogue FILE] | models plan DIR FILE... [--parallel N --memory-bytes N --max-context N --allowance-bytes N] | "
     f"models request admission|qualification INPUT.json | models apply admission|qualification INPUT.json --envelope FILE {_STORE}"
 )
+_PLAN = ("parallel", "memory-bytes", "max-context", "allowance-bytes")
 _CONTEXT = ("purpose", "actor", "task_id", "issue", "repo", "revision")
 _INPUT = {"admission": ("statement", "context", "authors"), "qualification": ("statement", "context", "authors", "receipts")}
 _EXIT = {"done": "ok", "already_done": "ok", "refused": "refused", "not_done": "refused"}
@@ -101,16 +105,43 @@ def _verify(id: str, values: Json, io: Any) -> int:
 
 
 def _digest(kind: str, file: str, io: Any) -> int:
-
-
     if kind not in KINDS or kind in ("catalogue", "places"):
         _usage()
     io.out(f"{digest(check(kind, _json(file)))}\n")
     return EXIT["ok"]
 
 
+def _whole(values: Json, name: str) -> int | None:
+    text = values.get(name)
+    if text is None:
+        return None
+    if not text.isascii() or not text.isdigit() or len(text) > 15:
+        _usage(f"--{name}: a whole number")
+    return int(text)
+
+
+def _discover(folders: Sequence[str], values: Json, io: Any) -> int:
+    if not all(os.path.isdir(f) for f in folders):
+        fail("usage", "folder_missing")
+    catalogue = load_catalogue(read_owned(values["catalogue"])) if values.get("catalogue") else None
+    io.out(pretty(discover(folders, catalogue=catalogue)))
+    return EXIT["ok"]
+
+
+def _plan(folder: str, files: Sequence[str], values: Json, io: Any) -> int:
+    parallel, budget, context = _whole(values, "parallel"), _whole(values, "memory-bytes"), _whole(values, "max-context")
+    allowance = _whole(values, "allowance-bytes")
+    checked(1 if parallel is None else parallel, budget, context)
+    out = plan(
+        os.path.abspath(folder), files, parallel=1 if parallel is None else parallel, budget_bytes=budget, max_context=context,
+        allowance_bytes=ALLOWANCE if allowance is None else allowance,
+    )
+    io.out(pretty(out))
+    return EXIT[{"fits": "ok", "does_not_fit": "failed", "unknown": "unavailable"}[out["result"]]]
+
+
 def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: time.time() * 1000) -> int:
-    options = {**dict.fromkeys(("catalogue", "places", "min-version", "at", "envelope", *_AUTHORITY), "text"), "verify": "flag"}
+    options = {**dict.fromkeys(("catalogue", "places", "min-version", "at", "envelope", *_PLAN, *_AUTHORITY), "text"), "verify": "flag"}
     try:
         values, words = parse(argv, options, positionals=True)
     except OptionError:
@@ -123,6 +154,10 @@ def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: ti
         case ["describe", ("gguf" | "safetensors") as form, folder, *paths] if paths:
             io.out(pretty(describe(os.path.abspath(folder), paths, form)))
             return EXIT["ok"]
+        case ["discover", *folders] if folders:
+            return _discover(folders, values, io)
+        case ["plan", folder, *paths] if paths:
+            return _plan(folder, paths, values, io)
         case ["digest", kind, file]:
             return _digest(kind, file, io)
         case ["request", kind, file] if kind in OPERATIONS:
