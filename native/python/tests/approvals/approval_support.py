@@ -31,7 +31,7 @@ CODES = {
     "repo": "wrong_repository", "revision": "revision_changed", "input_digest": "input_changed", "patch_digest": "patch_changed",
 }
 # The operations of the Rust policy: name -> (audience, kinds of subject that this package uses).
-MINE = {"rights_grant": "knowledge", "knowledge_admit": "knowledge", "experience_admit": "memory", "gap_close": "research"}
+MINE = {"rights_grant": "knowledge", "knowledge_admit": "knowledge", "experience_admit": "memory", "gap_close": "research", "hosted_send": "hosted"}
 CONTEXT = {
     "purpose": "delivery", "actor": "host-1", "task_id": "task.one", "issue": 47, "repo": "synthetic-owner/synthetic-repo", "revision": "a" * 40,
 }
@@ -54,7 +54,7 @@ def trust_policy(public: str, *, max_run_ms: int = 60_000) -> Json:
             "owner-1": person("owner-1", "human", "human-owner"), "owner-2": person("owner-2", "human", "human-owner"),
             "model-writer": person("model-w", "model", "python-ml-engineer"), "host-1": person("host-1", "tool", "lead-orchestrator"),
         },
-        "issuers": {"issuer-people": {"principals": ["owner-1", "owner-2"], "audiences": ["knowledge", "memory", "research"], "keys": [key]}},
+        "issuers": {"issuer-people": {"principals": ["owner-1", "owner-2"], "audiences": ["hosted", "knowledge", "memory", "research"], "keys": [key]}},
         "operations": {o: {"reviewer_roles": ["human-owner"], "purposes": ["delivery"], "max_age_ms": 3_600_000, "max_run_ms": max_run_ms} for o in MINE},
     }
 

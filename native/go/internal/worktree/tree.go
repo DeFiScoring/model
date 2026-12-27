@@ -19,8 +19,11 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
-// Bounds of one tree.
+// Bounds of one tree, and of its changes.
 const (
+	maxFiles = 50
+	maxBytes = 512 << 10
+
 	MaxTreeFiles = 20000
 	MaxTreeBytes = 256 << 20
 )
@@ -34,7 +37,7 @@ type File struct {
 	Content []byte
 }
 
-// Revision holds the files of a commit. Masked lists files that were left out because of their names.
+// Revision holds the files of a commit. Masked lists files that were left out because of their names or folders.
 type Revision struct {
 	SHA    string
 	Files  map[string]File
@@ -42,7 +45,8 @@ type Revision struct {
 }
 
 // ReadRevision reads the files of a full commit ID from the object database. Nothing of the repository runs.
-func ReadRevision(ctx context.Context, repo gitread.Repo, sha string) (Revision, error) {
+// leaveOut are folders of the repository that no agent may see, besides the ones that Hidden always names.
+func ReadRevision(ctx context.Context, repo gitread.Repo, sha string, leaveOut []string) (Revision, error) {
 	if !revision.MatchString(sha) {
 		return Revision{}, wire.Fail(wire.Refused, "revision_not_pinned")
 	}
@@ -69,7 +73,7 @@ func ReadRevision(ctx context.Context, repo gitread.Repo, sha string) (Revision,
 	entries := []gitread.Entry{}
 	for _, e := range tree {
 		why := CheckRelativePath(e.Path)
-		if why == "path_credential" {
+		if why == "path_credential" || Hidden(e.Path, leaveOut) {
 			r.Masked = append(r.Masked, e.Path)
 			continue
 		}
@@ -119,13 +123,8 @@ func TreeDigest(files map[string]File) string {
 	return wire.MustDigest(lines)
 }
 
-// writeTree writes files into an empty directory. The root cannot be left, also not through a link.
-func writeTree(ctx context.Context, dir string, files map[string]File) error {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
+// writeTree writes new files below a root, which cannot be left, also not through a link.
+func writeTree(ctx context.Context, root *os.Root, files map[string]File) error {
 	for _, p := range sorted(files) {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -154,8 +153,8 @@ type Change struct {
 
 // HarvestOptions bound a harvest. A zero takes the default. Ignore names paths that are not looked at.
 type HarvestOptions struct {
-	Files   int   // 50
-	Bytes   int64 // 524288
+	Files   int   // maxFiles
+	Bytes   int64 // maxBytes
 	Visited int   // 50000
 	Ignore  []string
 }
@@ -164,10 +163,10 @@ type HarvestOptions struct {
 // It refuses everything that is not a small set of plain UTF-8 files: links, devices, setuid bits, odd names and binary data.
 func Harvest(ctx context.Context, dir string, base map[string]File, o HarvestOptions) ([]Change, error) {
 	if o.Files == 0 {
-		o.Files = 50
+		o.Files = maxFiles
 	}
 	if o.Bytes == 0 {
-		o.Bytes = 524288
+		o.Bytes = maxBytes
 	}
 	if o.Visited == 0 {
 		o.Visited = 50000

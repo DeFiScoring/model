@@ -631,6 +631,9 @@ type Job struct {
 // WriteLease is the current write lease of the authority, for a call of the isolated runner.
 func (j *Job) WriteLease() bridge.WriteLease { return j.a.writeLease() }
 
+// Session is the one of the attempt, for a call of the isolated runner, which asks the authority itself. Whoever has its token can act in it.
+func (j *Job) Session() bridge.Session { return j.a.session }
+
 // Worktree is the one that this attempt may write in, or "" for a read-only task.
 func (j *Job) Worktree() string { return j.a.Worktree }
 
@@ -646,25 +649,6 @@ func (j *Job) Covered(ctx context.Context) error {
 		return err
 	}
 	return j.a.Store.Covers(ctx, j.a.ID, j.Worktree(), j.a.Actor.ID, j.Token, j.a.Clock())
-}
-
-// Authorize asks for a grant for a step that only touches the own worktree, and can therefore be thrown away and done again. done must
-// be called when the step has ended. A write to anything else goes through Effect.
-func (j *Job) Authorize(ctx context.Context, operation, key string, paths []string, input any) (done func(), err error) {
-	if err := effectKey(key); err != nil {
-		return nil, err
-	}
-	if err := j.Covered(ctx); err != nil {
-		return nil, err
-	}
-	if done, err = j.a.allowed(ctx, operation, operation, key, paths, input, j.Task); err != nil {
-		return nil, err
-	}
-	if err := j.Covered(ctx); err != nil { // the answer took time
-		done()
-		return nil, err
-	}
-	return done, nil
 }
 
 // Accept asks the authority whether output of this worktree may still be taken over. It must be the last question before that.

@@ -83,6 +83,25 @@ func DefaultPolicy() *Policy {
 	return p
 }
 
+// Restricted returns the rules for evaluation content and secrets. Whatever shows files to an agent must leave these out.
+func (p *Policy) Restricted() []*jsre.RE {
+	var out []*jsre.RE
+	for _, reason := range []string{"restricted-heldout", "secret-file"} {
+		n := len(out)
+		for _, r := range p.Exclude {
+			if r.Reason == reason {
+				for _, x := range r.Patterns {
+					out = append(out, jsre.Compile(x, "i"))
+				}
+			}
+		}
+		if len(out) == n {
+			panic("index: the policy names no " + reason)
+		}
+	}
+	return out
+}
+
 // pattern has two engines. They agree on ASCII text, where the standard one is faster.
 type pattern struct {
 	fast *regexp.Regexp

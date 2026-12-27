@@ -1,8 +1,10 @@
 package planning
 
 import (
+	json "encoding/json/v2"
 	"fmt"
 	"maps"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -176,6 +178,27 @@ func TestCheckpointsRefuseHeldOrAlteredWork(t *testing.T) {
 	other.Completed = map[string]string{"zzz": ok}
 	same(t, "a foreign item", p.ResumeProblems(&other), []string{"checkpoint_altered", "item_not_in_plan"})
 	same(t, "done work", scheduled(t, itemsOf(s), ScheduleOptions{Done: []string{"1"}}).Plan.Order, []string{"2"})
+}
+
+func TestPlanningReadsNoPathOfTheSharedList(t *testing.T) {
+	t.Parallel()
+	var v struct {
+		Held []string `json:"held"`
+		Open []string `json:"open"`
+	}
+	if err := json.Unmarshal(must[[]byte](t)(os.ReadFile("../index/testdata/evaluation-paths.v1.json")), &v); err != nil || len(v.Held) == 0 || len(v.Open) == 0 {
+		t.Fatal(err)
+	}
+	for _, p := range v.Held {
+		if !Excluded(p) {
+			t.Errorf("%s must be excluded", p)
+		}
+	}
+	for _, p := range v.Open {
+		if Excluded(p) {
+			t.Errorf("%s must be read", p)
+		}
+	}
 }
 
 func TestEvaluationContentAndSecretsAreExcludedInAnySpelling(t *testing.T) {

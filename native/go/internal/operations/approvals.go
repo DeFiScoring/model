@@ -126,6 +126,17 @@ func sameValue(a, b any) bool {
 // Verify has the authority check an approval. The readable copy must say what was signed. The approval of a person is used up for exactly
 // this step, and Finish must follow.
 func (c connected) Verify(ctx context.Context, q Question) (Ruling, error) {
+	if q.SubjectKind == "reviewer" {
+		err := c.decisions.Reviewer(ctx, q.About.Reviewer)
+		switch code := wire.CodeOf(err); {
+		case err == nil:
+			return Ruling{DecidedBy: q.About.Reviewer}, nil
+		case code == "reviewer_unknown", code == "reviewer_withdrawn", code == "key_withdrawn":
+			return Ruling{Reason: code}, nil
+		default:
+			return Ruling{}, err
+		}
+	}
 	envelope, readable, ok := carried(q.Envelope)
 	s, known := readSigned(q.Envelope)
 	if !ok || !known {
@@ -142,7 +153,11 @@ func (c connected) Verify(ctx context.Context, q Question) (Ruling, error) {
 	}
 	yes := Ruling{DecidedBy: s.by.ID, Outcome: s.outcome}
 	if q.Kind == "review" {
-		got, err := c.decisions.Verify(ctx, r, envelope)
+		look := c.decisions.Verify
+		if q.Historic && s.outcome == "deny" {
+			look = c.decisions.Objection
+		}
+		got, err := look(ctx, r, envelope)
 		switch code := wire.CodeOf(err); {
 		case err == nil && !sameValue(got.Decision, readable):
 			return Ruling{Reason: "malformed"}, nil
@@ -151,11 +166,13 @@ func (c connected) Verify(ctx context.Context, q Question) (Ruling, error) {
 		case code == "decision_expired" && !q.Historic:
 			return Ruling{Reason: "expired"}, nil
 		case code == "decision_expired" && sameValue(payloadDecision(envelope), readable):
-			// The authority says this only about a genuine decision to which everything else fits. It keeps an objection alive that ran out,
-			// and never an approval: see Judge.
+			// The authority says this only about a genuine decision to which everything else fits. Such an approval counts for nothing, but it
+			// still replaces an older objection of the same reviewer: see Judge.
 			return yes, nil
 		case code == "decision_not_yet_valid":
 			return Ruling{Reason: "not_yet_valid"}, nil
+		case code == "authority_epoch_changed" && !q.Historic:
+			return Ruling{Reason: "from_an_earlier_epoch"}, nil
 		}
 		return Ruling{}, err
 	}

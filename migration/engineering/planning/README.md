@@ -8,7 +8,7 @@ For [#121](https://github.com/DeFiScoring/model/issues/121) and [#122](https://g
 |---|---|
 | JavaScript | `09abcca`: `main` with the open pull request #103. The exact blob of each file is in `migration/parity/121.json` and `122.json` |
 | Go | `55a8991b8404`, Go 1.27.5, Linux on amd64 |
-| Rust authority | `270006f`, for the tests with the real service |
+| Rust authority | `9885083`, for the tests with the real service |
 
 `native/go/go.mod` and `go.sum` lock the dependencies. SHA-256: `5bd033d936ef110a6a1ac269dec58b71934e4abe5b161580dbbbe8171f108e59` and `792da2b5695aae9864c606197df0e900fcc35f17506399b6c419ed65c2f4fd1c`. Two builds of `dsi-engineering` from different directories gave the same file: `40f3e4f052ab3a151967cae0e274fd116b862d04ae662d28cb8542f546119bf7`.
 
@@ -57,14 +57,14 @@ DSI_REQUIRE_NODE=1 go test -race ./...
 ```
 
 ```bash
-DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,worktree,operations,repair,engineering}
+DSI_AUTHORITY_BIN=/path/to/dsi-authority go test -race -tags authority ./internal/{bridge,orchestration,operations,repair,engineering}
 ```
 
 ```bash
 go test -run '^$' -bench Planning -benchtime 1x -count 40 ./internal/planning
 ```
 
-The first gave 2,890 passed, the second 886, both with 0 failed and 0 skipped.
+The first gave 2,890 passed, the second 887, both with 0 failed and 0 skipped.
 
 ## Stored data
 

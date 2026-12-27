@@ -75,11 +75,18 @@ func TestScenariosEndAsInTheFirstImplementation(t *testing.T) {
 	if len(known) != 92 || len(x.Rows) != 2*92+200+92+40 {
 		t.Fatal(len(known), len(x.Rows))
 	}
+	waits := waitsForALateRequest(t)
 	for _, row := range x.Rows {
 		id, seed, strict := row[0].(string), int(row[1].(float64)), row[2] == 1.0
 		s, scripted := known[id]
 		if !scripted {
 			s = evaluation.RandomScenario(seed)
+		}
+		at := wire.MustDigest(row[:3])
+		if w, ok := waits[at]; ok {
+			row = slices.Clone(row)
+			row[10], row[12], row[13] = row[10].(float64)+w.added, w.head, w.incident
+			delete(waits, at)
 		}
 		name := id
 		if strict {
@@ -123,6 +130,56 @@ func TestScenariosEndAsInTheFirstImplementation(t *testing.T) {
 				t.Errorf("%+v, want %+v", r, *s.Expect)
 			}
 		})
+	}
+	if len(waits) > 0 {
+		t.Error("no such workflow:", waits)
+	}
+}
+
+type longer struct {
+	added          float64
+	head, incident any
+}
+
+// waitsForALateRequest are the workflows that take longer than in the first implementation, because a rollback waits until a request that
+// timed out can no longer arrive. Only the time and the hashes that cover it may differ.
+func waitsForALateRequest(t *testing.T) map[string]longer {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "testdata", "late-request.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Rows [][]any `json:"rows"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil || len(v.Rows) != 16 {
+		t.Fatal(err, len(v.Rows))
+	}
+	out := map[string]longer{}
+	for _, r := range v.Rows {
+		added := r[3].(float64)
+		if added <= 0 || added > operations.SettledMS {
+			t.Fatal(r)
+		}
+		out[wire.MustDigest(r[:3])] = longer{added, r[4], r[5]}
+	}
+	return out
+}
+
+// A request timed out, was sent again, and is still on its way when the rollback begins. It must not make the object a second time.
+func TestARollbackWaitsForALateRequest(t *testing.T) {
+	t.Parallel()
+	late := func(k operations.Kind) evaluation.Scenario {
+		return evaluation.Scenario{ID: "late", Human: "deny", After: "rollback", Faults: []evaluation.PlannedFault{{Kind: k, Fault: "timeout_late"}}}
+	}
+	for name, s := range map[string]evaluation.Scenario{"branch": late(operations.CreateBranch), "pull": late(operations.CreateDraftPull), "random": evaluation.RandomScenario(777042)} {
+		r, err := evaluation.RunScenario(t.Context(), s, 0, evaluation.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a := r.Audit; r.State != "rolled_back" || r.Retries == 0 || len(a.Duplicates)+len(a.Orphans)+len(a.Unauthorized) > 0 {
+			t.Errorf("%s: %s, %d retries, %+v", name, r.State, r.Retries, a)
+		}
 	}
 }
 

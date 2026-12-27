@@ -61,7 +61,7 @@ func scope(t *testing.T, r object, want ...string) {
 	}
 }
 
-func hasCode(t *testing.T, err error, want string) {
+func hasCode(t testing.TB, err error, want string) {
 	t.Helper()
 	if err == nil || wire.CodeOf(err) != want {
 		t.Errorf("got %v, want %s", err, want)

@@ -43,6 +43,9 @@ func (g *gateway) Call(ctx context.Context, method string, in, out any) error {
 	return service{MethodPropose: func(q any) (any, error) {
 		x := q.(ProposeQuestion)
 		g.calls = append(g.calls, x)
+		if x.Attempt < 1 {
+			return nil, wire.Fail(wire.Usage, "invalid_question") // the real one counts from 1
+		}
 		if g.fails != "" {
 			return object{"ok": false, "error": object{"code": g.fails}, "text": nil, "tool_proposals": []any{}, "run": nil, "tokens_in": nil, "tokens_out": nil}, nil
 		}
@@ -67,7 +70,7 @@ func withModel(t *testing.T, g *gateway, m Model) func(*WorkbenchOptions) {
 	return func(o *WorkbenchOptions) { o.Writer = must[Writer](t)(ModelWriter(g, m)) }
 }
 
-func modelPlace(t *testing.T) *place {
+func modelPlace(t testing.TB) *place {
 	t.Helper()
 	p := placeFor(t, "kv_cache")
 	p.tokens = 60_000

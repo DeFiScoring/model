@@ -193,7 +193,7 @@ func TestAHostileRepositoryRunsNothingWhileItIsRead(t *testing.T) {
 		git("config", k, "touch "+flag)
 	}
 	git("replace", shas[0], shas[1])
-	r, err := ReadRevision(bg, repo, shas[0])
+	r, err := ReadRevision(bg, repo, shas[0], nil)
 	check(t, err)
 	equal(t, string(r.Files["a.txt"].Content), "original") // replacement objects are ignored
 	equal(t, r.Masked, []string{".env"})
@@ -202,16 +202,16 @@ func TestAHostileRepositoryRunsNothingWhileItIsRead(t *testing.T) {
 		t.Error("something ran")
 	}
 	for _, sha := range []string{"main", "HEAD", shas[0][:12], ""} {
-		_, err := ReadRevision(bg, repo, sha)
+		_, err := ReadRevision(bg, repo, sha, nil)
 		refused(t, err, "revision_not_pinned")
 	}
-	_, err = ReadRevision(bg, repo, git("rev-parse", shas[0]+"^{tree}"))
+	_, err = ReadRevision(bg, repo, git("rev-parse", shas[0]+"^{tree}"), nil)
 	refused(t, err, "revision_not_commit")
-	_, err = ReadRevision(bg, repo, strings.Repeat("0", 40))
+	_, err = ReadRevision(bg, repo, strings.Repeat("0", 40), nil)
 	refused(t, err, "git_read_failed")
 	check(t, os.Symlink("/etc/passwd", filepath.Join(repo.Dir, "link")))
 	git("add", "link")
 	git("commit", "-qm", "link")
-	_, err = ReadRevision(bg, repo, git("rev-parse", "HEAD"))
+	_, err = ReadRevision(bg, repo, git("rev-parse", "HEAD"), nil)
 	refused(t, err, "tree_entry_unsupported")
 }
