@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,6 +23,9 @@ func NewCommand(caller bridge.Caller) wire.Command {
 	c.Run = func(ctx context.Context, args []string, out wire.IO) (int, error) {
 		if len(args) > 0 && args[0] == "evaluate" {
 			return evaluate(ctx, args[1:], out)
+		}
+		if len(args) == 0 || !slices.Contains([]string{"families", "template", "check", "prepare"}, args[0]) {
+			return 0, wire.Fail(wire.Usage, "expected_families_template_check_prepare_or_evaluate")
 		}
 		return rest(ctx, args, out)
 	}

@@ -88,6 +88,15 @@ func CodeOf(err error) string {
 	return "internal_error"
 }
 
+// Line is what a program prints for an error: "KIND: CODE" or "KIND: CODE: DETAIL". The text of an untyped error can hold raw input, so it stays out.
+func Line(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return string(e.Kind) + ": " + e.Error()
+	}
+	return string(Internal) + ": " + CodeOf(err)
+}
+
 // ExitCode is the process exit code for an error.
 func ExitCode(err error) int {
 	if err == nil {
