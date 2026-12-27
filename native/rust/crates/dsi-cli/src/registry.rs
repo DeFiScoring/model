@@ -6,6 +6,7 @@ use dsi_contracts::error::fail;
 use dsi_contracts::json::parse;
 use dsi_contracts::{Kind, Result};
 use regex::Regex;
+use serde_json::Value;
 
 /// One command.
 #[derive(Clone, Debug)]
@@ -19,6 +20,8 @@ pub struct Command {
     /// The program that implements it. `dsi` is this one.
     pub program: String,
     pending: bool,
+    /// The program is started with these arguments before the ones of the person. Without this, it answers a request.
+    pub(crate) starts_with: Option<Vec<String>>,
 }
 
 impl Command {
@@ -114,7 +117,12 @@ impl Registry {
             if !is_ordinary(&name) || name.starts_with('-') || out.iter().any(|o| o.name == name) || !list["programs"][&program].is_string() {
                 return fail(Kind::Internal, "bad_command_list");
             }
-            out.push(Command { name, summary, issue, program, pending });
+            let starts_with = match &c["starts_with"] {
+                Value::Null => None,
+                Value::Array(a) if program != "dsi" && a.iter().all(Value::is_string) => Some(a.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
+                _ => return fail(Kind::Internal, "bad_command_list"),
+            };
+            out.push(Command { name, summary, issue, program, pending, starts_with });
         }
         if list["schema"] != "dsi.commands.v1" || out.is_empty() { fail(Kind::Internal, "bad_command_list") } else { Ok(Self(out)) }
     }

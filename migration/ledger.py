@@ -23,6 +23,15 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = {".js", ".mjs", ".cjs", ".jsx", ".es6"}
 MANIFESTS = {"package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc", ".nvmrc"}
+# A command is native when its program is in the repository, not only when the list says so.
+PROGRAMS = {
+    "dsi": "native/rust/crates/dsi-cli/src/main.rs",
+    "dsi-anomaly": "native/rust/crates/dsi-anomaly/bin/main.rs",
+    "dsi-authority": "native/rust/crates/dsi-authority/src/main.rs",
+    "dsi-engineering": "native/go/cmd/dsi-engineering/main.go",
+    "dsi-exercise": "native/go/cmd/dsi-exercise/main.go",
+    "dsi-intelligence": "native/python/dsi_intelligence/entrypoints/cli.py",
+}
 NEW = ("native/", "migration/", "docs/migration/")
 OID = re.compile(r"[0-9a-f]{40}")
 STATES = ("ported", "kept", "retired", "open", "stale")
@@ -103,7 +112,9 @@ def build(index: dict[str, str], inventory: Any, commands: Any, stores: Any, cla
         files[path] = Row(issue, index.get(path), path not in index)
         if not is_script(path) and path in index:
             files[path].state, files[path].reviewed = "kept", True
-    names: dict[str, tuple[int, bool]] = {c["name"]: (c["issue"], c["state"] == "native") for c in commands["commands"] if c["legacy"]}
+    here = {program for program, file in PROGRAMS.items() if file in index}
+    listed = [c for c in commands["commands"] if c["legacy"]]
+    names: dict[str, tuple[int, bool]] = {c["name"]: (c["issue"], c["state"] == "native" and c["program"] in here) for c in listed}
     kept: dict[str, Store] = {s["path"]: Store(s["issue"]) for s in stores["stores"]}
     seen: set[str] = set()
     for source, document in sorted(claims.items()):

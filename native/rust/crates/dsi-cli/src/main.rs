@@ -23,7 +23,8 @@ fn main() -> ExitCode {
         return ExitCode::from(Kind::Unavailable.exit());
     };
     let website = std::env::var_os("DSI_WEBSITE_REPO").filter(|v| !v.is_empty()).map(PathBuf::from);
-    let context = Context { dir, now, website, programs, state: Environment::current(), path: std::env::var_os("PATH") };
+    let authority_host = std::env::var_os("DSI_AUTHORITY_HOST").filter(|v| !v.is_empty());
+    let context = Context { dir, now, website, programs, state: Environment::current(), authority_host, path: std::env::var_os("PATH") };
     let mut io = Io { input: &mut stdin().lock(), out: &mut stdout().lock(), err: &mut stderr().lock() };
     ExitCode::from(run(&argv, &context, &mut io))
 }

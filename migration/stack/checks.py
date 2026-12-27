@@ -236,7 +236,7 @@ class Checks:
         drift = [str(dsi), "compat", "drift", "--website", str(self.website), "--rev", "HEAD"]
         self.step("website-current", ".", [drift] if installed and self.website else [])
         both = installed and self.legacy and self.website
-        line = [python, "migration/cli/differential.py", "--legacy", str(self.legacy), "--dsi", str(dsi), "--website", str(self.website)]
+        line = [python, "migration/cli/differential.py", "--legacy", str(self.legacy), "--dsi", str(dsi), "--website", str(self.website), "--all"]
         self.step("command-line", ".", [line] if both else [])
         peer = self.tree / "native/rust/target/release/examples/peer"
         build = ["cargo", "build", "--locked", "--release", "--manifest-path", "native/rust/Cargo.toml", "--example", "peer"]

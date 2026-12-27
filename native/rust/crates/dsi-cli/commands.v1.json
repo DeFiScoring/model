@@ -3,7 +3,10 @@
   "note": "Every command of the JavaScript version at the reference commit, in the order of its help. A pending command is refused and never passed to JavaScript.",
   "programs": {
     "dsi": "rust",
+    "dsi-anomaly": "rust",
+    "dsi-authority": "rust",
     "dsi-engineering": "go",
+    "dsi-exercise": "go",
     "dsi-intelligence": "python"
   },
   "commands": [
@@ -13,15 +16,16 @@
       "issue": 119,
       "legacy": "src/assistant/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "authority",
       "summary": "Approvals: authority check-policy FILE | status --state DIR --anchor DIR --policy FILE | explain CODE",
       "issue": 114,
       "legacy": "src/authority/command.mjs",
-      "program": "dsi",
-      "state": "pending"
+      "program": "dsi-authority",
+      "starts_with": [],
+      "state": "native"
     },
     {
       "name": "compat",
@@ -37,7 +41,7 @@
       "issue": 121,
       "legacy": "src/connectors/github/command.mjs",
       "program": "dsi-engineering",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "contract",
@@ -52,16 +56,18 @@
       "summary": "Offline anomaly replay: families | run FAMILY [--seed S] | replay FILE | bench [--events N] [--restarts N] [--baseline]",
       "issue": 113,
       "legacy": "src/domain/anomalies/command.mjs",
-      "program": "dsi",
-      "state": "pending"
+      "program": "dsi-anomaly",
+      "starts_with": [],
+      "state": "native"
     },
     {
       "name": "engineer",
       "summary": "From an issue to a checked draft, in a simulation: engineer families | template FAMILY | check --request FILE | prepare --request FILE --backlog FILE --ownership FILE --repo DIR --name example/NAME --head REV [--from REV] [--sources FILE] | evaluate [--authority mock|test] [--only TEXT] [--part I/N]",
       "issue": 123,
       "legacy": "src/engineering/app/command.mjs",
-      "program": "dsi-engineering",
-      "state": "pending"
+      "program": "dsi-exercise",
+      "starts_with": ["engineer"],
+      "state": "native"
     },
     {
       "name": "repair",
@@ -69,7 +75,7 @@
       "issue": 123,
       "legacy": "src/engineering/command.mjs",
       "program": "dsi-engineering",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "index",
@@ -77,7 +83,7 @@
       "issue": 121,
       "legacy": "src/index/command.mjs",
       "program": "dsi-engineering",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "intake",
@@ -85,7 +91,7 @@
       "issue": 117,
       "legacy": "src/intake/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "release",
@@ -93,15 +99,16 @@
       "issue": 117,
       "legacy": "src/knowledge/release/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "operations",
       "summary": "Simulated engineering lifecycle: dsi operations <states|evaluate|ci>. It reaches no real service",
       "issue": 123,
       "legacy": "src/operations/command.mjs",
-      "program": "dsi-engineering",
-      "state": "pending"
+      "program": "dsi-exercise",
+      "starts_with": ["operations"],
+      "state": "native"
     },
     {
       "name": "tasks",
@@ -109,7 +116,7 @@
       "issue": 122,
       "legacy": "src/orchestration/command.mjs",
       "program": "dsi-engineering",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "plan",
@@ -117,7 +124,7 @@
       "issue": 122,
       "legacy": "src/planning/command.mjs",
       "program": "dsi-engineering",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "ownership",
@@ -133,7 +140,7 @@
       "issue": 118,
       "legacy": "src/research/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "retrieval",
@@ -141,7 +148,7 @@
       "issue": 118,
       "legacy": "src/retrieval/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "route",
@@ -149,7 +156,7 @@
       "issue": 119,
       "legacy": "src/routing/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "inference",
@@ -157,7 +164,7 @@
       "issue": 119,
       "legacy": "src/telemetry/command.mjs",
       "program": "dsi-intelligence",
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "serve",
