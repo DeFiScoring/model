@@ -142,6 +142,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-risk"
+version = "0.1.0"
+dependencies = [
+ "dsi-contracts",
+ "dsi-finance",
+ "dsi-replay",
+ "libm",
+ "num-bigint",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "ed25519"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

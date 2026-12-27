@@ -1,0 +1,23 @@
+[package]
+name = "dsi-risk"
+description = "Protocol mechanics, exposure, liquidation cascades and stated stresses in exact arithmetic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsi-finance = { path = "../dsi-finance" }
+dsi-replay = { path = "../dsi-replay" }
+serde_json.workspace = true
+libm.workspace = true
+num-bigint.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+dsi-contracts.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true
