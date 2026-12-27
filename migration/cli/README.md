@@ -61,7 +61,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | `index build`, `index update` | A digest over the index | Another digest, because the index names the program that made it. The counts are the same |
 | `retrieval` | Its measured milliseconds | Other times. Every score is the same |
 | `anomalies bench` | Speed, memory and the size of a snapshot | The two versions name and measure them in their own way. The counts and the digest of all verdicts are the same |
-| `operations evaluate` | Its measured milliseconds and memory | Other values. The digest of all outcomes is the same. With `--authority test` it is left out, because the old version makes new keys for each run and so never repeats its own digest |
+| `operations evaluate` | Its measured milliseconds and memory | Other values. The digest of all outcomes is the same with six random workflows. With twenty it is left out: before a rollback, Go waits up to 150 simulated seconds for a late request, which the old version did not and so could leave a branch behind ([PR 203](https://github.com/DeFiScoring/model/pull/203)). With `--authority test` it is left out too, because the old version makes new keys for each run and so never repeats its own digest |
 | `engineer prepare` | The dossier names the digest of the index | Another digest of the index and so of the dossier. Every other line is the same |
 | `engineer evaluate` | A digest of all outcomes, which covers the digest of the index | Another digest, and two more measured values. The counts are the same, and a Go test compares every other field of the 72 workflows |
 | Help | Lists the commands | Adds which ones are not ported, and `serve` |
