@@ -59,6 +59,18 @@ func TestFactsEqualTheFirstImplementation(t *testing.T) {
 	}
 }
 
+// firstPolicy is the digest of the policy without the one rule that the first implementation does not have.
+func firstPolicy(t *testing.T) string {
+	t.Helper()
+	p := DefaultPolicy()
+	rules := &p.Exclude[0].Patterns
+	n := len(*rules)
+	if *rules = slices.DeleteFunc(*rules, func(r string) bool { return r == "^native/python/eval/" }); len(*rules) != n-1 {
+		t.Fatal("the rule is not there")
+	}
+	return wire.MustDigest(p)
+}
+
 // Whole repositories over three revisions: the index without the extractor, the facts, the delta and impact answers.
 func TestIndexesEqualTheFirstImplementation(t *testing.T) {
 	t.Parallel()
@@ -80,6 +92,7 @@ func TestIndexesEqualTheFirstImplementation(t *testing.T) {
 		} `json:"repositories"`
 	}
 	readVectors(t, "repositories.v1.json", &v)
+	first := firstPolicy(t)
 	for i, revisions := range v.Repositories {
 		r := newRepo(t)
 		var cur *Built
@@ -98,6 +111,8 @@ func TestIndexesEqualTheFirstImplementation(t *testing.T) {
 				t.Fatal(err)
 			}
 			delete(plain.(map[string]any), "extractor")
+			same2(t, "policy", cur.Index.PolicyDigest, wire.MustDigest(DefaultPolicy()))
+			plain.(map[string]any)["policy_digest"] = first
 			if wire.MustDigest(plain) != s.Index || cur.FactsDigest != s.Facts || len(cur.Index.Edges) != s.Edges {
 				t.Errorf("repository %d revision %d has another index, %d of %d edges", i, k, len(cur.Index.Edges), s.Edges)
 			}
@@ -125,8 +140,8 @@ func TestOwnJSONIsCanonical(t *testing.T) {
 	if d, err := digestOf(p); err != nil || d != wire.MustDigest(p) {
 		t.Error("policy", err)
 	}
-	// The first implementation gave this digest for the same policy file.
-	same2(t, "policy", b.Index.PolicyDigest, "c8b193586539ec4ea05840a04a6e0634db4b74ff2056bd2b9c927a0c7723a51d")
+	// The first implementation gave this digest for the same policy file without the rule for native/python/eval.
+	same2(t, "policy", firstPolicy(t), "c8b193586539ec4ea05840a04a6e0634db4b74ff2056bd2b9c927a0c7723a51d")
 }
 
 // randomText joins pieces that the rule under test cares about.
@@ -369,4 +384,20 @@ func FuzzExtractFacts(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Other programs accept an index by the name and version of its extractor. So other vectors need another version: raise it, and enter it here
+// with the new digest. Never change the digest of a version that has been published.
+func TestOtherVectorsNeedAnotherVersion(t *testing.T) {
+	t.Parallel()
+	published := map[string]string{"2": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2"}
+	parts := []any{ParserVersion}
+	for _, file := range []string{"facts.v1.json", "repositories.v1.json", "slices.v1.json"} {
+		b, err := os.ReadFile("testdata/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, file, wire.SHA256Hex(b))
+	}
+	same2(t, "vectors of version "+Extractor.Version, wire.MustDigest(parts), published[Extractor.Version])
 }

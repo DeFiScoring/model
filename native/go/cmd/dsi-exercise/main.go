@@ -35,11 +35,7 @@ func run(ctx context.Context, args []string, io wire.IO) int {
 	}
 	code, err := commands[i].Run(ctx, args[1:], io)
 	if err != nil {
-		text := wire.CodeOf(err) // the text of an untyped error can hold raw input
-		if text != "internal_error" {
-			text = err.Error()
-		}
-		_, _ = fmt.Fprintln(io.Err, text)
+		_, _ = fmt.Fprintln(io.Err, wire.Line(err))
 		return wire.ExitCode(err)
 	}
 	return code

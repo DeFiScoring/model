@@ -2,6 +2,7 @@ package engineering
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
@@ -32,6 +33,20 @@ type SourcesConfig struct {
 	Release    ReleaseStore  `json:"release"`
 	Exclusions string        `json:"exclusions"`
 	Memory     *MemoryStores `json:"memory"`
+	// Pin names the one release that may be read, or nil. The service of today needs it, because it cannot say which one is active.
+	Pin *Release `json:"pin,omitzero"`
+	// Service says how to reach the Python program, or nil. No question holds it.
+	Service *ServiceConfig `json:"service,omitzero"`
+}
+
+// stores is the part of a configuration that a service gets.
+func (c *SourcesConfig) stores() *SourcesConfig {
+	if c == nil {
+		return nil
+	}
+	own := *c
+	own.Service = nil
+	return &own
 }
 
 // ReleaseStore names a release channel and what it is used for.
@@ -76,10 +91,19 @@ func exactly(v any, keys ...string) bool {
 func ReadSources(data []byte) (*SourcesConfig, error) {
 	bad := func(what string) error { return wire.Fail(wire.Usage, "sources_not_valid", what) }
 	v, err := wire.Parse(data)
-	if err != nil || !exactly(v, "schema", "release", "exclusions", "memory") {
+	o, isObject := v.(object)
+	if err != nil || !isObject {
 		return nil, bad("fields")
 	}
-	o := v.(object)
+	names := []string{"schema", "release", "exclusions", "memory"}
+	for _, optional := range []string{"pin", "service"} {
+		if _, has := o[optional]; has {
+			names = append(names, optional)
+		}
+	}
+	if !exactly(v, names...) {
+		return nil, bad("fields")
+	}
 	if o["schema"] != SourcesSchema {
 		return nil, bad("schema")
 	}
@@ -89,9 +113,18 @@ func ReadSources(data []byte) (*SourcesConfig, error) {
 	if o["memory"] != nil && !exactly(o["memory"], "attempts", "verified", "watermarks") {
 		return nil, bad("memory")
 	}
+	if x, has := o["pin"]; has && !exactly(x, "generation", "manifest_sha256") {
+		return nil, bad("pin")
+	}
+	if x, has := o["service"]; has && !exactly(x, "program", "git", "knowledge", "timeout_ms", "calls") {
+		return nil, bad("service")
+	}
 	c := &SourcesConfig{}
 	if json.Unmarshal(data, c) != nil {
 		return nil, bad("fields")
+	}
+	if c.Pin != nil && (c.Pin.Generation < 1 || !digestRE.MatchString(c.Pin.ManifestSHA256)) {
+		return nil, bad("pin")
 	}
 	var list any
 	if err := readable(c.Exclusions, &list); err != nil {
@@ -116,7 +149,16 @@ func ReadSources(data []byte) (*SourcesConfig, error) {
 			return nil, wire.Fail(wire.Unavailable, "source_not_found", d[0])
 		}
 	}
-	return c, readable(c.Release.Keyring, new(any))
+	var keys any
+	if err := readable(c.Release.Keyring, &keys); err != nil {
+		return nil, err
+	}
+	if c.Service != nil {
+		if err := c.Service.check(c.Release, keys); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
 }
 
 // Sources asks the Python services about the stores of one configuration.
@@ -143,16 +185,16 @@ type memory struct{ s *Sources }
 // Lookup passes on what the service found. An answer about something else, or without the state of the withdrawals, is refused.
 func (m memory) Lookup(ctx context.Context, q planning.MemoryQuery) (*planning.MemoryAnswer, error) {
 	var a MemoryAnswer
-	if err := m.s.ask(ctx, MethodMemory, MemoryQuestion{q.Repo, q.AsOf, m.s.config}, &a); err != nil {
+	if err := m.s.ask(ctx, MethodMemory, MemoryQuestion{q.Repo, q.AsOf, m.s.config.stores()}, &a); err != nil {
 		return nil, err
 	}
 	if a.Repo != q.Repo || a.AsOf != q.AsOf {
 		return nil, wire.Fail(wire.Drift, "memory_of_something_else")
 	}
-	if err := m.s.fresh(a.Revocations); err != nil {
+	if err := m.s.fresh(a.Notice); err != nil {
 		return nil, err
 	}
-	out := &planning.MemoryAnswer{History: a.History, Withheld: a.Withheld, RevocationSequence: int(a.Revocations.Sequence)}
+	out := &planning.MemoryAnswer{History: a.History, Withheld: a.Withheld, RevocationSequence: int(a.Notice.Sequence)}
 	for _, h := range a.Hits {
 		if h.ID == "" || h.Kind == "repair" && h.Cause == nil {
 			return nil, wire.Fail(wire.Refused, "memory_not_valid")
@@ -177,6 +219,9 @@ type CitedPassage struct {
 	Supported        bool   `json:"supported"`
 	Disputed         bool   `json:"disputed"`
 	InjectionSuspect bool   `json:"injection_suspect"`
+	// CitationOnly means that the service checked the citation and said nothing about State, Trust, Supported, Disputed or
+	// InjectionSuspect. Such a passage is for a person only, and its text never reaches a writer.
+	CitationOnly bool `json:"citation_only,omitzero"`
 }
 
 // Evidence names the passages that were found for one commit and one time. Known false is an abstention with its reason.
@@ -190,6 +235,7 @@ type Evidence struct {
 	QuestionsDigest *string        `json:"questions_digest"`
 	Passages        []CitedPassage `json:"passages"`
 	Excluded        int            `json:"excluded"`
+	Gaps            []string       `json:"gaps,omitzero"` // codes of the service for what it left out or could not do
 }
 
 // MarshalJSON writes a short form when nobody asked at all, as the first implementation did.
@@ -237,16 +283,17 @@ type About struct {
 
 const maxPassages = 50
 
-func citation(source any, commit string) bool {
+// citation is a valid citation of a document, or of code in this repository at this commit.
+func citation(source any, repo, commit string) bool {
 	o, _ := source.(object)
-	return len(wire.Problems("citation", source)) == 0 && (o["kind"] != "git" || o["commit"] == commit)
+	return len(wire.Problems("citation", source)) == 0 && (o["kind"] != "git" || o["repo"] == repo && o["commit"] == commit)
 }
 
 // Collect asks for the passages about a piece of work. A nil s means that no source was supplied.
 func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 	e := &Evidence{Schema: EvidenceSchema, Revision: q.Commit, AsOf: q.AsOf, Passages: []CitedPassage{}}
 	none := func(reason string) *Evidence {
-		return &Evidence{Schema: EvidenceSchema, Revision: q.Commit, AsOf: q.AsOf, Reason: &reason, QuestionsDigest: e.QuestionsDigest, Passages: []CitedPassage{}}
+		return &Evidence{Schema: EvidenceSchema, Revision: q.Commit, AsOf: q.AsOf, Reason: &reason, QuestionsDigest: e.QuestionsDigest, Passages: []CitedPassage{}, Gaps: e.Gaps}
 	}
 	if s == nil {
 		return none("sources_not_supplied"), nil
@@ -261,15 +308,22 @@ func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 	answered := false
 	at := map[string]int{}
 	invalid := wire.Fail(wire.Refused, "evidence_not_valid")
-	for _, query := range questions {
+	for i, query := range questions {
 		var a SearchAnswer
-		if err := s.ask(ctx, MethodSearch, SearchQuestion{q.Name, q.Clone, q.Commit, q.AsOf, query, q.K, s.config}, &a); err != nil {
+		err := s.ask(ctx, MethodSearch, SearchQuestion{q.Name, q.Clone, q.Commit, q.AsOf, query, q.K, s.config.stores()}, &a)
+		if i == 0 && errors.Is(err, errMethodMissing) {
+			return s.cite(ctx, q, questions, e)
+		}
+		if err != nil {
 			return nil, err
 		}
 		if a.Status != "ok" {
 			code := "retrieval_not_valid"
 			if a.Code != nil && wire.IsReason(*a.Code) {
 				code = *a.Code
+				if !foundNothing(code) {
+					return nil, wire.Fail(wire.Refused, code)
+				}
 			}
 			refusals = append(refusals, code)
 			continue
@@ -280,18 +334,18 @@ func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 		if answered && !sameRelease(e.Release, a.Release) {
 			return nil, wire.Fail(wire.Drift, "release_changed_between_questions")
 		}
-		if err := s.release(a.Release, a.Revocations); err != nil {
+		if err := s.release(a.Release, a.Notice); err != nil {
 			return nil, err
 		}
-		if len(a.Passages) > maxPassages || a.Excluded < 0 {
+		if len(a.Passages) > maxPassages || slices.ContainsFunc(a.Excluded, func(x LeftOut) bool { return x.ID == "" || !wire.IsReason(x.Reason) }) {
 			return nil, invalid
 		}
-		answered, e.Release, e.Excluded = true, a.Release, max(e.Excluded, a.Excluded)
+		answered, e.Release, e.Excluded = true, a.Release, max(e.Excluded, len(a.Excluded))
 		for _, p := range a.Passages {
-			if p.ID == "" || wire.SHA256Hex([]byte(p.Text)) != p.Digest || !citation(p.Source, q.Commit) || a.Release == nil && p.Kind != "code" {
+			if p.ID == "" || wire.SHA256Hex([]byte(p.Text)) != p.Digest || !citation(p.Source, q.Name, q.Commit) || a.Release == nil && p.Kind != "code" {
 				return nil, invalid
 			}
-			row := CitedPassage{p.ID, p.Kind, p.Source, p.Digest, p.State, p.Trust, p.Supported, p.Disputed, p.InjectionSuspect}
+			row := CitedPassage{ID: p.ID, Kind: p.Kind, Source: p.Source, Digest: p.Digest, State: p.State, Trust: p.Trust, Supported: p.Supported, Disputed: p.Disputed, InjectionSuspect: p.InjectionSuspect}
 			i, known := at[p.ID]
 			if !known {
 				at[p.ID] = len(e.Passages)
@@ -333,7 +387,16 @@ func (s *Sources) Collect(ctx context.Context, q About) (*Evidence, error) {
 
 func sameRelease(a, b *Release) bool { return a == b || a != nil && b != nil && *a == *b }
 
-func (s *Sources) release(r *Release, state *Revocations) error {
+// foundNothing tells an abstention from a source that could not be read, for example because its release does not hold.
+func foundNothing(code string) bool {
+	return code == "insufficient_evidence" || code == "no_eligible_evidence"
+}
+
+// release refuses another release than the pinned one, and a release without the state of its withdrawals.
+func (s *Sources) release(r *Release, state *Notice) error {
+	if s.config != nil && s.config.Pin != nil && !sameRelease(r, s.config.Pin) {
+		return wire.Fail(wire.Refused, "release_mismatch")
+	}
 	if r == nil {
 		return nil
 	}
@@ -352,8 +415,8 @@ func (s *Sources) current(ctx context.Context, q About, from *Release, list []Ci
 	for i, p := range list {
 		cited[i] = p.Source
 	}
-	var a CurrentAnswer
-	if err := s.ask(ctx, MethodCurrent, CurrentQuestion{q.Name, q.Clone, q.Commit, q.AsOf, cited, s.config}, &a); err != nil {
+	var a ResolveAnswer
+	if err := s.ask(ctx, MethodResolve, ResolveQuestion{q.Name, q.Clone, q.Commit, q.AsOf, cited, s.config.stores()}, &a); err != nil {
 		return nil, err
 	}
 	if len(a.Items) != len(list) {
@@ -363,21 +426,23 @@ func (s *Sources) current(ctx context.Context, q About, from *Release, list []Ci
 		if a.Release == nil {
 			return nil, wire.Fail(wire.Drift, "release_changed_between_questions")
 		}
-		if err := s.release(a.Release, a.Revocations); err != nil {
+		if err := s.release(a.Release, a.Notice); err != nil {
 			return nil, err
 		}
 	}
 	out := make([]*string, len(list))
 	for i, x := range a.Items {
-		if x.OK && x.Digest != nil && x.Text != nil && *x.Digest == list[i].Digest && wire.SHA256Hex([]byte(*x.Text)) == list[i].Digest {
+		// A passage that got another state is another finding.
+		same := x.ID != nil && *x.ID == list[i].ID && x.State != nil && *x.State == list[i].State
+		if x.OK && same && x.Digest != nil && x.Text != nil && *x.Digest == list[i].Digest && wire.SHA256Hex([]byte(*x.Text)) == list[i].Digest {
 			out[i] = x.Text
 		}
 	}
 	return out, nil
 }
 
-// problem says why evidence cannot be part of a dossier for this commit and time, or "".
-func (e *Evidence) problem(commit, asOf string) string {
+// problem says why evidence cannot be part of a dossier for this repository, commit and time, or "".
+func (e *Evidence) problem(repo, commit, asOf string) string {
 	switch {
 	case e.Schema != EvidenceSchema || e.Passages == nil:
 		return "evidence_not_valid"
@@ -385,7 +450,7 @@ func (e *Evidence) problem(commit, asOf string) string {
 		return "evidence_of_another_revision"
 	case e.AsOf != asOf:
 		return "evidence_of_another_time"
-	case slices.ContainsFunc(e.Passages, func(p CitedPassage) bool { return !digestRE.MatchString(p.Digest) || !citation(p.Source, commit) }):
+	case slices.ContainsFunc(e.Passages, func(p CitedPassage) bool { return !digestRE.MatchString(p.Digest) || !citation(p.Source, repo, commit) }):
 		return "evidence_not_valid"
 	}
 	return ""
@@ -403,7 +468,7 @@ type Passage struct {
 func (s *Sources) Current(ctx context.Context, d *Dossier, clone string) (usable []Passage, gone []string, err error) {
 	var list []CitedPassage
 	for _, p := range d.Evidence.Passages {
-		if p.Supported && !p.Disputed && !p.InjectionSuspect && p.Kind != "proposal" && (p.State == "current" || p.State == "verified") {
+		if !p.CitationOnly && p.Supported && !p.Disputed && !p.InjectionSuspect && p.Kind != "proposal" && (p.State == "current" || p.State == "verified") {
 			list = append(list, p)
 		}
 	}

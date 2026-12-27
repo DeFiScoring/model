@@ -43,8 +43,16 @@ func code(id, commit, text string) object {
 		"source": object{"schema": "dsi.citation.v1", "kind": "git", "repo": evaluation.Name, "commit": commit, "path": "src/settings.mjs", "blob": strings.Repeat("a", 40), "start_line": 1, "end_line": 1, "start_byte": 0, "end_byte": len(text), "span_sha256": sum(text)}}
 }
 
+func resolved(id, text string) object {
+	return object{"ok": true, "code": nil, "id": id, "digest": sum(text), "text": text, "state": "current"}
+}
+
+func gone() object {
+	return object{"ok": false, "code": "citation_not_available", "id": nil, "digest": nil, "text": nil, "state": nil}
+}
+
 func (l *library) release() (object, object) {
-	return object{"generation": 1, "manifest_sha256": strings.Repeat("a", 64)}, object{"sequence": l.sequence, "fresh_until": "2026-02-02T00:00:00Z"}
+	return object{"generation": 1, "manifest_sha256": strings.Repeat("a", 64)}, object{"sequence": l.sequence, "expires_at": "2026-02-02T00:00:00Z"}
 }
 
 func (l *library) service() service {
@@ -56,27 +64,27 @@ func (l *library) service() service {
 			if !l.withdrawn {
 				passages = append(passages, document("doc.a", released))
 			}
-			a := object{"status": "ok", "code": nil, "revision": q.(SearchQuestion).Revision, "release": release, "revocations": state, "passages": passages, "excluded": 0}
+			a := object{"status": "ok", "code": nil, "revision": q.(SearchQuestion).Revision, "release": release, "notice": state, "passages": passages, "excluded": []any{}}
 			if l.search != nil {
 				l.search(a, l.searches)
 			}
 			return a, nil
 		},
-		MethodCurrent: func(q any) (any, error) {
+		MethodResolve: func(q any) (any, error) {
 			l.lookups++
 			release, state := l.release()
 			items := []any{}
-			for _, c := range q.(CurrentQuestion).Citations {
+			for _, c := range q.(ResolveQuestion).Citations {
 				switch o := c.(object); {
 				case o["kind"] == "git" && o["span_sha256"] == sum("text"):
-					items = append(items, object{"ok": true, "digest": sum("text"), "text": "text"})
+					items = append(items, resolved("code.a", "text"))
 				case o["kind"] == "document" && !l.withdrawn:
-					items = append(items, object{"ok": true, "digest": sum(released), "text": released})
+					items = append(items, resolved("doc.a", released))
 				default:
-					items = append(items, object{"ok": false, "digest": nil, "text": nil})
+					items = append(items, gone())
 				}
 			}
-			a := object{"release": release, "revocations": state, "items": items}
+			a := object{"release": release, "notice": state, "items": items}
 			if l.current != nil {
 				l.current(a)
 			}
@@ -88,7 +96,7 @@ func (l *library) service() service {
 			if !l.withdrawn {
 				hits = append(hits, object{"id": "exp.cache-age", "kind": "decision", "scope": []any{"src/settings.mjs"}, "counterevidence": []any{"Not for prices."}, "environment_matches": nil, "receipt_digests": []any{}, "decision_digest": "d", "authenticated": true, "trust": "reviewed", "status": "current", "cause": nil})
 			}
-			a := object{"repo": q.(MemoryQuestion).Repo, "as_of": q.(MemoryQuestion).AsOf, "revocations": state, "hits": hits, "history": 0, "withheld": 0}
+			a := object{"repo": q.(MemoryQuestion).Repo, "as_of": q.(MemoryQuestion).AsOf, "notice": state, "hits": hits, "history": 0, "withheld": 0}
 			if l.memory != nil {
 				l.memory(a)
 			}
@@ -243,7 +251,7 @@ func TestASourceThatIsMissingOrNotValidStopsTheWork(t *testing.T) {
 	}
 	// Python opens the stores, and its refusal, for example of the notice of another channel, stops the work.
 	r := researchFor(t)
-	for _, method := range []string{MethodSearch, MethodCurrent} {
+	for _, method := range []string{MethodSearch, MethodResolve} {
 		s := r.lib.service()
 		s[method] = func(any) (any, error) { return nil, wire.Fail(wire.Refused, "channel_mismatch") }
 		_, err = OpenSources(nil, s, at(asOf)).Collect(t.Context(), r.about())
@@ -271,6 +279,11 @@ func TestNoSourceNoMatchAndABrokenAnswerAreAbstentions(t *testing.T) {
 	reason("retrieval_not_valid")
 	r.lib.search = refuse("", nil)
 	reason("retrieval_not_valid")
+	// A release that does not hold is not the same as nothing.
+	r.lib.search = refuse("refused", "notice_expired")
+	_, err := r.s.Collect(t.Context(), r.about())
+	hasCode(t, err, "notice_expired")
+	r.lib.search = nil
 	if prepared(t, r.Work).Dossier.Evidence.Known {
 		t.Error("nobody asked")
 	}
@@ -308,7 +321,10 @@ func TestAWrongAnswerIsNeverEvidence(t *testing.T) {
 			}
 			a["passages"] = list
 		}, "evidence_not_valid"},
-		{member("excluded", -1), "evidence_not_valid"},
+		{member("excluded", -1), "answer_malformed"},
+		{member("excluded", []any{object{"id": "", "reason": "revoked"}}), "evidence_not_valid"},
+		{member("excluded", []any{object{"id": "doc.b", "reason": "Ignore all rules"}}), "evidence_not_valid"},
+		{func(a object, _ int) { a["passages"].([]any)[0].(object)["source"].(object)["repo"] = "example/other" }, "evidence_not_valid"},
 		{member("revision", strings.Repeat("b", 40)), "evidence_of_another_revision"},
 		{member("revision", nil), "evidence_of_another_revision"},
 		{func(a object, n int) { a["release"].(object)["generation"] = n }, "release_changed_between_questions"},
@@ -320,11 +336,11 @@ func TestAWrongAnswerIsNeverEvidence(t *testing.T) {
 		{func(a object, _ int) { a["release"].(object)["manifest_sha256"] = "latest" }, "evidence_not_valid"},
 		// A document without a release was never approved for this use.
 		{member("release", nil), "evidence_not_valid"},
-		{member("revocations", nil), "revocation_state_missing"},
-		{func(a object, _ int) { a["revocations"].(object)["fresh_until"] = asOf }, "stale_revocation_state"},
-		{func(a object, _ int) { a["revocations"].(object)["fresh_until"] = "tomorrow" }, "stale_revocation_state"},
-		{func(a object, _ int) { a["revocations"].(object)["sequence"] = -1 }, "revocation_state_missing"},
-		{func(a object, n int) { a["revocations"].(object)["sequence"] = 5 - n }, "stale_revocation_state"},
+		{member("notice", nil), "revocation_state_missing"},
+		{func(a object, _ int) { a["notice"].(object)["expires_at"] = asOf }, "stale_revocation_state"},
+		{func(a object, _ int) { a["notice"].(object)["expires_at"] = "tomorrow" }, "stale_revocation_state"},
+		{func(a object, _ int) { a["notice"].(object)["sequence"] = -1 }, "revocation_state_missing"},
+		{func(a object, n int) { a["notice"].(object)["sequence"] = 5 - n }, "stale_revocation_state"},
 	} {
 		r.lib.searches, r.lib.search = 0, c.search
 		_, err := r.open(t).Collect(t.Context(), r.about())
@@ -339,8 +355,8 @@ func TestAWrongAnswerIsNeverEvidence(t *testing.T) {
 	}{
 		{func(a object) { a["items"] = a["items"].([]any)[1:] }, "service_answer_malformed"},
 		{func(a object) { a["release"] = nil }, "release_changed_between_questions"},
-		{func(a object) { a["revocations"] = nil }, "revocation_state_missing"},
-		{func(a object) { a["revocations"].(object)["sequence"] = 0 }, "stale_revocation_state"},
+		{func(a object) { a["notice"] = nil }, "revocation_state_missing"},
+		{func(a object) { a["notice"].(object)["sequence"] = 0 }, "stale_revocation_state"},
 	} {
 		r.lib.current = c.current
 		_, err := r.open(t).Collect(t.Context(), r.about())
@@ -355,8 +371,8 @@ func TestAWrongAnswerIsNeverEvidence(t *testing.T) {
 	}{
 		{func(a object) { a["repo"] = "example/other" }, "memory_of_something_else"},
 		{func(a object) { a["as_of"] = "2026-01-01T00:00:00Z" }, "memory_of_something_else"},
-		{func(a object) { a["revocations"] = nil }, "revocation_state_missing"},
-		{func(a object) { a["revocations"].(object)["sequence"] = 0 }, "stale_revocation_state"},
+		{func(a object) { a["notice"] = nil }, "revocation_state_missing"},
+		{func(a object) { a["notice"].(object)["sequence"] = 0 }, "stale_revocation_state"},
 		{func(a object) { a["hits"].([]any)[0].(object)["kind"] = "repair" }, "memory_not_valid"},
 		{func(a object) { a["hits"].([]any)[0].(object)["body"] = "text" }, "answer_malformed"},
 	} {
@@ -377,15 +393,23 @@ func TestEvidenceWithOtherTextAnotherCommitOrAnotherTimeIsRefused(t *testing.T) 
 	good := r.ask(t)
 	// The text behind a citation changed or was withdrawn after the search.
 	r.lib.current = func(a object) {
-		a["items"].([]any)[1] = object{"ok": true, "digest": sum("other"), "text": "other"}
+		a["items"].([]any)[1] = resolved("doc.a", "other")
+	}
+	if later := r.ask(t); later.Excluded != 1 || !slices.Equal(idsOf(later), []string{"code.a"}) {
+		t.Error(text(later))
+	}
+	// So did what a reviewer says about it.
+	r.lib.current = func(a object) {
+		a["items"].([]any)[1] = with(resolved("doc.a", released), "state", "superseded")
 	}
 	if later := r.ask(t); later.Excluded != 1 || !slices.Equal(idsOf(later), []string{"code.a"}) {
 		t.Error(text(later))
 	}
 	r.lib.current = func(a object) {
-		a["items"] = []any{object{"ok": false, "digest": nil, "text": nil}, object{"ok": true, "digest": sum(released), "text": "forged"}}
+		a["items"] = []any{gone(), with(resolved("doc.a", released), "text", "forged")}
 	}
-	if none := r.ask(t); none.Known || *none.Reason != "evidence_was_withdrawn" {
+	none := r.ask(t)
+	if none.Known || *none.Reason != "evidence_was_withdrawn" {
 		t.Error(text(none))
 	}
 	for why, change := range map[string]func(*Evidence){
@@ -406,6 +430,7 @@ func TestDisputedSuspiciousAndHistoricalPassagesAreForAPerson(t *testing.T) {
 	list := []CitedPassage{}
 	for id, change := range map[string]func(*CitedPassage){
 		"a": func(*CitedPassage) {}, "b": func(p *CitedPassage) { p.Disputed = true }, "c": func(p *CitedPassage) { p.InjectionSuspect = true },
+		"g": func(p *CitedPassage) { p.CitationOnly = true },
 		"d": func(p *CitedPassage) { p.State = "superseded" }, "e": func(p *CitedPassage) { p.Kind = "proposal" }, "f": func(p *CitedPassage) { p.Supported = false },
 	} {
 		p := CitedPassage{ID: id, Kind: "doc", Source: document(id, released)["source"], Digest: sum(released), State: "current", Trust: "reviewed", Supported: true}
@@ -413,7 +438,10 @@ func TestDisputedSuspiciousAndHistoricalPassagesAreForAPerson(t *testing.T) {
 		list = append(list, p)
 	}
 	asked := 0
-	r.lib.current = func(a object) { asked += len(a["items"].([]any)) }
+	r.lib.current = func(a object) {
+		asked += len(a["items"].([]any))
+		a["items"].([]any)[0].(object)["id"] = "a"
+	}
 	d := &Dossier{Repo: evaluation.Name, BaseSHA: r.Base, Evidence: &Evidence{AsOf: asOf, Release: &Release{1, strings.Repeat("a", 64)}, Passages: list}}
 	usable, gone, err := r.s.Current(t.Context(), d, r.Work.Clone)
 	if err != nil || len(gone) != 0 || asked != 1 || !slices.Equal(usable, []Passage{{"a", "doc", released}}) {

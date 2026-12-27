@@ -24,7 +24,7 @@ const FactsSchema = "dsi.planning-facts.v1"
 
 const maxFileBytes = 512 * 1024
 
-var never = jsre.Compile(`^(?:test/)?evaluation/|(?:^|/)(?:heldout|held-out|holdout|eval-answers|blind|node_modules|vendor)/|(?:^|/)(?:\.env|\.dev\.vars|\.npmrc|answer-key)|\.(?:pem|key|p12)$`, "i")
+var never = jsre.Compile(`^(?:test/)?evaluation/|^native/python/eval/|(?:^|/)(?:heldout|held-out|holdout|eval-answers|blind|node_modules|vendor)/|(?:^|/)(?:\.env|\.dev\.vars|\.npmrc|answer-key)|\.(?:pem|key|p12)$`, "i")
 
 // Excluded tells whether planning never reads a path. Evaluation content and secrets never reach a plan, with or without an
 // index. A different spelling is no way in.

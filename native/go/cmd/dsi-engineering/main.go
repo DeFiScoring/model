@@ -19,11 +19,12 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/planning"
 	"github.com/DeFiScoring/model/native/go/internal/repair"
+	"github.com/DeFiScoring/model/native/go/internal/telemetry"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
 // commands lists the subcommands. Each package offers its own.
-var commands = []wire.Command{githubsnapshot.Command, index.Command, planning.Command, orchestration.Command, repair.Command, engineering.Command}
+var commands = []wire.Command{githubsnapshot.Command, index.Command, planning.Command, orchestration.Command, repair.Command, engineering.Command, telemetry.Command}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,15 +59,10 @@ func run(ctx context.Context, args []string, io wire.IO) int {
 	return code
 }
 
-// report prints the typed code and detail. The text of an untyped error can hold raw input, so it stays out.
+// report prints the kind, code and detail.
 func report(io wire.IO, err error) int {
-	code := wire.ExitCode(err)
-	text := wire.CodeOf(err)
-	if text != "internal_error" {
-		text = err.Error()
-	}
-	_, _ = fmt.Fprintln(io.Err, text)
-	return code
+	_, _ = fmt.Fprintln(io.Err, wire.Line(err))
+	return wire.ExitCode(err)
 }
 
 // cliRun runs one subcommand for the dsi command (#109) and returns what it wrote. A request cannot start another serve.

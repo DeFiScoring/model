@@ -435,3 +435,16 @@ func TestACheckpointKeepsItsOwnCopy(t *testing.T) {
 	same(t, "completed", saved.Completed, want)
 	same(t, "problems", p.ResumeProblems(saved), []string{})
 }
+
+// The evaluator moved to native/python/eval. The rules of the first implementation do not know that place.
+func TestTheWholeEvaluatorIsNeverRead(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]bool{
+		"native/python/eval/README.md": true, "native/python/eval/dsi_eval/finance/README.md": true, "native/python/eval/eval-answers/a.json": true,
+		"native/python/evaluate.py": false, "native/python/dsi_intelligence/README.md": false,
+	} {
+		if Excluded(path) != want {
+			t.Error(path)
+		}
+	}
+}
