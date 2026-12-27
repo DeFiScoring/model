@@ -13,6 +13,7 @@ An assurance answer says whether dated evidence still covers the code in force. 
 | `vectors/assurance.v1.jsonl` | Register jobs and their answers. `legacy` is the old answer where this port differs on purpose | The legacy code |
 | `vectors/outputs.v1.json` | Digests of 862 whole outputs, of 16 reports and of the finality study | The legacy code |
 | `vectors/sets/*.v1.json` | Manifests of the four frozen evaluation sets | The legacy files, unchanged |
+| `vectors/alerts.v1.jsonl` | Alert rules and readings of three scenarios. Observations of four more, with the one that was the newest at eight moments | This port, `examples/alert_readings.rs`. The legacy code gives the same |
 | `family-scores.v1.json` | Recall, precision, false alarms, abstentions and delays of each of the 171 families | This port. The digest of each whole report equals the legacy one |
 
 All data is synthetic, and the answers of the evaluation sets are public. A result here is not a blind test. No setting was changed for the port.
@@ -40,7 +41,7 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | `anomalies/mutation/mutate.mjs` | Replaced by `cargo-mutants` |
 | none | `dsi-anomaly/tests/random.rs`: random damage and restarts, with an account of every record |
 
-**Open.** Three legacy tests also send alerts through the alert ledger, incidents and delivery of `src/monitoring/`. That module has no Rust version, so those parts are not translated. `alert_histories` in the port covers what the classifier itself decides about an alert.
+**`anomalies/integration/neighbours.test.mjs` is not finished.** Three of its eight tests are in `tests/neighbours.rs`. The other five also need the alert timeline, the delivery and the reads at a past time in `src/validation/`. Issue #125 has ported those to Python. `vectors/alerts.v1.jsonl` holds what they take from the classifier, and `tests/alert_vectors.rs` fails when it changes. The old JavaScript gives the same readings, observations and reads for all seven lines. The Python tests that read the file are still to come, so `parity/113.json` does not claim this file yet.
 
 ## Differences from the legacy code
 
