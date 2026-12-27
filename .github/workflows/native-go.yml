@@ -46,6 +46,11 @@ jobs:
           go vet ./...
           (cd ../../contracts && test -z "$(gofmt -l .)" && go vet ./...)
           go build ./...
+      # Ubuntu forbids it to normal users. Without it the repair workflow runs code with a network and says so, and its recorded reports differ.
+      - name: Allow the namespaces that isolate the code under repair
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -rnpf --kill-child true
       - name: Test with the race detector and without a network
         run: |
           # Only loopback exists in this network, so a test cannot reach a real service.
