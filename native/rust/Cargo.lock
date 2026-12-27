@@ -117,6 +117,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-finance"
+version = "0.1.0"
+dependencies = [
+ "dsi-contracts",
+ "dsi-replay",
+ "num-bigint",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "dsi-replay"
 version = "0.1.0"
 dependencies = [
