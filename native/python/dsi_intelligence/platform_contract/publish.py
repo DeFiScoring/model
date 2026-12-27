@@ -11,6 +11,7 @@ from ..core.errors import DsiError
 from ..core.times import iso, utc_ms
 from ..workflows import bundle
 from ..workflows.calculation import chain_of, periods_of, source_id_of
+from ..workflows.flow import REPORT as WORKFLOW_REPORT
 from .contract import PARTS, check_request, check_result, digest_of_request, refuse_as
 
 Json = dict[str, Any]
@@ -38,6 +39,9 @@ def _open(root: Path, id: str) -> dict[str, bytes]:
 
 def _public(report: Json, evidence: Sequence[Json]) -> None:
     """One passage that is not public closes the whole report. A gap in it would tell that the passage exists."""
+    if report["schema"] != WORKFLOW_REPORT:
+        # The contract has no form for the result of a profile yet.
+        raise NotAvailable("report_form_not_offered")
     if report["status"] not in ("answered", "abstained") or report["calculation"] is None:
         raise NotAvailable("report_has_no_result")
     if report["qualification"]["data"] != "synthetic":

@@ -13,15 +13,16 @@ from ..core.options import parse
 NAME = "workflow"
 SUMMARY = (
     "One protocol question over approved research and one exact calculation, for development: "
-    "workflow run REQUEST.json --cohort FILE --calculator FILE [--website DIR] [--knowledge FILE] [--exclusion FILE] "
+    "workflow run REQUEST.json --cohort FILE (--calculator FILE | --domain-tools FILE) [--website DIR] [--knowledge FILE] [--exclusion FILE] "
     "[--backend FILE] [--authority FILE] [--json]"
     " | workflow verify ID [--json]"
-    " | workflow replay ID --calculator FILE [--website DIR] [--knowledge FILE] [--exclusion FILE] [--json]"
+    " | workflow replay ID (--calculator FILE | --domain-tools FILE) [--website DIR] [--knowledge FILE] [--exclusion FILE] [--json]"
 )
 _SOURCES = ("website", "knowledge", "exclusion")
+_PROGRAMS = ("calculator", "domain-tools")
 _OPTIONS = {
-    "run": ({"cohort", "calculator"}, {*_SOURCES, "backend", "authority", "json"}), "verify": (set(), {"json"}),
-    "replay": ({"calculator"}, {*_SOURCES, "json"}),
+    "run": ({"cohort"}, {*_SOURCES, *_PROGRAMS, "backend", "authority", "json"}), "verify": (set(), {"json"}),
+    "replay": (set(), {*_SOURCES, *_PROGRAMS, "json"}),
 }
 
 
