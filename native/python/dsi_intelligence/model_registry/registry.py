@@ -199,6 +199,11 @@ class Registry:
         out += [why] if why else []
         return (None, out) if out else (newest["statement"], [])
 
+    @staticmethod
+    def _until(records: list[Json], m: Model) -> str | None:
+        """The latest end that a record names. Whether the record holds is said by run_refusals."""
+        return max((r["statement"]["expires_at"] for r in records if r["statement"]["profile"] == m.digest), key=lambda t: utc_ms(t) or 0, default=None)
+
     def status(self, at: str) -> Json:
         """For people and for other programs. It opens no connection to a model and starts nothing."""
         rows = []
@@ -206,6 +211,11 @@ class Registry:
             run, kinds = self.run_refusals(m, at), {k: self.qualification(m, k, at) for k in m.profile["tasks"]}
             rows.append({
                 "id": m.id, "kind": m.kind, **m.identity(), "synthetic": m.synthetic, "family": m.weights["family"], "dialect": m.runtime["dialect"],
+                "admitted_until": self._until(self.catalogue.admissions, m),
+                "qualifications": {
+                    k: {"version": st["version"], "expires_at": st["expires_at"], "scope": st["scope"], "evidence": st["evidence"]}
+                    for k, (st, _) in kinds.items() if st is not None
+                },
                 "may_run_in_trial": not run, "run_refusals": run, "qualified": {k: s is not None for k, (s, _) in kinds.items()},
                 "qualification_refusals": {k: why for k, (_, why) in kinds.items() if why},
             })

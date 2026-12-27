@@ -1,0 +1,11 @@
+{
+ "schema": "dsi.corpus-summary.v1",
+ "id": "invented-corpus",
+ "digest": "348833197420c5660d43433461a97fb62a0689c7ab8a98e4954ac49a0aa7735e",
+ "synthetic": false,
+ "items": 160,
+ "purpose": "evaluation",
+ "rights_checked_at": "2026-12-20T00:00:00Z",
+ "rights_expire_at": "2027-06-01T00:00:00Z",
+ "withdrawn": false
+}
