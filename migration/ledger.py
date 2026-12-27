@@ -134,6 +134,7 @@ def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Ro
         yield "no claim document of this issue"
         return
     issue = document["issue"]
+    removed = not any(is_script(p) for p in index if not p.startswith(NEW))
     for number, claim in enumerate(document.get("claims", [])):
         at = f"claim {number}"
         state, native, tests = claim.get("state"), claim.get("native", []), claim.get("tests", [])
@@ -151,6 +152,9 @@ def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Ro
             yield f"{at}: not tracked: {', '.join(map(str, missing))}"
             continue
         for path, blob in claim["legacy"].items():
+            if path not in files and removed:
+                # It came after the inventory, so after the removal only this claim still names it.
+                files[path] = Row(issue, None, removed_later=True)
             row = files.get(path)
             if row is None or row.issue != issue:
                 yield f"{at}: {path} does not belong to issue {issue}"

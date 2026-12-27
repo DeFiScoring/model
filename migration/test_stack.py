@@ -18,6 +18,7 @@ from combine import LOCK, ancestry, combine, git, overlaps  # noqa: E402
 from dsi_wire import digest  # noqa: E402
 from graph import StackError, build_manifest, from_github, manifest_problem, stale_reasons, topological  # noqa: E402
 from joints import COMMANDS, joints  # noqa: E402
+from removal import left_behind  # noqa: E402
 from report import CHECKS, SCENARIOS, SHOWN_BY, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
 from scenarios import commit, every  # noqa: E402
 
@@ -342,6 +343,13 @@ class TreeTest(unittest.TestCase):
             for name, tag in (("a", "//go:build authority"), ("b", "//go:build race"), ("c", "package x")):
                 (place / f"{name}_test.go").write_text(tag + body.replace("TestB", f"Test{name.upper()}"))
             self.assertEqual(checks.service_tests(Path(folder)), ["TestA"])
+
+    def test_a_workflow_that_needs_a_removed_file_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder) / "r"
+            lines = ["node-version-file: .nvmrc", "run: node --test 'test/**/*.test.mjs' # .nvmrc", "run: cat 'native/**/package.json' # .nvmrc", "name: package"]
+            commit(repo, {".github/workflows/ci.yml": "\n".join(lines), "native/x/package.json": "{}"})
+            self.assertEqual([x.split(":")[1] for x in left_behind(repo, [".nvmrc", "package.json", "test/a/b.test.mjs"])], ["1", "2"])
 
     def test_a_changed_harness_is_noticed(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
