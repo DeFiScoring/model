@@ -58,7 +58,7 @@ go run ./cmd/dsi-exercise operations evaluate --authority test --random 100 --wo
 
 - **Authority:** the evaluations use a stand-in. The real service has no operation for the ten simulated effects, so with it the first one stops for a person.
 - **Isolated execution (#115):** the code under repair runs in a normal process.
-- **Python:** citations come from the real service. Search with text, memory and patch proposals have no method there. The correct patches in the workflows are supplied, not made by a model.
+- **A model:** search with text, reviewed memory and patch proposals work with the real Python service and the real authority, on synthetic data and with a scripted model server. No real model has written a patch, and no command connects one. The correct patches in the workflows are supplied.
 
 ## Stored data
 
