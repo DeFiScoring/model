@@ -51,20 +51,27 @@ Only a person decides this. All of these come first:
 
 - [ ] `python3 migration/ledger.py --complete` passes: every file, command and store is ported or retired, and someone other than the author has reviewed it.
 - [ ] Every open pull request with JavaScript is merged and ported, or closed.
-- [ ] The native checks in CI cover what `Check`, `Isolation` and `Website lock` cover. An administrator has made them required.
+- [ ] An administrator has made all checks required on `main` that `REQUIRED` in `migration/cutover.py` names. The old `Check` ran every test. Now each language has its own check, so one that is not required protects nothing.
 - [ ] An independent person has repeated the installation, the move of the data and the way back.
 - [ ] The owner has approved the cutover in writing on #110.
 
+This names what is still missing. It cannot see the approval of a person:
+
+```
+python3 migration/cutover.py ready --repo DeFiScoring/model
+```
+
 Then, in one pull request without any other change:
 
-1. Remove every JavaScript file, `package.json`, `package-lock.json`, `.npmrc`, `.nvmrc` and `eslint.config.mjs`.
-2. Remove the Node steps in `.github/workflows/ci.yml` and the comparisons with the JavaScript version. Keep the names of the required checks, or a missing check blocks every pull request.
-3. Change `AGENTS.md`, `README.md` and the guides to the native commands.
-4. `python3 migration/check_legacy.py --cutover` passes.
+1. Run `python3 migration/cutover.py apply --repo DeFiScoring/model`. It refuses while something is missing. It removes every JavaScript file, `package.json`, `package-lock.json`, `.npmrc`, `.nvmrc` and `eslint.config.mjs`. In `ci.yml` it replaces `Check`, `Isolation` and `Website lock` with the jobs in [`migration/cutover.yml`](../../migration/cutover.yml), which have the same names and need no Node. It commits nothing.
+2. Rewrite `AGENTS.md`, `README.md` and the other documents that it names.
+3. `python3 migration/check_legacy.py --cutover` passes.
+
+The comparisons with JavaScript go on. They use a separate checkout of the last JavaScript version, and need Node only in CI.
 
 `native/typescript` keeps its own package files. It is optional, and nothing else needs it.
 
-**Rehearse it.** This removes JavaScript in a temporary copy, runs `dsi` with only Git beside it, and restores everything:
+**Rehearse it.** This makes the same change in a temporary copy, runs `dsi` with only Git beside it, and restores everything:
 
 ```
 python3 migration/rehearse.py --dsi DIR/bin/dsi

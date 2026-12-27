@@ -18,10 +18,11 @@ from combine import LOCK, ancestry, combine, foreign, git, overlaps  # noqa: E40
 from dsi_wire import digest  # noqa: E402
 from graph import StackError, build_manifest, from_github, manifest_problem, stale_reasons, topological  # noqa: E402
 from joints import COMMANDS, joints  # noqa: E402
-from removal import left_behind  # noqa: E402
 from report import CHECKS, SCENARIOS, SHOWN_BY, TESTS, blockers, regressions, report_problem, seal  # noqa: E402
 from scenarios import commit, every  # noqa: E402
 from services import service_tests  # noqa: E402
+
+from cutover import left_behind  # noqa: E402
 
 REPO = "example/stack"
 NINE = "9" * 40
