@@ -17,6 +17,7 @@ dsi-authority = { path = "../dsi-authority" }
 dsi-contracts.workspace = true
 dsi-policy = { path = "../dsi-policy" }
 getrandom.workspace = true
+regex.workspace = true
 rustix = { workspace = true, features = ["event", "fs", "mount", "system"] }
 serde_json.workspace = true
 sha2.workspace = true

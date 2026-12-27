@@ -14,14 +14,30 @@ use dsi_contracts::process::Request;
 use dsi_policy::paths::check_relative_path;
 use dsi_policy::policy::Policy;
 use dsi_policy::shapes::{as_count, has_exact_keys, is_digest, is_id};
+use regex::RegexSet;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 /// The most of each output stream. With the largest set of changes, an answer then always fits into one message.
 pub const OUTPUT_BYTES: i64 = 262_144;
-/// Folders with answers that no agent may see, whatever the host says.
-const PROTECTED: [&str; 5] = ["heldout", "held-out", "holdout", "eval-answers", "blind"];
+/// Paths with evaluation cases or answers. The Go and Python readers leave out the same ones.
+const EVALUATION: [&str; 5] = [
+    r"(^|/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?|answers|answer[-_]keys?)/",
+    r"(^|/)answer-key(?u:[^/])*$",
+    r"(^|/)(answer_keys?|eval[-_]answers)((?u-i:[^/a-zA-Z])(?u:[^/])*)?$",
+    r"(^|/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?[0-9]+|sets?|data|cases?)/",
+    r"^tools/intel/(bench|replay/data)/",
+];
+/// Whether no job may see this path, whatever the host says. Only `docs/evaluation/` is open, because it describes the method.
+#[allow(clippy::expect_used)] // Fixed patterns, and a test uses each of them.
+#[must_use]
+pub fn is_evaluation(path: &str) -> bool {
+    static ALL: OnceLock<RegexSet> = OnceLock::new();
+    let all = ALL.get_or_init(|| RegexSet::new(EVALUATION.map(|p| format!("(?i-u){p}"))).expect("fixed patterns"));
+    all.is_match(path.strip_prefix("docs/evaluation/").unwrap_or(path))
+}
 const KEYS: [&str; 12] = ["session", "actor", "task_id", "purpose", "lease", "base_sha", "tree_digest", "changes", "argv", "cwd", "limits", "return_changes"];
 
 fn malformed() -> DsiError {
@@ -79,7 +95,7 @@ impl<'a> Service<'a> {
     }
     fn is_left_out(&self, path: &str) -> bool {
         let below = |f: &String| path.strip_prefix(f.as_str()).is_some_and(|r| r.is_empty() || r.starts_with('/'));
-        path.split('/').any(|p| PROTECTED.contains(&p.to_ascii_lowercase().as_str())) || self.left_out.iter().any(below)
+        is_evaluation(path) || self.left_out.iter().any(below)
     }
 
     /// Answers one message.
