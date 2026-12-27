@@ -76,6 +76,9 @@ func good() map[string]func(object) object {
 		"lease.accept":    word(object{"accepted": true, "audit_id": "audit.1"}),
 		"lease.release":   word(object{"released": true, "audit_id": "audit.1"}),
 		"decision.verify": func(in object) object { return ruling(in["request"].(object)) },
+		"decision.objection": func(in object) object {
+			return changed(ruling(in["request"].(object)), []string{"decision", "outcome"}, func(o object, k string) { o[k] = "deny" })
+		},
 		"operation.begin": func(in object) object {
 			return object{"state": "started", "ticket": object{"op_key": opKey, "attempt": 1, "token": "t", "deadline": morning + 1000}, "accepted": ruling(in["request"].(object))}
 		},
@@ -115,17 +118,21 @@ var (
 
 // every asks each command of the service once, by the method that uses it.
 var every = map[string]func(context.Context, Remote) error{
-	"status":             func(ctx context.Context, r Remote) error { _, err := r.Halted(ctx); return err },
-	"session.open":       func(ctx context.Context, r Remote) error { _, err := r.Open(ctx, opening); return err },
-	"authorize":          func(ctx context.Context, r Remote) error { _, err := r.Authorize(ctx, action); return err },
-	"redeem":             func(ctx context.Context, r Remote) error { _, err := r.Authorize(ctx, action); return err },
-	"check":              func(ctx context.Context, r Remote) error { return r.Check(ctx, grant) },
-	"settle":             func(ctx context.Context, r Remote) error { return r.Settle(ctx, grant, Usage{1, 2, 0, 3}) },
-	"lease.acquire":      func(ctx context.Context, r Remote) error { _, err := r.Acquire(ctx, leased); return err },
-	"lease.renew":        func(ctx context.Context, r Remote) error { _, err := r.Renew(ctx, right, 2000); return err },
-	"lease.accept":       func(ctx context.Context, r Remote) error { return r.Accept(ctx, right) },
-	"lease.release":      func(ctx context.Context, r Remote) error { return r.Release(ctx, right) },
-	"decision.verify":    func(ctx context.Context, r Remote) error { _, err := r.Verify(ctx, wanted, object{}); return err },
+	"status":          func(ctx context.Context, r Remote) error { _, err := r.Halted(ctx); return err },
+	"session.open":    func(ctx context.Context, r Remote) error { _, err := r.Open(ctx, opening); return err },
+	"authorize":       func(ctx context.Context, r Remote) error { _, err := r.Authorize(ctx, action); return err },
+	"redeem":          func(ctx context.Context, r Remote) error { _, err := r.Authorize(ctx, action); return err },
+	"check":           func(ctx context.Context, r Remote) error { return r.Check(ctx, grant) },
+	"settle":          func(ctx context.Context, r Remote) error { return r.Settle(ctx, grant, Usage{1, 2, 0, 3}) },
+	"lease.acquire":   func(ctx context.Context, r Remote) error { _, err := r.Acquire(ctx, leased); return err },
+	"lease.renew":     func(ctx context.Context, r Remote) error { _, err := r.Renew(ctx, right, 2000); return err },
+	"lease.accept":    func(ctx context.Context, r Remote) error { return r.Accept(ctx, right) },
+	"lease.release":   func(ctx context.Context, r Remote) error { return r.Release(ctx, right) },
+	"decision.verify": func(ctx context.Context, r Remote) error { _, err := r.Verify(ctx, wanted, object{}); return err },
+	"decision.objection": func(ctx context.Context, r Remote) error {
+		_, err := r.Objection(ctx, wanted, object{})
+		return err
+	},
 	"operation.begin":    func(ctx context.Context, r Remote) error { _, err := r.Begin(ctx, wanted, object{}); return err },
 	"operation.confirm":  func(ctx context.Context, r Remote) error { return r.Ready(ctx, ticket) },
 	"operation.check":    func(ctx context.Context, r Remote) error { return r.Ready(ctx, ticket) },
@@ -217,6 +224,7 @@ func TestAnAnswerAboutSomethingElseIsARefusal(t *testing.T) {
 		{"lease.acquire", "fencing_token", 0, "lease_for_something_else"}, {"lease.acquire", "expires_at", morning, "lease_expired"}, {"lease.renew", "expires_at", morning, "lease_expired"},
 		{"lease.accept", "accepted", false, "answer_malformed"}, {"check", "active", false, "answer_malformed"}, {"operation.confirm", "confirmed", false, "answer_malformed"},
 		{"decision.verify", "decision.subject", object{"kind": "patch", "digest": opKey}, "ruling_for_something_else"}, {"decision.verify", "reviewer", "reviewer.two", "ruling_for_something_else"},
+		{"decision.objection", "decision.outcome", "allow", "ruling_for_something_else"}, {"decision.objection", "reviewer", "reviewer.two", "ruling_for_something_else"},
 		{"operation.begin", "accepted.reviewer", "reviewer.two", "ruling_for_something_else"}, {"operation.begin", "state", "granted", "answer_malformed"}, {"operation.reconcile", "wait", true, "answer_malformed"},
 	} {
 		r, p := remote(t, nil)
@@ -308,7 +316,7 @@ func TestWhatTheServiceIsAsked(t *testing.T) {
 		"status": {}, "check": {"grant_id": "grant.1"}, "settle": {"grant_id": "grant.1", "usage": object{"calls": 1, "bytes": 2, "tokens": 0, "wall_ms": 3}},
 		"lease.acquire": {"session": "token-of-the-session", "worktree_id": "wt.1", "base_sha": strings.Repeat("a", 40), "ttl_ms": 1000}, "lease.accept": held, "lease.release": held,
 		"lease.renew":     {"session": "token-of-the-session", "worktree_id": "wt.1", "fencing_token": 7, "ttl_ms": 2000},
-		"decision.verify": {"request": wanted, "envelope": object{}}, "operation.begin": {"request": wanted, "envelope": object{}, "asks": true},
+		"decision.verify": {"request": wanted, "envelope": object{}}, "decision.objection": {"request": wanted, "envelope": object{}}, "operation.begin": {"request": wanted, "envelope": object{}, "asks": true},
 		"operation.confirm": {"ticket": ticket}, "operation.check": {"ticket": ticket}, "operation.finish": {"ticket": ticket, "state": "done", "result_digest": nil, "code": nil},
 		"operation.outcome": {"request": wanted}, "operation.standing": {"request": wanted}, "operation.reconcile": {"op_key": opKey, "found": "done", "by": "host.one"},
 	} {

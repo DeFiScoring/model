@@ -183,8 +183,19 @@ func TestReviewsWithTheRealService(t *testing.T) {
 	q.Epoch = 2
 	after := judge(code, objection)
 	equal(t, []any{after.Status, len(after.Accepted), len(after.Objections)}, []any{"rejected", 0, 1})
+
+	// A halt and a restart of the authority end approvals, too. An objection still holds, also one whose time was not over.
+	q.Epoch = 1
+	fresh := s.sign(q, servicetest.By{Actor: servicetest.Security, Decision: servicetest.Object{"outcome": "deny", "reason": "defect_found"}})
+	s.w.Halt()
+	s.w.Resume()
+	for _, e := range []any{objection, fresh} {
+		after = judge(s.sign(q, servicetest.By{Actor: servicetest.Reviewer}), guard, e)
+		equal(t, []any{after.Status, len(after.Accepted), len(after.Objections)}, []any{"rejected", 1, 1})
+	}
+	equal(t, judge(fresh, forged, s.sign(q, servicetest.By{Actor: servicetest.Security})).Status, "pending") // the same reviewer, after the restart
 	s.w.Revoke("actor", servicetest.Security.ID)
-	equal(t, len(judge(objection).Objections), 0)
+	equal(t, len(judge(objection, fresh).Objections), 0)
 }
 
 // The real policy has no operation for the effects of the lifecycle, so the first one stops the workflow for a person.

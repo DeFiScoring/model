@@ -524,6 +524,7 @@ func TestAStopDuringAStepOfARealRun(t *testing.T) {
 		code string
 	}{
 		"halt": {(*servicetest.World).Halt, "halted"}, "announced": {(*servicetest.World).Announce, "halted"}, "revoked": {func(w *servicetest.World) { w.Revoke("actor", modelWriter.ID) }, "actor_revoked"},
+		"key revoked": {func(w *servicetest.World) { w.Revoke("signing-key", "key-"+modelWriter.ID) }, "session_key_revoked"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

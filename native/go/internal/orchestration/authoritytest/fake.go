@@ -199,6 +199,11 @@ func (f *Fake) Verify(ctx context.Context, q bridge.DecisionRequest, envelope an
 	return f.rule(q, envelope)
 }
 
+// Objection answers with Rule.
+func (f *Fake) Objection(ctx context.Context, q bridge.DecisionRequest, envelope any) (bridge.Ruling, error) {
+	return f.Verify(ctx, q, envelope)
+}
+
 func keyOf(q bridge.DecisionRequest) string {
 	return wire.MustDigest([]any{q.Operation, q.Task, q.Repo, q.Revision, q.InputDigest, q.PatchDigest})
 }
