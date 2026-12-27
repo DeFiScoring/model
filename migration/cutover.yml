@@ -1,0 +1,76 @@
+# The three oldest checks after the removal of JavaScript. `cutover.py` puts them into ci.yml in place of the jobs with the same key.
+# Their names stay, because main can require them. The tests of each language run in the workflows of that language.
+jobs:
+  # A pull request that brings JavaScript back fails here, and so does a claim in the ledger that nobody reviewed.
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before any code of the branch runs, because a committed package can replace the one that the checks use.
+      - name: Refuse committed packages
+        shell: bash
+        run: |
+          if git ls-files | grep -iE '(^|/)node_modules(/|$)'; then exit 1; fi
+      - name: Refuse JavaScript and open claims
+        run: |
+          python3 -m unittest discover -s migration -p 'test_*.py'
+          python3 migration/check_legacy.py --cutover
+          python3 migration/ledger.py --complete
+      - name: Lint and test the core, and check who owns each file
+        run: |
+          cd native/rust
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --no-fail-fast
+          cd ../..
+          native/rust/target/debug/dsi ownership
+
+  # The jail needs root. The feature makes a machine that cannot run it fail, so nothing is skipped without a word.
+  # This job has no secret, a read-only token that is not stored, and no cache that root could write to.
+  isolation:
+    name: Isolation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PACKAGES: -p dsi-isolation -p dsi-review -p dsi-recovery --features dsi-isolation/jail-tests,dsi-review/jail-tests,dsi-recovery/jail-tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the isolation, review and recovery tests as root
+        shell: bash
+        working-directory: native/rust
+        run: |
+          cargo test --locked --release $PACKAGES --no-run
+          # This machine is thrown away.
+          sudo env -i PATH="$PATH" HOME=/root CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_NET_OFFLINE=true \
+            cargo test --locked --release $PACKAGES --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/jail.txt"
+          grep -qE '^test result: ok\. [1-9]' "$RUNNER_TEMP/jail.txt"
+          for name in every_probe_passes_here_and_nothing_is_left patches_that_try_to_cheat_fail a_stop_under_load_ends_every_job_and_nothing_is_handed_over; do
+            grep -q "test $name ... ok" "$RUNNER_TEMP/jail.txt"
+          done
+          if grep -E '^test result: .* [1-9][0-9]* (failed|ignored|filtered out)' "$RUNNER_TEMP/jail.txt"; then exit 1; fi
+
+  compatibility:
+    name: Website lock
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Anonymous, read-only, no checkout. Commits come from the reviewed map.
+      - name: Fetch pinned website objects
+        shell: bash
+        run: |
+          git clone --quiet --bare https://github.com/DeFiScoring/website "$RUNNER_TEMP/website.git"
+          python3 -c 'import json; print(*(p["head"] for p in json.load(open("compat/int-map.v1.json"))["pull_requests"]), sep="\n")' \
+            | xargs git -C "$RUNNER_TEMP/website.git" fetch --quiet origin
+      - name: Rebuild the lock and compare it byte for byte
+        run: cargo run --quiet --locked --manifest-path native/rust/Cargo.toml --bin dsi -- compat verify --website "$RUNNER_TEMP/website.git"

@@ -81,6 +81,22 @@
     {
       "state": "ported",
       "legacy": {
+        "test/domain/anomalies/integration/neighbours.test.mjs": "9d400f34b869e2b4f3dcd9df394e04cc22defe26"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/src/adapters.rs",
+        "native/python/eval/dsi_eval/monitoring/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/neighbours.rs",
+        "native/rust/crates/dsi-anomaly/tests/alert_vectors.rs",
+        "native/python/eval/tests/monitoring/test_alert_vectors.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
         "test/domain/anomalies/boundaries.test.mjs": "8a2f3113a05858f3aba4b9f523db745479036a00",
         "test/domain/anomalies/classify.test.mjs": "bd1ba24cacdba31c4cdcb38f9f6ccaca6321a51f",
         "test/domain/anomalies/engine.test.mjs": "166f71db8a74c532bf8f9b42b7efbe308b233c3f",

@@ -3,8 +3,8 @@
 A case shows what the code does with an answer. It does not show that a user met it. `before` is website main of
 2026-12-25, where the gaps were found. `current` is main later on 2026-12-26 (`d740b725`), with the corrected alert check.
 
-The arithmetic of Compound III and Morpho Blue is not written here a second time. The caller passes a `LendingReference`.
-Until the native lending engine is connected there is none, and the answer is `unavailable`.
+The arithmetic of Compound III and Morpho Blue is not written here a second time. The caller passes a `LendingReference`,
+which is the Rust library behind `native_lending.py`. Without one the answer is `unavailable`.
 """
 
 from __future__ import annotations

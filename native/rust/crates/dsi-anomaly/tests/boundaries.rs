@@ -255,3 +255,43 @@ fn draws_and_levels_have_known_answers() {
     assert_eq!(again.digest, started_with(&x, &json!({})).calibration.digest);
     assert_eq!(tick(0), x.start.ms);
 }
+#[test]
+fn a_report_from_far_ahead_that_the_clock_has_passed_confirms_nothing() {
+    let x = base();
+    let jump = Config::default().jump_ticks * TICK;
+    let o = first(&x);
+    let row = |ms: i64, provider: &str, id: &str| {
+        let upstream = common::providers(&[provider])[0].1;
+        let y = Observation { id: id.into(), provider: provider.into(), upstream: Some(upstream.into()), block: None, ..o.clone() };
+        checked(&Draft::Observation(timed(y, START.ms + ms, START.ms + ms, START.ms + ms)))
+    };
+    let mut e = started(&keep(&x, |r| r.known() <= START.ms)).engine;
+    e.push(row(jump + 1, "feed.b", "x.1")).unwrap();
+    // Two ordinary steps bring the clock past the first report.
+    e.push(row(jump, "feed.a", "x.2")).unwrap();
+    e.push(row(2 * jump, "feed.a", "x.3")).unwrap();
+    let decided = e.decided();
+    e.push(row(4 * jump, "feed.c", "x.4")).unwrap();
+    assert_eq!(e.decided(), decided, "one source alone");
+    e.push(row(4 * jump, "feed.b", "x.5")).unwrap();
+    assert!(e.decided().ms > decided.ms, "the second one confirms the new report and not the old one");
+}
+#[test]
+fn the_same_record_again_is_counted_and_an_engine_names_all_that_it_said() {
+    let x = base();
+    let mut s = started(&x);
+    let r = checked(&Draft::Observation(first(&x)));
+    assert_eq!(s.engine.push(r.clone()).unwrap(), Pushed::Accepted);
+    assert_eq!([s.engine.push(r.clone()).unwrap(), s.engine.push(r).unwrap()], [Pushed::Repeat, Pushed::Repeat]);
+    assert_eq!(s.engine.stats().repeats, 2);
+    let before = s.engine.digest().to_owned();
+    s.engine.advance(at(3)).unwrap();
+    assert_eq!((before.len(), s.engine.digest().len()), (64, 64));
+    assert_ne!(before, s.engine.digest());
+}
+#[test]
+fn a_setting_may_be_as_large_as_two_to_the_thirtieth() {
+    let with = |n: i64| Config::read(&json!({ "fixed_ppm": n }));
+    assert_eq!(with(1 << 30).unwrap().fixed_ppm, 1 << 30);
+    assert_eq!(with((1 << 30) + 1).unwrap_err().code, "bad_setting");
+}

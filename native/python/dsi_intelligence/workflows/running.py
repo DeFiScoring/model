@@ -1,0 +1,131 @@
+"""What `dsi-intelligence workflow` does after its options are read."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import platform
+import signal
+import sys
+from collections.abc import Callable, Mapping
+from contextlib import suppress
+from pathlib import Path
+from typing import Any
+
+from ..approvals.worker import open_sessions
+from ..assistant.ask import render
+from ..assistant.backend import create_backend
+from ..assistant.sources import open_sources, read_json
+from ..core.cancel import CancelToken
+from ..core.canonical import loads, pretty
+from ..core.errors import EXIT, fail
+from ..core.git import commit_time, resolve_commit
+from ..core.state import store_dir
+from ..core.strict import parse
+from ..core.times import iso
+from ..retrieval.retriever import DEFAULTS as RETRIEVER
+from ..telemetry.command import switch_file
+from . import bundle
+from .calculation import AnomalyReplay
+from .flow import Parts, Replay, Tape, run_workflow
+from .request import MAX_COHORT, check_request
+
+Json = dict[str, Any]
+_EXIT = {"answered": "ok", "abstained": "abstained", "refused": "refused", "failed": "unavailable", "cancelled": "failed"}
+
+
+def _file(name: str, most: int, code: str) -> bytes:
+    try:
+        with open(name, "rb") as f:
+            data = f.read(most + 1)
+    except OSError:
+        fail("usage", code)
+    return data if len(data) <= most else fail("refused", code)
+
+
+def _parts(r: Json, given: Mapping[str, Any], *, env: Mapping[str, str], clock: Callable[[], float]) -> Parts:
+    clone = given.get("website") or env.get("DSI_WEBSITE_REPO")
+    if not clone:
+        fail("usage", "website_clone_required", "pass --website DIR or set DSI_WEBSITE_REPO")
+    if resolve_commit(clone, r["revision"]) != r["revision"]:
+        fail("drift", "unknown_revision")
+
+    def source_at(now: str) -> Any:
+        return open_sources(
+            clone=clone, repo=r["repo"], revision=r["revision"], release=r["release"], exclusion_file=given.get("exclusion"),
+            knowledge_file=given.get("knowledge"), env=env, clock=clock, now=now)
+
+    environment = {"platform": sys.platform, "runtime": f"python {platform.python_version()}", "isolation": "none", "network": "unverified"}
+    return Parts(source_at, AnomalyReplay(os.path.abspath(given["calculator"])), iso(commit_time(clone, r["revision"])), environment, RETRIEVER)
+
+
+def _show(id: str, files: Mapping[str, bytes], io: Any, *, json: bool) -> int:
+    report = loads(files["report.json"])
+    if json:
+        io.out(pretty({"bundle": id, "report": report}))
+    else:
+        steps = "".join(f"  {s['step']}: {s['status']}{f' ({s["code"]})' if s['code'] else ''}\n" for s in report["steps"])
+        io.out(f"{report['status']}: {report['reason']}\n{steps}")
+        if report["answer"]:
+            io.out(render(report["answer"]))
+        io.out(f"This is an unqualified development run on synthetic data. It authorizes nothing.\nbundle {id}\n")
+    return EXIT[_EXIT[report["status"]]]
+
+
+async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str, str], clock: Callable[[], float], provider: Any) -> int:
+    r = check_request(parse(_file(name, 1024 * 1024, "unreadable_request")))
+    cohort, root = _file(given["cohort"], MAX_COHORT, "unreadable_cohort"), store_dir("receipts", env) / "workflows"
+    if given.get("authority") and not given.get("backend"):
+        fail("usage", "authority_needs_a_backend")
+    config = read_json(given["backend"], "bad_backend_file") if given.get("backend") else None
+    if config is not None and not isinstance(config, dict):
+        fail("usage", "bad_backend_file")
+    sessions = open_sessions(given["authority"]) if given.get("authority") else None
+    parts = _parts(r, given, env=env, clock=clock)
+    backend = None if config is None else create_backend(
+        config, switch_file=switch_file(env), state_dir=store_dir("attempts", env), provider=provider, sessions=sessions)
+    token, loop = CancelToken(), asyncio.get_running_loop()
+    try:
+        # Signals are only for the main thread. Elsewhere the caller cancels.
+        with suppress(RuntimeError, ValueError):
+            for s in (signal.SIGINT, signal.SIGTERM):
+                loop.add_signal_handler(s, token.cancel)
+        files = await run_workflow(r, cohort, parts=parts, tape=Tape(lambda: iso(clock()), backend.infer if backend else None), signal=token)
+    finally:
+        with suppress(RuntimeError, ValueError):
+            for s in (signal.SIGINT, signal.SIGTERM):
+                loop.remove_signal_handler(s)
+        if backend:
+            backend.close()
+        for code in dict.fromkeys(sessions.refusals if sessions else ()):
+            io.err(f"authority: {code}\n")
+    return _show(bundle.save(root, files), files, io, json=bool(given.get("json")))
+
+
+async def _replay(id: str, given: Mapping[str, Any], io: Any, *, root: Path, env: Mapping[str, str], clock: Callable[[], float]) -> int:
+    old = bundle.read(root, id)
+    r, tape = check_request(loads(old["request.json"])), Replay(loads(old["record.json"]))
+    if loads(old["report.json"])["status"] in ("cancelled", "failed"):
+        fail("refused", "run_did_not_finish")
+    files = await run_workflow(r, old["cohort.json"], parts=_parts(r, given, env=env, clock=clock), tape=tape)
+    report, differs = loads(files["report.json"]), sorted(n for n in {*old, *files} if old.get(n) != files.get(n))
+    result = {"bundle": id, "same": not differs, "differs": differs, "status": report["status"], "reason": report["reason"]}
+    if given.get("json"):
+        io.out(pretty(result))
+    else:
+        io.out(f"same report\nbundle {id}\n" if not differs else f"another report: {report['status']}, {report['reason']}\ndiffers: {', '.join(differs)}\n")
+    return EXIT["drift" if differs else "ok"]
+
+
+async def act(
+    action: str, name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str, str], clock: Callable[[], float], provider: Any = None,
+) -> int:
+    root = store_dir("receipts", env) / "workflows"
+    if action == "run":
+        return await _run(name, given, io, env=env, clock=clock, provider=provider)
+    if action == "replay":
+        return await _replay(name, given, io, root=root, env=env, clock=clock)
+    files = bundle.read(root, name)
+    report = loads(files["report.json"])
+    io.out(pretty({"bundle": name, "whole": True, "status": report["status"]}) if given.get("json") else f"whole: {len(files)} files, {report['status']}\n")
+    return EXIT["ok"]

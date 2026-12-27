@@ -115,6 +115,12 @@ fn wrong_invented_and_inexact_values_block_the_report() {
     assert_eq!(blocked(|_| Ok(json!({"state": "abstained"}))), both("abstention_without_reason"));
     assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "Grade A"}))), both("abstention_without_reason"));
     assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "a".repeat(81)}))), both("abstention_without_reason"));
+    assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": ""}))), both("abstention_without_reason"));
+    assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "1a"}))), both("abstention_without_reason"));
+    assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "_a"}))), both("abstention_without_reason"));
+    assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "aB"}))), both("abstention_without_reason"));
+    assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "a b"}))), both("abstention_without_reason"));
+    assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "a_1"}))), json!(["mismatch:a:state", "mismatch:b:reason"]));
     assert_eq!(blocked(|_| Ok(json!({"state": "scored"}))), both("state"));
     assert_eq!(blocked(|_| Ok(json!("1/3"))), both("state"));
     assert_eq!(blocked(|_| Ok(json!({"state": "abstained", "reason": "a".repeat(80)}))), json!(["mismatch:a:state", "mismatch:b:reason"]));
