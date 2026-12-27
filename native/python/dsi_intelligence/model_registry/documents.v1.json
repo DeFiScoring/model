@@ -82,22 +82,98 @@
       }
     },
     "profile": {
+      "if": {"properties": {"schema": {"const": "dsi.retrieval-model-profile.v1"}}, "required": ["schema"]},
+      "then": {"$ref": "#/$defs/retrieval_profile"}, "else": {"$ref": "#/$defs/chat_profile"}
+    },
+    "specialist": {
+      "description": "The specialist profile that uses this model. It has a home of its own, so only its identity is here.",
+      "anyOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["id", "version", "digest"],
+          "properties": {"id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/count"}, "digest": {"$ref": "#/$defs/sha256"}}
+        },
+        {"type": "null"}
+      ]
+    },
+    "similarity": {"type": "number", "minimum": -1, "maximum": 1},
+    "share": {"type": "number", "minimum": 0, "maximum": 1},
+    "retrieval_profile": {
+      "description": "A model that gives numbers and no text. It takes no instruction, so prompt is always null.",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "id", "revision", "role", "weights", "adapter", "runtime", "prompt", "specialist", "serving", "retrieval", "tasks", "scope"],
+      "properties": {
+        "schema": {"const": "dsi.retrieval-model-profile.v1"}, "id": {"$ref": "#/$defs/id"}, "revision": {"$ref": "#/$defs/count"},
+        "role": {"$ref": "#/$defs/word"}, "weights": {"$ref": "#/$defs/sha256"}, "adapter": {"$ref": "#/$defs/sha256_or_unknown"},
+        "runtime": {"$ref": "#/$defs/sha256"}, "prompt": {"type": "null"}, "specialist": {"$ref": "#/$defs/specialist"},
+        "serving": {
+          "type": "object", "additionalProperties": false,
+          "required": ["context_tokens", "over_limit", "parallel", "batch_tokens", "memory_bytes", "memory_basis"],
+          "properties": {
+            "context_tokens": {"description": "The longest input, with everything that is added to it.", "$ref": "#/$defs/count"},
+            "over_limit": {"description": "A text that is cut without a word gives a wrong number.", "const": "refuse"},
+            "parallel": {"type": "integer", "minimum": 1, "maximum": 64}, "batch_tokens": {"type": "integer", "minimum": 32, "maximum": 8192},
+            "memory_bytes": {"$ref": "#/$defs/count"}, "memory_basis": {"enum": ["measured", "estimated"]}
+          }
+        },
+        "retrieval": {
+          "type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["embed", "rerank", "entail"]}},
+          "allOf": [
+            {"if": {"properties": {"kind": {"const": "embed"}}}, "then": {"$ref": "#/$defs/embed"}},
+            {"if": {"properties": {"kind": {"const": "rerank"}}}, "then": {"$ref": "#/$defs/rerank"}},
+            {"if": {"properties": {"kind": {"const": "entail"}}}, "then": {"$ref": "#/$defs/entail"}}
+          ]
+        },
+        "tasks": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/word"}}, "scope": {"$ref": "#/$defs/scope"}
+      }
+    },
+    "embed": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "dimension", "text_form", "query_prefix", "pooling", "threshold"],
+      "properties": {
+        "kind": {"const": "embed"}, "dimension": {"type": "integer", "minimum": 1, "maximum": 65536}, "text_form": {"const": "dsi-vector-text/1"},
+        "query_prefix": {"type": "string", "maxLength": 1000},
+        "pooling": {"description": "null: nobody knows it.", "enum": ["mean", "cls", "last", null]},
+        "threshold": {"anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["min_similarity", "questions"],
+          "properties": {"min_similarity": {"$ref": "#/$defs/similarity"}, "questions": {"$ref": "#/$defs/sha256"}}
+        }]}
+      }
+    },
+    "rerank": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "threshold"],
+      "properties": {
+        "kind": {"const": "rerank"},
+        "threshold": {"description": "The scale of a score belongs to the model, so it has no limits here.", "anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["min_rerank", "questions"],
+          "properties": {"min_rerank": {"type": "number", "minimum": -1000000, "maximum": 1000000}, "questions": {"$ref": "#/$defs/sha256"}}
+        }]}
+      }
+    },
+    "entail": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "labels", "input_order", "threshold"],
+      "properties": {
+        "kind": {"const": "entail"},
+        "labels": {
+          "description": "What each output means, in the order of the model.", "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true,
+          "items": {"enum": ["entailed", "neutral", "contradicted"]}
+        },
+        "input_order": {"enum": ["passage_first", "claim_first"]},
+        "threshold": {"anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["min_support", "max_contradiction", "questions"],
+          "properties": {
+            "min_support": {"$ref": "#/$defs/share"}, "max_contradiction": {"$ref": "#/$defs/share"}, "questions": {"$ref": "#/$defs/sha256"}
+          }
+        }]}
+      }
+    },
+    "chat_profile": {
       "type": "object", "additionalProperties": false,
       "required": ["schema", "id", "revision", "role", "weights", "adapter", "runtime", "prompt", "specialist", "serving", "tasks", "scope"],
       "properties": {
         "schema": {"const": "dsi.model-profile.v1"}, "id": {"$ref": "#/$defs/id"}, "revision": {"$ref": "#/$defs/count"}, "role": {"$ref": "#/$defs/word"},
         "weights": {"$ref": "#/$defs/sha256"}, "adapter": {"$ref": "#/$defs/sha256_or_unknown"}, "runtime": {"$ref": "#/$defs/sha256"},
         "prompt": {"$ref": "#/$defs/sha256_or_unknown"},
-        "specialist": {
-          "description": "The specialist profile that uses this model. It has a home of its own, so only its identity is here.",
-          "anyOf": [
-            {
-              "type": "object", "additionalProperties": false, "required": ["id", "version", "digest"],
-              "properties": {"id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/count"}, "digest": {"$ref": "#/$defs/sha256"}}
-            },
-            {"type": "null"}
-          ]
-        },
+        "specialist": {"$ref": "#/$defs/specialist"},
         "serving": {
           "type": "object", "additionalProperties": false,
           "required": ["context_tokens", "parallel", "max_output_tokens", "batch_tokens", "memory_bytes", "own_bytes_per_token", "memory_basis"],

@@ -12,7 +12,7 @@ from ..core.canonical import digest, sha256, u16
 from ..core.errors import fail
 from ..core.times import utc_ms
 from .decisions import Standing, no_authority, subject_problem
-from .documents import Catalogue, Json
+from .documents import CHAT, Catalogue, Json
 from .files import Checked, FileProblem, check_files, gguf_facts, open_inside
 
 _PARTS = ("weights", "adapter", "runtime")
@@ -36,6 +36,11 @@ class Model:
     @property
     def synthetic(self) -> bool:
         return any(d is not None and d["synthetic"] for d in (self.weights, self.adapter, self.runtime))
+
+    @property
+    def kind(self) -> str:
+        """chat, embed, rerank or entail."""
+        return "chat" if self.profile["schema"] == CHAT else self.profile["retrieval"]["kind"]
 
     def identity(self) -> Json:
         """Each part on its own, so a receipt says which of them it used."""
@@ -142,7 +147,9 @@ class Registry:
                 if "local_inference" not in licence["uses"]:
                     out.append("licence_does_not_cover_use")
         unknown = {
-            "revision": m.weights["upstream"]["revision"], "tokenizer": m.weights["tokenizer_sha256"], "template": m.weights["template_sha256"],
+            **({"template": m.weights["template_sha256"]} if m.kind == "chat" else {}),
+            **({"pooling": m.profile["retrieval"]["pooling"]} if m.kind == "embed" else {}),
+            "revision": m.weights["upstream"]["revision"], "tokenizer": m.weights["tokenizer_sha256"],
             "context": m.weights["max_context_tokens"], "quantization": m.weights["quantization"]["label"],
         }
         return [*dict.fromkeys(out), *(f"{k}_unknown" for k, v in unknown.items() if v is None)]
@@ -182,6 +189,8 @@ class Registry:
         out = self._document_problems(m) + self.file_problems(m)
         if m.synthetic:
             out.append("synthetic")
+        if m.kind != "chat" and m.profile["retrieval"]["threshold"] is None:
+            out.append("threshold_unknown")
         mine = [r for r in self.catalogue.qualifications if r["statement"]["profile"] == m.digest and r["statement"]["task_kind"] == kind]
         if not mine:
             return None, [*out, "not_qualified_for_task"]
@@ -196,7 +205,7 @@ class Registry:
         for m in self.models():
             run, kinds = self.run_refusals(m, at), {k: self.qualification(m, k, at) for k in m.profile["tasks"]}
             rows.append({
-                "id": m.id, **m.identity(), "synthetic": m.synthetic, "family": m.weights["family"], "dialect": m.runtime["dialect"],
+                "id": m.id, "kind": m.kind, **m.identity(), "synthetic": m.synthetic, "family": m.weights["family"], "dialect": m.runtime["dialect"],
                 "may_run_in_trial": not run, "run_refusals": run, "qualified": {k: s is not None for k, (s, _) in kinds.items()},
                 "qualification_refusals": {k: why for k, (_, why) in kinds.items() if why},
             })
