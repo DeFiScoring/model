@@ -517,11 +517,37 @@ impl<'a> Ledger<'a> {
             Ok(found.and_then(|a| if a.decision()["outcome"] == "deny" { Ok(a) } else { Err("not_allowed") }))
         })
     }
+    /// Whether this reviewer can still decide about anything, for whoever asks one for a review: registered, not
+    /// withdrawn under any name, and with a key that counts now. None if so. It says nothing about a decision that is
+    /// already there: [`Ledger::verify`] and [`Ledger::standing`] do.
+    pub fn reviewer_problem(&self, id: &str) -> Option<&'static str> {
+        let found = self.now(|now, _| {
+            let trust = self.trust();
+            let Some(who) = trust.principal(id) else { return Ok(Err("reviewer_unknown")) };
+            if !who.active || self.any_revoked(id)? {
+                return Ok(Err("reviewer_withdrawn"));
+            }
+            for (keyid, key) in trust.keys_for(id, now) {
+                if !self.a.is_revoked("signing-key", keyid)? && !self.a.is_revoked("actor", &key.issuer)? {
+                    return Ok(Ok(()));
+                }
+            }
+            Ok(Err("key_withdrawn"))
+        });
+        found.err()
+    }
     fn look(
         &self,
         request: Option<&Request>,
         check: impl Fn(&Request, i64, i64) -> Result<std::result::Result<Accepted, &'static str>>,
     ) -> std::result::Result<Accepted, &'static str> {
+        self.now(|now, epoch| match request.filter(|r| r.is_valid()) {
+            Some(r) => check(&self.with_writers(r)?, now, epoch),
+            None => refuse("request_malformed"),
+        })
+    }
+    /// Reads at one moment, while nothing is halted and the policy is current.
+    fn now<T>(&self, check: impl Fn(i64, i64) -> Result<std::result::Result<T, &'static str>>) -> std::result::Result<T, &'static str> {
         if self.a.stopping() {
             return Err("halted");
         }
@@ -536,10 +562,7 @@ impl<'a> Ledger<'a> {
             let Some(now) = self.a.now().filter(|n| *n >= m.last_seen_ms - self.max_backward_ms) else {
                 return refuse("clock_invalid");
             };
-            let Some(r) = request.filter(|r| r.is_valid()) else {
-                return refuse("request_malformed");
-            };
-            check(&self.with_writers(r)?, now.max(m.last_seen_ms), m.epoch)
+            check(now.max(m.last_seen_ms), m.epoch)
         });
         match asked {
             Ok(r) => r,
