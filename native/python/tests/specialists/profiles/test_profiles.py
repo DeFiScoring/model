@@ -389,6 +389,16 @@ def test_a_person_can_settle_a_claim_and_nobody_can_qualify_the_specialist_that_
     assert code_of(lambda: review(forged, "allow")) == ("drift", "specialist_answer_altered")
 
 
+def test_a_decision_that_nobody_checked_is_marked_and_settles_no_claim() -> None:
+    p = Passages()
+    r = go(mechanism(), [one(p)], port=p)
+    (signed,) = decision(r, "allow")
+    x = review_specialist(r, [signed["envelope"]], authenticate=None, identity_of=None, at="2026-03-01T00:00:00.000Z", ctx=CTX)  # type: ignore[arg-type]
+    assert [c["support"] for c in x["claims"]] == ["needs_review"] and "claims_wait_for_a_reader" in x["uncertainty"]
+    review = x["answer"]["claims"][0]["review"]
+    assert (review["accepted_by_people"], review["authenticated"]) == (1, False)
+
+
 # --- rules that a first round of mutations did not reach ------------------------------------------------------------------
 
 
