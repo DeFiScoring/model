@@ -39,6 +39,7 @@ sudo dsi-review serve verify --state DIR --anchor DIR --policy FILE --tools FILE
 
 - **Host:** names every file and folder. A message cannot. Start one process for each plan and repository, as another user than the agents.
 - **Key and plan:** regular files that only their owner can read (`chmod 600`), and no links. The key is Ed25519 in PKCS #8 PEM and has to be registered for `--verifier`.
+- **Programs:** if a case needs one more program, start with `--program /usr/bin/NAME` or `--program /usr/bin/NAME=FILE`. Give `dsi-isolation probe` the same options, because they change the digest below.
 - **Tools:** `{ "sandbox-runner": { "version": "2", "digest": DIGEST } }`. `DIGEST` is `qualification.runner_digest` of `dsi-isolation probe`. It changes with each start of the host, so register it again.
 
 | Command | Input | Output |

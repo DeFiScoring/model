@@ -7,7 +7,7 @@ use dsi_contracts::error::{DsiError, Kind, Result, fail};
 use dsi_contracts::json::parse;
 use dsi_contracts::process::serve;
 use dsi_isolation::host::Facts;
-use dsi_isolation::image::{default_programs, probe_program};
+use dsi_isolation::image::programs_with;
 use dsi_isolation::runner::{Disposable, Runner, Setup, system_clock};
 use dsi_policy::signing::{SigningKey, public_key_text};
 use dsi_policy::trust::Trust;
@@ -23,7 +23,7 @@ use std::path::Path;
 pub const SUMMARY: &str = "Check patches independently, and build drafts for a person";
 const STORE: [&str; 3] = ["state", "anchor", "policy"];
 const VERIFIER: [&str; 7] = ["tools", "key", "verifier", "plan", "repo", "runner", "disposable-vm"];
-const USAGE: &str = "serve bundle --state DIR --anchor DIR --policy FILE | serve verify, with these and --tools FILE --key FILE --verifier NAME --plan FILE --repo DIR --runner DIR --disposable-vm NAME";
+const USAGE: &str = "serve bundle --state DIR --anchor DIR --policy FILE | serve verify, with these and --tools FILE --key FILE --verifier NAME --plan FILE --repo DIR --runner DIR --disposable-vm NAME [--program /usr/bin/NAME[=FILE]...]";
 const MAX_FILE: u64 = 1_048_576;
 
 fn unreadable<E>(_: E) -> DsiError {
@@ -56,21 +56,27 @@ fn signing_key(path: &Path) -> Result<SigningKey> {
 
 struct Options<'a> {
     values: BTreeMap<&'static str, &'a str>,
+    /// What the image gets beside the default programs. The only option that can come more than once.
+    programs: Vec<&'a str>,
     dir: &'a Path,
 }
 impl<'a> Options<'a> {
-    /// Exactly these options, each one once.
+    /// Exactly these options, each one once. A verifier can also get programs.
     fn new(argv: &'a [String], names: &[&'static str], dir: &'a Path) -> Result<Self> {
         let usage = || DsiError::with(Kind::Usage, "command_usage", USAGE);
-        let mut values = BTreeMap::new();
+        let (mut values, mut programs) = (BTreeMap::new(), vec![]);
         for pair in argv.chunks(2) {
             let [name, value] = pair else { return Err(usage()) };
+            if name == "--program" && names.contains(&"runner") {
+                programs.push(value.as_str());
+                continue;
+            }
             let name = name.strip_prefix("--").and_then(|n| names.iter().find(|x| **x == n)).ok_or_else(usage)?;
             if value.is_empty() || values.insert(*name, value.as_str()).is_some() {
                 return Err(usage());
             }
         }
-        if values.len() == names.len() { Ok(Self { values, dir }) } else { Err(usage()) }
+        if values.len() == names.len() { Ok(Self { values, programs, dir }) } else { Err(usage()) }
     }
     fn get(&self, name: &str) -> &'a str {
         self.values.get(name).copied().unwrap_or_default()
@@ -100,7 +106,7 @@ impl<'a> Options<'a> {
             state_dir: &state_dir,
             disposable: Disposable { attested_by: self.get("disposable-vm").to_owned(), vm_is_disposable: true },
             image_digest: None,
-            programs: default_programs(&probe_program()?),
+            programs: programs_with(&self.programs)?,
             facts: Facts::read(),
             now: system_clock(),
         };
