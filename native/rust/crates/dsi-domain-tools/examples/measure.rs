@@ -59,6 +59,24 @@ fn cascade(accounts: usize) -> Value {
         "shock": { "prices": { "x": "0.1" }, "depth_lost": "0.5" }, "close_factor": "0.5", "bonus": "0.05", "liquidations_paused": false, "max_rounds": 8, "min_repay": "1" });
     call("stress.liquidation_cascade", None, v)
 }
+/// The same accounts, with everybody selling at any price.
+fn forced(accounts: usize) -> Value {
+    let one = |i: usize| json!({ "units": "10", "debt": format!("{}", 700 + i % 200), "threshold": "0.8", "bonus": "0.05", "close_factor": "0.5" });
+    let bids: Vec<Value> = (0..20).map(|k| json!({ "price": format!("{}", 100 - k), "size": format!("{accounts}") })).collect();
+    let v = json!({ "price": "100", "shock": "0.1", "oracle": "live", "positions": (0..accounts).map(one).collect::<Vec<_>>(), "bids": bids, "max_rounds": 8 });
+    call("stress.forced_selling", None, v)
+}
+fn seizure(_: usize) -> Value {
+    let v = json!({ "release": "aave-v3.4", "base_decimals": 8, "total_debt_base": "1500000000000", "health_factor_wad": "970000000000000000", "debt_to_cover": "15000000000",
+        "collateral": { "balance": "10000000000000000000", "decimals": 18, "price": "200000000000", "bonus_bps": 10500, "protocol_fee_bps": 1000 },
+        "debt": { "balance": "15000000000", "decimals": 6, "price": "100000000" } });
+    call("lending.aave.seizure", Some("eip155:1"), v)
+}
+/// One asset of many, so every other one is looked at.
+fn limit(legs: usize) -> Value {
+    let one = |i: usize| json!({ "units": "1000000", "decimals": 6, "price": format!("{}.37", i + 1), "threshold_bps": 8000 });
+    call("exposure.liquidation_price", None, json!({ "legs": (0..legs).map(one).collect::<Vec<_>>(), "debt_value": "99999999" }))
+}
 fn clearing(nodes: usize) -> Value {
     let name = |i: usize| format!("n{i}");
     let owes: Vec<Value> = (0..nodes)
@@ -82,10 +100,13 @@ type Make = fn(usize) -> Value;
 fn main() {
     let build = Build { version: "0".into(), digest: "0".repeat(64) };
     println!("method | size | input bytes | runs | median us | p99 us | runs/s | peak KiB");
-    let cases: [(&str, Make, usize); 5] = [
+    let cases: [(&str, Make, usize); 8] = [
         ("liquidity.constant_product", swap, 1),
         ("exposure.look_through", look_through, 1000),
         ("stress.liquidation_cascade", cascade, 200),
+        ("stress.forced_selling", forced, 200),
+        ("lending.aave.seizure", seizure, 1),
+        ("exposure.liquidation_price", limit, 200),
         ("stress.clearing", clearing, 40),
         ("chain.replay", replay, 1000),
     ];
@@ -93,7 +114,7 @@ fn main() {
         for size in [n, 2 * n] {
             let v = make(size);
             let state = answer(&v, &build).unwrap_or_else(|e| panic!("{name}: {}", e.code)).state;
-            let (mut times, until) = (vec![], Instant::now() + Duration::from_secs(3));
+            let (mut times, until) = (vec![], Instant::now() + Duration::from_secs(2));
             while Instant::now() < until || times.len() < 5 {
                 let t = Instant::now();
                 std::hint::black_box(answer(&v, &build).unwrap());
