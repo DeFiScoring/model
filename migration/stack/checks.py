@@ -189,6 +189,15 @@ def checkout(website: Path, tree: Path, target: Path) -> Path:
     return target
 
 
+#: Rust programs that the Python tests start. A test without its program is skipped, and a skip is no pass.
+RUST_PROGRAMS = ("DSI_AUTHORITY_BIN", "DSI_ANOMALY_BIN")
+
+
+def program_of(name: str) -> str:
+    """DSI_AUTHORITY_BIN is the place of dsi-authority."""
+    return name.removesuffix("_BIN").replace("_", "-").lower()
+
+
 class Checks:
     def __init__(self, tree: Path, work: Path, legacy: Path | None, website: Path | None) -> None:
         self.tree, self.work, self.legacy, self.website = tree, work, legacy, website
@@ -196,7 +205,7 @@ class Checks:
         # Without these a suite skips its tests against the frozen version, the website or another part, and a skip is no pass.
         files = checkout(website, tree, work / "website") if website else None
         beside = {"DSI_LEGACY_REPO": legacy, "DSI_WEBSITE_REPO": files, "DSI_WEBSITE_CHECKOUT": files}
-        beside["DSI_AUTHORITY_BIN"] = tree / "native/rust/target/debug/dsi-authority"
+        beside |= {name: tree / "native/rust/target/debug" / program_of(name) for name in RUST_PROGRAMS}
         self.env = environment(work / "home", Path(self.temporary.name))
         self.env |= {"DSI_REQUIRE_NODE": "1", **{name: str(path) for name, path in beside.items() if path}}
         self.rows: list[dict[str, Any]] = []

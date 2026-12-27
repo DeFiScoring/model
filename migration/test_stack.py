@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -371,6 +372,12 @@ class TreeTest(unittest.TestCase):
                 (place / "e_test.go").write_text(tag + body)
                 with self.assertRaises(SystemExit):
                     service_tests(Path(folder))
+
+    def test_every_program_that_a_python_test_starts_is_given_to_it(self) -> None:
+        """A test without its program is skipped, and the integration job would only say so after half an hour."""
+        self.assertEqual([checks.program_of(n) for n in checks.RUST_PROGRAMS], ["dsi-authority", "dsi-anomaly"])
+        text = "".join(f.read_text("utf-8") for f in (HERE.parent / "native/python/tests").rglob("*.py"))
+        self.assertEqual(set(re.findall(r"DSI_[A-Z_]+_BIN", text)) - {*checks.RUST_PROGRAMS, "DSI_ENGINEERING_BIN"}, set())
 
     def test_a_workflow_that_needs_a_removed_file_is_named(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

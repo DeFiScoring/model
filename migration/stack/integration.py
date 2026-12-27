@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "contracts/clients/python")]
 
-from checks import ROOT, Checks  # noqa: E402
+from checks import ROOT, RUST_PROGRAMS, Checks, program_of  # noqa: E402
 from combine import git  # noqa: E402
 
 
@@ -32,8 +32,9 @@ def main() -> int:
     with checks.temporary:
         checks.packages()
         programs = checks.install()
-        # The tests of the approvals use the installed program, not one from a build for tests.
-        checks.env["DSI_AUTHORITY_BIN"] = str(programs and programs / "dsi-authority")
+        # The tests use the installed programs, not those from a build for tests. python_with_go() adds the Go program.
+        for name in RUST_PROGRAMS:
+            checks.env[name] = str(programs and programs / program_of(name))
         checks.python()
         checks.python_with_go(programs)
         checks.services(programs)
