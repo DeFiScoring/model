@@ -7,6 +7,7 @@ Connects this package to the Rust authority of [#114](https://github.com/DeFiSco
 | `service.py` | `connect()` starts `dsi-authority serve host` once for each question. Each answer has one exact form, and any other answer is a refusal |
 | `operation.py` | `run()`: begin, check, perform, find out what happened, record it |
 | `adapters.py` | `KnowledgeAdmission`, `Rights`, `MemoryAdmission` and `GapClosure` |
+| `worker.py` | Sessions for `ask`: each model request is decided by `dsi-authority serve worker` |
 | `command.py` | `dsi-intelligence approvals` for rights and for passages |
 
 ## Command
@@ -41,6 +42,23 @@ Connects this package to the Rust authority of [#114](https://github.com/DeFiSco
 After a crash, ask the store and call `AuthorityService.reconcile()`. It returns None while the crashed attempt still has time.
 
 `Rights.problem()` and `AuthorityService.standing()` ask whether an earlier decision still counts. The release gate uses `standing` for each record.
+
+## Sessions for `ask`
+
+`dsi-intelligence ask --backend FILE --authority FILE …` asks the authority before each model request, once a second while it runs, and afterwards to record the use. The shipped policy allows `internal` text for a `repository-analyst` and refuses `restricted`. Without the option, only public text goes to a model.
+
+```json
+{"program": "/…/dsi-authority", "state": "/…", "anchor": "/…", "policy": "/…/policy.json", "tools": "/…/tools.json",
+ "sessions": [{"role": "repository-analyst", "actor": "analyst", "purpose": "answer", "task_id": "task.read", "session": "TOKEN"}]}
+```
+
+1. Print the pin of the backend with `dsi-intelligence inference pin BACKEND.json` and put it into the tools file. It changes with the configuration of the model.
+2. Open a session with `session.open` of the authority. This package does not sign and opens none.
+3. Write the file with mode 600. It holds the token, so a file that others can read is refused. The token never appears in an argument, an answer or a message.
+
+- A missing, late or odd answer means no. The reason goes to standard error as `authority: CODE`. The answer only says `inference_policy_denied`.
+- A session has one role. With `--routed`, each role needs its own. The shipped policy lets no reviewer role call a model, so a routed run with a review is refused.
+- The receipt of an answer still names `model.local` as its author, and not the actor of the session.
 
 ## Limits
 

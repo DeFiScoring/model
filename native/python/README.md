@@ -35,7 +35,8 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Node is not n
 | [`assistant`](dsi_intelligence/assistant/README.md) | `ask` | Answers with checked citations, or an abstention |
 | [`memory`](dsi_intelligence/memory/README.md) | | Accepted repair history and its invalidation |
 | [`research`](dsi_intelligence/research/README.md) | `research` | Research gaps and maintenance |
-| [`approvals`](dsi_intelligence/approvals/README.md) | | Asks the Rust authority who decided, and runs one effect for one signed decision |
+| [`approvals`](dsi_intelligence/approvals/README.md) | `approvals` | Asks the Rust authority who decided, and runs one effect for one signed decision |
+| [`recovery`](dsi_intelligence/recovery/README.md) | `restored` | Says whether a restored copy of the private stores is older than its watermarks |
 
 **What works today without the Rust authority and without a model:** the catalogue, imports into quarantine that a second person approved in the manifest, repository questions from a code index, the route explanation and the research plan. Admissions need the Rust authority. [`approvals`](dsi_intelligence/approvals/README.md) connects it, and `dsi-intelligence approvals` carries out one signed decision about rights or a passage.
 

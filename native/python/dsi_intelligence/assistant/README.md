@@ -13,6 +13,7 @@ It needs two things under `DSI_HOME`:
 |---|---|
 | `--release GENERATION:SHA256 --knowledge FILE` | Also searches released research. FILE holds the arguments of `open_release_store()` plus `purpose` and `audience` |
 | `--as-of TIME` | Refuses a revision that is newer |
+| `--authority FILE` | The Rust authority decides what the model may read, in a session that the operator opened. See [approvals](../approvals/README.md#sessions-for-ask) |
 | `--json` | Prints the full answer with its receipt |
 | `--path PATH` | Plain word search over the named paths, without index or research. It needs the exclusion list as well |
 | `--proposal REV` | With `--path`: also searches an unmerged revision and labels what it finds |
@@ -78,7 +79,7 @@ The JavaScript reference has the same layout and another key, because its rule f
 2. Every claim must quote its evidence exactly. Its numbers, code names and `name is true` statements must match the cited text.
 3. A claim that mentions a live or deployed state is withheld, because source code cannot show it. Only a plain denial such as "is not live" passes. Any claim that mentions a score, grade, rating or probability is withheld too, even a harmless one.
 4. When admitted sources disagree, a claim that cites only one side is withheld.
-5. A request carries the highest classification of its passages. A research passage has the access class of its record, and is `restricted` when that class is missing or unknown. The built-in policy allows public text only, so other research is refused until a person approves a policy for it.
+5. A request carries the highest classification of its passages. A research passage has the access class of its record, and is `restricted` when that class is missing or unknown. The built-in policy allows public text only, so other research is refused. With `--authority FILE` the Rust authority decides instead, about each request.
 6. Tool calls that a model proposes are counted and ignored.
 
 ## Does the claim follow from the quote?
