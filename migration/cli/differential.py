@@ -49,6 +49,9 @@ def comparable(argv: list[str], text: str) -> str:
     if argv[:1] == ["retrieval"]:
         # Measured milliseconds. Every score, count and row stays.
         return re.sub(r'^( +"p(?:50|95)": )[0-9.]+', r"\1-", text, flags=re.M)
+    if argv[:2] == ["anomalies", "bench"] and text.startswith("{"):
+        # The two versions name and measure speed, memory and the size of a snapshot in their own way. Every count and the digest of all verdicts stay.
+        return json.dumps({k: v for k, v in json.loads(text).items() if k not in MEASURED}, sort_keys=True)
     if argv[:2] == ["engineer", "prepare"]:
         # The digest of the index, and the one of the dossier that names it. Every other line stays.
         return re.sub(r'^( +"(?:index_)?digest": )"[0-9a-f]{64}"', r"\1-", text, count=2, flags=re.M)
@@ -143,6 +146,8 @@ def verdicts(folder: Path) -> list[Path]:
     return out
 
 
+ANOMALIES = ("quiet", "stale_feed", "conflicting_sources", "market_jump", "reorganization", "late_correction", "unit_change", "near_zero", "dark")
+MEASURED = {"seconds", "tenth_seconds", "nanoseconds", "records_per_second", "peak_rss_mb", "peak_retained_mb", "snapshot_bytes"}
 FIXTURES = "src/engineering/app/evaluation/fixtures.mjs"
 FAMILIES = ("kv_cache", "d1_migration", "typescript_javascript")
 
@@ -205,6 +210,9 @@ def stories(folder: Path) -> list[list[list[str]]]:
         [["engineer", "check"], ["engineer", "check", "--request", bad], ["engineer", "prepare", "--request", empty]],
         [["engineer", "prepare", *repo[:4], "--head", two, "--request", empty]],
         [["engineer", "evaluate", "--part", part] for part in ("1/24", "2/24", "0/1", "3/2")] + [["engineer", "evaluate", "--only", "no-such-one"]],
+        [["anomalies", "families"], *(["anomalies", "run", f] for f in ANOMALIES), ["anomalies", "run", "nope"], ["anomalies", "run"], ["anomalies", "replay", bad]],
+        [["anomalies", "run", ANOMALIES[0], "--seed", "dev-2"], ["anomalies", "replay", empty], ["anomalies", "bench", "--events", "9"]],
+        [["anomalies", "bench", "--events", "2000", *more] for more in ([], ["--restarts", "2"], ["--baseline"])],
         [["operations", "states"], ["operations", "states", "x"], ["operations", "ci"], ["operations", "ci", "--input", bad], ["operations", "ci", "--input", empty]],
         [["operations", "ci", "--input", str(file)] for file in verdicts(folder)],
         [["operations", "evaluate", "--variants", "1", "--random", "20", *more] for more in ([], ["--authority", "test"], ["--authority", "x"], ["--random", "x"])],

@@ -58,7 +58,7 @@
       "legacy": "src/domain/anomalies/command.mjs",
       "program": "dsi-anomaly",
       "starts_with": [],
-      "state": "pending"
+      "state": "native"
     },
     {
       "name": "engineer",
