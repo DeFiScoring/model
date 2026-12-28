@@ -1,4 +1,4 @@
-"""Made-up histories for four research tasks. They follow simple invented rules and describe no real market or protocol.
+"""Made-up histories for five research tasks. They follow simple invented rules and describe no real market or protocol.
 
 The same seed gives the same rows. Each family has gaps, late reports, corrections, and a change of regime near its end.
 """
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from ...core.canonical import digest, sha256
@@ -15,12 +15,16 @@ from ...core.errors import fail
 from ...core.times import iso, utc_ms
 
 Json = dict[str, Any]
-FAMILIES = ("liquidity-stress", "provider-anomaly", "failure-class", "scenario-forecast")
+FAMILIES = ("liquidity-stress", "provider-anomaly", "failure-class", "scenario-forecast", "wind-down")
 DAY = 86_400_000
 START = utc_ms("2026-01-01T00:00:00.000Z") or 0
 ENTITIES, DAYS = 8, 90
 #: A late change, so that the drift measure has something to find.
 REGIME = 70
+#: Entities of `wind-down` that end: day of the end, and the days until it became known.
+ENDS = {8: (40, 0), 9: (52, 4), 10: (64, 0), 11: (74, 2), 12: (82, 0)}
+#: An entity of `wind-down` that was listed on this day. Its older rows were delivered with the listing.
+LISTED = {7: 25}
 
 
 def _source(family: str) -> str:
@@ -75,13 +79,19 @@ def _episodes(w: _Writer, rate: float) -> list[tuple[int, int]]:
     return out
 
 
-def _states(w: _Writer, name: Callable[[], str], rate: float) -> None:
-    """Pressure builds before most episodes and also without one, so no single reading gives the label away."""
-    for n in range(ENTITIES):
+def _states(w: _Writer, name: Callable[[], str], rate: float, ends: Mapping[int, tuple[int, int]] | None = None) -> None:
+    """Pressure builds before most episodes and also without one, so no single reading gives the label away.
+
+    An entity that ends goes through stress in its last eight days, and no pressure comes before that.
+    """
+    ends = ends or {}
+    for n in range(ENTITIES + len(ends)):
         entity, episodes = f"entity-{n}", _episodes(w, rate)
         names = [name() for _ in episodes]
         level = 1.0 + 0.1 * n
-        for day in range(DAYS):
+        last = ends[n][0] if n in ends else DAYS
+        for day in range(last):
+            quiet = n in ends and day >= last - 11
             here = next((i for i, (a, b) in enumerate(episodes) if a <= day < b), None)
             coming = next((i for i, (a, _) in enumerate(episodes) if 0 < a - day <= 3), None)
             push = 0.0 if coming is None or w.r.random() < 0.25 else 1.0
@@ -91,6 +101,10 @@ def _states(w: _Writer, name: Callable[[], str], rate: float) -> None:
             side = {None: 0.0, "feed-delay": 1.0, "price-gap": -1.0}.get(kind, 0.4)
             x = level + push + false_push + shift + w.noise(0.35)
             y = 2.0 + side * (push + (here is not None) * 0.5) + w.noise(0.35)
+            if quiet:
+                x, y = level + w.noise(0.35), 2.0 + w.noise(0.35)
+                _series(w, entity, day, x, y, "stress" if day >= last - 8 else "normal", f"{entity}/end")
+                continue
             _series(w, entity, day, x, y, "normal" if here is None else names[here], None if here is None else f"{entity}/episode-{here}")
 
 
@@ -103,8 +117,26 @@ def _forecast(w: _Writer) -> None:
             _series(w, f"entity-{n}", day, x, centre + w.noise(0.8), "none", None)
 
 
+def _cohort(entities: int, ends: Mapping[int, tuple[int, int]], listed: Mapping[int, int]) -> Json:
+    def member(n: int) -> Json:
+        start = iso(START + listed.get(n, 0) * DAY)
+        day, late = ends.get(n, (None, 0))
+        return {
+            "entity": f"entity-{n}", "eligible_from": start, "eligible_known_at": start, "ended_at": None if day is None else iso(START + day * DAY),
+            "ended_known_at": None if day is None else iso(START + (day + late) * DAY), "end_reason": None if day is None else "wound_down"}
+
+    return {"schema": "dsi.lab-cohort.v1", "members": [member(n) for n in range(entities)], "gaps": []}
+
+
+def survivors_only(data: Json) -> Json:
+    """The same history after somebody has cleaned it: the ended entities are gone from the rows and from the cohort. It shows the mistake."""
+    gone = {m["entity"] for m in data["cohort"]["members"] if m["ended_at"] is not None}
+    left = [m for m in data["cohort"]["members"] if m["entity"] not in gone]
+    return {**data, "rows": [r for r in data["rows"] if r["entity"] not in gone], "cohort": {**data["cohort"], "members": left}}
+
+
 def dataset(family: str, seed: str = "lab-1") -> Json:
-    """{rows, manifest, times, until, costs}"""
+    """{rows, manifest, times, until, costs, cohort}"""
     if family not in FAMILIES:
         fail("usage", "unknown_lab_family")
     w = _Writer(family, seed)
@@ -118,6 +150,9 @@ def dataset(family: str, seed: str = "lab-1") -> Json:
         case "failure-class":
             _states(w, lambda: "feed-delay" if w.r.random() < 0.5 else "price-gap", 0.05)
             classes = ["normal", "feed-delay", "price-gap"]
+        case "wind-down":
+            _states(w, lambda: "stress", 0.035, ENDS)
+            classes = ["normal", "stress"]
         case _:
             _forecast(w)
             classes = None
@@ -134,6 +169,7 @@ def dataset(family: str, seed: str = "lab-1") -> Json:
     }
     # Decisions are taken at noon, after the first report of the day.
     times = [START + day * DAY + DAY // 2 for day in range(14, DAYS - 3)]
+    ends, listed = (ENDS, LISTED) if family == "wind-down" else ({}, {})
     return {
         "family": family, "seed": seed, "rows": w.rows, "manifest": manifest, "times": times, "until": START + math.ceil(DAYS + 5) * DAY,
-        "costs": {"false_alarm": 1, "miss": 5}}
+        "costs": {"false_alarm": 1, "miss": 5}, "cohort": _cohort(ENTITIES + len(ends), ends, listed)}
