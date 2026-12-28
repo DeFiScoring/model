@@ -1,0 +1,46 @@
+{
+ "schema": "dsi.model-status.v1",
+ "registry_digest": "190a09f5b760cb2408fd6cbbc0f4de04494cb8c29e0f19547a23283d67db566d",
+ "version": 1,
+ "at": "2026-12-26T00:00:00Z",
+ "models": [
+  {
+   "id": "invented-model",
+   "kind": "chat",
+   "profile": "b99ec1f8fb4772f095d331f1ceed1e29c99c76b9c3679eb91bd1676ae6287a18",
+   "weights": "55c57125674007d21b5b4e71e6e1667a115beb5b653bef61019ea1b136af36b2",
+   "adapter": null,
+   "runtime": "ad09b997d9cc9430dbc76ea33f7ce9be16a5b5aabf31cbe9f29936b7750e8810",
+   "prompt": "1deea3cbcfa323cd64aee027fc56beeb6e5b874e57986bef61c8167a38f2ad72",
+   "specialist": {
+    "id": "invented-triage",
+    "version": 1,
+    "digest": "3baf6d2032446d04ca34a4cc20e3e3c7174d2ad3d5711bcb5de297b895e95011"
+   },
+   "synthetic": false,
+   "family": "invented",
+   "dialect": "llama.cpp",
+   "admitted_until": "2027-03-01T00:00:00Z",
+   "qualifications": {
+    "triage": {
+     "version": 1,
+     "expires_at": "2026-12-26T12:00:00Z",
+     "scope": {
+      "max_classification": "internal",
+      "risk_ceiling": "low"
+     },
+     "evidence": [
+      "1200516f1eda268acf4534e83128118bf337f776814d73cddbb5250682d8cf3a",
+      "a350a4e91c23c6afbf830382f6141b6debb4ddc96739c41ffa585e5149721a9f"
+     ]
+    }
+   },
+   "may_run_in_trial": true,
+   "run_refusals": [],
+   "qualified": {
+    "triage": true
+   },
+   "qualification_refusals": {}
+  }
+ ]
+}

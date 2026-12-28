@@ -1,0 +1,13 @@
+{
+ "schema": "dsi.readiness-scope.v1",
+ "specialists": [
+  {
+   "id": "invented-triage",
+   "model": "invented-model",
+   "tasks": [
+    "triage"
+   ],
+   "corpus": "invented-corpus"
+  }
+ ]
+}

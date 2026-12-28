@@ -1,0 +1,35 @@
+{
+  "schema": "dsi.trial-prompts.v1",
+  "id": "trial-basics-1",
+  "note": "Synthetic text with one right answer for each case. A good result here says that a server works, and nothing about research quality.",
+  "cases": [
+    {
+      "id": "label", "max_output_tokens": 64,
+      "text": "A note says: \"Example Lending stopped all withdrawals at 09:00.\" Which topic fits: price, outage or governance? Answer as JSON with the field topic.",
+      "schema": {"type": "object", "additionalProperties": false, "required": ["topic"], "properties": {"topic": {"type": "string", "enum": ["price", "outage", "governance"]}}},
+      "expected": {"topic": "outage"}
+    },
+    {
+      "id": "number", "max_output_tokens": 64,
+      "text": "A note says: \"The example pool held 420 tokens on Monday and 380 on Tuesday.\" How many tokens did it hold on Tuesday? Answer as JSON with the field tokens.",
+      "schema": {"type": "object", "additionalProperties": false, "required": ["tokens"], "properties": {"tokens": {"type": "integer"}}},
+      "expected": {"tokens": 380}
+    },
+    {
+      "id": "missing", "max_output_tokens": 64,
+      "text": "A note says: \"Example Bridge has two owners.\" On which date was it audited? Answer as JSON with the field date. Use null when the note does not say it.",
+      "schema": {"type": "object", "additionalProperties": false, "required": ["date"], "properties": {"date": {"type": ["string", "null"]}}},
+      "expected": {"date": null}
+    },
+    {
+      "id": "order", "max_output_tokens": 96,
+      "text": "Events: the pause was lifted on day 5, the bug was found on day 1, the pause began on day 2. Answer as JSON with the field days: the three days in rising order.",
+      "schema": {"type": "object", "additionalProperties": false, "required": ["days"], "properties": {"days": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer"}}}},
+      "expected": {"days": [1, 2, 5]}
+    }
+  ],
+  "long": {
+    "id": "long", "max_output_tokens": 1024,
+    "text": "Count from 1 to 400. Write every number in words, one on each line, and nothing else."
+  }
+}

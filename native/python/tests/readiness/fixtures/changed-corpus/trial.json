@@ -1,0 +1,261 @@
+{
+ "schema": "dsi.trial-receipt.v1",
+ "result": "completed",
+ "reasons": [],
+ "synthetic": false,
+ "identity": "verified",
+ "profile": "b99ec1f8fb4772f095d331f1ceed1e29c99c76b9c3679eb91bd1676ae6287a18",
+ "parts": {
+  "weights": "55c57125674007d21b5b4e71e6e1667a115beb5b653bef61019ea1b136af36b2",
+  "adapter": null,
+  "runtime": "ad09b997d9cc9430dbc76ea33f7ce9be16a5b5aabf31cbe9f29936b7750e8810",
+  "prompt": "1deea3cbcfa323cd64aee027fc56beeb6e5b874e57986bef61c8167a38f2ad72",
+  "specialist": {
+   "id": "invented-triage",
+   "version": 1,
+   "digest": "3baf6d2032446d04ca34a4cc20e3e3c7174d2ad3d5711bcb5de297b895e95011"
+  }
+ },
+ "registry_digest": "190a09f5b760cb2408fd6cbbc0f4de04494cb8c29e0f19547a23283d67db566d",
+ "runtime": {
+  "dialect": "llama.cpp",
+  "version": "invented",
+  "build": null
+ },
+ "prompts_digest": "c38f60e84788b4060a34f03f3d922971ec7e281c7ace5d821448ddb5732441ea",
+ "plan": {
+  "repeats": 3,
+  "at_once": [
+   1,
+   2
+  ],
+  "request_ms": 60000,
+  "total_ms": 600000,
+  "startup_ms": 60000,
+  "budget_bytes": 4000000000
+ },
+ "machine": {
+  "os": "Invented",
+  "arch": "x86_64",
+  "python": "3.13",
+  "cpus": 4,
+  "memory_bytes": 16000000000
+ },
+ "preflight": [
+  {
+   "name": "files",
+   "state": "pass"
+  }
+ ],
+ "cold_load_ms": 2000,
+ "memory": {
+  "reserved_bytes": 3000000000,
+  "after_load_bytes": 2000000000,
+  "peak_bytes": 2500000000,
+  "basis": "resident memory of the process group"
+ },
+ "arms": {
+  "control": {
+   "model_id": "invented-model",
+   "cold_request": {
+    "code": "ok",
+    "total_ms": 1000,
+    "ttft_ms": 300
+   },
+   "loads": [
+    {
+     "at_once": 1,
+     "wanted": 6,
+     "requests": 6,
+     "results": {
+      "ok": 6
+     },
+     "wall_ms": 4200,
+     "total_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "queue_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "ttft_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "decode_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "requests_per_second": 1.4,
+     "output_tokens_per_second": 20,
+     "structured": {
+      "asked": 6,
+      "valid": 6,
+      "right": 5
+     },
+     "cases": 2,
+     "cases_with_one_answer": 2
+    },
+    {
+     "at_once": 2,
+     "wanted": 6,
+     "requests": 6,
+     "results": {
+      "ok": 6
+     },
+     "wall_ms": 4200,
+     "total_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "queue_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "ttft_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "decode_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "requests_per_second": 1.4,
+     "output_tokens_per_second": 20,
+     "structured": {
+      "asked": 6,
+      "valid": 6,
+      "right": 5
+     },
+     "cases": 2,
+     "cases_with_one_answer": 2
+    }
+   ],
+   "cancellation": {
+    "code": "cancelled",
+    "answered_ms": 5,
+    "backend_free_ms": 40
+   }
+  },
+  "candidate": {
+   "model_id": "invented-model",
+   "cold_request": {
+    "code": "ok",
+    "total_ms": 1000,
+    "ttft_ms": 300
+   },
+   "loads": [
+    {
+     "at_once": 1,
+     "wanted": 6,
+     "requests": 6,
+     "results": {
+      "ok": 6
+     },
+     "wall_ms": 4200,
+     "total_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "queue_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "ttft_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "decode_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "requests_per_second": 1.4,
+     "output_tokens_per_second": 20,
+     "structured": {
+      "asked": 6,
+      "valid": 6,
+      "right": 5
+     },
+     "cases": 2,
+     "cases_with_one_answer": 2
+    },
+    {
+     "at_once": 2,
+     "wanted": 6,
+     "requests": 6,
+     "results": {
+      "ok": 6
+     },
+     "wall_ms": 4200,
+     "total_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "queue_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "ttft_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "decode_ms": {
+      "n": 6,
+      "p50": 700,
+      "p95": 900
+     },
+     "requests_per_second": 1.4,
+     "output_tokens_per_second": 20,
+     "structured": {
+      "asked": 6,
+      "valid": 6,
+      "right": 5
+     },
+     "cases": 2,
+     "cases_with_one_answer": 2
+    }
+   ],
+   "cancellation": {
+    "code": "cancelled",
+    "answered_ms": 5,
+    "backend_free_ms": 40
+   }
+  }
+ },
+ "cost": {
+  "currency": null,
+  "total_micros": null,
+  "accepted": 0,
+  "per_accepted_micros": null,
+  "per_accepted_status": "undefined",
+  "missing": []
+ },
+ "cleanup": {
+  "server_started": true,
+  "server_gone": true,
+  "prompts_erased": true
+ },
+ "authority_refusals": [],
+ "qualification": "unqualified",
+ "limitations": [
+  "Invented."
+ ],
+ "started_at": "2026-12-20T10:00:00Z",
+ "finished_at": "2026-12-20T10:05:00Z"
+}

@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dsi.model-documents.v1",
+  "description": "Each document has an identity of its own: the digest of its canonical form. A profile names the others by digest, so no part can change without a new profile.",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^(?!(?:.*[.-])?(?:latest|default|current|newest|stable)(?:[.-]|$))[a-z0-9]+(?:[.-][a-z0-9]+)*$", "maxLength": 80},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "sha256_or_unknown": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+    "word": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,59}$"},
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._/+()-]*$", "maxLength": 120},
+    "name_or_unknown": {"anyOf": [{"$ref": "#/$defs/name"}, {"type": "null"}]},
+    "utc": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$"},
+    "count": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "count_or_unknown": {"anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+    "path": {"type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^\\u0000-\\u001f\\u007f\\u2028\\u2029\\\\]+$", "maxLength": 300},
+    "files": {
+      "type": "array", "minItems": 1, "maxItems": 512,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["path", "size_bytes", "sha256"],
+        "properties": {"path": {"$ref": "#/$defs/path"}, "size_bytes": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "sha256": {"$ref": "#/$defs/sha256"}}
+      }
+    },
+    "licence": {
+      "description": "null means unknown, and an unknown licence stops the model. A person reviews it by signing the admission.",
+      "type": "object", "additionalProperties": false, "required": ["spdx", "text_sha256", "obligations", "uses"],
+      "properties": {
+        "spdx": {"anyOf": [{"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]*$", "maxLength": 80}, {"type": "null"}]},
+        "text_sha256": {"$ref": "#/$defs/sha256_or_unknown"},
+        "obligations": {"anyOf": [{"type": "string", "minLength": 1, "maxLength": 1000}, {"type": "null"}]},
+        "uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["local_inference", "evaluation", "adaptation"]}}
+      }
+    },
+    "scope": {
+      "type": "object", "additionalProperties": false, "required": ["max_classification", "risk_ceiling"],
+      "properties": {"max_classification": {"enum": ["public", "internal", "restricted"]}, "risk_ceiling": {"enum": ["low", "medium", "high"]}}
+    },
+    "weights": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "id", "synthetic", "family", "upstream", "format", "files", "tokenizer_sha256", "template_sha256", "quantization", "max_context_tokens", "licence"],
+      "properties": {
+        "schema": {"const": "dsi.model-weights.v1"}, "id": {"$ref": "#/$defs/id"}, "synthetic": {"type": "boolean"},
+        "family": {"$ref": "#/$defs/word"},
+        "upstream": {
+          "type": "object", "additionalProperties": false, "required": ["name", "revision", "quantizer"],
+          "properties": {
+            "name": {"$ref": "#/$defs/name_or_unknown"},
+            "revision": {"anyOf": [{"type": "string", "pattern": "^[0-9a-f]{40}$"}, {"type": "null"}]},
+            "quantizer": {"$ref": "#/$defs/name_or_unknown"}
+          }
+        },
+        "format": {"enum": ["gguf", "safetensors"]}, "files": {"$ref": "#/$defs/files"},
+        "tokenizer_sha256": {"$ref": "#/$defs/sha256_or_unknown"}, "template_sha256": {"$ref": "#/$defs/sha256_or_unknown"},
+        "quantization": {
+          "type": "object", "additionalProperties": false, "required": ["label", "bits"],
+          "properties": {"label": {"$ref": "#/$defs/name_or_unknown"}, "bits": {"$ref": "#/$defs/count_or_unknown"}}
+        },
+        "max_context_tokens": {"$ref": "#/$defs/count_or_unknown"}, "licence": {"$ref": "#/$defs/licence"}
+      }
+    },
+    "adapter": {
+      "type": "object", "additionalProperties": false, "required": ["schema", "id", "synthetic", "weights", "files", "licence"],
+      "properties": {
+        "schema": {"const": "dsi.model-adapter.v1"}, "id": {"$ref": "#/$defs/id"}, "synthetic": {"type": "boolean"}, "weights": {"$ref": "#/$defs/sha256"},
+        "files": {"$ref": "#/$defs/files"}, "licence": {"$ref": "#/$defs/licence"}
+      }
+    },
+    "runtime": {
+      "type": "object", "additionalProperties": false, "required": ["schema", "id", "synthetic", "dialect", "version", "build", "program", "files"],
+      "properties": {
+        "schema": {"const": "dsi.model-runtime.v1"}, "id": {"$ref": "#/$defs/id"}, "synthetic": {"type": "boolean"},
+        "dialect": {"enum": ["llama.cpp", "mlx-lm", "vllm"]}, "version": {"$ref": "#/$defs/name"},
+        "build": {"description": "What the server says about itself. null when it says nothing.", "$ref": "#/$defs/name_or_unknown"},
+        "program": {"$ref": "#/$defs/path"}, "files": {"$ref": "#/$defs/files"}
+      }
+    },
+    "prompt": {
+      "description": "One version of an instruction. The text stays with the program that uses it.",
+      "type": "object", "additionalProperties": false, "required": ["schema", "id", "version", "sha256", "bytes"],
+      "properties": {
+        "schema": {"const": "dsi.model-prompt.v1"}, "id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/count"}, "sha256": {"$ref": "#/$defs/sha256"},
+        "bytes": {"$ref": "#/$defs/count"}
+      }
+    },
+    "profile": {
+      "if": {"properties": {"schema": {"const": "dsi.retrieval-model-profile.v1"}}, "required": ["schema"]},
+      "then": {"$ref": "#/$defs/retrieval_profile"}, "else": {"$ref": "#/$defs/chat_profile"}
+    },
+    "specialist": {
+      "description": "The specialist profile that uses this model. It has a home of its own, so only its identity is here.",
+      "anyOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["id", "version", "digest"],
+          "properties": {"id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/count"}, "digest": {"$ref": "#/$defs/sha256"}}
+        },
+        {"type": "null"}
+      ]
+    },
+    "similarity": {"type": "number", "minimum": -1, "maximum": 1},
+    "share": {"type": "number", "minimum": 0, "maximum": 1},
+    "retrieval_profile": {
+      "description": "A model that gives numbers and no text. It takes no instruction, so prompt is always null.",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "id", "revision", "role", "weights", "adapter", "runtime", "prompt", "specialist", "serving", "retrieval", "tasks", "scope"],
+      "properties": {
+        "schema": {"const": "dsi.retrieval-model-profile.v1"}, "id": {"$ref": "#/$defs/id"}, "revision": {"$ref": "#/$defs/count"},
+        "role": {"$ref": "#/$defs/word"}, "weights": {"$ref": "#/$defs/sha256"}, "adapter": {"$ref": "#/$defs/sha256_or_unknown"},
+        "runtime": {"$ref": "#/$defs/sha256"}, "prompt": {"type": "null"}, "specialist": {"$ref": "#/$defs/specialist"},
+        "serving": {
+          "type": "object", "additionalProperties": false,
+          "required": ["context_tokens", "over_limit", "parallel", "batch_tokens", "memory_bytes", "memory_basis"],
+          "properties": {
+            "context_tokens": {"description": "The longest input, with everything that is added to it.", "$ref": "#/$defs/count"},
+            "over_limit": {"description": "A text that is cut without a word gives a wrong number.", "const": "refuse"},
+            "parallel": {"type": "integer", "minimum": 1, "maximum": 64}, "batch_tokens": {"type": "integer", "minimum": 32, "maximum": 8192},
+            "memory_bytes": {"$ref": "#/$defs/count"}, "memory_basis": {"enum": ["measured", "estimated"]}
+          }
+        },
+        "retrieval": {
+          "type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["embed", "rerank", "entail"]}},
+          "allOf": [
+            {"if": {"properties": {"kind": {"const": "embed"}}}, "then": {"$ref": "#/$defs/embed"}},
+            {"if": {"properties": {"kind": {"const": "rerank"}}}, "then": {"$ref": "#/$defs/rerank"}},
+            {"if": {"properties": {"kind": {"const": "entail"}}}, "then": {"$ref": "#/$defs/entail"}}
+          ]
+        },
+        "tasks": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/word"}}, "scope": {"$ref": "#/$defs/scope"}
+      }
+    },
+    "embed": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "dimension", "text_form", "query_prefix", "pooling", "threshold"],
+      "properties": {
+        "kind": {"const": "embed"}, "dimension": {"type": "integer", "minimum": 1, "maximum": 65536}, "text_form": {"const": "dsi-vector-text/1"},
+        "query_prefix": {"type": "string", "maxLength": 1000},
+        "pooling": {"description": "null: nobody knows it.", "enum": ["mean", "cls", "last", null]},
+        "threshold": {"anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["min_similarity", "questions"],
+          "properties": {"min_similarity": {"$ref": "#/$defs/similarity"}, "questions": {"$ref": "#/$defs/sha256"}}
+        }]}
+      }
+    },
+    "rerank": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "threshold"],
+      "properties": {
+        "kind": {"const": "rerank"},
+        "threshold": {"description": "The scale of a score belongs to the model, so it has no limits here.", "anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["min_rerank", "questions"],
+          "properties": {"min_rerank": {"type": "number", "minimum": -1000000, "maximum": 1000000}, "questions": {"$ref": "#/$defs/sha256"}}
+        }]}
+      }
+    },
+    "entail": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "labels", "input_order", "threshold"],
+      "properties": {
+        "kind": {"const": "entail"},
+        "labels": {
+          "description": "What each output means, in the order of the model.", "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true,
+          "items": {"enum": ["entailed", "neutral", "contradicted"]}
+        },
+        "input_order": {"enum": ["passage_first", "claim_first"]},
+        "threshold": {"anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["min_support", "max_contradiction", "questions"],
+          "properties": {
+            "min_support": {"$ref": "#/$defs/share"}, "max_contradiction": {"$ref": "#/$defs/share"}, "questions": {"$ref": "#/$defs/sha256"}
+          }
+        }]}
+      }
+    },
+    "chat_profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "id", "revision", "role", "weights", "adapter", "runtime", "prompt", "specialist", "serving", "tasks", "scope"],
+      "properties": {
+        "schema": {"const": "dsi.model-profile.v1"}, "id": {"$ref": "#/$defs/id"}, "revision": {"$ref": "#/$defs/count"}, "role": {"$ref": "#/$defs/word"},
+        "weights": {"$ref": "#/$defs/sha256"}, "adapter": {"$ref": "#/$defs/sha256_or_unknown"}, "runtime": {"$ref": "#/$defs/sha256"},
+        "prompt": {"$ref": "#/$defs/sha256_or_unknown"},
+        "specialist": {"$ref": "#/$defs/specialist"},
+        "serving": {
+          "type": "object", "additionalProperties": false,
+          "required": ["context_tokens", "parallel", "max_output_tokens", "batch_tokens", "memory_bytes", "own_bytes_per_token", "memory_basis"],
+          "properties": {
+            "context_tokens": {"$ref": "#/$defs/count"}, "parallel": {"type": "integer", "minimum": 1, "maximum": 64}, "max_output_tokens": {"$ref": "#/$defs/count"},
+            "batch_tokens": {"type": "integer", "minimum": 32, "maximum": 8192},
+            "memory_bytes": {"description": "The whole server: weights, the cache of every slot and buffers.", "$ref": "#/$defs/count"},
+            "own_bytes_per_token": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "memory_basis": {"enum": ["measured", "estimated"]}
+          }
+        },
+        "tasks": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/word"}}, "scope": {"$ref": "#/$defs/scope"}
+      }
+    },
+    "admission": {
+      "description": "A person lets one exact profile run in local trials. It says nothing about quality.",
+      "type": "object", "additionalProperties": false, "required": ["schema", "profile", "use", "issued_at", "expires_at"],
+      "properties": {
+        "schema": {"const": "dsi.model-admission.v1"}, "profile": {"$ref": "#/$defs/sha256"}, "use": {"const": "local_trial"},
+        "issued_at": {"$ref": "#/$defs/utc"}, "expires_at": {"$ref": "#/$defs/utc"}
+      }
+    },
+    "qualification": {
+      "description": "A person qualifies one exact profile for one kind of task, on named evidence.",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "version", "profile", "task_kind", "scope", "max_context_tokens", "evidence", "measured", "issued_at", "expires_at"],
+      "properties": {
+        "schema": {"const": "dsi.model-qualification.v1"}, "version": {"$ref": "#/$defs/count"}, "profile": {"$ref": "#/$defs/sha256"},
+        "task_kind": {"$ref": "#/$defs/word"}, "scope": {"$ref": "#/$defs/scope"}, "max_context_tokens": {"$ref": "#/$defs/count"},
+        "evidence": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}},
+        "measured": {
+          "type": "object", "additionalProperties": false, "required": ["latency_ms_p95", "cost_per_accepted_micros"],
+          "properties": {
+            "latency_ms_p95": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+            "cost_per_accepted_micros": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 9007199254740991}, {"type": "null"}]}
+          }
+        },
+        "issued_at": {"$ref": "#/$defs/utc"}, "expires_at": {"$ref": "#/$defs/utc"}
+      }
+    },
+    "request": {
+      "description": "Leads to the record of the authority. It proves nothing by itself.",
+      "type": "object", "additionalProperties": false,
+      "required": ["operation", "audience", "purpose", "actor", "task_id", "issue", "repo", "revision", "input_digest", "patch_digest", "subject", "authors"],
+      "properties": {
+        "operation": {"enum": ["model_admit", "model_qualify"]}, "audience": {"const": "models"},
+        "purpose": {"type": "string"}, "actor": {"type": "string"}, "task_id": {"type": "string"}, "issue": {"type": "integer"},
+        "repo": {"type": "string"}, "revision": {"type": "string"}, "input_digest": {"$ref": "#/$defs/sha256"}, "patch_digest": {"type": "null"},
+        "subject": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "digest"],
+          "properties": {"kind": {"const": "evidence"}, "digest": {"$ref": "#/$defs/sha256"}}
+        },
+        "authors": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 200}}
+      }
+    },
+    "catalogue": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "version", "weights", "adapters", "runtimes", "prompts", "profiles", "admissions", "qualifications", "withdrawn"],
+      "properties": {
+        "schema": {"const": "dsi.model-catalogue.v1"},
+        "version": {"description": "Grows with every change, so an older copy can be refused.", "$ref": "#/$defs/count"},
+        "weights": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/weights"}},
+        "adapters": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/adapter"}},
+        "runtimes": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/runtime"}},
+        "prompts": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/prompt"}},
+        "profiles": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/profile"}},
+        "admissions": {
+          "type": "array", "maxItems": 256,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["statement", "request"],
+            "properties": {"statement": {"$ref": "#/$defs/admission"}, "request": {"$ref": "#/$defs/request"}}
+          }
+        },
+        "qualifications": {
+          "type": "array", "maxItems": 256,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["statement", "request"],
+            "properties": {"statement": {"$ref": "#/$defs/qualification"}, "request": {"$ref": "#/$defs/request"}}
+          }
+        },
+        "withdrawn": {
+          "description": "Digests of documents that must not be used any more. Everybody may stop a model, so this needs no signature.",
+          "type": "array", "maxItems": 1024, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}
+        }
+      }
+    },
+    "places": {
+      "description": "Where the files of a document are on this machine. It is no part of any identity.",
+      "type": "object", "additionalProperties": false, "required": ["schema", "roots"],
+      "properties": {
+        "schema": {"const": "dsi.model-places.v1"},
+        "roots": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^/[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*$", "maxLength": 1000}}
+      }
+    }
+  }
+}
