@@ -16,9 +16,21 @@ Nothing here is a score, a grade, a probability of default or a credit decision.
 | `vectors/risk-reference.v1.jsonl` | 924 cases of 17 kinds of calculation | The three independent Python references `reference.py`, `mechanics_reference.py` and `mechanics2_reference.py` |
 | `vectors/risk.v1.jsonl` | 1,672 calls of 51 functions, as the legacy tests made them | The legacy code. `refused` is the code of this port, and `legacy` is the old answer where it was not the same |
 | `vectors/oracle.v1.jsonl` | 700 cases of 14 families. All have an engine since #228 | The independent Python oracle of #125, seed 1. The cases are from `d8809cda8cd1b028d80404e91c4add6dee89241b`, the answers from `ce805cad6952f8a4ec9dd6d71935237373ecc627` |
+| `vectors/aave-contracts.v1.jsonl` | 720 cases: 60 liquidation calls, 60 rate curves and 60 interest factors for each of v3.3 to v3.6 | The published contracts, see [below](#the-published-contracts) |
+| `vectors/domain-calls.v1.jsonl`, `domain-answers.v1.jsonl` | 265 questions to `dsi-domain-tools`, at least one for each of its methods, and the answers in the same order | This port. They show a change and prove no number |
 | `vectors/dossier-views.v1.jsonl` | 6 whole views of the synthetic Aave dossier, 4 contracts each | The legacy code |
 
 All data is synthetic. A frozen answer of the old code shows that the port agrees with it. It does not show that either one is right. The Python references were written apart from the JavaScript, but by the same earlier sessions. The oracle of #125 is a separate check, see [below](#the-independent-oracle).
+
+## The published contracts
+
+`contract/aave.py` compiles the Aave packages of the npm registry with the published compiler and asks them in a local virtual machine. The answers are those of the code that Aave released, and nothing of this repository takes part in them. The program checks the digest of each package and of the compiler. The contracts are under the Business Source License, so they are read from the package and are not in this repository. How to call it is at the top of the file.
+
+- The harness stands in for tokens, prices and the storage of a pool. It has one collateral, one debt and two other balances, indexes of one, and no efficiency or isolation mode.
+- On 2026-12-27, seed 1 with 60 cases for each family and release became the vectors above. Seed 27122026 with 1,000 cases each, 12,000 in all, agrees to the last unit and is not stored. `DSI_AAVE_CASES=FILE cargo test -p dsi-domain-tools --test contracts` compares such a file.
+- v3.5 rounds the value of a debt up, and the debt that all collateral pays for. When the seizures of v3.4 and v3.5 are asked under the name of the other release, 5 of the 120 stored ones differ, so the vectors notice the wrong rule.
+- v3.7 is not on the registry. Its seizure and its curve were not read and have no answer.
+- The same session wrote the harness and the engine. A second person has to repeat it and read the harness.
 
 ## Source files
 

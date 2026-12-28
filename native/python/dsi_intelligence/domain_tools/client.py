@@ -128,6 +128,24 @@ class DomainTools:
             raise a
         return a
 
+    def repeat(self, question: Json, receipt: Json, *, classification: str) -> str:
+        """Checks a receipt by calculating its question again. A receipt has no signature, so this is what makes it verifiable.
+
+        `same`: the registered program gives this receipt, byte for byte. `same_result`: another program wrote the receipt, and the
+        registered one gives the same result. `different`: another result. A receipt of another question or method is refused.
+        """
+        if not has_exactly(receipt, _RECEIPT) or receipt["schema"] != RECEIPT:
+            fail("usage", "receipt_malformed")
+        m = receipt["method"]
+        if receipt["call_digest"] != digest(question) or not isinstance(m, dict) or m.get("id") != question.get("method"):
+            fail("refused", "receipt_of_another_question")
+        now = self.calculate(question, classification=classification)
+        if digest(receipt) == now.receipt_digest:
+            return "same"
+        kept = ("state", "reason", "result_digest")
+        other_program = receipt["tool"] != now.receipt["tool"]
+        return "same_result" if other_program and all(receipt[k] == now.receipt[k] for k in kept) else "different"
+
 
 def pinned(tools: Any) -> Json:
     """The version and digest that the operator registered for the program."""

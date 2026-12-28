@@ -1,6 +1,7 @@
 //! Frozen reference answers, through the tool.
 //!
-//! `risk-reference` was calculated by independent Python programs. The tapes and the registers are answers of the replaced code.
+//! `risk-reference` was calculated by independent Python programs. The tapes, the registers and the positions of one owner are
+//! answers of the replaced code.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod common;
 use common::{ask, call, put, result, run};
@@ -9,6 +10,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const RISK: &str = include_str!("../../../../../migration/domain/finance/vectors/risk-reference.v1.jsonl");
+const LENDING: &str = include_str!("../../../../../migration/domain/finance/vectors/lending.v1.jsonl");
 const TAPES: &str = include_str!("../../../../../migration/domain/chain/vectors/tapes.v1.jsonl");
 const REGISTERS: &str = include_str!("../../../../../migration/domain/monitoring/vectors/assurance.v1.jsonl");
 
@@ -142,7 +144,7 @@ fn tape(network: &str, input: &Value) -> Value {
 
 #[test]
 fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
-    let (mut checked, mut halted) = (0, 0);
+    let (mut checked, mut halted, mut refused) = (0, 0, BTreeMap::<_, usize>::new());
     for v in lines(TAPES) {
         let (t, want) = (&v["tape"], &v["want"]);
         // A replay that has to refuse a message in the middle is a refusal here, and a fleet has several networks.
@@ -150,12 +152,18 @@ fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
             continue;
         }
         let network = t["network"].as_str().unwrap();
-        let start = json!({ "position": 100, "hash": "g100" });
+        let start = json!({ "position": 100, "hash": "g100", "total_work": null });
         let one = |start: Value, checkpoint: Value, rewind: Value, messages: &[Value], through: &str| json!({ "start": start, "checkpoint": checkpoint, "max_rewind": rewind, "messages": messages, "through": through, "return_checkpoint": true });
         let messages = t["messages"].as_array().unwrap();
         for through in ["head", "finalized"] {
             let q = one(start.clone(), Value::Null, t["max_rewind"].clone(), messages, through);
-            let Ok(whole) = ask(&tape(network, &q)) else { continue };
+            let whole = match ask(&tape(network, &q)) {
+                Ok(whole) => whole,
+                Err(code) => {
+                    *refused.entry(code).or_default() += 1;
+                    continue;
+                }
+            };
             let expected = &want["view"][through];
             assert_eq!(whole.result["status"], want["view"]["status"]);
             assert_eq!(whole.result["checkpoint"]["digest"], want["view"]["checkpoint"]);
@@ -183,6 +191,7 @@ fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
         }
     }
     assert!(checked >= 20 && halted > 0, "{checked} {halted}");
+    assert!(refused.is_empty(), "{refused:?}");
 }
 
 #[test]
@@ -231,4 +240,50 @@ fn recorded_reviews_give_the_same_verdict() {
     }
     assert!(checked >= 40 && gaps >= 20, "{checked} {gaps}");
     assert_eq!(run("assurance.claim", json!({ "records": [], "claim_id": "x" })).unwrap().reason, Some("claim_unknown"));
+}
+
+#[test]
+fn positions_of_one_owner_have_the_recorded_verdict() {
+    let read = |v: &Value| match v["status"] == "observed" {
+        true => json!({ "value": { "value": v["value"], "block": v["block"], "updated_at": v["updated_at"] } }),
+        false => json!({ "failed": v["reason"] }),
+    };
+    let comet = |p: &Value| {
+        let asset = |a: &Value| json!({ "id": a["id"], "balance": read(&a["balance"]), "price": read(&a["price"]), "scale": a["scale"], "liquidate_factor": a["liquidateFactor"] });
+        json!({ "id": p["id"], "principal": read(&p["principal"]), "borrow_index": read(&p["borrow_index"]), "base_price": read(&p["base"]["price"]),
+            "base_scale": p["base"]["scale"], "assets": p["assets"].as_array().unwrap().iter().map(asset).collect::<Vec<_>>(), "assets_listed": p["assets_listed"] })
+    };
+    let morpho = |p: &Value| {
+        let m = &p["market"];
+        json!({ "id": p["id"], "shares": read(&p["shares"]), "collateral": read(&p["collateral"]), "price": read(&p["price"]), "lltv": p["lltv"],
+            "borrow_assets": read(&m["borrowAssets"]), "borrow_shares": read(&m["borrowShares"]), "last_update": read(&m["last_update"]), "rate": read(&m["rate"]) })
+    };
+    let mut states: BTreeMap<String, usize> = BTreeMap::new();
+    for v in lines(LENDING).filter(|v| v["kind"] == "portfolio") {
+        let (j, want) = (&v["input"], &v["want"]);
+        let of = |kind: &str| j["positions"].as_array().unwrap().iter().filter(|p| p["kind"] == kind).map(|p| p["position"].clone()).collect::<Vec<_>>();
+        let searched: Vec<Value> = j["searched"].as_array().unwrap().iter().map(|s| json!({ "place": s["id"], "answered": s["complete"] })).collect();
+        let q = json!({ "block": j["context"]["block"], "max_price_age_seconds": j["context"]["max_price_age"], "comet": of("comet").iter().map(comet).collect::<Vec<_>>(),
+            "morpho": of("morpho").iter().map(morpho).collect::<Vec<_>>(), "searched": searched });
+        // 10000 seconds, the moment of every recorded question.
+        assert_eq!(j["context"]["as_of"], 10_000);
+        let mut c = put(call("exposure.positions", q), "as_of", json!("1970-01-01T02:46:40Z"));
+        for k in ["observed_at", "known_at"] {
+            c = put(c, &format!("evidence.0.{k}"), json!("1970-01-01T02:46:00Z"));
+        }
+        match ask(&c) {
+            Err(code) => assert_eq!(code, want["error"].as_str().unwrap_or("no error was recorded"), "{j}"),
+            Ok(a) => {
+                let r = &a.result["current"];
+                for k in ["state", "breached", "undetermined", "unanswered"] {
+                    assert_eq!(r[k], want[k], "{k}: {j}");
+                }
+                assert_eq!((&r["lowest_health"], &r["lowest_health_at_most"]), (&want["lowest_health"]["exact"], &want["lowest_health"]["at_most"]), "{j}");
+                let unread = a.result["positions"].as_array().unwrap().iter().any(|p| p["unread"] != json!([])) || r["unanswered"] != json!([]);
+                assert_eq!((a.state, a.reason), if unread { ("partial", Some("values_not_read")) } else { ("calculated", None) });
+                *states.entry(r["state"].as_str().unwrap().into()).or_default() += 1;
+            }
+        }
+    }
+    assert!(states.len() == 3 && states.values().sum::<usize>() >= 20, "{states:?}");
 }

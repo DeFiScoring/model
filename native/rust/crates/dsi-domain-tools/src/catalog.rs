@@ -1,5 +1,5 @@
 //! Every calculation that a program may ask for. What is not listed here is refused, and the nearest method is no substitute.
-use crate::methods::{Context, Outcome, chain, exposure, governance, lending, liquidity, oracle, shares, stress};
+use crate::methods::{Context, Outcome, chain, exposure, governance, lending, liquidity, observed, oracle, shares, stress};
 use dsi_finance::release::{AAVE, AAVE_REPOSITORY};
 use dsi_finance::seizure::RELEASES as SEIZURE;
 use dsi_replay::{Error, Result};
@@ -93,7 +93,7 @@ const CHAIN: Method = Method { scope: Scope::OneChain, needs_final: false, assum
 const VALUES: Method = Method { numeraire: true, units: "the stated unit of account", ..BASE };
 
 /// All of them, sorted by name.
-pub const METHODS: [Method; 46] = [
+pub const METHODS: [Method; 54] = [
     Method {
         id: "assurance.claim",
         measures: "whether a review still covers the code that runs, and why not",
@@ -244,6 +244,24 @@ pub const METHODS: [Method; 46] = [
         ..VALUES
     },
     Method {
+        id: "exposure.positions",
+        measures: "which positions of one owner on Compound III and Morpho Blue can be liquidated, also when some values were not read",
+        units: "raw units of the contracts, seconds, health factors as exact fractions",
+        rounding: "as the contracts",
+        assumptions: &["every value is from the one stated block", "markets are liquidated one by one, so nothing is pooled", "an unread value is never zero"],
+        rule: Rule::Lending("comet and morpho"),
+        run: observed::positions,
+        ..LENDING
+    },
+    Method {
+        id: "exposure.recursive_borrowing",
+        measures: "a position that is built by borrowing against the last purchase, round by round",
+        assumptions: &["prices stay as they are", "no interest, caps or gas", "the same part is lost in each conversion"],
+        rule: Rule::Own("dsi-risk: recursive-borrowing"),
+        run: exposure::recursive_borrowing,
+        ..VALUES
+    },
+    Method {
         id: "exposure.reuse",
         measures: "how often one unit of backing is claimed",
         assumptions: &["all claims on a pool are listed"],
@@ -280,6 +298,26 @@ pub const METHODS: [Method; 46] = [
         rule: Rule::Aave,
         independent_reference: Some("aave.account"),
         run: lending::aave_accounts,
+        ..LENDING
+    },
+    Method {
+        id: "lending.aave.interest",
+        measures: "factors of simple and compound interest over some seconds",
+        units: "annual rate and factors of 1e27, seconds",
+        rounding: "products half up, divisions down, and three terms of the series",
+        assumptions: &["the rate does not change in between"],
+        rule: Rule::Aave,
+        run: lending::aave_interest,
+        ..LENDING
+    },
+    Method {
+        id: "lending.aave.rates",
+        measures: "usage, borrow rate and supply rate of a reserve",
+        units: "raw token units, curve in basis points, usages and annual rates of 1e27",
+        rounding: "half up in every step",
+        assumptions: &["the reserve uses the published curve of the stated release", "a v3.3 reserve has virtual accounting, which GHO had not"],
+        rule: Rule::AaveSeizure,
+        run: lending::aave_rates,
         ..LENDING
     },
     Method {
@@ -334,6 +372,16 @@ pub const METHODS: [Method; 46] = [
         ..LENDING
     },
     Method {
+        id: "lending.comet.rates",
+        measures: "utilization of a Compound III market and its two rates",
+        units: "raw token units, indexes of 1e15, utilization and rates for one second of 1e18",
+        rounding: "down",
+        assumptions: &["the indexes are of the moment of the question"],
+        rule: Rule::Lending("comet"),
+        run: lending::comet_rates,
+        ..LENDING
+    },
+    Method {
         id: "lending.morpho.liquidate",
         measures: "what a liquidation of a Morpho Blue position repays and leaves, and its bad debt",
         rounding: "for the protocol, as the contract",
@@ -363,6 +411,15 @@ pub const METHODS: [Method; 46] = [
         independent_reference: Some("morpho.position"),
         run: lending::morpho_position,
         ..LENDING
+    },
+    Method {
+        id: "liquidity.against_holding",
+        measures: "what a provider has now against having kept the first amounts",
+        units: "raw token units, price in raw units of b for one of a",
+        assumptions: &["one price for both sides", "fees that were not collected are not in it"],
+        rule: Rule::Mechanics("amm-constant-product"),
+        run: liquidity::against_holding,
+        ..BASE
     },
     Method {
         id: "liquidity.constant_product",
@@ -413,6 +470,16 @@ pub const METHODS: [Method; 46] = [
         ..BASE
     },
     Method {
+        id: "liquidity.reserve_value",
+        measures: "the reserves of a constant-product pool at outside prices, as they are and as no swap can raise them",
+        units: "raw token units times raw price units of one common scale",
+        rounding: "the square root down",
+        assumptions: &["both prices have the same scale for one raw unit"],
+        rule: Rule::Mechanics("amm-constant-product"),
+        run: liquidity::reserve_value,
+        ..BASE
+    },
+    Method {
         id: "liquidity.stable_swap",
         measures: "a swap in a pool for coins that should trade near one another",
         units: "raw token units, rates of 10^(36 - decimals), amplification times 100, fees of 1e10",
@@ -441,6 +508,16 @@ pub const METHODS: [Method; 46] = [
         rule: Rule::Mechanics("oracle-reading"),
         assumptions_allowed: false,
         run: oracle::composed,
+        ..BASE
+    },
+    Method {
+        id: "oracle.deviation",
+        measures: "how far apart feeds of one price are at the moment of the question, and whether they confirm each other",
+        units: "prices without decimals, spread as a part of the lowest price, seconds",
+        assumptions: &["all feeds quote the same pair", "feeds with one upstream do not confirm each other", "it does not say which feed is right"],
+        rule: Rule::Own("dsi-risk: oracle.deviation"),
+        assumptions_allowed: false,
+        run: oracle::deviation,
         ..BASE
     },
     Method {
@@ -549,6 +626,16 @@ pub fn find(id: &str) -> Result<&'static Method> {
 fn file(repository: &str, commit: &str, path: &str, read_on: &str) -> Value {
     json!({ "repository": repository, "commit": commit, "path": path, "read_on": read_on })
 }
+fn comet() -> Vec<Value> {
+    let at = |path| file("https://github.com/compound-finance/comet", "f766f51583c23acc33b2a7824654ef2029a96804", path, "2026-12-25");
+    vec![at("CometWithExtendedAssetList.sol"), at("CometCore.sol")]
+}
+fn morpho() -> Value {
+    json!({
+        "registry": "https://registry.npmjs.org", "name": "@morpho-org/morpho-blue", "version": "1.0.0",
+        "tarball_sha256": "876c5022282b50d66aa263d9341944ef04078a907190bdf75fd3a45260d57f06", "read_on": "2026-12-25",
+    })
+}
 impl Method {
     /// Where the rule was read, with the exact revision.
     ///
@@ -560,14 +647,9 @@ impl Method {
                 let read = AAVE.iter().filter(|r| self.rule == Rule::Aave || SEIZURE.contains(&r.id));
                 read.map(|r| json!({ "release": r.id, "repository": AAVE_REPOSITORY, "commit": r.commit, "tag": r.tag })).collect()
             }
-            Rule::Lending("comet") => {
-                let at = |path| file("https://github.com/compound-finance/comet", "f766f51583c23acc33b2a7824654ef2029a96804", path, "2026-12-25");
-                vec![at("CometWithExtendedAssetList.sol"), at("CometCore.sol")]
-            }
-            Rule::Lending("morpho") => vec![json!({
-                "registry": "https://registry.npmjs.org", "name": "@morpho-org/morpho-blue", "version": "1.0.0",
-                "tarball_sha256": "876c5022282b50d66aa263d9341944ef04078a907190bdf75fd3a45260d57f06", "read_on": "2026-12-25",
-            })],
+            Rule::Lending("comet") => comet(),
+            Rule::Lending("morpho") => vec![morpho()],
+            Rule::Lending("comet and morpho") => comet().into_iter().chain([morpho()]).collect(),
             Rule::Lending(_) => vec![file(
                 "https://github.com/morpho-org/morpho-blue-oracles",
                 "faf932e42ede1d466226be9539f20ecc5b273e33",
