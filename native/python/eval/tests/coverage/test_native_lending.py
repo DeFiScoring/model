@@ -14,7 +14,7 @@ from unittest import mock
 
 from dsi_eval.core.canonical import same, sha256
 from dsi_eval.coverage import __main__ as command
-from dsi_eval.coverage import live, native_lending, pinned
+from dsi_eval.coverage import live, native_lending, pinned, program
 from dsi_eval.coverage.live import INDEX_SCALE, Accrual, CometAsset, CometPosition, MorphoMarket, MorphoPosition
 from dsi_eval.coverage.native_lending import DIGEST, MAX_ROWS, PROGRAM, NativeLending, from_environment
 from tests.coverage.cases import Case
@@ -112,7 +112,7 @@ class Refusals(Door):
         for missing in (self.folder, self.folder / "absent", Path(os.path.relpath(path))):
             self.fails("lending_program_missing", NativeLending(missing, digest).comet, POSITIONS, kind="unavailable")
         self.fails("lending_program_cannot_start", NativeLending(*self.program(source="#!/does/not/exist\n")).comet, POSITIONS, kind="unavailable")
-        with mock.patch.object(native_lending, "MAX_PROGRAM_BYTES", 10):
+        with mock.patch.object(program, "MAX_PROGRAM_BYTES", 10):
             self.fails("lending_program_too_large", self.lending().comet, POSITIONS, kind="failed")
 
     def test_questions_that_are_not_asked(self):
