@@ -63,7 +63,7 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 | `aave-contracts.v1.jsonl` | The published contracts of Aave v3.3 to v3.6 themselves, compiled and asked in a local virtual machine ([how](../../../../migration/domain/finance/README.md#the-published-contracts)) | 720: seizures, rates and interest |
 | `tests/by_hand.rs` | Worked out by hand from the rule | One or more cases for each other method |
 
-`domain-calls.v1.jsonl` and `domain-answers.v1.jsonl` hold 265 synthetic questions, at least one for every method, and the whole answer to each. They are for programs that ask this one, for people who recalculate it, and for `tests/pack.rs`, which notices any change. The answers were made by this crate, so they are no evidence that a number is right.
+`domain-calls.v1.jsonl` and `domain-answers.v1.jsonl` hold 268 synthetic questions, at least one for every method, and the whole answer to each. They are for programs that ask this one, for people who recalculate it, and for `tests/pack.rs`, which notices any change. The answers were made by this crate, so they are no evidence that a number is right.
 
 [COVERAGE.md](COVERAGE.md) has one row for each method. `tests/contract.rs` covers what is refused, `tests/service.rs` the real program with a real authority.
 

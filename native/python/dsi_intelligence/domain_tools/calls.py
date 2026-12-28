@@ -71,13 +71,17 @@ class Evidence:
         }
 
 
+#: The version of a method whose answer this client knows, where it is not the first one.
+_VERSIONS = {"assurance.claim": "2"}
+
+
 def domain_call(
     method: str, input: Mapping[str, Any], *, as_of: str, revision: str, evidence: Sequence[Evidence], max_age_seconds: int, chain_id: str | None = None,
-    numeraire: str | None = None, method_version: str = "1",
+    numeraire: str | None = None, method_version: str | None = None,
 ) -> Json:
     """One question. `as_of` is a parameter, because nothing in here looks at a clock."""
-    given = exact(input)
+    given, version = exact(input), method_version or _VERSIONS.get(method, "1")
     return {
-        "schema": CALL, "method": method, "method_version": method_version, "as_of": as_of, "chain_id": chain_id, "revision": revision, "numeraire": numeraire,
+        "schema": CALL, "method": method, "method_version": version, "as_of": as_of, "chain_id": chain_id, "revision": revision, "numeraire": numeraire,
         "max_age_seconds": max_age_seconds, "evidence": [e.to_json() for e in evidence], "input_digest": digest(given), "input": given,
     }

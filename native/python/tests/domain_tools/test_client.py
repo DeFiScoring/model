@@ -183,3 +183,9 @@ def test_a_receipt_is_checked_by_calculating_again() -> None:
     ):
         with pytest.raises(DsiError, match=code):
             say(bad)
+
+
+def test_a_question_names_the_version_whose_answer_the_client_knows() -> None:
+    assert question("assurance.claim", {})["method_version"] == "2"
+    assert question("exposure.leverage", {})["method_version"] == "1"
+    assert question("assurance.claim", {}, method_version="1")["method_version"] == "1"

@@ -17,7 +17,7 @@ Nothing here is a score, a grade, a probability of default or a credit decision.
 | `vectors/risk.v1.jsonl` | 1,672 calls of 51 functions, as the legacy tests made them | The legacy code. `refused` is the code of this port, and `legacy` is the old answer where it was not the same |
 | `vectors/oracle.v1.jsonl` | 700 cases of 14 families. All have an engine since #228 | The independent Python oracle of #125, seed 1. The cases are from `d8809cda8cd1b028d80404e91c4add6dee89241b`, the answers from `ce805cad6952f8a4ec9dd6d71935237373ecc627` |
 | `vectors/aave-contracts.v1.jsonl` | 720 cases: 60 liquidation calls, 60 rate curves and 60 interest factors for each of v3.3 to v3.6 | The published contracts, see [below](#the-published-contracts) |
-| `vectors/domain-calls.v1.jsonl`, `domain-answers.v1.jsonl` | 265 questions to `dsi-domain-tools`, at least one for each of its methods, and the answers in the same order | This port. They show a change and prove no number |
+| `vectors/domain-calls.v1.jsonl`, `domain-answers.v1.jsonl` | 268 questions to `dsi-domain-tools`, at least one for each of its methods, and the answers in the same order | This port. They show a change and prove no number |
 | `vectors/dossier-views.v1.jsonl` | 6 whole views of the synthetic Aave dossier, 4 contracts each | The legacy code |
 
 All data is synthetic. A frozen answer of the old code shows that the port agrees with it. It does not show that either one is right. The Python references were written apart from the JavaScript, but by the same earlier sessions. The oracle of #125 is a separate check, see [below](#the-independent-oracle).

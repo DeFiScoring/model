@@ -88,7 +88,7 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 
 | Method | Version | Rule read in | Not covered | No whole number when | Independent check |
 |---|---|---|---|---|---|
-| `assurance.claim` | 1 | own definition | Whether a contract is safe | No such claim (`claim_unknown`) | Recorded answers of the old code |
+| `assurance.claim` | 2 | own definition | Whether a contract is safe. Sources that were withdrawn: the tool is not told about them | No such claim (`claim_unknown`). A part that nobody compared (`comparison_incomplete`), or records that differ under a claim that applies, give a part | Recorded answers of the old code, and the situations of #230 written by hand |
 | `assurance.gaps` | 1 | own definition | The same | - | Recorded answers of the old code |
 | `governance.timelock` | 1 | OpenZeppelin 5.4.0 | Other timelocks | - | by hand |
 | `governance.exit_window` | 1 | OpenZeppelin 5.4.0, and own definition | Turnout and capture of a vote | An unknown delay gives a part | by hand |

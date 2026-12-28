@@ -1,6 +1,7 @@
 //! Who can change a contract and when, and what a review still covers: `dsi-risk` and `dsi-assurance`.
 use super::{Context, Outcome, input, json, stated, whole};
 use dsi_assurance::checklist::gap_report;
+use dsi_assurance::completeness::project;
 use dsi_assurance::evaluate::evaluate;
 use dsi_assurance::records::Register;
 use dsi_replay::{Error, Result};
@@ -54,7 +55,21 @@ pub(crate) fn assurance_claim(c: &Context, v: &Value) -> Result<Outcome> {
         register.add(r)?;
     }
     let answer = evaluate(&register, &q.claim_id, &c.as_of, &c.as_of)?;
-    if answer.state == "unknown_claim" { Ok(Outcome::Abstained("claim_unknown")) } else { whole(&answer) }
+    if answer.state == "unknown_claim" {
+        return Ok(Outcome::Abstained("claim_unknown"));
+    }
+    let p = project(&register, &q.claim_id, c.chain()?, &c.as_of, &c.as_of, &[])?;
+    let mut out = json(&answer)?;
+    out["completeness"] = object!({
+        "schema": p.schema, "statement": json(&p.statement)?, "because": p.because, "compared": json(&p.compared)?, "missing": p.missing,
+        "contradicted": p.contradicted, "unrecorded_dependencies": p.unrecorded_dependencies, "citations": json(&p.citations)?, "answer_digest": p.answer_digest,
+    });
+    // An answer such as `expired` is whole. `applies` is not when something was not compared, or when two records differ.
+    Ok(match p.because {
+        _ if !p.missing.is_empty() => Outcome::Partial(out, "comparison_incomplete"),
+        Some(why) if answer.state == "applies" => Outcome::Partial(out, why),
+        _ => Outcome::Calculated(out),
+    })
 }
 
 #[derive(Deserialize)]
