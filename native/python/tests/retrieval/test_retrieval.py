@@ -352,7 +352,7 @@ def test_a_reranker_with_another_prompt_or_threshold_misses_the_cache() -> None:
     # The registry changes only this digest when the prompt, the labels or the input order of the same version change.
     model.model_digest, scores[0] = "b" * 64, 0.0
     x = ask(r, "reserve factor")
-    assert (x["cached"], x["status"]) == (False, "insufficient_evidence")
+    assert (x["cached"], x["status"], x["code"]) == (False, "refused", "insufficient_evidence")
 
 
 def test_a_code_chunk_from_the_future_or_with_another_digest_is_left_out() -> None:

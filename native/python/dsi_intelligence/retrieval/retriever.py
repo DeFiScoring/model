@@ -161,8 +161,7 @@ class Retriever:
         if model and (one := _get(r, "model_digest")) is not None:
             model["model_digest"] = one
         return digest({
-            "cfg": self.config, "embedder": None if e is None else pin_of(e),
-            "reranker": model,
+            "cfg": self.config, "embedder": None if e is None else pin_of(e), "reranker": model,
             "vectors": [[k, v["model"], v["scope"]] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
         })
 
