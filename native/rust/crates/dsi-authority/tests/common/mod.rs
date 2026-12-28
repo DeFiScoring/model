@@ -33,7 +33,7 @@ pub const ANALYST: &str = "repository-analyst";
 pub const WRITER: &str = "python-ml-engineer";
 pub const REVIEWER: &str = "independent-code-reviewer";
 pub const REPO: &str = "synthetic-owner/synthetic-repo";
-pub const TOOL_NAMES: [&str; 11] = [
+pub const TOOL_NAMES: [&str; 12] = [
     "repo-reader",
     "knowledge-reader",
     "catalog-reader",
@@ -45,6 +45,7 @@ pub const TOOL_NAMES: [&str; 11] = [
     "store-reader",
     "pr-submitter",
     "github-lifecycle",
+    "domain-tools",
 ];
 
 pub fn sha() -> String {
