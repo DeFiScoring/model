@@ -5,14 +5,17 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/DeFiScoring/model/native/go/internal/bridge"
+	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -271,12 +274,13 @@ func sharedList(t *testing.T) (held, open []string) {
 	var v struct {
 		Held []string `json:"held"`
 		Open []string `json:"open"`
+		More []string `json:"assistant"`
 	}
 	check(t, json.Unmarshal(b, &v))
-	if len(v.Held) < 54 || len(v.Open) < 21 {
+	if len(v.Held) < 94 || len(v.Open) < 28 || len(v.More) < 9 {
 		t.Fatal("the list is too short")
 	}
-	return append(v.Held, "src/evaluation/x.mjs", "Docs/evaluation/x.md", "answer-keyx.md", "y/BLIND/x"), append(v.Open, "y/blind")
+	return append(v.Held, "src/evaluation/x.mjs", "Docs/evaluation/x.md", "answer-keyx.md", "y/BLIND/x"), slices.Concat(v.Open, v.More, []string{"y/blind"})
 }
 
 func TestATreeLeavesOutTheSharedList(t *testing.T) {
@@ -288,6 +292,58 @@ func TestATreeLeavesOutTheSharedList(t *testing.T) {
 	for _, p := range append(open, "an\u017fwers/x", "b\u0130ind/x") {
 		equal(t, []any{p, Hidden(p, nil), Hidden(p, []string{p})}, []any{p, false, true})
 	}
+}
+
+// sharedCommit holds every path of the shared list that a commit for the runner can have.
+func sharedCommit(t *testing.T) (repo gitread.Repo, sha string, open []string) {
+	t.Helper()
+	held, open := sharedList(t)
+	files := map[string]string{}
+	for _, p := range held {
+		if !strings.Contains(p, `\`) {
+			files[p] = "canary"
+		}
+	}
+	for _, p := range open {
+		files[p] = "fine"
+	}
+	repo, _, shas := synthetic(t, files)
+	return repo, shas[0], open
+}
+
+func TestACommitShowsTheOpenPathsOfTheSharedList(t *testing.T) {
+	t.Parallel()
+	repo, sha, open := sharedCommit(t)
+	r, err := ReadRevision(bg, repo, sha, nil)
+	check(t, err)
+	slices.Sort(open)
+	equal(t, slices.Sorted(maps.Keys(r.Files)), open)
+	// The runner has the same digest: a_commit_shows_the_open_paths_of_the_shared_list in dsi-isolation. With another one it refuses every job.
+	equal(t, TreeDigest(r.Files), "b39b5ef5b5b7c1ddd4de97b3239b3cd247a33b71156d65f50a93b8519d6a89d9")
+	// The runner refuses a commit with a path that it cannot use, whether the path would be left out or not.
+	for _, p := range []string{`eval\a.md`, `x\a.md`, "eval/\u00fc.md"} {
+		repo, _, shas := synthetic(t, map[string]string{p: "canary"})
+		_, err := ReadRevision(bg, repo, shas[0], nil)
+		refused(t, err, "tree_path_unsupported")
+	}
+}
+
+// A copy of a hidden file is as secret as the file. Nobody may write over it either, because nobody was told that it is there.
+func TestACopyOfAHiddenFileReachesNobody(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	repo, _, shas := synthetic(t, map[string]string{
+		"a.txt": "a", "eval/x": "canary", "docs/copy": "canary", "eval/none": "", "none": "", "own/y": "host", "y": "host", "eval/.env": "SYNTHETIC=1", "env.txt": "SYNTHETIC=1",
+	})
+	w.repo, w.sha, w.m.LeaveOut = repo, shas[0], []string{"own/"}
+	w.inTree("a", func(ctx context.Context, _ *orchestration.Job, tree *Tree) {
+		// The rule for bytes is about evaluation content. A file with a secret name is never read, so it is compared with nothing, as in the runner.
+		equal(t, tree.Masked, []string{"docs/copy", "eval/.env", "eval/none", "eval/x", "own/y"})
+		_, err := tree.Execute(ctx, w.runner(func(_ context.Context, dir string) error {
+			return errors.Join(os.Mkdir(filepath.Join(dir, "docs"), 0o700), os.WriteFile(filepath.Join(dir, "docs/copy"), []byte("x"), 0o600))
+		}), Command{Argv: []string{"true"}})
+		refused(t, err, "output_path_left_out")
+	})
 }
 
 func TestHiddenFoldersReachNobodyAndCannotBeMade(t *testing.T) {

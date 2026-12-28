@@ -92,7 +92,8 @@ def test_text_rules_agree() -> None:
     for theirs, ours in (("normalizeText", kit.normalize_text), ("secretKind", kit.secret_kind), ("secretInPart", kit.secret_in_part),
                          ("injectionSuspect", kit.injection_suspect), ("evaluationPath", kit.evaluation_path), ("looksLikeDriveId", kit.looks_like_drive_id)):
         for s, t in zip(texts, legacy([("src/intake/kit.mjs", theirs, [s]) for s in texts]), strict=True):
-            assert ours(s) == t["ok"], (theirs, s)
+            # The rules for evaluation paths are stricter here, and never looser. The shared list of paths says which ones stay open.
+            assert ours(s) == t["ok"] or (theirs == "evaluationPath" and ours(s) is True), (theirs, s)
 
 
 def test_times_agree() -> None:

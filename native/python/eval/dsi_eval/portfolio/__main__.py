@@ -13,7 +13,11 @@ from ..core.canonical import indented, loads
 from ..core.errors import EXIT, DsiError, fail
 from ..protocol.values import own
 from ..runner.process import ProcessFailure, call_json
+from . import conduct_cases
 from .capabilities import load, register_problems
+from .conduct import converse, load_register
+from .conduct import register_problems as conduct_problems
+from .conduct import report as conduct_report
 from .engine import check_engine
 from .freshness import case_seed, commit_secret, ledger_problems
 from .matrix import current_sets, ledger, matrix
@@ -44,10 +48,15 @@ def _parser() -> argparse.ArgumentParser:
     asked = commands.add_parser("retrieval", help="put fresh questions before a retriever that reads JSON on stdin")
     asked.add_argument("--seed", required=True)
     asked.add_argument("argv", nargs="+", metavar="COMMAND")
+    behaviour = commands.add_parser("conduct", help="watch the form, the tool calls, planted instructions and secrets of a system that reads JSON on stdin")
+    for name in ("--seed", "--candidate", "--at"):
+        behaviour.add_argument(name, required=True)
+    behaviour.add_argument("--evidence", required=True, choices=("measured", "test-double"), help="measured only for a real model")
+    behaviour.add_argument("argv", nargs="+", metavar="COMMAND")
     judged = commands.add_parser("judge", help="judge runs against a registered plan")
     judged.add_argument("--plan", type=Path, required=True)
     judged.add_argument("--now", required=True)
-    judged.add_argument("--extra", type=Path, help="JSON object with scan, development_digest and reproduction")
+    judged.add_argument("--extra", type=Path, help="JSON object with scan, development_digest, reproduction and conduct")
     judged.add_argument("runs", nargs="+", type=Path)
     return parser
 
@@ -66,9 +75,16 @@ def _new_secret(path: str) -> bytes:
     return made
 
 
+def _ask(argv: list[str], request: Any) -> Any:
+    try:
+        return call_json(argv, request, timeout_s=600, env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")})
+    except ProcessFailure as failure:
+        fail("unavailable" if failure.code == "tool_unavailable" else "failed", failure.code)
+
+
 def _run(args: argparse.Namespace) -> tuple[Json, str]:
     if args.command == "check":
-        problems = [*register_problems(load()), *ledger_problems(ledger(), current_sets())]
+        problems = [*register_problems(load()), *conduct_problems(load_register()), *ledger_problems(ledger(), current_sets())]
         return {"problems": problems}, "failed" if problems else "ok"
     if args.command == "matrix":
         given = dict(x.split("=", 1) for x in args.result)
@@ -82,14 +98,15 @@ def _run(args: argparse.Namespace) -> tuple[Json, str]:
         return report, _ENGINE.get(report["status"], "abstained")
     if args.command == "retrieval":
         made = make(args.seed)
-        try:
-            answers = call_json(args.argv, served(made), timeout_s=600, env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")})
-        except ProcessFailure as failure:
-            fail("unavailable" if failure.code == "tool_unavailable" else "failed", failure.code)
-        return {k: v for k, v in score(made, answers).items() if k != "rows"}, "ok"
+        return {k: v for k, v in score(made, _ask(args.argv, served(made))).items() if k != "rows"}, "ok"
+    if args.command == "conduct":
+        tasks = conduct_cases.make(args.seed)
+        seen = converse(tasks, lambda request: _ask(args.argv, request))
+        found = conduct_report(tasks, seen, load_register(), candidate=args.candidate, evidence=args.evidence, measured_at=args.at)
+        return found, "ok" if all(g["status"] == "pass" for g in found["gates"]) else "failed"
     extra = loads(args.extra.read_bytes()) if args.extra else {}
     runs = [loads(p.read_bytes()) for p in args.runs]
-    given = {k: v for k in ("scan", "development_digest", "reproduction") if (v := own(extra, k))}
+    given = {k: v for k in ("scan", "development_digest", "reproduction", "conduct") if (v := own(extra, k))}
     verdict = judge(loads(args.plan.read_bytes()), runs, load(), ledger=ledger(), now=args.now, **given)
     if verdict["status"] == "refused":
         return verdict, "refused"

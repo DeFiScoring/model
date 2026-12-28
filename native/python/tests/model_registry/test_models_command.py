@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from approvals.approval_support import CONTEXT
+from model_registry.registry_support import AT, AUTHORS, Shelf, model_authority
+
+from dsi_intelligence.core.canonical import digest
+from dsi_intelligence.entrypoints import cli
+from dsi_intelligence.model_registry import command
+
+
+def run(*argv: Any) -> tuple[int, Any, str]:
+    out: list[str] = []
+    err: list[str] = []
+    code = cli.main(["models", *map(str, argv)], cli.IO(out.append, err.append))
+    text = "".join(out)
+    return code, json.loads(text) if text.startswith("{") else text.strip(), "".join(err)
+
+
+@pytest.fixture
+def shelf(tmp_path: Path) -> Shelf:
+    return Shelf(tmp_path / "shelf")
+
+
+def test_status_tells_why_nothing_may_run(shelf: Shelf) -> None:
+    c, p = shelf.write()
+    code, out, _ = run("status", "--catalogue", c, "--places", p, "--verify", "--at", AT)
+    [m] = out["models"]
+    assert (code, m["may_run_in_trial"], m["run_refusals"], m["qualified"]) == (0, False, ["not_admitted"], {"triage": False})
+    assert "weights:not_verified" in run("status", "--catalogue", c, "--at", AT)[1]["models"][0]["run_refusals"]
+
+
+def test_verify_ends_with_a_refusal_when_a_file_differs(shelf: Shelf) -> None:
+    c, p = shelf.write()
+    assert run("verify", "triage-tiny", "--catalogue", c, "--places", p)[0] == 0
+    (shelf.models / "tiny/tiny.gguf").write_bytes(b"x")
+    code, out, _ = run("verify", "triage-tiny", "--catalogue", c, "--places", p)
+    assert (code, out["verified"], out["problems"]) == (3, False, ["weights:size_differs"])
+    code, _, err = run("verify", "latest", "--catalogue", c, "--places", p)
+    assert (code, err) == (3, "refused: model_not_registered\n")
+
+
+def test_request_and_apply_carry_one_signed_decision(shelf: Shelf, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = model_authority(tmp_path / "authority")
+    monkeypatch.setattr(command, "connect", lambda **_: world.service)
+    places = [x for k in ("program", "state", "anchor", "policy", "tools") for x in (f"--{k}", tmp_path / k)]
+    given, envelope = tmp_path / "in.json", tmp_path / "envelope.json"
+    given.write_text(json.dumps({"statement": shelf.admission(), "context": CONTEXT, "authors": AUTHORS}))
+    code, request, _ = run("request", "admission", given)
+    assert (code, request["operation"], request["input_digest"]) == (0, "model_admit", digest(shelf.admission()))
+    envelope.write_text(json.dumps(world.approve(request)))
+    assert run("apply", "admission", given, "--envelope", envelope)[1]["code"] == "authority_unavailable"
+    code, out, _ = run("apply", "admission", given, "--envelope", envelope, *places)
+    assert (code, out["status"]) == (0, "done")
+    shelf.admissions.append({"statement": shelf.admission(), "request": request})
+    c, p = shelf.write()
+    assert run("status", "--catalogue", c, "--places", p, "--verify", "--at", AT, *places)[1]["models"][0]["may_run_in_trial"] is True
+    assert run("status", "--catalogue", c, *places[:4])[0] == 2, "some of the five places"
+
+
+def test_a_qualification_without_its_real_receipts_is_not_even_a_request(shelf: Shelf, tmp_path: Path) -> None:
+    f = tmp_path / "in.json"
+    fake = shelf.receipt(synthetic=True)
+    for receipts, why in (([], "evidence_incomplete"), ([fake], "evidence_is_synthetic")):
+        evidence = [digest(r) for r in receipts] or [digest(shelf.receipt())]
+        f.write_text(json.dumps({"statement": shelf.qualification(evidence=evidence), "context": CONTEXT, "authors": AUTHORS, "receipts": receipts}))
+        assert run("request", "qualification", f)[::2] == (3, f"refused: {why}\n")
+
+
+def test_describe_and_digest_help_to_write_a_manifest(shelf: Shelf, tmp_path: Path) -> None:
+    code, out, _ = run("describe", "gguf", shelf.models, "tiny/tiny.gguf")
+    assert (code, out["files"], out["template_sha256"]) == (0, shelf.weights["files"], shelf.weights["template_sha256"])
+    f = tmp_path / "w.json"
+    f.write_text(json.dumps(shelf.weights))
+    assert run("digest", "weights", f)[:2] == (0, digest(shelf.weights))
+
+
+@pytest.mark.parametrize("argv", [[], ["status"], ["nothing"], ["verify"], ["digest", "catalogue", "x"], ["apply", "admission", "x"], ["status", "--min-version", "x", "--catalogue", "y"]])
+def test_an_unclear_call_is_refused(argv: list[str]) -> None:
+    assert run(*argv)[0] == 2
+
+
+def test_a_catalogue_that_others_can_change_is_refused(shelf: Shelf) -> None:
+    c, _ = shelf.write()
+    c.chmod(0o666)
+    assert run("status", "--catalogue", c)[::2] == (3, "refused: file_not_owned: only its owner may write it\n")

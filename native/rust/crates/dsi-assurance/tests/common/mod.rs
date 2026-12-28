@@ -5,6 +5,8 @@ use dsi_assurance::{checklist, evaluate as ev};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+pub mod scenarios;
+
 pub fn out(x: &impl serde::Serialize) -> Value {
     serde_json::to_value(x).unwrap()
 }
@@ -120,4 +122,9 @@ pub fn now(r: &Register) -> (&'static str, Vec<&'static str>) {
 }
 pub fn causes(a: &ev::Answer) -> Vec<&'static str> {
     a.reasons.iter().map(|x| x.cause.name()).collect()
+}
+/// One line of the vectors.
+pub fn vector(c: &scenarios::Case) -> Value {
+    let withdrawn: Vec<_> = c.withdrawals().iter().map(|w| json!({"source": w.source, "known_at": w.known_at})).collect();
+    json!({"name": c.name, "records": c.records, "ask": {"claim_id": "audit", "chain_id": c.chain, "effective_at": day(c.when), "known_at": day(c.known), "withdrawn": withdrawn}, "want": out(&c.project())})
 }

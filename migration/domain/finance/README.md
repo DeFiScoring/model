@@ -15,10 +15,22 @@ Nothing here is a score, a grade, a probability of default or a credit decision.
 | `vectors/lending.v1.jsonl` | Random calls of every lending module | The legacy code at the revision above |
 | `vectors/risk-reference.v1.jsonl` | 924 cases of 17 kinds of calculation | The three independent Python references `reference.py`, `mechanics_reference.py` and `mechanics2_reference.py` |
 | `vectors/risk.v1.jsonl` | 1,672 calls of 51 functions, as the legacy tests made them | The legacy code. `refused` is the code of this port, and `legacy` is the old answer where it was not the same |
-| `vectors/oracle.v1.jsonl` | 700 cases of 14 families. 513 have an engine here | The independent Python oracle of #125, seed 1. The cases are from `d8809cda8cd1b028d80404e91c4add6dee89241b`, the answers from `ce805cad6952f8a4ec9dd6d71935237373ecc627` |
+| `vectors/oracle.v1.jsonl` | 700 cases of 14 families. All have an engine since #228 | The independent Python oracle of #125, seed 1. The cases are from `d8809cda8cd1b028d80404e91c4add6dee89241b`, the answers from `ce805cad6952f8a4ec9dd6d71935237373ecc627` |
+| `vectors/aave-contracts.v1.jsonl` | 720 cases: 60 liquidation calls, 60 rate curves and 60 interest factors for each of v3.3 to v3.6 | The published contracts, see [below](#the-published-contracts) |
+| `vectors/domain-calls.v1.jsonl`, `domain-answers.v1.jsonl` | 265 questions to `dsi-domain-tools`, at least one for each of its methods, and the answers in the same order | This port. They show a change and prove no number |
 | `vectors/dossier-views.v1.jsonl` | 6 whole views of the synthetic Aave dossier, 4 contracts each | The legacy code |
 
 All data is synthetic. A frozen answer of the old code shows that the port agrees with it. It does not show that either one is right. The Python references were written apart from the JavaScript, but by the same earlier sessions. The oracle of #125 is a separate check, see [below](#the-independent-oracle).
+
+## The published contracts
+
+`contract/aave.py` compiles the Aave packages of the npm registry with the published compiler and asks them in a local virtual machine. The answers are those of the code that Aave released, and nothing of this repository takes part in them. The program checks the digest of each package and of the compiler. The contracts are under the Business Source License, so they are read from the package and are not in this repository. How to call it is at the top of the file.
+
+- The harness stands in for tokens, prices and the storage of a pool. It has one collateral, one debt and two other balances, indexes of one, and no efficiency or isolation mode.
+- On 2026-12-27, seed 1 with 60 cases for each family and release became the vectors above. Seed 27122026 with 1,000 cases each, 12,000 in all, agrees to the last unit and is not stored. `DSI_AAVE_CASES=FILE cargo test -p dsi-domain-tools --test contracts` compares such a file.
+- v3.5 rounds the value of a debt up, and the debt that all collateral pays for. When the seizures of v3.4 and v3.5 are asked under the name of the other release, 5 of the 120 stored ones differ, so the vectors notice the wrong rule.
+- v3.7 is not on the registry. Its seizure and its curve were not read and have no answer.
+- The same session wrote the harness and the engine. A second person has to repeat it and read the harness.
 
 ## Source files
 
@@ -121,6 +133,30 @@ Session 06 wrote the oracle of #125 in Python before its author read the old len
 | 7 | 20,000 | 14,667 | 5,333 | 0 | `bd7b07ece778a81d2a79d91a348b1acbda92e31385d7a479b2ad8ac763655e7f` | `4c280fac7ebe3f2235f93748a4d30b293e40c37996ac9ef7823d6917ea0de5f6` |
 
 The session of #125 repeated its blind check on `a63e2016c7d9ab9a5fae9e6d5dc8c582e20a330e` with the oracle at `3d89fda`: 160,000 cases, 117,336 agree, 0 differ, 42,664 have no engine. 968 of the cases use the new rule. That session reported these numbers. They were not measured again here.
+
+### The four families that had no engine
+
+[#228](https://github.com/DeFiScoring/model/issues/228) adds an engine for each. The old code has none, so there is nothing to port, and the runs above stay as they were measured. The answers of the ten older families are the same before and after, byte for byte (seed 6, 14,667 cases).
+
+| Family | Rust | Limits |
+|---|---|---|
+| `aave.seizure` | `dsi-finance` `seizure` | `aave-v3.3` and `aave-v3.4`. The rounding of later releases was not read, so they are refused (`unsupported_release`). Health factor and whole debt are what the contract reports. No efficiency or isolation mode |
+| `measure.leverage` | `dsi-risk` `measures` | A definition, and no statement about a contract |
+| `measure.liquidation_price` | `dsi-risk` `measures` | The exact price of one asset while all others stay. `dsi-finance` `boundary` is another method: it searches the integers of one market |
+| `stress.cascade` | `dsi-risk` `forced_selling` | One asset. Liquidators also sell at a loss. `stress.break_even_cascade` is another rule, in `cascade`, and neither stands in for the other |
+
+The rules come from the docstrings of the oracle and from the release notes that they name. The author of these engines read those docstrings and example cases first. After the first run one cascade differed: collateral that is worth nothing counts as no collateral. For that, and later for the refusals below, the author also read the code of the oracle. So this is agreement with an independently written program, and not a blind test.
+
+| Seed | Cases | Agree | No engine | Different | SHA-256 of the cases | SHA-256 of the answers |
+|---|---|---|---|---|---|---|
+| 1, before | 1,400 | 1,027 | 373 | 0 | `c92c5510d70d5c2af21f432006d0e21e1294820b168d988c057acb7adc2c966c` | `27e3a93004ef6a19c986056e1895eb3e2d5f1b7ef88d87fe7c36e6fc539f855e` |
+| 1 | 1,400 | 1,400 | 0 | 0 | `c92c5510d70d5c2af21f432006d0e21e1294820b168d988c057acb7adc2c966c` | `8fb3adbbb213ea7c53be70fdebe7acb694291802a478e3bdd5cf703197034d09` |
+| 6 | 20,000 | 20,000 | 0 | 0 | `97a5956cdc3a2a7ee7fc10487527fda6fa539f5091eae0ae78329c2248e79be3` | `8f999ef45e8b533857453d3e7662fb4dd3e27d87cc507d0f06fb536f291e9455` |
+| 7 | 20,000 | 20,000 | 0 | 0 | `bd7b07ece778a81d2a79d91a348b1acbda92e31385d7a479b2ad8ac763655e7f` | `85d4ad9ba77d98caa85255addad99505f0832eae5f4d0b7b898b72493e82e0b3` |
+| 3889981313 | 40,000 | 40,000 | 0 | 0 | `4e7be1b1b2ed1b57972d10ad27681fcbdf86d19a3dfd5c9a914c677684bc0750` | `a06927a537aec0c27c0e915805f9e15d36eb9f5855a526b470d212b1d7e51626` |
+| 2841887850 | 40,000 | 40,000 | 0 | 0 | `f2f9dc0b3124133545915fef4d854f7eb54fd88347a8bc05a1940232b51a8b6b` | `e02ee7c4b0d31419f69ea5e965947682c1fcc7753039d465edfc0f9ecba584ef` |
+
+**Broken and extreme inputs.** In 36,000 cases of these families one to three fields were changed to zero, the largest number, one more than it, a negative number, null or rubbish. No number differed. In 6 to 7 percent both sides gave no number and called the reason differently. This run found two defects, which are corrected: a seizure did not notice that the value of the collateral overflows when the whole debt may be repaid, where the contract reverts, and a bonus above 100 percent was accepted. Two differences are left on purpose. The cascade refuses a price of zero before the shock, because here zero means that no price was read. It also refuses more than 1,000 rounds.
 
 ## Where numbers are not exact
 

@@ -423,6 +423,8 @@ def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Re
     """
     records, out = store.load_index()["records"], []
     ancestry = _Ancestry(records)
+    # The same bytes are the same answers under every name. This is decided here and not stored, so a later mark and a corrected one both count.
+    marked = {x["object_digest"] for r in records.values() if (x := r["versions"][-1]).get("eval_holdout")} - {sha256(b"")}
     for r in records.values() if candidate_id is None else filter(None, [records.get(candidate_id)]):
         v = r["versions"][-1]
         if v["outcome"] != "candidate":
@@ -432,7 +434,7 @@ def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Re
         # What was derived from a withheld source is withheld with it.
         if any(x["outcome"] == "withheld" for x in parents):
             continue
-        holdout = any(x.get("eval_holdout") for x in parents)
+        holdout = v["object_digest"] in marked or any(x.get("eval_holdout") for x in parents)
         for d in _documents_of(store, v):
             text = _wide_text(store, d)
             out += [_candidate(r["candidate_id"], v, d, s, narrow(text[s["start"] : s["end"]]), ancestors, holdout) for s in d["segments"]]

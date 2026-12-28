@@ -201,25 +201,31 @@ func TestAKilledWaiterDoesNotBlockTheQueue(t *testing.T) {
 
 func TestALongWaitKeepsItsPlace(t *testing.T) {
 	t.Parallel()
-	// This clock stands still while the machine does. Otherwise a pause of 1.5 s ends the place, which is right but not the question here.
+	// Time passes only when b looks, and by 100 ms at most. So a slow disk or processor cannot use up the place of b between two looks.
+	// With real time it can: then c is right to go first, but that is not the question here.
 	var mu sync.Mutex
 	passed, seen, start := time.Duration(0), time.Now(), wall()
 	clock := func() int64 {
 		mu.Lock()
 		defer mu.Unlock()
-		n := time.Now()
-		passed += min(n.Sub(seen), 10*time.Millisecond)
-		seen = n
 		return start + passed.Milliseconds()
+	}
+	look := func() int64 {
+		mu.Lock()
+		n := time.Now()
+		passed += min(n.Sub(seen), 100*time.Millisecond)
+		seen = n
+		mu.Unlock()
+		return clock()
 	}
 	s := open(t, Limits{}).s
 	tasks(t, s, "a", "b", "c")
 	must(lease(s, "task.a", shared, writer, 3600_000, clock()))(t)
 	order := make(chan string, 2)
 	var all sync.WaitGroup
-	run := func(id string, h time.Duration) {
+	run := func(id string, l Line) {
 		all.Go(func() {
-			if _, err := wait(bg, s, id, Line{Clock: clock, Hold: h}); err != nil {
+			if _, err := wait(bg, s, id, l); err != nil {
 				t.Error(err)
 			}
 			order <- id
@@ -228,16 +234,17 @@ func TestALongWaitKeepsItsPlace(t *testing.T) {
 			}
 		})
 	}
-	stand := func(n int64) {
-		eventually(t, "in line", func() bool { k, err := count(s, "SELECT COUNT(*) FROM waiters"); return err == nil && k >= n })
+	places := func(id string) int64 {
+		return must(count(s, "SELECT COUNT(*) FROM waiters WHERE task_id = 'task."+id+"'"))(t)
 	}
-	run("b", 1500*time.Millisecond)
-	stand(1)
-	for from := clock(); clock() < from+4000; {
-		time.Sleep(5 * time.Millisecond)
-	}
-	run("c", 0)
-	stand(2)
+	stand := func(id string) { eventually(t, "in line", func() bool { return places(id) == 1 }) }
+	run("b", Line{Clock: look, Hold: 1500 * time.Millisecond, Wait: 2 * time.Minute})
+	stand("b")
+	from := clock()
+	eventually(t, "long wait", func() bool { return clock() >= from+4000 })
+	run("c", Line{Clock: clock, Wait: 2 * time.Minute})
+	stand("c")
+	equal(t, places("b"), 1) // c removes every place that ran out
 	must(s.Cancel(bg, "task.a", lead, clock()))(t)
 	all.Wait()
 	equal(t, []string{<-order, <-order}, []string{"b", "c"})

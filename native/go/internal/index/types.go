@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"slices"
+	"strings"
 
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -191,10 +192,12 @@ type SyntaxError struct {
 // Facts is what one file says, read from its path and bytes alone. When Unreadable is set, it is the only member.
 type Facts struct {
 	Calls                 []Call         `json:"calls"`
+	Crate                 *Crate         `json:"crate,omitzero"`
 	Errors                []SyntaxError  `json:"errors"`
 	Exports               []Export       `json:"exports"`
 	Imports               []Import       `json:"imports"`
 	Language              string         `json:"language"`
+	MemberCalls           Counts         `json:"member_calls,omitempty"` // the unresolved calls that name a member, by that name
 	Module                OrNull         `json:"module"`
 	NpmRuns               []NpmRun       `json:"npm_runs"`
 	Paths                 []Mention      `json:"paths"`
@@ -317,12 +320,35 @@ type Table struct {
 	Schema    string   `json:"schema"`
 }
 
-// File is one indexed file. Tests counts its tests.
+// Counts holds a number for each name.
+type Counts map[string]int
+
+// MarshalJSONTo writes the numbers in the order of the names.
+func (m Counts) MarshalJSONTo(e *jsontext.Encoder) error { return marshalMap(e, m) }
+
+// lastName is the member in a.b.name and a::b::name.
+func lastName(s string) string { return s[strings.LastIndexAny(s, ".:")+1:] }
+
+// valueCall counts a call that only running or compiling the code can resolve. name is "" when the call names no member.
+func (f *Facts) valueCall(name string) {
+	f.UnresolvedMemberCalls++
+	if name == "" {
+		return
+	}
+	if f.MemberCalls == nil {
+		f.MemberCalls = Counts{}
+	}
+	f.MemberCalls[strings.Clone(name)]++
+}
+
+// File is one indexed file. Tests counts its tests. The calls on values are those of its facts and those that only the
+// other files show to be on a value.
 type File struct {
 	Blob                  string        `json:"blob"`
 	Bytes                 int64         `json:"bytes"`
 	Errors                []SyntaxError `json:"errors"`
 	Language              OrNull        `json:"language"`
+	MemberCalls           Counts        `json:"member_calls,omitempty"`
 	Module                OrNull        `json:"module"`
 	Role                  OrNull        `json:"role"`
 	Tests                 int           `json:"tests"`
@@ -358,10 +384,11 @@ type ParserInfo struct {
 
 // ExtractorInfo names the program that made an index. Its digest covers the rules.
 type ExtractorInfo struct {
-	Digest  string     `json:"digest"`
-	JS      ParserInfo `json:"js"`
-	Name    string     `json:"name"`
-	Version string     `json:"version"`
+	Digest     string     `json:"digest"`
+	Evaluation string     `json:"evaluation"` // the digest of the rules in internal/evalpath
+	JS         ParserInfo `json:"js"`
+	Name       string     `json:"name"`
+	Version    string     `json:"version"`
 }
 
 // Index is dsi.code-index.v1.

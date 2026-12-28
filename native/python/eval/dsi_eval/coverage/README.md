@@ -11,6 +11,8 @@ How much market value sits on networks that can be read, as exact fractions. Thi
 | `aave.py`, `history.py` | Independent references for account health, a replaced chain and revised observations |
 | `pinned.py` | Reads locked website files from Git objects and runs them under limits |
 | `upstream.py`, `verification.py`, `live.py` | The three comparisons with the website |
+| `chain.py`, `chain_story.py` | The comparison of the Rust chain source with the website, and its synthetic block histories |
+| `program.py` | Runs a program that somebody else built, after a check of its digest |
 | `native_lending.py` | Asks the Rust library for the lending arithmetic of `live.py`, and calculates each answer again |
 
 ## Commands
@@ -24,9 +26,10 @@ Run them in `native/python/eval`.
 | `python3 -m dsi_eval.coverage upstream` | The website's calculator at three revisions |
 | `python3 -m dsi_eval.coverage verification [current\|before]` | The website's lending, position, fork and ingestion modules |
 | `python3 -m dsi_eval.coverage live [current\|before]` | The website's served readers |
+| `python3 -m dsi_eval.coverage chain [current\|before]` | The website's adapter kit, its interface and its record of admitted networks |
 | `python3 -m tests.coverage.mutate` | Breaks the package in 82 places, and says which changes the tests miss |
 
-The three website commands need Node and `DSI_WEBSITE_REPO`, a clone with the locked commits. They read Git objects only. Exit 6 means `unavailable`, exit 4 means that a locked file differs or is absent, and exit 1 means that a result differs from the recorded one. None of these is a pass.
+The four website commands need Node and `DSI_WEBSITE_REPO`, a clone with the locked commits. They read Git objects only. Exit 6 means `unavailable`, exit 4 means that a locked file differs or is absent, and exit 1 means that a result differs from the recorded one. None of these is a pass.
 
 ## The lending program for `live`
 
@@ -67,18 +70,54 @@ Measured on 27 December 2026 with a release build of `80d6504`, including the ge
 
 **The Rust library gives the same two digests as the old JavaScript module** (`eac0eadb`, `34c49bd8`), with 0 unexplained results. CI does not run this yet: the job of the evaluator builds no Rust, and that workflow belongs to #110. The tests use a stand-in in Python, which proves the door and not the library.
 
+## The chain program for `chain`
+
+```bash
+cargo build --locked --release -p dsi-chain --example source_answers
+```
+
+```bash
+export DSI_CHAIN_PROGRAM="$(cd ../../rust && pwd)/target/release/examples/source_answers"
+```
+
+```bash
+export DSI_CHAIN_PROGRAM_SHA256="$(sha256sum "$DSI_CHAIN_PROGRAM" | cut -c1-64)"
+```
+
+```bash
+python3 -m dsi_eval.coverage chain current
+```
+
+The exit codes are the same as for `live`. The website's kit asks what it likes. Its first run gets no answers and lists its questions, Python puts them to the Rust program, and the kit starts again. So the website's code never starts a program, and it keeps its limits.
+
+Measured on 27 December 2026 with the program built from this commit on `92456b5`, in 0.3 s for each revision:
+
+| Check | `before` (`a76ae67c`) | `current` (`2db14310`) |
+|---|---|---|
+| The website's own adapter checks | 320 of 320 pass | 320 of 320 pass |
+| Questions about replaced blocks, gaps, restarts and a contradicted final block | 97 of 97 as expected | 97 of 97 as expected |
+| Decisions for the 9 networks | the same | the same |
+| Revision of the decision record in Rust, and at the website | `2026-12-16.1`, the same | `2026-12-16.1`, but the website has `2026-12-23.1` |
+
+- **The Rust profiles name an older record.** The nine decisions did not change, so this is reported in `rust_record_is_older` and is no failure.
+- The kit alone is not enough. In the tests it passes a source that gives replaced blocks, an older head, or a list with missing logs. The 97 questions notice each of these.
+- The tests use a stand-in for the Rust program. Only the command above says something about the Rust code.
+- The histories are synthetic and short: at most 9 blocks after the start, one fork, four of the nine networks.
+
 ## The old website scripts in `test/domain/`
 
-The owner decided on 27 December 2026 that these stay outside Rust ([pull request 224](https://github.com/DeFiScoring/model/pull/224)). This is what each needs before the old JavaScript can go. All of them passed on that day at their own locked revisions (7 tests).
+The owner decided on 27 December 2026 that these stay outside Rust ([pull request 224](https://github.com/DeFiScoring/model/pull/224)). This is what replaces each before the old JavaScript can go. All of them passed on that day at their own locked revisions (7 tests).
 
 | Script | What replaces it |
 |---|---|
 | `lending/upstream/compare.mjs`: account and position arithmetic, forks | `verification.py`, with references that were written independently |
 | The same: 2,000 generated deliveries of revised values | **Partly.** `verification.py` has the fixed case `old_value_returns_later` and no generated ones |
-| The same: 9 network admissions against the website's record | **Pending.** Nothing native compares them |
+| The same: 9 network admissions against the website's record | `chain.py` |
 | `lending/upstream/child.mjs` | `native/typescript/website/verification.mts` |
 | `lending/upstream/compare.test.mjs`: pinned bytes, limits of the process | `Repository`, `Unavailable` and the tests of limits in `tests/coverage/test_website.py` |
-| `chains/upstream/conformance.mjs`, `child.mjs`, `conformance.test.mjs`: 320 checks of the website's own adapter kit | **Pending.** They test the old adapter. `dsi-chain` has no interface that the kit can call, and nobody has decided whether it needs one |
+| `chains/upstream/conformance.mjs`, `child.mjs`, `conformance.test.mjs`: 320 checks of the website's own adapter kit | `chain.py`, `chain_story.py` and `native/typescript/website/chain-kit.mts`, now against `dsi-chain` |
+
+A second person has to agree before an old script is removed. Nothing is removed here.
 
 To refresh a lock: read the new website revision through Git objects, review each changed file, write the new commit and digests as a new lock file, and keep the old lock. The results of the old revision stay as they are.
 

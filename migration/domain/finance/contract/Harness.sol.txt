@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.10;
+// Stand-ins for the tokens and prices around the published contracts. They answer with stored numbers and calculate nothing.
+// aave.py replaces the marks in comments, because v3.3 has other names for some fields.
+import {LiquidationLogic} from 'aave/src/contracts/protocol/libraries/logic/LiquidationLogic.sol';
+import {GenericLogic} from 'aave/src/contracts/protocol/libraries/logic/GenericLogic.sol';
+import {DataTypes} from 'aave/src/contracts/protocol/libraries/types/DataTypes.sol';
+import {MathUtils} from 'aave/src/contracts/protocol/libraries/math/MathUtils.sol';
+import {DefaultReserveInterestRateStrategyV2 as Strategy} from 'aave/src/contracts/misc/DefaultReserveInterestRateStrategyV2.sol';
+import {IDefaultInterestRateStrategyV2 as Shape} from 'aave/src/contracts/interfaces/IDefaultInterestRateStrategyV2.sol';
+
+contract Token {
+  uint256 public held;
+  uint256 public last;
+  function set(uint256 h) external { held = h; last = 0; }
+  function scaledBalanceOf(address) external view returns (uint256) { return held; }
+  function balanceOf(address) external view returns (uint256) { return held; }
+  function scaledTotalSupply() external view returns (uint256) { return held; }
+  function totalSupply() external view returns (uint256) { return held; }
+  function RESERVE_TREASURY_ADDRESS() external pure returns (address) { return address(7); }
+  function transferFrom(address, address, uint256) external pure returns (bool) { return true; }
+  // The transfer of the protocol fee has three, four or five arguments. The third is the amount.
+  fallback() external {
+    if (msg.sig == bytes4(keccak256('transferOnLiquidation(address,address,uint256)')) ||
+        msg.sig == bytes4(keccak256('transferOnLiquidation(address,address,uint256,uint256)')) ||
+        msg.sig == bytes4(keccak256('transferOnLiquidation(address,address,uint256,uint256,uint256)'))) {
+      last = abi.decode(msg.data[68:100], (uint256));
+    }
+    assembly { mstore(0, 0) mstore(32, 0) return(0, 64) }
+  }
+}
+contract Prices {
+  mapping(address => uint256) public getAssetPrice;
+  function set(address a, uint256 p) external { getAssetPrice[a] = p; }
+}
+contract Curve is Strategy {
+  constructor() Strategy(address(1)) {}
+  function set(InterestRateData memory x) external { _setInterestRateParams(address(5), x); }
+}
+contract Harness {
+  mapping(address => DataTypes.ReserveData) reservesData;
+  mapping(uint256 => address) reservesList;
+  mapping(address => DataTypes.UserConfigurationMap) usersConfig;
+  mapping(uint8 => DataTypes.EModeCategory) eMode;
+  Token[4] asset; Token[4] a; Token[4] d; Token rates_; Prices prices; Curve curve;
+  address constant BORROWER = address(9);
+
+  constructor() {
+    prices = new Prices(); rates_ = new Token(); curve = new Curve();
+    for (uint256 i = 0; i < 4; i++) {
+      asset[i] = new Token(); a[i] = new Token(); d[i] = new Token(); reservesList[i] = address(asset[i]);
+    }
+  }
+  function reserve(uint16 i, uint256 dec, uint256 lt, uint256 bonus, uint256 fee, uint256 held, uint256 owed, uint256 price) internal {
+    DataTypes.ReserveData storage r = reservesData[address(asset[i])];
+    // Threshold, bonus, decimals, active, borrowing, protocol fee, virtual accounting.
+    r.configuration.data = (lt << 16) | (bonus << 32) | (dec << 48) | (uint256(1) << 56) | (uint256(1) << 58) | (fee << 152) | (uint256(1) << 252);
+    r.liquidityIndex = 1e27; r.variableBorrowIndex = 1e27; r.lastUpdateTimestamp = uint40(block.timestamp); r.id = i;
+    r.aTokenAddress = address(a[i]); r.variableDebtTokenAddress = address(d[i]); r.virtualUnderlyingBalance = type(uint128).max / 2;
+    /*STRATEGY*/
+    a[i].set(held); d[i].set(owed); prices.set(address(asset[i]), price);
+  }
+  // 0 held, 1 its decimals, 2 its price, 3 threshold, 4 bonus, 5 protocol fee, 6 owed, 7 its decimals, 8 its price,
+  // 9 other debt, 10 debt to cover, 11 other collateral at a threshold of one half. Both others in the base currency.
+  function setUp(uint256[12] calldata q) internal returns (uint256 debt, uint256 health) {
+    reserve(0, q[1], q[3], q[4], q[5], q[0], 0, q[2]);
+    reserve(1, q[7], 0, 0, 0, 0, q[6], q[8]);
+    reserve(2, 8, 0, 0, 0, 0, q[9], 1e8);
+    reserve(3, 8, 5000, 10500, 0, q[11], 0, 1e8);
+    usersConfig[BORROWER].data = 2 | 4 | (q[9] == 0 ? 0 : 16) | (q[11] == 0 ? 0 : 128);
+    (, debt, , , health, ) = GenericLogic.calculateUserAccountData(reservesData, reservesList, eMode,
+      DataTypes.CalculateUserAccountDataParams({userConfig: usersConfig[BORROWER], /*COUNT*/user: BORROWER, oracle: address(prices), userEModeCategory: 0}));
+  }
+  function account(uint256[12] calldata q) external returns (uint256 debt, uint256 health) { return setUp(q); }
+  function liquidate(uint256[12] calldata q) external returns (uint256 fee) {
+    setUp(q);
+    LiquidationLogic.executeLiquidationCall(reservesData, reservesList, usersConfig, eMode,
+      DataTypes.ExecuteLiquidationCallParams({/*LIQUIDATOR*/debtToCover: q[10], collateralAsset: address(asset[0]), debtAsset: address(asset[1]),
+        /*BORROWER*/: BORROWER, receiveAToken: false, priceOracle: address(prices), /*EMODE*/: 0, priceOracleSentinel: address(0)/*LAST*/}));
+    fee = a[0].last();
+  }
+  function rates(uint256 best, uint256 base, uint256 low, uint256 high, uint256 deficit, uint256 free, uint256 debt, uint256 factor)
+    external returns (uint256 supply, uint256 borrow) {
+    curve.set(Shape.InterestRateData({optimalUsageRatio: uint16(best), baseVariableBorrowRate: uint32(base), variableRateSlope1: uint32(low), variableRateSlope2: uint32(high)}));
+    return curve.calculateInterestRates(DataTypes.CalculateInterestRatesParams({unbacked: deficit, liquidityAdded: 0, liquidityTaken: 0,
+      totalDebt: debt, reserveFactor: factor, reserve: address(5), usingVirtualBalance: true, virtualUnderlyingBalance: free}));
+  }
+  function interest(uint256 rate, uint256 secs) external view returns (uint256, uint256) {
+    uint40 past = uint40(block.timestamp - secs);
+    return (MathUtils.calculateLinearInterest(rate, past), MathUtils.calculateCompoundedInterest(rate, past, block.timestamp));
+  }
+}

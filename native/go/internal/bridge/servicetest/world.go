@@ -147,9 +147,11 @@ func (w *World) write(name string, v any) string {
 	return p
 }
 
+// Place is a path beside the state and the anchor of this authority. Their names are state and anchor.
+func (w *World) Place(name string) string { return filepath.Join(w.dir, name) }
+
 func (w *World) store() []string {
-	at := func(name string) string { return filepath.Join(w.dir, name) }
-	return []string{"--state", at("state"), "--anchor", at("anchor"), "--policy", at("policy.json")}
+	return []string{"--state", w.Place("state"), "--anchor", w.Place("anchor"), "--policy", w.Place("policy.json")}
 }
 
 // Command runs the command line of an operator and returns what it printed. Exit code 1 only means that work is open.

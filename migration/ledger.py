@@ -3,22 +3,27 @@
     python3 migration/ledger.py                      check the claims and print the state for each issue
     python3 migration/ledger.py --open [ISSUE]       list what has no claim yet
     python3 migration/ledger.py --fill ISSUE PATH... print the entries of these files for a claim
-    python3 migration/ledger.py --complete           fail unless nothing is open and everything is reviewed
+    python3 migration/ledger.py --complete --evidence FILE    fail unless nothing is open and everything is reviewed
+    python3 migration/ledger.py --recorded           for after the removal: the same, but a review only has to be recorded
 
 Each issue writes its claims in migration/parity/ISSUE.json. A claim names the exact content of each legacy file. When a reviewed fix
-changes that file later, the claim is stale until its issue ports the fix too. A claim is no proof and no approval.
+changes that file later, the claim is stale until its issue ports the fix too. `reviews.py` says which reviews count. A claim is no proof and no approval.
 """
 
 import argparse
 import collections
+import datetime
 import json
 import re
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reviews  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = {".js", ".mjs", ".cjs", ".jsx", ".es6"}
@@ -95,8 +100,11 @@ def nearest(path: str, issues: dict[str, int]) -> int | None:
     return None
 
 
-def build(index: dict[str, str], inventory: Any, commands: Any, stores: Any, claims: dict[str, Any]) -> Report:
-    """Everything is an argument, so that a test needs no repository."""
+Counts = Callable[[int, dict[str, Any], bool], bool]
+
+
+def build(index: dict[str, str], inventory: Any, commands: Any, stores: Any, claims: dict[str, Any], counts: Counts = lambda *_: False) -> Report:
+    """Everything is an argument, so that a test needs no repository. `counts` says whether the review of a claim or a store counts, see reviews.py."""
     issues: dict[str, int] = {path: issue for path, _, issue, _ in inventory["files"]}
     issues |= {row["path"]: row["issue"] for row in inventory["pending_candidates"] if row["path"] not in issues}
     problems: list[str] = []
@@ -118,7 +126,7 @@ def build(index: dict[str, str], inventory: Any, commands: Any, stores: Any, cla
     kept: dict[str, Store] = {s["path"]: Store(s["issue"]) for s in stores["stores"]}
     seen: set[str] = set()
     for source, document in sorted(claims.items()):
-        problems += [f"{source}: {p}" for p in apply(document, source, index, files, kept, seen)]
+        problems += [f"{source}: {p}" for p in apply(document, source, index, files, kept, seen, counts)]
     return Report(files, names, kept, problems)
 
 
@@ -128,7 +136,7 @@ def exists(target: Any, index: dict[str, str]) -> bool:
     return target in index or (target.endswith("/") and any(p.startswith(target) for p in index))
 
 
-def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Row], stores: dict[str, Store], seen: set[str]) -> Iterable[str]:
+def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Row], stores: dict[str, Store], seen: set[str], counts: Counts) -> Iterable[str]:
     """Marks what a document claims, and yields what is wrong with it."""
     if not isinstance(document, dict) or document.get("schema") != "dsi.migration.parity.v1" or f"{document.get('issue')}.json" != source:
         yield "no claim document of this issue"
@@ -151,6 +159,9 @@ def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Ro
         if missing:
             yield f"{at}: not tracked: {', '.join(map(str, missing))}"
             continue
+        if state_of(claim) == "malformed":
+            yield f"{at}: the review needs url, revision and scope, or null"
+        accepted = counts(issue, claim, False)
         for path, blob in claim["legacy"].items():
             if path not in files and removed:
                 # It came after the inventory, so after the removal only this claim still names it.
@@ -165,7 +176,7 @@ def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Ro
             else:
                 seen.add(path)
                 row.state = "stale" if row.blob is not None and row.blob != blob else state
-                row.reviewed = row.state != "stale" and is_review(claim.get("review"))
+                row.reviewed = row.state != "stale" and accepted
     for number, claim in enumerate(document.get("stores", [])):
         path, native, tests = claim.get("path"), claim.get("native", []), claim.get("tests", [])
         if path not in stores or stores[path].issue != issue:
@@ -173,20 +184,36 @@ def apply(document: Any, source: str, index: dict[str, str], files: dict[str, Ro
         elif not native or not tests or not all(exists(t, index) for t in [*native, *tests]):
             yield f"store {number}: needs tracked native files and tests"
         else:
-            stores[path] = Store(issue, claimed=True, reviewed=is_review(claim.get("review")))
+            if state_of(claim) == "malformed":
+                yield f"store {number}: the review needs url, revision and scope, or null"
+            stores[path] = Store(issue, claimed=True, reviewed=counts(issue, claim, True))
 
 
-def is_review(review: Any) -> bool:
-    """A place where another person or session wrote down the review. This check cannot tell who wrote it. A person has to."""
-    return isinstance(review, dict) and str(review.get("url", "")).startswith("https://github.com/DeFiScoring/model/") and OID.fullmatch(str(review.get("revision"))) is not None
+def state_of(claim: dict[str, Any]) -> str | None:
+    """The form of a review only. Whether it counts is for `counts`."""
+    review = claim.get("review")
+    return None if review is None or reviews.parts(review) else "malformed"
 
 
-def load(root: Path) -> Report:
+def documents(root: Path) -> dict[str, Any]:
+    return {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (root / "migration/parity").glob("*.json")}
+
+
+def load(root: Path, evidence: Any = None, now: datetime.datetime | None = None, recorded: bool = False) -> Report:
+    """Without evidence that is fresh at `now`, no review counts. `recorded` is for after the removal, when the native files change again."""
+
     def read(path: str) -> Any:
         return json.loads((root / path).read_text(encoding="utf-8"))
 
-    claims = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (root / "migration/parity").glob("*.json")}
-    return build(tracked(root), read("migration/legacy-inventory.v1.json"), read("native/rust/crates/dsi-cli/commands.v1.json"), read("migration/stores.v1.json"), claims)
+    index, at = tracked(root), reviews.tree(root)
+    commands = read("native/rust/crates/dsi-cli/commands.v1.json")
+
+    def counts(issue: int, claim: dict[str, Any], store: bool) -> bool:
+        if recorded:
+            return reviews.parts(claim.get("review")) is not None
+        return reviews.state(issue, claim, index, evidence, now, at, store)[0] == "verified"
+
+    return build(index, read("migration/legacy-inventory.v1.json"), commands, read("migration/stores.v1.json"), documents(root), counts)
 
 
 def table(report: Report) -> str:
@@ -214,9 +241,13 @@ def main() -> int:
     p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     p.add_argument("--open", nargs="?", const=0, type=int, metavar="ISSUE")
     p.add_argument("--fill", nargs="+", metavar=("ISSUE", "PATH"))
-    p.add_argument("--complete", action="store_true")
+    gate = p.add_mutually_exclusive_group()
+    gate.add_argument("--complete", action="store_true")
+    gate.add_argument("--recorded", action="store_true")
+    p.add_argument("--evidence", type=Path, metavar="FILE", help="what `reviews.py fetch` wrote. Without it no review counts")
     a = p.parse_args()
-    report = load(ROOT)
+    evidence = json.loads(a.evidence.read_text(encoding="utf-8")) if a.evidence else None
+    report = load(ROOT, evidence, datetime.datetime.now(datetime.UTC), a.recorded)
     if a.fill:
         issue, wanted = int(a.fill[0]), a.fill[1:]
         entries = {p: r.blob for p, r in report.files.items() if r.issue == issue and r.blob and is_script(p) and any(p == w or p.startswith(w) for w in wanted)}
@@ -228,11 +259,13 @@ def main() -> int:
                 print(f"#{row.issue}\t{row.state}\t{path}")
         return 0
     print(table(report))
-    missing = report.complete() if a.complete else report.problems
+    missing = report.complete() if a.complete or a.recorded else report.problems
     for text in missing[:50]:
         print(text, file=sys.stderr)
     if a.complete:
         print(f"{len(missing)} things are missing before a person can decide on the cutover" if missing else "Nothing is missing. A person decides on the cutover")
+    elif a.recorded:
+        print(f"{len(missing)} things are missing" if missing else "Every claim names a review. Nobody asked GitHub about them")
     return 1 if missing else 0
 
 

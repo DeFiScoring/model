@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -71,17 +72,24 @@ func ReadRevision(ctx context.Context, repo gitread.Repo, sha string, leaveOut [
 	var oids []string
 	var size int64
 	entries := []gitread.Entry{}
+	// A file with a secret name is never read, here and in the runner, so it holds no other file back.
+	held := evalpath.Blobs(slices.DeleteFunc(slices.Clone(tree), func(e gitread.Entry) bool { return CheckRelativePath(e.Path) == "path_credential" }))
 	for _, e := range tree {
 		why := CheckRelativePath(e.Path)
+		// This comes first, also for a path that would be left out, because the runner refuses such a commit as a whole.
+		if why != "" && why != "path_credential" || !e.ValidPath {
+			return Revision{}, wire.Fail(wire.Refused, "tree_path_unsupported")
+		}
 		if why == "path_credential" || Hidden(e.Path, leaveOut) {
 			r.Masked = append(r.Masked, e.Path)
 			continue
 		}
-		if why != "" || !e.ValidPath {
-			return Revision{}, wire.Fail(wire.Refused, "tree_path_unsupported")
-		}
 		if e.Type != "blob" || e.Mode != "100644" && e.Mode != "100755" {
 			return Revision{}, wire.Fail(wire.Refused, "tree_entry_unsupported", e.Path)
+		}
+		if held[e.OID] {
+			r.Masked = append(r.Masked, e.Path)
+			continue
 		}
 		size += e.Bytes
 		entries, oids = append(entries, e), append(oids, e.OID)

@@ -8,11 +8,13 @@ import (
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	javascript "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
+	python "github.com/tree-sitter/tree-sitter-python/bindings/go"
+	rust "github.com/tree-sitter/tree-sitter-rust/bindings/go"
 	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )
 
-// ParserVersion names the grammars. A test compares it with go.mod, because another grammar can give other facts.
-const ParserVersion = "2+core-0.25.0+javascript-0.25.0+typescript-0.23.2"
+// ParserVersion names the grammars that give facts. A test compares it with go.mod, because another grammar can give other facts.
+const ParserVersion = "2+core-0.25.0+javascript-0.25.0+typescript-0.23.2+python-0.25.0+rust-0.24.2"
 
 type grammar struct {
 	lang   *sitter.Language
@@ -39,6 +41,8 @@ var grammars = sync.OnceValue(func() map[string]*grammar {
 		"javascript": newGrammar(javascript.Language()),
 		"typescript": newGrammar(typescript.LanguageTypescript()),
 		"tsx":        newGrammar(typescript.LanguageTSX()),
+		"python":     newGrammar(python.Language()),
+		"rust":       newGrammar(rust.Language()),
 	}
 })
 
@@ -73,7 +77,7 @@ type Syn struct {
 	i int32
 }
 
-// Parse reads a text in "javascript", "typescript" or "tsx". It is false for another language. Damaged source still gives a tree.
+// Parse reads a text in "javascript", "typescript", "tsx", "python" or "rust". It is false for another language. Damaged source still gives a tree.
 func Parse(text, language string) (*Syntax, bool) {
 	g := grammars()[language]
 	if g == nil {

@@ -7,12 +7,12 @@ import (
 	"maps"
 	"os"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/DeFiScoring/model/native/go/internal/bridge"
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -20,28 +20,10 @@ import (
 // execute anything and asks for none.
 const RunCommand = "run"
 
-// evaluation names the paths with cases or answers that no agent may see. They are the rules of the runner (is_evaluation in dsi-isolation),
-// word for word, for lower case. With any other rule the digests of the trees differ, and the runner refuses the job.
-var evaluation = regexp.MustCompile(`(^|/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?|answers|answer[-_]keys?)/` +
-	`|(^|/)answer-key[^/]*$|(^|/)(answer_keys?|eval[-_]answers)([^/a-z][^/]*)?$` +
-	`|(^|/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?[0-9]+|sets?|data|cases?)/` +
-	`|^tools/intel/(bench|replay/data)/` +
-	`|(^|/)eval(uation)?s?[-_](sets?|data(sets?)?|cases?|tasks?)(/|\.(jsonl?|csv|tsv|ya?ml|md|txt)$)`)
-
-// lower changes ASCII letters only, as the runner does. Another letter that looks the same is another name.
-func lower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
-}
-
-// Hidden tells whether a path is left out of every tree, because of its name or because it is below one of the folders of the host.
+// Hidden tells whether a path is left out of every tree, because of its name or because it is below one of the folders of the host. The runner
+// (dsi-isolation) has the same rules. With any others the digests of the trees differ, and it refuses the job.
 func Hidden(p string, leaveOut []string) bool {
-	return evaluation.MatchString(lower(strings.TrimPrefix(p, "docs/evaluation/"))) || slices.ContainsFunc(leaveOut, func(f string) bool {
+	return evalpath.Held(p) || slices.ContainsFunc(leaveOut, func(f string) bool {
 		f = strings.TrimSuffix(f, "/")
 		return p == f || strings.HasPrefix(p, f+"/")
 	})
@@ -113,14 +95,15 @@ func overlay(base map[string]File, changes []Change) map[string]File {
 }
 
 // checkChanges looks at changes that another program sent, as strictly as Harvest looks at a directory.
-func checkChanges(changes []Change, start map[string]File, leaveOut []string) error {
+// masked are the files of the commit that were left out, and nobody may write over what they were not shown.
+func checkChanges(changes []Change, start map[string]File, masked, leaveOut []string) error {
 	seen, size := map[string]bool{}, 0
 	for _, c := range changes {
 		_, known := start[c.Path]
 		switch {
 		case CheckRelativePath(c.Path) != "":
 			return wire.Fail(wire.Refused, "output_path_refused")
-		case Hidden(c.Path, leaveOut):
+		case Hidden(c.Path, leaveOut), slices.Contains(masked, c.Path):
 			return wire.Fail(wire.Refused, "output_path_left_out")
 		case seen[c.Path], (c.Mode == nil) != (c.Content == nil), c.Mode == nil && !known, c.Mode != nil && *c.Mode != "100644" && *c.Mode != "100755":
 			return wire.Fail(wire.Unavailable, "answer_malformed")
@@ -178,14 +161,14 @@ func ask(ctx context.Context, runner bridge.Caller, j job, leaveOut []string) (R
 			return Result{}, wire.Fail(wire.Unavailable, "answer_malformed")
 		}
 	}
-	return r, checkChanges(r.Changes, start, leaveOut)
+	return r, checkChanges(r.Changes, start, j.base.Masked, leaveOut)
 }
 
 // Check runs a command on a commit with changes, for somebody who only looks: a verifier with a session of its own and without a lease.
 // Nothing of the run is kept except the result. leaveOut holds the same folders as the host gives to the runner.
 func Check(ctx context.Context, runner bridge.Caller, s bridge.Session, base Revision, changes []Change, c Command, leaveOut []string) (Result, error) {
 	c.Forget = true
-	if err := checkChanges(changes, base.Files, leaveOut); err != nil {
+	if err := checkChanges(changes, base.Files, base.Masked, leaveOut); err != nil {
 		return Result{}, err
 	}
 	return ask(ctx, runner, job{s, nil, base, changes, c}, leaveOut)
@@ -234,7 +217,7 @@ func (t *Tree) changes(ctx context.Context, o HarvestOptions) ([]Change, error) 
 	if err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(changes, func(c Change) bool { return Hidden(c.Path, t.m.LeaveOut) }) {
+	if slices.ContainsFunc(changes, func(c Change) bool { return Hidden(c.Path, t.m.LeaveOut) || slices.Contains(t.Masked, c.Path) }) {
 		return nil, wire.Fail(wire.Refused, "output_path_left_out")
 	}
 	return changes, nil

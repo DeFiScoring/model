@@ -14,7 +14,7 @@ The owner has directed migration away from JavaScript. The target is Rust for de
 
 ## Native AI development
 
-For the current Python package, see [native/python/README.md](native/python/README.md). From `native/python`, use `uv sync --locked`, `uv run dsi-intelligence status` and `uv run pytest`. The independent evaluator is [native/python/eval](native/python/eval/README.md); never import it from the runtime. Rust builds and tests use the locked workspace in `native/rust/`. Existing Go and TypeScript are supporting interfaces; see their respective READMEs. Full native CLI integration and JS retirement are still pending #109/#110.
+For the current Python package, see [native/python/README.md](native/python/README.md). From `native/python`, use `uv sync --locked`, `uv run dsi-intelligence status` and `uv run pytest`. The independent evaluator is [native/python/eval](native/python/eval/README.md); never import it from the runtime. Rust builds and tests use the locked workspace in `native/rust/`. Existing Go and TypeScript are supporting interfaces; see their respective READMEs. All commands of the native `dsi` program run without JavaScript (#109). Removing the JavaScript still needs an independent comparison and the approval of a person (#110).
 
 ## Start (temporary legacy reference)
 

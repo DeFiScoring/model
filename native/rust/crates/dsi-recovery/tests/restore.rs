@@ -423,6 +423,30 @@ fn plain_files_need_a_check_or_a_word_and_unfinished_writes_do_not_come_back() {
 }
 
 #[test]
+fn a_permission_for_inference_does_not_come_back() {
+    let (_h, p) = world();
+    fs::create_dir_all(p.at("home/attempts")).unwrap();
+    for (f, text) in [("home/attempts/inference.switch", "enabled\n"), ("home/attempts/journal.jsonl", "")] {
+        fs::write(p.at(f), text).unwrap();
+    }
+    let of = |name: &str, dir: &str| Store { name: name.to_owned(), kind: Kind::Files, dir: p.at(dir) };
+    p.backup_to(&[p.stores(), vec![of("attempts", "home/attempts"), of("home", "home")]].concat(), &p.at("backup")).unwrap();
+    let names = ["attempts".to_owned(), "home".to_owned()];
+    let r = Restore { backup: &p.at("backup"), target: &p.at("restored"), anchor: &p.dirs.anchor, checks: BTreeMap::new(), unchecked: &names };
+    // The folder has its final name only after the last step, so no command ever sees the permission.
+    let told = restore(&r, p.clock.clock(), &|at: &str| {
+        if at.starts_with("copied:") {
+            assert!(!p.at("restored").exists());
+        }
+    });
+    assert_eq!(told.unwrap()["inference_stopped"], json!(["attempts/inference.switch", "home/attempts/inference.switch"]));
+    for f in ["attempts", "home/attempts"] {
+        assert!(p.at("restored").join(f).join("journal.jsonl").exists() && !p.at("restored").join(f).join("inference.switch").exists());
+    }
+    assert!(p.at("home/attempts/inference.switch").exists());
+}
+
+#[test]
 fn records_with_missing_parents_cycles_and_candidates_are_withheld() {
     let all: Records = [
         ("a.one", json!({})),

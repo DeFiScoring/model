@@ -11,6 +11,7 @@ An assurance answer says whether dated evidence still covers the code in force. 
 | File | What it holds | Where the answers come from |
 |---|---|---|
 | `vectors/assurance.v1.jsonl` | Register jobs and their answers. `legacy` is the old answer where this port differs on purpose | The legacy code |
+| `vectors/completeness.v1.jsonl` | 27 named situations and their projection (#230) | This port, `examples/completeness_vectors.rs`. The statement of each was written by hand in `tests/completeness.rs` |
 | `vectors/outputs.v1.json` | Digests of 862 whole outputs, of 16 reports and of the finality study | The legacy code |
 | `vectors/sets/*.v1.json` | Manifests of the four frozen evaluation sets | The legacy files, unchanged |
 | `vectors/alerts.v1.jsonl` | Alert rules and readings of three scenarios. Observations of four more, with the one that was the newest at eight moments | This port, `examples/alert_readings.rs`. The legacy code gives the same |
@@ -23,7 +24,9 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | Legacy file in `src/domain/` | Rust |
 |---|---|
 | `assurance/checklist.mjs`, `evaluate.mjs`, `records.mjs` | `dsi-assurance`, a module of the same name each |
+| none | `dsi-assurance` `completeness`: how far a sentence about a claim may go (#230) |
 | none | `dsi-assurance` `adapter`: reads the dossier views of the Python port of #117 |
+| none | `dsi-anomaly` `availability`: whether a source is there at all (#229). Nothing reads it yet. See [availability.md](availability.md) |
 | `anomalies/adapters.mjs`, `bench.mjs`, `calibrate.mjs`, `classify.mjs`, `command.mjs`, `config.mjs`, `engine.mjs`, `evaluate.mjs`, `observation.mjs`, `robust.mjs`, `state.mjs`, `synthetic.mjs` | `dsi-anomaly`, a module of the same name each |
 
 `dsi-anomaly` is also a program, with the arguments of `dsi anomalies`: `families`, `run`, `replay` and `bench`. It needs no word before them and no input. The library reads nothing by itself. The program lends it one file, a clock and the two outputs. For `run outlier_feed --seed dev-1` its output is the same as that of the old command, byte for byte.
@@ -55,6 +58,7 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | A part of the scope that is missing | A code for each part | `scope_incomplete`, and the detail names the part |
 | Unknown fields in a finding or an assumption, a finding without an ID, an empty name | Accepted | Refused |
 | An unknown kind of evidence in the gap report | Ignored | Refused (`unknown_evidence`) |
+| `chain_id` in a deployment record | Refused as an unknown field | Accepted when it has the form `eip155:1` (`bad_chain` otherwise). It is optional, and a record without it keeps its digest (#230) |
 | A chain of 6,400 reviewers | About 1 s | Linear in its length |
 
 ### Anomalies
@@ -65,6 +69,41 @@ All data is synthetic, and the answers of the evaluation sets are public. A resu
 | A tape whose calibration ends at another moment than its start | Accepted | Refused (`bad_tape`) |
 | A record that is malformed | Could reach the calibration | Cannot be written. The library takes checked records only |
 | The text of a snapshot | 8.0 MB in the load test | 9.8 MB for the same state |
+
+## Completeness of an assurance answer (#230)
+
+`applies` means that nothing recorded speaks against a claim. It is also the answer when nobody recorded the source or the compiler of the deployed code. When the comparison ends early, for example because the code is unknown, `not_compared` is even empty. So neither `applies`, `may_show_as_verified` nor an empty `not_compared` allows a full sentence.
+
+`dsi_assurance::completeness::project` gives that sentence its limit. Its answer has the schema `dsi.assurance-completeness.v1`. It holds the state, the reasons, the raw `not_compared` and the digest of the unchanged answer, one row for each compared part, everything that is missing, and the citations. The chain is part of the question. The first statement that fits is given:
+
+| `statement` | When | What a reader may say |
+|---|---|---|
+| `unavailable` | The register does not hold the claim | Nothing |
+| `withheld` | The claim is not in force, withdrawn, invalidated or disputed, a used record cites a withdrawn source, or a recorded part differs | Only why |
+| `unverified` | The contract, its code, or the scope or period of the report is not recorded | That it is not verified, and what is missing |
+| `review_required` | An open finding, a rollback, an own review, an incident or another reason for a person | The reasons |
+| `incomplete` | Nothing speaks against it, and something in `missing` was not compared | The claim together with every missing part |
+| `complete_within_scope` | Every part was compared and is equal | The claim for its scope and period, with `limitation` |
+
+No statement says that a protocol is safe. Parts that can be missing: `chain_id`, `component`, `code_hash`, `source_revision`, the four `compiler.` settings, `valid_until`, `independence` (a proof does not say who made it) and `dependencies` (a subject without a record, so nobody can follow what lies behind it).
+
+**Older readers.** `evaluate` and its answer did not change: the 47 recorded jobs and both load digests are the same. A reader of the old answer has to treat `applies` as `incomplete`, whatever `not_compared` says, because that answer has no row for the chain, the dependencies, the independence or a withdrawn source. A reader that does not know the schema of the projection has to refuse it. An older version of this crate refuses a record with `chain_id`.
+
+**Withdrawn sources.** The caller names each withdrawn source and the moment it became known. A withdrawal counts from that moment, for every record that was used: the claim, the contract, everything it relies on, and the changes and incidents about them. Another source in the same record does not help, because a record does not say which fact came from which source. A reason stays a reason when its own source is withdrawn.
+
+| Check | Result on 2026-12-27 |
+|---|---|
+| Truth table: 25,920 combinations of chain, component, code, source, compiler, finding, kind of review, period and dependency against a rule written apart from the code | All equal. One combination is `complete_within_scope` |
+| Every contract of the recorded dossier views | `unverified`, with the missing parts |
+| `assurance_load graph`: one claim with 1,000, 2,000 and 4,000 dependencies, p50 of 200 calls on 4 cores | Answer 0.41, 1.03 and 2.15 ms. Projection 0.81, 1.97 and 4.57 ms |
+
+Run it in `native/rust`:
+
+```bash
+cargo test --locked -p dsi-assurance
+```
+
+Roll back by removing the module, its tests and vectors, and the optional field `chain_id`. Nothing else reads them yet. `assurance.claim` of the domain tools (#214) still returns the old answer as a complete result, and the specialist profiles (#216) read that. Both change after they are on `main`.
 
 ## Checks
 
@@ -136,6 +175,8 @@ The history is bounded, so memory does not grow with the tape. A restart writes 
 
 `cargo-mutants` 27.1.0 changed `dsi-assurance` in 275 places: 227 were caught, 39 did not compile, 1 ran out of time and 8 were not caught. New tests cover the 8. The 38 changes of those functions were then tried again, and all were caught.
 
+For #230 it changed `completeness.rs` in 30 places (21 caught, 9 did not compile) and `is_chain` in `records.rs` in 6 places (6 caught).
+
 In `dsi-anomaly` it changed 1,673 places: 1,498 were caught, 153 did not compile, 3 never ended and 19 were not caught. The run was made in parts while tests were added, and a change that was caught once was not tried again. `synthetic.rs` and `bench.rs` are left out, because they only make tapes and measure.
 
 No test can catch the 19, as far as the author can tell from the code:
@@ -156,7 +197,9 @@ No test can catch the 19, as far as the author can tell from the code:
 
 ## Limits
 
-- Assurance evidence without a source revision or a compiler can still give `applies`. The field `not_compared` then names what was not compared.
+- Assurance evidence without a source revision or a compiler can still give `applies`. Read the projection before you write a sentence.
+- A compiler without an optimizer setting, such as Vyper, never gets beyond `unverified`, because the settings count as incomplete.
+- The adapter for dossier views does not copy the network of an entity into `chain_id`.
 - A dossier has no hash of the code, so a claim about a contract that is only in a dossier stays `unverified` until a person adds a reviewed record.
 - The classifier was calibrated on synthetic development cases only. No live provider was read.
 - Correction accuracy on the fourth set is 41 of 83, as before.

@@ -14,7 +14,7 @@ import regex
 
 from ...core.canonical import digest, sha256, u16
 from ...core.errors import refuse
-from ...core.kit import evaluation_path
+from ...core.kit import evaluation_contents, evaluation_path
 from ...core.times import is_utc
 from ..jstext import stringify, trim
 from ..manifest import MANIFEST_SCHEMA, check_manifest
@@ -123,11 +123,12 @@ def draft_manifest(inventory: Record, *, hmac_key: bytes, export_id: str, export
 
     A person then opens single files. The inventory cannot do that, because it only knows that a file can be read.
     """
+    held = evaluation_contents((e["path"], e["sha256"], e["bytes"]) for e in inventory["entries"])
     members = [{
         "path": e["path"], "bytes": e["bytes"], "sha256": e["sha256"],
         "source_key": source_key(hmac_key, f"folder:{unicodedata.normalize('NFC', e['path'])}"), "revision": e["sha256"], "modified_at": None,
         "parent_key": None, "access_class": "restricted", "disposition": "hold", "source_state": "unclassified",
-        **({"eval_holdout": True} if evaluation_path(e["path"]) else {}),
+        **({"eval_holdout": True} if evaluation_path(e["path"]) or e["sha256"] in held else {}),
     } for e in inventory["entries"] if not unsafe_path(e["path"])]
     manifest = {"schema": MANIFEST_SCHEMA, "version": 1, "export_id": export_id, "exported_at": exported_at, "exported_by": exported_by, "members": members}
     check_manifest(stringify(manifest).encode())

@@ -218,7 +218,7 @@ func TestExcludedFilesAreNeitherReadConfirmedNorCalledMissing(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{}
 	for _, p := range []string{"vendor/lib.js", "blind/a.mjs", "heldout/b.mjs", "evaluation/answers.md", "src/a.mjs", "src/d/e.mjs"} {
-		files[p] = "export const x = 1;\n"
+		files[p] = "export const x = \"" + p + "\";\n"
 	}
 	r := repository(t, files)
 	f := r.read(t, r.commit(t, "Next", put("other.md", "# See [lib](vendor/lib.js), `heldout/b.mjs` and `blind/zz.mjs`\n")), nil)
@@ -228,6 +228,26 @@ func TestExcludedFilesAreNeitherReadConfirmedNorCalledMissing(t *testing.T) {
 	// Both excluded names give one finding, which does not repeat them.
 	same(t, "stale plans", texts(kinds(report, "stale_plan"), statusAndReason), []string{"unknown:cited_path_is_a_directory", "unknown:cited_path_is_not_read_by_planning"})
 	same(t, "stale documents", len(kinds(report, "stale_document")), 0)
+}
+
+// The same bytes under another name are the same answer. Planning reads them under no name, and does not confirm what is in them.
+func TestACopyOfEvaluationContentIsNotRead(t *testing.T) {
+	t.Parallel()
+	const answer = "export const secretAnswer = 42;\n"
+	r := repository(t, map[string]string{"evaluation/a.mjs": answer, "src/copy.mjs": answer, "src/own.mjs": "export const own = 1;\n", "src/later.mjs": answer})
+	f := r.read(t, r.commit(t, "Next", put("src/later.mjs", "export const later = 1;\n")), nil)
+	same(t, "files", sortedKeys(f.Data.Files), []string{"src/later.mjs", "src/own.mjs"})
+	if b := must[[]byte](t)(wire.Canonical(f.Data)); strings.Contains(string(b), "secretAnswer") {
+		t.Error("the content of a copy came through")
+	}
+	url := "https://github.com/" + testRepo + "/blob/" + r.head + "/src/"
+	report := &reconciled(t, backlog(t, issues(withBody(1, "See "+url+"copy.mjs and "+url+"later.mjs")), nil), f).Report
+	same(t, "stale plans", texts(kinds(report, "stale_plan"), statusAndReason), []string{"unknown:cited_path_is_not_read_by_planning"})
+	own := must[*Source](t)(f.Cite(t.Context(), "src/own.mjs", nil)).Git
+	same(t, "an ordinary file", must[string](t)(f.Check(t.Context(), own)), "")
+	held := *own
+	held.Commit, held.Path, held.Blob = r.head, "src/copy.mjs", must[blobThen](t)(f.blobAt(t.Context(), r.head, "src/copy.mjs")).blob
+	same(t, "a citation of the copy", must[string](t)(f.Check(t.Context(), &held)), "path_not_read_by_planning")
 }
 
 func TestARenameIsFollowedOnlyFromTheCitedCommit(t *testing.T) {
@@ -424,7 +444,7 @@ func TestSourcesSupportTheirStatements(t *testing.T) {
 
 func TestAnIndexCannotBringExcludedFilesBack(t *testing.T) {
 	t.Parallel()
-	files := map[string]string{"src/a.mjs": "export {};\n", "evaluation/answers.mjs": "export {};\n"}
+	files := map[string]string{"src/a.mjs": "export {};\n", "evaluation/answers.mjs": "export { answer };\n"}
 	edges := []obj{edge("imports", "evaluation/answers.mjs", "src/a.mjs")}
 	for i := range 20 {
 		p := fmt.Sprintf("src/u%d.mjs", i)

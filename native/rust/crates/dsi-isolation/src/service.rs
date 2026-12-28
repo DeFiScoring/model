@@ -4,7 +4,7 @@
 use crate::leased::{Desk, Place, Who, with_reason};
 use crate::limits::Limits;
 use crate::runner::{RunOptions, Runner};
-use crate::tree::{Change, ChangeLimits};
+use crate::tree::{Change, ChangeLimits, Files};
 use crate::{no, refusal};
 use dsi_authority::broker::{Approvals, Broker, Tools};
 use dsi_authority::ledger::Ledger;
@@ -16,28 +16,41 @@ use dsi_policy::policy::Policy;
 use dsi_policy::shapes::{as_count, has_exact_keys, is_digest, is_id};
 use regex::RegexSet;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 /// The most of each output stream. With the largest set of changes, an answer then always fits into one message.
 pub const OUTPUT_BYTES: i64 = 262_144;
-/// Paths with evaluation cases or answers. The Go and Python readers leave out the same ones.
-const EVALUATION: [&str; 6] = [
-    r"(^|/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?|answers|answer[-_]keys?)/",
-    r"(^|/)answer-key(?u:[^/])*$",
-    r"(^|/)(answer_keys?|eval[-_]answers)((?u-i:[^/a-zA-Z])(?u:[^/])*)?$",
-    r"(^|/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?[0-9]+|sets?|data|cases?)/",
-    r"(^|/)eval(uation)?s?[-_](sets?|data(sets?)?|cases?|tasks?)(/|\.(jsonl?|csv|tsv|ya?ml|md|txt)$)",
-    r"^tools/intel/(bench|replay/data)/",
-];
-/// Whether no job may see this path, whatever the host says. Only `docs/evaluation/` is open, because it describes the method.
-#[allow(clippy::expect_used)] // Fixed patterns, and a test uses each of them.
+/// Which paths hold evaluation cases or answers. The Go and Python readers embed the same file.
+const RULES: &str = include_str!("../data/evaluation-rules.v1.json");
+struct Rules {
+    held: RegexSet,
+    /// Start and end of the paths that describe the method.
+    open: Vec<(String, String)>,
+}
+/// `None` when the file is damaged. Then no job may see anything.
+fn read_rules(text: &str) -> Option<Rules> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    let held: Vec<&str> = v["held"].as_array()?.iter().map(|p| p.as_str().filter(|p| !p.is_empty())).collect::<Option<_>>()?;
+    let part = |e: &Value, k: &str| e[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let open = v["exceptions"].as_array()?.iter().map(|e| Some((part(e, "prefix")?, part(e, "suffix")?))).collect::<Option<_>>()?;
+    let known = v["schema"] == "dsi.evaluation-rules.v1" && !held.is_empty();
+    known.then(|| RegexSet::new(held).ok()).flatten().map(|held| Rules { held, open })
+}
+/// Whether no job may see this path, whatever the host says. Only the method in `docs/evaluation/` is open.
 #[must_use]
 pub fn is_evaluation(path: &str) -> bool {
-    static ALL: OnceLock<RegexSet> = OnceLock::new();
-    let all = ALL.get_or_init(|| RegexSet::new(EVALUATION.map(|p| format!("(?i-u){p}"))).expect("fixed patterns"));
-    all.is_match(path.strip_prefix("docs/evaluation/").unwrap_or(path))
+    static ALL: OnceLock<Option<Rules>> = OnceLock::new();
+    let Some(rules) = ALL.get_or_init(|| read_rules(RULES)) else { return true };
+    let below = rules.open.iter().find(|(start, end)| path.starts_with(start) && path.ends_with(end)).map_or(path, |(start, _)| &path[start.len()..]);
+    rules.held.is_match(&below.to_ascii_lowercase().replace('\\', "/"))
+}
+/// The files of a commit that no job may see: those that `by_name` holds back, and evaluation content under any other name.
+#[must_use]
+pub fn left_out(files: &Files, by_name: &dyn Fn(&str) -> bool) -> BTreeSet<String> {
+    let held: HashSet<&str> = files.iter().filter(|(p, f)| !f.content.is_empty() && is_evaluation(p)).map(|(_, f)| f.digest.as_str()).collect();
+    files.iter().filter(|(p, f)| by_name(p) || held.contains(f.digest.as_str())).map(|(p, _)| p.clone()).collect()
 }
 const KEYS: [&str; 12] = ["session", "actor", "task_id", "purpose", "lease", "base_sha", "tree_digest", "changes", "argv", "cwd", "limits", "return_changes"];
 
@@ -141,7 +154,7 @@ impl<'a> Service<'a> {
         }
         let who = Who { session: word(v, "session")?, actor: v["actor"].clone(), task_id: word(v, "task_id")?, purpose: word(v, "purpose")? };
         let desk = Desk { broker: &self.broker, runner: &self.runner, now: self.now };
-        let (mut ws, left_out) = self.runner.create_workspace_without(&self.repo, &sha, &changes, &|p| self.is_left_out(p))?;
+        let (mut ws, hidden) = self.runner.create_workspace_without(&self.repo, &sha, &changes, &|files| left_out(files, &|p| self.is_left_out(p)))?;
         let tree = ws.tree_digest().to_owned();
         if expected.is_some_and(|d| d != tree) {
             return no("tree_mismatch");
@@ -153,14 +166,14 @@ impl<'a> Service<'a> {
         let made = if wants { Some(self.runner.harvest(&ws, &[], ChangeLimits::default())?) } else { None };
         // Nothing is handed over before the job is gone.
         self.runner.destroy(ws)?;
-        if made.iter().flatten().any(|c| self.is_left_out(&c.path)) {
+        if made.iter().flatten().any(|c| self.is_left_out(&c.path) || hidden.contains(&c.path)) {
             return Err(DsiError::new(Kind::Refused, "output_path_left_out"));
         }
         let made = made.map(|l| Value::Array(l.iter().map(Change::to_value).collect()));
         Ok(json!({
             "status": out.status.name(), "code": out.code, "exit_code": out.exit_code, "exit_signal": out.exit_signal, "stdout": out.stdout, "stderr": out.stderr,
             "truncated": out.code.as_deref() == Some("output_limit"), "receipt": out.receipt(), "tree_digest": tree, "fencing_token": lease.map(|l| l.1),
-            "left_out": { "credentials": credentials, "protected": left_out }, "changes_digest": made.as_ref().map(digest).transpose()?, "changes": made,
+            "left_out": { "credentials": credentials, "protected": hidden.len() }, "changes_digest": made.as_ref().map(digest).transpose()?, "changes": made,
         }))
     }
 }
@@ -175,4 +188,19 @@ fn limits(v: &Value, deadline_ms: u64) -> Result<Limits> {
     }
     // Otherwise the caller would kill this program in the middle, and the whole reservation would stay charged.
     if u64::try_from(l.wall_ms).map_or(true, |w| w >= deadline_ms) { Err(DsiError::new(Kind::Usage, "limit_beyond_deadline")) } else { Ok(l) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RULES, read_rules};
+
+    #[test]
+    fn damaged_rules_are_no_rules() {
+        assert!(read_rules(RULES).is_some());
+        for (from, to) in [("evaluation-rules.v1", "x"), ("\"held\"", "\"other\""), ("\"exceptions\"", "\"other\""), ("(^|/)", "("), ("docs/evaluation/", "")] {
+            let damaged = RULES.replace(from, to);
+            assert!(damaged != RULES && read_rules(&damaged).is_none(), "{from}");
+        }
+        assert!(read_rules("").is_none());
+    }
 }

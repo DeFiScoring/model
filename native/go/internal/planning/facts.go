@@ -82,8 +82,9 @@ type Facts struct {
 
 	git       gitread.Repo
 	blobs     blobStore
-	all       []string // every path of the tree, sorted
-	paths     []string // the paths that planning reads, sorted
+	held      map[string]bool // blobs with evaluation content, which are read under no name
+	all       []string        // every path of the tree, sorted
+	paths     []string        // the paths that planning reads, sorted
 	bySymbol  map[string][]int
 	position  map[string]int
 	undoing   []int
@@ -367,6 +368,9 @@ func (f *Facts) Check(ctx context.Context, c *Citation) (string, error) {
 	}
 	if then.blob != c.Blob {
 		return "blob_mismatch", nil
+	}
+	if f.held[c.Blob] || Excluded(c.Path) {
+		return "path_not_read_by_planning", nil
 	}
 	b, err := f.blobs.get(ctx, c.Blob)
 	if err != nil {

@@ -94,6 +94,7 @@ def test_both_evaluation_directories_of_this_repository_are_evaluation_material(
 def test_the_shared_list_of_evaluation_paths_holds() -> None:
     cases = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "evaluation-paths.v1.json").read_text())
     assert [p for p in cases["held"] if not evaluation_path(p)] == [] and [p for p in cases["open"] if evaluation_path(p)] == []
+    assert len(cases["held"]) >= 94 and len(cases["open"]) >= 28
 
 
 def test_folders_and_files_with_evaluation_sets_are_evaluation_material() -> None:
