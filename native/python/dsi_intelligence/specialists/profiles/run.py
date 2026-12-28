@@ -19,7 +19,7 @@ from ...core.times import utc_ms
 from .catalog import CLAIM_TYPES, IDENTITY, profile
 from .guards import guard
 from .packet import CLASSES, Packet, missing, origins, select
-from .tools import DomainTools, as_evidence, check_receipt, domain_request, figures_of, method_problem, request_problem
+from .tools import DomainTools, as_evidence, check_receipt, domain_request, figures_of, method_problem, not_final, request_problem
 
 Json = dict[str, Any]
 SCHEMA = "dsi.specialist-answer.v1"
@@ -165,7 +165,7 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
         "claims_wait_for_a_reader": bool(answer["claims_to_review"]),
         "sources_disagree": any(c["contested"] for c in answer["claims"]),
         "single_origin": bool(entries) and origins(entries) == 1,
-        "not_finalized": any(e["about"]["finality"] == "unfinalized" for e in entries),
+        "not_finalized": any(e["about"]["finality"] == "unfinalized" for e in entries) or any(map(not_final, receipts)),
         "approval_not_checked": any(e["item"]["evidence"]["trust"] == "unreviewed" for e in entries),
         "identity_not_stated": any(e["about"][k] is None for e in entries for k in IDENTITY),
         "synthetic_figures": any(r["synthetic"] for r in receipts),

@@ -18,7 +18,7 @@ from dsi_intelligence.specialists.profiles.catalog import profiles
 from dsi_intelligence.specialists.profiles.demo import CTX, ONE, TWO, scripted, task
 from dsi_intelligence.specialists.profiles.run import run_specialist
 from dsi_intelligence.specialists.profiles.rust import rust_tools
-from dsi_intelligence.specialists.profiles.tools import check_receipt, domain_request, figures_of, render_result
+from dsi_intelligence.specialists.profiles.tools import check_receipt, domain_request, figures_of, not_final, render_result
 
 Json = dict[str, Any]
 METHODS = Path(__file__).resolve().parents[4] / "rust/crates/dsi-domain-tools/tests/data/methods.v1.json"
@@ -125,6 +125,14 @@ def test_a_method_about_one_chain_may_rest_on_its_parent_chain() -> None:
     t = asks("cross-chain-reasoning", "finality-state", "chain.finality", {"block": "1"})
     request = domain_request(t["tools"][0], t)
     assert tools(c, (parent,))(request)["status"] == "ok" and c.asked[0][0]["chain_id"] == ONE
+
+
+@pytest.mark.parametrize(("block", "finality", "doubt"), [
+    ({"position": 1}, "final", False), ({"position": 1}, "not_final", True), ({"position": 1}, "unknown", True), (None, None, False),
+])
+def test_an_input_that_is_not_final_is_a_doubt(block: Any, finality: Any, doubt: bool) -> None:
+    receipt = {"method": "chain.completeness", "output": {}, "origin": {"evidence": [{"block": block, "finality": finality}]}}
+    assert not_final(receipt) is doubt and not_final({**receipt, "origin": None}) is False
 
 
 def test_an_assumed_input_makes_a_scenario() -> None:
