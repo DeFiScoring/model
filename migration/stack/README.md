@@ -84,7 +84,9 @@ The check `service-tests` (`services.py`) runs the Go tests that need the instal
 
 The check `python-with-go` runs the Python tests again with indexes that the Go program builds. A test that is skipped there counts as skipped only if it did not pass in `python-tests`.
 
-The job "Native integration" runs these two, the Python tests with the installed authority, the command lines and the scenarios for every pull request:
+The check `website-comparisons` (`comparisons.py`) builds the Rust examples `source_answers` and `lending_trace` and compares them with the website at two pinned commits: verification of lending, live lending arithmetic and the chain source. The evaluator's own tests use stand-ins for these programs. It runs in "Native integration" only.
+
+The job "Native integration" runs these three, the Python tests with the installed authority, the command lines and the scenarios for every pull request:
 
 ```bash
 python3 migration/stack/integration.py --work NEW --legacy LEGACY --website WEBSITE
