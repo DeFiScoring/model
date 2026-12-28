@@ -7,9 +7,10 @@ import asyncio
 import pytest
 from retrieval.test_question import T, alone
 
+from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 from dsi_intelligence.retrieval.bench.corpus import REVISION, document_of, load_cases, memory_store, pools_of
-from dsi_intelligence.retrieval.bench.support import GATE, SETS, _row, evaluate_support, gate_problems, summary
+from dsi_intelligence.retrieval.bench.support import GATE, SETS, _row, calibrate, choose, evaluate_support, gate_problems, summary
 from dsi_intelligence.retrieval.demands import demands_of
 from dsi_intelligence.retrieval.retriever import Retriever, create_retriever
 
@@ -112,9 +113,31 @@ def test_the_score_counts_refusals_and_half_answers_as_the_protocol_says() -> No
     s = summary(rows)
     assert (s["answerable"], s["unanswerable"], s["answered_without_an_answer"], s["refused_with_an_answer"]) == (2, 5, 3, 1)
     assert s["abstention_recall"] == 0.4 and s["abstention_precision"] == 0.6667 and s["answered_correctly"] == 0.5 and s["other_part_answered"] == 1
+    # Four of seven were answered, one of them rightly.
+    assert (s["false_answer_rate"], s["coverage"], s["answer_accuracy"]) == (0.6, 0.5714, 0.25)
 
 
 def test_the_gate_refuses_what_was_not_measured() -> None:
     good = {**GATE, "citations": 5}
     assert gate_problems(good) == [] and gate_problems({}) == ["abstention_recall", "abstention_precision", "answered_correctly", "invalid_citations"]
     assert gate_problems({**good, "invalid_citations": 1}) == ["invalid_citations"] == gate_problems({**good, "citations": 0})
+
+
+def test_a_setting_is_never_chosen_for_its_recall_alone() -> None:
+    def point(recall: float, precision: float, correct: float) -> dict[str, float]:
+        return {"abstention_recall": recall, "abstention_precision": precision, "answered_correctly": correct}
+
+    refuses_everything, useful, good = point(1, 0.5, 0), point(0.6, 0.76, 0.7), point(0.86, 0.76, 0.66)
+    assert choose([refuses_everything, useful]) == 1 and choose([refuses_everything, useful, good]) == 2
+    assert choose([useful, {**useful, "abstention_recall": 0.7}]) == 1 and choose([point(0.24, 0.55, 0.71), point(0.67, 0.68, 0.64)]) == 1 and choose([useful, useful]) == 0
+
+
+def test_no_threshold_reaches_the_gate_in_a_world_that_it_was_not_chosen_on() -> None:
+    out = asyncio.run(calibrate())
+    got = {n: (h["held_out"]["abstention_recall"], h["held_out"]["answered_correctly"], h["held_out"]["false_answer_rate"]) for n, h in out["held_out"].items()}
+    assert got == {"development": (0.6667, 0.6444, 0.3333), "opened": (0.5778, 0.7333, 0.4222)}
+    assert all("abstention_recall" in h["misses"] for h in out["held_out"].values()) and out["allows_a_default"] is False
+    assert out["answered_correctly_at_gate_recall"] == {"development": 0.3778, "opened": 0.1778}
+    with pytest.raises(DsiError) as e:
+        asyncio.run(calibrate({"development": SETS["development"]}))
+    assert e.value.code == "calibration_needs_two_worlds"

@@ -187,6 +187,12 @@ async def run(argv: Sequence[str], io: Any) -> int:
             out = await _independent(rows)
         case ["support"] if models is None and passages is None:
             out = await _support(rows)
+        case ["calibrate"] if models is None and passages is None:
+            from .bench.support import calibrate
+
+            out = await calibrate()
+            if not rows:
+                del out["curves"]
         case ["scale"] if models is None and not rows:
             out = await _scale(passages)
         case ["bench"] if passages is None:

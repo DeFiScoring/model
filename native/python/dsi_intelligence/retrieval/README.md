@@ -27,6 +27,7 @@ Retrieval has no store. Indexes and the result cache live in memory and are buil
 | `dsi-intelligence retrieval bench [--rows] [--models FILE]` | 51 development questions, one entry for each arm |
 | `dsi-intelligence retrieval scenarios [--rows]` | 30 questions on protocols, contradictions, time and history |
 | `dsi-intelligence retrieval independent [--rows]` | 90 questions by an author who had not seen the retriever |
+| `dsi-intelligence retrieval calibrate [--rows]` | Whether any threshold is good enough on questions about a world that it was not chosen on. It never allows one |
 | `dsi-intelligence retrieval support [--rows]` | How well it knows that nothing answers a question: 180 questions, half without an answer |
 | `dsi-intelligence retrieval scale [--passages N]` | Index time, query time and memory at N and 2N synthetic passages |
 
