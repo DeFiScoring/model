@@ -733,7 +733,7 @@ func (r *reconciler) citedFiles(ctx context.Context) error {
 				stale(unknown, "cited_commit_not_available", Detail{})
 			case then.blob == "":
 				stale(verified, "cited_path_never_existed_there", Detail{})
-			case !read && f.Exists(c.Path):
+			case !read && f.Exists(c.Path), f.held[then.blob]:
 				notRead()
 			case then.blob != now.Blob:
 				detail, reason, path := Detail{CitedCommit: c.Commit}, "cited_file_changed", c.Path

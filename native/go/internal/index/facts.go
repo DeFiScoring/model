@@ -9,18 +9,19 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
 // The digest of the extractor covers the code that shapes an index, so a changed rule can never use facts of an older one.
 //
-//go:embed syntax.go js.go text.go facts.go sql.go link.go build.go policy.go types.go
+//go:embed syntax.go js.go python.go rust.go link_python.go link_rust.go text.go facts.go sql.go link.go build.go policy.go types.go
 var sources embed.FS
 
-// Extractor names this program. An index of another extractor is refused.
+// Extractor names this program and the rules for evaluation material. An index of another extractor or with other rules is refused.
 var Extractor = func() ExtractorInfo {
-	x := ExtractorInfo{Name: "dsi-index", Version: "2", JS: ParserInfo{Name: "dsi-tree-sitter", Version: ParserVersion}}
-	parts := []any{x.JS.Name, x.JS.Version}
+	x := ExtractorInfo{Evaluation: evalpath.Digest(), Name: "dsi-index", Version: "4", JS: ParserInfo{Name: "dsi-tree-sitter", Version: ParserVersion}}
+	parts := []any{x.JS.Name, x.JS.Version, x.Evaluation}
 	files, err := fs.Glob(sources, "*.go")
 	if err != nil {
 		panic(err)
@@ -53,6 +54,12 @@ func ExtractFacts(path, language string, data []byte) *Facts {
 		f.Schema = migrationFacts(text)
 	case "markdown":
 		markdown(text, f)
+	case "python":
+		pythonFacts(text, f)
+	case "rust":
+		rustFacts(text, f)
+	case "cargo":
+		cargoFacts(text, f)
 	default:
 		commands(text, language, f)
 	}
@@ -169,6 +176,13 @@ func (f *Facts) finish(text string) {
 		keep(&f.Scripts[i].Name)
 		for k := range f.Scripts[i].Paths {
 			keep(&f.Scripts[i].Paths[k])
+		}
+	}
+	if c := f.Crate; c != nil {
+		keep(&c.Library)
+		keep(&c.Name)
+		for i := range c.Roots {
+			keep(&c.Roots[i])
 		}
 	}
 	for i := range f.Errors {

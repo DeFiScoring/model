@@ -12,6 +12,7 @@ from intake.intake_legacy import b64, node
 from legacy import needs_legacy
 
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.kit import evaluation_path
 from dsi_intelligence.intake.catalog.catalog import catalog_digest, create_catalog, decide_alias, record_capture, resolve_key
 from dsi_intelligence.intake.catalog.inventory import check_required, compare_inventories, draft_manifest, redacted_inventory, take_inventory
 from dsi_intelligence.intake.catalog.reconcile import accepted_by, apply_overlay, reconcile_tabs, redacted_summary
@@ -107,11 +108,20 @@ def test_folders_and_required_exports_compare_the_same() -> None:
 
         def draft() -> list[Any]:
             d = draft_manifest(y, hmac_key=KEY, export_id="f-1", exported_at=at, exported_by="o")
+            members = d["manifest"]["members"]
+            held = {m["sha256"] for m in members if evaluation_path(m["path"])}
+            for m in members:
+                # A copy of evaluation material is marked here and not in the legacy version. Nothing else differs.
+                assert (m.get("eval_holdout") is True) == (m["sha256"] in held)
+                if not evaluation_path(m["path"]) and m.pop("eval_holdout", None):
+                    copies.append(m["path"])
             return [stringify(d["manifest"]), d["unsafe_paths"]]
 
         return [x, change, compare_inventories(None, y)["counts"], report, redacted_inventory(report, change), attempt(draft)]
 
+    copies: list[str] = []
     compare(cases, ours, code)
+    assert copies
 
 
 def test_a_history_of_captures_and_decisions_ends_in_the_same_catalogue() -> None:

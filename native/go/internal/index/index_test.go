@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -224,11 +225,8 @@ func TestLinksUnsafeFilesAndHoldoutsAreExcluded(t *testing.T) {
 	}
 	same2(t, "excluded", got, map[string]string{
 		"src/evil.js": "symlink", "src/up.js": "symlink", "eval/heldout/answers.js": "restricted-heldout", "evaluation/tasks.js": "restricted-heldout",
-		"test/evaluation/tasks.test.js": "restricted-heldout", ".env": "secret-file", "src/bin.js": "binary",
+		"test/evaluation/tasks.test.js": "restricted-heldout", "src/evaluation/keep.js": "restricted-heldout", ".env": "secret-file", "src/bin.js": "binary",
 	})
-	if _, ok := x.Files["src/evaluation/keep.js"]; !ok {
-		t.Error("ordinary code about evaluation is missing")
-	}
 	// The stored form holds the index and the facts.
 	file, err := Save(t.TempDir(), b)
 	if err != nil {
@@ -238,7 +236,7 @@ func TestLinksUnsafeFilesAndHoldoutsAreExcluded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"secretAnswer", "secretTask", "secretCase", "synthetic"} {
+	for _, secret := range []string{"secretAnswer", "secretTask", "secretCase", "synthetic", "keep = 1"} {
 		if bytes.Contains(data, []byte(secret)) {
 			t.Error("the content of an excluded file is stored:", secret)
 		}
@@ -817,6 +815,7 @@ type evaluationPaths struct {
 	Comment string   `json:"comment"`
 	Held    []string `json:"held"`
 	Open    []string `json:"open"`
+	Wider   []string `json:"assistant"`
 }
 
 func TestTheSharedListOfEvaluationPaths(t *testing.T) {
@@ -833,13 +832,18 @@ func TestTheSharedListOfEvaluationPaths(t *testing.T) {
 	if err := wire.Decode(own, &v); err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Held) < 54 || len(v.Open) < 21 {
+	if len(v.Held) < 94 || len(v.Open) < 28 || len(v.Wider) < 9 {
 		t.Fatal("the list is too short")
 	}
 	for _, p := range v.Held {
-		same2(t, p, reasonFor(t, p), "restricted-heldout")
+		want := "restricted-heldout"
+		if strings.Contains(p, `\`) {
+			want = "unsafe-path" // left out before anybody asks what it is
+		}
+		same2(t, p, reasonFor(t, p), want)
+		same2(t, p, evalpath.Held(p), true)
 	}
-	for _, p := range v.Open {
+	for _, p := range slices.Concat(v.Open, v.Wider) {
 		same2(t, p, reasonFor(t, p), "")
 	}
 }
@@ -847,10 +851,10 @@ func TestTheSharedListOfEvaluationPaths(t *testing.T) {
 func TestPlacesOfEvaluationAnswers(t *testing.T) {
 	t.Parallel()
 	for _, p := range []string{"evals/a.js", "eval/a.js", "test/evals/a.js", "pkg/evaluation/a.js", "packages/core/evals/a.js", "src/answers/a.json", "x/answer_key/a.json", "x/answer_key.json", "x/answer-key-2.json", "x/answer-keys",
-		"evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "evals-cases/a.md", "x/Evaluation_Tasks.jsonl", "eval-dataset.yml"} {
+		"evaluation-set/a.md", "x/evaluation-data/a.md", "eval_sets/a.json", "evals-cases/a.md", "x/Evaluation_Tasks.jsonl", "eval-dataset.yml", "src/evaluation/keep.js", "src/answer-keyboard.js"} {
 		same2(t, p, reasonFor(t, p), "restricted-heldout")
 	}
-	for _, p := range []string{"src/evaluation/keep.js", "src/evaluator.js", "src/answers.js", "src/answer-keyboard.js", "src/eval.js", "src/eval-set.mjs", "src/evaluation_settings/a.mjs", "src/medieval-data.mjs"} {
+	for _, p := range []string{"src/evaluator.js", "src/answers.js", "src/answer_keyboard.js", "src/eval.js", "src/eval-set.mjs", "src/evaluation_settings/a.mjs", "src/medieval-data.mjs"} {
 		same2(t, p, reasonFor(t, p), "")
 	}
 }
@@ -939,4 +943,119 @@ func TestTheWholeEvaluatorIsExcluded(t *testing.T) {
 	for _, p := range []string{"native/python/evaluate.py", "native/python/dsi_intelligence/README.md"} {
 		same2(t, p, reasonFor(t, p), "")
 	}
+}
+
+// A renamed copy of an answer is the same answer. The index knows it by its bytes, in a full build and in an update.
+func TestACopyOfEvaluationContentIsNotIndexed(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t)
+	const secret = "export const secretAnswer = 42;\n"
+	start := r.build(r.commit(with(base, tree{"src/copy.js": secret, "src/uses.js": "import { secretAnswer } from \"./copy.js\";\nsecretAnswer();\n"})))
+	if _, ok := start.Index.Files["src/copy.js"]; !ok {
+		t.Fatal("an ordinary file is missing")
+	}
+	// The held file arrives later. The copy did not change, and still has to go.
+	rev := r.commit(tree{"evaluation/answer.js": secret})
+	next := r.update(start, rev)
+	if full := r.build(rev); full.Digest != next.Digest || full.FactsDigest != next.FactsDigest {
+		t.Error("an update differs from a full build")
+	}
+	if !slices.Contains(next.Index.Excluded, Excluded{"src/copy.js", "restricted-heldout"}) || next.Facts["src/copy.js"] != nil || len(FindSymbols(next.Index, "secretAnswer")) > 0 {
+		t.Error("the copy is still in the index")
+	}
+	if !slices.Contains(next.Delta.Removed, "src/copy.js") || !slices.Contains(next.Delta.Invalidated, "src/uses.js") {
+		t.Error("the delta does not say that the copy is gone", next.Delta)
+	}
+	_, err := Cite(t.Context(), r.repo, next.Index, "src/copy.js", 0, 1)
+	refused(t, err, "path_not_indexed")
+	h, err := ReadHistory(t.Context(), r.repo, next.Index, HistoryLimits{List: 10, Commits: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h.withheld("src/copy.js") {
+		t.Error("the history tells about the copy")
+	}
+	// Without the held file nothing says any more what the copy was.
+	back := r.update(next, r.commit(tree{"evaluation/answer.js": nil}))
+	if _, ok := back.Index.Files["src/copy.js"]; !ok {
+		t.Error("the file does not come back")
+	}
+}
+
+// Nobody can leave the rules out with a policy of their own, and an index that was made under other rules is not used again.
+func TestTheEvaluationRulesAreBoundToEveryIndex(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t)
+	rev := r.commit(with(base, tree{"evaluation/answer.js": "export const secretAnswer = 42;\n"}))
+	own := DefaultPolicy()
+	own.Exclude = own.Exclude[:1]
+	b, err := Build(t.Context(), r.repo, Options{Name: name, Rev: rev, Policy: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.Index.Files["evaluation/answer.js"]; ok || b.Index.Extractor.Evaluation != evalpath.Digest() {
+		t.Error("a policy opened evaluation content")
+	}
+	claimed := DefaultPolicy()
+	claimed.Evaluation = strings.Repeat("0", 64)
+	rules, err := claimed.Compile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := DefaultPolicy().Compile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	same2(t, "a claimed digest", rules.Digest(), plain.Digest())
+	if d, err := digestOf(DefaultPolicy()); err != nil || d == plain.Digest() {
+		t.Error("the digest of the policy does not cover the evaluation rules")
+	}
+}
+
+// A caller through a value has no edge. The answer has to say so, or "nothing is affected" is read as true.
+func TestImpactCountsTheCallsThatMayLeadToAMethod(t *testing.T) {
+	t.Parallel()
+	calls := func(x *Index, starts ...string) string {
+		return canonical(t, impactOf(t, x, DefaultImpact, starts...).PossibleCalls)
+	}
+	x := indexOf(t, tree{
+		"m/__init__.py": "",
+		"m/a.py":        "class M:\n    def lookup(self): ...\n    def other(self): ...\nclass N(M): ...\nstore = M()\ndef top():\n    M().lookup()\n",
+		"m/b.py": "from m.a import store, N\nfrom m import a\ndef g(memory, lookup):\n    store.lookup()\n    memory.lookup()\n    a.store.lookup()\n" +
+			"    memory.x.lookup()\n    N.lookup(store)\n    lookup()\n",
+		"src/a.js":   "export class M { lookup() {} find() {} }\nexport const store = new M();\nexport function f() { store.lookup(); }\n",
+		"src/b.ts":   "import { store } from './a.js';\nexport function g(m, Map) { store.lookup(); m?.lookup(); Map.lookup(); }\n",
+		"Cargo.toml": "[package]\nname = \"x\"\n",
+		"src/lib.rs": "pub trait T { fn lookup() {} fn run(&self) {} }\npub struct S;\nimpl T for S {}\n" +
+			"pub fn f<U: T>(s: S) { S::lookup(); U::lookup(); <S as T>::lookup(); assert!(s.lookup()); assert!(<S>::lookup()); assert!(U::lookup()); s.other(); }\n",
+	})
+	same2(t, "python", calls(x, "m/a.py#M.lookup"), `[{"calls":6,"files":2,"name":"lookup"}]`)
+	same2(t, "javascript", calls(x, "src/a.js#M.lookup"), `[{"calls":4,"files":2,"name":"lookup"}]`)
+	same2(t, "rust", calls(x, "src/lib.rs#T.lookup"), `[{"calls":6,"files":1,"name":"lookup"}]`)
+	same2(t, "a file", calls(x, "m/a.py"), `[{"calls":6,"files":2,"name":"lookup"}]`)
+	for _, none := range []string{"m/a.py#M.other", "src/a.js#M.find", "src/lib.rs#T.run"} {
+		same2(t, none, calls(x, none), "[]")
+		if strings.Contains(canonical(t, impactOf(t, x, DefaultImpact, none)), "possible_calls") {
+			t.Error("an answer without such a call differs from the one of the first implementation")
+		}
+	}
+	// The count of a file has every such call, so the map does not call the area complete.
+	same2(t, "counted", []int{x.Files["m/b.py"].UnresolvedMemberCalls, x.Files["src/b.ts"].UnresolvedMemberCalls}, []int{6, 3})
+	same2(t, "names", x.Files["m/b.py"].MemberCalls, Counts{"lookup": 5}) // lookup() alone names no member
+	r, err := Report(x, nil, []string{"m/a.py#M.lookup"}, DefaultImpact, MapOptions{Depth: 2})
+	if err != nil || !slices.Contains(r.Gaps, "calls_on_values") || len(r.Facts.PossibleCalls) != 1 {
+		t.Error("the report hides them", err)
+	}
+	// What is reached is asked for as well: a method can stand between the change and its callers.
+	x = indexOf(t, tree{"src/a.js": "function low() {}\nexport class M { save() { low(); } }\n", "src/b.js": "export const go = (m) => m.save();\n"})
+	// A call on an imported value is known as one only through the file that defines it.
+	r2 := newRepo(t)
+	old := r2.build(r2.commit(tree{"src/a.js": "export class M { save() {} }\nexport const store = new M();\n", "src/b.js": "import { store } from './a.js';\nstore.save();\nstore.save();\nstore.x.save();\n"}))
+	same2(t, "before", calls(old.Index, "src/a.js#M.save"), `[{"calls":3,"files":1,"name":"save"}]`)
+	same2(t, "reused facts", canonical(t, r2.update(old, r2.commit(tree{"src/c.js": "export const c = 1;\n"})).Index.Files["src/b.js"]), canonical(t, old.Index.Files["src/b.js"]))
+	rev := r2.commit(tree{"src/a.js": "export class M { save() {} }\nexport class store { static save() {} }\n"})
+	next := r2.update(old, rev)
+	same2(t, "after", calls(next.Index, "src/a.js#M.save"), `[{"calls":1,"files":1,"name":"save"}]`)
+	same2(t, "update", next.Digest, r2.build(rev).Digest)
+	same2(t, "through a method", calls(x, "src/a.js#low"), `[{"calls":1,"files":1,"name":"save"}]`)
 }

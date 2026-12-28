@@ -11,9 +11,10 @@ import pytest
 from dsi_intelligence.assistant.code_index import EXTRACTOR, load_index
 from dsi_intelligence.core.canonical import sha256
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.kit import EVALUATION_DIGEST
 
 REPO, COMMIT = "synthetic-owner/synthetic-repo", "a" * 40
-GO = {"name": "dsi-index", "version": "2", "js": {"name": "dsi-tree-sitter", "version": "2+x"}, "digest": "b" * 64}
+GO = {"name": "dsi-index", "version": "4", "evaluation": EVALUATION_DIGEST, "js": {"name": "dsi-tree-sitter", "version": "2+x"}, "digest": "b" * 64}
 
 
 def write(dir: Path, body: Any, *, commit: str = COMMIT) -> None:
@@ -40,7 +41,9 @@ def test_the_index_of_the_go_program_is_read_whatever_its_digest_is(tmp_path: Pa
 
 
 def test_an_index_of_other_rules_is_refused(tmp_path: Path) -> None:
-    for extractor in ({**GO, "version": "3"}, {**GO, "version": 2}, {**GO, "version": "1"}, {**GO, "name": "other"}, {}, None, "dsi-index"):
+    old = {k: v for k, v in GO.items() if k != "evaluation"}
+    others = [{**GO, "version": v} for v in ("5", 4, "3", "2", "1")] + [{**GO, "evaluation": v} for v in ("0" * 64, None)]
+    for extractor in (*others, old, {**GO, "name": "other"}, {}, None, "dsi-index"):
         write(tmp_path, built(extractor))
         refused(tmp_path, "index_not_reusable")
 

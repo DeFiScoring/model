@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/jsre"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
@@ -14,6 +15,12 @@ import (
 
 //go:embed policy.v1.json
 var policyFile []byte
+
+// The reasons for files that must reach nobody.
+const (
+	heldOut    = "restricted-heldout"
+	secretFile = "secret-file"
+)
 
 // Rule gives one reason to leave files out. The patterns ignore case.
 type Rule struct {
@@ -29,11 +36,12 @@ type LanguageRules []LanguageRule
 
 // Policy is dsi.index-policy.v1. It chooses the entries of a commit that may be indexed, from the metadata of the tree only.
 type Policy struct {
-	Comment   string        `json:"comment,omitzero"`
-	Exclude   []Rule        `json:"exclude"`
-	Languages LanguageRules `json:"languages"`
-	MaxBytes  int64         `json:"max_bytes"`
-	Schema    string        `json:"schema"`
+	Comment    string        `json:"comment,omitzero"`
+	Evaluation string        `json:"evaluation,omitzero"` // the digest of the evaluation rules, which Compile sets
+	Exclude    []Rule        `json:"exclude"`
+	Languages  LanguageRules `json:"languages"`
+	MaxBytes   int64         `json:"max_bytes"`
+	Schema     string        `json:"schema"`
 }
 
 // MarshalJSONTo writes one object.
@@ -83,21 +91,18 @@ func DefaultPolicy() *Policy {
 	return p
 }
 
-// Restricted returns the rules for evaluation content and secrets. Whatever shows files to an agent must leave these out.
-func (p *Policy) Restricted() []*jsre.RE {
+// Secrets returns the rules for files that hold secrets. Whatever shows files to an agent must leave these out, as well as the files of evalpath.
+func (p *Policy) Secrets() []*jsre.RE {
 	var out []*jsre.RE
-	for _, reason := range []string{"restricted-heldout", "secret-file"} {
-		n := len(out)
-		for _, r := range p.Exclude {
-			if r.Reason == reason {
-				for _, x := range r.Patterns {
-					out = append(out, jsre.Compile(x, "i"))
-				}
+	for _, r := range p.Exclude {
+		if r.Reason == secretFile {
+			for _, x := range r.Patterns {
+				out = append(out, jsre.Compile(x, "i"))
 			}
 		}
-		if len(out) == n {
-			panic("index: the policy names no " + reason)
-		}
+	}
+	if len(out) == 0 {
+		panic("index: the policy names no " + secretFile)
 	}
 	return out
 }
@@ -159,7 +164,10 @@ func (p *Policy) Compile() (*Rules, error) {
 	if p.Schema != "dsi.index-policy.v1" {
 		return nil, wire.Fail(wire.Usage, "bad_index_policy")
 	}
-	d, err := digestOf(p)
+	// The digest covers the evaluation rules as well, so an index that was made under other ones is not used again.
+	bound := *p
+	bound.Evaluation = evalpath.Digest()
+	d, err := digestOf(&bound)
 	if err != nil {
 		return nil, wire.Fail(wire.Usage, "bad_index_policy")
 	}
@@ -208,6 +216,9 @@ func (r *Rules) ExcludedPath(path string) string {
 	if !safePath(path) {
 		return "unsafe-path"
 	}
+	if evalpath.Held(path) {
+		return heldOut
+	}
 	return first(r.exclude, path)
 }
 
@@ -243,7 +254,7 @@ func safePath(p string) bool {
 var (
 	inFixtures  = regexp.MustCompile(`(?:^|/)(?:fixtures|__fixtures__)/`)
 	inSupport   = regexp.MustCompile(`(?:^|/)(?:test|tests|__tests__)/(?:lib|support|helpers)/`)
-	inTests     = regexp.MustCompile(`(?:^|/)(?:test|tests|__tests__)/|\.(?:test|spec)\.[cm]?[jt]sx?$`)
+	inTests     = regexp.MustCompile(`(?:^|/)(?:test|tests|__tests__)/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.py$`)
 	isMigration = regexp.MustCompile(`(?:^|/)migrations/[^/]+\.sql$`)
 	inDecisions = regexp.MustCompile(`(?:^|/)(?:adr|adrs|decisions)/`)
 )

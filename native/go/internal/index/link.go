@@ -40,6 +40,7 @@ type target struct {
 	external bool
 	reason   string
 	probed   bool
+	dir      string // a Python package without a file
 }
 
 func (l *linker) resolveSpecifier(from string, spec *string) target {
@@ -120,6 +121,7 @@ type Graph struct {
 	Unresolved []Gap
 	Routes     []Route
 	Tables     []Table
+	OnValues   map[string]Counts // for each file the calls that turned out to be on a value, by the name of the member
 }
 
 // definition is what a name refers to: a symbol, a whole file, or a reason. outside marks a package.
@@ -150,6 +152,7 @@ type linker struct {
 	gapKeys  []string
 	gapAt    map[string]int
 	err      error
+	onValues map[string]Counts
 
 	targets  map[string][]target
 	symbols  map[string]map[string]int      // definitions of a name in a file
@@ -157,25 +160,30 @@ type linker struct {
 	local    map[string]map[string]*Binding // what an import binds, for exports
 	importAt map[string]map[string]int
 	bindings map[string]map[string]importBinding
+	namesAt  map[string]map[string][][2]int // every import and binding of a name in a Python file
 	resolved map[[2]string]definition
 	buf      []byte
+	python   pythonModules
+	rust     rustModules
 }
 
 // Link joins the facts of files into one graph. It depends on the facts and the path list only. What cannot be resolved
 // is kept with a reason. excluded maps a path to its reason and can be nil. Files with Unreadable facts are left out.
 func Link(facts FactsByPath, excluded map[string]string) (*Graph, error) {
-	l := &linker{facts: FactsByPath{}, excluded: excluded, edgeAt: map[string]int{}, gapAt: map[string]int{}, targets: map[string][]target{},
+	l := &linker{facts: FactsByPath{}, excluded: excluded, onValues: map[string]Counts{}, edgeAt: map[string]int{}, gapAt: map[string]int{}, targets: map[string][]target{},
 		symbols: map[string]map[string]int{}, exports: map[string]map[string]int{}, local: map[string]map[string]*Binding{}, importAt: map[string]map[string]int{},
-		bindings: map[string]map[string]importBinding{}, resolved: map[[2]string]definition{}}
+		bindings: map[string]map[string]importBinding{}, namesAt: map[string]map[string][][2]int{}, resolved: map[[2]string]definition{}}
 	for p, f := range facts {
 		if f != nil && f.Unreadable == "" {
 			l.facts[p] = f
 		}
 	}
 	l.paths = sortedKeys(l.facts)
+	l.pythonTree()
 	for _, p := range l.paths {
 		l.prepare(p)
 	}
+	l.rustTree()
 	for _, p := range l.paths {
 		l.bind(p)
 	}
@@ -188,7 +196,7 @@ func Link(facts FactsByPath, excluded map[string]string) (*Graph, error) {
 	if l.err != nil {
 		return nil, wire.Fail(wire.Internal, "index_not_canonical")
 	}
-	return &Graph{Edges: ordered(l.edgeKeys, l.edges), Unresolved: ordered(l.gapKeys, l.gaps), Routes: ordered(routeKeys, routes), Tables: tables}, nil
+	return &Graph{Edges: ordered(l.edgeKeys, l.edges), Unresolved: ordered(l.gapKeys, l.gaps), Routes: ordered(routeKeys, routes), Tables: tables, OnValues: l.onValues}, nil
 }
 
 // ordered sorts values by their keys. Without a character above U+FFFF the order of bytes is the order of UTF-16 units, and it is faster.
@@ -276,11 +284,19 @@ func symbolIn(p string, s *string) Node { return Node{Path: p, Symbol: s} }
 // prepare resolves the imports of a file and makes its names easy to find.
 func (l *linker) prepare(p string) {
 	f := l.facts[p]
+	if f.Language == "rust" {
+		l.prepareRust(p)
+		return
+	}
 	targets := make([]target, len(f.Imports))
+	resolve := l.resolveSpecifier
+	if f.Language == "python" {
+		resolve = l.resolvePython
+	}
 	bound, at := map[string]*Binding{}, map[string]int{}
 	for i := range f.Imports {
 		x := &f.Imports[i]
-		targets[i] = l.resolveSpecifier(p, x.Specifier)
+		targets[i] = resolve(p, x.Specifier)
 		if targets[i].reason != "" {
 			l.gap("imports", file(p), x.Specifier, targets[i].reason, x.Span)
 		}
@@ -289,11 +305,19 @@ func (l *linker) prepare(p string) {
 			if _, seen := bound[b.Local]; !seen {
 				bound[b.Local], at[b.Local] = b, i
 			}
+			if f.Language == "python" && b.Local != "*" {
+				if l.namesAt[p] == nil {
+					l.namesAt[p] = map[string][][2]int{}
+				}
+				l.namesAt[p][b.Local] = append(l.namesAt[p][b.Local], [2]int{i, k})
+			}
 		}
 	}
 	names, exports := map[string]int{}, map[string]int{}
 	for _, s := range f.Symbols {
-		names[s.Name]++
+		if s.Kind != "overload" && s.Kind != "accessor" { // more words about one definition
+			names[s.Name]++
+		}
 	}
 	for i, x := range f.Exports {
 		if _, seen := exports[x.Name]; !seen {
@@ -321,6 +345,9 @@ func (l *linker) follow(p, name string, seen map[[2]string]bool) definition {
 		seen[key] = true
 	}
 	f := l.facts[p]
+	if f.Language == "python" {
+		return l.followPython(p, name, seen)
+	}
 	through := func(i int, imported string) definition {
 		t := l.targets[p][i]
 		switch {
@@ -383,6 +410,14 @@ func sameDefinition(a, b definition) bool {
 }
 
 func (l *linker) bind(p string) {
+	switch l.facts[p].Language {
+	case "python":
+		l.bindPython(p)
+		return
+	case "rust":
+		l.bindRust(p)
+		return
+	}
 	names := map[string]importBinding{}
 	l.bindings[p] = names
 	for i := range l.facts[p].Imports {
@@ -463,10 +498,23 @@ func (l *linker) linkCalls() {
 	for _, p := range l.paths {
 		for i := range l.facts[p].Calls {
 			c := &l.facts[p].Calls[i]
-			d := l.lookup(p, c.Callee)
+			var d definition
+			switch l.facts[p].Language {
+			case "python":
+				d = l.lookupPython(p, c.Callee)
+			case "rust":
+				d = l.lookupRust(p, c)
+			default:
+				d = l.lookup(p, c.Callee)
+			}
 			if d.path != "" {
 				l.edge(Edge{Type: "calls", From: symbolIn(p, c.From), To: symbolIn(d.path, d.symbol), Basis: d.basis, Span: c.Span})
-			} else if d.reason != "" && d.reason != "member-of-value" {
+			} else if d.reason == "member-of-value" {
+				if l.onValues[p] == nil {
+					l.onValues[p] = Counts{}
+				}
+				l.onValues[p][lastName(c.Callee[len(c.Callee)-1])] += c.Count
+			} else if d.reason != "" {
 				name := strings.Join(c.Callee, ".")
 				l.gap("calls", symbolIn(p, c.From), &name, d.reason, c.Span)
 			}
@@ -770,7 +818,11 @@ func (l *linker) linkMentions() {
 // linkTests derives "tested-by" from the edges of test files, reversed.
 func (l *linker) linkTests() {
 	for _, e := range slices.Clone(l.edges) {
-		if f := l.facts[e.From.Path]; f == nil || f.Role != "test" || e.To.Path == "" {
+		if f := l.facts[e.From.Path]; f != nil && f.Role != "test" && l.inlineTest(&e) {
+			// A Rust test can stand in the file that it tests, so here the test itself is named.
+			l.edge(Edge{Type: "tested-by", From: e.To, To: e.From, Basis: "test_call", Span: e.Span, Source: e.Source})
+			continue
+		} else if f == nil || f.Role != "test" || e.To.Path == "" {
 			continue
 		}
 		if role := l.facts[e.To.Path].Role; role == "test" || role == "test-support" || role == "fixture" {
