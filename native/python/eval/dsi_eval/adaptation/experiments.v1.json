@@ -1,0 +1,119 @@
+{
+ "schema": "dsi.adaptation-drafts/1",
+ "status": "proposed",
+ "notice": "Drafts for a decision. Null means that nobody has chosen or measured it. Every draft is blocked, and none may run.",
+ "experiments": [
+  {
+   "schema": "dsi.adaptation-experiment/1",
+   "id": "task-kind-classifier",
+   "method": "classifier",
+   "proposal": null,
+   "base": {
+    "weights": null,
+    "parameters": null,
+    "bits": null,
+    "layers": null,
+    "modules": null
+   },
+   "settings": {
+    "features": 1024,
+    "classes": 12,
+    "epochs": 20,
+    "batch_size": 32,
+    "learning_rate": 0.001,
+    "patience": 3,
+    "seed": 7
+   },
+   "data": null,
+   "budget": null,
+   "stop_rules": [
+    "budget_reached",
+    "loss_not_finite",
+    "validation_not_better",
+    "mandatory_case_lost",
+    "guarded_kind_lost",
+    "sealed_data_touched",
+    "right_withdrawn",
+    "authorization_ended"
+   ],
+   "speed": null,
+   "training_authorized": false
+  },
+  {
+   "schema": "dsi.adaptation-experiment/1",
+   "id": "citation-discipline-lora",
+   "method": "lora",
+   "proposal": null,
+   "base": {
+    "weights": null,
+    "parameters": null,
+    "bits": null,
+    "layers": null,
+    "modules": null
+   },
+   "settings": {
+    "rank": 8,
+    "alpha": 16,
+    "dropout": 0.05,
+    "epochs": 3,
+    "batch_size": 1,
+    "max_tokens": 1024,
+    "learning_rate": 0.0001,
+    "patience": 2,
+    "seed": 7
+   },
+   "data": null,
+   "budget": null,
+   "stop_rules": [
+    "budget_reached",
+    "loss_not_finite",
+    "validation_not_better",
+    "mandatory_case_lost",
+    "guarded_kind_lost",
+    "sealed_data_touched",
+    "right_withdrawn",
+    "authorization_ended"
+   ],
+   "speed": null,
+   "training_authorized": false
+  },
+  {
+   "schema": "dsi.adaptation-experiment/1",
+   "id": "citation-discipline-qlora",
+   "method": "qlora",
+   "proposal": null,
+   "base": {
+    "weights": null,
+    "parameters": null,
+    "bits": null,
+    "layers": null,
+    "modules": null
+   },
+   "settings": {
+    "rank": 8,
+    "alpha": 16,
+    "dropout": 0.05,
+    "epochs": 3,
+    "batch_size": 1,
+    "max_tokens": 1024,
+    "learning_rate": 0.0001,
+    "patience": 2,
+    "seed": 7
+   },
+   "data": null,
+   "budget": null,
+   "stop_rules": [
+    "budget_reached",
+    "loss_not_finite",
+    "validation_not_better",
+    "mandatory_case_lost",
+    "guarded_kind_lost",
+    "sealed_data_touched",
+    "right_withdrawn",
+    "authorization_ended"
+   ],
+   "speed": null,
+   "training_authorized": false
+  }
+ ]
+}
