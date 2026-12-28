@@ -1,0 +1,74 @@
+# Datasets
+
+A dataset manifest says which released passages or observed rows may be used for one purpose, as they were known at one time ([#212](https://github.com/DeFiScoring/model/issues/212)). It holds IDs, digests, times and labels. It holds no text and no value, and it approves nothing.
+
+**No dataset of real research exists.** The tests use invented text. See [What is missing](#what-is-missing).
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `dsi-intelligence datasets preflight INPUT.json --at TIME` | What each imported passage still needs, and which specialist roles have nothing |
+| `dsi-intelligence datasets build INPUT.json` | Writes the manifest and a report to the private research store. A version is never replaced |
+| `dsi-intelligence datasets check MANIFEST.json [OTHER.json]` | Checks a manifest. With two, says what they share |
+| `dsi-intelligence datasets impact INPUT.json` | Which datasets and derived artifacts end after a withdrawal |
+
+They print counts, reasons and digests. Exit code 1 means that something is missing, shared or affected.
+
+## Rights
+
+Each purpose needs its own rights. A right for one purpose is never read as a right for another one.
+
+| Purpose | Rights in the grant | Purpose that the grant has to name |
+|---|---|---|
+| `retrieval` | storage, indexing, rag | The one that the caller works for |
+| `embedding` | storage, indexing, embedding | The one that the caller works for |
+| `evaluation` | storage, indexing | `evaluation` |
+| `research` | storage, indexing | `research` |
+| `training` | storage, training | `training` |
+
+`dsi.grant.v1` has no right with the name "evaluation". Its `purposes` field carries that permission, so the contract did not change.
+
+## Time
+
+- `event_at`: when it happened. `known_at`: when anyone could first know it. `fetched_at`: when we got it.
+- Only `known_at` decides. A time that nobody recorded stays null with its reason, and the item is left out.
+- What became known after `as_of` leaves no trace in the manifest. Only the report counts it.
+- A correction is a new item. The old one is left out from the day on which the correction was known. A `research` dataset keeps both and gives the date in `corrected_at`.
+- A withdrawn correction does not bring the wrong text back.
+- Rights, reviews and withdrawals are checked for today (`rights_checked_at`), also in a dataset about the past.
+
+## Groups and splits
+
+Items stay on one side when they share a source or an ancestor, a text, a family, a claim or a group, when one depends on or replaces the other, or when they are near duplicates. A near duplicate shares at least 60% of the five-word runs of the shorter text, and numbers count as equal. The limit was set on invented text.
+
+- `group`: a digest of the salt and the group decides the split. A group keeps its split in every later version.
+- `time`: a group goes to the period of its latest member. Rows can only be split this way. An old and a corrected value may fall into two periods.
+- A new item that connects two sides removes both groups (`split_conflict`).
+- `separate_from` removes everything that another dataset holds, with near duplicates.
+- A split cannot be named holdout, blind or sealed. The evaluator owns that set.
+
+## Use
+
+`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. `approve_use()` needs a decision of another person for exactly this manifest, purpose and audience. `take_snapshot()` does both itself and then writes the content, with the same bytes every time. `check_snapshot()` refuses a snapshot from a simulated approval, unless a test asks for one.
+
+After a withdrawal, `dataset_impact()` lists what ends. An index, a feature table, an adapter and a reranker are purged. An evaluation result, a threshold and a report become stale. It only names them: the owner of each store removes them.
+
+## Limits
+
+- `near.py` finds copies and excerpts. It does not find a paraphrase or a translation. A reviewer sets `family` or `group` for those.
+- Its cost grows with the text. For many copies of one template it grows with the square of their number.
+- Facts are what a person recorded. The code checks their form and order, not whether they are true.
+- A digest shows a change. It does not show who made a manifest.
+- `overlap()` compares labels and digests. Near duplicates between two datasets need `separate_from`, which has the texts.
+
+## What is missing
+
+Before a dataset of real research can exist, people have to supply:
+
+1. The approved exports ([EXPORT-REQUEST](../../../../intake/catalog/EXPORT-REQUEST.md)).
+2. A grant for each source. Evaluation, research and training need their own purpose in it.
+3. Source facts (`dsi.source-facts.v1`) for each passage: when it was published and first known, and what it is about.
+4. The exclusion list of the evaluation owner. Without it everything is quarantined.
+5. Admissions and a signed release ([#8](https://github.com/DeFiScoring/model/issues/8)).
+6. A decision for each use. No training is authorized.

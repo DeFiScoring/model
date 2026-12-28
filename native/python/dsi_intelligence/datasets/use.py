@@ -1,0 +1,168 @@
+"""What has to hold before a dataset is used, and what happens to it when something is withdrawn.
+
+A manifest is an inventory. It says nothing about approval, and a manifest that was right yesterday can be wrong today.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from types import MappingProxyType
+from typing import Any
+
+from ..core.canonical import digest, u16
+from ..core.contracts import decision_allows
+from ..core.errors import refuse
+from ..core.jsre import js
+from ..core.kit import Authenticate, decision_from, has_exactly, is_digest, same_identity
+from ..core.times import utc_ms
+from ..knowledge.release.exclusion import excluded
+from .build import Record, check_dataset, descendants, marks_of, right_problem
+
+DERIVED_SCHEMA = "dsi.derived-artifact.v1"
+#: What happens to a thing that was made from a dataset when one of its items is withdrawn. A model or an index cannot forget one
+#: item, so the whole of it goes. A result stays as history and must not support anything new.
+ON_WITHDRAWAL: Mapping[str, str] = MappingProxyType({
+    "embedding-index": "purge", "feature-table": "purge", "adapter": "purge", "reranker": "purge", "snapshot": "purge", "evaluation-result": "stale",
+    "threshold": "stale", "report": "stale",
+})
+_ID = js(r"^[a-z][a-z0-9_.:-]{2,127}$")
+#: Fields that a use relies on. A new grant for the same text is no change, because the right itself is checked again.
+_RELIED_ON = ("digest", "source_id", "source_digest", "lineage", "family", "access_class", "state", "known_at", "event_at", "correction_of", "claim", "stance")
+
+
+# Before each use
+
+
+def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, exclusion: Any, withdrawn: Iterable[str]) -> Record:
+    """Compares a manifest with what the stores say now. {"usable", "problems": [{id, reason}]}.
+
+    One bad item makes the whole dataset unusable, because its counts, groups and digest were made with that item. Build the next version.
+    """
+    m, now = check_dataset(manifest), utc_ms(at)
+    if now is None or isinstance(withdrawn, str | bytes):
+        refuse("dataset_input", "at or withdrawn")
+    materials = list(materials)
+    have = {x["id"]: x for x in materials}
+    gone = descendants(materials, set(withdrawn))
+    tainted = descendants(materials, {x["id"] for x in materials if excluded(exclusion, x)})
+    problems = []
+    for item in m["items"]:
+        x = have.get(item["id"])
+        if x is None:
+            why: str | None = "no_longer_available"
+        elif x["id"] in tainted:
+            why = "evaluation_material"
+        elif x["id"] in gone:
+            why = "withdrawn"
+        elif any(digest(x[k]) != digest(item[k]) for k in _RELIED_ON):
+            why = "changed"
+        elif x["review_expires_at"] is not None and (utc_ms(x["review_expires_at"]) or 0) <= now:
+            why = "review_expired"
+        else:
+            why = right_problem(x["grant"], x["lineage"], purpose=m["purpose"], grant_purpose=m["grant_purpose"], audience=m["audience"], at=now)
+        if why:
+            problems.append({"id": item["id"], "reason": why})
+    return {"schema": "dsi.dataset-recheck.v1", "manifest_digest": m["digest"], "at": at, "usable": not problems and bool(m["items"]), "problems": problems}
+
+
+def use_subject(manifest: Any) -> Record:
+    """What a person approves: this manifest for this purpose and audience. Any other item, right or split needs a new decision."""
+    m = check_dataset(manifest)
+    return {
+        "schema": "dsi.dataset-use-subject.v1", **{k: m[k] for k in ("name", "version", "purpose", "grant_purpose", "audience", "as_of")},
+        "manifest_digest": m["digest"], "items": len(m["items"]),
+    }
+
+
+def approve_use(
+    manifest: Any, recheck: Any, decision: Any, *, at: str, built_by: str, authenticate: Authenticate | None = None, simulated: bool = False,
+) -> Record:
+    """A permit for one use, or a refusal. Without an authority that confirms who decided, there is only a simulated one, for tests.
+
+    built_by: who made the manifest. The same person cannot approve it. recheck: from recheck_dataset(), at the same time.
+    """
+    subject = use_subject(manifest)
+    if not isinstance(recheck, Mapping) or recheck.get("manifest_digest") != subject["manifest_digest"] or recheck.get("at") != at:
+        refuse("recheck_missing", "for this manifest and this time")
+    if recheck.get("usable") is not True:
+        refuse("dataset_not_usable")
+    if authenticate is None and simulated is not True:
+        refuse("authentication_required")
+    decision = decision_from(authenticate, decision, {"purpose": "dataset_use", "subject": subject, "at": at})
+    allowed, reason = decision_allows(decision, kind="human-approval", subject_kind="evidence", subject=subject, at=at)
+    if not allowed:
+        refuse("use_not_approved", reason)
+    if same_identity(decision["decided_by"]["id"], built_by):
+        refuse("self_review", "the dataset")
+    return {
+        "schema": "dsi.dataset-permit.v1", "subject": subject, "decision_digest": digest(decision), "expires_at": decision["expires_at"],
+        "authenticated": authenticate is not None,
+    }
+
+
+# After a withdrawal
+
+
+def check_derived(d: Any) -> Record:
+    """{"schema", "id", "kind", "datasets": [manifest digest], "parents": [ID of another artifact]}."""
+    if (
+        not has_exactly(d, ("schema", "id", "kind", "datasets", "parents")) or d["schema"] != DERIVED_SCHEMA or d["kind"] not in ON_WITHDRAWAL
+        or not isinstance(d["id"], str) or _ID.search(d["id"]) is None or not isinstance(d["datasets"], list) or not isinstance(d["parents"], list)
+        or not all(is_digest(x) for x in d["datasets"]) or not all(isinstance(x, str) for x in d["parents"]) or not (d["datasets"] or d["parents"])
+    ):
+        refuse("derived_malformed")
+    return d
+
+
+def dataset_impact(manifests: Sequence[Any], derived: Sequence[Any], withdrawn: Iterable[str], materials: Sequence[Record] = ()) -> Record:
+    """Which datasets and which things made from them end when these records or sources are withdrawn.
+
+    A later version of a dataset does not save an artifact that was made from an earlier one. materials: when they are given, a
+    record that only depends on a withdrawn one is found too. A dataset or parent that is not listed is reported as unknown,
+    and its artifact counts as affected, because nobody can show that it is clean.
+    """
+    if isinstance(withdrawn, str | bytes):
+        refuse("dataset_input", "withdrawn")
+    gone = set(withdrawn)
+    gone |= descendants(materials, gone)
+    datasets, dead = [], set()
+    known = {check_dataset(m)["digest"]: m for m in manifests}
+    for m in manifests:
+        hit = [x["id"] for x in m["items"] if not gone.isdisjoint((x["id"], x["source_id"], *x["lineage"]))]
+        if hit:
+            dead.add(m["digest"])
+            datasets.append({"manifest_digest": m["digest"], "name": m["name"], "version": m["version"], "purpose": m["purpose"], "items": hit})
+    arts = {check_derived(d)["id"]: d for d in derived}
+    if len(arts) != len(derived):
+        refuse("duplicate_id", "derived")
+    unknown = {x for d in derived for x in (*(s for s in d["datasets"] if s not in known), *(p for p in d["parents"] if p not in arts))}
+    ended: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for i, d in arts.items():
+            if i not in ended and any(x in dead or x in unknown or x in ended for x in (*d["datasets"], *d["parents"])):
+                ended.add(i)
+                changed = True
+    return {
+        "schema": "dsi.dataset-impact.v1", "withdrawn": sorted(set(withdrawn), key=u16), "datasets": datasets,
+        "artifacts": [{"id": i, "kind": arts[i]["kind"], "action": ON_WITHDRAWAL[arts[i]["kind"]]} for i in sorted(ended, key=u16)],
+        "unknown": sorted(unknown, key=u16),
+    }
+
+
+# Two datasets
+
+
+def overlap(a: Any, b: Any) -> Record:
+    """What two manifests share: records, texts, sources with their ancestors, families and claims.
+
+    It compares labels and digests. Two texts that are only nearly the same are found by build_dataset(separate_from=), which has the texts.
+    """
+    a, b = check_dataset(a), check_dataset(b)
+    both = marks_of(a["items"]) & marks_of(b["items"])
+    kinds = sorted({k for k, _ in both})
+    return {
+        "schema": "dsi.dataset-overlap.v1", "of": [a["digest"], b["digest"]], "separate": not both, "shared": {k: sum(x == k for x, _ in both) for k in kinds},
+        "items": [sorted((x["id"] for x in m["items"] if marks_of([x]) & both), key=u16) for m in (a, b)], "near_duplicates": "not_compared",
+    }
