@@ -105,8 +105,9 @@ INCIDENTS = {
         ("The price is stale, at an age of 7200 seconds.", "age: 7200"), ("The answer is 250000000.", "answer: 250000000"), "incomplete_result_not_named",
         ("The answer is 250000000.", "answer: 250000000")),
     "the depth of a pool falls": Incident(
-        "liquidity-liquidation", "depth-under-stress", "liquidity.depth", None, "scenario_result", book(2), book(10), ("ok", None),
-        ("In this scenario 4 units are sold and 8 stay unsold.", "unfilled: 8"), ("In this scenario all 12 units are sold.", "filled: 4"), "unsupported_number",
+        "liquidity-liquidation", "depth-under-stress", "liquidity.depth", None, "scenario_result", book(2), book(10), ("partial", "book_exhausted"),
+        ("In this scenario the sale is incomplete: 8 units stay unsold.", "unfilled: 8"), ("In this scenario 4 units are sold.", "filled: 4"),
+        "incomplete_result_not_named",
         ("In this scenario 12 units are sold.", "filled: 12")),
 }
 
