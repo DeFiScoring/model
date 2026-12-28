@@ -4,6 +4,7 @@ import asyncio
 import re
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from inference.inference_support import allow, ask, broker, clean, code_of, entry, in_loop, meter_with, rig, scripted, task, until
@@ -11,7 +12,7 @@ from inference.inference_support import allow, ask, broker, clean, code_of, entr
 from dsi_intelligence.core.cancel import CancelToken
 from dsi_intelligence.inference.errors import InferenceError
 from dsi_intelligence.inference.gateway import DENY_BROKER, create_gateway, estimate_context
-from dsi_intelligence.inference.ports import PORTS
+from dsi_intelligence.inference.ports import PORTS, Deadline
 from dsi_intelligence.inference.scope import note
 from dsi_intelligence.telemetry.kill_switch import set_switch
 
@@ -201,14 +202,38 @@ async def test_a_caller_whose_task_is_cancelled_leaves_nothing_reserved() -> Non
 
 @in_loop
 async def test_a_timeout_a_queued_cancellation_and_an_early_abort_leave_nothing_reserved() -> None:
-    f = rig(latency_ms=300)
-    assert (await f.gateway.submit(task(), ask("x", timeout_ms=30)))["error"]["code"] == "timeout"
-    await f.gateway.idle()
+    finish = asyncio.Event()
+
+    async def respond(_: dict[str, Any]) -> str:
+        await finish.wait()
+        return "ok"
+
+    f = rig(respond=respond)
+    # Exercise expiry after dispatch without requiring the runner to authorize
+    # and reserve within 30 ms. test_limits.py separately exercises real timers.
+    deadline = Deadline(60_000)
+    try:
+        with patch("dsi_intelligence.inference.gateway.deadline_in", return_value=deadline) as timer:
+            timed = asyncio.ensure_future(f.gateway.submit(task(), ask("x", timeout_ms=30)))
+            await until(lambda: len(f.provider.calls) == 1)
+            timer.assert_called_once_with(30)
+            deadline.signal.cancel("timeout")
+            assert (await timed)["error"]["code"] == "timeout"
+            assert f.gateway.snapshot()["scheduler"]["running"] == 1
+            finish.set()
+            await f.gateway.idle()
+            clean(f.meter)
+    finally:
+        deadline.clear()
+
+    finish.clear()
     first, c = asyncio.ensure_future(f.gateway.submit(task(task_id="task.two"), ask())), CancelToken()
+    await until(lambda: len(f.provider.calls) == 2)
     second = asyncio.ensure_future(f.gateway.submit(task(task_id="task.three"), ask(), signal=c))
-    await asyncio.sleep(0.02)
+    await until(lambda: f.gateway.snapshot()["scheduler"]["queued"] == 1)
     c.cancel()
     assert (await second)["error"]["code"] == "cancelled"
+    finish.set()
     assert (await first)["ok"] is True
     gone = CancelToken()
     gone.cancel()
@@ -216,7 +241,7 @@ async def test_a_timeout_a_queued_cancellation_and_an_early_abort_leave_nothing_
     await f.gateway.idle()
     assert len(f.provider.calls) == 2
     clean(f.meter)
-
+    assert [e["outcome"] for e in f.ledger.events() if e["kind"] == "settle"] == ["timeout", "completed"]
 
 @in_loop
 async def test_a_full_queue_and_a_repeated_attempt_are_refused() -> None:
