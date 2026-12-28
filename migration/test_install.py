@@ -2,10 +2,12 @@ import json
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import state
-from install import InstallError, active, install, problems, rollback
+from install import InstallError, active, health, install, problems, rollback
 
 
 def commit(root: Path, text: str) -> str:
@@ -73,6 +75,42 @@ class InstallTest(unittest.TestCase):
         (self.root / "part").write_text("three")
         with self.assertRaises(InstallError):
             install(self.prefix, self.root, self.parts)
+
+    def test_health_starts_every_program_and_names_what_does_not_work(self) -> None:
+        with self.assertRaises(InstallError):
+            health(self.prefix)
+        script = {"dsi-good": "exit 2", "dsi-crash": "kill -SEGV $$", "dsi-late": "sleep 77.125 & sleep 77.125"}
+
+        def programs(names: list[str]) -> Callable[[Path, Path], None]:
+            def build(root: Path, release: Path) -> None:
+                program(root, release)
+                for name in names:
+                    file = release / "libexec/dsi" / name
+                    file.write_text(f"#!/bin/sh\n{script[name]}\n")
+                    file.chmod(0o755)
+
+            return build
+
+        def seen(names: list[str], text: str, parts: int = 2) -> dict[str, Any]:
+            commit(self.root, text)
+            both = {"go": ("part", programs(names)), "python": ("part" if parts == 2 else "absent", lambda *_: None)}
+            install(self.prefix, self.root, both)
+            return health(self.prefix, 0.5)
+
+        good = seen(["dsi-good"], "one")
+        self.assertEqual([r["check"] for r in good["checks"]], ["dsi", "dsi-good", "dsi tasks list", "dsi inference status"])
+        self.assertTrue(good["ok"])
+        bad = seen(["dsi-crash", "dsi-good", "dsi-late"], "two")
+        self.assertEqual((bad["ok"], [r["check"] for r in bad["checks"] if not r["ok"]]), (False, ["dsi-crash", "dsi-late"]))
+        # What a late program started is gone as well.
+        left = subprocess.run(["pgrep", "-f", "sleep 77.125"], capture_output=True, text=True)
+        self.assertEqual(left.stdout, "")
+        part = seen(["dsi-good"], "three", parts=1)
+        self.assertEqual((part["ok"], part["missing"]), (False, ["python"]))
+        # A changed program is not started.
+        (self.prefix / "current/bin/dsi").write_text("#!/bin/sh\n")
+        changed = health(self.prefix)
+        self.assertEqual((changed["ok"], changed["changed"], changed["checks"]), (False, ["changed, missing or added: bin/dsi"], []))
 
 
 class StateTest(unittest.TestCase):
