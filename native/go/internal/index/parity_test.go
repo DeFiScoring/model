@@ -390,11 +390,36 @@ func TestSyntax(t *testing.T) {
 	if none.Kind() != "" || none.Text() != "" || none.Parent().OK() || none.Field("x").OK() || none.Is("") || none.EndRow() != 0 {
 		t.Error("no node")
 	}
-	if _, ok := Parse("x", "python"); ok {
+	if _, ok := Parse("x", "cobol"); ok {
 		t.Error("another language")
 	}
 	if s, _ := Parse("é = (;\n", "javascript"); !s.Root().HasError() {
 		t.Error("damaged source has no error")
+	}
+}
+
+func TestThePythonAndRustGrammarsFitTheParser(t *testing.T) {
+	t.Parallel()
+	for language, c := range map[string]struct{ text, damaged, kind, name string }{
+		"python": {"# é\nasync def größe(x):\n    return x\n", "def (:\n", "function_definition", "größe"},
+		"rust":   {"// 😀\npub async fn total(x: u8) -> u8 { x }\n", "fn (;", "function_item", "total"},
+	} {
+		s, ok := Parse(c.text, language)
+		if !ok || s.Root().HasError() {
+			t.Fatal(language, "is not read")
+		}
+		var name Syn
+		for n := range s.Root().All() {
+			if n.Is(c.kind) {
+				name = n.Field("name")
+			}
+		}
+		if name.Text() != c.name || c.text[name.Start():name.End()] != c.name {
+			t.Error(language, name.Text())
+		}
+		if s, ok := Parse(c.damaged, language); !ok || !s.Root().HasError() {
+			t.Error(language, "damaged source has no error")
+		}
 	}
 }
 
