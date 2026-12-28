@@ -3,24 +3,25 @@
   {
    "assumptions": [
     "only the given records are known",
+    "the tool is not told which sources were withdrawn",
     "a review that applies does not make a contract safe"
    ],
    "assumptions_allowed": false,
    "id": "assurance.claim",
    "independent_reference": null,
    "max_input_bytes": 1048576,
-   "measures": "whether a review still covers the code that runs, and why not",
+   "measures": "whether a review still covers the code that runs, why not, and what was not compared",
    "needs_final_evidence": false,
    "numeraire": false,
    "rounding": "none, exact fractions",
-   "scope": "none",
+   "scope": "one_chain",
    "sources": [
     {
-     "definition": "dsi-assurance: evaluate"
+     "definition": "dsi-assurance: evaluate, completeness"
     }
    ],
    "units": "states with reasons",
-   "version": "1"
+   "version": "2"
   },
   {
    "assumptions": [

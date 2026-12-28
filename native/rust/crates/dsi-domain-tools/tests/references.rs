@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 const RISK: &str = include_str!("../../../../../migration/domain/finance/vectors/risk-reference.v1.jsonl");
 const LENDING: &str = include_str!("../../../../../migration/domain/finance/vectors/lending.v1.jsonl");
 const TAPES: &str = include_str!("../../../../../migration/domain/chain/vectors/tapes.v1.jsonl");
+const SITUATIONS: &str = include_str!("../../../../../migration/domain/monitoring/vectors/completeness.v1.jsonl");
 const REGISTERS: &str = include_str!("../../../../../migration/domain/monitoring/vectors/assurance.v1.jsonl");
 
 fn lines(s: &str) -> impl Iterator<Item = Value> + '_ {
@@ -194,6 +195,63 @@ fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
     assert!(refused.is_empty(), "{refused:?}");
 }
 
+/// How the tool has to mark each situation of #230 that has one time and no withdrawn source, written by hand.
+/// Only a claim that applies with everything compared, or one that surely does not apply, is a whole answer.
+const MARKS: [(&str, Option<&str>); 21] = [
+    ("complete", None),
+    ("no_source_or_compiler", Some("comparison_incomplete")),
+    ("no_chain", Some("comparison_incomplete")),
+    ("other_chain", Some("records_contradict")),
+    ("no_code", Some("comparison_incomplete")),
+    ("no_deployment", Some("comparison_incomplete")),
+    ("other_source", None),
+    ("upgraded", None),
+    ("rolled_back", None),
+    ("same_code_without_source", Some("comparison_incomplete")),
+    ("disputed_finding", None),
+    ("closed_finding", None),
+    ("reopened_finding", None),
+    ("expired", None),
+    ("no_period", Some("comparison_incomplete")),
+    ("report_withdrawn", None),
+    ("internal_review", None),
+    ("proof_of_unknown_origin", Some("comparison_incomplete")),
+    ("compiler_without_optimizer", Some("comparison_incomplete")),
+    ("unrecorded_dependency", Some("comparison_incomplete")),
+    ("unknown_claim", Some("claim_unknown")),
+];
+
+#[test]
+fn a_review_is_whole_only_when_everything_was_compared() {
+    let mut marks = vec![];
+    let mut asked = None;
+    for v in lines(SITUATIONS) {
+        let (a, want) = (&v["ask"], &v["want"]);
+        if a["effective_at"] != a["known_at"] || a["withdrawn"] != json!([]) {
+            continue;
+        }
+        let mut q = call("assurance.claim", json!({ "records": v["records"], "claim_id": a["claim_id"] }));
+        for (path, x) in [("as_of", &a["known_at"]), ("chain_id", &a["chain_id"]), ("evidence.0.chain_id", &a["chain_id"])] {
+            q = put(q, path, x.clone());
+        }
+        q = put(q, "max_age_seconds", json!(u32::MAX));
+        let got = ask(&q).unwrap();
+        marks.push((v["name"].as_str().unwrap().to_owned(), got.reason));
+        assert_eq!(got.state, ["calculated", "partial", "abstained"][got.reason.map_or(0, |r| 1 + usize::from(r == "claim_unknown"))]);
+        if got.state != "abstained" {
+            for (k, x) in got.result["completeness"].as_object().unwrap() {
+                assert_eq!(x, &want[k], "{} {k}", v["name"]);
+            }
+            assert_eq!(got.result["state"], want["state"]);
+        }
+        asked = Some(q);
+    }
+    assert_eq!(marks, MARKS.map(|(n, r)| (n.to_owned(), r)));
+    let q = asked.unwrap();
+    assert_eq!(ask(&put(q.clone(), "chain_id", Value::Null)).unwrap_err(), "chain_required");
+    assert_eq!(ask(&put(q, "method_version", json!("1"))).unwrap_err(), "method_version_unknown");
+}
+
 #[test]
 fn recorded_reviews_give_the_same_verdict() {
     let (mut checked, mut gaps) = (0, 0);
@@ -233,7 +291,11 @@ fn recorded_reviews_give_the_same_verdict() {
             if want["state"] == "unknown_claim" {
                 assert_eq!(got.reason, Some("claim_unknown"));
             } else {
-                assert_eq!(digest(&got.result).unwrap(), digest(want).unwrap(), "{kind}");
+                let mut got = got.result;
+                if let Some(added) = got.as_object_mut().unwrap().remove("completeness") {
+                    assert_eq!(added["answer_digest"], digest(want).unwrap());
+                }
+                assert_eq!(digest(&got).unwrap(), digest(want).unwrap(), "{kind}");
             }
             *(if kind == "gaps" { &mut gaps } else { &mut checked }) += 1;
         }
