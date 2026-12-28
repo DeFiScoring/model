@@ -64,7 +64,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | `operations evaluate` | Its measured milliseconds and memory | Other values. The digest of all outcomes is the same with six random workflows. With twenty it is left out: before a rollback, Go waits up to 150 simulated seconds for a late request, which the old version did not and so could leave a branch behind ([PR 203](https://github.com/DeFiScoring/model/pull/203)). With `--authority test` it is left out too, because the old version makes new keys for each run and so never repeats its own digest |
 | `engineer prepare` | The dossier names the digest of the index | Another digest of the index and so of the dossier. Every other line is the same |
 | `engineer evaluate` | A digest of all outcomes, which covers the digest of the index | Another digest, and two more measured values. The counts are the same, and a Go test compares every other field of the 72 workflows |
-| Help | Lists the commands | Adds which ones are not ported, and `serve` |
+| Help | Lists the commands | Adds which ones are not ported, `serve`, and `tasks restored`, which only the native version has |
 | Text after the code of an error | Text of Node | Own text. Kind, code and exit code are the same in the comparison |
 | JSON files | A name twice: the last one counts | Refused, see [the rules](../contracts/README.md) |
 | Repository | The one that holds the program | The one that holds the working directory |

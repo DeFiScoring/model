@@ -15,14 +15,14 @@ from ..core.errors import DsiError, fail, refuse
 from ..core.journal import read_journal
 from ..core.kit import has_exactly, is_digest
 from ..intake.store import index_digest, read_index
+from ..telemetry.kill_switch import read_switch
+from ..telemetry.ledger import read_ledger
 
 #: Folder in the state directory -> its watermark file. These are the places that the commands use.
 JOURNALS = {
     "attempts": "attempts.json", "research/admissions": "admissions.json", "research/maintenance": "maintenance.json",
     "research/queue": "research-queue.json", "research/review": "intake-review.json", "verified": "verified.json",
 }
-#: Nothing outside these says how new they are.
-_WITHOUT_WATERMARK = ("attempts/calls.jsonl", "attempts/inference.switch")
 
 
 def _journal(root: Path, marks: Path, folder: str, name: str) -> dict[str, Any] | None:
@@ -83,6 +83,32 @@ def _research(root: Path, mark: Path) -> dict[str, Any] | None:
     return {"state": state, "code": code, "entries": len(versions)}
 
 
+def _ledgers(folder: Path) -> dict[str, Any] | None:
+    """The records of what each run may spend. No watermark says how new they are, so a sound one is still unproven."""
+    files = [f for f in sorted(folder.glob("*.jsonl")) if f.name != "journal.jsonl"]
+    # The record of the last entry stays when the ledger itself is lost.
+    if any(not head.with_suffix("").exists() for head in folder.glob("*.jsonl.head")):
+        refuse("ledger_missing")
+    if not files:
+        return None
+    entries = unsettled = 0
+    for f in files:
+        events = read_ledger(f)
+        entries += len(events)
+        settled = {e["reservation_id"] for e in events if e["kind"] == "settle"}
+        unsettled += sum(e["kind"] == "reserve" and e["reservation_id"] not in settled for e in events)
+    return {"state": "unproven", "code": "no_watermark", "entries": entries, "unsettled": unsettled}
+
+
+def _switch(file: Path) -> dict[str, Any] | None:
+    """A stop is safe at any age. An old permission is not: somebody can have stopped inference after the backup."""
+    if not file.exists():
+        return None
+    if read_switch(file) == "enabled":
+        refuse("inference_enabled")
+    return {"state": "current", "code": None, "entries": None}
+
+
 def _checked(check: Any, *args: Any) -> dict[str, Any] | None:
     try:
         return check(*args)
@@ -99,8 +125,8 @@ def check_restored(home: str | Path, watermarks: str | Path) -> dict[str, Any]:
         fail("usage", "folder_missing", "the restored folder and the folder of the kept watermarks")
     found = {f: _checked(_journal, root, marks, f, name) for f, name in JOURNALS.items()}
     found["research"] = _checked(_research, root / "research", marks / "research-index.json")
-    for f in _WITHOUT_WATERMARK:
-        found[f] = {"state": "unproven", "code": "no_watermark", "entries": None} if (root / f).exists() else None
+    found["attempts/ledgers"] = _checked(_ledgers, root / "attempts")
+    found["attempts/inference.switch"] = _checked(_switch, root / "attempts" / "inference.switch")
     stores = [{"store": f, **r} for f, r in sorted(found.items()) if r is not None]
     states = {s["state"] for s in stores}
     # Watermarks that came out of the copy itself agree with it at any age.
