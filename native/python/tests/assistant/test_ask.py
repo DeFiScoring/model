@@ -22,6 +22,7 @@ from dsi_intelligence.assistant.demo import CASES, DEMO_BACKEND, run_demo, scrip
 from dsi_intelligence.assistant.evidence import citation_problem, create_git_evidence, held_out_path
 from dsi_intelligence.core.canonical import sha256
 from dsi_intelligence.core.contracts import problems
+from dsi_intelligence.core.kit import evaluation_path
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 
 CACHE = """export const OUTCOME = { MISS: "miss", ERROR: "error" };
@@ -343,3 +344,24 @@ def test_files_that_may_hold_evaluation_cases_are_never_shown(repo: Repo) -> Non
     assert search(None)[0] == ["docs/listed.md", "docs/open.md"]
     paths, gaps = search(exclusion_list(version="t", digests=[sha256(listed)]))
     assert paths == ["docs/open.md"] and "evaluation_material_left_out" in gaps
+
+
+def test_a_copy_of_an_answer_is_never_shown_under_another_name(repo: Repo) -> None:
+    answer = "The cache ttl answer is 42.\n"
+    revision = repo.commit({"evaluation/a.md": answer, "golden/b.md": answer + "b\n", "docs/copy.md": answer, "docs/golden-copy.md": answer + "b\n", "docs/open.md": "The cache ttl.\n"})
+    # The original lies outside of the scope, and still holds the copy back.
+    found = create_git_evidence(clone=repo.dir, repo="a/b", scope=["docs/"], now=NOW, limit=50).search(question="cache ttl", revision=revision)
+    assert [i["evidence"]["citations"][0]["path"] for i in found["items"]] == ["docs/open.md"] and "files_skipped" in found["gaps"]
+
+
+def test_the_word_search_reads_python_and_rust(repo: Repo) -> None:
+    line = "The cache ttl.\n"
+    revision = repo.commit({"src/a.py": f"# {line}", "src/b.rs": f"// {line}", "src/c.go": f"// {line}", "src/eval/d.py": f"# Hidden. {line}"})
+    found = create_git_evidence(clone=repo.dir, repo="a/b", scope=["src/"], now=NOW, limit=50).search(question="cache ttl", revision=revision)
+    assert sorted(i["evidence"]["citations"][0]["path"] for i in found["items"]) == ["src/a.py", "src/b.rs"] and "files_skipped" in found["gaps"]
+
+
+def test_the_assistant_leaves_out_more_than_the_other_readers() -> None:
+    cases = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "evaluation-paths.v1.json").read_text("utf-8"))
+    assert [p for p in cases["held"] + cases["assistant"] if not held_out_path(p)] == []
+    assert [p for p in cases["assistant"] if evaluation_path(p)] == []

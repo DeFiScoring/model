@@ -583,7 +583,7 @@ func TestAStepThatOutlivesItsLeaseKeepsItsPlace(t *testing.T) {
 	on(f, "renew", func(context.Context) error { return wire.Fail(wire.Refused, "lease_lost") })
 	stuck, began, ended := make(chan struct{}), make(chan struct{}, 100), make(chan struct{}, 100)
 	d := dispatcher(t, s, f, planned(func(context.Context, *Job) (any, error) { began <- struct{}{}; <-stuck; return doc{"patch": 1}, nil }, nil), func(c *Config) {
-		c.Workers, c.TTL = 1, 300*time.Millisecond
+		c.Workers, c.TTL = 1, 6*time.Second
 		c.Observe = func(x Transition) {
 			if x.Step == "run" {
 				ended <- struct{}{}

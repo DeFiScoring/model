@@ -2,8 +2,8 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // a test may fail loudly
 mod common;
 use common::{
-    NONE, START, SUBJECT, Started, add, at, calibrated, checked, config, dev, finish, fix, keep, listener, live, ordered, records, row, run, seeded, started,
-    started_with, tick,
+    NONE, START, SUBJECT, Started, add, at, calibrated, checked, config, dev, finish, fix, keep, later, listener, live, named, ordered, records, row, run,
+    seeded, started, started_with, tick, timed,
 };
 use dsi_anomaly::Error;
 use dsi_anomaly::bench::{Load, long_replay};
@@ -215,4 +215,47 @@ fn a_quiet_feed_that_affirms_no_activity_is_healthy_and_a_silent_one_is_not() {
     let x = dev("low_activity");
     run(&x).only(NONE);
     run(&keep(&x, |r| r.reading().is_none_or(|o| o.status != Status::NoActivity))).has(&["unknown/all_sources_failed"]);
+}
+#[test]
+fn repeats_and_corrections_are_counted() {
+    let x = dev("quiet");
+    let first = run(&x).stats;
+    let more = |i: i64| {
+        let o = row(&x, "feed.a", i);
+        [later(named(&o, ".again"), 1_000), later(fix(&o, 1), 2_000)].map(Draft::Observation)
+    };
+    let got = run(&add(&x, more(20).into_iter().chain(more(30)))).stats;
+    assert_eq!((first.repeats, first.corrections), (0, 0));
+    assert_eq!((got.repeats, got.corrections, got.applied - first.applied), (2, 2, 4));
+}
+#[test]
+fn a_correction_of_the_oldest_retained_tick_is_recomputed_in_full() {
+    let x = dev("quiet");
+    // At tick 70 the verdicts of ticks 30 to 69 are retained.
+    let told = |i: i64| {
+        let o = Observation { value: Some("1.00000000".into()), collected_at: at(70), first_known_at: at(70), ..fix(&row(&x, "feed.a", i), 1) };
+        let r = run(&add(&x, [Draft::Observation(o)]));
+        assert!(r.restatements().any(|e| e.outcome == "same_outcome_new_evidence"));
+        r.restatements().any(|e| e.reason == Some("older_than_retained_verdicts"))
+    };
+    assert_eq!([told(29), told(30)], [true, false]);
+}
+#[test]
+fn a_time_that_was_reached_confirms_no_later_one() {
+    let x = dev("quiet");
+    let mut s = started(&x);
+    let (a, b) = (row(&x, "feed.a", 1), row(&x, "feed.b", 1));
+    let mut push = |o: &Observation, i: i64| {
+        let o = Draft::Observation(timed(named(o, &format!(".{i}")), tick(i), tick(i), tick(i)));
+        assert_eq!(s.engine.push(checked(&o)).unwrap(), Pushed::Accepted);
+        if i == 20 {
+            assert_eq!(s.engine.decided(), START, "one source alone does not move the clock so far");
+            s.engine.advance(at(20)).unwrap();
+        }
+        s.engine.decided()
+    };
+    push(&a, 20);
+    assert_eq!(push(&b, 40), at(20));
+    // Now two sources are ahead. The clock follows the nearer one, less the two ticks for late records.
+    assert_eq!(push(&a, 41), at(38));
 }

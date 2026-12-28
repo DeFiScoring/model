@@ -1,0 +1,235 @@
+"""The read-only registry: finds one exact profile, checks its files, and names every reason why it may not run.
+
+There is no method that adds, approves or qualifies anything. An unknown answer is always a refusal.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from ..core.canonical import digest, sha256, u16
+from ..core.errors import fail
+from ..core.times import utc_ms
+from .decisions import Standing, no_authority, subject_problem
+from .documents import CHAT, Catalogue, Json
+from .files import Checked, FileProblem, check_files, gguf_facts, open_inside
+
+_PARTS = ("weights", "adapter", "runtime")
+
+
+@dataclass(frozen=True)
+class Model:
+    """One profile with everything it names. `digest` is the identity that a decision and a route are about."""
+
+    digest: str
+    profile: Json
+    weights: Json
+    adapter: Json | None
+    runtime: Json
+    prompt: Json | None
+
+    @property
+    def id(self) -> str:
+        return self.profile["id"]
+
+    @property
+    def synthetic(self) -> bool:
+        return any(d is not None and d["synthetic"] for d in (self.weights, self.adapter, self.runtime))
+
+    @property
+    def kind(self) -> str:
+        """chat, embed, rerank or entail."""
+        return "chat" if self.profile["schema"] == CHAT else self.profile["retrieval"]["kind"]
+
+    def identity(self) -> Json:
+        """Each part on its own, so a receipt says which of them it used."""
+        return {"profile": self.digest, **{k: self.profile[k] for k in (*_PARTS, "prompt", "specialist")}}
+
+
+class Registry:
+    """Use open_registry()."""
+
+    def __init__(self, catalogue: Catalogue, places: Mapping[str, str], standing: Standing) -> None:
+        self.catalogue, self._places, self._standing = catalogue, dict(places), standing
+        self._checked: dict[str, Checked] = {}
+        self._facts: dict[str, tuple[str, ...]] = {}
+
+    @property
+    def digest(self) -> str:
+        return self.catalogue.digest
+
+    def models(self) -> list[Model]:
+        return sorted((self._model(d) for d in self.catalogue.by["profiles"]), key=lambda m: u16(m.id))
+
+    def _model(self, d: str) -> Model:
+        by = self.catalogue.by
+        p = by["profiles"][d]
+        return Model(d, p, by["weights"][p["weights"]], by["adapters"].get(p["adapter"]), by["runtimes"][p["runtime"]], by["prompts"].get(p["prompt"]))
+
+    def find(self, id: object) -> Model:
+        """By the exact name or digest of a profile. An alias is never resolved."""
+        found = self.catalogue.named("profiles", id)
+        if found is None:
+            fail("refused", "model_not_registered")
+        return self._model(found[0])
+
+    def root_of(self, d: str) -> str | None:
+        return self._places.get(d)
+
+    # -- files --------------------------------------------------------------------------------------------------------
+
+    def verify(self, m: Model) -> list[str]:
+        """Hashes every file of the model on this machine. Weights take minutes, so call it in a thread. [] means verified."""
+        for part in _PARTS:
+            d = m.profile[part]
+            if d is not None and (document := getattr(m, part)) is not None:
+                self._checked[d] = self._check(part, d, document)
+                if part == "weights":
+                    self._facts[d] = self._header_problems(document, self._checked[d])
+        return self.file_problems(m)
+
+    def _check(self, part: str, d: str, document: Json) -> Checked:
+        root = self._places.get(d)
+        if root is None:
+            return Checked("", ("place_unknown",), {})
+        # A server that is given a folder reads whatever lies in it.
+        return check_files(root, document["files"], exact=part == "adapter" or document.get("format") == "safetensors")
+
+    @staticmethod
+    def _header_problems(weights: Json, checked: Checked) -> tuple[str, ...]:
+        """The model file also says what it is. A manifest that says otherwise describes another model."""
+        if weights["format"] != "gguf" or checked.problems:
+            return ()
+        try:
+            with open_inside(checked.root, weights["files"][0]["path"]) as f:
+                facts = gguf_facts(f)
+        except FileProblem as e:
+            return (e.code,)
+        except (OSError, ValueError, OverflowError):
+            return ("model_header_malformed",)
+        out = []
+        for k in ("template_sha256", "max_context_tokens"):
+            if None not in (facts[k], weights[k]) and facts[k] != weights[k]:
+                out.append(f"{k}_differs_from_file")
+        label = facts["quantization"]["label"]
+        if None not in (label, weights["quantization"]["label"]) and label != weights["quantization"]["label"]:
+            out.append("quantization_differs_from_file")
+        return tuple(out)
+
+    def file_problems(self, m: Model) -> list[str]:
+        """Of the last verify(), and whether a file was touched since. Without verify() nothing counts as verified."""
+        out = []
+        for part in _PARTS:
+            d = m.profile[part]
+            if d is None:
+                continue
+            checked = self._checked.get(d)
+            if checked is None:
+                out.append(f"{part}:not_verified")
+            elif checked.problems:
+                out += [f"{part}:{p}" for p in checked.problems]
+            elif not checked.unchanged():
+                out.append(f"{part}:changed_since_verified")
+        return [*out, *(f"weights:{p}" for p in self._facts.get(m.profile["weights"], ()))]
+
+    # -- decisions ----------------------------------------------------------------------------------------------------
+
+    def _document_problems(self, m: Model) -> list[str]:
+        out = []
+        if self.catalogue.withdrawn & {m.digest, *(m.profile[k] for k in (*_PARTS, "prompt"))}:
+            out.append("withdrawn")
+        for d in (m.weights, m.adapter):
+            if d is not None:
+                licence = d["licence"]
+                if None in (licence["spdx"], licence["text_sha256"], licence["obligations"]):
+                    out.append("licence_unknown")
+                if "local_inference" not in licence["uses"]:
+                    out.append("licence_does_not_cover_use")
+        unknown = {
+            **({"template": m.weights["template_sha256"]} if m.kind == "chat" else {}),
+            **({"pooling": m.profile["retrieval"]["pooling"]} if m.kind == "embed" else {}),
+            "revision": m.weights["upstream"]["revision"], "tokenizer": m.weights["tokenizer_sha256"],
+            "context": m.weights["max_context_tokens"], "quantization": m.weights["quantization"]["label"],
+        }
+        return [*dict.fromkeys(out), *(f"{k}_unknown" for k, v in unknown.items() if v is None)]
+
+    def _record_problem(self, kind: str, record: Json, at: int) -> str | None:
+        s = record["statement"]
+        if digest(s) in self.catalogue.withdrawn:
+            return "withdrawn"
+        if at < (utc_ms(s["issued_at"]) or 0):
+            return f"{kind}_not_yet_valid"
+        if at >= (utc_ms(s["expires_at"]) or 0):
+            return f"{kind}_expired"
+        if (why := subject_problem(kind, record)) is not None:
+            return why
+        try:
+            return self._standing(record["request"])
+        except Exception:
+            return "authority_error"
+
+    @staticmethod
+    def _now(at: str) -> int:
+        now = utc_ms(at)
+        return fail("usage", "bad_time") if now is None else now
+
+    def run_refusals(self, m: Model, at: str) -> list[str]:
+        """Every reason why this model may not start in a local trial. [] means that a person allowed exactly this one."""
+        now, whys = self._now(at), []
+        for r in self.catalogue.admissions:
+            if r["statement"]["profile"] == m.digest:
+                whys.append(self._record_problem("admission", r, now))
+        admitted = [] if None in whys else sorted(set(whys)) if whys else ["not_admitted"]
+        return [*self._document_problems(m), *self.file_problems(m), *admitted]
+
+    def qualification(self, m: Model, kind: str, at: str) -> tuple[Json | None, list[str]]:
+        """(statement, []) or (None, reasons). Only the newest version counts, so a withdrawn one never falls back to an older one."""
+        now = self._now(at)
+        out = self._document_problems(m) + self.file_problems(m)
+        if m.synthetic:
+            out.append("synthetic")
+        if m.kind != "chat" and m.profile["retrieval"]["threshold"] is None:
+            out.append("threshold_unknown")
+        mine = [r for r in self.catalogue.qualifications if r["statement"]["profile"] == m.digest and r["statement"]["task_kind"] == kind]
+        if not mine:
+            return None, [*out, "not_qualified_for_task"]
+        newest = max(mine, key=lambda r: r["statement"]["version"])
+        why = self._record_problem("qualification", newest, now)
+        out += [why] if why else []
+        return (None, out) if out else (newest["statement"], [])
+
+    @staticmethod
+    def _until(records: list[Json], m: Model) -> str | None:
+        """The latest end that a record names. Whether the record holds is said by run_refusals."""
+        return max((r["statement"]["expires_at"] for r in records if r["statement"]["profile"] == m.digest), key=lambda t: utc_ms(t) or 0, default=None)
+
+    def status(self, at: str) -> Json:
+        """For people and for other programs. It opens no connection to a model and starts nothing."""
+        rows = []
+        for m in self.models():
+            run, kinds = self.run_refusals(m, at), {k: self.qualification(m, k, at) for k in m.profile["tasks"]}
+            rows.append({
+                "id": m.id, "kind": m.kind, **m.identity(), "synthetic": m.synthetic, "family": m.weights["family"], "dialect": m.runtime["dialect"],
+                "admitted_until": self._until(self.catalogue.admissions, m),
+                "qualifications": {
+                    k: {"version": st["version"], "expires_at": st["expires_at"], "scope": st["scope"], "evidence": st["evidence"]}
+                    for k, (st, _) in kinds.items() if st is not None
+                },
+                "may_run_in_trial": not run, "run_refusals": run, "qualified": {k: s is not None for k, (s, _) in kinds.items()},
+                "qualification_refusals": {k: why for k, (_, why) in kinds.items() if why},
+            })
+        return {"schema": "dsi.model-status.v1", "registry_digest": self.digest, "version": self.catalogue.version, "at": at, "models": rows}
+
+
+def open_registry(catalogue: Catalogue, *, places: Mapping[str, str] | None = None, standing: Standing = no_authority) -> Registry:
+    """standing: ModelDecisions(service).standing. Without it nothing is admitted and nothing is qualified."""
+    return Registry(catalogue, places or {}, standing)
+
+
+def prompt_matches(m: Model, text: str) -> bool:
+    """True when this text is the version that the profile names. A profile without a prompt matches no text."""
+    raw = text.encode("utf-8", "surrogatepass")
+    return m.prompt is not None and m.prompt["bytes"] == len(raw) and m.prompt["sha256"] == sha256(raw)
+
+

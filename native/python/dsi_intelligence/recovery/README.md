@@ -14,13 +14,15 @@ A backup is older than the stores that it replaces. What was withdrawn, reverted
 |---|---|
 | `attempts`, `verified`, `research/admissions`, `research/maintenance`, `research/queue`, `research/review` | The chain of the journal, against its watermark |
 | `research` | The index and each file that it names, and whether it is the index of the last import. `unproven` without a watermark, or when an import stopped halfway |
-| `attempts/calls.jsonl`, `attempts/inference.switch` | Only whether they exist. Always `unproven` |
+| `attempts/ledgers`: every `*.jsonl` file in `attempts` except the journal | The chain, and the record of the last entry beside it. A damaged, shortened or missing one is `refused`. A sound one is `unproven`, because nothing outside the copy says how new it is. `unsettled` counts reservations without a settlement. Their cost is unknown. Nothing is given back for them |
+| `attempts/inference.switch` | `refused` when it allows inference: somebody can have stopped it after the backup. A stop is `current` at any age |
 
 ## Before you use a copy
 
 - A research store gets its watermark with its next import by this package. The Node 22 intake writes none: after an import by it, the check refuses until this package imports.
 - Run the check first. An import into an old copy gives it a new watermark, and then nothing shows its age.
 - With `unproven` for `research`, import the newest export again. Admissions are safe: their journal has a watermark.
-- The emergency stop can be lost with a copy. Run `dsi-intelligence inference stop` first, and enable it again after the check.
+- `dsi-recovery restore` leaves the permission for inference out, so a restored copy is stopped. For a copy that was made in another way, run `dsi-intelligence inference stop` with `DSI_HOME` set to the copy. Enable it after the check.
+- The tasks are checked by `dsi tasks restored`, see the [runbook](../../../../migration/security/recovery/RUNBOOK.md#tasks).
 - A signed release store lies outside `DSI_HOME` and is not checked here. Opening it checks the signature, the watermark and the notices.
 - Whoever can write the watermarks can make an old copy look current.

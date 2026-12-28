@@ -444,6 +444,18 @@
     "an_objection_outlives_a_stop_and_its_lifetime_but_an_approval_does_not"
    ],
    "status": "tested"
+  },
+  {
+   "id": "N05",
+   "threat": "An agent sends a step to GitHub that no person saw, or uses the approval of one step for another.",
+   "control": "Each of the ten steps is an operation that only a registered person can sign. The signature names the whole permission and counts once. A capability policy that lets a step out without an approval is refused.",
+   "residual": "The input of the permission is a digest. Whoever shows the step to the person has to compute it from what is shown. Only the simulated GitHub is reachable.",
+   "tests": [
+    "a_person_approves_each_step_on_github_and_each_signature_counts_for_one_step",
+    "a_step_on_github_needs_the_role_that_submits_and_a_policy_that_names_it",
+    "no_policy_lets_a_step_on_github_out_without_a_person"
+   ],
+   "status": "tested"
   }
  ]
 }

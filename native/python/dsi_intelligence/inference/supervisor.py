@@ -14,19 +14,50 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import os
+import stat
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..core.cancel import CancelToken
+from ..core.canonical import digest, u16
 from ..core.errors import DsiError
 from ..core.kit import is_digest, is_int
 from ..telemetry.economics import finite
 from .errors import InferenceError
 from .ports import now_ms, start, value_of
-from .preflight import resolve_inside, sha256_file
+from .preflight import sha256_file
 from .providers.loopback import create_loopback_provider
-from .sidecar import start_sidecar
+from .sidecar import resolve_model, start_sidecar
+
+
+def _hash_folder(folder: str) -> str:
+    files = []
+
+    def refuse(e: OSError) -> None:
+        raise e  # a part that nobody can read is a part that nobody checked
+
+    for here, folders, names, fd in os.fwalk(folder, onerror=refuse, follow_symlinks=False):
+        if any(stat.S_ISLNK(os.stat(d, dir_fd=fd, follow_symlinks=False).st_mode) for d in folders):
+            raise ValueError("link in a model folder")
+        for name in names:
+            # O_NOFOLLOW refuses a link, and O_NONBLOCK does not wait for the other end of a pipe.
+            with open(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), "rb") as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    raise ValueError("not a file")
+                sha256 = hashlib.file_digest(f, "sha256").hexdigest()
+                files.append({"path": os.path.relpath(os.path.join(here, name), folder).replace(os.sep, "/"), "size_bytes": f.tell(), "sha256": sha256})
+    return digest(sorted(files, key=lambda x: u16(x["path"])))
+
+
+async def model_digest(path: str) -> str:
+    """The digest of a model file. For a folder: the digest of the sorted list of {path, size_bytes, sha256} of every file in it.
+
+    So a file that is added, removed or renamed changes it too. A link or anything else that is no regular file is refused.
+    """
+    return await asyncio.to_thread(_hash_folder, path) if os.path.isdir(path) else await sha256_file(path)
 
 
 @dataclass(eq=False)
@@ -134,8 +165,12 @@ class Supervisor:
         await self._make_room(s)
         m, s.state = self._known[s.id], "starting"
         try:
-            file = resolve_inside(m["target"]["model_root"], m["target"]["model_file"])
-            if file is None or await self._hash(file) != m["weights_sha256"]:
+            path = resolve_model(m["target"]["model_root"], m["target"]["model_file"], m["target"].get("dialect", "llama.cpp"))
+            try:
+                same = path is not None and await self._hash(path) == m["weights_sha256"]
+            except (OSError, ValueError):
+                same = False
+            if not same:
                 raise InferenceError("backend_identity_mismatch", "weights")
             server = await self._start(**m["target"])
             if self._closed:
@@ -239,8 +274,7 @@ class Supervisor:
     def _provider(m: dict[str, Any], endpoint: str) -> Any:
         t = m["target"]
         model = {"id": m["model_id"], "wire_id": t["alias"], "context_tokens": t["context_tokens"], "max_output_tokens": m["max_output_tokens"]}
-        if m.get("embeddings"):
-            model["embeddings"] = True
+        model |= {n: True for n in ("embeddings", "reranking") if m.get(n)}
         return create_loopback_provider(id=f"local-{m['model_id']}", dialect=t["dialect"], endpoint=endpoint, model=model)
 
     async def run_grouped(
@@ -291,13 +325,14 @@ class Supervisor:
 
 def create_supervisor(
     *, models: Sequence[dict[str, Any]], budget_bytes: int, max_restarts: int = 3, restart_window_ms: float = 600_000,
-    start: Callable[..., Awaitable[Any]] = start_sidecar, hash: Callable[[str], Awaitable[str]] = sha256_file, now: Callable[[], float] = now_ms,
+    start: Callable[..., Awaitable[Any]] = start_sidecar, hash: Callable[[str], Awaitable[str]] = model_digest, now: Callable[[], float] = now_ms,
     memory_of: Callable[[Any], Any] | None = None, on_event: Callable[[dict[str, Any]], object] = lambda _: None,
 ) -> Supervisor:
     """models: [{model_id, required_bytes, weights_sha256, max_output_tokens, target}]
 
     target: the arguments of start_sidecar(): dialect, binary, binary_sha256, model_root, model_file, socket or port, alias,
     context_tokens, parallel, extra. required_bytes covers weights, the cache of every slot and runtime buffers.
+    weights_sha256: model_digest() of the file, or of the folder for a server that loads one.
     memory_of(server): bytes that its process uses now, or None when unknown. It is read after a load and after each release.
     on_event({event, model_id, ...}) gets fixed codes and numbers only.
     """

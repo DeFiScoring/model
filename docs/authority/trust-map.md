@@ -19,6 +19,7 @@ State of `main` at `046a76a` on 26 December 2026.
 | Recommend a release | A person's signature | `release_decide` |
 | Restart, roll back or close a workflow | A person's signature, one operation each | `workflow_restart`, `workflow_rollback`, `workflow_close` |
 | Restart the whole lifecycle, adopt its restored ledger | A person's signature, one operation each | `lifecycle_restart`, `lifecycle_adopt` |
+| Each step on GitHub: branch, commit, draft, reviewers, comment, new check run, draft release and undoing them | A person's signature for each step. Rust only | `create_branch`, `push_commit`, `create_draft_pull`, `request_reviewers`, `create_comment`, `rerun_checks`, `create_draft_release`, `delete_draft_release`, `close_pull`, `delete_branch` |
 | State how an interrupted operation ended | A signature of a person who did not run it, for one attempt | `operation_resolve` |
 | Restart after a stop, confirm the time | A person's signature, one each | `authority_resume`, `clock_reset` |
 | Change who is trusted | A person's signature under the old policy | `trust_policy_update` |

@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://defiscoring.com/dsi/schemas/platform.v1.schema.json",
+  "title": "Platform request and result",
+  "description": "Version 1. A new field, a new kind or another meaning needs a new version.",
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "utc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:[._:-][A-Za-z0-9]+)*$", "maxLength": 128 },
+    "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,79}$" },
+    "kind": { "enum": ["protocol_intelligence", "explanation", "incident_report", "evidence_report"] },
+    "audience": { "enum": ["public", "internal"] },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "kind", "report", "audience", "network", "revision", "max_age_ms"],
+      "properties": {
+        "schema": { "const": "dsi.platform-request.v1" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "report": { "$ref": "#/$defs/sha256", "description": "The ID of a stored workflow report." },
+        "audience": { "$ref": "#/$defs/audience", "description": "Who will read the result. The server that asks sets it, never the reader." },
+        "network": { "$ref": "#/$defs/id" },
+        "revision": { "$ref": "#/$defs/commit" },
+        "max_age_ms": { "type": "integer", "minimum": 1, "maximum": 900000, "description": "The oldest acceptable as-of time." }
+      }
+    },
+    "locator": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "repo", "commit", "path", "start_line", "end_line"],
+          "properties": {
+            "kind": { "const": "git" },
+            "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$" },
+            "commit": { "$ref": "#/$defs/commit" },
+            "path": { "type": "string", "maxLength": 512, "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^\\u0000-\\u001f\\u007f\\\\]+$" },
+            "start_line": { "type": "integer", "minimum": 1 },
+            "end_line": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "source_id", "revision", "object_digest"],
+          "properties": {
+            "kind": { "const": "document" },
+            "source_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "revision": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "object_digest": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "request", "kind", "report", "audience", "network", "repo", "revision", "release", "as_of", "issued_at", "expires_at", "status", "reason", "method", "review", "data", "use", "statements", "incidents", "evidence", "withheld", "gaps", "limitations"],
+      "properties": {
+        "schema": { "const": "dsi.platform-result.v1" },
+        "request": { "$ref": "#/$defs/sha256", "description": "The digest of the request that this answers." },
+        "kind": { "$ref": "#/$defs/kind" },
+        "report": { "$ref": "#/$defs/sha256" },
+        "audience": { "$ref": "#/$defs/audience" },
+        "network": { "$ref": "#/$defs/id" },
+        "repo": { "type": "string", "maxLength": 140 },
+        "revision": { "$ref": "#/$defs/commit" },
+        "release": { "type": "string", "pattern": "^(?:none|\\d{1,15}:[0-9a-f]{64})$" },
+        "as_of": { "$ref": "#/$defs/utc", "description": "The time that the result is about." },
+        "issued_at": { "$ref": "#/$defs/utc" },
+        "expires_at": { "$ref": "#/$defs/utc", "description": "From this time on nobody may show the result as current." },
+        "status": { "enum": ["answered", "abstained"] },
+        "reason": { "$ref": "#/$defs/code" },
+        "method": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["calculation", "model"],
+          "properties": {
+            "calculation": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["tool", "program_sha256", "input_sha256", "output_sha256", "result_digest"],
+              "properties": {
+                "tool": { "$ref": "#/$defs/id" },
+                "program_sha256": { "$ref": "#/$defs/sha256" },
+                "input_sha256": { "$ref": "#/$defs/sha256" },
+                "output_sha256": { "$ref": "#/$defs/sha256" },
+                "result_digest": { "$ref": "#/$defs/sha256" }
+              }
+            },
+            "model": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["state", "digest"],
+              "properties": { "state": { "enum": ["none", "unqualified"] }, "digest": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }] } }
+            }
+          }
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["read_by_a_person", "independently_evaluated"],
+          "properties": { "read_by_a_person": { "const": false }, "independently_evaluated": { "const": false } }
+        },
+        "data": { "const": "synthetic" },
+        "use": { "const": "development_only" },
+        "statements": {
+          "description": "Null when this kind of result has none.",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text", "evidence", "written_by"],
+                "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 20000 }, "evidence": { "$ref": "#/$defs/id" }, "written_by": { "const": "program" } }
+              }
+            }
+          ]
+        },
+        "incidents": {
+          "description": "Null when this kind of result has none. An empty list means that the calculation found none.",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "maxItems": 4096,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["subject", "metric", "from", "to", "category", "cause", "providers", "certainty", "provisional", "evidence"],
+                "properties": {
+                  "subject": { "$ref": "#/$defs/id" },
+                  "metric": { "$ref": "#/$defs/id" },
+                  "from": { "$ref": "#/$defs/utc" },
+                  "to": { "$ref": "#/$defs/utc" },
+                  "category": { "$ref": "#/$defs/code" },
+                  "cause": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/code" }] },
+                  "providers": { "type": "array", "items": { "$ref": "#/$defs/id" }, "maxItems": 64 },
+                  "certainty": { "anyOf": [{ "type": "null" }, { "enum": ["low", "medium", "high"] }] },
+                  "provisional": { "type": "boolean" },
+                  "evidence": { "$ref": "#/$defs/id" }
+                }
+              }
+            }
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "trust", "content_digest", "locators"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "kind": { "enum": ["computation", "source-code", "research"] },
+              "trust": { "enum": ["deterministic", "reviewed", "unreviewed"] },
+              "content_digest": { "$ref": "#/$defs/sha256" },
+              "locators": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/locator" } }
+            }
+          }
+        },
+        "withheld": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["what", "count", "reason"],
+            "properties": { "what": { "const": "model_claims" }, "count": { "type": "integer", "minimum": 1 }, "reason": { "const": "not_read_by_a_person" } }
+          }
+        },
+        "gaps": { "type": "array", "uniqueItems": true, "maxItems": 16, "items": { "enum": ["research_approval_not_checked", "nothing_found", "other"] } },
+        "limitations": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 500 } }
+      }
+    }
+  }
+}

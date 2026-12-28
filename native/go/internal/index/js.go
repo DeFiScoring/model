@@ -698,8 +698,10 @@ func (r *reader) call(n Syn, status string, callee ...string) {
 }
 
 // use notes a module-level name that is read, passed on or named as a type. Without it a changed constant would seem to affect nothing.
-func (r *reader) use(n Syn) {
-	from, name := r.enclosing(n.Start()), n.Text()
+func (r *reader) use(n Syn) { r.useName(n.Text(), n) }
+
+func (r *reader) useName(name string, n Syn) {
+	from := r.enclosing(n.Start())
 	if same(from, name) || from != nil && strings.HasPrefix(*from, name+".") {
 		return
 	}
@@ -945,12 +947,12 @@ func (r *reader) member(n, f, first Syn, sc *scopes) {
 		if owner != "" && r.names.has(owner+"."+prop) {
 			r.call(n, "known", owner, prop)
 		} else {
-			r.f.UnresolvedMemberCalls++
+			r.f.valueCall(prop)
 		}
 	case object.Kind() == "identifier" && !sc.has(name) && r.known(name):
 		r.call(n, "known", name, prop)
-	case object.Kind() != "identifier" || !globals.has(name):
-		r.f.UnresolvedMemberCalls++
+	case object.Kind() != "identifier" || sc.has(name) || !globals.has(name):
+		r.f.valueCall(prop)
 	}
 	// path.startsWith("/api/x/")
 	if value, _ := Literal(first); prop == "startsWith" && strings.HasPrefix(value, "/") && pathName.MatchString(name) {
@@ -1034,19 +1036,13 @@ func quoted(s string) string {
 	return string(b)
 }
 
-func javaScript(text, language string, f *Facts) {
-	tree, _ := Parse(text, language)
-	root := tree.Root()
-	f.Module = "script"
-	r := &reader{f: f, imported: set{}, topLevel: set{}, names: set{}, starts: map[int]bool{}, calls: map[string]int{}, uses: set{}, declared: map[int32]bool{}, consumed: map[int32]bool{}, textual: map[int32]bool{}}
+func newReader(f *Facts) *reader {
+	return &reader{f: f, imported: set{}, topLevel: set{}, names: set{}, starts: map[int]bool{}, calls: map[string]int{}, uses: set{}, declared: map[int32]bool{}, consumed: map[int32]bool{}, textual: map[int32]bool{}}
+}
 
-	// Pass 1: module-level structure. A function that wraps the whole file is module level too.
-	for _, n := range namedOf(root) {
-		r.statement(n, "")
-	}
-
-	// Pass 2: everything inside, with lexical scopes.
-	r.order = slices.Clone(f.Symbols)
+// ready makes the symbols easy to find by place and by name. No symbol is added after it.
+func (r *reader) ready() {
+	r.order = slices.Clone(r.f.Symbols)
 	slices.SortStableFunc(r.order, func(a, b Symbol) int {
 		return cmp.Or(cmp.Compare(a.Span.Start, b.Span.Start), cmp.Compare(b.Span.End, a.Span.End))
 	})
@@ -1059,6 +1055,21 @@ func javaScript(text, language string, f *Facts) {
 			r.wrapped = append(r.wrapped, s.Span)
 		}
 	}
+}
+
+func javaScript(text, language string, f *Facts) {
+	tree, _ := Parse(text, language)
+	root := tree.Root()
+	f.Module = "script"
+	r := newReader(f)
+
+	// Pass 1: module-level structure. A function that wraps the whole file is module level too.
+	for _, n := range namedOf(root) {
+		r.statement(n, "")
+	}
+
+	// Pass 2: everything inside, with lexical scopes.
+	r.ready()
 	for _, i := range f.Imports {
 		r.starts[i.Span.Start] = true
 	}

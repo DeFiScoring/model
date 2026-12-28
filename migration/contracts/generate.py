@@ -17,7 +17,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "oracle"))
-from legacy import BASELINE, LegacyError, Oracle, call  # noqa: E402
+from legacy import REFERENCE, LegacyError, Oracle, call  # noqa: E402
 
 CANONICAL = "src/lib/canonical.mjs"
 CONTRACTS = "src/contracts/index.mjs"
@@ -351,7 +351,7 @@ def main() -> int:
     different = []
     for name, body in files.items():
         path = HERE / "vectors" / f"{name}.v1.json"
-        text = json.dumps({"schema": f"dsi.vectors.{name}.v1", "oracle": BASELINE, **body}, indent=1, ensure_ascii=True) + "\n"
+        text = json.dumps({"schema": f"dsi.vectors.{name}.v1", "oracle": REFERENCE, **body}, indent=1, ensure_ascii=True) + "\n"
         if args.check and (not path.exists() or path.read_text() != text):
             different.append(path.name)
         if not args.check:

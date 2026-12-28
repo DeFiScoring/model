@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"slices"
 	"strings"
 	"time"
@@ -91,7 +92,7 @@ type worker struct {
 func (w *worker) generate(ctx context.Context, _ orchestration.View) (orchestration.Found, error) {
 	nothing := orchestration.Found{Facts: map[string]any{"found": false}}
 	p, err := Propose(ctx, w.o.Tools, Search{
-		Name: w.o.Name, Files: unrestricted(w.d.Files), Good: unrestrictedOrNil(w.good.Files), TestFile: w.o.TestFile, Target: w.target, Known: w.d.Classification.Signatures,
+		Name: w.o.Name, Files: visible(w.d.Files), Good: visible(w.good.Files), TestFile: w.o.TestFile, Target: w.target, Known: w.d.Classification.Signatures,
 		Suspects: w.suspects, Scope: w.o.Scope, Budget: w.o.Budget, Workers: w.o.workers(),
 	})
 	if err != nil || p == nil {
@@ -141,11 +142,12 @@ func (w *worker) generate(ctx context.Context, _ orchestration.View) (orchestrat
 	return orchestration.Found{Facts: map[string]any{"found": true, "method": p.Method, "runs": p.Runs}, Resolved: patch}, nil
 }
 
-func unrestrictedOrNil(m map[string]string) map[string]string {
+// visible are the files that a writer may see, of all files of a revision.
+func visible(m map[string]string) map[string]string {
 	if m == nil {
 		return nil
 	}
-	return unrestricted(m)
+	return unrestricted(m, evalpath.Paths(m))
 }
 
 func (w *worker) patch(changes map[string]string) (Patch, error) {

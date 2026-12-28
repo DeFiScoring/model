@@ -13,6 +13,7 @@ pub mod morpho_oracle;
 pub mod observed;
 pub mod position;
 pub mod release;
+pub mod seizure;
 pub mod u256;
 pub mod units;
 

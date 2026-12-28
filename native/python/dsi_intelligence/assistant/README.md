@@ -6,7 +6,7 @@ dsi-intelligence ask --website DIR --revision FULL_SHA --release none "QUESTION"
 
 It needs two things under `DSI_HOME`:
 
-- a code index of that revision. This package only reads one (`code_index.py`). It accepts `dsi-index` version 2 of the Go program and version 1 of the JavaScript reference. It refuses a damaged index, one of another extractor and one of another commit
+- a code index of that revision. This package only reads one (`code_index.py`). It accepts `dsi-index` version 4 of the Go program and version 1 of the JavaScript reference. It refuses a damaged index, one of another extractor and one of another commit
 - `research/exclusion.v1.json`, the evaluation exclusion list of #4: `{ "version", "ids", "digests", "families" }`. `--exclusion FILE` names another one. Without a list the command stops.
 
 | Option | Effect |
@@ -20,7 +20,7 @@ It needs two things under `DSI_HOME`:
 
 Exit code 5 means that it abstained. **Exit code 0 means that an answer was printed, not that its claims are settled**: look at `claims_to_review` and at the result of the receipt.
 
-Files whose names suggest evaluation cases or answers (`held_out_path()` in `evidence.py`) are never shown, on any route. Names are a guess, so the exclusion list stays the real protection. The names that every reader has to leave out are in [`tests/fixtures/evaluation-paths.v1.json`](../../tests/fixtures/evaluation-paths.v1.json), as cases for the other programs too.
+Files whose names suggest evaluation cases or answers (`held_out_path()` in `evidence.py`) are never shown, on any route. Names are a guess, so the exclusion list stays the real protection. A file with the same bytes as one of these is left out under any other name. The rules of every reader, and what only the assistant leaves out, are in [`evalpath`](../../../go/internal/evalpath/README.md).
 
 ## How a question is answered
 

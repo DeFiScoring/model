@@ -1,0 +1,17 @@
+[package]
+name = "dsi-git"
+description = "Read-only access to the objects of one Git repository"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsi-contracts.workspace = true
+
+[dev-dependencies]
+dsi-testkit.workspace = true
+
+[lints]
+workspace = true

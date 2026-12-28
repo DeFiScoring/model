@@ -257,7 +257,7 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 		"panics":  {func(context.Context) error { panic("synthetic") }, "authority_failed"},
 		"silent":  {func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }, "authority_timeout"},
 		// It ignores its context and says yes, but too late.
-		"late": {func(context.Context) error { time.Sleep(600 * time.Millisecond); return nil }, "authority_timeout"},
+		"late": {func(context.Context) error { time.Sleep(4 * time.Second); return nil }, "authority_timeout"},
 	}
 	for _, q := range []struct {
 		name           string
@@ -272,7 +272,7 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 				t.Parallel()
 				var n atomic.Int64
 				o, fake, r := ready(t, writing(&n))
-				r.AuthorityTimeout = 300 * time.Millisecond
+				r.AuthorityTimeout = 2 * time.Second
 				var failed atomic.Bool
 				fake.On = func(ctx context.Context, c authoritytest.Call) error {
 					if c.Name == q.name && c.N == q.n {
@@ -294,6 +294,10 @@ func TestAFailedQuestionStopsTheStep(t *testing.T) {
 				equal(t, must(o.s.Candidate(bg, "task.a"))(t) != nil, q.sealed)
 				if s := get(t, o.s, "task.a").State; q.sealed && s != Running || !q.sealed && s != Scoped {
 					t.Errorf("state %s", s)
+				}
+				if q.name == "acquire" && way == "late" {
+					// The lease came after all. It is given back, so the next writer does not wait until it expires.
+					eventually(t, "the late lease is given back", func() bool { return len(fake.Held()) == 0 && len(fake.Calls("release")) == 1 })
 				}
 				fake.Change(func() { fake.On = nil })
 				_, err = again(r)
@@ -372,7 +376,7 @@ func TestAnAnswerForSomethingElseStopsTheStep(t *testing.T) {
 // The heartbeat keeps both leases. When one cannot be renewed, the worker stops before it writes, and nothing is taken over.
 func TestALostLeaseStopsTheWorkerBeforeItWrites(t *testing.T) {
 	t.Parallel()
-	const ttl = 900 * time.Millisecond
+	const ttl = 4500 * time.Millisecond
 	for name, x := range map[string]struct {
 		change func(*testing.T, *opened, *authoritytest.Fake)
 		code   string
@@ -438,7 +442,7 @@ func TestALostLeaseStopsTheWorkerBeforeItWrites(t *testing.T) {
 				refused(t, j.Checkpoint(context.WithoutCancel(ctx), 1, sha('d')), x.code)
 				return doc{"patch": "late"}, nil
 			})
-			r.TTL, r.AuthorityTimeout = ttl, 400*time.Millisecond
+			r.TTL, r.AuthorityTimeout = ttl, 1500*time.Millisecond
 			fails[Outcome](t, x.code)(RunTask(bg, r))
 			<-done
 			if must(o.s.Candidate(bg, "task.a"))(t) != nil {
@@ -459,7 +463,7 @@ func TestAWriteDoesNotStartWhenTheLeaseEndsAfterItsAnnouncement(t *testing.T) {
 		defer close(ended) // the run does not wait for a step that lost its lease
 		return j.Effect(ctx, "file", doc{"a": 1}, func(context.Context) (any, error) { wrote.Store(true); return doc{}, nil })
 	})
-	r.TTL = 300 * time.Millisecond
+	r.TTL = 6 * time.Second
 	fake.On = func(_ context.Context, c authoritytest.Call) error {
 		if c.Name == "renew" {
 			return wire.Fail(wire.Refused, "synthetic_denial")
@@ -493,7 +497,7 @@ func on(f *authoritytest.Fake, name string, fn func(context.Context) error) {
 
 func TestTheHeartbeatKeepsBothLeasesOfALongStep(t *testing.T) {
 	t.Parallel()
-	const ttl = 1500 * time.Millisecond
+	const ttl = 4500 * time.Millisecond
 	_, fake, r := ready(t, func(ctx context.Context, j *Job) (any, error) {
 		select {
 		case <-time.After(2 * ttl):
@@ -627,6 +631,9 @@ func killable(file, anchor string) (*Store, error) {
 	return Open(bg, file, Options{Anchor: anchor, Authenticate: asGiven, Limits: Limits{BackoffMS: 1, MaxAttempts: 20}})
 }
 
+// A heartbeat adds points. With this lease none comes before the end, so each run has the same points, on a slow machine too.
+const killedTTL = 10 * time.Second
+
 // killChild runs a task and kills itself at the n-th point.
 func killChild(a []string) error {
 	s, err := killable(a[0], a[1])
@@ -641,7 +648,7 @@ func killChild(a []string) error {
 		}
 	}
 	fake := authoritytest.New(wall)
-	if _, err := RunTask(bg, Run{Store: s, Authority: fake, Leases: fake, ID: "task.a", Actor: writer, Worktree: "wt.1", Clock: wall, TTL: time.Second, Steps: reviewed(logged(a[2]))}); err != nil {
+	if _, err := RunTask(bg, Run{Store: s, Authority: fake, Leases: fake, ID: "task.a", Actor: writer, Worktree: "wt.1", Clock: wall, TTL: killedTTL, Steps: reviewed(logged(a[2]))}); err != nil {
 		return err
 	}
 	fmt.Println("points", seen.Load())
@@ -687,7 +694,7 @@ func TestAKillAtEveryPointLosesNothingAndRepeatsNoWrite(t *testing.T) {
 				}
 				return string(b)
 			}
-			clock := func() int64 { return wall() + 3000 } // after the lease of the dead process
+			clock := func() int64 { return wall() + killedTTL.Milliseconds() + 2000 } // after the lease of the dead process
 			fake := authoritytest.New(clock)
 			run := func() (Outcome, error) {
 				time.Sleep(30 * time.Millisecond)

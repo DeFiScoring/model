@@ -1,0 +1,23 @@
+{
+  "schema": "dsi.coverage-chain-lock/1",
+  "note": "Website files that the chain comparison may load, as Git objects. A changed byte stops it until this lock is reviewed. For a new revision add an entry and keep the old ones.",
+  "repository": "https://github.com/DeFiScoring/website",
+  "revisions": {
+    "before": {
+      "commit": "a76ae67c40f6171a22bb0bbcb54da8df5bf349c5",
+      "files": {
+        "test/chain-conformance.mjs": "09cf18458f95b5a9360b051d6f587e213690649cb1d31f9754cabbdbf26ba124",
+        "worker/lib/chain/interface.js": "ac283c7e67c7cf464f9eb1f4cb015b12278f28b532b92692fae95176280eb53a",
+        "docs/decisions/cloudflare-network-admission.json": "f86124e95258174ad9a0d6f1ae455357e939fc63d4722a6cd8190754ccabd843"
+      }
+    },
+    "current": {
+      "commit": "2db143105007a28dc3436fd4d4101f3b92deee35",
+      "files": {
+        "test/chain-conformance.mjs": "09cf18458f95b5a9360b051d6f587e213690649cb1d31f9754cabbdbf26ba124",
+        "worker/lib/chain/interface.js": "ac283c7e67c7cf464f9eb1f4cb015b12278f28b532b92692fae95176280eb53a",
+        "docs/decisions/cloudflare-network-admission.json": "62135b6912f824a13f3b36e671ecc9582f12bb38a6bee536c42a240ab65dcdba"
+      }
+    }
+  }
+}

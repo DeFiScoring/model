@@ -22,6 +22,8 @@ Run them in `native/python/eval`.
 | `python3 -m dsi_eval.benchmarks rates` | Reservations and checked answers per second and minute. Unavailable until [#119](https://github.com/DeFiScoring/model/issues/119) connects the meter and the assistant |
 | `python3 -m dsi_eval.benchmarks specialists` | One model against routed specialists. Unavailable until #119 connects the assistant |
 | `python3 -m dsi_eval.benchmarks.measure run --runs 20 --input FILE -- COMMAND` | Measures a command at one and at two times the load |
+| `python3 -m dsi_eval.benchmarks.anomaly_run LOG --revision SHA --toolchain TEXT --seconds N` | Whether the whole anomaly benchmark ran, from the log of a release test run. See [the anomaly guide](../../../../../migration/domain/monitoring/README.md) |
+| `python3 -m dsi_eval.benchmarks.anomaly_release SUMMARY` | Whether that version meets the proposed release limits, and what got worse. See [below](#release-limits-of-the-anomaly-classifier) |
 | `python3 -m dsi_eval.benchmarks.measure compare A.json B.json` | Ratios, for equal work on an equal host only |
 
 "Unavailable" ends with exit code 6 and gives no numbers. The runtime, meter, assistant and search are parameters of the functions. A result made with a stub says `stub: true`.
@@ -114,3 +116,32 @@ These are the first 12 characters. The full documents are not committed.
 | The peak of some runs without a number was not a number | Unknown | |
 | The peak memory of a search process came from `ru_maxrss` | On Linux from `VmHWM` | `ru_maxrss` can hold the memory of the process that started it |
 | The index of the search was built by the bench | A job with `index` asks the command for it | The index belongs to #121 |
+
+## Release limits of the anomaly classifier
+
+For [#234](https://github.com/DeFiScoring/model/issues/234). `anomaly-release.v1.json` is a **proposal of the evaluator**. The owner has not accepted it. The result is `not_met` or `met_pending_decision`, and never a release.
+
+```bash
+python3 -m dsi_eval.benchmarks.anomaly_release summary.json --scores NEW_SCORES --baseline ACCEPTED_SCORES
+```
+
+Without the two options both are `migration/domain/monitoring/family-scores.v1.json`. The scores have to carry the digests of the reports that the run reproduced. Exit codes: 0 every limit is met, 1 one is not, 2 the input cannot be used.
+
+The four sets after `dev` hold 123 families. A family counts as a whole, because its cases have one cause. The interval is Wilson's, at 95 percent.
+
+| Measured on the four sets | Now | 95 percent | Limit |
+|---|---|---|---|
+| The whole benchmark ran | 862 of 862 outputs, 10 of 10 reports | | all |
+| Families in which every incident was found | 92 of 94 | 0.926 to 0.994 | lower end at least 0.90 |
+| Families in which every report was right | 70 of 80 | 0.785 to 0.931 | lower end at least 0.75 |
+| Families with a false alarm in quiet time | 2 of 122 | 0.005 to 0.058 | upper end at most 0.10 |
+| Quiet ticks with a false alarm | 20 of 83,672 | | at most 1 in 1,000 |
+| Longest delay until an incident was found | 21 ticks | | at most 30 |
+| Time of the run | 60 to 89 s in five runs on GitHub, after 67 to 98 s of build | | at most 300 s |
+| Any family worse than in the accepted version | none | | none |
+
+- **The limits come from the same results that they judge.** They leave a margin of a few families, so they notice a loss. They do not show that the classifier is good enough for anybody's purpose. That needs a target from the owner and a fresh set that the builders have not seen.
+- One family that gets worse fails the check, also when the averages hold. A person can accept it by accepting new baseline scores.
+- The weakest places stay visible in `families_not_clean`. `every_feed_dark` and `reorg_one_report` are never found, and of the reports in sources with random gaps 4 of 22 are right.
+- Six reports are still not covered by the run: four other methods, the comparison of estimators and the finality study.
+- All data is invented. No real incident was tested.

@@ -108,7 +108,7 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
-          cargo build --locked --release --example peer
+          cargo build --locked --release --example peer --bin dsi
       - name: Python
         run: |
           pipx run ruff==0.16.9 check migration
@@ -129,10 +129,21 @@ jobs:
           node client.mts verify ../../vectors
       - name: Fetch the frozen JavaScript version
         run: |
-          commit="$(python3 -c 'import json; print(json.load(open("migration/legacy-inventory.v1.json"))["baseline"])')"
-          git fetch --quiet --depth 1 origin "$commit"
+          commit="$(python3 -c 'import json; print(json.load(open("migration/legacy-inventory.v1.json"))["reference"])')"
+          git fetch --quiet --depth 5 origin "$commit"
           git worktree add --quiet --detach "$RUNNER_TEMP/legacy" "$commit"
           cd "$RUNNER_TEMP/legacy" && npm ci --ignore-scripts
+      # Anonymous and read-only, like the job "Website lock", which stays. Here the native program does the same without Node.
+      - name: Command line and website lock
+        run: |
+          dsi=native/rust/target/release/dsi
+          website="$RUNNER_TEMP/website.git"
+          git clone --quiet --bare https://github.com/DeFiScoring/website "$website"
+          python3 -c 'import json; print(*(p["head"] for p in json.load(open("compat/int-map.v1.json"))["pull_requests"]), sep="\n")' \
+            | xargs git -C "$website" fetch --quiet origin
+          "$dsi" ownership
+          "$dsi" compat verify --website "$website"
+          python3 migration/cli/differential.py --legacy "$RUNNER_TEMP/legacy" --dsi "$dsi" --website "$website"
       - name: Compare
         run: |
           peer=native/rust/target/release/examples/peer

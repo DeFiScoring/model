@@ -15,6 +15,7 @@ use dsi_policy::paths::check_relative_path;
 use dsi_policy::redaction::redact;
 use dsi_policy::shapes::is_id;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::io::{self, Read};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -586,19 +587,27 @@ impl Runner {
     }
     /// The files of a pinned commit with the changes of `overlay`, once as the read-only `/base` and once as `/work`.
     pub fn create_workspace(&self, repo: &Path, sha: &str, overlay: &[Change]) -> Result<Workspace> {
-        self.create_workspace_without(repo, sha, overlay, &|_| false).map(|w| w.0)
+        self.create_workspace_without(repo, sha, overlay, &|_| BTreeSet::new()).map(|w| w.0)
     }
-    /// The same without the files that `leave_out` names, and how many these are.
-    pub fn create_workspace_without(&self, repo: &Path, sha: &str, overlay: &[Change], leave_out: &dyn Fn(&str) -> bool) -> Result<(Workspace, usize)> {
+    /// The same without the files that `leave_out` picks, and which these are. A change of one of them is refused.
+    pub fn create_workspace_without(
+        &self,
+        repo: &Path,
+        sha: &str,
+        overlay: &[Change],
+        leave_out: &dyn Fn(&Files) -> BTreeSet<String>,
+    ) -> Result<(Workspace, BTreeSet<String>)> {
         self.require_qualified()?;
         // Root writes these files, so a path may never lead out of the folder.
         if overlay.iter().any(|c| check_relative_path(&c.path).is_some()) {
             return no("change_path_refused");
         }
         let mut rev = tree::read_revision(repo, sha)?;
-        let all = rev.files.len();
-        rev.files.retain(|p, _| !leave_out(p));
-        let left_out = all - rev.files.len();
+        let left_out = leave_out(&rev.files);
+        if overlay.iter().any(|c| left_out.contains(&c.path)) {
+            return no("change_path_left_out");
+        }
+        rev.files.retain(|p, _| !left_out.contains(p));
         for c in overlay {
             match &c.now {
                 Some((content, executable)) => rev.files.insert(c.path.clone(), Entry::new(content.clone().into_bytes(), *executable)),

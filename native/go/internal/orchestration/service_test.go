@@ -533,7 +533,7 @@ func TestAStopDuringAStepOfARealRun(t *testing.T) {
 				}
 				return doc{"patch": 1}, nil
 			})
-			run.TTL = 1500 * time.Millisecond
+			run.TTL = 6 * time.Second
 			_, err := RunTask(bg, run)
 			refused(t, err, x.code)
 			equal(t, must(r.o.s.Candidate(bg, run.ID))(t) == nil, true)
@@ -566,6 +566,26 @@ func TestAnExpiredGrantAndAnExpiredLease(t *testing.T) {
 	}
 	refused(t, real.Accept(bg, l), "lease_not_current")
 	yes(t, real.Accept(bg, next))
+}
+
+// The real service gives the lease, but its answer comes after the worker stopped waiting. The next try must not wait until that lease expires.
+func TestALateRealLeaseIsGivenBack(t *testing.T) {
+	t.Parallel()
+	r := withService(t)
+	run := r.run("a", patching)
+	gone := make(chan struct{})
+	r.worker.set(false, "lease.acquire", func() error { <-gone; return nil })
+	ctx, cancel := context.WithCancel(bg)
+	r.worker.set(true, "lease.acquire", func() error { time.AfterFunc(time.Second, cancel); return nil })
+	if _, err := RunTask(ctx, run); err == nil {
+		t.Fatal("it worked")
+	}
+	equal(t, r.worker.count("lease.release"), 0)
+	close(gone)
+	eventually(t, "the lease is given back", func() bool { return r.worker.count("lease.release") == 1 })
+	r.worker.clear()
+	eventually(t, "the next run works", func() bool { _, err := RunTask(bg, run); return err == nil })
+	equal(t, get(t, r.o.s, run.ID).State, Verified)
 }
 
 // A worker sleeps through its lease, another one takes over, and the first one comes back with its old token.

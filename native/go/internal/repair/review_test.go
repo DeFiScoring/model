@@ -595,6 +595,9 @@ func TestAWriterSeesNoEvaluationAndNoSecretFile(t *testing.T) {
 		m := map[string]string{}
 		for _, p := range []string{"src/a.mjs", "evaluation/x.json", "test/evaluation/x.mjs", "pkg/eval-answers/a", "HeldOut/a.mjs", "a/blind/b", "docs/Answer-Key.md", ".env", "deploy.pem"} {
 			m[p] = v
+			if p == "src/a.mjs" {
+				m[p] = "own " + v // the same text as in evaluation content would be held back
+			}
 		}
 		return m
 	}
@@ -606,6 +609,29 @@ func TestAWriterSeesNoEvaluationAndNoSecretFile(t *testing.T) {
 	same(t, "the verifier keeps every file", []any{len(tree.Files), Restricted("src/evaluate.mjs")}, []any{9, false})
 	got := PatchProblems(Patch{Repo: "example/a", BaseSHA: tree.Commit, Files: []PatchFile{{Path: "pkg/eval-answers/new.txt", Mode: "100644", After: "x\n"}}},
 		Limits{Repo: "example/a", BaseSHA: tree.Commit, Scope: orchestration.Scope{Write: []string{"pkg/"}}, Budget: orchestration.Budget{MaxFiles: 5, MaxChangedLines: 50}}, tree)
+	if !slices.Contains(got, "restricted_file") {
+		t.Error(got)
+	}
+}
+
+// A copy under another name is not shown, and a writer cannot change what nobody showed to it.
+func TestAWriterSeesNoCopyOfEvaluationContent(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"evaluation/x.json": "the answer\n", "src/notes.txt": "the answer\n", "src/a.mjs": "own\n", "evaluation/none": "", "src/none": ""}
+	names := map[string]string{}
+	for p := range files {
+		names[p] = "100644"
+	}
+	tree := Tree{strings.Repeat("a", 40), files, names, names}
+	seen := WriterView(tree)
+	for _, m := range []map[string]string{seen.Files, seen.Blobs, seen.Modes, visible(files)} {
+		same(t, "paths", sortedKeys(m), []string{"src/a.mjs", "src/none"})
+	}
+	if visible(nil) != nil {
+		t.Error("no revision became an empty one")
+	}
+	got := PatchProblems(Patch{Repo: "example/a", BaseSHA: tree.Commit, Files: []PatchFile{{Path: "src/notes.txt", Mode: "100644", After: "x\n"}}},
+		Limits{Repo: "example/a", BaseSHA: tree.Commit, Scope: orchestration.Scope{Write: []string{"src/"}}, Budget: orchestration.Budget{MaxFiles: 5, MaxChangedLines: 50}}, tree)
 	if !slices.Contains(got, "restricted_file") {
 		t.Error(got)
 	}
