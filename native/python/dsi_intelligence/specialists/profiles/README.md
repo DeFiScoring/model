@@ -20,7 +20,7 @@ The demo is synthetic: the model is a script and the tools give fixed answers. I
 | `liquidity-liquidation` | Explains simulated depth and cascades | one of `liquidity.depth`, `liquidity.constant_product`, `liquidity.stable_swap`, `stress.forced_selling`, `stress.liquidation_cascade` |
 | `systemic-stress` | Explains simulated contagion | one of `stress.*` or `exposure.factor_loss` |
 | `anomaly-incident` | Why a detector raised a family, and incident timelines | `anomaly.classify`, which is no Rust method |
-| `scenario-forecasting` | Explains research estimates with interval and baseline | `lab.experiment.summary` of the [lab](../quant_lab/README.md) |
+| `scenario-forecasting` | Explains research estimates with interval, and with their baseline or the number of tries | `lab.experiment.summary` or `lab.factor.summary` of the [lab](../quant_lab/README.md) |
 | `research-synthesis` | Combines independent research and shows disagreement | none |
 
 ## Files
