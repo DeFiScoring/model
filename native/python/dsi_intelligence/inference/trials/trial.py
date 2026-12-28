@@ -69,7 +69,7 @@ class Settings:
 def bindings(m: Model) -> Json:
     """How the gateway sees this profile. Its digest is what the authority pins. The memory of the profile covers every slot."""
     s = m.profile["serving"]
-    own = s["own_bytes_per_token"] or 0
+    own = s.get("own_bytes_per_token") or 0  # a retrieval model keeps nothing between requests
     return {
         "model_id": m.id, "provider": f"local-{m.id}", "digest": m.digest, "synthetic": m.synthetic, "own_bytes_per_token": own,
         "shared_bytes": max(1, s["memory_bytes"] - own * s["context_tokens"] * s["parallel"]),

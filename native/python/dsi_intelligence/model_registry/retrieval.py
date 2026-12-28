@@ -1,14 +1,22 @@
 """Gives retrieval/ what the registry knows about an embedder, a reranker or a model that compares a claim with a passage.
 
-It starts nothing and scores nothing. retrieval/ compares the pin with that of its index, and leaves the model out when they differ.
+It starts nothing and scores nothing. A port asks the registry again before every call, so an end or a changed file counts at once.
+retrieval/ compares the pin with that of its index, and leaves the model out when they differ.
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
+from typing import Any
+
 from ..core.canonical import digest
 from ..core.errors import fail
+from ..core.times import iso
+from ..inference.embedder import create_embedder
+from ..inference.reranker import create_reranker
 from .documents import Json
-from .registry import Model
+from .registry import Model, Registry
 
 
 def pin(m: Model) -> Json:
@@ -37,3 +45,56 @@ def settings(m: Model) -> Json:
     if m.kind == "chat":
         fail("usage", "not_a_retrieval_model")
     return {**m.profile["retrieval"], "max_input_tokens": m.profile["serving"]["context_tokens"], "over_limit": m.profile["serving"]["over_limit"]}
+
+
+def server_options(m: Model) -> list[str]:
+    """What llama-server needs for this kind of model, for `extra` of the sidecar. An input over the batch size is an error there."""
+    if m.runtime["dialect"] != "llama.cpp" or m.kind not in ("embed", "rerank"):
+        fail("unavailable", "runtime_cannot_be_started")
+    batch = f"--ubatch-size={m.profile['serving']['batch_tokens']}"
+    return ["--reranking", batch] if m.kind == "rerank" else ["--embeddings", f"--pooling={m.profile['retrieval']['pooling']}", batch]
+
+
+class _Asked:
+    """The gateway, but only while the registry says yes to this model."""
+
+    def __init__(self, gateway: Any, refusals: Callable[[], list[str]]) -> None:
+        self._gateway, self._refusals = gateway, refusals
+
+    async def _ask(self) -> None:
+        # It reads files and may ask the authority, so it stays off the loop.
+        if why := await asyncio.to_thread(self._refusals):
+            fail("refused", "model_not_allowed", why[0])
+
+    async def embed(self, task: Json, **call: Any) -> Json:
+        await self._ask()
+        return await self._gateway.embed(task, **call)
+
+    async def rerank(self, task: Json, **call: Any) -> Json:
+        await self._ask()
+        return await self._gateway.rerank(task, **call)
+
+
+def connect(registry: Registry, m: Model, *, gateway: Any, task: Json, clock: Callable[[], float], task_kind: str | None = None) -> tuple[Any, Json]:
+    """(port, settings) for create_retriever(): an embedder or a reranker, and the threshold that a person qualified.
+
+    task_kind: what the model is qualified for. None is for local trials only: an admission is then enough, and no threshold is given.
+    clock: milliseconds since 1970. Call registry.verify(m) first.
+    """
+    if m.kind not in ("embed", "rerank"):
+        fail("usage", "no_port_for_this_kind")
+
+    def refusals() -> list[str]:
+        at = iso(clock())
+        return registry.run_refusals(m, at) if task_kind is None else registry.qualification(m, task_kind, at)[1]
+
+    if why := refusals():
+        fail("refused", "model_not_allowed", why[0])
+    # Both ports of one search count their attempts from 0, so each gets a task of its own.
+    own = {**task, "task_id": f"{task['task_id']}.{m.kind}", "model_id": m.id, "model_digest": m.digest}
+    p, asked = pin(m), _Asked(gateway, refusals)
+    limits = {} if task_kind is None else {k: v for k, v in m.profile["retrieval"]["threshold"].items() if k in ("min_similarity", "min_rerank")}
+    names = {"model_id": p["name"], "version": p["version"], "model_digest": p["model_digest"]}
+    if m.kind == "rerank":
+        return create_reranker(gateway=asked, task=own, **names), limits
+    return create_embedder(gateway=asked, task=own, **names, dim=p["dim"], query_prefix=m.profile["retrieval"]["query_prefix"]), limits
