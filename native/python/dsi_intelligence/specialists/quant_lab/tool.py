@@ -33,7 +33,8 @@ def summary(experiment: Mapping[str, Any], model: str) -> tuple[Json, Json]:
     figures = {
         "candidate_error": _text(r[measure]), "baseline_error": _text(experiment["models"][best][measure]),
         "gain": _text(gain["mean"]), "gain_low": _text(gain["low"]), "gain_high": _text(gain["high"])}
-    output = {"experiment": experiment["family"], "candidate": model, "baseline": best, "measure": measure, "verdict": r["verdict"], **figures}
+    output = {"experiment": experiment["family"], "candidate": model, "baseline": best, "measure": measure, "verdict": r["verdict"],
+              "survivorship": experiment["survivorship"]["status"], **figures}
     return output, dict.fromkeys(figures, "(research estimate)")
 
 
@@ -48,9 +49,12 @@ def lab_tool(experiments: Sequence[Mapping[str, Any]]) -> DomainTools:
         if e is not None and digest({k: v for k, v in e.items() if k != "digest"}) != e["digest"]:
             fail("drift", "experiment_altered")
         output, units = summary(e, str(request["inputs"].get("model"))) if e is not None else (None, {})
+        # Without a cohort nobody knows who is missing, so the figures are not the whole answer.
+        checked = e is None or e["survivorship"]["status"] == "checked"
+        status, reason = ("unknown", "experiment_not_found") if output is None else ("ok", None) if checked else ("partial", "survivorship_unchecked")
         return {
             "schema": RECEIPT, "method": METHOD, "engine": {"name": "quant-lab", "version": "1", "build_digest": build_digest()},
-            "request_digest": digest(request), "status": "ok" if output else "unknown", "reason": None if output else "experiment_not_found",
+            "request_digest": digest(request), "status": status, "reason": reason,
             "output": output, "units": units,
             "notes": [], "basis": "observed", "origin": None, "output_digest": digest(output) if output else None, "synthetic": e is None or e["synthetic"],
         }

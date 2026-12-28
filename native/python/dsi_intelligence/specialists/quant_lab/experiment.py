@@ -12,6 +12,7 @@ from typing import Any
 
 from ...core.canonical import digest
 from ...core.errors import fail
+from .cohort import UNCHECKED, compare, read_cohort
 from .features import Example, build, check_manifest
 from .metrics import (
     alarm,
@@ -41,6 +42,7 @@ NOTICE = "Research only. An estimate on made-up data, and no score, advice or pr
 #: What a run on real data needs. None of it exists, so such a run is refused.
 REQUIREMENTS = (
     "An approved dataset manifest with purpose research, the rights of each source, and point-in-time rows (#212)",
+    "A cohort list from another source than the rows: every entity with its start, its end and when each was known",
     "A signed approval of the owner that names the manifest digest, the features, the label, the models and the limits of the run",
     "A holdout that the independent evaluator keeps and that this package never reads (#220)",
     "Costs of a false alarm and a miss for each family, set by a person",
@@ -54,10 +56,19 @@ def refuse_real_run(manifest: Mapping[str, Any]) -> None:
 
 
 def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
-    """data: {family, seed, rows, manifest, times, until, costs}, as synthetic.dataset() gives it."""
+    """data: {family, seed, rows, manifest, times, until, costs, cohort}, as synthetic.dataset() gives it.
+
+    Without a cohort the run goes on, and the result and its card say `survivorship_unchecked`.
+    """
     manifest = check_manifest(data["manifest"])
     refuse_real_run(manifest)
     examples, left_out = build(manifest, data["rows"], data["times"], until=data["until"])
+    cohort, survivorship, data = None, UNCHECKED, {**data, "ended": None}
+    if data.get("cohort") is not None:
+        cohort = read_cohort(data["cohort"])
+        span = manifest["label"]["horizon_seconds"] * 1000
+        examples, survivorship = compare(cohort, examples, {r["entity"] for r in data["rows"]}, data["times"], span=span, until=data["until"])
+        data["ended"] = cohort.ended(data["until"])
     embargo = 0
     parts = walk_forward(examples, folds=folds, min_train=MIN_TRAIN, embargo_ms=embargo)
     found = leaks(parts)
@@ -73,7 +84,7 @@ def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
             "kind": "walk_forward", "folds": [
                 {"train": len(f.train), "test": len(f.test), "test_starts_at_ms": f.start, "dropped": f.dropped} for f in parts],
             "embargo_ms": embargo, "leaks": found},
-        "examples": len(examples), "left_out": left_out, "missing": _gaps(examples), **results,
+        "examples": len(examples), "left_out": left_out, "survivorship": survivorship, "missing": _gaps(examples), **results,
         "drift": [drift(f.train, f.test) for f in parts],
     }
     body = rounded({**body, "model_card": _card(body, manifest, data)})
@@ -116,7 +127,7 @@ def _classes(parts: Sequence[Fold], label: Json, data: Mapping[str, Any]) -> Jso
         loss[model.name] = [(e.group, brier(p, e.y)) for e, p in said]
         runs[model.name] = {**_class_report(said, classes), "steps": model.steps * len(parts), "alarms": _sum_costs(costs), "thresholds": thresholds}
     never = _sum_costs([cost_at([0.0] * len(f.test), [e.y != normal for e in f.test], 1.1, data["costs"]) for f in parts])
-    return _compared(runs, loss, "brier", data) | {
+    return _compared(runs, loss, "brier", data, parts) | {
         "class_share": {c: sum(e.y == c for f in parts for e in f.test) / sum(len(f.test) for f in parts) for c in classes},
         "costs": data["costs"], "cost_without_any_alarm": never["cost"]}
 
@@ -167,13 +178,13 @@ def _numbers(parts: Sequence[Fold], label: Json, data: Mapping[str, Any]) -> Jso
                 "level": LEVEL, "covered": sum(abs(e.y - q) <= w for e, q, w in known) / len(known),
                 "width": 2 * math.fsum(w for _, _, w in known) / len(known),
                 "pinball": math.fsum(pinball(e.y, q - w, low) + pinball(e.y, q + w, high) for e, q, w in known) / (2 * len(known))}}
-    return _compared(runs, loss, "mean_absolute_error", data)
+    return _compared(runs, loss, "mean_absolute_error", data, parts)
 
 
 # --- comparison -----------------------------------------------------------------------------------------------------------
 
 
-def _compared(runs: dict[str, Json], loss: Mapping[str, Sequence[tuple[str, float]]], measure: str, data: Mapping[str, Any]) -> Json:
+def _compared(runs: dict[str, Json], loss: Mapping[str, Sequence[tuple[str, float]]], measure: str, data: Mapping[str, Any], parts: Sequence[Fold]) -> Json:
     """Each model against the best baseline on the same test rows. The baselines are chosen by the test result, which favours them."""
     best = min((n for n in runs if ABOUT[n] == "baseline"), key=lambda n: (runs[n][measure], n))
     for name, r in runs.items():
@@ -181,8 +192,19 @@ def _compared(runs: dict[str, Json], loss: Mapping[str, Sequence[tuple[str, floa
         if ABOUT[name] == "candidate":
             pairs = zip(loss[best], loss[name], strict=True)
             gain = interval([(g, b - a) for (g, b), (_, a) in pairs], seed=f"{data['family']}/{data['seed']}/{name}")
-        r |= {"kind": ABOUT[name], "gain_over_best_baseline": gain, "verdict": _verdict(ABOUT[name], name, best, gain)}
+        r |= {"kind": ABOUT[name], "gain_over_best_baseline": gain, "verdict": _verdict(ABOUT[name], name, best, gain),
+              "ended_and_living": _apart(loss[name], data["ended"], parts)}
     return {"measure": measure, "best_baseline": best, "models": runs}
+
+
+def _apart(loss: Sequence[tuple[str, float]], ended: set[str] | None, parts: Sequence[Fold]) -> Json | None:
+    """The same measure for entities that ended and for the others. A mean over both can hide that a model fails on one side."""
+    if ended is None:
+        return None
+    sides: dict[str, list[float]] = {"ended": [], "living": []}
+    for e, (_, x) in zip((e for f in parts for e in f.test), loss, strict=True):
+        sides["ended" if e.entity in ended else "living"].append(x)
+    return {k: {"n": len(v), "error": math.fsum(v) / len(v) if v else None} for k, v in sides.items()}
 
 
 def _card(body: Json, manifest: Json, data: Mapping[str, Any]) -> Json:
@@ -191,6 +213,7 @@ def _card(body: Json, manifest: Json, data: Mapping[str, Any]) -> Json:
         "intended_use": "Trying out methods on made-up data", "not_for": ["scores", "grades", "advice", "alerts", "releases", "real protocols"],
         "data": {"id": manifest["id"], "version": manifest["version"], "rights": manifest["rights"], "seed": data["seed"], "synthetic": True},
         "label": manifest["label"], "features": [f["name"] for f in manifest["features"]], "features_that_moved": moved,
+        "survivorship": body["survivorship"]["status"],
         "training": "Fits inside this run only. No weights are stored, and no pretrained model is used.",
         "limits": ["The data follows invented rules, so a good result says nothing about real data.",
                    "Rows of one entity depend on each other. The interval draws whole groups and is still too narrow.",
