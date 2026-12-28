@@ -50,7 +50,7 @@ Items stay on one side when they share a source or an ancestor, a text, a family
 
 ## Use
 
-`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. `approve_use()` needs a decision of another person for exactly this manifest, purpose and audience. `take_snapshot()` does both itself and then writes the content, with the same bytes every time.
+`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. `approve_use()` needs a decision of another person for exactly this manifest, purpose and audience. `take_snapshot()` does both itself and then writes the content, with the same bytes every time. `check_snapshot()` refuses a snapshot from a simulated approval, unless a test asks for one.
 
 After a withdrawal, `dataset_impact()` lists what ends. An index, a feature table, an adapter and a reranker are purged. An evaluation result, a threshold and a report become stale. It only names them: the owner of each store removes them.
 

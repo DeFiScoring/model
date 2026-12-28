@@ -37,11 +37,19 @@ def take_snapshot(
     return {"data": data, "receipt": {**receipt, "digest": digest(receipt)}}
 
 
-def check_snapshot(data: bytes, receipt: Any, manifest: Any) -> None:
-    """Whether a file is still the snapshot of this manifest. It does not say that the use is still allowed."""
+def check_snapshot(data: bytes, receipt: Any, manifest: Any, *, simulated: bool = False) -> None:
+    """Whether a file is still the snapshot of this manifest. It does not say that the use is still allowed.
+
+    A snapshot from a simulated approval is refused, unless the caller asks for one with simulated=True, for tests.
+    """
     m = check_dataset(manifest)
     if not isinstance(receipt, dict) or digest({k: v for k, v in receipt.items() if k != "digest"}) != receipt.get("digest"):
         refuse("snapshot_receipt_changed")
+    permit = receipt.get("permit")
+    if not isinstance(permit, dict) or not isinstance(permit.get("authenticated"), bool):
+        refuse("snapshot_receipt_changed", "permit")
+    if permit["authenticated"] is False and simulated is not True:
+        refuse("snapshot_not_authenticated")
     if receipt["manifest_digest"] != m["digest"] or sha256(data) != receipt["sha256"]:
         refuse("snapshot_changed")
     if [loads(line)["id"] for line in data.splitlines()] != [x["id"] for x in m["items"]]:

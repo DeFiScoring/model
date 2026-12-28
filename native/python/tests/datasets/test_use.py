@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 import pytest
@@ -156,10 +157,16 @@ def test_a_snapshot_is_the_same_file_every_time_and_any_change_shows() -> None:
     assert s == take_snapshot(m, ms[::-1], _decision(m), **given)
     lines = [loads(x) for x in s["data"].splitlines()]
     assert lines[0]["text"] == ms[0]["text"] and lines[1]["values"] == {"price": None} and lines[1]["missing"] == {"price": "feed was down"}
-    check_snapshot(s["data"], s["receipt"], m)
-    assert code(lambda: check_snapshot(s["data"] + b"{}\n", s["receipt"], m)) == "snapshot_changed"
-    assert code(lambda: check_snapshot(s["data"], {**s["receipt"], "items": 9}, m)) == "snapshot_receipt_changed"
-    assert code(lambda: check_snapshot(s["data"], s["receipt"], build(ms[:1], purpose="research")["manifest"])) == "snapshot_changed"
+    assert code(lambda: check_snapshot(s["data"], s["receipt"], m)) == "snapshot_not_authenticated", "a simulated approval is no approval"
+    check = partial(check_snapshot, simulated=True)
+    check(s["data"], s["receipt"], m)
+    real = take_snapshot(m, ms, {"decision": _decision(m)}, **{**given, "simulated": False, "authenticate": lambda envelope, _: envelope["decision"]})
+    check_snapshot(real["data"], real["receipt"], m)
+    bare = {k: v for k, v in real["receipt"].items() if k not in ("digest", "permit")}
+    assert code(lambda: check(real["data"], {**bare, "digest": digest(bare)}, m)) == "snapshot_receipt_changed"
+    assert code(lambda: check(s["data"] + b"{}\n", s["receipt"], m)) == "snapshot_changed"
+    assert code(lambda: check(s["data"], {**s["receipt"], "items": 9}, m)) == "snapshot_receipt_changed"
+    assert code(lambda: check(s["data"], s["receipt"], build(ms[:1], purpose="research")["manifest"])) == "snapshot_changed"
     assert code(lambda: take_snapshot(m, ms, _decision(m), **{**given, "withdrawn": ["doc.a"]})) == "dataset_not_usable"
     changed = [{**ms[0], "text": "another text"}, ms[1]]
     assert code(lambda: take_snapshot(m, changed, _decision(m), **given)) == "material_changed"
