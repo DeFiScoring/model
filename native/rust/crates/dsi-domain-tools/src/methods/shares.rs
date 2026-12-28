@@ -1,5 +1,5 @@
 //! Shares of vaults and staking pools: `dsi-risk`.
-use super::{Context, Outcome, input, whole};
+use super::{Context, Outcome, input, stated, whole};
 use dsi_finance::u256::U256;
 use dsi_replay::Result;
 use dsi_risk::mechanics::shares::{self, Vault};
@@ -24,6 +24,7 @@ struct Plain {
 }
 pub(crate) fn vault(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Plain = input(v)?;
+    stated(&v["vault"], &["offset"])?;
     whole(&match q.step {
         Step::Deposit => q.vault.deposit(q.amount)?,
         Step::Mint => q.vault.mint(q.amount)?,
@@ -44,6 +45,7 @@ struct WithFees {
 }
 pub(crate) fn vault_with_fees(_: &Context, v: &Value) -> Result<Outcome> {
     let q: WithFees = input(v)?;
+    stated(&v["vault"], &["offset"])?;
     let vault = FeeVault::new(q.vault, q.entry_fee_bps, q.exit_fee_bps, q.cash)?;
     whole(&match q.step {
         Step::Deposit => vault.deposit(q.amount)?,

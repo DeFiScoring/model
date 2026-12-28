@@ -9,8 +9,17 @@ use serde_json::{Value, json};
 /// Name of the receipt.
 pub const RECEIPT: &str = "dsi.domain-receipt/1";
 /// Reasons of the engines that mean: the input is right, and there is still no number for it.
-const NO_NUMBER: [&str; 8] =
-    ["u256_overflow", "u256_underflow", "missing_price", "price_required", "quote_is_zero", "scale_below_one", "liabilities_required", "nothing_held"];
+const NO_NUMBER: [&str; 9] = [
+    "u64_overflow",
+    "u256_overflow",
+    "u256_underflow",
+    "missing_price",
+    "price_required",
+    "quote_is_zero",
+    "scale_below_one",
+    "liabilities_required",
+    "nothing_held",
+];
 
 /// Which program calculated. Both are the same for the same binary.
 #[derive(Clone, Debug, PartialEq, Eq)]

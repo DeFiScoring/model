@@ -97,7 +97,7 @@ fn renamed(family: &str, r: &Value) -> Value {
 /// The one family that needs two methods and a division.
 fn exposure(q: &Value) -> Value {
     let list = q["holdings"].as_array().unwrap();
-    let held = |h: &Value| json!({ "holder": "one", "asset": h["group"], "value": h["value"] });
+    let held = |h: &Value| json!({ "holder": "one", "asset": h["group"], "value": h["value"], "backs": null });
     let Ok(look) = run("exposure.look_through", json!({ "holdings": list.iter().map(held).collect::<Vec<_>>(), "wraps": {} })) else {
         return json!({ "status": "unknown" });
     };

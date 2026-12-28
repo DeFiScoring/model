@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 /// Name of [`leverage`].
 pub const LEVERAGE: &str = "leverage/1";
+/// Name of [`recursive`].
+pub const RECURSIVE: &str = "recursive-borrowing/1";
 /// Name of [`liquidation_price`].
 pub const LIQUIDATION_PRICE: &str = "liquidation-price/1";
 /// More than any token has.
@@ -43,6 +45,78 @@ pub fn leverage(collateral_value: &Rat, debt_value: &Rat, ltv: &Rat) -> Result<L
         leverage: if equity.is_positive() { Some(collateral_value.div(&equity)?) } else { None },
         solvent: !equity.is_negative(),
         max_loop_leverage: Rat::one().div(&rest).ok(),
+        equity,
+    })
+}
+
+/// Most rounds of [`recursive`]. The part that a further round adds is then far below one unit for any usual loan.
+pub const MAX_ROUNDS: u32 = 64;
+/// How a position is built by borrowing against the last purchase, again and again.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loop {
+    /// Value that the owner brings.
+    pub equity: Rat,
+    /// What is borrowed for one unit of each new deposit.
+    pub borrow_fraction: Rat,
+    /// How often something is borrowed.
+    pub rounds: u32,
+    /// The part of each loan that is lost when it is turned into collateral: fee and slippage.
+    pub conversion_loss: Rat,
+    /// The part of the collateral that counts before liquidation.
+    pub liquidation_threshold: Rat,
+}
+/// The finished position, in values at the prices of its construction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Looped {
+    /// All that was deposited.
+    pub collateral: Rat,
+    /// All that was borrowed.
+    pub debt: Rat,
+    /// What was lost on the way.
+    pub lost: Rat,
+    /// Collateral minus debt.
+    pub equity: Rat,
+    /// Collateral over equity.
+    pub leverage: Rat,
+    /// What the leverage approaches with more and more rounds.
+    pub leverage_limit: Rat,
+    /// Collateral times threshold over debt. `None` without debt.
+    pub health_factor: Option<Rat>,
+    /// The part that the collateral can lose against the debt until the health factor is one. Below zero it is already
+    /// lower. `None` without debt.
+    pub price_fall_to_liquidation: Option<Rat>,
+}
+/// Builds the position round by round. No interest, no caps and no change of prices.
+///
+/// # Errors
+/// Without equity, with a part that is not below one, and with more than [`MAX_ROUNDS`] rounds.
+pub fn recursive(l: &Loop) -> Result<Looped> {
+    let below_one = |x: &Rat| !x.is_negative() && x < &Rat::one();
+    need(l.equity.is_positive(), "equity_required")?;
+    need(below_one(&l.borrow_fraction) && below_one(&l.conversion_loss), "fraction_below_one")?;
+    need(l.liquidation_threshold.is_positive() && one_or_less(&l.liquidation_threshold), "fraction_between_0_and_1")?;
+    need(l.rounds <= MAX_ROUNDS, "too_many_rounds")?;
+    let kept = &Rat::one() - &l.conversion_loss;
+    let (mut collateral, mut debt, mut last) = (l.equity.clone(), Rat::zero(), l.equity.clone());
+    for _ in 0..l.rounds {
+        let loan = &last * &l.borrow_fraction;
+        last = &loan * &kept;
+        debt = &debt + &loan;
+        collateral = &collateral + &last;
+    }
+    let equity = &collateral - &debt;
+    let counts = &collateral * &l.liquidation_threshold;
+    let fall = debt.is_positive().then(|| debt.div(&counts)).transpose()?.map(|x| &Rat::one() - &x);
+    Ok(Looped {
+        leverage: collateral.div(&equity)?,
+        // The loss makes collateral and equity smaller by the same part, so it is not in here.
+        leverage_limit: Rat::one().div(&(&Rat::one() - &l.borrow_fraction))?,
+        health_factor: debt.is_positive().then(|| counts.div(&debt)).transpose()?,
+        price_fall_to_liquidation: fall,
+        lost: &debt * &l.conversion_loss,
+        collateral,
+        debt,
         equity,
     })
 }

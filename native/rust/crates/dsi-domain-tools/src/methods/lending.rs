@@ -1,10 +1,13 @@
 //! Accounts of lending protocols: `dsi-finance`.
 use super::{Context, Outcome, input, whole};
+use dsi_finance::aave_rates;
 use dsi_finance::boundary::{Boundary, LowestPrice, liquidation_price};
 use dsi_finance::comet::{self, Asset, Base, Borrower, Curve};
+use dsi_finance::interest;
 use dsi_finance::morpho::{self, Holding, Market, Part};
 use dsi_finance::morpho_oracle::{self, Feed};
 use dsi_finance::position::reconstruct;
+use dsi_finance::release::aave;
 use dsi_finance::seizure;
 use dsi_finance::u256::U256;
 use dsi_replay::{Error, Result};
@@ -17,8 +20,33 @@ struct Accounts {
     release: String,
     snapshot: Value,
 }
+/// The fields of a snapshot. The engine ignores any other one, and a caller who states an efficiency mode has to hear that it
+/// does not count.
+const SNAPSHOT: [&str; 5] = ["schema", "as_of", "base_currency", "max_price_age_seconds", "accounts"];
+const LEG: [&str; 10] =
+    ["leg_id", "asset", "side", "decimals", "scaled_balance", "index_ray", "price", "liquidation_threshold_bps", "ltv_bps", "enabled_as_collateral"];
+const PRICE: [&str; 6] = ["status", "value", "observed_at", "known_at", "source_id", "reason"];
+fn only(v: &Value, known: &[&str]) -> Result<()> {
+    let ok = v.as_object().is_some_and(|m| m.keys().all(|k| known.contains(&k.as_str())));
+    if ok { Ok(()) } else { Err(Error::usage("input_malformed")) }
+}
+fn no_unknown_field(snapshot: &Value) -> Result<()> {
+    only(snapshot, &SNAPSHOT)?;
+    only(&snapshot["base_currency"], &["symbol", "decimals"])?;
+    for a in snapshot["accounts"].as_array().into_iter().flatten() {
+        only(a, &["account_id", "legs"])?;
+        for l in a["legs"].as_array().into_iter().flatten() {
+            only(l, &LEG)?;
+            if !l["price"].is_null() {
+                only(&l["price"], &PRICE)?;
+            }
+        }
+    }
+    Ok(())
+}
 pub(crate) fn aave_accounts(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Accounts = input(v)?;
+    no_unknown_field(&q.snapshot)?;
     if q.snapshot["as_of"] != c.as_of.as_str() {
         return Err(Error::usage("snapshot_of_another_time"));
     }
@@ -99,9 +127,11 @@ struct Accrual {
     borrow_curve: Rates,
     seconds: u32,
 }
+const fn curve(r: &Rates) -> Curve {
+    Curve { base: r.base, low: r.low, high: r.high, kink: r.kink }
+}
 pub(crate) fn comet_accrue(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Accrual = input(v)?;
-    let curve = |r: &Rates| Curve { base: r.base, low: r.low, high: r.high, kink: r.kink };
     let m = comet::Market {
         supply_index: q.supply_index,
         borrow_index: q.borrow_index,
@@ -112,6 +142,45 @@ pub(crate) fn comet_accrue(_: &Context, v: &Value) -> Result<Outcome> {
     };
     let after = comet::accrue(&m, q.seconds.into())?;
     Ok(Outcome::Calculated(json!({ "utilization": comet::rates(&m)?.0, "supply_index": after.supply_index, "borrow_index": after.borrow_index })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Utilized {
+    supply_index: U256,
+    borrow_index: U256,
+    supply_principal: U256,
+    borrow_principal: U256,
+    supply_curve: Rates,
+    borrow_curve: Rates,
+}
+pub(crate) fn comet_rates(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Utilized = input(v)?;
+    let (utilization, supply, borrow) = comet::rates(&comet::Market {
+        supply_index: q.supply_index,
+        borrow_index: q.borrow_index,
+        supply_base: q.supply_principal,
+        borrow_base: q.borrow_principal,
+        supply: curve(&q.supply_curve),
+        borrow: curve(&q.borrow_curve),
+    })?;
+    Ok(Outcome::Calculated(json!({ "utilization": utilization, "supply_rate": supply, "borrow_rate": borrow })))
+}
+
+pub(crate) fn aave_rates(_: &Context, v: &Value) -> Result<Outcome> {
+    whole(&aave_rates::rates(&input(v)?)?)
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Growth {
+    release: String,
+    annual_rate: U256,
+    seconds: u64,
+}
+pub(crate) fn aave_interest(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Growth = input(v)?;
+    let how = aave(&q.release)?.compounding;
+    Ok(Outcome::Calculated(json!({ "linear": interest::linear(q.annual_rate, q.seconds)?, "compound": interest::compound(q.annual_rate, q.seconds, how)? })))
 }
 
 #[derive(Deserialize)]

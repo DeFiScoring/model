@@ -1,20 +1,28 @@
-//! What one liquidation call on Aave v3.3 or v3.4 repays and seizes.
+//! What one liquidation call on Aave v3.3 to v3.6 repays and seizes.
 //!
 //! The rules are in the v3.3 release notes. At most half of the whole debt is repaid, unless the health factor is at or below
 //! 0.95, or the collateral or the debt of this pair is worth less than 2000 units of the base currency. What is left on both
 //! sides afterwards has to be worth 1000, or nothing may be left on one of them. Percentages are rounded half up and amounts down.
 //! The arithmetic is written from these rules, and no contract code is copied.
 //!
-//! From v3.5 the rounding of a seizure is different and nobody here has read it, so a later release gets no answer.
+//! v3.5 and v3.6 round for the protocol in two places: the value of a debt goes up, and so does the debt that all collateral
+//! pays for. Both were read in the source of these releases. Nobody here has read the seizure of v3.7, so it gets no answer.
+//!
+//! The amounts are those of the call. A token then stores them as shares and can round once more, by the last unit. When the
+//! last collateral of a borrower goes, the contract also writes off the debt that is left.
 use crate::release::aave;
-use crate::u256::{BPS, Direction::HalfUp, U256, WAD, mul_div};
+use crate::u256::{
+    BPS,
+    Direction::{self, Ceil, HalfUp},
+    U256, WAD, mul_div,
+};
 use dsi_replay::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 /// Name of the calculation.
 pub const METHOD: &str = "aave-seizure/1";
 /// The releases whose rule is known.
-pub const RELEASES: [&str; 2] = ["aave-v3.3", "aave-v3.4"];
+pub const RELEASES: [&str; 4] = ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6"];
 
 const HALF: U256 = U256::new(5_000);
 /// Below this value of one side, everything may be repaid. In whole units of the base currency.
@@ -106,8 +114,8 @@ pub enum Outcome {
 fn percent(x: U256, bps: U256) -> Result<U256> {
     mul_div(x, bps, BPS, HalfUp)
 }
-fn per_percent(x: U256, bps: U256) -> Result<U256> {
-    mul_div(x, BPS, bps, HalfUp)
+fn per_percent(x: U256, bps: U256, direction: Direction) -> Result<U256> {
+    mul_div(x, BPS, bps, direction)
 }
 fn price(p: Option<U256>) -> Result<U256> {
     p.filter(|p| !p.is_zero()).ok_or(Error::usage("missing_price"))
@@ -119,7 +127,7 @@ fn price(p: Option<U256>) -> Result<U256> {
 /// For a release whose rule was not read, parameters that no reserve can have, a price that is missing or zero, and a
 /// product that does not fit in 256 bits, where the contract reverts as well.
 pub fn seizure(c: &Call) -> Result<Outcome> {
-    aave(&c.release)?;
+    let rules = aave(&c.release)?;
     if !RELEASES.contains(&c.release.as_str()) {
         return Err(Error::usage("unsupported_release").with(&c.release));
     }
@@ -138,10 +146,11 @@ pub fn seizure(c: &Call) -> Result<Outcome> {
     }
     let (one_held, one_owed) = (U256::ten_to(c.collateral.decimals)?, U256::ten_to(c.debt.decimals)?);
     let base = |units: U256, price: U256, one: U256| units.times(price)?.over(one);
+    let base_owed = |units: U256| mul_div(units, p_owed, one_owed, rules.debt_value);
     let whole = |n: u128| U256::ten_to(c.base_decimals)?.times(U256::new(n));
 
     // The contract values both sides in every call, and reverts when one does not fit.
-    let (small, held_base, owed_base) = (whole(SMALL)?, base(held, p_held, one_held)?, base(owed, p_owed, one_owed)?);
+    let (small, held_base, owed_base) = (whole(SMALL)?, base(held, p_held, one_held)?, base_owed(owed)?);
     let close_to_one = c.health_factor_wad > U256::new(950_000_000_000_000_000);
     let mut most = owed;
     if close_to_one && owed_base >= small && held_base >= small {
@@ -157,15 +166,15 @@ pub fn seizure(c: &Call) -> Result<Outcome> {
     let (seized, repaid) = if wanted > held {
         // All collateral goes, and it pays for less debt.
         let pays = p_held.times(held)?.times(one_owed)?.over(p_owed.times(one_held)?)?;
-        (held, per_percent(pays, bonus)?)
+        (held, per_percent(pays, bonus, if rules.directed_changes { Ceil } else { HalfUp })?)
     } else {
         (wanted, offered)
     };
-    let protocol_fee = percent(seized.minus(per_percent(seized, bonus)?)?, fee)?;
+    let protocol_fee = percent(seized.minus(per_percent(seized, bonus, HalfUp)?)?, fee)?;
     let (debt_left, collateral_left) = (owed.minus(repaid)?, held.minus(seized)?);
     if !debt_left.is_zero() && !collateral_left.is_zero() {
         let dust = whole(DUST)?;
-        if base(debt_left, p_owed, one_owed)? < dust || base(collateral_left, p_held, one_held)? < dust {
+        if base_owed(debt_left)? < dust || base(collateral_left, p_held, one_held)? < dust {
             return Ok(Outcome::MustNotLeaveDust);
         }
     }

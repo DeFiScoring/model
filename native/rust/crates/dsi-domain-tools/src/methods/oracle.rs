@@ -1,5 +1,6 @@
 //! Prices as a contract reads them: `dsi-risk`. The moment of the reading is the one of the question.
 use super::{Context, Outcome, input, json, whole};
+use dsi_replay::rational::Rat;
 use dsi_replay::{Error, Result};
 use dsi_risk::mechanics::oracle::{self, Leg, Reading};
 use num_bigint::BigInt;
@@ -69,5 +70,35 @@ pub(crate) fn composed(c: &Context, v: &Value) -> Result<Outcome> {
         "fresh" => Outcome::Calculated(out),
         "stale" => Outcome::Partial(out, "price_stale"),
         _ => Outcome::Abstained("price_unusable"),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Compared {
+    id: String,
+    /// `null` when nobody knows where the feed gets its numbers.
+    #[serde(deserialize_with = "Option::deserialize")]
+    upstream: Option<String>,
+    decimals: u32,
+    feed: Feed,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Feeds {
+    feeds: Vec<Compared>,
+    limit: Rat,
+}
+pub(crate) fn deviation(c: &Context, v: &Value) -> Result<Outcome> {
+    let q: Feeds = input(v)?;
+    let one = |f: &Compared| Ok(oracle::Quote { id: f.id.clone(), upstream: f.upstream.clone(), decimals: f.decimals, reading: read(c, &f.feed)? });
+    let out = oracle::deviation(&q.feeds.iter().map(one).collect::<Result<Vec<_>>>()?, &q.limit)?;
+    // Two feeds with one upstream settle `independent`, but the list of upstreams still lacks the unknown one.
+    let unknown = q.feeds.iter().any(|f| f.upstream.is_none());
+    Ok(match (&out.spread, out.left_out.is_empty(), unknown) {
+        (None, ..) => Outcome::Abstained("fewer_than_two_prices"),
+        (_, false, _) => Outcome::Partial(json(&out)?, "price_not_usable"),
+        (_, _, true) => Outcome::Partial(json(&out)?, "upstream_unknown"),
+        _ => return whole(&out),
     })
 }
