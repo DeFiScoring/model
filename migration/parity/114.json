@@ -1,0 +1,140 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 114,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "policy/capabilities/approval.mjs": "1b42c2bb4760b02e944dd2f533c9c2f55290ae13",
+        "policy/capabilities/paths.mjs": "cb49d306fdab3fdac9c711ed408a9f7b6fabfe7e",
+        "policy/capabilities/policy.mjs": "f775c0b8f3e0cc73fe04b6f78aaca1a25fe40cd9",
+        "policy/capabilities/redaction.mjs": "d3fe6e9786c537f262a997b5b386bafb31e06093",
+        "policy/capabilities/shapes.mjs": "a99eb37e9b4829c0279b692e73d29c026ae83a81",
+        "policy/capabilities/untrusted.mjs": "3f0f6384f4b898c660dc60fb49dcee83b4fa79cd",
+        "src/authority/decision.mjs": "8be575669246f3308f2b1aa154fe64e9a912d1d8",
+        "src/authority/denials.mjs": "8930a0b9e088bacada191e88f4707f8c8ceaa495",
+        "src/authority/envelope.mjs": "244dc1217e5c8ed28c4c3361c5df80feba50c0ba",
+        "src/authority/trust-policy.mjs": "74359722a6bcdd906c65b3bb686f86a7d8cec7c7",
+        "test/authority/decision.test.mjs": "ff6a265f6dbc768becbe5971b0a2d6ceee1ea66a",
+        "test/authority/denials.test.mjs": "13ab3c91c94449638f298922204f36609df74387",
+        "test/authority/hostile.test.mjs": "2aa405115eeb9301a6423463d0e2f89d5d617767",
+        "test/capabilities/untrusted.test.mjs": "d39d1ea6056d7cd1600751afb220021a6c5497e1"
+      },
+      "native": [
+        "native/rust/crates/dsi-policy/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-policy/tests/rules.rs",
+        "native/rust/crates/dsi-policy/tests/vectors.rs",
+        "native/rust/crates/dsi-authority/tests/broker.rs",
+        "native/rust/crates/dsi-authority/tests/ledger.rs"
+      ],
+      "differences": [
+        "See the differences in migration/security/authority/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "policy/capabilities/authority.mjs": "2372ea08ae504e61f5420b901a53435251210f9f",
+        "policy/capabilities/broker.mjs": "e281ddbc84892b70d78b285b81da69902704bc6d",
+        "policy/capabilities/side-files.mjs": "e53dd1d7fe8eb2dffc3a4c4d075525decd53a92a",
+        "src/authority/adapters.mjs": "517578003b118fcdcabad5bc793fb68de2989260",
+        "src/authority/command.mjs": "03d1b6c17e1e2cf8257fdc83c8fde3527e0375e5",
+        "src/authority/ledger.mjs": "d7b1d0f9ccd5f11f543f072622e6615601a80013",
+        "test/authority/ledger.test.mjs": "3ba413273abe5f2e92c7b4516839677e537415d0",
+        "test/authority/operator.test.mjs": "2f8634cbfc51b864461a321d0d8112fdd8c4a608",
+        "test/authority/services.test.mjs": "a2606e858e0a1b5f4b6daffab8603158c063362f",
+        "test/authority/fixtures/contention.mjs": "4c4c29dde2f2f6559ede84dd0fb8fd4d1ccd044c",
+        "test/authority/fixtures/crash.mjs": "bfa271e67d1a08b0bceb97971f2c2f9fa98feef1",
+        "test/authority/fixtures/kit.mjs": "2637cd98258fc3451f1807c63601816192cdabb1",
+        "test/capabilities/broker.test.mjs": "990078e53aee4879f9d529c2e24478092c3e2929",
+        "test/capabilities/clock.test.mjs": "5d7a5ebda2a888b5df73ae79d95f504eed80bfae",
+        "test/capabilities/queue.test.mjs": "cffa1752fa7352a10ff14fe6180c77b021f11e46",
+        "test/capabilities/revocation.test.mjs": "d0d7dc63c7e0869b460811cf15119196234683d6",
+        "test/capabilities/stop.test.mjs": "2bb4a849afd22b94e07f17bf89f33c2e40798f4d",
+        "test/capabilities/supply.test.mjs": "a39d3a77ba35819f4b23f4dec485f70184854f39",
+        "test/capabilities/tamper.test.mjs": "5e7330bfb8f0022f6742cc93ff2979be2f489637",
+        "test/capabilities/threats.test.mjs": "fb5caf2c47d3371a5f4bc6c1deda799a0b0ac5b4",
+        "test/capabilities/fixtures/broker-harness.mjs": "c3ae4536a7c41fa6f70f6bac1639bb7992770a91",
+        "test/capabilities/fixtures/contend.mjs": "70b75b1a0f5c722e5b53b6b06b8f4a19bd872b3f",
+        "test/capabilities/fixtures/scale.mjs": "7b339d69ccac2374790c9e4fcb4e7f4d7b635a79"
+      },
+      "native": [
+        "native/rust/crates/dsi-authority/src/",
+        "native/rust/crates/dsi-review/src/office.rs",
+        "native/rust/crates/dsi-review/src/submit.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-authority/tests/broker.rs",
+        "native/rust/crates/dsi-authority/tests/ledger.rs",
+        "native/rust/crates/dsi-authority/tests/processes.rs",
+        "native/rust/crates/dsi-authority/tests/service.rs",
+        "native/rust/crates/dsi-authority/tests/withdrawal.rs",
+        "native/rust/crates/dsi-authority/src/store_tests.rs",
+        "native/rust/crates/dsi-review/tests/submit.rs"
+      ],
+      "differences": [
+        "See the differences in migration/security/authority/README.md.",
+        "The part of adapters.mjs that submits a patch is in dsi-review.",
+        "A file with two meanings, such as one name twice, is refused as file_is_not_json. The reason is in the detail."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/authority/integration.test.mjs": "cd365e540f5bce618a0be31352a450eda5027cf8",
+        "test/authority/programme.test.mjs": "aa8eea07b4343d5a8d5d7d2c66adc19ec5926449",
+        "test/authority/release.test.mjs": "73714e75f2d0768bba19b8abb2b79430e6171b8c"
+      },
+      "native": [
+        "native/rust/crates/dsi-authority/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-authority/tests/ledger.rs",
+        "native/rust/crates/dsi-authority/tests/withdrawal.rs"
+      ],
+      "differences": [
+        "The parts of these files that drive a Python service are ported in native/python/tests/approvals/ (#117, #118): test_a_signed_admission_is_written_once_and_its_record_can_be_released, test_a_service_that_never_asked_who_decided_is_not_recorded_as_signed and test_a_gap_is_closed_once_by_a_signed_review. The table in migration/security/authority/README.md names every test.",
+        "integration.test.mjs drives only services of others: the scheduler in native/go/internal/orchestration/service_test.go (#122), knowledge, memory and the hosted stub in native/python/tests/approvals/ (#117, #118, #119). They run with the real program dsi-authority."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/authority/decisions.v1.json": "716ce703a2f33b7d10e79b80c3b7051ce63ca8f6",
+        "test/authority/paths.test.mjs": "dae7ecb187b6c49d42b088440b282a6f4143be77"
+      },
+      "native": [
+        "migration/security/authority/paths.v1.json",
+        "native/rust/crates/dsi-policy/src/trust.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-authority/tests/paths.rs",
+        "native/rust/crates/dsi-authority/tests/ledger.rs"
+      ],
+      "differences": [
+        "The new list names the native files of Go, Python, Rust and TypeScript. Places that are not ported yet join it with their own pull request, because the test fails without them.",
+        "A place that takes an unchecked decision has to say why, whatever it needs. Only a stop may just do it."
+      ],
+      "review": null
+    }
+  ],
+  "stores": [
+    {
+      "path": "authority database and its anchor, at the place that the operator selects",
+      "native": [
+        "native/rust/crates/dsi-authority/src/copy.rs",
+        "native/rust/crates/dsi-recovery/src/migrate.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-recovery/tests/migrate.rs"
+      ],
+      "note": "Withdrawals, used approvals and operations survive. Leases, sessions and open approvals end on purpose, and fencing tokens only go up.",
+      "review": null
+    }
+  ]
+}

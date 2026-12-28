@@ -1,0 +1,102 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 126,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "benchmarks/hardware/cli.mjs": "c0e9d86e9134f5269d91ed99862e3e5819b85bde",
+        "benchmarks/hardware/inventory.mjs": "2b2141b5ec48f3ef1f01e38c00528c1e285e8599",
+        "benchmarks/hardware/manifest.mjs": "865d1652667718ee818988bdf7e5a3b77e906230",
+        "benchmarks/hardware/reliability.mjs": "9975dc36d68297a213f9a696705c32adeebbbc00",
+        "benchmarks/hardware/runtime.mjs": "04d081b473cd18d78431280f208d31d00af68219",
+        "benchmarks/hardware/trials.mjs": "797f4d0e6269a333e8cb21ef1d4735b2207b6eef"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/benchmarks/__main__.py",
+        "native/python/eval/dsi_eval/benchmarks/budget.py",
+        "native/python/eval/dsi_eval/benchmarks/inventory.py",
+        "native/python/eval/dsi_eval/benchmarks/reliability.py",
+        "native/python/eval/dsi_eval/benchmarks/runtime.py",
+        "native/python/eval/dsi_eval/benchmarks/served.py",
+        "native/python/eval/dsi_eval/benchmarks/sheets.py",
+        "native/python/eval/dsi_eval/benchmarks/trials.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/benchmarks/"
+      ],
+      "differences": [
+        "Two contradictory results for one attempt are no acceptance, and a stub must be marked as synthetic."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "benchmarks/scaling/cli.mjs": "58eab4685814ec2c57ecb97f22c7ee06c453c1a5",
+        "benchmarks/scaling/economics.mjs": "4400e9a900bd08b3721d1fc2828e9f0c3829ceb8",
+        "benchmarks/scaling/replay.mjs": "b744beb0719795f1f50b14a87fda21f6650fde89",
+        "benchmarks/scaling/search-child.mjs": "98a7138c03b0b96451e81b2ec10d069cbe56c27d",
+        "benchmarks/scaling/search.mjs": "79a1d40b3d1168d24baa73cb85a72d00ea574120",
+        "benchmarks/scaling/specialists.mjs": "7919d423cbf818f5591616f1440e6e4a1f8cb11d",
+        "benchmarks/scaling/stress.mjs": "bb891ae7c258818e77f5e47c6714936deb79b625",
+        "benchmarks/scaling/throughput.mjs": "974073471a318fe8b702087323bb716942d1ea9c"
+      },
+      "native": [
+        "native/python/eval/adapters/repository_search.py",
+        "native/python/eval/dsi_eval/benchmarks/__main__.py",
+        "native/python/eval/dsi_eval/benchmarks/economics.py",
+        "native/python/eval/dsi_eval/benchmarks/made_up.py",
+        "native/python/eval/dsi_eval/benchmarks/rates.py",
+        "native/python/eval/dsi_eval/benchmarks/replay.py",
+        "native/python/eval/dsi_eval/benchmarks/scaling.py",
+        "native/python/eval/dsi_eval/benchmarks/search.py",
+        "native/python/eval/dsi_eval/benchmarks/specialists.py",
+        "native/python/eval/dsi_eval/benchmarks/stress.py",
+        "native/python/eval/tests/native/test_search_bench.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/benchmarks/"
+      ],
+      "differences": [
+        "11 break-even hours of the report differ in the last digit, because fractions are exact.",
+        "Without a launcher a trial is unrun with exit code 6."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/hardware/hardware.test.mjs": "143c4150f46842c6c37b7d5513b5c77c3d19ee30"
+      },
+      "native": [
+        "native/python/eval/tests/benchmarks/test_hardware.py",
+        "native/python/eval/tests/benchmarks/test_local.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/benchmarks/test_hardware.py",
+        "native/python/eval/tests/benchmarks/test_local.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/scaling/scaling.test.mjs": "fc6fee6e9cd0def705f142556493b0f584bfadef",
+        "test/scaling/specialists.test.mjs": "d4dcc1e3c9238585c45f4f816fe26e7c23481585"
+      },
+      "native": [
+        "native/python/eval/tests/benchmarks/test_rates.py",
+        "native/python/eval/tests/benchmarks/test_scaling.py",
+        "native/python/eval/tests/benchmarks/test_specialists.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/benchmarks/test_rates.py",
+        "native/python/eval/tests/benchmarks/test_scaling.py",
+        "native/python/eval/tests/benchmarks/test_specialists.py"
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}

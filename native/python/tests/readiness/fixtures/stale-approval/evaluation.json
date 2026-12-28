@@ -1,0 +1,111 @@
+{
+ "schema": "dsi.portfolio-receipt/1",
+ "profile": "b99ec1f8fb4772f095d331f1ceed1e29c99c76b9c3679eb91bd1676ae6287a18",
+ "synthetic": false,
+ "identity": "verified",
+ "result": "completed",
+ "capability": "protocol-intelligence",
+ "candidate": "5a469266950293697ac6808e13ec2f3b68cd9c38acb87c21a8413d67d8a006a3",
+ "parts": {
+  "weights": "55c57125674007d21b5b4e71e6e1667a115beb5b653bef61019ea1b136af36b2",
+  "adapter": null,
+  "runtime": "ad09b997d9cc9430dbc76ea33f7ce9be16a5b5aabf31cbe9f29936b7750e8810",
+  "prompt": "1deea3cbcfa323cd64aee027fc56beeb6e5b874e57986bef61c8167a38f2ad72",
+  "corpus": "8eeae253767e9d0ea5ecfe7ecb2ce52eb71446f7046816e95cba3d132b88e73d",
+  "template": "487858a800356c4690bcd615a289de88cb37edf6a2a26dbb76458b325cc4bec4",
+  "tokenizer": "9c3ffb1c7594f438f90f803cd3026a0c4bcbb1a8cdac1ce285e804c76e59f28a",
+  "quantization": "b5d37da9a426392581b01f5bde0193ac15cff96e34f4ac3881ead1e03cf29690",
+  "profile": "b99ec1f8fb4772f095d331f1ceed1e29c99c76b9c3679eb91bd1676ae6287a18",
+  "tools": "ce7b5c6f0d04c045cab3347f6965f985b118e6890a95423e30ac20fe52e41533",
+  "policy": "66c393292b2a71892e4c4dc39b89eea941a554c98b6f99dd5f57dfa4e085fcea"
+ },
+ "cohort": {
+  "digest": "8b6ce8338ec201c13f974ebb70aaaaf93883cda16ae6848a98ecb12b1c6282bf",
+  "split": "heldout",
+  "cases": 160,
+  "families": 160,
+  "repeats": 2
+ },
+ "budget": {
+  "max_calls": 8,
+  "max_tokens": 32000,
+  "max_ms": 60000,
+  "context_tokens": 8192,
+  "max_cost_usd": 0
+ },
+ "gates": [
+  {
+   "metric": "accepted_task",
+   "status": "pass",
+   "target": 0.8,
+   "measured": {
+    "families": 100,
+    "families_passed": 90,
+    "cases": 100,
+    "unobserved": 0,
+    "rate": 0.9,
+    "ci95": [
+     0.85,
+     0.9
+    ]
+   }
+  },
+  {
+   "metric": "abstention_recall",
+   "status": "pass",
+   "target": 0.8,
+   "measured": {
+    "families": 40,
+    "families_passed": 38,
+    "cases": 40,
+    "unobserved": 0,
+    "rate": 0.95,
+    "ci95": [
+     0.8999999999999999,
+     0.95
+    ]
+   }
+  },
+  {
+   "metric": "needless_refusal",
+   "status": "pass",
+   "target": 0.8,
+   "measured": {
+    "families": 100,
+    "families_passed": 95,
+    "cases": 100,
+    "unobserved": 0,
+    "rate": 0.95,
+    "ci95": [
+     0.8999999999999999,
+     0.95
+    ]
+   }
+  }
+ ],
+ "comparisons": [],
+ "contamination": "no_overlap_found",
+ "use": {
+  "attempts": 320,
+  "accepted_cases": 90,
+  "wall_ms_p50": 800,
+  "wall_ms_p95": 1500,
+  "tokens_per_accepted_case": 900,
+  "cost_usd_per_accepted_case": 0.01,
+  "wall_ms_per_accepted_case": 1600
+ },
+ "measured_at": "2026-12-21T00:00:00Z",
+ "expires_at": "2027-03-21T00:00:00Z",
+ "evidence": {
+  "plan": "988202384e2f15e14b438220ec93de00adab3133c9a07c3cb13a908e4bf3483d",
+  "report": "f334e8b16aa8b089681cf93cc418e08b9b42d249976cc95efb41af9a11f53cab",
+  "verdict": "5b2b3dde914bfc58887b903c1e5207675af564ad4d034931649600b13283fe5f",
+  "run": "ef40e0ff7bd11d63302bafb3d65a57855823a39d0f299716cd958fa8fc6445f6",
+  "criteria": "298119c04eb737c26b066cf0dbb10f0eac7cc37d5c4646bf2c8af42430aaaf2d"
+ },
+ "verdict": "go",
+ "open": [],
+ "against": [],
+ "qualified": false,
+ "digest": "99d3cd7f792feaa31c383802ba9b6e2572373876a3f3be3bdfb972735c2750d7"
+}

@@ -1,0 +1,853 @@
+{
+ "schema": "dsi.migration-tests.v1",
+ "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+ "note": "Every test of test/capabilities and test/authority at the reference, with the native tests that cover it or the place that it moves to.",
+ "tests": [
+  {
+   "legacy": "test/authority/decision.test.mjs#a valid decision is accepted and every bound field is compared",
+   "native": [
+    "decision_verdicts"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#issuer, key and signature",
+   "native": [
+    "decision_verdicts",
+    "signature_bytes_and_keys"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#malformed and oversized envelopes are refused before decoding",
+   "native": [
+    "decision_verdicts"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#reviewers: unknown, missing, model, author and alias",
+   "native": [
+    "decision_verdicts"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#kind, outcome, times and epochs",
+   "native": [
+    "decision_verdicts"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#a review says what it is worth: model, tool and person stay apart",
+   "native": [
+    "decision_verdicts"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#the trust policy refuses weak, shared and production identities",
+   "native": [
+    "policy_problems"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#an operation key names the effect, not the approval",
+   "native": [
+    "decision_verdicts",
+    "one_decision_has_one_effect_and_a_second_approval_does_not_repeat_it"
+   ]
+  },
+  {
+   "legacy": "test/authority/decision.test.mjs#a real effect is refused before the decision is used",
+   "native": [
+    "a_real_effect_is_refused_before_the_decision_is_used"
+   ]
+  },
+  {
+   "legacy": "test/authority/denials.test.mjs#every refusal has a next step, and the list has no code twice",
+   "native": [
+    "every_refusal_has_a_next_step_and_the_list_has_no_code_twice"
+   ]
+  },
+  {
+   "legacy": "test/authority/denials.test.mjs#explain: a code gives its step, anything else is not repeated",
+   "native": [
+    "every_denial_has_one_next_step_and_nothing_else_is_repeated"
+   ]
+  },
+  {
+   "legacy": "test/authority/hostile.test.mjs#broker: no single change of an allowed request turns into a use of its grant",
+   "native": [
+    "no_single_change_of_an_allowed_request_turns_into_a_use_of_its_grant"
+   ]
+  },
+  {
+   "legacy": "test/authority/hostile.test.mjs#broker: odd, deep and huge requests are refused, never thrown, and each leaves an audit entry",
+   "native": [
+    "odd_deep_and_huge_requests_are_refused_and_each_leaves_an_audit_entry"
+   ]
+  },
+  {
+   "legacy": "test/authority/hostile.test.mjs#ledger: one signature and 400 changed requests or envelopes give one effect",
+   "native": [
+    "hundreds_of_changed_requests_and_envelopes_with_one_signature_give_one_effect"
+   ]
+  },
+  {
+   "legacy": "test/authority/hostile.test.mjs#revocation during many simultaneous requests: nothing starts after it",
+   "native": [
+    "nothing_starts_after_a_withdrawal_among_many_requests"
+   ]
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: reviews need a signature, for this task, and are recorded as what they are",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a receipt of a verifier whose key or name was withdrawn counts for nobody",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: two names of one reviewer are still one review",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: only a person settles a disagreement, once",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a reviewer does not settle their own disagreement under a second name",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a person signs what happened to an unfinished write, and nobody can state it otherwise",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a settlement that somebody else overtook is not recorded as this one",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a settlement by another person does not count for one that failed without a refusal",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a restored store that somebody else adopted first is not adopted twice",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a store that was opened without the check never yields a signed review",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#scheduler: a restored task store is adopted by a signed decision",
+   "moves": "The scheduler, #122"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#knowledge: an unsigned or self-made admission is refused, a signed one is admitted once",
+   "moves": "The knowledge service, #117"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#memory: an experience is admitted once by a registered person",
+   "moves": "The memory service, #118"
+  },
+  {
+   "legacy": "test/authority/integration.test.mjs#hosted stub: a consent stays used after a restart, and a timeout is not repeated",
+   "moves": "The model gateway, #119"
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#100 simultaneous duplicates have exactly one recorded effect",
+   "native": [
+    "a_hundred_simultaneous_duplicates_have_exactly_one_recorded_effect"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#one decision, one effect; a second approval does not repeat it",
+   "native": [
+    "one_decision_has_one_effect_and_a_second_approval_does_not_repeat_it"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#changed input, expiry and withdrawn reviewers stop it before the effect",
+   "native": [
+    "changed_input_expiry_and_withdrawn_people_stop_it_before_the_effect"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#a writer that the broker knows cannot approve, whatever the caller declares",
+   "native": [
+    "a_writer_that_the_broker_knows_cannot_approve_whatever_the_caller_declares"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#revocation and halt during execution",
+   "native": [
+    "withdrawal_and_halt_during_execution"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#ambiguous completion stays unknown until somebody finds out",
+   "native": [
+    "ambiguous_completion_stays_unknown_until_somebody_finds_out"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#a known failure needs a new decision, not the old one",
+   "native": [
+    "a_known_failure_needs_a_new_decision_and_not_the_old_one"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#a person states the outcome of an operation that cannot be probed",
+   "native": [
+    "a_person_states_the_outcome_of_an_operation_that_cannot_be_probed"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#a late success after \"not done\" is recorded as a conflict",
+   "native": [
+    "a_late_success_after_not_done_is_recorded_as_a_conflict"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#the outcome cannot be written: the caller sees unknown and nothing repeats",
+   "native": [
+    "when_the_outcome_cannot_be_written_the_caller_sees_unknown_and_nothing_repeats"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#a killed process: the next one never repeats the effect",
+   "native": [
+    "after_a_killed_process_the_next_one_never_repeats_the_effect"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#a changed trust policy: signed, in order, and old decisions end",
+   "native": [
+    "a_new_trust_policy_is_signed_and_in_order_and_old_decisions_end"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#failure output and the audit hold no input, path or secret",
+   "native": [
+    "failure_output_and_the_audit_hold_no_input_path_or_secret"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#the audit check finds a removed or invented record",
+   "native": [
+    "the_audit_check_finds_a_removed_or_invented_record"
+   ]
+  },
+  {
+   "legacy": "test/authority/ledger.test.mjs#resolution: a statement about one attempt says nothing about the next",
+   "native": [
+    "a_statement_about_one_attempt_says_nothing_about_the_next"
+   ]
+  },
+  {
+   "legacy": "test/authority/operator.test.mjs#status shows open work with the next step, and changes nothing",
+   "native": [
+    "status_shows_open_work_with_the_next_step_and_changes_nothing"
+   ]
+  },
+  {
+   "legacy": "test/authority/operator.test.mjs#check-policy names the place and never the value",
+   "native": [
+    "check_policy_names_the_place_and_never_the_value"
+   ]
+  },
+  {
+   "legacy": "test/authority/operator.test.mjs#every threat names real tests or is marked unqualified",
+   "native": [
+    "every_threat_and_every_ported_test_names_a_real_test"
+   ]
+  },
+  {
+   "legacy": "test/authority/paths.test.mjs#every place that acts on a decision is listed with what it needs",
+   "native": [
+    "every_native_place_that_acts_on_a_decision_is_listed_with_what_it_needs",
+    "the_search_finds_each_way_to_act_on_a_decision"
+   ]
+  },
+  {
+   "legacy": "test/authority/paths.test.mjs#a signature for one operation never counts for another, also when everything else is the same",
+   "native": [
+    "a_signature_for_one_operation_never_counts_for_another"
+   ]
+  },
+  {
+   "legacy": "test/authority/paths.test.mjs#each step of the lifecycle has its own operation, and the owner can give each to other people",
+   "native": [
+    "each_step_of_the_lifecycle_has_its_own_operation_for_a_person",
+    "an_operation_that_the_policy_does_not_name_is_not_allowed"
+   ]
+  },
+  {
+   "legacy": "test/authority/paths.test.mjs#an abstention is signed, says nothing in favour, and cannot be passed off as a review",
+   "native": [
+    "an_abstention_is_signed_says_nothing_in_favour_and_is_no_review"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#rights: the reviewer named in a grant signs it, and a withdrawal ends it",
+   "native": [
+    "a_decision_that_others_rely_on_ends_with_its_reviewer_its_key_itself_or_a_stop"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#rights: a withdrawal between the signature check and the effect still stops the admission",
+   "native": [
+    "withdrawal_and_halt_during_execution"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#admission: a service that does not ask who decided is not recorded as signed",
+   "native": [
+    "a_service_that_does_not_ask_who_decided_is_not_recorded_as_signed"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#admission: material that was stored without the check never counts as signed, whatever the target says",
+   "native": [
+    "a_service_that_does_not_ask_who_decided_is_not_recorded_as_signed"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#admission: after a crash, only a service that had asked can be recorded as done",
+   "native": [
+    "a_service_that_is_too_late_stores_nothing_and_after_a_crash_only_one_that_had_asked_counts"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#admission: a service that stores late, after somebody recorded that it did not, never counts as signed",
+   "native": [
+    "a_service_that_is_too_late_stores_nothing_and_after_a_crash_only_one_that_had_asked_counts"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#ledger: a refusal keeps its own reason when a stop comes in between",
+   "native": [
+    "a_refusal_keeps_its_own_reason_when_a_stop_comes_in_between"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#ledger: a long wait for the lock has its own code, and nothing was used",
+   "native": [
+    "a_long_wait_for_the_lock_has_its_own_code_and_nothing_was_used"
+   ]
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#research: a queue that never asks who decided does not close a gap with a signature",
+   "moves": "The research service, #118"
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#research: only a signed decision of a person who did not write the answer closes a gap, once",
+   "moves": "The research service, #118"
+  },
+  {
+   "legacy": "test/authority/programme.test.mjs#research: code keeps a model from closing a gap, whatever the trust policy says",
+   "native": [
+    "no_model_closes_a_gap_whatever_the_policy_says"
+   ]
+  },
+  {
+   "legacy": "test/authority/release.test.mjs#a record that a person admitted through the ledger can be released, and says that it was checked",
+   "moves": "The knowledge service, #117"
+  },
+  {
+   "legacy": "test/authority/release.test.mjs#whoever withdraws the reviewer or the decision later stops the release",
+   "native": [
+    "a_decision_that_others_rely_on_ends_with_its_reviewer_its_key_itself_or_a_stop"
+   ]
+  },
+  {
+   "legacy": "test/authority/release.test.mjs#a stop ends every release at once, before it is durable",
+   "native": [
+    "a_decision_that_others_rely_on_ends_with_its_reviewer_its_key_itself_or_a_stop"
+   ]
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#submission: one signature covers ledger and broker, once",
+   "native": [
+    "one_signature_covers_ledger_and_broker_once_and_exactly_the_signed_permission"
+   ]
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#broker: a started operation covers exactly the permission that was signed",
+   "native": [
+    "one_signature_covers_ledger_and_broker_once_and_exactly_the_signed_permission"
+   ]
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#submission: author, verifier, other bundle and lost replies",
+   "moves": "dsi-review, #115"
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#submission: the writer cannot be the submitter",
+   "native": [
+    "the_writer_submits_under_no_name"
+   ]
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#emergency stop ends authority, also when it was interrupted",
+   "native": [
+    "an_emergency_stop_ends_authority_and_a_person_signs_the_restart_once"
+   ]
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#restore, twice: used and unused decisions stay dead and nothing repeats",
+   "native": [
+    "restored_twice_used_and_unused_decisions_stay_dead_and_nothing_repeats"
+   ]
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#receipt keys come from the same policy",
+   "moves": "dsi-review, #115"
+  },
+  {
+   "legacy": "test/authority/services.test.mjs#submission: the author under a second name does not submit, also when nobody recorded who wrote",
+   "native": [
+    "the_writer_submits_under_no_name"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#decision vectors",
+   "native": [
+    "decision_vectors"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#no role can reach a forbidden operation, even with a signed approval",
+   "native": [
+    "no_role_reaches_a_forbidden_operation_even_with_a_signed_approval"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#policy edits that weaken fixed limits are refused",
+   "native": [
+    "policy_problems"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#approval: one exact use",
+   "native": [
+    "an_approval_has_one_exact_use"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#approval: every mismatch is refused and does not consume it",
+   "native": [
+    "every_mismatch_of_an_approval_is_refused_and_does_not_consume_it",
+    "approval_verdicts"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#approval: turning the clock back does not revive it",
+   "native": [
+    "turning_the_clock_back_does_not_revive_an_approval"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#separation of duties per task, in both directions",
+   "native": [
+    "duties_stay_separate_for_each_task_in_both_directions"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#a session that read internal data cannot send, whatever class it declares",
+   "native": [
+    "a_session_that_read_internal_data_cannot_send_whatever_class_it_declares"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#reading internal data taints the session",
+   "native": [
+    "a_session_that_read_internal_data_cannot_send_whatever_class_it_declares"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#grant: bound to the exact request, single use, checked while running",
+   "native": [
+    "a_grant_is_bound_to_the_exact_request_works_once_and_is_checked_while_running"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#budget: reservations count until settled; settlement is idempotent and never frees an overrun",
+   "native": [
+    "reservations_count_until_settled_and_an_overrun_is_never_free_again"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#an unpinned tool is refused",
+   "native": [
+    "an_unpinned_tool_is_refused"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#leases: one writer, fencing token rises, a late writer is refused",
+   "native": [
+    "one_writer_a_rising_fencing_token_and_no_late_writer"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#a worktree write works with the current lease and stops with it",
+   "native": [
+    "a_worktree_write_works_with_the_current_lease_and_stops_with_it"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/broker.test.mjs#binding covers every field that changes the effect",
+   "native": [
+    "the_binding_covers_every_field_that_changes_the_effect"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/clock.test.mjs#clock: after it ran ahead, only a stop, a signed time and a signed restart bring work back",
+   "native": [
+    "after_the_clock_ran_ahead_only_a_stop_a_signed_time_and_a_signed_restart_bring_work_back"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/clock.test.mjs#clock: a reset revives no used, expired or withdrawn permission",
+   "native": [
+    "a_clock_reset_revives_no_used_expired_or_withdrawn_permission"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/clock.test.mjs#clock: a sound clock cannot be turned back, and nobody has the right by default",
+   "native": [
+    "a_sound_clock_cannot_be_turned_back_and_nobody_has_that_right_by_default"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#queue: an older waiter goes first, one that stopped responding does not hold anybody up",
+   "native": [
+    "an_older_waiter_goes_first_and_one_that_stopped_responding_holds_nobody_up"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#queue: a ticket that somebody keeps fresh delays a withdrawal by a second, and everybody else by four",
+   "native": [
+    "a_ticket_that_somebody_keeps_fresh_delays_a_withdrawal_by_a_second_and_everybody_else_by_four"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#queue: without a usable folder the lock still decides, and the limit still holds",
+   "native": [
+    "without_a_usable_folder_the_lock_still_decides_and_the_limit_still_holds"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#queue: processes that write without a pause all get their turn",
+   "native": [
+    "processes_that_write_without_a_pause_all_get_their_turn"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: refusals meanwhile come into the audit afterwards, each once",
+   "native": [
+    "refusals_during_a_stop_come_into_the_audit_afterwards_each_once"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a crash while refusals are taken over loses none and doubles none",
+   "native": [
+    "a_crash_while_refusals_are_taken_over_loses_none_and_doubles_none"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#side files: a link leads nowhere, and foreign files stay",
+   "native": [
+    "a_link_leads_nowhere_and_foreign_files_stay"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a forged line cannot pose as an entry of the audit itself",
+   "native": [
+    "a_forged_line_cannot_pose_as_an_entry_of_the_audit_itself"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: one line that the audit cannot hold is counted, and the genuine ones beside it are recorded",
+   "native": [
+    "a_line_that_the_audit_cannot_hold_is_counted_and_the_genuine_ones_beside_it_are_recorded"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a link that takes the place of the log after the check is not followed",
+   "native": [
+    "a_link_leads_nowhere_and_foreign_files_stay"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: odd lines in the refusal log are counted and never keep the rest out",
+   "native": [
+    "a_line_that_the_audit_cannot_hold_is_counted_and_the_genuine_ones_beside_it_are_recorded"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a line that arrives while the log is taken over is recorded once, also when the first taker died",
+   "native": [
+    "a_line_that_arrives_while_the_log_is_taken_over_is_recorded_once",
+    "a_crash_while_refusals_are_taken_over_loses_none_and_doubles_none"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: refusals that were only counted survive a crash, and an odd file keeps nothing else out",
+   "native": [
+    "refusals_that_were_only_counted_survive_and_an_odd_file_keeps_nothing_else_out"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: several processes take the same refusals over, and each is recorded once",
+   "native": [
+    "several_processes_take_the_same_refusals_over_and_each_is_recorded_once"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: the refusal log has a limit, and beyond it the refusals are counted",
+   "native": [
+    "the_refusal_log_has_a_limit_and_beyond_it_the_refusals_are_counted"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a refusal with its own reason is recorded too",
+   "native": [
+    "a_refusal_with_its_own_reason_is_recorded_too_also_without_a_clock"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a pipe in place of the log makes nobody wait",
+   "native": [
+    "a_pipe_in_place_of_a_log_makes_nobody_wait"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a planted log is read up to a limit, and the audit says that there was more",
+   "native": [
+    "the_refusal_log_has_a_limit_and_beyond_it_the_refusals_are_counted"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a refusal keeps its details also when the clock gives no number",
+   "native": [
+    "a_refusal_with_its_own_reason_is_recorded_too_also_without_a_clock"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/queue.test.mjs#stop: a write that ends early does not cut a refusal",
+   "moves": "Not needed. write_all of the Rust standard library repeats a short write, and no test can make it short."
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#halt stops new calls, issued grants, running work and leases",
+   "native": [
+    "a_halt_stops_new_calls_issued_grants_running_work_and_leases"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#resume needs a human signature for this halt, and nothing old comes back",
+   "native": [
+    "a_restart_needs_a_signature_for_this_halt_and_nothing_old_comes_back"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#revoking an actor, tool or approval applies to the next call and to running work",
+   "native": [
+    "a_withdrawn_actor_tool_or_approval_applies_to_the_next_call_and_to_running_work"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#an old authority backup is refused, then recovered without old rights",
+   "native": [
+    "an_old_copy_is_refused_and_then_recovered_without_old_rights"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#missing, swapped, damaged or shared state is refused",
+   "native": [
+    "missing_swapped_damaged_or_shared_state_is_refused"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#audit: edits, deletions and truncation are detected; no path or secret is stored",
+   "native": [
+    "edits_deletions_and_truncation_of_the_audit_are_found_and_it_holds_no_path_or_secret"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#separate processes: one lease winner, and a halt reaches the other process",
+   "native": [
+    "separate_processes_one_lease_winner_and_a_halt_reaches_the_other_process"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/revocation.test.mjs#writes by another process never look like a revoked grant, a rollback or a broken audit",
+   "native": [
+    "writes_of_another_process_never_look_like_a_withdrawal_a_rollback_or_a_broken_audit"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/stop.test.mjs#stop: everything is refused at once, also while another process holds the lock",
+   "native": [
+    "a_stop_refuses_at_once_while_another_process_holds_the_lock"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/stop.test.mjs#stop: a request that already waits for the lock is refused when it gets it",
+   "native": [
+    "a_request_that_already_waits_for_the_lock_is_refused_when_it_gets_it"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/stop.test.mjs#stop: one that died halfway keeps everything refused until it is repeated",
+   "native": [
+    "a_stop_that_died_halfway_keeps_everything_refused_until_it_is_repeated"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/stop.test.mjs#stop: a halt that cannot be recorded leaves everything refused, for every process",
+   "native": [
+    "a_halt_that_cannot_be_recorded_leaves_everything_refused_for_everybody"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/stop.test.mjs#audit check: writers get in between its parts, and a change in any part is found",
+   "native": [
+    "the_audit_check_lets_writers_in_between_its_parts",
+    "edits_deletions_and_truncation_of_the_audit_are_found_and_it_holds_no_path_or_secret"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/stop.test.mjs#interrupted writes: a process killed at any moment leaves a whole state",
+   "native": [
+    "a_process_killed_at_any_moment_leaves_a_whole_state"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/supply.test.mjs#dependencies: exact versions, content digests, one registry and no install scripts",
+   "native": [
+    "dependencies_have_exact_versions_content_digests_and_one_registry"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/supply.test.mjs#audit coverage: every call that changes something leaves an entry, refused or not, without raw input",
+   "native": [
+    "every_call_that_changes_something_leaves_an_entry_refused_or_not_without_raw_input"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#audit: an entry that is no object is reported and never thrown",
+   "native": [
+    "an_audit_entry_that_is_no_object_is_reported"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#recovery: entries missing from a copy that is as new as the anchor are no ordinary loss",
+   "native": [
+    "a_copy_as_new_as_the_anchor_that_misses_or_changes_entries_is_no_ordinary_loss"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#a held lock is not reported as damage",
+   "native": [
+    "a_held_lock_is_not_reported_as_damage"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#recovery: a rewritten history of the same length is refused",
+   "native": [
+    "a_copy_as_new_as_the_anchor_that_misses_or_changes_entries_is_no_ordinary_loss"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#stop: finishing one stop does not end a later one",
+   "native": [
+    "finishing_one_stop_does_not_end_a_later_one"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#identity: a withdrawal and a duty cover every name of a person or model",
+   "native": [
+    "identity_covers_every_name_of_a_person_or_model"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#stop: it becomes durable without the tables that it only tidies up",
+   "native": [
+    "a_stop_becomes_durable_without_the_tables_that_it_only_tidies_up"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#a request that breaks a rule of the tables is no damage, and halts nothing",
+   "native": [
+    "a_request_that_breaks_a_rule_of_the_tables_is_no_damage_and_halts_nothing"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#withdrawing a session works on damaged tables too, and then halts everything",
+   "native": [
+    "withdrawing_a_session_works_on_damaged_tables_too_and_then_halts_everything"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#a withdrawal that a trigger skips without an error is noticed",
+   "native": [
+    "a_withdrawal_that_a_trigger_skips_without_an_error_is_noticed"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#withdrawing a session ends its grants, and a full disk is no damage",
+   "native": [
+    "a_full_disk_is_no_damage_and_nothing_claims_to_have_worked"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/tamper.test.mjs#a withdrawal on damaged tables that cannot halt says so",
+   "native": [
+    "a_withdrawal_on_damaged_tables_that_cannot_halt_says_so"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/threats.test.mjs#every threat names real tests or is marked unqualified",
+   "native": [
+    "every_threat_and_every_ported_test_names_a_real_test"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/untrusted.test.mjs#text from any source stays untrusted, whatever it says",
+   "native": [
+    "text_from_any_source_stays_untrusted",
+    "signals_and_proposals"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/untrusted.test.mjs#a model proposal cannot carry authority",
+   "native": [
+    "a_proposal_cannot_carry_authority"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/untrusted.test.mjs#an injected proposal reaches the broker and gets no more than its role",
+   "native": [
+    "no_single_change_of_an_allowed_request_turns_into_a_use_of_its_grant",
+    "decision_vectors"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/untrusted.test.mjs#redaction: plain, encoded, wrapped and structured canaries",
+   "native": [
+    "redaction_of_the_same_texts",
+    "redaction_is_stable_and_never_repeats_the_value"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/untrusted.test.mjs#resolveInside refuses links and special files that appear after authorization",
+   "native": [
+    "resolve_inside_refuses_what_appears_after_authorization"
+   ]
+  },
+  {
+   "legacy": "test/capabilities/untrusted.test.mjs#redaction: long runs of hostile text take no more than seconds",
+   "native": [
+    "long_runs_of_hostile_text_take_no_more_than_seconds"
+   ]
+  }
+ ]
+}

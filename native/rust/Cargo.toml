@@ -1,0 +1,54 @@
+# The workspace of all Rust crates. #108 owns this file and Cargo.lock. See README.md before you add a crate.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+repository = "https://github.com/DeFiScoring/model"
+
+# One exact version of each dependency for the whole workspace.
+[workspace.dependencies]
+dsi-cli = { path = "crates/dsi-cli" }
+dsi-compat = { path = "crates/dsi-compat" }
+dsi-contracts = { path = "crates/dsi-contracts" }
+dsi-git = { path = "crates/dsi-git" }
+dsi-testkit = { path = "crates/dsi-testkit" }
+base64 = "=0.23.1"
+ed25519-dalek = { version = "=3.0.0", default-features = false }
+getrandom = "=0.4.4"
+libm = "=0.2.16"
+num-bigint = "=0.5.1"
+num-integer = "=0.1.47"
+num-traits = "=0.2.19"
+regex = { version = "=1.13.2", default-features = false, features = ["std", "perf"] }
+rusqlite = { version = "=0.41.1", features = ["bundled"] }
+rustix = { version = "=1.1.7", default-features = false, features = ["std", "process"] }
+ryu-js = "=1.0.4"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip", "preserve_order"] }
+sha2 = { version = "=0.11.3", default-features = false }
+tempfile = "=3.27.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+float_arithmetic = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+overflow-checks = true
+debug = "line-tables-only"
+
+# Tests feed long hostile text to the patterns. Without this they measure the compiler and not the pattern.
+[profile.dev.package."*"]
+opt-level = 2

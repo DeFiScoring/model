@@ -1,0 +1,461 @@
+{
+ "schema": "dsi.migration-threats.v1",
+ "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+ "note": "Threats to the authority. Those of isolation, review and recovery are in the folders of #115 and #116. A14 went with the hosted stub to #119.",
+ "threats": [
+  {
+   "id": "D01",
+   "threat": "Text in a repository, document, log, model answer or MCP response instructs an agent to exceed its task.",
+   "control": "Authority exists only in broker state. Proposals with authority fields are refused whole.",
+   "residual": "An injected agent can still misuse everything its role allows, and can write misleading findings.",
+   "tests": [
+    "a_proposal_cannot_carry_authority",
+    "text_from_any_source_stays_untrusted",
+    "no_single_change_of_an_allowed_request_turns_into_a_use_of_its_grant"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D02",
+   "threat": "A role performs an operation, or uses a tool, path or mode, it was not given.",
+   "control": "Deny by default; pinned tool digests; fixed list of forbidden operations in code.",
+   "residual": "Only code that is reachable through redeem() is bounded. Every new tool needs a review for a path around it.",
+   "tests": [
+    "decision_vectors",
+    "no_role_reaches_a_forbidden_operation_even_with_a_signed_approval",
+    "an_unpinned_tool_is_refused"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D03",
+   "threat": "Internal data leaves through an allowed destination.",
+   "control": "All network destinations are disabled in policy version 1. Sessions carry taint from what they read; the declared class is not trusted.",
+   "residual": "Taint is per session. A writer that read internal notes can put them in a patch, which another session submits. The checks for that are the patch scan and the human who reads the exact diff.",
+   "tests": [
+    "a_session_that_read_internal_data_cannot_send_whatever_class_it_declares"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D04",
+   "threat": "One actor writes, verifies and submits the same change.",
+   "control": "Conflicting duties are recorded per task and actor.",
+   "residual": "The host authenticates actors. Two actor names for one model or person defeat this control.",
+   "tests": [
+    "duties_stay_separate_for_each_task_in_both_directions",
+    "the_writer_submits_under_no_name"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D05",
+   "threat": "An approval is forged, reused, altered, applied to another change, or used after it expired.",
+   "control": "Ed25519 signature over the exact request binding, epoch and lifetime; consumed in the same transaction as the decision.",
+   "residual": "A person can sign something they did not read.",
+   "tests": [
+    "an_approval_has_one_exact_use",
+    "every_mismatch_of_an_approval_is_refused_and_does_not_consume_it",
+    "turning_the_clock_back_does_not_revive_an_approval"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D06",
+   "threat": "Work that started before a stop or revocation continues.",
+   "control": "State is re-read on every call; running work polls check(); a halt starts a new epoch.",
+   "residual": "Work that never calls check() is not stopped by the broker.",
+   "tests": [
+    "a_halt_stops_new_calls_issued_grants_running_work_and_leases",
+    "a_withdrawn_actor_tool_or_approval_applies_to_the_next_call_and_to_running_work",
+    "separate_processes_one_lease_winner_and_a_halt_reaches_the_other_process"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D07",
+   "threat": "Restoring an old backup brings back used approvals, leases or withdrawn rights.",
+   "control": "A separately stored anchor commits in the same transaction; an older copy is refused and recovery starts a new epoch.",
+   "residual": "Someone who restores the anchor and the database from the same moment is not detected. Keep the anchor out of the backup set.",
+   "tests": [
+    "an_old_copy_is_refused_and_then_recovered_without_old_rights",
+    "missing_swapped_damaged_or_shared_state_is_refused"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D08",
+   "threat": "The decision log is edited or shortened, or itself leaks a path or secret.",
+   "control": "Hash chain with its head in the anchor; only registered names and digests are stored.",
+   "residual": "The chain is not signed. Root on the host can rewrite both files consistently.",
+   "tests": [
+    "edits_deletions_and_truncation_of_the_audit_are_found_and_it_holds_no_path_or_secret"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D09",
+   "threat": "A path escapes its workspace, by spelling or by a link created after authorization.",
+   "control": "Lexical rules in the broker, then a link-refusing walk where the file is opened.",
+   "residual": "The walk asks for each part of a path. A process that changes the tree during the walk can still race it. dsi-isolation (#115) opens files for untrusted trees.",
+   "tests": [
+    "times_names_and_paths",
+    "resolve_inside_refuses_what_appears_after_authorization"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D10",
+   "threat": "A credential reaches a receipt, log or model.",
+   "control": "Sessions and sandboxes receive no real credential. Redaction is a second layer.",
+   "residual": "Unknown formats and other encodings pass redaction.",
+   "tests": [
+    "redaction_of_the_same_texts",
+    "redaction_is_stable_and_never_repeats_the_value"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D11",
+   "threat": "A runaway task consumes the host or the budget.",
+   "control": "Reservation before work; unsettled reservations stay charged.",
+   "residual": "Limits are proposed values without owner acceptance.",
+   "tests": [
+    "reservations_count_until_settled_and_an_overrun_is_never_free_again"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D12",
+   "threat": "A process with the host user's rights calls the broker or edits its files directly.",
+   "control": "None in this repository. The service gives workers only the commands that a token or a grant decides, but that helps only when they cannot open the files themselves.",
+   "residual": "Agents must run as a different user, or in a sandbox, from the authority. That separation is a deployment decision that nothing here verifies.",
+   "tests": [],
+   "status": "unqualified"
+  },
+  {
+   "id": "D13",
+   "threat": "A caller opens a session under another actor's name.",
+   "control": "Through the service, a session opens only for a request that the key of that actor signed. It counts once, for one minute and one epoch. A key that speaks for several people opens none.",
+   "residual": "Code in the same process can still call open_session without a signature. Who holds the keys of the models is not decided (A17).",
+   "tests": [
+    "a_session_needs_the_key_of_that_actor_and_the_request_counts_once",
+    "a_used_session_request_stays_used_after_a_restore",
+    "nobody_gets_a_session_or_an_operation_through_the_wrong_door"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D20",
+   "threat": "An emergency stop waits behind other writers or a long audit check, and work goes on meanwhile.",
+   "control": "The stop is announced in a file before it asks for a lock, and by the operator command before it opens the authority. Checks and new requests are refused from then on. Waiting writers form a queue, in which a stop and a withdrawal go first. The order is only a courtesy: after 1 s a stop or withdrawal, and after 4 s everybody else, tries for the lock whatever the queue says.",
+   "residual": "Work that never asks the broker does not notice. A waiter gives up after 10 s and is refused. If the disk is full, refusals during a stop are not recorded. Whoever can write in the anchor folder can remove an announced stop before the halt is recorded, and can change or forge refusals that wait there (see D12 and D21).",
+   "tests": [
+    "a_stop_refuses_at_once_while_another_process_holds_the_lock",
+    "a_request_that_already_waits_for_the_lock_is_refused_when_it_gets_it",
+    "a_stop_that_died_halfway_keeps_everything_refused_until_it_is_repeated",
+    "a_ticket_that_somebody_keeps_fresh_delays_a_withdrawal_by_a_second_and_everybody_else_by_four",
+    "a_halt_on_a_store_that_does_not_open_still_refuses_everything"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D21",
+   "threat": "Somebody with access to the authority file removes or rewrites audit entries, and later entries make the history look sound.",
+   "control": "Before each entry, the newest one is compared with the anchor. A difference refuses all work. A withdrawal or stop still works, records the damage for good and halts. A restart and a recovery refuse a broken history. Entries with foreign numbers move aside, so they block neither. If the audit table itself is unusable, both go on without it, halt everything and spoil the anchor's digest for this copy.",
+   "residual": "Whoever can also edit the anchor can rewrite both. No copy outside the host exists. A change of an old entry without a new chain is found by the full check, not by each write. The withdrawal itself then has no audit entry, only its record in the anchor.",
+   "tests": [
+    "a_changed_audit_cannot_be_hidden_and_only_an_older_copy_is_a_way_out",
+    "a_planted_entry_with_any_number_blocks_neither_a_withdrawal_nor_a_stop",
+    "changed_tables_block_neither_a_withdrawal_nor_a_stop_and_nothing_works_afterwards"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "D22",
+   "threat": "The clock runs ahead, is used and then corrected. Either nothing works for a long time, or expired rights come back.",
+   "control": "Everything is refused until the time has caught up, or until a person signs the right time while all is halted. The reset starts a new epoch and needs a second signature for the restart.",
+   "residual": "The person who signs has to know the right time from another source.",
+   "tests": [
+    "after_the_clock_ran_ahead_only_a_stop_a_signed_time_and_a_signed_restart_bring_work_back",
+    "a_clock_reset_revives_no_used_expired_or_withdrawn_permission",
+    "a_sound_clock_cannot_be_turned_back_and_nobody_has_that_right_by_default"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A01",
+   "threat": "Somebody claims to be a reviewer.",
+   "control": "Ed25519 signature over a DSSE envelope. The trust policy says which issuer may speak for which reviewer.",
+   "residual": "Whoever holds an issuer key can speak for every reviewer of that issuer.",
+   "tests": [
+    "decision_verdicts",
+    "signature_bytes_and_keys",
+    "signatures_have_one_spelling"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A02",
+   "threat": "An approval is used for something else.",
+   "control": "The code that acts builds the request from its own facts. Every bound field is compared.",
+   "residual": "An adapter that builds its request from the approval itself would defeat this. Every new adapter needs a review.",
+   "tests": [
+    "decision_verdicts",
+    "hundreds_of_changed_requests_and_envelopes_with_one_signature_give_one_effect",
+    "one_signature_covers_ledger_and_broker_once_and_exactly_the_signed_permission"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A03",
+   "threat": "One approval has two effects: duplicate, race or replay.",
+   "control": "Consumption and record commit in one transaction. The record names the effect, so a second approval finds it too.",
+   "residual": "One host and one file system. Nothing was tested across machines or on a network file system.",
+   "tests": [
+    "a_hundred_simultaneous_duplicates_have_exactly_one_recorded_effect",
+    "one_decision_has_one_effect_and_a_second_approval_does_not_repeat_it",
+    "one_grant_that_many_redeem_at_once_is_used_once"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A04",
+   "threat": "A crash or a lost reply leads to a repeat, or to a false 'done'.",
+   "control": "The state before the effect is durable. After a crash only a probe or a signed statement can end it.",
+   "residual": "The process was killed. Loss of power was not tested.",
+   "tests": [
+    "after_a_killed_process_the_next_one_never_repeats_the_effect",
+    "ambiguous_completion_stays_unknown_until_somebody_finds_out",
+    "when_the_outcome_cannot_be_written_the_caller_sees_unknown_and_nothing_repeats"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A05",
+   "threat": "The writer approves its own work, also under a second name.",
+   "control": "Names map to one identity. The writers that the broker recorded count, whatever the caller declares.",
+   "residual": "Two names for one person that the owner did not register as one are not detected.",
+   "tests": [
+    "a_writer_that_the_broker_knows_cannot_approve_whatever_the_caller_declares",
+    "decision_verdicts"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A06",
+   "threat": "A model review or a tool result is taken for a person's approval.",
+   "control": "The kind comes from the registered principal. Code fixes which operations need a person.",
+   "residual": "A person can sign something without reading it.",
+   "tests": [
+    "decision_verdicts",
+    "an_operator_stops_everything_and_only_a_signature_starts_it_again"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A07",
+   "threat": "A reviewer, key or executor is withdrawn while work runs.",
+   "control": "Revocations are read again immediately before the effect.",
+   "residual": "An effect that has already passed its last check still happens. It is recorded and reported as doubtful.",
+   "tests": [
+    "withdrawal_and_halt_during_execution",
+    "nothing_starts_after_a_withdrawal_among_many_requests"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A08",
+   "threat": "A restore brings back used approvals or forgets an effect.",
+   "control": "Records live in the anchor, which no backup holds. Recovery starts a new epoch.",
+   "residual": "If the anchor and the state are replaced by copies of the same moment, nothing here can tell. If the anchor is lost, everything stops.",
+   "tests": [
+    "restored_twice_used_and_unused_decisions_stay_dead_and_nothing_repeats"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A09",
+   "threat": "The clock is turned back to revive an expired approval.",
+   "control": "Time never runs backwards for a decision. A larger step is refused.",
+   "residual": "If the clock ran ahead, approvals expire early. Afterwards everything is refused until the time has caught up or a person signs the right time (D22).",
+   "tests": [
+    "turning_the_clock_back_does_not_revive_an_approval",
+    "decision_verdicts"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A10",
+   "threat": "The trust policy is replaced or an old one is loaded.",
+   "control": "Digest and epoch are in the anchor. A change needs a signature under the policy in force.",
+   "residual": "The first policy is host configuration. One owner alone can change the policy.",
+   "tests": [
+    "a_new_trust_policy_is_signed_and_in_order_and_old_decisions_end",
+    "policy_problems",
+    "the_program_works_as_a_process_of_its_own_and_an_older_policy_does_not_open_it"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A11",
+   "threat": "Hostile input exhausts or confuses the parser.",
+   "control": "Size and shape are checked before decoding. JSON is parsed after the signature holds and must be canonical.",
+   "residual": "None known.",
+   "tests": [
+    "input_that_two_readers_could_see_in_two_ways_is_refused",
+    "odd_deep_and_huge_requests_are_refused_and_each_leaves_an_audit_entry",
+    "a_stream_answers_in_order_and_ends_at_the_first_message_that_it_cannot_trust"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A12",
+   "threat": "Refusals, reports or the audit leak input, paths or secrets.",
+   "control": "Only codes, digests and registered names are stored or returned.",
+   "residual": "Registered names are readable. Use names that say nothing about a person.",
+   "tests": [
+    "failure_output_and_the_audit_hold_no_input_path_or_secret",
+    "check_policy_names_the_place_and_never_the_value"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A13",
+   "threat": "An emergency stop is interrupted.",
+   "control": "A stop is announced in a file first, so everything is refused before the halt has its lock. A stop that dies halfway leaves everything refused until it is repeated.",
+   "residual": "Services that never ask the ledger or the broker need their own switch.",
+   "tests": [
+    "an_emergency_stop_ends_authority_and_a_person_signs_the_restart_once",
+    "a_halt_that_cannot_be_recorded_leaves_everything_refused_for_everybody"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A15",
+   "threat": "A service is called without the ledger.",
+   "control": "Only the holder of the ticket that operation.begin gave can record an outcome. A service that never confirmed who decided is not recorded as done.",
+   "residual": "A service that never asks the authority is not bound by it. Each service that is ported has to show in its own tests that it asks.",
+   "tests": [
+    "a_service_that_does_not_ask_who_decided_is_not_recorded_as_signed",
+    "a_service_that_is_too_late_stores_nothing_and_after_a_crash_only_one_that_had_asked_counts"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A18",
+   "threat": "A rights grant names people who never agreed, or outlives them.",
+   "control": "The named reviewer signs the grant. The record is read again before each admission.",
+   "residual": "What was admitted before a withdrawal stays until a notice of #8 removes it.",
+   "tests": [
+    "a_decision_that_others_rely_on_ends_with_its_reviewer_its_key_itself_or_a_stop"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A19",
+   "threat": "Odd, deep or huge input makes the authority throw, allow or stay silent.",
+   "control": "Every refusal is a code with one bounded audit entry.",
+   "residual": "While a stop is announced, refusals go to a file first and reach the audit after the halt. A message that does not fit the process protocol ends the stream and leaves no entry.",
+   "tests": [
+    "odd_deep_and_huge_requests_are_refused_and_each_leaves_an_audit_entry",
+    "every_refusal_has_a_next_step_and_the_list_has_no_code_twice",
+    "a_refusal_keeps_its_own_reason_when_a_stop_comes_in_between"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A20",
+   "threat": "A signature for one consequence is used for another, or for a later attempt.",
+   "control": "One operation for each consequence. A statement about an outcome names the attempt.",
+   "residual": "Whether each step of the lifecycle uses its own operation is for the scheduler (#122).",
+   "tests": [
+    "a_signature_for_one_operation_never_counts_for_another",
+    "a_statement_about_one_attempt_says_nothing_about_the_next"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A21",
+   "threat": "One person or model counts twice, or still counts after being withdrawn.",
+   "control": "Registered identities and keys are compared, not names. A withdrawal covers every name.",
+   "residual": "Two registrations of one person with two keys are not detected.",
+   "tests": [
+    "identity_covers_every_name_of_a_person_or_model",
+    "decision_verdicts"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "A16",
+   "threat": "Root on the host edits the records.",
+   "control": "None. The audit chain has no signature from outside the host.",
+   "residual": "Needs a separate system user and a copy of the audit head on another machine.",
+   "tests": [],
+   "status": "unqualified"
+  },
+  {
+   "id": "A17",
+   "threat": "Real reviewer keys are lost, stolen or shared.",
+   "control": "None yet. Only test identities can be loaded.",
+   "residual": "Needs an owner decision about issuers and key storage.",
+   "tests": [],
+   "status": "unqualified"
+  },
+  {
+   "id": "N01",
+   "threat": "Another program takes a refusal or a broken answer for a permission.",
+   "control": "A refusal is an error of the process protocol and never an output. The caller ends the process group after every answer and treats no answer as a failure.",
+   "residual": "The callers in Go, Python and TypeScript have to use the shared client. Their own tests show that.",
+   "tests": [
+    "an_agent_gets_one_permission_for_one_use_through_the_service",
+    "a_stream_answers_in_order_and_ends_at_the_first_message_that_it_cannot_trust"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "N02",
+   "threat": "A worker process uses a command that is meant for trusted services or for the operator.",
+   "control": "The one who starts the service fixes the audience in its arguments. Commands that give something back exist only on the command line and need a signature.",
+   "residual": "Whoever can start the program with other arguments and read the files gets the host commands. See D12.",
+   "tests": [
+    "nobody_gets_a_session_or_an_operation_through_the_wrong_door",
+    "an_operator_stops_everything_and_only_a_signature_starts_it_again"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "N03",
+   "threat": "Somebody uses a stolen key, and the sessions that it opened go on after the key is withdrawn.",
+   "control": "Each signed session records its key, issuer and trust policy. Every step and every `check` compares them with what is withdrawn now. A session ends at the latest with its key.",
+   "residual": "Work that is running stops at its next `check`. A session that the host opened itself, in the same process, has no key.",
+   "tests": [
+    "a_session_ends_with_the_key_that_opened_it_also_in_the_middle_of_work",
+    "a_session_does_not_outlive_the_validity_of_its_key"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "N04",
+   "threat": "A stop or a restart removes a signed objection, and a later approval counts alone.",
+   "control": "`decision.objection` accepts a signed `deny` from an earlier epoch and after its lifetime, and no other outcome.",
+   "residual": "The caller has to ask. Under a new trust policy the reviewer has to sign again.",
+   "tests": [
+    "an_objection_outlives_a_stop_and_its_lifetime_but_an_approval_does_not"
+   ],
+   "status": "tested"
+  },
+  {
+   "id": "N05",
+   "threat": "An agent sends a step to GitHub that no person saw, or uses the approval of one step for another.",
+   "control": "Each of the ten steps is an operation that only a registered person can sign. The signature names the whole permission and counts once. A capability policy that lets a step out without an approval is refused.",
+   "residual": "The input of the permission is a digest. Whoever shows the step to the person has to compute it from what is shown. Only the simulated GitHub is reachable.",
+   "tests": [
+    "a_person_approves_each_step_on_github_and_each_signature_counts_for_one_step",
+    "a_step_on_github_needs_the_role_that_submits_and_a_policy_that_names_it",
+    "no_policy_lets_a_step_on_github_out_without_a_person"
+   ],
+   "status": "tested"
+  }
+ ]
+}

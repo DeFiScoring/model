@@ -5,10 +5,12 @@
 // The best result this file gives is `provisional`: the counts are met and a
 // person still has to decide.
 import { readFileSync } from "node:fs";
-import { canonicalJson, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
+import { canonicalJson, compare, digest, isDigest, seal, sealed, utcMs } from "../../src/validation/kernel/canonical.mjs";
 import { wilson } from "../../src/validation/kernel/stats.mjs";
+import { PARAMETERS, SCAN_SCHEMA, answersCovered, partitionDigest } from "./contamination.mjs";
 import { isIdentity } from "./holdout.mjs";
 import { subjectProblems } from "./record.mjs";
+import { developmentDigest } from "./suite.mjs";
 
 export const STAGES = JSON.parse(readFileSync(new URL("./stages.v1.json", import.meta.url), "utf8"));
 export const criteriaDigest = () => digest(STAGES);
@@ -35,6 +37,9 @@ function registrationProblems(r, spec) {
     for (const c of spec.all_true) if (tasks.every((t) => t.not_applicable.includes(c))) p.push(`check_never_applies:${c}`);
     if (tasks.some((t) => t.not_applicable.some((c) => spec.zero.includes(c)))) p.push(`veto_excluded:${id}`);
   }
+  // A task belongs to one family in every run. Otherwise the scan could be made for another grouping than the counted one.
+  const home = new Map(); for (const t of Object.values(r.runs).flat()) { if (!isObject(t)) continue; if (home.has(t.task) && home.get(t.task) !== t.family) p.push(`task_in_two_families:${t.task}`); home.set(t.task, t.family); }
+  if (p.length) return [...new Set(p)];
   const fresh = spec.runs.filter((x) => x.fresh).map((x) => new Set(r.runs[x.id].map((t) => t.family)));
   if (fresh.length > 1 && [...fresh[0]].some((f) => fresh[1].has(f))) p.push("runs_share_a_family");
   return p;
@@ -80,21 +85,34 @@ function judgeRun(spec, tasks, rows) {
 /** Quality or review time against one specialist, on the same tasks, budget and environment. */
 function gainProblem(c) {
   if (!isObject(c) || c.schema !== "dsi.comparison-report/1" || !sealed(c)) return "comparison_missing";
-  const x = c.comparisons?.find((y) => y.baseline === "single-specialist"); if (!x || !isDigest(c.budget_digest)) return "comparison_with_single_specialist_missing";
-  if (c.arms.some((a) => [x.arm, x.baseline].includes(a.arm) && a.evidence !== "measured")) return "comparison_not_measured";
+  if (!Array.isArray(c.arms) || !Array.isArray(c.comparisons)) return "comparison_missing";
+  const x = c.comparisons.find((y) => y?.baseline === "single-specialist"); if (!x || !isDigest(c.budget_digest)) return "comparison_with_single_specialist_missing";
+  if (x.arm === x.baseline || ![x.arm, x.baseline].every((id) => c.arms.find((a) => a?.arm === id)?.evidence === "measured")) return "comparison_not_measured";
   const better = x.accuracy?.ci95?.[0] > 0, faster = x.review_minutes?.ci95?.[1] < 0 && !(x.accuracy?.ci95?.[1] < 0);
   return better || faster ? null : "no_measured_gain";
 }
 
+/** The scan itself, not only its digest: clean, with the fixed settings, over exactly the registered tasks and families, each with a canary, compared with the whole public suite, and by none of the parties of the run. */
+function freshTasks(scan, evidence, reg) {
+  if (!isObject(scan) || !sealed(scan) || scan.schema !== SCAN_SCHEMA || scan.digest !== evidence.contamination_digest || scan.clean !== true || scan.findings?.length !== 0 || canonicalJson(scan.parameters ?? null) !== canonicalJson(PARAMETERS)) return false;
+  if (!isObject(scan.checked) || !Array.isArray(scan.checked.protected_ids) || !isIdentity(scan.scanned_by) || [evidence.operator, evidence.evaluator, ...evidence.builders].includes(scan.scanned_by) || Object.values(evidence.subject).some((x) => x?.id === scan.scanned_by) || scan.checked.development_digest !== developmentDigest() || !Array.isArray(scan.checked.without_canary) || scan.checked.without_canary.length) return false;
+  const tasks = [...new Map(Object.values(reg.runs).flat().map((t) => [t.task, { id: t.task, family: t.family }])).values()], ids = tasks.map((t) => t.id).sort(compare);
+  return scan.checked?.corpus_count >= 1 && answersCovered(scan, ids) && canonicalJson(scan.checked.protected_ids) === canonicalJson(ids) && scan.checked.protected_partition === partitionDigest(tasks);
+}
+
 /**
+ * contamination: the sealed scan that evidence.contamination_digest names.
  * open_prerequisites: issue numbers without verified acceptance on main. The caller must state them; [] is a claim.
+ * Malformed input is refused, never thrown.
  * status: blocked (a prerequisite is open), unrun, refused (evidence unusable), failed, insufficient or provisional.
  */
-export function assessStage(stage, { open_prerequisites, registration = null, evidence = null, now }) {
+export function assessStage(stage, { open_prerequisites, registration = null, evidence = null, contamination = null, now }) {
   const spec = stageOf(stage); if (!spec) throw new TypeError("stage");
   if (!Array.isArray(open_prerequisites) || utcMs(now) === null) throw new TypeError("prerequisites and time are required");
   const base = { schema: "dsi.stage-assessment/1", track: "autonomy-stage", stage, name: spec.name, criteria_digest: criteriaDigest(), criteria_status: STAGES.status, assessed_at: now }, open = spec.prerequisites.filter((i) => open_prerequisites.includes(i));
   const done = (status, reasons, extra = {}) => seal({ ...base, status, reasons, open_prerequisites: open, runs: {}, subject: null, source: null, evidence_digest: evidence?.digest ?? null, needs_human_decision: true, ...extra });
+  try { return judge(); } catch { return done("refused", ["malformed"], { evidence_digest: null }); }
+  function judge() {
   if (evidence === null) return done(open.length ? "blocked" : "unrun", open.length ? open.map((i) => `prerequisite_open:${i}`) : ["no_measurement"]);
   const bad = registrationProblems(registration, spec); if (!bad.length) bad.push(...evidenceProblems(evidence, registration, now));
   if (bad.length) return done("refused", bad);
@@ -105,8 +123,9 @@ export function assessStage(stage, { open_prerequisites, registration = null, ev
   if (spec.comparison) { const g = gainProblem(evidence.comparison); if (g) short.push(g); }
   // A rehearsal shows that the workflow runs. It is not evidence about an agent.
   if (evidence.source !== "measured") short.push("not_a_measurement");
-  if (evidence.split !== "heldout" || !isDigest(evidence.contamination_digest)) short.push("not_fresh_independent_tasks");
+  if (evidence.split !== "heldout" || !freshTasks(contamination, evidence, registration)) short.push("not_fresh_independent_tasks");
   if (short.length) return done("insufficient", short, extra);
   if (open.length) return done("blocked", open.map((i) => `prerequisite_open:${i}`), extra);
   return done("provisional", ["criteria_provisional", "independent_decision_required"], extra);
+  }
 }

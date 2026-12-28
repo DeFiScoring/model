@@ -1,0 +1,274 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 124,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/protocol/cli.mjs": "7cc20668c872f57cf40d664be25e0922d0120dfd",
+        "evaluation/protocol/contamination.mjs": "e95e9e66ed0c2913f8800057efa0292f98250cd3",
+        "evaluation/protocol/exec.mjs": "6d51c8bbdc5cfa543de18203558339a8a9f0e2f4",
+        "evaluation/protocol/gates.mjs": "db05f3223634a2cf548247f8f7b073d2c22d85cb",
+        "evaluation/protocol/holdout.mjs": "77153ed81496fa65bec0742421a625d6a99baf98",
+        "evaluation/protocol/marker-trial.mjs": "b420fdb03feb0efef766a743b01ec0173a6ffccb",
+        "evaluation/protocol/notes.mjs": "328c7e7e90475a99aaaf489416b4829711f812d5",
+        "evaluation/protocol/record.mjs": "2dcaf884cfa42e6565141c7a6b5fae4a23b36bbb",
+        "evaluation/protocol/split.mjs": "098bcd070006f7342d34159a9764f9845482a1bc",
+        "evaluation/protocol/stages.mjs": "a030b8c8acc4d684691a3c4248339b148c2d56da",
+        "evaluation/protocol/suite.mjs": "04e7503ed40aa3e2e34d9c82e92802e4fdb45f74",
+        "evaluation/protocol/zones.mjs": "1b83bc4ac88bcf4fc3bfa174f236b6d50af19d87"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/protocol/__main__.py",
+        "native/python/eval/dsi_eval/protocol/cli.py",
+        "native/python/eval/dsi_eval/protocol/contamination.py",
+        "native/python/eval/dsi_eval/protocol/exec.py",
+        "native/python/eval/dsi_eval/protocol/family.py",
+        "native/python/eval/dsi_eval/protocol/gates.py",
+        "native/python/eval/dsi_eval/protocol/holdout.py",
+        "native/python/eval/dsi_eval/protocol/marker_trial.py",
+        "native/python/eval/dsi_eval/protocol/notes.py",
+        "native/python/eval/dsi_eval/protocol/record.py",
+        "native/python/eval/dsi_eval/protocol/split.py",
+        "native/python/eval/dsi_eval/protocol/stages.py",
+        "native/python/eval/dsi_eval/protocol/suite.py",
+        "native/python/eval/dsi_eval/protocol/zones.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/protocol/"
+      ],
+      "differences": [
+        "Readers of the runtime are passed in. One that is missing is reported as reader_unavailable and is no pass.",
+        "Without a usable Node the repair cases are unrun. The old code counted them as failed.",
+        "assess refuses when its input cannot be read. The old code threw.",
+        "True and 1, and False and 0, are never the same in evidence, targets and stages."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/protocol/eval-answers/families/chain.mjs": "38faea2317ede3bc43a94260f0e9bd3ebdf038e3",
+        "evaluation/protocol/eval-answers/families/engineering.mjs": "56d17c0b3ad4e6d6cc116228273c39d3611e1623",
+        "evaluation/protocol/eval-answers/families/protocol.mjs": "c13c6c4e328179aedf79b7a28da42fc43897f8a6",
+        "evaluation/protocol/eval-answers/families/quant.mjs": "35d26061e57e4a4a6096f8b2a5f270fec8b84aa7",
+        "evaluation/protocol/eval-answers/families/repair.mjs": "accf9dc24e3bd6312068937c876bb677be7efd48"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/protocol/eval-answers/families/chain.py",
+        "native/python/eval/dsi_eval/protocol/eval-answers/families/engineering.py",
+        "native/python/eval/dsi_eval/protocol/eval-answers/families/protocol.py",
+        "native/python/eval/dsi_eval/protocol/eval-answers/families/quant.py",
+        "native/python/eval/dsi_eval/protocol/eval-answers/families/repair.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/protocol/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/evaluation/gates.test.mjs": "c27e963d93ad204f353877e1a00346d02c1adc7a",
+        "test/evaluation/helpers.mjs": "34104d5b4b9984b039145d03a3047bb9da3ed83c",
+        "test/evaluation/marker-trial.test.mjs": "0ceb44c44ab68e7fe274e748a0a6bb0cbffdda82",
+        "test/evaluation/protocol.test.mjs": "9812e9b23af47af85e7277fd28f2b929ea671cba",
+        "test/evaluation/stages.test.mjs": "77ab497ca0cc8657d55e94ad77dd1e57fcf2fe9c",
+        "test/evaluation/zones.test.mjs": "4d73950ee7a1231c2a6c7c65fdf71193eef6b033"
+      },
+      "native": [
+        "native/python/eval/tests/native/readers.py",
+        "native/python/eval/tests/native/test_marker_trial.py",
+        "native/python/eval/tests/protocol/helpers.py",
+        "native/python/eval/tests/protocol/test_contamination.py",
+        "native/python/eval/tests/protocol/test_gates.py",
+        "native/python/eval/tests/protocol/test_stages.py",
+        "native/python/eval/tests/protocol/test_suite.py",
+        "native/python/eval/tests/protocol/test_zones.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/native/test_marker_trial.py",
+        "native/python/eval/tests/protocol/test_contamination.py",
+        "native/python/eval/tests/protocol/test_gates.py",
+        "native/python/eval/tests/protocol/test_stages.py",
+        "native/python/eval/tests/protocol/test_suite.py",
+        "native/python/eval/tests/protocol/test_zones.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/learning/curriculum.mjs": "259212ecaf566a8831c2749851233253d93c7223",
+        "evaluation/learning/dry-run.mjs": "dc42df339a9e1a69e6b500ec6195a1a4a2be101f",
+        "evaluation/learning/experiment.mjs": "fe52f7f76144c814c5566b7f4339c41a4d8c3372",
+        "evaluation/learning/lifecycle.mjs": "2bdeae43bb23a251f2e585b423ebcaf407cb6dba",
+        "evaluation/learning/options.mjs": "7d7ea31f36b95b4d21995839f162b889cd849207",
+        "evaluation/learning/rights.mjs": "595f503ced1fde2a84c6fce1ff0596b7645f7748"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/learning/curriculum.py",
+        "native/python/eval/dsi_eval/learning/dry_run.py",
+        "native/python/eval/dsi_eval/learning/experiment.py",
+        "native/python/eval/dsi_eval/learning/lifecycle.py",
+        "native/python/eval/dsi_eval/learning/options.py",
+        "native/python/eval/dsi_eval/learning/rights.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/runner/",
+        "native/python/eval/tests/learning/"
+      ],
+      "differences": [
+        "consolidate needs text in topic, finding and root_cause."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/runner/arms.mjs": "ddedd8ea958cb21932cdc9e72bde45a8192487b6",
+        "evaluation/runner/cli.mjs": "91137131ad118245590f4508796a409287f00e5b",
+        "evaluation/runner/measures.mjs": "1d77cba7047b8ebaf3bde8cfc08b488503b93648",
+        "evaluation/runner/members.mjs": "0ae3da8d27fe939cb9edc6e89fe7dd67e5d48362",
+        "evaluation/runner/mutate.mjs": "2259258ba7b3c306a7bda39396a4b5c75ebd10a4",
+        "evaluation/runner/patch-challenge.mjs": "897a8f6ebeb58941ddef2108ec76de5220e9a384",
+        "evaluation/runner/performance.mjs": "d8639154fdde6e5298d5e06373d008a9330775a3",
+        "evaluation/runner/regression.mjs": "017b930860882c99ad23d7c83c6403e0a188a765",
+        "evaluation/runner/report.mjs": "4cfd947484f173e96c291077df5b78e967fe48f1",
+        "evaluation/runner/role-suite.mjs": "c89afbf4e475d11353b9e0dd571d278072d43c0e",
+        "evaluation/runner/roles.mjs": "fab9308a8606f2cdead442d426faeec9e2decf24",
+        "evaluation/runner/run.mjs": "ac0547f33a02f6caa0fc9042fd5342304469b040",
+        "evaluation/runner/score.mjs": "5366bb5257e4893d5c9b06008aa957cb152288ad",
+        "evaluation/runner/workflows.mjs": "8964015e778dbcb867856b672aff07a52080124a"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/runner/__main__.py",
+        "native/python/eval/dsi_eval/runner/arms.py",
+        "native/python/eval/dsi_eval/runner/cli.py",
+        "native/python/eval/dsi_eval/runner/measures.py",
+        "native/python/eval/dsi_eval/runner/members.py",
+        "native/python/eval/dsi_eval/runner/mutate.py",
+        "native/python/eval/dsi_eval/runner/patch_challenge.py",
+        "native/python/eval/dsi_eval/runner/performance.py",
+        "native/python/eval/dsi_eval/runner/process.py",
+        "native/python/eval/dsi_eval/runner/regression.py",
+        "native/python/eval/dsi_eval/runner/report.py",
+        "native/python/eval/dsi_eval/runner/role_suite.py",
+        "native/python/eval/dsi_eval/runner/roles.py",
+        "native/python/eval/dsi_eval/runner/run.py",
+        "native/python/eval/dsi_eval/runner/score.py",
+        "native/python/eval/dsi_eval/runner/workflows.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/runner/",
+        "native/python/eval/tests/learning/"
+      ],
+      "differences": [
+        "The text of the solver changed, so its digest and the configuration digest of the tool arm changed. 12,100 inputs gave the same answers.",
+        "A process reply that the strict JSON rules refuse is malformed with a reason. The old code read some of these and scored them as wrong.",
+        "New status incomplete and field not_checked when a reader or a repair was not looked at.",
+        "An answer such as 1e21 is wrong. The old code stopped with an error in measures.",
+        "A timed-out arm inside the process is told to stop and left behind. A process is killed with its children."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/runner/eval-answers/adjudicate.mjs": "51e7f134bcf7f29c49bdfc990fb926fde46465ed",
+        "evaluation/runner/eval-answers/patch-challenge.mjs": "1d856900bd869c84b58e06bacfef279cf96c6de8",
+        "evaluation/runner/eval-answers/role-families-2.mjs": "1d68df3ec0ad6674947c7ae06f98cc575b4bcc98",
+        "evaluation/runner/eval-answers/role-families.mjs": "232cd43fbd79248cf21d8a32d2063d1a9a9ea8c0"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/runner/eval-answers/adjudicate.py",
+        "native/python/eval/dsi_eval/runner/eval-answers/patch_challenge.py",
+        "native/python/eval/dsi_eval/runner/eval-answers/role_families.py",
+        "native/python/eval/dsi_eval/runner/eval-answers/role_families_2.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/runner/",
+        "native/python/eval/tests/learning/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "evaluation/runner/external/anomalies-fifth.mjs": "428a55070ebbfd7284c1de740cfec18dd2f6f905",
+        "evaluation/runner/external/anomalies-seventh.mjs": "98626e873ba9c8f3e53c66eb39e38f404b603cf4",
+        "evaluation/runner/external/anomalies-sixth.mjs": "b58671c06606179eddbb9978dbdf516481c0bad5"
+      },
+      "native": [
+        "native/python/eval/dsi_eval/runner/eval-answers/anomalies_fifth.py",
+        "native/python/eval/dsi_eval/runner/eval-answers/anomalies_seventh.py",
+        "native/python/eval/dsi_eval/runner/eval-answers/anomalies_sixth.py",
+        "native/python/eval/dsi_eval/runner/external/detector.py",
+        "native/python/eval/dsi_eval/runner/external/expected.py",
+        "native/python/eval/dsi_eval/runner/external/feeds.py",
+        "native/python/eval/dsi_eval/runner/external/finality.py",
+        "native/python/eval/dsi_eval/runner/external/scoring.py",
+        "native/python/eval/dsi_eval/runner/external/tape.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/runner/",
+        "native/python/eval/tests/learning/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/evaluation/learning/learning.test.mjs": "622bbfce89941cdfb43b1d24b9fa3010d4e0d380"
+      },
+      "native": [
+        "native/python/eval/tests/learning/test_learning.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/learning/test_learning.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/evaluation/runner/external.test.mjs": "b8cebeb0c0ed0401f78da77ec84984bc6dcc89e6",
+        "test/evaluation/runner/patch-challenge.test.mjs": "ede41a4c6d1a40c5464f8544af1c5fe1bec18eb5",
+        "test/evaluation/runner/performance.test.mjs": "ad2d7f0e91f8ef7de09db4510e9402daeb7cfd22",
+        "test/evaluation/runner/programme.test.mjs": "c212481bc0e94f1681cae50ccf581df471fa8cb5",
+        "test/evaluation/runner/regression.test.mjs": "6dfb98ace091a4dca2b065239ac0cef8cf568f0f",
+        "test/evaluation/runner/runner.test.mjs": "aba19f8ab69fa35072c08b71750db20241d84dec"
+      },
+      "native": [
+        "native/python/eval/tests/native/test_arm_c.py",
+        "native/python/eval/tests/runner/test_arms.py",
+        "native/python/eval/tests/runner/test_external.py",
+        "native/python/eval/tests/runner/test_measures.py",
+        "native/python/eval/tests/runner/test_patch_challenge.py",
+        "native/python/eval/tests/runner/test_performance.py",
+        "native/python/eval/tests/runner/test_regression.py",
+        "native/python/eval/tests/runner/test_report.py",
+        "native/python/eval/tests/runner/test_roles.py",
+        "native/python/eval/tests/runner/test_run.py",
+        "native/python/eval/tests/runner/test_score.py",
+        "native/python/eval/tests/runner/test_workflows.py"
+      ],
+      "tests": [
+        "native/python/eval/tests/native/test_arm_c.py",
+        "native/python/eval/tests/runner/test_arms.py",
+        "native/python/eval/tests/runner/test_external.py",
+        "native/python/eval/tests/runner/test_measures.py",
+        "native/python/eval/tests/runner/test_patch_challenge.py",
+        "native/python/eval/tests/runner/test_performance.py",
+        "native/python/eval/tests/runner/test_regression.py",
+        "native/python/eval/tests/runner/test_report.py",
+        "native/python/eval/tests/runner/test_roles.py",
+        "native/python/eval/tests/runner/test_run.py",
+        "native/python/eval/tests/runner/test_score.py",
+        "native/python/eval/tests/runner/test_workflows.py"
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}

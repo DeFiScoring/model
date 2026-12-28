@@ -11,7 +11,7 @@ const row = (task, outcome, checks = {}) => ({ task, outcome, checks });
  * independent observer saw. checkpoint: { load() -> object | null, save(object) }.
  * open_prerequisites: a real measurement does not start while one is open.
  */
-export async function runStage({ stage, registration, execute, source, split, contamination_digest = null, open_prerequisites, subject, operator, evaluator, builders, attachments = {}, comparison = null, checkpoint, clock, timeout_ms = 60_000, stop = () => false }) {
+export async function runStage({ stage, registration, execute, source, split, contamination = null, open_prerequisites, subject, operator, evaluator, builders, attachments = {}, comparison = null, checkpoint, clock, timeout_ms = 60_000, stop = () => false }) {
   const spec = stageOf(stage); if (!spec || !sealed(registration) || registration.stage !== stage) throw new TypeError("stage_and_registration");
   if (!["measured", "test-double"].includes(source)) throw new TypeError("source");
   const blocked = assessStage(stage, { open_prerequisites, now: clock() });
@@ -35,8 +35,8 @@ export async function runStage({ stage, registration, execute, source, split, co
     } catch (e) { r = row(t.task, e?.message === "timeout" ? "timeout" : "error"); } finally { clearTimeout(timer); ctl.abort(); }
     put(r);
   }
-  const evidence = stageEvidence({ stage, subject, registration_digest: registration.digest, source, split, contamination_digest, measured_from: state.started_at, measured_at: clock(), operator, evaluator, builders, runs: state.runs, attachments, comparison });
-  return { status: "completed", evidence, assessment: assessStage(stage, { open_prerequisites, registration, evidence, now: clock() }) };
+  const evidence = stageEvidence({ stage, subject, registration_digest: registration.digest, source, split, contamination_digest: contamination?.digest ?? null, measured_from: state.started_at, measured_at: clock(), operator, evaluator, builders, runs: state.runs, attachments, comparison });
+  return { status: "completed", evidence, assessment: assessStage(stage, { open_prerequisites, registration, evidence, contamination, now: clock() }) };
 }
 
 /** One line per stage: what blocks it today. */

@@ -167,5 +167,6 @@ test("splits keep linked cases together and exclude components that span the cut
   const mk = (id, as_of, o = {}) => ({ ...D(id, "x"), as_of, ...o });
   const r = assignSplits([mk("a", early), mk("b", late), mk("c", early, { family: "s" }), mk("d", late, { family: "s" }), mk("e", late, { lineage: "l" }), mk("f", late, { lineage: "l" })], { cutoff: "2026-03-01T00:00:00Z" });
   assert.deepEqual(r.assignment, { a: "development", b: "heldout", c: "excluded", d: "excluded", e: "heldout", f: "heldout" });
-  assert.ok(r.scan.clean);
+  // e and f stay together, but one lineage under two family names is one family, and the scan says so.
+  assert.deepEqual(r.scan.findings.map((f) => [f.code, f.detail]), [["families_not_independent", "shared_lineage"]]);
 });

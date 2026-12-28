@@ -31,6 +31,10 @@ jobs:
         shell: bash
         run: |
           if git ls-files | grep -iE '(^|/)node_modules(/|$)'; then exit 1; fi
+      - name: Enforce JavaScript migration inventory
+        run: |
+          python3 -m unittest discover -s migration -p 'test_*.py'
+          python3 migration/check_legacy.py
       - run: npm ci
       - run: npm run check
 
@@ -84,3 +88,97 @@ jobs:
       - run: npm run compat:verify
         env:
           DSI_WEBSITE_REPO: ${{ runner.temp }}/website.git
+
+  # The native code and its agreement with the frozen JavaScript version (#108, #110). It adds to the checks above and replaces none.
+  native:
+    name: Native contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Rust
+        working-directory: native/rust
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --locked --release --example peer --bin dsi
+      - name: Python
+        run: |
+          pipx run ruff==0.16.9 check migration
+          pipx run mypy==2.3.1 --config-file migration/mypy.ini
+          python3 migration/contracts/clients/python/client.py verify migration/contracts/vectors
+      - name: Go
+        working-directory: migration/contracts/clients/go
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go build -o "$RUNNER_TEMP/peer-go" .
+          "$RUNNER_TEMP/peer-go" verify ../../vectors
+      - name: TypeScript
+        working-directory: migration/contracts/clients/typescript
+        run: |
+          npm ci --ignore-scripts
+          npm run check
+          node client.mts verify ../../vectors
+      - name: Fetch the frozen JavaScript version
+        run: |
+          commit="$(python3 -c 'import json; print(json.load(open("migration/legacy-inventory.v1.json"))["reference"])')"
+          git fetch --quiet --depth 5 origin "$commit"
+          git worktree add --quiet --detach "$RUNNER_TEMP/legacy" "$commit"
+          cd "$RUNNER_TEMP/legacy" && npm ci --ignore-scripts
+      # Anonymous and read-only, like the job "Website lock", which stays. Here the native program does the same without Node.
+      - name: Command line and website lock
+        run: |
+          dsi=native/rust/target/release/dsi
+          website="$RUNNER_TEMP/website.git"
+          git clone --quiet --bare https://github.com/DeFiScoring/website "$website"
+          python3 -c 'import json; print(*(p["head"] for p in json.load(open("compat/int-map.v1.json"))["pull_requests"]), sep="\n")' \
+            | xargs git -C "$website" fetch --quiet origin
+          "$dsi" ownership
+          "$dsi" compat verify --website "$website"
+          python3 migration/cli/differential.py --legacy "$RUNNER_TEMP/legacy" --dsi "$dsi" --website "$website"
+      - name: Compare
+        run: |
+          peer=native/rust/target/release/examples/peer
+          python3 migration/contracts/generate.py --legacy "$RUNNER_TEMP/legacy" --check
+          python3 migration/contracts/differential.py --legacy "$RUNNER_TEMP/legacy" --rust "$peer"
+          python3 migration/contracts/interop.py --rust "$peer" --go "$RUNNER_TEMP/peer-go"
+
+  # No Node here: the runtime has to install and run without it. The comparison with the JavaScript reference is a local
+  # step, because it needs a merge of open pull requests. The known answers in tests/ run here.
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: native/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned installer
+        run: python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.11.32 && echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
+      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync pytest
+      # The wheel must work alone: installed by hash, without the checkout, the network or Node.
+      - name: Smoke test of the wheel
+        run: |
+          uv build --quiet --wheel --out-dir "$RUNNER_TEMP/dist"
+          uv venv --quiet --python ${{ matrix.python }} "$RUNNER_TEMP/clean"
+          uv export --quiet --locked --no-dev --no-emit-project --output-file "$RUNNER_TEMP/requirements.txt"
+          uv pip install --quiet --python "$RUNNER_TEMP/clean" --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+          uv pip install --quiet --python "$RUNNER_TEMP/clean" --no-deps "$RUNNER_TEMP"/dist/*.whl
+          cd / && env -i PATH=/nonexistent DSI_HOME="$RUNNER_TEMP/state" "$RUNNER_TEMP/clean/bin/dsi-intelligence" status

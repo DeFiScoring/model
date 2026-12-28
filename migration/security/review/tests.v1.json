@@ -1,0 +1,226 @@
+{
+ "schema": "dsi.migration-tests.v1",
+ "reference": "8ab62fa8d950cec2ebb2eb1e9961e76b23355943",
+ "note": "Every test of test/review at the reference, with the native tests that cover it, or why it is not needed.",
+ "tests": [
+  {
+   "legacy": "test/review/evidence.test.mjs#evidence: each kind is named, and what is missing stays missing",
+   "native": [
+    "each_kind_is_named_and_what_is_missing_stays_missing"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#evidence: a model review is only independent when it is signed by somebody else",
+   "native": [
+    "a_model_review_is_only_independent_when_somebody_else_signed_it"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#evidence: receipts of the author, for other bytes or without a pass do not count",
+   "native": [
+    "receipts_of_the_author_for_other_bytes_or_without_a_pass_do_not_count"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#independence is by registered identity: second names and one person in two roles",
+   "native": [
+    "the_author_cannot_verify_and_the_inputs_must_belong_together",
+    "reviews_that_are_missing_rejected_foreign_expired_or_by_a_participant"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#handoff: digests and the revision, never the plan",
+   "native": [
+    "a_handoff_holds_digests_and_the_revision_but_never_the_plan"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#review: whoever was withdrawn no longer counts, in the verdict, the report and the bundle",
+   "native": [
+    "whoever_was_withdrawn_no_longer_counts_in_the_verdict_the_report_and_the_bundle"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#review: a stolen key no longer counts, whoever holds the name",
+   "native": [
+    "a_stolen_key_no_longer_counts_whoever_holds_the_name"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#without a registry of identities nobody verifies, reviews or reports",
+   "moves": "Not needed: identities come from the trust policy, and no caller can pass a registry."
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#a registry that gives no plain name knows nobody",
+   "moves": "Not needed: identities come from the trust policy, which accepts plain names only."
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#review: without a time nothing is current",
+   "moves": "Not needed: the time is an integer by its type."
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#review: one key is one signer, under whatever names",
+   "native": [
+    "a_verifier_does_not_also_review",
+    "one_key_cannot_belong_to_two_names"
+   ]
+  },
+  {
+   "legacy": "test/review/evidence.test.mjs#review: a wrongly named author is refused, and nothing is signed after a stop",
+   "native": [
+    "a_wrongly_named_author_is_refused_and_nothing_is_signed_after_a_stop"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#a verified candidate becomes one deterministic, ready draft",
+   "native": [
+    "a_verified_candidate_becomes_one_deterministic_ready_draft"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#incomplete, failed, foreign or old evidence is never ready",
+   "native": [
+    "incomplete_failed_foreign_or_old_evidence_is_never_ready"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#a required case that did not run keeps the bundle from being ready",
+   "native": [
+    "a_required_case_that_did_not_run_keeps_the_bundle_from_being_ready"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#submission: one approval, one draft, no second call",
+   "native": [
+    "one_approval_one_draft_and_no_second_call"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#submission: nothing is sent when anything changed",
+   "native": [
+    "nothing_is_sent_when_anything_changed"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#submission: a refusal before sending keeps the approval usable",
+   "native": [
+    "a_refusal_before_sending_keeps_the_approval_usable"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#submission: a lost reply is reconciled, a failure needs a new approval",
+   "native": [
+    "a_lost_reply_is_reconciled_and_a_failure_needs_a_new_approval"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#submission: a branch with other content is never adopted",
+   "native": [
+    "a_branch_with_other_content_is_never_adopted"
+   ]
+  },
+  {
+   "legacy": "test/review/submit.test.mjs#a halt stops a submission that a person already approved",
+   "native": [
+    "a_halt_stops_a_submission_that_a_person_already_approved"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#a candidate digest covers repository, base, path, mode and every byte",
+   "native": [
+    "a_candidate_digest_covers_repository_base_path_mode_and_every_byte"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#a malformed candidate is refused",
+   "native": [
+    "a_malformed_candidate_is_refused"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#a plan that could pass without evidence is refused",
+   "native": [
+    "a_plan_that_could_pass_without_evidence_is_refused"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#the fix passes and the signed receipt names what was checked",
+   "native": [
+    "the_fix_passes_and_the_signed_receipt_names_what_was_checked"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#a receipt that was edited, unsigned or signed by someone else is refused",
+   "native": [
+    "a_receipt_that_was_edited_unsigned_or_signed_by_someone_else_is_refused"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#static findings fail the candidate before any of its code runs",
+   "native": [
+    "static_findings_fail_the_candidate_before_any_of_its_code_runs",
+    "every_check_answers_as_the_legacy_version_did"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#ordinary test code is no finding",
+   "native": [
+    "ordinary_test_code_is_no_finding"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#a hostile test file of the largest size is checked in seconds",
+   "native": [
+    "a_hostile_file_of_the_largest_size_is_checked_in_seconds"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#findings and receipts never show the verifier\\'s expected answers",
+   "native": [
+    "findings_and_receipts_never_show_the_expected_answers_of_the_verifier"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#what a run must show to count",
+   "native": [
+    "what_a_run_must_show_to_count"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#reviews: missing, rejected, foreign, expired or by a participant",
+   "native": [
+    "reviews_that_are_missing_rejected_foreign_expired_or_by_a_participant"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#the author cannot verify, and the inputs must belong together",
+   "native": [
+    "the_author_cannot_verify_and_the_inputs_must_belong_together"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#risky but allowed patterns are listed for the person",
+   "native": [
+    "risky_but_allowed_patterns_are_listed_for_the_person"
+   ]
+  },
+  {
+   "legacy": "test/review/verdict.test.mjs#a second verifier gets the same verdict digest",
+   "native": [
+    "a_second_verifier_gets_the_same_verdict_digest"
+   ]
+  },
+  {
+   "legacy": "test/review/verify-in-jail.test.mjs#real runs: the fix passes, and a second clean runner agrees",
+   "native": [
+    "the_fix_passes_and_a_second_clean_runner_agrees"
+   ]
+  },
+  {
+   "legacy": "test/review/verify-in-jail.test.mjs#real runs: patches that try to cheat fail",
+   "native": [
+    "patches_that_try_to_cheat_fail"
+   ]
+  }
+ ]
+}

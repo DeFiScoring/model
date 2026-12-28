@@ -1,0 +1,404 @@
+{
+ "schema": "dsi.platform-consumer-vectors.v1",
+ "note": "Synthetic. A path in result or request names the one field that differs from the good pair. {\"drop\": null} removes it. code null means accepted.",
+ "request": {
+  "schema": "dsi.platform-request.v1",
+  "kind": "protocol_intelligence",
+  "report": "8a18cc43207c9a7f3c0426ef412fa2fa66a64b94af9fedb4c305d36e02ef7804",
+  "audience": "public",
+  "network": "net.synthetic",
+  "revision": "4b7915c1fddb034052918c2781a89fc755a3c3b0",
+  "max_age_ms": 900000
+ },
+ "result": {
+  "as_of": "2026-02-01T00:00:00Z",
+  "audience": "public",
+  "data": "synthetic",
+  "evidence": [
+   {
+    "content_digest": "48301efe203cb360cbf658d32c8d5c534d0192ab514ad53c147e2739a40f5121",
+    "id": "evidence.fc3c5a9b8b432a92",
+    "kind": "computation",
+    "locators": [
+     {
+      "kind": "document",
+      "object_digest": "c8fc142e3898a76aa82da2f9c469814883ddc360c8af5fe3baf5dd2749ea5008",
+      "revision": "dsi-anomaly:cb85a3d5efe376bca3e4fa348787b9633907b997ec7e8e21eaf1f4776ea5ea70",
+      "source_id": "calculation.865fbf290f72593c62319fce3bd68b31"
+     }
+    ],
+    "trust": "deterministic"
+   },
+   {
+    "content_digest": "c481c1e863c14990c97de0cd242fcd4f11cd6ea014de7da4acb28cabf3e42091",
+    "id": "evidence.5b44f309acd76474",
+    "kind": "research",
+    "locators": [
+     {
+      "kind": "document",
+      "object_digest": "c481c1e863c14990c97de0cd242fcd4f11cd6ea014de7da4acb28cabf3e42091",
+      "revision": "rev_c481c1e8",
+      "source_id": "src_aceeac5f9d90c706382b75c5249948ff"
+     }
+    ],
+    "trust": "unreviewed"
+   },
+   {
+    "content_digest": "b3bda2a87ff3195fc513a07eb29aae7c5aad46b7ab9c898f7cff00e4e2f70c41",
+    "id": "evidence.12598dbab99e9d23",
+    "kind": "source-code",
+    "locators": [
+     {
+      "commit": "4b7915c1fddb034052918c2781a89fc755a3c3b0",
+      "end_line": 2,
+      "kind": "git",
+      "path": "src/heron.js",
+      "repo": "example/product",
+      "start_line": 1
+     }
+    ],
+    "trust": "deterministic"
+   }
+  ],
+  "expires_at": "2026-02-01T00:15:00.000Z",
+  "gaps": [
+   "research_approval_not_checked"
+  ],
+  "incidents": [
+   {
+    "category": "provider_incident",
+    "cause": "diverging",
+    "certainty": "high",
+    "evidence": "evidence.fc3c5a9b8b432a92",
+    "from": "2026-01-31T23:56:00Z",
+    "metric": "metric.level",
+    "providers": [
+     "feed.c"
+    ],
+    "provisional": true,
+    "subject": "market.one",
+    "to": "2026-02-01T00:00:00Z"
+   }
+  ],
+  "issued_at": "2026-02-01T00:00:00.000Z",
+  "kind": "protocol_intelligence",
+  "limitations": [
+   "The cohort is synthetic. Nothing here describes a real protocol, chain or market.",
+   "No model is qualified. Fixed rules compared its claims with their quotes, which does not prove them.",
+   "No independent evaluator and no person has read this report.",
+   "It gives no score, grade or probability, and it authorizes nothing."
+  ],
+  "method": {
+   "calculation": {
+    "input_sha256": "a6c210b4df03f142a7ccd4e685608ea4fc8e445c1e7129172aaddd7efedaa220",
+    "output_sha256": "c8fc142e3898a76aa82da2f9c469814883ddc360c8af5fe3baf5dd2749ea5008",
+    "program_sha256": "cb85a3d5efe376bca3e4fa348787b9633907b997ec7e8e21eaf1f4776ea5ea70",
+    "result_digest": "4d5a8d2ac208b4d1731bf305bef935b8af08c987b0571ddb9fa91fc0acf68d19",
+    "tool": "dsi-anomaly"
+   },
+   "model": {
+    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+    "state": "unqualified"
+   }
+  },
+  "network": "net.synthetic",
+  "reason": "claims_need_a_reader",
+  "release": "1:74096fbdddaea6db7ff7e8d4eb558218f24290f9f3a505635fca03f7c7b3e528",
+  "repo": "example/product",
+  "report": "8a18cc43207c9a7f3c0426ef412fa2fa66a64b94af9fedb4c305d36e02ef7804",
+  "request": "33a22b09c6350acee38bb78be0cfb17fb0b06f240d35185337bda7247cbbc50d",
+  "review": {
+   "independently_evaluated": false,
+   "read_by_a_person": false
+  },
+  "revision": "4b7915c1fddb034052918c2781a89fc755a3c3b0",
+  "schema": "dsi.platform-result.v1",
+  "statements": [
+   {
+    "evidence": "evidence.fc3c5a9b8b432a92",
+    "text": "Result of the tested program dsi-anomaly for market.one, metric.level, on the network net.synthetic.\nFrom 2026-01-31T23:31:00Z to 2026-01-31T23:55:00Z the category is none.\nFrom 2026-01-31T23:56:00Z to 2026-02-01T00:00:00Z the category is provider_incident, the cause is diverging, the providers are feed.c, the certainty is high.\nAt 2026-02-01T00:00:00Z the result is provisional, because it rests on blocks that are not final.\nThe last level that independent sources agreed on is 1900.01135000 unit.synthetic, effective at 2026-01-31T23:59:00Z.\n",
+    "written_by": "program"
+   }
+  ],
+  "status": "answered",
+  "use": "development_only",
+  "withheld": [
+   {
+    "count": 2,
+    "reason": "not_read_by_a_person",
+    "what": "model_claims"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "whole",
+   "code": null,
+   "now": 1769904000000,
+   "result": {},
+   "request": {}
+  },
+  {
+   "name": "last_moment",
+   "code": null,
+   "now": 1769904899999,
+   "result": {},
+   "request": {}
+  },
+  {
+   "name": "expired",
+   "code": "stale_report",
+   "now": 1769904900000,
+   "result": {},
+   "request": {}
+  },
+  {
+   "name": "clock_five_seconds_behind",
+   "code": null,
+   "now": 1769903995000,
+   "result": {},
+   "request": {}
+  },
+  {
+   "name": "from_the_future",
+   "code": "result_from_the_future",
+   "now": 1769903994999,
+   "result": {},
+   "request": {}
+  },
+  {
+   "name": "another_schema_version",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "schema": "dsi.platform-result.v2"
+   },
+   "request": {}
+  },
+  {
+   "name": "a_score_was_added",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "score": "72"
+   },
+   "request": {}
+  },
+  {
+   "name": "a_grade_was_added_to_an_incident",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "incidents.0.grade": "B"
+   },
+   "request": {}
+  },
+  {
+   "name": "a_model_note_was_added",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "notes": [
+     "unchecked"
+    ]
+   },
+   "request": {}
+  },
+  {
+   "name": "real_data_claimed",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "data": "mainnet"
+   },
+   "request": {}
+  },
+  {
+   "name": "review_claimed",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "review.read_by_a_person": true
+   },
+   "request": {}
+  },
+  {
+   "name": "qualified_model_claimed",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "method.model.state": "qualified"
+   },
+   "request": {}
+  },
+  {
+   "name": "statement_by_a_model",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "statements.0.written_by": "model"
+   },
+   "request": {}
+  },
+  {
+   "name": "reason_missing",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "reason": {
+     "drop": null
+    }
+   },
+   "request": {}
+  },
+  {
+   "name": "path_leaves_the_repository",
+   "code": "result_form_invalid",
+   "now": 1769904000000,
+   "result": {
+    "evidence.2.locators.0.path": "../secret"
+   },
+   "request": {}
+  },
+  {
+   "name": "statement_text_changed",
+   "code": "result_text_changed",
+   "now": 1769904000000,
+   "result": {
+    "statements.0.text": "Result of the tested program dsi-anomaly for market.one, metric.level, on the network net.synthetic.\nFrom 2026-01-31T23:31:00Z to 2026-01-31T23:55:00Z the category is none.\nFrom 2026-01-31T23:56:00Z to 2026-02-01T00:00:00Z the category is provider_incident, the cause is diverging, the providers are feed.a, the certainty is high.\nAt 2026-02-01T00:00:00Z the result is provisional, because it rests on blocks that are not final.\nThe last level that independent sources agreed on is 1900.01135000 unit.synthetic, effective at 2026-01-31T23:59:00Z.\n"
+   },
+   "request": {}
+  },
+  {
+   "name": "statement_cites_nothing",
+   "code": "result_cites_nothing",
+   "now": 1769904000000,
+   "result": {
+    "statements.0.evidence": "evidence.0000000000000000"
+   },
+   "request": {}
+  },
+  {
+   "name": "incident_cites_source_code",
+   "code": "result_cites_nothing",
+   "now": 1769904000000,
+   "result": {
+    "incidents.0.evidence": "evidence.12598dbab99e9d23"
+   },
+   "request": {}
+  },
+  {
+   "name": "evidence_repeated",
+   "code": "result_evidence_repeated",
+   "now": 1769904000000,
+   "result": {
+    "evidence.1": {
+     "content_digest": "48301efe203cb360cbf658d32c8d5c534d0192ab514ad53c147e2739a40f5121",
+     "id": "evidence.fc3c5a9b8b432a92",
+     "kind": "computation",
+     "locators": [
+      {
+       "kind": "document",
+       "object_digest": "c8fc142e3898a76aa82da2f9c469814883ddc360c8af5fe3baf5dd2749ea5008",
+       "revision": "dsi-anomaly:cb85a3d5efe376bca3e4fa348787b9633907b997ec7e8e21eaf1f4776ea5ea70",
+       "source_id": "calculation.865fbf290f72593c62319fce3bd68b31"
+      }
+     ],
+     "trust": "deterministic"
+    }
+   },
+   "request": {}
+  },
+  {
+   "name": "times_reversed",
+   "code": "result_times_impossible",
+   "now": 1769904000000,
+   "result": {
+    "expires_at": "2026-02-01T00:00:00Z",
+    "issued_at": "2026-02-01T00:00:00Z"
+   },
+   "request": {}
+  },
+  {
+   "name": "date_that_does_not_exist",
+   "code": "result_times_impossible",
+   "now": 1769904000000,
+   "result": {
+    "as_of": "2026-02-30T00:00:00Z"
+   },
+   "request": {}
+  },
+  {
+   "name": "model_without_digest",
+   "code": "result_model_unclear",
+   "now": 1769904000000,
+   "result": {
+    "method.model.digest": null
+   },
+   "request": {}
+  },
+  {
+   "name": "parts_of_another_kind",
+   "code": "result_of_another_kind",
+   "now": 1769904000000,
+   "result": {
+    "incidents": null
+   },
+   "request": {}
+  },
+  {
+   "name": "answer_to_another_request",
+   "code": "result_for_another_request",
+   "now": 1769904000000,
+   "result": {
+    "request": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "request": {}
+  },
+  {
+   "name": "another_network_asked",
+   "code": "result_for_another_request",
+   "now": 1769904000000,
+   "result": {},
+   "request": {
+    "network": "net.other"
+   }
+  },
+  {
+   "name": "another_network_answered",
+   "code": "result_does_not_fit_request",
+   "now": 1769904000000,
+   "result": {
+    "network": "net.other"
+   },
+   "request": {}
+  },
+  {
+   "name": "another_audience_answered",
+   "code": "result_does_not_fit_request",
+   "now": 1769904000000,
+   "result": {
+    "audience": "internal"
+   },
+   "request": {}
+  },
+  {
+   "name": "another_report_answered",
+   "code": "result_does_not_fit_request",
+   "now": 1769904000000,
+   "result": {
+    "report": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "request": {}
+  },
+  {
+   "name": "lives_longer_than_asked",
+   "code": "result_lives_too_long",
+   "now": 1769904000000,
+   "result": {
+    "expires_at": "2026-02-01T00:15:01.000Z"
+   },
+   "request": {}
+  }
+ ]
+}

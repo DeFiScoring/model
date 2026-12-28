@@ -1,8 +1,12 @@
-// Opt-in comparison with the authoritative wallet model in a pinned, local,
-// read-only website checkout. Refuses unless the model file has the pinned
-// digest; its imports are read from the same checkout and are not checked. All inputs are synthetic; the two network reads are answered locally.
-//   node src/validation/upstream.mjs /path/to/website
-import { readFileSync } from "node:fs";
+// Opt-in comparison with the authoritative wallet model. The code, with all its
+// imports, comes from the Git objects of one pinned commit in a local website
+// clone, whatever that clone has checked out. It goes to a temporary directory
+// and nothing is copied here. The model file must also have the pinned digest.
+// All inputs are synthetic; the two network reads are answered locally.
+//   node src/validation/upstream.mjs WEBSITE_CLONE
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { digest, sha256Hex } from "./kernel/canonical.mjs";
@@ -71,7 +75,14 @@ const normal = (f) => (f.liquidity ? { ...f, liquidity: f.liquidity.positions ==
 const TIES = ["0.4", "0.6", "0.8", "0.8005", "0.95"];
 export const atTie = (f) => f.portfolio !== null && f.portfolio.top_position_usd !== null && TIES.some((t) => q(f.portfolio.top_position_usd).div(f.portfolio.total_usd).eq(t));
 
-export async function compareUpstream(root, { seed = "wallet-credit-upstream", n = 2000, examples = 5 } = {}) {
+export async function compareUpstream(repo, options) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "dsi-upstream-")));
+  try {
+    try { execFileSync("tar", ["-x", "-C", root], { input: execFileSync("git", ["-C", repo, "archive", PIN.commit, "worker", "package.json"], { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }) }); } catch { return { status: "refused", reason: "commit_not_readable" }; }
+    return await compareTree(root, options);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+async function compareTree(root, { seed = "wallet-credit-upstream", n = 2000, examples = 5 } = {}) {
   if (!Number.isSafeInteger(n) || n < 1) return { status: "refused", reason: "case_count" };
   for (const [f, want] of Object.entries(PIN.files)) if (sha256Hex(readFileSync(join(root, f))) !== want) return { status: "refused", reason: `digest:${f}` };
   const mod = await import(pathToFileURL(join(root, "worker/lib/score.js")).href);
@@ -95,6 +106,6 @@ export async function compareUpstream(root, { seed = "wallet-credit-upstream", n
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (!process.argv[2]) { console.error("usage: node src/validation/upstream.mjs WEBSITE_CHECKOUT"); process.exitCode = 2; }
+  if (!process.argv[2]) { console.error("usage: node src/validation/upstream.mjs WEBSITE_CLONE"); process.exitCode = 2; }
   else { const r = await compareUpstream(process.argv[2], { n: Number(process.argv[3] ?? 2000) }); console.log(JSON.stringify(r, null, 2)); process.exitCode = r.status.startsWith("agrees") ? 0 : 1; }
 }

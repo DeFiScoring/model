@@ -1,0 +1,72 @@
+name: Native integration
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-integration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The jobs of each language use stand-ins for the programs of the others. Here the real ones work together.
+  integration:
+    name: Native integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUST_VERSION: 1.97.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Only the comparison with the old code and the synthetic product under repair need Node. The programs do not.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/go/go.mod
+          cache: false
+      # With every component of rust-toolchain.toml. A missing one is fetched at the first build, and there is no network then.
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy --component rustfmt && rustup default "$RUST_VERSION"
+      - name: Install the pinned installer
+        run: python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.11.32 && echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
+      - name: Fetch the packages, because the tests have no network
+        run: |
+          cargo fetch --locked --manifest-path native/rust/Cargo.toml
+          (cd native/go && go mod download)
+          (cd native/python && uv sync --quiet --locked)
+      - name: Fetch the frozen version
+        run: |
+          commit=$(python3 -c 'import json; print(json.load(open("migration/legacy-inventory.v1.json"))["reference"])')
+          git worktree add --quiet --detach "$RUNNER_TEMP/legacy" "$commit"
+          npm ci --prefix "$RUNNER_TEMP/legacy"
+      # Anonymous and read-only. Some tests read pinned files of the website.
+      - name: Fetch pinned website objects
+        run: |
+          git clone --quiet --bare https://github.com/DeFiScoring/website "$RUNNER_TEMP/website.git"
+          python3 -c 'import json; print(*(p["head"] for p in json.load(open("compat/int-map.v1.json"))["pull_requests"]), sep="\n")' \
+            | xargs git -C "$RUNNER_TEMP/website.git" fetch --quiet origin
+      # This machine is thrown away. The jail needs root, and Git refuses a repository that belongs to somebody else.
+      - name: Install, and test the programs together. A skipped test is not a pass
+        run: |
+          sudo mkdir /srv/dsi
+          sudo git clone --quiet --no-hardlinks "$GITHUB_WORKSPACE" /srv/dsi/source
+          sudo git clone --quiet --no-hardlinks "$RUNNER_TEMP/legacy" /srv/dsi/legacy
+          sudo cp -r "$RUNNER_TEMP/legacy/node_modules" /srv/dsi/legacy/
+          sudo cp -r --no-preserve=ownership "$RUNNER_TEMP/website.git" /srv/dsi/website.git
+          sudo install -D "$(command -v node)" /srv/dsi/bin/node
+          sudo env PATH="/srv/dsi/bin:$PATH" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
+            GOMODCACHE="$(go env GOMODCACHE)" UV_CACHE_DIR="$(uv cache dir)" \
+            python3 /srv/dsi/source/migration/stack/integration.py --work /srv/dsi/work --legacy /srv/dsi/legacy --website /srv/dsi/website.git

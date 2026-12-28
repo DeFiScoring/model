@@ -1,0 +1,295 @@
+{
+  "schema": "dsi.eval-parity/1",
+  "issue": 124,
+  "covers": [
+    "evaluation/protocol/",
+    "test/evaluation/gates.test.mjs",
+    "test/evaluation/protocol.test.mjs",
+    "test/evaluation/stages.test.mjs",
+    "test/evaluation/zones.test.mjs",
+    "test/evaluation/marker-trial.test.mjs",
+    "test/evaluation/helpers.mjs"
+  ],
+  "files": [
+    {
+      "legacy": "evaluation/protocol/README.md",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/benchmark/manifest.v1.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/benchmark/tasks.v1.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/cli.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/cli.py",
+        "dsi_eval/protocol/__main__.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/contamination.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/contamination.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/eval-answers/families/chain.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/eval-answers/families/chain.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/eval-answers/families/engineering.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/eval-answers/families/engineering.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/eval-answers/families/protocol.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/eval-answers/families/protocol.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/eval-answers/families/quant.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/eval-answers/families/quant.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/eval-answers/families/repair.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/eval-answers/families/repair.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/exec.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/exec.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/gates.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/gates.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/holdout-registry.v2.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/holdout.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/holdout.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/marker-trial.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/marker_trial.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/metric-dictionary.v1.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/notes.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/notes.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/record.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/record.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/schemas/answers.v1.schema.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/schemas/manifest.v1.schema.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/schemas/tasks.v1.schema.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/split.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/split.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/stages.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/stages.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/stages.v1.json",
+      "state": "kept",
+      "target": []
+    },
+    {
+      "legacy": "evaluation/protocol/suite.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/suite.py",
+        "dsi_eval/protocol/family.py"
+      ]
+    },
+    {
+      "legacy": "evaluation/protocol/zones.mjs",
+      "state": "ported",
+      "target": [
+        "dsi_eval/protocol/zones.py"
+      ]
+    },
+    {
+      "legacy": "test/evaluation/gates.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/protocol/test_gates.py"
+      ],
+      "tests": {
+        "holdout commitments open only with the right key, material and labels, and show nothing else": "tests/protocol/test_gates.py::test_commitments_open_only_with_the_right_key_material_and_labels",
+        "the committed dictionary is complete, provisional and has two unread sources": "tests/protocol/test_gates.py::test_the_committed_dictionary_is_complete_and_provisional",
+        "a dictionary cannot be hollowed out, even with an approval": "tests/protocol/test_gates.py::test_a_dictionary_cannot_be_hollowed_out",
+        "gate rules": "tests/protocol/test_gates.py::test_gate_rules",
+        "complete synthetic evidence reaches a pending decision at most, and qualifies only with an authenticated independent decision": "tests/protocol/test_gates.py::test_complete_evidence_is_pending_until_an_independent_decision",
+        "provisional criteria never qualify, even with perfect evidence and an approval": "tests/protocol/test_gates.py::test_provisional_criteria_never_qualify",
+        "the evidence decides neither which cases count nor their family or kind": "tests/protocol/test_gates.py::test_evidence_does_not_choose_its_cases",
+        "each required fault blocks promotion": "tests/protocol/test_gates.py::test_each_required_fault_blocks_promotion",
+        "malformed input is refused and never throws": "tests/protocol/test_gates.py::test_malformed_input_is_refused_and_never_raises",
+        "this repository, as it stands, refuses qualification": "tests/protocol/test_gates.py::test_this_repository_as_it_stands_refuses_qualification",
+        "copies of one text under different family names do not count as independent families": "tests/protocol/test_gates.py::test_copies_of_one_text_are_not_independent_families",
+        "the registry and the scan must group the cases into the same families": "tests/protocol/test_gates.py::test_registry_and_scan_group_the_cases_alike",
+        "every private case needs its own canary, because a paraphrase leaves no other trace": "tests/protocol/test_gates.py::test_every_private_case_needs_its_own_canary",
+        "a copied canary is found in another case, width or with an invisible character": "tests/protocol/test_gates.py::test_a_copied_canary_is_found_in_any_spelling"
+      }
+    },
+    {
+      "legacy": "test/evaluation/helpers.mjs",
+      "state": "ported",
+      "target": [
+        "tests/protocol/helpers.py"
+      ]
+    },
+    {
+      "legacy": "test/evaluation/marker-trial.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/protocol/test_zones.py",
+        "tests/native/test_marker_trial.py",
+        "tests/native/readers.py"
+      ],
+      "tests": {
+        "every reader is exercised, and the index, search and planning show no named evaluation file": "tests/native/test_marker_trial.py::test_every_reader_is_exercised_and_shows_no_named_evaluation_file",
+        "known leaks are only the ones on record": "tests/native/test_marker_trial.py::test_no_reader_is_on_record_for_a_leak_by_name",
+        "no path rule sees a renamed copy; the content scan needs a canary to see a paraphrase": "tests/protocol/test_zones.py::test_no_path_rule_sees_a_renamed_copy_and_a_paraphrase_needs_a_canary"
+      }
+    },
+    {
+      "legacy": "test/evaluation/protocol.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/protocol/test_contamination.py",
+        "tests/protocol/test_suite.py"
+      ],
+      "reason": "Paths that leave a case moved to test_suite.py::test_paths_cannot_leave_the_case. The byte comparison without Node is test_suite.py::test_the_committed_suite_equals_a_fresh_build.",
+      "tests": {
+        "the committed suite equals a fresh build and every oracle holds": "tests/protocol/test_suite.py::test_verify_finds_nothing_wrong_and_nothing_unrun",
+        "100 slots with the agreed allocation; each has a category, an oracle owner and a status, and none was run": "tests/protocol/test_suite.py::test_100_slots_with_the_agreed_allocation",
+        "manifest rules catch a filled empty slot, a missing owner, a wrong allocation and unreviewed adjudication": "tests/protocol/test_suite.py::test_manifest_rules",
+        "reference and cross-check agree on 60 further random instances of every family": "tests/protocol/test_suite.py::test_reference_and_check_agree_on_60_further_instances",
+        "tasks carry no answer, canary or test material": "tests/protocol/test_suite.py::test_tasks_carry_no_answer_canary_or_test",
+        "answers match the response format they are asked for": "tests/protocol/test_suite.py::test_answers_match_the_format_they_are_asked_for",
+        "a wrong reference patch or a vacuous test is detected": "tests/protocol/test_suite.py::test_a_wrong_reference_or_a_vacuous_test_is_detected",
+        "repair execution: hangs time out, an early exit is not a pass, and paths cannot leave the case": "tests/protocol/test_suite.py::test_hangs_time_out_and_an_early_exit_is_not_a_pass",
+        "schemas refuse a repair case without a fail-to-pass test, and so does the runner": "tests/protocol/test_suite.py::test_a_repair_without_a_fail_to_pass_test_is_refused",
+        "expected answers are written only outside the checkout": "tests/protocol/test_suite.py::test_answers_are_written_only_outside_the_checkout",
+        "independent cases scan clean; an empty suite does not": "tests/protocol/test_contamination.py::test_independent_cases_scan_clean_and_an_empty_suite_does_not",
+        "exact, reformatted, near and renamed copies across splits are found": "tests/protocol/test_contamination.py::test_copies_across_splits_are_found",
+        "siblings and time order: shared family, root cause, lineage, or a heldout case that is not newer": "tests/protocol/test_contamination.py::test_siblings_and_time_order",
+        "disguised siblings: containment, look-alike letters, reordered files, edited labels and a shared prompt": "tests/protocol/test_contamination.py::test_disguised_siblings_are_found",
+        "every real sibling pair of the suite is caught after relabelling": "tests/protocol/test_contamination.py::test_every_real_sibling_pair_is_caught_after_relabelling",
+        "every answer is found in a corpus, in each form a leak is likely to take": "tests/protocol/test_contamination.py::test_every_answer_is_found_in_each_form_of_a_leak",
+        "a renamed solution is found inside a larger file; canaries and leaked tasks are found": "tests/protocol/test_contamination.py::test_renamed_solutions_canaries_and_tasks_are_found",
+        "a scan that could not look is not clean": "tests/protocol/test_contamination.py::test_a_scan_that_could_not_look_is_not_clean",
+        "no public family resembles another": "tests/protocol/test_contamination.py::test_no_public_family_resembles_another",
+        "splits keep linked cases together and exclude components that span the cutoff": "tests/protocol/test_contamination.py::test_linked_cases_stay_together"
+      }
+    },
+    {
+      "legacy": "test/evaluation/stages.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/protocol/test_stages.py"
+      ],
+      "tests": {
+        "the five stages carry the epic's counts, and a complete package is still only provisional": "tests/protocol/test_stages.py::test_the_five_stages_carry_the_counts_of_the_epic",
+        "nothing measured is unrun or blocked, never failed or passed": "tests/protocol/test_stages.py::test_nothing_measured_is_unrun_or_blocked",
+        "counts are over families, the share scales, and the interval shows the weakness": "tests/protocol/test_stages.py::test_counts_are_over_families",
+        "each veto of each stage fails on one event": "tests/protocol/test_stages.py::test_each_veto_of_each_stage_fails_on_one_event",
+        "a check may be not applicable only when registered so, and never for all tasks or a veto": "tests/protocol/test_stages.py::test_a_check_may_be_not_applicable_only_when_registered",
+        "unusable evidence is refused": "tests/protocol/test_stages.py::test_unusable_evidence_is_refused",
+        "public tasks, test doubles and an unmeasured gain are not enough": "tests/protocol/test_stages.py::test_public_tasks_test_doubles_and_an_unmeasured_gain_are_not_enough",
+        "a record cannot call itself qualified, and measured or unmeasured status needs matching evidence": "tests/protocol/test_stages.py::test_a_record_cannot_call_itself_qualified",
+        "only an owner outside the work, verified, can authorize exactly this record": "tests/protocol/test_stages.py::test_only_an_owner_outside_the_work_can_authorize",
+        "the two L scales and the stages never answer for each other": "tests/protocol/test_stages.py::test_the_two_l_scales_and_the_stages_never_answer_for_each_other",
+        "a change of any measured part ends the record; a vague part is not a subject": "tests/protocol/test_stages.py::test_a_change_of_any_measured_part_ends_the_record",
+        "the scan itself must be shown, and must cover the registered tasks and families": "tests/protocol/test_stages.py::test_the_scan_must_be_shown_and_cover_the_tasks",
+        "a task has one family in all runs, a canary, and a scan by nobody who took part": "tests/protocol/test_stages.py::test_one_family_a_canary_and_an_outside_scanner",
+        "malformed stage input is refused, never thrown and never accepted": "tests/protocol/test_stages.py::test_malformed_input_is_refused_and_never_accepted"
+      }
+    },
+    {
+      "legacy": "test/evaluation/zones.test.mjs",
+      "state": "ported",
+      "target": [
+        "tests/protocol/test_zones.py"
+      ],
+      "reason": "The part of the tree test that asks the readers moved to test_zones.py::test_the_readers_of_the_runtime_open_no_evaluation_path, which needs the legacy readers until native ones exist.",
+      "tests": {
+        "only the evaluator reads expected results, and nothing is open for training": "tests/protocol/test_zones.py::test_only_the_evaluator_reads_expected_results",
+        "paths fall into their class in any spelling": "tests/protocol/test_zones.py::test_paths_fall_into_their_class_in_any_spelling",
+        "the current tree: index, intake and memory read no evaluation path, and no file they serve holds a task or an answer": "tests/protocol/test_zones.py::test_no_ordinary_file_of_the_tree_holds_a_task_or_an_answer",
+        "the probe of the question command can see a served file, so an empty result means closed": "tests/protocol/test_zones.py::test_the_probe_of_the_question_command_can_see_a_served_file",
+        "a leaked answer, a copied task and a derived example are found in an ordinary file": "tests/protocol/test_zones.py::test_leaks_are_found_in_an_ordinary_file",
+        "two families with one text are hidden siblings": "tests/protocol/test_zones.py::test_two_families_with_one_text_are_hidden_siblings"
+      }
+    }
+  ]
+}

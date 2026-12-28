@@ -1,0 +1,154 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 110,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "test/integration/stack/audit.mjs": "6de5d892a178b4725ee9e707e192ccfb94bde3ad",
+        "test/integration/stack/checks.mjs": "523cf995b688226ea33dae1c61b987d9e695357a",
+        "test/integration/stack/cli.mjs": "d0ef4b53346896ace368e3952439c9c27f8cd1ab",
+        "test/integration/stack/graph.mjs": "68b2a3fcd6aef45d6ad462c3281f8cc2d38f6ed1",
+        "test/integration/stack/joints.mjs": "aa07de990526afc8fc2c4074a2d9f45cbeb7e382",
+        "test/integration/stack/rehearse.mjs": "39a4215afb1565a232fc58cde8a0dd4c131380cf",
+        "test/integration/stack/report.mjs": "5b4e9e2c19b674620e16518401f207e6d54e6535",
+        "test/integration/stack/stack.test.mjs": "2ebeed7aa9af87b8833f560bfc2192972b63b8ff"
+      },
+      "native": [
+        "migration/stack/"
+      ],
+      "tests": [
+        "migration/test_stack.py"
+      ],
+      "differences": [
+        "It runs the checks of the native parts. Node versions and npm packages of JavaScript are no longer checked.",
+        "A conflict only in Cargo.lock does not stop a merge, because Cargo calculates that file.",
+        "A stale website lock is a failed check, not an incomplete one.",
+        "The scenarios come from the checkout that runs the rehearsal, not from the combined tree.",
+        "Checks run in an empty network namespace. The old block covered Node only."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/support/samples.mjs": "170e323070266b7d3d8de22f259da59f056e573e"
+      },
+      "native": [
+        "migration/contracts/vectors/contracts.v1.json"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-contracts/tests/vectors.rs"
+      ],
+      "differences": [
+        "The samples and their changed copies are fixed vectors, so each language reads the same bytes."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/support/measure.mjs": "8b98a1427176fdc3d689c67d540919ed44031940",
+        "test/support/measure.test.mjs": "96f3076af02ebd509a5aa33af65192e115d4878c"
+      },
+      "native": [
+        "migration/cli/growth.py"
+      ],
+      "tests": [
+        "migration/test_growth.py"
+      ],
+      "differences": [
+        "It times whole commands of the installed program: a full index, an update and the drift of a lock. The GitHub, scheduler and repair measurements belong to their own parts.",
+        "Temporary folders replace the list of cleanups."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/support/no-network.mjs": "7bb429ebc59ce12079a986a55be0c0f68506487f"
+      },
+      "native": [
+        "migration/stack/offline.py"
+      ],
+      "tests": [
+        "migration/test_stack.py"
+      ],
+      "differences": [
+        "It covers every program, not only one runtime, and it needs the right to make a network namespace."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/support/repo.mjs": "c2860862680f6964d9006a679626fb74092280e0"
+      },
+      "native": [
+        "native/rust/crates/dsi-testkit/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-git/tests/objects.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/integration/stack/flows.mjs": "637aa630f9fee2f849f14976e32cee806fa32cb9",
+        "test/integration/stack/flows.test.mjs": "2620058802fbf681157f8858e6d0288cab2b7203",
+        "test/integration/stack/killed-writer.mjs": "143ddcf87220661b584d4099a704d6797590c3e7"
+      },
+      "native": [
+        "migration/stack/scenarios.py",
+        "migration/stack/research.py",
+        "migration/stack/guard.py",
+        "migration/stack/review.py",
+        "migration/stack/signer.py",
+        "migration/stack/report.py"
+      ],
+      "tests": [
+        "migration/stack/scenarios.py",
+        "migration/test_stack.py"
+      ],
+      "differences": [
+        "Eight scenarios go through the installed programs, not through functions in one process. They run only in a rehearsal, because no single branch has every program.",
+        "Four scenarios count through named tests of Go and Rust (SHOWN_BY in report.py). Among them is the killed writer, which Go stops at every point, not at one.",
+        "The scenario of the repair ends with the draft. That a person signs exactly this draft, and that it is then submitted once to a stand-in for GitHub, is tested in native/rust/crates/dsi-review/tests/submit.rs, because no installed program can submit.",
+        "The receipt of the jail goes into the draft. It is not stored as a review of the task. The task has the two signed reviews of the repair itself.",
+        "That a clearing result cannot pass as a scoring model is tested by the evaluator, in tests/finance/test_replay.py."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/integration/stack/calculation.mjs": "cdedb30b62c77364cb596d413a9f21320f265630",
+        "test/integration/stack/calculation.test.mjs": "7090022dcb8608b07dda67f17edfe616934e9ed0"
+      },
+      "native": [
+        "native/rust/crates/dsi-risk/src/calculation.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-risk/tests/calculation.rs"
+      ],
+      "differences": [
+        "A run and its reference are named functions. Two with one name are refused, also when their code differs.",
+        "More words count as a verdict: pds, recommendations, and names that hide one behind capitals, such as upGrade. An empty assumption is refused too."
+      ],
+      "review": null
+    },
+    {
+      "state": "retired",
+      "legacy": {
+        ".npmrc": "77102bfe6c6f24c2de8876f361c19c74fccb8709",
+        ".nvmrc": "2bd5a0a98a36cc08ada88b804d3be047e6aa5b8a",
+        "eslint.config.mjs": "a72c6f3242f97c16d21f8b0ad604ef2cda88fb8a",
+        "package-lock.json": "8251730bb8bc9036aebe2bdd18b82bca909e9a24",
+        "package.json": "0046b5edef5695abc0e57412b56143376bde781a"
+      },
+      "reason": "They configure Node for the JavaScript version only. The TypeScript tools have their own files in native/typescript and migration/contracts/clients/typescript.",
+      "review": null
+    }
+  ]
+}

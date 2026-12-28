@@ -1,0 +1,88 @@
+{
+ "sources": {
+  "src/routing/README.md": [
+   "dsi_intelligence/routing/README.md"
+  ],
+  "src/routing/command.mjs": [
+   "dsi_intelligence/routing/command.py"
+  ],
+  "src/routing/compare.mjs": [
+   "dsi_intelligence/routing/compare.py"
+  ],
+  "src/routing/hosted.mjs": [
+   "dsi_intelligence/routing/hosted.py"
+  ],
+  "src/routing/ladder.mjs": [
+   "dsi_intelligence/routing/ladder.py"
+  ],
+  "src/routing/policy.v1.json": [
+   "dsi_intelligence/routing/policy.v1.json"
+  ],
+  "src/routing/router.mjs": [
+   "dsi_intelligence/routing/router.py"
+  ]
+ },
+ "tests": {
+  "test/routing/ladder.test.mjs": {
+   "an installed tool answers before any model, and its clear no is final": [
+    "tests/routing/test_ladder.py::test_an_installed_tool_answers_before_any_model_and_its_clear_no_is_final"
+   ],
+   "a second model is asked only after the first gives up, inside one budget": [
+    "tests/routing/test_ladder.py::test_a_second_model_is_asked_only_after_the_first_gives_up_inside_one_budget"
+   ],
+   "a required review needs another family, and agreement still leaves the answer to a person": [
+    "tests/routing/test_ladder.py::test_a_required_review_needs_another_family_and_agreement_still_leaves_the_answer_to_a_person"
+   ],
+   "nothing qualified means abstain, and a step that throws is not an answer": [
+    "tests/routing/test_ladder.py::test_nothing_qualified_means_abstain_and_a_step_that_throws_is_not_an_answer"
+   ],
+   "latency, features and the class of the data are checked, and an unmeasured value refuses": [
+    "tests/routing/test_ladder.py::test_latency_features_and_the_class_of_the_data_are_checked_and_an_unmeasured_value_refuses"
+   ]
+  },
+  "test/routing/routing.test.mjs": {
+   "today every model route abstains and says why": [
+    "tests/routing/test_router.py::test_today_every_model_route_abstains_and_says_why"
+   ],
+   "a deterministic tool wins over models, then the lowest measured cost": [
+    "tests/routing/test_router.py::test_a_deterministic_tool_wins_over_models_then_the_lowest_measured_cost"
+   ],
+   "each gate stops a route by itself": [
+    "tests/routing/test_router.py::test_each_gate_stops_a_route_by_itself"
+   ],
+   "an alias, an unqualified named model and an older policy are refused": [
+    "tests/routing/test_router.py::test_an_alias_an_unqualified_named_model_and_an_older_policy_are_refused"
+   ],
+   "a reviewer comes from another model family than the author": [
+    "tests/routing/test_router.py::test_a_reviewer_comes_from_another_model_family_than_the_author"
+   ],
+   "dispatch runs the chosen model or nothing": [
+    "tests/routing/test_router.py::test_dispatch_runs_the_chosen_model_or_nothing"
+   ],
+   "a changed policy, model, revision or payload misses the cache": [
+    "tests/routing/test_router.py::test_a_changed_policy_model_revision_or_payload_misses_the_cache"
+   ],
+   "a hosted transfer is off by default and real transports are refused even with approval": [
+    "tests/routing/test_hosted.py::test_a_hosted_transfer_is_off_by_default_and_real_transports_are_refused_even_with_approval"
+   ],
+   "consent covers one exact transfer, once": [
+    "tests/routing/test_hosted.py::test_consent_covers_one_exact_transfer_once"
+   ],
+   "private sources, sensitive payloads and unknown prices are refused before sending": [
+    "tests/routing/test_hosted.py::test_private_sources_sensitive_payloads_and_unknown_prices_are_refused_before_sending"
+   ],
+   "a timeout, an outage, a substituted model and a cap breach are failures that are not retried": [
+    "tests/routing/test_hosted.py::test_a_timeout_an_outage_a_substituted_model_and_a_cap_breach_are_failures_that_are_not_retried"
+   ],
+   "the comparison is paired, equally budgeted and limited to development cases": [
+    "tests/routing/test_compare.py::test_the_comparison_is_paired_equally_budgeted_and_limited_to_development_cases"
+   ],
+   "a recommendation needs measured evidence, a clear gain and no extra review load": [
+    "tests/routing/test_compare.py::test_a_recommendation_needs_measured_evidence_a_clear_gain_and_no_extra_review_load"
+   ],
+   "reviewers work apart, share the solo budget and their contribution is traced": [
+    "tests/routing/test_compare.py::test_reviewers_work_apart_share_the_solo_budget_and_their_contribution_is_traced"
+   ]
+  }
+ }
+}

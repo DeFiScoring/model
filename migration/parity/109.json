@@ -1,0 +1,90 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 109,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/git/objects.mjs": "1aa8370b3fa1ba8fa27770efa1898a567fd44bc4",
+        "test/git/objects.test.mjs": "772fcbd9a57e2b336e6d0739c084d8153ba49b47"
+      },
+      "native": [
+        "native/rust/crates/dsi-git/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-git/tests/objects.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/compat/command.mjs": "47a408ec1713bde9b322654d3b7c14b90cf96702",
+        "src/compat/gate.mjs": "07b24c167ba5e0c457ca81baf548c0272a0f39d9",
+        "src/compat/lock.mjs": "e6ccfde0e1a73ab147232069eaefa81043c3af75",
+        "src/compat/render.mjs": "d8a62986f1707bbf292915a50eab68f5c06f9489",
+        "test/compat/lock.test.mjs": "662141a814a7d4798d12e6dd47b50bcd06eacab1"
+      },
+      "native": [
+        "native/rust/crates/dsi-compat/src/",
+        "native/rust/crates/dsi-cli/src/compat.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-compat/tests/lock.rs",
+        "native/rust/crates/dsi-cli/tests/cli.rs",
+        "migration/cli/differential.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/compat/measure.mjs": "cd1c80344840eeea9589c3ac5dfadc27c33b023e"
+      },
+      "native": [
+        "migration/cli/measure.py"
+      ],
+      "tests": [
+        "migration/cli/measure.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/repo/check.mjs": "d94e8d07ef418a2d3ab1ce9908a56814c1924ad9",
+        "src/repo/command.mjs": "73ce0a5cd5b5ee89337eaa3d920b589c2c9d1061",
+        "test/repo/check.test.mjs": "222937c6c011e4d50db5ca903e5b4b6b5e6ce7c6"
+      },
+      "native": [
+        "native/rust/crates/dsi-cli/src/ownership.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-cli/tests/cli.rs",
+        "migration/cli/differential.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/cli/dsi.mjs": "669ff254e619952444e5bbbc7b3ebceaa9e70944",
+        "test/cli/cli.test.mjs": "cefedc70c6cb9855e0fec3b97e1b04aa923a49be"
+      },
+      "native": [
+        "native/rust/crates/dsi-cli/src/",
+        "native/rust/crates/dsi-cli/commands.v1.json"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-cli/tests/cli.rs",
+        "migration/cli/differential.py"
+      ],
+      "differences": [
+        "Help says which commands are not ported.",
+        "A command that is not ported is refused with exit code 6."
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}

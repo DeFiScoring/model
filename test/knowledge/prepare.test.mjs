@@ -47,7 +47,7 @@ test("a decision for the old subject admits nothing and is named as such", async
   const { prepare, candidates, input, log } = desk(t), [c] = candidates(), x = input(c), o = office(t, log);
   const old = { schema: "dsi.admission-subject.v1", candidate_id: c.candidate_id, citation: c.citation, passage_digest: c.passage_digest, source_state: c.source_state, access_class: c.access_class, lineage: c.lineage, grant: digest(x.grant), framing: x.framing }, v1 = decisionFor(old), v2 = decisionFor(admissionSubject(x));
   assert.deepEqual([decisionVersion(v1, x), decisionVersion(v2, x), decisionVersion(decisionFor({ a: 1 }), x), decisionVersion(null, x)], ["v1", "v2", null, null]);
-  assert.throws(() => admit({ ...x, decision: v1, decision_id: 1 }), { code: "not_admitted" }); assert.equal(admit({ ...x, decision: v2, decision_id: 1 }).record_id, recordId(c));
+  assert.throws(() => admit({ ...x, simulated: true, decision: v1, decision_id: 1 }), { code: "not_admitted" }); assert.equal(admit({ ...x, simulated: true, decision: v2, decision_id: 1 }).record_id, recordId(c));
   assert.equal(prepare({ decisions: [v1] }).lines.find((l) => l.record_id === recordId(c)).reason, "decision_for_old_subject");
   const r = o.gate.requestFor(o.full(x), o.ctx), envelope = o.approve({ ...r, input_digest: digest(old), subject: { kind: "evidence", digest: digest(old) } }); assert.equal((await o.admit(x, envelope)).status, "refused"); assert.equal(log.entries().length, 0);
 });
@@ -76,4 +76,11 @@ test("an admission ends with its review date, and one that fits the source again
   await o.admit(input(c)); await o.admit(input(c, { framing: other })); assert.equal(log.entries().length, 2);
   for (const [w, title] of [[prepare(), framingFor().title], [prepare(swapped), "New title"]]) { assert.equal(of(w).status, "admitted"); assert.deepEqual(releasable(w, log).map((r) => r.title), [title]); }
   const late = framingFor({ review_expires_at: AT }), w = prepare({ framings: { ...all.framings, [id]: late } }); assert.deepEqual(of(w).blockers, ["review_expired"]); assert.deepEqual(w.propose_withdrawal.map((x) => x.reason), ["review_expired"]);
+});
+test("a decision that the caller wrote admits nothing, and the exporter cannot be the one who checked the rights", async (t) => {
+  const { prepare, candidates, input, log } = desk(t), [c] = candidates(), x = input(c), id = recordId(c), decision = decisionFor(admissionSubject(x)), own = { ...x.grant, reviewer: " Synthetic-Exporter" }, y = { ...x, grant: own };
+  assert.throws(() => admit({ ...x, decision, decision_id: 1 }), { code: "authentication_required" }); for (const o of [{}, { simulated: true }]) assert.throws(() => loggedAdmission(log).admit({ ...x, ...o, decision, context: {}, authors: [] }), { code: "authentication_required" }); assert.equal(log.entries().length, 0);
+  assert.throws(() => admit({ ...y, simulated: true, decision: decisionFor(admissionSubject(y)), decision_id: 1 }), { code: "self_review" }); assert.deepEqual(prepare({ grants: [own] }).lines.find((l) => l.record_id === id).blockers, ["exporter_reviewed_rights"]);
+  const o = office(t, log); assert.equal((await o.admit(x)).status, "done"); assert.equal(log.records()[0].data.decision_checked, true); o.broker().revoke({ kind: "actor", id: "owner-1", reason: "x", by: "op" });
+  assert.deepEqual(unprovenAdmissions(log.records(), o.port()).map((r) => r.reason), ["admission_reviewer_withdrawn"]);
 });

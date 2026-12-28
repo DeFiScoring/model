@@ -1,0 +1,198 @@
+{
+ "schema": "dsi.vectors.exact.v1",
+ "oracle": "315d506cc887fe0871a93ced8a59ce8870487e5a",
+ "cases": [
+  {
+   "text": "0",
+   "integer_string": true,
+   "decimal_string": true,
+   "uint256": true
+  },
+  {
+   "text": "1",
+   "integer_string": true,
+   "decimal_string": true,
+   "uint256": true
+  },
+  {
+   "text": "-1",
+   "integer_string": true,
+   "decimal_string": true,
+   "uint256": false
+  },
+  {
+   "text": "9007199254740993",
+   "integer_string": true,
+   "decimal_string": true,
+   "uint256": true
+  },
+  {
+   "text": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+   "integer_string": true,
+   "decimal_string": true,
+   "uint256": true
+  },
+  {
+   "text": "115792089237316195423570985008687907853269984665640564039457584007913129639936",
+   "integer_string": true,
+   "decimal_string": true,
+   "uint256": false
+  },
+  {
+   "text": "999999999999999999999999999999999999999999999999999999999999999999999999999999",
+   "integer_string": true,
+   "decimal_string": true,
+   "uint256": false
+  },
+  {
+   "text": "9999999999999999999999999999999999999999999999999999999999999999999999999999999",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "0.1",
+   "integer_string": false,
+   "decimal_string": true,
+   "uint256": false
+  },
+  {
+   "text": "-0.000000000000000001",
+   "integer_string": false,
+   "decimal_string": true,
+   "uint256": false
+  },
+  {
+   "text": "1234567.89",
+   "integer_string": false,
+   "decimal_string": true,
+   "uint256": false
+  },
+  {
+   "text": "0.000000000000000000000000000000000000000000000000000000000000000000000000000001",
+   "integer_string": false,
+   "decimal_string": true,
+   "uint256": false
+  },
+  {
+   "text": "0.0000000000000000000000000000000000000000000000000000000000000000000000000000001",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "1.0",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "0.0",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "-0",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "-0.0",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "00",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "01",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "+1",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "1e3",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "1,000",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": " 1",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "1\n",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "-",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": ".5",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "5.",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "1.2.3",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "\u0661",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "NaN",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  },
+  {
+   "text": "0x10",
+   "integer_string": false,
+   "decimal_string": false,
+   "uint256": false
+  }
+ ]
+}

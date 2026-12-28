@@ -1,0 +1,374 @@
+{
+ "schema": "dsi-risk-methods/1",
+ "methods": [
+  {
+   "id": "market.volatility",
+   "category": "market",
+   "measures": "Spread of log returns",
+   "unit": "standard deviation per grid step",
+   "horizon": "one grid step; never annualized",
+   "population": "one price series from one named source",
+   "missingness": "no return is taken across a gap; gaps are counted",
+   "uncertainty": "standard error under normality; block bootstrap",
+   "assumptions": [
+    "returns are stationary over the window"
+   ],
+   "evidence_class": "statistical_estimate",
+   "failure_conditions": [
+    "fewer returns than the caller's minimum",
+    "constant price is reported as degenerate"
+   ],
+   "baseline": "scaled mean absolute return",
+   "implemented_by": "estimators::volatility",
+   "gap": null
+  },
+  {
+   "id": "market.drawdown",
+   "category": "market",
+   "measures": "Largest peak-to-trough fall",
+   "unit": "fraction of peak",
+   "horizon": "the observed window",
+   "population": "one price series",
+   "missingness": "with gaps the value is a lower bound",
+   "uncertainty": "none on the grid; falls between grid points are not seen",
+   "assumptions": [
+    "grid observations are correct"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "fewer than two observations"
+   ],
+   "baseline": "fall from first to last",
+   "implemented_by": "estimators::max_drawdown",
+   "gap": null
+  },
+  {
+   "id": "market.tail",
+   "category": "market",
+   "measures": "Historical value at risk and expected shortfall",
+   "unit": "fraction of starting value",
+   "horizon": "one grid step",
+   "population": "losses inside the window",
+   "missingness": "missing losses are excluded and must be reported by the caller",
+   "uncertainty": "distribution-free interval for value at risk; none for expected shortfall",
+   "assumptions": [
+    "losses are exchangeable"
+   ],
+   "evidence_class": "statistical_estimate",
+   "failure_conditions": [
+    "expected tail count below the caller's minimum"
+   ],
+   "baseline": "normal quantile in a rolling backtest",
+   "implemented_by": "estimators::historical_tail",
+   "gap": null
+  },
+  {
+   "id": "market.dependence",
+   "category": "market",
+   "measures": "Correlation, and joint-event bounds when dependence is unknown",
+   "unit": "correlation; probability",
+   "horizon": "one grid step",
+   "population": "paired returns",
+   "missingness": "pairs with a gap are dropped and counted",
+   "uncertainty": "Fisher interval; full range when unknown",
+   "assumptions": [
+    "joint normality for the interval only"
+   ],
+   "evidence_class": "statistical_estimate",
+   "failure_conditions": [
+    "too few pairs",
+    "a constant series"
+   ],
+   "baseline": "independence",
+   "implemented_by": "estimators::correlation",
+   "gap": null
+  },
+  {
+   "id": "liquidity.depth",
+   "category": "liquidity",
+   "measures": "Proceeds and slippage of a sale into recorded bids",
+   "unit": "quote currency; fraction of reference",
+   "horizon": "one instant",
+   "population": "one venue's recorded depth",
+   "missingness": "size beyond recorded depth is unfilled, never extrapolated",
+   "uncertainty": "none for the recorded book; its age must be stated",
+   "assumptions": [
+    "bids are firm and not refilled"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "no recorded depth"
+   ],
+   "baseline": "whole quantity at the reference price",
+   "implemented_by": "liquidity::executable",
+   "gap": null
+  },
+  {
+   "id": "collateral.shared",
+   "category": "collateral",
+   "measures": "Final backing of wrapped collateral, with marked reserves counted once",
+   "unit": "value",
+   "horizon": "one instant",
+   "population": "recorded holdings and wrapping shares",
+   "missingness": "an unexplained share is kept as unresolved",
+   "uncertainty": "none where backing is recorded",
+   "assumptions": [
+    "wrapping shares are current",
+    "reserve holdings are marked as reserves"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "a backing cycle",
+    "shares above one"
+   ],
+   "baseline": "sum of claims",
+   "implemented_by": "exposure::look_through",
+   "gap": null
+  },
+  {
+   "id": "collateral.reuse",
+   "category": "collateral",
+   "measures": "Claims resting on one backing pool",
+   "unit": "claims per unit of backing",
+   "horizon": "one instant",
+   "population": "recorded claims and pools",
+   "missingness": "unknown backing is reported as unknown",
+   "uncertainty": "none where backing is recorded",
+   "assumptions": [
+    "claims name their pool"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "backing unknown or zero"
+   ],
+   "baseline": "one claim per unit",
+   "implemented_by": "exposure::reuse",
+   "gap": null
+  },
+  {
+   "id": "leverage.cascade",
+   "category": "leverage",
+   "measures": "Eligible debt, repaid debt and shortfall after a shock",
+   "unit": "base currency",
+   "horizon": "until no liquidation is profitable, or the round limit",
+   "population": "accounts in the scenario",
+   "missingness": "every account input is required",
+   "uncertainty": "range from zero to all remaining debt if not settled; if no bid is left, up to the shortfall with that collateral taken as worthless",
+   "assumptions": [
+    "bids are not refilled",
+    "liquidators need at least break-even"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "round limit reached",
+    "no bid left for held collateral"
+   ],
+   "baseline": "eligible debt alone",
+   "implemented_by": "cascade::cascade",
+   "gap": null
+  },
+  {
+   "id": "counterparty.clearing",
+   "category": "counterparty",
+   "measures": "Payments, defaults and unpaid amounts between obligors",
+   "unit": "base currency",
+   "horizon": "one clearing date",
+   "population": "recorded obligations, each counted once",
+   "missingness": "unknown assets are refused",
+   "uncertainty": "exact greatest solution; `unique` is false when a closed ring supports itself; contagion.mjs#iterate gives bounds",
+   "assumptions": [
+    "proportional sharing",
+    "no default costs"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "the linear system has no unique solution"
+   ],
+   "baseline": "own-position defaults only",
+   "implemented_by": "contagion::clear",
+   "gap": null
+  },
+  {
+   "id": "systemic.contagion",
+   "category": "systemic",
+   "measures": "Defaults caused only by other defaults",
+   "unit": "count and base currency",
+   "horizon": "one clearing date",
+   "population": "the whole recorded network",
+   "missingness": "obligations outside the network are not seen",
+   "uncertainty": "as counterparty.clearing",
+   "assumptions": [
+    "as counterparty.clearing"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "as counterparty.clearing"
+   ],
+   "baseline": "defaults from own position",
+   "implemented_by": "contagion::clear",
+   "gap": null
+  },
+  {
+   "id": "concentration.herfindahl",
+   "category": "concentration",
+   "measures": "Sum of squared shares",
+   "unit": "0 to 1",
+   "horizon": "one instant",
+   "population": "recorded holders",
+   "missingness": "the unattributed part gives a lower and an upper bound",
+   "uncertainty": "bounds",
+   "assumptions": [
+    "holder identities are distinct"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "nothing held"
+   ],
+   "baseline": "equal shares",
+   "implemented_by": "exposure::concentration",
+   "gap": null
+  },
+  {
+   "id": "oracle.common_source",
+   "category": "oracle",
+   "measures": "Exposure that depends on one upstream price source",
+   "unit": "value and share",
+   "horizon": "one instant",
+   "population": "positions with a named source",
+   "missingness": "an unknown upstream is its own group and is flagged",
+   "uncertainty": "none for declared upstreams",
+   "assumptions": [
+    "declared upstreams are correct"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "no exposure"
+   ],
+   "baseline": "count of feed names",
+   "implemented_by": "exposure::common_oracle",
+   "gap": null
+  },
+  {
+   "id": "smart_contract.assurance",
+   "category": "smart_contract",
+   "measures": "Whether dated assurance covers the code in force",
+   "unit": "state with reasons",
+   "horizon": "from the review to the as-of time",
+   "population": "one claim on one deployment",
+   "missingness": "unknown fields give the state unverified",
+   "uncertainty": "stated as reasons",
+   "assumptions": [
+    "published records are authentic"
+   ],
+   "evidence_class": "observation",
+   "failure_conditions": [
+    "never states that a contract is safe"
+   ],
+   "baseline": "a review exists",
+   "implemented_by": "dsi_assurance::evaluate",
+   "gap": null
+  },
+  {
+   "id": "governance.freeze",
+   "category": "governance",
+   "measures": "Effect of paused liquidations on debt left without backing",
+   "unit": "base currency",
+   "horizon": "as leverage.cascade",
+   "population": "as leverage.cascade",
+   "missingness": "as leverage.cascade",
+   "uncertainty": "as leverage.cascade",
+   "assumptions": [
+    "the pause covers every account"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "pause state unknown"
+   ],
+   "baseline": "the same shock without a pause",
+   "implemented_by": "cascade::cascade",
+   "gap": null
+  },
+  {
+   "id": "bridge.failure",
+   "category": "bridge",
+   "measures": "Exposure that finally rests on one bridge",
+   "unit": "value",
+   "horizon": "one instant",
+   "population": "recorded holdings and wrapping shares",
+   "missingness": "an unexplained share is kept as unresolved",
+   "uncertainty": "none for exposure; loss given failure is not estimated",
+   "assumptions": [
+    "the bridge is recorded as an underlying"
+   ],
+   "evidence_class": "deterministic_calculation",
+   "failure_conditions": [
+    "a backing cycle"
+   ],
+   "baseline": "exposure under the asset's own name",
+   "implemented_by": "exposure::look_through",
+   "gap": "No probability of bridge failure: a comparable population of events was not available."
+  },
+  {
+   "id": "operational.controls",
+   "category": "operational",
+   "measures": "Which control evidence is missing or old",
+   "unit": "count of open items",
+   "horizon": "one instant",
+   "population": "the assurance checklist",
+   "missingness": "missing evidence is the result",
+   "uncertainty": "not applicable",
+   "assumptions": [
+    "evidence dates are honest"
+   ],
+   "evidence_class": "observation",
+   "failure_conditions": [
+    "an empty list is not a safety statement"
+   ],
+   "baseline": "a checklist exists",
+   "implemented_by": "dsi_assurance::checklist::gap_report",
+   "gap": null
+  },
+  {
+   "id": "operational.event_rate",
+   "category": "operational",
+   "measures": "Rate of a declared event type",
+   "unit": "events per unit of exposure",
+   "horizon": "declared exposure",
+   "population": "recorded events with known exposure",
+   "missingness": "unreported events bias the rate downward",
+   "uncertainty": "credible interval over two or more declared priors",
+   "assumptions": [
+    "constant rate",
+    "independent events"
+   ],
+   "evidence_class": "statistical_estimate",
+   "failure_conditions": [
+    "priors disagree by more than the declared limit",
+    "data weight below the declared minimum"
+   ],
+   "baseline": "observed rate",
+   "implemented_by": "hypotheses::event_rate",
+   "gap": null
+  },
+  {
+   "id": "governance.capture",
+   "category": "governance",
+   "measures": "Chance that control is used against users",
+   "unit": "not defined",
+   "horizon": "not defined",
+   "population": "not defined",
+   "missingness": "not defined",
+   "uncertainty": "not defined",
+   "assumptions": [
+    "attributed reviewer opinion only"
+   ],
+   "evidence_class": "expert_judgment",
+   "failure_conditions": [
+    "always, as a number"
+   ],
+   "baseline": "none",
+   "implemented_by": null,
+   "gap": "No defensible population or outcome definition. Record it as an attributed judgment."
+  }
+ ]
+}

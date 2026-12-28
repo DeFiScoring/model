@@ -1,0 +1,1476 @@
+{
+ "schema": "dsi.planning-workflows.v1",
+ "note": "Rules for planning, written by hand. Hours are unvalidated starting values as low, likely and high. A step names a kind of work; the orchestrator (#16) chooses the profile.",
+ "kinds": {
+  "worker_api": {
+   "label": "Cloudflare Worker API modification",
+   "signals": {
+    "paths": [
+     "^worker/(?:handlers|index\\.js)",
+     "^functions?(?:-src)?/",
+     "/routes?/"
+    ],
+    "words": [
+     "endpoint",
+     "route",
+     "handler",
+     "api"
+    ]
+   },
+   "risk": "medium",
+   "steps": [
+    {
+     "id": "contract",
+     "title": "Record the current request and response of each route",
+     "work": "code-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      4
+     ]
+    },
+    {
+     "id": "failing-test",
+     "title": "Write a failing test for the new behavior",
+     "work": "test-implementation",
+     "after": [
+      "contract"
+     ],
+     "writes": "tests",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    },
+    {
+     "id": "change",
+     "title": "Change the handler and nothing beside it",
+     "work": "javascript-implementation",
+     "after": [
+      "failing-test"
+     ],
+     "writes": "target",
+     "hours": [
+      2,
+      5,
+      12
+     ]
+    },
+    {
+     "id": "docs",
+     "title": "Update the API reference",
+     "work": "documentation",
+     "after": [
+      "change"
+     ],
+     "writes": "docs",
+     "hours": [
+      1,
+      1,
+      3
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Run contract and client tests against the change",
+     "work": "code-review",
+     "after": [
+      "change"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Add a new version of the route",
+     "when": "Clients depend on the current response"
+    },
+    {
+     "option": "Extend the response with an optional field",
+     "when": "Old clients ignore unknown fields"
+    },
+    {
+     "option": "Change the response in place",
+     "when": "No client reads the field, and the client search proves it"
+    }
+   ],
+   "security": [
+    "Check that the route keeps its authorization and rate limit.",
+    "Validate each new input before use.",
+    "Do not put internal errors or secrets in a response."
+   ],
+   "performance": [
+    "Measure CPU time and subrequests per request before and after the change."
+   ],
+   "tests": [
+    "Unit tests for valid, missing and malformed input.",
+    "An integration test that calls the route through the router."
+   ],
+   "regression": [
+    "Replay recorded requests and compare the unchanged fields."
+   ],
+   "rollback": [
+    "Deploy the previous Worker version.",
+    "Keep the old response until no client uses it."
+   ],
+   "documentation": [
+    "API reference and changelog."
+   ],
+   "decisions": [
+    "Is a breaking response change acceptable?"
+   ],
+   "impact": [
+    "api"
+   ]
+  },
+  "d1_migration": {
+   "label": "D1 schema migration",
+   "signals": {
+    "paths": [
+     "(?:^|/)migrations/.*\\.sql$"
+    ],
+    "words": [
+     "migration",
+     "table",
+     "column",
+     "schema",
+     "d1"
+    ]
+   },
+   "risk": "high",
+   "steps": [
+    {
+     "id": "inventory",
+     "title": "List every reader and writer of the table",
+     "work": "code-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    },
+    {
+     "id": "rehearse-test",
+     "title": "Write a test that migrates a populated synthetic database",
+     "work": "test-implementation",
+     "after": [
+      "inventory"
+     ],
+     "writes": "tests",
+     "hours": [
+      2,
+      4,
+      8
+     ]
+    },
+    {
+     "id": "expand",
+     "title": "Add the new structure in a new migration file",
+     "work": "javascript-implementation",
+     "after": [
+      "rehearse-test"
+     ],
+     "writes": "target",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    },
+    {
+     "id": "dual-read",
+     "title": "Make the code work with the old and the new structure",
+     "work": "javascript-implementation",
+     "after": [
+      "expand"
+     ],
+     "writes": "target",
+     "hours": [
+      2,
+      6,
+      14
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Compare row counts and checksums on the synthetic copy",
+     "work": "data-integrity-analysis",
+     "after": [
+      "dual-read"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    },
+    {
+     "id": "contract-decision",
+     "title": "Prepare the request to remove the old structure",
+     "work": "documentation",
+     "after": [
+      "verify"
+     ],
+     "writes": "docs",
+     "hours": [
+      1,
+      1,
+      2
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Expand, then remove in a later release",
+     "when": "The table holds data that must survive a rollback"
+    },
+    {
+     "option": "New table and a copy",
+     "when": "The key or type of a column changes"
+    },
+    {
+     "option": "Direct change",
+     "when": "The table is empty, and an owner confirms it"
+    }
+   ],
+   "security": [
+    "Use synthetic rows only. Do not read production data.",
+    "Bind values in SQL. Do not build statements from input."
+   ],
+   "performance": [
+    "Measure the rows read and written by the migration and by each changed query."
+   ],
+   "tests": [
+    "Migrate an empty and a populated database.",
+    "Run the migration twice, and stop it halfway once."
+   ],
+   "regression": [
+    "Run every reader of the table against both structures."
+   ],
+   "rollback": [
+    "Keep the old structure until the change is confirmed.",
+    "State which writes are lost if the new structure is dropped."
+   ],
+   "documentation": [
+    "Schema reference and migration notes."
+   ],
+   "decisions": [
+    "Who approves the production run and its time?",
+    "Is a backup verified before the run?"
+   ],
+   "impact": [
+    "database"
+   ]
+  },
+  "financial_calculation": {
+   "label": "Financial calculation correction",
+   "signals": {
+    "paths": [
+     "(?:score|scoring|risk|rating|ltv|health|price|pricing|valuation|pnl)[\\w-]*\\.(?:m?js|ts)$"
+    ],
+    "words": [
+     "calculation",
+     "rounding",
+     "formula",
+     "score",
+     "apr",
+     "ltv"
+    ]
+   },
+   "risk": "high",
+   "steps": [
+    {
+     "id": "reproduce",
+     "title": "Reproduce the wrong result with exact inputs",
+     "work": "failure-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      3,
+      8
+     ]
+    },
+    {
+     "id": "reference",
+     "title": "Derive the expected value independently, with units and rounding",
+     "work": "financial-computation",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      2,
+      6,
+      16
+     ]
+    },
+    {
+     "id": "failing-test",
+     "title": "Write the failing case from the independent value",
+     "work": "test-implementation",
+     "after": [
+      "reproduce",
+      "reference"
+     ],
+     "writes": "tests",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    },
+    {
+     "id": "change",
+     "title": "Correct the calculation and nothing beside it",
+     "work": "javascript-implementation",
+     "after": [
+      "failing-test"
+     ],
+     "writes": "target",
+     "hours": [
+      1,
+      4,
+      10
+     ]
+    },
+    {
+     "id": "impact",
+     "title": "List stored results that the error affected",
+     "work": "data-integrity-analysis",
+     "after": [
+      "change"
+     ],
+     "writes": "none",
+     "hours": [
+      2,
+      5,
+      12
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Repeat the check with a second method",
+     "work": "code-review",
+     "after": [
+      "change",
+      "reference"
+     ],
+     "writes": "none",
+     "hours": [
+      2,
+      4,
+      10
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Correct and version the method",
+     "when": "Published results used the old method"
+    },
+    {
+     "option": "Correct in place",
+     "when": "No published or stored result used it"
+    },
+    {
+     "option": "Withhold the result until corrected",
+     "when": "The error can mislead a user now"
+    }
+   ],
+   "security": [
+    "Do not publish or change a live score as part of this work."
+   ],
+   "performance": [
+    "Measure the time of the calculation on the largest supported input."
+   ],
+   "tests": [
+    "Exact expected values at zero, at each boundary and at the largest input.",
+    "Property tests for sign, order and units."
+   ],
+   "regression": [
+    "Replay frozen inputs and list every changed output."
+   ],
+   "rollback": [
+    "Restore the previous method version.",
+    "Keep both results for each affected record."
+   ],
+   "documentation": [
+    "Methodology and changelog."
+   ],
+   "decisions": [
+    "Does this change a published method, and who approves it?",
+    "Must affected results be recomputed or marked?"
+   ],
+   "impact": [
+    "financial"
+   ]
+  },
+  "data_provider": {
+   "label": "Blockchain data-provider integration",
+   "signals": {
+    "paths": [
+     "(?:provider|rpc|indexer|chain|adapter)[\\w-]*\\.(?:m?js|ts)$",
+     "/(?:providers|chains|adapters)/"
+    ],
+    "words": [
+     "provider",
+     "rpc",
+     "indexer",
+     "chain",
+     "subgraph"
+    ]
+   },
+   "risk": "high",
+   "steps": [
+    {
+     "id": "terms",
+     "title": "Record terms, limits, finality and supported chains",
+     "work": "chain-data-implementation",
+     "after": [],
+     "writes": "docs",
+     "hours": [
+      1,
+      3,
+      8
+     ]
+    },
+    {
+     "id": "fixtures",
+     "title": "Write synthetic responses, including faults and reorganizations",
+     "work": "test-implementation",
+     "after": [
+      "terms"
+     ],
+     "writes": "tests",
+     "hours": [
+      2,
+      5,
+      10
+     ]
+    },
+    {
+     "id": "adapter",
+     "title": "Write the adapter behind the existing interface, turned off",
+     "work": "chain-data-implementation",
+     "after": [
+      "fixtures"
+     ],
+     "writes": "target",
+     "hours": [
+      4,
+      10,
+      24
+     ]
+    },
+    {
+     "id": "compare",
+     "title": "Compare with a second independent source at fixed blocks",
+     "work": "data-integrity-analysis",
+     "after": [
+      "adapter"
+     ],
+     "writes": "none",
+     "hours": [
+      2,
+      6,
+      16
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Test timeout, limit, gap and wrong-chain answers",
+     "work": "code-review",
+     "after": [
+      "adapter"
+     ],
+     "writes": "none",
+     "hours": [
+      2,
+      4,
+      8
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "New adapter behind the existing interface",
+     "when": "The provider covers a missing chain or method"
+    },
+    {
+     "option": "Extend an existing adapter",
+     "when": "The provider speaks the same protocol"
+    },
+    {
+     "option": "Do not integrate",
+     "when": "The terms forbid storage or use of the data"
+    }
+   ],
+   "security": [
+    "Keep the key in the secret store and out of logs.",
+    "Allow only the provider host.",
+    "Treat each response as untrusted input."
+   ],
+   "performance": [
+    "State the request budget per scan, and test the limit behavior."
+   ],
+   "tests": [
+    "Tests for timeout, partial page, wrong chain ID and changed block hash.",
+    "An integration test with a recorded synthetic server."
+   ],
+   "regression": [
+    "Existing chains give the same result with the adapter turned off."
+   ],
+   "rollback": [
+    "Turn the adapter off.",
+    "Mark data from this provider as withdrawn."
+   ],
+   "documentation": [
+    "Provider list, coverage and limits."
+   ],
+   "decisions": [
+    "Are the licence and cost approved?",
+    "Who owns the key?"
+   ],
+   "impact": [
+    "api",
+    "financial"
+   ]
+  },
+  "frontend": {
+   "label": "Frontend component improvement",
+   "signals": {
+    "paths": [
+     "\\.(?:css|html|tsx|jsx|svelte|vue)$",
+     "^(?:assets|dashboard|pages|components)/",
+     "/components?/"
+    ],
+    "words": [
+     "component",
+     "page",
+     "ui",
+     "button",
+     "accessibility",
+     "layout"
+    ]
+   },
+   "risk": "low",
+   "steps": [
+    {
+     "id": "states",
+     "title": "List the states: loading, empty, partial, error and full",
+     "work": "code-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "id": "failing-test",
+     "title": "Write a failing test for the changed state",
+     "work": "test-implementation",
+     "after": [
+      "states"
+     ],
+     "writes": "tests",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    },
+    {
+     "id": "change",
+     "title": "Change the component",
+     "work": "javascript-implementation",
+     "after": [
+      "failing-test"
+     ],
+     "writes": "target",
+     "hours": [
+      2,
+      5,
+      12
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Check keyboard, contrast and small screens",
+     "work": "code-review",
+     "after": [
+      "change"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Change the shared component",
+     "when": "Every use needs the improvement"
+    },
+    {
+     "option": "Add a variant",
+     "when": "Only one page needs it"
+    }
+   ],
+   "security": [
+    "Escape every value that comes from a user or a provider."
+   ],
+   "performance": [
+    "Compare the transferred bytes and the main-thread time of the page."
+   ],
+   "tests": [
+    "Tests for each listed state."
+   ],
+   "regression": [
+    "Compare the other pages that use the component."
+   ],
+   "rollback": [
+    "Revert the commit."
+   ],
+   "documentation": [
+    "Component notes, when the use changes."
+   ],
+   "decisions": [
+    "Does the design owner accept the change?"
+   ],
+   "impact": [
+    "users"
+   ]
+  },
+  "dependency_upgrade": {
+   "label": "Dependency upgrade",
+   "signals": {
+    "paths": [
+     "(?:^|/)package(?:-lock)?\\.json$",
+     "(?:^|/)Gemfile(?:\\.lock)?$"
+    ],
+    "words": [
+     "upgrade",
+     "bump",
+     "dependency",
+     "version"
+    ]
+   },
+   "risk": "medium",
+   "steps": [
+    {
+     "id": "review",
+     "title": "Read the release notes and list the used functions that changed",
+     "work": "code-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      6
+     ]
+    },
+    {
+     "id": "pin",
+     "title": "Update one package to an exact version with its lock file",
+     "work": "javascript-implementation",
+     "after": [
+      "review"
+     ],
+     "writes": "target",
+     "hours": [
+      1,
+      1,
+      3
+     ]
+    },
+    {
+     "id": "adapt",
+     "title": "Adapt the code to removed or changed functions",
+     "work": "javascript-implementation",
+     "after": [
+      "pin"
+     ],
+     "writes": "target",
+     "hours": [
+      0.5,
+      3,
+      12
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Run all tests, and compare the installed package tree",
+     "work": "code-review",
+     "after": [
+      "adapt"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Upgrade to the next compatible version",
+     "when": "The notes list no breaking change"
+    },
+    {
+     "option": "Replace the package",
+     "when": "It is no longer maintained"
+    },
+    {
+     "option": "Keep the version and record the reason",
+     "when": "The defect does not affect the used functions"
+    }
+   ],
+   "security": [
+    "Check the integrity hash, the maintainer and new install scripts.",
+    "Look up known vulnerabilities of the new version."
+   ],
+   "performance": [
+    "Compare the bundle size and the start time."
+   ],
+   "tests": [
+    "The complete test suite."
+   ],
+   "regression": [
+    "Tests of each function that uses the package."
+   ],
+   "rollback": [
+    "Restore the previous manifest and lock file together."
+   ],
+   "documentation": [
+    "Changelog, when behavior changes."
+   ],
+   "decisions": [
+    "Is a new runtime dependency or licence acceptable?"
+   ],
+   "impact": [
+    "dependencies"
+   ]
+  },
+  "refactor": {
+   "label": "Repository refactoring",
+   "signals": {
+    "paths": [],
+    "words": [
+     "refactor",
+     "rename",
+     "move",
+     "split",
+     "extract",
+     "restructure"
+    ]
+   },
+   "risk": "medium",
+   "steps": [
+    {
+     "id": "map",
+     "title": "List the callers and imports of each moved symbol",
+     "work": "code-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    },
+    {
+     "id": "pin-behavior",
+     "title": "Add tests that hold the current behavior",
+     "work": "test-implementation",
+     "after": [
+      "map"
+     ],
+     "writes": "tests",
+     "hours": [
+      2,
+      5,
+      12
+     ]
+    },
+    {
+     "id": "move",
+     "title": "Move the code without a change in behavior",
+     "work": "javascript-implementation",
+     "after": [
+      "pin-behavior"
+     ],
+     "writes": "target",
+     "hours": [
+      2,
+      6,
+      16
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Compare the outputs and the public interface",
+     "work": "code-review",
+     "after": [
+      "move"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Several small moves",
+     "when": "Other work changes the same files"
+    },
+    {
+     "option": "One move",
+     "when": "No open pull request touches the files"
+    },
+    {
+     "option": "No change",
+     "when": "The benefit cannot be stated and tested"
+    }
+   ],
+   "security": [
+    "Check that no internal function becomes public."
+   ],
+   "performance": [
+    "Compare the run time of the affected tests."
+   ],
+   "tests": [
+    "Existing tests pass without edits to their assertions."
+   ],
+   "regression": [
+    "Compare outputs on fixed inputs before and after."
+   ],
+   "rollback": [
+    "Revert the commits in reverse order."
+   ],
+   "documentation": [
+    "Paths in documents and in the ownership file."
+   ],
+   "decisions": [
+    "Is the goal worth a freeze of these files?"
+   ],
+   "impact": [
+    "architecture"
+   ]
+  },
+  "regression_test": {
+   "label": "Missing regression test",
+   "signals": {
+    "paths": [
+     "(?:^|/)tests?/"
+    ],
+    "words": [
+     "regression",
+     "test",
+     "coverage",
+     "untested"
+    ]
+   },
+   "risk": "low",
+   "steps": [
+    {
+     "id": "cause",
+     "title": "Identify the commit and the condition of the defect",
+     "work": "failure-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    },
+    {
+     "id": "test",
+     "title": "Write a test that fails on the commit before the fix",
+     "work": "test-implementation",
+     "after": [
+      "cause"
+     ],
+     "writes": "tests",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Show that it fails before the fix and passes after",
+     "work": "code-review",
+     "after": [
+      "test"
+     ],
+     "writes": "none",
+     "hours": [
+      0.5,
+      1,
+      2
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Test the unit that failed",
+     "when": "The cause is in one function"
+    },
+    {
+     "option": "Test the whole path",
+     "when": "The cause was in how parts connect"
+    }
+   ],
+   "security": [
+    "Use synthetic data only."
+   ],
+   "performance": [
+    "Keep the test inside the time budget of the suite."
+   ],
+   "tests": [
+    "One failing case, and one valid case beside it."
+   ],
+   "regression": [
+    "The test itself."
+   ],
+   "rollback": [
+    "Remove the test only with a stated reason."
+   ],
+   "documentation": [
+    "None, unless the test documents a rule."
+   ],
+   "decisions": [
+    "None expected. Confirm that the old behavior was a defect."
+   ],
+   "impact": [
+    "tests"
+   ]
+  },
+  "model_validation": {
+   "label": "Model validation improvement",
+   "signals": {
+    "paths": [
+     "(?:^|/)(?:validation|evaluation|models?)/"
+    ],
+    "words": [
+     "validation",
+     "backtest",
+     "calibration",
+     "model",
+     "cohort"
+    ]
+   },
+   "risk": "high",
+   "steps": [
+    {
+     "id": "claim",
+     "title": "State the claim, the cohort, the metric and the pass limit first",
+     "work": "risk-method-research",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      2,
+      5,
+      12
+     ]
+    },
+    {
+     "id": "split",
+     "title": "Freeze the cohort and check it for leakage",
+     "work": "data-integrity-analysis",
+     "after": [
+      "claim"
+     ],
+     "writes": "none",
+     "hours": [
+      2,
+      6,
+      14
+     ]
+    },
+    {
+     "id": "test",
+     "title": "Write the validation with a known-bad model as control",
+     "work": "test-implementation",
+     "after": [
+      "split"
+     ],
+     "writes": "tests",
+     "hours": [
+      3,
+      8,
+      18
+     ]
+    },
+    {
+     "id": "run",
+     "title": "Run once and record every result, including failures",
+     "work": "python-implementation",
+     "after": [
+      "test"
+     ],
+     "writes": "target",
+     "hours": [
+      2,
+      5,
+      14
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Repeat the run independently",
+     "work": "code-review",
+     "after": [
+      "run"
+     ],
+     "writes": "none",
+     "hours": [
+      2,
+      5,
+      12
+     ]
+    },
+    {
+     "id": "report",
+     "title": "Write the report with its limits and every failed result",
+     "work": "documentation",
+     "after": [
+      "verify"
+     ],
+     "writes": "docs",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Add a new validation",
+     "when": "The claim is not covered"
+    },
+    {
+     "option": "Extend a current validation",
+     "when": "Only the cohort changes"
+    },
+    {
+     "option": "Withdraw the claim",
+     "when": "No suitable data exists"
+    }
+   ],
+   "security": [
+    "Do not open the blind evaluation set.",
+    "Do not publish a score or a grade."
+   ],
+   "performance": [
+    "State the time and memory of one run."
+   ],
+   "tests": [
+    "The control model must fail.",
+    "The same seed gives the same result."
+   ],
+   "regression": [
+    "Earlier validations give the same result."
+   ],
+   "rollback": [
+    "Withdraw the report. Keep its record."
+   ],
+   "documentation": [
+    "Validation report with limits."
+   ],
+   "decisions": [
+    "Who approves the pass limit before the run?",
+    "Who verifies independently?"
+   ],
+   "impact": [
+    "financial"
+   ]
+  },
+  "incident": {
+   "label": "Incident remediation",
+   "signals": {
+    "paths": [
+     "(?:^|/)(?:incidents?|runbooks?|postmortems?)/"
+    ],
+    "words": [
+     "incident",
+     "outage",
+     "postmortem",
+     "remediation"
+    ]
+   },
+   "risk": "high",
+   "steps": [
+    {
+     "id": "timeline",
+     "title": "Build a timeline from recorded evidence",
+     "work": "failure-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      3,
+      8
+     ]
+    },
+    {
+     "id": "cause",
+     "title": "Test each possible cause, and record those that failed",
+     "work": "failure-analysis",
+     "after": [
+      "timeline"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      5,
+      16
+     ]
+    },
+    {
+     "id": "failing-test",
+     "title": "Write a test that shows the cause",
+     "work": "test-implementation",
+     "after": [
+      "cause"
+     ],
+     "writes": "tests",
+     "hours": [
+      1,
+      3,
+      8
+     ]
+    },
+    {
+     "id": "fix",
+     "title": "Repair the cause with the smallest change",
+     "work": "javascript-implementation",
+     "after": [
+      "failing-test"
+     ],
+     "writes": "target",
+     "hours": [
+      1,
+      4,
+      14
+     ]
+    },
+    {
+     "id": "detect",
+     "title": "Add or correct the check that should have warned",
+     "work": "test-implementation",
+     "after": [
+      "cause"
+     ],
+     "writes": "tests",
+     "hours": [
+      1,
+      3,
+      6
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Repeat the incident on a synthetic copy",
+     "work": "code-review",
+     "after": [
+      "fix",
+      "detect"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      3,
+      8
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Revert the change that caused it",
+     "when": "The cause is one recent change"
+    },
+    {
+     "option": "Repair forward",
+     "when": "A revert would lose data or other fixes"
+    },
+    {
+     "option": "Turn the function off",
+     "when": "The cause is not known yet"
+    }
+   ],
+   "security": [
+    "Remove personal data and secrets from the evidence.",
+    "Check whether the cause can be used on purpose."
+   ],
+   "performance": [
+    "Check that the repair does not add load during recovery."
+   ],
+   "tests": [
+    "A test that reproduces the cause."
+   ],
+   "regression": [
+    "Run the tests of the same class of defect."
+   ],
+   "rollback": [
+    "Name the exact earlier version.",
+    "State the condition for a rollback."
+   ],
+   "documentation": [
+    "Incident record and runbook."
+   ],
+   "decisions": [
+    "Is a user notice required?",
+    "Who declares the incident closed?"
+   ],
+   "impact": [
+    "users",
+    "operations"
+   ]
+  },
+  "documentation": {
+   "label": "Documentation reconciliation",
+   "signals": {
+    "paths": [
+     "\\.md$"
+    ],
+    "words": [
+     "documentation",
+     "readme",
+     "docs",
+     "stale",
+     "outdated"
+    ]
+   },
+   "risk": "low",
+   "steps": [
+    {
+     "id": "compare",
+     "title": "Compare each statement with the code at one revision",
+     "work": "code-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    },
+    {
+     "id": "edit",
+     "title": "Correct the document, or mark it as history",
+     "work": "documentation",
+     "after": [
+      "compare"
+     ],
+     "writes": "docs",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Resolve every link and name again",
+     "work": "code-review",
+     "after": [
+      "edit"
+     ],
+     "writes": "none",
+     "hours": [
+      0.5,
+      1,
+      2
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Correct the document",
+     "when": "The code is right"
+    },
+    {
+     "option": "Correct the code in a separate task",
+     "when": "The document states the approved behavior"
+    },
+    {
+     "option": "Mark it as superseded",
+     "when": "A newer document covers it"
+    }
+   ],
+   "security": [
+    "Do not publish internal hosts, keys or private research."
+   ],
+   "performance": [
+    "Not affected."
+   ],
+   "tests": [
+    "A check that the cited files and names exist."
+   ],
+   "regression": [
+    "None."
+   ],
+   "rollback": [
+    "Revert the commit."
+   ],
+   "documentation": [
+    "The document itself."
+   ],
+   "decisions": [
+    "Which side is right when the code and the document disagree?"
+   ],
+   "impact": [
+    "documentation"
+   ]
+  },
+  "infrastructure": {
+   "label": "Infrastructure configuration proposal",
+   "signals": {
+    "paths": [
+     "(?:^|/)wrangler\\.(?:jsonc?|toml)$",
+     "^\\.github/workflows/",
+     "\\.(?:tf|ya?ml|toml)$"
+    ],
+    "words": [
+     "infrastructure",
+     "binding",
+     "cron",
+     "workflow",
+     "config",
+     "environment"
+    ]
+   },
+   "risk": "high",
+   "steps": [
+    {
+     "id": "current",
+     "title": "Record the committed configuration and what is not known about the live one",
+     "work": "code-analysis",
+     "after": [],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    },
+    {
+     "id": "proposal",
+     "title": "Write the change as a proposal with cost and limits",
+     "work": "documentation",
+     "after": [
+      "current"
+     ],
+     "writes": "docs",
+     "hours": [
+      1,
+      3,
+      8
+     ]
+    },
+    {
+     "id": "check",
+     "title": "Validate the file offline against its schema",
+     "work": "test-implementation",
+     "after": [
+      "proposal"
+     ],
+     "writes": "tests",
+     "hours": [
+      1,
+      2,
+      5
+     ]
+    },
+    {
+     "id": "security",
+     "title": "Review the permissions, the secrets and the exposure",
+     "work": "security-analysis",
+     "after": [
+      "proposal"
+     ],
+     "writes": "none",
+     "hours": [
+      1,
+      2,
+      6
+     ]
+    },
+    {
+     "id": "verify",
+     "title": "Compare the proposal with the recorded configuration and the provider limits",
+     "work": "code-review",
+     "after": [
+      "check",
+      "security"
+     ],
+     "writes": "none",
+     "hours": [
+      0.5,
+      1,
+      3
+     ]
+    }
+   ],
+   "alternatives": [
+    {
+     "option": "Change one environment first",
+     "when": "A separate test environment exists"
+    },
+    {
+     "option": "No change",
+     "when": "The current limit is not reached"
+    }
+   ],
+   "security": [
+    "Grant the least permission that works.",
+    "Name secrets. Do not write their values."
+   ],
+   "performance": [
+    "State the limit that the change moves, with its measured use."
+   ],
+   "tests": [
+    "Offline validation of the file."
+   ],
+   "regression": [
+    "Compare the full configuration before and after."
+   ],
+   "rollback": [
+    "Keep the previous configuration file.",
+    "State who can apply it, and how long that takes."
+   ],
+   "documentation": [
+    "Deployment guide."
+   ],
+   "decisions": [
+    "Who applies it?",
+    "Is the cost approved?"
+   ],
+   "impact": [
+    "operations"
+   ]
+  }
+ }
+}

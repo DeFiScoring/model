@@ -1,0 +1,54 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 108,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/contracts/command.mjs": "1d3d8d9dd613565339e4dd52d68f281437d73bbf",
+        "src/contracts/index.mjs": "e1754cb0eb7cef8321cd05f72f0dae91c2257fe0",
+        "test/contracts/contracts.test.mjs": "3487d789555b3a024eefd98b536116e0f1824494"
+      },
+      "native": [
+        "native/rust/crates/dsi-contracts/src/contract.rs",
+        "native/rust/crates/dsi-contracts/src/schema.rs",
+        "native/rust/crates/dsi-cli/src/contract.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-contracts/tests/vectors.rs",
+        "native/rust/crates/dsi-contracts/tests/schema.rs",
+        "migration/contracts/differential.py"
+      ],
+      "differences": [
+        "A name twice, an unsafe integer and a number that loses digits are refused in a new document."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/lib/canonical.mjs": "50eede1c11a15ccd9cda7dc96f8a317bf314da49",
+        "src/lib/errors.mjs": "b266eaad7b3b151d6427b1ab469618cd0ba33d3c",
+        "src/lib/state-dir.mjs": "7b9599d2e66eee58b015a3ad2870e3ba6736209f",
+        "test/lib/lib.test.mjs": "2944db6414568a898a5fd218be04af45977b4dc4"
+      },
+      "native": [
+        "native/rust/crates/dsi-contracts/src/canonical.rs",
+        "native/rust/crates/dsi-contracts/src/json.rs",
+        "native/rust/crates/dsi-contracts/src/error.rs",
+        "native/rust/crates/dsi-contracts/src/state.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-contracts/tests/vectors.rs",
+        "native/rust/crates/dsi-contracts/tests/state.rs",
+        "migration/contracts/differential.py"
+      ],
+      "differences": [
+        "A lone surrogate cannot be read. The JavaScript version digests it as the replacement character.",
+        "The private directory refuses .. below a missing directory and a link that leads nowhere."
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}

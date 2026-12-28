@@ -1,6 +1,10 @@
 # Working rules for agents and people
 
-These rules apply to every session in this repository. The programme is [#1](https://github.com/DeFiScoring/model/issues/1).
+These rules apply to every session in this repository. The programme is [#1](https://github.com/DeFiScoring/model/issues/1). The owner-directed [language migration #107](https://github.com/DeFiScoring/model/issues/107) and [architecture decision](docs/architecture/language-migration.md) supersede the Node-first convention. Follow [migration/README.md](migration/README.md).
+
+## Specialized AI model language priority
+
+Python is the primary language for all specialist AI/ML, research, inference, data/feature pipelines and independent evaluation. Rust is the primary language for exact financial and blockchain computation, security, native tools and performance-critical kernels. Go and TypeScript are supporting infrastructure/client layers only. Reuse the native ports and existing interfaces. See [specialist model architecture](docs/architecture/specialist-model-portfolio.md) and [portfolio epic #209](https://github.com/DeFiScoring/model/issues/209). No new JavaScript, unauthorized model acquisition, training or hosted inference. A role profile or synthetic test is not a qualified model.
 
 ## Boundaries
 
@@ -22,7 +26,7 @@ These rules apply to every session in this repository. The programme is [#1](htt
 
 ## Commands
 
-Use Node 22.18 or later in the 22 line. Run `npm ci` once, then:
+The native target is Rust/Python/Go with TypeScript limited to thin integration clients. Python-first specialist work and Rust deterministic tools follow #209–#221; consult the existing ownership map and active PRs. New first-party JavaScript (.js/.mjs/.cjs/.jsx) is prohibited; no generated JavaScript is committed. Do not expand legacy functionality. Existing JavaScript is migration debt, retained temporarily for behavioral parity and reviewed critical fixes. Run `python3 migration/check_legacy.py` and its unittest suite. Native workstreams pin their runtimes and lockfiles, run their native lint/build/test checks, and coordinate shared workspace and CI changes with #108/#110. Until reviewed cutover, retain all existing checks. For the temporary legacy baseline only use Node 22.18 or later in the 22 line and `npm ci`, then:
 
 | Command | Purpose |
 |---|---|
@@ -34,20 +38,20 @@ Use Node 22.18 or later in the 22 line. Run `npm ci` once, then:
 
 ## Code conventions
 
-- Use ES modules with a `.mjs` extension, and Node built-ins first. A new runtime dependency needs a reason, an exact version and #2 review. Install scripts are off.
-- Validate at every boundary with `assertContract()` from `src/contracts`. Do not add a second schema for Task, Evidence, Citation, Permission, Decision or Receipt.
-- Digest with `digest()` from `src/lib/canonical.mjs`. Sort with `compare()`, never `localeCompare`.
-- Throw `DsiError(kind, code)`. The kind selects a shared exit code from [`contracts/exit-codes.v1.json`](contracts/exit-codes.v1.json). Do not put raw input or secrets in the message.
+- New implementation belongs in the native ownership paths for Rust, Python, Go or TypeScript. Use typed contracts, checked numerical operations, pinned dependencies and bounded interfaces. Shared toolchain/contract changes require #108 review. TypeScript compiler output is disposable; the core must run without Node. Legacy tools and scripts remain only until their native replacements satisfy acceptance and cutover.
+- Validate every boundary against the existing canonical schemas in `contracts/`. Port the legacy validation behavior and use cross-language vectors. Do not add divergent definitions for Task, Evidence, Citation, Permission, Decision or Receipt.
+- Preserve canonical bytes, ordering, digest and signature semantics from the legacy implementation using known-answer vectors; version incompatible changes explicitly. Never silently lose integer precision or change financial units.
+- Preserve typed structured errors and shared exit codes from [`contracts/exit-codes.v1.json`](contracts/exit-codes.v1.json). Do not put raw input or secrets in the message.
 - Pass time in as a parameter when a result depends on it. Results must be reproducible.
 - Run processes with an argument array, never a shell string.
 - Fail closed. Return an explicit gap, refusal or abstention instead of a guess.
-- To add a command, put a `command.mjs` in your module directory that exports `name`, `summary` and `run(argv, io)`. The CLI finds it.
+- Register native commands through the shared CLI and versioned process protocol (#109). Do not add `.mjs` command modules.
 
 ## Tests
 
-- Tests live in `test/<area>/*.test.mjs` and use `node:test`. Write the failing case first.
+- Translate the original test families to native tests in each owned package. Write the failing case first, use cross-language canonical fixtures, and preserve the original behavioral coverage. Historical JavaScript tests remain temporary comparison evidence.
 - Cover refusals as well as successes: malformed input, stale revision, tampered bytes and missing approval.
-- Create temporary data under `os.tmpdir()` and remove it.
+- Create temporary data under the platform temporary directory and remove it.
 - Report pass, fail and skip counts from the actual run. A mock proves the adapter, not the backend.
 
 ## Pull requests

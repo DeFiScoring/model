@@ -1,0 +1,73 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 115,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/isolation/host.mjs": "464496a9565d2763fac421d68a76f6d13b597dd5",
+        "src/isolation/image.mjs": "6c9bb91cd321ef0617ce21d82cf5fe2ba99e209b",
+        "src/isolation/leased-job.mjs": "64e1665b11447d24a772cd3b8154e923d33ec35c",
+        "src/isolation/probes.mjs": "aa9da82ae32b6118d4d9726f8d3146dafd0d04ad",
+        "src/isolation/runner.mjs": "d0015d18d6b67774a9592037f69bdc95a6ae3af8",
+        "src/isolation/seccomp.mjs": "be9af4f9cf1139701b6541557f932bb440ab1d41",
+        "src/isolation/worktree.mjs": "de638168807c71a87331861ad2192165e3620496",
+        "test/isolation/fixtures/jail-harness.mjs": "05f0a8575a8514297847712a41418eb3ff70ab9b",
+        "test/isolation/jobs.test.mjs": "c3e1f5bab78428f7c5e831a601f4c538ac7c84d6",
+        "test/isolation/leased-job.test.mjs": "d55ce3960ba319832687e15daf4be421b016c2de",
+        "test/isolation/probes.test.mjs": "dd8f3310659ca1a42c3ad91b9a246895203648c7",
+        "test/isolation/recovery.test.mjs": "a94eff11a4648b9fbe9334ce7e614f4234b6c0f9",
+        "test/isolation/runner.test.mjs": "dc75186a40aa09c5c2f6eb5b6ff61e7d8145db14"
+      },
+      "native": [
+        "native/rust/crates/dsi-isolation/src/",
+        "native/rust/crates/dsi-isolation/native/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-isolation/tests/jail.rs",
+        "native/rust/crates/dsi-isolation/tests/leased.rs",
+        "native/rust/crates/dsi-isolation/tests/refusals.rs",
+        "native/rust/crates/dsi-isolation/src/weakened.rs"
+      ],
+      "differences": [
+        "See the differences in migration/security/isolation/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/review/bundle.mjs": "b5b68aad47993833d84fee6a789adc719da4df35",
+        "src/review/candidate.mjs": "eb432c54fca92d66e2e56d0b3c29f9f03f788d26",
+        "src/review/checks.mjs": "029d7a29fce8067705962f6fe794d37a260576b0",
+        "src/review/evidence.mjs": "025093f0858fcb28845247e498e01ecaf67aea04",
+        "src/review/mock-github.mjs": "7856e3eca6d15a8c09251f05cf21457c77c682e5",
+        "src/review/receipt.mjs": "ae0b85de47bb27f55f4f4e1afc6477477ec152b3",
+        "src/review/submit.mjs": "36654e0af498c0457c7a93b81a75b21df1a51ad2",
+        "src/review/verify.mjs": "4e5a2be20668f223eb8a1e630e70f8e3d0254e84",
+        "test/review/evidence.test.mjs": "7abf20e6931035c251c706de274ab213a24e7cec",
+        "test/review/fixtures/measure.mjs": "28f65c793f391d0f979d574ceaee7193aeed1cc0",
+        "test/review/fixtures/review-harness.mjs": "de67034088e8fd64dd5194942ef3fa2a5d764362",
+        "test/review/submit.test.mjs": "4cfb4a805e6bc219dff45e27a7344347dac917ae",
+        "test/review/verdict.test.mjs": "e5d64e06eaa508f830db58690f5b276f7e9e9f0d",
+        "test/review/verify-in-jail.test.mjs": "956e86274995873609048a46b5012e1edcf57142"
+      },
+      "native": [
+        "native/rust/crates/dsi-review/src/",
+        "native/rust/crates/dsi-review/examples/review_times.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-review/tests/checks.rs",
+        "native/rust/crates/dsi-review/tests/evidence_kinds.rs",
+        "native/rust/crates/dsi-review/tests/in_jail.rs",
+        "native/rust/crates/dsi-review/tests/submit.rs",
+        "native/rust/crates/dsi-review/tests/verdict.rs"
+      ],
+      "differences": [
+        "See the differences in migration/security/review/README.md."
+      ],
+      "review": null
+    }
+  ],
+  "stores": []
+}

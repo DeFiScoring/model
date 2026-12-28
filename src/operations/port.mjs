@@ -45,7 +45,8 @@ export class AuthorityPort {
     this.#ledger = ledger; this.#host = Object.freeze({ ...host }); this.#effects = structuredClone(effects); this.policy_digest = ledger.trust.digest;
   }
   isRevoked(id) { const { trust, authority } = this.#ledger; return trust.aliasesOf(id).some((x) => authority.isRevoked("actor", x)); }
-  halted() { return this.#ledger.authority.meta().halted === 1; }
+  /** A stop is announced first and becomes durable later. It counts from the announcement on. */
+  halted() { const { authority } = this.#ledger; return authority.stopping() || authority.meta().halted === 1; }
 
   /** One grant for one attempt of one simulated operation. */
   authorize({ actor, operation, workflow, key, attempt }, now) {
@@ -70,7 +71,8 @@ export class AuthorityPort {
     if (code && !Object.hasOwn(TIME, code)) return code;
     if (!historic && (e.epoch !== epoch || authorityEpoch !== meta.epoch)) return "from_an_earlier_epoch";
     if (code) return TIME[code];
-    if (kind === "review" || historic) return null;
+    if (historic) return null;
+    if (kind === "review") return this.halted() ? "authority_halted" : null;
     const used = this.#ledger.begin(e.envelope, request);
     if (used.status !== "started") return used.status === "refused" ? used.code : `authority_${used.status}`;
     this.#open.push(used.ticket);

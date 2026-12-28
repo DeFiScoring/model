@@ -1,0 +1,287 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from approvals.approval_support import BIN, CONTEXT, Rust, World, now_ms
+from model_registry.registry_support import AT, AUTHORS, OPERATIONS, Shelf, file_of, gguf, model_authority
+
+from dsi_intelligence.core.canonical import digest, sha256
+from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.model_registry.decisions import ModelDecisions, evidence_problem
+from dsi_intelligence.model_registry.registry import prompt_matches
+from dsi_intelligence.model_registry.view import choose
+from dsi_intelligence.routing.router import load_policy
+
+ID = "triage-tiny"
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> World:
+    return model_authority(tmp_path / "authority")
+
+
+@pytest.fixture
+def shelf(tmp_path: Path) -> Shelf:
+    return Shelf(tmp_path / "shelf")
+
+
+def run_refusals(s: Shelf, world: World | None = None, at: str = AT, **o: Any) -> list[str]:
+    r = s.open(world, **o)
+    return r.run_refusals(r.find(ID), at)
+
+
+def test_registered_files_alone_let_nothing_run(shelf: Shelf, world: World) -> None:
+    assert run_refusals(shelf, world) == ["not_admitted"]
+    shelf.sign(world, "admission", shelf.admission())
+    assert run_refusals(shelf, world) == []
+    r = shelf.open(world)
+    assert r.qualification(r.find(ID), "triage", AT) == (None, ["not_qualified_for_task"]), "an admission says nothing about quality"
+    assert run_refusals(shelf) == ["authority_unavailable"], "without the authority the same catalogue proves nothing"
+
+
+def test_nothing_counts_as_verified_before_somebody_has_looked(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "admission", shelf.admission())
+    assert run_refusals(shelf, world, verify=False) == ["weights:not_verified", "runtime:not_verified"]
+
+
+def test_changed_files_and_a_place_that_nobody_named_stop_the_model(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "admission", shelf.admission())
+    r = shelf.open(world)
+    m = r.find(ID)
+    data = gguf(tail=b"Synthetic")
+    (shelf.models / "tiny/tiny.gguf").write_bytes(data)
+    assert r.run_refusals(m, AT) == ["weights:changed_since_verified"]
+    assert r.verify(m) == ["weights:digest_differs"]
+    (shelf.server / "llama-server").unlink()
+    assert r.verify(m) == ["weights:digest_differs", "runtime:file_missing_or_link"]
+    shelf.places = lambda: {}  # type: ignore[method-assign]
+    assert run_refusals(shelf, world) == ["weights:place_unknown", "runtime:place_unknown"]
+
+
+def test_an_admission_holds_for_one_exact_identity(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "admission", shelf.admission())
+    old = list(shelf.admissions)
+    for change in (lambda: shelf.weights.update(family="other"), lambda: shelf.runtime.update(build="b2"), lambda: shelf.prompt.update(version=2),
+                   lambda: shelf.profile["specialist"].update(version=2),
+                   lambda: shelf.profile["serving"].update(context_tokens=1024)):
+        change()
+        shelf.sync()
+        # Somebody moves the old signature to the new profile.
+        moved = [{"statement": {**a["statement"], "profile": shelf.id}, "request": a["request"]} for a in old]
+        assert run_refusals(shelf, world, admissions=moved) == ["not_signed_for_this_statement"]
+
+
+@pytest.mark.parametrize(("change", "why"), [
+    ({"licence": {"spdx": None, "text_sha256": "a" * 64, "obligations": "x", "uses": ["local_inference"]}}, "licence_unknown"),
+    ({"licence": {"spdx": "MIT", "text_sha256": None, "obligations": "x", "uses": ["local_inference"]}}, "licence_unknown"),
+    ({"licence": {"spdx": "MIT", "text_sha256": "a" * 64, "obligations": None, "uses": ["local_inference"]}}, "licence_unknown"),
+    ({"licence": {"spdx": "MIT", "text_sha256": "a" * 64, "obligations": "x", "uses": ["evaluation"]}}, "licence_does_not_cover_use"),
+    ({"tokenizer_sha256": None}, "tokenizer_unknown"),
+    ({"template_sha256": None}, "template_unknown"),
+    ({"max_context_tokens": None}, "context_unknown"),
+    ({"quantization": {"label": None, "bits": None}}, "quantization_unknown"),
+    ({"upstream": {"name": "x", "revision": None, "quantizer": None}}, "revision_unknown"),
+])
+def test_what_nobody_knows_stops_the_model_even_with_a_signature(shelf: Shelf, world: World, change: dict[str, Any], why: str) -> None:
+    shelf.weights |= change
+    shelf.sync()
+    shelf.sign(world, "admission", shelf.admission())
+    shelf.sign(world, "qualification", shelf.qualification())
+    r = shelf.open(world)
+    assert r.run_refusals(r.find(ID), AT) == [why] and r.qualification(r.find(ID), "triage", AT) == (None, [why])
+
+
+def test_time_withdrawal_and_a_stopped_authority_end_an_admission(shelf: Shelf, world: World) -> None:
+    record = shelf.sign(world, "admission", shelf.admission())
+    assert run_refusals(shelf, world, at="2026-11-30T23:59:59Z") == ["admission_not_yet_valid"]
+    assert run_refusals(shelf, world, at="2027-03-01T00:00:00Z") == ["admission_expired"]
+    for d in (digest(record["statement"]), shelf.id, digest(shelf.weights), digest(shelf.runtime), digest(shelf.prompt)):
+        assert run_refusals(shelf, world, withdrawn=[d]) == ["withdrawn"]
+    world.revoke("actor", "owner-1")
+    assert run_refusals(shelf, world) == ["reviewer_withdrawn"]
+    world.halt()
+    assert run_refusals(shelf, world) == ["halted"]
+    r = shelf.open()
+    r._standing = lambda _: 1 / 0  # type: ignore[assignment]
+    assert r.run_refusals(r.find(ID), AT) == ["authority_error"]
+
+
+def test_only_a_registered_person_who_is_no_author_signs(shelf: Shelf, world: World) -> None:
+    d = ModelDecisions(world.service)
+    s = shelf.admission()
+    own = d.request_for("admission", s, CONTEXT, ["owner-1"])
+    assert d.record("admission", s, world.approve(own), CONTEXT, ["owner-1"])["code"] == "reviewer_is_author"
+    assert d.record("admission", s, None, CONTEXT, AUTHORS)["status"] == "refused"
+    with pytest.raises(DsiError) as e:
+        d.request_for("admission", s, CONTEXT, [])
+    assert e.value.code == "authors_missing"
+    # A signature for an admission is none for a qualification.
+    q = shelf.qualification()
+    wrong = world.approve(d.request_for("admission", s, CONTEXT, AUTHORS))
+    assert d.record("qualification", q, wrong, CONTEXT, AUTHORS)["code"] == "wrong_operation"
+    shelf.admissions.append({"statement": s, "request": d.request_for("admission", s, CONTEXT, AUTHORS)})
+    assert run_refusals(shelf, world) == ["not_recorded"], "a request that nobody signed"
+
+
+def test_each_part_of_a_request_has_to_name_the_statement(shelf: Shelf, world: World) -> None:
+    r = shelf.sign(world, "admission", shelf.admission())["request"]
+    other = "0" * 64
+    for change in ({"input_digest": other}, {"subject": {"kind": "evidence", "digest": other}}, {"operation": "model_qualify"}):
+        moved = [{"statement": shelf.admission(), "request": {**r, **change}}]
+        # The authority would answer for the request alone, so its yes must not be asked for here.
+        reg = shelf.open(world, admissions=moved)
+        reg._standing = lambda _: None  # type: ignore[assignment]
+        assert reg.run_refusals(reg.find(ID), AT) == ["not_signed_for_this_statement"]
+
+
+def test_an_alias_is_never_resolved(shelf: Shelf) -> None:
+    r = shelf.open()
+    assert r.find(ID).digest == r.find(shelf.id).digest == shelf.id
+    for name in ("latest", "triage", "TRIAGE-TINY", "triage-tiny ", shelf.id[:12], "tiny-4b-q4km", None, 1):
+        with pytest.raises(DsiError) as e:
+            r.find(name)
+        assert e.value.code == "model_not_registered"
+
+
+def test_a_qualification_rests_on_real_runs_of_the_same_profile(shelf: Shelf) -> None:
+    def why(**o: Any) -> str | None:
+        r = shelf.receipt(**o)
+        return evidence_problem(shelf.qualification(evidence=[digest(r)]), [r])
+
+    assert why() is None
+    assert why(synthetic=True) == "evidence_is_synthetic"
+    assert why(synthetic=None) == "evidence_is_synthetic"
+    assert why(profile="0" * 64) == "evidence_of_other_profile"
+    assert why(identity="incomplete") == "evidence_without_identity"
+    assert why(result="failed") == "evidence_not_completed"
+    assert evidence_problem(shelf.qualification(), []) == "evidence_incomplete"
+    assert evidence_problem(shelf.qualification(), [shelf.receipt(), shelf.receipt(note=1)]) == "evidence_incomplete"
+
+
+def test_a_synthetic_model_never_qualifies(tmp_path: Path, world: World) -> None:
+    s = Shelf(tmp_path / "s", synthetic=True)
+    s.sign(world, "admission", s.admission())
+    s.sign(world, "qualification", s.qualification())
+    r = s.open(world)
+    m = r.find(ID)
+    assert (r.run_refusals(m, AT), r.qualification(m, "triage", AT)) == ([], (None, ["synthetic"]))
+    assert r.status(AT)["models"][0]["qualified"] == {"triage": False}
+
+
+def test_a_withdrawn_or_expired_newest_version_brings_no_older_one_back(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "qualification", shelf.qualification())
+    second = shelf.sign(world, "qualification", shelf.qualification(version=2, expires_at="2026-12-20T00:00:00Z"))
+    r = shelf.open(world)
+    assert r.qualification(r.find(ID), "triage", AT) == (None, ["qualification_expired"])
+    r = shelf.open(world, withdrawn=[digest(second["statement"])])
+    assert r.qualification(r.find(ID), "triage", AT) == (None, ["withdrawn"])
+
+
+# -- routing ----------------------------------------------------------------------------------------------------------
+
+POLICY = {
+    "schema": "dsi.routing-policy.v1", "version": 1, "routes": [{
+        "id": "local.triage", "kinds": ["triage"], "executor": "model", "max_classification": "internal", "risk_ceiling": "low", "candidate": "tiny-4b-q4km",
+        "family": "synth",
+    }],
+}
+TASK = {"kind": "triage", "risk": "low", "classification": "public", "context_tokens": 1000}
+
+
+def route(s: Shelf, world: World | None, at: str = AT, budget: int = 10**10, **o: Any) -> dict[str, Any]:
+    return choose(s.open(world, verify=o.pop("verify", True), **o.pop("catalogue", {})), {**TASK, **o}, policy=POLICY, at=at, budget_bytes=budget)
+
+
+def test_the_router_takes_only_a_signed_and_verified_model_and_names_the_registry(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "admission", shelf.admission())
+    assert route(shelf, world)["considered"][0]["gate"] == "not_qualified_for_task"
+    shelf.sign(world, "qualification", shelf.qualification())
+    d = route(shelf, world)
+    assert (d["decision"], d["model_id"], d["model_digest"], d["registry_digest"]) == ("route", ID, shelf.id, shelf.open().digest)
+    assert d["identity"]["weights"] == digest(shelf.weights) and d["registry_refusals"] == {}
+    gates = {
+        "digest_unknown": route(shelf, world, verify=False), "revoked": route(shelf, world, catalogue={"withdrawn": [shelf.id]}),
+        "not_qualified_for_task": route(shelf, None), "context": route(shelf, world, context_tokens=2049), "memory": route(shelf, world, budget=10**9 - 1),
+        "latency": route(shelf, world, max_latency_ms=899), "capability": route(shelf, world, needs=["embeddings"]),
+    }
+    assert {k: (d["decision"], d["considered"][0]["gate"]) for k, d in gates.items()} == {k: ("abstain", k) for k in gates}
+    assert route(shelf, None)["registry_refusals"] == {ID: ["authority_unavailable"]}
+    assert route(shelf, world, at="2027-04-01T00:00:00Z")["registry_refusals"] == {ID: ["qualification_expired"]}
+
+
+def test_a_scope_that_does_not_cover_the_task_is_no_qualification(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "qualification", shelf.qualification(scope={"max_classification": "public", "risk_ceiling": "low"}))
+    assert route(shelf, world)["decision"] == "route"
+    d = route(shelf, world, classification="internal")
+    assert (d["decision"], d["registry_refusals"]) == ("abstain", {ID: ["qualification_scope"]})
+
+
+def test_two_qualified_profiles_for_one_task_need_a_person(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "qualification", shelf.qualification())
+    first, record = dict(shelf.profile), list(shelf.qualifications)
+    shelf.profile = {**first, "id": "triage-two"}
+    assert route(shelf, world, catalogue={"profiles": [first, shelf.profile], "qualifications": record})["model_id"] == ID
+    shelf.sign(world, "qualification", shelf.qualification())
+    with pytest.raises(DsiError) as e:
+        route(shelf, world, catalogue={"profiles": [first, shelf.profile]})
+    assert e.value.code == "ambiguous_qualification"
+
+
+def test_the_shipped_policy_still_abstains_for_every_model_task() -> None:
+    from dsi_intelligence.model_registry.documents import Catalogue
+    from dsi_intelligence.model_registry.registry import open_registry
+
+    empty = {k: [] for k in ("weights", "adapters", "runtimes", "prompts", "profiles", "admissions", "qualifications", "withdrawn")}
+    r, policy = open_registry(Catalogue({"schema": "dsi.model-catalogue.v1", "version": 1, **empty})), load_policy()
+    kinds = {k for x in policy["routes"] if x["executor"] == "model" for k in x["kinds"]}
+    assert kinds and all(choose(r, {**TASK, "kind": k}, policy=policy, at=AT, budget_bytes=10**12)["decision"] == "abstain" for k in kinds)
+
+
+def test_the_folder_of_an_adapter_may_hold_nothing_else(shelf: Shelf, world: World) -> None:
+    away = shelf.base / "adapter"
+    adapter = {
+        "schema": "dsi.model-adapter.v1", "id": "lora", "synthetic": False, "weights": digest(shelf.weights), "files": [file_of(away, "lora.gguf", b"x")],
+        "licence": shelf.weights["licence"],
+    }
+    shelf.adapters, shelf.profile["adapter"], old = [adapter], digest(adapter), shelf.places
+    shelf.places = lambda: {**old(), digest(adapter): str(away)}  # type: ignore[method-assign]
+    shelf.sign(world, "admission", shelf.admission())
+    assert run_refusals(shelf, world) == []
+    file_of(away, "more.py", b"x")
+    assert run_refusals(shelf, world) == ["adapter:unlisted_file"]
+
+
+def test_a_prompt_is_its_exact_text(shelf: Shelf) -> None:
+    m = shelf.open().find(ID)
+    assert (prompt_matches(m, "Sort."), prompt_matches(m, "Sort. "), sha256("Sort.") == m.prompt["sha256"]) == (True, False, True)
+
+
+def test_a_clean_process_finds_the_same_digest_and_identity(shelf: Shelf) -> None:
+    c, p = shelf.write()
+    argv = [sys.executable, "-m", "dsi_intelligence", "models", "verify", ID, "--catalogue", str(c), "--places", str(p)]
+    root = Path(__file__).parents[2]
+    outs = {subprocess.run(argv, cwd=root, env={"PATH": os.environ["PATH"], "PYTHONHASHSEED": seed}, capture_output=True, check=True).stdout for seed in ("1", "2")}
+    [out] = outs
+    assert shelf.open().digest.encode() in out and shelf.id.encode() in out and str(shelf.base).encode() not in out
+
+
+@pytest.mark.skipif(not BIN, reason="set DSI_AUTHORITY_BIN to the built dsi-authority")
+def test_the_real_authority_lets_no_model_through_that_it_does_not_know(shelf: Shelf, tmp_path: Path) -> None:
+    """Until #114 adds the two operations, the program refuses them. Then this test has to become the full flow."""
+    (tmp_path / "rust").mkdir()
+    rust = Rust(tmp_path / "rust")
+    d = ModelDecisions(rust.service)
+    for kind, statement in (("admission", shelf.admission()), ("qualification", shelf.qualification())):
+        request = d.request_for(kind, statement, CONTEXT, AUTHORS)
+        out = d.record(kind, statement, rust.approve(request), CONTEXT, AUTHORS)
+        assert out["status"] == "refused" and rust.service.standing(request) is not None
+        (shelf.admissions if kind == "admission" else shelf.qualifications).append({"statement": statement, "request": request})
+    r = shelf.open(rust)
+    m = r.find(ID)
+    assert r.run_refusals(m, AT) and r.qualification(m, "triage", AT)[0] is None
+    assert OPERATIONS == ("model_admit", "model_qualify") and now_ms() > 0

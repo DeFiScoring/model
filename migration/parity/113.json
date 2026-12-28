@@ -1,0 +1,197 @@
+{
+  "schema": "dsi.migration.parity.v1",
+  "issue": 113,
+  "claims": [
+    {
+      "state": "ported",
+      "legacy": {
+        "src/domain/assurance/checklist.mjs": "7db17092f586c6f8433084be952e6a35227d8bc1",
+        "src/domain/assurance/evaluate.mjs": "fb44cc97bd4006cc68b30fd6b125fd1453c1777b",
+        "src/domain/assurance/records.mjs": "841088b46c9169959e8c8552338d58b824d14e1a"
+      },
+      "native": [
+        "native/rust/crates/dsi-assurance/src/",
+        "native/rust/crates/dsi-assurance/data/checklist.v1.json"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-assurance/tests/",
+        "migration/domain/monitoring/vectors/"
+      ],
+      "differences": [
+        "All known differences are listed in migration/domain/monitoring/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "src/domain/anomalies/adapters.mjs": "8c8555303a1028a733f4c36505ac594ffa106d94",
+        "src/domain/anomalies/bench.mjs": "0ced018b87faa6a32fffa4785f32260825862c90",
+        "src/domain/anomalies/calibrate.mjs": "c31dac251c7681de2db6c6eb9e31f2a1aa078119",
+        "src/domain/anomalies/classify.mjs": "758d6e275b0bbf2accd8a930c42034b74ed2f612",
+        "src/domain/anomalies/command.mjs": "23cff16d68cb9bed5574289f904d99116239222a",
+        "src/domain/anomalies/config.mjs": "20797b3e2af4ecb856bb0be5f775665409ebde31",
+        "src/domain/anomalies/engine.mjs": "b65ccbe7e3d9f8f485d616318cead83562001949",
+        "src/domain/anomalies/evaluate.mjs": "4d80c7ca0cba105f5d775d8d300e04cbc40d6d79",
+        "src/domain/anomalies/observation.mjs": "b6f57155ce42fba50cf50b140675c0f8c567cdab",
+        "src/domain/anomalies/robust.mjs": "70e86d30869afb53762d1e46ed955abb436e83a2",
+        "src/domain/anomalies/state.mjs": "e7b3195f370ad69d6678b77fbab39c68f9cfcd5d",
+        "src/domain/anomalies/synthetic.mjs": "9b9804d44676dc237681fc35b3681438c1c4b0c0"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/src/",
+        "native/rust/crates/dsi-anomaly/bin/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/",
+        "migration/domain/monitoring/vectors/"
+      ],
+      "differences": [
+        "All known differences are listed in migration/domain/monitoring/README.md."
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/assurance/assurance.test.mjs": "a94e2c0abe4ce31387ac1ae239aa4171e8370467"
+      },
+      "native": [
+        "native/rust/crates/dsi-assurance/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-assurance/tests/applies.rs",
+        "native/rust/crates/dsi-assurance/tests/register.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/anomalies/adapters.test.mjs": "89b267ebc18dde373afe920c06dfd7665926c130"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/src/adapters.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/neighbours.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/anomalies/integration/neighbours.test.mjs": "9d400f34b869e2b4f3dcd9df394e04cc22defe26"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/src/adapters.rs",
+        "native/python/eval/dsi_eval/monitoring/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/neighbours.rs",
+        "native/rust/crates/dsi-anomaly/tests/alert_vectors.rs",
+        "native/python/eval/tests/monitoring/test_alert_vectors.py"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/anomalies/boundaries.test.mjs": "8a2f3113a05858f3aba4b9f523db745479036a00",
+        "test/domain/anomalies/classify.test.mjs": "bd1ba24cacdba31c4cdcb38f9f6ccaca6321a51f",
+        "test/domain/anomalies/engine.test.mjs": "166f71db8a74c532bf8f9b42b7efbe308b233c3f",
+        "test/domain/anomalies/guards.test.mjs": "5658c59a75f3bee886d8f6b9b2a5809715234fcf",
+        "test/domain/anomalies/observation.test.mjs": "44409b65c35ff9dbe82aeb1682892cbc47348af3",
+        "test/domain/anomalies/order.test.mjs": "7b6ec1d899cb1a146975d11a4cc77446681198f0",
+        "test/domain/anomalies/review.test.mjs": "6c4d8097a6911a79eda4861c9cc1b5cf824d8b47",
+        "test/domain/anomalies/support.mjs": "22727fb3a30f2066ccd61827043bb90f7504f2ae",
+        "test/domain/anomalies/waits.test.mjs": "5fbc67b169dd6990ec5415880b0a1f7c3ce9e0bb"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/boundaries.rs",
+        "native/rust/crates/dsi-anomaly/tests/classify.rs",
+        "native/rust/crates/dsi-anomaly/tests/engine.rs",
+        "native/rust/crates/dsi-anomaly/tests/guards.rs",
+        "native/rust/crates/dsi-anomaly/tests/observation.rs",
+        "native/rust/crates/dsi-anomaly/tests/order.rs",
+        "native/rust/crates/dsi-anomaly/tests/review.rs",
+        "native/rust/crates/dsi-anomaly/tests/waits.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/anomalies/command.test.mjs": "4d6b031f2b7d5527f030e003a7f26e7cfee2cdab"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/src/command.rs",
+        "native/rust/crates/dsi-anomaly/bin/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/command.rs",
+        "native/rust/crates/dsi-anomaly/tests/program.rs"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/anomalies/finality.test.mjs": "a75a747cd75cf3fb93e4a38a67f84f349b741dd8",
+        "test/domain/anomalies/finality/families.mjs": "5146543c60aa0b867ea84de883591ea562509332",
+        "test/domain/anomalies/finality/study.mjs": "aba64630a51d638202d2c6afb55893d2d5b01154"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/examples/finality_study.rs",
+        "native/rust/crates/dsi-anomaly/src/"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/classify.rs",
+        "native/rust/crates/dsi-anomaly/tests/common/"
+      ],
+      "review": null
+    },
+    {
+      "state": "ported",
+      "legacy": {
+        "test/domain/anomalies/estimators.mjs": "73efb4f8bcfa69b05f0c69b62690dadfb70b931e",
+        "test/domain/anomalies/evaluation/confirmation.mjs": "99bdcb716b4ad16611337e4d0453a282e7be2046",
+        "test/domain/anomalies/evaluation/families.mjs": "08bcc2de7bac0b3e9f122ac9fcdf6a11a348f075",
+        "test/domain/anomalies/evaluation/fourth.mjs": "ea5867cca3aaf68bc400bc63fcc6bc111c5935ac",
+        "test/domain/anomalies/evaluation/freeze.mjs": "4d2e51ef49816a951f5c2dc3e5dc1bffaae64bdc",
+        "test/domain/anomalies/evaluation/third.mjs": "8abbc6c1a51493d9678fbed075b204ce1d1caa89",
+        "test/domain/anomalies/leakage.test.mjs": "95d5c72f804360e80f9d5d3b04689b8fe84d1104",
+        "test/domain/anomalies/score.mjs": "4a7a2279934a6ce023d4b53748aa7b727587b352"
+      },
+      "native": [
+        "native/rust/crates/dsi-anomaly/src/evaluate.rs",
+        "native/rust/crates/dsi-anomaly/examples/anomaly_score.rs"
+      ],
+      "tests": [
+        "native/rust/crates/dsi-anomaly/tests/evaluation.rs",
+        "native/rust/crates/dsi-anomaly/tests/sets/"
+      ],
+      "review": null
+    },
+    {
+      "state": "retired",
+      "legacy": {
+        "test/domain/anomalies/receipt.mjs": "98b412cae37034465db15985e2b1ab5b95ffbd98"
+      },
+      "reason": "It writes records about runs of the JavaScript version. The digests in migration/domain/monitoring/vectors/outputs.v1.json and its README take their place.",
+      "review": null
+    },
+    {
+      "state": "retired",
+      "legacy": {
+        "test/domain/anomalies/mutation/mutate.mjs": "55129f92e5511942040bfaeab30d460f0e3afbe6"
+      },
+      "reason": "cargo-mutants 27.1.0 takes its place. The runs and what they found are in migration/domain/monitoring/README.md.",
+      "review": null
+    }
+  ],
+  "stores": []
+}
