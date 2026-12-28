@@ -148,13 +148,13 @@ ARGS = {"dialect": "llama.cpp", "model_path": "/m/x", "port": 9000, "alias": "t"
 
 
 def test_the_arguments_and_environment_of_a_sidecar_keep_it_offline_and_on_loopback() -> None:
-    a = sidecar_args(**{**ARGS, "model_path": "/m/x.gguf", "context_tokens": 8192, "parallel": 2, "extra": ["--threads=4"]})
+    a = sidecar_args(**{**ARGS, "model_path": "/m/x.gguf", "context_tokens": 8192, "parallel": 2, "extra": ["--threads=4", "--reranking", "--ubatch-size=2048"]})
 
     def after(name: str) -> str:
         return a[a.index(name) + 1]
 
     # Without --cache-ram 0 the server keeps gigabytes of earlier prompts outside the reservation.
-    assert [after(x) for x in ("--host", "--ctx-size", "--cache-ram", "--batch-size", "--fit", "--threads")] == ["127.0.0.1", "16384", "0", "512", "off", "4"]
+    assert [after(x) for x in ("--host", "--ctx-size", "--cache-ram", "--batch-size", "--fit", "--threads", "--ubatch-size")] == ["127.0.0.1", "16384", "0", "512", "off", "4", "2048"]
     assert "--offline" in a
     assert "--port" not in sidecar_args(dialect="llama.cpp", model_path="/m/x", socket="/s/a.sock", alias="t", context_tokens=1)
     for bad in (

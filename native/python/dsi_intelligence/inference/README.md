@@ -15,7 +15,7 @@
 | `preflight.py` | Compares the running server with its manifest and writes a smoke receipt |
 | `sidecar.py` | Starts a server from a pinned binary, offline, with an argument list and a minimal environment |
 | `supervisor.py` | Loads models on demand within one memory budget, evicts idle ones, restarts crashed ones and stops one that exceeds its reservation |
-| `embedder.py` | Embedder for the retrieval index |
+| `embedder.py`, `reranker.py` | Embedder for the retrieval index, and reranker for the retriever. Each needs a `task_id` of its own |
 | `upstream.py`, `_gate.py` | Check the approval and the bytes of website modules. They are JavaScript and cannot run here, so the end is always a refusal |
 
 `dsi-intelligence inference status|stop|enable` controls the emergency stop, and `inference pin BACKEND.json` prints the entry of a backend for the tools file of the authority. The gateway writes to the ledger of `telemetry` and keeps no store of its own.
@@ -26,8 +26,9 @@
 - Requests use the names of the capability policy: operation `model_infer`, tool `model-gateway`, host `local-model`. The policy must pin the digest in `gateway.tool`, which changes with any model binding.
 - `session_broker(broker, session)` connects the capability broker. A withdrawn grant, a halt or a silent broker stops running work at the next check, every 250 ms by default. If settling fails, the broker keeps the full reservation charged.
 - `approvals/worker.py` is such a broker for the installed `dsi-authority`. `ask --authority FILE` uses it.
-- `timeout_ms` covers the whole request, including the permission checks and the wait in the queue. A cancellation or a halt ends any step, also for an embedding. Cancelling the task of the caller has the same effect as its `CancelToken`.
-- Embeddings share the concurrency limit. A second one is refused as `overloaded`, and a generation waits for the slot.
+- `timeout_ms` covers the whole request, including the permission checks and the wait in the queue. A cancellation or a halt ends any step, also for an embedding or a reranking. Cancelling the task of the caller has the same effect as its `CancelToken`.
+- Embeddings and rerankings share the concurrency limit. A second one is refused as `overloaded`, and a generation waits for the slot.
+- A reranking counts the query once for every text, because the server reads it again each time. `llama-server` needs `--reranking`, and a model that reads both ways needs `--ubatch-size` of at least the longest query with its text. A longer one is an error, and nothing is cut off. `mlx_lm.server` cannot rerank.
 - A request may name `model_digest`. It is refused if other bytes are served. The router always names it.
 - A success without token counts or a ledger entry is returned as a failure.
 - A cancelled request keeps its memory reserved until the backend has stopped.

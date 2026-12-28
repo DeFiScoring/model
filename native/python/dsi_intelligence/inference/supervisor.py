@@ -274,8 +274,7 @@ class Supervisor:
     def _provider(m: dict[str, Any], endpoint: str) -> Any:
         t = m["target"]
         model = {"id": m["model_id"], "wire_id": t["alias"], "context_tokens": t["context_tokens"], "max_output_tokens": m["max_output_tokens"]}
-        if m.get("embeddings"):
-            model["embeddings"] = True
+        model |= {n: True for n in ("embeddings", "reranking") if m.get(n)}
         return create_loopback_provider(id=f"local-{m['model_id']}", dialect=t["dialect"], endpoint=endpoint, model=model)
 
     async def run_grouped(

@@ -33,13 +33,16 @@ DIALECTS: dict[str, dict[str, Any]] = {
     # keeps the model given at start.
     "mlx-lm": {
         "wire_model": "default_model", "reports_model": False, "features": ("chat", "streaming", "stop-sequences"),
-        "max_tokens": "max_completion_tokens",
+        "max_tokens": "max_completion_tokens", "reranks": False,
     },
     "llama.cpp": {
         "wire_model": None, "reports_model": True, "features": ("chat", "streaming", "stop-sequences", "json-output", "seed-determinism"),
-        "max_tokens": "max_tokens",
+        "max_tokens": "max_tokens", "reranks": True,
     },
-    "vllm": {"wire_model": None, "reports_model": True, "features": ("chat", "streaming", "stop-sequences", "json-output"), "max_tokens": "max_tokens"},
+    "vllm": {
+        "wire_model": None, "reports_model": True, "features": ("chat", "streaming", "stop-sequences", "json-output"), "max_tokens": "max_tokens",
+        "reranks": True,
+    },
 }
 _MAX_CONTROL_BYTES = 4 * 1024 * 1024
 _MAX_EMBEDDING_BYTES = 256 * 1024 * 1024
@@ -252,7 +255,7 @@ class LoopbackProvider:
         self._model, self._contract, self._template_kwargs, self._now = model, contract, template_kwargs, now
         names = (self._dialect["wire_model"], model.get("wire_id"), model["id"])
         self._wire_model: str = next(n for n in names if n is not None)
-        self._features = [*self._dialect["features"], *(["embeddings"] if model.get("embeddings") else [])]
+        self._features = [*self._dialect["features"], *(n for n in ("embeddings", "reranking") if model.get(n))]
 
     async def capabilities(self, *, signal: CancelToken | None = None) -> dict[str, Any]:
         await check_health(self.endpoint, signal=signal)
@@ -331,6 +334,18 @@ class LoopbackProvider:
         return await request(self._target, method="POST", path="/v1/embeddings", body=body, signal=signal, on_response=receive)
 
 
+    async def rerank(self, *, query: str, texts: Sequence[str], signal: CancelToken | None = None) -> dict[str, Any]:
+        """{scores, tokens_in}. One score for each text, in the order of the texts."""
+        if not self._model.get("reranking") or not self._dialect["reranks"]:
+            raise InferenceError("capability_unsupported", "reranking")
+
+        async def receive(res: Response) -> dict[str, Any]:
+            return _scores(await _read_ok(res), len(texts))
+
+        body = _wire({"model": self._wire_model, "query": query, "documents": list(texts)})
+        return await request(self._target, method="POST", path="/v1/rerank", body=body, signal=signal, on_response=receive)
+
+
 def _wire(body: dict[str, Any]) -> bytes:
     """Keys keep their order: a server can write a grammar from the order of the properties in a schema."""
     try:
@@ -342,28 +357,47 @@ def _wire(body: dict[str, Any]) -> bytes:
         raise InferenceError("invalid_request", "not JSON") from None
 
 
+def _by_index(rows: Any, wanted: int, what: str) -> list[Any]:
+    """The rows in the order of the texts. A missing or repeated number would give a text the result of another one."""
+    if not isinstance(rows, list) or len(rows) != wanted or not all(is_int(_get(r, "index")) for r in rows) or {r["index"] for r in rows} != set(range(wanted)):
+        raise InferenceError("malformed_output", what)
+    return sorted(rows, key=lambda r: r["index"])
+
+
+def _tokens_in(j: Any) -> int:
+    n = _get(_get(j, "usage"), "prompt_tokens")
+    if not is_int(n, 0):
+        raise InferenceError("usage_missing")
+    return n
+
+
+def _scores(raw: str, wanted: int) -> dict[str, Any]:
+    """The server sorts its answer by score. A score is any finite number, and it can be negative."""
+    try:
+        j = parse_json(raw)
+    except ValueError:
+        raise InferenceError("malformed_output") from None
+    scores = [_get(r, "relevance_score") for r in _by_index(_get(j, "results"), wanted, "scores")]
+    if not all(map(finite, scores)):
+        raise InferenceError("malformed_output", "scores")
+    return {"scores": scores, "tokens_in": _tokens_in(j)}
+
+
 def _vectors(raw: str, wanted: int) -> dict[str, Any]:
     try:
         j = parse_json(raw)
     except ValueError:
         raise InferenceError("malformed_output") from None
-    rows = _get(j, "data")
-    # Each text has one row. A missing or repeated number would give a text the vector of another one.
-    if not isinstance(rows, list) or len(rows) != wanted or not all(is_int(_get(r, "index")) for r in rows) or {r["index"] for r in rows} != set(range(wanted)):
-        raise InferenceError("malformed_output", "embedding shape")
-    vectors = [_get(r, "embedding") for r in sorted(rows, key=lambda r: r["index"])]
+    vectors = [_get(r, "embedding") for r in _by_index(_get(j, "data"), wanted, "embedding shape")]
     dim = len(vectors[0]) if vectors and isinstance(vectors[0], list) else 0
     if not dim or any(not isinstance(v, list) or len(v) != dim or not all(map(finite, v)) for v in vectors):
         raise InferenceError("malformed_output", "embedding shape")
-    tokens_in = _get(_get(j, "usage"), "prompt_tokens")
-    if not is_int(tokens_in, 0):
-        raise InferenceError("usage_missing")
-    return {"vectors": [array("d", v) for v in vectors], "dim": dim, "tokens_in": tokens_in}
+    return {"vectors": [array("d", v) for v in vectors], "dim": dim, "tokens_in": _tokens_in(j)}
 
 
 def create_loopback_provider(
     *, id: str, dialect: str, endpoint: str, model: dict[str, Any], contract: str = RUNTIME_CONTRACT, template_kwargs: dict[str, Any] | None = None,
     now: Callable[[], float] = now_ms,
 ) -> LoopbackProvider:
-    """model: {id, context_tokens, max_output_tokens, wire_id?, embeddings?}."""
+    """model: {id, context_tokens, max_output_tokens, wire_id?, embeddings?, reranking?}."""
     return LoopbackProvider(id, dialect, endpoint, model, contract, template_kwargs, now)
