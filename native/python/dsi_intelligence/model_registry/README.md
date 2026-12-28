@@ -36,7 +36,9 @@ A profile with `"schema": "dsi.retrieval-model-profile.v1"` describes a model of
 - A threshold is the result of a calibration, so it has the digest of the questions behind it. Without one it is `null`, and the model can be tried but not qualified.
 - `context_tokens` is the longest input. A longer one has to be refused, and never cut.
 - `retrieval.py` gives the pin and the settings to `retrieval/`. The pin is about the whole profile, so every change makes stored results stale. `index_digest()` covers only what changes the vector of a passage. The retriever does not compare it yet, so for now an index is built again after every change.
-- The router and `trial` leave these models out: `not_a_chat_model`. Nothing here can start or measure one yet.
+- `connect()` gives the embedder or the reranker for `create_retriever()`, with the qualified threshold. It refuses a model without an admission, or without a qualification for the given kind of task, and asks again before every call. A withdrawal needs a newly opened registry. There is no port for `entail` yet.
+- `server_options()` gives the arguments that `llama-server` needs for the kind, for `extra` of the [supervisor](../inference/README.md). No model for retrieval has been started.
+- The router and `trial` leave these models out: `not_a_chat_model`. Nothing here measures one yet.
 
 ### From an installed file to a profile
 
