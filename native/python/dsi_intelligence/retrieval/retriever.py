@@ -596,6 +596,9 @@ class Retriever:
             "pinned": self._pinned(), "query": query, "k": k, "filters": dict(filters), "as_of": as_of, "base": base,
             "entities": None if self._entities is None else [self._entities.state(), named], "notice": None if e.view is None else e.view.get("notice"),
         }
+        # Without a digest the key stays that of the first implementation. Then only the version of the reranker tells of a change.
+        if self._reranker is not None and (one := _get(self._reranker, "model_digest")) is not None:
+            rest["reranker_digest"] = one
         # The canonical form of {**rest, "eligible": eligible}. The long list goes through the fast encoder.
         fields = {**{name: canonical(v) for name, v in rest.items()}, "eligible": _plain_json(eligible)}
         return sha256("{" + ",".join(f'"{name}":{fields[name]}' for name in sorted(fields)) + "}")
@@ -705,6 +708,7 @@ def create_retriever(
     code: {revision, chunks(), recheck?(ids), ranker?(docs)} with chunks {id, text, digest, citation, title?, valid_from?}, or None.
     ranker(docs) returns {name of an index method: function} for the methods that it replaces.
     embedder, vectors, reranker: optional ports. await reranker.score(query, texts, signal=) returns one number per text.
+    A reranker can have a model_digest that covers everything that changes a score. Without one, only its version tells the cache of a change.
     entities: optional port with match(query, as_of, available), records(id, as_of, available) and state(), from graph_entities().
     exclusion: the evaluation exclusion port. Without it, nothing is eligible.
     """
