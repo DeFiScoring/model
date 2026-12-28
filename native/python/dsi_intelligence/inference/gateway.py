@@ -21,9 +21,10 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 from ..core.cancel import CancelToken
 from ..core.canonical import digest, sha256, u16, utf8
@@ -107,6 +108,14 @@ def _unfence(text: str) -> str:
 
 class _Stopped(Exception):
     """Ends a dispatch. The typed cause is on the job, because the scheduler port passes no cause on."""
+
+
+class _Reading(NamedTuple):
+    """A request that a model answers with numbers: the method of the provider, the kind in the ledger and the name of the feature."""
+
+    port: str
+    kind: str
+    feature: str
 
 
 class _Need:
@@ -610,23 +619,34 @@ class Gateway:
         except Exception:
             return False
 
-    # -- embeddings ---------------------------------------------------------------------------------------------------
+    # -- embeddings and scores ----------------------------------------------------------------------------------------
 
     async def embed(
         self, task: dict[str, Any], *, model_id: str, texts: Sequence[str], timeout_ms: int = 60_000, signal: CancelToken | None = None
     ) -> dict[str, Any]:
         """Embeddings run on the loopback provider only, under the same checks."""
-        return await self._own(lambda own: self._embed(task, model_id, texts, timeout_ms, own), signal)
+        return await self._own(lambda own: self._read(_Reading("embed", "embedding", "embeddings"), task, model_id, None, texts, timeout_ms, own), signal)
 
-    async def _embed(self, task: Any, model_id: str, texts: Any, timeout_ms: Any, signal: CancelToken) -> dict[str, Any]:
+    async def rerank(
+        self, task: dict[str, Any], *, model_id: str, query: str, texts: Sequence[str], timeout_ms: int = 60_000, signal: CancelToken | None = None,
+    ) -> dict[str, Any]:
+        """One score for each text, in the order of the texts, under the same checks. Scores of two models cannot be compared."""
+        return await self._own(lambda own: self._read(_Reading("rerank", "reranking", "reranking"), task, model_id, query, texts, timeout_ms, own), signal)
+
+    async def _read(self, what: _Reading, task: Any, model_id: str, query: Any, texts: Any, timeout_ms: Any, signal: CancelToken) -> dict[str, Any]:
         b = self._bindings.get(model_id)
         p = self._providers.get(b["provider"]) if b else None
-        if getattr(p, "embed", None) is None:
-            return _refused(failure("capability_unsupported", "embeddings"))
+        send = getattr(p, what.port, None)
+        if send is None:
+            return _refused(failure("capability_unsupported", what.feature))
         if not _task_ok(task):
             return _refused(failure("invalid_request", "task"))
+        if "model_digest" in task and b is not None and b.get("digest") != task["model_digest"]:
+            return _refused(failure("backend_identity_mismatch"))
         if not isinstance(texts, list | tuple) or not texts or not all(isinstance(t, str) and t for t in texts):
             return _refused(failure("invalid_request", "texts"))
+        if what.port == "rerank" and (not isinstance(query, str) or not query):
+            return _refused(failure("invalid_request", "query"))
         self._watch()
         if self._why_stopped():
             return _refused(failure("halted"))
@@ -635,12 +655,14 @@ class Gateway:
         if self._scheduler.snapshot()["running"] + self._embedding >= self._limits["max_concurrent"]:
             return _refused(failure("overloaded"))
         texts = list(texts)
-        size = sum(len(utf8(t)) for t in texts)
-        need = _Need(size, digest(texts), -(-size // 3) + 8 * len(texts), timeout_ms)
+        # The server reads the query again with every text.
+        size = sum(len(utf8(t)) for t in texts) + (0 if query is None else len(utf8(query)) * len(texts))
+        need = _Need(size, digest(texts if query is None else {"query": query, "texts": texts}), -(-size // 3) + 8 * len(texts), timeout_ms)
+        call = partial(send, texts=texts) if query is None else partial(send, query=query, texts=texts)
         limit = _Limit(self._stop_all, timeout_ms, signal)
         self._embedding += 1
         try:
-            return await self._embed_now({**task, "kind": "embedding"}, b, p, texts, need, limit)
+            return await self._read_now({**task, "kind": what.kind}, b, call, need, limit)
         finally:
             limit.clear()
             self._embedding -= 1
@@ -648,7 +670,7 @@ class Gateway:
                 if not done.done():
                     done.set_result(None)
 
-    async def _embed_now(self, task: dict[str, Any], b: dict[str, Any], p: Any, texts: list[str], need: _Need, limit: _Limit) -> dict[str, Any]:
+    async def _read_now(self, task: dict[str, Any], b: dict[str, Any], call: Callable[..., Any], need: _Need, limit: _Limit) -> dict[str, Any]:
         asked = await self._authorize_in(limit.signal, task, need, b["model_id"])
         if asked is None:
             return _refused(failure(limit.why()))
@@ -669,7 +691,7 @@ class Gateway:
                 return _refused(failure(r["code"], r["reason"]))
             refused = await grant.start()
             t0 = self._now()
-            out, error = (None, refused) if refused is not None else await self._embed_call(p, texts, grant, limit)
+            out, error = (None, refused) if refused is not None else await self._read_call(call, grant, limit)
             tokens_in, wall_ms = _count(out["tokens_in"]) if out else None, self._now() - t0
             if refused is None:
                 used = {"calls": 1, "bytes": need.bytes, "tokens": need.max_tokens if tokens_in is None else tokens_in, "wall_ms": math.ceil(wall_ms)}
@@ -691,7 +713,7 @@ class Gateway:
         except Exception:
             return False
 
-    async def _embed_call(self, p: Any, texts: list[str], grant: Grant, limit: _Limit) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    async def _read_call(self, call: Callable[..., Any], grant: Grant, limit: _Limit) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         lost, gone = CancelToken(), []
 
         def on_lost(f: dict[str, Any]) -> None:
@@ -701,7 +723,7 @@ class Gateway:
         unwatch, either = grant.watch(on_lost), AnyOf(limit.signal, lost)
         out = error = None
         try:
-            out = await p.embed(texts=texts, signal=either)
+            out = await call(signal=either)
         except Exception as e:
             error = failure(getattr(e, "code", "backend_error"))
         finally:

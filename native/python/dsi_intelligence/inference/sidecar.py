@@ -27,7 +27,7 @@ from .providers.loopback import SOCKET_TOO_LONG, check_health, parse_endpoint, s
 
 _SOCKET = re.compile(r"/[^\n\r\u2028\u2029]{1,100}\.sock")
 _EXTRA = re.compile(
-    r"--(?:threads|n-gpu-layers|flash-attn|cache-type-k|cache-type-v|embeddings|reasoning|chat-template-args|kv-bits)(?:=[A-Za-z0-9._:{}\",-]+)?"
+    r"--(?:threads|n-gpu-layers|flash-attn|cache-type-k|cache-type-v|embeddings|reranking|ubatch-size|reasoning|chat-template-args|kv-bits)(?:=[A-Za-z0-9._:{}\",-]+)?"
 )
 
 
