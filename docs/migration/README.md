@@ -2,7 +2,7 @@
 
 How to install the native version, move private data, go back, and remove JavaScript. Part of #110. The [decision](../architecture/language-migration.md) says why.
 
-**State today: the native version is not complete.** `python3 migration/ledger.py` shows how far each issue is. Nobody has approved a cutover.
+**State today:** every command and every store has a native version. Six JavaScript files have none, and no part has an independent review. `python3 migration/ledger.py` shows this for each issue, and [the register](register.md) lists every file that is left. Nobody has approved a cutover.
 
 ## Install
 
@@ -49,7 +49,7 @@ To go back, point both variables to the originals again. What the native version
 
 Only a person decides this. All of these come first:
 
-- [ ] `python3 migration/ledger.py --complete` passes: every file, command and store is ported or retired, and someone other than the author has reviewed it.
+- [ ] `python3 migration/ledger.py --complete --evidence FILE` passes: every file, command and store is ported or retired, and someone other than the author has reviewed it. [Which reviews count](../../migration/parity/README.md#reviews).
 - [ ] Every open pull request with JavaScript is merged and ported, or closed.
 - [ ] An administrator has made all checks required on `main` that `REQUIRED` in `migration/cutover.py` names. The old `Check` ran every test. Now each language has its own check, so one that is not required protects nothing.
 - [ ] An independent person has repeated the installation, the move of the data and the way back.

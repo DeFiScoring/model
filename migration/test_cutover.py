@@ -1,14 +1,16 @@
 """The removal of JavaScript changes only what it has to, and does not start early."""
 
+import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from cutover import CI, REPLACED, REQUIRED, guides, jobs, left_behind, missing_jobs, new_ci, not_required, remove  # noqa: E402
+from cutover import CI, REPLACED, REQUIRED, guides, jobs, left_behind, missing_jobs, new_ci, not_required, remove, unready  # noqa: E402
 from rehearse import NAME  # noqa: E402
 
 PREPARED = (HERE / "cutover.yml").read_text(encoding="utf-8")
@@ -93,6 +95,23 @@ class CutoverTest(unittest.TestCase):
         self.assertEqual(not_required(branch("everyone", REQUIRED[1:])), ["Check"])
         for off in ({}, {"protected": True}, branch("off", REQUIRED), branch("everyone", REQUIRED, protected=False)):
             self.assertEqual(not_required(off), sorted(REQUIRED))
+
+    def test_the_removal_asks_github_about_the_reviews_and_stops_when_it_cannot(self) -> None:
+        for bad in ("fetch", "--complete", None):
+            steps: list[list[str]] = []
+
+            def run(argv: list[str], failing: str | None = bad, seen: list[list[str]] = steps, **_: object) -> subprocess.CompletedProcess[str]:
+                seen.append(argv)
+                answer = json.dumps({"protected": True, "protection": {"required_status_checks": {"enforcement_level": "everyone", "contexts": list(REQUIRED)}}})
+                return subprocess.CompletedProcess(argv, int(failing in argv), answer if argv[0] == "gh" else "", "")
+
+            with mock.patch("cutover.subprocess.run", run), mock.patch("cutover.missing_jobs", lambda _: []):
+                found = unready(Path("x"), "o/n")
+            self.assertEqual([x for x in found if "ledger" in x] != [], bad is not None, bad)
+            asked = [s for s in steps if "migration/reviews.py" in s or "migration/ledger.py" in s]
+            self.assertNotIn("--recorded", str(asked))
+            if bad is None:
+                self.assertEqual((found, asked[0][asked[0].index("--out") + 1]), ([], asked[1][asked[1].index("--evidence") + 1]))
 
 
 if __name__ == "__main__":
