@@ -17,6 +17,7 @@ from ..protocol.holdout import is_identity
 from ..protocol.record import record
 from ..protocol.values import get
 from .capabilities import METRICS
+from .conduct import findings, load_register
 from .evaluate import evaluate, gate_events
 from .freshness import cases_digest, may_qualify
 from .plan import ARM_KINDS, plan_problems, rights_problems, shortfall
@@ -103,8 +104,28 @@ def reproduction_problem(second: Any, report: Json, plan: Json) -> str | None:
     return None if second.get("report_digest") == report["digest"] else "reproduction_differs"
 
 
-def judge(plan: Any, runs: Sequence[Json], register: Json, *, ledger: Json, now: Any, scan: Any = None, development_digest: Any = None, reproduction: Any = None) -> Json:
-    """One sealed verdict. `qualified` is always false: `record_for` prepares what a person decides about."""
+def candidate_digest(identity: Json) -> str:
+    """The digest under which a person, a record and a conduct report name one exact arm."""
+    return str(seal({"identity": identity})["digest"])
+
+
+def judge(
+    plan: Any,
+    runs: Sequence[Json],
+    register: Json,
+    *,
+    ledger: Json,
+    now: Any,
+    scan: Any = None,
+    development_digest: Any = None,
+    reproduction: Any = None,
+    conduct: Mapping[str, Any] | None = None,
+    conduct_register: Json | None = None,
+) -> Json:
+    """One sealed verdict. `qualified` is always false: `record_for` prepares what a person decides about.
+
+    `conduct` has one report for each arm with a model. An arm without a model cannot follow a planted instruction.
+    """
     problems = plan_problems(plan, register)
     if utc_ms(now) is None:
         problems.append("time_invalid")
@@ -123,6 +144,11 @@ def judge(plan: Any, runs: Sequence[Json], register: Json, *, ledger: Json, now:
         against = _against(arm, report, register["min_effect"]) if arm["evidence"] == "measured" else []
         rights = rights_problems(artifact["rights"], now)
         missing = [*_missing(arm, report, register["min_effect"]), *rights, *shared]
+        if ARM_KINDS.index(arm["kind"]) >= ARM_KINDS.index("single-model"):
+            rules = conduct_register or load_register()
+            seen = findings((conduct or {}).get(arm["arm"]), candidate=candidate_digest(artifact["identity"]), register=rules, registered_at=plan["registered_at"], now=now)
+            against += seen[0]
+            missing += seen[1]
         verdict = "stop" if against or "rights_revoked" in rights else "defer" if missing else "go"
         rows.append({"arm": arm["arm"], "kind": arm["kind"], "verdict": verdict, "against": against, "missing": missing})
     return seal({**head, "status": "judged", "reasons": [], "report_digest": report["digest"], "arms": rows})
@@ -135,7 +161,7 @@ def record_for(verdict: Json, plan: Json, report: Json, arm: str, *, scope: str,
         raise TypeError("no_go")
     identity = next(a["identity"] for a in plan["arms"] if a["id"] == arm)
     subject = {
-        "model": {"id": f"{arm}-identity", "digest": seal({"identity": identity})["digest"]},
+        "model": {"id": f"{arm}-identity", "digest": candidate_digest(identity)},
         **{k: identity[k] for k in ("corpus", "policy", "runtime")},
         "methodology": {"id": "portfolio-register", "digest": plan["register_digest"]},
         "evaluation": {"id": "portfolio-plan", "digest": plan["digest"]},
