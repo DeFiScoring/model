@@ -157,8 +157,12 @@ class Retriever:
     def _pinned(self) -> str:
         """Digest of everything besides the passages that decides an order."""
         r, e = self._reranker, self._embedder
+        model = None if r is None else {"name": r.name, "version": r.version}
+        if model and (one := _get(r, "model_digest")) is not None:
+            model["model_digest"] = one
         return digest({
-            "cfg": self.config, "reranker": None if r is None else {"name": r.name, "version": r.version}, "embedder": None if e is None else pin_of(e),
+            "cfg": self.config, "embedder": None if e is None else pin_of(e),
+            "reranker": model,
             "vectors": [[k, v["model"], v["scope"]] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
         })
 
@@ -705,6 +709,7 @@ def create_retriever(
     code: {revision, chunks(), recheck?(ids), ranker?(docs)} with chunks {id, text, digest, citation, title?, valid_from?}, or None.
     ranker(docs) returns {name of an index method: function} for the methods that it replaces.
     embedder, vectors, reranker: optional ports. await reranker.score(query, texts, signal=) returns one number per text.
+    A reranker can have a model_digest that covers everything that changes a score. Without one, only its version tells the cache of a change.
     entities: optional port with match(query, as_of, available), records(id, as_of, available) and state(), from graph_entities().
     exclusion: the evaluation exclusion port. Without it, nothing is eligible.
     """
