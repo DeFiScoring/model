@@ -8,7 +8,7 @@ A specialist sends a typed question. The Rust authority decides whether the sess
 
 | Command | Purpose |
 |---|---|
-| `dsi-domain-tools methods` | The catalogue as JSON: 46 methods with units, rounding, assumptions and sources, and the list of what is not supported |
+| `dsi-domain-tools methods` | The catalogue as JSON: 54 methods with units, rounding, assumptions and sources, and the list of what is not supported |
 | `dsi-domain-tools pin` | The entry of this program for the tools file of the authority |
 | `dsi-domain-tools serve --state DIR --anchor DIR --policy FILE --tools FILE` | Answers `methods` and `calculate` over [version 1 of the process protocol](../../../../migration/contracts/README.md) |
 
@@ -16,7 +16,7 @@ The four paths come from the operator. No message can name a file, a program, a 
 
 ## A question: `dsi.domain-call/1`
 
-Every field has to be there. `null` is allowed where the table says so. An unknown field is refused.
+Every field has to be there. `null` is allowed where the table says so. An unknown field is refused, at every depth of the input. The one exception are the `marks` of `chain.finality`: a mark that is left out counts as not seen, which never makes a block more final. `tests/pack.rs` tries an unknown field and a missing field in every object, and lists where one may be missing.
 
 | Field | Meaning |
 |---|---|
@@ -37,11 +37,11 @@ Amounts, prices and fractions are text, such as `"100"`, `"0.05"` or `"3/2"`. A 
 |---|---|
 | `calculated` | The whole result |
 | `partial` | A part, and `reason` says what is missing, for example `price_stale`, `not_converged` or `history_incomplete` |
-| `abstained` | No number, and `reason` says why: `evidence_conflict`, `evidence_stale`, `evidence_not_final`, a missing price, or a value that does not fit in 256 bits |
+| `abstained` | No number, and `reason` says why: `evidence_conflict`, `evidence_stale`, `evidence_not_final`, a missing price, or a value that does not fit in the integer of the contract (`u256_overflow`, and `u64_overflow` for an index or a rate of Comet) |
 
 A question that is wrong in itself is an error with a code, and does not take the other questions of its message away.
 
-The receipt (`dsi.domain-receipt/1`) repeats what the result rests on: program version and digest, method with version, units, rounding, assumptions and sources, times, chain, evidence, and the digests of question, input and result. `basis` is `scenario` as soon as one input is assumed. **Equal questions to equal programs give equal receipts, byte for byte.** What the authority decided is in a separate block, because that changes with each request. This receipt describes a calculation. It is not a verification receipt (`dsi.receipt.v1`) and proves no independent review.
+The receipt (`dsi.domain-receipt/1`) repeats what the result rests on: program version and digest, method with version, units, rounding, assumptions and sources, times, chain, evidence, and the digests of question, input and result. `basis` is `scenario` as soon as one input is assumed. **Equal questions to equal programs give equal receipts, byte for byte.** So a receipt needs no signature to be checked: `DomainTools.repeat` in Python asks the same question again and compares. What the authority decided is in a separate block, because that changes with each request. This receipt describes a calculation. It is not a verification receipt (`dsi.receipt.v1`) and proves no independent review.
 
 ## Authority and limits
 
@@ -60,7 +60,10 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 | `oracle.v1.jsonl` | Independent Python of #125 | All 700, in 14 families |
 | `risk-reference.v1.jsonl` | Independent Python of #112 | 840 of 924, in 14 of 17 kinds. The others are statistics and one protocol fee, which have no method |
 | `tapes.v1.jsonl`, `assurance.v1.jsonl` | Recorded answers of the replaced code | Every tape without a refused message, also in two halves with a restart; every register question that has one time |
+| `aave-contracts.v1.jsonl` | The published contracts of Aave v3.3 to v3.6 themselves, compiled and asked in a local virtual machine ([how](../../../../migration/domain/finance/README.md#the-published-contracts)) | 720: seizures, rates and interest |
 | `tests/by_hand.rs` | Worked out by hand from the rule | One or more cases for each other method |
+
+`domain-calls.v1.jsonl` and `domain-answers.v1.jsonl` hold 265 synthetic questions, at least one for every method, and the whole answer to each. They are for programs that ask this one, for people who recalculate it, and for `tests/pack.rs`, which notices any change. The answers were made by this crate, so they are no evidence that a number is right.
 
 [COVERAGE.md](COVERAGE.md) has one row for each method. `tests/contract.rs` covers what is refused, `tests/service.rs` the real program with a real authority.
 
@@ -76,8 +79,11 @@ The caller states the finality of its evidence. `chain.finality` can work it out
 | Forced selling | 200 accounts | 3.9 ms | 7.1 ms | 9 MiB |
 | Seizure of one position | 1 | 0.02 ms | | 9 MiB |
 | Price of liquidation | 200 assets | 0.6 ms | 1.3 ms | 9 MiB |
+| Recursive borrowing | 32 rounds | 2.8 ms | 12.3 ms | 10 MiB |
 | Clearing of debts | 40 nodes | 0.8 ms | 1.8 ms | 8 MiB |
 | Replay with reorganizations | 1000 blocks | 15 ms | 34 ms | 24 MiB, then 42 MiB |
+
+Recursive borrowing grows faster than its size, because each round makes the exact fractions longer. More than 64 rounds are refused.
 
 | From Python, one process for each message | Median | 95th percentile | Calculations in a second |
 |---|---|---|---|

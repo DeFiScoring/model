@@ -1,5 +1,7 @@
 //! Measures one register. `generate CLAIMS [SEED]` writes records, one on each
-//! line, and `run` adds them and asks about every claim.
+//! line, and `run` adds them and asks about every claim. `graph SUBJECTS` asks
+//! about one claim with that many dependencies, for the answer and for the
+//! projection.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::float_arithmetic, clippy::cast_precision_loss)] // a measurement
 #[path = "../tests/common/mod.rs"]
 mod common;
@@ -67,12 +69,35 @@ fn run() {
         json!({"add": percentiles(&mut adds), "refuse": percentiles(&mut refusals), "view": percentiles(&mut views), "evaluate": percentiles(&mut asks), "peak_kb": peak, "results_digest": digest})
     );
 }
+/// Each subject relies on the next two, and every tenth one has a change that the claim does not mention.
+fn graph(n: i64) {
+    let id = |i: i64| if i == 0 { "pool".to_owned() } else { format!("s{i}") };
+    let mut records = vec![claim(json!({"assumes": []}))];
+    for i in 0..=n {
+        let on: Vec<_> = [2 * i + 1, 2 * i + 2].into_iter().filter(|x| *x <= n).map(id).collect();
+        records.push(scenarios::whole(json!({"id": id(i), "depends_on": on})));
+        if i % 10 == 5 {
+            records.push(with(setting(&format!("c{i}"), "executed", 10), json!({"subject_id": id(i)})));
+        }
+    }
+    let r = register(&records);
+    let (when, gone) = (day(20), dsi_assurance::completeness::Withdrawal { source: "synthetic:doc".into(), known_at: day(19) });
+    let (mut asks, mut projections) = (vec![], vec![]);
+    let view = r.view(&when).unwrap();
+    for _ in 0..200 {
+        let a = timed(&mut asks, || view.evaluate("audit", &when).unwrap());
+        let p = timed(&mut projections, || view.project("audit", scenarios::CHAIN, &when, std::slice::from_ref(&gone)).unwrap());
+        assert_eq!((a.reasons.len(), p.withdrawn_evidence.len()), (records.len() - 2 - usize::try_from(n).unwrap(), records.len()));
+    }
+    println!("{}", json!({"subjects": n, "records": records.len(), "evaluate": percentiles(&mut asks), "project": percentiles(&mut projections)}));
+}
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let number = |i: usize, or: i64| args.get(i).map_or(or, |s| s.parse().expect("a number"));
     match args.first().map(String::as_str) {
         Some("generate") => generate(number(1, 1000), number(2, 1).unsigned_abs()),
         Some("run") => run(),
-        _ => panic!("generate CLAIMS [SEED] | run"),
+        Some("graph") => graph(number(1, 1000)),
+        _ => panic!("generate CLAIMS [SEED] | run | graph SUBJECTS"),
     }
 }

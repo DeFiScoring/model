@@ -17,9 +17,12 @@ from __future__ import annotations
 import math
 import os
 import re
+import shutil
 import sqlite3
+import tempfile
 import time
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -161,6 +164,15 @@ class _Head:
             self._db = None
 
 
+def _compare(state: _State, row: tuple[int, str] | None) -> None:
+    """A crash between the line and the record leaves the file ahead, which is safe. Behind means that lines are gone."""
+    if row is None and state.events:
+        raise LedgerError("ledger_corrupt", "no record of the last entry")
+    n = row[0] if row else 0
+    if len(state.events) < n or (n > 0 and state.hashes[n - 1] != row[1]):
+        raise LedgerError("ledger_corrupt", f"expected {n} entries")
+
+
 def _read_all(io: Any, fd: int) -> bytes:
     parts = []
     while part := io.read(fd, 1 << 20):
@@ -190,7 +202,7 @@ class Ledger:
                 state = _State(_read_all(self._io, self._fd))
             except OSError:
                 raise LedgerError("ledger_unavailable") from None
-            self._compare(state)
+            _compare(state, self._head.row)
             if state.torn:
                 self._io.ftruncate(self._fd, state.end)
             self._head.set(len(state.events), state.prev)
@@ -198,15 +210,6 @@ class Ledger:
             self.close()
             raise
         return state
-
-    def _compare(self, state: _State) -> None:
-        """A crash between the line and the record leaves the file ahead, which is safe. Behind means that lines are gone."""
-        row = self._head.row
-        if row is None and state.events:
-            raise LedgerError("ledger_corrupt", "no record of the last entry")
-        n = row[0] if row else 0
-        if len(state.events) < n or (n > 0 and state.hashes[n - 1] != row[1]):
-            raise LedgerError("ledger_corrupt", f"expected {n} entries")
 
     def events(self) -> list[dict[str, Any]]:
         return [dict(e) for e in self._events]
@@ -274,3 +277,25 @@ def _without_time(e: dict[str, Any]) -> str:
 def open_ledger(*, file: str | Path | None = None, io: Any = os, now: Callable[[], float] = lambda: time.time() * 1000) -> Ledger:
     """Without a file the ledger lives in memory. io has the functions of `os`, so that a test can make the disk fail."""
     return Ledger(file, io, now)
+
+
+def read_ledger(file: str | Path) -> list[dict[str, Any]]:
+    """The checked events of a ledger that nobody uses. It takes no lock and changes nothing, not even an unfinished line."""
+    try:
+        state = _State(Path(file).read_bytes())
+        # SQLite may have to repair its file after a crash, so it gets a copy.
+        with tempfile.TemporaryDirectory() as folder:
+            mine = Path(folder) / "head"
+            for end in ("", "-journal"):
+                if Path(f"{file}.head{end}").exists():
+                    shutil.copyfile(f"{file}.head{end}", f"{mine}{end}")
+            row = None
+            if mine.exists():
+                with closing(sqlite3.connect(mine)) as db:
+                    # A crash can come before the table.
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'head'").fetchone():
+                        row = db.execute("SELECT count, hash FROM head").fetchone()
+    except (OSError, sqlite3.Error):
+        raise LedgerError("ledger_unavailable") from None
+    _compare(state, row)
+    return state.events

@@ -137,7 +137,7 @@ fn the_operator_can_read_the_catalogue_and_the_pin_without_an_authority() {
 
 /// Many holders of one wrapper. Each name comes back for each of the assets in it.
 fn wide(assets: usize) -> Value {
-    let holdings: Vec<Value> = (0..100).map(|i| json!({ "holder": format!("{i:0>97}"), "asset": "w", "value": "1" })).collect();
+    let holdings: Vec<Value> = (0..100).map(|i| json!({ "holder": format!("{i:0>97}"), "asset": "w", "value": "1", "backs": null })).collect();
     let backing: Vec<Value> = (0..assets).map(|i| json!({ "underlying": format!("u{i}"), "share": "1/1000" })).collect();
     call("exposure.look_through", json!({ "holdings": holdings, "wraps": { "w": backing } }))
 }

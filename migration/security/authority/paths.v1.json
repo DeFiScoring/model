@@ -269,6 +269,22 @@
    "open": "assistant/review.py checks the decision. The authority has no operation for the review of a claim. Without a check a claim never becomes reviewed."
   },
   {
+   "file": "native/python/dsi_intelligence/datasets/use.py",
+   "owner": 212,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "It asks for dataset_use. The authority has no such operation, so no real use can be approved yet. Tests pass simulated=True, and the permit then says that it is not authenticated."
+  },
+  {
+   "file": "native/python/dsi_intelligence/datasets/snapshot.py",
+   "owner": 212,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "use.py checks the decision, and the snapshot carries its permit."
+  },
+  {
    "file": "native/python/dsi_intelligence/inference/grants.py",
    "owner": 119,
    "needs": "policy",
@@ -283,6 +299,22 @@
    "operations": [],
    "without": "refused",
    "open": null
+  },
+  {
+   "file": "native/python/dsi_intelligence/model_registry/command.py",
+   "owner": 210,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "It carries the decisions of decisions.py."
+  },
+  {
+   "file": "native/python/dsi_intelligence/model_registry/decisions.py",
+   "owner": 210,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "It asks for model_admit and model_qualify. The authority has neither, so it refuses every admission and qualification of a model."
   },
   {
    "file": "native/python/eval/dsi_eval/protocol/record.py",

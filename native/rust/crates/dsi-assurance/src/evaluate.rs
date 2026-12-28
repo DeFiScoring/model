@@ -202,6 +202,7 @@ pub struct Answer {
     /// Every reason, worst first.
     pub reasons: Vec<Reason>,
     /// Only without any reason.
+    /// It does not say that everything was compared: read [`crate::completeness`] before you write a sentence.
     pub may_show_as_verified: bool,
     /// Nothing, when the claim is not known.
     #[serde(flatten)]
@@ -254,13 +255,13 @@ pub fn code_intervals<'a>(view: &View<'a>, deployment_id: &str, cut: i64) -> std
 
 /// One subject that a claim depends on.
 #[derive(Clone, Copy, Debug)]
-struct Reached<'a> {
-    id: &'a str,
+pub(crate) struct Reached<'a> {
+    pub(crate) id: &'a str,
     /// Position of the subject that names it. `None` for an assumption.
     from: Option<usize>,
 }
 /// Everything a contract, or anything that a claim assumes, depends on, directly or not. The contract comes first.
-fn closure<'a>(deployment: impl Fn(&str) -> Option<&'a Deployment>, start: &'a str, assumed: impl Iterator<Item = &'a str>) -> Vec<Reached<'a>> {
+pub(crate) fn closure<'a>(deployment: impl Fn(&str) -> Option<&'a Deployment>, start: &'a str, assumed: impl Iterator<Item = &'a str>) -> Vec<Reached<'a>> {
     let (mut found, mut seen) = (vec![Reached { id: start, from: None }], HashSet::from([start]));
     found.extend(assumed.filter(|a| seen.insert(a)).map(|id| Reached { id, from: None }));
     let mut next = 0;

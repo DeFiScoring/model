@@ -1,5 +1,5 @@
 //! What a portfolio finally rests on: `dsi-risk`.
-use super::{Context, Outcome, input, json, whole};
+use super::{Context, Outcome, input, json, part_if, stated, whole};
 use crate::service::MAX_ANSWER_BYTES;
 use dsi_finance::u256::U256;
 use dsi_replay::rational::Rat;
@@ -25,9 +25,11 @@ fn bounded<'a>(names: impl Iterator<Item = &'a str>, things: usize) -> Result<()
 }
 pub(crate) fn look_through(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Holdings = input(v)?;
+    v["holdings"].as_array().into_iter().flatten().try_for_each(|h| stated(h, &["backs"]))?;
     let behind: HashSet<&str> = q.wraps.values().flatten().map(|b| b.underlying.as_str()).collect();
     bounded(q.holdings.iter().map(|h| h.holder.as_str()), behind.len())?;
-    whole(&exposure::look_through(&q.holdings, &q.wraps)?)
+    let out = exposure::look_through(&q.holdings, &q.wraps)?;
+    part_if(out.by_underlying.keys().any(|k| k.starts_with("unresolved:")), "backing_not_explained", &out)
 }
 
 #[derive(Deserialize)]
@@ -68,7 +70,7 @@ pub(crate) fn concentration(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Shares = input(v)?;
     match exposure::concentration(&q.values, &q.unattributed)? {
         Concentration::Abstained { .. } => Ok(Outcome::Abstained("nothing_held")),
-        c => whole(&c),
+        c => part_if(q.unattributed.is_positive(), "owners_not_known", &c),
     }
 }
 
@@ -167,4 +169,8 @@ struct Limit {
 pub(crate) fn liquidation_price(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Limit = input(v)?;
     whole(&measures::liquidation_price(&q.legs, &q.debt_value)?)
+}
+
+pub(crate) fn recursive_borrowing(_: &Context, v: &Value) -> Result<Outcome> {
+    whole(&measures::recursive(&input(v)?)?)
 }

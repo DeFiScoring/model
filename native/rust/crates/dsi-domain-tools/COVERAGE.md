@@ -9,9 +9,12 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 | Method | Version | Rule read in | Not covered | No whole number when | Independent check |
 |---|---|---|---|---|---|
 | `lending.aave.accounts` | 1 | v3.3.0 to v3.7.0 of aave-v3-origin | Efficiency and isolation mode, siloed borrowing, v2 and v4 | A price that is missing, old or zero gives a part | oracle of #125, 94 |
-| `lending.aave.seizure` | 1 | v3.3.0 and v3.4.0 | v3.5 and later (`unsupported_release`), efficiency mode | Missing or zero price, overflow | oracle of #125, 47, and by hand |
+| `lending.aave.seizure` | 1 | v3.3.0 to v3.6.0 | v3.7 (`unsupported_release`), efficiency mode, the last unit of a token that keeps shares, the write-off when no collateral is left | Missing or zero price, overflow | oracle of #125, 47, for v3.3 and v3.4. Published contracts of v3.3 to v3.6, 60 for each, and by hand |
+| `lending.aave.rates` | 1 | v3.3.0 to v3.6.0 | v3.7 (`unsupported_release`), curves that are not the published one, v3.3 reserves without virtual accounting | Overflow | Published contracts of v3.3 to v3.6, 60 for each, and by hand |
+| `lending.aave.interest` | 1 | v3.3.0 to v3.7.0 | A rate that changes within the period | Overflow | Published contracts of v3.3 to v3.6, 60 for each, and by hand |
 | `lending.comet.account` | 1 | compound-finance/comet `f766f515`, extended asset list | The older release with 15 assets | Zero price, overflow | oracle of #125, 47 |
 | `lending.comet.accrue` | 1 | compound-finance/comet `f766f515` | Changes of the curves within the period | Overflow | oracle of #125, 47 |
+| `lending.comet.rates` | 1 | compound-finance/comet `f766f515` | Rewards | Overflow | by hand |
 | `lending.comet.first_safe_price` | 1 | compound-finance/comet `f766f515` | More than one asset | No price is high enough | oracle of #125, 47 |
 | `lending.comet.quote` | 1 | compound-finance/comet `f766f515` | Whether the protocol has the collateral | Zero price | oracle of #125, 47 |
 | `lending.morpho.position` | 1 | morpho-blue 1.0.0 | Interest models: the rate is an input | Overflow | oracle of #125, 46 |
@@ -23,12 +26,14 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 | Method | Version | Rule read in | Not covered | No whole number when | Independent check |
 |---|---|---|---|---|---|
 | `exposure.leverage` | 1 | own definition | Fees and price effects of a loop | - | oracle of #125, 47, and by hand |
+| `exposure.recursive_borrowing` | 1 | own definition | Interest, caps, gas, a price that moves while the loop is built, more than 64 rounds | - | by hand, and as a geometric sum |
+| `exposure.positions` | 1 | compound-finance/comet `f766f515`, morpho-blue 1.0.0 | Aave accounts, other protocols, positions on more than one chain in one question | A value that was not read, or a place that did not answer, gives a part with bounds | Recorded answers of the old code, 27 |
 | `exposure.liquidation_price` | 1 | own definition | Contract rounding, a move of more than one price | Any missing price | oracle of #125, 47, and by hand |
 | `exposure.loan_to_value` | 1 | own definition | - | - | Python of #112, 60 |
 | `exposure.borrow_capacity` | 1 | own definition | Caps, isolation mode | - | Python of #112, 60 |
 | `exposure.factor_loss` | 1 | own definition | Estimated correlation: the factors are stated | - | Python of #112, 60 |
-| `exposure.look_through` | 1 | own definition | Reserves that nobody marked as such | The rest of a wrapper is `unresolved` | oracle of #125, 47 |
-| `exposure.concentration` | 1 | own definition | - | Nothing held. An unknown owner gives a range | oracle of #125, 47, together with the one above |
+| `exposure.look_through` | 1 | own definition | Reserves that nobody marked as such | A wrapper that nothing explains fully gives a part (`backing_not_explained`) | oracle of #125, 47 |
+| `exposure.concentration` | 1 | own definition | - | Nothing held. An unknown owner gives a part with a range (`owners_not_known`) | oracle of #125, 47, together with the one above |
 | `exposure.reuse` | 1 | own definition | - | Unknown backing gives a part | by hand |
 | `exposure.common_oracle` | 1 | own definition | - | An unknown upstream gives a part | by hand |
 | `exposure.dependency` | 1 | own definition | Links that nobody listed | A list that is not complete gives a part | Python of #112, 60 |
@@ -40,9 +45,11 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 | `liquidity.constant_product` | 1 | uniswap/v2-core | Other fees, tokens with a transfer fee | Overflow | Python of #112, 60 |
 | `liquidity.exact_output` | 1 | uniswap/v2-core | The same | Overflow | Python of #112, 60 |
 | `liquidity.pool_shares` | 1 | uniswap/v2-core | The protocol fee | Overflow | Python of #112, 60 deposits. Withdrawals by hand |
+| `liquidity.against_holding` | 1 | uniswap/v2-core | Fees outside the pool | Nothing held at the start | by hand |
+| `liquidity.reserve_value` | 1 | uniswap/v2-core | Pools with another curve | - | by hand |
 | `liquidity.stable_swap` | 1 | curve-contract `574f4402` | A ramp of the amplification, crypto pools | Overflow | Python of #112, 60, within the last units of the iteration |
 | `liquidity.range_position` | 1 | uniswap/v3-core `5ea68a77` | Swaps across ticks, fees that were not collected, hooks of v4 | Overflow | Python of #112, 60 |
-| `liquidity.depth` | 1 | own definition | Bids that nobody recorded | No bid recorded | by hand |
+| `liquidity.depth` | 1 | own definition | Bids that nobody recorded | No bid recorded. Too few bids give a part (`book_exhausted`) | by hand |
 | `liquidity.withdrawal_queue` | 1 | lidofinance/core `7f496389` | Several rates in one batch | Overflow | Python of #112, 60 |
 | `shares.vault` | 1 | OpenZeppelin 5.4.0 (ERC-4626) | Performance fees | Overflow | Python of #112, 60, and by hand |
 | `shares.vault_with_fees` | 1 | openzeppelin-contracts `c64a1edb`, example | Fees that stay in the vault | Overflow | Python of #112, 60, and by hand |
@@ -55,16 +62,17 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 |---|---|---|---|---|---|
 | `oracle.reading` | 1 | own definition | Whether a feed is honest | No round yet. An old or invalid price gives a part | by hand |
 | `oracle.composed` | 1 | own definition | The same | One part without a usable price. With an old one the state is `partial` | by hand |
+| `oracle.deviation` | 1 | own definition | Which feed is right. Prices of different pairs | Fewer than two usable prices. One that is left out, or an unknown upstream, gives a part. A question with only one feed is wrong in itself (`bad_feeds`) | by hand |
 
 ## Stress scenarios
 
 | Method | Version | Rule read in | Not covered | No whole number when | Independent check |
 |---|---|---|---|---|---|
-| `stress.liquidation_cascade` | 1 | own definition | Behaviour outside the stated rule | `not_converged` gives a part, a shortfall can be a range | oracle of #125, 46. Weaker evidence: that reference was not written blind |
+| `stress.liquidation_cascade` | 1 | own definition | Behaviour outside the stated rule | `not_converged` and `shortfall_is_a_range` give a part | oracle of #125, 46. Weaker evidence: that reference was not written blind |
 | `stress.forced_selling` | 1 | own definition | More than one asset | `book_exhausted` and `not_converged` give a part | oracle of #125, 46, and by hand |
 | `stress.clearing` | 1 | own definition (Eisenberg and Noe) | Costs of a default, several dates | No single solution | Python of #112, 60 |
 | `stress.redemption_run` | 1 | own definition | - | - | Python of #112, 60 |
-| `stress.stablecoin_backing` | 1 | own definition | Coins that back themselves, coins with debt auctions | A reserve that nobody checked gives a range | by hand |
+| `stress.stablecoin_backing` | 1 | own definition | Coins that back themselves, coins with debt auctions | A reserve that nobody checked gives a part with a range (`reserves_not_verified`) | by hand |
 | `stress.peg_module` | 1 | dss-psm `7d717d88` | The debt ceiling | Overflow | Python of #112, 60 |
 
 ## Chains
@@ -114,11 +122,11 @@ A question about these is refused (`method_unknown`), and the nearest method is 
 | Shock | Methods | Limit |
 |---|---|---|
 | Liquidation | `lending.aave.seizure`, `lending.morpho.liquidate`, `stress.liquidation_cascade`, `stress.forced_selling` | The bids are stated. Nobody forecasts them |
-| Oracle failure or delay | `oracle.reading`, `oracle.composed`, `exposure.common_oracle`, a `frozen` feed in both cascades | - |
+| Oracle failure or delay | `oracle.reading`, `oracle.composed`, `oracle.deviation`, `exposure.common_oracle`, a `frozen` feed in both cascades | - |
 | Depeg and run | `stress.stablecoin_backing`, `stress.redemption_run`, `stress.peg_module` | No auction and no algorithmic coin |
 | Concentration | `exposure.concentration`, `exposure.look_through` | - |
 | Bridge | `bridge.reconcile`, `exposure.dependency` with links of the kind `bridge` | Lock and mint |
-| Interest | `lending.comet.accrue`, `lending.morpho.position` | The rate is an input |
+| Interest | `lending.aave.rates`, `lending.aave.interest`, `lending.comet.rates`, `lending.comet.accrue`, `lending.morpho.position` | For Morpho the rate is an input |
 | Correlated exposure | `exposure.factor_loss`, `exposure.dependency`, `stress.clearing` | The dependence is stated and not estimated |
 
 `dsi-risk` `laboratory` runs nine such stresses on one invented system.

@@ -343,6 +343,18 @@ def test_a_changed_model_misses_the_cache_and_an_unstable_reranker_does_not_brea
     assert len(calls) == 3
 
 
+def test_a_reranker_with_another_prompt_or_threshold_misses_the_cache() -> None:
+    scores = [1.0]
+    model: Any = Reranker(lambda _q, ts: [scores[0] for _ in ts])
+    model.model_digest = "a" * 64
+    r = create_retriever(documents=pool([doc("a", "reserve factor one")]), exclusion=NONE, config={"min_rerank": 0.5}, reranker=model)
+    assert ask(r, "reserve factor")["status"] == "ok" and ask(r, "reserve factor")["cached"] is True
+    # The registry changes only this digest when the prompt, the labels or the input order of the same version change.
+    model.model_digest, scores[0] = "b" * 64, 0.0
+    x = ask(r, "reserve factor")
+    assert (x["cached"], x["status"], x["code"]) == (False, "refused", "insufficient_evidence")
+
+
 def test_a_code_chunk_from_the_future_or_with_another_digest_is_left_out() -> None:
     c = chunk_of(DEV["code"][0])
     code = Code([{**c, "id": "code.later", "valid_from": "2030-01-01T00:00:00Z"}, {**c, "id": "code.bad", "digest": "0" * 64}])

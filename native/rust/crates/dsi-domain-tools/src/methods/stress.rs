@@ -1,5 +1,5 @@
 //! Shocks on a stated system: `dsi-risk`. Each one is a scenario and carries no probability.
-use super::{Context, Outcome, input, json, unless_abstained, whole};
+use super::{Context, Outcome, input, json, part_if, unless_abstained, whole};
 use dsi_finance::u256::U256;
 use dsi_replay::Result;
 use dsi_replay::rational::Rat;
@@ -10,7 +10,11 @@ use serde_json::{Value, json as object};
 
 pub(crate) fn liquidation_cascade(_: &Context, v: &Value) -> Result<Outcome> {
     let out = cascade::cascade(v)?;
-    Ok(if out["state"] == "not_converged" { Outcome::Partial(out, "not_converged") } else { Outcome::Calculated(out) })
+    Ok(match (out["state"] == "not_converged", out["shortfall"]["value"].is_null()) {
+        (true, _) => Outcome::Partial(out, "not_converged"),
+        (false, true) => Outcome::Partial(out, "shortfall_is_a_range"),
+        (false, false) => Outcome::Calculated(out),
+    })
 }
 pub(crate) fn forced_selling(_: &Context, v: &Value) -> Result<Outcome> {
     let out = forced::forced_selling(&input(v)?)?;
@@ -41,7 +45,8 @@ struct Reserves {
 }
 pub(crate) fn stablecoin_backing(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Reserves = input(v)?;
-    whole(&stablecoin::backing(&q.reserves, &q.liabilities)?)
+    let out = stablecoin::backing(&q.reserves, &q.liabilities)?;
+    part_if(!out.unverified.is_empty(), "reserves_not_verified", &out)
 }
 
 #[derive(Clone, Copy, Deserialize)]

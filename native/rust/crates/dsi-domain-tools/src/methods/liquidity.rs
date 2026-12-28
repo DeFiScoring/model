@@ -1,8 +1,8 @@
 //! What a market or a queue can really pay out, and what a bridge holds: `dsi-risk`.
-use super::{Context, Outcome, input, json, whole};
+use super::{Context, Outcome, input, json, part_if, whole};
 use dsi_finance::u256::U256;
-use dsi_replay::Result;
 use dsi_replay::rational::Rat;
+use dsi_replay::{Error, Result};
 use dsi_risk::liquidity::{self, Level};
 use dsi_risk::mechanics::bridge::{self, Event};
 use dsi_risk::mechanics::{amm, range, stable_pool, withdrawal};
@@ -20,7 +20,7 @@ struct Book {
 pub(crate) fn depth(_: &Context, v: &Value) -> Result<Outcome> {
     let q: Book = input(v)?;
     let out = liquidity::executable(&q.levels, &q.quantity, &q.reference, &q.limit)?;
-    if out.state == "no_depth_recorded" { Ok(Outcome::Abstained("no_depth_recorded")) } else { whole(&out) }
+    if out.state == "no_depth_recorded" { Ok(Outcome::Abstained("no_depth_recorded")) } else { part_if(out.state == "partial", "book_exhausted", &out) }
 }
 
 #[derive(Deserialize)]
@@ -138,4 +138,39 @@ struct InRange {
 pub(crate) fn range_position(_: &Context, v: &Value) -> Result<Outcome> {
     let q: InRange = input(v)?;
     whole(&range::holdings(&q.range, q.sqrt_price)?)
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Two {
+    a: U256,
+    b: U256,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Provided {
+    first: Two,
+    now: Two,
+    /// Raw units of `b` for one raw unit of `a`.
+    price: Rat,
+}
+pub(crate) fn against_holding(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Provided = input(v)?;
+    if q.price.is_negative() {
+        return Err(Error::usage("negative_value"));
+    }
+    let change = amm::against_holding((q.first.a, q.first.b), (q.now.a, q.now.b), &q.price)?;
+    Ok(Outcome::Calculated(object!({ "change": change })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Valued {
+    reserves: Two,
+    prices: Two,
+}
+pub(crate) fn reserve_value(_: &Context, v: &Value) -> Result<Outcome> {
+    let q: Valued = input(v)?;
+    let r = amm::reserve_value(q.reserves.a, q.reserves.b, q.prices.a, q.prices.b)?;
+    Ok(Outcome::Calculated(object!({ "spot": r.spot.to_string(), "fair": r.fair.to_string() })))
 }

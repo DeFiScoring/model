@@ -19,7 +19,7 @@ jobs:
         run: |
           python3 -m unittest discover -s migration -p 'test_*.py'
           python3 migration/check_legacy.py --cutover
-          python3 migration/ledger.py --complete
+          python3 migration/ledger.py --recorded
       - name: Lint and test the core, and check who owns each file
         run: |
           cd native/rust

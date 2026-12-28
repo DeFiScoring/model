@@ -1,6 +1,7 @@
-//! Liquidation calls on Aave v3.3 and v3.4, worked out by hand from the release notes, and laws for generated calls.
+//! Liquidation calls on Aave v3.3 to v3.6, worked out by hand, and laws for generated calls.
 //!
-//! The 47 cases of the independent Python oracle run in `dsi-risk/tests/oracle.rs`.
+//! The 47 cases of the independent Python oracle run in `dsi-risk/tests/oracle.rs`, and what the published contracts answered
+//! in `dsi-domain-tools/tests/contracts.rs`.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // a test may fail loudly
 mod common;
 use common::{Gen, n};
@@ -113,9 +114,7 @@ fn what_was_not_read_and_what_cannot_be_gets_no_number() {
         change(&mut c);
         code(&c)
     };
-    for later in ["aave-v3.5", "aave-v3.6", "aave-v3.7"] {
-        assert_eq!(code(&Call { release: later.into(), ..good.clone() }), "unsupported_release");
-    }
+    assert_eq!(code(&Call { release: "aave-v3.7".into(), ..good.clone() }), "unsupported_release");
     assert_eq!(with(|c| c.release = "aave-v2".into()), "unsupported_rounding_profile");
     assert_eq!(with(|c| c.collateral.price = None), "missing_price");
     assert_eq!(with(|c| c.collateral.price = Some(U256::ZERO)), "missing_price");
@@ -150,7 +149,7 @@ fn a_call_makes_no_token_and_never_takes_more_than_there_is() {
     let mut reached = 0;
     for _ in 0..3_000 {
         let mut c = call(1, 1, 1, 1);
-        c.release = g.pick(&["aave-v3.3", "aave-v3.4"]).into();
+        c.release = g.pick(&["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6"]).into();
         c.collateral = Collateral {
             balance: g.big(n(1), n(1_000 * ETHER)),
             decimals: g.pick(&[6, 8, 18]),
@@ -169,4 +168,29 @@ fn a_call_makes_no_token_and_never_takes_more_than_there_is() {
         assert_eq!(s.protocol_fee.plus(s.to_liquidator).unwrap(), s.seized);
     }
     assert!(reached > 500, "{reached}");
+}
+
+#[test]
+fn from_v3_5_a_debt_is_rounded_up() {
+    // 1 unit at 2000 pays for 2000 / 1.05 = 1904.761904(76). The older releases round it half up, which is up here, so take
+    // a bonus of 10 percent: 2000 / 1.1 = 1818.181818(18).
+    let mut c = call(ETHER, 5_000, WAD / 2, 5_000);
+    c.collateral.bonus_bps = 11_000;
+    let repaid = |release: &str| done(&Call { release: release.into(), ..c.clone() }).repaid;
+    for (release, want) in [("aave-v3.3", 1_818_181_818), ("aave-v3.4", 1_818_181_818), ("aave-v3.5", 1_818_181_819), ("aave-v3.6", 1_818_181_819)] {
+        assert_eq!(repaid(release), n(want), "{release}");
+    }
+    // A debt of 1999.999999995 is worth 2000 when it is rounded up. Then only one half can be repaid, and before all of it.
+    let mut c = call(10 * ETHER, 1, WAD * 97 / 100, 1);
+    (c.debt.balance, c.debt.decimals, c.total_debt_base) = (n(1_999_999_999_995), 9, n(200_000_000_000));
+    c.debt_to_cover = c.debt.balance;
+    let repaid = |release: &str| done(&Call { release: release.into(), ..c.clone() }).repaid;
+    assert_eq!((repaid("aave-v3.4"), repaid("aave-v3.5")), (n(1_999_999_999_995), n(1_000_000_000_000)));
+    // What is left is worth 999.999999995, which is 1000 when it is rounded up.
+    let mut c = call(10 * ETHER, 1, WAD / 2, 1);
+    (c.debt.balance, c.debt.decimals, c.total_debt_base) = (n(1_999_999_999_995), 9, n(200_000_000_000));
+    c.debt_to_cover = n(1_000_000_000_000);
+    let outcome = |release: &str| seizure(&Call { release: release.into(), ..c.clone() }).unwrap();
+    assert_eq!(outcome("aave-v3.4"), Outcome::MustNotLeaveDust);
+    assert!(matches!(outcome("aave-v3.5"), Outcome::Liquidated(_)));
 }

@@ -119,6 +119,7 @@ type History struct {
 	limits  HistoryLimits
 	commits []gitread.Commit
 	rules   *Rules
+	held    map[string]bool // files of the index that are evaluation material, also under another name
 	scope   HistoryScope
 	counted []int // commits that count for files that change together
 	bulk    int
@@ -138,7 +139,10 @@ func ReadHistory(ctx context.Context, repo gitread.Repo, x *Index, l HistoryLimi
 	if err != nil {
 		return nil, err
 	}
-	h := &History{x: x, limits: l, commits: commits, rules: rules, changes: map[string]int{}}
+	h := &History{x: x, limits: l, commits: commits, rules: rules, held: map[string]bool{}, changes: map[string]int{}}
+	for _, e := range x.Excluded {
+		h.held[e.Path] = e.Reason == heldOut
+	}
 	h.scope = HistoryScope{Schema: "dsi.code-history.v1", Repo: x.Repo, Commit: x.Commit, CommitLimit: l.Commits, Gaps: []HistoryGap{}}
 	if l.Since > 0 {
 		s := wire.FormatUTC(l.Since)
@@ -223,7 +227,7 @@ func (h *History) subject(c *gitread.Commit) *string {
 
 func (h *History) withheld(path string) bool {
 	why := h.rules.ExcludedPath(path)
-	return why == "restricted-heldout" || why == "secret-file"
+	return why == heldOut || why == secretFile || h.held[path]
 }
 
 // Overview gives the last change of every file and the files that often change together.

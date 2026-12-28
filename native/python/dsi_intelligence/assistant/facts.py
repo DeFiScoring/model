@@ -33,7 +33,7 @@ _LOW = frozenset(("test", "fixture", "test-support"))
 #: A name with more definitions than this is too vague to follow links from.
 _MAX_DEFINITIONS = 3
 _VALUE_NAME = rx(r"^[\w$.]+$")
-_VALUE_FILE = rx(r"\.(?:m?js|cjs|ts|tsx|json|jsonc|md|sql|toml|ya?ml)$")
+_VALUE_FILE = rx(r"\.(?:m?js|cjs|ts|tsx|json|jsonc|md|sql|toml|ya?ml|py|rs)$")
 _LINKED = {
     "calls": ("calls", "appears to call"), "imports": ("imports", "appears to import"), "runs": ("runs", "appears to run"), "cites": ("mentions", "mentions"),
 }
@@ -222,7 +222,7 @@ class RepositoryFacts:
                 return [*self._links(nodes, "from", ("calls", "imports", "runs")), *self._storage(nodes)]
             case "tests":
                 return [
-                    _row(e, f"{e['to']['path']} {_sure(e, 'exercises', 'appears to exercise')} {_name_of(e['from'])}.")
+                    _row(e, f"{_name_of(e['to'])} {_sure(e, 'exercises', 'appears to exercise')} {_name_of(e['from'])}.")
                     for e in self._index["edges"] if e["type"] == "tested-by" and nodes.hit(e["from"])
                 ]
             case "impact":

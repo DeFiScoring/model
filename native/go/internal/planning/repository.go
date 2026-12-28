@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/githubsnapshot"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/index"
@@ -27,14 +28,17 @@ const maxFileBytes = 512 * 1024
 
 var never = jsre.Compile(`(?:^|/)(?:node_modules|vendor)/|(?:^|/)(?:\.env|\.dev\.vars|\.npmrc)|\.(?:pem|key|p12)$`, "i")
 
-// restricted are the evaluation content and the secrets as the code index (#9) names them, so that both leave out the same files.
-var restricted = index.DefaultPolicy().Restricted()
+// secrets are the files with secrets as the code index (#9) names them, so that both leave out the same files.
+var secrets = index.DefaultPolicy().Secrets()
 
 // Excluded tells whether planning never reads a path. Evaluation content and secrets never reach a plan, with or without an
 // index. A different spelling is no way in.
 func Excluded(path string) bool {
+	if evalpath.Held(path) {
+		return true
+	}
 	path = shadow(path)
-	return never.Test(path) || slices.ContainsFunc(restricted, func(r *jsre.RE) bool { return r.Test(path) })
+	return evalpath.Held(path) || never.Test(path) || slices.ContainsFunc(secrets, func(r *jsre.RE) bool { return r.Test(path) })
 }
 
 var codeFile = jsre.Compile(`\.(?:mjs|cjs|js|ts|jsx|tsx)$`, "")
@@ -669,7 +673,7 @@ func ReadRepository(ctx context.Context, o ReadOptions) (*Facts, error) {
 		return nil, err
 	}
 	d := FactsData{Schema: FactsSchema, Repo: o.Repo, Commit: commit, Files: map[string]FileFact{}, Documents: []Document{}, Decisions: []string{}, Dependencies: []Dependency{}, Constants: []Constant{}, Debt: []Debt{}, Defects: []Defect{}}
-	f := &Facts{git: repo, blobs: blobStore{git: repo, known: map[string][]byte{}}}
+	f := &Facts{git: repo, blobs: blobStore{git: repo, known: map[string][]byte{}}, held: evalpath.Blobs(tree)}
 	type file struct {
 		path string
 		FileFact
@@ -678,7 +682,7 @@ func ReadRepository(ctx context.Context, o ReadOptions) (*Facts, error) {
 	var oids []string
 	for _, e := range tree {
 		f.all = append(f.all, e.Path)
-		if e.Type != "blob" || e.Mode == "120000" || !e.ValidPath || Excluded(e.Path) {
+		if e.Type != "blob" || e.Mode == "120000" || !e.ValidPath || Excluded(e.Path) || f.held[e.OID] {
 			d.Skipped++
 			continue
 		}

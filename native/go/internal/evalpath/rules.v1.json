@@ -1,0 +1,24 @@
+{
+  "schema": "dsi.evaluation-rules.v1",
+  "version": 1,
+  "comment": "Which paths hold evaluation cases or answers. Go, Python and Rust each embed this file, and tests keep the three copies equal byte for byte. A reader changes A-Z to a-z and a backslash to a slash, and changes no other letter. Then a path is held when any pattern matches. Its bytes are held too: a file that is not empty and equals a held file of the same tree is held under every name.",
+  "held": [
+    "(^|/)(evals?|evaluations?)([-_.](v?[0-9]+|sets?|data|cases?))?/",
+    "(^|/)[^/]*[-_]eval(uation)?s?/",
+    "(^|/)(held[-_. ]?outs?|hold[-_. ]?outs?|blind|answers|answer[-_]?keys?|eval[-_]answers)([-_.](v?[0-9]+|sets?|data|cases?))?/",
+    "(^|/)answer-key[^/]*$",
+    "(^|/)(answer[-_]?keys?|eval[-_]answers)([^/a-z][^/]*)?$",
+    "(^|/)eval(uation)?s?[-_](sets?|data(sets?)?|cases?|tasks?)(/|\\.(jsonl?|ndjson|csv|tsv|parquet|ya?ml|md|txt)$)",
+    "(^|/)([^/]*[-_.])?(held[-_]?outs?|hold[-_]?outs?)([-_.][^/]*)?\\.(jsonl?|ndjson|csv|tsv|parquet|ya?ml)$",
+    "(^|/)(blind|answers|evals?|evaluations?)([-_.](v?[0-9]+|sets?|data|cases?))?\\.(jsonl?|ndjson|csv|tsv|parquet)$",
+    "^tools/intel/(bench|replay/data)/"
+  ],
+  "exceptions": [
+    {
+      "prefix": "docs/evaluation/",
+      "suffix": ".md",
+      "purpose": "Describes the method of the evaluation. The rest of the path still has to pass every pattern, so answers and data below this folder stay held. Only this exact spelling is open.",
+      "owner": 13
+    }
+  ]
+}

@@ -49,7 +49,7 @@ Ranked = list[dict[str, Any]]
 
 @cache
 def _rules_digest() -> str:
-    files = [__file__, *(m.__file__ for m in _RULES)]
+    files = [__file__, *(m.__file__ for m in _RULES), _kit.EVALUATION_RULES]
     return digest(["python", unicodedata.unidata_version, *(sha256(Path(f).read_bytes()) for f in files if f)])
 
 

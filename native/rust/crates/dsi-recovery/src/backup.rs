@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 
 const REGISTRY: &str = "backups.jsonl";
 const SCHEMA: &str = "dsi.backup.v1";
+/// The file that allows local inference. Without it, inference is stopped.
+const SWITCH: &str = "inference.switch";
 
 /// What a store holds, and so how it is copied and checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -274,6 +276,7 @@ pub fn restore(r: &Restore, clock: Clock, hook: Hook) -> Result<Value> {
 
     let restored_at = text_time(&clock)?;
     let tmp = Partial::new(r.target)?;
+    let mut stopped = vec![];
     for (name, _, files) in &b.stores {
         let to = tmp.path.join(name);
         private_folder(&to)?;
@@ -281,6 +284,11 @@ pub fn restore(r: &Restore, clock: Clock, hook: Hook) -> Result<Value> {
         // The backup could have changed after it was verified.
         if list(&to)? != *files {
             return Err(corrupt(name));
+        }
+        // Somebody can have stopped inference after the backup. So an old permission never comes back, and a person gives a new one.
+        for f in files.iter().filter(|f| Path::new(&f.path).file_name().is_some_and(|n| n == SWITCH)) {
+            fs::remove_file(to.join(&f.path)).map_err(from_io)?;
+            stopped.push(format!("{name}/{}", f.path));
         }
         hook(&format!("copied:{name}"));
     }
@@ -296,7 +304,7 @@ pub fn restore(r: &Restore, clock: Clock, hook: Hook) -> Result<Value> {
     }
     let result = json!({
         "schema": "dsi.restore.v1", "backup": b.digest, "backup_created_at": b.manifest["created_at"], "restored_at": restored_at, "lost_audit_entries": lost,
-        "withheld": withheld, "unchecked": open, "rebuild": b.manifest["rebuild"], "halted": true,
+        "withheld": withheld, "inference_stopped": stopped, "unchecked": open, "rebuild": b.manifest["rebuild"], "halted": true,
     });
     write_new(&tmp.path.join("restore.json"), canonical(&result)?.as_bytes())?;
     drop(authority);

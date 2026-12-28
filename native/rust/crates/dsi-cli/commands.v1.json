@@ -112,7 +112,7 @@
     },
     {
       "name": "tasks",
-      "summary": "Task state: tasks list|show ID|cancel ID --actor ID|profile WORK [--write]",
+      "summary": "Task state: tasks list|show ID|cancel ID --actor ID|profile WORK [--write]|restored DIR --anchor DIR",
       "issue": 122,
       "legacy": "src/orchestration/command.mjs",
       "program": "dsi-engineering",

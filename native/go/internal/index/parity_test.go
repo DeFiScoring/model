@@ -3,6 +3,7 @@ package index
 import (
 	"context"
 	json "encoding/json/v2"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/jsre"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
@@ -35,6 +37,24 @@ func canonical(t *testing.T, v any) string {
 	return string(b)
 }
 
+// asFirst takes out what the first implementation did not have: the names of the calls on values, and in the count of a file
+// the calls that only the other files show to be on a value.
+func asFirst(b *Built) {
+	for p, f := range b.Index.Files {
+		f.MemberCalls = nil
+		if facts := b.Facts[p]; facts != nil {
+			f.UnresolvedMemberCalls = facts.UnresolvedMemberCalls
+		}
+		b.Index.Files[p] = f
+	}
+}
+
+func firstFacts(f *Facts) *Facts {
+	c := *f
+	c.MemberCalls = nil
+	return &c
+}
+
 // Each input has the answer of the first implementation. About a third of them is damaged source.
 func TestFactsEqualTheFirstImplementation(t *testing.T) {
 	t.Parallel()
@@ -52,7 +72,7 @@ func TestFactsEqualTheFirstImplementation(t *testing.T) {
 		t.Fatal("too few cases", len(v.Cases))
 	}
 	for i, c := range v.Cases {
-		got, want := canonical(t, ExtractFacts(c.Path, c.Language, []byte(c.Text))), canonical(t, c.Answer)
+		got, want := canonical(t, firstFacts(ExtractFacts(c.Path, c.Language, []byte(c.Text)))), canonical(t, c.Answer)
 		if got != want {
 			t.Errorf("case %d %s\n%s\nwant %s\ngot  %s", i, c.Language, c.Text, want, got)
 		}
@@ -70,10 +90,17 @@ var firstHeldout = []string{
 func firstPolicy(t *testing.T) string {
 	t.Helper()
 	p := DefaultPolicy()
-	if p.Exclude[0].Reason != "restricted-heldout" {
-		t.Fatal("the first rule is another one")
+	// Its policy file had these rules in it. Here they are in evalpath, and no policy file can leave them out.
+	if slices.ContainsFunc(p.Exclude, func(r Rule) bool { return r.Reason == "restricted-heldout" }) {
+		t.Fatal("the rules for evaluation content are in two places")
 	}
-	p.Exclude[0].Patterns = firstHeldout
+	p.Exclude = slices.Insert(p.Exclude, 0, Rule{firstHeldout, "restricted-heldout"})
+	// It read neither Python nor Rust. Nothing else in the policy is new.
+	p.Languages = slices.DeleteFunc(p.Languages, func(l LanguageRule) bool { return slices.Contains([]string{"python", "rust", "cargo"}, l.Name) })
+	added := []string{`(?:^|/)(?:site-packages|\.venv)/`, `(?:^|/)__pycache__/`, `_pb2(?:_grpc)?\.py$`, `(?:^|/)target/(?:debug|release|doc)/`}
+	for i := range p.Exclude {
+		p.Exclude[i].Patterns = slices.DeleteFunc(slices.Clone(p.Exclude[i].Patterns), func(x string) bool { return slices.Contains(added, x) })
+	}
 	return wire.MustDigest(p)
 }
 
@@ -98,7 +125,7 @@ func TestIndexesEqualTheFirstImplementation(t *testing.T) {
 		} `json:"repositories"`
 	}
 	readVectors(t, "repositories.v1.json", &v)
-	first := firstPolicy(t)
+	first, copies := firstPolicy(t), 0
 	for i, revisions := range v.Repositories {
 		r := newRepo(t)
 		var cur *Built
@@ -110,22 +137,49 @@ func TestIndexesEqualTheFirstImplementation(t *testing.T) {
 				cur = r.build(s.Commit)
 			} else {
 				cur = r.update(cur, s.Commit)
+			}
+			// By chance one of these repositories has the text of evals/secret.js in src/lib/index.js as well. The first implementation showed it.
+			if i == 3 && k > 0 {
+				copies++
+				if _, shown := cur.Index.Files["src/lib/index.js"]; shown || !slices.Contains(cur.Index.Excluded, Excluded{"src/lib/index.js", "restricted-heldout"}) {
+					t.Error("a copy of evaluation content is in the index")
+				}
+				continue
+			}
+			if k > 0 {
 				same2(t, "delta", canonical(t, cur.Delta), canonical(t, s.Delta))
 			}
-			plain, err := wire.Generic(cur.Index)
+			facts := FactsByPath{}
+			for p, f := range cur.Facts {
+				facts[p] = firstFacts(f)
+			}
+			old := *cur.Index
+			old.Files = maps.Clone(old.Files)
+			asFirst(&Built{Index: &old, Facts: cur.Facts})
+			plain, err := wire.Generic(&old)
 			if err != nil {
 				t.Fatal(err)
 			}
 			delete(plain.(map[string]any), "extractor")
-			same2(t, "policy", cur.Index.PolicyDigest, wire.MustDigest(DefaultPolicy()))
+			bound := DefaultPolicy()
+			bound.Evaluation = evalpath.Digest()
+			same2(t, "policy", cur.Index.PolicyDigest, wire.MustDigest(bound))
 			plain.(map[string]any)["policy_digest"] = first
-			if wire.MustDigest(plain) != s.Index || cur.FactsDigest != s.Facts || len(cur.Index.Edges) != s.Edges {
+			if wire.MustDigest(plain) != s.Index || wire.MustDigest(facts) != s.Facts || len(cur.Index.Edges) != s.Edges {
 				t.Errorf("repository %d revision %d has another index, %d of %d edges", i, k, len(cur.Index.Edges), s.Edges)
 			}
 			for _, a := range s.Asks {
-				same2(t, "impact", wire.MustDigest(impactOf(t, cur.Index, ImpactOptions{a.Min, a.Depth}, a.Start...)), a.Answer)
+				answer, err := wire.Generic(impactOf(t, cur.Index, ImpactOptions{a.Min, a.Depth}, a.Start...))
+				if err != nil {
+					t.Fatal(err)
+				}
+				delete(answer.(map[string]any), "possible_calls")
+				same2(t, "impact", wire.MustDigest(answer), a.Answer)
 			}
 		}
+	}
+	if copies != 2 {
+		t.Error("the recorded answers changed", copies)
 	}
 }
 
@@ -214,7 +268,7 @@ type foundAt struct {
 	at    int
 }
 
-// The rules spell out "but not below src or docs", because the fast engine knows no exception. Here the same is said in plain code.
+// The rules are regular expressions. Here the part about folders is said in plain code.
 func TestEvaluationFoldersInPlainWords(t *testing.T) {
 	t.Parallel()
 	first := []*jsre.RE{}
@@ -233,17 +287,12 @@ func TestEvaluationFoldersInPlainWords(t *testing.T) {
 		for range 1 + r.IntN(4) {
 			parts = append(parts, names[r.IntN(len(names))])
 		}
-		path, want := strings.Join(parts, "/")+"/a.js", false
+		path, want := strings.Join(parts, "/")+[]string{"/a.js", "/a.md"}[r.IntN(2)], false
 		for i, s := range parts {
-			parent := ""
-			if i > 0 {
-				parent = strings.ToLower(parts[i-1])
-			}
 			switch strings.ToLower(s) {
-			case "eval", "evals", "evaluations":
-				want = true
-			case "evaluation":
-				want = want || parent != "src" && (parent != "docs" || i > 1)
+			case "eval", "evals", "evaluations", "evaluation":
+				method := i == 1 && parts[0] == "docs" && s == "evaluation" && strings.HasSuffix(path, ".md")
+				want = want || !method
 			}
 		}
 		old := slices.ContainsFunc(first, func(p *jsre.RE) bool { return p.Test(path) })
@@ -344,7 +393,7 @@ func TestParserVersionNamesTheGrammars(t *testing.T) {
 		}
 		return string(m[1])
 	}
-	same2(t, "versions", ParserVersion, "2+core-"+version("go-tree-sitter")+"+javascript-"+version("tree-sitter-javascript")+"+typescript-"+version("tree-sitter-typescript"))
+	same2(t, "versions", ParserVersion, "2+core-"+version("go-tree-sitter")+"+javascript-"+version("tree-sitter-javascript")+"+typescript-"+version("tree-sitter-typescript")+"+python-"+version("tree-sitter-python")+"+rust-"+version("tree-sitter-rust"))
 	if len(Extractor.Digest) != 64 {
 		t.Error("no digest")
 	}
@@ -390,11 +439,36 @@ func TestSyntax(t *testing.T) {
 	if none.Kind() != "" || none.Text() != "" || none.Parent().OK() || none.Field("x").OK() || none.Is("") || none.EndRow() != 0 {
 		t.Error("no node")
 	}
-	if _, ok := Parse("x", "python"); ok {
+	if _, ok := Parse("x", "cobol"); ok {
 		t.Error("another language")
 	}
 	if s, _ := Parse("é = (;\n", "javascript"); !s.Root().HasError() {
 		t.Error("damaged source has no error")
+	}
+}
+
+func TestThePythonAndRustGrammarsFitTheParser(t *testing.T) {
+	t.Parallel()
+	for language, c := range map[string]struct{ text, damaged, kind, name string }{
+		"python": {"# é\nasync def größe(x):\n    return x\n", "def (:\n", "function_definition", "größe"},
+		"rust":   {"// 😀\npub async fn total(x: u8) -> u8 { x }\n", "fn (;", "function_item", "total"},
+	} {
+		s, ok := Parse(c.text, language)
+		if !ok || s.Root().HasError() {
+			t.Fatal(language, "is not read")
+		}
+		var name Syn
+		for n := range s.Root().All() {
+			if n.Is(c.kind) {
+				name = n.Field("name")
+			}
+		}
+		if name.Text() != c.name || c.text[name.Start():name.End()] != c.name {
+			t.Error(language, name.Text())
+		}
+		if s, ok := Parse(c.damaged, language); !ok || !s.Root().HasError() {
+			t.Error(language, "damaged source has no error")
+		}
 	}
 }
 
@@ -440,7 +514,11 @@ func FuzzExtractFacts(f *testing.F) {
 // with the new digest. Never change the digest of a version that has been published.
 func TestOtherVectorsNeedAnotherVersion(t *testing.T) {
 	t.Parallel()
-	published := map[string]string{"2": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2"}
+	published := map[string]string{
+		"2": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2",
+		"3": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2", // the same answers, but fewer files: the rules of evalpath
+		"4": "fe394ef19a7efa3c0e5688450b9d4f1347346053a6ac91e0f314b42902174a8a", // the same answers for the languages of the first implementation, and Python and Rust
+	}
 	parts := []any{ParserVersion}
 	for _, file := range []string{"facts.v1.json", "repositories.v1.json", "slices.v1.json"} {
 		b, err := os.ReadFile("testdata/" + file)

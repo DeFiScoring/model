@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import re
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path
 from typing import Any
 
 import regex
 
-from .canonical import digest
-from .errors import refuse
+from .canonical import digest, sha256
+from .errors import fail, refuse
 from .jsre import js
 
 DIGEST = js(r"^[0-9a-f]{64}$")
@@ -177,31 +180,48 @@ def injection_suspect(text: str) -> bool:
     )
 
 
-_EVALUATION = js(
-    r"(^|\/)(held[-_]?outs?|hold[-_]?outs?|eval[-_]answers|blind|evals?|evaluations?)\/|(^|\/)answer-key[^/]*$"
-    r"|^tools\/intel\/(bench|replay\/data)\/", "i",
-)
+#: Which paths hold evaluation cases or answers. The Go readers and the Rust runner embed the same file, and tests compare the copies.
+EVALUATION_RULES = Path(__file__).with_name("evaluation-rules.v1.json")
 
 
-#: The legacy version does not have these. The Go index leaves them out, so nothing else may show them.
-#: A folder can have a short ending, such as holdout-2/ or blind-set/. Any ending would also hide blind-signatures/.
-ANSWER_PATH = js(
-    r"(^|\/)(answers|answer[-_]keys?)\/|(^|\/)(answer_keys?|eval[-_]answers)([^\/a-z][^\/]*)?$"
-    r"|(^|\/)(held[-_]?outs?|hold[-_]?outs?|blind|answers|answer[-_]keys?|eval[-_]answers)[-_.](v?\d+|sets?|data|cases?)\/"
-    r"|(^|\/)eval(uation)?s?[-_](sets?|data(sets?)?|cases?|tasks?)(\/|\.(jsonl?|csv|tsv|ya?ml|md|txt)$)", "i",
-)
+def read_evaluation_rules(data: bytes) -> tuple[re.Pattern[str], tuple[tuple[str, str], ...]]:
+    """(the held paths, the start and the end of the open ones). Damaged rules stop the program, because nothing could be shown safely."""
+    try:
+        v = json.loads(data)
+        held, places = v["held"], tuple((e["prefix"], e["suffix"]) for e in v["exceptions"])
+        texts = [*held, *(part for place in places for part in place)] if isinstance(held, list) and held else [None]
+        if v["schema"] == "dsi.evaluation-rules.v1" and all(isinstance(x, str) and x for x in texts):
+            # "$" is the very end in Go and Rust. Here it would also stand before a last line break.
+            return re.compile("|".join(f"(?:{x})" for x in held).replace("$", r"\Z")), places
+    except (ValueError, LookupError, TypeError, re.error):
+        pass
+    fail("internal", "evaluation_rules_damaged")
+
+
+_HELD, _OPEN = read_evaluation_rules(EVALUATION_RULES.read_bytes())
+#: Names the rules. Whatever stores a decision about a path stores it too.
+EVALUATION_DIGEST = sha256(EVALUATION_RULES.read_bytes())
+_PLAIN = {**{c: c + 32 for c in range(ord("A"), ord("Z") + 1)}, ord("\\"): "/"}
 
 
 def evaluation_path(p: object) -> bool:
     """Files that hold evaluation cases or answers. Their content must not become knowledge.
 
-    A folder with such a name counts at every level and in every spelling. Only docs/evaluation/ is open, because it
-    describes the method.
+    A folder with such a name counts at every level and in every spelling of ASCII letters. Only the method in
+    docs/evaluation/ is open.
     """
     if not isinstance(p, str):
         return False
-    p = p.removeprefix("docs/evaluation/")
-    return _EVALUATION.search(p) is not None or ANSWER_PATH.search(p) is not None
+    start = next((len(a) for a, z in _OPEN if p.startswith(a) and p.endswith(z)), 0)
+    return _HELD.search(p[start:].translate(_PLAIN)) is not None
+
+
+def evaluation_contents(files: Iterable[tuple[object, str, int | None]]) -> frozenset[str]:
+    """Which contents lie at an evaluation path. files: (path, digest or blob, bytes). The same bytes are held under every name.
+
+    An empty file says nothing, so its copies stay open.
+    """
+    return frozenset(content for path, content, size in files if size and evaluation_path(path))
 
 
 #: Drive and Docs locations and IDs must not reach a public artifact.
