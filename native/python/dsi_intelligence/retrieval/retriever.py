@@ -157,11 +157,8 @@ class Retriever:
     def _pinned(self) -> str:
         """Digest of everything besides the passages that decides an order."""
         r, e = self._reranker, self._embedder
-        model = None if r is None else {"name": r.name, "version": r.version}
-        if model and (one := _get(r, "model_digest")) is not None:
-            model["model_digest"] = one
         return digest({
-            "cfg": self.config, "embedder": None if e is None else pin_of(e), "reranker": model,
+            "cfg": self.config, "reranker": None if r is None else {"name": r.name, "version": r.version}, "embedder": None if e is None else pin_of(e),
             "vectors": [[k, v["model"], v["scope"]] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
         })
 
@@ -599,6 +596,9 @@ class Retriever:
             "pinned": self._pinned(), "query": query, "k": k, "filters": dict(filters), "as_of": as_of, "base": base,
             "entities": None if self._entities is None else [self._entities.state(), named], "notice": None if e.view is None else e.view.get("notice"),
         }
+        # Without a digest the key stays that of the first implementation. Then only the version of the reranker tells of a change.
+        if self._reranker is not None and (one := _get(self._reranker, "model_digest")) is not None:
+            rest["reranker_digest"] = one
         # The canonical form of {**rest, "eligible": eligible}. The long list goes through the fast encoder.
         fields = {**{name: canonical(v) for name, v in rest.items()}, "eligible": _plain_json(eligible)}
         return sha256("{" + ",".join(f'"{name}":{fields[name]}' for name in sorted(fields)) + "}")
