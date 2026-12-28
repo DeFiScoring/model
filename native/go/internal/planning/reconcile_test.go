@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/DeFiScoring/model/native/go/internal/planning/synthetic"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
@@ -249,6 +250,75 @@ func TestOtherWordsForADuplicateOrAReplacementAreFound(t *testing.T) {
 		}
 	}
 	same(t, "phrases", total, 81)
+}
+
+// relationsIn gives the relations that issue 15 states, as the reconciler sees them.
+func relationsIn(t *testing.T, line string) []string {
+	t.Helper()
+	got := []string{}
+	for _, r := range backlog(t, issues(anIssue(13), anIssue(14), withBody(15, line+"\n\n"+issueBody(15))), nil).issue(15).Parsed.Relations {
+		got = append(got, r.Kind+" "+itoa(r.Number))
+	}
+	return got
+}
+
+func TestAStatementCountsOnlyWhenTheAuthorSaysItAboutThisIssue(t *testing.T) {
+	for group, lines := range map[string][]string{
+		"denied": {
+			"This was never superseded by #14.", "This isn't superseded by #14.", "This is no longer superseded by #14.", "This cannot be superseded by #14.", "Never merged into #14.",
+			"Do not close this as superseded by #14.", "This is no longer tracked in #14 instead.", "Unlike #13, this is not folded into #14.",
+		},
+		"quoted": {
+			"`Superseded by #14`", "```\nSuperseded by #14\n```", "<!-- Superseded by #14 -->", "> > Superseded by #14", "- > Superseded by #14", "1. > Superseded by #14", "\"Superseded by #14\" was the old comment.",
+			"“Superseded by #14” is what the template says.", "The word \"superseded by #14\" is a test case.", "„Duplicate of #14“ stood here.", "«Use #14 instead»", "He wrote: \"This is a duplicate of #14\".",
+			"They said \"#14 supersedes this issue\".",
+		},
+		"about something else": {
+			"The cache is superseded by #14.", "The old plan was superseded by #14.", "This parser is superseded by #14.", "Section 2 is superseded by #14.", "Neither part is superseded by #14.", "Nothing here is superseded by #14.",
+			"#13 is superseded by #14.", "Issue #13 was superseded by #14.", "The two readers are now superseded by #14.", "`src/store.mjs` was made obsolete by #14.", "Superseded by example/other#14.",
+		},
+	} {
+		for _, line := range lines {
+			same(t, group+": "+line, relationsIn(t, line), []string{})
+		}
+	}
+	for _, line := range []string{
+		"This task is superseded by #14.", "The whole issue is now superseded by #14.", "I think that it was superseded by #14.", "All of this work is superseded by #14.", "The \"fast\" path: superseded by #14.",
+		"This request has been superseded by #14.", "Our proposal was superseded by #14.",
+	} {
+		same(t, line, relationsIn(t, line), []string{"superseded_by 14"})
+	}
+	same(t, "the defect of this issue", relationsIn(t, "The crash is a duplicate of #14."), []string{"duplicate_of 14"})
+}
+
+func TestAnIssueIsNeitherACopyOfItselfNorReplacedByItself(t *testing.T) {
+	for _, line := range []string{"Superseded by #15.", "Duplicate of #15", "Folded into #15", "Use #15 instead", "#15 supersedes this issue.", "Regression of #15", "Supersedes #15"} {
+		s := backlog(t, issues(anIssue(14), withBody(15, line+"\n\n"+issueBody(15))), nil)
+		if len(s.issue(15).Parsed.Relations) != 1 {
+			t.Errorf("%s: not read", line)
+		}
+		same(t, line, len(reconciled(t, s, nil).Report.Findings), len(reconciled(t, backlog(t, issues(anIssue(14), anIssue(15)), nil), nil).Report.Findings))
+	}
+}
+
+// A citation counts UTF-16 code units, as GitHub and a browser do. One emoji is one letter, two units and four bytes.
+func TestACitationOfAStatementCountsUTF16Units(t *testing.T) {
+	for _, lead := range []string{"", "é ", "😀 ", "𝒜𝒜 — où?\n\n", "e\u0301 日本 "} {
+		body := lead + "Superseded by #14\n\n" + issueBody(15)
+		found := 0
+		s := backlog(t, issues(anIssue(14), withBody(15, body)), nil)
+		read := s.issue(15).Body // composed, so "e" and an accent are one letter here. The record says that it was altered.
+		for _, f := range reconciled(t, s, nil).Report.Findings {
+			if f.Reason != "author_says_it_is_superseded" {
+				continue
+			}
+			found++
+			at := f.Evidence[0].GitHub
+			cited := string(utf16.Decode(utf16.Encode([]rune(read))[at.Start:at.End]))
+			same(t, lead, []any{f.Status, cited, at.FieldSHA256, at.SpanSHA256}, []any{probable, "#14", wire.SHA256Hex([]byte(read)), wire.SHA256Hex([]byte("#14"))})
+		}
+		same(t, "findings after "+lead, found, 1)
+	}
 }
 
 // The same input gives the same bytes on every run, whatever the order in which goroutines finish.

@@ -3,6 +3,7 @@
 use super::need;
 use crate::{Result, text};
 use dsi_replay::canonical::compare;
+use dsi_replay::rational::Rat;
 use num_bigint::BigInt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -153,6 +154,88 @@ pub fn composed(legs: &[Leg], decimals: u32) -> Result<Composed> {
         "stale"
     };
     Ok(Composed { state, answer: Some(answer), age: prices.iter().map(|p| p.1.age).max(), failed, upstreams })
+}
+
+/// One feed of the same price.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Quote {
+    /// Its name.
+    pub id: String,
+    /// Where its numbers come from, when that is known.
+    pub upstream: Option<String>,
+    /// Decimals of its answer.
+    pub decimals: u32,
+    /// What was read.
+    pub reading: Reading,
+}
+/// The price of one feed, for the comparison.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Quoted {
+    /// The feed.
+    pub id: String,
+    /// Its price without decimals.
+    pub price: Rat,
+    /// Its age in seconds.
+    pub age: u64,
+}
+/// How far feeds of one price are apart.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Deviation {
+    /// The feeds that were compared, in the order of their names. Only prices that are not too old.
+    pub compared: Vec<Quoted>,
+    /// The feeds that were left out.
+    pub left_out: Vec<Failed>,
+    /// The highest price minus the lowest one, over the lowest one. `None` with fewer than two prices.
+    pub spread: Option<Rat>,
+    /// Whether the spread is above the limit of the caller.
+    pub exceeds: Option<bool>,
+    /// Between the newest and the oldest price that was compared, in seconds. A market can move in that time.
+    pub seconds_apart: Option<u64>,
+    /// Different known upstreams of the compared feeds.
+    pub upstreams: Vec<String>,
+    /// Whether every compared feed has a known upstream and no two have the same one. Feeds with one upstream agree
+    /// without confirming each other.
+    pub independent: Option<bool>,
+}
+/// Compares feeds of one price at one moment. It does not say which one is right.
+///
+/// # Errors
+/// With fewer than two feeds, a feed that is listed twice, too many decimals, and a negative limit.
+pub fn deviation(feeds: &[Quote], limit: &Rat) -> Result<Deviation> {
+    need(feeds.len() >= 2 && feeds.iter().all(|f| f.decimals <= 77) && !limit.is_negative(), "bad_feeds")?;
+    need(feeds.iter().map(|f| &f.id).collect::<HashSet<_>>().len() == feeds.len(), "feed_listed_twice")?;
+    let mut sorted: Vec<&Quote> = feeds.iter().collect();
+    sorted.sort_by(|a, b| compare(&a.id, &b.id));
+    let (mut compared, mut left_out, mut known, mut unknown) = (vec![], vec![], vec![], false);
+    for f in sorted {
+        match &f.reading {
+            Reading::Fresh(p) if p.answer > BigInt::from(0) => {
+                compared.push(Quoted { id: f.id.clone(), price: Rat::new(p.answer.clone(), BigInt::from(10).pow(f.decimals))?, age: p.age });
+                match &f.upstream {
+                    Some(u) => known.push(u.clone()),
+                    None => unknown = true,
+                }
+            }
+            // A price of zero or less that somebody built by hand is no price.
+            Reading::Fresh(_) => left_out.push(Failed { id: f.id.clone(), state: "invalid" }),
+            other => left_out.push(Failed { id: f.id.clone(), state: other.state() }),
+        }
+    }
+    known.sort_by(|a, b| compare(a, b));
+    let all = known.len();
+    known.dedup();
+    let shared = known.len() < all;
+    let mut out = Deviation { compared, left_out, spread: None, exceeds: None, seconds_apart: None, upstreams: known, independent: None };
+    let (low, high) = (out.compared.iter().map(|q| &q.price).min(), out.compared.iter().map(|q| &q.price).max());
+    let (new, old) = (out.compared.iter().map(|q| q.age).min(), out.compared.iter().map(|q| q.age).max());
+    if let (true, Some(low), Some(high), Some(new), Some(old)) = (out.compared.len() >= 2, low, high, new, old) {
+        let spread = (high - low).div(low)?;
+        out.exceeds = Some(&spread > limit);
+        out.spread = Some(spread);
+        out.seconds_apart = Some(old - new);
+        out.independent = if shared { Some(false) } else { (!unknown).then_some(true) };
+    }
+    Ok(out)
 }
 
 /// Accounts that a late price hides or invents.

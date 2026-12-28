@@ -10,7 +10,9 @@ import pytest
 from assistant.assistant_support import NOW, NOW_MS, PRODUCT, Json, code_of, home_of, install_index, many_repo, many_repo_next, run, write_list
 from conftest import Repo
 
+from dsi_intelligence.assistant import search_cache
 from dsi_intelligence.assistant.sources import Sources, open_sources
+from dsi_intelligence.core import kit
 
 QUESTIONS = [
     "How does the cache treat a read error?", "Where is reserveIndex1 used?", "stale oracle price limit", "`cache_id`", '"read error" cache',
@@ -117,3 +119,16 @@ def test_a_store_that_cannot_be_written_costs_time_and_not_the_answer(f: Fixture
     f.dir.write_text("a file stands where the folder should be")
     s = f.open()
     assert f.find(s, QUESTIONS[0]) == want and s.timing["word_index_not_saved"] == 1
+
+
+def test_other_rules_for_evaluation_material_make_another_word_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    search_cache._rules_digest.cache_clear()
+    before = search_cache._rules_digest()
+    changed = tmp_path / "rules.json"
+    changed.write_bytes(kit.EVALUATION_RULES.read_bytes() + b"\n")
+    monkeypatch.setattr(kit, "EVALUATION_RULES", changed)
+    search_cache._rules_digest.cache_clear()
+    assert search_cache._rules_digest() != before
+    monkeypatch.undo()
+    search_cache._rules_digest.cache_clear()
+    assert search_cache._rules_digest() == before

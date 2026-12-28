@@ -137,7 +137,7 @@ fn evidence_names_only_the_commit_that_this_program_was_built_from() {
     let own: Vec<_> = source().collect();
     // Nothing of this crate is left out.
     let mut there = vec!["native/rust/Cargo.lock".to_owned(), "native/rust/Cargo.toml".into(), "native/rust/crates/dsi-isolation/Cargo.toml".into()];
-    for folder in ["native", "src", "src/bin"] {
+    for folder in ["data", "native", "src", "src/bin"] {
         for f in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(folder)).unwrap().map(|f| f.unwrap()) {
             if f.path().is_file() {
                 there.push(format!("native/rust/crates/dsi-isolation/{folder}/{}", f.file_name().into_string().unwrap()));
@@ -244,18 +244,60 @@ fn the_service_starts_only_with_every_name_from_the_host() {
 fn a_job_sees_no_evaluation_path_that_go_and_python_leave_out() {
     let own = include_str!("data/evaluation-paths.v1.json");
     let v: serde_json::Value = serde_json::from_str(own).unwrap();
-    for (list, held) in [("held", true), ("open", false)] {
+    for (list, held) in [("held", true), ("open", false), ("assistant", false)] {
         let paths = v[list].as_array().unwrap();
-        assert!(paths.len() > 10);
+        assert!(paths.len() > 8);
         for p in paths {
             assert_eq!(dsi_isolation::service::is_evaluation(p.as_str().unwrap()), held, "{p}");
         }
     }
-    // One list for three languages, wherever the others are in the checkout.
+    // One list and one set of rules for three languages, wherever the others are in the checkout.
     let native = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let rules = include_str!("../data/evaluation-rules.v1.json");
+    for theirs in ["python/dsi_intelligence/core/evaluation-rules.v1.json", "go/internal/evalpath/rules.v1.json"] {
+        if let Ok(theirs) = std::fs::read_to_string(native.join(theirs)) {
+            assert_eq!(theirs, rules);
+        }
+    }
     for theirs in ["python/tests/fixtures", "go/internal/index/testdata"] {
         if let Ok(theirs) = std::fs::read_to_string(native.join(theirs).join("evaluation-paths.v1.json")) {
             assert_eq!(theirs, own);
         }
+    }
+}
+
+#[test]
+fn a_copy_of_evaluation_content_is_left_out_under_every_name() {
+    use dsi_isolation::tree::{Entry, Files};
+    let files: Files = [("a", "a"), ("eval/x", "canary"), ("docs/copy", "canary"), ("eval/none", ""), ("none", ""), ("own/y", "host"), ("y", "host")]
+        .into_iter()
+        .map(|(p, text)| (p.to_owned(), Entry::new(text.as_bytes().to_vec(), false)))
+        .collect();
+    let left_out = dsi_isolation::service::left_out(&files, &|p| dsi_isolation::service::is_evaluation(p) || p.starts_with("own/"));
+    // The Go tree leaves out the same ones: `TestACopyOfAHiddenFileReachesNobody`.
+    assert_eq!(left_out.into_iter().collect::<Vec<_>>(), ["docs/copy", "eval/none", "eval/x", "own/y"]);
+}
+
+#[test]
+fn a_commit_shows_the_open_paths_of_the_shared_list() {
+    let v: serde_json::Value = serde_json::from_str(include_str!("data/evaluation-paths.v1.json")).unwrap();
+    let list = |k: &str| v[k].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let mut held = list("held");
+    held.retain(|p| !p.contains('\\'));
+    held.extend(["src/evaluation/x.mjs", "Docs/evaluation/x.md", "answer-keyx.md", "y/BLIND/x"].map(String::from));
+    let mut open = [list("open"), list("assistant"), vec!["y/blind".into()]].concat();
+    let files: Vec<_> = held.iter().map(|p| (p.as_str(), Some("canary"))).chain(open.iter().map(|p| (p.as_str(), Some("fine")))).collect();
+    let r = Repo::new(&[&files]);
+    let mut rev = read_revision(&r.path(), &r.shas[0]).unwrap();
+    let hidden = dsi_isolation::service::left_out(&rev.files, &dsi_isolation::service::is_evaluation);
+    rev.files.retain(|p, _| !hidden.contains(p));
+    open.sort();
+    assert_eq!(rev.files.keys().cloned().collect::<Vec<_>>(), open);
+    // Go has the same digest: `TestACommitShowsTheOpenPathsOfTheSharedList`. With another one the runner refuses every job.
+    assert_eq!(tree_digest(&rev.files).unwrap(), "b39b5ef5b5b7c1ddd4de97b3239b3cd247a33b71156d65f50a93b8519d6a89d9");
+    // A path that the runner cannot use refuses the whole commit, whether it would be left out or not.
+    for p in ["eval\\a.md", "x\\a.md", "eval/\u{fc}.md"] {
+        let r = Repo::new(&[&[(p, Some("canary"))]]);
+        assert_eq!(read_revision(&r.path(), &r.shas[0]).unwrap_err().code, "tree_path_unsupported", "{p}");
     }
 }

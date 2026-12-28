@@ -1,0 +1,32 @@
+[package]
+name = "dsi-domain-tools"
+description = "Gives the calculations of the domain crates to other programs, after the authority said yes, and with a receipt for each"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsi-assurance = { path = "../dsi-assurance" }
+dsi-authority = { path = "../dsi-authority" }
+dsi-chain = { path = "../dsi-chain" }
+dsi-contracts.workspace = true
+dsi-finance = { path = "../dsi-finance" }
+dsi-isolation = { path = "../dsi-isolation" }
+dsi-policy = { path = "../dsi-policy" }
+dsi-replay = { path = "../dsi-replay" }
+dsi-risk = { path = "../dsi-risk" }
+getrandom.workspace = true
+num-bigint.workspace = true
+rustix = { workspace = true, features = ["event"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -11,6 +11,7 @@ use dsi_risk::estimators::{self as est, Estimate};
 use dsi_risk::exposure::{Backing, Holding, Wraps, look_through};
 use dsi_risk::hypotheses::{Outcome, Permutations, Test, anomalies, level_change};
 use dsi_risk::liquidity::{Level, constant_product_out, executable};
+use dsi_risk::mechanics::oracle::{Price, Quote, Reading, deviation};
 use dsi_risk::mechanics::{amm, bridge, range, shares, stable_pool};
 use num_bigint::BigInt;
 use serde_json::{Map, Value, json};
@@ -464,5 +465,36 @@ fn the_value_of_a_price_range_never_falls_as_the_price_rises() {
         let values: Vec<_> = at.iter().map(|x| range::value_in_b(&p, x.times(unit).unwrap()).unwrap()).collect();
         assert!(values.windows(2).all(|v| v[1].plus(u(100)).unwrap() >= v[0]), "case {i}");
         assert!(values[7] <= range::holdings(&p, p.upper).unwrap().b);
+    }
+}
+
+#[test]
+fn the_spread_of_feeds_does_not_depend_on_their_order_or_decimals() {
+    let feed = |id: usize, answer: BigInt, decimals: u32, age: u64| Quote {
+        id: format!("f{id}"),
+        upstream: Some(format!("u{id}")),
+        decimals,
+        reading: Reading::Fresh(Price { round: None, answer, age }),
+    };
+    for_all(
+        229,
+        300,
+        |r| {
+            (0..int(r, 2, 5)).map(|_| (int(r, 1, 1_000_000), u32::try_from(int(r, 0, 18)).unwrap(), u64::try_from(int(r, 0, 100)).unwrap())).collect::<Vec<_>>()
+        },
+        |xs| {
+            let all: Vec<Quote> = xs.iter().enumerate().map(|(i, (x, d, age))| feed(i, BigInt::from(*x) * BigInt::from(10).pow(*d), *d, *age)).collect();
+            let a = deviation(&all, &rat("0.5")).unwrap();
+            let (low, high) = (xs.iter().map(|x| x.0).min().unwrap(), xs.iter().map(|x| x.0).max().unwrap());
+            assert_eq!(a.spread, Some(Rat::new(high - low, low).unwrap()));
+            assert_eq!((a.exceeds, a.independent), (Some(2 * (high - low) > low), Some(true)));
+            assert_eq!(a.seconds_apart, Some(xs.iter().map(|x| x.2).max().unwrap() - xs.iter().map(|x| x.2).min().unwrap()));
+            assert_eq!(deviation(&all.into_iter().rev().collect::<Vec<_>>(), &rat("0.5")).unwrap(), a);
+            Ok(())
+        },
+    );
+    for nothing in [0, -1] {
+        let d = deviation(&[feed(0, 1.into(), 0, 0), feed(1, nothing.into(), 0, 0)], &Rat::zero()).unwrap();
+        assert_eq!((d.spread, d.left_out[0].state), (None, "invalid"));
     }
 }

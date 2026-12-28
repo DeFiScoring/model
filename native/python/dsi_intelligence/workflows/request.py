@@ -28,23 +28,31 @@ def _matches(pattern: Any, value: object) -> bool:
     return isinstance(value, str) and len(value) <= 200 and pattern.search(value) is not None
 
 
-def check_request(r: Any) -> Json:
-    """The request when it is whole, or a usage error. Nothing has run yet, so there is no report about a malformed one."""
-    if not has_exactly(r, _FIELDS) or r["schema"] != SCHEMA:
-        fail("usage", "invalid_workflow_request")
-    if not isinstance(r["question"], str) or not r["question"].strip() or len(r["question"]) > 2000 or r["specialist"] not in ANSWERING:
-        fail("usage", "invalid_workflow_request", "question or specialist")
+def check_common(r: Json) -> None:
+    """The fields that each form of a request has."""
+    if not isinstance(r["question"], str) or not r["question"].strip() or len(r["question"]) > 2000:
+        fail("usage", "invalid_workflow_request", "question")
     if not _matches(_REPO, r["repo"]) or not _matches(_REVISION, r["revision"]) or not _matches(_RELEASE, r["release"]) or utc_ms(r["as_of"]) is None:
         fail("usage", "invalid_workflow_request", "repo, revision, release or as_of")
-    c, t, m = r["cohort"], r["calculation"], r["limits"]
-    if not has_exactly(c, ["data", "network", "sha256", "max_age_ms"]) or not _matches(_NAME, c["network"]) or not is_digest(c["sha256"]):
-        fail("usage", "invalid_workflow_request", "cohort")
-    if not is_int(c["max_age_ms"], 1) or not isinstance(c["data"], str):
-        fail("usage", "invalid_workflow_request", "cohort")
+    t, m = r["calculation"], r["limits"]
     if not has_exactly(t, ["tool", "program_sha256"]) or not _matches(_NAME, t["tool"]) or not is_digest(t["program_sha256"]):
         fail("usage", "invalid_workflow_request", "calculation")
     if not has_exactly(m, ["calculation_ms", "answer_ms"]) or not all(is_int(x, 1) and x <= MAX_STEP_MS for x in m.values()):
         fail("usage", "invalid_workflow_request", "limits")
+
+
+def check_request(r: Any) -> Json:
+    """The request when it is whole, or a usage error. Nothing has run yet, so there is no report about a malformed one."""
+    if not has_exactly(r, _FIELDS) or r["schema"] != SCHEMA:
+        fail("usage", "invalid_workflow_request")
+    check_common(r)
+    c = r["cohort"]
+    if r["specialist"] not in ANSWERING:
+        fail("usage", "invalid_workflow_request", "specialist")
+    if not has_exactly(c, ["data", "network", "sha256", "max_age_ms"]) or not _matches(_NAME, c["network"]) or not is_digest(c["sha256"]):
+        fail("usage", "invalid_workflow_request", "cohort")
+    if not is_int(c["max_age_ms"], 1) or not isinstance(c["data"], str):
+        fail("usage", "invalid_workflow_request", "cohort")
     return r
 
 

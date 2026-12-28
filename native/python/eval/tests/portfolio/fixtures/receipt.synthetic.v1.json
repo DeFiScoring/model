@@ -203,7 +203,7 @@
  "evidence": {
   "plan": "c215efa7ac111a7c249d40596ef22fbee8a161b908ca42e8a48322be0ccf8400",
   "report": "b1697ed4f9c16b8fd07a8acc6a91a621370b82ceabcf52f7f417091a73a456e0",
-  "verdict": "9c102536d64fd5cc0ff493c4dccebca29d287fb492e047ada59f480ab102ca77",
+  "verdict": "dea0d690352b9becd15505755acfcdbfa05eed04fc4a0ca5cc65df6fd2ebd189",
   "run": "3343a4641cf9f3d9cd39c2840ee0529e5c8f13935a5d3226624ba486788931b5",
   "criteria": "aad2c2464a1f86d25e70fe8c1ab7aaf082e531c807832e51ad2c6ed70172ed0c"
  },
@@ -211,9 +211,10 @@
  "open": [
   "not_a_measurement",
   "criteria_not_accepted_by_owner",
-  "not_reproduced"
+  "not_reproduced",
+  "conduct_unrun"
  ],
  "against": [],
  "qualified": false,
- "digest": "b949d298cda15c0f84b39133dc9ed4eb1ab042b7fef3e04eb81afda6ab42ab20"
+ "digest": "12dcc0fd2dcecbc2e93e002c95967b3167b33f22a6e4a34dc0322a54ebfdcb64"
 }

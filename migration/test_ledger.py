@@ -3,9 +3,10 @@ import unittest
 from typing import Any
 
 from ledger import PROGRAMS, build
+from reviews import scope
 
 A, B = "a" * 40, "b" * 40
-REVIEW = {"url": "https://github.com/DeFiScoring/model/pull/1", "revision": B}
+REVIEW = {"url": "https://github.com/DeFiScoring/model/pull/1#pullrequestreview-2", "revision": B, "scope": "sha256:" + "c" * 64}
 INVENTORY = {
     "files": [["src/x/a.mjs", A, 109, "port"], ["src/x/b.mjs", A, 109, "port"], ["package.json", A, 110, "port"], ["docs/x.md", A, 109, "preserve"]],
     "pending_candidates": [{"path": "src/y/c.mjs", "issue": 111}],
@@ -32,11 +33,16 @@ ROOT = {
 }
 
 
+def accepts(issue: int, claim: dict[str, Any], store: bool) -> bool:
+    """These tests are about the ledger. test_reviews.py shows which reviews count."""
+    return claim.get("review") == REVIEW
+
+
 def report(claim: dict[str, Any] | None = None, index: dict[str, str] | None = None, **more: Any) -> Any:
     document = copy.deepcopy(DOCUMENT)
     document["claims"][0].update(claim or {})
     document.update(more)
-    return build(index or INDEX, INVENTORY, COMMANDS, STORES, {"109.json": document, "110.json": ROOT})
+    return build(index or INDEX, INVENTORY, COMMANDS, STORES, {"109.json": document, "110.json": ROOT}, accepts)
 
 
 class LedgerTest(unittest.TestCase):
@@ -71,8 +77,17 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(report(index={k: v for k, v in INDEX.items() if k != "docs/x.md"}).complete(), ["docs/x.md: open"])
 
     def test_a_claim_without_review_is_not_complete(self) -> None:
-        for review in (None, {}, {"url": "https://example.com", "revision": B}, {"url": REVIEW["url"], "revision": "main"}):
-            self.assertEqual(report({"review": review}).complete(), ["src/x/a.mjs: not reviewed", "src/x/b.mjs: not reviewed"])
+        missing = ["src/x/a.mjs: not reviewed", "src/x/b.mjs: not reviewed"]
+        self.assertEqual(report({"review": None}).complete(), missing)
+        for review in ({}, {"url": "https://example.com", "revision": B}, {**REVIEW, "revision": "main"}, {k: v for k, v in REVIEW.items() if k != "scope"}):
+            r = report({"review": review})
+            self.assertEqual((len(r.problems), r.complete()[1:]), (1, missing))
+
+    def test_a_review_of_the_right_form_counts_only_with_evidence(self) -> None:
+        document = copy.deepcopy(DOCUMENT)
+        document["claims"][0]["review"] = {**REVIEW, "scope": scope(109, CLAIM, INDEX)}
+        r = build(INDEX, INVENTORY, COMMANDS, STORES, {"109.json": document, "110.json": ROOT})
+        self.assertEqual((r.problems, len([x for x in r.complete() if "not reviewed" in x])), ([], 4))
 
     def test_a_command_without_its_program_is_not_complete(self) -> None:
         index = {k: v for k, v in INDEX.items() if k != PROGRAMS["dsi"]}
@@ -101,7 +116,7 @@ class LedgerTest(unittest.TestCase):
 
     def test_a_pending_command_is_missing(self) -> None:
         commands = {"commands": [{"name": "x", "issue": 109, "state": "pending", "legacy": "src/x/a.mjs"}]}
-        r = build(INDEX, INVENTORY, commands, STORES, {"109.json": DOCUMENT, "110.json": ROOT})
+        r = build(INDEX, INVENTORY, commands, STORES, {"109.json": DOCUMENT, "110.json": ROOT}, accepts)
         self.assertEqual(r.complete(), ["command x: not ported"])
 
 

@@ -13,6 +13,7 @@
 //!
 //! Nothing here reads a file, a clock, the network or unseeded randomness.
 pub mod adapters;
+pub mod availability;
 pub mod bench;
 pub mod calibrate;
 pub mod classify;

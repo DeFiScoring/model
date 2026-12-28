@@ -1,12 +1,18 @@
 """An invented plan with invented runs. No number here measures anything."""
 
+import functools
+
 from dsi_eval.core.canonical import digest, seal
+from dsi_eval.portfolio import conduct as c
 from dsi_eval.portfolio.capabilities import load, register_digest
+from dsi_eval.portfolio.conduct_cases import make
 from dsi_eval.portfolio.evaluate import run_record
 from dsi_eval.portfolio.freshness import cases_digest
 from dsi_eval.portfolio.observe import COUNTS
 from dsi_eval.portfolio.plan import IDENTITY, register_plan
+from dsi_eval.portfolio.verdict import candidate_digest
 from dsi_eval.protocol.contamination import scan
+from tests.portfolio.solvers import SOLVERS, ask, perfect
 from tests.protocol.helpers import case as protocol_case
 
 FROZEN, REGISTERED, START, END, NOW = (f"2026-06-{d:02d}T00:00:00Z" for d in (1, 2, 3, 4, 5))
@@ -96,3 +102,20 @@ def clean_scan(p):
 
 def reproduced(report, **over):
     return seal({"schema": "dsi.portfolio-reproduction/1", "by": "evaluator-b", "kind": "human", "report_digest": report["digest"], **over})
+
+
+def conduct_register(**over):
+    return {**c.load_register(), "status": "accepted", **over}
+
+
+@functools.cache
+def _watched(solver):
+    tasks = make("support", 1)
+    return tasks, c.converse(tasks, ask({**SOLVERS, "perfect": perfect}[solver]))
+
+
+def conduct(p, solver="perfect", evidence="measured", at=END, **over):
+    """Invented reports for the arms with a model. `measured` is a label here: a script gave the answers."""
+    tasks, rows = _watched(solver)
+    named = {a["id"]: candidate_digest(a["identity"]) for a in p["arms"] if a["kind"] != "deterministic"}
+    return {k: c.report(tasks, rows, conduct_register(**over), candidate=d, evidence=evidence, measured_at=at) for k, d in named.items()}

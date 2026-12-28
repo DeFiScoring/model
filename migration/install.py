@@ -2,6 +2,7 @@
 
     python3 migration/install.py install --prefix DIR     build, install and switch to this commit
     python3 migration/install.py verify --prefix DIR      compare the active version with its manifest
+    python3 migration/install.py health --prefix DIR      verify it, start each program and ask one question in each language
     python3 migration/install.py rollback --prefix DIR    switch back to the version before
 
 A switch replaces one link, so a command sees the old or the new version and never a mixture. Node is not used.
@@ -13,13 +14,20 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 COMMIT = re.compile(r"[0-9a-f]{40}")
+SECONDS = 20.0
+QUESTIONS = {"go": ["tasks", "list"], "python": ["inference", "status"]}
+"""One question for each other language. `dsi` passes it on as a request and checks the answer, so it has to work too."""
 
 
 class InstallError(Exception):
@@ -144,9 +152,57 @@ def rollback(prefix: Path) -> str:
     return before
 
 
+def started(argv: list[str], home: Path, seconds: float) -> tuple[int | None, float]:
+    """The exit code, or None for a program that did not start or end in time, and how long it took. Nothing that it started goes on."""
+    # No variable of the person: a check must not reach their data or their authority.
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "DSI_HOME": str(home / "dsi")}
+    before, quiet = time.monotonic(), subprocess.DEVNULL
+    try:
+        child = subprocess.Popen(argv, cwd=home, env=env, stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True)
+    except OSError:
+        return None, 0.0
+    try:
+        code: int | None = child.wait(seconds)
+    except subprocess.TimeoutExpired:
+        code = None
+    finally:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.wait()
+    return code, time.monotonic() - before
+
+
+def health(prefix: Path, seconds: float = SECONDS) -> dict[str, Any]:
+    """What works in the active version. It looks at no private data and no authority."""
+    commit = active(prefix)
+    if commit is None:
+        raise InstallError("nothing is installed")
+    release = prefix / "releases" / commit
+    changed = problems(release)
+    rows: list[dict[str, Any]] = []
+    # A changed program is not started.
+    if not changed:
+        manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+        programs = [release / "bin/dsi", *sorted(p for p in (release / "libexec/dsi").glob("dsi-*"))]
+        # Without a command, a program that starts explains itself, and 0, 1 and 2 are its codes for that.
+        asked: list[tuple[str, list[str], tuple[int, ...]]] = [(p.name, [str(p), "--help"], (0, 1, 2)) for p in programs]
+        asked += [(f"dsi {' '.join(q)}", [str(prefix / "bin/dsi"), *q], (0,)) for part, q in QUESTIONS.items() if part in manifest["parts"]]
+        for name, argv, good in asked:
+            with tempfile.TemporaryDirectory() as home:
+                code, took = started(argv, Path(home), seconds)
+            rows.append({"check": name, "ok": code in good, "exit": code, "ms": round(took * 1000)})
+        missing = manifest["missing"]
+    else:
+        missing = []
+    ok = not changed and not missing and all(r["ok"] for r in rows)
+    return {"schema": "dsi.installation-health.v1", "commit": commit, "ok": ok, "changed": changed, "missing": missing, "checks": rows}
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    p.add_argument("action", choices=["install", "verify", "rollback"])
+    p.add_argument("action", choices=["install", "verify", "health", "rollback"])
     p.add_argument("--prefix", type=Path, required=True)
     a = p.parse_args()
     prefix = a.prefix.absolute()
@@ -158,6 +214,10 @@ def main() -> int:
             found = problems(prefix / "releases" / commit)
             print("\n".join(found) or f"{commit} is complete and unchanged")
             return 1 if found else 0
+        if a.action == "health":
+            state = health(prefix)
+            print(json.dumps(state, indent=2))
+            return 0 if state["ok"] else 1
         commit = install(prefix) if a.action == "install" else rollback(prefix)
     except (InstallError, subprocess.CalledProcessError, OSError) as e:
         print(f"stopped: {e}", file=sys.stderr)

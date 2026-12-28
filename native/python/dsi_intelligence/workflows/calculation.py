@@ -89,6 +89,14 @@ async def _run(argv: Sequence[str], cwd: str) -> tuple[int, bytes, bytes]:
             await child.wait()
 
 
+def chain_of(events: Sequence[Json]) -> str:
+    """The digest that the program gives for these lines."""
+    chain = digest(None)
+    for e in events:
+        chain = digest([chain, digest(e)])
+    return chain
+
+
 def check_output(output: bytes, last: bytes) -> tuple[str, list[Json]]:
     """(digest of the program, its events). Any difference between the lines and the digest over them is a refusal."""
     if not output.endswith(b"\n"):
@@ -100,9 +108,7 @@ def check_output(output: bytes, last: bytes) -> tuple[str, list[Json]]:
     stats = end.get("stats") if isinstance(end, dict) else None
     if not isinstance(stats, dict) or not all(isinstance(e, dict) for e in events):
         fail("refused", "calculation_malformed")
-    chain = digest(None)
-    for e in events:
-        chain = digest([chain, digest(e)])
+    chain = chain_of(events)
     kinds = [e.get("kind") for e in events]
     if chain != end.get("digest") or [kinds.count(k) for k in ("verdict", "restatement")] != [stats.get("verdicts"), stats.get("restatements")]:
         fail("refused", "calculation_receipt_does_not_match")
@@ -161,19 +167,38 @@ def _said(v: Mapping[str, Any]) -> str:
     return ", ".join([f"the category is {v['category']}", *(f"{words} {x}" for words, x in named if x)])
 
 
+def _runs(ticks: Mapping[str, Json]) -> list[tuple[str, str, Json]]:
+    """(from, to, verdict), with equal neighbours as one period."""
+    out: list[tuple[str, str, Json]] = []
+    for at, v in ticks.items():
+        if out and _said(out[-1][2]) == _said(v):
+            out[-1] = (out[-1][0], at, v)
+        else:
+            out.append((at, at, v))
+    return out
+
+
+def source_id_of(result_digest: str, subject: str) -> str:
+    return f"calculation.{digest([result_digest, subject])[:32]}"
+
+
+def periods_of(events: Sequence[Json]) -> dict[str, list[Json]]:
+    """{subject: [{from, to, category, cause, providers, certainty, provisional}]}, the same periods as in the passages."""
+    return {
+        subject: [
+            {"from": a, "to": b, **{k: v[k] for k in ("category", "cause", "providers", "certainty")}, "provisional": v["provisional"]}
+            for a, b, v in _runs(ticks)]
+        for subject, ticks in _timeline(events)[0].items()}
+
+
 def _passage(subject: str, ticks: Mapping[str, Json], lost: int, tool: str) -> str:
     network, name, metric = subject.split("|")
-    runs: list[list[str]] = []
-    for at, v in ticks.items():
-        if runs and runs[-1][2] == _said(v):
-            runs[-1][1] = at
-        else:
-            runs.append([at, at, _said(v)])
+    runs = _runs(ticks)
     last, hidden = next(reversed(ticks.values())), max(0, len(runs) - MAX_CHANGES)
     out = [f"Result of the tested program {tool} for {name}, {metric}, on the network {network}."]
     if hidden:
         out.append(f"The passage leaves out {hidden} earlier periods.")
-    out += [f"From {a} to {b} {what}." for a, b, what in runs[hidden:]]
+    out += [f"From {a} to {b} {_said(v)}." for a, b, v in runs[hidden:]]
     if lost:
         out.append(f"{lost} later corrections concern ticks that the program no longer had.")
     if last["provisional"]:
@@ -193,7 +218,7 @@ def items_of(c: Calculation, cohort: Cohort, *, at: str) -> list[Json]:
                 fail("refused", "calculation_for_another_cohort")
             text = _passage(subject, ticks, lost.get(subject, 0), c.tool)
             citation = {
-                "schema": "dsi.citation.v1", "kind": "document", "source_id": f"calculation.{digest([c.result_digest, subject])[:32]}",
+                "schema": "dsi.citation.v1", "kind": "document", "source_id": source_id_of(c.result_digest, subject),
                 "revision": f"{c.tool}:{c.program_sha256}", "object_digest": sha256(c.output), "text_digest": sha256(text),
                 "locator": {"start_char": 0, "end_char": len(text)},
             }

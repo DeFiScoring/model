@@ -265,7 +265,7 @@ func TestWholeResultsMatchTheFirstImplementation(t *testing.T) {
 		facts := must[*Facts](t)(ReadRepository(ctx, ReadOptions{dir, "example/ledger", head, c.Index, c.HistoryLimit}))
 		c.Expect["facts"].check(t, "facts", facts.Data)
 		c.Expect["facts_digest"].check(t, "facts digest", facts.Digest)
-		o := ReconcileOptions{At: c.At}
+		o := ReconcileOptions{At: c.At, ofItself: true}
 		digests := []string{}
 		if c.Reference != nil {
 			dir, head := importStream(t, *c.Reference)

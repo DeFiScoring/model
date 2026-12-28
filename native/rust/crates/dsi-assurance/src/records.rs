@@ -173,6 +173,8 @@ pub struct Code {
 /// One contract on one chain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Deployment {
+    /// The chain, when somebody recorded it: `eip155:1`.
+    pub chain_id: Option<String>,
     /// How its code is found.
     pub proxy: Proxy,
     /// The beacon, exactly when `proxy` is `beacon`.
@@ -273,6 +275,11 @@ pub struct Record {
     pub(crate) facts: String,
 }
 
+/// The form of a chain name: a family and a name in it. It says nothing about support.
+pub(crate) fn is_chain(s: &str) -> bool {
+    let part = |t: &str, most: usize| (1..=most).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    s.split_once(':').is_some_and(|(family, name)| part(family, 8) && part(name, 32))
+}
 struct Fields<'a>(&'a Map<String, Value>);
 impl<'a> Fields<'a> {
     fn of(v: &'a Value, code: &'static str) -> Result<Self> {
@@ -330,7 +337,11 @@ impl<'a> Fields<'a> {
 
 const COMMON: &[&str] = &["kind", "id", "revision", "effective_at", "known_at", "evidence", "citations"];
 fn deployment(f: &Fields<'_>) -> Result<Body> {
-    f.only(&[COMMON, &["proxy", "beacon_id", "code_hash", "depends_on", "component", "source_revision", "compiler"]])?;
+    f.only(&[COMMON, &["proxy", "beacon_id", "code_hash", "depends_on", "component", "source_revision", "compiler", "chain_id"]])?;
+    let chain_id = f.maybe("chain_id", "bad_chain")?;
+    if chain_id.as_deref().is_some_and(|c| !is_chain(c)) {
+        return Err(Error::usage("bad_chain"));
+    }
     let component = f.maybe("component", "bad_component")?;
     let source_revision = f.maybe("source_revision", "bad_source_revision")?;
     let compiler = f.compiler("compiler")?;
@@ -340,7 +351,7 @@ fn deployment(f: &Fields<'_>) -> Result<Body> {
         return Err(Error::usage("bad_beacon"));
     }
     let code = Code { hash: f.hash("code_hash", true)?, source_revision, compiler };
-    Ok(Body::Deployment(Deployment { proxy, beacon_id, code, component, depends_on: f.texts("depends_on", "depends_on_required")? }))
+    Ok(Body::Deployment(Deployment { chain_id, proxy, beacon_id, code, component, depends_on: f.texts("depends_on", "depends_on_required")? }))
 }
 fn change(f: &Fields<'_>, happened_before_it_was_known: bool) -> Result<Body> {
     f.only(&[COMMON, &["subject_id", "surface", "stage", "confidence", "proposal_id", "new_code_hash", "new_source_revision", "new_compiler"]])?;

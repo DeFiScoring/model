@@ -225,6 +225,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsi-domain-tools"
+version = "0.1.0"
+dependencies = [
+ "dsi-assurance",
+ "dsi-authority",
+ "dsi-chain",
+ "dsi-contracts",
+ "dsi-finance",
+ "dsi-isolation",
+ "dsi-policy",
+ "dsi-replay",
+ "dsi-risk",
+ "getrandom",
+ "num-bigint",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "dsi-finance"
 version = "0.1.0"
 dependencies = [

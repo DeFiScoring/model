@@ -12,6 +12,7 @@ type ReportFacts struct {
 	Cut           int             `json:"cut"`
 	CutConfidence int             `json:"cut_confidence"`
 	Docs          []Affected      `json:"docs"`
+	PossibleCalls []PossibleCalls `json:"possible_calls,omitempty"`
 	Routes        []AffectedRoute `json:"routes"`
 	Sources       []Affected      `json:"sources"`
 	Tables        []AffectedTable `json:"tables"`
@@ -112,7 +113,7 @@ func Report(x *Index, h *History, starts []string, impact ImpactOptions, areas M
 		}
 		return out
 	}
-	r.Facts = ReportFacts{Cut: i.Cut, CutConfidence: i.CutConfidence, Unresolved: i.Unresolved, Docs: clean(i.Docs), Sources: clean(i.Sources), TestsToRun: clean(tests), Routes: i.Routes, Tables: i.Tables}
+	r.Facts = ReportFacts{Cut: i.Cut, CutConfidence: i.CutConfidence, Unresolved: i.Unresolved, PossibleCalls: i.PossibleCalls, Docs: clean(i.Docs), Sources: clean(i.Sources), TestsToRun: clean(tests), Routes: i.Routes, Tables: i.Tables}
 	r.areas(changed, reached, areaOf, areas.Owners, &shown)
 	if h != nil {
 		r.statistics(x, h, changedFiles, changed, reached, &shown)
@@ -124,6 +125,9 @@ func Report(x *Index, h *History, starts []string, impact ImpactOptions, areas M
 	}
 	if i.Unresolved > 0 {
 		r.Gaps = append(r.Gaps, "unresolved_references")
+	}
+	if len(i.PossibleCalls) > 0 {
+		r.Gaps = append(r.Gaps, "calls_on_values")
 	}
 	if i.Cut > 0 {
 		r.Gaps = append(r.Gaps, "depth_limit")

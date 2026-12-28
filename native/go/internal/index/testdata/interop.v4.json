@@ -1,0 +1,7166 @@
+{
+ "revisions": [
+  {
+   "files": {
+    "native/app/app/__init__.py": "from .core.gate import Gate as PublicGate\nfrom .core import *\n",
+    "native/app/app/core/__init__.py": "from .gate import Gate, open_gate\n__all__ = [\"Gate\", \"open_gate\"]\n",
+    "native/app/app/core/gate.py": "LIMIT = 1\nclass Gate:\n    def ask(self):\n        return self.check()\n    def check(self): ...\ndef open_gate():\n    return Gate()\ndef hidden(): ...\n",
+    "native/app/app/ns/deep.py": "from ..core import gate\nfrom ... import nothing\ndef dig():\n    return gate.open_gate()\n",
+    "native/app/app/ns/user.py": "def use(gate):\n    gate.close()\n",
+    "native/app/evals/cases.py": "def secret_case(): ...\n",
+    "native/app/pyproject.toml": "[project]\nname = \"app\"\n",
+    "native/app/tests/conftest.py": "import app\n",
+    "native/app/tests/test_gate.py": "import json\nimport requests\nfrom app import PublicGate, open_gate\nfrom app.core import gate as g, hidden\nfrom app.ns.deep import dig\nimport app.core.gate\nimport app.core.missing\ndef test_ask():\n    PublicGate()\n    PublicGate.ask()\n    open_gate()\n    g.hidden()\n    app.core.gate.open_gate()\n    dig()\n    json.dumps(1)\n    requests.get(1)\n",
+    "native/rust/Cargo.toml": "[workspace]\nmembers = [\"crates/*\"]\n",
+    "native/rust/crates/dsi-cli/Cargo.toml": "[package]\nname = \"dsi-cli\"\n[[bin]]\nname = \"dsi\"\npath = \"src/start.rs\"\n",
+    "native/rust/crates/dsi-cli/src/start.rs": "fn main() { let h = dsi_fin::health(); serde::go(); std::process::exit(0) }\n",
+    "native/rust/crates/dsi-fin/Cargo.toml": "[package]\nname = \"dsi-fin\"\n",
+    "native/rust/crates/dsi-fin/src/lib.rs": "pub mod risk;\nmod util;\npub use risk::{health, Health};\npub use util::round;\n",
+    "native/rust/crates/dsi-fin/src/risk.rs": "mod parts;\nuse crate::round;\nuse parts::*;\npub struct Health;\nimpl Health {\n    pub fn new() -> Self { Health }\n}\npub fn health() { round(); piece(); Health::new(); }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    fn set_up() {}\n    #[test]\n    fn is_healthy() { set_up(); health(); }\n}\n",
+    "native/rust/crates/dsi-fin/src/risk/parts.rs": "pub fn piece() { super::super::util::round(); }\n",
+    "native/rust/crates/dsi-fin/src/util.rs": "pub fn round() {}\n#[macro_export]\nmacro_rules! exact { () => {} }\n",
+    "native/rust/crates/dsi-fin/tests/common/mod.rs": "pub fn ready() {}\n",
+    "native/rust/crates/dsi-fin/tests/fin.rs": "mod common;\nuse dsi_fin::{exact, health, risk, Health};\n#[test]\nfn end_to_end() {\n    common::ready();\n    health();\n    risk::health();\n    Health::new();\n    Health::default();\n    exact!();\n}\n"
+   },
+   "commit": "0f32e48445cc0e24ec570a1c6a9d498a9adf005f",
+   "index": {
+    "commit": "0f32e48445cc0e24ec570a1c6a9d498a9adf005f",
+    "edges": [
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 210,
+       "end_line": 9,
+       "line": 9,
+       "start": 198
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 247,
+       "end_line": 11,
+       "line": 11,
+       "start": 236
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 302,
+       "end_line": 14,
+       "line": 14,
+       "start": 297
+      },
+      "to": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-cli/src/start.rs",
+       "symbol": "main"
+      },
+      "source": "native/rust/crates/dsi-cli/src/start.rs",
+      "span": {
+       "end": 37,
+       "end_line": 1,
+       "line": 1,
+       "start": 20
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 148,
+       "end_line": 8,
+       "line": 8,
+       "start": 141
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": "piece"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 139,
+       "end_line": 8,
+       "line": 8,
+       "start": 132
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.is_healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 281,
+       "end_line": 14,
+       "line": 14,
+       "start": 273
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": "piece"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+      "span": {
+       "end": 44,
+       "end_line": 1,
+       "line": 1,
+       "start": 17
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 2,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 115,
+       "end_line": 6,
+       "line": 6,
+       "start": 107
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 101,
+       "end_line": 5,
+       "line": 5,
+       "start": 86
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/common/mod.rs",
+       "symbol": "ready"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_local",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "source": "native/app/app/core/gate.py",
+      "span": {
+       "end": 128,
+       "end_line": 7,
+       "line": 7,
+       "start": 122
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_local",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.is_healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 271,
+       "end_line": 14,
+       "line": 14,
+       "start": 263
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.set_up"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.ask"
+      },
+      "source": "native/app/app/core/gate.py",
+      "span": {
+       "end": 68,
+       "end_line": 4,
+       "line": 4,
+       "start": 56
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.check"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "source": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 86,
+       "end_line": 4,
+       "line": 4,
+       "start": 70
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 231,
+       "end_line": 10,
+       "line": 10,
+       "start": 215
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.ask"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 262,
+       "end_line": 12,
+       "line": 12,
+       "start": 252
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "hidden"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 292,
+       "end_line": 13,
+       "line": 13,
+       "start": 267
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 163,
+       "end_line": 8,
+       "line": 8,
+       "start": 150
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health.new"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 154,
+       "end_line": 8,
+       "line": 8,
+       "start": 141
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health.new"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/conftest.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/conftest.py",
+      "span": {
+       "end": 10,
+       "end_line": 1,
+       "line": 1,
+       "start": 7
+      },
+      "to": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 2,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 53,
+       "end_line": 3,
+       "line": 3,
+       "start": 47
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 45,
+       "end_line": 3,
+       "line": 3,
+       "start": 39
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 2,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 45,
+       "end_line": 3,
+       "line": 3,
+       "start": 39
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 75,
+       "end_line": 4,
+       "line": 4,
+       "start": 64
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 75,
+       "end_line": 4,
+       "line": 4,
+       "start": 64
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 41,
+       "end_line": 3,
+       "line": 3,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 53,
+       "end_line": 2,
+       "line": 2,
+       "start": 47
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 3,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/__init__.py",
+      "span": {
+       "end": 61,
+       "end_line": 2,
+       "line": 2,
+       "start": 42
+      },
+      "to": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/__init__.py",
+      "span": {
+       "end": 41,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/__init__.py",
+      "span": {
+       "end": 41,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 33,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 33,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 33,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "source": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 23,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "source": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 23,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 13,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 23,
+       "end_line": 2,
+       "line": 2,
+       "start": 14
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 10,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 27,
+       "end_line": 2,
+       "line": 2,
+       "start": 15
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 27,
+       "end_line": 2,
+       "line": 2,
+       "start": 15
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 11,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/common/mod.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 210,
+       "end_line": 9,
+       "line": 9,
+       "start": 198
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 231,
+       "end_line": 10,
+       "line": 10,
+       "start": 215
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "hidden"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 262,
+       "end_line": 12,
+       "line": 12,
+       "start": 252
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 2,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 247,
+       "end_line": 11,
+       "line": 11,
+       "start": 236
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 302,
+       "end_line": 14,
+       "line": 14,
+       "start": 297
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health.new"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 154,
+       "end_line": 8,
+       "line": 8,
+       "start": 141
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 281,
+       "end_line": 14,
+       "line": 14,
+       "start": 273
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.is_healthy"
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 115,
+       "end_line": 6,
+       "line": 6,
+       "start": 107
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/conftest.py",
+      "span": {
+       "end": 10,
+       "end_line": 1,
+       "line": 1,
+       "start": 7
+      },
+      "to": {
+       "path": "native/app/tests/conftest.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 53,
+       "end_line": 2,
+       "line": 2,
+       "start": 47
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "health"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "use_local",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 73,
+       "end_line": 5,
+       "line": 5,
+       "start": 67
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "type": "uses"
+     }
+    ],
+    "excluded": [
+     {
+      "path": "native/app/evals/cases.py",
+      "reason": "restricted-heldout"
+     }
+    ],
+    "extractor": {
+     "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+     "evaluation": "f18be0705903891db2e0e62476967e1c0098f8981d908f0985546be48f91c239",
+     "js": {
+      "name": "dsi-tree-sitter",
+      "version": "2+core-0.25.0+javascript-0.25.0+typescript-0.23.2+python-0.25.0+rust-0.24.2"
+     },
+     "name": "dsi-index",
+     "version": "4"
+    },
+    "files": {
+     "native/app/app/__init__.py": {
+      "blob": "2682f769c7ca42489d2e229f6dc96e5265988810",
+      "bytes": 62,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/core/__init__.py": {
+      "blob": "2f92d33581602b616ed261614734ff7976959295",
+      "bytes": 66,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/core/gate.py": {
+      "blob": "6d2f77187f4bdc4ed6102d92ccaedba523faec8f",
+      "bytes": 147,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/ns/deep.py": {
+      "blob": "57967e16365a6180b581f05eba41547ab88fc222",
+      "bytes": 87,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/ns/user.py": {
+      "blob": "4f62bddeee619edef776afb1b00499776477e1e9",
+      "bytes": 32,
+      "errors": [],
+      "language": "python",
+      "member_calls": {
+       "close": 1
+      },
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 1
+     },
+     "native/app/pyproject.toml": {
+      "blob": "7e936bc9b664034b7605fc4e32cdf7ab4c02f7e3",
+      "bytes": 23,
+      "errors": [],
+      "language": null,
+      "module": null,
+      "role": null,
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/tests/conftest.py": {
+      "blob": "555f68378e902c552d0659c71d1f5021928a305c",
+      "bytes": 11,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "test",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/tests/test_gate.py": {
+      "blob": "64e84004e35750cd5e6d2ab20e628d1b01f9dda9",
+      "bytes": 341,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "test",
+      "tests": 1,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/Cargo.toml": {
+      "blob": "c66a4d73cae96e18ea875e36ac5513a88baddd1f",
+      "bytes": 35,
+      "errors": [],
+      "language": "cargo",
+      "module": null,
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-cli/Cargo.toml": {
+      "blob": "edea0ec714265365576858df0ccacccc119f690e",
+      "bytes": 70,
+      "errors": [],
+      "language": "cargo",
+      "module": null,
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-cli/src/start.rs": {
+      "blob": "cd39f1d44e9355b0e9f74fe108dd530385ff5183",
+      "bytes": 76,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/Cargo.toml": {
+      "blob": "103a445bf8aeb9ca0fefd44dbd029839a4d141b9",
+      "bytes": 27,
+      "errors": [],
+      "language": "cargo",
+      "module": null,
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/lib.rs": {
+      "blob": "0f451819fcb74bde19d1143681aa87606c695b20",
+      "bytes": 77,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/risk.rs": {
+      "blob": "0103efd088aa09017dad390686f485b548fc0a1e",
+      "bytes": 287,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 1,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/risk/parts.rs": {
+      "blob": "99ddac16aad70a3d676d2158a58709ffff25c19c",
+      "bytes": 48,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/util.rs": {
+      "blob": "67053c7122eb71e4ff1c2f39951f032f28f4f423",
+      "bytes": 66,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/tests/common/mod.rs": {
+      "blob": "3b2e2cb954c8acb7e881e2ac2caa5c7b5ce8deef",
+      "bytes": 18,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "test",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/tests/fin.rs": {
+      "blob": "9bfc3b421287b39dc2f092035a9538a7e28a37f6",
+      "bytes": 195,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "test",
+      "tests": 1,
+      "unresolved_member_calls": 0
+     }
+    },
+    "policy_digest": "6a5293c54ba69ad2322dec55a59d53ee221d1657d2ea9efe3a1ad49f067318f5",
+    "repo": "example/app",
+    "routes": [],
+    "schema": "dsi.code-index.v1",
+    "symbols": [
+     {
+      "exported": false,
+      "kind": "variable",
+      "name": "__all__",
+      "path": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 65,
+       "end_line": 2,
+       "line": 2,
+       "start": 34
+      }
+     },
+     {
+      "exported": true,
+      "kind": "variable",
+      "name": "LIMIT",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 9,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "class",
+      "name": "Gate",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 93,
+       "end_line": 5,
+       "line": 2,
+       "start": 10
+      }
+     },
+     {
+      "exported": true,
+      "kind": "method",
+      "name": "Gate.ask",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 68,
+       "end_line": 4,
+       "line": 3,
+       "start": 26
+      }
+     },
+     {
+      "exported": true,
+      "kind": "method",
+      "name": "Gate.check",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 93,
+       "end_line": 5,
+       "line": 5,
+       "start": 73
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "open_gate",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 128,
+       "end_line": 7,
+       "line": 6,
+       "start": 94
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "hidden",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 146,
+       "end_line": 8,
+       "line": 8,
+       "start": 129
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "dig",
+      "path": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 86,
+       "end_line": 4,
+       "line": 3,
+       "start": 48
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "use",
+      "path": "native/app/app/ns/user.py",
+      "span": {
+       "end": 31,
+       "end_line": 2,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "test_ask",
+      "path": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 340,
+       "end_line": 16,
+       "line": 8,
+       "start": 178
+      }
+     },
+     {
+      "exported": true,
+      "kind": "crate",
+      "name": "dsi-cli",
+      "path": "native/rust/crates/dsi-cli/Cargo.toml",
+      "span": {
+       "end": 26,
+       "end_line": 2,
+       "line": 2,
+       "start": 10
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "main",
+      "path": "native/rust/crates/dsi-cli/src/start.rs",
+      "span": {
+       "end": 75,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "crate",
+      "name": "dsi-fin",
+      "path": "native/rust/crates/dsi-fin/Cargo.toml",
+      "span": {
+       "end": 26,
+       "end_line": 2,
+       "line": 2,
+       "start": 10
+      }
+     },
+     {
+      "exported": true,
+      "kind": "struct",
+      "name": "Health",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 61,
+       "end_line": 4,
+       "line": 4,
+       "start": 43
+      }
+     },
+     {
+      "exported": true,
+      "kind": "method",
+      "name": "Health.new",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 111,
+       "end_line": 6,
+       "line": 6,
+       "start": 80
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "health",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 166,
+       "end_line": 8,
+       "line": 8,
+       "start": 114
+      }
+     },
+     {
+      "exported": false,
+      "kind": "module",
+      "name": "tests",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 286,
+       "end_line": 15,
+       "line": 10,
+       "start": 180
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "tests.set_up",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 228,
+       "end_line": 12,
+       "line": 12,
+       "start": 214
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "tests.is_healthy",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 284,
+       "end_line": 14,
+       "line": 14,
+       "start": 245
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "piece",
+      "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+      "span": {
+       "end": 47,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "round",
+      "path": "native/rust/crates/dsi-fin/src/util.rs",
+      "span": {
+       "end": 17,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "macro",
+      "name": "exact!",
+      "path": "native/rust/crates/dsi-fin/src/util.rs",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 34
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "ready",
+      "path": "native/rust/crates/dsi-fin/tests/common/mod.rs",
+      "span": {
+       "end": 17,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "end_to_end",
+      "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 194,
+       "end_line": 11,
+       "line": 4,
+       "start": 64
+      }
+     }
+    ],
+    "tables": [],
+    "unresolved": [
+     {
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "reason": "no-such-export",
+      "span": {
+       "end": 47,
+       "end_line": 2,
+       "line": 2,
+       "start": 24
+      },
+      "target": "....nothing",
+      "type": "imports"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "reason": "no-such-export",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "target": "app.core.hidden",
+      "type": "imports"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "reason": "not-found",
+      "span": {
+       "end": 177,
+       "end_line": 7,
+       "line": 7,
+       "start": 161
+      },
+      "target": "app.core.missing",
+      "type": "imports"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "reason": "macro-not-expanded",
+      "span": {
+       "end": 191,
+       "end_line": 10,
+       "line": 10,
+       "start": 183
+      },
+      "target": "exact!",
+      "type": "calls"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "reason": "no-such-member",
+      "span": {
+       "end": 177,
+       "end_line": 9,
+       "line": 9,
+       "start": 160
+      },
+      "target": "Health::default",
+      "type": "calls"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "reason": "no-such-export",
+      "span": {
+       "end": 31,
+       "end_line": 2,
+       "line": 2,
+       "start": 26
+      },
+      "target": "dsi_fin::exact",
+      "type": "imports"
+     }
+    ]
+   },
+   "facts": {
+    "native/app/app/__init__.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "Gate",
+         "local": "PublicGate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 41,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": ".core.gate"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "*"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 61,
+        "end_line": 2,
+        "line": 2,
+        "start": 42
+       },
+       "specifier": ".core"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/core/__init__.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "Gate",
+         "local": "Gate"
+        },
+        {
+         "imported": "open_gate",
+         "local": "open_gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 33,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": ".gate"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": false,
+       "kind": "variable",
+       "name": "__all__",
+       "span": {
+        "end": 65,
+        "end_line": 2,
+        "line": 2,
+        "start": 34
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/core/gate.py": {
+     "calls": [
+      {
+       "callee": [
+        "Gate",
+        "check"
+       ],
+       "count": 1,
+       "from": "Gate.ask",
+       "span": {
+        "end": 68,
+        "end_line": 4,
+        "line": 4,
+        "start": 56
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Gate"
+       ],
+       "count": 1,
+       "from": "open_gate",
+       "span": {
+        "end": 128,
+        "end_line": 7,
+        "line": 7,
+        "start": 122
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "variable",
+       "name": "LIMIT",
+       "span": {
+        "end": 9,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      },
+      {
+       "exported": true,
+       "kind": "class",
+       "name": "Gate",
+       "span": {
+        "end": 93,
+        "end_line": 5,
+        "line": 2,
+        "start": 10
+       }
+      },
+      {
+       "exported": true,
+       "kind": "method",
+       "name": "Gate.ask",
+       "span": {
+        "end": 68,
+        "end_line": 4,
+        "line": 3,
+        "start": 26
+       }
+      },
+      {
+       "exported": true,
+       "kind": "method",
+       "name": "Gate.check",
+       "span": {
+        "end": 93,
+        "end_line": 5,
+        "line": 5,
+        "start": 73
+       }
+      },
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "open_gate",
+       "span": {
+        "end": 128,
+        "end_line": 7,
+        "line": 6,
+        "start": 94
+       }
+      },
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "hidden",
+       "span": {
+        "end": 146,
+        "end_line": 8,
+        "line": 8,
+        "start": 129
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/ns/deep.py": {
+     "calls": [
+      {
+       "callee": [
+        "gate",
+        "open_gate"
+       ],
+       "count": 1,
+       "from": "dig",
+       "span": {
+        "end": 86,
+        "end_line": 4,
+        "line": 4,
+        "start": 70
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "gate",
+         "local": "gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 23,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "..core"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "nothing",
+         "local": "nothing"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 47,
+        "end_line": 2,
+        "line": 2,
+        "start": 24
+       },
+       "specifier": "..."
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "dig",
+       "span": {
+        "end": 86,
+        "end_line": 4,
+        "line": 3,
+        "start": 48
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/ns/user.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "python",
+     "member_calls": {
+      "close": 1
+     },
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "use",
+       "span": {
+        "end": 31,
+        "end_line": 2,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 1,
+     "uses": []
+    },
+    "native/app/tests/conftest.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "app"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 10,
+        "end_line": 1,
+        "line": 1,
+        "start": 7
+       },
+       "specifier": "app"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/tests/test_gate.py": {
+     "calls": [
+      {
+       "callee": [
+        "PublicGate"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 210,
+        "end_line": 9,
+        "line": 9,
+        "start": 198
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "PublicGate",
+        "ask"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 231,
+        "end_line": 10,
+        "line": 10,
+        "start": 215
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "open_gate"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 247,
+        "end_line": 11,
+        "line": 11,
+        "start": 236
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "g",
+        "hidden"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 262,
+        "end_line": 12,
+        "line": 12,
+        "start": 252
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "app.core.gate",
+        "open_gate"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 292,
+        "end_line": 13,
+        "line": 13,
+        "start": 267
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "dig"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 302,
+        "end_line": 14,
+        "line": 14,
+        "start": 297
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "json",
+        "dumps"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 320,
+        "end_line": 15,
+        "line": 15,
+        "start": 307
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "requests",
+        "get"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 340,
+        "end_line": 16,
+        "line": 16,
+        "start": 325
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "json"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 11,
+        "end_line": 1,
+        "line": 1,
+        "start": 7
+       },
+       "specifier": "json"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "requests"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 27,
+        "end_line": 2,
+        "line": 2,
+        "start": 19
+       },
+       "specifier": "requests"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "PublicGate",
+         "local": "PublicGate"
+        },
+        {
+         "imported": "open_gate",
+         "local": "open_gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 65,
+        "end_line": 3,
+        "line": 3,
+        "start": 28
+       },
+       "specifier": "app"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "gate",
+         "local": "g"
+        },
+        {
+         "imported": "hidden",
+         "local": "hidden"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 104,
+        "end_line": 4,
+        "line": 4,
+        "start": 66
+       },
+       "specifier": "app.core"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "dig",
+         "local": "dig"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 132,
+        "end_line": 5,
+        "line": 5,
+        "start": 105
+       },
+       "specifier": "app.ns.deep"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "app.core.gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 153,
+        "end_line": 6,
+        "line": 6,
+        "start": 140
+       },
+       "specifier": "app.core.gate"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "app.core.missing"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 177,
+        "end_line": 7,
+        "line": 7,
+        "start": 161
+       },
+       "specifier": "app.core.missing"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "test_ask",
+       "span": {
+        "end": 340,
+        "end_line": 16,
+        "line": 8,
+        "start": 178
+       }
+      }
+     ],
+     "tests": [
+      {
+       "span": {
+        "end": 340,
+        "end_line": 16,
+        "line": 8,
+        "start": 178
+       },
+       "title": "test_ask"
+      }
+     ],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/Cargo.toml": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "cargo",
+     "module": null,
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-cli/Cargo.toml": {
+     "calls": [],
+     "crate": {
+      "library": "src/lib.rs",
+      "name": "dsi_cli",
+      "roots": [
+       "src/start.rs"
+      ]
+     },
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "cargo",
+     "module": null,
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "crate",
+       "name": "dsi-cli",
+       "span": {
+        "end": 26,
+        "end_line": 2,
+        "line": 2,
+        "start": 10
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-cli/src/start.rs": {
+     "calls": [
+      {
+       "callee": [
+        "dsi_fin::health"
+       ],
+       "count": 1,
+       "from": "main",
+       "span": {
+        "end": 37,
+        "end_line": 1,
+        "line": 1,
+        "start": 20
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "serde::go"
+       ],
+       "count": 1,
+       "from": "main",
+       "span": {
+        "end": 50,
+        "end_line": 1,
+        "line": 1,
+        "start": 39
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "std::process::exit"
+       ],
+       "count": 1,
+       "from": "main",
+       "span": {
+        "end": 73,
+        "end_line": 1,
+        "line": 1,
+        "start": 52
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "main",
+       "span": {
+        "end": 75,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/Cargo.toml": {
+     "calls": [],
+     "crate": {
+      "library": "src/lib.rs",
+      "name": "dsi_fin",
+      "roots": []
+     },
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "cargo",
+     "module": null,
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "crate",
+       "name": "dsi-fin",
+       "span": {
+        "end": 26,
+        "end_line": 2,
+        "line": 2,
+        "start": 10
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/src/lib.rs": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "risk"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 13,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "risk"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "util"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 23,
+        "end_line": 2,
+        "line": 2,
+        "start": 14
+       },
+       "specifier": "util"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "health",
+         "local": "health"
+        }
+       ],
+       "kind": "reexport",
+       "span": {
+        "end": 45,
+        "end_line": 3,
+        "line": 3,
+        "start": 39
+       },
+       "specifier": "risk::health"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "Health",
+         "local": "Health"
+        }
+       ],
+       "kind": "reexport",
+       "span": {
+        "end": 53,
+        "end_line": 3,
+        "line": 3,
+        "start": 47
+       },
+       "specifier": "risk::Health"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "round",
+         "local": "round"
+        }
+       ],
+       "kind": "reexport",
+       "span": {
+        "end": 75,
+        "end_line": 4,
+        "line": 4,
+        "start": 64
+       },
+       "specifier": "util::round"
+      }
+     ],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/src/risk.rs": {
+     "calls": [
+      {
+       "callee": [
+        "round"
+       ],
+       "count": 1,
+       "from": "health",
+       "span": {
+        "end": 139,
+        "end_line": 8,
+        "line": 8,
+        "start": 132
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "piece"
+       ],
+       "count": 1,
+       "from": "health",
+       "span": {
+        "end": 148,
+        "end_line": 8,
+        "line": 8,
+        "start": 141
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Health::new"
+       ],
+       "count": 1,
+       "from": "health",
+       "span": {
+        "end": 163,
+        "end_line": 8,
+        "line": 8,
+        "start": 150
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "set_up"
+       ],
+       "count": 1,
+       "from": "tests.is_healthy",
+       "span": {
+        "end": 271,
+        "end_line": 14,
+        "line": 14,
+        "start": 263
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "health"
+       ],
+       "count": 1,
+       "from": "tests.is_healthy",
+       "span": {
+        "end": 281,
+        "end_line": 14,
+        "line": 14,
+        "start": 273
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "parts"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 10,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "parts"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "round",
+         "local": "round"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 27,
+        "end_line": 2,
+        "line": 2,
+        "start": 15
+       },
+       "specifier": "crate::round"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "*"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 41,
+        "end_line": 3,
+        "line": 3,
+        "start": 33
+       },
+       "specifier": "parts"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "*"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 208,
+        "end_line": 11,
+        "line": 11,
+        "start": 200
+       },
+       "specifier": "super"
+      }
+     ],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "struct",
+       "name": "Health",
+       "span": {
+        "end": 61,
+        "end_line": 4,
+        "line": 4,
+        "start": 43
+       }
+      },
+      {
+       "exported": true,
+       "kind": "method",
+       "name": "Health.new",
+       "span": {
+        "end": 111,
+        "end_line": 6,
+        "line": 6,
+        "start": 80
+       }
+      },
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "health",
+       "span": {
+        "end": 166,
+        "end_line": 8,
+        "line": 8,
+        "start": 114
+       }
+      },
+      {
+       "exported": false,
+       "kind": "module",
+       "name": "tests",
+       "span": {
+        "end": 286,
+        "end_line": 15,
+        "line": 10,
+        "start": 180
+       }
+      },
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "tests.set_up",
+       "span": {
+        "end": 228,
+        "end_line": 12,
+        "line": 12,
+        "start": 214
+       }
+      },
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "tests.is_healthy",
+       "span": {
+        "end": 284,
+        "end_line": 14,
+        "line": 14,
+        "start": 245
+       }
+      }
+     ],
+     "tests": [
+      {
+       "span": {
+        "end": 284,
+        "end_line": 14,
+        "line": 14,
+        "start": 245
+       },
+       "title": "tests.is_healthy"
+      }
+     ],
+     "unresolved_member_calls": 0,
+     "uses": [
+      {
+       "from": null,
+       "name": "Health",
+       "span": {
+        "end": 73,
+        "end_line": 5,
+        "line": 5,
+        "start": 67
+       }
+      }
+     ]
+    },
+    "native/rust/crates/dsi-fin/src/risk/parts.rs": {
+     "calls": [
+      {
+       "callee": [
+        "super::super::util::round"
+       ],
+       "count": 1,
+       "from": "piece",
+       "span": {
+        "end": 44,
+        "end_line": 1,
+        "line": 1,
+        "start": 17
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "piece",
+       "span": {
+        "end": 47,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/src/util.rs": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "round",
+       "span": {
+        "end": 17,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      },
+      {
+       "exported": true,
+       "kind": "macro",
+       "name": "exact!",
+       "span": {
+        "end": 65,
+        "end_line": 3,
+        "line": 3,
+        "start": 34
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/tests/common/mod.rs": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "ready",
+       "span": {
+        "end": 17,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/tests/fin.rs": {
+     "calls": [
+      {
+       "callee": [
+        "common::ready"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 101,
+        "end_line": 5,
+        "line": 5,
+        "start": 86
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "health"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 115,
+        "end_line": 6,
+        "line": 6,
+        "start": 107
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "risk::health"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 135,
+        "end_line": 7,
+        "line": 7,
+        "start": 121
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Health::new"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 154,
+        "end_line": 8,
+        "line": 8,
+        "start": 141
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Health::default"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 177,
+        "end_line": 9,
+        "line": 9,
+        "start": 160
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "exact!"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 191,
+        "end_line": 10,
+        "line": 10,
+        "start": 183
+       },
+       "status": "macro"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "common"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 11,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "common"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "exact",
+         "local": "exact"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 31,
+        "end_line": 2,
+        "line": 2,
+        "start": 26
+       },
+       "specifier": "dsi_fin::exact"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "health",
+         "local": "health"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 39,
+        "end_line": 2,
+        "line": 2,
+        "start": 33
+       },
+       "specifier": "dsi_fin::health"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "risk",
+         "local": "risk"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 45,
+        "end_line": 2,
+        "line": 2,
+        "start": 41
+       },
+       "specifier": "dsi_fin::risk"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "Health",
+         "local": "Health"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 53,
+        "end_line": 2,
+        "line": 2,
+        "start": 47
+       },
+       "specifier": "dsi_fin::Health"
+      }
+     ],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "end_to_end",
+       "span": {
+        "end": 194,
+        "end_line": 11,
+        "line": 4,
+        "start": 64
+       }
+      }
+     ],
+     "tests": [
+      {
+       "span": {
+        "end": 194,
+        "end_line": 11,
+        "line": 4,
+        "start": 64
+       },
+       "title": "end_to_end"
+      }
+     ],
+     "unresolved_member_calls": 0,
+     "uses": []
+    }
+   }
+  },
+  {
+   "files": {
+    "native/rust/crates/dsi-fin/src/lib.rs": "pub mod risk;\nmod util;\npub use risk::{healthy as health, Health};\npub use util::round;\n",
+    "native/rust/crates/dsi-fin/src/risk.rs": "mod parts;\nuse crate::round;\nuse parts::*;\npub struct Health;\nimpl Health {\n    pub fn new() -> Self { Health }\n}\npub fn healthy() { round(); piece(); Health::new(); }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    fn set_up() {}\n    #[test]\n    fn is_healthy() { set_up(); healthy(); }\n}\n"
+   },
+   "commit": "a629c3e0a0447784d7a0a6922b72740fb046dc68",
+   "index": {
+    "commit": "a629c3e0a0447784d7a0a6922b72740fb046dc68",
+    "edges": [
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 210,
+       "end_line": 9,
+       "line": 9,
+       "start": 198
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 247,
+       "end_line": 11,
+       "line": 11,
+       "start": 236
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 302,
+       "end_line": 14,
+       "line": 14,
+       "start": 297
+      },
+      "to": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-cli/src/start.rs",
+       "symbol": "main"
+      },
+      "source": "native/rust/crates/dsi-cli/src/start.rs",
+      "span": {
+       "end": 37,
+       "end_line": 1,
+       "line": 1,
+       "start": 20
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 149,
+       "end_line": 8,
+       "line": 8,
+       "start": 142
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": "piece"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 140,
+       "end_line": 8,
+       "line": 8,
+       "start": 133
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.is_healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 283,
+       "end_line": 14,
+       "line": 14,
+       "start": 274
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": "piece"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+      "span": {
+       "end": 44,
+       "end_line": 1,
+       "line": 1,
+       "start": 17
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 115,
+       "end_line": 6,
+       "line": 6,
+       "start": 107
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_import",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 101,
+       "end_line": 5,
+       "line": 5,
+       "start": 86
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/common/mod.rs",
+       "symbol": "ready"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_local",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "source": "native/app/app/core/gate.py",
+      "span": {
+       "end": 128,
+       "end_line": 7,
+       "line": 7,
+       "start": 122
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_local",
+      "confidence": 0.95,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.is_healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 272,
+       "end_line": 14,
+       "line": 14,
+       "start": 264
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.set_up"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.ask"
+      },
+      "source": "native/app/app/core/gate.py",
+      "span": {
+       "end": 68,
+       "end_line": 4,
+       "line": 4,
+       "start": 56
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.check"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "source": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 86,
+       "end_line": 4,
+       "line": 4,
+       "start": 70
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 231,
+       "end_line": 10,
+       "line": 10,
+       "start": 215
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.ask"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 262,
+       "end_line": 12,
+       "line": 12,
+       "start": 252
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "hidden"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": "test_ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 292,
+       "end_line": 13,
+       "line": 13,
+       "start": 267
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 164,
+       "end_line": 8,
+       "line": 8,
+       "start": 151
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health.new"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "call_member",
+      "confidence": 0.85,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 154,
+       "end_line": 8,
+       "line": 8,
+       "start": 141
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health.new"
+      },
+      "type": "calls"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/conftest.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/conftest.py",
+      "span": {
+       "end": 10,
+       "end_line": 1,
+       "line": 1,
+       "start": 7
+      },
+      "to": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 2,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 64,
+       "end_line": 3,
+       "line": 3,
+       "start": 58
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 56,
+       "end_line": 3,
+       "line": 3,
+       "start": 39
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 2,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 56,
+       "end_line": 3,
+       "line": 3,
+       "start": 39
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 86,
+       "end_line": 4,
+       "line": 4,
+       "start": 75
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 86,
+       "end_line": 4,
+       "line": 4,
+       "start": 75
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 41,
+       "end_line": 3,
+       "line": 3,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 53,
+       "end_line": 2,
+       "line": 2,
+       "start": 47
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_probed",
+      "confidence": 0.9,
+      "count": 3,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/__init__.py",
+      "span": {
+       "end": 61,
+       "end_line": 2,
+       "line": 2,
+       "start": 42
+      },
+      "to": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/__init__.py",
+      "span": {
+       "end": 41,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/__init__.py",
+      "span": {
+       "end": 41,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 33,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 33,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 33,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "source": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 23,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "source": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 23,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 13,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/lib.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/lib.rs",
+      "span": {
+       "end": 23,
+       "end_line": 2,
+       "line": 2,
+       "start": 14
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 10,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 27,
+       "end_line": 2,
+       "line": 2,
+       "start": 15
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": "round"
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 27,
+       "end_line": 2,
+       "line": 2,
+       "start": 15
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/util.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "import_static",
+      "confidence": 1,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 11,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/common/mod.rs",
+       "symbol": null
+      },
+      "type": "imports"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 210,
+       "end_line": 9,
+       "line": 9,
+       "start": 198
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate.ask"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 231,
+       "end_line": 10,
+       "line": 10,
+       "start": 215
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "hidden"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 262,
+       "end_line": 12,
+       "line": 12,
+       "start": 252
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 2,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 247,
+       "end_line": 11,
+       "line": 11,
+       "start": 236
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 302,
+       "end_line": 14,
+       "line": 14,
+       "start": 297
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health.new"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 154,
+       "end_line": 8,
+       "line": 8,
+       "start": 141
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 283,
+       "end_line": 14,
+       "line": 14,
+       "start": 274
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "tests.is_healthy"
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_call",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 115,
+       "end_line": 6,
+       "line": 6,
+       "start": 107
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/conftest.py",
+      "span": {
+       "end": 10,
+       "end_line": 1,
+       "line": 1,
+       "start": 7
+      },
+      "to": {
+       "path": "native/app/tests/conftest.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/__init__.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "Gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": "open_gate"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 28
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/core/gate.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": "dig"
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "source": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 132,
+       "end_line": 5,
+       "line": 5,
+       "start": 105
+      },
+      "to": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 53,
+       "end_line": 2,
+       "line": 2,
+       "start": 47
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "healthy"
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "test_import",
+      "confidence": 0.7,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 39,
+       "end_line": 2,
+       "line": 2,
+       "start": 33
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "type": "tested-by"
+     },
+     {
+      "basis": "use_local",
+      "confidence": 0.9,
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": null
+      },
+      "source": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 73,
+       "end_line": 5,
+       "line": 5,
+       "start": 67
+      },
+      "to": {
+       "path": "native/rust/crates/dsi-fin/src/risk.rs",
+       "symbol": "Health"
+      },
+      "type": "uses"
+     }
+    ],
+    "excluded": [
+     {
+      "path": "native/app/evals/cases.py",
+      "reason": "restricted-heldout"
+     }
+    ],
+    "extractor": {
+     "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+     "evaluation": "f18be0705903891db2e0e62476967e1c0098f8981d908f0985546be48f91c239",
+     "js": {
+      "name": "dsi-tree-sitter",
+      "version": "2+core-0.25.0+javascript-0.25.0+typescript-0.23.2+python-0.25.0+rust-0.24.2"
+     },
+     "name": "dsi-index",
+     "version": "4"
+    },
+    "files": {
+     "native/app/app/__init__.py": {
+      "blob": "2682f769c7ca42489d2e229f6dc96e5265988810",
+      "bytes": 62,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/core/__init__.py": {
+      "blob": "2f92d33581602b616ed261614734ff7976959295",
+      "bytes": 66,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/core/gate.py": {
+      "blob": "6d2f77187f4bdc4ed6102d92ccaedba523faec8f",
+      "bytes": 147,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/ns/deep.py": {
+      "blob": "57967e16365a6180b581f05eba41547ab88fc222",
+      "bytes": 87,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/app/ns/user.py": {
+      "blob": "4f62bddeee619edef776afb1b00499776477e1e9",
+      "bytes": 32,
+      "errors": [],
+      "language": "python",
+      "member_calls": {
+       "close": 1
+      },
+      "module": "python",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 1
+     },
+     "native/app/pyproject.toml": {
+      "blob": "7e936bc9b664034b7605fc4e32cdf7ab4c02f7e3",
+      "bytes": 23,
+      "errors": [],
+      "language": null,
+      "module": null,
+      "role": null,
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/tests/conftest.py": {
+      "blob": "555f68378e902c552d0659c71d1f5021928a305c",
+      "bytes": 11,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "test",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/app/tests/test_gate.py": {
+      "blob": "64e84004e35750cd5e6d2ab20e628d1b01f9dda9",
+      "bytes": 341,
+      "errors": [],
+      "language": "python",
+      "module": "python",
+      "role": "test",
+      "tests": 1,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/Cargo.toml": {
+      "blob": "c66a4d73cae96e18ea875e36ac5513a88baddd1f",
+      "bytes": 35,
+      "errors": [],
+      "language": "cargo",
+      "module": null,
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-cli/Cargo.toml": {
+      "blob": "edea0ec714265365576858df0ccacccc119f690e",
+      "bytes": 70,
+      "errors": [],
+      "language": "cargo",
+      "module": null,
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-cli/src/start.rs": {
+      "blob": "cd39f1d44e9355b0e9f74fe108dd530385ff5183",
+      "bytes": 76,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/Cargo.toml": {
+      "blob": "103a445bf8aeb9ca0fefd44dbd029839a4d141b9",
+      "bytes": 27,
+      "errors": [],
+      "language": "cargo",
+      "module": null,
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/lib.rs": {
+      "blob": "dae43dcfa90ea66bf20e120aeea6866de7eaef18",
+      "bytes": 88,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/risk.rs": {
+      "blob": "04eb13c7aa2416377318b42d8effc5a4eef4c696",
+      "bytes": 289,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 1,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/risk/parts.rs": {
+      "blob": "99ddac16aad70a3d676d2158a58709ffff25c19c",
+      "bytes": 48,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/src/util.rs": {
+      "blob": "67053c7122eb71e4ff1c2f39951f032f28f4f423",
+      "bytes": 66,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "source",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/tests/common/mod.rs": {
+      "blob": "3b2e2cb954c8acb7e881e2ac2caa5c7b5ce8deef",
+      "bytes": 18,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "test",
+      "tests": 0,
+      "unresolved_member_calls": 0
+     },
+     "native/rust/crates/dsi-fin/tests/fin.rs": {
+      "blob": "9bfc3b421287b39dc2f092035a9538a7e28a37f6",
+      "bytes": 195,
+      "errors": [],
+      "language": "rust",
+      "module": "rust",
+      "role": "test",
+      "tests": 1,
+      "unresolved_member_calls": 0
+     }
+    },
+    "policy_digest": "6a5293c54ba69ad2322dec55a59d53ee221d1657d2ea9efe3a1ad49f067318f5",
+    "repo": "example/app",
+    "routes": [],
+    "schema": "dsi.code-index.v1",
+    "symbols": [
+     {
+      "exported": false,
+      "kind": "variable",
+      "name": "__all__",
+      "path": "native/app/app/core/__init__.py",
+      "span": {
+       "end": 65,
+       "end_line": 2,
+       "line": 2,
+       "start": 34
+      }
+     },
+     {
+      "exported": true,
+      "kind": "variable",
+      "name": "LIMIT",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 9,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "class",
+      "name": "Gate",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 93,
+       "end_line": 5,
+       "line": 2,
+       "start": 10
+      }
+     },
+     {
+      "exported": true,
+      "kind": "method",
+      "name": "Gate.ask",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 68,
+       "end_line": 4,
+       "line": 3,
+       "start": 26
+      }
+     },
+     {
+      "exported": true,
+      "kind": "method",
+      "name": "Gate.check",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 93,
+       "end_line": 5,
+       "line": 5,
+       "start": 73
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "open_gate",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 128,
+       "end_line": 7,
+       "line": 6,
+       "start": 94
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "hidden",
+      "path": "native/app/app/core/gate.py",
+      "span": {
+       "end": 146,
+       "end_line": 8,
+       "line": 8,
+       "start": 129
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "dig",
+      "path": "native/app/app/ns/deep.py",
+      "span": {
+       "end": 86,
+       "end_line": 4,
+       "line": 3,
+       "start": 48
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "use",
+      "path": "native/app/app/ns/user.py",
+      "span": {
+       "end": 31,
+       "end_line": 2,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "test_ask",
+      "path": "native/app/tests/test_gate.py",
+      "span": {
+       "end": 340,
+       "end_line": 16,
+       "line": 8,
+       "start": 178
+      }
+     },
+     {
+      "exported": true,
+      "kind": "crate",
+      "name": "dsi-cli",
+      "path": "native/rust/crates/dsi-cli/Cargo.toml",
+      "span": {
+       "end": 26,
+       "end_line": 2,
+       "line": 2,
+       "start": 10
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "main",
+      "path": "native/rust/crates/dsi-cli/src/start.rs",
+      "span": {
+       "end": 75,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "crate",
+      "name": "dsi-fin",
+      "path": "native/rust/crates/dsi-fin/Cargo.toml",
+      "span": {
+       "end": 26,
+       "end_line": 2,
+       "line": 2,
+       "start": 10
+      }
+     },
+     {
+      "exported": true,
+      "kind": "struct",
+      "name": "Health",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 61,
+       "end_line": 4,
+       "line": 4,
+       "start": 43
+      }
+     },
+     {
+      "exported": true,
+      "kind": "method",
+      "name": "Health.new",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 111,
+       "end_line": 6,
+       "line": 6,
+       "start": 80
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "healthy",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 167,
+       "end_line": 8,
+       "line": 8,
+       "start": 114
+      }
+     },
+     {
+      "exported": false,
+      "kind": "module",
+      "name": "tests",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 288,
+       "end_line": 15,
+       "line": 10,
+       "start": 181
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "tests.set_up",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 229,
+       "end_line": 12,
+       "line": 12,
+       "start": 215
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "tests.is_healthy",
+      "path": "native/rust/crates/dsi-fin/src/risk.rs",
+      "span": {
+       "end": 286,
+       "end_line": 14,
+       "line": 14,
+       "start": 246
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "piece",
+      "path": "native/rust/crates/dsi-fin/src/risk/parts.rs",
+      "span": {
+       "end": 47,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "round",
+      "path": "native/rust/crates/dsi-fin/src/util.rs",
+      "span": {
+       "end": 17,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": true,
+      "kind": "macro",
+      "name": "exact!",
+      "path": "native/rust/crates/dsi-fin/src/util.rs",
+      "span": {
+       "end": 65,
+       "end_line": 3,
+       "line": 3,
+       "start": 34
+      }
+     },
+     {
+      "exported": true,
+      "kind": "function",
+      "name": "ready",
+      "path": "native/rust/crates/dsi-fin/tests/common/mod.rs",
+      "span": {
+       "end": 17,
+       "end_line": 1,
+       "line": 1,
+       "start": 0
+      }
+     },
+     {
+      "exported": false,
+      "kind": "function",
+      "name": "end_to_end",
+      "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+      "span": {
+       "end": 194,
+       "end_line": 11,
+       "line": 4,
+       "start": 64
+      }
+     }
+    ],
+    "tables": [],
+    "unresolved": [
+     {
+      "count": 1,
+      "from": {
+       "path": "native/app/app/ns/deep.py",
+       "symbol": null
+      },
+      "reason": "no-such-export",
+      "span": {
+       "end": 47,
+       "end_line": 2,
+       "line": 2,
+       "start": 24
+      },
+      "target": "....nothing",
+      "type": "imports"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "reason": "no-such-export",
+      "span": {
+       "end": 104,
+       "end_line": 4,
+       "line": 4,
+       "start": 66
+      },
+      "target": "app.core.hidden",
+      "type": "imports"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/app/tests/test_gate.py",
+       "symbol": null
+      },
+      "reason": "not-found",
+      "span": {
+       "end": 177,
+       "end_line": 7,
+       "line": 7,
+       "start": 161
+      },
+      "target": "app.core.missing",
+      "type": "imports"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "reason": "macro-not-expanded",
+      "span": {
+       "end": 191,
+       "end_line": 10,
+       "line": 10,
+       "start": 183
+      },
+      "target": "exact!",
+      "type": "calls"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "reason": "no-such-export",
+      "span": {
+       "end": 135,
+       "end_line": 7,
+       "line": 7,
+       "start": 121
+      },
+      "target": "risk::health",
+      "type": "calls"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": "end_to_end"
+      },
+      "reason": "no-such-member",
+      "span": {
+       "end": 177,
+       "end_line": 9,
+       "line": 9,
+       "start": 160
+      },
+      "target": "Health::default",
+      "type": "calls"
+     },
+     {
+      "count": 1,
+      "from": {
+       "path": "native/rust/crates/dsi-fin/tests/fin.rs",
+       "symbol": null
+      },
+      "reason": "no-such-export",
+      "span": {
+       "end": 31,
+       "end_line": 2,
+       "line": 2,
+       "start": 26
+      },
+      "target": "dsi_fin::exact",
+      "type": "imports"
+     }
+    ]
+   },
+   "facts": {
+    "native/app/app/__init__.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "Gate",
+         "local": "PublicGate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 41,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": ".core.gate"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "*"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 61,
+        "end_line": 2,
+        "line": 2,
+        "start": 42
+       },
+       "specifier": ".core"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/core/__init__.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "Gate",
+         "local": "Gate"
+        },
+        {
+         "imported": "open_gate",
+         "local": "open_gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 33,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": ".gate"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": false,
+       "kind": "variable",
+       "name": "__all__",
+       "span": {
+        "end": 65,
+        "end_line": 2,
+        "line": 2,
+        "start": 34
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/core/gate.py": {
+     "calls": [
+      {
+       "callee": [
+        "Gate",
+        "check"
+       ],
+       "count": 1,
+       "from": "Gate.ask",
+       "span": {
+        "end": 68,
+        "end_line": 4,
+        "line": 4,
+        "start": 56
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Gate"
+       ],
+       "count": 1,
+       "from": "open_gate",
+       "span": {
+        "end": 128,
+        "end_line": 7,
+        "line": 7,
+        "start": 122
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "variable",
+       "name": "LIMIT",
+       "span": {
+        "end": 9,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      },
+      {
+       "exported": true,
+       "kind": "class",
+       "name": "Gate",
+       "span": {
+        "end": 93,
+        "end_line": 5,
+        "line": 2,
+        "start": 10
+       }
+      },
+      {
+       "exported": true,
+       "kind": "method",
+       "name": "Gate.ask",
+       "span": {
+        "end": 68,
+        "end_line": 4,
+        "line": 3,
+        "start": 26
+       }
+      },
+      {
+       "exported": true,
+       "kind": "method",
+       "name": "Gate.check",
+       "span": {
+        "end": 93,
+        "end_line": 5,
+        "line": 5,
+        "start": 73
+       }
+      },
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "open_gate",
+       "span": {
+        "end": 128,
+        "end_line": 7,
+        "line": 6,
+        "start": 94
+       }
+      },
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "hidden",
+       "span": {
+        "end": 146,
+        "end_line": 8,
+        "line": 8,
+        "start": 129
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/ns/deep.py": {
+     "calls": [
+      {
+       "callee": [
+        "gate",
+        "open_gate"
+       ],
+       "count": 1,
+       "from": "dig",
+       "span": {
+        "end": 86,
+        "end_line": 4,
+        "line": 4,
+        "start": 70
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "gate",
+         "local": "gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 23,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "..core"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "nothing",
+         "local": "nothing"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 47,
+        "end_line": 2,
+        "line": 2,
+        "start": 24
+       },
+       "specifier": "..."
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "dig",
+       "span": {
+        "end": 86,
+        "end_line": 4,
+        "line": 3,
+        "start": 48
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/app/ns/user.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "python",
+     "member_calls": {
+      "close": 1
+     },
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "use",
+       "span": {
+        "end": 31,
+        "end_line": 2,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 1,
+     "uses": []
+    },
+    "native/app/tests/conftest.py": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "app"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 10,
+        "end_line": 1,
+        "line": 1,
+        "start": 7
+       },
+       "specifier": "app"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/app/tests/test_gate.py": {
+     "calls": [
+      {
+       "callee": [
+        "PublicGate"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 210,
+        "end_line": 9,
+        "line": 9,
+        "start": 198
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "PublicGate",
+        "ask"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 231,
+        "end_line": 10,
+        "line": 10,
+        "start": 215
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "open_gate"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 247,
+        "end_line": 11,
+        "line": 11,
+        "start": 236
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "g",
+        "hidden"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 262,
+        "end_line": 12,
+        "line": 12,
+        "start": 252
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "app.core.gate",
+        "open_gate"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 292,
+        "end_line": 13,
+        "line": 13,
+        "start": 267
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "dig"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 302,
+        "end_line": 14,
+        "line": 14,
+        "start": 297
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "json",
+        "dumps"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 320,
+        "end_line": 15,
+        "line": 15,
+        "start": 307
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "requests",
+        "get"
+       ],
+       "count": 1,
+       "from": "test_ask",
+       "span": {
+        "end": 340,
+        "end_line": 16,
+        "line": 16,
+        "start": 325
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "json"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 11,
+        "end_line": 1,
+        "line": 1,
+        "start": 7
+       },
+       "specifier": "json"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "requests"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 27,
+        "end_line": 2,
+        "line": 2,
+        "start": 19
+       },
+       "specifier": "requests"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "PublicGate",
+         "local": "PublicGate"
+        },
+        {
+         "imported": "open_gate",
+         "local": "open_gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 65,
+        "end_line": 3,
+        "line": 3,
+        "start": 28
+       },
+       "specifier": "app"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "gate",
+         "local": "g"
+        },
+        {
+         "imported": "hidden",
+         "local": "hidden"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 104,
+        "end_line": 4,
+        "line": 4,
+        "start": 66
+       },
+       "specifier": "app.core"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "dig",
+         "local": "dig"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 132,
+        "end_line": 5,
+        "line": 5,
+        "start": 105
+       },
+       "specifier": "app.ns.deep"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "app.core.gate"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 153,
+        "end_line": 6,
+        "line": 6,
+        "start": 140
+       },
+       "specifier": "app.core.gate"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "app.core.missing"
+        }
+       ],
+       "kind": "static",
+       "span": {
+        "end": 177,
+        "end_line": 7,
+        "line": 7,
+        "start": 161
+       },
+       "specifier": "app.core.missing"
+      }
+     ],
+     "language": "python",
+     "module": "python",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "test_ask",
+       "span": {
+        "end": 340,
+        "end_line": 16,
+        "line": 8,
+        "start": 178
+       }
+      }
+     ],
+     "tests": [
+      {
+       "span": {
+        "end": 340,
+        "end_line": 16,
+        "line": 8,
+        "start": 178
+       },
+       "title": "test_ask"
+      }
+     ],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/Cargo.toml": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "cargo",
+     "module": null,
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-cli/Cargo.toml": {
+     "calls": [],
+     "crate": {
+      "library": "src/lib.rs",
+      "name": "dsi_cli",
+      "roots": [
+       "src/start.rs"
+      ]
+     },
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "cargo",
+     "module": null,
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "crate",
+       "name": "dsi-cli",
+       "span": {
+        "end": 26,
+        "end_line": 2,
+        "line": 2,
+        "start": 10
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-cli/src/start.rs": {
+     "calls": [
+      {
+       "callee": [
+        "dsi_fin::health"
+       ],
+       "count": 1,
+       "from": "main",
+       "span": {
+        "end": 37,
+        "end_line": 1,
+        "line": 1,
+        "start": 20
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "serde::go"
+       ],
+       "count": 1,
+       "from": "main",
+       "span": {
+        "end": 50,
+        "end_line": 1,
+        "line": 1,
+        "start": 39
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "std::process::exit"
+       ],
+       "count": 1,
+       "from": "main",
+       "span": {
+        "end": 73,
+        "end_line": 1,
+        "line": 1,
+        "start": 52
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "main",
+       "span": {
+        "end": 75,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/Cargo.toml": {
+     "calls": [],
+     "crate": {
+      "library": "src/lib.rs",
+      "name": "dsi_fin",
+      "roots": []
+     },
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "cargo",
+     "module": null,
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "crate",
+       "name": "dsi-fin",
+       "span": {
+        "end": 26,
+        "end_line": 2,
+        "line": 2,
+        "start": 10
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/src/lib.rs": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "risk"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 13,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "risk"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "util"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 23,
+        "end_line": 2,
+        "line": 2,
+        "start": 14
+       },
+       "specifier": "util"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "healthy",
+         "local": "health"
+        }
+       ],
+       "kind": "reexport",
+       "span": {
+        "end": 56,
+        "end_line": 3,
+        "line": 3,
+        "start": 39
+       },
+       "specifier": "risk::healthy"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "Health",
+         "local": "Health"
+        }
+       ],
+       "kind": "reexport",
+       "span": {
+        "end": 64,
+        "end_line": 3,
+        "line": 3,
+        "start": 58
+       },
+       "specifier": "risk::Health"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "round",
+         "local": "round"
+        }
+       ],
+       "kind": "reexport",
+       "span": {
+        "end": 86,
+        "end_line": 4,
+        "line": 4,
+        "start": 75
+       },
+       "specifier": "util::round"
+      }
+     ],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/src/risk.rs": {
+     "calls": [
+      {
+       "callee": [
+        "round"
+       ],
+       "count": 1,
+       "from": "healthy",
+       "span": {
+        "end": 140,
+        "end_line": 8,
+        "line": 8,
+        "start": 133
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "piece"
+       ],
+       "count": 1,
+       "from": "healthy",
+       "span": {
+        "end": 149,
+        "end_line": 8,
+        "line": 8,
+        "start": 142
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Health::new"
+       ],
+       "count": 1,
+       "from": "healthy",
+       "span": {
+        "end": 164,
+        "end_line": 8,
+        "line": 8,
+        "start": 151
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "set_up"
+       ],
+       "count": 1,
+       "from": "tests.is_healthy",
+       "span": {
+        "end": 272,
+        "end_line": 14,
+        "line": 14,
+        "start": 264
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "healthy"
+       ],
+       "count": 1,
+       "from": "tests.is_healthy",
+       "span": {
+        "end": 283,
+        "end_line": 14,
+        "line": 14,
+        "start": 274
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "parts"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 10,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "parts"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "round",
+         "local": "round"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 27,
+        "end_line": 2,
+        "line": 2,
+        "start": 15
+       },
+       "specifier": "crate::round"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "*"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 41,
+        "end_line": 3,
+        "line": 3,
+        "start": 33
+       },
+       "specifier": "parts"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "*"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 209,
+        "end_line": 11,
+        "line": 11,
+        "start": 201
+       },
+       "specifier": "super"
+      }
+     ],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "struct",
+       "name": "Health",
+       "span": {
+        "end": 61,
+        "end_line": 4,
+        "line": 4,
+        "start": 43
+       }
+      },
+      {
+       "exported": true,
+       "kind": "method",
+       "name": "Health.new",
+       "span": {
+        "end": 111,
+        "end_line": 6,
+        "line": 6,
+        "start": 80
+       }
+      },
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "healthy",
+       "span": {
+        "end": 167,
+        "end_line": 8,
+        "line": 8,
+        "start": 114
+       }
+      },
+      {
+       "exported": false,
+       "kind": "module",
+       "name": "tests",
+       "span": {
+        "end": 288,
+        "end_line": 15,
+        "line": 10,
+        "start": 181
+       }
+      },
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "tests.set_up",
+       "span": {
+        "end": 229,
+        "end_line": 12,
+        "line": 12,
+        "start": 215
+       }
+      },
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "tests.is_healthy",
+       "span": {
+        "end": 286,
+        "end_line": 14,
+        "line": 14,
+        "start": 246
+       }
+      }
+     ],
+     "tests": [
+      {
+       "span": {
+        "end": 286,
+        "end_line": 14,
+        "line": 14,
+        "start": 246
+       },
+       "title": "tests.is_healthy"
+      }
+     ],
+     "unresolved_member_calls": 0,
+     "uses": [
+      {
+       "from": null,
+       "name": "Health",
+       "span": {
+        "end": 73,
+        "end_line": 5,
+        "line": 5,
+        "start": 67
+       }
+      }
+     ]
+    },
+    "native/rust/crates/dsi-fin/src/risk/parts.rs": {
+     "calls": [
+      {
+       "callee": [
+        "super::super::util::round"
+       ],
+       "count": 1,
+       "from": "piece",
+       "span": {
+        "end": 44,
+        "end_line": 1,
+        "line": 1,
+        "start": 17
+       },
+       "status": "known"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "piece",
+       "span": {
+        "end": 47,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/src/util.rs": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "source",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "round",
+       "span": {
+        "end": 17,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      },
+      {
+       "exported": true,
+       "kind": "macro",
+       "name": "exact!",
+       "span": {
+        "end": 65,
+        "end_line": 3,
+        "line": 3,
+        "start": 34
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/tests/common/mod.rs": {
+     "calls": [],
+     "errors": [],
+     "exports": [],
+     "imports": [],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": true,
+       "kind": "function",
+       "name": "ready",
+       "span": {
+        "end": 17,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       }
+      }
+     ],
+     "tests": [],
+     "unresolved_member_calls": 0,
+     "uses": []
+    },
+    "native/rust/crates/dsi-fin/tests/fin.rs": {
+     "calls": [
+      {
+       "callee": [
+        "common::ready"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 101,
+        "end_line": 5,
+        "line": 5,
+        "start": 86
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "health"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 115,
+        "end_line": 6,
+        "line": 6,
+        "start": 107
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "risk::health"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 135,
+        "end_line": 7,
+        "line": 7,
+        "start": 121
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Health::new"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 154,
+        "end_line": 8,
+        "line": 8,
+        "start": 141
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "Health::default"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 177,
+        "end_line": 9,
+        "line": 9,
+        "start": 160
+       },
+       "status": "known"
+      },
+      {
+       "callee": [
+        "exact!"
+       ],
+       "count": 1,
+       "from": "end_to_end",
+       "span": {
+        "end": 191,
+        "end_line": 10,
+        "line": 10,
+        "start": 183
+       },
+       "status": "macro"
+      }
+     ],
+     "errors": [],
+     "exports": [],
+     "imports": [
+      {
+       "bindings": [
+        {
+         "imported": "*",
+         "local": "common"
+        }
+       ],
+       "kind": "mod",
+       "span": {
+        "end": 11,
+        "end_line": 1,
+        "line": 1,
+        "start": 0
+       },
+       "specifier": "common"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "exact",
+         "local": "exact"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 31,
+        "end_line": 2,
+        "line": 2,
+        "start": 26
+       },
+       "specifier": "dsi_fin::exact"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "health",
+         "local": "health"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 39,
+        "end_line": 2,
+        "line": 2,
+        "start": 33
+       },
+       "specifier": "dsi_fin::health"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "risk",
+         "local": "risk"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 45,
+        "end_line": 2,
+        "line": 2,
+        "start": 41
+       },
+       "specifier": "dsi_fin::risk"
+      },
+      {
+       "bindings": [
+        {
+         "imported": "Health",
+         "local": "Health"
+        }
+       ],
+       "kind": "use",
+       "span": {
+        "end": 53,
+        "end_line": 2,
+        "line": 2,
+        "start": 47
+       },
+       "specifier": "dsi_fin::Health"
+      }
+     ],
+     "language": "rust",
+     "module": "rust",
+     "npm_runs": [],
+     "paths": [],
+     "queries": [],
+     "role": "test",
+     "route_refs": [],
+     "routes": [],
+     "schema": [],
+     "symbols": [
+      {
+       "exported": false,
+       "kind": "function",
+       "name": "end_to_end",
+       "span": {
+        "end": 194,
+        "end_line": 11,
+        "line": 4,
+        "start": 64
+       }
+      }
+     ],
+     "tests": [
+      {
+       "span": {
+        "end": 194,
+        "end_line": 11,
+        "line": 4,
+        "start": 64
+       },
+       "title": "end_to_end"
+      }
+     ],
+     "unresolved_member_calls": 0,
+     "uses": []
+    }
+   }
+  }
+ ],
+ "schema": "dsi.test-index.v1"
+}

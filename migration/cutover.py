@@ -12,6 +12,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
@@ -128,8 +129,12 @@ def unready(repo: Path, name: str) -> list[str]:
     out = []
     if git(repo, "status", "--porcelain").strip():
         out.append("this checkout has changes of its own")
-    if subprocess.run([sys.executable, "migration/ledger.py", "--complete"], cwd=repo, capture_output=True).returncode:
-        out.append("the ledger is not complete: python3 migration/ledger.py --complete")
+    # GitHub is asked each time, because a review can be taken back.
+    with tempfile.TemporaryDirectory() as folder:
+        file = str(Path(folder) / "reviews.json")
+        steps = (["migration/reviews.py", "fetch", "--repo", name, "--out", file], ["migration/ledger.py", "--complete", "--evidence", file])
+        if any(subprocess.run([sys.executable, *step], cwd=repo, capture_output=True).returncode for step in steps):
+            out.append("the ledger is not complete: see python3 migration/reviews.py report")
     out += [f"no workflow has the check: {n}" for n in missing_jobs(repo)]
     asked = subprocess.run(["gh", "api", f"repos/{name}/branches/main"], capture_output=True, text=True)
     if asked.returncode:
