@@ -1,0 +1,14 @@
+{
+  "schema": "dsi.anomaly-release-criteria/1",
+  "status": "proposed",
+  "notice": "Proposed by the evaluator from the sets that it judges. The owner has not accepted it. It can show a loss against today and cannot show that the classifier is good enough.",
+  "sets": ["evaluation", "confirmation", "third", "fourth"],
+  "families": [
+    {"metric": "found", "rule": "rate_min", "target": 0.9, "min_families": 90},
+    {"metric": "reported_right", "rule": "rate_min", "target": 0.75, "min_families": 75},
+    {"metric": "false_alarm", "rule": "rate_max", "target": 0.1, "min_families": 110}
+  ],
+  "false_alarm_ticks_per_million": 1000,
+  "longest_delay_ticks": 30,
+  "seconds": 300
+}
