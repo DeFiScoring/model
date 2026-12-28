@@ -96,10 +96,16 @@ const VALUES: Method = Method { numeraire: true, units: "the stated unit of acco
 pub const METHODS: [Method; 54] = [
     Method {
         id: "assurance.claim",
-        measures: "whether a review still covers the code that runs, and why not",
+        version: "2",
+        scope: Scope::OneChain,
+        measures: "whether a review still covers the code that runs, why not, and what was not compared",
         units: "states with reasons",
-        assumptions: &["only the given records are known", "a review that applies does not make a contract safe"],
-        rule: Rule::Own("dsi-assurance: evaluate"),
+        assumptions: &[
+            "only the given records are known",
+            "the tool is not told which sources were withdrawn",
+            "a review that applies does not make a contract safe",
+        ],
+        rule: Rule::Own("dsi-assurance: evaluate, completeness"),
         needs_final: false,
         assumptions_allowed: false,
         run: governance::assurance_claim,
