@@ -18,7 +18,7 @@ from dsi_intelligence.core.times import iso, utc_ms
 from dsi_intelligence.specialists.profiles.demo import CTX, scripted, task
 from dsi_intelligence.specialists.profiles.run import run_specialist
 from dsi_intelligence.specialists.quant_lab import command
-from dsi_intelligence.specialists.quant_lab.factors import _interval, _orders, _ranks, _Table, assess, freeze, holm, run_study
+from dsi_intelligence.specialists.quant_lab.factors import _interval, _orders, _ranks, _Table, _verdict, assess, freeze, holm, run_study
 from dsi_intelligence.specialists.quant_lab.features import Example
 from dsi_intelligence.specialists.quant_lab.synthetic import DAY, factor_history
 from dsi_intelligence.specialists.quant_lab.tool import lab_tool
@@ -116,6 +116,8 @@ def test_the_expected_sign_and_every_try_count() -> None:
     against = study("quick")
     against["factors"][0]["sign"] = -1
     assert assess(es, against, normal=None)["quick"]["verdict"] == "relation_against_the_expected_sign"
+    # A small chance is not enough when the interval of the dates holds zero.
+    assert _verdict(0.2, {"low": -0.1, "high": 0.4}, 0.001, 1) == "no_relation_shown"
     # The smallest chance that 199 orders can give is 1/200. After eleven tries it is above 5%.
     r = assess(es, study("quick", tests=11), normal=None)["quick"]
     assert (r["chance"], r["corrected_chance"], r["verdict"]) == (0.005, pytest.approx(0.055), "no_relation_shown")
@@ -209,7 +211,7 @@ def test_a_factor_outside_the_frozen_study_and_every_later_change_are_refused() 
     run = lambda data=d, st=s, **k: code_of(lambda: run_study(data, st, frozen_digest=s["digest"], **k))
     assert run(only=["colour"]) == ("refused", "factor_not_in_the_frozen_study")
     changed = ("refused", "study_changed_after_the_freeze")
-    assert run(st={**s, "factors": s["factors"][:1]}) == run(st={**s, "seed": "luckier"}) == changed
+    assert run(st={**s, "factors": s["factors"][:1]}) == run(st={**s, "seed": "luckier"}) == run(st={**s, "digest": "0" * 64}) == changed
     # A second freeze has another digest than the one that was written down.
     assert run(st=frozen(d, {**plan, "factors": plan["factors"][:3], "dropped": [*plan["dropped"], {"name": "chatter", "reason": "late"}]})) == changed
     other = ("refused", "data_differs_from_the_frozen_study")
