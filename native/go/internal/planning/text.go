@@ -711,7 +711,16 @@ var unsure = jsre.Compile(`\b(?:if|unless|whether|when|once|until|(?<!\b(?:in|si
 
 // Something else that the sentence is about: another document, or a part of the code.
 var otherSubject = jsre.Compile(`\b[A-Z]{2,10}-\d{1,6}(?:[ \t]+(?:is|was|has been|now|already))*[ \t]*$|~~\s*$`, "")
-var quotedLine = jsre.Compile(`^[ \t]{0,12}>`, "")
+var quotedLine = jsre.Compile(`^[ \t]{0,12}(?:(?:[-*+]|\d{1,9}[.)])[ \t]{1,8}){0,3}>`, "")
+
+// "The cache is superseded by #2" is about the cache. Only a word that can stand for the whole issue may do that here.
+var otherThing = jsre.Compile(`(?<!\b(?:this|that|which|it|issue|task|ticket|request|proposal|work))[ \t]+(?:is|was|are|were|has been|have been)(?:[ \t]+(?:now|already|since|also|fully|partly))*[ \t]*$`, "i")
+
+// Words between quotation marks are the words of somebody else.
+func insideQuotes(before string) bool {
+	return strings.Count(before, `"`)%2 == 1 || strings.LastIndexByte(before, markOpen) > strings.LastIndexByte(before, markClose)
+}
+
 var movedWord = jsre.Compile(`^(?:moved|continued|folded|merged|consolidated)`, "i")
 var useWord = jsre.Compile(`^(?:(?:please )?(?:use|see)|tracked in)$`, "i")
 var insteadForm = jsre.Compile(`^[\s*_)\]]*instead[\s*_)\]]*$`, "i")
@@ -741,7 +750,8 @@ func (r *repoRules) relations(bare string, parts []clause) []Relation {
 		var found []Relation
 		for _, rule := range relationRules {
 			for _, m := range rule.re.FindAll(c.text) {
-				if !stated(c.text[:m.Start]) {
+				before := c.text[:m.Start]
+				if !stated(before) || insideQuotes(before) || rule.kind == "superseded_by" && otherThing.Test(tail(before, 200)) {
 					continue
 				}
 				rest := c.text[m.End:]
@@ -773,7 +783,7 @@ func (r *repoRules) relations(bare string, parts []clause) []Relation {
 					continue
 				}
 				n := all[len(all)-1]
-				if closingMarks.Test(end[n.to:]) && !unsure.Test(tail(lead, 200)) {
+				if closingMarks.Test(end[n.to:]) && !unsure.Test(tail(lead, 200)) && !insideQuotes(lead) {
 					found = append(found, Relation{"superseded_by", n.number, n.start, n.end})
 				}
 			}

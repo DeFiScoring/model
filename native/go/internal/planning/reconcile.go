@@ -51,6 +51,8 @@ type ReconcileOptions struct {
 	Ownership  *Ownership
 	Limits     *Limits
 	References []*Facts
+
+	ofItself bool // report what an issue says about itself, as the first implementation did. Only its recorded cases set this.
 }
 
 // Requirements are the acceptance criteria of all issues, compared with the names at the revision. facts can be nil.
@@ -129,6 +131,7 @@ type reconciler struct {
 	openPulls []*Pull
 	serving   map[int][]serving
 	needs     map[int][]*Requirement
+	ofItself  bool
 }
 
 func (r *reconciler) here(x *Issue, start, end int) *Source {
@@ -152,7 +155,7 @@ func Reconcile(ctx context.Context, s *Snapshot, facts *Facts, o ReconcileOption
 	if !ok {
 		return nil, wire.Fail(wire.Usage, "bad_time")
 	}
-	r := &reconciler{s: s, facts: facts, owners: o.Ownership, limits: DefaultLimits, at: at, known: map[string]*Facts{}, serving: map[int][]serving{}, needs: map[int][]*Requirement{}}
+	r := &reconciler{s: s, facts: facts, owners: o.Ownership, limits: DefaultLimits, at: at, known: map[string]*Facts{}, serving: map[int][]serving{}, needs: map[int][]*Requirement{}, ofItself: o.ofItself}
 	if o.Limits != nil {
 		r.limits = *o.Limits
 	}
@@ -267,7 +270,7 @@ func (r *reconciler) duplicates() {
 	for i := range r.s.Issues {
 		x := &r.s.Issues[i]
 		for _, y := range x.Parsed.Relations {
-			if y.Kind != "duplicate_of" {
+			if y.Kind != "duplicate_of" || y.Number == x.Number && !r.ofItself {
 				continue
 			}
 			if r.s.issue(y.Number) != nil {
@@ -679,6 +682,9 @@ func (r *reconciler) namedNowhere(x *Issue, needs []*Requirement) {
 func (r *reconciler) statements() {
 	for _, x := range r.open {
 		for _, y := range x.Parsed.Relations {
+			if y.Number == x.Number && !r.ofItself { // no issue is replaced by itself
+				continue
+			}
 			t, evidence := r.s.issue(y.Number), []*Source{r.here(x, y.Start, y.End)}
 			say := func(kind, reason string) {
 				status := probable
