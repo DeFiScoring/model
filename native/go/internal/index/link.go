@@ -122,6 +122,7 @@ type Graph struct {
 	Routes     []Route
 	Tables     []Table
 	OnValues   map[string]Counts // for each file the calls that turned out to be on a value, by the name of the member
+	GoPaths    map[string]string
 }
 
 // definition is what a name refers to: a symbol, a whole file, or a reason. outside marks a package.
@@ -165,6 +166,7 @@ type linker struct {
 	buf      []byte
 	python   pythonModules
 	rust     rustModules
+	goLang   goPackages
 }
 
 // Link joins the facts of files into one graph. It depends on the facts and the path list only. What cannot be resolved
@@ -184,6 +186,7 @@ func Link(facts FactsByPath, excluded map[string]string) (*Graph, error) {
 		l.prepare(p)
 	}
 	l.rustTree()
+	l.goTree()
 	for _, p := range l.paths {
 		l.bind(p)
 	}
@@ -196,7 +199,7 @@ func Link(facts FactsByPath, excluded map[string]string) (*Graph, error) {
 	if l.err != nil {
 		return nil, wire.Fail(wire.Internal, "index_not_canonical")
 	}
-	return &Graph{Edges: ordered(l.edgeKeys, l.edges), Unresolved: ordered(l.gapKeys, l.gaps), Routes: ordered(routeKeys, routes), Tables: tables, OnValues: l.onValues}, nil
+	return &Graph{Edges: ordered(l.edgeKeys, l.edges), Unresolved: ordered(l.gapKeys, l.gaps), Routes: ordered(routeKeys, routes), Tables: tables, OnValues: l.onValues, GoPaths: l.goLang.paths}, nil
 }
 
 // ordered sorts values by their keys. Without a character above U+FFFF the order of bytes is the order of UTF-16 units, and it is faster.
@@ -417,6 +420,9 @@ func (l *linker) bind(p string) {
 	case "rust":
 		l.bindRust(p)
 		return
+	case "go":
+		l.bindGo(p)
+		return
 	}
 	names := map[string]importBinding{}
 	l.bindings[p] = names
@@ -504,6 +510,8 @@ func (l *linker) linkCalls() {
 				d = l.lookupPython(p, c.Callee)
 			case "rust":
 				d = l.lookupRust(p, c)
+			case "go":
+				d = l.lookupGo(p, c)
 			default:
 				d = l.lookup(p, c.Callee)
 			}
@@ -516,7 +524,11 @@ func (l *linker) linkCalls() {
 				l.onValues[p][lastName(c.Callee[len(c.Callee)-1])] += c.Count
 			} else if d.reason != "" {
 				name := strings.Join(c.Callee, ".")
-				l.gap("calls", symbolIn(p, c.From), &name, d.reason, c.Span)
+				var target *string
+				if name != "" {
+					target = &name
+				}
+				l.gap("calls", symbolIn(p, c.From), target, d.reason, c.Span)
 			}
 		}
 	}
@@ -527,6 +539,10 @@ func (l *linker) linkUses() {
 	for _, p := range l.paths {
 		for i := range l.facts[p].Uses {
 			u := &l.facts[p].Uses[i]
+			if l.facts[p].Go != nil {
+				l.linkGoUse(p, u)
+				continue
+			}
 			if n := l.symbols[p][u.Name]; n == 1 {
 				l.edge(Edge{Type: "uses", From: symbolIn(p, u.From), To: symbolIn(p, &u.Name), Basis: "use_local", Span: u.Span})
 			} else if n > 1 {
@@ -839,6 +855,15 @@ func (l *linker) linkTests() {
 		default:
 			continue
 		}
-		l.edge(Edge{Type: "tested-by", From: e.To, To: file(e.From.Path), Basis: basis, Span: e.Span, Source: e.Source})
+		to := file(e.From.Path)
+		if e.Type == "calls" && l.facts[e.From.Path].Go != nil && e.From.Symbol != nil {
+			for _, testcase := range l.facts[e.From.Path].Tests {
+				if testcase.Title == *e.From.Symbol {
+					to = e.From
+					break
+				}
+			}
+		}
+		l.edge(Edge{Type: "tested-by", From: e.To, To: to, Basis: basis, Span: e.Span, Source: e.Source})
 	}
 }
