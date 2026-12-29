@@ -89,7 +89,7 @@ def _build(file: str, env: Mapping[str, str], clock: Callable[[], float]) -> tup
     exclusion, withdrawn, release = exclusion_from_input(x.get("exclusion")), [], None
     materials = from_observations(x.get("observations", []), grants=x.get("grants", []), role=x.get("role", "blockchain"))
     if k is not None:
-        store = open_release_store(**k, exclusion=exclusion, now=lambda: now)
+        store = open_release_store(**k, exclusion=exclusion, now=clock)
         uses, fixed = PURPOSES[purpose]
         view = store.view(use=uses[-1], purpose=fixed or x.get("grant_purpose") or "", audience=x["audience"])
         materials += from_view(view, x.get("facts", []))
@@ -100,6 +100,11 @@ def _build(file: str, env: Mapping[str, str], clock: Callable[[], float]) -> tup
         corrections=corrections_of(x.get("facts", [])),
     )
     m, folder = out["manifest"], store_dir("research", env) / "datasets"
+    if k is not None:
+        ids = [item["id"] for item in m["items"] if item["kind"] == "passage"]
+        standing = store.recheck(view, ids)
+        if not standing["same_state"] or len(standing["live"]) != len(ids):
+            fail("refused", "dataset_source_changed")
     files = [_keep(folder, f"{m['name']}-v{m['version']}.{kind}.json", out[kind]) for kind in ("manifest", "report")]
     return {
         "schema": "dsi.dataset-build.v1", "manifest_digest": m["digest"], "status": m["status"], "purpose": purpose, "counts": m["counts"],

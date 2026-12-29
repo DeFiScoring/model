@@ -171,3 +171,42 @@ def test_a_wrong_call_is_refused(tmp_path: Path, argv: list[str]) -> None:
 ])
 def test_a_wrong_input_file_is_refused(tmp_path: Path, given: Any) -> None:
     assert code(lambda: run(tmp_path, "build", write(tmp_path / "in.json", given))) == "invalid_arguments"
+
+
+def test_withdrawal_during_near_scan_leaves_no_manifest(tmp_path, monkeypatch):
+    from dsi_intelligence.datasets import build as builder
+
+    home = tmp_path / "home"
+    ch, store = _released(home)
+    ps = store.view(use="rag", purpose="engineering", audience="programme")["passages"]
+    file = write(tmp_path / "in.json", _input(ch, ps))
+    scan = builder.near_duplicates
+
+    def withdrawn(*args, **kwargs):
+        out = scan(*args, **kwargs)
+        store.apply_notice(ch.notice({"records": [{"record_id": ps[0]["id"], "reason_code": "poisoned"}]}))
+        return out
+
+    monkeypatch.setattr(builder, "near_duplicates", withdrawn)
+    assert code(lambda: run(home, "build", file)) == "dataset_source_changed"
+    assert not (home / "research" / "datasets").exists()
+
+
+def test_corrupt_release_object_during_near_scan_leaves_no_manifest(tmp_path, monkeypatch):
+    from dsi_intelligence.datasets import build as builder
+
+    home = tmp_path / "home"
+    ch, store = _released(home)
+    ps = store.view(use="rag", purpose="engineering", audience="programme")["passages"]
+    file = write(tmp_path / "in.json", _input(ch, ps))
+    scan = builder.near_duplicates
+
+    def corrupt(*args, **kwargs):
+        out = scan(*args, **kwargs)
+        obj = next((ch.base / "release" / "generations").glob("*/objects/*"))
+        obj.write_bytes(b"corrupt")
+        return out
+
+    monkeypatch.setattr(builder, "near_duplicates", corrupt)
+    assert code(lambda: run(home, "build", file)) == "object_digest_mismatch"
+    assert not (home / "research" / "datasets").exists()
