@@ -19,6 +19,7 @@ from ...core.times import utc_ms
 from .calculation_claims import KINDS, bind_calculation, financial
 from .catalog import CLAIM_TYPES, IDENTITY, profile
 from .guards import guard
+from .marks import mark_of
 from .monitoring import ShadowObservation
 from .packet import CLASSES, Packet, missing, origins, select
 from .tools import DomainTools, as_evidence, check_receipt, domain_request, figures_of, method_problem, not_final, request_problem
@@ -159,6 +160,9 @@ def _guarded(
                 calculation, why = bind_calculation(c, str(kind), fields, task)
                 if calculation is not None:
                     c = {**c, "calculation": calculation}
+        if not why:
+            mark, why = mark_of(c, str(kind), [x["evidence"] for x in used], states)
+            c = {**c, "mark": mark}
         if why:
             rejected.append({"claim_digest": sha256(c["text"]), "reason": why})
         else:
@@ -210,7 +214,7 @@ def _wrap(
         "task": task, "task_digest": digest(task), "status": answer["status"], "reason": answer["abstention_reason"],
         "claims": [
             {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c)),
-             **({"calculation": c["calculation"]} if "calculation" in c else {})} for c in answer["claims"]],
+             **{k: c[k] for k in ("mark", "calculation") if k in c}} for c in answer["claims"]],
         "uncertainty": list(doubts), "escalation": {"needed": bool(reasons), "to": "person" if reasons else None, "reasons": reasons},
         "evidence_left_out": list(left_out), "tool_receipts": list(receipts), "model_run": answer["model_run"], "answer": answer,
         "limitations": list(LIMITATIONS),
