@@ -67,7 +67,14 @@ PYTHONPATH=tests/commercial uv run --frozen python tests/commercial/bench_review
 
 The workload uses 1, 100 and 1,000 positions, a frozen clock and the
 same two snapshot shapes. It separately measures latency and peak
-Python allocations. Evidence tests exercise denial, stale and future
-facts, reorganized blocks, changed models, incorrect units and duplicate
-exposure. A missing executable is reported as an unrun integration
-check. Rolling back removes this optional advisory check.
+Python allocations. Seven samples per size on a shared host gave median
+times of 0.305, 60.154 and 804.634 ms, with allocation peaks of 5,994,
+279,652 and 2,974,244 bytes. These measurements cover the Python review.
+
+All 14 tests passed on Python 3.12 and 3.13 with the installed Rust
+example, including exact agreement on both dated frames. The tests
+withhold totals for one unsupported method and one incomplete account
+shape. They also exercise denial, stale and future facts, reorganized
+blocks, changed models, incorrect units and duplicate exposure. A
+missing executable is reported as an unrun integration check. Rolling
+back removes this optional advisory check.
