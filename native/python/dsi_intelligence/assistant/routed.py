@@ -169,7 +169,12 @@ class _Steps:
         cited = {i for claim in output["claims"] for i in claim["evidence"]}
         if not self._once.still_admitted(cited, self._query):
             return {"status": "unsure", "reason": "review_evidence_revoked", "tokens": 0}
-        m = Metered(self._infer(self._backend(decision)), **allowed)
+        def authorize() -> str | None:
+            if not self._once.still_admitted(cited, self._query):
+                return "review_evidence_revoked"
+            return allowed["authorize"]()
+
+        m = Metered(self._infer(self._backend(decision)), **{**allowed, "authorize": authorize})
         r = await challenge(
             output, self._once.passages, infer=m.infer, reviewer_id=f"model.{decision['route']}", at=self._at, expires_at=iso(_ms(self._at) + _HOUR_MS),
             query=self._query, ctx=self._ctx, classification=self._shown_class)
@@ -202,20 +207,20 @@ async def ask_routed(
     steps = _Steps(
         query, source=source, facts=facts, specialist=specialist, backend_of=backend_of or (lambda _: None), classification=classification, at=at, ctx=ctx,
         literal_needs_reader=literal_needs_reader)
-    share = max(1, budget["tokens"] // (3 if needs_review else 2))
+    share = budget["tokens"] // (3 if needs_review else 2)
 
     async def go(kind: str) -> Json:
         return await climb(
             router=router, run=SimpleNamespace(tool=steps.tool, model=steps.model, review=steps.review),
-            task={"kind": kind, "risk": "low", "classification": classification, "context_tokens": 1}, at=at, budget_bytes=budget_bytes,
-            budget=budget, step_tokens=share, review_tokens=share if needs_review else 0, needs_review=needs_review,
-            account=account, approval_time=ctx["clock"])
+            task={"kind": kind, "risk": "low", "classification": classification, "context_tokens": min(share, 8192)},
+            at=at, budget_bytes=budget_bytes, budget=budget, step_tokens=share, review_tokens=share if needs_review else 0,
+            needs_review=needs_review, max_models=1 if needs_review else 2, account=account, approval_time=ctx["clock"])
 
     # The index first. Then a model with what is left of the same budget.
     try:
         if unsupported_reason(query["question"]):
             answer = await steps.look()
-            ladder = account.end("abstained", answer["abstention_reason"])
+            ladder = {k: v for k, v in account.end("abstained", answer["abstention_reason"]).items() if k not in ("schema", "review")}
         else:
             ladder = await go("lookup")
             if ladder["outcome"] == "abstained" and steps.answer and steps.answer["abstention_reason"] == "no_model_available" and not account.check():

@@ -32,6 +32,7 @@ class RunBudget:
         self.steps: list[Json] = []
         self.tokens = 0
         self.reported_wall = 0.0
+        self.latest_approval_at = 0
         self.overrun = False
 
     def close(self) -> None:
@@ -115,7 +116,8 @@ async def _climb(
         wall = utc_ms(approval_time()) if approval_time is not None else at
         if wall is None:
             fail("usage", "bad_time")
-        return router.choose(asked, at=iso(max(at + floor(c.elapsed()), wall)), budget_bytes=budget_bytes() if callable(budget_bytes) else budget_bytes)
+        c.latest_approval_at = max(c.latest_approval_at, at + floor(c.elapsed()), wall)
+        return router.choose(asked, at=iso(c.latest_approval_at), budget_bytes=budget_bytes() if callable(budget_bytes) else budget_bytes)
 
     def authorized(decision: Json, asked: Json, tokens: int) -> str | None:
         if why := c.check(tokens):
