@@ -19,9 +19,9 @@ from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import has_exactly, is_digest, is_int
 from ..core.times import utc_ms
-from ..knowledge.release.exclusion import excluded
 from ..knowledge.release.record import check_grant, grant_allows
 from .facts import check_facts
+from .materials import material_excluded
 from .near import LIMIT, near_duplicates
 
 Record = dict[str, Any]
@@ -315,7 +315,7 @@ def build_dataset(
 
     left: dict[str, str] = {}
     gone = descendants(materials, set(withdrawn))
-    tainted = descendants(materials, {m["id"] for m in materials if excluded(exclusion, m)})
+    tainted = descendants(materials, {m["id"] for m in materials if material_excluded(exclusion, m)})
     times: dict[str, int] = {}
     corrected: dict[str, str] = {}
     for old, since in (*corrections, *(x for m in materials for x in _corrects(m))):

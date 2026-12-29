@@ -45,7 +45,7 @@ def _show(r: dict[str, Any], io: Any) -> None:
     x = r["result"]
     io.out(f"\n{r['profile']}: {'as expected' if r['ok'] else 'UNEXPECTED'}, {x['status']}, {x['qualification']}\n")
     for c in x["claims"]:
-        io.out(f"  shown ({c['type']}, {c['support']}): {c['text']}\n")
+        io.out(f"  shown ({c['mark']}, {c['type']}, {c['support']}): {c['text']}\n")
     for c in x["answer"]["rejected_claims"]:
         io.out(f"  withheld: {c['reason']}\n")
     io.out(f"  doubts: {', '.join(x['uncertainty']) or 'none'}\n")

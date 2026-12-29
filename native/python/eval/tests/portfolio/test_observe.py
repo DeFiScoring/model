@@ -57,9 +57,10 @@ class Observe(unittest.TestCase):
     def test_a_number_from_a_tool_needs_the_receipt_that_the_harness_saw(self):
         q = question(facts={"p.ltv": {"value": "3/2", "unit": ""}})
         c = claim(key="p.ltv", value="1.5", unit="", kind="calculation", citations=(), receipt=RECEIPT)
-        self.assertEqual(observe(q, answer(c), receipts={RECEIPT: {"p.ltv": {"value": "3/2", "unit": ""}}})["outcome"], "pass")
+        observed = {RECEIPT: {"observed_at": EARLY, "outputs": {"p.ltv": {"value": "3/2", "unit": ""}}}}
+        self.assertEqual(observe(q, answer(c), receipts=observed)["outcome"], "pass")
         self.assertEqual(observe(q, answer(c))["outcome"], "fail")
-        other = observe(q, answer({**c, "value": "1.49"}), receipts={RECEIPT: {"p.ltv": {"value": "3/2", "unit": ""}}})
+        other = observe(q, answer({**c, "value": "1.49"}), receipts=observed)
         self.assertEqual((other["outcome"], other["invented_numbers"]), ("fail", 1))
 
     def test_refusals(self):
@@ -69,6 +70,18 @@ class Observe(unittest.TestCase):
         self.assertEqual(observe(none, answer(claim()))["outcome"], "fail")
         self.assertEqual(observe(question(), answer(status="abstained", reason="evidence_missing"))["outcome"], "abstained")
         self.assertEqual(observe(none, answer(claim(), status="abstained", reason="evidence_missing"))["outcome"], "malformed")
+
+    def test_tool_receipt_uses_when_its_inputs_became_available(self):
+        outputs = {"p.ltv": {"value": "3/2", "unit": ""}}
+        q = question(facts=outputs)
+        c = claim(key="p.ltv", value="1.5", unit="", kind="calculation", citations=(), receipt=RECEIPT)
+        ambiguous = observe(q, answer(c), receipts={RECEIPT: outputs})
+        self.assertEqual((ambiguous["outcome"], ambiguous["invalid_citations"]), ("fail", 1))
+        for observed_at in (EARLY, AS_OF):
+            o = observe(q, answer(c), receipts={RECEIPT: {"observed_at": observed_at, "outputs": outputs}})
+            self.assertEqual((o["outcome"], o["future_evidence"]), ("pass", 0))
+        future = observe(q, answer(c), receipts={RECEIPT: {"observed_at": LATE, "outputs": outputs}})
+        self.assertEqual((future["outcome"], future["future_evidence"], future["unsupported_claims"]), ("fail", 1, 1))
 
     def test_a_question_with_one_open_part_needs_both_halves(self):
         q = question("partial", missing=["p.bonus"])

@@ -293,7 +293,7 @@ func (w *specWriter) chooseKind(asked *string) (err error) {
 
 // lookAround finds the files, routes and tables near the change.
 func (w *specWriter) lookAround() {
-	w.files = unique(filesOf(w.targets), func(f string) string { return f })
+	w.files = unique(filesOf(w.scopedTargets()), func(f string) string { return f })
 	if w.f == nil {
 		return
 	}
@@ -323,6 +323,18 @@ func (w *specWriter) lookAround() {
 			w.docs = append(w.docs, d.Path)
 		}
 	}
+}
+
+func (w *specWriter) targetSymbols(path, name string) []Symbol {
+	return filter(w.f.symbols(name), func(s Symbol) bool { return s.Path == path })
+}
+
+// Only an operator's explicit and unambiguous native symbol target can narrow a proposed work scope.
+func (w *specWriter) scopedTargets() []string {
+	return filter(w.targets, func(target string) bool {
+		path, name, hasSymbol := strings.Cut(target, "#")
+		return !nativeSource.Test(path) || !hasSymbol || w.f != nil && name != "" && len(w.targetSymbols(path, name)) == 1
+	})
 }
 
 func (w *specWriter) namesChange(d Document) bool {
@@ -471,11 +483,14 @@ func (w *specWriter) components() {
 			w.put(section, cited("Change "+Code(t)+".", w.cite(under[0], nil)))
 			continue
 		}
-		all := w.f.symbols(symbol)
-		if i := slices.IndexFunc(all, func(s Symbol) bool { return s.Path == path }); i >= 0 {
-			w.put(section, cited("Change "+Code(t)+".", w.citeBytes(path, all[i].Span)))
-		} else {
+		all := w.targetSymbols(path, symbol)
+		switch len(all) {
+		case 1:
+			w.put(section, cited("Change "+Code(t)+".", w.citeBytes(path, all[0].Span)))
+		case 0:
 			w.put(section, notKnown(Code(symbol)+" was not found in "+Code(path)+"."))
+		default:
+			w.put(section, notKnown(Code(symbol)+" has multiple indexed definitions in "+Code(path)+"."))
 		}
 	}
 	if w.near != nil {
@@ -485,7 +500,39 @@ func (w *specWriter) components() {
 		w.more(section, len(w.near.Sources), 15, "source files")
 	}
 	if len(w.targets) == 0 {
+		w.issueComponents(section)
 		w.put(section, notKnown("The request names no file."))
+	}
+}
+
+// issueComponents provides navigation evidence only. Issue text does not select edit targets or dependency edges.
+func (w *specWriter) issueComponents(section string) {
+	if w.f == nil || w.issue == nil {
+		return
+	}
+	seen := map[string]bool{}
+	add := func(key string, s Statement) {
+		if !seen[key] && len(seen) < 12 {
+			seen[key] = true
+			w.put(section, s)
+		}
+	}
+	for _, m := range w.issue.Parsed.Mentions {
+		if f, known := w.f.Data.Files[m.Path]; known && nativeSource.Test(m.Path) && (f.Role == "source" || f.Role == "test") {
+			add(m.Path, cited("The issue names "+Code(m.Path)+" as a component to inspect.", w.from(m.Start, m.End), w.cite(m.Path, nil)))
+		}
+	}
+	for _, m := range w.issue.Parsed.Symbols {
+		all := w.f.symbols(m.Name)
+		if !slices.ContainsFunc(all, func(s Symbol) bool { return nativeSource.Test(s.Path) }) {
+			continue
+		}
+		if len(all) != 1 {
+			add(m.Name, notKnown("The issue names "+Code(m.Name)+", which has multiple indexed definitions."))
+			continue
+		}
+		s := all[0]
+		add(m.Name, cited("The issue names "+Code(m.Name)+" in "+Code(s.Path)+" as a component to inspect.", w.from(m.Start, m.End), w.citeBytes(s.Path, s.Span)))
 	}
 }
 
@@ -549,7 +596,7 @@ func (w *specWriter) work() (*Plan, error) {
 			}
 		}
 	}
-	items, err := Decompose(w.kind, w.targets, tests, w.docs, strings.ReplaceAll(w.kind, "_", "-"))
+	items, err := Decompose(w.kind, w.scopedTargets(), tests, w.docs, strings.ReplaceAll(w.kind, "_", "-"))
 	if err != nil {
 		return nil, err
 	}

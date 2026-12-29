@@ -13,32 +13,56 @@
    "runtime": "ad09b997d9cc9430dbc76ea33f7ce9be16a5b5aabf31cbe9f29936b7750e8810",
    "prompt": "1deea3cbcfa323cd64aee027fc56beeb6e5b874e57986bef61c8167a38f2ad72",
    "specialist": {
-    "id": "invented-triage",
+    "id": "protocol-intelligence",
     "version": 1,
-    "digest": "3baf6d2032446d04ca34a4cc20e3e3c7174d2ad3d5711bcb5de297b895e95011"
+    "digest": "3ecb4fa1611f3ccac3cbb2ab260301b948d53d53fbb3b2f60316959e78706dc1"
    },
    "synthetic": false,
    "family": "invented",
    "dialect": "llama.cpp",
    "admitted_until": "2027-03-01T00:00:00Z",
+   "artifact_parts": {
+    "weights": "55c57125674007d21b5b4e71e6e1667a115beb5b653bef61019ea1b136af36b2",
+    "adapter": null,
+    "runtime": "ad09b997d9cc9430dbc76ea33f7ce9be16a5b5aabf31cbe9f29936b7750e8810",
+    "prompt": "1deea3cbcfa323cd64aee027fc56beeb6e5b874e57986bef61c8167a38f2ad72",
+    "template": "487858a800356c4690bcd615a289de88cb37edf6a2a26dbb76458b325cc4bec4",
+    "tokenizer": "9c3ffb1c7594f438f90f803cd3026a0c4bcbb1a8cdac1ce285e804c76e59f28a",
+    "quantization": "b5d37da9a426392581b01f5bde0193ac15cff96e34f4ac3881ead1e03cf29690",
+    "profile": "3ecb4fa1611f3ccac3cbb2ab260301b948d53d53fbb3b2f60316959e78706dc1"
+   },
    "qualifications": {
-    "triage": {
+    "protocol_intelligence": {
      "version": 1,
      "expires_at": "2027-03-01T00:00:00Z",
      "scope": {
-      "max_classification": "internal",
+      "max_classification": "public",
       "risk_ceiling": "low"
      },
      "evidence": [
-      "1200516f1eda268acf4534e83128118bf337f776814d73cddbb5250682d8cf3a",
-      "a350a4e91c23c6afbf830382f6141b6debb4ddc96739c41ffa585e5149721a9f"
-     ]
+      "1670842c3e8dbe5762cdcd59805e4cc0facfebcfb42e66f8d43822189645ab96"
+     ],
+     "parts": {
+      "weights": "55c57125674007d21b5b4e71e6e1667a115beb5b653bef61019ea1b136af36b2",
+      "adapter": null,
+      "runtime": "ad09b997d9cc9430dbc76ea33f7ce9be16a5b5aabf31cbe9f29936b7750e8810",
+      "prompt": "1deea3cbcfa323cd64aee027fc56beeb6e5b874e57986bef61c8167a38f2ad72",
+      "corpus": "8eeae253767e9d0ea5ecfe7ecb2ce52eb71446f7046816e95cba3d132b88e73d",
+      "template": "487858a800356c4690bcd615a289de88cb37edf6a2a26dbb76458b325cc4bec4",
+      "tokenizer": "9c3ffb1c7594f438f90f803cd3026a0c4bcbb1a8cdac1ce285e804c76e59f28a",
+      "quantization": "b5d37da9a426392581b01f5bde0193ac15cff96e34f4ac3881ead1e03cf29690",
+      "profile": "3ecb4fa1611f3ccac3cbb2ab260301b948d53d53fbb3b2f60316959e78706dc1",
+      "tools": "ce7b5c6f0d04c045cab3347f6965f985b118e6890a95423e30ac20fe52e41533",
+      "policy": "66c393292b2a71892e4c4dc39b89eea941a554c98b6f99dd5f57dfa4e085fcea"
+     },
+     "candidate": "5a469266950293697ac6808e13ec2f3b68cd9c38acb87c21a8413d67d8a006a3",
+     "mapping": "c5e55430fb3052917cfc31ced78dbc45ffe22bb30b46095ed7e64dbfd3eaf0a4"
     }
    },
    "may_run_in_trial": true,
    "run_refusals": [],
    "qualified": {
-    "triage": true
+    "protocol_intelligence": true
    },
    "qualification_refusals": {}
   }

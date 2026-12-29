@@ -52,6 +52,8 @@ from dsi_intelligence.assistant.retrieval import release_id
 from dsi_intelligence.assistant.specialists import propose_edits
 from dsi_intelligence.assistant.support import judge_support
 from dsi_intelligence.assistant.values import normal_value, stated_values
+from dsi_intelligence.core.cancel import CancelToken
+from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.kit import evaluation_path
 
@@ -277,7 +279,8 @@ def test_whole_answers_digests_receipts_texts_prompts_and_reviews_are_the_same(r
     assert results == {"passed", "failed", "incomplete"} and sum("error" in x for x in got) == 6
 
 
-def test_routed_answers_steps_budgets_and_prompts_are_the_same(repo: Repo) -> None:
+def test_routed_answers_steps_budgets_and_prompts_are_the_same(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("dsi_intelligence.routing.ladder.deadline_in", lambda _: SimpleNamespace(signal=CancelToken(), clear=lambda: None))
     commit, r = cache_repo(repo), random.Random(10 + SEED)
 
     def backend(id: str, use: str, family: str, c: str, reply: Json) -> Json:
@@ -307,8 +310,33 @@ def test_routed_answers_steps_budgets_and_prompts_are_the_same(repo: Repo) -> No
         jobs.append({"do": "routed", "question": question, "kind": kind, "options": {**options, "specialist": specialist}, "backends": backends[r.randint(0, 1) :]})
     jobs += [{"do": "routed", "question": "When do entries expire after a miss?", "options": o} for o in (
         {}, {"specialist": "coding-engineer"}, {"specialist": "nobody"}, {"classification": "secret"})]
-    got = compare(repo, home_of(repo, commit), commit, jobs)
-    assert {x["ok"]["r"]["route"]["reason"] for x in got if "ok" in x} >= {"model_needs_person", "reviewer_objected", "budget_exceeded", "no_qualified_route"}
+    home = home_of(repo, commit)
+    got = Ours(repo, home, commit).answers(jobs)
+    for job, actual, baseline in zip(jobs, got, legacy_answers(repo, home, commit, jobs), strict=True):
+        expected = plain(baseline)
+        if actual != expected:
+            assert "ok" in actual and "ok" in expected, job
+            _assert_routed_budget_change(job, actual["ok"], expected["ok"])
+    assert {x["ok"]["r"]["route"]["reason"] for x in got if "ok" in x} >= {
+        "model_needs_person", "reviewer_objected", "budget_exceeded", "no_qualified_route",
+    }
+
+
+def _assert_routed_budget_change(job: Json, actual: Json, legacy: Json) -> None:
+    result, old = actual["r"], legacy["r"]
+    route, previous = result["route"], old["route"]
+    limit = route["budget"]["tokens"] // (2 if job["options"].get("needs_review") is False else 3)
+    assert any(step["tokens"] > limit for step in previous["steps"] if step["kind"] == "model"), job
+    assert (route["reason"], route["outcome"], result["answer"]["claims"]) == ("budget_exceeded", "abstained", []), job
+    assert [(s["kind"], s["route"]) for s in route["steps"]] == [(s["kind"], s["route"]) for s in previous["steps"][:len(route["steps"])]], job
+    assert route["steps"][-1]["kind"] == "model", job
+    assert sum(s["tokens"] for s in route["steps"]) == route["used"]["tokens"], job
+    for backend, prompts in actual["seen"].items():
+        assert prompts == legacy["seen"][backend][:len(prompts)], job
+    answer = result["answer"]
+    assert answer["evidence"] == old["answer"]["evidence"], job
+    assert answer["receipt"]["subject"]["digest"] == digest({k: v for k, v in answer.items() if k != "receipt"}), job
+
 
 
 def test_both_read_one_signed_release_that_this_port_wrote(repo: Repo, tmp_path: Path) -> None:

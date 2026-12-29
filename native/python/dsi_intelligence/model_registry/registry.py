@@ -12,8 +12,9 @@ from ..core.canonical import digest, sha256, u16
 from ..core.errors import fail
 from ..core.times import utc_ms
 from .decisions import Standing, no_authority, subject_problem
-from .documents import CHAT, Catalogue, Json
+from .documents import CHAT, Catalogue, Json, within_scope
 from .files import Checked, FileProblem, check_files, gguf_facts, open_inside
+from .qualification import MAPPING_DIGEST, binding_problem, evidence_problem, receipt_problem, superseded
 
 _PARTS = ("weights", "adapter", "runtime")
 
@@ -46,6 +47,12 @@ class Model:
         """Each part on its own, so a receipt says which of them it used."""
         return {"profile": self.digest, **{k: self.profile[k] for k in (*_PARTS, "prompt", "specialist")}}
 
+    def evaluated_parts(self) -> Json:
+        specialist = self.profile["specialist"]
+        return {**{k: self.profile[k] for k in (*_PARTS, "prompt")}, "profile": specialist and specialist["digest"],
+                "tokenizer": self.weights["tokenizer_sha256"], "template": self.weights["template_sha256"],
+                "quantization": digest(self.weights["quantization"])}
+
 
 class Registry:
     """Use open_registry()."""
@@ -53,6 +60,7 @@ class Registry:
     def __init__(self, catalogue: Catalogue, places: Mapping[str, str], standing: Standing) -> None:
         self.catalogue, self._places, self._standing = catalogue, dict(places), standing
         self._checked: dict[str, Checked] = {}
+        self._evaluations = [r for r in catalogue.evaluations if receipt_problem(r) is None]
         self._facts: dict[str, tuple[str, ...]] = {}
 
     @property
@@ -195,9 +203,37 @@ class Registry:
         if not mine:
             return None, [*out, "not_qualified_for_task"]
         newest = max(mine, key=lambda r: r["statement"]["version"])
-        why = self._record_problem("qualification", newest, now)
-        out += [why] if why else []
+        why = self._record_problem("qualification", newest, now) or self._qualification_problem(m, newest, now)
+        if why and why not in out:
+            out.append(why)
         return (None, out) if out else (newest["statement"], [])
+
+    def _qualification_problem(self, m: Model, record: Json, now: int) -> str | None:
+        statement, receipts = record["statement"], record.get("receipts", [])
+        if why := evidence_problem(statement, receipts, at=now):
+            return why
+        if why := self._qualification_subject(m, statement):
+            return why
+        if any(digest(r) in self.catalogue.withdrawn or r["digest"] in self.catalogue.withdrawn for r in receipts):
+            return "evaluation_withdrawn"
+        return "evaluation_superseded" if any(superseded(r, self._evaluations, now) for r in receipts) else None
+
+    def qualification_subject(self, statement: Json) -> str | None:
+        """Check the signed subject against the selected local catalogue before a request is sent."""
+        model = self.find(statement["profile"])
+        problems = self._document_problems(model)
+        return problems[0] if problems else self._qualification_subject(model, statement)
+
+    def _qualification_subject(self, m: Model, statement: Json) -> str | None:
+        if statement["task_kind"] not in m.profile["tasks"] or not within_scope(statement["scope"], m.profile["scope"]):
+            return "qualification_over_profile"
+        if m.synthetic:
+            return "synthetic"
+        if statement["max_context_tokens"] > m.profile["serving"]["context_tokens"]:
+            return "qualification_over_profile"
+        if m.kind != "chat" and statement["max_context_tokens"] != m.profile["serving"]["context_tokens"]:
+            return "qualification_context_unenforced"
+        return binding_problem(statement["binding"], m.kind, m.profile["specialist"], m.evaluated_parts())
 
     @staticmethod
     def _until(records: list[Json], m: Model) -> str | None:
@@ -211,15 +247,18 @@ class Registry:
             run, kinds = self.run_refusals(m, at), {k: self.qualification(m, k, at) for k in m.profile["tasks"]}
             rows.append({
                 "id": m.id, "kind": m.kind, **m.identity(), "synthetic": m.synthetic, "family": m.weights["family"], "dialect": m.runtime["dialect"],
+                "artifact_parts": m.evaluated_parts(),
                 "admitted_until": self._until(self.catalogue.admissions, m),
                 "qualifications": {
-                    k: {"version": st["version"], "expires_at": st["expires_at"], "scope": st["scope"], "evidence": st["evidence"]}
+                    k: {"version": st["version"], "expires_at": st["expires_at"], "scope": st["scope"], "evidence": st["evidence"],
+                        "candidate": st["binding"]["candidate"], "parts": st["binding"]["parts"], "mapping": st["binding"]["mapping"]}
                     for k, (st, _) in kinds.items() if st is not None
                 },
                 "may_run_in_trial": not run, "run_refusals": run, "qualified": {k: s is not None for k, (s, _) in kinds.items()},
                 "qualification_refusals": {k: why for k, (_, why) in kinds.items() if why},
             })
-        return {"schema": "dsi.model-status.v1", "registry_digest": self.digest, "version": self.catalogue.version, "at": at, "models": rows}
+        return {"schema": "dsi.model-status.v1", "registry_digest": self.digest, "qualification_mapping": MAPPING_DIGEST,
+                "version": self.catalogue.version, "at": at, "models": rows}
 
 
 def open_registry(catalogue: Catalogue, *, places: Mapping[str, str] | None = None, standing: Standing = no_authority) -> Registry:
