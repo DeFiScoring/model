@@ -35,8 +35,12 @@ def limit_problems(limits: Any) -> list[str]:
         return ["limits"]
     loads, registered = limits.get("loads"), limits.get("registration")
     usable = isinstance(loads, list) and len(loads) >= 2 and all(is_count(x, 1) for x in loads) and len(set(loads)) == len(loads)
-    if "registration" in limits and (not isinstance(registered, Mapping) or not exactly(registered, (*PINS, "latency_population"))
-            or not all(is_digest(registered[k]) for k in PINS) or registered["latency_population"] not in ("paired", "independent")):
+    if "registration" in limits and (
+        not isinstance(registered, Mapping)
+        or not exactly(registered, (*PINS, "latency_population"))
+        or not all(is_digest(registered[k]) for k in PINS)
+        or registered["latency_population"] not in ("paired", "independent")
+    ):
         return ["limits"]
     return [] if usable and is_count(limits.get("context_tokens"), 1) else ["limits"]
 
@@ -126,8 +130,12 @@ def resource_verdict(trials: Sequence[Any], limits: Any, *, weights: str, host: 
     gpu_coverage: dict[str, bool] = {}
     seen: set[str] = set()
     for trial in trials:
-        if (get(trial, "schema") == "dsi.benchmark-observation.v1" and get(trial, "source") == "trial_receipt"
-                and sealed(trial) and is_digest(get(trial, "result", "receipt_digest"))):
+        if (
+            get(trial, "schema") == "dsi.benchmark-observation.v1"
+            and get(trial, "source") == "trial_receipt"
+            and sealed(trial)
+            and is_digest(get(trial, "result", "receipt_digest"))
+        ):
             missing.append("native_trial_missing_registered_scope_and_context")
             continue
         load = get(trial, "requests")
@@ -150,6 +158,16 @@ def resource_verdict(trials: Sequence[Any], limits: Any, *, weights: str, host: 
             comparable[str(load)] = mine[0]["digest"]
             gpu_coverage[str(load)] = get(mine[0], "gpu", "peak_bytes") is not None
     verdict = "defer" if missing else "stop" if against else "go"
-    return seal({"schema": "dsi.portfolio-resources/2", "verdict": verdict, "against": against, "missing": sorted(set(missing)),
-                 "trials": sorted({t["digest"] for t in trials if sealed(t)}), "by_load": comparable, "gpu_peak_coverage": gpu_coverage,
-                 "limits_digest": digest(limits), "identity": {"host": host, "weights_sha256": weights, "registration": limits.get("registration")}})
+    return seal(
+        {
+            "schema": "dsi.portfolio-resources/2",
+            "verdict": verdict,
+            "against": against,
+            "missing": sorted(set(missing)),
+            "trials": sorted({t["digest"] for t in trials if sealed(t)}),
+            "by_load": comparable,
+            "gpu_peak_coverage": gpu_coverage,
+            "limits_digest": digest(limits),
+            "identity": {"host": host, "weights_sha256": weights, "registration": limits.get("registration")},
+        }
+    )

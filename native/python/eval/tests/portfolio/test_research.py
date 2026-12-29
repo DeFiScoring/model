@@ -151,8 +151,12 @@ class Shift(unittest.TestCase):
 
 
 REGISTRATION = {
-    "runtime_sha256": "3" * 64, "profile_sha256": "4" * 64, "quantization_sha256": "5" * 64,
-    "machine_sha256": "6" * 64, "measurement_policy_sha256": "7" * 64, "latency_population": "paired",
+    "runtime_sha256": "3" * 64,
+    "profile_sha256": "4" * 64,
+    "quantization_sha256": "5" * 64,
+    "machine_sha256": "6" * 64,
+    "measurement_policy_sha256": "7" * 64,
+    "latency_population": "paired",
 }
 LIMITS = {
     "max_ttft_ms_p95": 2000,
@@ -170,8 +174,16 @@ WEIGHTS = "2" * 64
 
 def trial(load, **over):
     warm_update = over.pop("warm", {})
-    warm = {"runs": 20, "ttft_samples": 20, "wall_samples": 20, "decode_samples": 20,
-            "latency_population": "paired", "ttft_ms_p95": 900, "wall_ms_p95": 5000, "decode_tokens_per_s_p50": 30}
+    warm = {
+        "runs": 20,
+        "ttft_samples": 20,
+        "wall_samples": 20,
+        "decode_samples": 20,
+        "latency_population": "paired",
+        "ttft_ms_p95": 900,
+        "wall_ms_p95": 5000,
+        "decode_tokens_per_s_p50": 30,
+    }
     warm = {**warm, **warm_update} if isinstance(warm_update, dict) else warm_update
     head = {
         "kind": "measured",

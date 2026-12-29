@@ -62,7 +62,7 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 - `admitted` holds the records of the inputs that the host has admitted. A request that names another digest is refused.
 - `partial` stays partial. The model reads what is missing, a claim that does not say so is withheld, the receipt is `failed`, and a person has to look. A partial result still counts as an answer, because "the price is stale" is one.
-- `assurance.claim` with the state `applies` arrives as `partial` with the reason `comparison_incomplete`. That state means only that nothing recorded speaks against the claim (#230).
+- `assurance.claim` says in `completeness` what was compared and what nobody recorded (#230). It is `partial` while a part is missing, also when its state is `applies`. The tool is not told about withdrawn sources, and its notes say so.
 - An assumed input makes a scenario, and a claim has to call it one.
 - A result from a block that is not final gives the doubt `not_finalized`, and so does a replay that was read beyond the finalized block. A person has to look.
 - Numbers in units and assumptions are not results. A claim cannot use them as figures.
@@ -71,7 +71,7 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 ## Incidents from record to sentence
 
-`tests/specialists/scenarios/` follows six made-up incidents (#270) through the real Rust programs to the shown claims: a reorganization, a missing block, providers that disagree with a mirror among them, a price that stops, a pool that loses depth, and an upgrade after a review. In each one the script says a careful and a careless sentence, and only the careful one is shown. Five have a quiet twin that gets a full answer. The review has none, because `assurance.claim` never compares everything yet.
+`tests/specialists/scenarios/` follows six made-up incidents (#270) through the real Rust programs to the shown claims: a reorganization, a missing block, providers that disagree with a mirror among them, a price that stops, a pool that loses depth, and an upgrade after a review. In each one the script says a careful and a careless sentence, and only the careful one is shown. Each one has a quiet twin that gets a full answer. For the review that needs every part recorded on both sides.
 
 The monitor for provider outages (#229), two incidents at once, and the marks "observed", "simulated", "estimated" and "calculated" on each sentence are still open in #270.
 

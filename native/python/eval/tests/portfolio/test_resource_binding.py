@@ -12,8 +12,7 @@ def verdict(*trials, limits=LIMITS):
 
 class ResourceBinding(unittest.TestCase):
     def test_impossible_measurements_never_pass(self):
-        for invalid in ({"peak_bytes": -1}, {"peak_bytes": 100.5}, {"warm": {"ttft_ms_p95": -50}},
-                        {"warm": {"ttft_ms_p95": 1400, "wall_ms_p95": 1}}, {"warm": "bad"}):
+        for invalid in ({"peak_bytes": -1}, {"peak_bytes": 100.5}, {"warm": {"ttft_ms_p95": -50}}, {"warm": {"ttft_ms_p95": 1400, "wall_ms_p95": 1}}, {"warm": "bad"}):
             with self.subTest(invalid=invalid):
                 self.assertEqual(verdict(trial(1), trial(2, **invalid))["verdict"], "defer")
 
