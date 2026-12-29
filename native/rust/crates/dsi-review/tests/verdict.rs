@@ -310,6 +310,36 @@ fn a_wrongly_named_author_is_refused_and_nothing_is_signed_after_a_stop() {
 }
 
 #[test]
+fn writer_revocation_during_verification_prevents_signing() {
+    let w = World::new();
+    let c = w.fixed();
+    w.who("agent-a");
+    thread_local!(static WITHDRAW: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) });
+    let dirs = w.w.dirs.clone();
+    let clock = w.w.clock.clone();
+    let trust = w.trust.clone();
+    WITHDRAW.set(Some(Box::new(move || {
+        let a = dsi_authority::store::Authority::open(&dirs, clock.clock()).unwrap();
+        let b = dsi_authority::broker::Broker::new(
+            &a,
+            trust.broker_principals(),
+            Default::default(),
+            dsi_policy::policy::Policy::shipped(),
+            dsi_authority::broker::Approvals::SignedDecision,
+        );
+        b.revoke("actor", "agent-a2", "operator", "synthetic_test").unwrap();
+    })));
+    let stub = Stub::new(|c, b, n| {
+        if n == 5 {
+            WITHDRAW.with_borrow(|f| f.as_ref().unwrap()());
+        }
+        good(c, b, n)
+    });
+    assert_eq!(code(w.job(&c).run(&stub)), "author_withdrawn");
+    assert_eq!(stub.seen(), (6, 2, 2));
+}
+
+#[test]
 fn risky_but_allowed_patterns_are_listed_for_the_person() {
     let w = World::new();
     let v = w.verify(&w.candidate(vec![file("src/clamp.sh", &format!("{FIX}# process.env.HOME\n"))]));

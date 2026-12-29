@@ -28,7 +28,7 @@ pub struct Who {
 pub fn with_reason(e: DsiError) -> DsiError {
     if e.code == "broker_denied" && is_reason(&e.detail) { DsiError::new(e.kind, e.detail) } else { e }
 }
-fn must<T>(d: Decided<T>) -> Result<T> {
+pub(crate) fn must<T>(d: Decided<T>) -> Result<T> {
     let code = d.code;
     d.value.ok_or_else(|| refusal("broker_denied", code))
 }

@@ -69,6 +69,17 @@ Without the feature, the tests of the real jail do not exist, so nobody can take
 
 There are 89 probes, as in the reference. One of them is stricter. The tests remove 25 controls one at a time and check that the right probe fails. Two of these belong to the other version of cgroups on any host.
 
+The `Rust isolation` CI job uses a disposable Ubuntu 24.04 x86-64 VM. Run the release suites together on an approved disposable VM with the same system CPython 3.12 package to reproduce the installed-process test:
+
+```bash
+cargo test --locked --release -p dsi-isolation -p dsi-review -p dsi-recovery \
+  --features dsi-isolation/jail-tests,dsi-review/jail-tests,dsi-recovery/jail-tests --no-fail-fast
+```
+
+The installed-process test provisions Python's startup codecs in a temporary Git repository, then runs synthetic assertions and a subprocess under the jail limits. It uses a dummy host file and a dummy credential-named workspace file. The same test also executes the Rust probe and checks teardown. User-only containers, hosts with restricted namespaces or read-only cgroups, macOS and arm64 cannot run the real jail. Running the portable rejection tests in those environments provides separate evidence.
+
+A writer must supply the live lease for the requested commit. The runner checks the immutable base before building the workspace and fences completed changes again after teardown. Cancelled or otherwise incomplete runs return an empty change list. Verification rechecks the author's registered identity, authority standing and recorded writers before signing.
+
 ## Differences
 
 | Subject | JavaScript | Rust |
@@ -109,6 +120,8 @@ sudo dsi-isolation probe --runner /var/lib/dsi-runner --disposable-vm "your name
 `DIR` has to be a clean checkout of exactly that commit, and the program has to be built from it. Otherwise nothing runs. The check covers this crate and `Cargo.lock`, not the source of the other DSI crates.
 
 If a project needs one more program, such as an interpreter, add `--program /usr/bin/NAME`, or `--program /usr/bin/NAME=FILE` if it is elsewhere on the host. The image then also holds the libraries that it loads, but no packages. The file and every folder above it must belong to root. This changes the digest of the runner, so use the same options in the same places and register that digest. Untrusted code can use the program too.
+
+The runner digest also includes the embedded supervisor source inventory and locked dependency versions. Existing pins require a fresh qualification on the intended backend and an updated authority registration before use. To roll back, restore the previous reviewed package and its matching registration together.
 
 It prints every probe with kernel, image and revision, and no host name. That is a self-test and not an independent qualification.
 

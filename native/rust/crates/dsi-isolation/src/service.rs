@@ -1,19 +1,19 @@
 //! `dsi-isolation serve`: runs a job for another program, in the shared process protocol. The authority decides about each
 //! job by the session in the message. The host names the repository and the runner. No message can name a folder, because
 //! this program is root.
-use crate::leased::{Desk, Place, Who, with_reason};
+use crate::leased::{Desk, Place, Who, must, with_reason};
 use crate::limits::Limits;
-use crate::runner::{RunOptions, Runner};
+use crate::runner::{RunOptions, Runner, Status};
 use crate::tree::{Change, ChangeLimits, Files};
 use crate::{no, refusal};
-use dsi_authority::broker::{Approvals, Broker, Tools};
+use dsi_authority::broker::{Approvals, Broker, Held, Tools};
 use dsi_authority::ledger::Ledger;
 use dsi_contracts::digest;
 use dsi_contracts::error::{DsiError, Kind, Result};
 use dsi_contracts::process::Request;
 use dsi_policy::paths::check_relative_path;
 use dsi_policy::policy::Policy;
-use dsi_policy::shapes::{as_count, has_exact_keys, is_digest, is_id};
+use dsi_policy::shapes::{as_count, has_exact_keys, is_digest, is_id, is_revision};
 use regex::RegexSet;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
@@ -147,6 +147,9 @@ impl<'a> Service<'a> {
         if m.revision.as_deref().is_some_and(|r| r != sha) {
             return Err(DsiError::new(Kind::Usage, "revision_is_not_the_base"));
         }
+        if !is_revision(&sha) {
+            return no("revision_not_pinned");
+        }
         let limits = limits(&v["limits"], m.deadline_ms)?;
         let changes = changes(&v["changes"])?;
         if changes.iter().any(|c| self.is_left_out(&c.path)) {
@@ -154,6 +157,13 @@ impl<'a> Service<'a> {
         }
         let who = Who { session: word(v, "session")?, actor: v["actor"].clone(), task_id: word(v, "task_id")?, purpose: word(v, "purpose")? };
         let desk = Desk { broker: &self.broker, runner: &self.runner, now: self.now };
+        let held = lease.map(|(worktree_id, fencing_token)| Held { session: &who.session, worktree_id, fencing_token });
+        if wants && held.is_none() {
+            return no("lease_required");
+        }
+        if let Some(l) = held {
+            must(self.broker.check_lease_base(l, &sha))?;
+        }
         let (mut ws, hidden) = self.runner.create_workspace_without(&self.repo, &sha, &changes, &|files| left_out(files, &|p| self.is_left_out(p)))?;
         let tree = ws.tree_digest().to_owned();
         if expected.is_some_and(|d| d != tree) {
@@ -163,17 +173,25 @@ impl<'a> Service<'a> {
         let alone = || (self.alone)().then(|| "caller_gone".to_owned());
         let out = desk.run(&who, &mut ws, at, &argv, RunOptions { limits, cwd, check: Some(&alone), ..RunOptions::default() })?;
         let credentials = ws.masked.len();
-        let made = if wants { Some(self.runner.harvest(&ws, &[], ChangeLimits::default())?) } else { None };
+        let accept = held.filter(|_| wants && out.status == Status::Completed);
+        let made = match accept {
+            Some(_) => Some(self.runner.harvest(&ws, &[], ChangeLimits::default())?),
+            None => wants.then(Vec::new),
+        };
         // Nothing is handed over before the job is gone.
         self.runner.destroy(ws)?;
         if made.iter().flatten().any(|c| self.is_left_out(&c.path) || hidden.contains(&c.path)) {
             return Err(DsiError::new(Kind::Refused, "output_path_left_out"));
         }
         let made = made.map(|l| Value::Array(l.iter().map(Change::to_value).collect()));
+        let changes_digest = made.as_ref().map(digest).transpose()?;
+        if let Some(l) = accept {
+            must(self.broker.accept_output(l, || Ok(())))?;
+        }
         Ok(json!({
             "status": out.status.name(), "code": out.code, "exit_code": out.exit_code, "exit_signal": out.exit_signal, "stdout": out.stdout, "stderr": out.stderr,
             "truncated": out.code.as_deref() == Some("output_limit"), "receipt": out.receipt(), "tree_digest": tree, "fencing_token": lease.map(|l| l.1),
-            "left_out": { "credentials": credentials, "protected": hidden.len() }, "changes_digest": made.as_ref().map(digest).transpose()?, "changes": made,
+            "left_out": { "credentials": credentials, "protected": hidden.len() }, "changes_digest": changes_digest, "changes": made,
         }))
     }
 }
