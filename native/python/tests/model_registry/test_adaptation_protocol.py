@@ -18,24 +18,6 @@ from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.model_registry.decisions import ModelDecisions, subject_problem
 from dsi_intelligence.model_registry.documents import Catalogue, check, load_catalogue
 
-_EXPORT_ADAPTATION = """\
-import json
-import sys
-
-from dsi_eval.adaptation.example import statement
-from dsi_eval.adaptation.state import statement_problems
-from dsi_eval.core.canonical import digest, seal
-
-given = json.load(sys.stdin)
-profile = given.pop("profile")
-receipt = seal({"schema": "dsi.portfolio-receipt/1", "profile": digest(profile),
-                "synthetic": True, "identity": "unverified", "result": "completed", "verdict": "defer"})
-proposal = statement(profile, evidence=[digest(receipt)], **given)
-if statement_problems(proposal):
-    raise SystemExit("invalid adaptation fixture")
-print(json.dumps({"statement": proposal, "receipts": [receipt]}))
-"""
-
 
 def test_adaptation_statement_crosses_the_process_boundary_without_qualification(tmp_path: Path) -> None:
     shelf = Shelf(tmp_path / "synthetic", synthetic=True)
@@ -45,7 +27,7 @@ def test_adaptation_statement_crosses_the_process_boundary_without_qualification
         "max_context_tokens": shelf.profile["serving"]["context_tokens"], "issued_at": START, "expires_at": END,
     }
     made = subprocess.run(
-        [sys.executable, "-P", "-c", _EXPORT_ADAPTATION],
+        [sys.executable, "-P", str(evaluator / "tests" / "adaptation_fixture.py")],
         cwd=tmp_path, env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(evaluator)},
         input=json.dumps(given), text=True, capture_output=True, timeout=30, check=True,
     )
