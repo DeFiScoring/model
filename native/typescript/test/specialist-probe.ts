@@ -1,6 +1,8 @@
 /** Invoked by the Python installed integration test with real synthetic workflow bundles. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { Client, isSpecialistRequest, type JsonObject, readSpecialist } from "../src/index.ts";
 import { parse } from "../src/json.ts";
@@ -15,10 +17,25 @@ assert.ok(golden && typeof golden === "object" && !Array.isArray(golden));
 const defaults = (golden as JsonObject)["request"];
 const cases = (golden as JsonObject)["cases"];
 assert.ok(defaults && typeof defaults === "object" && !Array.isArray(defaults) && Array.isArray(cases));
+const scratch = mkdtempSync(join(tmpdir(), "dsi-specialist-"));
+const pids = join(scratch, "pids");
+process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 const client = new Client({
   transport: new ProcessTransport({
-    program,
-    args: ["platform", "serve", "--synthetic-cohort-digest", pin, "--specialist-tools", tools],
+    program: "/bin/sh",
+    args: [
+      "-c",
+      'printf "%s\n" "$$" >>"$1"; shift; exec "$@"',
+      "specialist-probe",
+      pids,
+      program,
+      "platform",
+      "serve",
+      "--synthetic-cohort-digest",
+      pin,
+      "--specialist-tools",
+      tools,
+    ],
     env: { DSI_HOME: home, PATH: "/usr/bin:/bin" },
   }),
 });
@@ -50,7 +67,9 @@ await refused("revision_changed", () => readSpecialist(client, request(supported
 await refused("cancelled", () => readSpecialist(client, request(supported), { ...options, signal: AbortSignal.abort() }));
 const cold = timings[0];
 timings.sort((a, b) => a - b);
-assert.ok(readFileSync(`/proc/self/task/${process.pid}/children`, "utf8").trim() === "");
+const children = readFileSync(pids, "utf8").trim().split("\n").map(Number);
+assert.equal(children.length, repetitions);
+for (const pid of children) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 process.stdout.write(
   JSON.stringify({
     calls: repetitions,
