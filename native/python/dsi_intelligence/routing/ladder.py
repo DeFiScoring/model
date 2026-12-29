@@ -62,8 +62,11 @@ class RunBudget:
 
     async def step(self, kind: str, decision: Json, allowed: int, work: Callable[[], Any]) -> Json:
         t0 = self.now()
+        async def execute() -> Any:
+            return await value_of(work())
+
         try:
-            r = await guarded(value_of(work()), self.signal)
+            r = await guarded(execute(), self.signal)
             if not isinstance(r, dict):
                 raise TypeError("step result")
         except Cancelled:
@@ -141,7 +144,7 @@ async def _climb(
         if r.get("status") == "answered":
             return c.end("answered", "deterministic_tool", r.get("output"))
         if r.get("status") == "abstained" and r.get("final") is True:
-            return c.end("abstained", r.get("reason") or "tool_abstained")
+            return c.end("abstained", r.get("reason") if r.get("reason") is not None else "tool_abstained")
         tried.append(tool["route"])
         decision = choose({**task, "exclude": tried})
 
