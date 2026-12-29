@@ -29,9 +29,14 @@ class NativeBench:
     def __init__(self, config: dict[str, Any]) -> None:
         executable = config.get("executable")
         pins = ("executable_sha256", "runtime_sha256", "worker_sha256")
-        if (config.get("schema") != PROTOCOL or not isinstance(executable, str) or not Path(executable).is_absolute()
-                or not all(is_digest(config.get(k)) for k in pins) or not is_count(config.get("timeout_ms"), 20)
-                or config["timeout_ms"] > 120_000):
+        if (
+            config.get("schema") != PROTOCOL
+            or not isinstance(executable, str)
+            or not Path(executable).is_absolute()
+            or not all(is_digest(config.get(k)) for k in pins)
+            or not is_count(config.get("timeout_ms"), 20)
+            or config["timeout_ms"] > 120_000
+        ):
             fail("usage", "bad_benchmark_process_spec")
         self.config = dict(config)
         self.command = [executable, "-I", str(WORKER)]
@@ -55,16 +60,21 @@ class NativeBench:
             fail("unavailable" if e.code == "tool_unavailable" else "failed", f"benchmark_{e.code}")
         elapsed_ms = (time.monotonic_ns() - started) / 1_000_000
         self._checked_command()
-        if (not sealed(reply) or reply.get("schema") != PROTOCOL or reply.get("request_digest") != digest(request)
-                or reply.get("request_id") != request["request_id"] or reply.get("runtime_sha256") != self.config["runtime_sha256"]
-                or reply.get("worker_sha256") != self.config["worker_sha256"] or reply.get("action") != action):
+        if (
+            not sealed(reply)
+            or reply.get("schema") != PROTOCOL
+            or reply.get("request_digest") != digest(request)
+            or reply.get("request_id") != request["request_id"]
+            or reply.get("runtime_sha256") != self.config["runtime_sha256"]
+            or reply.get("worker_sha256") != self.config["worker_sha256"]
+            or reply.get("action") != action
+        ):
             fail("drift", "benchmark_reply_binding")
         if reply.get("source") not in ("scripted", "trial_receipt") or (reply["source"] == "trial_receipt") != (action == "trial"):
             fail("refused", "benchmark_source_type")
         wall = reply.get("wall_ms")
         peak = reply.get("process_peak_bytes")
-        if (not is_number(wall) or wall is None or not 0 <= wall <= elapsed_ms or (peak is not None and not is_count(peak, 1))
-                or reply.get("gpu_peak_bytes") is not None):
+        if not is_number(wall) or wall is None or not 0 <= wall <= elapsed_ms or (peak is not None and not is_count(peak, 1)) or reply.get("gpu_peak_bytes") is not None:
             fail("failed", "impossible_process_measurement")
         result = reply.get("result")
         if not isinstance(result, dict):
@@ -74,26 +84,49 @@ class NativeBench:
                 fail("drift", "trial_receipt_binding")
         else:
             _scripted_result(result, spec)
-        return seal({"schema": "dsi.benchmark-observation.v1", "source": reply["source"], "action": action,
-                     "worker_receipt_digest": reply["digest"], "runtime_sha256": reply["runtime_sha256"],
-                     "executable_sha256": self.config["executable_sha256"], "worker_sha256": reply["worker_sha256"],
-                     "request_digest": reply["request_digest"], "external_ms": elapsed_ms, "worker_ms": wall,
-                     "process_peak_bytes": peak, "gpu_peak_bytes": None, "result": result,
-                     "accepted_tasks": None, "cost_per_accepted_micros": None})
+        return seal(
+            {
+                "schema": "dsi.benchmark-observation.v1",
+                "source": reply["source"],
+                "action": action,
+                "worker_receipt_digest": reply["digest"],
+                "runtime_sha256": reply["runtime_sha256"],
+                "executable_sha256": self.config["executable_sha256"],
+                "worker_sha256": reply["worker_sha256"],
+                "request_digest": reply["request_digest"],
+                "external_ms": elapsed_ms,
+                "worker_ms": wall,
+                "process_peak_bytes": peak,
+                "gpu_peak_bytes": None,
+                "result": result,
+                "accepted_tasks": None,
+                "cost_per_accepted_micros": None,
+            }
+        )
 
 
 def _scripted_result(result: dict[str, Any], spec: dict[str, Any]) -> None:
     outcomes = result.get("outcomes")
-    if (not isinstance(outcomes, dict) or set(outcomes) - {"completed", "failed", "cancelled", "rejected"}
-            or not all(is_count(x, 0) for x in outcomes.values()) or not is_count(result.get("submitted"), 1)
-            or sum(outcomes.values()) != result["submitted"] or not is_count(result.get("ledger_settlements"), 0)
-            or not is_count(result.get("ledger_reservations"), 0) or result["ledger_reservations"] != result["ledger_settlements"]
-            or result["ledger_settlements"] > result["submitted"] or not is_count(result.get("tokens_charged"), 0)
-            or result.get("open_reservations") != 0):
+    if (
+        not isinstance(outcomes, dict)
+        or set(outcomes) - {"completed", "failed", "cancelled", "rejected"}
+        or not all(is_count(x, 0) for x in outcomes.values())
+        or not is_count(result.get("submitted"), 1)
+        or sum(outcomes.values()) != result["submitted"]
+        or not is_count(result.get("ledger_settlements"), 0)
+        or not is_count(result.get("ledger_reservations"), 0)
+        or result["ledger_reservations"] != result["ledger_settlements"]
+        or result["ledger_settlements"] > result["submitted"]
+        or not is_count(result.get("tokens_charged"), 0)
+        or result.get("open_reservations") != 0
+    ):
         fail("failed", "benchmark_counts_do_not_reconcile")
 
-    if (result.get("parallel") != spec.get("parallel", 1) or result.get("context_tokens") != spec.get("context_tokens", 2048)
-            or result.get("model_digest") != digest({"model": "bench-control", "reply": "stand-in"})):
+    if (
+        result.get("parallel") != spec.get("parallel", 1)
+        or result.get("context_tokens") != spec.get("context_tokens", 2048)
+        or result.get("model_digest") != digest({"model": "bench-control", "reply": "stand-in"})
+    ):
         fail("drift", "benchmark_model_or_load_changed")
     samples = result.get("measurements")
     if not isinstance(samples, list) or len(samples) != result["submitted"] or any(not isinstance(s, dict) for s in samples):
