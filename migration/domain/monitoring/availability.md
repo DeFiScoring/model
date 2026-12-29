@@ -103,15 +103,15 @@ Baseline on `92456b545a9c`, release build. The numbers of `family-scores.v1.json
 
 The monitor calls the first family `dark` and asks for evidence in the second, for every published seed. The labels, the vectors and the classifier did not change.
 
-## How it works
+## Historical availability output
 
 - **Two clocks.** The observation clock of a source moves with every arrival, the event clock only with a newer effective time or a greater height. A late correction does not make a feed fresh. A reading dated ahead of its own collection does not either.
 - **Rhythm.** The usual distance between readings and the share of missing ones come from the window before the start. A feed is silent when it missed so many in a row that chance alone does it once in 10,000 readings, and never fewer than 3. One or two long gaps in the window count as faults, three or more as habit. With fewer than 12 expected readings there is no judgement (`not_judged`).
 - **Independence.** Only upstream groups that were learned before the start count. A source that names another upstream later joins that group and never adds one.
 - **Reorganizations.** `confirmed` needs a linked replay of the headers, or two independent groups for the same removed block. Everything else is `evidence_requested` and ends after 10 ticks.
 - **Time.** `advance(until)` decides every tick, also without any record. Records that come after their tick was decided are refused and counted. A record without a time is refused and gives its source no credit.
-- **Restart.** `snapshot` has the schema `dsi.availability-state/1`, is sealed with its digest and belongs to one policy and one set of rhythms. Another version is refused. There is no migration from an older one.
-- **Bounds.** 20,000 waiting records, 4,096 sources, 32 open reports for each source. Over 5,000 ticks the snapshot stays the same size to within 100 bytes.
+- **Restart.** A checkpoint belongs to one policy and one set of rhythms. The shadow evidence fields are stored in format v2. A version 1 checkpoint needs replay from the original records.
+- **Bounds.** 20,000 waiting records, 4,096 sources, 4,096 open reports across sources, and 32 open reports for each source. The 5,000-tick test prints the sampled checkpoint sizes and verifies that the largest differs from the smallest by less than 100 bytes.
 
 A policy with other numbers has another digest. The rhythms name it, so a replay with another policy is refused.
 
@@ -127,7 +127,7 @@ cargo test --release --locked -p dsi-anomaly --test availability -- --show-outpu
 cargo run --release --locked -p dsi-anomaly --example availability_study -- held_out
 ```
 
-Other parts of the study: `grid`, `development`, `manifest`, `sweep`, `words`, `gaps`. A debug build checks the first seed of each held-out family and prints how many it checked. The workflow `native-anomaly.yml` makes a release build and checks all 200 tapes.
+Other parts of the study: `grid`, `development`, `manifest`, `sweep`, `words`, `gaps`, `shadow`. A debug build checks the first seed of each held-out family and prints how many it checked. The workflow `native-anomaly.yml` makes a release build and checks all 200 original tapes.
 
 ## Mutation
 

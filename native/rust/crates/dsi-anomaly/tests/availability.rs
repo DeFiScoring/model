@@ -635,6 +635,7 @@ fn memory_stays_the_same_over_a_long_replay() {
     }
     let (least, most) = (sizes.values().map(|s| s.1).min().unwrap(), sizes.values().map(|s| s.1).max().unwrap());
     assert!(most - least < 100, "{sizes:?}");
+    println!("5,000-tick monitor checkpoint samples (tick: ((waiting, removals), bytes)): {sizes:?}");
 }
 #[test]
 fn the_tapes_say_what_they_claim() {
