@@ -285,6 +285,14 @@
    "open": "use.py checks the decision, and the snapshot carries its permit."
   },
   {
+   "file": "native/python/dsi_intelligence/workflows/cohort.py",
+   "owner": 290,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "The dataset use port independently authenticates both computation and retrieval permits against the current release and exclusion state. dataset_use is not yet a supported authority operation; private cohorts are refused without an authenticated permit."
+  },
+  {
    "file": "native/python/dsi_intelligence/inference/grants.py",
    "owner": 119,
    "needs": "policy",
