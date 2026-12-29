@@ -5,7 +5,7 @@ The caller keeps it in private storage. Vectors never go into Git or to a hosted
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from hashlib import sha256 as sha256_bytes
 from math import isfinite
 from struct import pack
@@ -156,17 +156,38 @@ def vector_problem(index: Mapping[str, Any] | None, embedder: Any, scope: Any, *
     return None if digest(index["rights"]) == digest(rights) else "vectors_rights_changed"
 
 
+async def query_vector(embedder: Any, query: str, prefix: str, signal: CancelToken | None) -> list[float]:
+    [q] = _check(await guarded(embedder.embed([prefix + query], signal=signal), signal), 1, embedder.dim)
+    stop_if_cancelled(signal)
+    return q
+
+
+def scored_vector(entries: Mapping[str, Any], doc: Mapping[str, Any], query: Sequence[float]) -> float:
+    entry = entries.get(doc["id"])
+    if (
+        entry is None or entry["digest"] != doc["digest"]
+        or ("text" in entry and entry["text"] != sha256(_text_of(doc)))
+    ):
+        return 0
+    return max(0, dot(query, entry["vector"]))
+
+
+def rank_all(
+    index: Mapping[str, Any], docs: Sequence[Mapping[str, Any]], q: Sequence[float], signal: CancelToken | None = None,
+    *, allows: Callable[[Mapping[str, Any]], bool] | None = None,
+) -> list[dict[str, Any]]:
+    """Reference path. Do not rely on its unbounded output for the default search."""
+    hits = []
+    for i, d in enumerate(docs):
+        stop_if_cancelled(signal)
+        if (allows is None or allows(d)) and (score := scored_vector(index["entries"], d, q)) > 0:
+            hits.append({"i": i, "score": score})
+    return sorted(hits, key=lambda x: (-x["score"], x["i"]))
+
+
 async def vector_rank(
     *, index: Mapping[str, Any], embedder: Any, query: str, docs: Sequence[Mapping[str, Any]], query_prefix: str = "", signal: CancelToken | None = None,
 ) -> list[dict[str, Any]]:
-    """query_prefix is the instruction some models want in front of a query."""
-    [q] = _check(await guarded(embedder.embed([query_prefix + query], signal=signal), signal), 1, embedder.dim)
-    hits = []
-    for i, d in enumerate(docs):
-        entry = index["entries"].get(d["id"])
-        if (
-            entry is not None and entry["digest"] == d["digest"]
-            and ("text" not in entry or entry["text"] == sha256(_text_of(d))) and (score := dot(q, entry["vector"])) > 0
-        ):
-            hits.append({"i": i, "score": score})
-    return sorted(hits, key=lambda x: (-x["score"], x["i"]))
+    """The full exact ranker for benchmarks and comparison."""
+    q = await query_vector(embedder, query, query_prefix, signal)
+    return rank_all(index, docs, q, signal)
