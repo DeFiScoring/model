@@ -31,13 +31,14 @@ def test_presence_of_the_entity_never_binds_another_clause(text):
 
 
 def test_exact_protocol_tuple_and_span():
-    source = cited("📄 Note. " + BASE)
+    source = cited("📄 Note. " + BASE, known_at="2026-03-01T00:00:00Z")
     finding = verify_claim(claim(), {"E1": source}, as_of=NOW)
     assert finding.outcome == "supported"
     (p,), (span,) = finding.propositions, finding.spans
     assert p.scope == ("aster", "market-a", "v2", "eip155:8453", "audit_by", None, None)
     assert p.value == "delphin" and p.positive
     assert (span.evidence_id, span.start_char, span.end_char) == ("source.one", 9, 9 + len(BASE))
+    assert span.clause == 0 and span.known_at == "2026-03-01T00:00:00Z"
 
 
 def test_both_polarities_are_kept_even_when_one_is_not_cited():
@@ -113,3 +114,28 @@ def test_revocation_after_inference_removes_the_citation_and_claim(repo):
     result = run(ask(q, source=port, infer=infer, ctx=ctx(), claim_verification=True))
     assert result["status"] == "abstained" and not result["claims"] and not result["evidence"]
     assert [e["reason"] for e in result["rejected_evidence"]] == ["citation_not_released"]
+
+
+def test_specialist_opt_in_combines_passage_verification_and_calculation_binding():
+    import json
+
+    from specialists.profiles.test_profiles import HEALTH, health, said
+
+    from dsi_intelligence.specialists.profiles.demo import CTX, Passages, scripted, stand_in_tools
+    from dsi_intelligence.specialists.profiles.run import run_specialist
+
+    port = Passages()
+    text = "Heron v2 on Ethereum uses Delphin as its oracle provider."
+    entry = port.add("provider", text)
+    asked = scripted([HEALTH, said("source_statement", text, text),
+                      said("source_statement", "Heron v2 on Ethereum uses Gull as its oracle provider.", text)])
+
+    async def infer(*, messages, schema, **_):
+        raw = await asked.generate({"messages": messages, "max_output_tokens": 2048, "schema": schema})
+        return {"ok": True, "json": json.loads(raw["text"]), "run": {}, "tool_proposals": []}
+
+    result = run(run_specialist(health(), evidence=[entry], port=port, tools=stand_in_tools, infer=infer, ctx=CTX, verify_source_claims=True))
+    calculation, research = result["claims"]
+    assert calculation["calculation"]["field"] == "debt_value"
+    assert research["verification"]["outcome"] == "supported"
+    assert [r["reason"] for r in result["answer"]["rejected_claims"]] == ["claim_clause_not_cited"]

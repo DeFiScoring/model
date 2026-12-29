@@ -73,6 +73,8 @@ class Span:
     evidence_id: str
     start_char: int
     end_char: int
+    clause: int | None
+    known_at: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,8 +106,8 @@ def _timely(p: Proposition, cutoff: int) -> bool:
     return p.effective_at is None or (utc_ms(p.effective_at + "T00:00:00Z") or 0) <= cutoff
 
 
-def _span(citation: CitationText, start: int, end: int) -> Span:
-    return Span(citation.evidence_id, u16len(citation.text[:start]), u16len(citation.text[:end]))
+def _span(citation: CitationText, start: int, end: int, *, clause: int | None = None) -> Span:
+    return Span(citation.evidence_id, u16len(citation.text[:start]), u16len(citation.text[:end]), clause, citation.known_at)
 
 
 def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText], *, as_of: str) -> Decision:
@@ -136,7 +138,7 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
     if any(p.unit is not None for p in assertions):
         return Decision("insufficient_evidence", "calculation_field_required", assertions)
     accepted, quote_seen = [], False
-    for assertion in assertions:
+    for clause, assertion in enumerate(assertions):
         supporting, opposed, qualified = [], [], []
         for label, source in evidence.items():
             known = utc_ms(source.known_at) if source.known_at is not None else cutoff
@@ -148,11 +150,11 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
                     continue
                 if _QUALIFIED_CONTEXT.search(source.text):
                     if label in labels:
-                        qualified.append(_span(source, *sentence.span()))
+                        qualified.append(_span(source, *sentence.span(), clause=clause))
                 elif statement.positive != assertion.positive:
-                    opposed.append(_span(source, *sentence.span()))
+                    opposed.append(_span(source, *sentence.span(), clause=clause))
                 elif label in labels:
-                    supporting.append(_span(source, *sentence.span()))
+                    supporting.append(_span(source, *sentence.span(), clause=clause))
                     quote_seen |= quote in sentence[0]
         if opposed:
             if supporting:

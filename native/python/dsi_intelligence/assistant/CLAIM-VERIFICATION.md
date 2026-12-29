@@ -4,6 +4,8 @@
 
 The decision distinguishes `supported`, `contradicted` and `insufficient_evidence`. Span offsets are UTF-16 offsets relative to the admitted passage. The assistant still applies the existing default human-review requirement for accepted claims. Free-text financial values need a checked calculation field, exposed through the specialist path described in `../specialists/profiles/CALCULATIONS.md`.
 
+`run_specialist(..., verify_source_claims=True)` applies the same bounded check to source statements, chain state and reported findings. Its financial calculation claims continue to use the receipt field validator. An explicit disagreement keeps the existing two-source requirement and escalation behavior.
+
 ## Reproduction
 
 Run in `native/python` with the locked runtime and the repository fixtures.

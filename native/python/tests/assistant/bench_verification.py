@@ -22,10 +22,13 @@ ARMS = ("always_refuse", "retrieval_only", "strict_citation")
 def first_answer(query, available):
     """Freeze a single candidate from retrieval rank and sentence overlap without reading expected answers."""
     asked = set(words(query))
-    options = [
-        (text, p["id"]) for p in available if p["supported"] for line in p["text"].splitlines()
-        if (text := line.strip().split(". ", 1)[0].removesuffix(".") + ".") and 8 <= len(text) <= 300
-    ]
+    options = []
+    for passage in available:
+        if passage["supported"]:
+            for line in passage["text"].splitlines():
+                text = line.strip().split(". ", 1)[0].removesuffix(".") + "."
+                if 8 <= len(text) <= 300:
+                    options.append((text, passage["id"]))
     return max(options, key=lambda x: len(asked & set(words(x[0]))), default=None)
 
 
@@ -47,7 +50,8 @@ async def evaluate(cases):
                                    {i: CitationText(i, p["text"], True) for i, p in passages.items()}, as_of=when)
             verify_ms = (perf_counter() - before) * 1000
         expected = set(spec["expected"])
-        should_abstain = not expected or spec.get("unanswered_part") is not None
+        compound = spec.get("unanswered_part") is not None
+        should_abstain = not expected or compound
         answers = {
             "always_refuse": (None, 0.0),
             "retrieval_only": (proposed, baseline_ms),
@@ -60,9 +64,10 @@ async def evaluate(cases):
                 resolved = retriever.resolve(p["source"], as_of=when)
                 invalid[arm] += not resolved["ok"] or sha256(resolved["text"]) != p["digest"]
                 cited[arm] += 1
-            right = answer is not None and answer[1] in expected and not should_abstain
-            rows[arm].append({"should_abstain": should_abstain, "abstained": answer is None, "right": right,
-                              "found": len(expected.intersection(passages)) / len(expected) if expected else None, "other_part": None})
+            hit = answer is not None and answer[1] in expected
+            seen = len(expected.intersection(passages)) / len(expected) if expected else None
+            rows[arm].append({"should_abstain": should_abstain, "abstained": answer is None, "right": hit and not should_abstain,
+                              "found": 0 if expected and arm == "always_refuse" else seen, "other_part": hit if compound else None})
     for arm in ARMS:
         metrics = summary(rows[arm])
         correct = sum(row["right"] for row in rows[arm])

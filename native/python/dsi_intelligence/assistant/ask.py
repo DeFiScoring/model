@@ -182,7 +182,7 @@ async def _settled(x: Any) -> Any:
     return await x if inspect.isawaitable(x) else x
 
 
-def _recheck(items: list[Json], query: Mapping[str, Any], port: Any, rejected: list[Json]) -> dict[str, CitationText]:
+def recheck_claim_evidence(items: list[Json], query: Mapping[str, Any], port: Any, rejected: list[Json]) -> dict[str, CitationText]:
     # Keep both directions of known disagreements, including disagreements with a passage that lost its standing.
     original = _passages(items)
     live = []
@@ -209,7 +209,7 @@ async def _asked_model(infer: Infer, query: Mapping[str, Any], items: list[Json]
     verified, as_of = None, ""
     if verification is not None:
         port, rejected_evidence, as_of = verification
-        verified = _recheck(items, query, port, rejected_evidence)
+        verified = recheck_claim_evidence(items, query, port, rejected_evidence)
     claims, rejected = _judge(said["claims"], items, literal_needs_reader, verified=verified, as_of=as_of)
     notes = {k: [s for s in said[k] if note_allowed(s)] for k in ("uncertainty", "missing")}
     return {
