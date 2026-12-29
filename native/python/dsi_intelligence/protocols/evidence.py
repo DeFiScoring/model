@@ -58,6 +58,8 @@ class ReplayPoint:
 
 
 class Release(Protocol):
+    def view(self, *, purpose: str, audience: str, use: str = "rag") -> Mapping[str, Any]: ...
+
     def recheck(self, view: Mapping[str, Any], ids: Sequence[str]) -> Mapping[str, Any]: ...
 
 
@@ -95,16 +97,22 @@ class EvidenceResolver:
     """
 
     def __init__(
-        self, *, store: Release, view: Mapping[str, Any], release: str,
+        self, *, store: Release, release: str, purpose: str, audience: str, use: str = "rag",
         observations: Callable[[str, str, str | None], Sequence[Observation]],
         replay: Callable[[str, int, str], ReplayPoint | None],
         provider: Callable[[str, str], str | None],
     ) -> None:
+        view = store.view(purpose=purpose, audience=audience, use=use)
         if release_id(view["release"]) != release:
             refuse("release_identity_mismatch")
         self.release = release
         self._store, self._view = store, deepcopy(dict(view))
         self._passages = {p["id"]: p for p in self._view["passages"]}
+        self._replacements: dict[str, int] = {}
+        for passage in (*self._view["passages"], *self._view["hidden"]):
+            for old in passage.get("supersedes", ()):
+                since = _time(passage["valid_from"])
+                self._replacements[old] = min(self._replacements.get(old, since), since)
         self._observations, self._replay, self._provider = observations, replay, provider
 
     def assert_current(self) -> None:
@@ -147,7 +155,8 @@ class EvidenceResolver:
             refuse("known_after_cutoff")
         if p["review_expires_at"] is not None and _time(p["review_expires_at"]) <= cutoff:
             refuse("review_expired")
-        if any(record in other["supersedes"] and _time(other["valid_from"]) <= cutoff for other in self._passages.values()):
+        replacement = self._replacements.get(record)
+        if replacement is not None and replacement <= cutoff:
             refuse("record_superseded")
         eligible = [
             o for o in self._observations(self.release, record, relation_digest)
@@ -175,7 +184,8 @@ class EvidenceResolver:
             refuse("unverified_locator")
         p, o = self._admitted(record, citation, text_digest, relation_digest, locator, known_at)
         identity, seen, learned = o.identity, _time(o.observed_at), _time(o.known_at)
-        if not (is_network(identity.chain_id) and is_label(identity.version) and all(is_id(i) for i in (identity.protocol, identity.deployment))):
+        if not (is_network(identity.chain_id) and is_label(identity.version) and identity.version.strip()
+                and all(is_id(i) for i in (identity.protocol, identity.deployment))):
             refuse("deployment_identity_unknown")
         if expected is not None and identity != expected:
             refuse("deployment_identity_mismatch")

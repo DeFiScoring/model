@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from ..core.canonical import sha256
+from ..core.canonical import digest, sha256
 from ..core.errors import DsiError, refuse
 from ..core.kit import injection_suspect
 from .evidence import EvidenceResolver
@@ -42,7 +42,7 @@ def resolve_entries(
                 if subject[field] is not None and about[field] != subject[field]:
                     refuse(f"other_{field}")
         except DsiError as error:
-            omitted.append({"id": e["id"], "reason": error.code})
+            omitted.append({"evidence_digest": digest([resolver.release, e["id"]]), "reason": error.code})
             continue
         kept.append({"item": item, "about": about})
         proofs.append(p.provenance_digest)
@@ -55,8 +55,10 @@ async def run_verified_specialist(
 ) -> Json:
     """Resolve and refresh every admitted passage before dispatch and before returning a result."""
     from ..inference.ports import value_of
-    from ..specialists.profiles.run import run_specialist
+    from ..specialists.profiles.run import _check_task, run_specialist
 
+    _check_task(task)
+    resolver.assert_current()
     items = list(entries)
     verified, omitted, proofs = resolve_entries(resolver, task, items, require_finalized=require_finalized)
 

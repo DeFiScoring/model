@@ -77,10 +77,13 @@ To take back one wrong relation, build the next graph with a relation that has `
 
 Use `EvidenceResolver` when a task needs verified source independence, exact
 deployment identity or finality. It snapshots an authorized signed release
-and checks its state again before use. The operator supplies read-only ports
+directly from the store for a named purpose and audience, and checks its state
+again before use. The operator supplies read-only ports
 for admitted observations, a dated chain replay and a provider identity
 register. The ports are trust boundaries and must come from the evaluation's
-admitted inputs. The task file supplies none of those facts.
+admitted inputs. The provider register must preserve known common ancestry as
+source rights and release visibility change. The task file supplies none of
+those facts.
 
 The resolver checks the exact released citation and bytes, known time,
 observation age, version and deployment, and the canonical block and finality

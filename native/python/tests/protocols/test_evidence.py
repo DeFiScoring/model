@@ -1,5 +1,6 @@
 """A signed release binds bytes. Admitted provenance and replay bind the claims about those bytes."""
 
+import asyncio
 from dataclasses import replace
 
 import pytest
@@ -35,7 +36,7 @@ def witness(tmp_path):
             for p in view["passages"]}
     providers = {key: ("independent" if p is other else "one-provider") for p in view["passages"] for key in p["lineage"]}
     block = [ReplayPoint("eip155:1", 101, "block-a", "parent", SEEN, SEEN, "finalized", digest("replay.a"), WHEN)]
-    resolver = EvidenceResolver(store=store, view=view, release=release,
+    resolver = EvidenceResolver(store=store, release=release, **USE,
                                 observations=lambda _release, record, _relation: rows[record],
                                 replay=lambda _chain, _height, cutoff: replace(block[0], cutoff=cutoff),
                                 provider=lambda key, _: providers.get(key))
@@ -109,3 +110,41 @@ def test_profile_entries_ignore_caller_summaries_and_keep_redacted_proofs(witnes
     block[0] = replace(block[0], finality="observed")
     kept, omitted, proofs = resolve_entries(resolver, task, inputs, require_finalized=True)
     assert not kept and not proofs and [o["reason"] for o in omitted] == ["not_finalized", "not_finalized"]
+
+
+def test_mirrors_alone_stop_specialist_dispatch(witness):
+    from types import SimpleNamespace
+
+    from dsi_intelligence.protocols.profile_evidence import run_verified_specialist
+    from dsi_intelligence.specialists.profiles.demo import CTX, task
+
+    resolver, _, _, passages, _, _, block = witness
+    given = task("protocol-intelligence", "version-difference", "How do the versions of the fixture differ?",
+                 as_of=WHEN, release=resolver.release, subject={"protocol": "fixture", "deployment": None, "chain_ids": ["eip155:1"], "version": None})
+    inputs = []
+    for p in passages:
+        evidence = {
+            "schema": "dsi.evidence.v1", "id": p["id"], "content_digest": p["digest"], "classification": "public",
+            "admission": "admitted", "citations": [p["citation"]], "kind": "research", "trust": "reviewed",
+            "summary": "Public synthetic fixture", "produced_by": {"id": "tool.fixture", "kind": "tool", "role": "verification-runner"},
+            "produced_at": SEEN, "parents": [],
+        }
+        inputs.append((p["id"], {"text": p["text"], "evidence": evidence, "proposal": None}))
+    seen = []
+
+    async def infer(**request):
+        seen.append(request)
+        return {"ok": True, "json": {"claims": [], "uncertainty": [], "missing": []}, "run": {}, "tool_proposals": []}
+
+    def verify(citation, text, **_):
+        return None if any(p["citation"] == citation and p["text"] == text for p in passages) else "different_citation"
+
+    port = SimpleNamespace(verify=verify)
+    ctx = {**CTX, "started_at": WHEN, "clock": lambda: WHEN}
+    mirror = asyncio.run(run_verified_specialist(given, resolver=resolver, entries=inputs[:2], ctx=ctx, infer=infer, port=port))
+    assert not seen and mirror["result"]["answer"]["abstention_reason"] == "too_few_independent_sources"
+    positive = asyncio.run(run_verified_specialist(given, resolver=resolver, entries=[inputs[0], inputs[2]], ctx=ctx, infer=infer, port=port))
+    assert len(seen) == 1 and len(positive["provenance_digests"]) == 2
+    block[0] = replace(block[0], finality="observed")
+    provisional = asyncio.run(run_verified_specialist(given, resolver=resolver, entries=inputs, ctx=ctx, infer=infer, port=port))
+    assert len(seen) == 1 and [r["reason"] for r in provisional["omitted"]] == ["not_finalized"] * 3
