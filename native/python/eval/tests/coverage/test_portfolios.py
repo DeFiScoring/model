@@ -15,11 +15,28 @@ from dsi_eval.coverage.__main__ import main
 def _reply(case):
     q = case.call
     receipt = {k: q[k] for k in ("as_of", "chain_id", "revision", "numeraire", "max_age_seconds", "evidence", "input_digest")}
-    receipt.update({"schema": "dsi.domain-receipt/1", "call_digest": digest(q), "result_digest": digest(case.want["result"]),
-                    "state": case.want["state"], "reason": case.want["reason"], "basis": "observed", "evidence_class": "deterministic_calculation",
-                    "limitation": "Synthetic mutation fixture", "tool": {"name": "domain-tools", "version": "0.1.0", "digest": "b" * 64},
-                    "method": {"id": portfolios.METHOD, "version": "1", "units": portfolios.UNITS, "rounding": "as the contracts",
-                               "assumptions": portfolios.METHOD_ASSUMPTIONS, "sources": deepcopy(portfolios.PINNED_SOURCES), "independent_reference": None}})
+    receipt.update(
+        {
+            "schema": "dsi.domain-receipt/1",
+            "call_digest": digest(q),
+            "result_digest": digest(case.want["result"]),
+            "state": case.want["state"],
+            "reason": case.want["reason"],
+            "basis": "observed",
+            "evidence_class": "deterministic_calculation",
+            "limitation": "Synthetic mutation fixture",
+            "tool": {"name": "domain-tools", "version": "0.1.0", "digest": "b" * 64},
+            "method": {
+                "id": portfolios.METHOD,
+                "version": "1",
+                "units": portfolios.UNITS,
+                "rounding": "as the contracts",
+                "assumptions": portfolios.METHOD_ASSUMPTIONS,
+                "sources": deepcopy(portfolios.PINNED_SOURCES),
+                "independent_reference": None,
+            },
+        }
+    )
     return {**deepcopy(case.want), "receipt": receipt, "receipt_digest": digest(receipt)}
 
 

@@ -57,8 +57,7 @@ def main(argv: Sequence[str]) -> int:
             except DsiError as error:
                 if error.exit != 6:
                     raise
-                sys.stdout.write(pretty({"schema": "dsi.portfolio-assurance/1", "revision": portfolios.REVISION,
-                                         "counts": {"unrun": len(selected)}, "reason": error.code}))
+                sys.stdout.write(pretty({"schema": "dsi.portfolio-assurance/1", "revision": portfolios.REVISION, "counts": {"unrun": len(selected)}, "reason": error.code}))
                 return 6
             sys.stdout.write(pretty(report))
             return int(report["counts"].get("incorrect", 0) > 0)

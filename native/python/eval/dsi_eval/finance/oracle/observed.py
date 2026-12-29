@@ -40,8 +40,7 @@ class Bounds:
             eligible = True
         else:
             eligible = None
-        return {"liquidatable": eligible, "health_at_least": str(low) if low is not None else None,
-                "health_at_most": str(high) if high is not None else None}
+        return {"liquidatable": eligible, "health_at_least": str(low) if low is not None else None, "health_at_most": str(high) if high is not None else None}
 
 
 UNKNOWN = Bounds(0, None)
@@ -131,9 +130,10 @@ def _morpho(position: Json, evidence: Evidence, current: bool) -> Json:
     threshold = whole(position["lltv"])
     if threshold >= WAD:
         raise Refused("invalid_lltv")
-    assets, total, last, rate = (evidence.read(f"market.{field}", position[name], current=current)
-                                 for name, field in (("borrow_assets", "borrowAssets"), ("borrow_shares", "borrowShares"),
-                                                     ("last_update", "last_update"), ("rate", "rate")))
+    assets, total, last, rate = (
+        evidence.read(f"market.{field}", position[name], current=current)
+        for name, field in (("borrow_assets", "borrowAssets"), ("borrow_shares", "borrowShares"), ("last_update", "last_update"), ("rate", "rate"))
+    )
     if last is not None and last > evidence.as_of:
         raise Refused("future_accrual")
     if shares == 0:
@@ -156,9 +156,14 @@ def _summary(positions: list[Json], side: str, unanswered: list[str]) -> Json:
     highs = [Fraction(row["health_at_most"]) for row in indebted if row["health_at_most"] is not None]
     maximum = str(min(highs)) if highs else None
     all_exact = all(row["health_at_least"] is not None and row["health_at_least"] == row["health_at_most"] for row in indebted)
-    return {"state": "breach" if breached else "undetermined" if undetermined or unanswered else "no_breach",
-            "breached": breached, "undetermined": undetermined, "unanswered": unanswered,
-            "lowest_health": maximum if all_exact and not unanswered else None, "lowest_health_at_most": maximum}
+    return {
+        "state": "breach" if breached else "undetermined" if undetermined or unanswered else "no_breach",
+        "breached": breached,
+        "undetermined": undetermined,
+        "unanswered": unanswered,
+        "lowest_health": maximum if all_exact and not unanswered else None,
+        "lowest_health_at_most": maximum,
+    }
 
 
 def portfolio(question: Json, as_of: int) -> tuple[str, Json]:

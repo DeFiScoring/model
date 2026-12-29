@@ -31,11 +31,17 @@ METHOD_ASSUMPTIONS = [
     "an unread value is never zero",
 ]
 PINNED_SOURCES = [
-    {"commit": "f766f51583c23acc33b2a7824654ef2029a96804", "path": file, "read_on": "2026-12-25",
-     "repository": "https://github.com/compound-finance/comet"}
+    {"commit": "f766f51583c23acc33b2a7824654ef2029a96804", "path": file, "read_on": "2026-12-25", "repository": "https://github.com/compound-finance/comet"}
     for file in ("CometWithExtendedAssetList.sol", "CometCore.sol")
-] + [{"name": "@morpho-org/morpho-blue", "read_on": "2026-12-25", "registry": "https://registry.npmjs.org",
-      "tarball_sha256": "876c5022282b50d66aa263d9341944ef04078a907190bdf75fd3a45260d57f06", "version": "1.0.0"}]
+] + [
+    {
+        "name": "@morpho-org/morpho-blue",
+        "read_on": "2026-12-25",
+        "registry": "https://registry.npmjs.org",
+        "tarball_sha256": "876c5022282b50d66aa263d9341944ef04078a907190bdf75fd3a45260d57f06",
+        "version": "1.0.0",
+    }
+]
 PROGRAM, DIGEST = "DSI_DOMAIN_PROGRAM", "DSI_DOMAIN_PROGRAM_SHA256"
 
 
@@ -52,28 +58,65 @@ def reading(value: int, *, at: int | None = None, block: int = BLOCK) -> Json:
 
 
 def _comet(id: str, *, debt: int = 1000, price: int = 500, size: int = 25) -> Json:
-    return {"id": id, "principal": reading(debt * 10**6), "borrow_index": reading(10**15),
-            "base_price": reading(10**8, at=NOW), "base_scale": str(10**6), "assets_listed": True,
-            "assets": [{"id": "token-a", "balance": reading(size * 10**17), "price": reading(price * 10**8, at=NOW),
-                        "scale": str(10**18), "liquidate_factor": str(8 * WAD // 10)}]}
+    return {
+        "id": id,
+        "principal": reading(debt * 10**6),
+        "borrow_index": reading(10**15),
+        "base_price": reading(10**8, at=NOW),
+        "base_scale": str(10**6),
+        "assets_listed": True,
+        "assets": [{"id": "token-a", "balance": reading(size * 10**17), "price": reading(price * 10**8, at=NOW), "scale": str(10**18), "liquidate_factor": str(8 * WAD // 10)}],
+    }
 
 
 def _morpho(id: str, *, size: int = 25, price: int = 2) -> Json:
-    return {"id": id, "shares": reading(2 * 10**6), "collateral": reading(size), "price": reading(price * 10**36, at=NOW),
-            "lltv": str(8 * WAD // 10), "borrow_assets": reading(9), "borrow_shares": reading(4 * 10**6),
-            "last_update": reading(NOW - 90), "rate": reading(0)}
+    return {
+        "id": id,
+        "shares": reading(2 * 10**6),
+        "collateral": reading(size),
+        "price": reading(price * 10**36, at=NOW),
+        "lltv": str(8 * WAD // 10),
+        "borrow_assets": reading(9),
+        "borrow_shares": reading(4 * 10**6),
+        "last_update": reading(NOW - 90),
+        "rate": reading(0),
+    }
 
 
 def question(comet: Sequence[Json] = (), morpho: Sequence[Json] = ()) -> Json:
-    return {"block": BLOCK, "max_price_age_seconds": 3600, "comet": list(comet), "morpho": list(morpho),
-            "searched": [{"place": "comet", "answered": True}, {"place": "morpho", "answered": True}]}
+    return {
+        "block": BLOCK,
+        "max_price_age_seconds": 3600,
+        "comet": list(comet),
+        "morpho": list(morpho),
+        "searched": [{"place": "comet", "answered": True}, {"place": "morpho", "answered": True}],
+    }
 
 
 def call(q: Json) -> Json:
-    evidence = {"id": "synthetic.positions", "digest": digest(["synthetic", q]), "basis": "observed", "chain_id": "eip155:1",
-                "block": {"position": BLOCK, "hash": "synthetic-block"}, "finality": "final", "observed_at": AS_OF, "known_at": AS_OF}
-    return {"schema": "dsi.domain-call/1", "method": METHOD, "method_version": "1", "as_of": AS_OF, "chain_id": "eip155:1",
-            "revision": REVISION, "numeraire": None, "max_age_seconds": 3600, "evidence": [evidence], "input": q, "input_digest": digest(q)}
+    evidence = {
+        "id": "synthetic.positions",
+        "digest": digest(["synthetic", q]),
+        "basis": "observed",
+        "chain_id": "eip155:1",
+        "block": {"position": BLOCK, "hash": "synthetic-block"},
+        "finality": "final",
+        "observed_at": AS_OF,
+        "known_at": AS_OF,
+    }
+    return {
+        "schema": "dsi.domain-call/1",
+        "method": METHOD,
+        "method_version": "1",
+        "as_of": AS_OF,
+        "chain_id": "eip155:1",
+        "revision": REVISION,
+        "numeraire": None,
+        "max_age_seconds": 3600,
+        "evidence": [evidence],
+        "input": q,
+        "input_digest": digest(q),
+    }
 
 
 def _case(name: str, q: Json) -> Case:
@@ -88,8 +131,12 @@ def _case(name: str, q: Json) -> Case:
 def cases() -> list[Case]:
     one, two = _comet("one"), _morpho("two")
     base = question([one], [two])
-    rows = [_case("mixed_units", base), _case("safe_zero_debt", question([_comet("paid", debt=0)], [two])),
-            _case("duplicate_id", question([one], [_morpho("one")])), _case("no_positions", question())]
+    rows = [
+        _case("mixed_units", base),
+        _case("safe_zero_debt", question([_comet("paid", debt=0)], [two])),
+        _case("duplicate_id", question([one], [_morpho("one")])),
+        _case("no_positions", question()),
+    ]
     q = deepcopy(base)
     q["searched"] = []
     rows.append(_case("no_search", q))
@@ -126,7 +173,7 @@ def cases() -> list[Case]:
         ("wrong_numeraire", {"numeraire": "USD"}, "numeraire_not_used"),
         ("missing_evidence", {"evidence": []}, "evidence_required"),
         ("wrong_method_version", {"method_version": "2"}, "method_version_unknown"),
-        ("substituted_input", {"input_digest": "0"*64}, "input_digest_mismatch"),
+        ("substituted_input", {"input_digest": "0" * 64}, "input_digest_mismatch"),
     ):
         rows.append(Case(name, {**call(base), **updates}, {"error": why}))
     other_chain = call(base)
@@ -140,10 +187,15 @@ def cases() -> list[Case]:
     rows.append(Case("reorganized_block", reorg, {"state": "abstained", "reason": "evidence_conflict", "result": None}))
     for size in (1, 10, MAX_POSITIONS):
         rng = Rng("portfolio-293")
-        rows.append(_case(f"seeded_{size}", question(
-            [_comet(f"c{i}", price=rng.int(350, 599), size=rng.int(20, 39)) for i in range((size + 1) // 2)],
-            [_morpho(f"m{i}", size=rng.int(1, 29)) for i in range(size // 2)],
-        )))
+        rows.append(
+            _case(
+                f"seeded_{size}",
+                question(
+                    [_comet(f"c{i}", price=rng.int(350, 599), size=rng.int(20, 39)) for i in range((size + 1) // 2)],
+                    [_morpho(f"m{i}", size=rng.int(1, 29)) for i in range(size // 2)],
+                ),
+            )
+        )
     return rows
 
 
@@ -159,18 +211,30 @@ def agrees(case: Case, reply: Any) -> bool:
         return False
     q = case.call
     fields = {k: q[k] for k in ("as_of", "chain_id", "revision", "numeraire", "max_age_seconds", "evidence", "input_digest")}
-    fields.update({"schema": "dsi.domain-receipt/1", "call_digest": digest(q), "result_digest": digest(reply["result"]),
-                   "state": reply["state"], "reason": reply["reason"], "basis": "observed", "evidence_class": "deterministic_calculation"})
+    fields.update(
+        {
+            "schema": "dsi.domain-receipt/1",
+            "call_digest": digest(q),
+            "result_digest": digest(reply["result"]),
+            "state": reply["state"],
+            "reason": reply["reason"],
+            "basis": "observed",
+            "evidence_class": "deterministic_calculation",
+        }
+    )
     method = receipt.get("method")
-    return (set(receipt) == {*fields, "method", "tool", "limitation"}
-            and isinstance(receipt.get("limitation"), str)
-            and receipt.get("tool") == {"name": "domain-tools", "version": "0.1.0", "digest": "b" * 64}
-            and canonical({k: receipt.get(k) for k in fields}) == canonical(fields)
-            and isinstance(method, dict)
-            and set(method) == {"id", "version", "units", "rounding", "assumptions", "sources", "independent_reference"}
-            and method["assumptions"] == METHOD_ASSUMPTIONS and method["independent_reference"] is None
-            and (method.get("id"), method.get("version"), method.get("units"), method.get("rounding")) == (METHOD, "1", UNITS, "as the contracts")
-            and method["sources"] == PINNED_SOURCES)
+    return (
+        set(receipt) == {*fields, "method", "tool", "limitation"}
+        and isinstance(receipt.get("limitation"), str)
+        and receipt.get("tool") == {"name": "domain-tools", "version": "0.1.0", "digest": "b" * 64}
+        and canonical({k: receipt.get(k) for k in fields}) == canonical(fields)
+        and isinstance(method, dict)
+        and set(method) == {"id", "version", "units", "rounding", "assumptions", "sources", "independent_reference"}
+        and method["assumptions"] == METHOD_ASSUMPTIONS
+        and method["independent_reference"] is None
+        and (method.get("id"), method.get("version"), method.get("units"), method.get("rounding")) == (METHOD, "1", UNITS, "as the contracts")
+        and method["sources"] == PINNED_SOURCES
+    )
 
 
 def evaluate(program: Program | None, examples: Sequence[Case]) -> Json:
@@ -194,16 +258,13 @@ def evaluate(program: Program | None, examples: Sequence[Case]) -> Json:
             correct = agrees(c, answer)
         except CanonicalError:
             correct = False
-        state = ("incorrect" if not correct else "unsupported" if c.unsupported else
-                 "refused" if "error" in c.want or c.want.get("state") == "abstained" else c.want["state"])
+        state = "incorrect" if not correct else "unsupported" if c.unsupported else "refused" if "error" in c.want or c.want.get("state") == "abstained" else c.want["state"]
         counts[state] += 1
         if state in ("calculated", "partial"):
             for name in families:
                 families[name] += len(c.call["input"][name])
-        details.append({"case": c.name, "outcome": state, "positions": positions,
-                        "request_sha256": sha256(sent), "reply_sha256": sha256(raw), "elapsed_ns": elapsed})
-    return {"schema": "dsi.portfolio-assurance/1", "program_sha256": program.sha256, "revision": REVISION, "counts": dict(counts),
-            "agreed_positions": families, "cases": details}
+        details.append({"case": c.name, "outcome": state, "positions": positions, "request_sha256": sha256(sent), "reply_sha256": sha256(raw), "elapsed_ns": elapsed})
+    return {"schema": "dsi.portfolio-assurance/1", "program_sha256": program.sha256, "revision": REVISION, "counts": dict(counts), "agreed_positions": families, "cases": details}
 
 
 def from_environment(variables: Mapping[str, str]) -> Program | None:
