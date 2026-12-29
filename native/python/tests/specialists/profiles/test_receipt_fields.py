@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from domain_tools.world import World, needs_programs
 from specialists.profiles.test_profiles import altered, go, health, said, withheld
 from specialists.profiles.test_rust import go as rust_go
@@ -71,6 +72,27 @@ def test_replay_preserves_warnings_and_request_identity():
     assert binding["chain_id"] == t["tools"][0]["chain_id"] and binding["request_digest"] == receipt["request_digest"]
     assert binding["warnings"] == receipt["notes"] and binding["receipt_digest"] == digest(receipt)
     assert first["answer"]["claims"][0]["calculation"] == binding
+
+
+@pytest.mark.parametrize("changed", ["1.25", "-1.2", "-125"])
+def test_signed_exact_decimal_cannot_borrow_a_nearby_number(changed):
+    def amounts(r):
+        output = {"net_change": "-1.25", "positive_change": "1.25", "rounded_change": "-1.2", "raw_change": "-125"}
+        r.update(output=output, output_digest=digest(output), units=dict.fromkeys(output, "USD"))
+
+    valid = said("computed_figure", "The net change is -1.25 USD.", "net_change: -1.25 USD")
+    aliases = {"1.25": "positive_change", "-1.2": "rounded_change", "-125": "raw_change"}
+    swapped = said("computed_figure", f"The net change is {changed} USD.", f"{aliases[changed]}: {changed} USD")
+    result = go(health(), tools=altered(amounts), say=[valid, swapped])
+    assert [c["text"] for c in result["claims"]] == [valid["text"]]
+    assert result["claims"][0]["calculation"]["value"] == "-1.25"
+
+
+def test_an_incomplete_debt_receipt_cannot_settle_debt_even_with_a_caveat():
+    result = go(health(), tools=altered(lambda r: r.update(status="partial", reason="price_stale")),
+                say=[said("computed_figure", "The partial debt value was 6000 USD.", "debt_value: 6000 USD")])
+    assert not result["claims"]
+    assert "incomplete_figures" in result["uncertainty"] and "incomplete_figures" in result["escalation"]["reasons"]
 
 
 @needs_programs
