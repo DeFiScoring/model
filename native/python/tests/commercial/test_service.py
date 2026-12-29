@@ -1,0 +1,110 @@
+from dataclasses import asdict, replace
+from json import dumps
+
+import pytest
+
+from dsi_intelligence.commercial.service import (
+    Build,
+    Event,
+    Objectives,
+    Receipt,
+    Snapshot,
+    Timing,
+    Watermark,
+    assess_release,
+    event_digest,
+    replay,
+    timing,
+)
+
+A = "1" * 64
+B = "2" * 64
+BUILD = Build("a" * 40, A, B, "b" * 40, "3" * 64, "synthetic", "c" * 40)
+RECEIPT = Receipt(BUILD, "4" * 64, "fixture-ops", 980, 990, 1010)
+START = Snapshot(BUILD, 5, 800, ("fixture-allow", "fixture-withdrawn"), ("fixture-payment-old",), ())
+VERIFY = frozenset({"fixture-ops"})
+
+
+def release(receipt=RECEIPT, faults=()):
+    return assess_release(BUILD, receipt, faults, now_ms=1000, heartbeat_max_age_ms=30, reviewers=VERIFY, verified_ci="4" * 64)
+
+
+def test_release_is_bound_to_every_build_component_and_current_ci():
+    assert release().findings == ()
+    for field in ("revision", "schema", "contracts", "pricing", "evaluation", "environment", "rollback"):
+        result = release(replace(RECEIPT, build=replace(BUILD, **{field: "different"})))
+        assert result.findings[0].reason == "build_mismatch"
+    assert release(replace(RECEIPT, ci=None)).findings[0].reason == "ci_unavailable"
+    assert release(replace(RECEIPT, heartbeat_ms=None)).findings[0].reason == "heartbeat_unverified"
+    assert release(replace(RECEIPT, expires_ms=1000)).findings[0].reason == "receipt_stale"
+    assert release(replace(RECEIPT, reviewer="candidate-writer")).findings[0].reason == "reviewer_unverified"
+
+
+@pytest.mark.parametrize(
+    ("fault", "feature"),
+    (
+        ("provider_stale", "reports"),
+        ("finality_delayed", "reports"),
+        ("chain_reorg", "reports"),
+        ("snapshot_inconsistent", "reports"),
+        ("queue_backlog", "new_work"),
+        ("schema_missing", "new_work"),
+        ("storage_outage", "exports"),
+        ("billing_timeout", "billing"),
+        ("withdrawal_restore", "exports"),
+    ),
+)
+def test_isolated_faults_and_dated_historical_results(fault, feature):
+    assessment = release(faults=(fault,))
+    assert any(feature in f.features for f in assessment.findings)
+    assert assessment.environment == "synthetic"
+    assert len(assessment.affected_features) < 4
+    if fault == "provider_stale":
+        assert assessment.findings[0].user_state == "dated_only"
+
+
+def test_timeout_cannot_erase_an_attestation_discrepancy():
+    r = release(replace(RECEIPT, build=replace(BUILD, pricing="x")), ("billing_timeout", "attestation_mismatch", "provider_timeout"))
+    assert {f.reason for f in r.findings} == {"build_mismatch", "billing_timeout", "attestation_mismatch", "provider_timeout"}
+    assert r.environment == "unknown"
+
+
+def event(sequence, kind, key):
+    return Event(f"fixture-event.{sequence}", sequence, 800 + sequence, kind, key)
+
+
+def mark(snapshot, events):
+    return Watermark(BUILD, snapshot.sequence + len(events), event_digest(snapshot, events))
+
+
+def test_restore_needs_independent_withdrawal_and_billing_horizon():
+    events = (
+        event(6, "withdraw", "fixture-withdrawn"),
+        event(7, "billing_settled", "fixture-payment-new"),
+        event(8, "billing_settled", "fixture-payment-new"),
+        event(9, "correction", "fixture-report"),
+    )
+    trusted = mark(START, events)
+    r = replay(START, (*reversed(events), events[-1]), trusted, now_ms=1000)
+    assert (r.status, r.remaining_grants, r.billing_effects, r.corrections, r.duplicates) == ("ready_for_review", 1, 1, 1, 2)
+    assert r.snapshot_ms == 800
+    assert "fixture-" not in dumps(asdict(r))
+    assert replay(START, events[1:], trusted, now_ms=1000).reason == "sequence_gap"
+    assert replay(START, events[:-1], trusted, now_ms=1000).reason == "watermark_mismatch"
+    assert replay(START, (*events, replace(events[1], key="other")), trusted, now_ms=1000).reason == "event_id_conflict"
+    assert replay(replace(START, grants=("injected",)), events, trusted, now_ms=1000).reason == "watermark_mismatch"
+
+
+@pytest.mark.parametrize("size", (1, 100, 10000))
+def test_reproducible_recovery_sizes_and_unknown_objectives(size):
+    events = tuple(event(6 + i, "correction", f"fixture-report.{i}") for i in range(size))
+    trusted = mark(START, events)
+    for _ in range(2):
+        result = replay(START, events, trusted, now_ms=820 + size)
+        assert result.corrections == size and result.status == "ready_for_review"
+    observed = Timing(100, 101, 105, 117, 95)
+    unknown = timing(observed, None)
+    assert (unknown.detection_ms, unknown.containment_ms, unknown.recovery_ms, unknown.lost_ms, unknown.objectives) == (1, 5, 17, 5, "unknown")
+    assert timing(observed, Objectives(17, 5)).objectives == "met"
+    assert timing(observed, Objectives(16, 5)).objectives == "missed"
+    assert timing(replace(observed, contained_ms=119), Objectives(20, 10)).objectives == "unknown"
