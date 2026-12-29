@@ -18,10 +18,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod shadow;
+
 /// The version of the policy and its rules.
 pub const POLICY: &str = "dsi.availability-policy/1";
 const RHYTHMS: &str = "dsi.availability-rhythms/1";
-const STATE: &str = "dsi.availability-state/1";
+const STATE: &str = "dsi.availability-state/2";
 const TICK: &str = "dsi.availability/1";
 /// Sources of one kind on one tape, waiting records and open reports of one source.
 const MOST: (usize, usize, usize) = (4_096, 20_000, 32);
@@ -365,6 +367,10 @@ struct Clocks {
     idle: bool,
     /// The upstream that it named last, when that is not the learned one.
     claims: Option<String>,
+    last: Option<shadow::Evidence>,
+    progress: Option<shadow::Evidence>,
+    latest_blanks: i64,
+    latest_idle: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Removal {
@@ -376,6 +382,9 @@ struct Removal {
     linked: bool,
     known: i64,
     blocks: Vec<String>,
+    replacement: String,
+    ancestor: Option<i64>,
+    evidence: shadow::Evidence,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct State {
@@ -383,6 +392,7 @@ struct State {
     policy: String,
     rhythms: String,
     decided: i64,
+    primed: bool,
     feeds: BTreeMap<String, BTreeMap<String, Clocks>>,
     nodes: BTreeMap<String, BTreeMap<String, Clocks>>,
     removals: Vec<Removal>,
@@ -429,6 +439,7 @@ impl Monitor {
             policy: rhythms.policy.clone(),
             rhythms: rhythms.digest.clone(),
             decided: start.ms,
+            primed: false,
             feeds: rhythms.feeds.iter().map(|(k, x)| (k.clone(), x.keys().map(|n| (n.clone(), fresh())).collect())).collect(),
             nodes: rhythms.nodes.iter().map(|(k, x)| (k.clone(), x.keys().map(|n| (n.clone(), fresh())).collect())).collect(),
             removals: vec![],
@@ -438,8 +449,13 @@ impl Monitor {
         };
         Ok(Self { policy, rhythms, state, buffer: BTreeMap::new() })
     }
-    /// Sets the clocks from records known by the start, so that a source which was already silent stays so.
+    /// Once before the first tick, sets the clocks from records known by the start.
     pub fn prime(&mut self, records: &[Record]) {
+        if self.state.primed {
+            self.refuse("replay_already_started");
+            return;
+        }
+        self.state.primed = true;
         let start = self.state.decided;
         let mut rows: Vec<&Record> = records.iter().filter(|r| r.known() <= start).collect();
         rows.sort_by_key(|r| place(r));
@@ -472,6 +488,14 @@ impl Monitor {
         let fresh = Self::new(rhythms.clone(), policy, Time::at(state.decided))?;
         if state.rhythms != rhythms.digest {
             return Err(Error::drift("snapshot_of_other_rhythms"));
+        }
+        if state.policy != fresh.state.policy
+            || state.buffer.len() > MOST.1
+            || state.removals.len() > MOST.0
+            || !same_sources(&state.feeds, &fresh.state.feeds)
+            || !same_sources(&state.nodes, &fresh.state.nodes)
+        {
+            return Err(damaged());
         }
         let read = |v: Value| Record::read(&v).map(|r| (place(&r), r));
         let buffer = std::mem::take(&mut state.buffer).into_iter().map(read).collect::<std::result::Result<_, _>>().map_err(|_| damaged())?;
@@ -556,6 +580,10 @@ impl Monitor {
                 self.refuse("too_many_reports");
                 return;
             }
+            if self.state.removals.len() >= MOST.0 {
+                self.refuse("report_buffer_full");
+                return;
+            }
             let upstream = self.rhythms.nodes.get(&c.network).and_then(|x| x.get(&c.source)).and_then(|n| n.upstream.clone());
             let claims = c.upstream.clone().filter(|u| upstream.as_ref() != Some(u));
             let (known, linked) = (r.known(), c.basis == Basis::Linked);
@@ -567,6 +595,9 @@ impl Monitor {
                 linked,
                 known,
                 blocks: c.orphaned.clone(),
+                replacement: c.block.hash.clone(),
+                ancestor: c.ancestor,
+                evidence: shadow::Evidence::of(r),
             });
             return;
         }
@@ -580,6 +611,23 @@ impl Monitor {
         let Some(clocks) = self.clocks(r, &key, &name) else { return };
         clocks.observed = clocks.observed.max(tick);
         clocks.claims = claims;
+        let candidate = shadow::Evidence::of(r);
+        let previous = clocks.last.as_ref();
+        let newer = previous.is_none_or(|p| candidate.collected_at.ms > p.collected_at.ms);
+        let corrected = r
+            .reading()
+            .is_some_and(|o| previous.is_some_and(|p| candidate.collected_at.ms == p.collected_at.ms && o.correction_of.as_deref() == Some(p.id.as_str())));
+        if newer || corrected {
+            if let Some(o) = r.reading() {
+                clocks.latest_blanks = if matches!(o.status, Status::Missing | Status::Unavailable) {
+                    (clocks.latest_blanks + i64::from(newer)).max(1).min(skew.blanks)
+                } else {
+                    0
+                };
+                clocks.latest_idle = o.status == Status::NoActivity;
+            }
+            clocks.last = Some(candidate.clone());
+        }
         let top = match &**r {
             Draft::Observation(o) => event_of(o, &skew),
             Draft::Chain(c) => Some(c.block.number),
@@ -589,6 +637,9 @@ impl Monitor {
             return;
         }
         (clocks.top, clocks.event) = (top, tick);
+        if candidate.event_at.ms <= candidate.collected_at.ms + skew.skew_ms {
+            clocks.progress = Some(candidate);
+        }
         if let Some(o) = r.reading() {
             clocks.blanks = if matches!(o.status, Status::Missing | Status::Unavailable) { clocks.blanks + 1 } else { 0 };
             clocks.idle = o.status == Status::NoActivity;
@@ -601,6 +652,7 @@ impl Monitor {
     /// When a tick cannot be digested.
     pub fn advance(&mut self, until: Time, mut sink: impl FnMut(&Said)) -> Result<()> {
         while self.state.decided + self.policy.tick_ms <= until.ms {
+            self.state.primed = true;
             let t = self.state.decided + self.policy.tick_ms;
             let later = self.buffer.split_off(&(t + 1, String::new(), String::new()));
             for r in std::mem::replace(&mut self.buffer, later).into_values() {
@@ -681,6 +733,9 @@ impl Monitor {
             })
             .collect()
     }
+}
+fn same_sources(a: &BTreeMap<String, BTreeMap<String, Clocks>>, b: &BTreeMap<String, BTreeMap<String, Clocks>>) -> bool {
+    a.len() == b.len() && a.iter().all(|(key, group)| b.get(key).is_some_and(|other| group.keys().eq(other.keys())))
 }
 fn feed_state(f: &Feed, c: &Clocks, now: i64, p: &Policy) -> FeedState {
     let Some(observed) = &f.observed else { return FeedState::NotJudged };
