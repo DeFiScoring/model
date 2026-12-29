@@ -51,6 +51,17 @@ A changed profile needs a new version. `tests/specialists/profiles/profile-lock.
 6. Each claim has a type. `guards.py` withholds a claim of a type that the family does not have, advice, a weakness that no reviewed source reports, a forecast told as a fact, the blame of people, and a figure that differs from the tool result.
 7. Doubts are derived from the evidence, for example `single_origin` or `sources_disagree`. **The model is never asked how sure it is.** They decide whether a person has to look.
 
+Each shown claim has a `mark` that says what stands behind it. It follows from the evidence that the claim cites, never from the model (`marks.py`):
+
+| Mark | Meaning |
+|---|---|
+| `observed` | Read in a cited record or document. That does not make the document right |
+| `calculated` | A deterministic tool calculated it from admitted records |
+| `simulated` | What a tool found for an assumed case. It did not happen |
+| `estimated` | A statistical method or a detector inferred it |
+
+Beside several origins the more doubtful one counts. A claim whose own words say another mark, such as an "actual" loss in a simulation or an "estimated" balance of a replay, is withheld, unless its quote uses the same word. So is a claim that mixes a simulation with an estimate, and one from a method that `marks.py` does not place. The words are a fixed list, so a paraphrase can pass, but it still carries the right mark. `basis` inside `calculation` is something else: it says whether the inputs of the tool were observed or assumed.
+
 `review_specialist()` applies signed decisions of people about single claims. It settles claims and qualifies nothing.
 
 ## With the Rust tools
@@ -75,7 +86,7 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 `test_two_incidents.py` puts two incidents into one question, in both orders: a replaced block beside a missing one, and a stopped price beside providers that disagree. The answer has to name both doubts. When one incident is cured, the doubt of the other one has to stay.
 
-One shared timeline for all layers, and the marks "observed", "simulated", "estimated" and "calculated" on each sentence, are still open in #270.
+One shared timeline for all layers is still open in #270.
 
 ## Criteria
 

@@ -83,6 +83,7 @@ def test_both_doubts_reach_the_reader_in_any_order(name: str, turned: bool, worl
     assert [c["text"] for c in r["claims"]] == [x.careful[0] for x in order]
     assert [c["reason"] for c in r["answer"]["rejected_claims"]] == [x.why for x in order]
     assert named(r) == gap(p.one) | gap(p.two)
+    assert {c["mark"] for c in r["claims"]} == {"calculated"}
     assert {"incomplete_figures", "claims_withheld", *p.own} <= set(r["escalation"]["reasons"])
 
 
