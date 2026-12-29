@@ -17,13 +17,14 @@ from ..core.strict import parse as strict
 NAME = "datasets"
 SUMMARY = (
     "Datasets with separate rights for each purpose: datasets preflight INPUT.json --at TIME | datasets build INPUT.json | "
-    "datasets check MANIFEST.json [OTHER.json] | datasets impact INPUT.json"
+    "datasets check MANIFEST.json [OTHER.json] | datasets impact INPUT.json | datasets summary INPUT.json --simulated [--legacy-diagnostic]"
 )
 _PREFLIGHT = ("grants", "facts", "exclusion", "grant_purpose", "audience")
 _BUILD = (
     "name", "version", "purpose", "grant_purpose", "audience", "as_of", "split", "facts", "observations", "grants", "role", "exclusion", "knowledge",
     "previous",
 )
+_SUMMARY = ("manifest", "facts", "exclusion", "knowledge", "decision", "built_by", "purpose")
 _KNOWLEDGE = ("dir", "watermark", "keyring", "channel")
 
 
@@ -133,15 +134,38 @@ def _impact(file: str) -> tuple[dict[str, Any], bool]:
     return r, not r["datasets"] and not r["artifacts"]
 
 
+def _summary(file: str, clock: Callable[[], float], *, simulated: bool, legacy: bool) -> dict[str, Any]:
+    from ..knowledge.release.command import exclusion_from_input
+    from ..knowledge.release.store import open_release_store
+    from .summary import diagnostic, summarize
+
+    x = _given(file, _SUMMARY)
+    k = x.get("knowledge")
+    if not isinstance(k, dict) or set(k) != set(_KNOWLEDGE) or not all(isinstance(x.get(n), str) for n in ("manifest", "built_by", "purpose")):
+        fail("usage", "invalid_arguments", "summary inputs")
+    exclusion = exclusion_from_input(x.get("exclusion"))
+    store = open_release_store(**k, exclusion=exclusion, now=clock)
+    out = summarize(
+        _read(x["manifest"]), store=store, exclusion=exclusion, facts=x.get("facts", []), decision=x.get("decision"),
+        built_by=x["built_by"], purpose=x["purpose"], now=clock, simulated=simulated,
+    )
+    return diagnostic(out) if legacy else out
+
+
 def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: time.time_ns() // 1_000_000) -> int:
     """Exit code 0: everything is ready, separate or unaffected. 1: something is missing or affected."""
     try:
-        values, args = parse(argv, {"at": "text"}, positionals=True)
+        values, args = parse(argv, {"at": "text", "simulated": "flag", "legacy-diagnostic": "flag"}, positionals=True)
     except OptionError:
         fail("usage", "invalid_arguments")
     given = getattr(io, "env", None)
     env, at = os.environ if given is None else given, values.get("at")
+    simulated, legacy = bool(values.get("simulated")), bool(values.get("legacy-diagnostic"))
+    if (simulated or legacy) and (not args or args[0] != "summary"):
+        fail("usage", "invalid_arguments", SUMMARY)
     match args:
+        case ["summary", file] if at is None:
+            out, good = _summary(file, clock, simulated=simulated, legacy=legacy), True
         case ["preflight", file] if at:
             out, good = _preflight(file, at, env)
         case ["build", file] if at is None:
