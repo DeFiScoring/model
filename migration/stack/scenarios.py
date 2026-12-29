@@ -101,7 +101,7 @@ class Model:
                     return
                 blocks = re.findall(r'<evidence label="(E\d+)"[^>]*>\n(.*?)\n</evidence>', call["messages"][-1]["content"], re.S)
                 found = [(quote, text, next((name for name, body in blocks if quote in body), None)) for quote, text in sayings]
-                claims = [{"text": text, "evidence": [label], "quote": quote} for quote, text, label in found if label]
+                claims: list[dict[str, Any]] = [{"text": text, "evidence": [label], "quote": quote} for quote, text, label in found if label]
                 if types:
                     for claim in claims:
                         claim["type"] = types[claim["quote"]]

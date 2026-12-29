@@ -155,7 +155,7 @@ def review(
         pending = row.get("decision") == "pending_owner" and row.get("released") is False and row.get("approved_purpose") is None
         gates = []
         for gate in requirements:
-            counted = by_gate.get((cap, gate), {})
+            counted = by_gate.get((cap, gate), Counter())
             why = "missing" if not counted else "multiple_records" if sum(counted.values()) > 1 else next(iter(counted))
             gates.append({"gate": gate, "reason": why, "counts": dict(sorted(counted.items()))})
         capabilities.append({

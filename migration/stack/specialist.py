@@ -224,7 +224,8 @@ class Drill:
     def judge(self, arm: str, case: str, r: dict[str, Any], receipt: dict[str, Any] | None) -> dict[str, Any]:
         # Only the frozen fixture vocabulary is adapted. Unexpected accepted text is a harness failure.
         report = r["report"]
-        claims, observed = [], {}
+        claims: list[dict[str, Any]] = []
+        observed: dict[str, Any] = {}
         source = self.fixture["source"] if case == "supported" else None
         for claim in (report.get("answer") or {}).get("claims", []):
             if claim["text"] == VALUE_CLAIM and claim["quote"] == VALUE_QUOTE and receipt:
