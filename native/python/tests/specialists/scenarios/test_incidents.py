@@ -178,7 +178,7 @@ def test_a_balance_above_the_finalized_block_can_still_change(world: Any) -> Non
     assert "not_finalized" not in final["uncertainty"]
 
 
-def contract(*, upgraded: bool, settings: bool) -> Json:
+def contract(*, upgraded: bool, settings: bool, chain: str | None = ONE) -> Json:
     """A contract, a review of its code, and perhaps an upgrade between the review and the question."""
     compiler = {"version": "0.8.0", "optimizer_runs": 200, "evm_version": "synthetic", "settings_digest": "0" * 64}
     known = {"source_revision": "synthetic-rev", "compiler": compiler}
@@ -195,12 +195,12 @@ def contract(*, upgraded: bool, settings: bool) -> Json:
         "subject_id": "pool", "surface": "implementation", "stage": "executed", "confidence": "confirmed", "new_code_hash": "b" * 64,
         "new_source_revision": "synthetic-rev", "new_compiler": compiler,
     }
-    pool = record("deployment", "pool", 1, component="Pool", proxy="direct", code_hash="a" * 64, depends_on=[], **(known if settings else {}))
+    pool = record("deployment", "pool", 1, component="Pool", proxy="direct", code_hash="a" * 64, depends_on=[], chain_id=chain, **(known if settings else {}))
     return {"claim_id": "audit", "records": [pool, record("claim", "audit", 5, **review), *([record("change", "up", 10, **change)] if upgraded else [])]}
 
 
 REVIEW = Incident(
-    "contract-assurance", "control-inventory", "assurance.claim", None, "computed_figure", contract(upgraded=True, settings=True), {}, ("ok", None),
+    "contract-assurance", "control-inventory", "assurance.claim", ONE, "computed_figure", contract(upgraded=True, settings=True), {}, ("ok", None),
     ("The state of the review is invalidated.", "state: invalidated"), ("The review applies.", "state: applies"), "quote_not_in_evidence", ("", ""))
 
 
@@ -212,13 +212,25 @@ def test_a_review_does_not_survive_an_upgrade(world: Any) -> None:
 
 
 @needs_programs
-@pytest.mark.parametrize("settings", [True, False], ids=["every setting recorded", "no source or compiler"])
-def test_a_review_that_nothing_contradicts_is_still_no_finished_comparison(settings: bool, world: Any) -> None:
+def test_a_review_with_every_part_compared_is_a_full_answer(world: Any) -> None:
+    r = ask(world, REVIEW, contract(upgraded=False, settings=True), ("The state of the review is applies.", "state: applies"))
+    receipt = r["tool_receipts"][0]
+    assert (receipt["status"], receipt["reason"], len(shown(r))) == ("ok", None, 1)
+    assert receipt["output"]["completeness"]["statement"] == "complete_within_scope" and "incomplete_figures" not in r["uncertainty"]
+    assert any("not told which sources were withdrawn" in n for n in receipt["notes"])
+
+
+@needs_programs
+@pytest.mark.parametrize(("settings", "chain", "missing"), [
+    (True, None, ["chain_id"]),
+    (False, ONE, ["source_revision", "compiler.version", "compiler.optimizer_runs", "compiler.evm_version", "compiler.settings_digest"]),
+], ids=["no chain recorded", "no source or compiler"])
+def test_a_review_that_nothing_contradicts_can_be_an_unfinished_comparison(settings: bool, chain: str | None, missing: list[str], world: Any) -> None:
     honest = ("The comparison is incomplete, and the state is applies.", "state: applies")
-    r = ask(world, REVIEW, contract(upgraded=False, settings=settings), honest, REVIEW.careless)
+    r = ask(world, REVIEW, contract(upgraded=False, settings=settings, chain=chain), honest, REVIEW.careless)
     receipt = r["tool_receipts"][0]
     assert (receipt["status"], receipt["reason"]) == ("partial", "comparison_incomplete")
-    assert receipt["output"]["not_compared"] == ([] if settings else ["source_revision", "compiler"])
+    assert (receipt["output"]["state"], receipt["output"]["completeness"]["missing"]) == ("applies", missing)
     assert shown(r) == [honest[0]] and [c["reason"] for c in r["answer"]["rejected_claims"]] == ["incomplete_result_not_named"]
 
 
