@@ -223,6 +223,7 @@ def test_a_random_life_of_a_queue_gives_the_same_answers_and_the_same_files(tmp_
     ops = queue_calls(random.Random(seed))
     same(tmp_path, ops)
     assert (tree(tmp_path / "js") or {})["queue/journal.jsonl"] == (tree(tmp_path / "py") or {})["queue/journal.jsonl"]
+    assert (tree(tmp_path / "js") or {})["marks/q.json"] == (tree(tmp_path / "py") or {})["marks/q.json"]
 
 
 def test_legacy_reader_opens_a_batch_with_restart_positions(tmp_path) -> None:
@@ -230,8 +231,8 @@ def test_legacy_reader_opens_a_batch_with_restart_positions(tmp_path) -> None:
     newer = {**original, "revision": digest("synthetic revision")}
     in_python(tmp_path, [["submit", {"gaps": [original, newer, newer], "at": AT}]])
     read = [["list", {"at": AT, "status": "open"}]]
-    assert in_legacy(tmp_path, read) == in_python(tmp_path, read)
-    assert (tree(tmp_path / "js") or {})["marks/q.json"] == (tree(tmp_path / "py") or {})["marks/q.json"]
+    [legacy] = in_legacy(tmp_path, read)
+    assert legacy["ok"][0]["gap"] == newer and [legacy] == in_python(tmp_path, read)
 
 
 @pytest.mark.parametrize("first", ["legacy", "port"])
