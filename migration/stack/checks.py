@@ -285,6 +285,7 @@ class Checks:
         ]
         self.step("contracts", ".", contracts if self.legacy else [])
         self.scenarios(dsi if installed else None)
+        self.installed_specialist(installed, peer=peer, go_peer=client)
 
     def packages(self) -> None:
         self.step("python-packages", "native/python", [["uv", "sync", "--locked"]])
@@ -294,6 +295,27 @@ class Checks:
         prefix = self.work / "dsi"
         installed = self.step("install", ".", [[sys.executable, "migration/install.py", a, "--prefix", str(prefix)] for a in ("install", "health")])
         return (prefix / "bin/dsi").resolve().parents[1] / "libexec/dsi" if installed else None
+
+    def installed_specialist(self, installed: bool, *, peer: Path | None = None, go_peer: Path | None = None) -> None:
+        """Check the installed specialist, then compare the identities of that run in all four clients."""
+        line = [
+            sys.executable, str(HERE / "specialist.py"), "--prefix", str(self.work / "dsi"),
+            "--commit", git(self.tree, "rev-parse", "HEAD"),
+        ]
+        complete = self.step("installed-specialist", ".", [line] if installed else [])
+        builds: list[list[str]] = []
+        if peer is None or go_peer is None:
+            peer = self.tree / "native/rust/target/release/examples/peer"
+            go_peer = self.work / "specialist-peer-go"
+            builds = [
+                ["cargo", "build", "--locked", "--release", "--manifest-path", "native/rust/Cargo.toml", "--example", "peer"],
+                ["go", "build", "-C", "migration/contracts/clients/go", "-o", str(go_peer), "."],
+            ]
+        identity = [
+            sys.executable, str(HERE / "specialist_identity.py"), "--report", str(self.work / "installed-specialist.log"),
+            "--rust", str(peer), "--go", str(go_peer),
+        ]
+        self.step("installed-specialist-identity", ".", [*builds, identity] if complete else [])
 
     def command_line(self, dsi: Path | None) -> None:
         line = [sys.executable, "migration/cli/differential.py", "--legacy", str(self.legacy), "--dsi", str(dsi), "--website", str(self.website), "--all"]
