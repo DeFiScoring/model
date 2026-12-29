@@ -18,7 +18,7 @@ from ..core.cancel import Cancelled, CancelToken, guarded
 from ..core.canonical import canonical, digest, sha256
 from ..core.contracts import assert_contract
 from ..core.errors import DsiError, fail
-from ..core.kit import has_exactly
+from ..core.kit import has_exactly, is_digest
 from ..core.strict import parse
 from .bundle import as_bytes
 from .calculation import Calculation, items_of
@@ -56,8 +56,9 @@ class Parts:
 class Tape:
     """Every reading of the clock and every reply of a model, so that a run can be repeated without either. infer: None without a model."""
 
-    def __init__(self, clock: Callable[[], str], infer: Any) -> None:
+    def __init__(self, clock: Callable[[], str], infer: Any, *, candidate: Json | None = None, confirm: Callable[[], None] | None = None) -> None:
         self._clock, self._infer, self.has_model = clock, infer, infer is not None
+        self.candidate, self.confirm = candidate, confirm
         self.times: list[str] = []
         self.replies: list[Json] = []
 
@@ -68,18 +69,47 @@ class Tape:
     async def infer(self, *, signal: CancelToken | None = None, **request: Any) -> Json:
         r = self._infer(signal=signal, **request)
         r = await r if inspect.isawaitable(r) else r
+        if self.candidate is not None and r.get("ok"):
+            self._candidate_reply(r)
         self.replies.append({"request": digest(request), "reply": r})
         return r
 
+    def _candidate_reply(self, r: Json) -> None:
+        run = r.get("run")
+        identity = run.get("workflow_candidate") if isinstance(run, dict) else None
+        if (
+            self.candidate is None or not isinstance(identity, dict) or any(identity.get(k) != v for k, v in self.candidate.items())
+            or run.get("model_digest") != self.candidate["profile"] or run.get("model_id") != self.candidate["model_id"]
+            or not isinstance(r.get("text"), str) or run.get("output_digest") != sha256(r["text"])
+        ):
+            fail("drift", "model_receipt_identity_changed")
+
     def record(self) -> Json:
-        return {"schema": RECORD, "has_model": self.has_model, "times": self.times, "replies": self.replies}
+        out = {"schema": RECORD, "has_model": self.has_model, "times": self.times, "replies": self.replies}
+        return {**out, "schema": "dsi.workflow-record.v2", "candidate": self.candidate} if self.candidate is not None else out
 
 
 class Replay(Tape):
     """Gives the recorded times and replies again. Another question to the model finds no reply."""
 
     def __init__(self, record: Any) -> None:
-        if not has_exactly(record, ["schema", "has_model", "times", "replies"]) or record["schema"] != RECORD or not record["times"]:
+        keys = ["schema", "has_model", "times", "replies"]
+        bound = isinstance(record, dict) and record.get("schema") == "dsi.workflow-record.v2"
+        if (
+            not has_exactly(record, [*keys, "candidate"] if bound else keys)
+            or (not bound and record["schema"] != RECORD)
+            or not isinstance(record["has_model"], bool)
+            or not isinstance(record["times"], list) or not record["times"] or not all(isinstance(t, str) and t for t in record["times"])
+            or not isinstance(record["replies"], list)
+            or not all(has_exactly(row, ["request", "reply"]) and is_digest(row["request"]) and isinstance(row["reply"], dict) for row in record["replies"])
+        ):
+            fail("drift", "record_malformed")
+        candidate = record.get("candidate")
+        if bound and (
+            not has_exactly(candidate, ["profile", "registry", "task", "model_id", "workflow_request"]) or not record["has_model"]
+            or not all(is_digest(candidate[k]) for k in ("profile", "registry", "workflow_request"))
+            or not all(isinstance(candidate[k], str) and candidate[k] for k in ("task", "model_id"))
+        ):
             fail("drift", "record_malformed")
         times, replies = iter(record["times"]), {r["request"]: r["reply"] for r in record["replies"]}
         self.start = record["times"][0]
@@ -88,7 +118,7 @@ class Replay(Tape):
             said = replies.get(digest(request))
             return said if said is not None else fail("drift", "model_request_changed")
 
-        super().__init__(lambda: next(times, None) or fail("drift", "more_steps_than_recorded"), reply if record["has_model"] else None)
+        super().__init__(lambda: next(times, None) or fail("drift", "more_steps_than_recorded"), reply if record["has_model"] else None, candidate=candidate)
 
 
 class Source:
@@ -140,6 +170,8 @@ class Run:
         self.status, self.reason = status, code or ""
 
     async def go(self) -> None:
+        if self.tape.candidate is not None and self.tape.candidate["workflow_request"] != digest(self.request):
+            return self._end("cohort", "refused", "candidate_request_mismatch")
         for step, work, ms in (
             ("cohort", self._cohort, None), ("retrieval", self._retrieval, None), ("calculation", self._calculate, "calculation_ms"),
             ("answer", self._answer, "answer_ms"), ("evidence_still_stands", self._recheck, None),
@@ -202,6 +234,7 @@ class Run:
         ctx = {"started_at": self.at, "clock": self.tape.now, "revision_time": self.parts.revision_time, "environment": self.parts.environment}
         self.answer = await self._ask(infer if self.tape.has_model else None, ctx)
         if self.answer["status"] != "answered":
+            await self._candidate_still_stands()
             why = self.answer["abstention_reason"]
             self._end("answer", "refused" if why in _DENIED else "failed" if why.startswith("inference_") else "abstained", why)
 
@@ -220,6 +253,15 @@ class Run:
         if self.source.withdrawn(self.answer["evidence"], as_of=self.request["as_of"]):
             self._forget()
             fail("refused", "evidence_withdrawn")
+        await self._candidate_still_stands()
+
+    async def _candidate_still_stands(self) -> None:
+        if self.tape.confirm is not None:
+            try:
+                await asyncio.to_thread(self.tape.confirm)
+            except DsiError:
+                self._forget()
+                raise
 
     # --- the report -------------------------------------------------------------------------------------------------------
 
@@ -241,6 +283,8 @@ class Run:
              "text": x["text"] if x["evidence"]["kind"] == "computation" else None}
             for x in shown]
         run, more = a["model_run"] if a else None, self._more()
+        if self.tape.candidate is not None:
+            more = {**more, "registered_candidate": {"requested": self.tape.candidate, "used": (run or {}).get("workflow_candidate")}}
         meaning = {
             **more,
             "status": self.status, "reason": self.reason, "gaps": self.gaps, "calculation": c.result_digest if c else None, "claims": a["claims"] if a else [],
