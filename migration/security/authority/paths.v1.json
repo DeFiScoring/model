@@ -312,9 +312,9 @@
    "file": "native/python/dsi_intelligence/model_registry/decisions.py",
    "owner": 210,
    "needs": "signed",
-   "operations": [],
+   "operations": ["model_admit", "model_qualify"],
    "without": "refused",
-   "open": "It asks for model_admit and model_qualify. The authority has neither, so it refuses every admission and qualification of a model."
+   "open": "Both operations require an explicitly configured human signer in the models audience. Admission grants a local trial. Qualification binds one task and the signed evidence; Python checks eligibility under #305."
   },
   {
    "file": "native/python/eval/dsi_eval/adaptation/state.py",
