@@ -103,7 +103,7 @@ Run it in `native/rust`:
 cargo test --locked -p dsi-assurance
 ```
 
-Roll back by removing the module, its tests and vectors, and the optional field `chain_id`. Nothing else reads them yet. `assurance.claim` of the domain tools (#214) still returns the old answer as a complete result, and the specialist profiles (#216) read that. Both change after they are on `main`.
+Roll back by removing the module, its tests and vectors, and the optional field `chain_id`. `assurance.claim` version 2 of the domain tools (#214) returns the projection, and the specialist profiles (#216) read it there, so roll those back first.
 
 ## Checks
 
