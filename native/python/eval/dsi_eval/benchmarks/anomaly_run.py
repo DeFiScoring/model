@@ -35,9 +35,39 @@ REBUILT = [f"the_{n}_frozen_set_is_rebuilt_byte_for_byte" for n in _ORDER]
 COMPARED = ["the_development_families_give_the_frozen_outputs", *(f"the_{n}_frozen_set_gives_the_frozen_outputs" for n in _ORDER)]
 _FIELDS = {"set", "build", "families", "outputs_digest", "reports"}
 _RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; (\d+) filtered out", re.MULTILINE)
-_PROGRAM = re.compile(r"^\s+(?:Running .*\((.*)\)|Doc-tests .*)$", re.MULTILINE)
+_PROGRAM = re.compile(r"^[ \t]+(?:Running ([^\r\n]+) \(([^\r\n]+)\)|(Doc-tests [^\r\n]+))$", re.MULTILINE)
 _PASSED = re.compile(r"^test (\w+) \.\.\. ok$", re.MULTILINE)
 EXTRA_TEST = "all_six_supplemental_reports_match_the_frozen_digests"
+INTEGRATION_TARGETS = (
+    "alert_vectors",
+    "availability",
+    "boundaries",
+    "classify",
+    "command",
+    "engine",
+    "evaluation",
+    "guards",
+    "levels",
+    "limits",
+    "neighbours",
+    "observation",
+    "order",
+    "program",
+    "purity",
+    "random",
+    "review",
+    "scoring",
+    "stored",
+    "supplemental_reports",
+    "usual",
+    "waits",
+)
+REQUIRED_PROGRAMS = {
+    "unittests src/lib.rs",
+    "unittests bin/main.rs",
+    "Doc-tests dsi_anomaly",
+    *(f"tests/{target}.rs" for target in INTEGRATION_TARGETS),
+}
 
 
 def expected(vectors: Path = VECTORS, scores: Path = SCORES) -> tuple[Json, Json, Json, Json]:
@@ -128,13 +158,17 @@ def check(log: str, *, revision: str, toolchain: str, seconds: int, vectors: Pat
     wanted, files, extras, broken = expected(vectors, scores)
     problems = [f"{name}:{why}" for name, why in broken.items()]
     passed, failed, ignored, filtered = (sum(int(r[i]) for r in _RESULT.findall(log)) for i in range(4))
-    programs, results = _PROGRAM.findall(log), len(_RESULT.findall(log))
+    programs = list(_PROGRAM.finditer(log))
     if not passed:
         problems.append("no_test_passed")
     problems += [f"tests_{name}" for name, n in (("failed", failed), ("ignored", ignored), ("filtered", filtered)) if n]
-    if len(programs) != results:
+    totals = Counter(p[1] or p[3] for p in programs)
+    problems += [f"test_program_missing:{name}" for name in sorted(REQUIRED_PROGRAMS - totals.keys())]
+    problems += [f"test_program_repeated:{name}" for name, count in sorted(totals.items()) if count > 1]
+    ends = [*(p.start() for p in programs[1:]), len(log)] if programs else []
+    if len(programs) != len(_RESULT.findall(log)) or any(len(_RESULT.findall(log, p.end(), end)) != 1 for p, end in zip(programs, ends, strict=True)):
         problems.append("a_test_program_gave_no_result")
-    if any(path and "/release/" not in path for path in programs):
+    if any(p[2] and "/release/" not in p[2] for p in programs):
         problems.append("not_a_release_build")
     done = Counter(_PASSED.findall(log))
     problems += [f"test_missing:{name}" for name in (*REBUILT, *COMPARED, EXTRA_TEST) if done[name] != 1]

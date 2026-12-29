@@ -133,6 +133,8 @@ python3 -m dsi_eval.benchmarks.anomaly_run ../../rust/anomaly.log --revision "$(
 
 The release test also reproduces the four additional methods on the third set, the estimator comparison and the finality study. The finality test and its example call the same report function. The log reader requires one passing supplemental test and all six supplemental markers with their frozen digests. Missing entries remain `unrun` and make the result fail. The existing offline Anomaly benchmark workflow runs these tests without a workflow change.
 
+The summary also requires the recorded release package targets, including the unit, integration and documentation suites. Every announced target needs its own result. Running the frozen outputs and reports alone leaves the other suites missing.
+
 ### Scores
 
 Incidents found, correct among reported, ticks of false alarm in quiet time, median and longest delay in ticks of one minute, and ticks of an incident on which the classifier abstained.
