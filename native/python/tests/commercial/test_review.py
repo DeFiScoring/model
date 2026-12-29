@@ -172,6 +172,17 @@ def test_real_rust_account_outputs_match_two_hand_worked_frames():
         assert calc.result["liquidatable"] is False
 
 
+def test_unsupported_method_and_incomplete_account_refuse_exact_totals():
+    first, second = views()
+    other_method = run(first, replace(second, method="lending.aave.account/1"))
+    assert (other_method["state"], other_method["reason"], other_method["current"]) == (
+        "unavailable", "unsupported_review_method", None,
+    )
+    incomplete = replace(second.accounts[0], legs=second.accounts[0].legs[:1])
+    with pytest.raises(DsiError, match="market_scope_not_supported"):
+        run(first, replace(second, accounts=(incomplete,)))
+
+
 def test_unavailable_product_rendering_is_visible_and_incompatible_accounts_are_separate():
     first, second = views()
     marked = {"before": typed_observation(first, "2500", "1000"), "after": typed_observation(second, "2000", "1200")}
