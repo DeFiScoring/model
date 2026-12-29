@@ -113,6 +113,11 @@ def refusal(review: Json, told: Any, name: str) -> str | None:
     return None if approvals == {review["scope"]} else "another_scope"
 
 
+def legacy_changed(claim: Json, index: Mapping[str, str]) -> bool:
+    """Compare retained legacy files with the claim. A cutover tree can omit them."""
+    return any(p in index and index[p].rsplit(" ", 1)[-1] != blob for p, blob in claim.get("legacy", {}).items())
+
+
 def state(
     issue: int,
     claim: Json,
@@ -133,7 +138,7 @@ def state(
     now_covered = scope(issue, claim, index, store)
     if review["scope"] != now_covered:
         return "stale", None
-    if any(p in index and index[p].rsplit(" ", 1)[-1] != blob for p, blob in claim.get("legacy", {}).items()):
+    if legacy_changed(claim, index):
         return "stale", "legacy_blob_changed"
     if dirty_scope(claim, dirty):
         return "stale", "covered_worktree_has_changes"
@@ -145,6 +150,8 @@ def state(
     then = at_revision(review["revision"])
     if then is None:
         return "unverified", "revision_not_here"
+    if legacy_changed(claim, then):
+        return "refused", "revision_has_other_legacy_bytes"
     return ("verified", None) if scope(issue, claim, then, store) == now_covered else ("refused", "revision_has_other_files")
 
 
@@ -214,7 +221,10 @@ def look(repo: str, number: int, review: int, revision: str, targets: Iterable[s
     if not isinstance(permission, dict) or login(permission.get("user")) != who:
         return None
     # A comment takes nothing back. A new approval says what it covers itself.
-    later = any(login(r.get("user")) == who and r.get("state") in ("CHANGES_REQUESTED", "DISMISSED") for r in all_of[all_of.index(mine) + 1 :])
+    later = any(
+        (login(r.get("user")) or "").casefold() == (who or "").casefold() and r.get("state") in ("CHANGES_REQUESTED", "DISMISSED")
+        for r in all_of[all_of.index(mine) + 1 :]
+    )
     writers: set[str | None] = {login(pull.get("user"))}
     for target in sorted(set(targets)):
         commits = pages(f"repos/{repo}/commits?sha={revision}&path={target.rstrip('/')}", asked)
@@ -240,13 +250,19 @@ def fetch(repo: str, claims: Mapping[str, Json], at: datetime.datetime, asked: C
     if repo.casefold() != REPO.casefold():
         raise ValueError(f"review evidence must come from {REPO}")
     wanted: dict[str, tuple[int, int, str, set[str]]] = {}
+    conflicting: set[str] = set()
     for _, claim, _ in entries(claims):
         numbers = parts(claim.get("review"))
         if numbers:
-            row = wanted.setdefault(f"{numbers[0]}/{numbers[1]}", (*numbers, claim["review"]["revision"], set()))
+            key = f"{numbers[0]}/{numbers[1]}"
+            revision = claim["review"]["revision"]
+            row = wanted.setdefault(key, (*numbers, revision, set()))
+            if row[2] != revision:
+                conflicting.add(key)
             row[3].update([*claim.get("native", []), *claim.get("tests", [])])
     # One review can cover several claims. Whoever wrote a file of one of them cannot be the reviewer of the others in it.
-    return {"schema": SCHEMA, "repo": REPO, "at": at.isoformat(), "reviews": {key: look(repo, *row, asked=asked) for key, row in sorted(wanted.items())}}
+    answers = {key: None if key in conflicting else look(repo, *row, asked=asked) for key, row in sorted(wanted.items())}
+    return {"schema": SCHEMA, "repo": REPO, "at": at.isoformat(), "reviews": answers}
 
 
 def report(rows: Iterable[tuple[str, str, str | None]]) -> str:

@@ -107,6 +107,14 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(answer(then={**INDEX, "native/x/lib.rs": B}), ("refused", "revision_has_other_files"))
         self.assertEqual(answer(then=None), ("unverified", "revision_not_here"))
 
+    def test_existing_legacy_bytes_at_the_reviewed_revision_must_match(self) -> None:
+        current = {**INDEX, "src/a.mjs": f"100644 {A}"}
+        self.assertEqual(answer(index=current, then=current), ("verified", None))
+        self.assertEqual(
+            answer(index=current, then={**INDEX, "src/a.mjs": f"100644 {B}"}),
+            ("refused", "revision_has_other_legacy_bytes"),
+        )
+
     def test_without_a_fresh_answer_nothing_is_verified(self) -> None:
         old, future = NOW - datetime.timedelta(hours=reviews.HOURS, seconds=1), NOW + datetime.timedelta(seconds=1)
         given: Any
@@ -167,7 +175,7 @@ class FetchTest(unittest.TestCase):
         def after(who: str, what: str) -> Any:
             return self.told(reviews=[*self.table()["reviews"], {"id": 9, "state": what, "user": {"login": who}}])["later"]
 
-        self.assertEqual([after("reader", "CHANGES_REQUESTED"), after("reader", "COMMENTED"), after("other", "CHANGES_REQUESTED")], [True, False, False])
+        self.assertEqual([after("Reader", "CHANGES_REQUESTED"), after("reader", "COMMENTED"), after("other", "CHANGES_REQUESTED")], [True, False, False])
 
     def test_missing_answers_never_help(self) -> None:
         self.assertIsNone(self.told(reviews=None))
@@ -194,6 +202,15 @@ class FetchTest(unittest.TestCase):
         got = fetch(reviews.REPO, document, NOW, self.asked(self.table()))
         self.assertEqual(list(got["reviews"]), ["7/8"])
         self.assertEqual(answer(evidence=json.loads(json.dumps(got))), ("verified", None))
+
+    def test_ambiguous_revision_for_one_review_is_order_independent(self) -> None:
+        claim = {**CLAIM, "review": REVIEW}
+        other = {**CLAIM, "legacy": {"src/other.mjs": B}, "review": {**REVIEW, "revision": B}}
+        for rows in ([claim, other], [other, claim]):
+            document = {"109.json": {"issue": 109, "claims": rows}}
+            never = mock.Mock(side_effect=AssertionError("conflicting revisions must not be fetched"))
+            self.assertEqual(fetch(reviews.REPO, document, NOW, never)["reviews"], {"7/8": None})
+            never.assert_not_called()
 
 
 class ReportTest(unittest.TestCase):
