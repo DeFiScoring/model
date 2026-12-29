@@ -16,6 +16,7 @@ from conftest import Repo
 
 from dsi_intelligence.assistant.claims import Passage
 from dsi_intelligence.assistant.support import judge_support
+from dsi_intelligence.core.canonical import digest
 
 FILE = FIXTURES / "legacy-answers.json.gz"
 _JUDGE = """
@@ -63,6 +64,55 @@ def _cases() -> list[Json]:
     return random.Random(23).sample(generated, 400)
 
 
+def _expected_routed(job: Json, want: Json) -> Json:
+    """Keep the recorded legacy result intact except for the documented native reporting changes."""
+    expected = plain(want)
+    if job["do"] != "routed":
+        return expected
+    routed = expected["ok"]["r"]
+    if not job.get("backends"):
+        routed["report"] = {
+            "schema": "dsi.routed-run-report.v1", "model_use": "no_call", "attempts": [],
+            "review": {"status": "not_run", "removed_claims": 0, "retained_claims": 0},
+        }
+        return expected
+
+    # Legacy marked a partial objection as agreement and retained an unchecked draft note.
+    # The native contract explicitly redacts the note, seals the resulting answer and names the objection.
+    assert routed["route"]["review"] == "no_objection"
+    routed["route"]["review"] = "partial_objection"
+    step = routed["route"]["steps"][-1]
+    assert step["status"] == "agreed" and step["reason"] == "claims_removed_after_objection"
+    step["status"] = "partial_objection"
+    answer = routed["answer"]
+    assert answer["unchecked_model_notes"] == {"uncertainty": ["The model is unsure 😀."], "missing": []}
+    answer["unchecked_model_notes"] = {"uncertainty": [], "missing": []}
+    answer["notes_withheld"] += 1
+    sealed = digest({k: v for k, v in answer.items() if k != "receipt"})
+    assert sealed == "e8d796148759663f987231b4fec427165d03a84606b53dec7a6b0f730aad9090"
+    receipt = answer["receipt"]
+    receipt["id"] = f"receipt.ask.{sealed[:16]}"
+    receipt["subject"]["digest"] = sealed
+    receipt["output_digests"] = [sealed]
+    routed["report"] = {
+        "schema": "dsi.routed-run-report.v1", "model_use": "dispatched",
+        "attempts": [
+            {
+                "kind": "model", "route": "development.one", "model_id": "m-one", "status": "answered",
+                "tokens": 1000, "wall_ms": 0, "model_digest": "a" * 64, "dispatch": "dispatched",
+                "synthetic": True, "accounting": "reported",
+            },
+            {
+                "kind": "review", "route": "development.two", "model_id": "m-two", "status": "partial_objection",
+                "tokens": 1000, "wall_ms": 0, "model_digest": "b" * 64, "dispatch": "dispatched",
+                "synthetic": True, "accounting": "reported",
+            },
+        ],
+        "review": {"status": "partial_objection", "removed_claims": 1, "retained_claims": 2},
+    }
+    return expected
+
+
 def test_recorded_verdicts_and_answers_of_the_reference_are_reproduced(repo: Repo) -> None:
     commit, jobs = cache_repo(repo), _jobs()
     home = home_of(repo, commit)
@@ -79,4 +129,4 @@ def test_recorded_verdicts_and_answers_of_the_reference_are_reproduced(repo: Rep
         got = judge_support(c["claim"], {k: Passage(**v) for k, v in c["evidence"].items()}, literal_needs_reader=False)
         assert got == want or ("error" in want and got["verdict"] == "withheld"), c
     for job, got, want in zip(jobs, Ours(repo, home, commit).answers(jobs), given["answers"], strict=True):
-        assert got == plain(want), job
+        assert got == _expected_routed(job, want), job
