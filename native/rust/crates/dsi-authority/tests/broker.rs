@@ -3,9 +3,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::float_arithmetic)]
 mod common;
 use common::*;
-use dsi_authority::broker::{Held, request_binding};
+use dsi_authority::broker::{Approvals, Broker, Held, request_binding};
+use dsi_authority::store::Authority;
 use dsi_policy::approval::sign_decision;
 use dsi_policy::policy::{NEVER_OPERATIONS, Policy};
+use dsi_policy::principals::Principals;
 use dsi_policy::shapes::hash;
 use dsi_policy::shapes::valid;
 use serde_json::{Value, json};
@@ -219,6 +221,10 @@ fn one_writer_a_rising_fencing_token_and_no_late_writer() {
     assert_eq!(take(Held { fencing_token: second.fencing_token, ..late }), "lease_not_current", "a stolen token needs its own session");
     assert_eq!(accepted.get(), 0);
     let good = Held { session: &two.session, fencing_token: second.fencing_token, ..late };
+    assert_eq!(b.check_lease_base(good, &sha()).code, "allowed");
+    assert_eq!(b.check_lease_base(good, &"f".repeat(40)).code, "revision_changed");
+    assert_eq!(b.check_lease_base(late, &sha()).code, "lease_not_current");
+    assert_eq!(b.check_lease_base(Held { fencing_token: second.fencing_token, ..late }, &sha()).code, "lease_not_current");
     assert_eq!((take(good), accepted.get()), ("allowed", 1));
     assert_eq!(b.renew_lease(good, 2000).value, Some(h.clock.t() + 2000));
     assert_eq!([b.release_lease(good).code, take(good)], ["allowed", "lease_not_current"]);
@@ -231,6 +237,45 @@ fn one_writer_a_rising_fencing_token_and_no_late_writer() {
     ] {
         assert_eq!(bad.code, "request_malformed");
     }
+}
+
+#[test]
+fn concurrent_writers_cannot_bind_two_bases_to_one_worktree() {
+    let h = H::new();
+    let one = h.session(WRITER);
+    let two = h.session_of("agent-b", "typescript-cloudflare-engineer", "task-1");
+    let start = std::sync::Barrier::new(2);
+    let replies = std::thread::scope(|scope| {
+        let run = |session: Opened, base: String| {
+            let dirs = h.dirs.clone();
+            let clock = h.clock.clone();
+            let principals = h.principals.clone();
+            let tools = h.tools.clone();
+            let start = &start;
+            scope.spawn(move || {
+                let authority = Authority::open(&dirs, clock.clock());
+                start.wait();
+                let a = authority.unwrap();
+                let b = Broker::new(&a, Principals::from_value(&principals).unwrap(), tools, Policy::shipped(), Approvals::SignedDecision);
+                (b.acquire_lease(&session.session, "wt-1", &base, MINUTE), session, base)
+            })
+        };
+        let jobs = [run(one, sha()), run(two, "f".repeat(40))];
+        jobs.map(|job| job.join().unwrap())
+    });
+    let b = h.broker();
+    let mut winners = 0;
+    for (reply, session, base) in &replies {
+        if let Some(lease) = &reply.value {
+            winners += 1;
+            let held = Held { session: &session.session, worktree_id: "wt-1", fencing_token: lease.fencing_token };
+            assert_eq!(lease.base_sha, *base);
+            assert_eq!(b.check_lease_base(held, base).code, "allowed");
+        } else {
+            assert_eq!(reply.code, "lease_not_current");
+        }
+    }
+    assert_eq!(winners, 1);
 }
 
 #[test]
