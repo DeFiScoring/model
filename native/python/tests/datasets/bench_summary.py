@@ -7,9 +7,11 @@ import resource
 import subprocess
 import sys
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from datasets.dataset_support import build, facts
-from knowledge.knowledge_support import AT, NONE, T0, decision_for, grant_for, key
+from datasets.dataset_support import ALL, build, facts
+from knowledge.knowledge_support import AT, NONE, T0, Channel, decision_for, grant_for, key
 
 from dsi_intelligence.core.canonical import canonical, digest, sha256
 from dsi_intelligence.datasets.materials import from_view
@@ -41,7 +43,7 @@ class View:
         return {"same_state": True, "live": sorted(ids)}
 
 
-def worker(size):
+def view_fixture(size):
     passages = []
     for n in range(size):
         label = f"synthetic.{n:05}"
@@ -54,8 +56,20 @@ def worker(size):
             "source_state": "reviewed", "decision_checked": True, "depends_on": [], "original_ids": [], "supersedes": [],
             "valid_from": "2026-01-01T00:00:00Z", "review_expires_at": "2026-03-01T00:00:00Z",
         })
-    given, store = [facts(p) for p in passages], View(passages)
-    view = store.view()
+    return View(passages)
+
+
+def signed_fixture(folder, size):
+    channel = Channel(Path(folder))
+    return channel.ready([
+        {"path": f"invented-{n}.md", "data": f"Invented reserve example {chr(0x4e00+n)}.", "grant": {"rights": ALL, "purposes": ["evaluation"]}}
+        for n in range(size)
+    ])[0]
+
+
+def measure(store, size, mode):
+    view = store.view(use="indexing", purpose="evaluation", audience="programme")
+    given = [facts(p) for p in view["passages"]]
     manifest = build(from_view(view, given), purpose="evaluation", as_of=AT, at=AT, release=view["release"])["manifest"]
     decision = decision_for(use_subject(manifest))
     before = time.perf_counter()
@@ -64,15 +78,19 @@ def worker(size):
         purpose="evaluation", now=lambda: T0, simulated=True,
     )
     print(json.dumps({
-        "rows": size, "validated": result["items"], "seconds": round(time.perf_counter() - before, 3),
+        "mode": mode, "rows": size, "validated": result["items"], "seconds": round(time.perf_counter() - before, 3),
         "peak_rss_mib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 2),
         "bytes": len(canonical(result).encode()), "digest": result["evidence_digest"],
     }))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        worker(int(sys.argv[1]))
+    if sys.argv[1:] == ["--signed"]:
+        with TemporaryDirectory(prefix="dataset-summary-") as folder:
+            measure(signed_fixture(folder, 1_000), 1_000, "signed_store")
+    elif len(sys.argv) > 1:
+        size = int(sys.argv[1])
+        measure(view_fixture(size), size, "view_projection")
     else:
         for size in (1_000, 10_000):
             print(subprocess.check_output([sys.executable, "-m", "tests.datasets.bench_summary", str(size)], text=True).strip(), flush=True)

@@ -17,8 +17,10 @@ projection supports the existing readiness reader and always marks the input syn
 readiness owner to compare it to current trusted source state. The envelope digest detects changes to the evidence.
 
 Use `PYTHONPATH=tests uv run --locked python -m tests.datasets.bench_summary` from `native/python` to reproduce the 1,000 and 10,000 row
-projection benchmark. It exercises the verified-view interface using invented passages. The wall time begins after the fixture and
-manifest are built, and peak RSS includes setup. The signed-store and command round trip is covered separately by `test_summary.py`.
+projection benchmark. It exercises the verified-view interface using invented passages. Add `--signed` for the 1,000-row
+signed-store benchmark. A single release generation is limited to 5,000 objects, so the 10,000-row benchmark measures projection
+through the view interface. The wall time begins after the fixture and manifest are built, and peak RSS includes setup. The command
+round trip is covered by `test_summary.py`.
 
 Activation requires a licensed export, authenticated source admissions, a current evaluator exclusion generation, and a human-authorized
 dataset-use provider. This producer currently accepts admitted passages from a signed release. Observed rows require a verified source
