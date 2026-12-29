@@ -7,6 +7,7 @@ Rust and Go are built programs, because a caller starts a program and not a buil
 
 import argparse
 import base64
+import hashlib
 import json
 import subprocess
 import sys
@@ -50,6 +51,48 @@ FAULTS = [
     ("hangs", "sleep 30", "unavailable:deadline_exceeded"),
     ("child keeps the pipe", "say; (sleep 30) & exit 0", "unavailable:deadline_exceeded"),
 ]
+
+
+def request_streams() -> list[tuple[str, bytes, int, bytes, bytes]]:
+    """Supply raw frames and independent expected responses without a caller serializing them."""
+    def line(value: object) -> bytes:
+        # These fixtures contain only ASCII names and integral numbers.
+        return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+    def pair(id: str, amount: str) -> tuple[bytes, bytes]:
+        data = {"amount": amount}
+        checksum = hashlib.sha256(line(data).removesuffix(b"\n")).hexdigest()
+        return (
+            line({
+                "schema": "dsi.process-request.v1", "id": id, "command": "echo", "revision": None,
+                "input": data, "input_digest": checksum, "deadline_ms": 20_000,
+            }),
+            line({
+                "schema": "dsi.process-response.v1", "id": id, "input_digest": checksum,
+                "output": data, "output_digest": checksum, "error": None,
+            }),
+        )
+
+    first, first_answer = pair("request.one", AMOUNT)
+    second, second_answer = pair("request.two", "9007199254740993")
+    limit = 8 * 1024 * 1024
+    at_limit = b" " * (limit - len(second)) + second
+    faults = [
+        ("duplicate request ID", first, b"request_repeated"),
+        ("duplicate member", b'{"a":0,"a":1}\n', b"duplicate_name"),
+        ("invalid UTF-8", b'"\xff"\n', b"invalid_utf8"),
+        ("unsafe JSON integer", b"9007199254740993\n", b"unsafe_integer"),
+        ("truncated frame", second.removesuffix(b"\n"), b"message_truncated"),
+        ("next request version", second.replace(b"request.v1", b"request.v2"), b"invalid_process_request"),
+        ("changed request input", second.replace(b"9007199254740993", b"9007199254740994"), b"invalid_process_request"),
+    ]
+    return [
+        ("ordered request stream", first + second, 0, first_answer + second_answer, b""),
+        *((name, first + fault, 2, first_answer, b"usage:" + code) for name, fault, code in faults),
+        ("malformed frame ends stream", first + b"\xff\n" + second, 2, first_answer, b"usage:invalid_utf8"),
+        ("request at byte limit", at_limit, 0, second_answer, b""),
+        ("request exceeds byte limit", b" " + at_limit, 2, b"", b"usage:message_too_large"),
+    ]
 
 
 def main() -> int:
@@ -99,6 +142,10 @@ def main() -> int:
     # Each caller only waits for its own programs, so the four of them run at the same time.
     with ThreadPoolExecutor(len(peers)) as pool:
         list(pool.map(check, peers))
+    for language, peer in peers.items():
+        for name, raw, code, output, error in request_streams():
+            done = subprocess.run([*peer, "serve"], input=raw, capture_output=True, timeout=30)
+            same(f"{language} serves {name}", (done.returncode, done.stdout, done.stderr.rstrip(b"\n")), (code, output, error))
     # Measured alone, one pair after the other.
     if args.runs:
         for caller in peers:

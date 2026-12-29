@@ -47,6 +47,11 @@ DOCUMENTS: list[tuple[str, str, str | None]] = [
     ("fraction", "[0.1,0.25,1.5,-2.75,123456.789,0.30000000000000004]", None),
     ("fraction-tie", "[2051889818556.2812,844881044507240.2,83917143298907.12,-2051889818556.2812]", None),
     ("small", "[0.000001,0.0000012,1e-7,1.5e-7,5e-324,2.2250738585072014e-308]", None),
+    ("nested-wire-identity", r'{"\uffff":{"amount":"9007199254740993"},"\ud83d\ude80":[1e-7,-0,null],"v":"a\/b"}', None),
+    ("nested-wire-identity-equivalent", '{"v":"a/b","🚀":[0.00000010,0,null],"\uffff":{"amount":"9007199254740993"}}', None),
+    ("distinct-composed-names", r'{"\u00e9":1,"e\u0301":2}', None),
+    ("decimal-integer-maximum", "9007199254740991.0", None),
+    ("signed-fraction-at-decimal-cutovers", "[-0.000001,-0.0000001,-5e-324]", None),
     ("integer-above-safe", "9007199254740992", "unsafe_integer"),
     ("integer-below-safe", "-9007199254740992", "unsafe_integer"),
     ("integer-loses-digits", "9007199254740993", "unsafe_integer"),
@@ -59,6 +64,7 @@ DOCUMENTS: list[tuple[str, str, str | None]] = [
     ("overflow", "1e400", "number_out_of_range"),
     ("name-twice", '{"a":1,"a":2}', "duplicate_name"),
     ("name-twice-escaped", '{"a":1,"\\u0061":2}', "duplicate_name"),
+    ("nested-supplementary-name-twice", r'{"scope":{"\ud83d\ude80":1,"🚀":2}}', "duplicate_name"),
     ("surrogate-high", '"\\ud800"', "lone_surrogate"),
     ("surrogate-low", '"\\udc00"', "lone_surrogate"),
     ("surrogate-reversed", '"\\ude00\\ud83d"', "lone_surrogate"),
@@ -97,6 +103,10 @@ MALFORMED: list[tuple[str, bytes, str]] = [
     ("overlong", b'"\xc0\xaf"', "invalid_utf8"),
     ("surrogate-bytes", b'"\xed\xa0\x80"', "invalid_utf8"),
     ("cut-character", b'"\xe2\x82', "invalid_utf8"),
+    ("beyond-unicode-range", b'"\xf4\x90\x80\x80"', "invalid_utf8"),
+    ("null-after-document", b'null\x00', "malformed_json"),
+    ("stray-colon", b'{"a"::1}', "malformed_json"),
+    ("truncated-signed-exponent", b"1e-", "malformed_json"),
 ]
 TIMES = [
     "1970-01-01T00:00:00Z", "1970-01-01T00:00:00.001Z", "1969-12-31T23:59:59.999Z", "2026-01-01T00:00:00Z", "2024-02-29T12:30:45.678Z",
@@ -289,7 +299,11 @@ def signatures(oracle: Oracle) -> dict[str, Any]:
     der = base64.b64encode(bytes.fromhex("302e020100300506032b657004220420") + seed).decode()
     private = {"$call": call("node:crypto", "createPrivateKey", {"key": {"$bytes": der}, "format": "der", "type": "pkcs8"})}
     public = {"$call": call("node:crypto", "createPublicKey", private)}
-    statements = [{"schema": "dsi.authorization.v1", "note": "synthetic"}, {"\U0001f600": 1, "\ue000": 2, "amount": MAX}]
+    statements = [
+        {"schema": "dsi.authorization.v1", "note": "synthetic"},
+        {"item": None, "values": {"a": "\u00e9", "b": "e\u0301", "exact": "-0.000000000000000001"}},
+        {"\U0001f600": 1, "\ue000": 2, "amount": MAX},
+    ]
     sealed = oracle.ask([call(ENVELOPE, "sealStatement", s, {"keyid": "key.vector", "privateKey": private}) for s in statements])
     opened = oracle.ask([call(ENVELOPE, "openEnvelope", e, public) for e in sealed])
     if opened != statements:
@@ -314,21 +328,34 @@ def messages() -> dict[str, Any]:
     rows: list[tuple[str, str, Any, list[str]]] = [
         (q, "request", request, []),
         (q, "request-with-revision", {**request, "revision": "a" * 40}, []),
+        (q, "longest-id-and-command", {**request, "id": "a" * 128, "command": "t" * 128}, []),
+        (q, "identifier-separators", {**request, "id": "job.part_1:Ab-2"}, []),
+        (q, "id-too-long", {**request, "id": "a" * 129}, ["schema:/id:maxLength"]),
+        (q, "id-empty-segment", {**request, "id": "a..b"}, ["schema:/id:pattern"]),
+        (q, "command-too-long", {**request, "command": "t" * 129}, ["schema:/command:maxLength"]),
         (q, "input-null", {**request, "input": None, "input_digest": sha(None)}, []),
         (q, "input-missing", {k: v for k, v in request.items() if k != "input"}, ["schema:/:required"]),
+        (q, "revision-missing", {k: v for k, v in request.items() if k != "revision"}, ["schema:/:required"]),
         (q, "next-version", {**request, "schema": "dsi.process-request.v2"}, ["schema:/schema:const"]),
         (q, "unknown-field", {**request, "authorized": True}, ["schema:/:additionalProperties"]),
         (q, "input-changed", {**request, "input": {"text": "[1, 3]"}}, ["rule:input_digest_mismatch"]),
         (q, "no-deadline", {**request, "deadline_ms": 0}, ["schema:/deadline_ms:minimum"]),
+        (q, "shortest-deadline", {**request, "deadline_ms": 1}, []),
+        (q, "longest-deadline", {**request, "deadline_ms": 3_600_000}, []),
+        (q, "fractional-deadline", {**request, "deadline_ms": 1.5}, ["schema:/deadline_ms:type"]),
+        (q, "boolean-deadline", {**request, "deadline_ms": True}, ["schema:/deadline_ms:type"]),
         (q, "deadline-too-long", {**request, "deadline_ms": 3_600_001}, ["schema:/deadline_ms:maximum"]),
         (q, "short-revision", {**request, "revision": "a" * 7}, ["schema:/revision:anyOf", "schema:/revision:pattern", "schema:/revision:type"]),
         (q, "bad-command", {**request, "command": "../sh"}, ["schema:/command:pattern"]),
         (r, "answer", answer, []),
+        (r, "uppercase-input-digest", {**answer, "input_digest": "A" * 64}, ["schema:/input_digest:pattern"]),
+        (r, "error-missing", {k: v for k, v in answer.items() if k != "error"}, ["schema:/:required"]),
         (r, "answer-null", {**answer, "output": None, "output_digest": sha(None)}, []),
         (r, "answer-changed", {**answer, "output": [1, 3]}, ["rule:output_digest_mismatch"]),
         (r, "answer-without-digest", {**answer, "output_digest": None}, ["rule:output_digest_mismatch"]),
         (r, "failure", failure, []),
         (r, "failure-with-output", {**failure, "output": 1}, ["rule:error_with_output"]),
+        (r, "failure-with-output-digest", {**failure, "output_digest": sha(None)}, ["rule:error_with_output"]),
         (r, "failure-of-unknown-kind", {**failure, "error": {"kind": "retry", "code": "a"}}, ["schema:/error/kind:enum", "schema:/error:anyOf", "schema:/error:type"]),
         # The error fits none of the two alternatives, an object or null, so both are named.
         (r, "failure-with-text", {**failure, "error": {"kind": "failed", "code": "a", "message": "x"}}, [f"schema:/error:{k}" for k in ("additionalProperties", "anyOf", "type")]),

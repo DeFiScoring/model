@@ -68,9 +68,11 @@ Three more checks need built programs or the frozen JavaScript version. `migrati
 |---|---|
 | `generate.py --legacy DIR --check` | The vectors are still the answers of the frozen version |
 | `differential.py --legacy DIR --rust PEER` | Rust and JavaScript agree on more than 15,000 generated values |
-| `interop.py --rust PEER --go PEER` | Each language calls each other one, and twelve kinds of bad peers fail in the same way |
+| `interop.py --rust PEER --go PEER` | Four languages call each other and agree on caller failures and raw server streams |
 
 `PEER` for Rust is `native/rust/target/release/examples/peer`, built with `cargo build --release --example peer`.
+
+The [conformance report](conformance.md) records the verified revisions, coverage and reproduction commands.
 
 ## Differences from the JavaScript version
 

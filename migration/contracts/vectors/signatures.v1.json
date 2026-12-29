@@ -23,6 +23,27 @@
   },
   {
    "statement": {
+    "item": null,
+    "values": {
+     "a": "\u00e9",
+     "b": "e\u0301",
+     "exact": "-0.000000000000000001"
+    }
+   },
+   "envelope": {
+    "payloadType": "application/vnd.dsi.authorization.v1+json",
+    "payload": "eyJpdGVtIjpudWxsLCJ2YWx1ZXMiOnsiYSI6IsOpIiwiYiI6ImXMgSIsImV4YWN0IjoiLTAuMDAwMDAwMDAwMDAwMDAwMDAxIn19",
+    "signatures": [
+     {
+      "keyid": "key.vector",
+      "sig": "OerETRndXxFcMOXPfwAHFdvUYXxDTGIBmu38YnVmMeB5XD6zQkvc2J/lM9UpnH9EdZyumsxGKaoLODvvlJQeBQ=="
+     }
+    ]
+   },
+   "pae_base64": "RFNTRXYxIDQxIGFwcGxpY2F0aW9uL3ZuZC5kc2kuYXV0aG9yaXphdGlvbi52MStqc29uIDc1IHsiaXRlbSI6bnVsbCwidmFsdWVzIjp7ImEiOiLDqSIsImIiOiJlzIEiLCJleGFjdCI6Ii0wLjAwMDAwMDAwMDAwMDAwMDAwMSJ9fQ=="
+  },
+  {
+   "statement": {
     "\ud83d\ude00": 1,
     "\ue000": 2,
     "amount": "115792089237316195423570985008687907853269984665640564039457584007913129639935"
