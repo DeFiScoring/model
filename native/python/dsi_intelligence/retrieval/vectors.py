@@ -5,7 +5,7 @@ The caller keeps it in private storage. Vectors never go into Git or to a hosted
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from hashlib import sha256 as sha256_bytes
 from math import isfinite
 from struct import pack
@@ -174,12 +174,13 @@ def scored_vector(entries: Mapping[str, Any], doc: Mapping[str, Any], query: Seq
 
 def rank_all(
     index: Mapping[str, Any], docs: Sequence[Mapping[str, Any]], q: Sequence[float], signal: CancelToken | None = None,
+    *, allows: Callable[[Mapping[str, Any]], bool] | None = None,
 ) -> list[dict[str, Any]]:
     """Reference path. Do not rely on its unbounded output for the default search."""
     hits = []
     for i, d in enumerate(docs):
         stop_if_cancelled(signal)
-        if (score := scored_vector(index["entries"], d, q)) > 0:
+        if (allows is None or allows(d)) and (score := scored_vector(index["entries"], d, q)) > 0:
             hits.append({"i": i, "score": score})
     return sorted(hits, key=lambda x: (-x["score"], x["i"]))
 

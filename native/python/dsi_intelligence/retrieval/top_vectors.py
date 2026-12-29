@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from heapq import heappush, heapreplace
 from typing import Any
@@ -38,16 +38,19 @@ class VectorSelection:
     query: Sequence[float]
     hits: list[Record]
     top: dict[int, float]
+    allows: Callable[[Mapping[str, Any]], bool] | None = None
 
     def similarity(self, row: int) -> float:
         """A lexical or entity candidate outside vector top-k can still have an exact positive score."""
+        if self.allows is not None and not self.allows(self.docs[row]):
+            return 0
         score = self.top.get(row)
         return scored_vector(self.index["entries"], self.docs[row], self.query) if score is None else score
 
 
 async def select_vectors(
     index: Mapping[str, Any], docs: Sequence[Mapping[str, Any]], query: Sequence[float], depth: int,
-    signal: CancelToken | None = None,
+    signal: CancelToken | None = None, *, allows: Callable[[Mapping[str, Any]], bool] | None = None,
 ) -> VectorSelection:
     """One heap of at most depth rows, with precisely the full ranker's tie order."""
     heap: list[tuple[float, int]] = []
@@ -57,6 +60,8 @@ async def select_vectors(
     for start in range(0, len(docs), rows):
         stop_if_cancelled(signal)
         for i in range(start, min(start + rows, len(docs))):
+            if allows is not None and not allows(docs[i]):
+                continue
             score = scored_vector(entries, docs[i], query)
             if score <= 0:
                 continue
@@ -68,4 +73,4 @@ async def select_vectors(
         await asyncio.sleep(0)
     stop_if_cancelled(signal)
     hits = [{"i": -i, "score": score} for score, i in sorted(heap, reverse=True)]
-    return VectorSelection(index, docs, query, hits, {h["i"]: h["score"] for h in hits})
+    return VectorSelection(index, docs, query, hits, {h["i"]: h["score"] for h in hits}, allows)

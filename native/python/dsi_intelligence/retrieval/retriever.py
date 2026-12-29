@@ -289,25 +289,54 @@ class Retriever:
                 lists[arm] = [{"i": i, "score": 1} for i in hits]
             elif arm != "learned":
                 lists[arm] = getattr(index, arm)(part["search"])
-            elif problem := vector_problem(self._vectors.get(name), self._embedder, scope, rights=rights):
-                degraded.add(f"{name}:{problem}")
-            else:
+            elif name in self.config.get("learned_pools", ("documents", "code")):
+                if problem := vector_problem(self._vectors.get(name), self._embedder, scope, rights=rights):
+                    degraded.add(f"{name}:{problem}")
+                    continue
                 vectors = self._vectors[name]
-                q = await queries.get(self._embedder, part["search"], signal)
+                allows = _get(self._embedder, "allows_passage")
+                if allows is not None and not any(allows(d) for d in docs):
+                    degraded.add(f"{name}:no_authorized_vectors")
+                    continue
+                try:
+                    q = await queries.get(self._embedder, part["search"], signal)
+                except DsiError as error:
+                    if allows is None:
+                        raise
+                    degraded.add(f"{name}:embed_{error.code}")
+                    continue
                 if self.config.get("vector_reference"):
-                    hits = rank_all(vectors, docs, q, signal)
-                    selected = VectorSelection(vectors, docs, q, hits, {h["i"]: h["score"] for h in hits})
+                    hits = rank_all(vectors, docs, q, signal, allows=allows)
+                    selected = VectorSelection(vectors, docs, q, hits, {h["i"]: h["score"] for h in hits}, allows)
                 else:
-                    selected = await select_vectors(vectors, docs, q, self.config["depth"], signal)
+                    selected = await select_vectors(vectors, docs, q, self.config["depth"], signal, allows=allows)
                 lists[arm] = selected.hits
         return lists, selected
 
     async def _rerank(
         self, name: str, ranked: list[Record], docs: list[Record], query: str, degraded: set[str], signal: CancelToken | None,
+        live: Callable[[Iterable[str]], set[str]],
     ) -> list[Record]:
         depth, rrf = self.config["rerank_depth"], self.config["rrf"]
-        head, rest = ranked[:depth], ranked[depth:]
-        scores = await guarded(self._reranker.score(query, [docs[x["i"]]["text"] for x in head], signal=signal), signal)
+        allows = _get(self._reranker, "allows_passage")
+        if allows is None:
+            head, rest = ranked[:depth], ranked[depth:]
+        else:
+            eligible = [x for x in ranked if allows(docs[x["i"]])]
+            current = live(docs[x["i"]]["id"] for x in eligible)
+            head = [x for x in eligible if docs[x["i"]]["id"] in current][:depth]
+            if not head:
+                degraded.add(f"{name}:no_authorized_reranking")
+                return ranked
+            given = {x["i"] for x in head}
+            rest = [x for x in ranked if x["i"] not in given]
+        try:
+            scores = await guarded(self._reranker.score(query, [docs[x["i"]]["text"] for x in head], signal=signal), signal)
+        except DsiError as error:
+            if allows is None:
+                raise
+            degraded.add(f"{name}:rerank_{error.code}")
+            return ranked
         if not isinstance(scores, list | tuple) or len(scores) != len(head) or not all(map(finite_number, scores)):
             degraded.add(f"{name}:reranker_malformed")
             return ranked
@@ -319,7 +348,7 @@ class Retriever:
 
     async def _rank_pool(
         self, name: str, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None, linked: Collection[str],
-        queries: QueryEmbeddings, rights: Any = None,
+        queries: QueryEmbeddings, live: Callable[[Iterable[str]], set[str]], rights: Any = None,
     ) -> list[Record]:
         cfg, query = self.config, part["text"]
         index, names = self._index_of(name, docs), part["names"] if cfg["names"] else []
@@ -330,8 +359,8 @@ class Retriever:
         strict = cfg["names"] and "exact" in cfg["arms"] and len(literals(query)) > 0
         lists, selected = await self._arms(name, index, docs, part, scope, degraded, signal, linked, queries, rights)
         ranked = fuse(docs, lists, constant=cfg["rrf"], depth=cfg["depth"])
-        if self._reranker is not None and ranked:
-            ranked = await self._rerank(name, ranked, docs, part["search"], degraded, signal)
+        if self._reranker is not None and ranked and name in cfg.get("rerank_pools", ("documents", "code")):
+            ranked = await self._rerank(name, ranked, docs, part["search"], degraded, signal, live)
         exact = {x["i"]: x["score"] for x in lists.get("exact", ())}
         out = []
         for x in ranked[: cfg["depth"]]:
@@ -491,13 +520,19 @@ class Retriever:
         degraded: set[str], signal: CancelToken | None, key: str,
     ) -> _Found:
         found, ranked, queries = [], [], QueryEmbeddings()
+        def live(ids: Iterable[str]) -> set[str]:
+            try:
+                return self._live(e.view, ids, by_id)
+            except DsiError:
+                return set()
+
         rights = view_rights(e.view, _get(self._vectors.get("documents", {}).get("rights"), "exclusion") and _get(self._exclusion, "digest"))
         for part in parts:
             lists = {}
             if e.documents:
-                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, queries, rights)
+                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, queries, live, rights)
             if e.code:
-                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked, queries)
+                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked, queries, live)
             stop_if_cancelled(signal)
             found.append(self._merge(lists, by_id, keys, k))
             ranked += lists.get("documents", [])
