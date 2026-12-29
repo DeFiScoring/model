@@ -19,6 +19,7 @@ from ..retrieval.retriever import create_retriever
 from .code_index import load_index
 from .facts import ExtractFacts, create_repository_facts
 from .retrieval import RetrievalEvidence, create_retrieval_evidence
+from .search import SearchPorts
 from .search_cache import WordIndex, build_cache, cache_key, cache_serves, load_cache, question_port, save_cache
 
 _KNOWLEDGE = ("dir", "watermark", "keyring", "channel", "purpose", "audience")
@@ -74,10 +75,12 @@ class Sources:
     def __init__(
         self, *, clone: str | Path, dir: Path, built: Mapping[str, Any], documents: Any, exclusion: ExclusionList, now: str, limit: int | None,
         config: Mapping[str, Any] | None, use_cache: bool, tick: Callable[[], float], timing: dict[str, float], extract_facts: ExtractFacts | None,
+        learned: SearchPorts | None = None,
     ) -> None:
         self.timing, self.source = timing, self
         self._clone, self._dir, self._index, self._index_digest = clone, dir, built["index"], built["digest"]
         self._documents, self._exclusion, self._now, self._limit, self._config = documents, exclusion, now, limit, config
+        self._learned = learned
         self._cached, self._tick = use_cache and cache_serves(config), tick
         self._stored: WordIndex | None = None
         self._whole: Any = None
@@ -93,7 +96,13 @@ class Sources:
     async def search(self, *, question: str, revision: str, release: str, as_of: str | None = None) -> dict[str, Any]:
         port, t = self._evidence(question), self._tick()
         try:
-            return await port.search(question=question, revision=revision, release=release, as_of=as_of)
+            found = await port.search(question=question, revision=revision, release=release, as_of=as_of)
+            if self._learned is not None:
+                self._learned.degraded.update(gap for gap in found["gaps"] if gap.startswith("retrieval_degraded_"))
+                for kind, reason in self._learned.unavailable.items():
+                    found["gaps"].append(f"retrieval_{kind}_{reason}")
+                found["gaps"] = sorted(set(found["gaps"]))
+            return found
         finally:
             self._add("rank", t)
 
@@ -155,7 +164,12 @@ class Sources:
         return choose()
 
     def _over(self, pool: Any) -> Any:
-        return create_retriever(documents=self._documents, code=pool, exclusion=self._exclusion, config=self._config)
+        learned = self._learned
+        settings = self._config if learned is None else {**(self._config or {}), **learned.settings()}
+        return create_retriever(
+            documents=self._documents, code=pool, exclusion=self._exclusion, config=settings,
+            **(learned.options() if learned is not None else {}),
+        )
 
     async def passages(self, *, query: str, as_of: str, release: Mapping[str, Any] | None, k: int) -> dict[str, Any]:
         """The result of the retriever as it is, for a caller that applies its own rules."""
@@ -182,6 +196,7 @@ def open_sources(
     *, clone: str | Path, repo: str, revision: str, release: str, exclusion_file: str | Path | None = None, knowledge_file: str | Path | None = None,
     env: Mapping[str, str] | None = None, clock: Callable[[], float], now: str, limit: int | None = None, config: Mapping[str, Any] | None = None,
     use_cache: bool = True, documents: Any = None, tick: Callable[[], float] = lambda: time.perf_counter() * 1000, extract_facts: ExtractFacts | None = None,
+    learned: SearchPorts | None = None,
 ) -> Sources:
     """Code is searched with the stored word index of search_cache.py, which is made on the first search of a revision.
 
@@ -199,5 +214,5 @@ def open_sources(
         documents = _open_knowledge(knowledge_file, exclusion, clock)
     return Sources(
         clone=clone, dir=dir, built=built, documents=documents, exclusion=exclusion, now=now, limit=limit, config=config, use_cache=use_cache, tick=tick,
-        timing=timing, extract_facts=extract_facts,
+        timing=timing, extract_facts=extract_facts, learned=learned,
     )
