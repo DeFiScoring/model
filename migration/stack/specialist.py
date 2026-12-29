@@ -19,9 +19,9 @@ from typing import Any
 from scenarios import HERE, Model, Wrong, expect, helper, product, research
 
 sys.path.insert(0, str(HERE.parent))
-from install import COMMIT, problems  # noqa: E402
-
 from dsi_wire import digest  # noqa: E402
+
+from install import COMMIT, problems  # noqa: E402
 
 PROFILE = "liquidity-liquidation"
 CALC = "liquidity.constant_product"
@@ -287,7 +287,10 @@ def rehearse(program: Path, work: Path, identity: dict[str, Any]) -> dict[str, A
     profile = fresh["profile"]
     expect(profile["id"], PROFILE)
     model = {"id": Model.fixture_id, "digest": fresh["qualification"]["model_digest"], "class": "synthetic_endpoint"}
-    expect((model["digest"], fresh["qualification"]["stand_ins"]), (Model.fixture_digest, ["model"]))
+    # The installed HTTP dialect cannot tell a scripted endpoint from a real local service.
+    # Require development-only qualification and label the endpoint here, where it is created.
+    expect((model["digest"], fresh["qualification"]["model"], fresh["qualification"]["use"]),
+           (Model.fixture_digest, "unqualified", "development_only"))
     workflow = work / "private/receipts/workflows" / bundle
     requested = json.loads((workflow / "evaluation-request.json").read_bytes())
     expect((requested["report"], requested["semantic_digest"], requested["status"]),
