@@ -30,9 +30,12 @@ class NotAvailable(Exception):
         self.why = why
 
 
-def _open(root: Path, id: str) -> dict[str, bytes]:
+def _open(root: Path, id: str, *, incidents: bool) -> dict[str, bytes]:
     try:
-        return bundle.read(root, id)
+        names = {"report.json", "evidence.json"}
+        if incidents:
+            names.add("calculation.ndjson")
+        return bundle.read_selected(root, id, names).files
     except DsiError as e:
         raise NotAvailable(e.code) from None
 
@@ -72,7 +75,8 @@ async def publish(request: Any, *, root: Path, search: Search, now: float) -> Js
     if r["audience"] != "public":
         # The Rust policy has no operation for this yet, and a message is never an authorization.
         raise refuse_as("authority_unavailable")
-    files = _open(root, r["report"])
+    parts = PARTS[r["kind"]]
+    files = _open(root, r["report"], incidents="incidents" in parts)
     report, evidence = loads(files["report.json"]), loads(files["evidence.json"])
     _public(report, evidence)
     if report["cohort"]["network"] != r["network"]:
@@ -94,7 +98,6 @@ async def publish(request: Any, *, root: Path, search: Search, now: float) -> Js
     c, claims = report["calculation"], (report["answer"] or {}).get("claims", [])
     computed = [x for x in evidence if x["gives"] == "calculation"]
     ids = {x["evidence"]["citations"][0]["source_id"]: x["evidence"]["id"] for x in computed}
-    parts = PARTS[r["kind"]]
     model = report["qualification"]["model_digest"]
     return check_result({
         "schema": "dsi.platform-result.v1", "request": digest_of_request(r), "kind": r["kind"], "report": r["report"], "audience": r["audience"],
