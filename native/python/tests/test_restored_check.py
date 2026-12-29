@@ -210,6 +210,37 @@ def test_a_ledger_that_was_copied_during_a_write_is_read_with_its_journal(machin
     assert line(machine.check()[1], "attempts/ledgers")[0] == "refused"
 
 
+def test_metering_requires_a_separate_exact_and_complete_baseline(machine: Machine) -> None:
+    machine.backup()
+    kept = machine.home / "attempts"
+    restored = machine.copy / "attempts"
+    ledger = restored / "calls.jsonl"
+    good = ledger.read_bytes()
+
+    def check(baseline: Path) -> Any:
+        before = files_of(machine.home), files_of(machine.copy)
+        said: list[str] = []
+        command.run(["check", str(machine.copy), "--watermarks", str(machine.marks), "--metering-baseline", str(baseline)],
+                    SimpleNamespace(out=said.append))
+        assert (files_of(machine.home), files_of(machine.copy)) == before
+        return line(json.loads("".join(said)), "attempts/ledgers")
+
+    assert check(kept) == ("current", None)
+    assert check(restored) == ("refused", "metering_baseline_not_separate")
+    ledger.write_bytes(good + b'{"incomplete":')
+    assert check(kept) == ("refused", "ledger_incomplete")
+    ledger.write_bytes(good)
+    with contextlib.closing(open_ledger(file=kept / "calls.jsonl", now=lambda: 0.0)) as active:
+        active.append({
+            "event_id": "later", "kind": "reserve", "reservation_id": "t:2", "attempt": 2, "task_id": "t",
+            "pool": "ask", "owner": "o", "tokens_reserved": 5, "wall_reserved_ms": 1, "steps": 1, "shared_bytes": 0, "own_bytes": 0,
+        })
+    assert check(kept) == ("refused", "ledger_not_current")
+    other = open_ledger(file=kept / "another.jsonl", now=lambda: 0.0)
+    other.close()
+    assert check(kept) == ("refused", "ledger_inventory_changed")
+
+
 def test_the_original_and_its_extracted_text_are_both_checked(machine: Machine) -> None:
     store = open_store(machine.home / "research")
     import_members(store, [{"path": "lines.md", "data": "Synthetic.\r\nTwo lines."}])
