@@ -101,7 +101,14 @@ def _route_text(r: Mapping[str, Any], tokens: int) -> str:
         why = f" ({s['reason']})" if s["reason"] and s["status"] != "answered" and s["kind"] != "tool" else ""
         steps.append(f"{s['route']} {s['status']}{why}")
     line = f"route: {' -> '.join(steps) or 'none'}; {r['route']['reason']}; {r['route']['used']['tokens']} of {tokens} tokens\n"
-    return line if r["qualification"] == "no_model_used" else f"{line}This was an unqualified development run. Its claims need a person.\n"
+    review = r["report"]["review"]
+    if review["removed_claims"]:
+        line += f"Review recorded an objection and removed {review['removed_claims']} claim(s).\n"
+    if r["qualification"] != "no_model_used":
+        line += "This was an unqualified development run.\n"
+    if r["needs_person"]:
+        line += "The remaining claims need a person.\n"
+    return line
 
 
 async def _routed(v: Mapping[str, Any], io: Any, ports: Mapping[str, Any], query: dict[str, Any], *, env: Mapping[str, str], now: str, provider: Any) -> int:

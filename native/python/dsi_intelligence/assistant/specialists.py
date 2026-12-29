@@ -59,29 +59,51 @@ class Metered:
         self._infer, self._allowed, self._wall_ms = infer, tokens, wall_ms
         self._remaining_ms, self._signal, self._authorize = remaining_ms, signal, authorize
         self._used, self._known, self.calls = 0, True, 0
+        self.dispatch = "no_call"
+        self.synthetic: bool | None = None
+        self.accounting = "none"
+
+    def _denial(self, code: str) -> Json:
+        self.dispatch = "predispatch_denied"
+        return {"ok": False, "error": {"code": code}}
 
     async def infer(self, **request: Any) -> Json:
         if self._signal is not None and self._signal.cancelled:
-            return {"ok": False, "error": {"code": "cancelled"}}
+            return self._denial("cancelled")
         if self._authorize is not None and (why := self._authorize()):
-            return {"ok": False, "error": {"code": why}}
+            return self._denial(why)
         time_left = self._remaining_ms() if self._remaining_ms is not None else self._wall_ms
         if self._allowed is not None:
             request["max_tokens"] = self._allowed - self._used
             if request["max_tokens"] <= 0 or not self._known:
-                return {"ok": False, "error": {"code": "budget_exhausted"}}
+                return self._denial("budget_exhausted")
         if time_left is not None:
             if time_left < 1:
-                return {"ok": False, "error": {"code": "timeout"}}
+                return self._denial("timeout")
             request["max_ms"] = time_left
         if self._signal is not None:
             request["signal"] = self._signal
         if self._authorize is not None:
             request["before_dispatch"] = self._authorize
         self.calls += 1
+        self.dispatch, self.accounting = "unknown", "allowance"
         r = await self._infer(**request)
         accounting = r.get("accounting")
-        n = accounting.get("tokens_charged") if isinstance(accounting, dict) else _spent(r)["tokens"]
+        if isinstance(accounting, dict):
+            n = accounting.get("tokens_charged")
+            dispatched = accounting.get("dispatched")
+            if isinstance(dispatched, bool):
+                self.dispatch = "dispatched" if dispatched else "predispatch_denied"
+            if is_int(n, 0):
+                self.accounting = "ledger"
+        else:
+            n = _spent(r)["tokens"]
+            if r["ok"]:
+                self.dispatch = "dispatched"
+            if is_int(n, 0):
+                self.accounting = "reported"
+        flag = (r.get("run") or {}).get("synthetic")
+        self.synthetic = flag if isinstance(flag, bool) else None
         if not is_int(n, 0):
             self._known = False
         else:
@@ -261,11 +283,7 @@ async def challenge(
         for n, outcome in said.items()
     ]
     after = apply_reviews(answer, decisions, at=at, query=query, ctx=ctx)
-    if after["refused_reviews"]:
-        # A verdict that could not be recorded is no verdict.
-        status = "unsure"
-    elif len(after["rejected_claims"]) > len(answer["rejected_claims"]):
-        status = "objected"
-    else:
-        status = "agreed" if all(said.get(i + 1) == "allow" for i in range(len(items))) else "unsure"
-    return {"answer": after, "status": status, **_spent(r)}
+    removed = len(after["rejected_claims"]) - len(answer["rejected_claims"])
+    complete = not after["refused_reviews"] and all(said.get(i + 1) in ("allow", "deny") for i in range(len(items)))
+    status = "objected" if removed else "agreed" if complete else "unsure"
+    return {"answer": after, "status": status, "removed_claims": removed, "complete": complete, **_spent(r)}
