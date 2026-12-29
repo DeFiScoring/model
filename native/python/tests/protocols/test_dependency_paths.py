@@ -12,6 +12,7 @@ from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.protocols.dependency_paths import explain_shared
 from dsi_intelligence.protocols.evidence import Deployment, EvidenceResolver, Observation, ReplayPoint
+from dsi_intelligence.protocols.graph import GRAPH_V1, GRAPH_V2, check_graph
 from dsi_intelligence.protocols.graph_build import must_build_graph
 
 ETH, L2 = "eip155:1", "eip155:10"
@@ -75,7 +76,7 @@ class Network:
                                "known_at": UPGRADE if latest else START, "effective": {"from": UPGRADE if latest else START, "to": None},
                                "review_expires_at": "2026-06-01T00:00:00Z", "replaces": "service-b" if latest else None})
         self.lookups = {p["id"]: p for p in view["passages"]}
-        self.graph = must_build_graph(graph_id="dated-test", passages=view["passages"], entities=self.entities, assertions=assertions, synthetic=True)
+        self.graph = must_build_graph(graph_id="dated-test", schema=GRAPH_V2, passages=view["passages"], entities=self.entities, assertions=assertions, synthetic=True)
         for relation in self.graph["relations"]:
             source, = relation["sources"]
             record = self.lookups[source["source_id"]]
@@ -163,7 +164,7 @@ def test_forged_or_unverified_statement_never_creates_a_shared_path(network):
 
 def test_service_cycles_terminate_and_unverified_backup_cannot_restore_a_path(network):
     with_cycle = [r for r in network.all_relations if not r["id"].startswith("wrap-")]
-    complete = must_build_graph(graph_id="dated-test", passages=list(network.passages.values()),
+    complete = must_build_graph(graph_id="dated-test", schema=GRAPH_V2, passages=list(network.passages.values()),
                                 entities=network.entities, assertions=with_cycle, synthetic=True)
     by_id = {r["id"]: r for r in complete["relations"]}
     for id in ("back-link-a", "back-link-b"):
@@ -184,7 +185,7 @@ def test_service_cycles_terminate_and_unverified_backup_cannot_restore_a_path(ne
 
 def test_conflicting_active_wrappers_cannot_support_a_path(network):
     statements = [r for r in network.all_relations if not r["id"].startswith("back-link-") and r["id"] != "feed-link-a"]
-    graph = must_build_graph(graph_id="dated-test", passages=list(network.passages.values()), entities=network.entities,
+    graph = must_build_graph(graph_id="dated-test", schema=GRAPH_V2, passages=list(network.passages.values()), entities=network.entities,
                              assertions=statements, synthetic=True)
     conflict = network.explain(graph=graph)
     assert [row["dependency"]["id"] for row in conflict["shared"]] == ["bridge"]
@@ -193,3 +194,12 @@ def test_conflicting_active_wrappers_cannot_support_a_path(network):
     only_supported = {**graph, "relations": [r for r in graph["relations"] if r["id"] != "wrap-other"]}
     shared = {row["dependency"]["id"] for row in network.explain(graph=only_supported)["shared"]}
     assert shared == {"bridge", "provider-a"}
+
+
+def test_service_relationships_require_version_two(network):
+    assert check_graph(network.graph)["schema"] == GRAPH_V2
+    with pytest.raises(DsiError, match="graph_malformed"):
+        check_graph({**network.graph, "schema": GRAPH_V1})
+    extended = must_build_graph(graph_id="dated-test", previous=network.graph, passages=list(network.passages.values()),
+                                entities=[], assertions=[], synthetic=True)
+    assert extended == network.graph

@@ -14,7 +14,7 @@ from ..core.errors import DsiError, refuse
 from ..core.jsre import js
 from ..core.kit import trim
 from ._values import known, ms, sorted_ids
-from .graph import check_graph
+from .graph import GRAPH_V1, check_graph
 
 _SPACES = js(r"\s+")
 _NEEDED = ("id", "subject", "predicate", "object", "evidence_status", "support", "effective", "known_at", "review_expires_at")
@@ -168,7 +168,7 @@ def _source(p: Mapping[str, Any], group: str) -> dict[str, Any]:
 
 def build_graph(
     *, graph_id: str, passages: Sequence[Mapping[str, Any]], entities: Sequence[Any], assertions: Sequence[Any],
-    previous: Mapping[str, Any] | None = None, synthetic: bool = False,
+    previous: Mapping[str, Any] | None = None, synthetic: bool = False, schema: str | None = None,
 ) -> dict[str, Any]:
     """{graph, problems, weakened}. With one problem there is no graph.
 
@@ -177,7 +177,7 @@ def build_graph(
     previous: the last graph. Its entities and relations are carried over unchanged, also when a source was withdrawn
     since then, because a view leaves those out by itself. A correction is a new relation. entities and assertions are
     then only what is new. weakened lists carried relations with a source that is no longer released, or that another
-    record replaced.
+    record replaced. Supply schema explicitly to opt in to a new graph version.
     """
     b = _Builder(passages)
     made = [r for r in map(b.relation, assertions) if r is not None]
@@ -201,8 +201,8 @@ def build_graph(
     sources = [{**s, "upstream_group": origins[s["id"]]} for s in before["sources"]]
     sources += [_source(b.records[i], origins[i]) for i in b.used if i not in had]
     graph = {
-        "schema": "dsi.protocol-graph.v1", "graph_id": graph_id, "synthetic": synthetic, "sources": sorted(sources, key=lambda s: u16(s["id"])),
-        "entities": every, "relations": relations,
+        "schema": schema if schema is not None else before.get("schema", GRAPH_V1), "graph_id": graph_id, "synthetic": synthetic,
+        "sources": sorted(sources, key=lambda s: u16(s["id"])), "entities": every, "relations": relations,
     }
     try:
         check_graph(graph)
