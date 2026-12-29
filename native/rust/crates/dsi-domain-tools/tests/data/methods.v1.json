@@ -1253,16 +1253,23 @@
      "release": "aave-v3.6",
      "repository": "https://github.com/aave-dao/aave-v3-origin",
      "tag": "v3.6.0"
+    },
+    {
+     "commit": "cff15de6d1271b0c800fc001f4aea4c263e8a597",
+     "release": "aave-v3.7",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.7.0"
     }
    ],
    "units": "raw token units, curve in basis points, usages and annual rates of 1e27",
-   "version": "1"
+   "version": "2"
   },
   {
    "assumptions": [
     "the contract runs the stated release",
     "health factor and whole debt are what the contract reports",
-    "no efficiency or isolation mode"
+    "no efficiency or isolation mode",
+    "v3.7 uses an eight-decimal base currency and amounts before share transfers and debt write-offs"
    ],
    "assumptions_allowed": false,
    "id": "lending.aave.seizure",
@@ -1271,7 +1278,7 @@
    "measures": "what one liquidation call repays and seizes, or why it reverts",
    "needs_final_evidence": true,
    "numeraire": false,
-   "rounding": "percentages half up, amounts down",
+   "rounding": "release-specific; v3.7 gross and pre-bonus collateral down, capped debt and protocol fee up",
    "scope": "one_evm_chain",
    "sources": [
     {
@@ -1297,10 +1304,16 @@
      "release": "aave-v3.6",
      "repository": "https://github.com/aave-dao/aave-v3-origin",
      "tag": "v3.6.0"
+    },
+    {
+     "commit": "cff15de6d1271b0c800fc001f4aea4c263e8a597",
+     "release": "aave-v3.7",
+     "repository": "https://github.com/aave-dao/aave-v3-origin",
+     "tag": "v3.7.0"
     }
    ],
    "units": "raw token units, prices with the stated decimals, basis points, health factor of 1e18",
-   "version": "1"
+   "version": "2"
   },
   {
    "assumptions": [
