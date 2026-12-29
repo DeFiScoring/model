@@ -114,3 +114,13 @@ The four sets share their templates, so they are not 360 independent questions. 
 - No model has run. No model is approved, so every capability that needs one is `unrun`.
 - No fresh private cases exist, and nobody has accepted the criteria or acts as second evaluator.
 - Observations come from the caller. This package checks their form and cannot know whether a run was real.
+
+Resource verdict v2 binds host, weights, registered runtime and profile digests,
+quantization, host fingerprint, context size and measurement policy before
+applying limits. Each load needs a distinct measurement ID and declared sample
+counts. TTFT and wall percentiles can be ordered only for the declared paired
+population. Optional GPU observations retain explicit coverage. A native trial
+receipt imported by the benchmark CLI is inspectable but cannot supply the
+missing registered scope and context on its own. The v1 inputs are still readable
+and defer if their identity linkage is missing. To roll back, keep these inputs
+for inspection and withhold the resource verdict.
