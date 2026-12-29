@@ -392,13 +392,6 @@ class Gateway:
         # A counted schema always uses the same native wire format. Runtime checks live capabilities before sending it.
         native = "schema" in job.request and (job.plan is not None or "json-output" in self._features.get(provider, ()))
         call = self._call(job.binding, job.request, job.context_tokens, native)
-        if job.plan is not None:
-            try:
-                current = measure(self._counters.get(job.model_id), job.binding, self._providers[provider], call, job.request.get("schema"))
-            except InferenceError as e:
-                job.stop(e.code, e.detail or None)
-            if current != job.plan:
-                job.stop("context_exceeded", "prompt_plan_changed")
         await self._embeddings_leave_room(signal)
         # Nothing may be reserved for a caller that has already left: nobody would settle it.
         if signal.cancelled:
@@ -426,9 +419,16 @@ class Gateway:
                     return "dispatch_cancelled"
                 if self._switch_file is not None and read_switch(self._switch_file) != "enabled":
                     return "kill_switch"
+                if job.plan is not None:
+                    current = measure(self._counters.get(job.model_id), job.binding, self._providers[provider], call, job.request.get("schema"))
+                    if current != job.plan:
+                        raise InferenceError("context_exceeded", "prompt_plan_changed")
                 return job.before_dispatch() if job.before_dispatch is not None else None
 
-            job.scope = scope = new_scope(schema=job.request["schema"] if native else None, on_text=job.preview(signal, lost), before_dispatch=recheck)
+            job.scope = scope = new_scope(
+                schema=job.request["schema"] if native else None, on_text=job.preview(signal, lost), before_dispatch=recheck,
+                payload_digest=job.plan.payload_digest if job.plan is not None else None,
+            )
             if max_tokens != call["max_output_tokens"]:
                 if job.plan is not None:
                     job.stop("context_exceeded", "prompt_plan_changed")

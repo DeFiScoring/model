@@ -16,6 +16,7 @@ import json
 import re
 from array import array
 from collections.abc import Callable, Sequence
+from hashlib import sha256
 from typing import Any
 
 from ...core.cancel import CancelToken
@@ -289,6 +290,9 @@ class LoopbackProvider:
     async def generate(self, call: dict[str, Any], *, signal: CancelToken | None = None) -> dict[str, Any]:
         scope = current_scope()
         body, t0 = self.serialize_prompt(self.prompt_payload(call, schema=scope.schema if scope else None)), self._now()
+        if scope is not None and scope.payload_digest is not None and sha256(body).hexdigest() != scope.payload_digest:
+            scope.dispatched = False
+            raise InferenceError("context_exceeded", "prompt_plan_changed")
 
         async def receive(res: Response) -> dict[str, Any]:
             if res.status != 200:

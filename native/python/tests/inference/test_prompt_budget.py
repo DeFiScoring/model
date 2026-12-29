@@ -181,3 +181,21 @@ async def test_measured_slots_settle_once_after_disconnect_or_late_usage(slots, 
     assert [sum(e["kind"] == k for e in events) for k in ("reserve", "settle", "memory_released")] == [slots] * 3
     assert f.gateway.snapshot()["meter"]["open"] == 0
     assert "late payload" not in json.dumps(events) and MESSAGES[1]["content"] not in json.dumps(events)
+
+
+@in_loop
+async def test_payload_change_during_capability_check_never_dispatches():
+    f = station()
+    old = f.provider.capabilities
+
+    async def capabilities(*, signal=None):
+        f.provider.prompt_payload = lambda call, *, schema=None: {**payload(call, schema=schema), "generation_suffix": "<changed>"}
+        return await old(signal=signal)
+
+    f.provider.capabilities = capabilities
+    request = ask(messages=MESSAGES, schema=SCHEMA)
+    plan = f.gateway.count_prompt("tiny", request)
+    result = await f.gateway.submit(task(model_id="tiny"), request, token_budget=plan.total)
+    assert result["error"]["detail"] == "prompt_plan_changed"
+    assert not result["accounting"]["dispatched"] and result["accounting"]["tokens_charged"] == 0
+    assert not f.provider.calls
