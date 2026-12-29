@@ -10,8 +10,10 @@ from audit_compatibility import audit, classify
 class AuditTest(unittest.TestCase):
     def test_synthetic_dual_revision_reader_contract(self):
         old = {"$schema": "urn:fixture", "type": "object", "properties": {"anchor": {"type": "string"}}, "required": ["anchor"]}
-        new = {**old, "properties": {**old["properties"], "mode": {"type": "string"}}}
+        new = {**old, "properties": {**old["properties"], "mode": {}}}
         self.assertEqual(classify(old, new), "compatible_extension_candidate")
+        narrowed = {**old, "properties": {**old["properties"], "title": {"type": "string"}}}
+        self.assertEqual(classify(old, narrowed), "behavior_change")
         self.assertEqual(classify(old, {**new, "required": ["anchor", "mode"]}), "breaking_change")
         self.assertEqual(classify(old, {**old, "properties": {}}), "breaking_change")
         self.assertEqual(classify(old, {**old, "$schema": "urn:fixture-v2"}), "unknown_version")

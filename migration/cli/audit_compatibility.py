@@ -66,21 +66,13 @@ def blobs(repo: Path, ids: set[str]) -> dict[str, bytes]:
     return out
 
 
-def _without_annotations(v: Any) -> Any:
-    if isinstance(v, dict):
-        return {k: _without_annotations(x) for k, x in v.items() if k not in ANNOTATIONS}
-    if isinstance(v, list):
-        return [_without_annotations(x) for x in v]
-    return v
-
-
 def classify(before: Any, after: Any) -> str:
     """A limited structural check. Unrecognized or nested policy changes require consumer tests."""
     if before == after:
         return "documentation_only"
     if isinstance(before, dict) and isinstance(after, dict):
         if before.get("$schema") and before.get("$schema") == after.get("$schema"):
-            if _without_annotations(before) == _without_annotations(after):
+            if {k: v for k, v in before.items() if k not in ANNOTATIONS} == {k: v for k, v in after.items() if k not in ANNOTATIONS}:
                 return "documentation_only"
         elif {k: v for k, v in before.items() if k != "$comment"} == {k: v for k, v in after.items() if k != "$comment"}:
             return "documentation_only"
@@ -100,8 +92,9 @@ def classify(before: Any, after: Any) -> str:
             return "breaking_change"
         before_rules = {k: v for k, v in before.items() if k != "properties"}
         after_rules = {k: v for k, v in after.items() if k != "properties"}
-        if (before_rules == after_rules and before.get("additionalProperties") is not False
-                and old.keys() < new.keys() and all(value == new[k] for k, value in old.items())):
+        if (before_rules == after_rules and before.get("additionalProperties", True) is True
+                and "patternProperties" not in before and old.keys() < new.keys()
+                and all(value == new[k] for k, value in old.items()) and all(new[k] in ({}, True) for k in new.keys() - old.keys())):
             return "compatible_extension_candidate"
     return "behavior_change"
 
