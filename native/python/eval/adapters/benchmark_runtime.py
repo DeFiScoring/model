@@ -3,9 +3,12 @@
 import asyncio
 import hashlib
 import json
+import os
+import platform
 import sys
 import time
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -13,15 +16,17 @@ from uuid import uuid4
 
 import dsi_intelligence
 from dsi_intelligence.assistant.ask import ask
-from dsi_intelligence.assistant.specialists import computed_source
+from dsi_intelligence.assistant.specialists import challenge, computed_source
 from dsi_intelligence.core.cancel import CancelToken
 from dsi_intelligence.core.canonical import digest, loads, sha256
+from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.kit import is_int
 from dsi_intelligence.inference.errors import InferenceError
 from dsi_intelligence.inference.gateway import create_gateway
 from dsi_intelligence.inference.ports import PORTS, aborted
 from dsi_intelligence.inference.providers.scripted import create_scripted_provider
 from dsi_intelligence.inference.trials.receipt import check_receipt
+from dsi_intelligence.retrieval.rank import build_index
 from dsi_intelligence.telemetry.ledger import open_ledger
 from dsi_intelligence.telemetry.meter import create_meter
 
@@ -105,7 +110,7 @@ REPLY = {"claims": [{"text": STATEMENT, "quote": STATEMENT, "evidence": ["E1"]}]
 NOW = "2026-01-01T00:00:00Z"
 
 
-async def assistant_check(infer, source=None, question="What review does the synthetic vault require?"):
+async def assistant_check(infer, source=None, question="What review does the synthetic vault require?", *, review=None):
     repo, revision = "example/synthetic", "a" * 40
     citation = {
         "schema": "dsi.citation.v1",
@@ -136,8 +141,14 @@ async def assistant_check(infer, source=None, question="What review does the syn
     }
     source = source or computed_source([{"evidence": evidence, "text": STATEMENT, "proposal": None}])
     query = {"repo": repo, "revision": revision, "release": "none", "question": question}
-    ctx = {"started_at": NOW, "clock": lambda: NOW, "environment": {"platform": sys.platform, "runtime": sys.version.split()[0], "isolation": "process", "network": "denied"}}
-    return await ask(query, source=source, infer=infer, ctx=ctx, literal_needs_reader=True)
+    ctx = {"started_at": NOW, "clock": lambda: NOW,
+           "environment": {"platform": sys.platform, "runtime": sys.version.split()[0], "isolation": "process", "network": "denied"}}
+    answer = await ask(query, source=source, infer=infer, ctx=ctx, literal_needs_reader=True)
+    if review is None or answer["status"] != "answered":
+        return answer
+    challenged = await challenge(answer, {"evidence.bench": STATEMENT}, infer=review, at=NOW, expires_at="2026-01-02T00:00:00Z",
+                                 query=query, ctx=ctx, classification="public")
+    return {**challenged["answer"], "review_status": challenged["status"]}
 
 
 async def run_controls(action, spec):
@@ -253,6 +264,159 @@ async def run_controls(action, spec):
         persist.cleanup()
 
 
+def host_identity():
+    return digest({"system": platform.system(), "kernel": platform.release(), "machine": platform.machine(),
+                   "host": platform.node(), "cpus": os.cpu_count()})
+
+
+def _mixed_spec(work):
+    jobs = work.get("jobs")
+    if work.get("synthetic") is not True or not isinstance(jobs, list) or not 1 <= len(jobs) <= 128:
+        raise ValueError("invalid_mixed_workload")
+    prior = 0
+    for i, job in enumerate(jobs):
+        if (job["id"] != i or job["kind"] not in ("lookup", "quantitative", "generation", "review")
+                or job["phase"] not in ("plateau", "burst", "recovery") or job["submitter"] not in ("ordinary", "noisy")):
+            raise ValueError("invalid_mixed_case")
+        arrival = _integer(job, "arrival_ms", -1, prior, 40_000)
+        _integer(job, "deadline_ms", 0, 20, 5000)
+        _integer(job, "context_bytes", -1, 0, 6000)
+        if job.get("cancel_after_ms") is not None:
+            _integer(job, "cancel_after_ms", 0, 1, job["deadline_ms"])
+        prior = arrival
+    return jobs
+
+
+async def run_mixed(work):
+    jobs = _mixed_spec(work)
+    parallel = _integer(work, "parallel", 0, 1, 8)
+    memory_limit = _integer(work, "memory_budget_bytes", 0, 64 * 1024**2, 64 * 1024**3)
+    indexed = build_index([{"id": "fixture-vault", "citation": {"path": "vault.txt"}, "text": STATEMENT},
+                           {"id": "fixture-other", "citation": {"path": "cache.txt"}, "text": "The synthetic cache clears nightly."}])
+
+    def respond(call):
+        if "You check claims against cited text" in call["messages"][0]["content"]:
+            return json.dumps({"verdicts": [{"item": 1, "outcome": "allow", "why": "scripted check"}]})
+        return json.dumps(REPLY)
+
+    provider = create_scripted_provider(model={"id": MODEL, "context_tokens": 4096, "max_output_tokens": 128}, respond=respond, latency_ms=7)
+    queue = asyncio.Queue(maxsize=parallel * 2)
+    rows = {}
+    with TemporaryDirectory(prefix="dsi-mixed-") as directory:
+        ledger = open_ledger(file=Path(directory) / "meter.jsonl")
+        gateway = gate(ledger, provider, parallel, 4096)
+
+        async def submit(job, token, *, stage, messages, schema, classification, role):
+            if stage == "author" and job["context_bytes"]:
+                messages = [*messages[:-1], {**messages[-1], "content": messages[-1]["content"] + "\n" + " " * job["context_bytes"]}]
+            ms = max(1, int(job["deadline_at"] - time.monotonic() * 1000))
+            task = {"task_id": f"task.mixed.{job['id']}.{stage}", "attempt": 0, "kind": "triage", "risk": "low", "classification": classification,
+                    "actor": {"id": f"model.bench-{stage}", "role": role, "kind": "model"}}
+            return await gateway.submit(task, {"messages": messages, "schema": schema, "timeout_ms": ms, "max_output_tokens": 128}, signal=token)
+
+        async def functional_check(job, token):
+            matching = indexed.lexical("vault independent review")
+            retrieved = bool(matching and indexed.docs[matching[0]["i"]]["id"] == "fixture-vault")
+            if job["kind"] == "lookup":
+                return retrieved
+            if job["kind"] == "quantitative":
+                return retrieved and Fraction(9000 * 8000, 6000 * 10_000) == Fraction(6, 5)
+
+            async def author(**request):
+                return await submit(job, token, stage="author", **request)
+
+            async def reviewer(**request):
+                return await submit(job, token, stage="reviewer", **request)
+
+            reviewed = job["kind"] == "review"
+            answer = await assistant_check(author, review=reviewer if reviewed else None)
+            return (retrieved and answer["status"] == "answered" and len(answer["claims"]) == 1
+                    and answer["claims"][0]["text"] == STATEMENT and (not reviewed or answer.get("review_status") == "agreed"))
+
+        def terminal(job, status, *, began=None, checked=False, cancelled_at=None):
+            end = time.monotonic() * 1000
+            elapsed = end - job["submitted_at"]
+            rows[job["id"]] = {**{k: job[k] for k in ("id", "kind", "phase", "arrival_ms", "submitter")},
+                                "status": status, "checked": checked, "wall_ms": elapsed,
+                                "queue_ms": None if began is None else began - job["submitted_at"],
+                                "service_ms": None if began is None else end - began, "first_token_ms": None,
+                                "cancel_to_return_ms": None if cancelled_at is None else max(0, end - cancelled_at)}
+
+        async def serve():
+            while True:
+                job = await queue.get()
+                try:
+                    if job is None:
+                        return
+                    await work_one(job)
+                finally:
+                    queue.task_done()
+
+        async def work_one(job):
+            began = time.monotonic() * 1000
+            if began >= job["deadline_at"]:
+                terminal(job, "rejected")
+                return
+            token = CancelToken()
+            requested = []
+
+            def cancel(reason):
+                requested.append(time.monotonic() * 1000)
+                token.cancel(reason)
+
+            loop = asyncio.get_running_loop()
+            deadline = loop.call_later((job["deadline_at"] - began) / 1000, cancel, "timeout")
+            voluntary = job["cancel_after_ms"]
+            stop = None if voluntary is None else loop.call_later(max(0, job["submitted_at"] + voluntary - began) / 1000, cancel, "cancelled")
+            try:
+                checked = await functional_check(job, token)
+                status = "cancelled" if token.cancelled else "completed" if checked else "failed"
+            except (DsiError, TypeError, ValueError, RuntimeError):
+                checked, status = False, "failed"
+            finally:
+                deadline.cancel()
+                if stop is not None:
+                    stop.cancel()
+            terminal(job, status, began=began, checked=checked and status == "completed", cancelled_at=requested[0] if requested else None)
+
+        try:
+            if work["warm"]:
+                await work_one({**jobs[0], "id": 999, "kind": "generation", "submitted_at": time.monotonic() * 1000,
+                                "deadline_at": time.monotonic() * 1000 + 3000, "cancel_after_ms": None})
+                rows.clear()
+                await gateway.idle()
+            baseline = len(ledger.events())
+            started = time.monotonic() * 1000
+            workers = [asyncio.create_task(serve()) for _ in range(parallel)]
+            try:
+                for job in jobs:
+                    await asyncio.sleep(max(0, started + job["arrival_ms"] - time.monotonic() * 1000) / 1000)
+                    arrived = time.monotonic() * 1000
+                    job = {**job, "submitted_at": arrived, "deadline_at": started + job["arrival_ms"] + job["deadline_ms"]}
+                    memory = peak()
+                    if queue.full() or (memory is not None and memory > memory_limit):
+                        terminal(job, "rejected")
+                    else:
+                        queue.put_nowait(job)
+                await queue.join()
+                await gateway.idle()
+            finally:
+                for worker in workers:
+                    worker.cancel()
+                await asyncio.gather(*workers, return_exceptions=True)
+            events = ledger.events()[baseline:]
+            settlements = [e for e in events if e["kind"] == "settle"]
+            samples = [rows[i] for i in range(len(jobs))]
+            return {"model_digest": MODEL_DIGEST, "host_fingerprint": host_identity(), "parallel": parallel,
+                    "schedule_digest": digest(jobs), "work_ms": time.monotonic() * 1000 - started, "measurements": samples,
+                    "quantitative_source": "exact_synthetic_control", "outcomes": dict(Counter(r["status"] for r in samples)),
+                    "ledger_reservations": sum(e["kind"] == "reserve" for e in events), "ledger_settlements": len(settlements),
+                    "tokens_charged": sum(e["tokens_charged"] for e in settlements), "open_reservations": gateway.snapshot()["meter"]["open"]}
+        finally:
+            gateway.close()
+            ledger.close()
+
+
 def inspect_trial(receipt):
     r = check_receipt(receipt)
     arm = r["arms"]["candidate"]
@@ -302,7 +466,9 @@ def main():
     started = time.monotonic_ns()
     if action == "trial":
         source, result = "trial_receipt", inspect_trial(request["work"]["receipt"])
-    elif action in ("runtime", "reliability", "rates", "specialists", "mixed"):
+    elif action == "mixed":
+        source, result = "scripted", asyncio.run(run_mixed(request["work"]))
+    elif action in ("runtime", "reliability", "rates", "specialists"):
         source, result = "scripted", asyncio.run(run_controls(action, request["work"]))
     else:
         raise ValueError("unsupported_action")
