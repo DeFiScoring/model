@@ -285,6 +285,14 @@
    "open": "use.py checks the decision, and the snapshot carries its permit."
   },
   {
+   "file": "native/python/dsi_intelligence/datasets/summary.py",
+   "owner": 310,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "The dataset use port checks the permit against current signed release and exclusion state. dataset_use is not yet a supported authority operation. The explicit simulated path is marked synthetic, and the legacy diagnostic is always synthetic."
+  },
+  {
    "file": "native/python/dsi_intelligence/inference/grants.py",
    "owner": 119,
    "needs": "policy",
