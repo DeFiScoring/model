@@ -12,7 +12,7 @@ from typing import Any
 from ..core.errors import fail
 from ..inference.providers.loopback import DIALECTS
 from ..routing.router import create_router
-from .documents import CLASSES, RISKS, Json
+from .documents import Json, scope_covers
 from .registry import Model, Registry
 
 
@@ -41,7 +41,7 @@ def routing_entries(registry: Registry, task: Mapping[str, Any], at: str) -> tup
             whys[m.id] = ["not_a_chat_model"]
             continue
         statement, refusals = registry.qualification(m, str(kind), at)
-        if statement is not None and not _covers(statement["scope"], task):
+        if statement is not None and not scope_covers(statement["scope"], task):
             statement, refusals = None, ["qualification_scope"]
         whys[m.id] = refusals
         old = best.get(m.weights["id"])
@@ -51,11 +51,6 @@ def routing_entries(registry: Registry, task: Mapping[str, Any], at: str) -> tup
         if old is None or statement is not None:
             best[m.weights["id"]] = (m, statement, refusals)
     return [_entry(m, str(kind), s, r) for m, s, r in best.values()], whys
-
-
-def _covers(scope: Mapping[str, str], task: Mapping[str, Any]) -> bool:
-    given = ((CLASSES, task.get("classification"), scope["max_classification"]), (RISKS, task.get("risk"), scope["risk_ceiling"]))
-    return all(v in order and order.index(v) <= order.index(most) for order, v, most in given)
 
 
 def choose(

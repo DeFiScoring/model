@@ -3,16 +3,17 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
-from audit_compatibility import audit, classify
+from cli.audit_compatibility import audit, classify
 
 
 class AuditTest(unittest.TestCase):
-    def test_synthetic_dual_revision_reader_contract(self):
-        old = {"$schema": "urn:fixture", "type": "object", "properties": {"anchor": {"type": "string"}}, "required": ["anchor"]}
-        new = {**old, "properties": {**old["properties"], "mode": {}}}
+    def test_synthetic_dual_revision_reader_contract(self) -> None:
+        old: dict[str, Any] = {"$schema": "urn:fixture", "type": "object", "properties": {"anchor": {"type": "string"}}, "required": ["anchor"]}
+        new: dict[str, Any] = {**old, "properties": {**old["properties"], "mode": {}}}
         self.assertEqual(classify(old, new), "compatible_extension_candidate")
-        narrowed = {**old, "properties": {**old["properties"], "title": {"type": "string"}}}
+        narrowed: dict[str, Any] = {**old, "properties": {**old["properties"], "title": {"type": "string"}}}
         self.assertEqual(classify(old, narrowed), "behavior_change")
         self.assertEqual(classify(old, {**new, "required": ["anchor", "mode"]}), "breaking_change")
         self.assertEqual(classify(old, {**old, "properties": {}}), "breaking_change")
@@ -20,11 +21,11 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(classify(old, {**old, "description": "An editorial change."}), "documentation_only")
         self.assertEqual(classify({"policy": [1]}, {"policy": [2]}), "behavior_change")
 
-    def test_every_artifact_has_an_outcome_and_dirty_files_do_not_count(self):
+    def test_every_artifact_has_an_outcome_and_dirty_files_do_not_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
 
-            def git(*args):
+            def git(*args: str) -> str:
                 return subprocess.check_output(
                     ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-C", tmp, *args], text=True,
                 ).strip()

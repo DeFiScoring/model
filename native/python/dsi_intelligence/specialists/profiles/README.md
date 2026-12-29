@@ -20,7 +20,7 @@ The demo is synthetic: the model is a script and the tools give fixed answers. I
 | `liquidity-liquidation` | Explains simulated depth and cascades | one of `liquidity.depth`, `liquidity.constant_product`, `liquidity.stable_swap`, `stress.forced_selling`, `stress.liquidation_cascade` |
 | `systemic-stress` | Explains simulated contagion | one of `stress.*` or `exposure.factor_loss` |
 | `anomaly-incident` | Why a detector raised a family, and incident timelines | `anomaly.classify`, which is no Rust method |
-| `scenario-forecasting` | Explains research estimates with interval and baseline | `lab.experiment.summary` of the [lab](../quant_lab/README.md) |
+| `scenario-forecasting` | Explains research estimates with interval, and with their baseline or the number of tries | `lab.experiment.summary` or `lab.factor.summary` of the [lab](../quant_lab/README.md) |
 | `research-synthesis` | Combines independent research and shows disagreement | none |
 
 ## Files
@@ -51,6 +51,17 @@ A changed profile needs a new version. `tests/specialists/profiles/profile-lock.
 6. Each claim has a type. `guards.py` withholds a claim of a type that the family does not have, advice, a weakness that no reviewed source reports, a forecast told as a fact, the blame of people, and a figure that differs from the tool result.
 7. Doubts are derived from the evidence, for example `single_origin` or `sources_disagree`. **The model is never asked how sure it is.** They decide whether a person has to look.
 
+Each shown claim has a `mark` that says what stands behind it. It follows from the evidence that the claim cites, never from the model (`marks.py`):
+
+| Mark | Meaning |
+|---|---|
+| `observed` | Read in a cited record or document. That does not make the document right |
+| `calculated` | A deterministic tool calculated it from admitted records |
+| `simulated` | What a tool found for an assumed case. It did not happen |
+| `estimated` | A statistical method or a detector inferred it |
+
+Beside several origins the more doubtful one counts. A claim whose own words say another mark, such as an "actual" loss in a simulation or an "estimated" balance of a replay, is withheld, unless its quote uses the same word. So is a claim that mixes a simulation with an estimate, and one from a method that `marks.py` does not place. The words are a fixed list, so a paraphrase can pass, but it still carries the right mark. `basis` inside `calculation` is something else: it says whether the inputs of the tool were observed or assumed.
+
 `review_specialist()` applies signed decisions of people about single claims. It settles claims and qualifies nothing.
 
 ## With the Rust tools
@@ -62,7 +73,7 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 - `admitted` holds the records of the inputs that the host has admitted. A request that names another digest is refused.
 - `partial` stays partial. The model reads what is missing, a claim that does not say so is withheld, the receipt is `failed`, and a person has to look. A partial result still counts as an answer, because "the price is stale" is one.
-- `assurance.claim` with the state `applies` arrives as `partial` with the reason `comparison_incomplete`. That state means only that nothing recorded speaks against the claim (#230).
+- `assurance.claim` says in `completeness` what was compared and what nobody recorded (#230). It is `partial` while a part is missing, also when its state is `applies`. The tool is not told about withdrawn sources, and its notes say so.
 - An assumed input makes a scenario, and a claim has to call it one.
 - A result from a block that is not final gives the doubt `not_finalized`, and so does a replay that was read beyond the finalized block. A person has to look.
 - Numbers in units and assumptions are not results. A claim cannot use them as figures.
@@ -71,9 +82,11 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 ## Incidents from record to sentence
 
-`tests/specialists/scenarios/` follows six made-up incidents (#270) through the real Rust programs to the shown claims: a reorganization, a missing block, providers that disagree with a mirror among them, a price that stops, a pool that loses depth, and an upgrade after a review. In each one the script says a careful and a careless sentence, and only the careful one is shown. Five have a quiet twin that gets a full answer. The review has none, because `assurance.claim` never compares everything yet.
+`tests/specialists/scenarios/` follows six made-up incidents (#270) through the real Rust programs to the shown claims: a reorganization, a missing block, providers that disagree with a mirror among them, a price that stops, a pool that loses depth, and an upgrade after a review. In each one the script says a careful and a careless sentence, and only the careful one is shown. Each one has a quiet twin that gets a full answer. For the review that needs every part recorded on both sides.
 
-The monitor for provider outages (#229), two incidents at once, and the marks "observed", "simulated", "estimated" and "calculated" on each sentence are still open in #270.
+`test_two_incidents.py` puts two incidents into one question, in both orders: a replaced block beside a missing one, and a stopped price beside providers that disagree. The answer has to name both doubts. When one incident is cured, the doubt of the other one has to stay.
+
+One shared timeline for all layers is still open in #270.
 
 ## Criteria
 

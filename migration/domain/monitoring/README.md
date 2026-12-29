@@ -103,7 +103,7 @@ Run it in `native/rust`:
 cargo test --locked -p dsi-assurance
 ```
 
-Roll back by removing the module, its tests and vectors, and the optional field `chain_id`. Nothing else reads them yet. `assurance.claim` of the domain tools (#214) still returns the old answer as a complete result, and the specialist profiles (#216) read that. Both change after they are on `main`.
+Roll back by removing the module, its tests and vectors, and the optional field `chain_id`. `assurance.claim` version 2 of the domain tools (#214) returns the projection, and the specialist profiles (#216) read it there, so roll those back first.
 
 ## Checks
 
@@ -114,10 +114,13 @@ Roll back by removing the module, its tests and vectors, and the optional field 
 | 16 score reports: five sets with the port and the simple rule, the third set with four other methods, and the comparison of estimators | Every digest is the same |
 | Finality study: 7 rhythms, 8 kinds and 6 seeds, 336 tapes | The same JSON. Digest `1f2c32606132076dc615870255342b0adb058dc1aa097bfc8bbeeba39a071247` |
 
-A release build checks all 862 outputs and both main reports. A debug build, as in CI, takes the first seed of each family, prints how many it checked, and skips the reports. Run the whole check in `native/rust`:
+A release build checks all 862 outputs across 171 case families and all 16 reports. A debug build, as in the main Rust job, takes the first seed of each set family, prints how many it checked, and validates the supplemental report manifest. Run the whole check in `native/rust`:
 
 ```bash
-cargo test --release --locked -p dsi-anomaly --no-fail-fast -- --show-output > anomaly.log
+cargo test --release --locked --offline -p dsi-anomaly --no-run
+started=$SECONDS
+cargo test --release --locked --offline -p dsi-anomaly --no-fail-fast -- --show-output > anomaly.log 2>&1
+seconds=$((SECONDS - started))
 ```
 
 The workflow `native-anomaly.yml` does this for each pull request and each push to `main` that changes this crate, the two crates below it, or the vectors, and every Monday. On 27 December 2026 a run took about 60 seconds after a build of about 60 to 100 seconds, on 4 processors. It is not a required check: nobody has changed the branch protections.
@@ -125,10 +128,10 @@ The workflow `native-anomaly.yml` does this for each pull request and each push 
 A debug run is green too, so read the log with the evaluator, in `native/python/eval`. Exit 1 means that a set, family, output, report or test is missing or differs, or that it was a debug build. The summary is JSON.
 
 ```bash
-python3 -m dsi_eval.benchmarks.anomaly_run ../../rust/anomaly.log --revision "$(git rev-parse HEAD)" --toolchain "$(rustc --version)" --seconds 0
+python3 -m dsi_eval.benchmarks.anomaly_run ../../rust/anomaly.log --revision "$(git rev-parse HEAD)" --toolchain "$(rustc --version)" --seconds "$seconds"
 ```
 
-It covers 10 of the 16 reports. The four other methods on the third set, the comparison of estimators and the finality study need the programs in `examples/`. The summary lists them as `unrun`.
+The release test also reproduces the four additional methods on the third set, the estimator comparison and the finality study. The finality test and its example call the same report function. The log reader requires one passing supplemental test and all six supplemental markers with their frozen digests. Missing entries remain `unrun` and make the result fail. The existing offline Anomaly benchmark workflow runs these tests without a workflow change.
 
 ### Scores
 

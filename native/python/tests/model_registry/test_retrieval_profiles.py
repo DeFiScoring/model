@@ -37,7 +37,7 @@ def shelf(base: Path, kind: str, **o: Any) -> Shelf:
     s = Shelf(base, **o)
     serving = {k: s.profile["serving"][k] for k in ("context_tokens", "parallel", "batch_tokens", "memory_bytes", "memory_basis")}
     s.profile |= {
-        "schema": "dsi.retrieval-model-profile.v1", "prompt": None, "serving": {**serving, "over_limit": "refuse"}, "retrieval": copy.deepcopy(KINDS[kind]),
+        "schema": "dsi.retrieval-model-profile.v1", "prompt": None, "specialist": None, "tasks": [f"retrieval_{kind}"], "serving": {**serving, "over_limit": "refuse"}, "retrieval": copy.deepcopy(KINDS[kind]),
     }
     return s
 
@@ -148,7 +148,7 @@ def test_another_form_is_refused(tmp_path: Path, kind: str, path: tuple[str, ...
 
 def test_neither_the_router_nor_a_trial_takes_a_model_that_cannot_write(tmp_path: Path) -> None:
     r = shelf(tmp_path, "entail").open()
-    task = {"kind": "triage", "classification": "public", "risk": "low"}
+    task = {"kind": "retrieval_entail", "classification": "public", "risk": "low"}
     assert routing_entries(r, task, AT) == ([], {"triage-tiny": ["not_a_chat_model"]})
     assert refusals(r, r.find("triage-tiny"), Settings(budget_bytes=10**10), None, AT) == ["not_admitted", "not_a_chat_model"]
     json.dumps(r.status(AT))

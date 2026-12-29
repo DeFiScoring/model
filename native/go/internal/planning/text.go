@@ -15,9 +15,9 @@ import (
 // All of them run over the text of a page. Its marks stand for the few characters outside ASCII that a rule names.
 
 var pathForm = jsre.Compile(`^[\w@.-][\w@.+-]*(?:/[\w@.+-]+)*/?$`, "")
-var fileForm = jsre.Compile(`\.(?:mjs|cjs|js|ts|tsx|jsx|sql|md|json|jsonc|ya?ml|toml|html|css)$`, "")
+var fileForm = jsre.Compile(`\.(?:mjs|cjs|js|ts|tsx|jsx|go|py|rs|sql|md|json|jsonc|ya?ml|toml|html|css)$`, "")
 var symbolForm = jsre.Compile(`^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:\(\))?$`, "")
-var symbolMark = jsre.Compile(`[a-z][A-Z]|_|\(\)$`, "")
+var symbolMark = jsre.Compile(`[a-z][A-Z]|_|\(\)$|^[A-Z][\w]*\.[A-Z]`, "")
 
 // IsPath accepts a repository path as a person writes it: with a slash, or a file name with a known extension.
 func IsPath(s string) bool {
@@ -29,7 +29,7 @@ func IsPath(s string) bool {
 			return false
 		}
 	}
-	return strings.Contains(s, "/") || fileForm.Test(s)
+	return strings.Contains(s, "/") || fileForm.Test(s) || s == "go.mod"
 }
 
 func isSymbol(s string) bool {

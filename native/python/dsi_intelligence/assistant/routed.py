@@ -8,19 +8,21 @@ file. Its results always say "unqualified", and no claim of a model leaves it wi
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from math import floor
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 from .. import routing as _routing
+from ..core.cancel import CancelToken
 from ..core.canonical import digest, loads
 from ..core.errors import fail
 from ..core.jsre import js
 from ..core.times import iso, utc_ms
-from ..routing.ladder import climb
+from ..inference.ports import now_ms
+from ..routing.ladder import RunBudget, climb
 from ..routing.router import create_router
-from .ask import CLASSES, Infer, answer_receipt, ask
+from .ask import CLASSES, Infer, _problem_of, answer_receipt, ask
+from .backend import Backend
 from .question import unsupported_reason
 from .specialists import ANSWERING, SPECIALISTS, Metered, answer_as, challenge
 
@@ -107,6 +109,10 @@ class _Once:
         self.passages |= {x["evidence"]["id"]: x["text"] for x in self._found["items"]}
         return self._found
 
+    def still_admitted(self, cited: set[str], query: Json) -> bool:
+        records = {x["evidence"]["id"]: x for x in (self._found or {}).get("items", ())}
+        return all(i in records and not _problem_of(records[i], query, self) for i in cited)
+
 
 class _Steps:
     """What the ladder runs. `answer` is the one of the last step."""
@@ -121,15 +127,19 @@ class _Steps:
         # The review reads the same passages as the author, so it has their class.
         self._shown_class = "restricted"
 
-    def _infer(self, decision: Json) -> Infer:
+    def _backend(self, decision: Json) -> Any:
         b = self._backend_of(decision["model_id"])
         if b is None or b.model_digest != decision["model_digest"]:
             fail("drift", "other_model_served")
+        return b
 
+    def _infer(self, b: Any) -> Infer:
         async def infer(**request: Any) -> Json:
             self._shown_class = request["classification"]
             if CLASSES.index(self._shown_class) > CLASSES.index(self._classification):
-                return {"ok": False, "error": {"code": "rights_exceeded"}, "tool_proposals": []}
+                return {"ok": False, "error": {"code": "rights_exceeded"}, "tool_proposals": [], "accounting": {"dispatched": False, "tokens_charged": 0}}
+            if not isinstance(b, Backend):
+                request.pop("before_dispatch", None)
             return await b.infer(**request)
 
         return infer
@@ -146,15 +156,25 @@ class _Steps:
         return {"status": "abstained", "reason": answer["abstention_reason"], "final": answer["abstention_reason"] != "no_model_available"}
 
     async def model(self, decision: Json, _task: Json, allowed: Json) -> Json:
-        m = Metered(self._infer(decision), **allowed)
+        backend = self._backend(decision)
+        m = Metered(self._infer(backend), **allowed)
+        fit = (lambda messages, schema: backend.prompt_fits(messages, schema, max_tokens=allowed["tokens"])) if getattr(backend, "hard_budget", False) else None
         answer = self.answer = await answer_as(
-            self._specialist, self._query, source=self._once, infer=m.infer, ctx=self._ctx, literal_needs_reader=self._literal)
+            self._specialist, self._query, source=self._once, infer=m.infer, ctx=self._ctx, literal_needs_reader=self._literal, prompt_fits=fit)
         reason = answer["abstention_reason"]
         status = "answered" if answer["status"] == "answered" else "failed" if (reason or "").startswith("inference_") else "abstained"
         return {"status": status, "output": answer, "reason": reason, "tokens": m.tokens if m.calls else 0}
 
     async def review(self, decision: Json, _task: Json, output: Json, allowed: Json) -> Json:
-        m = Metered(self._infer(decision), **allowed)
+        cited = {i for claim in output["claims"] for i in claim["evidence"]}
+        if not self._once.still_admitted(cited, self._query):
+            return {"status": "unsure", "reason": "review_evidence_revoked", "tokens": 0}
+        def authorize() -> str | None:
+            if not self._once.still_admitted(cited, self._query):
+                return "review_evidence_revoked"
+            return allowed["authorize"]()
+
+        m = Metered(self._infer(self._backend(decision)), **{**allowed, "authorize": authorize})
         r = await challenge(
             output, self._once.passages, infer=m.infer, reviewer_id=f"model.{decision['route']}", at=self._at, expires_at=iso(_ms(self._at) + _HOUR_MS),
             query=self._query, ctx=self._ctx, classification=self._shown_class)
@@ -167,8 +187,9 @@ class _Steps:
 
 async def ask_routed(
     query: Json, *, source: Any, facts: Any, router: Any, specialist: str = "repository-analyst", backend_of: Callable[[str], Any] | None = None,
-    budget: Mapping[str, int] = BUDGET, budget_bytes: int | None = None, needs_review: bool = True, classification: str = "restricted", at: str,
-    ctx: Mapping[str, Any], now: Callable[[], float] | None = None, literal_needs_reader: bool | None = None,
+    budget: Mapping[str, int] = BUDGET, budget_bytes: int | Callable[[], int] | None = None, needs_review: bool = True,
+    classification: str = "restricted", at: str, ctx: Mapping[str, Any], now: Callable[[], float] | None = None,
+    literal_needs_reader: bool | None = None, signal: CancelToken | None = None,
 ) -> Json:
     """query: as for ask(). source, facts: the ports of open_sources().
 
@@ -182,30 +203,34 @@ async def ask_routed(
         fail("usage", "not_an_answering_specialist")
     if classification not in CLASSES:
         fail("usage", "bad_classification")
+    account = RunBudget(budget, now=now or now_ms, signal=signal)
     steps = _Steps(
         query, source=source, facts=facts, specialist=specialist, backend_of=backend_of or (lambda _: None), classification=classification, at=at, ctx=ctx,
         literal_needs_reader=literal_needs_reader)
     share = budget["tokens"] // (3 if needs_review else 2)
-    clock = {} if now is None else {"now": now}
 
-    async def go(kind: str, rest: Mapping[str, int]) -> Json:
+    async def go(kind: str) -> Json:
         return await climb(
             router=router, run=SimpleNamespace(tool=steps.tool, model=steps.model, review=steps.review),
-            task={"kind": kind, "risk": "low", "classification": classification, "context_tokens": min(share, 8192)}, at=at, budget_bytes=budget_bytes,
-            budget=dict(rest), step_tokens=share, review_tokens=share if needs_review else 0, needs_review=needs_review,
-            max_models=1 if needs_review else 2, **clock)
+            task={"kind": kind, "risk": "low", "classification": classification, "context_tokens": min(share, 8192)},
+            at=at, budget_bytes=budget_bytes, budget=budget, step_tokens=share, review_tokens=share if needs_review else 0,
+            needs_review=needs_review, max_models=1 if needs_review else 2, account=account, approval_time=ctx["clock"])
 
     # The index first. Then a model with what is left of the same budget.
-    ladder = None if unsupported_reason(query["question"]) else await go("lookup", budget)
-    if ladder and ladder["outcome"] == "abstained" and steps.answer and steps.answer["abstention_reason"] == "no_model_available":
-        ladder = await _go_on(ladder, budget, lambda rest: go(SPECIALISTS[specialist]["kind"], rest))
-    answer = steps.answer or await steps.look()
-    if ladder is None:
-        ladder = {
-            "outcome": "abstained", "reason": answer["abstention_reason"], "steps": [], "used": {"tokens": 0, "wall_ms": 0}, "budget": dict(budget),
-        }
+    try:
+        if unsupported_reason(query["question"]):
+            answer = await steps.look()
+            ladder = {k: v for k, v in account.end("abstained", answer["abstention_reason"]).items() if k not in ("schema", "review")}
+        else:
+            ladder = await go("lookup")
+            if ladder["outcome"] == "abstained" and steps.answer and steps.answer["abstention_reason"] == "no_model_available" and not account.check():
+                ladder = await go(SPECIALISTS[specialist]["kind"])
+            empty = SimpleNamespace(search=lambda **_: {"items": [], "gaps": [ladder["reason"]]})
+            answer = steps.answer or await ask(query, source=empty, ctx=ctx)
+    finally:
+        account.close()
     route = {k: v for k, v in ladder.items() if k != "output"}
-    if route["outcome"] == "abstained" and answer["status"] == "answered":
+    if route["outcome"] == "abstained" and (answer["status"] == "answered" or route["reason"] in ("budget_exhausted", "budget_exceeded", "cancelled")):
         answer = _withhold(answer, route["reason"], query=query, ctx=ctx)
     run = answer["model_run"]
     return {
@@ -213,18 +238,6 @@ async def ask_routed(
         "qualification": "unqualified_development_run" if answer["answered_by"] == "model" else "no_model_used",
         "synthetic_backend": None if run is None else run.get("synthetic") is True, "needs_person": answer["claims_to_review"] > 0,
         "route": {**route, "policy_digest": router.policy_digest}, "answer": answer,
-    }
-
-
-async def _go_on(ladder: Json, budget: Mapping[str, int], go: Callable[[Json], Any]) -> Json:
-    """The next ladder with what the first one left. Both are reported as one."""
-    used = ladder["used"]
-    rest = {"tokens": budget["tokens"] - used["tokens"], "wall_ms": floor(budget["wall_ms"] - used["wall_ms"])}
-    if min(rest.values()) <= 0:
-        return {**ladder, "reason": "budget_exhausted"}
-    after = await go(rest)
-    return {
-        **after, "budget": dict(budget), "steps": [*ladder["steps"], *after["steps"]], "used": {k: used[k] + after["used"][k] for k in ("tokens", "wall_ms")},
     }
 
 

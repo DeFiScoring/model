@@ -123,6 +123,7 @@ class RetrievalEvidence:
             "evidence": assert_contract("evidence", evidence), "text": p["text"],
             "proposal": {"ref": "research-proposal"} if p.get("kind") == "proposal" else None,
             "conflicts_with": [_id_of(x) for x in kept if _opposite(p, x)] if p.get("claim") else [],
+            **({"support_needs": [_id_of(x) for x in kept if x["id"] in p["support_needs"]]} if p.get("support_needs") else {}),
         }
 
 

@@ -99,7 +99,7 @@ def classify(before: Any, after: Any) -> str:
     return "behavior_change"
 
 
-def owners(lock: dict) -> dict[str, set[int]]:
+def owners(lock: dict[str, Any]) -> dict[str, set[int]]:
     out: dict[str, set[int]] = collections.defaultdict(set)
     for capability in lock["capabilities"]:
         for path in capability["artifacts"]:
@@ -109,7 +109,7 @@ def owners(lock: dict) -> dict[str, set[int]]:
     return out
 
 
-def audit(repo: Path, lock: dict, revisions: list[str], model: str) -> dict:
+def audit(repo: Path, lock: dict[str, Any], revisions: list[str], model: str) -> dict[str, Any]:
     baseline = lock["product"]["commit"]
     old = tree(repo, baseline)
     scope = lock["artifacts"]
@@ -121,7 +121,7 @@ def audit(repo: Path, lock: dict, revisions: list[str], model: str) -> dict:
         current = tree(repo, revision)
         found = {p for p in current if p.startswith(PREFIX) and p.endswith(".json")} - scope.keys()
         changed = {p for p in scope if old.get(p) != current.get(p)}
-        payload_ids = {current[p] for p in scope.keys() | found if current.get(p)}
+        payload_ids = {oid for p in scope.keys() | found if (oid := current.get(p)) is not None}
         # Batch existence checks include unchanged objects so absent objects never count as unchanged.
         response = git(repo, "cat-file", "--batch-check", data=("".join(i + "\n" for i in sorted(payload_ids))).encode())
         records = [line.split() for line in response.decode("ascii").splitlines()]
@@ -139,14 +139,14 @@ def audit(repo: Path, lock: dict, revisions: list[str], model: str) -> dict:
                 raise ValueError(f"lock does not match product tree for {path}")
             if path not in current:
                 state, kind = "missing", "breaking_change"
-            elif new_id not in available:
+            elif new_id is None or new_id not in available:
                 state, kind = "unreadable", "unknown"
             elif old_id == new_id:
                 state, kind = "unchanged", "unchanged"
             else:
                 state, kind = "changed", "documentation_only" if locked["role"] == "doc" else "unknown"
                 if locked["role"] == "contract":
-                    if new_id not in payload or old_id not in payload:
+                    if old_id is None or new_id not in payload or old_id not in payload:
                         state = "unreadable"
                     else:
                         try:
@@ -159,7 +159,7 @@ def audit(repo: Path, lock: dict, revisions: list[str], model: str) -> dict:
                 "decision": "retain_existing_pin" if state == "unchanged" else "blocked_pending_consumer_review",
                 "changed_since_previous": previous.get(path) != new_id,
             }
-            if new_id in payload:
+            if new_id is not None and new_id in payload:
                 rows[path]["sha256"] = hashlib.sha256(payload[new_id]).hexdigest()
         new_paths = current.keys() - old.keys()
         gone_paths = old.keys() - current.keys()

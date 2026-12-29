@@ -152,6 +152,8 @@ It asks about cache failure versus miss, the Ethereum pilot and an unavailable d
 
 `uv run pytest tests/assistant`. With `DSI_ENGINEERING_BIN=FILE`, the tests build their indexes with the Go program instead of reading recorded ones. The parity tests compare whole answers, digests, prompts, reviews and routes with the JavaScript reference and need `DSI_LEGACY_REPO`. Without it they are skipped, and recorded answers in `tests/assistant/fixtures` are checked instead. The code indexes there were built by the reference from synthetic repositories.
 
+Native repository questions use extractor version 5. Rebuild any version 4 index for the pinned commit before using the version 5 reader. To disambiguate a Go method for an impact or test question, include its receiver and source path, for example `Which tests cover Worker.Run in queue/worker.go?`. Citations use the original Git blob at the pinned commit, including its original newline encoding.
+
 ## Open
 
 - No real model has answered a question. Answer quality is unmeasured.

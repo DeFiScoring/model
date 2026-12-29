@@ -34,7 +34,7 @@ dsi compat drift --website "$WEBSITE" --rev 92427a2d1b4f704e35a8dceae56b8b98ab1f
 dsi compat gate tools/intel/contracts/context.v1.json --website "$WEBSITE" --rev 92427a2d1b4f704e35a8dceae56b8b98ab1fdfe8
 python3 migration/cli/audit_compatibility.py --website "$WEBSITE" --model 1d7a4b12f8fe32fd9fbdee9d06f9f974eedc862d \
   0b92a85eb254cd0d06be390828f68553829ee3aa bcd89d0d97265c727f33722459a0096d76d21171 92427a2d1b4f704e35a8dceae56b8b98ab1fdfe8
-python3 -m unittest discover -s migration/cli -p 'test_audit_*.py'
+python3 -m unittest discover -s migration -p 'test_audit_*.py'
 ```
 
 Compare the audit output with [compatibility-audit.v1.json](compatibility-audit.v1.json). Unchanged paths use Git object metadata without loading blob contents. Changed contract comparisons batch-read the baseline and current blobs. Three shared-host runs took 2.57 s median at the unchanged pin and 3.92 s median on current main. These are command wall times and include Git and serialization overhead. The synthetic test uses both tree versions, modifies the worktree, deletes a blob object, removes a required field, and exercises unknown schema versions. To roll back, remove this audit report and runner. The compatibility lock and import gate retain their existing semantics.
