@@ -204,7 +204,12 @@ outcomes and timings leave the evaluator.
 
 The developer run uses a frozen clock and public seed `portfolio-293`
 at 1, 10 and 1,000 positions. Its elapsed time includes executable
-verification, process startup and reply parsing. Session 11 can run
+verification, process startup and reply parsing. Across two runs, the
+27 cases had identical outcomes and digests. Both runs counted 9
+calculated, 7 partial, 10 refused, 1 unsupported, 0 incorrect and
+0 unrun. Position agreement covered 520 Comet and 517 Morpho entries.
+Shared-host debug-build elapsed times were 1.39–2.05 seconds at one
+position, 0.70–0.98 at 10 and 2.81–3.37 at 1,000. Session 11 can run
 fresh cases against candidate builds using the same typed call and
 receipt. Recent Aave arithmetic in #366 concerns different method
 identities. Signed independent review and held-out verification are
