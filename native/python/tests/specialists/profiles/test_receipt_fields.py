@@ -108,3 +108,29 @@ def test_real_rust_debt_collateral_comparison_preserves_both_fields(tmp_path: Pa
     assert claim["text"] == valid["text"]
     assert claim["calculation"]["comparison"] == {"field": "collateral", "relation": "less than", "value": "9"}
     assert withheld(result) == ["source_shows_another_value"]
+
+
+def test_a_previous_unbound_answer_cannot_be_reviewed_as_a_bound_calculation():
+    from copy import deepcopy
+
+    from specialists.profiles.test_profiles import decision
+
+    from dsi_intelligence.assistant.review import review_packet
+    from dsi_intelligence.core.errors import DsiError
+    from dsi_intelligence.specialists.profiles.demo import CTX
+    from dsi_intelligence.specialists.profiles.run import review_specialist
+
+    valid = said("computed_figure", "The computed debt value was 6000 USD.", "debt_value: 6000 USD")
+    current = go(health(), say=[valid])
+    packet = review_packet(current["answer"])
+    legacy = deepcopy(current)
+    for c in (legacy["claims"][0], legacy["answer"]["claims"][0]):
+        c.pop("calculation")
+    legacy["receipt"]["subject"]["digest"] = digest({k: v for k, v in legacy.items() if k != "receipt"})
+    args = {"authenticate": lambda envelope, _: envelope, "identity_of": lambda name: name, "at": "2026-03-01T00:00:00.000Z", "ctx": CTX}
+    with pytest.raises(DsiError, match="calculation_binding_required"):
+        review_specialist(legacy, decision(legacy, "allow"), **args)
+    assert packet["items"][0]["subject"] != review_packet(legacy["answer"])["items"][0]["subject"]
+    reviewed = review_specialist(current, decision(current, "allow"), **args)
+    assert reviewed["claims"][0]["support"] == "reviewed"
+    assert reviewed["claims"][0]["calculation"] == packet["items"][0]["calculation"]

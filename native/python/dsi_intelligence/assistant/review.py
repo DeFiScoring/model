@@ -18,12 +18,14 @@ from ..core.times import utc_ms
 from .ask import answer_receipt
 
 Json = dict[str, Any]
+_REFERENCES = ("calculation", "verification")
 
 
 def _subject_of(a: Json, c: Json) -> str:
     return digest({
         "schema": "dsi.claim-review-subject.v1", "question": a["question"], "repo": a["repo"], "revision": a["revision"], "release": a["release"],
         "text": c["text"], "quote": c["quote"], "evidence": c["evidence"],
+        **{k: c[k] for k in _REFERENCES if k in c},
     })
 
 
@@ -37,6 +39,7 @@ def review_packet(answer: Json) -> Json:
             {
                 "subject": _subject_of(answer, c), "claim": c["text"], "quote": c["quote"], "citations": [x for id in c["evidence"] for x in cited.get(id, [])],
                 "look_for": c["questions"], "ask": "Do the cited lines, read in full, say this? Answer allow, deny or abstain.",
+                **{k: c[k] for k in _REFERENCES if k in c},
             }
             for c in answer["claims"] if c["support"] == "needs_review"
         ],

@@ -273,6 +273,26 @@ def _with_reason(answer: Json, reason: str, task: Json, p: Json, ctx: Mapping[st
     return {**body, "receipt": answer_receipt(body, query=_query(task), input_digests=answer["receipt"]["input_digests"], ctx=ctx, role=p["role"])}
 
 
+def _check_review_calculations(result: Json, task: Json, kinds: Mapping[str, str]) -> None:
+    financial_evidence = {}
+    for asked, r in zip(task["tools"], result["tool_receipts"], strict=False):
+        if financial(r) and r["output"] is not None:
+            request = domain_request(asked, task)
+            receipt = check_receipt(r, request)
+            item = as_evidence(receipt, request, classification=task["classification"])
+            financial_evidence[item["evidence"]["id"]] = (receipt, request)
+    for claim in result["answer"]["claims"]:
+        fields = [(i, *financial_evidence[i]) for i in claim["evidence"] if i in financial_evidence]
+        if not fields and "calculation" not in claim:
+            continue
+        kind = kinds.get(_key(claim), "")
+        if kind not in KINDS or "calculation" not in claim:
+            fail("refused", "calculation_binding_required")
+        binding, problem = bind_calculation(claim, kind, fields, task)
+        if problem or binding != claim["calculation"]:
+            fail("drift", "calculation_binding_changed")
+
+
 def review_specialist(
     result: Json, decisions: Sequence[Any], *, authenticate: Callable[..., Any], identity_of: Callable[[str], str | None], at: str, ctx: Mapping[str, Any],
 ) -> Json:
@@ -283,6 +303,7 @@ def review_specialist(
     if p["digest"] != result["profile"]["digest"]:
         fail("drift", "profile_changed_since_the_answer")
     kinds = {_key(c): c["type"] for c in result["claims"]}
+    _check_review_calculations(result, task, kinds)
     answer = apply_reviews(result["answer"], decisions, authenticate=authenticate, identity_of=identity_of, at=at, query=_query(task), ctx=ctx)
     doubts = [d for d in result["uncertainty"] if d not in ("claims_wait_for_a_reader", "claims_withheld")]
     doubts += ["claims_wait_for_a_reader"] if answer["claims_to_review"] else []
