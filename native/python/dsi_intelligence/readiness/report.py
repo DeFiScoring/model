@@ -8,7 +8,21 @@ from ..core.canonical import digest
 from ..core.errors import fail
 from ..core.kit import is_digest
 from ..core.times import utc_ms
-from .gates import PASS, admission_gate, corpus_gate, evaluation_state, files_gate, model_gate, overall, review_gate, runs_gate, trial_state
+from ..model_registry.qualification import expected_capabilities, superseded
+from .gates import (
+    BLOCKED,
+    PASS,
+    admission_gate,
+    corpus_gate,
+    evaluation_gate,
+    evaluation_state,
+    files_gate,
+    model_gate,
+    overall,
+    review_gate,
+    runs_gate,
+    trial_state,
+)
 from .inputs import Json, Summaries
 
 SCHEMA, COMPARISON = "dsi.readiness-report.v1", "dsi.readiness-comparison.v1"
@@ -56,7 +70,8 @@ def _evaluation_numbers(r: Json, now: int) -> Json:
     use = r["use"] or dict.fromkeys(("accepted_cases", "cost_usd_per_accepted_case", "attempts", "wall_ms_p50", "wall_ms_p95"))
     accepted = use["accepted_cases"]
     cost = use["cost_usd_per_accepted_case"] if accepted else None
-    same = {"profile": r["profile"], "build": r["parts"].get("runtime"), "corpus": r["parts"].get("corpus"), "cohort": r["cohort"], "budget": r["budget"]}
+    same = {"profile": r["profile"], "build": r["parts"].get("runtime"), "corpus": r["parts"].get("corpus"), "cohort": r["cohort"],
+            "budget": r["budget"], "capability": r["capability"], "candidate": r["candidate"], "parts": r["parts"]}
     return {
         "group": {k: digest(v) for k, v in same.items()}, "capability": r["capability"], "result": r["result"], "synthetic": r["synthetic"],
         "age_days": _days(r["measured_at"], now), "expires_at": r["expires_at"], "verdict": r["verdict"], "contamination": r["contamination"],
@@ -80,23 +95,36 @@ def _newest(found: dict[str, Json], states: dict[str, tuple[str, str]], when: st
 def _row(want: Json, s: Summaries, now: int, days: int) -> Json:
     models = s.status["models"] if s.status else []
     m = next((x for x in models if x["id"] == want["model"]), None)
+    specialist = want["id"] if s.scope is not None else None
     corpus = s.corpora.get(want["corpus"]) if want["corpus"] else None
     trials = {k: r for k, r in s.trials.items() if m and r["profile"] == m["profile"]}
     evaluations = {k: r for k, r in s.evaluations.items() if m and r["profile"] == m["profile"]}
     t = {k: trial_state(r, m, now, days) for k, r in trials.items() if m}
     e = {k: evaluation_state(r, m, corpus, now) for k, r in evaluations.items() if m}
-    passed = {k for k, v in e.items() if v[0] == PASS}
+    candidates = list(evaluations.values())
+    for k, (state, _) in e.items():
+        if state == PASS and superseded(evaluations[k], candidates, now):
+            e[k] = (BLOCKED, "evaluation_superseded")
+    passed = {k: evaluations[k] for k, v in e.items() if v[0] == PASS}
     gates = [
         model_gate(m, s, want["model"]), files_gate(m), admission_gate(m, now), corpus_gate(want["corpus"], s, now), runs_gate("trial", m, t),
-        runs_gate("evaluation", m, e), review_gate(m, want["tasks"], passed, now),
+        evaluation_gate(m, want["tasks"], evaluations, e, specialist=specialist), review_gate(m, want["tasks"], passed, now, specialist=specialist),
     ]
     first = next((g for g in gates if g["state"] != PASS), None)
-    shown_trial, shown = _newest(trials, t, "finished_at"), _newest(evaluations, e, "measured_at")
+    shown_trial = _newest(trials, t, "finished_at")
+    required = {task: list(expected_capabilities(task, m["kind"], m["specialist"])) for task in want["tasks"]} if m else {}
+    wanted = {c for capabilities in required.values() for c in capabilities}
+    relevant = [r for r in candidates if r["capability"] in wanted]
+    shown = max(
+        relevant or candidates, key=lambda r: (not r["synthetic"], utc_ms(r["measured_at"] or "") or 0, r["verdict"] != "go", r["digest"]), default=None,
+    )
     return {
         "specialist": want["id"], "model": want["model"], "state": overall(gates), "next": first, "gates": gates, "tasks": want["tasks"],
+        "required_capabilities": required,
         "synthetic_model": m and m["synthetic"], "identity": m and {k: m[k] for k in ("profile", "weights", "adapter", "runtime", "prompt", "specialist")},
         "admitted_until": m and m["admitted_until"],
-        "approved": m and {k: {"scope": q["scope"], "until": q["expires_at"]} for k, q in m["qualifications"].items()},
+        "approved": m and {k: {"scope": q["scope"], "until": q["expires_at"]} for k, q in m["qualifications"].items()
+                           if k in want["tasks"] and review_gate(m, [k], passed, now, specialist=specialist)["state"] == PASS},
         "corpus": corpus and {**{k: corpus[k] for k in ("id", "digest", "synthetic", "items", "purpose", "rights_expire_at", "withdrawn")},
                               "rights_checked_days_ago": _days(corpus["rights_checked_at"], now)},
         "runs": {"trials": len(trials), "real_trials": sum(not r["synthetic"] for r in trials.values()),
