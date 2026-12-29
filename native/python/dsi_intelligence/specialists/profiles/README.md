@@ -73,7 +73,9 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 `tests/specialists/scenarios/` follows six made-up incidents (#270) through the real Rust programs to the shown claims: a reorganization, a missing block, providers that disagree with a mirror among them, a price that stops, a pool that loses depth, and an upgrade after a review. In each one the script says a careful and a careless sentence, and only the careful one is shown. Each one has a quiet twin that gets a full answer. For the review that needs every part recorded on both sides.
 
-The monitor for provider outages (#229), two incidents at once, and the marks "observed", "simulated", "estimated" and "calculated" on each sentence are still open in #270.
+`test_two_incidents.py` puts two incidents into one question, in both orders: a replaced block beside a missing one, and a stopped price beside providers that disagree. The answer has to name both doubts. When one incident is cured, the doubt of the other one has to stay.
+
+One shared timeline for all layers, and the marks "observed", "simulated", "estimated" and "calculated" on each sentence, are still open in #270.
 
 ## Criteria
 
