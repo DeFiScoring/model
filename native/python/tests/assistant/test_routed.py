@@ -344,3 +344,42 @@ def test_one_backend_serves_several_calls_of_a_task_up_to_its_own_limit_of_steps
     b.close()
     assert [x["ok"] for x in r] == [True, True, False] and len(provider.calls) == 2
     assert r[2]["error"]["code"] != "duplicate_attempt"
+
+
+def test_lookup_and_author_share_elapsed_time_and_cannot_reopen_the_deadline(f: Fixture):
+    clock, seen = [0], []
+    search = f.source.search
+
+    async def lookup(**given):
+        found = await search(**given)
+        clock[0] += 70
+        return found
+
+    async def author(**request):
+        seen.append(request["max_ms"])
+        clock[0] += 30
+        return await answers()(**request)
+
+    f.source.search = lookup
+    r, calls = f.go({"one": author, "two": verdicts("allow", "allow")}, budget={"tokens": 9000, "wall_ms": 100}, now=lambda: clock[0])
+    assert seen == [30] and calls == {"one": 1}
+    assert r["route"]["used"]["wall_ms"] == 100 and r["answer"]["claims"] == []
+
+
+def test_a_live_citation_is_rechecked_before_sending_the_draft_to_review(f: Fixture):
+    verify = f.source.verify
+    permitted = True
+
+    def live(*args, **kwargs):
+        return verify(*args, **kwargs) if permitted else "citation_not_released"
+
+    async def author(**request):
+        nonlocal permitted
+        permitted = False
+        return await answers()(**request)
+
+    f.source.verify = live
+    r, calls = f.go({"one": author, "two": verdicts("allow", "allow")})
+    assert calls == {"one": 1}
+    assert r["route"]["steps"][-1]["reason"] == "review_evidence_revoked"
+    assert r["answer"]["claims"] == []

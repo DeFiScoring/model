@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from functools import partial
 from math import floor
 from typing import Any
 
@@ -44,11 +45,12 @@ class RunBudget:
         return min(self.deadline - self.now(), self.budget["wall_ms"] - self.reported_wall)
 
     def check(self, tokens: int = 0) -> str | None:
-        if self.overrun or self.tokens > self.budget["tokens"] or self.wall_left() < 0 or self.signal.reason == "timeout":
+        left = self.wall_left()
+        if self.overrun or self.tokens > self.budget["tokens"] or left < 0 or self.signal.reason == "timeout":
             return "budget_exceeded"
         if self.signal.cancelled:
             return "cancelled"
-        if self.wall_left() < 1 or self.tokens + tokens > self.budget["tokens"]:
+        if left < 1 or self.tokens + tokens > self.budget["tokens"]:
             return "budget_exhausted"
         return None
 
@@ -161,8 +163,8 @@ async def _climb(
         if why := authorized(author, asked, reserve):
             return c.end("abstained", why)
         allowed = allowance(author, asked, step_tokens)
-        allowed["authorize"] = lambda: authorized(author, asked, reserve)
-        r = await c.step("model", author, step_tokens, lambda: run.model(author, task, allowed))
+        allowed["authorize"] = partial(authorized, author, asked, reserve)
+        r = await c.step("model", author, step_tokens, lambda a=author, limits=allowed: run.model(a, task, limits))
         if why := c.check():
             return c.end("abstained", why)
         if r.get("status") == "answered":

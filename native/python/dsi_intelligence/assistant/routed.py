@@ -218,7 +218,7 @@ async def ask_routed(
             ladder = account.end("abstained", answer["abstention_reason"])
         else:
             ladder = await go("lookup")
-            if ladder["reason"] == "no_model_available" and not account.check():
+            if ladder["outcome"] == "abstained" and steps.answer and steps.answer["abstention_reason"] == "no_model_available" and not account.check():
                 ladder = await go(SPECIALISTS[specialist]["kind"])
             empty = SimpleNamespace(search=lambda **_: {"items": [], "gaps": [ladder["reason"]]})
             answer = steps.answer or await ask(query, source=empty, ctx=ctx)

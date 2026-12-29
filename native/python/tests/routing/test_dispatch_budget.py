@@ -12,3 +12,87 @@ async def test_an_author_that_consumes_the_reviewer_reserve_never_dispatches_rev
     r = await f.go(needs_review=True, review_tokens=100)
     assert f.calls == [f"model:{Q27}"]
     assert r["outcome"] == "abstained" and r["output"] is None
+
+
+@pytest.mark.parametrize(("elapsed", "reviews"), [(999, 1), (1000, 0), (1001, 0)])
+@in_loop
+async def test_review_uses_the_absolute_clock_when_the_author_reports_zero(elapsed, reviews):
+    from types import SimpleNamespace
+
+
+    now, seen = [0], []
+
+    async def author(*_):
+        now[0] = elapsed
+        return {"status": "answered", "output": "draft", "tokens": 100, "wall_ms": 0}
+
+    async def review(_d, _t, _o, budget):
+        seen.append(budget["wall_ms"])
+        return {"status": "agreed", "tokens": 50, "wall_ms": 0}
+
+    f = setup([SMALL, OTHER])
+    r = await f.go(run=SimpleNamespace(model=author, review=review), now=lambda: now[0], needs_review=True, review_tokens=100)
+    assert len(seen) == reviews
+    assert r["used"]["wall_ms"] >= elapsed
+    if reviews:
+        assert seen == [1] and r["outcome"] == "answered"
+    else:
+        assert r["outcome"] == "abstained" and r["output"] is None
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+@in_loop
+async def test_reviewer_expiry_and_revocation_during_authorship_do_not_trigger_substitution(revoked):
+    from types import SimpleNamespace
+
+    from routing.routing_support import AT
+
+    from dsi_intelligence.core.times import iso, utc_ms
+
+    now = [0]
+    reviewer = {**OTHER, "qualified": {"independent_review": {"evidence_ref": "synthetic", "expires_at": iso(utc_ms(AT) + 10)}}}
+    spare = {**OTHER, "cost_per_accepted_micros": 10}
+    # The pinned reviewer is the only one with its route. Adding a different record under that candidate would replace its identity.
+    f = setup([SMALL, reviewer, spare])
+
+    async def author(*_):
+        if revoked:
+            reviewer["revoked"] = True
+        else:
+            now[0] = 10
+        return {"status": "answered", "output": "private draft", "tokens": 100, "wall_ms": 0}
+
+    async def review(*_):
+        pytest.fail("a reviewer that lost eligibility must not run")
+
+    r = await f.go(run=SimpleNamespace(model=author, review=review), now=lambda: now[0], needs_review=True, review_tokens=100)
+    assert (r["outcome"], r["reason"], r["output"]) == ("abstained", "reviewer_no_longer_eligible", None)
+    assert [s["kind"] for s in r["steps"]] == ["model"]
+
+
+@in_loop
+async def test_cancellation_stops_an_active_callback_and_charges_unknown_usage_once():
+    import asyncio
+    from types import SimpleNamespace
+
+    from dsi_intelligence.core.cancel import CancelToken
+
+    entered, closed, token = asyncio.Event(), asyncio.Event(), CancelToken()
+
+    async def author(*_):
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            closed.set()
+
+    async def review(*_):
+        pytest.fail("review must not start after cancellation")
+
+    f = setup([SMALL, OTHER])
+    request = asyncio.create_task(f.go(run=SimpleNamespace(model=author, review=review), signal=token, needs_review=True, review_tokens=100))
+    await entered.wait()
+    token.cancel()
+    r = await request
+    assert closed.is_set() and r["reason"] == "cancelled" and r["output"] is None
+    assert r["used"]["tokens"] == 400 and len(r["steps"]) == 1
