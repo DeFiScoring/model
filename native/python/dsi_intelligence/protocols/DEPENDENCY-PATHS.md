@@ -18,7 +18,7 @@ digest and an independent-origin count. It rejects disputed relationships,
 unverified statements, stale observations and evidence from another chain.
 It revalidates the release and the reported hops before returning. Raw
 source identifiers, addresses and citation text stay in the release.
-No path is an assertion of independence. The packet supports research
+An empty result leaves independence unverified. The packet supports research
 explanations of shared dependencies, without a causal or loss estimate.
 
 The profile consumer can render the deterministic path packet alongside
@@ -33,7 +33,8 @@ From `native/python` with the locked development dependencies:
 
 ```sh
 uv run --offline pytest -q tests/protocols
-PYTHONPATH=tests uv run --offline python tests/protocols/bench_paths.py
+PYTHONPATH=tests uv run --offline python tests/protocols/bench_paths.py --workers 1
+PYTHONPATH=tests uv run --offline python tests/protocols/bench_paths.py --workers 2
 ```
 
 The benchmark uses a frozen synthetic development set with before/after
@@ -51,10 +52,14 @@ used three cases and five repetitions. Both arms had a 16-source proof
 budget, a 64-step budget and a six-hop depth limit. The benchmark counts a
 hit only when every required hop has a verified proof.
 
-| Arm | Supported targets found | Complete-path precision | Complete-path recall | Unsupported targets | Abstentions | p95 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| BM25 shortlist | 1 of 3 | 100% | 33% | 0 | 2 | 3,043 ms |
-| Graph traversal | 3 of 3 | 100% | 100% | 0 | 1 | 3,752 ms |
+| Arm | Concurrent requests | Supported targets found | Complete-path precision | Complete-path recall | Unsupported targets | Abstentions | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BM25 shortlist | 1 | 1 of 3 | 100% | 33% | 0 | 2 | 3,043 ms |
+| Graph traversal | 1 | 3 of 3 | 100% | 100% | 0 | 1 | 3,752 ms |
+| BM25 shortlist | 2 | 1 of 3 | 100% | 33% | 0 | 2 | 4,015 ms |
+| Graph traversal | 2 | 3 of 3 | 100% | 100% | 0 | 1 | 13,514 ms |
 
-Release rechecks contribute to latency. These measurements describe the
-synthetic fixture and concurrent cloud workload.
+The two-worker run doubles requests for each case against the same
+released records and query limits. Targets and abstentions are counted
+once per case. The timing samples include every request. Release
+rechecks contribute to latency. Cloud load varied between the runs.
