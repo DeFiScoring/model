@@ -4,23 +4,27 @@ from __future__ import annotations
 
 import shutil
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from ..core.canonical import digest, is_digest, seal, sealed
+from ..core.canonical import canonical, digest, is_digest, loads, seal, sealed
 from ..core.times import utc_ms
+from ..learning.options import WEIGHT_CHANGING
 from ..protocol.holdout import is_identity
 from ..protocol.values import get, is_list
+from .decision import BOUND_DECISION, DECISION, decide
+from .lineage import RECEIPT, comparison_problems, evidence_links
 from .state import State, Trust, scope_within, statement_problems
 
 Json = dict[str, Any]
-RECEIPT = "dsi.portfolio-receipt/1"  # made by dsi_eval.portfolio (#220)
+LEGACY_RECEIPT = "dsi.portfolio-receipt/1"
+VerifyEvidence = Callable[[Json], bool]
 
 
 def receipt_problems(r: Any, statement: Json, now: str) -> list[str]:
     """The four fields that the registry reads, and what the evaluator says about the run behind them."""
-    if not sealed(r) or r.get("schema") != RECEIPT:
+    if not sealed(r) or r.get("schema") not in (RECEIPT, LEGACY_RECEIPT):
         return ["receipt_not_sealed"]
     at, end = utc_ms(now), utc_ms(r.get("expires_at"))
     checks = (
@@ -38,15 +42,31 @@ def receipt_problems(r: Any, statement: Json, now: str) -> list[str]:
 
 
 def _copy_digest(folder: Path) -> str:
-    return digest({p.relative_to(folder).as_posix(): p.read_bytes().hex() for p in sorted(folder.rglob("*")) if p.is_file()})
+    entries = sorted(folder.rglob("*"))
+    if folder.is_symlink() or any(p.is_symlink() for p in entries):
+        raise TypeError("rehearsal_links")
+    return digest({p.relative_to(folder).as_posix(): p.read_bytes().hex() for p in entries if p.is_file()})
 
 
-def rehearse(folder: Path, state_name: str, statement: Json, profile: Json, *, task_kind: str, scope: Mapping[str, str], trust: Trust, now: str) -> Json:
+def rehearse(
+    folder: Path,
+    state_name: str,
+    statement: Json,
+    profile: Json,
+    *,
+    task_kind: str,
+    scope: Mapping[str, str],
+    trust: Trust,
+    now: str,
+    comparison: Json | None = None,
+) -> Json:
     """Puts the candidate in place on a copy, rolls back to the version before, restarts and asks again.
 
     The two decisions of the rehearsal are stand-ins. They are valid in the copy only, and the copy is deleted. The verifier
     of the caller is still asked about every earlier decision, so a rollback to a version without a valid one fails here.
     """
+    if not state_name or state_name in (".", "..") or "/" in state_name or "\\" in state_name:
+        raise TypeError("rehearsal_state_name")
     before = _copy_digest(folder)
     steps: Json = {}
     mine: set[str] = set()  # exactly the decisions that this rehearsal made up
@@ -68,26 +88,54 @@ def rehearse(folder: Path, state_name: str, statement: Json, profile: Json, *, t
 
     with tempfile.TemporaryDirectory(prefix="dsi-rehearsal-") as made:
         copy = Path(made) / "copy"
-        shutil.copytree(folder, copy)
+        shutil.copytree(folder, copy, symlinks=True)
+        if _copy_digest(copy) != before:
+            raise TypeError("rehearsal_state_changed")
         state = State.load(copy / state_name)
         old = state._active(task_kind)
-        steps["put_in_place"] = state.qualify(statement, profile, signed(statement, "rehearsal-1"), trust=stand_in, now=now)
+        simulated_profile = digest(profile)
+        if comparison is not None and (
+            comparison_problems(comparison)
+            or comparison["profile"] != statement["profile"]
+            or comparison["rehearsal_profile"] != simulated_profile
+            or comparison["rollback_profile"] != old
+            or comparison["task_kind"] != task_kind
+            or statement["task_kind"] != task_kind
+            or not scope_within(statement["scope"], comparison["scope"])
+            or not scope_within(scope, statement["scope"])
+        ):
+            steps["put_in_place"] = "rehearsal_comparison_mismatch"
+        else:
+            simulated = {**statement, "profile": simulated_profile} if comparison is not None else statement
+            steps["put_in_place"] = state.qualify(simulated, profile, signed(simulated, "rehearsal-1"), trust=stand_in, now=now)
         if old is None:
             steps["rolled_back"] = "no_earlier_version"
         elif steps["put_in_place"] is None:
+            active = state.answer(profile, task_kind=task_kind, scope=scope, context_tokens=statement["max_context_tokens"], trust=stand_in, now=now)
+            steps["candidate_in_place"] = None if active["active"] else "candidate_not_active"
+            state.withdraw(digest(profile), reason="rehearsal withdrawal", now=now)
+            state = State.load(copy / state_name, at_least=len(state.events))
+            revoked = state.answer(profile, task_kind=task_kind, scope=scope, context_tokens=statement["max_context_tokens"], trust=stand_in, now=now)
+            steps["withdrawal_after_restart"] = None if revoked["reason"] == "withdrawn" and not revoked["active"] else "candidate_still_available"
             request = state.rollback_request(task_kind, old)
             steps["rolled_back"] = state.roll_back(request, signed(request, "rehearsal-2"), trust=stand_in, now=now)
         else:
             steps["rolled_back"] = "not_tried"
         again = State.load(copy / state_name, at_least=len(state.events))
         event = again._newest(old, task_kind) if old else None
-        found = again.answer(event["profile"], task_kind=task_kind, scope=scope, context_tokens=1, trust=stand_in, now=now) if event else {"reason": "no_earlier_version"}
+        found = (
+            again.answer(event["profile"], task_kind=task_kind, scope=scope, context_tokens=statement["max_context_tokens"], trust=stand_in, now=now)
+            if event
+            else {"reason": "no_earlier_version"}
+        )
         steps["after_restart"] = None if found.get("active") else found["reason"] or "other_version_in_place"
     steps["original_unchanged"] = None if _copy_digest(folder) == before else "original_changed"
     return seal(
         {
-            "schema": "dsi.adaptation-rehearsal/1",
+            "schema": "dsi.adaptation-rehearsal/2",
             "statement": digest(statement),
+            "comparison": get(comparison, "digest"),
+            "rehearsal_profile": simulated_profile,
             "state": before,
             "rolls_back_to": old,
             "steps": steps,
@@ -98,12 +146,95 @@ def rehearse(folder: Path, state_name: str, statement: Json, profile: Json, *, t
     )
 
 
+def _selection(decision: Any, measurements: Sequence[Json]) -> tuple[Json | None, str | None]:
+    if not sealed(decision) or decision.get("schema") not in (DECISION, BOUND_DECISION) or not decision.get("next"):
+        return None, "no_go_decision"
+    if decision["schema"] != BOUND_DECISION or not measurements:
+        return None, "comparison_unresolved"
+    if decision["next"] in WEIGHT_CHANGING:
+        return None, "experiment_proposal_only"
+    try:
+        rebuilt = decide(measurements, control=decision.get("control"), corpus=decision.get("corpus"), now=decision.get("decided_at"))
+    except (KeyError, TypeError, ValueError):
+        return None, "decision_inputs_invalid"
+    if rebuilt != decision:
+        return None, "decision_of_other_experiment"
+    selected = next((m for m in measurements if m["result"]["option"] == rebuilt["next"]), None)
+    return (selected, None) if selected else (None, "comparison_unresolved")
+
+
+def _verified(verifier: VerifyEvidence | None, measurements: Sequence[Json], receipt: Json, decision: Json) -> bool:
+    if verifier is None:
+        return False
+    try:
+        return verifier(loads(canonical({"measurements": list(measurements), "receipt": receipt, "decision": decision}))) is True
+    except Exception:
+        return False
+
+
+def _bound_problems(statement: Json, selected: Json, decision: Json, receipts: Sequence[Any], rehearsal: Any, now: str) -> list[str]:
+    comparison = selected["comparison"]
+    found = []
+    if (
+        statement["profile"] != comparison["profile"]
+        or statement["task_kind"] != comparison["task_kind"]
+        or not scope_within(statement["scope"], comparison["scope"])
+        or statement["max_context_tokens"] > comparison["context_tokens"]
+    ):
+        found.append("statement_for_other_comparison")
+    issued, decided, prepared, valid, ends = [
+        utc_ms(v)
+        for v in (
+            statement["issued_at"],
+            decision["decided_at"],
+            now,
+            selected["valid_until"],
+            statement["expires_at"],
+        )
+    ]
+    if issued is None or decided is None or prepared is None or valid is None or ends is None or not decided <= issued <= prepared < ends <= valid:
+        found.append("comparison_no_longer_valid")
+    if len(receipts) != 1 or not sealed(receipts[0]) or digest(receipts[0]) != selected["evidence"]:
+        found.append("receipt_of_other_experiment")
+    else:
+        receipt = receipts[0]
+        found.extend(evidence_links(receipt, comparison, decided_at=decision["decided_at"]))
+        if receipt.get("measured_at") != selected["measured_at"] or receipt.get("expires_at") != selected["valid_until"]:
+            found.append("receipt_measurement_changed")
+        if receipt.get("open") != []:
+            found.append("evaluation_open")
+    if (
+        get(rehearsal, "schema") != "dsi.adaptation-rehearsal/2"
+        or get(rehearsal, "comparison") != comparison["digest"]
+        or get(rehearsal, "rehearsal_profile") != comparison["rehearsal_profile"]
+        or get(rehearsal, "rolls_back_to") != comparison["rollback_profile"]
+        or get(rehearsal, "approvals") != "stand-in"
+        or not is_digest(get(rehearsal, "state"))
+    ):
+        found.append("rehearsal_of_other_experiment")
+    rehearsed = utc_ms(get(rehearsal, "rehearsed_at"))
+    if rehearsed is None or decided is None or prepared is None or not decided <= rehearsed <= prepared:
+        found.append("rehearsal_outside_review_window")
+    return found
+
+
 def package(
-    statement: Json, *, receipts: Sequence[Any], decision: Any, rehearsal: Any, authors: Sequence[str], rollback_owner: Any, allowed_scope: Mapping[str, str], now: str
+    statement: Json,
+    *,
+    receipts: Sequence[Any],
+    decision: Any,
+    rehearsal: Any,
+    authors: Sequence[str],
+    rollback_owner: Any,
+    allowed_scope: Mapping[str, str],
+    now: str,
+    measurements: Sequence[Json] = (),
+    verify_evidence: VerifyEvidence | None = None,
 ) -> Json:
     """Everything that a person needs to decide. `ready_for_signature` is the strongest status, and it qualifies nothing."""
     found = statement_problems(statement)
-    if not found:
+    valid_statement = not found
+    if valid_statement:
         if {digest(r) for r in receipts} != set(statement["evidence"]):  # the registry names a receipt by all of its bytes, seal included
             found.append("evidence_incomplete")
         found += [p for r in receipts for p in receipt_problems(r, statement, now)]
@@ -117,19 +248,30 @@ def package(
             found.append("statement_outlives_its_evidence")
         if not sealed(rehearsal) or rehearsal.get("statement") != digest(statement) or rehearsal.get("passed") is not True:
             found.append("rollback_not_rehearsed")
-    if not sealed(decision) or decision.get("schema") != "dsi.adaptation-decision/1" or not is_digest(decision.get("input_digest")) or not decision.get("next"):
-        found.append("no_go_decision")
+    selected, problem = _selection(decision, measurements)
+    if problem:
+        found.append(problem)
+    elif selected is not None and valid_statement:
+        found.extend(_bound_problems(statement, selected, decision, receipts, rehearsal, now))
+        if not found and not _verified(verify_evidence, measurements, receipts[0], decision):
+            found.append("evaluation_unverified")
     if not authors or not all(map(is_identity, authors)) or not is_identity(rollback_owner):
         found.append("responsible_people_unknown")
     found = list(dict.fromkeys(found))
     return seal(
         {
-            "schema": "dsi.adaptation-package/1",
+            "schema": "dsi.adaptation-package/2",
             "status": "blocked" if found else "ready_for_signature",
             "problems": found,
             "statement": statement,
             "statement_digest": digest(statement),
-            "evidence": {"decision": get(decision, "digest"), "rehearsal": get(rehearsal, "digest")},
+            "evidence": {
+                "decision": get(decision, "digest"),
+                "rehearsal": get(rehearsal, "digest"),
+                "measurement": get(selected, "digest"),
+                "comparison": get(selected, "comparison", "digest"),
+                "receipt": get(selected, "evidence"),
+            },
             "rolls_back_to": get(rehearsal, "rolls_back_to"),
             "authors": list(authors),
             "rollback_owner": rollback_owner,

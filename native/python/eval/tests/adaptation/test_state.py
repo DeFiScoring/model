@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dsi_eval.adaptation.decision import decide
+from dsi_eval.adaptation.decision import decide, freeze_comparison, measurement
 from dsi_eval.adaptation.example import SCOPE, TASK, statement
 from dsi_eval.adaptation.promotion import package, rehearse
 from dsi_eval.adaptation.state import State, Trust, profile_of
@@ -17,9 +17,10 @@ from dsi_eval.core.canonical import canonical, digest, seal
 from dsi_eval.core.errors import DsiError
 from tests.learning.test_learning import result
 
-from .test_decision import CONTROL, CORPUS, measured
+from .test_decision import CONTROL, CORPUS, EARLY, measured
 
 NOW, SOON, END, AFTER = "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", "2026-08-01T00:00:00Z", "2026-08-02T00:00:00Z"
+REGISTRY_PROFILE = digest("invented registry profile")
 
 
 class Signer:
@@ -273,7 +274,18 @@ class Rollback(unittest.TestCase):
         before = self.path.read_bytes()
         r = self.rehearse(self.new)
         self.assertEqual((r["passed"], r["rolls_back_to"], r["approvals"]), (True, digest(self.old), "stand-in"))
+        self.assertIsNone(r["steps"]["withdrawal_after_restart"])
         self.assertEqual((self.path.read_bytes(), self.ask(self.new)), (before, "not_qualified_for_task"))
+
+    def test_rehearsal_refuses_paths_outside_the_copy(self):
+        before = self.path.read_bytes()
+        for name in (str(self.path), "../state.json"):
+            with self.assertRaisesRegex(TypeError, "^rehearsal_state_name$"):
+                rehearse(self.path.parent, name, statement(self.new), self.new, task_kind=TASK, scope=SCOPE, trust=self.trust, now=NOW)
+        (self.path.parent / "other.json").symlink_to(self.path)
+        with self.assertRaisesRegex(TypeError, "^rehearsal_links$"):
+            self.rehearse(self.new)
+        self.assertEqual(self.path.read_bytes(), before)
 
     def test_the_rehearsal_fails_when_there_is_no_way_back(self):
         self.assertEqual(self.rehearse(self.new)["steps"]["rolled_back"], "no_earlier_version")
@@ -283,16 +295,87 @@ class Rollback(unittest.TestCase):
         r = self.rehearse(self.new)
         self.assertEqual((r["passed"], r["steps"]["rolled_back"]), (False, "decision_unverified"))
 
-    def package(self, receipt=None, **over):
-        r = seal({
-            "schema": "dsi.portfolio-receipt/1", "profile": digest(self.new), "synthetic": False, "identity": "verified", "result": "completed", "verdict": "go", "against": [],
-            "gates": [{"status": "pass"}], "contamination": "no_overlap_found", "expires_at": END, **(receipt or {}),
-        })  # fmt: skip
-        s = statement(self.new, **{"evidence": [digest(r)], **over.pop("statement", {})})
-        rehearsed = rehearse(self.path.parent, "state.json", s, self.new, task_kind=TASK, scope=SCOPE, trust=self.trust, now=NOW)
-        go = decide([measured(result("prompt-constraint", 0.12, [0.06, 0.18]))], control=CONTROL, corpus=CORPUS, now=NOW)
+    def documents(self, receipt=None, comparison=None):
+        arm, candidate, plan = (digest(s) for s in ("selected arm", "selected candidate", "experiment plan"))
+        parts = {"corpus": CORPUS, "prompt": digest("prompt fixture")}
+        r = seal(
+            {
+                "schema": "dsi.portfolio-receipt/2",
+                "linkage": "bound_references",
+                "arm": arm,
+                "candidate": candidate,
+                "profile": REGISTRY_PROFILE,
+                "task_kind": TASK,
+                "parts": parts,
+                "synthetic": False,
+                "identity": "verified",
+                "result": "completed",
+                "verdict": "go",
+                "against": [],
+                "open": [],
+                "gates": [{"status": "pass"}],
+                "contamination": "no_overlap_found",
+                "expires_at": END,
+                "measured_at": EARLY,
+                "cohort": {"split": "heldout"},
+                "budget": {"context_tokens": 4096},
+                "comparisons": [{"arm": arm, "against": digest("control arm"), "against_candidate": CONTROL, "against_run": digest("control run")}],
+                "evidence": {"plan": plan, "judged_at": NOW, **{k: digest(k) for k in ("run", "outcomes", "scan", "corpus_partition", "criteria", "identity_proof")}},
+                **(receipt or {}),
+            }
+        )
+        frozen = freeze_comparison(
+            {
+                "control": CONTROL,
+                "candidate": candidate,
+                "profile": REGISTRY_PROFILE,
+                "task_kind": TASK,
+                "scope": SCOPE,
+                "context_tokens": 4096,
+                "corpus": CORPUS,
+                "configuration": digest(parts),
+                "plan": plan,
+                "rehearsal_profile": digest(self.new),
+                "rollback_profile": digest(self.old),
+                "option": "prompt-constraint",
+                "frozen_at": "2026-04-30T00:00:00Z",
+                "window": {"from": EARLY, "through": NOW},
+                **(comparison or {}),
+            }
+        )
+        selected = measurement(
+            result(frozen["option"], 0.12, [0.06, 0.18]),
+            control=frozen["control"],
+            corpus=frozen["corpus"],
+            measured_at=EARLY,
+            valid_until=END,
+            comparison=frozen,
+            evidence=digest(r),
+        )
+        decision = decide([selected], control=frozen["control"], corpus=frozen["corpus"], now=NOW)
+        return r, frozen, selected, decision
+
+    def package(self, receipt=None, comparison=None, **over):
+        r, frozen, selected, go = self.documents(receipt, comparison)
+        s = {**statement(self.new, evidence=[digest(r)], issued_at=NOW), "profile": REGISTRY_PROFILE, **over.pop("statement", {})}
+        rehearsed = rehearse(self.path.parent, "state.json", s, self.new, task_kind=TASK, scope=SCOPE, trust=self.trust, now=NOW, comparison=frozen)
         rehearsed = seal({**rehearsed, **over.pop("rehearsal_change", {})})
-        given = {"receipts": [r], "decision": go, "rehearsal": rehearsed, "authors": ["builder"], "rollback_owner": "operator", "allowed_scope": SCOPE, "now": NOW}
+
+        def verified(facts):
+            # Test-only proof pinned to the original documents.
+            return facts == {"receipt": r, "measurements": [selected], "decision": go}
+
+        given = {
+            "receipts": [r],
+            "measurements": [selected],
+            "verify_evidence": verified,
+            "decision": go,
+            "rehearsal": rehearsed,
+            "authors": ["builder"],
+            "rollback_owner": "operator",
+            "allowed_scope": SCOPE,
+            "now": NOW,
+        }
         return package(s, **{**given, **over})
 
     def test_a_complete_package_is_still_unsigned(self):
@@ -300,7 +383,57 @@ class Rollback(unittest.TestCase):
         self.assertIsNone(self.qualify(self.old, "1"))
         p = self.package()
         self.assertEqual((p["problems"], p["status"], p["signed"], p["qualified"]), ([], "ready_for_signature", False, False))
+        self.assertEqual(p["statement"]["profile"], REGISTRY_PROFILE)
         self.assertEqual(self.ask(self.new), "not_qualified_for_task")
+
+    def test_a_decision_from_another_corpus_cannot_authorize_the_same_packet(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        other = digest("another invented corpus")
+        different = decide(
+            [measured(result("prompt-constraint", 0.12, [0.06, 0.18]), corpus=other)],
+            control=CONTROL,
+            corpus=other,
+            now=NOW,
+        )
+        self.assertEqual(different["next"], "prompt-constraint")
+        packet = self.package(decision=different)
+        self.assertEqual((packet["status"], packet["signed"], packet["qualified"]), ("blocked", False, False))
+        parts = {"corpus": other, "prompt": digest("prompt fixture")}
+        replaced = {"corpus": other, "configuration": digest(parts)}
+        foreign_receipt, _, foreign_selected, foreign_decision = self.documents({"parts": parts}, replaced)
+        self.assertEqual(self.package({"parts": parts}, replaced)["status"], "ready_for_signature")
+        for material in ({"decision": foreign_decision}, {"measurements": [foreign_selected]}, {"receipts": [foreign_receipt]}):
+            with self.subTest(field=tuple(material)):
+                self.assertEqual(self.package(**material)["status"], "blocked")
+
+    def test_historical_and_unverified_inputs_remain_blocked(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        old = decide([measured(result("prompt-constraint", 0.12, [0.06, 0.18]))], control=CONTROL, corpus=CORPUS, now=NOW)
+        self.assertIn("comparison_unresolved", self.package(decision=old)["problems"])
+        self.assertIn("receipt_lineage_unresolved", self.package({"schema": "dsi.portfolio-receipt/1"})["problems"])
+        for verifier in (None, lambda _: False):
+            self.assertIn("evaluation_unverified", self.package(verify_evidence=verifier)["problems"])
+
+    def test_the_selected_identity_and_evidence_join_are_checked(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        for fields, reason in (
+            ({"candidate": digest("other candidate")}, "receipt_of_other_candidate"),
+            ({"control": digest("other control")}, "receipt_for_other_control"),
+            ({"configuration": digest("other features")}, "receipt_for_other_configuration"),
+            ({"task_kind": "unrelated_task"}, "receipt_for_other_task"),
+            ({"plan": digest("other comparison plan")}, "receipt_for_other_plan"),
+        ):
+            with self.subTest(field=tuple(fields)):
+                self.assertIn(reason, self.package(comparison=fields)["problems"])
+        self.assertIn("receipt_measurement_changed", self.package({"measured_at": NOW})["problems"])
+        self.assertIn("receipt_outside_evaluation_window", self.package({"measured_at": SOON})["problems"])
+        self.assertIn("rehearsal_of_other_experiment", self.package(rehearsal_change={"comparison": digest("another comparison")})["problems"])
+        self.assertIn("rehearsal_outside_review_window", self.package(rehearsal_change={"rehearsed_at": EARLY})["problems"])
+        _, _, selected, go = self.documents()
+        stored = json.loads(json.dumps({"measurements": [selected], "decision": go}))
+        self.assertEqual(self.package(**stored)["status"], "ready_for_signature")
+        wrong_option = seal({**go, "next": "retrieval"})
+        self.assertIn("decision_of_other_experiment", self.package(decision=wrong_option)["problems"])
 
     def test_what_blocks_a_package(self):
         self.assertIsNone(self.qualify(self.old, "1"))
