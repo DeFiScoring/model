@@ -30,7 +30,8 @@ from .interface import HISTORICAL
 from .numbers import fixed
 from .question import answer_form, parts_of_question, with_subject
 from .rank import PoolIndex, build_index, fuse, literals
-from .vectors import finite_number, pin_of, stop_if_cancelled, vector_problem, vector_rank, verified_index
+from .top_vectors import QueryEmbeddings, VectorSelection, select_vectors
+from .vectors import finite_number, pin_of, rank_all, stop_if_cancelled, vector_problem, verified_index
 
 Record = dict[str, Any]
 
@@ -146,6 +147,8 @@ class Retriever:
         arms = cfg["arms"]
         if not arms or any(a not in ARMS for a in arms) or ("learned" in arms and embedder is None) or ("entity" in arms and entities is None):
             fail("usage", "retrieval_arms")
+        if not is_int(cfg["depth"], 1):
+            fail("usage", "retrieval_depth")
         if cfg["min_rerank"] is not None and reranker is None:
             fail("usage", "reranker_required", "min_rerank needs one")
         self.config: Mapping[str, Any] = MappingProxyType(cfg)
@@ -274,9 +277,10 @@ class Retriever:
 
     async def _arms(
         self, name: str, index: PoolIndex, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None,
-        linked: Collection[str], rights: Any = None,
-    ) -> dict[str, list[Record]]:
+        linked: Collection[str], queries: QueryEmbeddings, rights: Any = None,
+    ) -> tuple[dict[str, list[Record]], VectorSelection | None]:
         lists: dict[str, list[Record]] = {}
+        selected = None
         for arm in self.config["arms"]:
             if arm == "entity":
                 # What the graph links to a named entity. This helps the order and never supports an answer by itself.
@@ -288,11 +292,15 @@ class Retriever:
             elif problem := vector_problem(self._vectors.get(name), self._embedder, scope, rights=rights):
                 degraded.add(f"{name}:{problem}")
             else:
-                lists[arm] = await vector_rank(
-                    index=self._vectors[name], embedder=self._embedder, query=part["search"], docs=docs,
-                    query_prefix=getattr(self._embedder, "query_prefix", None) or "", signal=signal,
-                )
-        return lists
+                vectors = self._vectors[name]
+                q = await queries.get(self._embedder, part["search"], signal)
+                if self.config.get("vector_reference"):
+                    hits = rank_all(vectors, docs, q, signal)
+                    selected = VectorSelection(vectors, docs, q, hits, {h["i"]: h["score"] for h in hits})
+                else:
+                    selected = await select_vectors(vectors, docs, q, self.config["depth"], signal)
+                lists[arm] = selected.hits
+        return lists, selected
 
     async def _rerank(
         self, name: str, ranked: list[Record], docs: list[Record], query: str, degraded: set[str], signal: CancelToken | None,
@@ -311,7 +319,7 @@ class Retriever:
 
     async def _rank_pool(
         self, name: str, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None, linked: Collection[str],
-        rights: Any = None,
+        queries: QueryEmbeddings, rights: Any = None,
     ) -> list[Record]:
         cfg, query = self.config, part["text"]
         index, names = self._index_of(name, docs), part["names"] if cfg["names"] else []
@@ -320,15 +328,16 @@ class Retriever:
         # With demands, words only have to show the subject. The demands decide about the rest.
         enough = cfg["demand_coverage"] if cfg["demands"] else cfg["min_coverage"]
         strict = cfg["names"] and "exact" in cfg["arms"] and len(literals(query)) > 0
-        lists = await self._arms(name, index, docs, part, scope, degraded, signal, linked, rights)
+        lists, selected = await self._arms(name, index, docs, part, scope, degraded, signal, linked, queries, rights)
         ranked = fuse(docs, lists, constant=cfg["rrf"], depth=cfg["depth"])
         if self._reranker is not None and ranked:
             ranked = await self._rerank(name, ranked, docs, part["search"], degraded, signal)
-        exact, similar = ({x["i"]: x["score"] for x in lists.get(arm, ())} for arm in ("exact", "learned"))
+        exact = {x["i"]: x["score"] for x in lists.get("exact", ())}
         out = []
         for x in ranked[: cfg["depth"]]:
             i = x["i"]
-            covered, match, close = index.coverage(query, i, cfg["absent_weight"]), exact.get(i, 0), similar.get(i, 0)
+            covered, match = index.coverage(query, i, cfg["absent_weight"]), exact.get(i, 0)
+            close = selected.similarity(i) if selected is not None else 0
             about = index.about(query, i, cfg["absent_weight"]) >= enough
             # A passage about another version, or one without a number for "how many", does not answer, however many words it shares.
             holds = index.holds(names, i) and (form is None or form(docs[i]["text"]))
@@ -481,14 +490,14 @@ class Retriever:
         self, e: _Eligible, by_id: Mapping[str, Record], keys: Mapping[str, str], parts: list[Record], k: int, state: Any, linked: Collection[str],
         degraded: set[str], signal: CancelToken | None, key: str,
     ) -> _Found:
-        found, ranked = [], []
+        found, ranked, queries = [], [], QueryEmbeddings()
         rights = view_rights(e.view, _get(self._vectors.get("documents", {}).get("rights"), "exclusion") and _get(self._exclusion, "digest"))
         for part in parts:
             lists = {}
             if e.documents:
-                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, rights)
+                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, queries, rights)
             if e.code:
-                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked)
+                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked, queries)
             stop_if_cancelled(signal)
             found.append(self._merge(lists, by_id, keys, k))
             ranked += lists.get("documents", [])
