@@ -56,6 +56,9 @@ pub fn compat(argv: &[String], context: &Context, io: &mut Io, files: Option<&Fi
     }
     let rev = options.get("rev");
     let Some((action, paths)) = options.words.split_first() else { return Err(unknown_action()) };
+    if rev.is_some() && matches!(action.as_str(), "lock" | "verify") {
+        return fail(Kind::Usage, "revision_not_supported");
+    }
     let of_checkout;
     let files = match files {
         Some(f) => f,

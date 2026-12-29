@@ -12,6 +12,8 @@ DSI_WEBSITE_REPO=DIR target/release/dsi compat verify
 
 It needs Git and no Node. `ownership` and `compat` work anywhere inside a checkout of this repository.
 
+`compat lock` and `compat verify` use the commit in `compat/int-map.v1.json`. They reject `--rev` with `revision_not_supported` before building or writing anything. Use `compat drift --rev COMMIT --website DIR` to compare a different tree. The report records the resolved commit ID. A missing blob returns `drift: object_missing`. Only regular files at exact UTF-8 paths can satisfy lock entries. `compat gate` requires the existing v1 lock and review schemas before interpreting an approval.
+
 ## Where each command goes
 
 [`commands.v1.json`](../../native/rust/crates/dsi-cli/commands.v1.json) lists every command of the JavaScript version, its issue and its program. It is part of `dsi`, so the list and the behaviour cannot differ.
@@ -67,6 +69,7 @@ A missing, late or wrong program is a failure. An exit code from a program is no
 | Help | Lists the commands | Adds which ones are not ported, `serve`, and `tasks restored`, which only the native version has |
 | Text after the code of an error | Text of Node | Own text. Kind, code and exit code are the same in the comparison |
 | JSON files | A name twice: the last one counts | Refused, see [the rules](../contracts/README.md) |
+| Revision option on lock and verify | `--rev` is ignored | `--rev` is refused because the map already pins a revision |
 | Repository | The one that holds the program | The one that holds the working directory |
 
 ## Rollback

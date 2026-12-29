@@ -160,7 +160,8 @@ fn the_lock_from_build_to_gate() {
     let mut decision = sample("decision");
     decision["subject"] = json!({ "kind": "contract", "digest": digest(&review_subject(C, sha256.as_str().unwrap(), "cleared")).unwrap() });
     fs::write(&files.map, pretty(&map).unwrap()).unwrap();
-    fs::write(&files.reviews, pretty(&json!({ "reviews": [{ "path": C, "sha256": sha256, "licence": "cleared", "decision": decision }] })).unwrap()).unwrap();
+    let reviews = json!({ "schema": "dsi.compat-reviews.v1", "reviews": [{ "path": C, "sha256": sha256, "licence": "cleared", "decision": decision }] });
+    fs::write(&files.reviews, pretty(&reviews).unwrap()).unwrap();
     let mut context = context(dir.path());
     context.website = Some(r.path().to_owned());
     let dsi = |argv: &[&str]| {
@@ -184,6 +185,14 @@ fn the_lock_from_build_to_gate() {
     assert_eq!(dsi(&["drift", "--rev", &next]).0, Ok(4));
     assert_eq!(reason(dsi(&["gate", C, "--rev", &next])), (Ok(3), json!("upstream_drift")));
     assert_eq!(dsi(&["drift", "--rev", "nope"]).0, Err("unknown_revision".into()));
+    for action in ["lock", "verify"] {
+        assert_eq!(dsi(&[action, "--rev", &next]), (Err("revision_not_supported".into()), String::new()));
+    }
+    assert_eq!(fs::read_to_string(&files.lock).unwrap(), pretty(&lock).unwrap());
+    let mut incompatible = reviews;
+    incompatible["schema"] = "dsi.compat-reviews.v2".into();
+    fs::write(&files.reviews, pretty(&incompatible).unwrap()).unwrap();
+    assert_eq!(dsi(&["gate", C, "--rev", &base]), (Err("bad_reviews".into()), String::new()));
 }
 
 #[test]
