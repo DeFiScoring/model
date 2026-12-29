@@ -71,3 +71,64 @@ def test_failed_attempt_is_preserved_when_fallback_succeeds(f):  # noqa: F811
     ]
     assert [a["model_digest"] for a in attempts] == ["c" * 64, "a" * 64]
     assert report["route"]["used"]["tokens"] == 5500 and report["needs_person"]
+
+
+def test_interrupted_review_keeps_the_author_attempt_and_withholds_the_draft(f):  # noqa: F811
+    import asyncio
+
+    from dsi_intelligence.core.cancel import CancelToken
+    from dsi_intelligence.core.canonical import digest
+
+    token = CancelToken()
+    stopped = []
+
+    async def review(**_):
+        try:
+            token.cancel()
+            await asyncio.Event().wait()
+        finally:
+            stopped.append(True)
+
+    result, calls = f.go({"one": answers(), "two": review}, signal=token, budget=BUDGET)
+    assert stopped == [True] and calls == {"one": 1, "two": 1}
+    assert [a["dispatch"] for a in result["report"]["attempts"]] == ["dispatched", "unknown"]
+    assert result["report"]["review"]["status"] == "interrupted" and result["route"]["reason"] == "cancelled"
+    answer = result["answer"]
+    assert answer["claims"] == [] and answer["status"] == "abstained"
+    assert answer["receipt"]["subject"]["digest"] == digest({k: v for k, v in answer.items() if k != "receipt"})
+    assert all(c["text"] not in json.dumps(result) for c in CLAIMS)
+
+
+def test_cancelled_gateway_call_reports_the_actual_settlement(f):  # noqa: F811
+    import asyncio
+
+    from assistant.assistant_support import NOW, ctx, run
+    from assistant.test_routed import TWO
+
+    from dsi_intelligence.assistant.backend import create_backend
+    from dsi_intelligence.assistant.demo import DEMO_BACKEND
+    from dsi_intelligence.assistant.routed import ask_routed, development_router
+    from dsi_intelligence.core.cancel import CancelToken
+    from dsi_intelligence.inference.providers.scripted import create_scripted_provider
+
+    token = CancelToken()
+    config = {**DEMO_BACKEND, **TWO[0]["config"]}
+    provider = create_scripted_provider(model={"id": config["model_id"], "context_tokens": 32768, "max_output_tokens": 2048})
+    backend = create_backend(config, provider=provider)
+    router = development_router(TWO[:1], "code", NOW)
+
+    async def generate(_call, *, signal=None):
+        token.cancel()
+        await asyncio.Event().wait()
+
+    provider.generate = generate
+    try:
+        result = run(ask_routed(f.query(), source=f.source, facts=f.facts, router=router, backend_of=lambda _: backend,
+                                at=NOW, ctx=ctx(), budget=BUDGET, needs_review=False, budget_bytes=8_000_000_000, signal=token))
+        attempt, = result["report"]["attempts"]
+        settlement, = [e for e in backend._ledger.events() if e["kind"] == "settle"]
+        assert (attempt["dispatch"], attempt["accounting"], attempt["tokens"]) == ("dispatched", "ledger", settlement["tokens_charged"])
+        assert result["route"]["used"]["tokens"] == attempt["tokens"] and attempt["tokens"] > 0
+        assert result["synthetic_backend"] is True and result["answer"]["claims"] == []
+    finally:
+        backend.close()

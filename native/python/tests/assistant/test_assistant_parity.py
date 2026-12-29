@@ -314,12 +314,44 @@ def test_routed_answers_steps_budgets_and_prompts_are_the_same(repo: Repo, monke
     got = Ours(repo, home, commit).answers(jobs)
     for job, actual, baseline in zip(jobs, got, legacy_answers(repo, home, commit, jobs), strict=True):
         expected = plain(baseline)
-        if actual != expected:
-            assert "ok" in actual and "ok" in expected, job
-            _assert_routed_budget_change(job, actual["ok"], expected["ok"])
+        if "ok" not in actual:
+            assert actual == expected, job
+            continue
+        projected = _legacy_report_projection(actual["ok"])
+        if projected != expected["ok"]:
+            legacy = expected["ok"]
+            if projected["r"]["route"]["reason"] == "reviewer_objected" and legacy["r"]["route"]["review"] == "no_objection":
+                # A denial with a missing or abstaining verdict used to release unreviewed survivors.
+                assert legacy["r"]["route"]["steps"][-1]["reason"] == "claims_removed_after_objection", job
+                assert not projected["r"]["answer"]["claims"] and not projected["r"]["needs_person"], job
+                assert projected["r"]["route"]["used"] == legacy["r"]["route"]["used"] and projected["seen"] == legacy["seen"], job
+            else:
+                _assert_routed_budget_change(job, projected, legacy)
     assert {x["ok"]["r"]["route"]["reason"] for x in got if "ok" in x} >= {
         "model_needs_person", "reviewer_objected", "budget_exceeded", "no_qualified_route",
     }
+
+
+def _legacy_report_projection(actual: Json) -> Json:
+    result = actual["r"]
+    report, a, route = result["report"], result["answer"], result["route"]
+    steps = [dict(step) for step in route["steps"]]
+    model_steps = [step for step in steps if step["kind"] in ("model", "review")]
+    assert len(report["attempts"]) == len(model_steps)
+    for attempt, step in zip(report["attempts"], model_steps, strict=True):
+        assert all(attempt[k] == step[k] for k in ("kind", "model_id", "route", "tokens", "wall_ms", "status"))
+    assert report["review"]["retained_claims"] == len(a["claims"])
+    legacy_route = {**route, "steps": steps}
+    if route.get("review") == "partial_objection":
+        legacy_route["review"] = "no_objection"
+        steps[-1].update(status="agreed", reason="claims_removed_after_objection")
+    elif route.get("review") in ("interrupted", "incomplete", "objected", "predispatch_denied"):
+        legacy_route["review"] = None
+    run = a["model_run"]
+    body = {k: v for k, v in result.items() if k != "report"}
+    body.update(route=legacy_route, synthetic_backend=None if run is None else run.get("synthetic") is True,
+                qualification="unqualified_development_run" if a["answered_by"] == "model" else "no_model_used")
+    return {"r": body, "seen": actual["seen"]}
 
 
 def _assert_routed_budget_change(job: Json, actual: Json, legacy: Json) -> None:

@@ -153,7 +153,10 @@ def test_every_ladder_and_what_it_used(monkeypatch) -> None:
         steps = []
 
         def stopped(reason: str) -> dict[str, Any]:
-            return {"ok": {**base, "outcome": "abstained", "reason": reason, "review": None, "output": None, "used": used, "steps": steps},
+            view = None
+            if steps and steps[-1]["kind"] == "review":
+                view = "objected" if steps[-1]["status"] == "objected" else "interrupted"
+            return {"ok": {**base, "outcome": "abstained", "reason": reason, "review": view, "output": None, "used": used, "steps": steps},
                     "calls": w["calls"][:len(steps)]}
 
         for step in base["steps"]:
@@ -169,7 +172,8 @@ def test_every_ladder_and_what_it_used(monkeypatch) -> None:
                 return stopped("budget_exceeded")
             if base["budget"]["wall_ms"] - used["wall_ms"] < 1:
                 return stopped("budget_exhausted")
-        return w
+        verdict = {"review_failed": "incomplete", "reviewer_objected": "objected"}.get(base["reason"])
+        return w if verdict is None else {**w, "ok": {**base, "review": verdict}}
 
     want = node(CLIMB, {"policy": POLICY, "at": AT, "cases": cases})
     expected = [plain(with_dispatch_boundaries(w, c)) for w, c in zip(want, cases, strict=True)]

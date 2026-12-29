@@ -7,6 +7,7 @@ file. Its results always say "unqualified", and no claim of a model leaves it wi
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
@@ -142,7 +143,18 @@ class _Steps:
                 return {"ok": False, "error": {"code": "rights_exceeded"}, "tool_proposals": [], "accounting": {"dispatched": False, "tokens_charged": 0}}
             if not isinstance(b, Backend):
                 request.pop("before_dispatch", None)
-            return await b.infer(**request)
+                return await b.infer(**request)
+            signal = request["signal"]
+            pending = asyncio.create_task(b.infer(**request))
+            try:
+                return await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                if signal.cancelled:
+                    # The gateway receives the same stop signal. Read its terminal settlement after it stops.
+                    return await asyncio.shield(pending)
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)
+                raise
 
         return infer
 
@@ -208,7 +220,8 @@ class _Steps:
             status = "partial_objection"
             body = {k: v for k, v in self.answer.items() if k != "receipt"}
             self.answer = _reseal(self.answer, _clear_notes(body), query=self._query, ctx=self._ctx)
-        return {"status": status, "output": self.answer, "reason": r.get("reason"), "tokens": m.tokens if m.calls else 0}
+        reason = r.get("reason") or ("claims_removed_after_objection" if self.removed_claims else None)
+        return {"status": status, "output": self.answer, "reason": reason, "tokens": m.tokens if m.calls else 0}
 
 
 async def ask_routed(
