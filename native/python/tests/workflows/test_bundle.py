@@ -49,7 +49,7 @@ def test_cancelled_verification_of_an_unrequested_member_returns_no_report(tmp_p
     ("corrupt", "member_digest"),
     ("missing", "missing_member"),
     ("unexpected", "unexpected_member"),
-    ("oversized", "member_length"),
+    ("oversized", "bundle_too_large"),
     ("symlink", "member_type"),
 ])
 def test_status_refuses_damage_in_unselected_members(tmp_path, damage, reason):
