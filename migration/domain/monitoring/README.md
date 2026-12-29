@@ -114,7 +114,7 @@ Roll back by removing the module, its tests and vectors, and the optional field 
 | 16 score reports: five sets with the port and the simple rule, the third set with four other methods, and the comparison of estimators | Every digest is the same |
 | Finality study: 7 rhythms, 8 kinds and 6 seeds, 336 tapes | The same JSON. Digest `1f2c32606132076dc615870255342b0adb058dc1aa097bfc8bbeeba39a071247` |
 
-A release build checks all 862 outputs and both main reports. A debug build, as in CI, takes the first seed of each family, prints how many it checked, and skips the reports. Run the whole check in `native/rust`:
+A release build checks all 862 outputs across 171 case families and all 16 reports. A debug build, as in the main Rust job, takes the first seed of each set family, prints how many it checked, and validates the supplemental report manifest. Run the whole check in `native/rust`:
 
 ```bash
 cargo test --release --locked -p dsi-anomaly --no-fail-fast -- --show-output > anomaly.log
@@ -128,7 +128,7 @@ A debug run is green too, so read the log with the evaluator, in `native/python/
 python3 -m dsi_eval.benchmarks.anomaly_run ../../rust/anomaly.log --revision "$(git rev-parse HEAD)" --toolchain "$(rustc --version)" --seconds 0
 ```
 
-It covers 10 of the 16 reports. The four other methods on the third set, the comparison of estimators and the finality study need the programs in `examples/`. The summary lists them as `unrun`.
+The release test also reproduces the four additional methods on the third set, the estimator comparison and the finality study. The finality test and its example call the same report function. The log reader requires one passing supplemental test and all six supplemental markers with their frozen digests. Missing entries remain `unrun` and make the result fail. The existing offline Anomaly benchmark workflow runs these tests without a workflow change.
 
 ### Scores
 
