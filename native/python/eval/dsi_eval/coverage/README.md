@@ -160,3 +160,62 @@ All 120 runs were real and completed, with one equal digest. The figures include
 - The authorized historical market-cap file is not available, so no share of the real market is computed. All rows here are invented.
 - The small programs that load website modules are TypeScript, in `native/typescript/website/`. Node loads them without a compiled file. They give the same bytes as the old ones, and nothing that is installed uses them.
 - Node 22's permission model does not cover connections. A preloaded guard refuses them, which is no boundary against hostile code. That is why only files with a locked digest run.
+
+## Independent multi-position lending comparison
+
+`python3 -m dsi_eval.coverage portfolio` sends original synthetic
+`dsi.domain-call/1` cases to a digest-pinned native program. This command
+uses the existing Rust `answer_pack` example, which reads those calls and
+returns `dsi.domain-receipt/1` results for synthetic cases. The example
+uses a fabricated tool-build digest inside the receipt. The evaluator
+separately verifies the actual executable SHA-256 and records the model
+revision used for the build. Use the example only for synthetic cases.
+
+From the repository root, build the locked Rust example, then run the
+command in `native/python/eval`:
+
+```sh
+cargo build --manifest-path native/rust/Cargo.toml --locked --offline \
+  -p dsi-domain-tools --example answer_pack
+cd native/python/eval
+export DSI_DOMAIN_PROGRAM="$(cd ../../rust && pwd)/target/debug/examples/answer_pack"
+export DSI_DOMAIN_PROGRAM_SHA256="$(sha256sum "$DSI_DOMAIN_PROGRAM" | cut -d ' ' -f1)"
+python3 -m dsi_eval.coverage portfolio
+python3 -m unittest discover -s tests/coverage -t .
+```
+
+The Python reference uses the independent Comet and Morpho formulas in
+`finance/oracle` and finds the allowable range for missing amounts. For
+Comet a valid oracle quote is strictly positive, so when a held amount
+is known its minimum contribution is its value at one raw price tick.
+Morpho accepts zero. A missing Morpho rate gives a debt lower bound
+without a ceiling from the known market state. Each market keeps its
+own native scales. The minimum health bounds compare unitless ratios
+within individual positions, without pooling debt or collateral.
+
+The evaluator checks each result field, both portfolio summaries, typed
+refusals, input and receipt digests, cutoff, finality evidence binding,
+pinned method, source revisions and units. The supported shapes are
+Comet and Morpho portfolios. An Aave portfolio requires a different
+method, and an exact refusal for that fixture is counted as unsupported.
+An absent executable returns exit 6 and an unrun count. A data or
+receipt discrepancy returns exit 1. Only per-case digests, counts,
+outcomes and timings leave the evaluator.
+
+The developer run uses a frozen clock and public seed `portfolio-293`
+at 1, 10 and 1,000 positions. Its elapsed time includes executable
+verification, process startup and reply parsing. Session 11 can run
+fresh cases against candidate builds using the same typed call and
+receipt. Recent Aave arithmetic in #366 concerns different method
+identities. Signed independent review and held-out verification are
+separate. Rolling back removes the optional `portfolio` check.
+
+The locked `live` comparison was reproduced with the installed native
+`lending_trace` example over 4,003 calculation rows per revision. The
+`before` and `current` results kept their recorded digests
+`eac0eadb45eed4fd6176460b29a8c5284bc3c42c6dc818eb88537c3846ae817a`
+and `34c49bd8e82622d30b2724a2659a91d6b1d04b264aa9892a93da647e5102653f`,
+with zero unexplained boundary results. In a partial clone, fetch the
+objects required by each lock into a read-only comparison checkout
+before running. The check refuses missing objects with exit 4. The
+legacy script disposition above still applies.

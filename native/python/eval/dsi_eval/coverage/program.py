@@ -33,9 +33,11 @@ class Program:
         try:
             if not self.path.is_absolute() or not self.path.is_file():
                 fail("unavailable", f"{self.name}_program_missing")
-            if self.path.stat().st_size > MAX_PROGRAM_BYTES:
+            with self.path.open("rb") as program:
+                body = program.read(MAX_PROGRAM_BYTES + 1)
+            if len(body) > MAX_PROGRAM_BYTES:
                 fail("failed", f"{self.name}_program_too_large")
-            return self.path.read_bytes()
+            return body
         except OSError:
             fail("unavailable", f"{self.name}_program_missing")
 
