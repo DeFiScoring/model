@@ -23,7 +23,7 @@ from dsi_intelligence.retrieval.code_pool import code_pool
 RECORDED = Path(__file__).resolve().parents[3] / "go/internal/index/testdata/interop.v5.json"
 NAME = "example/app"
 GATE, RISK = "native/app/app/core/gate.py", "native/rust/crates/dsi-fin/src/risk.rs"
-WORKER = "queue/worker.go"
+WORKER, WORKER_TEST = "queue/worker.go", "queue/demo_test.go"
 
 
 class _NoSearch:
@@ -96,6 +96,23 @@ def test_a_renamed_symbol_is_known_by_its_own_name_at_each_revision(revisions: R
         assert revisions.ask(i, f"Where is `{name}` defined?")["status"] == "abstained"
     # The callers use the old name, which is a new export of the renamed function.
     assert "`main` in native/rust/crates/dsi-cli/src/start.rs" in texts(revisions.ask(1, "What calls `healthy`?"))
+
+
+def test_go_method_reaches_an_external_test_and_moves_to_its_pinned_path(revisions: Revisions) -> None:
+    index = revisions.index(0)
+    [symbol] = [s for s in index["symbols"] if s["path"] == WORKER and s["name"] == "Worker.Run"]
+    data = read_blobs(revisions.repo.dir, [index["files"][WORKER]["blob"]])[index["files"][WORKER]["blob"]]
+    start, end = symbol["span"]["start"], symbol["span"]["end"]
+    assert b"Caf\xc3\xa9\r\n" in data and data[start:end] == b"func (*Worker) Run() { finish() }"
+    assert WORKER in texts(revisions.ask(0, "Where is `Worker.Run` defined?"))
+    ambiguous = revisions.ask(0, "Which tests cover `Worker.Run`?")
+    assert ambiguous["status"] == "abstained" and "other/worker.go" in texts(ambiguous)
+    tests = revisions.ask(0, f"Which tests cover Worker.Run in `{WORKER}`?")
+    assert WORKER_TEST in texts(tests) and "TestWorker" in texts(tests)
+    assert {node["node"]["path"] for node in impact(index, [f"{WORKER}#Worker.Run"])} >= {WORKER_TEST}
+    assert WORKER not in revisions.index(1)["files"]
+    assert "queue/renamed.go" in texts(revisions.ask(1, "Where is `Worker.Run` defined?"))
+    assert revisions.ask(1, f"Where is `Worker.Run` defined in `{WORKER}`?")["status"] == "abstained"
 
 
 def test_passages_of_python_and_rust_are_cut_at_definitions_and_hold_no_evaluation_content(revisions: Revisions) -> None:
