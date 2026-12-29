@@ -221,7 +221,7 @@ class ResearchQueue:
 
     def gap_for_review(self, *, gap_id: str, at: str) -> dict[str, Any]:
         """The current visible gap, including an already closed one whose request may be retried."""
-        items, gone, _ = self._load(at, waits=False)
+        items, gone, _ = self._load(at, waits=False, check_ids={gap_id})
         entry = items.get(gap_id)
         if entry is None or _rests_on(entry["gap"], gone):
             refuse("gap_not_open")
