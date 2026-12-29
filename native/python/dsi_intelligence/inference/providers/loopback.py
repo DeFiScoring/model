@@ -262,7 +262,7 @@ class LoopbackProvider:
         limits = {k: self._model[k] for k in ("id", "context_tokens", "max_output_tokens")}
         return {"contract": self._contract, "models": [{**limits, "features": list(self._features)}]}
 
-    def _body(self, call: dict[str, Any]) -> dict[str, Any]:
+    def prompt_payload(self, call: dict[str, Any], *, schema: dict[str, Any] | None = None) -> dict[str, Any]:
         temperature = call.get("temperature")
         body: dict[str, Any] = {
             "model": self._wire_model, "messages": call["messages"], self._dialect["max_tokens"]: call["max_output_tokens"],
@@ -278,14 +278,17 @@ class LoopbackProvider:
             # A warm prefix can change float rounding, so a seeded call starts cold.
             body["cache_prompt"] = "seed" not in call
         if call.get("response_format") == "json":
-            scope = current_scope()
-            schema = scope.schema if scope else None
             wrapped = {"type": "json_schema", "json_schema": {"name": "output", "strict": True, "schema": schema}}
             body["response_format"] = wrapped if schema is not None else {"type": "json_object"}
         return body
 
+    @staticmethod
+    def serialize_prompt(payload: dict[str, Any]) -> bytes:
+        return _wire(payload)
+
     async def generate(self, call: dict[str, Any], *, signal: CancelToken | None = None) -> dict[str, Any]:
-        body, t0 = _wire(self._body(call)), self._now()
+        scope = current_scope()
+        body, t0 = self.serialize_prompt(self.prompt_payload(call, schema=scope.schema if scope else None)), self._now()
 
         async def receive(res: Response) -> dict[str, Any]:
             if res.status != 200:
