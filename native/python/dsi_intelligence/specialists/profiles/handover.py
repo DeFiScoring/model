@@ -1,0 +1,66 @@
+"""Turns the result of one tool into the evidence for the next one, with its doubt (#270).
+
+A risk figure over a replayed balance is only as sure as the block under that balance. The Rust program refuses evidence that is
+too old or not final, but it believes the record that the host writes. This module writes the record from the receipt, so a host
+cannot forget the doubt on the way. It fails closed: an incomplete result feeds no further calculation.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from ...core.errors import fail
+from ...core.times import iso, utc_ms
+from ...domain_tools.calls import Evidence
+from .marks import nature
+from .tools import not_final
+
+Json = dict[str, Any]
+
+
+def _event_ms(receipt: Mapping[str, Any], rows: list[Json]) -> int:
+    """The oldest event under the result. A price is as old as its round, however recently somebody read it."""
+    oldest = min(utc_ms(r["observed_at"]) or 0 for r in rows)
+    if not receipt["method"].startswith("oracle."):
+        return oldest
+    age = receipt["output"].get("age")
+    if isinstance(age, bool) or not isinstance(age, int) or age < 0:
+        fail("refused", "upstream_age_unknown")
+    return min(oldest, (utc_ms(receipt["origin"]["as_of"]) or 0) - age * 1000)
+
+
+def _place(receipt: Mapping[str, Any], rows: list[Json]) -> Json:
+    """The block that the result rests on, and whether it is final. One block that is not final makes the whole result so."""
+    held = [r for r in rows if r["block"] is not None]
+    block = max((r["block"] for r in held), key=lambda b: b["position"], default=None)
+    if receipt["method"] == "chain.replay":
+        block = (receipt["output"].get("projection") or {}).get("tip") or fail("refused", "upstream_block_unknown")
+    if block is None:
+        return {}
+    # not_final() looks at the blocks of the input too.
+    finality = "unknown" if any(r["finality"] == "unknown" for r in held) else "not_final" if not_final(receipt) else "final"
+    return {"position": block["position"], "block_hash": block["hash"], "finality": finality}
+
+
+def handover(receipt: Mapping[str, Any]) -> Evidence:
+    """The evidence record of a result, for a later question. receipt: a tool receipt that check_receipt() has passed.
+
+    A simulated or an estimated result can only be an assumption of the next calculation, which makes that one a scenario too.
+    """
+    if receipt["status"] != "ok":
+        fail("refused", "upstream_result_incomplete")
+    if receipt["origin"] is None or not receipt["origin"].get("evidence"):
+        fail("refused", "upstream_result_without_origin")
+    rows = receipt["origin"]["evidence"]
+    if any(utc_ms(r[k]) is None for r in rows for k in ("observed_at", "known_at")):
+        fail("drift", "upstream_result_malformed")
+    chains = {r["chain_id"] for r in rows if r["chain_id"] is not None}
+    if len(chains) > 1:
+        fail("refused", "upstream_result_of_several_chains")
+    name = receipt["output_digest"]
+    times = {"observed_at": iso(_event_ms(receipt, rows)), "known_at": iso(max(utc_ms(r["known_at"]) or 0 for r in rows))}
+    chain = next(iter(chains), None)
+    if receipt["basis"] == "scenario" or nature(receipt["method"]) != "calculated":
+        return Evidence(id=f"result.{name[:24]}", digest=name, basis="assumed", chain_id=chain, **times)
+    return Evidence(id=f"result.{name[:24]}", digest=name, chain_id=chain, **times, **_place(receipt, rows))
