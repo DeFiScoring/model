@@ -81,3 +81,10 @@ mv "$DSI_HOME/research/index.before.json" "$DSI_HOME/research/index.json"
 Before the first import there is no `index.json` to copy. To undo that import, move `index.json` away. The same import can run again later. Released knowledge does not change. Use `outdated()` to compare it with the restored store.
 
 The watermark still names the index that was undone. Until the next import, [`restored check`](../recovery/README.md) refuses a backup of this store.
+### Catalogue-bound import and downstream use
+
+Use the [catalogue guide](catalog/README.md#drive-folder-observations) for complete folder observations and revision-bound reviews. The intake reader enforces member and bundle limits while reading from disk. Malformed exports fail before the private index is committed. A reviewed register tab holds for a changed formula even when its displayed value stays the same. Row IDs with surrounding whitespace or missing required values are quarantined. Duplicate IDs remain ambiguous.
+
+**Session 08, knowledge releases.** `current_candidate()` supplies the current candidate for admission and `resolve_citation()` checks exact historical bytes. A held source, a withheld source, or a withheld ancestor blocks historical text resolution while that restriction is current. Corrections can retain historical citation evidence when the source and lineage remain open. Use the existing signed revocation path for already published releases and for withdrawals when source bytes are unavailable. A missing file in a later inventory is a review item.
+
+**Session 09, protocol dossiers.** Intake supplies the opaque source key, immediate parent, original IDs, exact revision and locator, plus normalized text digests. The complete folder ancestry is in the private catalogue. Keep unresolved aliases separate and apply the existing release and dossier gates before using a candidate as evidence.

@@ -19,7 +19,7 @@ from ..core.canonical import canonical, sha256, u16, utf8
 from ..core.contracts import assert_contract
 from ..core.errors import refuse
 from ..core.jsre import js
-from ..core.kit import NORMALIZATION_VERSION, evaluation_path, secret_kind, short_id
+from ..core.kit import NORMALIZATION_VERSION, evaluation_path, normalize_text, secret_kind, short_id
 from ..core.times import utc_ms
 from .jstext import narrow, stringify, trim, truthy, wide
 from .manifest import check_manifest, source_state
@@ -29,6 +29,7 @@ from .store import Store
 from .zip import ZIP_LIMITS
 
 OUTCOMES = ("candidate", "withheld", "held", "unsupported", "corrupt", "refused")
+MAX_BUNDLE_BYTES = 512 * 1024 * 1024
 _UNSUPPORTED = frozenset(["unsupported_type", "isolated_parser_required", "archive_unsupported"])
 _REFUSED = frozenset([
     "archive_unsafe_path", "archive_special_file", "archive_expansion_ratio", "archive_expansion_total", "archive_member_too_large",
@@ -51,6 +52,10 @@ def _plain_title(s: str) -> str:
     return _BLANKS.sub(" ", trim(unicodedata.normalize("NFKC", s))).lower()
 
 
+def _column(s: str) -> str:
+    return trim(normalize_text(s))
+
+
 _PUBLIC_HOLD = frozenset(_plain_title(t) for t, d in _POLICY["tabs"].items() if d["disposition"] != "import")
 
 
@@ -64,7 +69,7 @@ def _held_tab(tab: Record, d: Record | None) -> str | None:
 
 
 def verify_bundle(
-    manifest_bytes: bytes, files: Mapping[str, bytes], *, max_member_bytes: int = ZIP_LIMITS["max_archive_bytes"], max_total_bytes: int = 512 * 1024 * 1024,
+    manifest_bytes: bytes, files: Mapping[str, bytes], *, max_member_bytes: int = ZIP_LIMITS["max_archive_bytes"], max_total_bytes: int = MAX_BUNDLE_BYTES,
 ) -> Record:
     """The checked manifest. files: path -> bytes, with exactly the members that the manifest lists."""
     manifest = check_manifest(manifest_bytes)
@@ -110,13 +115,23 @@ def _sort_tabs(m: Record, found: list[Record]) -> tuple[set[str], Record] | str:
     described: Record = m.get("tabs") or {}
     allowed: set[str] = set()
     counts = {"import": 0, "hold": 0, "out-of-scope": 0}
+    titles: set[str] = set()
     for t in found:
         d = described.get(t.get("title"))
-        head = [trim(c["v"]) for c in t["rows"][0]["cells"]] if t["rows"] else []
+        title = _plain_title(t["title"])
+        if title in titles:
+            return "tab_schema_mismatch"
+        titles.add(title)
+        head = [_column(c["v"]) for c in t["rows"][0]["cells"]] if t["rows"] else []
         if d is not None:
-            if truthy(d.get("header")) and canonical(d["header"]) != canonical(head):
+            header = d.get("header")
+            if header is not None and (not isinstance(header, list) or not all(isinstance(h, str) for h in header)):
                 return "tab_schema_mismatch"
-            if d["disposition"] == "import" and any(truthy(d.get(k)) and d[k] not in head for k in ("id_column", "state_column")):
+            if any(d.get(k) is not None and not isinstance(d[k], str) for k in ("id_column", "state_column")):
+                return "tab_schema_mismatch"
+            if header and [_column(h) for h in header] != head:
+                return "tab_schema_mismatch"
+            if d["disposition"] == "import" and any(truthy(d.get(k)) and head.count(_column(d[k])) != 1 for k in ("id_column", "state_column")):
                 return "tab_schema_mismatch"
         if _held_tab(t, d):
             counts["out-of-scope" if d is not None and d["disposition"] == "out-of-scope" else "hold"] += 1
@@ -128,11 +143,11 @@ def _sort_tabs(m: Record, found: list[Record]) -> tuple[set[str], Record] | str:
     return allowed, counts
 
 
-def _original_id(m: Record, segment: Record) -> str:
+def _column_value(m: Record, segment: Record, field: str) -> str | None:
     row = segment.get("row")
     spec = (m.get("tabs") or {}).get(_tab_of(segment)) if row is not None else None
-    column = spec.get("id_column") if spec else None
-    return trim(row.get(column, "")) if truthy(column) else ""
+    column = (spec or {}).get(field)
+    return row.get(_column(column), "") if truthy(column) else None
 
 
 def _parse_member_record(m: Record, data: bytes, parse: Parse, isolated_pdf: Parse | None) -> Record:
@@ -154,38 +169,50 @@ def _parse_member_record(m: Record, data: bytes, parse: Parse, isolated_pdf: Par
             return {"outcome": "corrupt", "reason": sorted_tabs}
         allowed, tabs = sorted_tabs
         documents = [_keep(d, lambda s: _tab_of(s) in allowed) for d in documents]
-        if not documents[0]["segments"]:
+        if not any(d["segments"] for d in documents):
             return {"outcome": "held", "reason": "no_tab_approved", "tabs": tabs}
     if any(secret_kind(d["text"]) for d in documents):
         return {"outcome": "refused", "reason": "secret_like_value"}
-    documents, duplicate_ids = _identified(m, documents)
+    documents, duplicate_ids, invalid_ids = _identified(m, documents)
     if not documents:
-        return {"outcome": "corrupt", "reason": "conflicting_original_ids"}
+        return {"outcome": "corrupt", "reason": "invalid_original_ids" if invalid_ids else "conflicting_original_ids"}
     return {
         "outcome": "candidate", "reason": None, "media": result["media"], "notes": result["notes"], "documents": documents, "duplicate_ids": duplicate_ids,
+        **({"invalid_ids": invalid_ids} if invalid_ids else {}),
         **({"tabs": tabs} if result["media"] == "xlsx" else {}),
     }
 
 
-def _identified(m: Record, documents: list[Record]) -> tuple[list[Record], int]:
+def _identified(m: Record, documents: list[Record]) -> tuple[list[Record], int, int]:
     """Gives each segment its original ID and source state. Two rows with one ID: neither is taken over the other."""
-    seen = Counter((_tab_of(s), _original_id(m, s)) for d in documents for s in d["segments"] if s.get("part", 1) == 1)
-    duplicate = lambda s: bool(_original_id(m, s)) and seen[_tab_of(s), _original_id(m, s)] > 1
-    dropped, out = 0, []
+    id_of = lambda s: _column_value(m, s, "id_column")
+    seen = Counter((_tab_of(s), id_of(s)) for d in documents for s in d["segments"] if s.get("part", 1) == 1)
+    rejected: set[int] = set()
+    duplicates = invalid = 0
+    out = []
     for d in documents:
-        kept = _keep(d, lambda s: not duplicate(s))
-        dropped += len(d["segments"]) - len(kept["segments"])
+        rejected.clear()
+        for s in d["segments"]:
+            original = id_of(s)
+            if original is None:
+                continue
+            if not original or original != trim(original):
+                invalid += 1
+            elif seen[_tab_of(s), original] > 1:
+                duplicates += 1
+            else:
+                continue
+            rejected.add(s["start"])
+        kept = _keep(d, lambda s: s["start"] not in rejected)
         if kept["segments"]:
             out.append({"member": d["member"], "object_digest": d["sha256"], "text": kept["text"], "segments": [_labelled(m, s) for s in kept["segments"]]})
-    return out, dropped
+    return out, duplicates, invalid
 
 
 def _labelled(m: Record, segment: Record) -> Record:
-    id, row = _original_id(m, segment), segment.get("row")
-    spec = (m.get("tabs") or {}).get(_tab_of(segment)) if row is not None else None
-    column = spec.get("state_column") if spec else None
-    state = source_state(row.get(column)) if truthy(column) else m["source_state"]
-    return {**{k: v for k, v in segment.items() if k != "row"}, "original_ids": [id] if id else [], "source_state": state}
+    original, value = _column_value(m, segment, "id_column"), _column_value(m, segment, "state_column")
+    state = m["source_state"] if value is None else source_state(value)
+    return {**{k: v for k, v in segment.items() if k != "row"}, "original_ids": [original] if original else [], "source_state": state}
 
 
 _ACCESS_ORDER = ("public", "programme-internal", "restricted", "withheld")
@@ -221,6 +248,7 @@ def member_key(source_key: str, member: str | None) -> str:
 
 def import_export(
     *, store: Store, manifest_bytes: bytes, files: Mapping[str, bytes], parse: Parse = parse_restricted, isolated_pdf: Parse | None = None, imported_at: str,
+    preflight: Callable[[], None] | None = None,
 ) -> Record:
     manifest = verify_bundle(manifest_bytes, files)
     snapshot_id = f"snp_{sha256(manifest_bytes)[:32]}"
@@ -230,6 +258,8 @@ def import_export(
         refuse("export_from_future")
 
     def work() -> Record:
+        if preflight is not None:
+            preflight()
         store.sweep()
         index = store.load_index()
         done = next((s for s in index["snapshots"] if s["snapshot_id"] == snapshot_id), None)
@@ -296,7 +326,10 @@ class _Import:
         eval_holdout = m.get("eval_holdout") is True or evaluation_path(m["path"])
         class_key = _class_key(m, eval_holdout)
 
-        same = lambda v: v["object_digest"] == m["sha256"] and v["revision"] == m["revision"] and v["class_key"] == class_key
+        same = lambda v: (
+            v["object_digest"] == m["sha256"] and v["revision"] == m["revision"] and v["class_key"] == class_key
+            and v.get("supersedes_ids", []) == m.get("supersedes", []) and v.get("aliases", []) == m.get("aliases", [])
+        )
         known = next(filter(same, versions), None) if not newest else last if last and same(last) else None
         if known:
             if newest and self._exported_ms > utc_ms(seen):
@@ -375,6 +408,7 @@ class _Import:
         v |= {
             **({"member_keys": inside} if inside else {}), "media": p["media"], "notes": p["notes"], **({"tabs": p["tabs"]} if "tabs" in p else {}),
             "documents_digest": put(canonical(documents)), "segment_count": sum(len(d["segments"]) for d in documents), "duplicate_ids": p["duplicate_ids"],
+            **({"invalid_ids": p["invalid_ids"]} if "invalid_ids" in p else {}),
         }
         for id in [*m.get("original_ids", []), *(x for d in documents for s in d["segments"] for x in s["original_ids"])]:
             if id not in self._aliases:
@@ -415,6 +449,9 @@ class _Ancestry:
             parent = self._container.get(parent) or self.current.get(parent, {}).get("parent_key")
         return list(keys)
 
+    def withheld(self, keys: list[str]) -> bool:
+        return any(self.current.get(k, {}).get("outcome") == "withheld" for k in keys)
+
 
 def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Record]:
     """Current candidate passages, for the release builder.
@@ -432,7 +469,7 @@ def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Re
         ancestors = ancestry.above(v)
         parents = [ancestry.current[k] for k in ancestors if k in ancestry.current]
         # What was derived from a withheld source is withheld with it.
-        if any(x["outcome"] == "withheld" for x in parents):
+        if ancestry.withheld(ancestors):
             continue
         holdout = v["object_digest"] in marked or any(x.get("eval_holdout") for x in parents)
         for d in _documents_of(store, v):
@@ -469,7 +506,7 @@ def current_candidate(store: Store, c: Record) -> Record | None:
 
 
 def resolve_citation(store: Store, citation: Record) -> str | None:
-    """The exact text that a document citation points to, in any stored version, or None.
+    """Resolve the exact text of a stored citation while its source and lineage remain open.
 
     All of source, revision, original bytes and normalized text must match.
     """
@@ -477,9 +514,14 @@ def resolve_citation(store: Store, citation: Record) -> str | None:
     if c["kind"] != "document":
         refuse("citation_not_a_document")
     want, locator = (c["source_id"], c["object_digest"], c["text_digest"]), c["locator"]
-    for r in store.load_index()["records"].values():
+    records = store.load_index()["records"]
+    ancestry = _Ancestry(records)
+    for r in records.values():
+        current = r["versions"][-1]
+        if current["outcome"] == "held" or ancestry.withheld(ancestry.above(current)):
+            continue
         for v in r["versions"]:
-            if v["revision"] != c["revision"]:
+            if v["revision"] != c["revision"] or ancestry.withheld(ancestry.above(v)):
                 continue
             d = next((d for d in _documents_of(store, v) if (d["source_key"], d["object_digest"], d["text_digest"]) == want), None)
             if d is None:

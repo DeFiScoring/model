@@ -16,12 +16,14 @@ from typing import Any, Protocol
 from ...core.canonical import digest as digest_of
 from ...core.canonical import u16, utf8
 from ...core.errors import refuse
+from ...core.kit import is_digest
 from ...core.times import is_utc
 from ..jstext import trim
 from ..parsers.ooxml import col_name
 
 SNAPSHOT_SCHEMA = "dsi.drive-snapshot.v1"
 ACCESS_CLASSES = ("programme-internal", "restricted", "withheld", "public")
+MAX_FOLDER_ITEMS = 10_000
 Record = dict[str, Any]
 
 
@@ -70,22 +72,54 @@ def describe_tab(tab: Record, rows: list[Record]) -> Record:
     }
 
 
-async def _pages(read: Callable[[str | None], Awaitable[Any]], limit: int, code: str) -> list[Record]:
+def _label(value: Any, limit: int) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= limit and bool(trim(value))
+
+
+async def _pages(read: Callable[[str | None], Awaitable[Any]], limit: int, code: str, *, max_items: int) -> list[Record]:
     out: list[Record] = []
     seen: set[str] = set()
     token: str | None = None
     for _ in range(limit):
         p = await read(token)
-        if not isinstance(p, dict) or not isinstance(p.get("items"), list):
+        if not isinstance(p, dict) or not isinstance(p.get("items"), list) or "next" not in p or p.get("complete") is False:
             refuse(code, "malformed page")
+        if len(out) + len(p["items"]) > max_items or any(not isinstance(item, dict) for item in p["items"]):
+            refuse(code, "invalid or excessive page items")
         out += p["items"]
         token = p.get("next")
         if token is None:
             return out
-        if token in seen:
-            refuse(code, "page token repeated")
+        if not _label(token, 4096) or token in seen:
+            refuse(code, "invalid or repeated page token")
         seen.add(token)
     refuse(code, "page limit reached before the end")
+
+
+def _tab_address(tab: Record) -> str:
+    title, address = tab.get("title"), tab.get("tab_id")
+    if (
+        not _label(title, 1024) or (address is not None and not _label(address, 512))
+        or type(tab.get("index")) is not int or tab["index"] < 0 or type(tab.get("hidden", False)) is not bool
+    ):
+        refuse("partial_snapshot", "invalid tab metadata")
+    return title if address is None else address
+
+
+def _check_rows(rows: list[Any]) -> None:
+    last_row = 0
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("r")) is not int or not last_row < row["r"] <= 1_048_576 or not isinstance(row.get("cells"), list):
+            refuse("partial_snapshot", "invalid row order or metadata")
+        last_row, last_column = row["r"], 0
+        for cell in row["cells"]:
+            if (
+                not isinstance(cell, dict) or type(cell.get("c")) is not int or not last_column < cell["c"] <= 16_384
+                or not isinstance(cell.get("v"), str) or not _label(cell.get("t"), 32)
+                or "f" not in cell or (cell["f"] is not None and not isinstance(cell["f"], str))
+            ):
+                refuse("partial_snapshot", "invalid cell order or metadata")
+            last_column = cell["c"]
 
 
 async def capture_workbook(
@@ -98,21 +132,31 @@ async def capture_workbook(
         refuse("access_class")
 
     async def page(token: str | None) -> Record:
-        p = await port.list_tabs(token) or {}
-        return {"items": p.get("tabs"), "next": p.get("next")}
+        p = await port.list_tabs(token)
+        if not isinstance(p, dict) or "next" not in p:
+            refuse("partial_snapshot", "malformed tab page")
+        return {**p, "items": p.get("tabs")}
 
-    listed = lambda: _pages(page, max_pages, "partial_snapshot")
+    listed = lambda: _pages(page, max_pages, "partial_snapshot", max_items=1_000)
     revision, modified_at, tabs = await port.revision(), await port.modified_at(), await listed()
-    if await port.tab_count() != len(tabs):
+    count = await port.tab_count()
+    if type(count) is not int or count != len(tabs) or not _label(revision, 512) or (modified_at is not None and not is_utc(modified_at)):
         refuse("partial_snapshot", "tab count differs from the tabs listed")
+    addresses = [_tab_address(t) for t in tabs]
+    if len(set(addresses)) != len(tabs) or len({t["index"] for t in tabs}) != len(tabs):
+        refuse("partial_snapshot", "ambiguous tab addresses")
     described, rows = [], {}
-    for t in tabs:
-        r = await port.read_tab(t["title"] if t.get("tab_id") is None else t["tab_id"])
+    for t, address in zip(tabs, addresses, strict=True):
+        r = await port.read_tab(address)
         if not isinstance(r, dict) or r.get("complete") is not True or not isinstance(r.get("rows"), list):
             refuse("partial_snapshot", "a tab was not read to the end")
+        _check_rows(r["rows"])
         described.append(describe_tab(t, r["rows"]))
         rows[t["index"]] = r["rows"]
-    if await port.revision() != revision or digest_of(await listed()) != digest_of(tabs):
+    if (
+        digest_of(await listed()) != digest_of(tabs) or await port.tab_count() != count
+        or await port.modified_at() != modified_at or await port.revision() != revision
+    ):
         refuse("mixed_snapshot", "the workbook changed during the read")
     body = {
         "schema": SNAPSHOT_SCHEMA, "version": 1, "kind": "workbook", "source_key": source_key, "revision": revision, "modified_at": modified_at,
@@ -152,6 +196,18 @@ def xlsx_port(*, tabs: list[Record], digest: str, modified_at: str | None) -> Wo
     return _XlsxPort(tabs, digest, modified_at)
 
 
+def _folder_metadata(f: Record) -> None:
+    if (
+        not _label(f.get("id"), 512) or not isinstance(f.get("name"), str) or not 0 < len(f["name"]) <= 1024
+        or f.get("kind") not in ("file", "folder", "shortcut")
+        or any(f.get(k) is not None and not _label(f[k], 512) for k in ("mime", "revision"))
+        or (f.get("modified_at") is not None and not is_utc(f["modified_at"]))
+        or (f.get("bytes") is not None and (type(f["bytes"]) is not int or not 0 <= f["bytes"] <= 2**53 - 1))
+        or (f.get("sha256") is not None and not is_digest(f["sha256"]))
+    ):
+        refuse("partial_snapshot", "invalid folder item metadata")
+
+
 async def capture_folder(
     port: FolderPort, root_id: str, *, hmac_key: bytes, captured_at: str, classify: Callable[[Record], str] = lambda _: "programme-internal",
     max_depth: int = 12, max_pages: int = 200,
@@ -159,6 +215,8 @@ async def capture_folder(
     """Inventory of a folder tree. Listing it twice detects an edit in between."""
     if not is_utc(captured_at):
         refuse("captured_at", "UTC time required")
+    if not _label(root_id, 512):
+        refuse("partial_snapshot", "invalid root address")
 
     async def walk() -> list[Record]:
         out: list[Record] = []
@@ -168,7 +226,11 @@ async def capture_folder(
             if len(lineage) > max_depth:
                 refuse("partial_snapshot", "folder depth limit")
             parent = source_key(hmac_key, id)
-            for f in await _pages(lambda token, folder=id: port.list_children(folder, token), max_pages, "partial_snapshot"):
+            entries = await _pages(
+                lambda token, folder=id: port.list_children(folder, token), max_pages, "partial_snapshot", max_items=MAX_FOLDER_ITEMS - len(out),
+            )
+            for f in entries:
+                _folder_metadata(f)
                 out.append({
                     "source_key": source_key(hmac_key, f["id"]), "name": f["name"], "kind": f["kind"],
                     **{k: f.get(k) for k in ("mime", "revision", "modified_at", "bytes", "sha256")}, "parent_key": parent, "lineage": [*lineage, parent],

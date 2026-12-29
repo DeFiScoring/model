@@ -83,6 +83,27 @@ def test_a_formula_change_moves_the_formula_digest_and_not_the_value_digest() ->
     assert x["header"][2]["types"] == ["formula"]
 
 
+def test_an_import_tab_with_a_changed_formula_and_the_same_value_needs_review() -> None:
+    tabs = synthetic_register(rows_per_tab=1)
+    cell = tabs[0]["rows"][1]["cells"][3]
+    cell["f"] = "1+2"
+    before = observed(tabs)
+    cell["f"] = "2+1"
+    line = line_of(reconcile_tabs(policy=POLICY, observed=observed(tabs), previous=before), "Evidence Log")
+    assert (line["disposition"], line["reasons"]) == ("hold", ["formulas_changed"])
+
+
+def test_capture_refuses_colliding_tab_indexes_and_malformed_cells() -> None:
+    tabs = synthetic_register()
+    tabs[1]["index"] = tabs[0]["index"]
+    with refused("partial_snapshot"):
+        capture(tabs)
+    tabs[1]["index"] = 1
+    tabs[1]["rows"][1]["cells"][0]["c"] = 0
+    with refused("partial_snapshot"):
+        capture(tabs)
+
+
 @pytest.mark.parametrize(("fault", "code"), [
     ({"drop_page": True}, "partial_snapshot"), ({"truncate_tab": "g1005"}, "partial_snapshot"), ({"edit_during_read": True}, "mixed_snapshot"),
 ])
