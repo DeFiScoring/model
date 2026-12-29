@@ -176,7 +176,7 @@ async def _climb(
             if reviewer is None:
                 return c.end("answered", "model", r.get("output"))
             if why := authorized(reviewer, other, review_tokens):
-                return c.end("abstained", "reviewer_no_longer_eligible" if why == "dispatch_no_longer_eligible" else why)
+                return c.end("abstained", "reviewer_no_longer_eligible" if why == "dispatch_no_longer_eligible" else why, review="predispatch_denied")
             allowed = allowance(reviewer, other, review_tokens)
             return await _reviewed(c, run, task, r.get("output"), reviewer, review_tokens, allowed)
         tried.append(author["route"])
@@ -189,8 +189,13 @@ async def _climb(
 
 async def _reviewed(c: RunBudget, run: Any, task: Json, output: Any, reviewer: Json, review_tokens: int, allowed: Json) -> Json:
     v = await c.step("review", reviewer, review_tokens, lambda: run.review(reviewer, task, output, allowed))
+    status = v.get("status")
+    objected = status in ("objected", "partial_objection")
     if why := c.check():
-        return c.end("abstained", why)
-    if v.get("status") == "agreed":
-        return c.end("answered", "model_needs_person", output, "no_objection")
-    return c.end("abstained", "reviewer_objected" if v.get("status") == "objected" else "review_failed")
+        return c.end("abstained", why, review="objected" if objected else "interrupted")
+    if status == "agreed":
+        return c.end("answered", "model_needs_person", v.get("output", output), "no_objection")
+    if status == "partial_objection":
+        return c.end("answered", "model_needs_person", v["output"], "partial_objection")
+    review = "objected" if objected else "interrupted" if v.get("reason") in ("inference_timeout", "inference_cancelled") else "incomplete"
+    return c.end("abstained", "reviewer_objected" if objected else "review_failed", review=review)
