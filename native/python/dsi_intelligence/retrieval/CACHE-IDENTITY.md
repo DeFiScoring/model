@@ -1,0 +1,14 @@
+# Retrieval cache identity
+
+Build private indexes with `build_vectors` against the embedding view of the signed release. Pass the current evaluator
+exclusion digest through the `exclusion` argument. The v2 index seals its scope, rights and ordered vector rows. Readers
+verify that seal before taking an immutable snapshot. Rebuild v1 indexes with the same authorized embedding view.
+
+Passage-space identity comes from the registry's `index_digest` and includes the artifact, runtime, pooling, dimensions,
+text form and input limits. Query prefixes and reranker artifacts are bound to results. A registered query-only profile
+change can reuse compatible passage vectors and still miss the result cache. Build reuse reselects rows from the current
+embedding view and checks the text and rights on each reuse. A signed audience, purpose, notice or exclusion change makes a
+prior index ineligible at search time. Registered ports are checked again even for a warm result.
+
+Keep the indexes and vector diagnostics in operator storage. Turn off learned arms to fall back to the deterministic search
+while an index is being rebuilt.

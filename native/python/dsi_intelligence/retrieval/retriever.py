@@ -18,18 +18,19 @@ from typing import Any
 
 from ..core.cancel import CancelToken, guarded
 from ..core.canonical import canonical, digest, sha256, u16, u16len
-from ..core.errors import fail
+from ..core.errors import DsiError, fail
 from ..core.kit import is_int, trim
 from ..core.times import utc_ms
 from ..knowledge.release.exclusion import excluded
 from .contradictions import possible_conflicts
 from .demands import demands_of
 from .filters import filter_problem, matches
+from .identity import profile_of, view_rights
 from .interface import HISTORICAL
 from .numbers import fixed
 from .question import answer_form, parts_of_question, with_subject
 from .rank import PoolIndex, build_index, fuse, literals
-from .vectors import finite_number, pin_of, stop_if_cancelled, vector_problem, vector_rank
+from .vectors import finite_number, pin_of, stop_if_cancelled, vector_problem, vector_rank, verified_index
 
 Record = dict[str, Any]
 
@@ -149,7 +150,8 @@ class Retriever:
             fail("usage", "reranker_required", "min_rerank needs one")
         self.config: Mapping[str, Any] = MappingProxyType(cfg)
         self._documents, self._code, self._exclusion, self._impact = documents, code, exclusion, impact
-        self._embedder, self._vectors, self._reranker, self._entities = embedder, vectors, reranker, entities
+        self._embedder, self._reranker, self._entities = embedder, reranker, entities
+        self._vectors = {name: verified_index(index) for name, index in vectors.items()}
         self._revision: str | None = None if code is None else _get(code, "revision")
         self._cache: dict[str, _Found] = {}
         self._indexes: dict[str, tuple[str, PoolIndex]] = {}
@@ -162,10 +164,27 @@ class Retriever:
         r, e = self._reranker, self._embedder
         # A rule that is off leaves no trace, so the keys stay those of the reference.
         cfg = {k: v for k, v in self.config.items() if self.config["demands"] or not k.startswith("demand")}
-        return digest({
+        pin = {
             "cfg": cfg, "reranker": None if r is None else {"name": r.name, "version": r.version}, "embedder": None if e is None else pin_of(e),
-            "vectors": [[k, v["model"], v["scope"]] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
-        })
+            "vectors": [[k, v.get("model"), v.get("scope")] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
+        }
+        for kind, port in (("embedder", e), ("reranker", r)):
+            if port is not None and (identity := {k: v for k in ("query_prefix", "preprocessing", "retrieval_profile") if (v := _get(port, k))}):
+                pin[f"{kind}_settings"] = identity
+        if r is not None and (artifact := _get(r, "model_digest")) is not None:
+            pin["reranker_artifact"] = artifact
+        return digest(pin)
+
+    async def _check_ports(self, signal: CancelToken | None) -> str | None:
+        """A cached order is still a use of the registered models' output."""
+        for arm, port in (("learned", self._embedder if "learned" in self.config["arms"] else None), ("reranker", self._reranker)):
+            try:
+                profile_of(port)
+                if (check := _get(port, "check_standing")) is not None:
+                    await guarded(check(), signal)
+            except DsiError as error:
+                return f"{arm}:{error.code}"
+        return None
 
     def _eligible(self, as_of: int | None) -> _Eligible:
         """Eligible passages of both pools for one question time, with a reason for every passage left out."""
@@ -255,7 +274,7 @@ class Retriever:
 
     async def _arms(
         self, name: str, index: PoolIndex, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None,
-        linked: Collection[str],
+        linked: Collection[str], rights: Any = None,
     ) -> dict[str, list[Record]]:
         lists: dict[str, list[Record]] = {}
         for arm in self.config["arms"]:
@@ -266,7 +285,7 @@ class Retriever:
                 lists[arm] = [{"i": i, "score": 1} for i in hits]
             elif arm != "learned":
                 lists[arm] = getattr(index, arm)(part["search"])
-            elif problem := vector_problem(self._vectors.get(name), self._embedder, scope):
+            elif problem := vector_problem(self._vectors.get(name), self._embedder, scope, rights=rights):
                 degraded.add(f"{name}:{problem}")
             else:
                 lists[arm] = await vector_rank(
@@ -292,6 +311,7 @@ class Retriever:
 
     async def _rank_pool(
         self, name: str, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None, linked: Collection[str],
+        rights: Any = None,
     ) -> list[Record]:
         cfg, query = self.config, part["text"]
         index, names = self._index_of(name, docs), part["names"] if cfg["names"] else []
@@ -300,7 +320,7 @@ class Retriever:
         # With demands, words only have to show the subject. The demands decide about the rest.
         enough = cfg["demand_coverage"] if cfg["demands"] else cfg["min_coverage"]
         strict = cfg["names"] and "exact" in cfg["arms"] and len(literals(query)) > 0
-        lists = await self._arms(name, index, docs, part, scope, degraded, signal, linked)
+        lists = await self._arms(name, index, docs, part, scope, degraded, signal, linked, rights)
         ranked = fuse(docs, lists, constant=cfg["rrf"], depth=cfg["depth"])
         if self._reranker is not None and ranked:
             ranked = await self._rerank(name, ranked, docs, part["search"], degraded, signal)
@@ -462,10 +482,11 @@ class Retriever:
         degraded: set[str], signal: CancelToken | None, key: str,
     ) -> _Found:
         found, ranked = [], []
+        rights = view_rights(e.view, _get(self._vectors.get("documents", {}).get("rights"), "exclusion") and _get(self._exclusion, "digest"))
         for part in parts:
             lists = {}
             if e.documents:
-                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked)
+                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, rights)
             if e.code:
                 lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked)
             stop_if_cancelled(signal)
@@ -542,18 +563,24 @@ class Retriever:
         if len(by_id) != len(docs):
             return self._refused("duplicate_passage_id", base)
 
+        if why := await self._check_ports(signal):
+            return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
         copy_keys = {d["id"]: _copy_key(d) for d in docs}
         key = self._cache_key(query, as_of, k, filters, base, named, e, docs, copy_keys)
         degraded: set[str] = set()
         parts = with_subject(parts_of_question(query) if self.config["parts"] else [query])
-        entry = self._cache.get(key)
+        vector_ids = [(name, idx.get("generation")) for name, idx in sorted(self._vectors.items())]
+        saved_key = digest([key, vector_ids]) if vector_ids else key
+        entry = self._cache.get(saved_key)
         if entry is not None and self._impact is not None and not self._impact.is_live(entry.node):
             entry = None
         cached = entry is not None
         if entry is None:
             entry = await self._find(e, by_id, copy_keys, parts, k, state, set(named["records"]), degraded, signal, key)
+            if why := await self._check_ports(signal):
+                return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
             if self.config["cache_size"] > 0 and not degraded and entry.taken:
-                self._keep(key, entry)
+                self._keep(saved_key, entry)
 
         out = e.out + [{"id": i, "reason": "dispute_truncated"} for i in entry.cut]
         shown = [i for x in entry.taken for i in (x["id"], *x.get("copies", ()))]
