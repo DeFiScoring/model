@@ -1,4 +1,4 @@
-"""Exact portfolio results and mutations, using a separate Rust program for integration."""
+"""Exact portfolio results, receipt mutations and unavailable program handling."""
 
 from __future__ import annotations
 
@@ -89,10 +89,3 @@ class TestPortfolios(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), patch("sys.stdout") as stdout:
             self.assertEqual(main(["portfolio"]), 6)
         self.assertIn('"unrun"', stdout.write.call_args.args[0])
-
-    def test_installed_reference(self):
-        program = portfolios.from_environment(os.environ)
-        if program is None:
-            self.skipTest("set DSI_DOMAIN_PROGRAM and DSI_DOMAIN_PROGRAM_SHA256 for the installed Rust comparison")
-        result = portfolios.evaluate(program, portfolios.cases())
-        self.assertEqual(result["counts"], {"calculated": 9, "partial": 7, "refused": 10, "unsupported": 1, "incorrect": 0, "unrun": 0}, result)

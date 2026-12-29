@@ -182,7 +182,12 @@ export DSI_DOMAIN_PROGRAM="$(cd ../../rust && pwd)/target/debug/examples/answer_
 export DSI_DOMAIN_PROGRAM_SHA256="$(sha256sum "$DSI_DOMAIN_PROGRAM" | cut -d ' ' -f1)"
 python3 -m dsi_eval.coverage portfolio
 python3 -m unittest discover -s tests/coverage -t .
+python3 -m unittest tests.coverage.installed_portfolios
 ```
+
+The installed integration test runs explicitly and fails with an unrun
+message if its executable is missing. The standard discovery suite
+checks the reference, mutations and unavailable response in isolation.
 
 The Python reference uses the independent Comet and Morpho formulas in
 `finance/oracle` and finds the allowable range for missing amounts. For
