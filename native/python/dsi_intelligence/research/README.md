@@ -8,6 +8,12 @@ dsi-intelligence research plan BEFORE.json AFTER.json --at 2026-02-01T00:00:00Z 
 
 The command compares two offline snapshots and prints counts. The gaps go to `DSI_HOME/research/queue`. It does not read dossiers or the release store. Code that has them calls `find_gaps()` and `open_queue()` directly.
 
+`submit()` evaluates gaps in input order. The first occurrence adds or updates the item. Repeated evidence counts as unchanged, including earlier revisions in a retried batch. A genuinely new revision can reopen the gap. A dry run uses the same transitions and returns counts without writing. `first_seen` survives revisions. Repeated evidence for the same open revision retains its expiry.
+
+The queue locks one chunk of 512 inputs at a time and plans it against the current verified journal. Writers can interleave between chunks. On `store_locked` or interruption, retry the same input sequence. The queue checks the complete prefix and only adds missing transitions, including a cover event if the prior write reached the gap but stopped before its cover. Counts describe the current call. A retry may report prior effects as unchanged. Keep both the journal and its external watermark when backing up the queue.
+
+Run the resource benchmark from `native/python` with `uv run --locked python tests/research/measure_queue.py 100`. Repeat at 200 and 1,000. The script uses five synthetic runs by default and records input and result digests, decoded rows, fsyncs, process peak RSS and nearest-rank p95. The retained byte format supports the older reader. Rolling back the Python code also restores its original retry behavior.
+
 ## A gap
 
 Each gap has an accountable role, evidence as IDs and digests, a suggested test, a criterion that closes it, a statement that keeps it open, the affected claims and an expiry date. Role, test and criterion come from one table in `gaps.py`.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 from research.research_support import (
@@ -14,6 +15,7 @@ from research.research_support import (
     diff,
     gaps_of,
     put,
+    queue,
     refused,
     run_command,
     snap,
@@ -24,12 +26,13 @@ from research.research_support import (
 )
 
 from dsi_intelligence.core.canonical import digest
+from dsi_intelligence.core.journal import Journal
 from dsi_intelligence.core.lock import store_lock
 from dsi_intelligence.protocols.registry import create_registry
 from dsi_intelligence.protocols.synthetic import synthetic_aave_v3_core
 from dsi_intelligence.research.gaps import GAP_TYPES, find_gaps
 from dsi_intelligence.research.questions import QUESTIONS
-from dsi_intelligence.research.queue import open_queue
+from dsi_intelligence.research.queue import ResearchQueue, open_queue
 from dsi_intelligence.research.snapshot import check_snapshot, diff_snapshots
 
 LATER = "2026-06-01T00:00:00Z"
@@ -363,3 +366,42 @@ def test_a_gap_that_got_new_evidence_in_the_meantime_is_not_closed_by_the_older_
     queues(base=base).q.submit([g], at=AT)
     refused("gap_not_open", q.close, **closing(g, ["doc.x"]))
     assert late[0]["updated"] == 1 and len(q.list(at=AT)) == 1
+def test_submit_counts_repeated_gap_once_per_batch(tmp_path: Path) -> None:
+    [gap] = gaps_of([src("a")], [v2("a")])
+    q = queue(tmp_path).q
+    expect = {"added": 1, "updated": 0, "unchanged": 1, "covered": 0, "excluded": 0}
+    assert q.submit([gap, gap], at=AT, dry_run=True) == expect
+    assert q.list(at=AT) == []
+    assert q.submit([gap, gap], at=AT) == expect
+    assert queue(tmp_path).q.submit([gap, gap], at=AT)["unchanged"] == 2
+
+
+def test_distinct_revisions_and_cover_resume_in_order_after_interruption(tmp_path: Path) -> None:
+    [a] = gaps_of([src("a")], [v2("a")])
+    b = {**a, "revision": digest("synthetic revision")}
+    given = [a, b, b]
+    work = [{"id": "work.one", "gap_ids": [a["id"]]}]
+    expected = {"added": 1, "updated": 1, "unchanged": 1, "covered": 2, "excluded": 0}
+    q = queue(tmp_path / "whole").q
+    assert q.submit(given, at=AT, open_work=work, dry_run=True) == expected
+    assert q.submit(given, at=AT, open_work=work) == expected
+    assert q.submit(given, at=AT, open_work=work) == {**expected, "added": 0, "updated": 0, "unchanged": 3, "covered": 0}
+    sequential = queue(tmp_path / "sequential").q
+    for gap in given:
+        sequential.submit([gap], at=AT, open_work=work)
+
+    def interrupt(stage: str) -> None:
+        if stage == "line_written":
+            raise RuntimeError("interrupted")
+
+    base = tmp_path / "retry"
+    broken = ResearchQueue(Journal(dir=base / "queue", watermark=base / "marks" / "q.json", faults=interrupt), list, lambda _: True, None, True)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        broken.submit(given, at=AT, open_work=work)
+    resumed = queue(base).q
+    assert resumed.submit(given, at=AT, open_work=work) == {**expected, "added": 0, "unchanged": 2}
+    assert resumed.list(at=AT, status="covered") == sequential.list(at=AT, status="covered")
+    journals = [Journal(dir=tmp_path / mode / "queue", watermark=tmp_path / mode / "marks" / "q.json").entries()
+                for mode in ("whole", "sequential", "retry")]
+    effect = lambda events: [{k: v for k, v in e.items() if k not in ("batch", "batch_position")} for e in events]
+    assert journals[0] == journals[2] and effect(journals[0]) == effect(journals[1])
