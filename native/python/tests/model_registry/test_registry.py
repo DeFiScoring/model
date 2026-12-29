@@ -287,6 +287,7 @@ def test_local_governance_through_the_real_authority(shelf: Shelf, tmp_path: Pat
     admission = {"statement": statement, "request": request}
     shelf.admissions.append(admission)
     assert rust.service.standing(admission["request"]) is None
+    assert decisions.standing(admission["request"]) == "test_authority_only"
     assert run_refusals(shelf, rust) == []
     for change, code in (({"verdict": "defer"}, "verdict_defer"), ({"capability": "retrieval"}, "evidence_of_other_capability")):
         receipt = shelf.receipt(**change)
@@ -296,6 +297,7 @@ def test_local_governance_through_the_real_authority(shelf: Shelf, tmp_path: Pat
         assert run_refusals(shelf, rust) == [] and route(shelf, rust)["decision"] == "abstain"
     record = shelf.sign(rust, "qualification", shelf.qualification())
     assert rust.service.standing(record["request"]) is None
+    assert decisions.standing(record["request"]) == "test_authority_only"
     assert route(shelf, rust)["decision"] == "route"
     assert route(shelf, rust, kind="research")["decision"] == "abstain"
     rust.revoke("record-digest", digest(record["statement"]))

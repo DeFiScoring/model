@@ -27,7 +27,7 @@ use dsi_policy::policy::Policy;
 use dsi_policy::shapes::hash;
 use dsi_policy::shapes::{as_count, has_exact_keys, is_reason, strings};
 use dsi_policy::signing::base64_exact;
-use dsi_policy::trust::{Trust, model_purpose};
+use dsi_policy::trust::{Trust, scoped_purpose};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -448,7 +448,7 @@ impl<'a> Ledger<'a> {
         let Some(request) = request.filter(|r| r.is_valid()) else {
             return refuse("request_malformed");
         };
-        if model_purpose(&request.operation).is_some() && self.a.is_revoked("record-digest", &request.subject_digest)? {
+        if scoped_purpose(&request.operation).is_some() && self.a.is_revoked("record-digest", &request.subject_digest)? {
             return refuse("decision_revoked");
         }
         let accepted = match self.check_now(envelope, &self.with_writers(request)?, now, m.epoch)? {
@@ -498,7 +498,7 @@ impl<'a> Ledger<'a> {
     pub fn begin(&self, envelope: &Value, request: Option<&Request>, asks: bool) -> std::result::Result<Begun, Refused> {
         self.tx("operation.begin", &Self::fields(request), |now, m| {
             let b = self.begin_in(envelope, request, now, m)?;
-            let confirm = asks || request.is_some_and(|r| model_purpose(&r.operation).is_some());
+            let confirm = asks || request.is_some_and(|r| scoped_purpose(&r.operation).is_some());
             if let (Begun::Started { ticket: t, .. }, true) = (&b, confirm) {
                 self.a.run("UPDATE anchor.operations SET code = ? WHERE op_key = ? AND attempt = ?", &[&UNASKED, &t.op_key, &t.attempt])?;
             }
@@ -625,19 +625,28 @@ impl<'a> Ledger<'a> {
     /// For a decision that others rely on later, such as a rights grant: None while it is recorded as done and nobody
     /// has withdrawn it. Uses nothing up. The executor who recorded it does not matter any more.
     pub fn standing(&self, request: Option<&Request>) -> Option<&'static str> {
-        if let Some(r) = request.filter(|r| r.is_valid() && model_purpose(&r.operation).is_some()) {
+        if let Some(r) = request.filter(|r| r.is_valid() && scoped_purpose(&r.operation).is_some()) {
             return self
-                .now(|now, _| {
+                .now(|now, epoch| {
                     let Some(row) = self.last(&r.operation_key())?.filter(|row| row.state == State::Done && !row.conflict) else {
                         return refuse("not_recorded");
                     };
+                    if row.actor != r.actor {
+                        return refuse("wrong_actor");
+                    }
                     if let Some(reason) = self.withdrawn(&row)? {
                         return refuse(reason);
                     }
                     if self.a.is_revoked("record-digest", &r.subject_digest)? {
                         return refuse("decision_revoked");
                     }
+                    if row.epoch != epoch {
+                        return refuse("authority_epoch_changed");
+                    }
                     let trust = self.trust();
+                    if !trust.principal(&row.actor).is_some_and(|p| p.active) || self.any_revoked(&row.actor)? {
+                        return refuse("actor_withdrawn");
+                    }
                     let Some(limit) = trust.limit(&r.operation) else {
                         return refuse("operation_not_enabled");
                     };

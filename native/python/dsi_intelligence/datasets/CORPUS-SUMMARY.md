@@ -11,8 +11,7 @@ identity, content revision, and current grant through one digest. Opposing passa
 claim. The expiry is the earliest of release, notice, grants, reviews and the dataset-use decision. An incomplete, changed, expired or
 withdrawn input does not emit a summary.
 
-Calling `summarize` in a trusted process requires an authenticator for the independent dataset-use decision. A synthetic release remains
-synthetic even with a test authenticator. The CLI has no live dataset-use authenticator configured. The optional `--legacy-diagnostic`
+Calling `summarize` with a signed research decision requires an operator-configured `DatasetDecisions` instance. It binds the dataset, builder, purpose, audience, cutoff, release, notice and expiry to the request. The summary checks the release, notice and authority standing again before returning aggregate evidence. Test permits and summaries are marked synthetic. The CLI requires explicit simulation. The optional `--legacy-diagnostic`
 projection supports the existing readiness reader and always marks the input synthetic. Operational consumption of v2 requires the
 readiness owner to compare it to current trusted source state. The envelope digest detects changes to the evidence.
 

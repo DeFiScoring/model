@@ -54,10 +54,11 @@ def test_request_and_apply_carry_one_signed_decision(shelf: Shelf, tmp_path: Pat
     envelope.write_text(json.dumps(world.approve(request)))
     assert run("apply", "admission", given, "--envelope", envelope)[1]["code"] == "authority_unavailable"
     code, out, _ = run("apply", "admission", given, "--envelope", envelope, *places)
-    assert (code, out["status"]) == (0, "done")
+    assert (code, out["status"], out["synthetic"]) == (0, "done", True)
     shelf.admissions.append({"statement": shelf.admission(), "request": request})
     c, p = shelf.write()
-    assert run("status", "--catalogue", c, "--places", p, "--verify", "--at", AT, *places)[1]["models"][0]["may_run_in_trial"] is True
+    model = run("status", "--catalogue", c, "--places", p, "--verify", "--at", AT, *places)[1]["models"][0]
+    assert (model["may_run_in_trial"], model["run_refusals"]) == (False, ["test_authority_only"])
     assert run("status", "--catalogue", c, *places[:4])[0] == 2, "some of the five places"
 
 

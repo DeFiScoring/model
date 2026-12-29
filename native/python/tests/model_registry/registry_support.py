@@ -112,7 +112,7 @@ class Shelf:
         return {digest(self.weights): str(self.models), digest(self.runtime): str(self.server)}
 
     def open(self, world: World | None = None, *, verify: bool = True, **o: Any) -> Registry:
-        r = open_registry(Catalogue(self.catalogue(**o)), places=self.places(), **({"standing": ModelDecisions(world.service).standing} if world else {}))
+        r = open_registry(Catalogue(self.catalogue(**o)), places=self.places(), **({"standing": world.service.standing} if world else {}))
         if verify:
             for m in r.models():
                 r.verify(m)

@@ -84,9 +84,19 @@ A session ends when the key that opened it expires or is withdrawn, or when a ne
 
 Both request digests cover the same canonical statement and `patch_digest` is null. For model operations the signed authorization also contains `authors`, including the builders and evaluators identified by the operator. Additional authors discovered by the ledger still participate in the conflict check. The host must confirm the ticket before completion, even if the caller omits the request to confirm. Standing ends with the approval, key, policy permission or a withdrawal. The operator can revoke a statement by its `record-digest`.
 
-The Python registry checks the manifest, exact task and approved evaluation receipts before a qualification can be used. The ledger records the signed local decision and supplies current standing. Model operations grant no publishing, scoring, hosting or deployment permission.
+The Python registry checks the manifest, exact task and evaluation receipts before it sends a qualification request. The ledger records the signed rehearsal decision and supplies current standing. The operator status path returns `test_authority_only` when this standing comes from the test authority. Model operations grant no publishing, scoring, hosting or deployment permission.
 
 Run `cargo test --locked -p dsi-policy -p dsi-authority` from `native/rust`. The `measure` example accepts a `models` argument to time 24 signed synthetic decisions and check that the ledger gained exactly 24 effects. Remove the two trust policy operation entries to disable new and standing model approvals while preserving the audit history.
+
+## Signed dataset research rehearsal
+
+An operator enables `dataset_use` for `dataset_research` in the `datasets` audience. The rule requires a human approval and binds the authors just as model decisions do. The manifest's audience is a separate field inside the signed subject. It is the audience of the data grant. The exact subject also covers the builder, name, version, manifest digest, requested use, cutoff, release generation and digest, revocation notice sequence and digest, and expiry. The test policy grants only synthetic research use.
+
+The Python adapter is `dsi_intelligence.datasets.authority.DatasetDecisions`. Call `request_for` with the exact manifest and the current notice from a verified release view. The consumer passes the signed envelope to `datasets.summary.summarize` with `authority` configured by the operator. The authority consumes the approval once. The summary uses the earliest rights expiry and rechecks the live release, notice and ledger before returning aggregate evidence. An earlier notice cannot be used to renew the request. A revoked signer, actor, approval, record digest, or authority epoch ends standing after reopening the authority. Changing a purpose, audience, cutoff or manifest requires a new signed decision.
+
+Sessions 08 and 29 can use that request and standing interface at their dataset adapter boundary. The historical workflow provider in #346 needs its own approved context-use decision in addition to research rights. Training, context use and publication remain outside `dataset_research`. A callback in the version 1 compatibility path can exercise a simulation. The snapshot verifier accepts those receipts only in fixture mode. Return test summaries as synthetic and keep them out of operational readiness.
+
+Run the locked authority tests and `DSI_AUTHORITY_BIN=ABSOLUTE_PROGRAM uv run --locked pytest tests/datasets/test_authority.py` from `native/python`. The `measure` example accepts `dataset` to measure issuance and repeated standing. Removing the `dataset_use` trust operation disables new uses and standing. Remove the operator adapter configuration to return consumers to the explicit simulation path.
 
 Rust owns the write lease. The Go scheduler keeps the waiting line and the worktree, and asks `lease.accept` immediately before it takes output over.
 
