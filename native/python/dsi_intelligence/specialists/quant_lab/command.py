@@ -10,7 +10,7 @@ from ...core.errors import EXIT, fail
 from ...core.options import parse
 
 NAME = "lab"
-SUMMARY = "Research experiments on made-up data: families | run FAMILY [--seed S] [--json] | survivorship [--seed S] | requirements"
+SUMMARY = "Research on made-up data: families | run FAMILY [--seed S] [--json] | survivorship [--seed S] | factors [--seed S] [--json] | requirements"
 
 
 def run(argv: Sequence[str], io: Any) -> int:
@@ -29,8 +29,11 @@ def run(argv: Sequence[str], io: Any) -> int:
         case ["survivorship"]:
             d = dataset("wind-down", v.get("seed", "lab-1"))
             io.out(_two(run_experiment(d), run_experiment(survivors_only(d)), NOTICE))
+        case ["factors"]:
+            r = _factors(v.get("seed", "lab-1"))
+            io.out(pretty(r) if v.get("json") else _factor_text(r))
         case _:
-            fail("usage", "unknown_action", "families | run FAMILY | survivorship | requirements")
+            fail("usage", "unknown_action", "families | run FAMILY | survivorship | factors | requirements")
     return EXIT["ok"]
 
 
@@ -58,4 +61,28 @@ def _two(whole: dict[str, Any], cleaned: dict[str, Any], notice: str) -> str:
         g, sides = m["gain_over_reference"], m["ended_and_living"]
         lines.append(f"{name}: brier {m['brier']}, gain {g['mean']}, {m['verdict']}")
         lines += [f"  {k}: brier {x['error']} on {x['n']} rows" for k, x in sides.items() if x["n"]]
+    return "\n".join(lines) + "\n"
+
+
+def _factors(seed: str) -> dict[str, Any]:
+    from .factors import freeze, run_study
+    from .synthetic import factor_history
+
+    h = factor_history(seed)
+    d = h["data"]
+    study = freeze(h["plan"], manifest=d["manifest"], cohort=d["cohort"], times=d["times"], until=d["until"])
+    return run_study(d, study, frozen_digest=study["digest"])
+
+
+def _factor_text(r: dict[str, Any]) -> str:
+    lines = [r["notice"], f"{r['id']}, {r['tests']} factors tried, {len(r['dropped'])} of them dropped, digest {r['digest'][:12]}", ""]
+    for name, f in r["factors"].items():
+        if "mean" not in f:
+            lines.append(f"{name}: {f['verdict']}, {f['dates']} dates")
+            continue
+        i = f["interval"]
+        lines.append(f"{name}: {f['verdict']}, mean rank relation {f['mean']} ({i['low']} to {i['high']}), corrected chance {f['corrected_chance']}")
+        lines.append(f"  the others explain {f['explained_by_the_others']} of it; beyond the last outcome {f['beyond_the_last_outcome']}")
+        if "fewer_entities" in f:
+            lines.append(f"  lost at {f['fewer_entities']['lost_at']} entities" if f["fewer_entities"]["lost_at"] else "  still shown on the smallest part")
     return "\n".join(lines) + "\n"

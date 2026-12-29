@@ -292,8 +292,18 @@ fn a_seizure_names_only_the_releases_that_were_read() {
     let a = run("lending.aave.seizure", q.clone()).unwrap();
     assert_eq!((&a.result["outcome"], &a.result["repaid"], &a.result["seized"]), (&json!("liquidated"), &json!("7500000000"), &json!("3937500000000000000")));
     let read: Vec<&str> = a.receipt["method"]["sources"].as_array().unwrap().iter().map(|s| s["release"].as_str().unwrap()).collect();
-    assert_eq!(read, ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6"]);
-    assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.7"))).unwrap_err(), "unsupported_release");
+    assert_eq!(read, ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6", "aave-v3.7"]);
+    assert_eq!(a.receipt["method"]["version"], "2");
+
+    let new_release = put(q.clone(), "release", json!("aave-v3.7"));
+    assert_eq!(result("lending.aave.seizure", new_release.clone())["repaid"], "7500000000");
+    let old_version = put(call("lending.aave.seizure", new_release.clone()), "method_version", json!("1"));
+    assert_eq!(ask(&old_version).unwrap_err(), "method_version_unknown");
+
+    let old_observation = put(call("lending.aave.seizure", new_release), "evidence.0.observed_at", json!("2025-12-31T22:59:59Z"));
+    let withheld = ask(&old_observation).unwrap();
+    assert_eq!((withheld.state, withheld.reason), ("abstained", Some("evidence_stale")));
+    assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.8"))).unwrap_err(), "unsupported_rounding_profile");
     abstains("lending.aave.seizure", put(q, "debt.price", Value::Null), "missing_price");
 }
 
@@ -319,7 +329,8 @@ fn a_reserve_has_the_rates_of_its_curve() {
     let r = result("lending.aave.rates", q.clone());
     // 1 + 4 * 40/80 = 3 percent. Suppliers are owed 200, so they get 3 * 0.2 * 0.9 = 0.54 percent.
     assert_eq!((&r["borrow_rate"], &r["supply_rate"]), (&json!("30000000000000000000000000"), &json!("5400000000000000000000000")));
-    assert_eq!(run("lending.aave.rates", put(q.clone(), "release", json!("aave-v3.7"))).unwrap_err(), "unsupported_release");
+    assert_eq!(result("lending.aave.rates", put(q.clone(), "release", json!("aave-v3.7"))), r);
+    assert_eq!(run("lending.aave.rates", put(q.clone(), "release", json!("aave-v3.8"))).unwrap_err(), "unsupported_rounding_profile");
     abstains("lending.aave.rates", put(q.clone(), "total_debt", json!(format!("1{}", "0".repeat(77)))), "u256_overflow");
     assert_eq!(run("lending.aave.rates", put(q, "curve.kink", json!(1))).unwrap_err(), "input_malformed");
 }

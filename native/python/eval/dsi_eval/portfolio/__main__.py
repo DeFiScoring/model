@@ -56,7 +56,7 @@ def _parser() -> argparse.ArgumentParser:
     judged = commands.add_parser("judge", help="judge runs against a registered plan")
     judged.add_argument("--plan", type=Path, required=True)
     judged.add_argument("--now", required=True)
-    judged.add_argument("--extra", type=Path, help="JSON object with scan, development_digest, reproduction and conduct")
+    judged.add_argument("--extra", type=Path, help="JSON object with scan, development_digest, reproduction, conduct and profiles")
     judged.add_argument("runs", nargs="+", type=Path)
     return parser
 
@@ -106,7 +106,7 @@ def _run(args: argparse.Namespace) -> tuple[Json, str]:
         return found, "ok" if all(g["status"] == "pass" for g in found["gates"]) else "failed"
     extra = loads(args.extra.read_bytes()) if args.extra else {}
     runs = [loads(p.read_bytes()) for p in args.runs]
-    given = {k: v for k in ("scan", "development_digest", "reproduction", "conduct") if (v := own(extra, k))}
+    given = {k: v for k in ("scan", "development_digest", "reproduction", "conduct", "profiles") if (v := own(extra, k))}
     verdict = judge(loads(args.plan.read_bytes()), runs, load(), ledger=ledger(), now=args.now, **given)
     if verdict["status"] == "refused":
         return verdict, "refused"

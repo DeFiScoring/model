@@ -3,18 +3,19 @@
 //! The borrow rate rises along one slope up to the optimal usage and along a second one above it. Suppliers get the part of
 //! it that is really lent out, without the reserve factor. A deficit counts among what suppliers are owed, so it lowers
 //! their rate and not that of borrowers. Every step rounds half up. The curve is written from this arithmetic, which is the
-//! same in v3.3 to v3.6, and no contract code is copied. The curve of v3.7 was not read.
+//! same in v3.3 to v3.7, and no contract code is copied.
 //!
 //! A reserve of v3.3 without virtual accounting, which was GHO, pays no supply rate and always costs the base rate. It is no
 //! reserve of this kind and has no answer here.
 use crate::release::aave;
-use crate::seizure::RELEASES;
 use crate::u256::{BPS, Direction::HalfUp, RAY, U256, mul_div};
 use dsi_replay::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 /// Name of the calculation.
-pub const METHOD: &str = "aave-rates/1";
+pub const METHOD: &str = "aave-rates/2";
+/// The releases whose interest-rate curves were checked.
+pub const RELEASES: [&str; 5] = ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6", "aave-v3.7"];
 /// One basis point with 27 decimals.
 const BPS_RAY: U256 = U256::new(100_000_000_000_000_000_000_000);
 /// The highest rate that a reserve accepts, 1000 percent.

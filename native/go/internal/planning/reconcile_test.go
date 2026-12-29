@@ -145,6 +145,20 @@ func TestTextCannotHideWork(t *testing.T) {
 	same(t, "code and comments", []any{s.Issues[1].Parsed.DependsOn, s.Issues[1].Parsed.Relations}, []any{[]int{}, []int{}})
 }
 
+func TestAnUnlinkedPullCitesTheActualOverlappingScope(t *testing.T) {
+	body := "Owned paths · `src/first/`, `src/second/`\n\n" + issueBody(1)
+	p := aPull(12, obj{"files": pageOfItems(obj{"filename": "src/second/worker.go", "status": "modified"})})
+	s := backlog(t, issues(withBody(1, body)), issues(p))
+	for _, f := range kinds(&reconciled(t, s, nil).Report, "existing_pull_request") {
+		if f.Reason == "unlinked_pull_request_changes_owned_paths" {
+			span := f.Evidence[1].GitHub
+			same(t, "cited scope", unitSlice(s.issue(1).Body, span.Start, span.End), "src/second/")
+			return
+		}
+	}
+	t.Fatal("an overlapping pull request was missed")
+}
+
 func TestGraphsHandleSelfLoopsLongChainsAndSeparateCycles(t *testing.T) {
 	same(t, "cycles", cycles([]node[int]{{1, []int{1}}, {2, []int{3}}, {3, []int{2}}, {4, []int{3}}}, byIssue), [][]int{{1}, {2, 3}})
 	chain := make([]node[int], 20000)

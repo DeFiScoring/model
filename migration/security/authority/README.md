@@ -78,6 +78,16 @@ A session ends when the key that opened it expires or is withdrawn, or when a ne
 
 `op_key` is the digest of `operation`, `audience`, `task_id`, `repo`, `revision`, `input_digest` and `patch_digest`. It does not name the reviewer, so two reviews of one patch share it unless `input_digest` differs. Keep the `op_key` of each started operation: `operation.reconcile` needs it.
 
+## Local model approvals
+
+`model_admit` accepts `local_trial`. `model_qualify` accepts `specialist_qualification`. Both are host operations in the `models` audience. The trust policy must explicitly enable the operation, purpose, issuer audience and human reviewer roles. The shipped authority still accepts only test trust identities.
+
+Both request digests cover the same canonical statement and `patch_digest` is null. For model operations the signed authorization also contains `authors`, including the builders and evaluators identified by the operator. Additional authors discovered by the ledger still participate in the conflict check. The host must confirm the ticket before completion, even if the caller omits the request to confirm. Standing ends with the approval, key, policy permission or a withdrawal. The operator can revoke a statement by its `record-digest`.
+
+The Python registry checks the manifest, exact task and approved evaluation receipts before a qualification can be used. The ledger records the signed local decision and supplies current standing. Model operations grant no publishing, scoring, hosting or deployment permission.
+
+Run `cargo test --locked -p dsi-policy -p dsi-authority` from `native/rust`. The `measure` example accepts a `models` argument to time 24 signed synthetic decisions and check that the ledger gained exactly 24 effects. Remove the two trust policy operation entries to disable new and standing model approvals while preserving the audit history.
+
 Rust owns the write lease. The Go scheduler keeps the waiting line and the worktree, and asks `lease.accept` immediately before it takes output over.
 
 ## Steps on GitHub

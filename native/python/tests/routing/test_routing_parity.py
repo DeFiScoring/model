@@ -13,6 +13,8 @@ from legacy import legacy, needs_legacy
 from routing.routing_support import AT, DEV, LATER, POLICY, Q27, Q35, D, approval, stub, transfer
 from routing.test_compare import ARMS, pairs
 
+from dsi_intelligence.core.cancel import CancelToken
+from dsi_intelligence.core.canonical import sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.routing.compare import compare_arms, recommend, rollback_reason, sign_test
 from dsi_intelligence.routing.hosted import consent_subject, create_hosted, payload_problems
@@ -90,13 +92,14 @@ say(out);
 """
 
 
-def test_every_ladder_and_what_it_used() -> None:
-    good = {"digest": D, "qualification_version": 2, "revoked": False, "max_context_tokens": 32768, "required_bytes": 100}
+def test_every_ladder_and_what_it_used(monkeypatch) -> None:
+    monkeypatch.setattr("dsi_intelligence.routing.ladder.deadline_in", lambda _: SimpleNamespace(signal=CancelToken(), clear=lambda: None))
+    good = { "qualification_version": 2, "revoked": False, "max_context_tokens": 32768, "required_bytes": 100}
     cases = []
     for _ in range(2500):
         kind = R.choice(["code", "lookup", "reasoning", "research"])
         q = {"evidence_ref": "e", "expires_at": LATER}
-        registry = [{**good, "candidate": c, "model_id": c, "cost_per_accepted_micros": i, "qualified": {k: q for k in ("code", "reasoning", "research", "independent_review")}} for i, c in enumerate(R.sample([Q27, Q35, DEV], R.randrange(4)))]
+        registry = [{**good, "candidate": c, "model_id": c, "digest": sha256(c), "cost_per_accepted_micros": i, "qualified": {k: q for k in ("code", "reasoning", "research", "independent_review")}} for i, c in enumerate(R.sample([Q27, Q35, DEV], R.randrange(4)))]
         steps: list[Any] = []
         for _ in range(4):
             step = {"status": R.choice(["answered", "answered", "abstained", "failed", "agreed", "objected", "unsure"]), "output": "x", "tokens": some(R.choice([0, 100, 400]), None, -1, 1.5, "1", 5000), "wall_ms": some(10, None, -1, "1", 5000, 0.5)}
@@ -141,8 +144,36 @@ def test_every_ladder_and_what_it_used() -> None:
             x["ok"] = {k: v for k, v in x["ok"].items() if v is not None}
         return x
 
+    def with_dispatch_boundaries(w: dict[str, Any], c: dict[str, Any]) -> dict[str, Any]:
+        if "ok" not in w:
+            return w
+        base, limits = w["ok"], c["o"]
+        used = {"tokens": 0, "wall_ms": 0}
+        review = limits.get("review_tokens", 0) if limits.get("needs_review") else 0
+        steps = []
+
+        def stopped(reason: str) -> dict[str, Any]:
+            return {"ok": {**base, "outcome": "abstained", "reason": reason, "review": None, "output": None, "used": used, "steps": steps},
+                    "calls": w["calls"][:len(steps)]}
+
+        for step in base["steps"]:
+            allowed = {"tool": 0, "model": limits["step_tokens"], "review": review}[step["kind"]]
+            reserved = allowed + (review if step["kind"] == "model" else 0)
+            if used["tokens"] + reserved > base["budget"]["tokens"]:
+                return stopped("budget_exhausted")
+            steps.append(step)
+            for k in used:
+                used[k] += step[k]
+            if ((step["kind"] != "tool" and step["tokens"] > allowed)
+                    or any(used[k] > base["budget"][k] for k in used)):
+                return stopped("budget_exceeded")
+            if base["budget"]["wall_ms"] - used["wall_ms"] < 1:
+                return stopped("budget_exhausted")
+        return w
+
     want = node(CLIMB, {"policy": POLICY, "at": AT, "cases": cases})
-    differ = [(c, g, w) for c, g, w in zip(cases, map(plain, asyncio.run(every())), map(plain, want), strict=True) if g != w]
+    expected = [plain(with_dispatch_boundaries(w, c)) for w, c in zip(want, cases, strict=True)]
+    differ = [(c, g, w) for c, g, w in zip(cases, map(plain, asyncio.run(every())), expected, strict=True) if g != w]
     assert differ == [], f"{len(differ)} differ, first: {differ[:2]}"
     assert len({w["ok"]["reason"] for w in want if "ok" in w}) >= 9
 

@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from model_registry.registry_support import AT as SHELF_AT
 from model_registry.registry_support import Shelf, model_authority
-from readiness.readiness_support import AT, CASES, FIXTURES, case, corpus, d, evaluation, model, raws, ready, scope, seal, status, trial
+from readiness.readiness_support import AT, CASES, FIXTURES, TASK, case, corpus, d, evaluation, model, raws, ready, scope, seal, status, trial
 
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
@@ -84,7 +84,7 @@ def test_without_any_summary_the_report_is_empty_and_without_a_status_the_model_
     assert (r["state"], gate(r, "model"), r["trial"], r["identity"]) == ("unavailable", ("unavailable", "no_model_status"), None, None)
     assert gate(row({"scope": scope(model=None), "status": status()}), "model") == ("unavailable", "no_model_named")
     [s] = of(status(model()))["specialists"]
-    assert (s["specialist"], s["tasks"], gate(s, "corpus")) == ("invented-model", ["triage"], ("unavailable", "no_corpus_named")), "no scope: every model"
+    assert (s["specialist"], s["tasks"], gate(s, "corpus")) == ("invented-model", [TASK], ("unavailable", "no_corpus_named")), "no scope: every model"
 
 
 def test_nothing_invented_counts_as_real() -> None:
@@ -107,7 +107,7 @@ def test_an_arm_that_never_ran_is_no_stand_in_and_has_no_numbers() -> None:
 
 def test_a_trial_cannot_qualify_itself() -> None:
     m = model()
-    m["qualifications"]["triage"]["evidence"] = [digest(trial())]
+    m["qualifications"][TASK]["evidence"] = [digest(trial())]
     r = row({**ready(), "status": status(m)})
     assert (r["state"], gate(r, "review")) == ("trial_complete", ("blocked", "review_without_evaluation"))
     x = ready()
@@ -115,6 +115,27 @@ def test_a_trial_cannot_qualify_itself() -> None:
     assert row(x)["state"] == "trial_complete"
     r = row({**ready(), "evaluation": evaluation(verdict="defer", open=["not_reproduced"])})
     assert (gate(r, "evaluation"), gate(r, "review")) == (("blocked", "verdict_defer"), ("blocked", "review_without_evaluation"))
+
+
+def test_newer_comparable_stop_is_not_hidden_by_previously_signed_pass() -> None:
+    x = ready()
+    recent = seal({**x["evaluation"], "verdict": "stop", "measured_at": "2026-12-24T00:00:00Z"})
+    r = row({**x, "new_evaluation": recent})
+    assert r["evaluation"]["verdict"] == "stop"
+    assert r["state"] != "independently_reviewed"
+
+
+def test_other_capability_cannot_qualify_a_task_even_when_the_approval_names_it() -> None:
+    x = ready()
+    x["evaluation"] = seal({**x["evaluation"], "capability": "retrieval"})
+    row_model = x["status"]["models"][0]
+    row_model["qualifications"][next(iter(row_model["qualifications"]))]["evidence"] = [digest(x["evaluation"])]
+    assert row(x)["state"] != "independently_reviewed"
+
+
+def test_a_scope_label_cannot_display_one_specialists_review_as_anothers() -> None:
+    r = row({**ready(), "scope": scope(id="risk-explanation")})
+    assert gate(r, "review") == ("blocked", "specialist_profile_mismatch") and not r["approved"]
 
 
 @pytest.mark.parametrize(("change", "reason"), [
@@ -150,7 +171,7 @@ def test_a_withdrawal_or_an_end_changes_the_next_report() -> None:
         (["admission_expired", "profile_withdrawn"], ("revoked", "profile_withdrawn")),
     ):
         assert gate(row({**x, "status": status(model(run_refusals=refusals))}), "admission") == wanted
-    m = model(qualifications={}, qualification_refusals={"triage": ["weights:not_verified", "revoked"]}, run_refusals=["weights:not_verified"])
+    m = model(qualifications={}, qualification_refusals={TASK: ["weights:not_verified", "revoked"]}, run_refusals=["weights:not_verified"])
     r = row({**x, "status": status(m)})
     assert (gate(r, "files"), gate(r, "review"), r["state"]) == (("unavailable", "files_not_verified"), ("revoked", "revoked"), "revoked")
     assert gate(row({**x, "status": status(model(run_refusals=["weights:size_differs"]))}), "files") == ("blocked", "weights:size_differs")
@@ -159,7 +180,7 @@ def test_a_withdrawal_or_an_end_changes_the_next_report() -> None:
 
 
 def test_every_task_needs_its_own_review() -> None:
-    r = row({**ready(), "scope": scope(tasks=["triage", "extract"])})
+    r = row({**ready(), "scope": scope(tasks=[TASK, "extract"])})
     assert (r["state"], gate(r, "review")) == ("trial_complete", ("blocked", "not_qualified_for_task"))
 
 
@@ -225,7 +246,7 @@ def test_open_reasons_lose_everything_behind_the_first_word() -> None:
 
 def test_the_text_says_what_the_report_says() -> None:
     text = render(of(*ready().values()))
-    for part in ("invented-triage: independently_reviewed", "trial  completed, real, 7 days old, peak memory 2500000000 bytes", "accepted 90 of 100",
+    for part in ("protocol-intelligence: independently_reviewed", "trial  completed, real, 7 days old, peak memory 2500000000 bytes", "accepted 90 of 100",
                  "1 at once: p50 700 ms, p95 900 ms, answered 6 of 6, right 5 of 6", "It ran no model"):
         assert part in text, part
     assert "next   model: model_not_registered (#210)" in render(of(*case("missing-model").values()))
@@ -236,7 +257,11 @@ def test_a_comparison_names_changed_gates_and_compares_only_equal_groups() -> No
     faster = trial(cold_load_ms=1500, finished_at="2026-12-26T00:00:00Z")
     new = of(*{**ready(), "trial": faster, "corpus": corpus(withdrawn=True)}.values(), at=late)
     [c] = compare(old, new)["specialists"]
-    assert (c["old"], c["new"], c["gates"]) == ("independently_reviewed", "revoked", [{"gate": "corpus", "old": "pass", "new": "revoked", "reason": "corpus_withdrawn"}])
+    assert (c["old"], c["new"], c["gates"]) == ("independently_reviewed", "revoked", [
+        {"gate": "corpus", "old": "pass", "new": "revoked", "reason": "corpus_withdrawn"},
+        {"gate": "evaluation", "old": "pass", "new": "blocked", "reason": "corpus_without_current_rights"},
+        {"gate": "review", "old": "pass", "new": "blocked", "reason": "review_without_evaluation"},
+    ])
     assert c["trial"]["comparable"] and c["trial"]["numbers"]["cold_load_ms"] == {"old": 2000, "new": 1500, "change": -500}
     for change, differs in (
         ({"plan": {**trial()["plan"], "repeats": 9}}, "budget"), ({"prompts_digest": d("x")}, "prompts"), ({"synthetic": True}, "synthetic"),
@@ -275,7 +300,7 @@ def test_the_status_of_the_real_registry_is_an_accepted_summary(tmp_path: Path) 
     s.sign(world, "admission", s.admission())
     s.sign(world, "qualification", s.qualification())
     st = s.open(world).status(SHELF_AT)
-    r = of(scope(id="t", model=s.profile["id"]), st, at=SHELF_AT)["specialists"][0]
+    r = of(scope(model=s.profile["id"]), st, at=SHELF_AT)["specialists"][0]
     assert (gate(r, "admission")[0], r["admitted_until"], gate(r, "review")) == ("pass", "2027-03-01T00:00:00Z", ("blocked", "review_without_evaluation"))
     s.withdrawn.append(s.id)
     [r] = of(s.open(world).status(SHELF_AT), at=SHELF_AT)["specialists"]

@@ -119,6 +119,8 @@ class Router:
     def _model_gate(self, m: dict[str, Any], task: dict[str, Any], now: int, budget_bytes: Any) -> str | None:
         q = (m.get("qualified") or {}).get(task["kind"]) or {}
         expires = utc_ms(q.get("expires_at"))
+        if task.get("author_model_id") == m["model_id"]:
+            return "same_model_as_author"
         if m.get("revoked") is not False:
             return "revoked"
         if not is_digest(m.get("digest")):

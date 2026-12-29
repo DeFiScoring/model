@@ -20,7 +20,8 @@ import math
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -38,6 +39,7 @@ from ..telemetry.kill_switch import read_switch, watch_switch
 from .errors import FROM_RUNTIME, InferenceError, failure, from_scheduler
 from .grants import OPERATION, Grant, request_grant
 from .ports import LOCAL, AnyOf, deadline_in, ended, now_ms, start, value_of
+from .prompt_budget import PromptCounter, PromptPlan, measure
 from .scope import Scope, new_scope, run_in_scope, scoped
 from .structured import schema_problems, validate_against
 
@@ -140,6 +142,10 @@ class _Job:
         self.reservation: str | None = None
         self.structured_mode: str | None = None
         self.began: float | None = None
+        self.plan: PromptPlan | None = None
+        self.charged: int | None = None
+        self.count_mismatch = False
+        self.before_dispatch: Callable[[], str | None] | None = None
         self.finished = self.settled = False
 
     def stop(self, code: str, detail: str | None = None) -> NoReturn:
@@ -168,13 +174,14 @@ class _Job:
         if self.result:
             return self.result["usage"]["prompt_tokens"] + self.result["usage"]["output_tokens"]
         used_in, used_out = _count(self.evidence().get("tokens_in")), _count(self.evidence().get("tokens_out"))
-        return self.need.max_tokens if used_in is None or used_out is None else used_in + used_out
+        actual = self.need.max_tokens if used_in is None or used_out is None else used_in + used_out
+        return max(self.need.max_tokens, actual) if self.count_mismatch else actual
 
 
 class _Limit:
     """One deadline for a whole request, so no step before or after the scheduler can outlast it."""
 
-    def __init__(self, stop_all: CancelToken, timeout_ms: int, caller: CancelToken) -> None:
+    def __init__(self, stop_all: CancelToken, timeout_ms: float, caller: CancelToken) -> None:
         self._stop_all, self._caller, self._deadline = stop_all, caller, deadline_in(timeout_ms)
         self.signal = AnyOf(stop_all, self._deadline.signal, caller)
 
@@ -196,7 +203,7 @@ class Gateway:
     def __init__(
         self, *, upstream: Any, providers: Sequence[Any], models: Sequence[dict[str, Any]], registry: Sequence[dict[str, Any]], hardware: dict[str, Any] | None,
         limits: dict[str, int], policy: Any, broker: Any, meter: Any, authorize_model: Callable[[str, str], Any], switch_file: str | Path | None,
-        grant_poll_ms: float, now: Callable[[], float], clock: Callable[[], float],
+        grant_poll_ms: float, now: Callable[[], float], clock: Callable[[], float], prompt_counters: Mapping[str, PromptCounter] | None,
     ) -> None:
         if meter is None:
             raise ValueError("a meter is required")
@@ -208,6 +215,7 @@ class Gateway:
             if b is not None and b.get("digest") != r.get("digest"):
                 raise InferenceError("backend_identity_mismatch", "registry and binding name different model bytes")
         self._providers = {p.id: p for p in providers}
+        self._counters = dict(prompt_counters or {})
         ordered = sorted(self._bindings.values(), key=lambda b: u16(b["model_id"]))
         self._tool = {"name": OPERATION["tool"], "version": "1", "digest": digest(ordered)}
         self._upstream, self._limits, self._broker, self._meter = upstream, limits, broker, meter
@@ -365,10 +373,12 @@ class Gateway:
             return await self._dispatch(job, grant, max_tokens, signal)
         finally:
             used = None
-            if job.began is not None:
+            if job.began is not None and job.scope is not None and job.scope.dispatched:
                 used = {"calls": 1, "bytes": job.need.bytes, "tokens": job.tokens_used(), "wall_ms": math.ceil(self._now() - job.began)}
             try:
-                await grant.settle(used)
+                confirmed = await grant.settle(used)
+                if not confirmed and job.result is not None and job.failure is None:
+                    job.stop("policy_denied", "grant_settlement_failed")
             finally:
                 job.finished = True
                 # Before settlement the meter still needs the memory held. _settle() releases it.
@@ -377,8 +387,11 @@ class Gateway:
 
     async def _dispatch(self, job: _Job, grant: Grant, max_tokens: int, signal: CancelToken) -> dict[str, Any]:
         provider = job.binding["provider"]
-        if "schema" in job.request:
+        if "schema" in job.request and job.plan is None:
             await self._learn_features(provider, signal)
+        # A counted schema always uses the same native wire format. Runtime checks live capabilities before sending it.
+        native = "schema" in job.request and (job.plan is not None or "json-output" in self._features.get(provider, ()))
+        call = self._call(job.binding, job.request, job.context_tokens, native)
         await self._embeddings_leave_room(signal)
         # Nothing may be reserved for a caller that has already left: nobody would settle it.
         if signal.cancelled:
@@ -400,10 +413,26 @@ class Gateway:
 
         unwatch, either = grant.watch(on_lost), AnyOf(signal, lost)
         try:
-            native = "schema" in job.request and "json-output" in self._features.get(provider, ())
             job.structured_mode = None if "schema" not in job.request else "backend-constrained" if native else "checked-after"
-            job.scope = scope = new_scope(schema=job.request["schema"] if native else None, on_text=job.preview(signal, lost))
-            call = self._call(job, max_tokens, native)
+            def recheck() -> str | None:
+                if either.cancelled:
+                    return "dispatch_cancelled"
+                if self._switch_file is not None and read_switch(self._switch_file) != "enabled":
+                    return "kill_switch"
+                if job.plan is not None:
+                    current = measure(self._counters.get(job.model_id), job.binding, self._providers[provider], call, job.request.get("schema"))
+                    if current != job.plan:
+                        raise InferenceError("context_exceeded", "prompt_plan_changed")
+                return job.before_dispatch() if job.before_dispatch is not None else None
+
+            job.scope = scope = new_scope(
+                schema=job.request["schema"] if native else None, on_text=job.preview(signal, lost), before_dispatch=recheck,
+                payload_digest=job.plan.payload_digest if job.plan is not None else None,
+            )
+            if max_tokens != call["max_output_tokens"]:
+                if job.plan is not None:
+                    job.stop("context_exceeded", "prompt_plan_changed")
+                call["max_output_tokens"] = max_tokens
             job.began = self._now()
             out = await run_in_scope(scope, lambda: self._runtime.generate(call, signal=either))
             if scope.work is not None:
@@ -420,19 +449,27 @@ class Gateway:
         usage = job.result["usage"]
         return {"text": job.result["text"], "tokens_in": usage["prompt_tokens"], "tokens_out": usage["output_tokens"]}
 
-    def _call(self, job: _Job, max_tokens: int, native: bool) -> dict[str, Any]:
-        r = job.request
+    @staticmethod
+    def _call(binding: Mapping[str, Any], r: Mapping[str, Any], context: int, native: bool) -> dict[str, Any]:
         temperature = r.get("temperature")
         call = {
-            "provider": job.binding["provider"], "model": job.model_id, "messages": r["messages"], "max_output_tokens": max_tokens,
-            "context_tokens": job.context_tokens, "temperature": 0 if temperature is None else temperature,
-            "response_format": "json" if native else "text", "deadline_ms": job.need.timeout_ms,
+            "provider": binding["provider"], "model": binding["model_id"], "messages": r["messages"], "max_output_tokens": r["max_output_tokens"],
+            "context_tokens": context, "temperature": 0 if temperature is None else temperature,
+            "response_format": "json" if native else "text", "deadline_ms": r.get("timeout_ms") or 120_000,
         }
         if "seed" in r:
             call["seed"] = r["seed"]
         if r.get("stop"):
             call["stop"] = r["stop"]
         return call
+
+    def count_prompt(self, model_id: str | None, request: dict[str, Any]) -> PromptPlan:
+        """Plan an exact model using the same provider payload as dispatch. Hard mode requires native schema support."""
+        binding = self._bindings.get(model_id)
+        if binding is None:
+            raise InferenceError("model_not_approved", "prompt_requires_exact_model")
+        call = self._call(binding, request, 0, "schema" in request)
+        return measure(self._counters.get(model_id), binding, self._providers[binding["provider"]], call, request.get("schema"))
 
     async def _learn_features(self, provider: str, signal: CancelToken) -> None:
         """An unreachable backend is asked again next time."""
@@ -472,12 +509,18 @@ class Gateway:
     def _check_counts(job: _Job, result: dict[str, Any]) -> None:
         """A count that is too low for the bytes is wrong, and the work is charged in full."""
         usage = result["usage"]
-        if usage["output_tokens"] * _MAX_TOKEN_BYTES < len(utf8(result["text"])) or usage["prompt_tokens"] * _MAX_TOKEN_BYTES < job.need.bytes:
+        too_little_output = usage["output_tokens"] * _MAX_TOKEN_BYTES < len(utf8(result["text"]))
+        if too_little_output or (job.plan is None and usage["prompt_tokens"] * _MAX_TOKEN_BYTES < job.need.bytes):
             job.scope.evidence.update(tokens_in=None, tokens_out=None)
             job.stop("backend_error", "token_counts_too_low")
+        if job.plan is not None and usage["prompt_tokens"] != job.plan.prompt_tokens:
+            job.count_mismatch = True
+            job.scope.evidence.update(tokens_in=usage["prompt_tokens"], tokens_out=usage["output_tokens"])
+            job.stop("backend_error", "prompt_token_mismatch")
 
     async def submit(
-        self, task: dict[str, Any], request: dict[str, Any], *, signal: CancelToken | None = None, on_text: Callable[[str], object] | None = None
+        self, task: dict[str, Any], request: dict[str, Any], *, signal: CancelToken | None = None, on_text: Callable[[str], object] | None = None,
+        token_budget: int | None = None, report_attempt: bool = False, before_dispatch: Callable[[], str | None] | None = None,
     ) -> dict[str, Any]:
         """Runs one request on one local model. Every expected failure is a result with a typed error, never an exception.
 
@@ -486,9 +529,12 @@ class Gateway:
         on_text(text) gets the pieces as they arrive. They are a preview: nothing has checked them, and the request can still
         fail. It is refused together with a schema, because half a document cannot be checked. Nothing arrives after a stop.
         """
-        return await self._own(lambda own: self._submit(task, request, own, on_text), signal)
+        return await self._own(lambda own: self._submit(task, request, own, on_text, token_budget, report_attempt, before_dispatch), signal)
 
-    async def _submit(self, task: Any, request: Any, signal: CancelToken, on_text: Any) -> dict[str, Any]:
+    async def _submit(
+        self, task: Any, request: Any, signal: CancelToken, on_text: Any, token_budget: int | None, report_attempt: bool,
+        before_dispatch: Callable[[], str | None] | None,
+    ) -> dict[str, Any]:
         t0 = self._now()
 
         def done(error: dict[str, Any], job: _Job | None = None) -> dict[str, Any]:
@@ -496,6 +542,7 @@ class Gateway:
             return {
                 **_refused(error), "task_id": of.get("task_id"), "attempt": of.get("attempt"), "model_id": job.model_id if job else None,
                 "tool_proposals": job.evidence().get("tool_proposals", []) if job else [],
+                **({"accounting": self._accounting(job)} if report_attempt or token_budget is not None else {}),
             }
 
         bad = _request_problem(request) or (None if _task_ok(task) else failure("invalid_request", "task"))
@@ -510,7 +557,7 @@ class Gateway:
             return done(failure("cancelled"))
         # Copies, so that nobody can change a request after it was checked.
         messages = [{"role": m["role"], "content": m["content"]} for m in request["messages"]]
-        req = {**request, "messages": messages}
+        req = {**deepcopy(request), "messages": messages}
         try:
             request_digest = digest(req)
         except (TypeError, ValueError, RecursionError):
@@ -521,8 +568,23 @@ class Gateway:
         if not is_int(timeout_ms, 1):
             return done(failure("invalid_request", "timeout_ms"))
         context_tokens = estimate_context(messages)
-        need = _Need(_content_bytes(messages), digest(messages), context_tokens + request["max_output_tokens"], timeout_ms)
-        limit = _Limit(self._stop_all, timeout_ms, signal)
+        plan = None
+        if token_budget is not None:
+            if not is_int(token_budget, 1):
+                return done(failure("invalid_request", "token_budget"))
+            try:
+                plan = self.count_prompt(task.get("model_id"), req)
+            except InferenceError as e:
+                return done(failure(e.code, e.detail or None))
+            if plan.total > token_budget:
+                return done(failure("context_exceeded", "complete_prompt_over_budget"))
+            context_tokens = plan.prompt_tokens
+        bytes_in, input_digest = (plan.payload_bytes, plan.payload_digest) if plan else (_content_bytes(messages), digest(messages))
+        need = _Need(bytes_in, input_digest, context_tokens + req["max_output_tokens"], timeout_ms)
+        remaining = timeout_ms - (self._now() - t0) if plan is not None else timeout_ms
+        if remaining <= 0:
+            return done(failure("timeout"))
+        limit = _Limit(self._stop_all, remaining, signal)
         try:
             # A first check, so that work which policy forbids never waits in the queue. Its grant goes back unused.
             first = await self._authorize_in(limit.signal, task, need)
@@ -530,15 +592,19 @@ class Gateway:
                 return done(failure(limit.why()))
             if first[0] is not None:
                 return done(first[0])
-            await first[1].settle()
+            if not await first[1].settle():
+                return done(failure("policy_denied", "grant_settlement_failed"))
             job = _Job(task, req, need, context_tokens, on_text)
+            job.plan = plan
+            job.before_dispatch = before_dispatch
             s = await self._schedule(job, limit)
             error, parsed = self._judge(job, s)
             if not self._settle(job, s, error):
                 error = failure("meter_unavailable")
             if error is not None:
                 return done(error, job)
-            return self._success(job, s, parsed, request_digest, t0)
+            result = self._success(job, s, parsed, request_digest, t0)
+            return {**result, **({"accounting": self._accounting(job)} if report_attempt or plan is not None else {})}
         finally:
             limit.clear()
 
@@ -597,6 +663,16 @@ class Gateway:
             },
         }
 
+    @staticmethod
+    def _accounting(job: _Job | None) -> dict[str, Any]:
+        dispatched = job is not None and job.scope is not None and job.scope.dispatched
+        return {
+            "dispatched": dispatched, "tokens_charged": job.charged if dispatched else 0,
+            "prompt_tokens": job.context_tokens if job else None, "output_reserved": job.request["max_output_tokens"] if job else None,
+            "basis": None if job is None else "measured" if job.plan else "estimated",
+            "payload_digest": job.plan.payload_digest if job and job.plan else None,
+        }
+
     def _settle(self, job: _Job, s: dict[str, Any], error: dict[str, Any] | None) -> bool:
         """False when the use could not be recorded."""
         if job.reservation is None:
@@ -604,14 +680,18 @@ class Gateway:
         ev, completed = job.evidence(), s["outcome"] == "completed"
         code = error["code"] if error else None
         try:
-            self._meter.settle(
+            settled = self._meter.settle(
                 job.reservation, outcome="completed" if error is None else code if code in _STOPS else "failed", error_code=code,
                 tokens_in=s["tokens_in"] if completed else _count(ev.get("tokens_in")),
                 tokens_out=s["tokens_out"] if completed else _count(ev.get("tokens_out")),
                 dispatched=job.scope is not None and job.scope.dispatched, wall_ms=_measure(s["run_ms"]) or 0, queue_ms=_measure(s["queued_ms"]),
                 ttft_ms=_measure(ev.get("ttft_ms")), decode_ms=_measure(ev.get("decode_ms")), memory_held=not job.finished,
                 synthetic=job.binding is not None and job.binding.get("synthetic") is True,
+                reserve_on_mismatch=job.count_mismatch,
             )
+            if not settled["ok"]:
+                return False
+            job.charged = settled.get("tokens_charged")
             job.settled = True
             if job.finished:
                 self._meter.release_memory(job.reservation)
@@ -740,7 +820,7 @@ def create_gateway(
     *, upstream: Any, providers: Sequence[Any], models: Sequence[dict[str, Any]], registry: Sequence[dict[str, Any]] = (),
     hardware: dict[str, Any] | None = None, limits: dict[str, int] | None = None, policy: Any = None, broker: Any = DENY_BROKER, meter: Any = None,
     authorize_model: Callable[[str, str], Any] = lambda _provider, _model: False, switch_file: str | Path | None = None, grant_poll_ms: float = 250,
-    now: Callable[[], float] = now_ms, clock: Callable[[], float] = lambda: time.time() * 1000,
+    now: Callable[[], float] = now_ms, clock: Callable[[], float] = lambda: time.time() * 1000, prompt_counters: Mapping[str, PromptCounter] | None = None,
 ) -> Gateway:
     """models: [{model_id, provider, digest, synthetic?, shared_bytes, own_bytes_per_token, template_sha256?, tokenizer_sha256?}]
 
@@ -748,5 +828,5 @@ def create_gateway(
     """
     return Gateway(
         upstream=upstream, providers=providers, models=models, registry=registry, hardware=hardware, limits=limits, policy=policy, broker=broker, meter=meter,
-        authorize_model=authorize_model, switch_file=switch_file, grant_poll_ms=grant_poll_ms, now=now, clock=clock,
+        authorize_model=authorize_model, switch_file=switch_file, grant_poll_ms=grant_poll_ms, now=now, clock=clock, prompt_counters=prompt_counters,
     )

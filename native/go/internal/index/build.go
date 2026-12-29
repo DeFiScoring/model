@@ -45,6 +45,24 @@ type collected struct {
 	parsed   int
 }
 
+type goBlob struct {
+	oid, role   string
+	conditional bool
+}
+
+func reusableGo(previous *Built) map[goBlob]*Facts {
+	if previous == nil {
+		return nil
+	}
+	byBlob := map[goBlob]*Facts{}
+	for path, facts := range previous.Facts {
+		if facts != nil && facts.Go != nil {
+			byBlob[goBlob{previous.Index.Files[path].Blob, facts.Role, goFilenameConditional(path)}] = facts
+		}
+	}
+	return byBlob
+}
+
 // collect selects files, and then extracts facts from each blob that the previous index does not already cover.
 func collect(ctx context.Context, repo gitread.Repo, commit string, rules *Rules, reuse *Built, workers int) (*collected, error) {
 	tree, err := repo.ListTree(ctx, commit)
@@ -53,6 +71,7 @@ func collect(ctx context.Context, repo gitread.Repo, commit string, rules *Rules
 	}
 	c := &collected{rules: rules, files: Files{}, excluded: []Excluded{}, facts: FactsByPath{}}
 	var fresh []parseJob
+	oldGo := reusableGo(reuse)
 	held := evalpath.Blobs(tree)
 	for _, e := range tree {
 		why := rules.Excluded(e)
@@ -70,9 +89,15 @@ func collect(ctx context.Context, repo gitread.Repo, commit string, rules *Rules
 		}
 		if reuse != nil && reuse.Facts[e.Path] != nil && reuse.Index.Files[e.Path].Blob == e.OID {
 			c.facts[e.Path] = reuse.Facts[e.Path]
-		} else {
-			fresh = append(fresh, parseJob{path: e.Path, language: string(f.Language), blob: e.OID, bytes: e.Bytes})
+			continue
 		}
+		if f.Language == "go" && oldGo != nil {
+			if previous := oldGo[goBlob{e.OID, RoleOf(e.Path), goFilenameConditional(e.Path)}]; previous != nil {
+				c.facts[e.Path] = previous
+				continue
+			}
+		}
+		fresh = append(fresh, parseJob{path: e.Path, language: string(f.Language), blob: e.OID, bytes: e.Bytes})
 	}
 	c.parsed = len(fresh)
 	facts, err := parseAll(ctx, repo, fresh, workers)
@@ -189,6 +214,9 @@ func assemble(name, commit string, c *collected) (*Built, error) {
 			continue
 		}
 		f.Role, f.Module, f.Errors, f.Tests, f.UnresolvedMemberCalls = OrNull(facts.Role), facts.Module, facts.Errors, len(facts.Tests), facts.UnresolvedMemberCalls
+		if facts.Go != nil {
+			f.Go, f.Module = facts.Go, OrNull(graph.GoPaths[path])
+		}
 		f.MemberCalls = maps.Clone(facts.MemberCalls)
 		for name, n := range graph.OnValues[path] {
 			if f.MemberCalls == nil {

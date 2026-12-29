@@ -27,7 +27,7 @@ use dsi_policy::policy::Policy;
 use dsi_policy::shapes::hash;
 use dsi_policy::shapes::{as_count, has_exact_keys, is_reason, strings};
 use dsi_policy::signing::base64_exact;
-use dsi_policy::trust::Trust;
+use dsi_policy::trust::{Trust, model_purpose};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -261,6 +261,7 @@ struct Row {
     keyid: String,
     assurance: String,
     epoch: i64,
+    ends: i64,
     state: State,
     token_hash: String,
     started_at: i64,
@@ -283,6 +284,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         keyid: r.get("keyid")?,
         assurance: r.get("assurance")?,
         epoch: r.get("epoch")?,
+        ends: r.get("ends")?,
         // The table allows no other state. If one is there all the same, nobody knows what happened.
         state: State::from_text(&state).unwrap_or(State::Unknown),
         token_hash: r.get("token_hash")?,
@@ -446,6 +448,9 @@ impl<'a> Ledger<'a> {
         let Some(request) = request.filter(|r| r.is_valid()) else {
             return refuse("request_malformed");
         };
+        if model_purpose(&request.operation).is_some() && self.a.is_revoked("record-digest", &request.subject_digest)? {
+            return refuse("decision_revoked");
+        }
         let accepted = match self.check_now(envelope, &self.with_writers(request)?, now, m.epoch)? {
             Ok(a) => a,
             Err(code) => return refuse(code),
@@ -493,7 +498,8 @@ impl<'a> Ledger<'a> {
     pub fn begin(&self, envelope: &Value, request: Option<&Request>, asks: bool) -> std::result::Result<Begun, Refused> {
         self.tx("operation.begin", &Self::fields(request), |now, m| {
             let b = self.begin_in(envelope, request, now, m)?;
-            if let (Begun::Started { ticket: t, .. }, true) = (&b, asks) {
+            let confirm = asks || request.is_some_and(|r| model_purpose(&r.operation).is_some());
+            if let (Begun::Started { ticket: t, .. }, true) = (&b, confirm) {
                 self.a.run("UPDATE anchor.operations SET code = ? WHERE op_key = ? AND attempt = ?", &[&UNASKED, &t.op_key, &t.attempt])?;
             }
             Ok(b)
@@ -619,6 +625,41 @@ impl<'a> Ledger<'a> {
     /// For a decision that others rely on later, such as a rights grant: None while it is recorded as done and nobody
     /// has withdrawn it. Uses nothing up. The executor who recorded it does not matter any more.
     pub fn standing(&self, request: Option<&Request>) -> Option<&'static str> {
+        if let Some(r) = request.filter(|r| r.is_valid() && model_purpose(&r.operation).is_some()) {
+            return self
+                .now(|now, _| {
+                    let Some(row) = self.last(&r.operation_key())?.filter(|row| row.state == State::Done && !row.conflict) else {
+                        return refuse("not_recorded");
+                    };
+                    if let Some(reason) = self.withdrawn(&row)? {
+                        return refuse(reason);
+                    }
+                    if self.a.is_revoked("record-digest", &r.subject_digest)? {
+                        return refuse("decision_revoked");
+                    }
+                    let trust = self.trust();
+                    let Some(limit) = trust.limit(&r.operation) else {
+                        return refuse("operation_not_enabled");
+                    };
+                    if !limit.purposes.contains(&r.purpose) {
+                        return refuse("wrong_purpose");
+                    }
+                    if !trust.principal(&row.reviewer).is_some_and(|p| p.roles.iter().any(|role| limit.reviewer_roles.contains(role))) {
+                        return refuse("reviewer_not_allowed");
+                    }
+                    let Some(key) = trust.key_of(&row.keyid).filter(|k| k.from <= now && now < k.to) else {
+                        return refuse("key_outside_window");
+                    };
+                    if !trust.issuer(&key.issuer).is_some_and(|issuer| issuer.audiences.contains(&r.audience) && issuer.principals.contains(&row.reviewer)) {
+                        return refuse("issuer_not_allowed");
+                    }
+                    if now >= row.ends {
+                        return refuse("decision_expired");
+                    }
+                    Ok(Ok(()))
+                })
+                .err();
+        }
         if self.a.stopping() {
             return Some("halted");
         }

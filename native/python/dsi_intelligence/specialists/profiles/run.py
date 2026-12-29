@@ -16,8 +16,11 @@ from ...core.contracts import assert_contract
 from ...core.errors import fail
 from ...core.kit import has_exactly, is_int
 from ...core.times import utc_ms
+from .calculation_claims import KINDS, bind_calculation, financial
 from .catalog import CLAIM_TYPES, IDENTITY, profile
 from .guards import guard
+from .marks import mark_of
+from .monitoring import ShadowObservation
 from .packet import CLASSES, Packet, missing, origins, select
 from .tools import DomainTools, as_evidence, check_receipt, domain_request, figures_of, method_problem, not_final, request_problem
 
@@ -92,7 +95,11 @@ def _run_tools(task: Json, family: Json, tools: DomainTools | None) -> tuple[lis
     return items, receipts, [], gaps
 
 
-_RESULTS = "When a tool result is incomplete, or a scenario, each claim about it says so.\n"
+_RESULTS = (
+    "When a tool result is incomplete, or a scenario, each claim about it says so.\n"
+    "For a financial calculation, quote the full output field line including any unit. "
+    "Give that field's name, exact value and unit in one sentence. Do not combine separate tool results.\n"
+)
 
 
 class _Typed:
@@ -135,15 +142,28 @@ def _query(task: Mapping[str, Any]) -> Json:
 def _guarded(
     answer: Json, typed: _Typed | None, packet: Packet, receipts: Sequence[Json], family: Json, p: Json, task: Json, ctx: Mapping[str, Any],
 ) -> tuple[Json, dict[str, str]]:
-    """The answer without the claims that this specialist must not make, and the type of each claim that is left."""
+    """Withhold rejected claims and retain the verified calculation references alongside accepted claims."""
     records = {x["evidence"]["id"]: x for x in packet.items}
     states = {x["evidence"]["id"]: r for x, r in zip(packet.computed, (r for r in receipts if r["output"] is not None), strict=False)}
+    requests = {r["request_digest"]: domain_request(asked, task) for asked, r in zip(task["tools"], receipts, strict=False)}
     kept, rejected, kinds = [], list(answer["rejected_claims"]), {}
     for c in answer["claims"]:
         used, kind = [records[i] for i in c["evidence"]], typed.type_of(c) if typed else None
         computed = "\n".join(figures_of(x["text"]) for x in used if x["evidence"]["kind"] == "computation")
         cited = [states[i] for i in c["evidence"] if i in states]
-        if why := guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited):
+        why = guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited)
+        if not why and any(map(financial, cited)):
+            if kind not in KINDS:
+                why = "calculation_claim_type_required"
+            else:
+                fields = [(i, r, requests[r["request_digest"]]) for i in c["evidence"] if (r := states.get(i)) and financial(r)]
+                calculation, why = bind_calculation(c, str(kind), fields, task)
+                if calculation is not None:
+                    c = {**c, "calculation": calculation}
+        if not why:
+            mark, why = mark_of(c, str(kind), [x["evidence"] for x in used], states)
+            c = {**c, "mark": mark}
+        if why:
             rejected.append({"claim_digest": sha256(c["text"]), "reason": why})
         else:
             kept.append(c)
@@ -163,7 +183,8 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
     entries = [e for e in packet.entries if e["item"]["evidence"]["id"] in used]
     checks = {
         "claims_wait_for_a_reader": bool(answer["claims_to_review"]),
-        "sources_disagree": any(c["contested"] for c in answer["claims"]),
+        "sources_disagree": (any(c["contested"] for c in answer["claims"])
+                             or any(c["reason"] == "calculation_sources_disagree" for c in answer["rejected_claims"])),
         "single_origin": bool(entries) and origins(entries) == 1,
         "not_finalized": any(e["about"]["finality"] == "unfinalized" for e in entries) or any(map(not_final, receipts)),
         "approval_not_checked": any(e["item"]["evidence"]["trust"] == "unreviewed" for e in entries),
@@ -182,19 +203,24 @@ _ESCALATE = ("sources_disagree", "incomplete_figures", "claims_wait_for_a_reader
 
 def _wrap(
     task: Json, p: Json, answer: Json, kinds: Mapping[str, str], *, left_out: Sequence[Json], receipts: Sequence[Json], doubts: Sequence[str],
-    ctx: Mapping[str, Any],
+    ctx: Mapping[str, Any], shadow: Json | None = None,
 ) -> Json:
     stopped = answer["status"] == "abstained"
     reasons = [d for d in doubts if d in _ESCALATE] + (["no_answer"] if stopped else [])
+    if shadow is not None:
+        reasons += shadow["uncertainty"]
     body = {
         "schema": SCHEMA, "profile": {k: p[k] for k in ("id", "version", "digest")}, "role": p["role"], "qualification": "unqualified", "use": "research_only",
         "task": task, "task_digest": digest(task), "status": answer["status"], "reason": answer["abstention_reason"],
         "claims": [
-            {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c))} for c in answer["claims"]],
+            {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c)),
+             **{k: c[k] for k in ("mark", "calculation") if k in c}} for c in answer["claims"]],
         "uncertainty": list(doubts), "escalation": {"needed": bool(reasons), "to": "person" if reasons else None, "reasons": reasons},
         "evidence_left_out": list(left_out), "tool_receipts": list(receipts), "model_run": answer["model_run"], "answer": answer,
         "limitations": list(LIMITATIONS),
     }
+    if shadow is not None:
+        body["shadow_observation"] = shadow
     return {**body, "receipt": _receipt(body, ctx)}
 
 
@@ -214,46 +240,78 @@ def _receipt(body: Json, ctx: Mapping[str, Any]) -> Json:
         # Only a separate evaluator and a signed decision can change this one.
         check("specialist-qualified", "not_run"),
     ]
+    shadow = body.get("shadow_observation")
+    shadow_inputs = []
+    if shadow is not None:
+        shadow_inputs.append(shadow["input_digest"])
+        checks.append(check("shadow-availability", "failed" if shadow["uncertainty"] else "passed", shadow))
     counts = {k: sum(c["outcome"] == k for c in checks) for k in ("passed", "failed", "skipped", "not_run")}
     return assert_contract("receipt", {
         **inner, "id": f"receipt.specialist.{digest(body)[:16]}", "task_id": f"task.specialist.{body['task_digest'][:16]}",
         "subject": {"kind": "packet", "digest": digest(body)}, "verifier": {"id": "tool.dsi-specialist", "role": "verification-runner", "kind": "tool"},
         "checks": checks, "counts": counts, "result": "failed" if counts["failed"] else "incomplete", "output_digests": [digest(body)],
-        "input_digests": list(dict.fromkeys([body["task_digest"], body["profile"]["digest"], *inner["input_digests"]])),
+        "input_digests": list(dict.fromkeys([body["task_digest"], body["profile"]["digest"], *inner["input_digests"], *shadow_inputs])),
         "limitations": body["limitations"], "finished_at": ctx["clock"](),
     })
 
 
 async def run_specialist(
     task: Mapping[str, Any], *, evidence: Iterable[Json] = (), port: Any = None, tools: DomainTools | None = None, infer: Infer | None = None,
-    ctx: Mapping[str, Any], literal_needs_reader: bool | None = None,
+    ctx: Mapping[str, Any], literal_needs_reader: bool | None = None, shadow: ShadowObservation | None = None,
 ) -> Json:
     """task: {schema, id, profile, family, question, subject, as_of, max_age_seconds, classification, repo, revision, release, tools}.
     subject: {protocol, version, chain_ids, deployment}. tools: [{method, chain_id, numeraire, inputs, evidence_digests}], chosen by the caller.
 
     evidence: [{item, about}]. item is one of a retrieval port. about says what the source records know of it, see packet.py.
     port: its verify() reads each citation again. tools: call(request) -> receipt. infer and ctx: as for ask().
+    shadow: an optional host-pinned synthetic observation for this task, which may withhold an answer.
     Raises for a task that this specialist must not take. A task without enough evidence gives an abstention.
     """
     task = dict(task)
     p, family = _check_task(task)
+    monitoring = shadow.for_task(task) if shadow is not None else None
     kept, left_out = select(list(evidence), task, family)
     stop = _identity_gaps(task, family)
     computed, receipts, no_result, gaps = ([], [], [], []) if stop else _run_tools(task, family, tools)
     chains = {a["chain_id"] for a, r in zip(task["tools"], receipts, strict=False) if r["output"] is not None and a["chain_id"]}
     stop += no_result or ([] if stop else missing(kept, computed, chains, task, family))
+    if monitoring is not None and monitoring["uncertainty"]:
+        stop.append("shadow_evidence_incomplete")
     packet = Packet(port, [] if stop else kept, [] if stop else computed, [*stop, *gaps])
     typed = _Typed(infer, p, family) if infer is not None and not stop else None
     answer = await ask(_query(task), source=packet, infer=typed, ctx=ctx, role=p["answers_as"], literal_needs_reader=literal_needs_reader)
     answer, kinds = _guarded(answer, typed, packet, receipts, family, p, task, ctx)
     if stop and answer["abstention_reason"] == "no_verified_evidence":
         answer = _with_reason(answer, stop[0].split(":")[0], task, p, ctx)
-    return _wrap(task, p, answer, kinds, left_out=left_out, receipts=receipts, doubts=_uncertainty(answer, packet, receipts), ctx=ctx)
+    doubts = _uncertainty(answer, packet, receipts)
+    if monitoring is not None:
+        doubts.extend(monitoring["uncertainty"])
+    return _wrap(task, p, answer, kinds, left_out=left_out, receipts=receipts, doubts=doubts, ctx=ctx, shadow=monitoring)
 
 
 def _with_reason(answer: Json, reason: str, task: Json, p: Json, ctx: Mapping[str, Any]) -> Json:
     body = {k: v for k, v in answer.items() if k != "receipt"} | {"abstention_reason": reason}
     return {**body, "receipt": answer_receipt(body, query=_query(task), input_digests=answer["receipt"]["input_digests"], ctx=ctx, role=p["role"])}
+
+
+def _check_review_calculations(result: Json, task: Json, kinds: Mapping[str, str]) -> None:
+    financial_evidence = {}
+    for asked, r in zip(task["tools"], result["tool_receipts"], strict=False):
+        if financial(r) and r["output"] is not None:
+            request = domain_request(asked, task)
+            receipt = check_receipt(r, request)
+            item = as_evidence(receipt, request, classification=task["classification"])
+            financial_evidence[item["evidence"]["id"]] = (receipt, request)
+    for claim in result["answer"]["claims"]:
+        fields = [(i, *financial_evidence[i]) for i in claim["evidence"] if i in financial_evidence]
+        if not fields and "calculation" not in claim:
+            continue
+        kind = kinds.get(_key(claim), "")
+        if kind not in KINDS or "calculation" not in claim:
+            fail("refused", "calculation_binding_required")
+        binding, problem = bind_calculation(claim, kind, fields, task)
+        if problem or binding != claim["calculation"]:
+            fail("drift", "calculation_binding_changed")
 
 
 def review_specialist(
@@ -266,8 +324,10 @@ def review_specialist(
     if p["digest"] != result["profile"]["digest"]:
         fail("drift", "profile_changed_since_the_answer")
     kinds = {_key(c): c["type"] for c in result["claims"]}
+    _check_review_calculations(result, task, kinds)
     answer = apply_reviews(result["answer"], decisions, authenticate=authenticate, identity_of=identity_of, at=at, query=_query(task), ctx=ctx)
     doubts = [d for d in result["uncertainty"] if d not in ("claims_wait_for_a_reader", "claims_withheld")]
     doubts += ["claims_wait_for_a_reader"] if answer["claims_to_review"] else []
     doubts += ["claims_withheld"] if answer["rejected_claims"] else []
-    return _wrap(task, p, answer, kinds, left_out=result["evidence_left_out"], receipts=result["tool_receipts"], doubts=doubts, ctx=ctx)
+    return _wrap(task, p, answer, kinds, left_out=result["evidence_left_out"], receipts=result["tool_receipts"], doubts=doubts, ctx=ctx,
+                 shadow=result.get("shadow_observation"))

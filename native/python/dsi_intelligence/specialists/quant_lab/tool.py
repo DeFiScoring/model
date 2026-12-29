@@ -11,7 +11,7 @@ from ...core.errors import fail
 from ..profiles.tools import RECEIPT, DomainTools
 
 Json = dict[str, Any]
-METHOD = "lab.experiment.summary"
+METHOD, FACTOR = "lab.experiment.summary", "lab.factor.summary"
 
 
 def build_digest() -> str:
@@ -41,22 +41,43 @@ def summary(experiment: Mapping[str, Any], model: str) -> tuple[Json, Json]:
     return output, {k: "(research estimate)" for k, v in figures.items() if v is not None}
 
 
+def factor_summary(result: Mapping[str, Any], factor: str) -> tuple[Json, Json]:
+    """(output, units) of one factor. How many were tried comes with it, because a finding means less after many tries."""
+    f = result["factors"].get(factor)
+    if f is None:
+        fail("usage", "no_factor_with_this_name")
+    figures = {"mean_relation": None, "relation_low": None, "relation_high": None, "corrected_chance": None, "beyond_the_last_outcome": None}
+    if "mean" in f:
+        low, high = f["interval"]["low"], f["interval"]["high"]
+        figures = dict(zip(figures, map(_text, (f["mean"], low, high, f["corrected_chance"], f["beyond_the_last_outcome"])), strict=True))
+    lost = f.get("fewer_entities", {}).get("lost_at")
+    said = {"study": result["id"], "factor": factor, "verdict": f["verdict"], "dates": f["dates"], "factors_tried": result["tests"], "lost_at_entities": lost}
+    output = said | figures
+    return output, {k: "(research estimate)" for k, v in figures.items() if v is not None}
+
+
 def lab_tool(experiments: Sequence[Mapping[str, Any]]) -> DomainTools:
-    """call(request) for run_specialist(). The request names one experiment by its digest and one model."""
+    """call(request) for run_specialist(). The request names one experiment or study by its digest, and one model or factor."""
     by = {e["digest"]: e for e in experiments}
+    kinds = {METHOD: {"dsi.lab-experiment.v1", "dsi.lab-experiment.v2"}, FACTOR: {"dsi.lab-factor-result.v1"}}
 
     def call(request: Json) -> Json:
-        if request["method"] != METHOD:
+        if request["method"] not in kinds:
             fail("usage", "method_of_another_tool")
         e = by.get(request["inputs"].get("experiment"))
         if e is not None and digest({k: v for k, v in e.items() if k != "digest"}) != e["digest"]:
             fail("drift", "experiment_altered")
-        output, units = summary(e, str(request["inputs"].get("model"))) if e is not None else (None, {})
+        if e is not None and e["schema"] not in kinds[request["method"]]:
+            e = None
+        output, units = None, {}
+        if e is not None:
+            shown, key = (summary, "model") if request["method"] == METHOD else (factor_summary, "factor")
+            output, units = shown(e, str(request["inputs"].get(key)))
         # Without a cohort nobody knows who is missing, so the figures are not the whole answer.
         checked = e is None or e["survivorship"]["status"] == "checked"
         status, reason = ("unknown", "experiment_not_found") if output is None else ("ok", None) if checked else ("partial", "survivorship_unchecked")
         return {
-            "schema": RECEIPT, "method": METHOD, "engine": {"name": "quant-lab", "version": "1", "build_digest": build_digest()},
+            "schema": RECEIPT, "method": request["method"], "engine": {"name": "quant-lab", "version": "1", "build_digest": build_digest()},
             "request_digest": digest(request), "status": status, "reason": reason,
             "output": output, "units": units,
             "notes": [], "basis": "observed", "origin": None, "output_digest": digest(output) if output else None, "synthetic": e is None or e["synthetic"],

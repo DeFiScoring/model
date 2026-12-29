@@ -6,6 +6,7 @@ Small, repeatable experiments on made-up data. **Every number is an estimate for
 dsi-intelligence lab families
 dsi-intelligence lab run failure-class [--seed S] [--json]
 dsi-intelligence lab survivorship [--seed S]
+dsi-intelligence lab factors [--seed S] [--json]
 dsi-intelligence lab requirements
 ```
 
@@ -29,7 +30,8 @@ dsi-intelligence lab requirements
 | `synthetic.py` | The five made-up histories, with gaps, late reports, corrections and a change of regime |
 | `experiment.py` | Runs one prediction experiment and writes `dsi.lab-experiment.v2` with a model card |
 | `comparison.py` | Pairs outer losses by decision and measures uncertainty across related entity histories |
-| `tool.py` | Gives a finished experiment to the forecasting [specialist](../profiles/README.md) |
+| `factors.py` | Freezes and runs a factor study: does one value put the entities in the order of a later outcome? |
+| `tool.py` | Gives a finished experiment or study to the forecasting [specialist](../profiles/README.md) |
 
 ## Rules
 
@@ -73,6 +75,23 @@ From `native/python`, reproduce the locked tests with `uv run --locked pytest te
 
 In the shared-source null, resampling individual row groups excluded the true zero gain in 77 of 120 worlds. The v2 interval excluded it in 5. For the planted gain, the v2 interval contained the true effect in 111 of 120 worlds and showed a positive gain in 87. These counts apply to the seeded synthetic process.
 
+## Factor study
+
+`lab factors` asks for four values whether they put 40 made-up entities in the order of a later outcome. One really does, one follows it, and two are noise.
+
+- **Frozen first.** `freeze()` takes the factors with the sign that is expected, the dates, the cohort and every factor that was tried and dropped. It gets no rows. The run needs the digest that was written down then, and refuses other data and any factor outside the study. A feature that is neither tested nor listed as dropped is refused too.
+- **The test swaps histories.** Each entity gets the whole factor history of another one, 999 times. Values that move slowly agree with a slow outcome on all dates or on none, so many dates are no many proofs.
+- **Every try counts.** The chances are corrected with Holm for all factors that were tried, also the dropped ones. A finding also needs an interval without zero. The interval draws blocks of dates that are at least as long as the horizon.
+- **What comes with it:** the last outcome as a comparison, what is left beyond it, how much the other factors explain, each regime, and the number of entities at which the finding is lost.
+
+| Noise only, 6,000 made-up worlds with three factors | Worlds with a false finding |
+|---|---|
+| All entities stay | 4.3% |
+| A third may end early | 5.7% |
+| For comparison: the value that never moves, judged by its dates alone | 74% to 79% |
+
+The tests repeat this on 200 worlds of each kind. The stated rate is 5%, so entities that end early push it a little above. On `seed-0` to `seed-9` the study finds the planted factor in nine histories and calls none of the 20 noise factors a finding. It is a rank relation in made-up data and no return.
+
 ## Libraries
 
 The lab's synthetic fixtures have roughly 600 labelled examples and five features. It uses the Python standard library. Any new modelling dependency or optional package group requires a separate pull request under #120. Fine-tuning requires approved data and authorization (#221).
@@ -82,6 +101,7 @@ The lab's synthetic fixtures have roughly 600 labelled examples and five feature
 - No real data has been used. `lab requirements` names what a real run needs.
 - The cohort finds an entity that is missing in the rows. When the rows and the list both leave it out, nothing here can see it, so the list needs another source.
 - A label of an entity that ends within the horizon comes from fewer days. The report counts these as `label_cut_short_by_an_end`.
+- Nothing proves that nobody looked at the outcomes before a freeze. The digest shows only that nothing changed after it.
 - The embargo defaults to zero. A synthetic experiment can declare `embargo_ms` before the run.
 - Exact financial figures stay with the Rust tools. Floating-point numbers here serve statistics only.
 
