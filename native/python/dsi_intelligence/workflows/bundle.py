@@ -9,7 +9,6 @@ import shutil
 import stat
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -65,8 +64,7 @@ def save(root: Path, files: Files) -> str:
         fail("drift", "bundle_changed", "member_set")
     if any(len(value) > _LIMITS[name] for name, value in files.items()):
         fail("refused", "bundle_too_large")
-    manifest = manifest_of(files)
-    id = sha256(manifest)
+    id = bundle_id(files)
     if (root / id).exists():
         read_selected(root, id, ())
         return id
@@ -74,7 +72,7 @@ def save(root: Path, files: Files) -> str:
     tmp = root / f".new-{secrets.token_hex(8)}"
     tmp.mkdir(mode=0o700)
     try:
-        for name, data in {**files, MANIFEST: manifest}.items():
+        for name, data in {**files, MANIFEST: manifest_of(files)}.items():
             _write(tmp / name, data)
         try:
             os.rename(tmp, root / id)
@@ -106,7 +104,7 @@ def _stream(
     dirfd: int, name: str, expected: os.stat_result, *, retain: bool, signal: CancelToken | None,
 ) -> tuple[bytes, str]:
     h, count = hashlib.sha256(), 0
-    kept = BytesIO() if retain else None
+    kept = bytearray() if retain else None
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dirfd)
     try:
         if _signature(os.fstat(fd)) != _signature(expected):
@@ -122,12 +120,12 @@ def _stream(
                 fail("drift", "bundle_changed", "member_grew")
             h.update(block)
             if kept is not None:
-                kept.write(block)
+                kept.extend(block)
         if count != expected.st_size or _signature(os.fstat(fd)) != _signature(expected):
             fail("drift", "bundle_changed", "member_changed")
     finally:
         os.close(fd)
-    return kept.getvalue() if kept is not None else b"", h.hexdigest()
+    return bytes(kept) if kept is not None else b"", h.hexdigest()
 
 
 def _manifest(dirfd: int, id: str, info: os.stat_result, signal: CancelToken | None) -> dict[str, Json]:
@@ -173,8 +171,6 @@ def read_selected(root: Path, id: str, names: Collection[str], *, signal: Cancel
                     fail("drift", "bundle_changed", "unexpected_member")
         for name, e in entries.items():
             marks[name] = info = _member(fd, name)
-            if info.st_size > _LIMITS[name]:
-                fail("refused", "bundle_too_large", "member")
             if info.st_size != e["bytes"]:
                 fail("drift", "bundle_changed", "member_length")
         files = {}
