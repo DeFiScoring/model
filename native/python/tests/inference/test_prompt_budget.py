@@ -7,6 +7,8 @@ from dataclasses import replace
 import pytest
 from inference.inference_support import ask, in_loop, meter_with, rig, scripted, task
 
+from dsi_intelligence.core.cancel import CancelToken
+from dsi_intelligence.inference.errors import InferenceError
 from dsi_intelligence.inference.prompt_budget import PromptCounter
 from dsi_intelligence.inference.providers.loopback import create_loopback_provider
 from dsi_intelligence.inference.scope import current_scope, note
@@ -135,3 +137,47 @@ async def test_last_dispatch_check_can_revoke_the_route_without_counting_a_call(
                                before_dispatch=lambda: "dispatch_no_longer_eligible")
     assert (r["error"]["code"], r["accounting"]["dispatched"], r["accounting"]["tokens_charged"]) == ("policy_denied", False, 0)
     assert f.provider.calls == [] and [e["kind"] for e in f.ledger.events()] == ["reserve", "settle", "memory_released"]
+
+
+@pytest.mark.parametrize("slots", [1, 4])
+@pytest.mark.parametrize("terminal", ["cancelled", "backend_error"])
+@in_loop
+async def test_measured_slots_settle_once_after_disconnect_or_late_usage(slots, terminal):
+    f = station(limit={"max_concurrent": slots, "max_queued": 0})
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def generate(call, *, signal=None):
+        f.provider.calls.append(call)
+        if len(f.provider.calls) == slots:
+            started.set()
+        await release.wait()
+        if terminal == "backend_error":
+            raise InferenceError("backend_error")
+        note(tokens_in=1, tokens_out=1)
+        return {"text": "late payload", "finish_reason": "stop", "usage": {"prompt_tokens": 1, "output_tokens": 1}}
+
+    f.provider.generate = generate
+    request = ask(messages=MESSAGES, schema=SCHEMA)
+    plan = f.gateway.count_prompt("tiny", request)
+    signals = [CancelToken() for _ in range(slots)]
+    pending = [
+        asyncio.create_task(f.gateway.submit(task(task_id=f"task.slot{i}", model_id="tiny"), request, token_budget=plan.total, signal=signal))
+        for i, signal in enumerate(signals)
+    ]
+    try:
+        await asyncio.wait_for(started.wait(), 5)
+        if terminal == "cancelled":
+            for signal in signals:
+                signal.cancel()
+        else:
+            release.set()
+        replies = await asyncio.wait_for(asyncio.gather(*pending), 5)
+        assert all(r["error"]["code"] == terminal and r["accounting"]["dispatched"] and "text" not in r for r in replies)
+        assert all(r["accounting"]["tokens_charged"] == plan.total for r in replies)
+    finally:
+        release.set()
+        await f.gateway.idle()
+    events = f.ledger.events()
+    assert [sum(e["kind"] == k for e in events) for k in ("reserve", "settle", "memory_released")] == [slots] * 3
+    assert f.gateway.snapshot()["meter"]["open"] == 0
+    assert "late payload" not in json.dumps(events) and MESSAGES[1]["content"] not in json.dumps(events)
