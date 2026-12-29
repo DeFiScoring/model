@@ -24,7 +24,7 @@ Json = dict[str, Any]
 METHODS = Path(__file__).resolve().parents[4] / "rust/crates/dsi-domain-tools/tests/data/methods.v1.json"
 NOW = 1_767_225_600  # AS_OF in seconds
 #: Made by another program, so never by dsi-domain-tools.
-OTHERS = {"anomaly.classify", "lab.experiment.summary"}
+OTHERS = {"anomaly.classify", "lab.experiment.summary", "lab.factor.summary"}
 
 
 class Client:

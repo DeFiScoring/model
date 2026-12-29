@@ -7,6 +7,6 @@
  "liquidity-liquidation": "1.1.0 38498f25e26b1a7195301f446f0094d94b200254013398c2846b9d8be7a7487d",
  "systemic-stress": "1.1.0 b0876362276b5396c4f0efbf530e07dbf742b9fd83a18c8f9380bcba356a93bd",
  "anomaly-incident": "1.1.0 b3fc1b0def23c5e3aaae525f71824806ee6133967881c3869f0ffce0c106c1c3",
- "scenario-forecasting": "1.1.0 fb988d691c62b86ad0cc23d70d0db660f4dddac2b1693c91aaf15212a4de0c5b",
+ "scenario-forecasting": "1.2.0 e4d893b82ce792fa4b808a48de79018f0d5b5c75c123a157543aaf4f553454ad",
  "research-synthesis": "1.1.0 3b463a64540c15f3d5a372eb7a373ccf0b9ba791cf0bd0b90d28041ad8eb58a5"
 }

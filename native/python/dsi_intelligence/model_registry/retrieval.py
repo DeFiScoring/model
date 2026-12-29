@@ -15,7 +15,7 @@ from ..core.errors import fail
 from ..core.times import iso
 from ..inference.embedder import create_embedder
 from ..inference.reranker import create_reranker
-from .documents import Json
+from .documents import Json, scope_covers
 from .registry import Model, Registry
 
 
@@ -86,7 +86,12 @@ def connect(registry: Registry, m: Model, *, gateway: Any, task: Json, clock: Ca
 
     def refusals() -> list[str]:
         at = iso(clock())
-        return registry.run_refusals(m, at) if task_kind is None else registry.qualification(m, task_kind, at)[1]
+        if task_kind is None:
+            return registry.run_refusals(m, at)
+        if task.get("kind") != task_kind:
+            return ["qualification_task"]
+        statement, reasons = registry.qualification(m, task_kind, at)
+        return ["qualification_scope"] if statement and not scope_covers(statement["scope"], task) else reasons
 
     if why := refusals():
         fail("refused", "model_not_allowed", why[0])

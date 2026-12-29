@@ -7,12 +7,14 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/DeFiScoring/model/native/go/internal/githubsnapshot"
+	"github.com/DeFiScoring/model/native/go/internal/index"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -129,6 +131,28 @@ func TestAnIndexOfAnotherRevisionIsRefused(t *testing.T) {
 	r.read(t, r.head, index)
 	_, err := r.tryRead(t, r.commit(t, "Next", put("b.mjs", "export {};\n")), ReadOptions{Index: index})
 	isKind(t, "another revision", err, wire.Drift, "")
+}
+
+func TestAnIndexCannotSubstituteTheBlobAtAPinnedPath(t *testing.T) {
+	r := repository(t, map[string]string{"worker.go": "package worker\nfunc Start() {}\n"})
+	x := indexFor(t, r.read(t, r.head, nil), nil, nil)
+	f := x.Files["worker.go"]
+	f.Blob = strings.Repeat("1", 40)
+	x.Files["worker.go"] = f
+	_, err := r.tryRead(t, r.head, ReadOptions{Index: x})
+	isKind(t, "substituted blob", err, wire.Drift, "index_blob_mismatch")
+}
+
+func TestPlanningRefusesAStoredIndexFromAnOldExtractor(t *testing.T) {
+	old := index.Extractor
+	old.Version = "0"
+	data := must[[]byte](t)(wire.Canonical(obj{"index": obj{"extractor": old}}))
+	p := filepath.Join(t.TempDir(), "index.json")
+	if err := os.WriteFile(p, append([]byte(wire.SHA256Hex(data)+"\n"), data...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ReadIndex(p)
+	isKind(t, "old extractor", err, wire.Drift, "index_not_reusable")
 }
 
 func TestTheCatalogSeparatesUnknownFromEmpty(t *testing.T) {

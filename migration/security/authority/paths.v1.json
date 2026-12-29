@@ -285,6 +285,14 @@
    "open": "use.py checks the decision, and the snapshot carries its permit."
   },
   {
+   "file": "native/python/dsi_intelligence/datasets/summary.py",
+   "owner": 310,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "The dataset use port checks the permit against current signed release and exclusion state. dataset_use is not yet a supported authority operation. The explicit simulated path is marked synthetic, and the legacy diagnostic is always synthetic."
+  },
+  {
    "file": "native/python/dsi_intelligence/inference/grants.py",
    "owner": 119,
    "needs": "policy",
@@ -312,9 +320,9 @@
    "file": "native/python/dsi_intelligence/model_registry/decisions.py",
    "owner": 210,
    "needs": "signed",
-   "operations": [],
+   "operations": ["model_admit", "model_qualify"],
    "without": "refused",
-   "open": "It asks for model_admit and model_qualify. The authority has neither, so it refuses every admission and qualification of a model."
+   "open": "Both operations require an explicitly configured human signer in the models audience. Admission grants a local trial. Qualification binds one task and the signed evidence; Python checks eligibility under #305."
   },
   {
    "file": "native/python/eval/dsi_eval/adaptation/state.py",
