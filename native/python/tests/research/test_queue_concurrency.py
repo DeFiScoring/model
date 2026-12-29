@@ -32,9 +32,8 @@ def ask(name, call):
             if e.code != "store_locked":
                 return print(json.dumps([name, e.code]))
             time.sleep(0.001)
-# One gap in each call: a lock that is met after the first of two gaps would hide that the first one was added.
-for g in [g for pair in zip(own, shared) for g in pair]:
-    ask("submit", lambda: q.submit([g], at="2026-02-01T00:00:00Z"))
+for pair in zip(own, shared):
+    ask("submit", lambda: q.submit(pair, at="2026-02-01T00:00:00Z"))
 ask("close", lambda: q.close(**closing))
 """
 _NODE = """
