@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "availability_shadow.rs"]
 pub mod shadow;
 
 /// The version of the policy and its rules.
