@@ -21,7 +21,7 @@ PHASES = ("plateau", "burst", "recovery")
 def schedule(seed: int) -> list[dict[str, Any]]:
     """One frozen arrival stream for every load and both initial conditions."""
     rng = Random(seed)  # noqa: S311 - public replay ordering
-    jobs = []
+    jobs: list[dict[str, Any]] = []
     for phase, first_ms, count, spacing in (("plateau", 0, 12, 150), ("burst", 2000, 12, 4), ("recovery", 3200, 8, 420)):
         mix = [KINDS[i % len(KINDS)] for i in range(count)]
         rng.shuffle(mix)
@@ -83,7 +83,7 @@ def measure(spec: dict[str, Any], process: dict[str, Any]) -> dict[str, Any]:
             or not is_count(budget, 1) or not is_count(per_slot, 64 * 1024**2)):
         fail("usage", "invalid_mixed_plan")
     jobs = schedule(seed)
-    plan = {"seed": seed, "repeats": repeats, "loads": sorted(loads), "memory_budget_bytes": budget,
+    plan: dict[str, Any] = {"seed": seed, "repeats": repeats, "loads": sorted(loads), "memory_budget_bytes": budget,
             "reservation_per_slot_bytes": per_slot, "jobs": jobs}
     native = NativeBench(process)
     sweeps = []
