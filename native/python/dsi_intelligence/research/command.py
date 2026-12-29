@@ -36,7 +36,7 @@ from .snapshot import diff_snapshots
 NAME = "research"
 SUMMARY = (
     "Research gaps from two offline snapshots: research plan BEFORE.json AFTER.json --at TIME [--withdrawn FILE.json] | "
-    "research check INPUT.json --at TIME [--withdrawn FILE.json] | research maintain SCOPE.json --at TIME [--dry-run]; optional --authority FILE"
+    "research check INPUT.json --at TIME [--withdrawn FILE.json] | research maintain SCOPE.json --at TIME [--dry-run]"
 )
 _INPUTS = ("graph", "records", "uses", "coverage", "chain_ids", "implementations")
 
