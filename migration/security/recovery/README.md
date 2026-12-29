@@ -74,13 +74,13 @@ The restore is also killed once while it copies, and then repeated. A signature 
 
 On four cores with a 96 MB store, in eight runs of a debug build, the restore took 0.39 to 0.44 s. The loss was four audit entries, two journal entries and one ended task: everything since the backup. These are not targets.
 
-Full disks are in `tests/in_jail.rs` of `dsi-recovery`, and a wrong clock of the authority is in `tests/broker.rs` of `dsi-authority`.
+The installed-process drill also exercises a checked restore. It refuses held task leases and unproven metering before moving the authority anchor. The current backup remains halted after publication and records both verifier digests. The Rust failure-injection tests cover interruptions before and after the anchor moves, and the directory lock keeps a retry from removing a live stage. Full disks are in `tests/in_jail.rs` of `dsi-recovery`, and a wrong clock of the authority is in `tests/broker.rs` of `dsi-authority`.
 
 ## Not qualified
 
 - **Independent operator.** Nobody else has followed the runbooks on a new machine.
 - **Real state.** The migration was tried with one synthetic state that the JavaScript version wrote.
-- **Real stores.** `restore` itself checks only the authority and evidence records. For the private Python stores and for the tasks, an operator has to run a second and a third command, see the [runbook](RUNBOOK.md#private-python-stores). The [drill](#drill-of-all-three-languages) repeats this with synthetic data.
+- **Real stores.** The checked restore calls the existing Python and Go verifiers against trusted surviving references. The drill uses synthetic data. Missing current references leave the store unproven. [Checked restore runbook](RUNBOOK.md#checked-restore-of-private-stores-and-tasks)
 - **An old task store.** It can be adopted only by a program that calls `AdoptRestored`. No command of `dsi` does.
 - **Loss of a machine or of power.** The drills delete files, fill disks and kill processes.
 - **Offline installation.**

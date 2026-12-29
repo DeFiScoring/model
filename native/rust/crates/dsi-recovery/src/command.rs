@@ -1,9 +1,10 @@
 //! `dsi-recovery`, for the person who runs the host. It prints JSON and uses the shared exit codes. It takes every path
 //! as an option, so it never guesses which state it works on.
-use crate::backup::{Backup, Kind as Holds, Restore, Store, create, restore, verify};
+use crate::backup::{Backup, Kind as Holds, Restore, Store, create, restore_inspected, verify};
 use crate::emergency::{Stop, stop};
 use crate::files::{remove_partials, there};
 use crate::first_run::{compare as expected, first_run, temporary};
+use crate::inspect::{self, Verifier};
 use crate::migrate::{compare, migrate};
 use crate::undisturbed;
 use dsi_authority::store::{Authority, Dirs, system_clock};
@@ -23,7 +24,10 @@ pub const COMMANDS: [(&str, &str); 9] = [
     ("sweep", "--runner DIR"),
     ("backup", "--out DIR --anchor DIR --revision SHA --store NAME:KIND=DIR... [--rebuild NAME...] [--floor PATH...]"),
     ("verify", "--backup DIR"),
-    ("restore", "--backup DIR --to DIR --anchor DIR [--unchecked NAME...]"),
+    (
+        "restore",
+        "--backup DIR --to DIR --anchor DIR [--unchecked NAME...] [--python-watermarks DIR --python-verifier BIN] [--task-anchor DIR --task-verifier BIN] [--metering-baseline DIR]",
+    ),
     ("migrate", "--state DIR --anchor DIR --to-state DIR --to-anchor DIR [--policy FILE]"),
     ("compare", "--state DIR --anchor DIR --to-state DIR --to-anchor DIR"),
     ("first-run", "[--disposable-vm NAME]"),
@@ -133,12 +137,25 @@ pub fn run(argv: &[String], dir: &Path) -> Result<(u8, Value)> {
         }
         "restore" => {
             let (backup, target, anchor) = (a.path("backup"), a.path("to"), a.path("anchor"));
-            // What an interrupted run of this command left.
-            if !there(&target) {
-                remove_partials(&target)?;
-            }
+            let verifier = |program, floor| match (a.get(program).is_empty(), a.get(floor).is_empty()) {
+                (true, true) => Ok(None),
+                (false, false) => Verifier::new(&a.path(program), &a.path(floor), &backup, &target, &anchor).map(Some),
+                _ => Err(usage("restore_verifier_options", form)),
+            };
+            let python = verifier("python-verifier", "python-watermarks")?;
+            let tasks = verifier("task-verifier", "task-anchor")?;
+            let metering = if a.get("metering-baseline").is_empty() {
+                None
+            } else {
+                if python.is_none() {
+                    return Err(usage("restore_verifier_options", form));
+                }
+                Some(inspect::separate_floor(&a.path("metering-baseline"), &backup, &target, &anchor)?)
+            };
+            let check = |copy: &Path, stores: &[&str]| inspect::run(copy, stores, python.as_ref(), tasks.as_ref(), metering.as_deref());
+            let inspect = (python.is_some() || tasks.is_some()).then_some(&check as crate::backup::Inspect<'_>);
             let r = Restore { backup: &backup, target: &target, anchor: &anchor, checks: BTreeMap::new(), unchecked: a.all("unchecked") };
-            ok(restore(&r, system_clock(), &undisturbed)?)
+            ok(restore_inspected(&r, system_clock(), &undisturbed, inspect)?)
         }
         "migrate" => {
             let (from, to) = (a.dirs("state", "anchor"), a.dirs("to-state", "to-anchor"));

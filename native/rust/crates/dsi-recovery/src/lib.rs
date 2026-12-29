@@ -9,6 +9,7 @@ pub mod emergency;
 pub mod evidence;
 pub mod files;
 pub mod first_run;
+mod inspect;
 pub mod migrate;
 
 use dsi_contracts::error::{DsiError, Kind};

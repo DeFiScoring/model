@@ -144,6 +144,19 @@ fn a_stop_throws_the_switches_of_services_and_reports_one_that_stays_on() {
 }
 
 #[test]
+fn a_stop_refuses_a_switch_link_and_keeps_its_target_unchanged() {
+    let w = W::with(now(), |_| {});
+    let switch = w.path("switch");
+    let other = w.path("other");
+    fs::write(&other, "enabled\n").unwrap();
+    std::os::unix::fs::symlink(&other, &switch).unwrap();
+    let got = stop_with(&w.dirs, &[switch], &w.path("none"));
+    assert!(got.halted);
+    assert_eq!(got.still_enabled, 1);
+    assert_eq!(fs::read_to_string(other).unwrap(), "enabled\n");
+}
+
+#[test]
 fn a_stop_works_on_running_processes_also_when_the_authority_cannot_be_opened() {
     let w = W::with(now(), |_| {});
     let a = w.a();
