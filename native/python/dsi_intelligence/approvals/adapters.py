@@ -29,7 +29,7 @@ def request_of(operation: str, audience: str, context: Mapping[str, Any], subjec
     """The request that a person signs. authors: the registered names of everyone who made or granted the material."""
     d = digest(subject)
     return {
-        "operation": operation, "audience": audience, **context, "input_digest": d, "patch_digest": None, "subject": {"kind": kind, "digest": d},
+        **context, "operation": operation, "audience": audience, "input_digest": d, "patch_digest": None, "subject": {"kind": kind, "digest": d},
         "authors": list(authors),
     }
 
@@ -159,14 +159,9 @@ class GapClosure:
         self._service, self._authors_of, self._door = service, authors_of, _Door("gap_close")
         self.queue = open(self._door.authenticate, service.reference_standing)
 
-    def _items(self, at: str, *statuses: str) -> list[Json]:
-        return [i for s in statuses for i in self.queue.list(at=at, status=s)]
-
     def request_for(self, *, gap_id: str, record_ids: Sequence[str], context: Mapping[str, Any], at: str) -> Json:
         # A closed gap keeps its request, so a repeated delivery finds the record instead of an error.
-        gap = next((i["gap"] for i in self._items(at, "open", "covered", "closed") if i["gap"]["id"] == gap_id), None)
-        if gap is None:
-            refuse("gap_not_open")
+        gap = self.queue.gap_for_review(gap_id=gap_id, at=at)
         return request_of("gap_close", "research", context, closure_subject(gap, record_ids), self._authors_of(gap, record_ids))
 
     def close(self, envelope: Any, *, gap_id: str, record_ids: list[str], context: Mapping[str, Any], at: str) -> Json:

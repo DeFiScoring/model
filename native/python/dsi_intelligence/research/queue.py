@@ -219,6 +219,14 @@ class ResearchQueue:
     def recorded_close(self, *, gap_id: str, decision_digest: str) -> bool:
         return any(e["type"] == "close" and e["gap_id"] == gap_id and e["decision_digest"] == decision_digest for e in self._log.entries())
 
+    def gap_for_review(self, *, gap_id: str, at: str) -> dict[str, Any]:
+        """The current visible gap, including an already closed one whose request may be retried."""
+        items, gone, _ = self._load(at, waits=False)
+        entry = items.get(gap_id)
+        if entry is None or _rests_on(entry["gap"], gone):
+            refuse("gap_not_open")
+        return entry["gap"]
+
     def close(self, *, gap_id: str, record_ids: Any, decision: Any, at: str, authority: dict[str, Any] | None = None) -> None:
         """Closing needs released evidence and a human reviewer. The gap's own finding cannot close it."""
         items, gone, _ = self._load(at, check_ids={gap_id})
