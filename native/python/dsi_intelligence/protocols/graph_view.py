@@ -159,18 +159,26 @@ def _of(view: View, entity: str, predicate: str) -> list[Relation]:
     return [r for r in view["to"].get(entity, ()) if r["predicate"] == predicate]
 
 
+def dependency_steps(view: View, entity: str, whole: bool) -> Iterable[Step]:
+    """The same direction and part/whole rules for ranked and evidence-backed walks."""
+    outgoing = view["from"].get(entity, ())
+    for r in outgoing:
+        if PREDICATES[r["predicate"]]["depends"]:
+            yield r, (r["object"], False)
+    for r in outgoing:
+        if PREDICATES[r["predicate"]]["structure"]:
+            yield r, (r["object"], True)
+    if not whole:
+        for r in view["to"].get(entity, ()):
+            if PREDICATES[r["predicate"]]["structure"]:
+                yield r, (r["subject"], False)
+
+
 def dependencies_of(view: View, id: str) -> dict[str, Any]:
     """Everything whose failure can reach this entity, with the relations along the way."""
     if id not in view["entities"]:
         return _abstain("unknown_entity")
-
-    def steps(x: str, whole: bool) -> Iterable[Step]:
-        yield from ((r, (r["object"], False)) for r in _out(view, x, "depends"))
-        yield from ((r, (r["object"], True)) for r in _out(view, x, "structure"))
-        if not whole:
-            yield from ((r, (r["subject"], False)) for r in _into(view, x, "structure"))
-
-    return {"status": "ok", "dependencies": _walk(view, [(id, False)], steps)}
+    return {"status": "ok", "dependencies": _walk(view, [(id, False)], lambda x, whole: dependency_steps(view, x, whole))}
 
 
 def dependents_of(view: View, id: str) -> dict[str, Any]:

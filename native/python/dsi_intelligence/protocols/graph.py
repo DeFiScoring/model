@@ -23,7 +23,7 @@ from .dossier import check_address
 KINDS: Mapping[str, bool] = MappingProxyType({
     "network": True, "protocol": False, "protocol_version": False, "deployment": True, "contract": True, "token": True, "oracle": True,
     "price_feed": True, "governance": False, "bridge": False, "lending_market": True, "liquidity_pool": True, "vault": True, "audit": False,
-    "incident": False, "correction": False, "methodology": False, "governance_action": False,
+    "incident": False, "correction": False, "methodology": False, "governance_action": False, "service_provider": False,
 })
 _VENUE = ("lending_market", "liquidity_pool", "vault")
 _PRODUCT = ("protocol", "protocol_version", "deployment", *_VENUE)
@@ -47,6 +47,7 @@ PREDICATES: Mapping[str, Mapping[str, Any]] = MappingProxyType({
     "governed_by": _rule(["protocol", "deployment", "contract"], ["governance"], single=True, depends=True),
     "priced_by": _rule(["token", *_VENUE], ["oracle"], depends=True),
     "reads_from": _rule(["oracle", "price_feed"], ["price_feed"], depends=True),
+    "relies_on_service": _rule([*_ONCHAIN, "protocol", "governance", "service_provider"], ["service_provider"], depends=True),
     "accepts_collateral": _rule(["lending_market"], ["token"], depends=True),
     "lends": _rule(["lending_market"], ["token"], depends=True),
     "holds": _rule(["liquidity_pool", "vault"], ["token"], depends=True),
