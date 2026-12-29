@@ -21,8 +21,7 @@ Json = dict[str, Any]
 SURFACES = ("app", "report", "csv", "json", "pdf", "offline")
 MAX_POSITIONS = 1_000
 _SURFACE_STATES = ("observed", "unavailable", "omitted", "denied")
-_FRAME_FIELDS = {"revision", "event_at", "known_at", "chain", "height", "block", "method", "method_revision",
-                 "model_revision", "evidence", "unit", "accounts"}
+_FRAME_FIELDS = {"revision", "event_at", "known_at", "chain", "height", "block", "method", "method_revision", "model_revision", "evidence", "unit", "accounts"}
 _ACCOUNT_FIELDS = {"deployment", "account", "collateral", "debt"}
 _PRICE = re.compile(r"(?:0|[1-9][0-9]{0,35})(?:\.[0-9]{1,36})?")
 _EXACT = re.compile(r"[0-9]{1,78}(?:\.[0-9]{1,36}|/[1-9][0-9]{0,77})?")
@@ -127,8 +126,7 @@ def _problem(view: View, canonical: Mapping[tuple[str, int], str], now: int, max
         return "canonical_block_missing"
     if block != view.block_hash:
         return "block_reorganized"
-    if (not is_digest(view.evidence) or not is_digest(view.method_revision)
-            or (view.model_revision is not None and not is_digest(view.model_revision))):
+    if not is_digest(view.evidence) or not is_digest(view.method_revision) or (view.model_revision is not None and not is_digest(view.model_revision)):
         return "observation_evidence_invalid"
     for account in view.accounts:
         for leg in account.legs:
@@ -143,24 +141,33 @@ def _problem(view: View, canonical: Mapping[tuple[str, int], str], now: int, max
 
 
 def _quantity(leg: Leg) -> Fraction:
-    return Fraction(int(leg.units), 10 ** leg.decimals)
+    return Fraction(int(leg.units), 10**leg.decimals)
 
 
 def _valuation(legs: Mapping[tuple[str, str], Leg]) -> dict[str, str]:
-    return {side: str(sum((_quantity(l) * Fraction(l.price_usd) for l in legs.values() if l.side == side), Fraction()))
-            for side in ("collateral", "debt")}
+    return {side: str(sum((_quantity(l) * Fraction(l.price_usd) for l in legs.values() if l.side == side), Fraction())) for side in ("collateral", "debt")}
 
 
 def _frame(view: View, accounts: Mapping[tuple[str, str], Mapping[tuple[str, str], Leg]]) -> Json:
-    return {"revision": view_id(view), "event_at": view.event_at, "known_at": view.known_at, "chain": view.chain,
-            "height": view.height, "block": view.block_hash, "method": view.method,
-            "method_revision": view.method_revision, "model_revision": view.model_revision,
-            "evidence": view.evidence, "unit": "USD",
-            "accounts": [{"deployment": key[0], "account": key[1], **_valuation(legs)} for key, legs in sorted(accounts.items())]}
+    return {
+        "revision": view_id(view),
+        "event_at": view.event_at,
+        "known_at": view.known_at,
+        "chain": view.chain,
+        "height": view.height,
+        "block": view.block_hash,
+        "method": view.method,
+        "method_revision": view.method_revision,
+        "model_revision": view.model_revision,
+        "evidence": view.evidence,
+        "unit": "USD",
+        "accounts": [{"deployment": key[0], "account": key[1], **_valuation(legs)} for key, legs in sorted(accounts.items())],
+    }
 
 
-def _compare(before: View, after: View, left: dict[tuple[str, str], dict[tuple[str, str], Leg]],
-             right: dict[tuple[str, str], dict[tuple[str, str], Leg]]) -> list[Json]:
+def _compare(
+    before: View, after: View, left: dict[tuple[str, str], dict[tuple[str, str], Leg]], right: dict[tuple[str, str], dict[tuple[str, str], Leg]]
+) -> list[Json]:
     method_changed = before.method_revision != after.method_revision
     model_changed = before.model_revision != after.model_revision
     rows = []
@@ -186,8 +193,9 @@ def _compare(before: View, after: View, left: dict[tuple[str, str], dict[tuple[s
                 drivers.add("valuation")
             exposure = (new_qty - old_qty) * old_price
             valuation = new_qty * (new_price - old_price)
-            amounts.append({"side": key[0], "asset": key[1], "exposure_usd": str(exposure), "valuation_usd": str(valuation),
-                            "change_usd": str(exposure + valuation)})
+            amounts.append(
+                {"side": key[0], "asset": key[1], "exposure_usd": str(exposure), "valuation_usd": str(valuation), "change_usd": str(exposure + valuation)}
+            )
         rows.append({**row, "drivers": sorted(drivers) or ["unchanged"], "legs": amounts})
     return rows
 
@@ -202,8 +210,11 @@ def _projection_id(projection: Mapping[str, Any] | None) -> str | None:
             frame = projection[side]
             if not isinstance(frame, Mapping) or set(frame) != _FRAME_FIELDS:
                 return None
-            if any(not (value is None or type(value) is int or (isinstance(value, str) and len(value) <= 128))
-                   for name, value in frame.items() if name != "accounts"):
+            if any(
+                not (value is None or type(value) is int or (isinstance(value, str) and len(value) <= 128))
+                for name, value in frame.items()
+                if name != "accounts"
+            ):
                 return None
             rows = frame["accounts"]
             if not isinstance(rows, list) or len(rows) > MAX_POSITIONS:
@@ -257,13 +268,27 @@ def _observations(projected: Json, original: Json, surfaces: Sequence[Surface], 
 
 
 def reconstruct(
-    before: View, after: View, *, known_at: str, canonical: Mapping[tuple[str, int], str], max_price_age_seconds: int,
-    surfaces: Sequence[Surface], allowed: frozenset[str], correction: Correction | None = None,
+    before: View,
+    after: View,
+    *,
+    known_at: str,
+    canonical: Mapping[tuple[str, int], str],
+    max_price_age_seconds: int,
+    surfaces: Sequence[Surface],
+    allowed: frozenset[str],
+    correction: Correction | None = None,
 ) -> Json:
     """Compare two snapshots and the permitted observations of those snapshots."""
-    if (before.chain != after.chain or type(before.height) is not int or type(after.height) is not int
-            or before.height < 0 or before.height >= after.height or _time(before.event_at) >= _time(after.event_at)
-            or type(max_price_age_seconds) is not int or max_price_age_seconds < 0):
+    if (
+        before.chain != after.chain
+        or type(before.height) is not int
+        or type(after.height) is not int
+        or before.height < 0
+        or before.height >= after.height
+        or _time(before.event_at) >= _time(after.event_at)
+        or type(max_price_age_seconds) is not int
+        or max_price_age_seconds < 0
+    ):
         fail("refused", "review_pair_invalid")
     now, max_age = _time(known_at), max_price_age_seconds * 1000
     left, right = _accounts(before), _accounts(after)
@@ -276,8 +301,11 @@ def reconstruct(
     corrected: Json | None = None
     if correction is not None and _time(correction.view.known_at) <= now:
         v = correction.view
-        if (correction.replaces != view_id(after) or _time(v.known_at) <= _time(after.known_at)
-                or (v.chain, v.height, v.block_hash, v.event_at) != (after.chain, after.height, after.block_hash, after.event_at)):
+        if (
+            correction.replaces != view_id(after)
+            or _time(v.known_at) <= _time(after.known_at)
+            or (v.chain, v.height, v.block_hash, v.event_at) != (after.chain, after.height, after.block_hash, after.event_at)
+        ):
             fail("refused", "correction_link_invalid")
         right = _accounts(v)
         if reason := _problem(v, canonical, now, max_age):
@@ -288,5 +316,12 @@ def reconstruct(
     changes = _compare(before, used, left, right)
     observed = _observations(current, original, surfaces, allowed)
     full = all(r["state"] in ("agrees", "denied") for r in observed) and all("indeterminate" not in r["drivers"] for r in changes)
-    return {"state": "full" if full else "partial", "original": original, "current": current, "correction": corrected,
-            "changes": changes, "surfaces": observed, "known_at": known_at}
+    return {
+        "state": "full" if full else "partial",
+        "original": original,
+        "current": current,
+        "correction": corrected,
+        "changes": changes,
+        "surfaces": observed,
+        "known_at": known_at,
+    }

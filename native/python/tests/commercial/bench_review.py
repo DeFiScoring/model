@@ -24,8 +24,17 @@ def main():
         _, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
         assert len(report["changes"]) == size
-        print(json.dumps({"positions": size, "samples": len(times), "wall_p50_ms": round(median(times) / 1e6, 3),
-                          "wall_max_ms": round(max(times) / 1e6, 3), "python_peak_bytes": peak}))
+        print(
+            json.dumps(
+                {
+                    "positions": size,
+                    "samples": len(times),
+                    "wall_p50_ms": round(median(times) / 1e6, 3),
+                    "wall_max_ms": round(max(times) / 1e6, 3),
+                    "python_peak_bytes": peak,
+                }
+            )
+        )
 
 
 if __name__ == "__main__":

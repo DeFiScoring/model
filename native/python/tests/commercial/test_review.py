@@ -28,31 +28,58 @@ ALLOWED = frozenset({"report", "csv", "json", "offline", "app"})
 def views() -> tuple[View, View]:
     collateral = Leg("SYNTH-ETH", "collateral", "2000000000000000000", 18, "1250", FIRST, "1" * 64, True)
     debt = Leg("SYNTH-USD", "debt", "1000000000", 6, "1", FIRST, "2" * 64, True)
-    first = View(CHAIN, 100, CANONICAL[CHAIN, 100], True, FIRST, FIRST, "lending.comet.account/1", "3" * 64, "4" * 64,
-                 (Account("synthetic-comet", "sample-account", (collateral, debt)),))
+    first = View(
+        CHAIN,
+        100,
+        CANONICAL[CHAIN, 100],
+        True,
+        FIRST,
+        FIRST,
+        "lending.comet.account/1",
+        "3" * 64,
+        "4" * 64,
+        (Account("synthetic-comet", "sample-account", (collateral, debt)),),
+    )
     marked = replace(collateral, price_usd="1000", price_at=SECOND, price_evidence="5" * 64)
     borrowed = replace(debt, units="1200000000", price_at=SECOND, price_evidence="6" * 64)
-    second = replace(first, height=101, block_hash=CANONICAL[CHAIN, 101], event_at=SECOND, known_at=SECOND, evidence="7" * 64,
-                     accounts=(replace(first.accounts[0], legs=(marked, borrowed)),))
+    second = replace(
+        first,
+        height=101,
+        block_hash=CANONICAL[CHAIN, 101],
+        event_at=SECOND,
+        known_at=SECOND,
+        evidence="7" * 64,
+        accounts=(replace(first.accounts[0], legs=(marked, borrowed)),),
+    )
     return first, second
 
 
 def typed_observation(view: View, collateral: str, debt: str) -> dict:
     """Observations use hand-worked numbers supplied by a separate reader."""
-    return {"revision": view_id(view), "event_at": view.event_at, "known_at": view.known_at, "chain": CHAIN,
-            "height": view.height, "block": view.block_hash, "method": "lending.comet.account/1",
-            "method_revision": "3" * 64, "model_revision": None, "evidence": view.evidence, "unit": "USD",
-            "accounts": [{"deployment": "synthetic-comet", "account": "sample-account", "collateral": collateral, "debt": debt}]}
+    return {
+        "revision": view_id(view),
+        "event_at": view.event_at,
+        "known_at": view.known_at,
+        "chain": CHAIN,
+        "height": view.height,
+        "block": view.block_hash,
+        "method": "lending.comet.account/1",
+        "method_revision": "3" * 64,
+        "model_revision": None,
+        "evidence": view.evidence,
+        "unit": "USD",
+        "accounts": [{"deployment": "synthetic-comet", "account": "sample-account", "collateral": collateral, "debt": debt}],
+    }
 
 
 def run(before, after, *, at=SECOND, surfaces=(), canonical=CANONICAL, correction=None):
-    return reconstruct(before, after, known_at=at, canonical=canonical, max_price_age_seconds=3600,
-                       surfaces=surfaces, allowed=ALLOWED, correction=correction)
+    return reconstruct(before, after, known_at=at, canonical=canonical, max_price_age_seconds=3600, surfaces=surfaces, allowed=ALLOWED, correction=correction)
 
 
 def test_dated_exposure_and_price_changes_match_the_permitted_observations():
     first, second = views()
     observed = {"before": typed_observation(first, "2500", "1000"), "after": typed_observation(second, "2000", "1200")}
+
     # The CSV reader receives independently written display-independent
     # numbers with decimal trailing zeros from the synthetic observation.
     def from_csv(frame, raw):
@@ -72,7 +99,8 @@ def test_dated_exposure_and_price_changes_match_the_permitted_observations():
     (change,) = report["changes"]
     assert change["drivers"] == ["exposure", "valuation"]
     assert [(x["side"], x["exposure_usd"], x["valuation_usd"], x["change_usd"]) for x in change["legs"]] == [
-        ("collateral", "0", "-500", "-500"), ("debt", "200", "0", "200"),
+        ("collateral", "0", "-500", "-500"),
+        ("debt", "200", "0", "200"),
     ]
     assert [r["surface"] for r in report["surfaces"] if r["revision_check_required"]] == ["offline"]
 
@@ -87,8 +115,9 @@ def test_a_late_correction_keeps_first_reading_and_supersedes_the_offline_copy()
     historic = run(first, second, correction=correction)
     assert historic == run(first, second)
     assert historic == run(first, second, correction=Correction("9" * 64, corrected))
-    result = run(first, second, at=LATE, correction=correction,
-                 surfaces=(Surface("report", "observed", None, revised), Surface("offline", "observed", None, original)))
+    result = run(
+        first, second, at=LATE, correction=correction, surfaces=(Surface("report", "observed", None, revised), Surface("offline", "observed", None, original))
+    )
     assert result["original"] == historic["original"] == original
     assert result["current"] == revised
     assert result["correction"] == {"replaces": view_id(second), "replacement": view_id(corrected), "known_at": LATE, "driver": "correction"}
@@ -98,11 +127,19 @@ def test_a_late_correction_keeps_first_reading_and_supersedes_the_offline_copy()
         run(first, second, at=LATE, correction=Correction("9" * 64, corrected))
 
 
-@pytest.mark.parametrize(("which", "reason"), [
-    ("stale", "stale_price"), ("future", "future_price"), ("reorg", "block_reorganized"),
-    ("unknown_block", "canonical_block_missing"), ("denied", "input_denied"), ("unfinalized", "block_not_final"),
-    ("late", "future_observation"), ("missing_evidence", "observation_evidence_invalid"),
-])
+@pytest.mark.parametrize(
+    ("which", "reason"),
+    [
+        ("stale", "stale_price"),
+        ("future", "future_price"),
+        ("reorg", "block_reorganized"),
+        ("unknown_block", "canonical_block_missing"),
+        ("denied", "input_denied"),
+        ("unfinalized", "block_not_final"),
+        ("late", "future_observation"),
+        ("missing_evidence", "observation_evidence_invalid"),
+    ],
+)
 def test_unusable_observations_cannot_generate_an_exact_delta(which, reason):
     first, second = views()
     account, chain = second.accounts[0], CANONICAL
@@ -118,8 +155,7 @@ def test_unusable_observations_cannot_generate_an_exact_delta(which, reason):
         if which == "reorg":
             chain[CHAIN, 101] = "replacement"
     else:
-        second = replace(second, **{"unfinalized": {"finalized": False}, "late": {"known_at": LATE},
-                                    "missing_evidence": {"evidence": ""}}[which])
+        second = replace(second, **{"unfinalized": {"finalized": False}, "late": {"known_at": LATE}, "missing_evidence": {"evidence": ""}}[which])
     report = run(first, second, canonical=chain)
     assert (report["state"], report["reason"], report["current"]) == ("unavailable", reason, None)
 
@@ -135,8 +171,14 @@ def test_duplicate_exposure_wrong_units_method_revisions_and_bad_surface_permiss
     assert changed["changes"][0]["drivers"] == ["methodology"]
     changed = run(first, replace(second, model_revision="5" * 64))
     assert changed["changes"][0]["reason"] == "model_revision_changed"
-    unchanged = replace(first, event_at=SECOND, known_at=SECOND, height=101, block_hash=CANONICAL[CHAIN, 101],
-                        accounts=(replace(first.accounts[0], legs=tuple(replace(l, price_at=SECOND) for l in first.accounts[0].legs)),))
+    unchanged = replace(
+        first,
+        event_at=SECOND,
+        known_at=SECOND,
+        height=101,
+        block_hash=CANONICAL[CHAIN, 101],
+        accounts=(replace(first.accounts[0], legs=tuple(replace(l, price_at=SECOND) for l in first.accounts[0].legs)),),
+    )
     assert run(first, unchanged)["changes"][0]["drivers"] == ["unchanged"]
     wrong = {"before": typed_observation(first, "2500", "1000"), "after": {**typed_observation(second, "2000", "1200"), "unit": "EUR"}}
     bad = run(first, second, surfaces=(Surface("json", "observed", None, wrong), Surface("pdf", "observed", None, wrong)))
@@ -157,14 +199,39 @@ def test_real_rust_account_outputs_match_two_hand_worked_frames():
     for view, expected in ((first, (2500, 1000, 2000)), (second, (2000, 1200, 1600))):
         collateral, debt = view.accounts[0].legs
         weth, usd = (str(int(Fraction(x.price_usd) * 10**8)) for x in (collateral, debt))
-        reading = Evidence(id="synthetic-review", digest=view.evidence, observed_at=view.event_at, known_at=view.known_at,
-                           chain_id=CHAIN, position=view.height, block_hash=view.block_hash, finality="final")
-        query = domain_call("lending.comet.account",
-                            {"principal": debt.units, "borrow_index": "1000000000000000", "base": {"price": usd, "scale": str(10**6)},
-                             "assets": [{"balance": collateral.units, "price": weth, "scale": str(10**18),
-                                         "borrow_factor": str(7 * 10**17), "liquidate_factor": str(8 * 10**17),
-                                         "liquidation_factor": str(9 * 10**17)}]},
-                            as_of=view.known_at, revision=REV, evidence=[reading], max_age_seconds=3600, chain_id=CHAIN)
+        reading = Evidence(
+            id="synthetic-review",
+            digest=view.evidence,
+            observed_at=view.event_at,
+            known_at=view.known_at,
+            chain_id=CHAIN,
+            position=view.height,
+            block_hash=view.block_hash,
+            finality="final",
+        )
+        query = domain_call(
+            "lending.comet.account",
+            {
+                "principal": debt.units,
+                "borrow_index": "1000000000000000",
+                "base": {"price": usd, "scale": str(10**6)},
+                "assets": [
+                    {
+                        "balance": collateral.units,
+                        "price": weth,
+                        "scale": str(10**18),
+                        "borrow_factor": str(7 * 10**17),
+                        "liquidate_factor": str(8 * 10**17),
+                        "liquidation_factor": str(9 * 10**17),
+                    }
+                ],
+            },
+            as_of=view.known_at,
+            revision=REV,
+            evidence=[reading],
+            max_age_seconds=3600,
+            chain_id=CHAIN,
+        )
         raw = subprocess.check_output([binary], input=(canonical(query) + "\n").encode(), timeout=20, env={})
         calc = _calculation(query, loads(raw), {"version": "0.1.0", "digest": "b" * 64})
         assert calc.ok
@@ -176,7 +243,9 @@ def test_unsupported_method_and_incomplete_account_refuse_exact_totals():
     first, second = views()
     other_method = run(first, replace(second, method="lending.aave.account/1"))
     assert (other_method["state"], other_method["reason"], other_method["current"]) == (
-        "unavailable", "unsupported_review_method", None,
+        "unavailable",
+        "unsupported_review_method",
+        None,
     )
     incomplete = replace(second.accounts[0], legs=second.accounts[0].legs[:1])
     with pytest.raises(DsiError, match="market_scope_not_supported"):
@@ -186,12 +255,16 @@ def test_unsupported_method_and_incomplete_account_refuse_exact_totals():
 def test_unavailable_product_rendering_is_visible_and_incompatible_accounts_are_separate():
     first, second = views()
     marked = {"before": typed_observation(first, "2500", "1000"), "after": typed_observation(second, "2000", "1200")}
-    result = run(first, second, surfaces=(
-        Surface("report", "observed", None, marked),
-        Surface("offline", "observed", None, marked),
-        Surface("app", "unavailable", "product_fixture_not_provided"),
-        Surface("pdf", "denied", "rendering_not_authorized"),
-    ))
+    result = run(
+        first,
+        second,
+        surfaces=(
+            Surface("report", "observed", None, marked),
+            Surface("offline", "observed", None, marked),
+            Surface("app", "unavailable", "product_fixture_not_provided"),
+            Surface("pdf", "denied", "rendering_not_authorized"),
+        ),
+    )
     assert result["state"] == "partial"
     app = next(r for r in result["surfaces"] if r["surface"] == "app")
     assert app["state"] == "unavailable" and app["reason"] == "product_fixture_not_provided"
