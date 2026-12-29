@@ -1,0 +1,88 @@
+"""A disclosed synthetic field swap through the full specialist entry point."""
+
+from pathlib import Path
+
+from domain_tools.world import World, needs_programs
+from specialists.profiles.test_profiles import altered, go, health, said, withheld
+from specialists.profiles.test_rust import go as rust_go
+from specialists.profiles.test_rust import ltv, real
+
+from dsi_intelligence.core.canonical import digest
+
+
+def test_a_number_belongs_to_its_receipt_field_not_to_the_receipt_as_a_whole():
+    def amounts(r):
+        output = {"debt_value": "6000", "collateral_value": "9000", "cash_balance": "6000", "fee_bps": "30"}
+        r.update(output=output, output_digest=digest(output), units={
+            "debt_value": "USD", "collateral_value": "USD", "cash_balance": "USD", "fee_bps": "bps",
+        })
+
+    valid = said("computed_figure", "The computed debt value was 6000 USD.", "debt_value: 6000 USD")
+    swapped = said("computed_figure", "The computed debt value was 9000 USD.", "collateral_value: 9000 USD")
+    result = go(health(), tools=altered(amounts), say=[valid, swapped])
+    assert [c["text"] for c in result["claims"]] == [valid["text"]], withheld(result)
+
+
+def test_two_quantities_with_the_same_digits_keep_distinct_units():
+    def amounts(r):
+        output = {"borrow_rate": "30", "fee_bps": "30", "asset_price": "30", "cash_balance": "30"}
+        r.update(output=output, output_digest=digest(output), units={
+            "borrow_rate": "%", "fee_bps": "bps", "asset_price": "USD/token", "cash_balance": "USD",
+        })
+
+    valid = said("computed_figure", "The fee bps is 30 bps.", "fee_bps: 30 bps")
+    swapped = said("computed_figure", "The fee bps is 30%.", "borrow_rate: 30 %")
+    wrong_kind = said("computed_figure", "The asset price is 30 USD.", "cash_balance: 30 USD")
+    result = go(health(), tools=altered(amounts), say=[valid, swapped, wrong_kind])
+    (claim,) = result["claims"]
+    assert claim["text"] == valid["text"]
+    assert claim["calculation"]["unit"] == "bps"
+    assert len(result["answer"]["rejected_claims"]) == 2
+
+
+def test_equal_scenario_values_do_not_identify_a_receipt():
+    t = health()
+    t["tools"][0]["inputs"] = {"case": "first"}
+    t["tools"].append({**t["tools"][0], "inputs": {"case": "second"}})
+
+    def scenario(request):
+        def amend(r):
+            r["basis"] = "scenario"
+            r["notes"].append(f"assumption: {request['inputs']['case']} scenario")
+        return altered(amend)(request)
+
+    text = "In this scenario the debt value is 6000 USD."
+    unique = go(t, tools=scenario, say=[said("computed_figure", text, "debt_value: 6000 USD")])
+    (bound,) = unique["claims"]
+    assert bound["calculation"]["scenario_digest"] == unique["tool_receipts"][0]["request_digest"]
+    both = go(t, tools=scenario, say=[said("computed_figure", text, "debt_value: 6000 USD", "assumption: second scenario")])
+    assert not both["claims"] and withheld(both) == ["calculation_field_ambiguous"]
+
+
+def test_replay_preserves_warnings_and_request_identity():
+    t = health()
+    positive = said("computed_figure", "The computed debt value was 6000 USD.", "debt_value: 6000 USD")
+    first, second = [go(t, say=[positive]) for _ in range(2)]
+    assert first["receipt"]["subject"] == second["receipt"]["subject"]
+    binding = first["claims"][0]["calculation"]
+    receipt = first["tool_receipts"][0]
+    assert binding["field"] == "debt_value" and binding["value"] == "6000"
+    assert binding["subject"] == t["subject"] and binding["effective_at"] == t["as_of"]
+    assert binding["chain_id"] == t["tools"][0]["chain_id"] and binding["request_digest"] == receipt["request_digest"]
+    assert binding["warnings"] == receipt["notes"] and binding["receipt_digest"] == digest(receipt)
+    assert first["answer"]["claims"][0]["calculation"] == binding
+
+
+@needs_programs
+def test_real_rust_debt_collateral_comparison_preserves_both_fields(tmp_path: Path):
+    unit = {"decimals": 0, "price": "1", "price_decimals": 0}
+    t = ltv()
+    t["tools"][0]["inputs"] = {"collateral": [{**unit, "units": "9"}], "debts": [{**unit, "units": "6"}]}
+    quote = "collateral: 9\ndebt: 6"
+    valid = said("computed_figure", "The debt of 6 SYNTH-USD is less than the collateral of 9 SYNTH-USD.", quote)
+    swap = said("computed_figure", "The debt of 9 SYNTH-USD is greater than the collateral of 6 SYNTH-USD.", quote)
+    result = rust_go(t, real(World(tmp_path)), *((c["type"], c["text"], c["quotes"][0]) for c in (valid, swap)))
+    (claim,) = result["claims"]
+    assert claim["text"] == valid["text"]
+    assert claim["calculation"]["comparison"] == {"field": "collateral", "relation": "less than", "value": "9"}
+    assert withheld(result) == ["source_shows_another_value"]

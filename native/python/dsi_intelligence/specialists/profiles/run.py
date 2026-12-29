@@ -16,6 +16,7 @@ from ...core.contracts import assert_contract
 from ...core.errors import fail
 from ...core.kit import has_exactly, is_int
 from ...core.times import utc_ms
+from .calculation_claims import KINDS, bind_calculation, financial
 from .catalog import CLAIM_TYPES, IDENTITY, profile
 from .guards import guard
 from .packet import CLASSES, Packet, missing, origins, select
@@ -92,7 +93,11 @@ def _run_tools(task: Json, family: Json, tools: DomainTools | None) -> tuple[lis
     return items, receipts, [], gaps
 
 
-_RESULTS = "When a tool result is incomplete, or a scenario, each claim about it says so.\n"
+_RESULTS = (
+    "When a tool result is incomplete, or a scenario, each claim about it says so.\n"
+    "For a financial calculation, quote the full output field line including any unit. "
+    "Give that field's name, exact value and unit in one sentence. Do not combine separate tool results.\n"
+)
 
 
 class _Typed:
@@ -135,15 +140,25 @@ def _query(task: Mapping[str, Any]) -> Json:
 def _guarded(
     answer: Json, typed: _Typed | None, packet: Packet, receipts: Sequence[Json], family: Json, p: Json, task: Json, ctx: Mapping[str, Any],
 ) -> tuple[Json, dict[str, str]]:
-    """The answer without the claims that this specialist must not make, and the type of each claim that is left."""
+    """Withhold rejected claims and retain the verified calculation references alongside accepted claims."""
     records = {x["evidence"]["id"]: x for x in packet.items}
     states = {x["evidence"]["id"]: r for x, r in zip(packet.computed, (r for r in receipts if r["output"] is not None), strict=False)}
+    requests = {r["request_digest"]: domain_request(asked, task) for asked, r in zip(task["tools"], receipts, strict=False)}
     kept, rejected, kinds = [], list(answer["rejected_claims"]), {}
     for c in answer["claims"]:
         used, kind = [records[i] for i in c["evidence"]], typed.type_of(c) if typed else None
         computed = "\n".join(figures_of(x["text"]) for x in used if x["evidence"]["kind"] == "computation")
         cited = [states[i] for i in c["evidence"] if i in states]
-        if why := guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited):
+        why = guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited)
+        if not why and any(map(financial, cited)):
+            if kind not in KINDS:
+                why = "calculation_claim_type_required"
+            else:
+                fields = [(i, r, requests[r["request_digest"]]) for i in c["evidence"] if (r := states.get(i)) and financial(r)]
+                calculation, why = bind_calculation(c, str(kind), fields, task)
+                if calculation is not None:
+                    c = {**c, "calculation": calculation}
+        if why:
             rejected.append({"claim_digest": sha256(c["text"]), "reason": why})
         else:
             kept.append(c)
@@ -163,7 +178,8 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
     entries = [e for e in packet.entries if e["item"]["evidence"]["id"] in used]
     checks = {
         "claims_wait_for_a_reader": bool(answer["claims_to_review"]),
-        "sources_disagree": any(c["contested"] for c in answer["claims"]),
+        "sources_disagree": (any(c["contested"] for c in answer["claims"])
+                             or any(c["reason"] == "calculation_sources_disagree" for c in answer["rejected_claims"])),
         "single_origin": bool(entries) and origins(entries) == 1,
         "not_finalized": any(e["about"]["finality"] == "unfinalized" for e in entries) or any(map(not_final, receipts)),
         "approval_not_checked": any(e["item"]["evidence"]["trust"] == "unreviewed" for e in entries),
@@ -190,7 +206,8 @@ def _wrap(
         "schema": SCHEMA, "profile": {k: p[k] for k in ("id", "version", "digest")}, "role": p["role"], "qualification": "unqualified", "use": "research_only",
         "task": task, "task_digest": digest(task), "status": answer["status"], "reason": answer["abstention_reason"],
         "claims": [
-            {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c))} for c in answer["claims"]],
+            {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c)),
+             **({"calculation": c["calculation"]} if "calculation" in c else {})} for c in answer["claims"]],
         "uncertainty": list(doubts), "escalation": {"needed": bool(reasons), "to": "person" if reasons else None, "reasons": reasons},
         "evidence_left_out": list(left_out), "tool_receipts": list(receipts), "model_run": answer["model_run"], "answer": answer,
         "limitations": list(LIMITATIONS),
