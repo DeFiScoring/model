@@ -37,6 +37,8 @@ python3 migration/stack verify --git . --report /tmp/stack.report.json
 
 `verify` returns 4 when a branch moved, or a pull request was opened, closed or merged. Make a new manifest then.
 
+Use `manifest --only NUMBER,...` to investigate a subset when the full graph is blocked. It checks the selected branches and their dependencies. The seal still marks the result partial. Verification also invalidates a report when a pinned join base moves.
+
 ## Without JavaScript
 
 This copies the combined tree of a rehearsal, removes every JavaScript and Node file from the copy, and runs all checks again. It also names each line of a workflow that needs a removed file.
@@ -103,4 +105,4 @@ Four more are inside one part, so named tests of that part show them (`SHOWN_BY`
 
 A branch can change these tests. The rehearsal sees only that they passed, so a reviewer has to read them.
 
-Four are missing: ordinary research with the label internal (#119), a repair with an independent receipt and a draft (#115, #123), a GitHub issue that becomes a task (#122), and research without a score (#111).
+The integrated report requires the installed specialist, its four-language identity comparison and the Python suite with Go indexes. An omitted or unrun check leaves the report incomplete. Reproduce earlier reports with their original verifier for historical comparison, and rerun them before relying on the current gates.

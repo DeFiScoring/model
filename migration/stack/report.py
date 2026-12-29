@@ -9,7 +9,7 @@ from dsi_wire import digest
 from graph import StackError, manifest_problem
 
 SCHEMA = "dsi.native-stack-rehearsal.v1"
-TESTS = ("rust-tests", "go-tests", "python-tests", "evaluator-tests", "typescript-tests", "service-tests", "migration-tests", "scenarios")
+TESTS = ("rust-tests", "go-tests", "python-tests", "python-with-go", "evaluator-tests", "typescript-tests", "service-tests", "migration-tests", "scenarios")
 CHECKS = (
     "rust-lock",
     "rust-lint",
@@ -23,6 +23,8 @@ CHECKS = (
     "ownership",
     "website-lock",
     "website-current",
+    "installed-specialist",
+    "installed-specialist-identity",
     *TESTS,
 )
 """A pass needs each of these. All but the first have the names of the JavaScript version."""
