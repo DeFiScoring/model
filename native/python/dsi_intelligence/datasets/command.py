@@ -19,7 +19,7 @@ SUMMARY = (
     "Datasets with separate rights for each purpose: datasets preflight INPUT.json --at TIME | datasets build INPUT.json | "
     "datasets check MANIFEST.json [OTHER.json] | datasets impact INPUT.json"
 )
-_PREFLIGHT = ("grants", "facts", "exclusion", "grant_purpose", "audience")
+_PREFLIGHT = ("grants", "facts", "exclusion", "grant_purpose", "audience", "knowledge")
 _BUILD = (
     "name", "version", "purpose", "grant_purpose", "audience", "as_of", "split", "facts", "observations", "grants", "role", "exclusion", "knowledge",
     "previous",
@@ -54,23 +54,38 @@ def _keep(folder: Path, name: str, value: Any) -> str:
     return f"datasets/{name}"
 
 
-def _preflight(file: str, at: str, env: Mapping[str, str]) -> tuple[dict[str, Any], bool]:
+def _preflight(file: str, at: str, env: Mapping[str, str], clock: Callable[[], float]) -> tuple[dict[str, Any], bool]:
+    from ..core.times import utc_ms
     from ..intake.importer import list_candidates
     from ..intake.store import open_store
     from ..knowledge.release.command import exclusion_from_input
+    from ..knowledge.release.store import open_release_store
     from .preflight import preflight
 
     x = _given(file, _PREFLIGHT)
+    asked = utc_ms(at)
+    if asked is not None and asked > clock():
+        fail("usage", "as_of_in_future")
     if not isinstance(x.get("grant_purpose"), str) or not isinstance(x.get("audience"), str):
         fail("usage", "invalid_arguments", "grant_purpose and audience")
     exclusion = exclusion_from_input(x.get("exclusion"))
+    k, withdrawn, check = x.get("knowledge"), (), {"state": "not_supplied"}
+    if k is not None:
+        if not isinstance(k, dict) or set(k) != set(_KNOWLEDGE):
+            fail("usage", "invalid_arguments", f"knowledge: {', '.join(_KNOWLEDGE)}")
+        store = open_release_store(**k, exclusion=exclusion, now=clock)
+        notice, standing = store.notice_state(), store.status()
+        withdrawn = store.revoked()
+        check = {"state": "verified", "notice": standing["notice"], "expires_at": notice["expires_at"]}
     r = preflight(
         candidates=list_candidates(open_store(store_dir("research", env))), grants=x.get("grants", []), facts=x.get("facts", []), exclusion=exclusion,
-        grant_purpose=x["grant_purpose"], audience=x["audience"], at=at,
+        grant_purpose=x["grant_purpose"], audience=x["audience"], at=at, withdrawn=withdrawn,
     )
+    if k is not None and (store.notice_state() != notice or store.status() != standing):
+        fail("refused", "dataset_source_changed")
     shown = {k: v for k, v in r.items() if k != "lines"}
     ready = r["passages"] > 0 and set(r["status"]) == {"ready"}
-    return {**shown, "exclusion": "supplied" if exclusion else "missing, everything is quarantined"}, ready
+    return {**shown, "withdrawal_check": check, "exclusion": "supplied" if exclusion else "missing, everything is quarantined"}, ready
 
 
 def _build(file: str, env: Mapping[str, str], clock: Callable[[], float]) -> tuple[dict[str, Any], bool]:
@@ -143,7 +158,7 @@ def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: ti
     env, at = os.environ if given is None else given, values.get("at")
     match args:
         case ["preflight", file] if at:
-            out, good = _preflight(file, at, env)
+            out, good = _preflight(file, at, env, clock)
         case ["build", file] if at is None:
             out, good = _build(file, env, clock)
         case ["check", *files] if at is None and len(files) in (1, 2):
