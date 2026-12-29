@@ -140,19 +140,30 @@ class ResearchQueue:
             for gap_id in work["gap_ids"]:
                 covered_by.setdefault(gap_id, work["id"])
 
-        def plan(history: list[Any], chunk: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        # A batch with two revisions of the same item needs an identity that survives a partial write. Separate
+        # submissions can legitimately report an earlier state again, so global revision history is not a guard.
+        first: dict[str, dict[str, Any]] = {}
+        revised = set()
+        for gap in gaps:
+            gap_id = gap["id"]
+            original = first.setdefault(gap_id, gap)
+            if gap_id not in revised and original is not gap and _shown(original) != _shown(gap):
+                revised.add(gap_id)
+        batch = digest([(g["id"], _shown(g), covered_by.get(g["id"])) for g in gaps]) if revised else None
+
+        def plan(history: list[Any], chunk: Sequence[dict[str, Any]], start: int) -> list[dict[str, Any]]:
             gone, noted = self._gone(history)
             items = _items(history, gone)
-            observed = {(e["gap"]["id"], _shown(e["gap"])) for e in history if e["type"] == "gap"}
+            positions = {e["gap"]["id"]: e["batch_position"] for e in history if batch is not None and e.get("batch") == batch}
             events = []
             if not dry_run and (fresh := sorted(gone - noted, key=u16)):
                 events.append({"type": "withdrawn", "ids": fresh, "at": at})
-            for gap in chunk:
+            for position, gap in enumerate(chunk, start):
                 gap_id = gap["id"]
                 old = items.get(gap_id)
-                identity = (gap_id, _shown(gap))
-                if old is not None and identity in observed and _shown(old["gap"]) != identity[1] and not _rests_on(gap, gone):
-                    # A retry can carry earlier revisions before the latest one. They may not replace it again.
+                done = positions.get(gap_id, -1)
+                prior = position < done or (position == done and old is not None and _shown(old["gap"]) != _shown(gap))
+                if prior and not _rests_on(gap, gone):
                     n["unchanged"] += 1
                     continue
                 counts, changes = _judge(gap, old, gone, covered_by.get(gap_id))
@@ -160,18 +171,18 @@ class ResearchQueue:
                     n[key] += 1
                 for change in changes:
                     event = {**change, "at": at}
+                    if change["type"] == "gap" and gap_id in revised:
+                        event.update(batch=batch, batch_position=position)
                     _apply(items, event)
-                    if change["type"] == "gap":
-                        observed.add(identity)
                     if not dry_run:
                         events.append(event)
             return events
 
         if dry_run:
-            plan(self._log.entries(), gaps)
+            plan(self._log.entries(), gaps, 0)
         else:
             for start in range(0, max(1, len(gaps)), _GAPS_PER_BATCH):
-                self._log.append_batch(lambda history, chunk=gaps[start : start + _GAPS_PER_BATCH]: plan(history, chunk))
+                self._log.append_batch(lambda history, offset=start: plan(history, gaps[offset : offset + _GAPS_PER_BATCH], offset))
         return n
 
     def withdrawn(self) -> list[str]:

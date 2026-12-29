@@ -401,5 +401,7 @@ def test_distinct_revisions_and_cover_resume_in_order_after_interruption(tmp_pat
     resumed = queue(base).q
     assert resumed.submit(given, at=AT, open_work=work) == {**expected, "added": 0, "unchanged": 2}
     assert resumed.list(at=AT, status="covered") == sequential.list(at=AT, status="covered")
-    journals = {(tmp_path / mode / "queue" / "journal.jsonl").read_bytes() for mode in ("whole", "sequential", "retry")}
-    assert len(journals) == 1
+    journals = [Journal(dir=tmp_path / mode / "queue", watermark=tmp_path / mode / "marks" / "q.json").entries()
+                for mode in ("whole", "sequential", "retry")]
+    effect = lambda events: [{k: v for k, v in e.items() if k not in ("batch", "batch_position")} for e in events]
+    assert journals[0] == journals[2] and effect(journals[0]) == effect(journals[1])

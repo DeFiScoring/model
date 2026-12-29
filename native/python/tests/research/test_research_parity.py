@@ -11,7 +11,7 @@ import pytest
 from legacy import needs_legacy
 from research.legacy_research import in_legacy, in_python
 from research.maintenance_support import World, tree
-from research.research_support import ALL, AT, closing, snap, src
+from research.research_support import ALL, AT, closing, gaps_of, snap, src, v2
 from research.test_reliability import GRANT, rec
 
 from dsi_intelligence.core.canonical import digest
@@ -223,6 +223,14 @@ def test_a_random_life_of_a_queue_gives_the_same_answers_and_the_same_files(tmp_
     ops = queue_calls(random.Random(seed))
     same(tmp_path, ops)
     assert (tree(tmp_path / "js") or {})["queue/journal.jsonl"] == (tree(tmp_path / "py") or {})["queue/journal.jsonl"]
+
+
+def test_legacy_reader_opens_a_batch_with_restart_positions(tmp_path) -> None:
+    [original] = gaps_of([src("a")], [v2("a")])
+    newer = {**original, "revision": digest("synthetic revision")}
+    in_python(tmp_path, [["submit", {"gaps": [original, newer, newer], "at": AT}]])
+    read = [["list", {"at": AT, "status": "open"}]]
+    assert in_legacy(tmp_path, read) == in_python(tmp_path, read)
     assert (tree(tmp_path / "js") or {})["marks/q.json"] == (tree(tmp_path / "py") or {})["marks/q.json"]
 
 
