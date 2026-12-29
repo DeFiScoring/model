@@ -41,6 +41,7 @@ class Plans(unittest.TestCase):
             ({"cases": s.cases(80, 0)}, "condition_missing:unanswerable"),
             ({"cases": [*s.cases(), {**s.cases()[0], "id": "copy", "family": "other"}]}, "repeated_content"),
             ({"cases": s.cases(capability="retrieval")}, "case_for_other_capability"),
+            ({"specialist_role": "python-ml-engineer"}, "specialist_task"),
             ({"register_digest": s.ONES}, "criteria_changed"),
         ]
         for over, code in cases:
