@@ -71,9 +71,11 @@ Each fold logs its cutoff, counts, exclusions and a digest over the full trainin
 
 From `native/python`, reproduce the locked tests with `uv run --locked pytest tests/specialists/quant_lab`. Run the seeded comparison with `uv run --locked python tests/specialists/quant_lab/bench_prediction_comparison.py`. The simulation fixes 120 worlds for each of an independent null, a shared-source null and a shared-source planted gain. A proportion near 50% has about ±9 percentage points of Monte Carlo uncertainty at this size. The benchmark reports the pairing and resampling cost for 472 and 4,720 rows. Its timing samples and separately traced allocation peaks exclude model fitting and input construction.
 
+In the shared-source null, resampling individual row groups excluded the true zero gain in 77 of 120 worlds. The v2 interval excluded it in 5. For the planted gain, the v2 interval contained the true effect in 111 of 120 worlds and showed a positive gain in 87. These counts apply to the seeded synthetic process.
+
 ## Libraries
 
-The lab needs no new dependency. NumPy, SciPy, Polars, scikit-learn, XGBoost, LightGBM and PyTorch were considered and not added: about 600 examples with five features fit in two seconds without them. scikit-learn and NumPy would come first, as an optional group with exact versions, when approved data is large enough or a tree model is needed as a candidate. That is a separate pull request under #120. PyTorch, Hugging Face and fine-tuning wait for approved data, an authorization and a gain that these simple models do not reach (#221).
+The lab's synthetic fixtures have roughly 600 labelled examples and five features. It uses the Python standard library. Any new modelling dependency or optional package group requires a separate pull request under #120. Fine-tuning requires approved data and authorization (#221).
 
 ## Open
 
