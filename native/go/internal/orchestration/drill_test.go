@@ -298,3 +298,58 @@ func TestTheNewestBackupOpensAgainAfterAPersonLooked(t *testing.T) {
 	// A person enabled it here, and not in the store that it came from.
 	yes(t, d.review("task.a", "verification", d.verification(get(t, d.o.s, "task.a"))))
 }
+
+func TestCheckedRestoreUsesBothInstalledVerifiersBeforeAdvancingAuthority(t *testing.T) {
+	t.Parallel()
+	d := newDrill(t)
+	d.ok(d.home, d.intelligence, "inference", "enable")
+	d.python("first")
+	task, now := realTask("recovery"), wall()
+	must(d.o.s.Propose(bg, task, hostActor, now))(t)
+	must(d.o.s.Accept(bg, task.ID, hostActor, now))(t)
+	must(lease(d.o.s, task.ID, "wt.recovery", modelWriter, 3600_000, now))(t)
+	held := d.backup("while-held")
+	target, anchor := d.w.Place("restored"), d.w.Place("anchor")
+	args := func(backup string) []string {
+		return []string{"restore", "--backup", backup, "--to", target, "--anchor", anchor,
+			"--python-verifier", d.intelligence, "--python-watermarks", d.marks,
+			"--task-verifier", filepath.Join(filepath.Dir(d.recovery), "dsi-engineering"), "--task-anchor", d.anchors}
+	}
+	meter := []string{"--metering-baseline", filepath.Join(d.home, "attempts")}
+	refusedBeforeRecovery := func(args []string, reason string) {
+		t.Helper()
+		prior := files(t, d.home, anchor, d.anchors)
+		code, detail := d.run(d.home, d.recovery, args...)
+		if code != wire.Exit[wire.Refused] || !strings.Contains(detail, reason) {
+			t.Fatalf("restore returned %d %q, want %s", code, detail, reason)
+		}
+		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("a refused restore had a target: %v", err)
+		}
+		equal(t, files(t, d.home, anchor, d.anchors), prior)
+	}
+	refusedBeforeRecovery(append(args(held), meter...), "restore_task_leases_present")
+
+	must(d.o.s.Cancel(bg, task.ID, hostActor, wall()))(t)
+	newest := d.backup("after-cancel")
+	d.w.Halt()
+	d.ok(d.home, d.intelligence, "inference", "stop")
+	refusedBeforeRecovery(args(newest), "restore_store_unproven")
+	start := time.Now()
+	report := jsonOf(t, d.ok(d.home, d.recovery, append(args(newest), meter...)...))
+	equal(t, report["inference_stopped"], []any{"attempts/inference.switch"})
+	equal(t, report["unchecked"], []any{})
+	equal(t, report["halted"], true)
+	for _, name := range []string{"python", "tasks"} {
+		entry := report["verification"].(map[string]any)[name].(map[string]any)
+		if digest, _ := entry["report_digest"].(string); len(digest) != 64 {
+			t.Fatalf("missing %s verification digest", name)
+		}
+	}
+	floor := report["verification"].(map[string]any)["authority"].(map[string]any)
+	if digest, _ := floor["audit_head"].(string); len(digest) != 64 || floor["epoch"].(float64) < 1 {
+		t.Fatal("missing recovered authority floor")
+	}
+	equal(t, d.ok(target, d.intelligence, "inference", "status"), "stopped")
+	t.Logf("checked restore took %d ms; audit entries lost: %v", time.Since(start).Milliseconds(), report["lost_audit_entries"])
+}
