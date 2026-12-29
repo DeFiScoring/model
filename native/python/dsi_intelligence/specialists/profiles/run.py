@@ -16,6 +16,7 @@ from ...core.contracts import assert_contract
 from ...core.errors import fail
 from ...core.kit import has_exactly, is_int
 from ...core.times import utc_ms
+from .calculation_claims import KINDS, bind_calculation, financial
 from .catalog import CLAIM_TYPES, IDENTITY, profile
 from .guards import guard
 from .monitoring import ShadowObservation
@@ -93,7 +94,11 @@ def _run_tools(task: Json, family: Json, tools: DomainTools | None) -> tuple[lis
     return items, receipts, [], gaps
 
 
-_RESULTS = "When a tool result is incomplete, or a scenario, each claim about it says so.\n"
+_RESULTS = (
+    "When a tool result is incomplete, or a scenario, each claim about it says so.\n"
+    "For a financial calculation, quote the full output field line including any unit. "
+    "Give that field's name, exact value and unit in one sentence. Do not combine separate tool results.\n"
+)
 
 
 class _Typed:
@@ -136,15 +141,25 @@ def _query(task: Mapping[str, Any]) -> Json:
 def _guarded(
     answer: Json, typed: _Typed | None, packet: Packet, receipts: Sequence[Json], family: Json, p: Json, task: Json, ctx: Mapping[str, Any],
 ) -> tuple[Json, dict[str, str]]:
-    """The answer without the claims that this specialist must not make, and the type of each claim that is left."""
+    """Withhold rejected claims and retain the verified calculation references alongside accepted claims."""
     records = {x["evidence"]["id"]: x for x in packet.items}
     states = {x["evidence"]["id"]: r for x, r in zip(packet.computed, (r for r in receipts if r["output"] is not None), strict=False)}
+    requests = {r["request_digest"]: domain_request(asked, task) for asked, r in zip(task["tools"], receipts, strict=False)}
     kept, rejected, kinds = [], list(answer["rejected_claims"]), {}
     for c in answer["claims"]:
         used, kind = [records[i] for i in c["evidence"]], typed.type_of(c) if typed else None
         computed = "\n".join(figures_of(x["text"]) for x in used if x["evidence"]["kind"] == "computation")
         cited = [states[i] for i in c["evidence"] if i in states]
-        if why := guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited):
+        why = guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited)
+        if not why and any(map(financial, cited)):
+            if kind not in KINDS:
+                why = "calculation_claim_type_required"
+            else:
+                fields = [(i, r, requests[r["request_digest"]]) for i in c["evidence"] if (r := states.get(i)) and financial(r)]
+                calculation, why = bind_calculation(c, str(kind), fields, task)
+                if calculation is not None:
+                    c = {**c, "calculation": calculation}
+        if why:
             rejected.append({"claim_digest": sha256(c["text"]), "reason": why})
         else:
             kept.append(c)
@@ -164,7 +179,8 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
     entries = [e for e in packet.entries if e["item"]["evidence"]["id"] in used]
     checks = {
         "claims_wait_for_a_reader": bool(answer["claims_to_review"]),
-        "sources_disagree": any(c["contested"] for c in answer["claims"]),
+        "sources_disagree": (any(c["contested"] for c in answer["claims"])
+                             or any(c["reason"] == "calculation_sources_disagree" for c in answer["rejected_claims"])),
         "single_origin": bool(entries) and origins(entries) == 1,
         "not_finalized": any(e["about"]["finality"] == "unfinalized" for e in entries) or any(map(not_final, receipts)),
         "approval_not_checked": any(e["item"]["evidence"]["trust"] == "unreviewed" for e in entries),
@@ -193,7 +209,8 @@ def _wrap(
         "schema": SCHEMA, "profile": {k: p[k] for k in ("id", "version", "digest")}, "role": p["role"], "qualification": "unqualified", "use": "research_only",
         "task": task, "task_digest": digest(task), "status": answer["status"], "reason": answer["abstention_reason"],
         "claims": [
-            {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c))} for c in answer["claims"]],
+            {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c)),
+             **({"calculation": c["calculation"]} if "calculation" in c else {})} for c in answer["claims"]],
         "uncertainty": list(doubts), "escalation": {"needed": bool(reasons), "to": "person" if reasons else None, "reasons": reasons},
         "evidence_left_out": list(left_out), "tool_receipts": list(receipts), "model_run": answer["model_run"], "answer": answer,
         "limitations": list(LIMITATIONS),
@@ -273,6 +290,26 @@ def _with_reason(answer: Json, reason: str, task: Json, p: Json, ctx: Mapping[st
     return {**body, "receipt": answer_receipt(body, query=_query(task), input_digests=answer["receipt"]["input_digests"], ctx=ctx, role=p["role"])}
 
 
+def _check_review_calculations(result: Json, task: Json, kinds: Mapping[str, str]) -> None:
+    financial_evidence = {}
+    for asked, r in zip(task["tools"], result["tool_receipts"], strict=False):
+        if financial(r) and r["output"] is not None:
+            request = domain_request(asked, task)
+            receipt = check_receipt(r, request)
+            item = as_evidence(receipt, request, classification=task["classification"])
+            financial_evidence[item["evidence"]["id"]] = (receipt, request)
+    for claim in result["answer"]["claims"]:
+        fields = [(i, *financial_evidence[i]) for i in claim["evidence"] if i in financial_evidence]
+        if not fields and "calculation" not in claim:
+            continue
+        kind = kinds.get(_key(claim), "")
+        if kind not in KINDS or "calculation" not in claim:
+            fail("refused", "calculation_binding_required")
+        binding, problem = bind_calculation(claim, kind, fields, task)
+        if problem or binding != claim["calculation"]:
+            fail("drift", "calculation_binding_changed")
+
+
 def review_specialist(
     result: Json, decisions: Sequence[Any], *, authenticate: Callable[..., Any], identity_of: Callable[[str], str | None], at: str, ctx: Mapping[str, Any],
 ) -> Json:
@@ -283,6 +320,7 @@ def review_specialist(
     if p["digest"] != result["profile"]["digest"]:
         fail("drift", "profile_changed_since_the_answer")
     kinds = {_key(c): c["type"] for c in result["claims"]}
+    _check_review_calculations(result, task, kinds)
     answer = apply_reviews(result["answer"], decisions, authenticate=authenticate, identity_of=identity_of, at=at, query=_query(task), ctx=ctx)
     doubts = [d for d in result["uncertainty"] if d not in ("claims_wait_for_a_reader", "claims_withheld")]
     doubts += ["claims_wait_for_a_reader"] if answer["claims_to_review"] else []
