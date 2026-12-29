@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +28,13 @@ def git(repo: Path, *args: str, data: bytes = b"") -> bytes:
     ).stdout
 
 
-def tree(repo: Path, revision: str) -> dict[str, str | None]:
+def require_commit(repo: Path, revision: str) -> None:
     if not OID.fullmatch(revision) or git(repo, "rev-parse", "--verify", f"{revision}^{{commit}}").strip().decode() != revision:
         raise ValueError("use an exact commit object ID")
+
+
+def tree(repo: Path, revision: str) -> dict[str, str | None]:
+    require_commit(repo, revision)
     entries = {}
     for raw in git(repo, "ls-tree", "-r", "-z", "--full-tree", revision).split(b"\0"):
         if raw:
@@ -66,19 +71,45 @@ def blobs(repo: Path, ids: set[str]) -> dict[str, bytes]:
     return out
 
 
+def decode_contract(raw: bytes) -> Any:
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key in contract")
+            result[key] = value
+        return result
+
+    def invalid_number(_: str) -> None:
+        raise ValueError("non-finite number in contract")
+
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_float=Decimal, parse_constant=invalid_number)
+
+
+def same_json(before: Any, after: Any) -> bool:
+    if type(before) is not type(after):
+        return False
+    if isinstance(before, dict):
+        return before.keys() == after.keys() and all(same_json(value, after[key]) for key, value in before.items())
+    if isinstance(before, list):
+        return len(before) == len(after) and all(same_json(left, right) for left, right in zip(before, after, strict=True))
+    return bool(before == after)
+
+
 def classify(before: Any, after: Any) -> str:
     """A limited structural check. Unrecognized or nested policy changes require consumer tests."""
-    if before == after:
+    if same_json(before, after):
         return "documentation_only"
     if isinstance(before, dict) and isinstance(after, dict):
         if before.get("$schema") and before.get("$schema") == after.get("$schema"):
-            if {k: v for k, v in before.items() if k not in ANNOTATIONS} == {k: v for k, v in after.items() if k not in ANNOTATIONS}:
+            if same_json({k: v for k, v in before.items() if k not in ANNOTATIONS}, {k: v for k, v in after.items() if k not in ANNOTATIONS}):
                 return "documentation_only"
-        elif {k: v for k, v in before.items() if k != "$comment"} == {k: v for k, v in after.items() if k != "$comment"}:
+        elif same_json({k: v for k, v in before.items() if k != "$comment"}, {k: v for k, v in after.items() if k != "$comment"}):
             return "documentation_only"
     if not isinstance(before, dict) or not isinstance(after, dict):
         return "unknown"
-    if any(k in before and before[k] != after.get(k) for k in ("schema", "version", "$schema", "$id")):
+    identifiers = {"schema", "version", "$schema", "$id"}
+    if not same_json({k: before[k] for k in identifiers & before.keys()}, {k: after[k] for k in identifiers & after.keys()}):
         return "unknown_version"
     if before.get("type") == after.get("type") == "object" and isinstance(before.get("properties"), dict) and isinstance(after.get("properties"), dict):
         old, new = before["properties"], after["properties"]
@@ -92,9 +123,10 @@ def classify(before: Any, after: Any) -> str:
             return "breaking_change"
         before_rules = {k: v for k, v in before.items() if k != "properties"}
         after_rules = {k: v for k, v in after.items() if k != "properties"}
-        if (before_rules == after_rules and before.get("additionalProperties", True) is True
+        if (same_json(before_rules, after_rules) and before.get("additionalProperties", True) is True
                 and "patternProperties" not in before and old.keys() < new.keys()
-                and all(value == new[k] for k, value in old.items()) and all(new[k] in ({}, True) for k in new.keys() - old.keys())):
+                and all(same_json(value, new[k]) for k, value in old.items())
+                and all(new[k] is True or new[k] == {} for k in new.keys() - old.keys())):
             return "compatible_extension_candidate"
     return "behavior_change"
 
@@ -150,11 +182,19 @@ def audit(repo: Path, lock: dict[str, Any], revisions: list[str], model: str) ->
                         state = "unreadable"
                     else:
                         try:
-                            kind = classify(json.loads(payload[old_id]), json.loads(payload[new_id]))
-                        except (ValueError, TypeError):
+                            kind = classify(decode_contract(payload[old_id]), decode_contract(payload[new_id]))
+                        except (ArithmeticError, RecursionError, ValueError, TypeError):
                             state = "unreadable"
+            if state == "unchanged":
+                compatibility = "compatible"
+            elif state == "missing" and old_id is not None:
+                compatibility = "obsolete"
+            elif state == "changed" and kind in ("breaking_change", "unknown_version"):
+                compatibility = "incompatible"
+            else:
+                compatibility = "unreviewed"
             rows[path] = {
-                "baseline_blob": old_id, "blob": new_id, "state": state, "classification": kind,
+                "baseline_blob": old_id, "blob": new_id, "state": state, "classification": kind, "compatibility": compatibility,
                 "consumer_issues": sorted(consumers[path]),
                 "decision": "retain_existing_pin" if state == "unchanged" else "blocked_pending_consumer_review",
                 "changed_since_previous": previous.get(path) != new_id,
@@ -172,6 +212,7 @@ def audit(repo: Path, lock: dict[str, Any], revisions: list[str], model: str) ->
             },
             "revision": revision, "counts": dict(sorted(collections.Counter(r["state"] for r in rows.values()).items())),
             "artifacts": rows, "unmapped_contracts": {p: {"blob": current[p], "state": "present" if current[p] in available else "unreadable",
+                                                        "compatibility": "unreviewed",
                                                         "decision": "blocked_pending_inventory_review"} for p in sorted(found)},
         })
         previous = current
@@ -187,11 +228,14 @@ def main() -> None:
     cli.add_argument("--model", required=True)
     cli.add_argument("revisions", nargs="+")
     args = cli.parse_args()
-    if not OID.fullmatch(args.model):
-        cli.error("--model requires an exact model commit")
-    locked = json.loads(git(ROOT, "show", f"{args.model}:compat/website.lock.json"))
+    try:
+        require_commit(ROOT, args.model)
+        locked = decode_contract(git(ROOT, "show", f"{args.model}:compat/website.lock.json"))
+        result = audit(args.website, locked, args.revisions, args.model)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        cli.exit(4, "drift: audit_input_unavailable\n")
+
     # Each artifact occupies one reviewable line in the machine-readable matrix.
-    result = audit(args.website, locked, args.revisions, args.model)
     def compact(value: Any) -> str:
         return json.dumps(value, sort_keys=True, separators=(",", ":"))
     print("{")
