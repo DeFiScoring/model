@@ -17,8 +17,9 @@ from dsi_intelligence.assistant.specialists import computed_source
 from dsi_intelligence.core.cancel import CancelToken
 from dsi_intelligence.core.canonical import digest, loads, sha256
 from dsi_intelligence.core.kit import is_int
+from dsi_intelligence.inference.errors import InferenceError
 from dsi_intelligence.inference.gateway import create_gateway
-from dsi_intelligence.inference.ports import PORTS
+from dsi_intelligence.inference.ports import PORTS, aborted
 from dsi_intelligence.inference.providers.scripted import create_scripted_provider
 from dsi_intelligence.inference.trials.receipt import check_receipt
 from dsi_intelligence.telemetry.ledger import open_ledger
@@ -148,7 +149,8 @@ async def run_controls(action, spec):
 
         async def hold(call, *, signal=None):
             ready.set()
-            await asyncio.Event().wait()
+            await aborted(signal)
+            raise InferenceError("cancelled")
 
         provider.generate = hold
         token = CancelToken()
