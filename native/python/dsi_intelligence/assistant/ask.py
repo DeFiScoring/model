@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from dataclasses import asdict
 from types import MappingProxyType
 from typing import Any
 
@@ -16,6 +17,7 @@ from ..core.times import utc_ms
 from .claims import Passage, note_allowed
 from .question import unsupported_reason
 from .support import judge_support
+from .verification import CitationText, verify_claim
 
 ANSWER_SCHEMA = "dsi.answer.v2"
 _TOOL = MappingProxyType({"id": "tool.dsi-ask", "role": "documentation-evidence-editor", "kind": "tool"})
@@ -147,11 +149,22 @@ def _passages(items: Sequence[Json]) -> dict[str, Passage]:
     return out
 
 
-def _judge(replied: Sequence[Json], items: Sequence[Json], literal_needs_reader: bool | None) -> tuple[list[Json], list[Json]]:
+def _judge(replied: Sequence[Json], items: Sequence[Json], literal_needs_reader: bool | None, *,
+           verified: Mapping[str, CitationText] | None = None, as_of: str = "") -> tuple[list[Json], list[Json]]:
     """(claims that may be shown, claims that are withheld)"""
     passages, claims, rejected = _passages(items), [], []
     for c in replied:
-        j = judge_support(c, passages, literal_needs_reader=literal_needs_reader)
+        details = {}
+        if verified is not None:
+            finding = verify_claim(c, verified, as_of=as_of)
+            details["verification"] = asdict(finding)
+            if finding.outcome != "supported":
+                rejected.append({"claim_digest": sha256(c["text"]), "reason": finding.reason, **details})
+                continue
+            j = {"verdict": "literal", "questions": []} if literal_needs_reader is False else {
+                "verdict": "needs_review", "questions": ["literal_not_read"]}
+        else:
+            j = judge_support(c, passages, literal_needs_reader=literal_needs_reader)
         if j["verdict"] == "withheld":
             rejected.append({"claim_digest": sha256(c["text"]), "reason": j["reason"]})
             continue
@@ -159,7 +172,7 @@ def _judge(replied: Sequence[Json], items: Sequence[Json], literal_needs_reader:
         claims.append({
             "text": c["text"], "quote": c["quote"], "evidence": [x["evidence"]["id"] for x in used],
             "basis": "proposal" if any(x["proposal"] for x in used) else "revision", "support": j["verdict"], "questions": j["questions"],
-            "contested": any(passages[x["label"]].contested for x in used),
+            "contested": any(passages[x["label"]].contested for x in used), **details,
         })
     return claims, rejected
 
@@ -169,14 +182,35 @@ async def _settled(x: Any) -> Any:
     return await x if inspect.isawaitable(x) else x
 
 
-async def _asked_model(infer: Infer, query: Mapping[str, Any], items: Sequence[Json], role: str, literal_needs_reader: bool | None) -> Json:
+def _recheck(items: list[Json], query: Mapping[str, Any], port: Any, rejected: list[Json]) -> dict[str, CitationText]:
+    # Keep both directions of known disagreements, including disagreements with a passage that lost its standing.
+    original = _passages(items)
+    live = []
+    for item in items:
+        if why := _problem_of(item, query, port):
+            rejected.append({"id": item["evidence"]["id"], "reason": why})
+        else:
+            live.append(item)
+    items[:] = live
+    return {
+        x["label"]: CitationText(x["evidence"]["id"], x["text"], x["evidence"]["trust"] in ("deterministic", "reviewed") and not x["proposal"],
+                                 original[x["label"]].contested, x.get("known_at")) for x in live
+    }
+
+
+async def _asked_model(infer: Infer, query: Mapping[str, Any], items: list[Json], role: str, literal_needs_reader: bool | None, *,
+                       verification: tuple[Any, list[Json], str] | None = None) -> Json:
     """The part of the answer that comes from a model, after the checks."""
     r = await _settled(infer(messages=build_messages(query["question"], items, role), role=role, schema=output_schema(), classification=_highest(items)))
     out = {"tool_proposals": len(r.get("tool_proposals") or ())}
     if not r["ok"]:
         return {**out, "abstention": f"inference_{r['error']['code']}"}
     said = r["json"]
-    claims, rejected = _judge(said["claims"], items, literal_needs_reader)
+    verified, as_of = None, ""
+    if verification is not None:
+        port, rejected_evidence, as_of = verification
+        verified = _recheck(items, query, port, rejected_evidence)
+    claims, rejected = _judge(said["claims"], items, literal_needs_reader, verified=verified, as_of=as_of)
     notes = {k: [s for s in said[k] if note_allowed(s)] for k in ("uncertainty", "missing")}
     return {
         **out, "abstention": None if claims else "no_claim_was_supported" if rejected else "evidence_does_not_answer", "run": r.get("run"), "claims": claims,
@@ -191,14 +225,14 @@ _OF_MODEL = (
 
 async def ask(
     query: Mapping[str, Any], *, source: Any, facts: Any = None, infer: Infer | None = None, ctx: Mapping[str, Any], role: str = _MODEL_ROLE,
-    literal_needs_reader: bool | None = None,
+    literal_needs_reader: bool | None = None, claim_verification: bool = False,
 ) -> Json:
     """query: {question, repo, revision, release, as_of?}. release is a release ID, or "none".
 
     source: the evidence port with search() and verify(). facts: None, or the port of facts.py, which answers questions about
     the repository without a model. infer: None, or infer(messages=, role=, schema=, classification=) -> a gateway result.
     role: the specialist that answers, one of ANSWER_ROLES. ctx: {started_at, clock() -> ISO time, revision_time, environment}.
-    literal_needs_reader: see support.py.
+    literal_needs_reader: see support.py. claim_verification: opt into the bounded citation check and recheck citations after inference.
     """
     _check_query(query, ctx, role)
     question, revision, as_of = query["question"], query["revision"], query.get("as_of")
@@ -229,7 +263,8 @@ async def ask(
     elif infer is None:
         abstention = "no_model_available"
     else:
-        model = await _asked_model(infer, query, items, role, literal_needs_reader)
+        verification = (port, rejected_evidence, as_of or ctx["started_at"]) if claim_verification else None
+        model = await _asked_model(infer, query, items, role, literal_needs_reader, verification=verification)
         abstention = model["abstention"]
     body = {
         "schema": ANSWER_SCHEMA, "question": question, "repo": query["repo"], "revision": revision, "release": query["release"], "as_of": as_of,
