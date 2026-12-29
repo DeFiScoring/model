@@ -431,7 +431,7 @@ fn shadow_carries_refusals_and_cannot_reprime_a_completed_tick() {
     let key = x.records.iter().find_map(Draft::reading).unwrap().subject_key();
     let before = m.shadow(&key).unwrap();
     m.prime(&x.read().unwrap());
-    assert!(!m.push_value(&json!({"type": "observation"})));
+    assert!(!m.push_value(&serde_json::json!({"type": "observation"})));
     let after = m.shadow(&key).unwrap();
     assert_eq!(after.availability_digest, before.availability_digest);
     assert_eq!(after.refusals["replay_already_started"], 1);
