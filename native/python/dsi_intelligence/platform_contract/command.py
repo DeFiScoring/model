@@ -15,7 +15,7 @@ from ..core.options import parse
 NAME = "platform"
 SUMMARY = (
     "Stored workflow reports in the form that a platform may read, for development: "
-    "platform serve [--website DIR] [--knowledge FILE] [--exclusion FILE]"
+    "platform serve [--website DIR] [--knowledge FILE] [--exclusion FILE] [--synthetic-cohort-digest DIGEST --specialist-tools FILE]"
     " | platform describe"
 )
 
@@ -25,7 +25,8 @@ async def run(
     streams: tuple[IO[bytes], IO[bytes]] | None = None,
 ) -> int:
     """streams is for tests: (input, output)."""
-    given, words = parse(argv, {"website": "text", "knowledge": "text", "exclusion": "text"}, positionals=True)
+    spec = {name: "text" for name in ("website", "knowledge", "exclusion", "synthetic-cohort-digest", "specialist-tools")}
+    given, words = parse(argv, spec, positionals=True)
     if words == ["describe"] and not given:
         from ..core.canonical import pretty
         from .describe import describe

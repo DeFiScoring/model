@@ -92,3 +92,13 @@ Read at [`79c4a56f`](https://github.com/DeFiScoring/website/tree/79c4a56f6b032c8
 ## Tests
 
 `uv run pytest tests/platform_contract`. `DSI_ANOMALY_BIN` names the built Rust program. Without it one case is skipped, and a skipped test is not a pass.
+
+### Optional specialist process command
+
+`platform.specialist` is an opt-in projection of one synthetic liquidity scenario. It shares the existing process protocol with `platform.report`. Start `platform serve` with `--synthetic-cohort-digest DIGEST` and `--specialist-tools ABSOLUTE_PRIVATE_FILE`. The operator supplies the SHA-256 of reviewed synthetic cohort bytes and the existing domain-tools session configuration. Requests cannot supply either setting. The offline client calls `readSpecialist` through the existing TypeScript process transport.
+
+The publisher checks the requested revision, public audience, chain and age. It verifies the bundle, profile, exact cohort bytes, assumed source and the receipts and deterministic evidence derived from one `liquidity.constant_product` call. It repeats that call through the registered Rust program and authority and requires the complete receipt to match. The supported response gives `amount_out` as a decimal integer string in raw units of the output reserve. An abstention has a reason and a null value. The projection includes a request digest, program and receipt digests, the pinned synthetic cohort digest, effective and expiry times, and an explicit scenario basis. It refuses external research sources, unsupported profiles, missing operator pins, private audiences, source alterations and unreplayable calculations.
+
+The TypeScript reader validates the full shape, exact request identity and time bounds. Its result has synthetic and development-only status. Do not cache past expiry or across a change to the cohort pin, authority session or registered program. Removing the optional command or its settings leaves `platform.report` and its v1 schemas unchanged.
+
+The installed test uses a local synthetic authority, the Rust domain binary and the installed Python CLI, then calls the TypeScript process client. Set `DSI_SPECIALIST_MEASURE=30` to measure 30 calls. The transport intentionally starts a fresh process for each call. The first call is reported separately from the warmed-file-cache distribution. The test also checks cancellation before dispatch and direct process cleanup. Replay calls use the bounded timeout of the existing authority client.

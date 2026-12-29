@@ -8,10 +8,11 @@ from typing import Any
 
 from ..assistant.sources import open_sources
 from ..core.errors import DsiError
+from ..core.kit import is_digest
 from ..core.state import store_dir
 from ..core.times import iso
-from .contract import COMMAND, REFUSALS, Json, check_request, refuse_as
-from .publish import NotAvailable, publish
+from .contract import COMMAND, REFUSALS, SPECIALIST_COMMAND, Json, check_request, refuse_as
+from .publish import NotAvailable, _open, publish
 
 
 class Service:
@@ -35,6 +36,20 @@ class Service:
         raise refuse_as("source_unreadable")
 
     async def _answer(self, message: Json) -> Json:
+        if message["command"] == SPECIALIST_COMMAND:
+            from ..domain_tools.client import connect
+            from . import specialist
+
+            r = specialist.check_request(message["input"])
+            if message["revision"] not in (None, r["revision"]):
+                raise refuse_as("revision_changed")
+            pin, config = (self._given.get(k) for k in ("synthetic-cohort-digest", "specialist-tools"))
+            if not is_digest(pin) or not config:
+                raise refuse_as("authority_unavailable")
+            root = store_dir("receipts", self._env) / "workflows"
+            return specialist.project(
+                r, _open(root, r["report"]), clock=lambda: int(self._clock()), synthetic_cohort=pin,
+                connect=lambda role: connect(config, role=role, deadline_ms=min(message["deadline_ms"], 5_000)))
         if message["command"] != COMMAND:
             raise refuse_as("unknown_command")
         r = check_request(message["input"])
