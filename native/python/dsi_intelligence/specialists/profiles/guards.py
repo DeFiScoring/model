@@ -23,6 +23,7 @@ _FORECAST = rx(r"\b(?:will|shall|going to|is expected to|are expected to|is like
 _SCENARIO = rx(r"\b(?:scenarios?|simulat\w+|estimat\w+|experiments?|assum\w+|hypothetical\w*|under (?:a|the|this) (?:shock|stress))\b", "i")
 _INCOMPLETE = rx(r"\b(?:incomplete|partial(?:ly)?|not complete|only (?:a )?part|missing|unknown|stale|outdated|invalid)\b", "i")
 _CAUSE = rx(r"\b(?:insiders?|the team|founders?|employees?|hackers?|stole|theft|fraud\w*|criminal\w*)\b", "i")
+_RETURN = rx(r"\b(?:returns?|profit\w*|yields?|earn\w*|outperform\w*|alpha|pays? off)\b", "i")
 _FIGURE = rx(r"(?<![\w.])\d+(?:[.,]\d+)*")
 
 
@@ -74,6 +75,8 @@ def guard(
         return why
     if any(r["status"] == "partial" for r in results) and not _INCOMPLETE.search(text):
         return "incomplete_result_not_named"
+    if any(r["method"].startswith("lab.") for r in results) and _RETURN.search(text):
+        return "estimate_called_a_return"
     if any(r["basis"] == "scenario" for r in results) and not _SCENARIO.search(text):
         return "scenario_not_named"
     # ask() accepts a number that any cited passage holds. Beside a tool result, prose must not replace the figure of the tool.

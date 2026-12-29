@@ -39,11 +39,13 @@ const fn review(name: &'static str, audience: &'static str, subjects: &'static [
 }
 
 /// Every operation that needs a signed decision.
-pub static OPERATIONS: [Rule; 30] = [
+pub static OPERATIONS: [Rule; 32] = [
     approval("pr_submit", "review", &["permission"]),
     approval("rights_grant", "knowledge", &["evidence"]),
     approval("knowledge_admit", "knowledge", &["evidence"]),
     approval("experience_admit", "memory", &["evidence"]),
+    approval("model_admit", "models", &["evidence"]),
+    approval("model_qualify", "models", &["evidence"]),
     review("task_review", "scheduler", &["patch", "evidence"], &["allow", "deny"], false),
     either(approval("task_resolve", "scheduler", &["patch", "evidence", "task"])),
     approval("store_adopt", "scheduler", &["evidence"]),
@@ -74,6 +76,15 @@ pub static OPERATIONS: [Rule; 30] = [
     approval("operation_resolve", "authority", &["receipt"]),
     approval("trust_policy_update", "authority", &["contract"]),
 ];
+
+/// These operations bind one local trial or one specialist qualification.
+pub fn model_purpose(operation: &str) -> Option<&'static str> {
+    match operation {
+        "model_admit" => Some("local_trial"),
+        "model_qualify" => Some("specialist_qualification"),
+        _ => None,
+    }
+}
 /// The operation with this name.
 pub fn rule(name: &str) -> Option<&'static Rule> {
     OPERATIONS.iter().find(|r| r.name == name)

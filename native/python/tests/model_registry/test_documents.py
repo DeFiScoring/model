@@ -34,8 +34,8 @@ def test_the_identity_of_a_document_does_not_drift(tmp_path: Path) -> None:
     assert Catalogue(s.catalogue()).digest[:16] == KNOWN_CATALOGUE
 
 
-KNOWN = ["73c610f1f58d2531", "bce87621cfa4f76e", "388ed147869a47ee", "9b30fa0506d95989"]
-KNOWN_CATALOGUE = "360bedbd6bd68a4b"
+KNOWN = ["73c610f1f58d2531", "bce87621cfa4f76e", "388ed147869a47ee", "4a619382caeb3c02"]
+KNOWN_CATALOGUE = "4d496c7be01c458a"
 
 
 @pytest.mark.parametrize("id", ["latest", "tiny-latest", "tiny.latest-q4", "default", "Tiny", "tiny ", "tiny\n", "tiny_4b", "", "../tiny", "ti\u0131ny", "a" * 81])

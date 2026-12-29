@@ -15,8 +15,8 @@ from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import Authenticate, decision_from, has_exactly, is_digest, same_identity
 from ..core.times import utc_ms
-from ..knowledge.release.exclusion import excluded
 from .build import Record, check_dataset, descendants, marks_of, right_problem
+from .materials import material_excluded
 
 DERIVED_SCHEMA = "dsi.derived-artifact.v1"
 #: What happens to a thing that was made from a dataset when one of its items is withdrawn. A model or an index cannot forget one
@@ -27,7 +27,10 @@ ON_WITHDRAWAL: Mapping[str, str] = MappingProxyType({
 })
 _ID = js(r"^[a-z][a-z0-9_.:-]{2,127}$")
 #: Fields that a use relies on. A new grant for the same text is no change, because the right itself is checked again.
-_RELIED_ON = ("digest", "source_id", "source_digest", "lineage", "family", "access_class", "state", "known_at", "event_at", "correction_of", "claim", "stance")
+_RELIED_ON = (
+    "kind", "digest", "source_id", "source_digest", "revision", "lineage", "family", "access_class", "state", "decision_checked",
+    "role", "entity", "scope", "known_at", "event_at", "published_at", "fetched_at", "correction_of", "claim", "stance",
+)
 
 
 # Before each use
@@ -43,8 +46,10 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
         refuse("dataset_input", "at or withdrawn")
     materials = list(materials)
     have = {x["id"]: x for x in materials}
+    if len(have) != len(materials):
+        refuse("duplicate_id")
     gone = descendants(materials, set(withdrawn))
-    tainted = descendants(materials, {x["id"] for x in materials if excluded(exclusion, x)})
+    tainted = descendants(materials, {x["id"] for x in materials if material_excluded(exclusion, x)})
     problems = []
     for item in m["items"]:
         x = have.get(item["id"])
@@ -62,6 +67,8 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
             why = right_problem(x["grant"], x["lineage"], purpose=m["purpose"], grant_purpose=m["grant_purpose"], audience=m["audience"], at=now)
         if why:
             problems.append({"id": item["id"], "reason": why})
+    if not problems and m["exclusion"] != getattr(exclusion, "digest", None):
+        problems.append({"id": None, "reason": "exclusion_changed"})
     return {"schema": "dsi.dataset-recheck.v1", "manifest_digest": m["digest"], "at": at, "usable": not problems and bool(m["items"]), "problems": problems}
 
 

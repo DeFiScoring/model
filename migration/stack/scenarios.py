@@ -75,8 +75,14 @@ def changed_upstream(program: Path, work: Path) -> None:
 class Model:
     """A stand-in for a local model server. It quotes the evidence that it was given, and keeps every prompt."""
 
-    def __init__(self, *sayings: tuple[str, str]) -> None:
+    fixture_id = "tiny"
+    fixture_digest = "1" * 64
+
+    def __init__(self, *sayings: tuple[str, str], types: Mapping[str, str] | None = None, stall: bool = False) -> None:
         self.prompts: list[str] = []
+        self.usage: list[int] = []
+        self.asked = threading.Event()
+        self.release = threading.Event()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -89,12 +95,21 @@ class Model:
             def do_POST(self) -> None:
                 call = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 outer.prompts.append("\n".join(m["content"] for m in call["messages"]))
+                outer.asked.set()
+                if stall:
+                    outer.release.wait(30)
+                    return
                 blocks = re.findall(r'<evidence label="(E\d+)"[^>]*>\n(.*?)\n</evidence>', call["messages"][-1]["content"], re.S)
                 found = [(quote, text, next((name for name, body in blocks if quote in body), None)) for quote, text in sayings]
-                claims = [{"text": text, "evidence": [label], "quote": quote} for quote, text, label in found if label]
+                claims: list[dict[str, Any]] = [{"text": text, "evidence": [label], "quote": quote} for quote, text, label in found if label]
+                if types:
+                    for claim in claims:
+                        claim["type"] = types[claim["quote"]]
                 said = json.dumps({"claims": claims, "uncertainty": [], "missing": []})
-                usage = {"prompt_tokens": 10, "completion_tokens": 10}
-                event = {"model": "tiny", "choices": [{"delta": {"content": said}, "finish_reason": "stop"}], "usage": usage}
+                usage = ({"prompt_tokens": len(json.dumps(call["messages"])) // 3, "completion_tokens": len(said) // 3}
+                         if types is not None else {"prompt_tokens": 10, "completion_tokens": 10})
+                outer.usage.append(sum(usage.values()))
+                event = {"model": outer.fixture_id, "choices": [{"delta": {"content": said}, "finish_reason": "stop"}], "usage": usage}
                 self.answer(f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode(), "text/event-stream")
 
             def answer(self, body: bytes, kind: str) -> None:
@@ -107,9 +122,14 @@ class Model:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def file(self, work: Path) -> str:
+    def close(self) -> None:
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def file(self, work: Path, *, allow_unqualified: bool = True) -> str:
         size = {"context_tokens": 32768, "max_output_tokens": 1024, "shared_bytes": 1000, "own_bytes_per_token": 10, "memory_bytes": 100_000_000}
-        model = {"allow_unqualified": True, "dialect": "llama.cpp", "model_id": "tiny", "model_digest": "1" * 64}
+        model = {"allow_unqualified": allow_unqualified, "dialect": "llama.cpp", "model_id": self.fixture_id, "model_digest": self.fixture_digest}
         endpoint = f"http://127.0.0.1:{self.server.server_address[1]}"
         (work / "model.json").write_text(json.dumps({**model, **size, "endpoint": endpoint}))
         return str(work / "model.json")

@@ -66,6 +66,60 @@ fn ask(w: &W, who: &str, command: &str, input: Value) -> Result<Value, String> {
 fn no(code: &str) -> Result<Value, String> {
     Err(code.to_owned())
 }
+
+fn model_request(operation: &str, purpose: &str, statement: &Value) -> dsi_policy::decision::Request {
+    let subject = digest(statement).unwrap();
+    dsi_policy::decision::Request {
+        operation: operation.into(),
+        audience: "models".into(),
+        purpose: purpose.into(),
+        input_digest: subject.clone(),
+        subject_digest: subject,
+        patch_digest: None,
+        ..request()
+    }
+}
+
+#[test]
+fn model_approval_only_records_the_signed_local_effect() {
+    let w = world();
+    let admission = json!({"schema": "dsi.model-admission.v1", "profile": d("artifact profile"), "use": "local_trial"});
+    let qualification = json!({"schema": "dsi.model-qualification.v2", "profile": d("artifact profile"), "task_kind": "protocol_intelligence",
+        "evidence": [d("eligible evaluation")], "version": 1});
+    for (operation, purpose, statement) in [("model_admit", "local_trial", admission), ("model_qualify", "specialist_qualification", qualification)] {
+        let r = model_request(operation, purpose, &statement);
+        let request = r.to_value();
+        let e = w.approve(&r);
+        let begin = |request: Value, envelope: Value| ask(&w, "host", "operation.begin", json!({"request": request, "envelope": envelope, "asks": true}));
+        let standing = || ask(&w, "host", "operation.standing", json!({"request": request}));
+        assert_eq!(standing(), no("not_recorded"));
+        assert_eq!(begin(with(request.clone(), json!({"audience": "operations"})), e.clone()), no("request_malformed"));
+        assert_eq!(begin(with(request.clone(), json!({"purpose": "delivery"})), e.clone()), no("request_malformed"));
+        assert_eq!(begin(with(request.clone(), json!({"input_digest": d("changed"), "subject.digest": d("changed")})), e.clone()), no("input_changed"));
+        let authors = dsi_policy::decision::Request { authors: vec!["owner-1b".into()], ..r.clone() };
+        let signed_by_author = w.approve(&authors);
+        assert_eq!(begin(authors.to_value(), signed_by_author.clone()), no("reviewer_is_author"));
+        assert_eq!(begin(request.clone(), signed_by_author), no("author_unknown"));
+        let unrelated_reviewer = w.sign(&r, By { id: "writer-human", role: WRITER, ..By::default() });
+        assert_eq!(begin(request.clone(), unrelated_reviewer), no("reviewer_not_allowed"));
+        let denied = w.sign(&r, By { d: json!({"outcome": "deny"}), ..By::default() });
+        assert_eq!(begin(request.clone(), denied), no("not_allowed"));
+        assert_eq!(ask(&w, "worker", "operation.begin", json!({"request": request, "envelope": e, "asks": true})), no("unknown_command"));
+        let started = begin(request.clone(), e.clone()).unwrap();
+        assert_eq!(started["accepted"]["assurance"], "human-approval");
+        assert_eq!(begin(request.clone(), e.clone()).unwrap()["state"], "in_progress");
+        let ticket = &started["ticket"];
+        ask(&w, "host", "operation.confirm", json!({"ticket": ticket})).unwrap();
+        assert_eq!(
+            ask(&w, "host", "operation.finish", json!({"ticket": ticket, "state": "done", "result_digest": d("one effect"), "code": null})).unwrap()["state"],
+            "done"
+        );
+        assert_eq!(begin(request.clone(), e).unwrap()["state"], "already_done");
+        assert_eq!(standing().unwrap()["standing"], true);
+        w.clock.add(10 * MINUTE);
+        assert_eq!(standing(), no("decision_expired"));
+    }
+}
 fn session_request(w: &W, actor: &str, role: &str, purpose: &str, signer: &str, nonce: &str) -> Value {
     let s = json!({
         "schema": "dsi.session-request.v1", "actor": actor, "role": role, "purpose": purpose, "task_id": "task-1", "ttl_ms": MINUTE, "nonce": d(nonce),

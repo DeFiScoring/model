@@ -2,10 +2,10 @@
  "schema": "dsi.readiness-scope.v1",
  "specialists": [
   {
-   "id": "invented-triage",
+   "id": "protocol-intelligence",
    "model": "invented-model",
    "tasks": [
-    "triage"
+    "protocol_intelligence"
    ],
    "corpus": "invented-corpus"
   }
