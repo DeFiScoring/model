@@ -18,6 +18,7 @@ from ...core.kit import has_exactly, is_int
 from ...core.times import utc_ms
 from .catalog import CLAIM_TYPES, IDENTITY, profile
 from .guards import guard
+from .monitoring import ShadowObservation
 from .packet import CLASSES, Packet, missing, origins, select
 from .tools import DomainTools, as_evidence, check_receipt, domain_request, figures_of, method_problem, not_final, request_problem
 
@@ -182,10 +183,12 @@ _ESCALATE = ("sources_disagree", "incomplete_figures", "claims_wait_for_a_reader
 
 def _wrap(
     task: Json, p: Json, answer: Json, kinds: Mapping[str, str], *, left_out: Sequence[Json], receipts: Sequence[Json], doubts: Sequence[str],
-    ctx: Mapping[str, Any],
+    ctx: Mapping[str, Any], shadow: Json | None = None,
 ) -> Json:
     stopped = answer["status"] == "abstained"
     reasons = [d for d in doubts if d in _ESCALATE] + (["no_answer"] if stopped else [])
+    if shadow is not None:
+        reasons += shadow["uncertainty"]
     body = {
         "schema": SCHEMA, "profile": {k: p[k] for k in ("id", "version", "digest")}, "role": p["role"], "qualification": "unqualified", "use": "research_only",
         "task": task, "task_digest": digest(task), "status": answer["status"], "reason": answer["abstention_reason"],
@@ -195,6 +198,8 @@ def _wrap(
         "evidence_left_out": list(left_out), "tool_receipts": list(receipts), "model_run": answer["model_run"], "answer": answer,
         "limitations": list(LIMITATIONS),
     }
+    if shadow is not None:
+        body["shadow_observation"] = shadow
     return {**body, "receipt": _receipt(body, ctx)}
 
 
@@ -214,41 +219,53 @@ def _receipt(body: Json, ctx: Mapping[str, Any]) -> Json:
         # Only a separate evaluator and a signed decision can change this one.
         check("specialist-qualified", "not_run"),
     ]
+    shadow = body.get("shadow_observation")
+    shadow_inputs = []
+    if shadow is not None:
+        shadow_inputs.append(shadow["input_digest"])
+        checks.append(check("shadow-availability", "failed" if shadow["uncertainty"] else "passed", shadow))
     counts = {k: sum(c["outcome"] == k for c in checks) for k in ("passed", "failed", "skipped", "not_run")}
     return assert_contract("receipt", {
         **inner, "id": f"receipt.specialist.{digest(body)[:16]}", "task_id": f"task.specialist.{body['task_digest'][:16]}",
         "subject": {"kind": "packet", "digest": digest(body)}, "verifier": {"id": "tool.dsi-specialist", "role": "verification-runner", "kind": "tool"},
         "checks": checks, "counts": counts, "result": "failed" if counts["failed"] else "incomplete", "output_digests": [digest(body)],
-        "input_digests": list(dict.fromkeys([body["task_digest"], body["profile"]["digest"], *inner["input_digests"]])),
+        "input_digests": list(dict.fromkeys([body["task_digest"], body["profile"]["digest"], *inner["input_digests"], *shadow_inputs])),
         "limitations": body["limitations"], "finished_at": ctx["clock"](),
     })
 
 
 async def run_specialist(
     task: Mapping[str, Any], *, evidence: Iterable[Json] = (), port: Any = None, tools: DomainTools | None = None, infer: Infer | None = None,
-    ctx: Mapping[str, Any], literal_needs_reader: bool | None = None,
+    ctx: Mapping[str, Any], literal_needs_reader: bool | None = None, shadow: ShadowObservation | None = None,
 ) -> Json:
     """task: {schema, id, profile, family, question, subject, as_of, max_age_seconds, classification, repo, revision, release, tools}.
     subject: {protocol, version, chain_ids, deployment}. tools: [{method, chain_id, numeraire, inputs, evidence_digests}], chosen by the caller.
 
     evidence: [{item, about}]. item is one of a retrieval port. about says what the source records know of it, see packet.py.
     port: its verify() reads each citation again. tools: call(request) -> receipt. infer and ctx: as for ask().
+    shadow: an optional host-pinned synthetic observation for this task, which may withhold an answer.
     Raises for a task that this specialist must not take. A task without enough evidence gives an abstention.
     """
     task = dict(task)
     p, family = _check_task(task)
+    monitoring = shadow.for_task(task) if shadow is not None else None
     kept, left_out = select(list(evidence), task, family)
     stop = _identity_gaps(task, family)
     computed, receipts, no_result, gaps = ([], [], [], []) if stop else _run_tools(task, family, tools)
     chains = {a["chain_id"] for a, r in zip(task["tools"], receipts, strict=False) if r["output"] is not None and a["chain_id"]}
     stop += no_result or ([] if stop else missing(kept, computed, chains, task, family))
+    if monitoring is not None and monitoring["uncertainty"]:
+        stop.append("shadow_evidence_incomplete")
     packet = Packet(port, [] if stop else kept, [] if stop else computed, [*stop, *gaps])
     typed = _Typed(infer, p, family) if infer is not None and not stop else None
     answer = await ask(_query(task), source=packet, infer=typed, ctx=ctx, role=p["answers_as"], literal_needs_reader=literal_needs_reader)
     answer, kinds = _guarded(answer, typed, packet, receipts, family, p, task, ctx)
     if stop and answer["abstention_reason"] == "no_verified_evidence":
         answer = _with_reason(answer, stop[0].split(":")[0], task, p, ctx)
-    return _wrap(task, p, answer, kinds, left_out=left_out, receipts=receipts, doubts=_uncertainty(answer, packet, receipts), ctx=ctx)
+    doubts = _uncertainty(answer, packet, receipts)
+    if monitoring is not None:
+        doubts.extend(monitoring["uncertainty"])
+    return _wrap(task, p, answer, kinds, left_out=left_out, receipts=receipts, doubts=doubts, ctx=ctx, shadow=monitoring)
 
 
 def _with_reason(answer: Json, reason: str, task: Json, p: Json, ctx: Mapping[str, Any]) -> Json:
@@ -270,4 +287,5 @@ def review_specialist(
     doubts = [d for d in result["uncertainty"] if d not in ("claims_wait_for_a_reader", "claims_withheld")]
     doubts += ["claims_wait_for_a_reader"] if answer["claims_to_review"] else []
     doubts += ["claims_withheld"] if answer["rejected_claims"] else []
-    return _wrap(task, p, answer, kinds, left_out=result["evidence_left_out"], receipts=result["tool_receipts"], doubts=doubts, ctx=ctx)
+    return _wrap(task, p, answer, kinds, left_out=result["evidence_left_out"], receipts=result["tool_receipts"], doubts=doubts, ctx=ctx,
+                 shadow=result.get("shadow_observation"))
