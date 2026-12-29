@@ -16,7 +16,7 @@ Keeps what was tried and what was proven, in two separate stores.
 3. The regression fixture passes, with its negative example.
 4. A person who is neither the proposer nor the author of a receipt approves the exact entry and its receipts.
 
-A decision or a review finding needs a citation and the same approval. If it cites a document, `parents` must name the released record, because only a record can be revoked.
+A decision or a review finding needs a citation and human approval. For authenticated admissions, a separate independent passing receipt must cover the exact decision packet or reviewed patch. The receipt binds the repository and, when there is a citation to that repository, the cited revision. Its verifier cannot admit the entry. If it cites a document, `parents` must name the released record so a withdrawal can invalidate the entry.
 
 ## From an accepted patch
 
@@ -102,4 +102,8 @@ Both versions read and write the same files, and either can go on where the othe
 
 A decision names a person but proves nothing. Pass `authenticate(envelope, {"purpose": ..., "subject": ..., "at": ...})` to `open_memory()`. It checks the proof and returns the decision, or raises. The purpose is `experience_admit`. Without it, the store can be read and admits nothing. Tests pass `simulated=True`. One store holds either simulated or signed entries, and the other kind is refused with `mixed_store`. That also holds after a withdrawal. If a simulated entry got into a real store, start a new one in new directories with a new watermark, and admit the signed entries again. Such an entry has the trust `simulated`, and `advice()` leaves it out.
 
-The port does not make a decision single-use and does not notice a reviewer who is withdrawn later. The authority ledger ([#47](https://github.com/DeFiScoring/model/issues/47)) does the first. Withdraw what the reviewer admitted for the second.
+`MemoryAdmission` records the private authority request and completed attempt number next to the exact decision digest. Readers can use `open_memory(standing=service.reference_standing, ...)`, where `service` is the same installed authority. Each advice or plan read checks current standing. The same reference is checked once per read, and a later attempt for the same request cannot establish standing for an earlier effect. The reference stays in the journal and is absent from advice and plan reports.
+
+A confirmed withdrawal withholds the entry and derived advice. An unavailable authority withholds guidance until standing can be checked again. Older entries without a reference remain in private audit history. Re-establish trust with a fresh independent review and a new entry superseding the old one. A restored journal still needs a current authority and an intact external watermark.
+
+Run `uv run --locked python tests/research/measure_standing.py 100` and repeat at 1,000 decisions. The default uses the test stand-in to measure the Python path. Supply `--installed` with `DSI_AUTHORITY_BIN` set to the installed test authority to include its process and ledger costs. The workload and approval keys are synthetic.

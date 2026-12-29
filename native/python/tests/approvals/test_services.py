@@ -151,10 +151,10 @@ def test_only_the_named_reviewer_signs_a_grant_and_a_withdrawal_ends_it(world: W
 
 
 def memory(w: World, tmp_path: Path) -> MemoryAdmission:
-    def open_(authenticate: Any) -> Memory:
+    def open_(authenticate: Any, standing: Any) -> Memory:
         return open_memory(
             authenticate=authenticate, attempts=tmp_path / "attempts", verified=tmp_path / "verified", watermarks=tmp_path / "marks",
-            impact=create_impact_map(), revocations=lambda: {"sequence": 1, "withdrawn": []}, exclusion=NONE, now=now_ms,
+            impact=create_impact_map(), revocations=lambda: {"sequence": 1, "withdrawn": []}, exclusion=NONE, now=now_ms, standing=standing,
         )
 
     return MemoryAdmission(w.service, open_)
@@ -194,7 +194,9 @@ def test_an_experience_that_was_written_before_a_failure_is_found(world: World, 
 def test_a_gap_is_closed_once_by_a_signed_review(world: World, tmp_path: Path) -> None:
     made = GapClosure(
         world.service,
-        lambda check: open_queue(dir=tmp_path / "queue", watermark=tmp_path / "marks" / "q.json", withdrawn=list, released=lambda _: True, authenticate=check),
+        lambda check, standing: open_queue(
+            dir=tmp_path / "queue", watermark=tmp_path / "marks" / "q.json", withdrawn=list, released=lambda _: True, authenticate=check, standing=standing,
+        ),
         lambda gap, ids: ["model-writer"],
     )
     [gap] = gaps_of([src("a")], [v2("a")])

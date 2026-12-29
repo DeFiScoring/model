@@ -7,16 +7,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from approvals.approval_support import CONTEXT, World, now_ms
+from approvals.approval_support import CONTEXT, World, decision_in, now_ms
 from approvals.test_approvals_command import Desk, refused
 from knowledge.knowledge_support import HOUR, NONE, USE, Channel
 from memory.memory_support import receipts_for, repair
 from research.research_support import AT, gaps_of, src, v2
+from samples import sample
 
 from dsi_intelligence.approvals import command
+from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import EXIT
 from dsi_intelligence.core.times import iso
 from dsi_intelligence.knowledge.release.impact import create_impact_map
+from dsi_intelligence.memory.access import open_access
 from dsi_intelligence.memory.store import open_memory
 from dsi_intelligence.research.queue import open_queue
 
@@ -46,13 +49,19 @@ class Office(Desk):
         self.gap = {"gap_id": gap["id"], "record_ids": [self.record["record_id"]], **common}
 
     def queue(self) -> Any:
-        return open_queue(dir=self.home / "research" / "queue", watermark=self.home / "watermarks" / "research-queue.json", withdrawn=list)
+        return open_queue(
+            dir=self.home / "research" / "queue", watermark=self.home / "watermarks" / "research-queue.json", withdrawn=list,
+            standing=self.world.service.reference_standing,
+        )
+
+    def read_memory(self) -> Any:
+        return open_memory(
+            attempts=self.home / "attempts", verified=self.home / "verified", watermarks=self.home / "watermarks", impact=create_impact_map(),
+            revocations=lambda: {"sequence": 9, "withdrawn": []}, exclusion=NONE, standing=self.world.service.reference_standing,
+        )
 
     def hits(self) -> list[Any]:
-        m = open_memory(
-            attempts=self.home / "attempts", verified=self.home / "verified", watermarks=self.home / "watermarks", impact=create_impact_map(),
-            revocations=lambda: {"sequence": 9, "withdrawn": []}, exclusion=NONE)
-        return m.lookup(as_of=iso(now_ms() + 1000))["hits"]
+        return self.read_memory().lookup(as_of=iso(now_ms() + 1000))["hits"]
 
     def withdraw(self) -> None:
         self.ch.revoke(self.store, {"records": [{"record_id": self.record["record_id"], "reason_code": "incorrect"}]})
@@ -119,6 +128,67 @@ def test_a_gap_is_closed_once_by_a_person_who_did_not_make_the_answer(office: Of
     code, out = office.apply("gap", office.gap, signed)
     assert (code, out["status"], out["code"]) == (0, "done", None) and office.closed() == [office.gap["gap_id"]]
     assert office.apply("gap", office.gap, signed)[1]["status"] == "already_done"
+
+
+def test_withdrawing_only_a_decision_hides_memory_and_reopens_a_gap_after_restart(office: Office) -> None:
+    memory = office.world.approve(office.ask("memory", office.memory))
+    gap = office.world.approve(office.ask("gap", office.gap))
+    assert office.apply("memory", office.memory, memory)[1]["status"] == "done"
+    assert office.apply("gap", office.gap, gap)[1]["status"] == "done"
+    at = iso(now_ms() + 1_000)
+    info = {"repo": office.memory["experience"]["repo"], "as_of": at}
+    plan = {"plan_id": "plan.test", "memory_ids": ["exp.clock"], "as_of": at}
+    assert open_access(office.read_memory()).advice(**info)["status"] == "ok"
+    assert open_access(office.read_memory()).check_plan(**plan)["status"] == "current"
+    office.world.revoke("approval", decision_in(memory)["id"])
+    restarted = open_access(office.read_memory())
+    assert restarted.advice(**info)["advice"] == []
+    assert restarted.check_plan(**plan)["reasons"] == [{"id": "exp.clock", "status": "decision_withdrawn"}]
+    assert office.closed() == [office.gap["gap_id"]]
+    office.world.revoke("approval", decision_in(gap)["id"])
+    assert office.closed() == []
+    [item] = office.queue().list(at=at)
+    assert item["closure_status"] == "decision_withdrawn" and "record_ids" not in item
+    assert office.store.revoked() == []
+    assert office.apply("gap", office.gap, gap)[1]["status"] == "refused"
+    renewed = {**office.gap, "context": {**office.gap["context"], "task_id": "task.new-gap-review"}}
+    new_review = office.world.approve(office.ask("gap", renewed))
+    assert office.apply("gap", renewed, new_review)[1]["status"] == "done"
+    assert office.closed() == [office.gap["gap_id"]]
+
+
+def test_architecture_packet_needs_its_own_independent_review_and_recovers_after_authority_outage(office: Office) -> None:
+    x = {
+        **office.memory["experience"], "id": "exp.architecture", "kind": "decision",
+        "body": {"statement": "Use an immutable release pointer.", "rationale": "Readers need one generation.", "rejected_options": [],
+                 "citations": [sample("citation")]},
+    }
+    review = {
+        **office.memory["receipts"][1], "subject": {"kind": "packet", "digest": digest(x)}, "base_sha": x["body"]["citations"][0]["commit"],
+    }
+    proposed = {**office.memory, "experience": x, "receipts": [review]}
+    refused(office, "independent_review_required", "request", "memory", office.file("missing-review.json", {**proposed, "receipts": []}), "--at", iso(now_ms()))
+    signed = office.world.approve(office.ask("memory", proposed))
+    assert office.apply("memory", proposed, signed)[1]["status"] == "done"
+    at = iso(now_ms() + 1_000)
+    query = {"repo": x["repo"], "as_of": at}
+    available = True
+
+    def standing(reference):
+        return office.world.service.reference_standing(reference) if available else "authority_unavailable"
+
+    m = open_memory(
+        attempts=office.home / "attempts", verified=office.home / "verified", watermarks=office.home / "watermarks", impact=create_impact_map(),
+        revocations=lambda: {"sequence": 9, "withdrawn": []}, exclusion=NONE, standing=standing,
+    )
+    access = open_access(m)
+    assert access.advice(**query)["status"] == "ok"
+    available = False
+    assert access.advice(**query)["advice"] == []
+    plan = {"plan_id": "plan.test", "memory_ids": [x["id"]], "as_of": at}
+    assert access.check_plan(**plan)["reasons"] == [{"id": x["id"], "status": "decision_unknown"}]
+    available = True
+    assert access.check_plan(**plan)["status"] == "current"
 
 
 def test_a_gap_needs_records_that_are_released_admitted_and_not_withdrawn(office: Office) -> None:

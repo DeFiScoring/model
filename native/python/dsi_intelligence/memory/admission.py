@@ -240,6 +240,24 @@ def assert_reproduced(x: dict[str, Any], receipts: Sequence[dict[str, Any]], at:
     need(now is not None and all(e is not None and e <= now for e in ends), "a receipt is from the future")
 
 
+def assert_independently_reviewed(x: dict[str, Any], receipts: Sequence[dict[str, Any]], at: str) -> None:
+    """A signed admission is separate from the independent check of a decision or review finding."""
+    now = utc_ms(at)
+    wanted = {("packet", digest(x))} if x["kind"] == "decision" else {("patch", x["body"]["subject_digest"]), ("packet", digest(x))}
+    revisions = {c["commit"] for c in x["body"]["citations"] if c["kind"] != "document" and c["repo"] == x["repo"]}
+    for r in receipts:
+        assert_contract("receipt", r)
+        finished = utc_ms(r["finished_at"])
+        if (
+            r["repo"] == x["repo"] and (not revisions or r["base_sha"] in revisions) and (r["subject"]["kind"], r["subject"]["digest"]) in wanted
+            and r["result"] == "passed" and r["independent"] is True and now is not None and finished is not None and finished <= now
+            and r["verifier"]["kind"] != "model"
+            and not any(same_identity(r["verifier"]["id"], who) for who in (x["proposed_by"]["id"], r["author"]["id"]))
+        ):
+            return
+    refuse("independent_review_required")
+
+
 def admit_experience(
     *, experience: Any, receipts: Sequence[dict[str, Any]] = (), decision: Any, exclusion: Any, authenticate: Authenticate | None = None,
     simulated: bool = False, at: str,
@@ -250,6 +268,8 @@ def admit_experience(
         refuse("authentication_required")
     if x["kind"] == "repair":
         assert_reproduced(x, receipts, at)
+    elif authenticate is not None:
+        assert_independently_reviewed(x, receipts, at)
     else:
         for r in receipts:
             assert_contract("receipt", r)
@@ -258,7 +278,10 @@ def admit_experience(
     ok, reason = decision_allows(decision, kind="human-approval", subject_kind="evidence", subject=subject, at=at)
     if not ok:
         refuse("not_admitted", reason)
-    if any(same_identity(decision["decided_by"]["id"], who) for who in (x["proposed_by"]["id"], *(r["author"]["id"] for r in receipts))):
+    prior = [x["proposed_by"]["id"], *(r["author"]["id"] for r in receipts)]
+    if authenticate is not None:
+        prior.extend(r["verifier"]["id"] for r in receipts if r["independent"] is True)
+    if any(same_identity(decision["decided_by"]["id"], who) for who in prior):
         refuse("self_review")
     return {
         "experience": x, "receipt_digests": [digest(r) for r in receipts], "decision_digest": digest(decision),

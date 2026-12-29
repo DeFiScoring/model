@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from ..approvals.service import open_host_for_standing
 from ..core.cancel import CancelToken
 from ..core.canonical import pretty, sha256
 from ..core.errors import EXIT, fail
@@ -23,6 +24,7 @@ from ..knowledge.release._values import parse_json
 from ..knowledge.release.command import worklist_from
 from ..knowledge.release.exclusion import ExclusionList, exclusion_list
 from ..knowledge.release.impact import create_impact_map
+from ..memory.standing import Standing
 from ..memory.store import open_memory
 from .gaps import find_gaps
 from .maintenance import check_scope, maintenance_steps, run_maintenance
@@ -34,7 +36,7 @@ from .snapshot import diff_snapshots
 NAME = "research"
 SUMMARY = (
     "Research gaps from two offline snapshots: research plan BEFORE.json AFTER.json --at TIME [--withdrawn FILE.json] | "
-    "research check INPUT.json --at TIME [--withdrawn FILE.json] | research maintain SCOPE.json --at TIME [--dry-run]"
+    "research check INPUT.json --at TIME [--withdrawn FILE.json] | research maintain SCOPE.json --at TIME [--dry-run]; optional --authority FILE"
 )
 _INPUTS = ("graph", "records", "uses", "coverage", "chain_ids", "implementations")
 
@@ -115,7 +117,7 @@ def _stopped_by_signals(parent: CancelToken | None) -> Iterator[CancelToken]:
         token.close()
 
 
-async def _maintain(file: str, *, at: str, dry_run: bool, io: Any) -> int:
+async def _maintain(file: str, *, at: str, dry_run: bool, io: Any, standing: Standing | None = None) -> int:
     """Runs one scope once. For a schedule, call it from cron or a timer of the system. Nothing here installs one."""
     env, scope = _env(io), check_scope(_json(file))
     root = state_root(env)
@@ -129,13 +131,15 @@ async def _maintain(file: str, *, at: str, dry_run: bool, io: Any) -> int:
         """Opening a store creates its directory. A dry run leaves the disk as it is, so it only opens what is there."""
         return not dry_run or (folder / "journal.jsonl").exists()
 
-    queue = open_queue(dir=research / "queue", watermark=marks / "research-queue.json", withdrawn=lambda: ids) if may_open(research / "queue") else None
+    queue = open_queue(
+        dir=research / "queue", watermark=marks / "research-queue.json", withdrawn=lambda: ids, standing=standing,
+    ) if may_open(research / "queue") else None
     memory = None
     if (verified / "journal.jsonl").exists():
         memory = open_memory(
             attempts=root / "attempts", verified=verified, watermarks=marks, impact=create_impact_map(), exclusion=_exclusion(inputs.get("exclusion")),
             # A plain list has no sequence, so nobody could tell whether it is older than what the store has seen.
-            revocations=lambda: None if isinstance(given, list) else given,
+            revocations=lambda: None if isinstance(given, list) else given, standing=standing,
         )
     log = research / "maintenance"
     journal = Journal(dir=log, watermark=marks / "maintenance.json") if may_open(log) else None
@@ -147,6 +151,7 @@ async def _maintain(file: str, *, at: str, dry_run: bool, io: Any) -> int:
             scope=scope, input_digests=input_digests, at=at, dir=log, dry_run=dry_run, signal=token,
             steps=maintenance_steps(scope=scope, inputs=inputs, queue=queue, memory=memory, worklist=worklist, at=at),
             journal=None if dry_run else journal, past=journal.entries() if dry_run and journal else (),
+            recheck_plans="plans" in inputs,
         )
     io.out(pretty(receipt))
     return EXIT["ok"] if receipt["status"] == "complete" else EXIT["failed"]
@@ -180,12 +185,14 @@ def _plan(before: str, after: str, queue: ResearchQueue, withdrawn: list[str], a
 
 async def run(argv: Sequence[str], io: Any) -> int:
     try:
-        values, args = parse(argv, {"at": "text", "withdrawn": "text", "dry-run": "flag"}, positionals=True)
+        values, args = parse(argv, {"at": "text", "withdrawn": "text", "dry-run": "flag", "authority": "text"}, positionals=True)
     except OptionError:
         fail("usage", "invalid_arguments")
     verb, files, at, listed = args[0] if args else None, args[1:], values.get("at"), values.get("withdrawn")
+    host = values.get("authority")
+    standing = open_host_for_standing(host).reference_standing if host else None
     if verb == "maintain" and len(files) == 1 and files[0] and at and not listed:
-        return await _maintain(files[0], at=at, dry_run="dry-run" in values, io=io)
+        return await _maintain(files[0], at=at, dry_run="dry-run" in values, standing=standing, io=io)
     if "dry-run" in values:
         fail("usage", "invalid_arguments", "--dry-run belongs to maintain")
     if not at or (verb, len(files)) not in (("plan", 2), ("check", 1)):
@@ -196,6 +203,7 @@ async def run(argv: Sequence[str], io: Any) -> int:
     env = _env(io)
     queue = open_queue(
         dir=store_dir("research", env) / "queue", watermark=state_root(env) / "watermarks" / "research-queue.json", withdrawn=lambda: given,
+        standing=standing,
     )
     # The queue remembers earlier withdrawals, so a run without the file still leaves them out.
     withdrawn = queue.withdrawn()

@@ -25,6 +25,7 @@ from research.research_support import (
     view,
 )
 
+from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.journal import Journal
 from dsi_intelligence.core.lock import store_lock
@@ -32,7 +33,7 @@ from dsi_intelligence.protocols.registry import create_registry
 from dsi_intelligence.protocols.synthetic import synthetic_aave_v3_core
 from dsi_intelligence.research.gaps import GAP_TYPES, find_gaps
 from dsi_intelligence.research.questions import QUESTIONS
-from dsi_intelligence.research.queue import ResearchQueue, open_queue
+from dsi_intelligence.research.queue import ResearchQueue, closure_subject, open_queue
 from dsi_intelligence.research.snapshot import check_snapshot, diff_snapshots
 
 LATER = "2026-06-01T00:00:00Z"
@@ -337,11 +338,12 @@ def test_a_reader_is_not_stopped_by_a_writer_and_a_withdrawal_stays_until_the_re
 def test_with_an_authenticator_only_a_proven_decision_closes_a_gap(queues) -> None:
     g = gaps_of([src("src-gov")], [v2("src-gov")], views=[view()])[0]
     proven = lambda e, context: e["decision"] if context["purpose"] == "gap_close" and e.get("proof") is True else None
-    q = queues(simulated=False, authenticate=proven).q
+    q = queues(simulated=False, authenticate=proven, standing=lambda _: None).q
     q.submit([g], at=AT)
     given = closing(g, ["doc.x"])
     refused("decision_not_authenticated", q.close, **given)
-    q.close(**{**given, "decision": {"proof": True, "decision": given["decision"]}})
+    request = request_of("gap_close", "research", {}, closure_subject(g, ["doc.x"]), [])
+    q.close(**{**given, "decision": {"proof": True, "decision": given["decision"]}}, authority={"request": request, "attempt": 1})
     assert q.list(at=AT, status="closed")[0]["authenticated"] is True
 
 

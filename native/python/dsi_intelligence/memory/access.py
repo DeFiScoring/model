@@ -25,7 +25,7 @@ def _about(hit: dict[str, Any], paths: Sequence[str] | None) -> bool:
 
 
 def _is_signed(hit: dict[str, Any]) -> bool:
-    return hit["authenticated"] is True and hit["trust"] == "reviewed"
+    return hit["authenticated"] is True and hit["trust"] == "reviewed" and hit.get("decision_status") == "current"
 
 
 def _ended(hit: dict[str, Any]) -> dict[str, Any]:
@@ -44,7 +44,11 @@ class MemoryAccess:
         self._memory = memory
 
     def lookup(self, **question: Any) -> dict[str, Any]:
-        return self._memory.lookup(**question)
+        found = self._memory.lookup(**question)
+        hits = [h for h in found["hits"] if h.get("decision_status", "current") == "current"]
+        history = [h for h in found["history"] if h.get("decision_status", "current") == "current"]
+        withheld = found["withheld"] + len(found["hits"]) - len(hits) + len(found["history"]) - len(history)
+        return {**found, "hits": hits, "history": history, "withheld": withheld}
 
     def advice(
         self, *, repo: str, as_of: str, paths: Sequence[str] | None = None, fingerprint: str | None = None, kind: str | None = None,
@@ -81,13 +85,15 @@ class MemoryAccess:
         """
         if not isinstance(plan_id, str) or not isinstance(memory_ids, list) or not all(isinstance(i, str) for i in memory_ids):
             fail("usage", "plan_malformed")
-        statuses = {e["id"]: e["status"] for e in self._memory.entries(as_of=as_of)}
-        shown = {h["id"]: "current" if _is_signed(h) else "not_authenticated" for h in self.lookup(as_of=as_of)["hits"]}
+        status_reader = getattr(self._memory, "plan_statuses", None)
+        if callable(status_reader):
+            statuses = status_reader(memory_ids, as_of=as_of)
+        else:
+            shown = {h["id"]: "current" if _is_signed(h) else "not_authenticated" for h in self.lookup(as_of=as_of)["hits"]}
+            statuses = {e["id"]: shown.get(e["id"], "withheld") if e["status"] == "current" else e["status"] for e in self._memory.entries(as_of=as_of)}
         reasons = []
         for id in sorted(set(memory_ids), key=u16):
             status = statuses.get(id, "unknown")
-            if status == "current":
-                status = shown.get(id, "withheld")
             if status != "current":
                 reasons.append({"id": id, "status": status})
         return {"plan_id": plan_id, "status": "stale" if reasons else "current", "reasons": reasons}

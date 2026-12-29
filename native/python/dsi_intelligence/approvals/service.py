@@ -10,9 +10,11 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from ..core.canonical import loads
 from ..core.contracts import problems
 from ..core.errors import DsiError, fail
 from ..core.kit import has_exactly, is_digest, is_int
+from ..core.state import state_root
 from ..core.wire import call
 
 Json = dict[str, Any]
@@ -100,6 +102,17 @@ class AuthorityService:
             return e.code
         return None
 
+    def reference_standing(self, reference: Json) -> str | None:
+        """Check the exact completed attempt. A later successful retry of the same request cannot bless an older effect."""
+        request = reference["request"]
+        try:
+            outcome = self.outcome(request)
+        except DsiError as e:
+            return e.code
+        if outcome["state"] != "done" or outcome["attempt"] != reference["attempt"]:
+            return "decision_attempt_changed"
+        return self.standing(request)
+
 
 def connect(
     *, program: str | Path, state: str | Path, anchor: str | Path, policy: str | Path, tools: str | Path, deadline_ms: int = 10_000,
@@ -110,3 +123,16 @@ def connect(
         fail("usage", "authority_path_not_absolute")
     argv = [str(program), "serve", "host", *(str(x) for pair in places.items() for x in pair)]
     return AuthorityService(lambda command, value: call(argv, env={}, cwd="/", command=command, value=value, deadline_ms=deadline_ms))
+
+
+def open_host_for_standing(profile: str) -> AuthorityService:
+    """Use the operator's private authority-host file. The signer and worker tools are never invoked here."""
+    path = state_root({"DSI_HOME": profile})
+    try:
+        value = loads(path.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        fail("usage", "bad_authority_file")
+    keys = ("program", "state", "anchor", "policy", "tool_list")
+    if not isinstance(value, dict) or value.get("schema") != "dsi.authority-host.v1" or not all(isinstance(value.get(k), str) for k in keys):
+        fail("usage", "bad_authority_file")
+    return connect(program=value["program"], state=value["state"], anchor=value["anchor"], policy=value["policy"], tools=value["tool_list"])

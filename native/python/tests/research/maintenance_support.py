@@ -11,10 +11,12 @@ from memory.memory_support import NONE, REPO, TEST, submission
 from research.research_support import put, run_command
 from samples import sample
 
+from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.times import utc_ms
 from dsi_intelligence.knowledge.release.impact import create_impact_map
 from dsi_intelligence.memory.accepted import accepted_change, draft_from_accepted
+from dsi_intelligence.memory.admission import experience_subject
 from dsi_intelligence.memory.store import Memory, open_memory
 from dsi_intelligence.protocols.graph_synthetic import synthetic_graph
 
@@ -78,10 +80,12 @@ class World:
         })
 
     def signed(self) -> Memory:
-        return self.open(authenticate=lambda envelope, _context: envelope)
+        return self.open(authenticate=lambda envelope, _context: envelope, standing=lambda _: None)
 
     def admit(self, memory: Memory | None = None, **changes: Any) -> None:
-        (memory or self.open()).admit(**submission({**deepcopy(self.draft), **changes}, receipts=self.receipts))
+        experience = {**deepcopy(self.draft), **changes}
+        request = request_of("experience_admit", "memory", {}, experience_subject(experience, self.receipts), [])
+        (memory or self.open()).admit(**submission(experience, receipts=self.receipts), authority={"request": request, "attempt": 1})
 
     def undo(self, commit: str | None = None, files: dict[str, str] | None = None) -> str:
         return self.git.commit(files or OLD, f"Revert\n\nThis reverts commit {commit or self.after}.")
