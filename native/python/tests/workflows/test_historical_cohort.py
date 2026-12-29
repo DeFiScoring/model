@@ -34,8 +34,9 @@ def historical(repo, tmp_path, monkeypatch):
     case.client = PrivateClient()
     monkeypatch.setattr(running, "connect", lambda *_args, **_kw: case.client)
     current, seen = iso(case.ch.time), iso(case.ch.time - 60_000)
+    observed, published = iso(case.ch.time - 62_000), iso(case.ch.time - 61_000)
     view = case.store.view(use="indexing", purpose="research", audience="programme")
-    observation = row("0", seen, event=seen, fetched_at=current, values=SWAP, scope=scope(network=ONE, protocol="Heron"))
+    observation = row("0", seen, event=observed, fetched_at=current, values=SWAP, scope=scope(network=ONE, protocol="Heron"))
     materials = from_observations([observation], grants=[grant("feed", issued_at=seen, expires_at=iso(case.ch.time + 60_000))], role="quantitative-risk")
     [material] = materials
     evidence = {
@@ -45,9 +46,10 @@ def historical(repo, tmp_path, monkeypatch):
         "chain_id": ONE,
         "block": {"position": 11, "hash": "0x" + "e" * 64},
         "finality": "final",
-        "observed_at": seen,
+        "observed_at": observed,
         "known_at": seen,
     }
+    chain_evidence = {material["id"]: {**evidence, "published_at": published}}
     call = {"method": "liquidity.constant_product", "chain_id": ONE, "numeraire": None, "inputs": SWAP, "evidence": [evidence]}
     data = canonical({"schema": "dsi.workflow-input.v1", "about": {}, "calls": [call]}).encode()
     manifest = build(materials, purpose="research", at=current, as_of=case.as_of, release=view["release"])["manifest"]
@@ -60,12 +62,13 @@ def historical(repo, tmp_path, monkeypatch):
         "generation": view["release"]["generation"],
         "notice": view["notice"]["sha256"],
         "notice_sequence": view["notice"]["sequence"],
+        "chain_evidence": digest(chain_evidence),
     }
     case.cohort.write_bytes(data)
     request = case.request(input={"data": "historical", "sha256": sha256(data), "reference": reference})
     decision = decision_for(use_subject(manifest), decided_at=seen, expires_at=iso(case.ch.time + 60_000))
     state = HistoricalState(
-        case.store, materials, NONE, Review(manifest, decision, "builder-1"), {material["id"]: {**evidence, "published_at": seen}}, frozenset()
+        case.store, materials, NONE, Review(manifest, decision, "builder-1"), chain_evidence, frozenset()
     )
 
     def authenticate(envelope, context):
@@ -84,6 +87,7 @@ def test_private_calculation_is_bound_to_a_live_dataset_and_never_relabeled(hist
     report = json.loads(files["report.json"])
     assert report["qualification"]["data"] == "historical"
     assert report["cohort_admission"]["dataset"] == state.compute.manifest["digest"]
+    assert report["cohort_admission"]["chain_evidence"] == digest(state.chain_evidence)
     assert report["cohort_admission"]["compute_permit"] == digest(state.compute.decision)
     assert report["steps"][2]["status"] == "passed" and len(case.client.asked) == 1
     assert json.loads(files["calculation.ndjson"])["synthetic"] is False
@@ -112,6 +116,7 @@ def test_pinned_rights_and_source_identity_mismatches_refuse(historical):
         (replace(state, chain_evidence={id: {**verified, "chain_id": "eip155:2"}}), "cohort_wrong_chain"),
         (replace(state, chain_evidence={id: {**verified, "known_at": iso(case.ch.time + 60_000)}}), "cohort_after_as_of"),
         (replace(state, exclusion=replace(NONE, ids=frozenset({id}))), "cohort_evaluation_material"),
+        (replace(state, chain_evidence={id: {**verified, "published_at": verified["known_at"]}}), "cohort_evidence_changed"),
     ):
         with pytest.raises(DsiError, match=reason):
             HistoricalCohorts(current=lambda _: found, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data, model=False)

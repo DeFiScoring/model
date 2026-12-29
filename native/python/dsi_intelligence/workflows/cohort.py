@@ -19,14 +19,14 @@ from .request import MAX_COHORT
 
 Json = dict[str, Any]
 SCHEMA = "dsi.workflow-cohort-reference.v1"
-REFERENCE = ("schema", "manifest", "context_manifest", "audience", "release", "generation", "notice", "notice_sequence")
+REFERENCE = ("schema", "manifest", "context_manifest", "audience", "release", "generation", "notice", "notice_sequence", "chain_evidence")
 
 
 def check_reference(reference: Any) -> None:
     if (
         not has_exactly(reference, REFERENCE)
         or reference["schema"] != SCHEMA
-        or not all(is_digest(reference[k]) for k in ("manifest", "release", "notice"))
+        or not all(is_digest(reference[k]) for k in ("manifest", "release", "notice", "chain_evidence"))
         or (reference["context_manifest"] is not None and not is_digest(reference["context_manifest"]))
         or not isinstance(reference["audience"], str)
         or not reference["audience"]
@@ -181,6 +181,9 @@ class HistoricalCohorts:
         if len(materials) != len(state.materials):
             refuse("cohort_duplicate_material")
         _calls(data, request, items, materials, state.chain_evidence)
+        chain_evidence = digest({id: state.chain_evidence[id] for id in items})
+        if chain_evidence != ref["chain_evidence"]:
+            refuse("cohort_evidence_changed")
         context = None
         if model:
             if state.context is None or ref["context_manifest"] is None:
@@ -191,6 +194,7 @@ class HistoricalCohorts:
                 refuse("cohort_model_context_mismatch")
         return {
             "dataset": manifest["digest"],
+            "chain_evidence": chain_evidence,
             "release": release,
             "revocation": notice,
             "compute_permit": computation["decision_digest"],

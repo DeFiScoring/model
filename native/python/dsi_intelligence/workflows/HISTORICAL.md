@@ -8,7 +8,7 @@ independent of the replay tape. The public CLI has no historical provider and re
 
 Pin the exact input bytes with `input.sha256`. The `input.reference` schema is `dsi.workflow-cohort-reference.v1`. Its
 fields pin the compute dataset manifest and optional retrieval dataset manifest, audience, signed release digest and
-generation, and signed revocation notice digest and sequence. Calculations require a research use decision. Sending
+generation, signed revocation notice digest and sequence, and the digest of the verified chain metadata keyed by admitted evidence ID. Calculations require a research use decision. Sending
 cohort data as model context also requires a retrieval use decision for the identical evidence.
 
 Keep successful bundles under private operator storage. Source and dataset standing is checked before use and return,
