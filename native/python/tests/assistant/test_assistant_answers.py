@@ -10,7 +10,7 @@ import json
 import random
 
 from assistant import claim_mutations
-from assistant.assistant_drivers import Ours, node, plain
+from assistant.assistant_drivers import Ours, expected_route, node, plain
 from assistant.assistant_support import FIXTURES, NOW, PRODUCT, RECORDING, Json, cache_repo, home_of, legacy_answers
 from conftest import Repo
 
@@ -79,4 +79,4 @@ def test_recorded_verdicts_and_answers_of_the_reference_are_reproduced(repo: Rep
         got = judge_support(c["claim"], {k: Passage(**v) for k, v in c["evidence"].items()}, literal_needs_reader=False)
         assert got == want or ("error" in want and got["verdict"] == "withheld"), c
     for job, got, want in zip(jobs, Ours(repo, home, commit).answers(jobs), given["answers"], strict=True):
-        assert got == plain(want), job
+        assert got == (expected_route(job, want) if job["do"] == "routed" else plain(want)), job

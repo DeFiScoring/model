@@ -104,7 +104,12 @@ def _route_text(r: Mapping[str, Any], tokens: int) -> str:
         why = f" ({s['reason']})" if s["reason"] and s["status"] != "answered" and s["kind"] != "tool" else ""
         steps.append(f"{s['route']} {s['status']}{why}")
     line = f"route: {' -> '.join(steps) or 'none'}; {r['route']['reason']}; {r['route']['used']['tokens']} of {tokens} tokens\n"
-    return line if r["qualification"] == "no_model_used" else f"{line}This was an unqualified development run. Its claims need a person.\n"
+    if r["qualification"] == "model_use_unknown":
+        return f"{line}Model dispatch could not be verified.\n"
+    if r["qualification"] == "unqualified_development_run":
+        review = " Its claims need a person." if r["needs_person"] else ""
+        return f"{line}This was an unqualified development run.{review}\n"
+    return line
 
 
 async def _routed(v: Mapping[str, Any], io: Any, ports: Mapping[str, Any], query: dict[str, Any], *, env: Mapping[str, str], now: str, provider: Any) -> int:
@@ -163,8 +168,9 @@ async def _answer_over(
     made = int(git_read(clone, ["show", "-s", "--format=%ct", revision])[1]) * 1000
     environment = {"platform": sys.platform, "runtime": f"python {platform.python_version()}", "isolation": "none", "network": "unverified"}
     ctx = {"started_at": now, "clock": lambda: iso(clock()), "revision_time": iso(made), "environment": environment}
+    verify = v.get("verify-claims") is True
     if v.get("routed"):
-        return await _routed(v, io, {"source": source, "facts": facts, "ctx": ctx}, query, env=env, now=now, provider=provider)
+        return await _routed(v, io, {"source": source, "facts": facts, "ctx": ctx, "claim_verification": verify}, query, env=env, now=now, provider=provider)
     config = read_json(v["backend"], "bad_backend_file") if v.get("backend") else None
     if config is not None and not isinstance(config, dict):
         fail("usage", "bad_backend_file")
@@ -172,7 +178,8 @@ async def _answer_over(
     backend = None if config is None else create_backend(
         config, switch_file=switch_file(env), state_dir=store_dir("attempts", env), provider=provider, sessions=sessions)
     try:
-        a = await ask(query, source=source, facts=facts, infer=backend.infer if backend else None, ctx=ctx)
+        a = await ask(query, source=source, facts=facts, infer=backend.infer if backend else None, ctx=ctx, claim_verification=verify,
+                      prompt_fits=backend.prompt_fits if backend and backend.hard_budget else None)
     finally:
         if backend:
             backend.close()

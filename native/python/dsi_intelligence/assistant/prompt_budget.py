@@ -11,24 +11,26 @@ Json = dict[str, Any]
 
 
 def fit_evidence(items: Sequence[Json], fits: Callable[[list[Json]], bool]) -> list[Json] | None:
-    """Trim lower-ranked groups as a prefix and never split conflicts or their required links."""
-    by_id = {x["evidence"]["id"]: x for x in items}
-    if not items or len(by_id) != len(items):
+    """Trim whole optional groups, dropping duplicate prose first and retaining the original labels."""
+    by_id = {x["evidence"]["id"]: {"label": f"E{n}", **x} for n, x in enumerate(items, 1)}
+    if not items or len(by_id) != len(items) or len({x["label"] for x in by_id.values()}) != len(items):
         return None
     neighbors: dict[str, set[str]] = {i: set() for i in by_id}
     mandatory = {next(iter(by_id))}
     for i, x in by_id.items():
         conflicts = set(x.get("conflicts_with", ()))
         links = set(x.get("support_needs") or ())
-        if conflicts - by_id.keys() or (links and not links & by_id.keys()):
+        packing_links = set(x.get("packing_links") or ())
+        if (conflicts | packing_links) - by_id.keys() or (links and not links & by_id.keys()):
             return None
         if conflicts or x.get("required") is True:
             mandatory.add(i)
-        for related in (conflicts | links | set(x["evidence"].get("parents", ()))) & by_id.keys():
+        for related in (conflicts | links | packing_links | set(x["evidence"].get("parents", ()))) & by_id.keys():
             neighbors[related].add(i)
             neighbors[i].add(related)
     groups: list[set[str]] = []
     seen: set[str] = set()
+    required_text: set[str] = set()
     for root in by_id:
         if root in seen:
             continue
@@ -38,16 +40,24 @@ def fit_evidence(items: Sequence[Json], fits: Callable[[list[Json]], bool]) -> l
             group.update(more)
             pending.extend(more)
         seen.update(group)
-        if not group & mandatory:
+        if group & mandatory:
+            required_text.update(by_id[i]["text"] for i in group)
+        else:
             groups.append(group)
+    optional, duplicate = [], []
+    for group in groups:
+        texts = {by_id[i]["text"] for i in group}
+        (duplicate if texts <= required_text else optional).append(group)
+        required_text.update(texts)
+    drop = optional + duplicate
     included = set(by_id)
     while True:
-        kept = [{**x, "label": f"E{n}"} for n, x in enumerate((v for i, v in by_id.items() if i in included), 1)]
+        kept = [v for i, v in by_id.items() if i in included]
         try:
             if fits(kept):
                 return kept
         except InferenceError:
             return None
-        if not groups:
+        if not drop:
             return None
-        included.difference_update(groups.pop())
+        included.difference_update(drop.pop())

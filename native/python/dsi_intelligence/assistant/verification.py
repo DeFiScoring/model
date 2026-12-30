@@ -137,7 +137,7 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
                         ("sources_disagree",))
     if any(p.unit is not None for p in assertions):
         return Decision("insufficient_evidence", "calculation_field_required", assertions)
-    accepted, quote_seen = [], False
+    accepted, quote_seen, bound = [], False, set()
     for clause, assertion in enumerate(assertions):
         supporting, opposed, qualified = [], [], []
         for label, source in evidence.items():
@@ -155,6 +155,7 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
                     opposed.append(_span(source, *sentence.span(), clause=clause))
                 elif label in labels:
                     supporting.append(_span(source, *sentence.span(), clause=clause))
+                    bound.add(label)
                     quote_seen |= quote in sentence[0]
         if opposed:
             if supporting:
@@ -167,4 +168,6 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
         accepted.extend(supporting)
     if not quote_seen:
         return Decision("insufficient_evidence", "quote_does_not_bind_claim", assertions, tuple(accepted))
+    if set(labels) != bound:
+        return Decision("insufficient_evidence", "citation_does_not_bind_claim", assertions, tuple(accepted))
     return Decision("supported", "cited_clauses_verified", assertions, tuple(dict.fromkeys(accepted)))

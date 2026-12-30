@@ -14,6 +14,7 @@ from ..core.errors import fail
 from ..core.jsre import js
 from ..core.kit import trim
 from ..core.times import utc_ms
+from ..inference.structured import validate_against
 from .claims import Passage, note_allowed
 from .prompt_budget import fit_evidence
 from .question import unsupported_reason
@@ -129,6 +130,9 @@ def _problem_of(x: Json, query: Mapping[str, Any], port: Any) -> str | None:
         return "other_repository"
     if not x["proposal"] and any(c["commit"] != query["revision"] and not _is_history(x, c, port) for c in git):
         return "revision_mismatch"
+    pinned = getattr(port, "verify_pinned", None)
+    if pinned is not None:
+        return next(filter(None, (pinned(c, x["text"], release=query["release"], as_of=query.get("as_of")) for c in e["citations"])), None)
     return next(filter(None, (port.verify(c, x["text"], as_of=query.get("as_of")) for c in e["citations"])), None)
 
 
@@ -202,19 +206,22 @@ def recheck_claim_evidence(items: list[Json], query: Mapping[str, Any], port: An
 async def _asked_model(infer: Infer, query: Mapping[str, Any], items: list[Json], role: str, literal_needs_reader: bool | None, *,
                        verification: tuple[Any, list[Json], str] | None = None) -> Json:
     """The part of the answer that comes from a model, after the checks."""
-    r = await _settled(infer(messages=build_messages(query["question"], items, role), role=role, schema=output_schema(), classification=_highest(items)))
-    out = {"tool_proposals": len(r.get("tool_proposals") or ())}
+    schema = output_schema()
+    r = await _settled(infer(messages=build_messages(query["question"], items, role), role=role, schema=schema, classification=_highest(items)))
+    out = {"tool_proposals": len(r.get("tool_proposals") or ()), "run": r.get("run")}
     if not r["ok"]:
         return {**out, "abstention": f"inference_{r['error']['code']}"}
-    said = r["json"]
     verified, as_of = None, ""
     if verification is not None:
         port, rejected_evidence, as_of = verification
         verified = recheck_claim_evidence(items, query, port, rejected_evidence)
+    said = r.get("json")
+    if validate_against(said, OUTPUT_SCHEMA):
+        return {**out, "abstention": "inference_incomplete_response"}
     claims, rejected = _judge(said["claims"], items, literal_needs_reader, verified=verified, as_of=as_of)
-    notes = {k: [s for s in said[k] if note_allowed(s)] for k in ("uncertainty", "missing")}
+    notes = {k: [s for s in said[k] if note_allowed(s)] if verification is None else [] for k in ("uncertainty", "missing")}
     return {
-        **out, "abstention": None if claims else "no_claim_was_supported" if rejected else "evidence_does_not_answer", "run": r.get("run"), "claims": claims,
+        **out, "abstention": None if claims else "no_claim_was_supported" if rejected else "evidence_does_not_answer", "claims": claims,
         "rejected": rejected, "notes": notes, "notes_withheld": sum(len(said[k]) - len(notes[k]) for k in notes),
     }
 
@@ -250,11 +257,11 @@ async def ask(
         # The index answers its own kinds of question. When it finds nothing, that is the answer: a model must not fill the gap.
         found = known or await _settled(source.search(question=question, revision=revision, release=query["release"], as_of=as_of))
     port, items, rejected_evidence = facts if known else source, [], []
-    for x in found["items"]:
+    for n, x in enumerate(found["items"], 1):
         if why := _problem_of(x, query, port):
             rejected_evidence.append({"id": x["evidence"]["id"], "reason": why})
         else:
-            items.append({**x, "label": f"E{len(items) + 1}"})
+            items.append({**x, "label": f"E{n}" if claim_verification or prompt_fits is not None else f"E{len(items) + 1}"})
     prompt_refused = False
     if not unsupported and not known and items and infer is not None and prompt_fits is not None:
         fitted = fit_evidence(items, lambda kept: prompt_fits(build_messages(question, kept, role), output_schema()))
@@ -263,6 +270,7 @@ async def ask(
             found = {**found, "gaps": [*found["gaps"], "prompt_evidence_omitted"]}
             items = fitted
     ids = {x["evidence"]["id"] for x in items}
+    input_digests = [x["evidence"]["content_digest"] for x in items]
     shown, model = [f for f in known["facts"] if f["evidence"] in ids] if known else [], {}
     if unsupported:
         abstention = "question_not_answerable_from_sources"
@@ -293,7 +301,7 @@ async def ask(
         "support_check": _OF_INDEX if known else _OF_MODEL, "model_run": model.get("run"), "tool_calls_executed": 0,
         "tool_proposals_ignored": model.get("tool_proposals", 0),
     }
-    return {**body, "receipt": answer_receipt(body, query=query, input_digests=[x["evidence"]["content_digest"] for x in items], ctx=ctx, role=role)}
+    return {**body, "receipt": answer_receipt(body, query=query, input_digests=input_digests, ctx=ctx, role=role)}
 
 
 def _workflow(known: Json | None) -> Json | None:

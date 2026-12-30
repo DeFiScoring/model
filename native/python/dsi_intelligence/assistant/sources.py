@@ -18,7 +18,7 @@ from ..retrieval.code_pool import code_pool
 from ..retrieval.retriever import create_retriever
 from .code_index import load_index
 from .facts import ExtractFacts, create_repository_facts
-from .retrieval import RetrievalEvidence, create_retrieval_evidence
+from .retrieval import RetrievalEvidence, create_retrieval_evidence, release_id
 from .search import SearchPorts
 from .search_cache import WordIndex, build_cache, cache_key, cache_serves, load_cache, question_port, save_cache
 
@@ -108,6 +108,24 @@ class Sources:
 
     def verify(self, citation: Mapping[str, Any], text: str, *, as_of: str | None = None) -> str | None:
         return self._timed("verify", lambda: (self._port or self._evidence("")).verify(citation, text, as_of=as_of))
+
+    def verify_pinned(self, citation: Mapping[str, Any], text: str, *, release: str, as_of: str | None = None) -> str | None:
+        if citation["kind"] == "git":
+            return self.verify(citation, text, as_of=as_of)
+        try:
+            retriever = self._retriever
+            if retriever is None:
+                self._evidence("")
+                retriever = self._retriever
+            current = self._timed("verify", lambda: retriever.current([citation], as_of=utc_ms(as_of or self._now)))
+        except DsiError as error:
+            return error.code
+        if current["release"] is None or release_id(current["release"]) != release:
+            return "release_not_pinned"
+        [passage] = current["passages"]
+        if passage is None:
+            return "citation_not_released"
+        return None if passage["text"] == text else "text_differs_from_source"
 
     # --- timing ---
 

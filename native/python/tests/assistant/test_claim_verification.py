@@ -6,6 +6,7 @@ from assistant.assistant_support import NOW, PRODUCT, ctx, replies, run
 from dsi_intelligence.assistant.ask import ask
 from dsi_intelligence.assistant.evidence import create_git_evidence
 from dsi_intelligence.assistant.verification import CitationText, verify_claim
+from dsi_intelligence.core.canonical import sha256
 
 BASE = "Aster v2 deployment market-a on Base was audited by Delphin."
 DENIED = "Aster v2 deployment market-a on Base was not audited by Delphin."
@@ -39,6 +40,12 @@ def test_exact_protocol_tuple_and_span():
     assert p.value == "delphin" and p.positive
     assert (span.evidence_id, span.start_char, span.end_char) == ("source.one", 9, 9 + len(BASE))
     assert span.clause == 0 and span.known_at == "2026-03-01T00:00:00Z"
+
+
+def test_a_misleading_extra_citation_does_not_inherit_the_first_citations_support():
+    docs = {"E1": cited(), "E2": CitationText("source.two", ORACLE, True)}
+    result = verify_claim(claim(evidence=("E1", "E2")), docs, as_of=NOW)
+    assert (result.outcome, result.reason) == ("insufficient_evidence", "citation_does_not_bind_claim")
 
 
 def test_both_polarities_are_kept_even_when_one_is_not_cited():
@@ -114,6 +121,20 @@ def test_revocation_after_inference_removes_the_citation_and_claim(repo):
     result = run(ask(q, source=port, infer=infer, ctx=ctx(), claim_verification=True))
     assert result["status"] == "abstained" and not result["claims"] and not result["evidence"]
     assert [e["reason"] for e in result["rejected_evidence"]] == ["citation_not_released"]
+    assert sha256(BASE + "\n") in result["receipt"]["input_digests"]
+
+
+def test_an_incomplete_model_response_abstains_instead_of_raising(repo):
+    revision = repo.commit({"docs/control.md": BASE + "\n"})
+    source = create_git_evidence(clone=repo.dir, repo=PRODUCT, scope=["docs/"], proposals=[], now=NOW)
+
+    async def infer(**_):
+        return {"ok": True, "json": {"claims": [claim()]}, "run": {"synthetic": True}}
+
+    q = {"question": "Who audited Aster v2?", "repo": PRODUCT, "revision": revision, "release": "none"}
+    result = run(ask(q, source=source, infer=infer, ctx=ctx(), claim_verification=True))
+    assert result["abstention_reason"] == "inference_incomplete_response" and not result["claims"]
+    assert result["model_run"]["synthetic"] is True
 
 
 def test_specialist_opt_in_combines_passage_verification_and_calculation_binding():

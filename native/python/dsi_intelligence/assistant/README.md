@@ -46,7 +46,7 @@ Files whose names suggest evaluation cases or answers (`held_out_path()` in `evi
 dsi-intelligence ask --routed --backends FILE --website DIR --revision FULL_SHA --release none "QUESTION"
 ```
 
-`climb()` from `dsi_intelligence/routing` works through: index → local author model → review by a model of another family → abstain. All steps share one budget (`--tokens`, `--seconds`), and a step without a token count is charged in full. Without `--backends` only the index can answer. The result `dsi.routed-answer.v1` names each step, its cost and why it stopped.
+`climb()` from `dsi_intelligence/routing` tries the index first, then a local author and an independent reviewer when required. All steps share one budget (`--tokens`, `--seconds`), and a step without a token count is charged in full. Without `--backends` only the index can answer. The result `dsi.routed-answer.v1` retains its existing fields. Model and review steps also report `dispatched` and `synthetic`, with `null` for unknown values. `qualification` reports `model_use_unknown` when dispatch is unresolved and no dispatch was confirmed. A partial objection removes disputed claims and exposes the removal count. A surviving claim still needs human review. An incomplete review or invalidated citation withholds the affected routed answer.
 
 FILE is a list of `{ id, use, family, config }`. `use` is `author` or `challenger`, and `config` is a backend file as above, with `"allow_unqualified": true`. A real router needs signed qualifications. None exists, so FILE selects a development router, and the output says that the run is unqualified.
 

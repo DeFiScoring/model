@@ -17,13 +17,13 @@ NAME = "ask"
 SUMMARY = (
     "Read-only question: ask --revision SHA --release ID|none [--as-of T] [--exclusion FILE] [--knowledge FILE] [--path PATH [--proposal REV]] "
     "[--backend FILE | --routed [--specialist NAME] [--backends FILE] [--no-review] [--tokens N] [--seconds N] [--memory-bytes N]] "
-    "[--authority FILE] [--retrieval FILE] [--json] QUESTION"
+    "[--authority FILE] [--retrieval FILE] [--verify-claims] [--json] QUESTION"
 )
 _OPTIONS = {
     **dict.fromkeys((
         "revision", "release", "as-of", "website", "exclusion", "knowledge", "repo", "backend", "specialist", "backends", "tokens", "seconds", "memory-bytes",
         "classification", "authority", "retrieval"), "text"),
-    "path": "many", "proposal": "many", "json": "flag", "routed": "flag", "no-review": "flag",
+    "path": "many", "proposal": "many", "json": "flag", "routed": "flag", "no-review": "flag", "verify-claims": "flag",
 }
 _DEFAULTS = {"repo": "DeFiScoring/website", "specialist": "repository-analyst", "classification": "restricted"}
 

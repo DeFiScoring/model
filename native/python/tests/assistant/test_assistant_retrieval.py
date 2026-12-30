@@ -104,6 +104,23 @@ def test_the_release_must_be_the_pinned_one(make: Make) -> None:
         assert code_of(lambda bad=bad: f.go(release=bad)) == "bad_release"
 
 
+def test_packing_carries_retrieval_question_parts_and_both_sides_of_a_conflict_hint(make: Make) -> None:
+    from dsi_intelligence.assistant.prompt_budget import fit_evidence
+
+    f = make(
+        doc("a", "The protocol uses a council."), doc("b", "The committee can pause new loans."),
+        doc("c", "The committee cannot pause new loans."), doc("d", "A handbook is also available."),
+        parts=[{"status": "supported", "passages": ["a"]}, {"status": "supported", "passages": ["b"]}],
+        possible_conflicts=[{"ids": ["b", "c"], "kind": "negation"}],
+    )
+    found = f.find()["items"]
+    assert [x.get("required", False) for x in found] == [True, True, False, False]
+    assert fit_evidence(found, lambda items: len(items) <= 2) is None
+    kept = fit_evidence(found, lambda items: len(items) <= 3)
+    assert [x["evidence"]["id"] for x in kept] == [x["evidence"]["id"] for x in found[:3]]
+    assert all(not x["conflicts_with"] for x in kept), "a ranking hint does not certify conflicting facts"
+
+
 def test_a_refusal_by_the_retriever_becomes_an_abstention_with_its_reason(make: Make) -> None:
     a = make(status="refused", code="insufficient_evidence", degraded=["code:vectors_missing"]).go()
     assert (a["status"], a["gaps"]) == ("abstained", ["retrieval_degraded_code_vectors_missing", "retrieval_insufficient_evidence"])

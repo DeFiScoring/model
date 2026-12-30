@@ -108,7 +108,25 @@ class RetrievalEvidence:
         # Nobody checked who approved this record. Only the synthetic channel releases such records.
         if any(p["source"]["kind"] != "git" and p.get("decision_checked") is not True for p in kept):
             gaps.add("research_approval_not_checked")
-        return {"items": [self._item(p, kept) for p in kept], "gaps": sorted(gaps)}
+        required = set()
+        for part in r.get("parts", ()):
+            first = next((p["id"] for p in kept if p["id"] in part["passages"]), None)
+            if first is None:
+                gaps.add("retrieval_question_part_unanswered")
+            else:
+                required.add(first)
+        items = {p["id"]: self._item(p, kept) for p in kept}
+        for id in required:
+            items[id]["required"] = True
+        for hint in r.get("possible_conflicts", ()):
+            a, b = hint["ids"]
+            if a in items and b in items:
+                # The hint keeps both texts together without certifying a disagreement.
+                for first, other in ((a, b), (b, a)):
+                    link = items[other]["evidence"]["id"]
+                    if link not in items[first].setdefault("packing_links", []):
+                        items[first]["packing_links"].append(link)
+        return {"items": list(items.values()), "gaps": sorted(gaps)}
 
     def _item(self, p: Passage, kept: Sequence[Passage]) -> dict[str, Any]:
         code, checked = p["source"]["kind"] == "git", p.get("decision_checked") is True

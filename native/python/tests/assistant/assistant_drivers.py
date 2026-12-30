@@ -18,6 +18,7 @@ from dsi_intelligence.assistant.evidence import create_git_evidence
 from dsi_intelligence.assistant.review import apply_reviews, review_packet
 from dsi_intelligence.assistant.routed import ask_routed, check_backends, development_router, production_router
 from dsi_intelligence.assistant.sources import open_sources
+from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.times import utc_ms
 
@@ -25,6 +26,72 @@ from dsi_intelligence.core.times import utc_ms
 def plain(x: Any) -> Any:
     """As JSON, which is how the legacy result arrives. Whole floats and integers are one kind of number there."""
     return json.loads(json.dumps(x), parse_float=lambda s: int(float(s)) if float(s).is_integer() else float(s))
+
+
+def expected_route(job: Json, legacy: Json) -> Json:
+    """Apply the intended #315 deltas to the historical comparison, preserving all other fields."""
+    expected = plain(legacy)
+    if "ok" not in expected:
+        return expected
+    result, seen = expected["ok"]["r"], expected["ok"]["seen"]
+    route, answer = result["route"], result["answer"]
+    original_body = digest({k: v for k, v in answer.items() if k != "receipt"})
+    backends = {b["config"]["model_id"]: b for b in job.get("backends", ())}
+    objections = sum(c["reason"] == "reviewer_objected" for c in answer["rejected_claims"])
+    origins, unknown = [], False
+    incomplete_objection = False
+    for step in route["steps"]:
+        if step["kind"] == "tool":
+            continue
+        backend = backends[step["model_id"]]
+        prompts, reply = seen[backend["id"]], backend["reply"]
+        sent = (True if reply["ok"] else None) if prompts else False
+        synthetic = (reply.get("run") or {}).get("synthetic") if sent else None
+        if sent:
+            origins.append(synthetic)
+        unknown |= sent is None
+        step.update(dispatched=sent, synthetic=synthetic)
+        if step["kind"] != "review":
+            continue
+        step["removed_claims"] = objections
+        if step["reason"] == "claims_removed_after_objection" and step["status"] == "agreed":
+            reviewed = prompts[0]["messages"][-1]["content"].count('<item number="')
+            terminal = {}
+            for item in reply["json"]["verdicts"]:
+                if terminal.get(item["item"]) != "deny":
+                    terminal[item["item"]] = item["outcome"]
+            incomplete_objection = any(terminal.get(i) not in ("allow", "deny") for i in range(1, reviewed + 1))
+            step["status"] = "objected" if incomplete_objection else "partial"
+            if route["review"] == "no_objection":
+                if incomplete_objection:
+                    route.update(review="objection", outcome="abstained", reason="reviewer_objected")
+                else:
+                    route["review"] = "partial_objection"
+    result["qualification"] = "unqualified_development_run" if origins else "model_use_unknown" if unknown else "no_model_used"
+    result["synthetic_backend"] = True if True in origins else False if origins and set(origins) == {False} and not unknown else None
+    if route["reason"] == "review_failed":
+        route["review"] = "incomplete"
+    if route["reason"] == "reviewer_objected":
+        route["review"] = "objection"
+        answer["abstention_reason"] = "reviewer_objected"
+    if incomplete_objection and answer["claims"]:
+        answer["rejected_claims"] += [{"claim_digest": digest(c["text"]), "reason": "route_abstained"} for c in answer["claims"]]
+        answer.update(claims=[], claims_to_review=0, status="abstained", answered_by=None)
+        result["needs_person"] = False
+        receipt = answer["receipt"]
+        receipt["checks"] = [c for c in receipt["checks"] if c["id"] != "check.claims-reviewed"]
+        check = next(c for c in receipt["checks"] if c["id"] == "check.claims-supported")
+        check.update(outcome="failed", output_digest=digest({"claims": [], "rejected_claims": answer["rejected_claims"]}))
+        receipt["counts"] = {key: sum(c["outcome"] == key for c in receipt["checks"]) for key in receipt["counts"]}
+        receipt["result"] = "failed"
+    if objections or route["reason"] in ("review_failed", "budget_exceeded", "budget_exhausted", "cancelled"):
+        notes = answer["unchecked_model_notes"]
+        answer["unchecked_model_notes"] = {key: [] for key in notes}
+        answer["notes_withheld"] += sum(map(len, notes.values()))
+    body = digest({k: v for k, v in answer.items() if k != "receipt"})
+    if body != original_body:
+        answer["receipt"].update(id=f"receipt.ask.{body[:16]}", subject={"kind": "packet", "digest": body}, output_digests=[body])
+    return expected
 
 
 def node(script: str, job: Json) -> Any:

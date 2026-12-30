@@ -1,6 +1,7 @@
 """Fixed synthetic packing comparison with complete prompt and output accounting."""
 
 import json
+from statistics import median, quantiles
 from time import perf_counter
 
 from dsi_intelligence.assistant.ask import build_messages, output_schema
@@ -29,14 +30,17 @@ def estimate(items):
 def main():
     for capacity in (count(ITEMS[:1]) - 1, count(ITEMS[:4]), count(ITEMS)):
         for name, sizing in (("estimate", estimate), ("counted", count)):
-            started = perf_counter()
+            elapsed = []
             for _ in range(100):
+                started = perf_counter()
                 chosen = fit_evidence(ITEMS, lambda kept: sizing(kept) <= capacity)
-            elapsed = (perf_counter() - started) * 10
+                elapsed.append((perf_counter() - started) * 1000)
             tokens = count(chosen) if chosen else None
             print(json.dumps({"capacity": capacity, "arm": name, "pinned_completion_tokens": RESERVE,
                               "groups": len(chosen or []), "refused": chosen is None, "overflow": tokens is not None and tokens > capacity,
-                              "total_tokens": tokens, "packing_ms": round(elapsed, 4), "correct_choice_available": bool(chosen and tokens <= capacity)}))
+                              "total_tokens": tokens, "trials": len(elapsed), "p50_ms": round(median(elapsed), 4),
+                              "p95_ms": round(quantiles(elapsed, n=20, method="inclusive")[-1], 4),
+                              "correct_choice_available": bool(chosen and tokens <= capacity)}))
 
 
 if __name__ == "__main__":

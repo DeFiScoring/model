@@ -144,6 +144,38 @@ def test_an_objection_removes_that_claim_and_a_review_that_fails_withholds_the_a
         assert CLAIMS[1]["text"] not in json.dumps(r), "a withheld claim is not printed"
 
 
+def test_partial_and_full_objections_disclose_dispatch_without_rejected_text(f: Fixture) -> None:
+    author = said({"claims": CLAIMS, "uncertainty": [CLAIMS[1]["text"]], "missing": []})
+    some, calls = f.go({"one": author, "two": verdicts("allow", "deny")})
+    assert calls == {"one": 1, "two": 1} and some["route"]["used"]["tokens"] == 2000
+    assert some["route"]["review"] == "partial_objection" and some["route"]["steps"][-1]["status"] == "partial"
+    assert some["route"]["steps"][-1]["removed_claims"] == 1 and some["needs_person"]
+    assert CLAIMS[1]["text"] not in json.dumps(some)
+    every, calls = f.go({"one": answers(), "two": verdicts("deny", "deny")})
+    assert calls == {"one": 1, "two": 1} and every["route"]["used"]["tokens"] == 2000
+    assert every["route"]["review"] == "objection" and every["route"]["steps"][-1]["removed_claims"] == 2
+    assert every["answer"]["abstention_reason"] == "reviewer_objected" and not every["answer"]["claims"]
+    assert every["qualification"] == "unqualified_development_run" and every["synthetic_backend"] is True
+    assert all(c["text"] not in json.dumps(every) for c in CLAIMS)
+
+
+def test_timeout_and_denial_distinguish_unknown_from_no_dispatch(f: Fixture) -> None:
+    r, calls = f.go({"one": answers(), "two": timed_out})
+    assert calls == {"one": 1, "two": 1} and r["route"]["used"]["tokens"] == 9000
+    assert r["qualification"] == "unqualified_development_run" and r["synthetic_backend"] is True
+    assert [s["dispatched"] for s in r["route"]["steps"] if s["kind"] != "tool"] == [True, None]
+    unknown, _ = f.go({"one": timed_out}, given=TWO[:1], needs_review=False)
+    assert unknown["qualification"] == "model_use_unknown" and unknown["synthetic_backend"] is None
+    denied, calls = f.go({}, classification="internal", needs_review=False, source=Restricted(f.source))
+    assert not calls and denied["qualification"] == "no_model_used" and denied["route"]["steps"][-1]["dispatched"] is False
+
+
+def test_an_objection_with_incomplete_review_still_withholds_uncleared_claims(f: Fixture) -> None:
+    r, _ = f.go({"one": answers(), "two": verdicts("deny")})
+    assert r["answer"]["claims"] == [] and r["answer"]["status"] == "abstained"
+    assert r["route"]["steps"][-1]["removed_claims"] == 1
+
+
 def test_without_a_second_family_the_author_is_not_asked_and_a_person_can_choose_to_go_without_a_review(f: Fixture) -> None:
     given = [TWO[0], entry("two", "challenger", "alpha", "b")]
     r, calls = f.go({"one": answers()}, given=given)
@@ -321,6 +353,14 @@ def test_the_command_runs_both_named_servers_behind_the_gateway_prints_the_route
     assert "route: tool.repository abstained -> development.one answered -> development.two agreed; model_needs_person" in out
     code, out = cli("--routed", "--backends", str(file), "--json")
     assert (code, json.loads(out)["synthetic_backend"]) == (0, True)
+    replies["two"] = json.dumps({"verdicts": [{"item": 1, "outcome": "allow", "why": ""}, {"item": 2, "outcome": "deny", "why": ""}]})
+    code, out = cli("--routed", "--backends", str(file))
+    assert code == 0 and "development.two partial" in out and CLAIMS[1]["text"] not in out
+    code, out = cli("--routed", "--backends", str(file), "--json")
+    assert code == 0 and json.loads(out)["route"]["review"] == "partial_objection"
+    code, out = cli("--routed", "--backends", str(file), "--verify-claims", "--json")
+    checked = json.loads(out)
+    assert code == 5 and not checked["answer"]["claims"] and checked["qualification"] == "unqualified_development_run"
     set_switch(switch_file(env), "stopped")
     assert cli("--routed", "--backends", str(file))[0] == 5
     assert cli("--routed")[0] == 5
@@ -383,3 +423,23 @@ def test_a_live_citation_is_rechecked_before_sending_the_draft_to_review(f: Fixt
     assert calls == {"one": 1}
     assert r["route"]["steps"][-1]["reason"] == "review_evidence_revoked"
     assert r["answer"]["claims"] == []
+
+
+def test_a_revocation_during_review_removes_the_citations_from_the_routed_result(f: Fixture):
+    original = f.source.verify
+    allowed = True
+
+    def live(*args, **kwargs):
+        return original(*args, **kwargs) if allowed else "citation_not_released"
+
+    async def reviewer(**request):
+        nonlocal allowed
+        allowed = False
+        return await verdicts("allow", "allow")(**request)
+
+    f.source.verify = live
+    r, calls = f.go({"one": answers(), "two": reviewer})
+    assert calls == {"one": 1, "two": 1} and r["route"]["used"]["tokens"] == 2000
+    assert r["answer"]["abstention_reason"] == "review_evidence_revoked" and r["answer"]["claims"] == []
+    rejected = {x["id"] for x in r["answer"]["rejected_evidence"]}
+    assert rejected and not any(x["id"] in rejected for x in r["answer"]["evidence"])

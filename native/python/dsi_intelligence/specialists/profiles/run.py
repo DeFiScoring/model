@@ -188,6 +188,10 @@ def _guarded(
             kinds[_key(c)] = str(kind)
     body = {k: v for k, v in answer.items() if k != "receipt"}
     body |= {"claims": kept, "rejected_claims": rejected, "claims_to_review": sum(c["support"] == "needs_review" for c in kept)}
+    if verify_source_claims:
+        notes = body["unchecked_model_notes"]
+        body["unchecked_model_notes"] = {key: [] for key in notes}
+        body["notes_withheld"] += sum(map(len, notes.values()))
     if gone:
         body["evidence"] = [x for x in body["evidence"] if x["id"] not in gone]
         body["rejected_evidence"] = [*body["rejected_evidence"], *revocations]
