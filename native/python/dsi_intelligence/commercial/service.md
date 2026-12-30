@@ -15,3 +15,18 @@ Support should acknowledge the interruption using an opaque diagnostic reference
 | Report assurance and rights | Connect current report evidence and independently verified withdrawals before exports or new conclusions resume. [Model #326](https://github.com/DeFiScoring/model/issues/326), [#327](https://github.com/DeFiScoring/model/issues/327), [commercial parent #322](https://github.com/DeFiScoring/model/issues/322) |
 
 From `native/python` run `uv run --frozen pytest -q tests/commercial/test_service.py`. Synthetic replay covers no-fault and degraded modes and streams of 1, 100 and 10,000 events. Live evidence requires an owner-approved drill.
+
+## Current rehearsal requirements
+
+A reviewed CI run identifies the exact candidate build and its conclusion. A copied green check for another build, a skipped job or a producer reviewing their own receipt keeps the candidate held. Deployment is unknown unless a separately verified observation identifies the same live or pilot build within the heartbeat window.
+
+Keep the withdrawal and billing watermark outside the restored snapshot. Acquire it again at the time of replay, check the contiguous ordered observations and verify independent service standing before resuming activity. A stale snapshot stays dated. Replaying a paid event leaves settlement at its confirmed total. Replaying a withdrawal cannot restore the removed grant.
+
+| Incident checklist | Accountable action |
+| --- | --- |
+| Acknowledge and isolate | Support records a redacted diagnostic reference and the affected features. Keep unaffected paths assessable. |
+| Assess and escalate | Route data, chain, storage, billing and release faults to the responsible roles. Hold retries or corrected conclusions until their evidence clears. |
+| Communicate | Supply dated historical warnings, corrections through authorized channels and the next update time. Downloaded copies require a separately agreed remedy. |
+| Recover and review | Compare current independently supplied watermarks, reread permissions and inspect exact build proof. Operations owns coverage hours and recovery budgets. Privacy owners supply retention. A separate owner-approved operational drill is needed for measured service commitments. |
+
+The network-isolated product replays used the pinned website revision in the programme report. These fixtures exercise local service mechanics and do not establish deployment or support coverage.

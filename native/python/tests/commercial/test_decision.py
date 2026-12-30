@@ -157,3 +157,15 @@ def test_ten_thousand_evidence_records_are_order_invariant_and_diagnostics_bound
     assert len(str(asdict(first))) < 20_000
     with pytest.raises(ValueError, match="launch_evidence_limit"):
         review([*evidence, evidence[0]], verified=verified)
+
+
+def test_unknown_candidate_build_keeps_owner_handoff_but_cannot_lift_gate():
+    cap = "pro_report"
+    base = snapshot()
+    assigned = replace(policy(cap), scope=replace(policy(cap).scope, build_digest=None))
+    record = proof(cap, "verified_scope")
+    report = assess(base, snapshot_digest=base["digest"], policies=(assigned,), evidence=(record,), verified=frozenset({evidence_digest(record)}), now_ms=NOW)
+    row = states(report)[cap]
+    assert row.owner == "product_owner" and row.rollback_owner == "release_operator"
+    assert row.gates[0].reason == "build_identity_unverified"
+    assert row.state == "blocked" and row.deployment == "unknown"

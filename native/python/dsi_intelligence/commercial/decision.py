@@ -33,7 +33,7 @@ class Scope:
     region: str
     product_revision: str
     model_revision: str
-    build_digest: str
+    build_digest: str | None
 
 
 @dataclass(frozen=True)
@@ -124,7 +124,8 @@ def _register(
     ):
         raise ValueError("launch_snapshot_requires_reconciliation")
     assert product is not None and model is not None
-    requirements, standing = {}, {}
+    requirements: dict[str, tuple[str, ...]] = {}
+    standing: dict[str, str] = {}
     for row in snapshot["capabilities"]:
         if (
             not isinstance(row, dict)
@@ -135,7 +136,8 @@ def _register(
         name = row.get("capability")
         gates = tuple(gate["gate"] for gate in row["gates"])
         if (
-            not _label(name)
+            not isinstance(name, str)
+            or not _label(name)
             or name in requirements
             or name in EXTRA_REQUIREMENTS
             or not gates
@@ -154,6 +156,8 @@ def _register(
 
 def _proof_problem(proof: Evidence, policy: Policy, now: int, verified: frozenset[str]) -> str:
     scope, expected = proof.scope, policy.scope
+    if expected.build_digest is None or not is_digest(scope.build_digest):
+        return "build_identity_unverified"
     if (scope.product_revision, scope.model_revision, scope.build_digest) != (expected.product_revision, expected.model_revision, expected.build_digest):
         return "wrong_revision"
     if scope != expected:
@@ -205,7 +209,7 @@ def assess(
             or scope.capability in by_capability
             or (scope.product_revision, scope.model_revision) != (product, model)
             or (scope.audience, scope.region) != (snapshot["audience"], snapshot["region"])
-            or not is_digest(scope.build_digest)
+            or (scope.build_digest is not None and not is_digest(scope.build_digest))
             or not all(_label(value) for value in (scope.purpose, scope.audience, scope.region, policy.owner, policy.stop_condition, policy.rollback_owner))
         ):
             raise ValueError("launch_policy_scope_invalid")
@@ -232,7 +236,7 @@ def assess(
             count = counts[name, lane]
             reason, reference = ("conflicting_evidence", None) if count > 1 else checks.get((name, lane), ("missing_evidence", None))
             gates.append(Gate(lane, reason, count, reference))
-        policy = by_capability.get(name)
+        row_policy = by_capability.get(name)
         register = standing.get(name, "separate_stage")
         reasons = {gate.reason for gate in gates}
         dependency = DEPENDENCIES.get(name)
@@ -259,9 +263,9 @@ def assess(
             name,
             state,
             register,
-            policy.owner if policy else None,
-            policy.stop_condition if policy else None,
-            policy.rollback_owner if policy else None,
+            row_policy.owner if row_policy else None,
+            row_policy.stop_condition if row_policy else None,
+            row_policy.rollback_owner if row_policy else None,
             next_check,
             tuple(gates),
         )

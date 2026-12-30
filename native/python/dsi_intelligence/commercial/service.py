@@ -294,7 +294,7 @@ def timing(observation: Timing, objectives: Objectives | None) -> TimingResult:
         return TimingResult("unknown")
     recovery = t.recovered_ms - t.fault_ms
     lost = t.fault_ms - t.restored_through_ms
-    standing = "unknown"
+    standing: Literal["met", "missed", "unknown"] = "unknown"
     if objectives is not None and is_int(objectives.recovery_ms, 0) and is_int(objectives.lost_ms, 0):
         standing = "met" if recovery <= objectives.recovery_ms and lost <= objectives.lost_ms else "missed"
     return TimingResult(standing, t.detected_ms - t.fault_ms, t.contained_ms - t.fault_ms, recovery, lost)
