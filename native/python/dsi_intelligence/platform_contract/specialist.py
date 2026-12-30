@@ -27,6 +27,7 @@ MAX_AGE_MS = 900_000
 _REVISION = re.compile(r"[0-9a-f]{40}")
 _AMOUNT = re.compile(r"0|[1-9][0-9]{0,77}")
 _FIELDS = ("schema", "report", "revision", "audience", "chain_id", "max_age_ms")
+_MEMBERS = frozenset({"report.json", "evidence.json", "request.json", "cohort.json", "calculation.ndjson"})
 
 
 def check_request(r: Any) -> dict[str, Any]:
@@ -45,7 +46,7 @@ def read_bundle(root: Path, report: str) -> dict[str, bytes]:
     try:
         selected = getattr(bundle, "read_selected", None)
         if selected is not None:
-            return selected(root, report, {"report.json", "evidence.json", "request.json", "cohort.json", "calculation.ndjson"}).files
+            return selected(root, report, _MEMBERS).files
         # The PR #384 base still has only the whole-bundle reader.
         return bundle.read(root, report)
     except DsiError as error:
@@ -57,6 +58,8 @@ def project(
     release: str | None = None,
 ) -> dict[str, Any]:
     """Only deterministic results are projected. Research and model output never enter the response."""
+    if not _MEMBERS <= files.keys():
+        raise NotAvailable("specialist_bundle_incomplete")
     report, evidence, request = (parse(files[n]) for n in ("report.json", "evidence.json", "request.json"))
     if report["schema"] != REPORT:
         raise NotAvailable("report_form_not_offered")
@@ -91,8 +94,10 @@ def project(
         raise NotAvailable("synthetic_evidence_required")
 
     work = domain_request(asked, {**q, "max_age_seconds": q["input"]["max_age_seconds"], "classification": "public"})
-    (line,) = files["calculation.ndjson"].splitlines()
-    kept = check_receipt(parse(line), work)
+    lines = files["calculation.ndjson"].splitlines()
+    if len(lines) != 1:
+        raise NotAvailable("calculation_binding_changed")
+    kept = check_receipt(parse(lines[0]), work)
     build = q["calculation"]["program_sha256"]
     expected = [as_evidence(kept, work, classification="public")] if kept["output"] is not None else []
     public = [{"evidence": x["evidence"], "gives": "calculation", "text": x["text"]} for x in expected]

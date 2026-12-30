@@ -22,6 +22,7 @@ from workflows.test_domain import GAVE, MINUTE, Client, Domain, label_of, says
 from dsi_intelligence.core.canonical import canonical, digest, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.wire import call
+from dsi_intelligence.domain_tools.client import connect
 from dsi_intelligence.knowledge.release.envelope import seal_envelope
 from dsi_intelligence.platform_contract import scoped, specialist
 from dsi_intelligence.platform_contract.contract import SPECIALIST_COMMAND
@@ -97,7 +98,7 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
         with pytest.raises(DsiError, match=code):
             query(**patch)
 
-    files = supported["files"]
+    files = {name: data for name, data in supported["files"].items() if name != bundle.MANIFEST}
     r = supported["report"]
     original_request = json.loads(files["request.json"])
     checked = check_input(files["cohort.json"], original_request)
@@ -111,17 +112,25 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
     rehashed = {**r, "evidence_digest": digest(evidence), "calculation": {
         **r["calculation"], "output_sha256": sha256(new_values), "result_digest": digest([forged]), "evidence": [item["evidence"]["id"]],
     }}
+    altered_files = {"calculation.ndjson": new_values, "evidence.json": bundle.as_bytes(evidence), "report.json": bundle.as_bytes(rehashed)}
+    with pytest.raises(specialist.NotAvailable, match="calculation_replay_changed"):
+        specialist.project(req, {**files, **altered_files}, clock=now_ms, synthetic_cohort=pin, connect=lambda role: connect(c.tools_file, role=role))
     private = [{**evidence[0], "gives": "source", "evidence": {**item["evidence"], "classification": "restricted"}}]
     for change in (
-        {"calculation.ndjson": new_values, "evidence.json": bundle.as_bytes(evidence), "report.json": bundle.as_bytes(rehashed)},
+        altered_files,
         {"evidence.json": bundle.as_bytes(private), "report.json": bundle.as_bytes({**r, "evidence_digest": digest(private)})},
         {"cohort.json": files["cohort.json"] + b"\n"},
         {"report.json": bundle.as_bytes({**r, "qualification": {**r["qualification"], "data": "observed"}})},
         {"calculation.ndjson": files["calculation.ndjson"].replace(b"raw token units", b"whole tokens")},
         {"evidence.json": bundle.as_bytes([{"gives": "source"}])},
+        {"calculation.ndjson": files["calculation.ndjson"] * 2},
     ):
         with pytest.raises(DsiError, match="not_available"):
             query(report=bundle.save(root, {**files, **change}))
+
+    missing = {name: data for name, data in files.items() if name != "calculation.ndjson"}
+    with pytest.raises(DsiError, match="not_available"):
+        query(report=bundle.save(root, missing))
 
     account, another = (SCOPED_GOLDEN[k] for k in ("account", "another_account"))
     operator, bound = _signed_operator(c, req, pin, account=account, name="operator-a.json")
@@ -162,12 +171,13 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
 
     if os.environ.get("DSI_SPECIALIST_MEASURE"):
         timings, largest = [], 0
-        with subprocess.Popen(args, env=env, cwd="/", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as peer:
+        scoped_args = [*args, "--specialist-operator", str(operator)]
+        with subprocess.Popen(scoped_args, env=env, cwd="/", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as peer:
             try:
                 assert peer.stdin is not None and peer.stdout is not None
                 for i in range(31):
-                    value = {**req, "report": supported["bundle"] if i % 2 == 0 else abstained["bundle"]}
-                    request = {"schema": "dsi.process-request.v1", "id": f"request.{i + 1}", "command": SPECIALIST_COMMAND,
+                    value = bound
+                    request = {"schema": "dsi.process-request.v1", "id": f"request.{i + 1}", "command": scoped.COMMAND,
                                "revision": c.revision, "input": value, "input_digest": digest(value), "deadline_ms": 20_000}
                     start = time.monotonic()
                     peer.stdin.write(canonical(request).encode() + b"\n")
@@ -177,7 +187,8 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
                     timings.append((time.monotonic() - start) * 1000)
                     answer = json.loads(line)
                     assert answer["error"] is None and answer["input_digest"] == digest(value)
-                    assert answer["output"]["report"] == value["report"]
+                    assert answer["output"]["projection"]["report"] == bound["projection"]["report"]
+                    assert answer["output"]["account"] == bound["account"]
                     largest = max(largest, len(line))
                 peer.stdin.close()
                 assert peer.wait(timeout=5) == 0
@@ -185,7 +196,7 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
                 if peer.poll() is None:
                     peer.kill()
         warmth = sorted(timings[1:])
-        print(json.dumps({"warm_calls": len(warmth), "first_ms": timings[0], "p50_ms": statistics.median(warmth),
+        print(json.dumps({"scope": "account", "warm_calls": len(warmth), "first_ms": timings[0], "p50_ms": statistics.median(warmth),
                           "p95_ms": warmth[28], "max_wire_bytes": largest}))
 
 
@@ -249,3 +260,25 @@ def test_partial_calculation_withholds_the_amount_and_requires_the_supported_met
         response = specialist.project(q, result["files"], **options)
         assert (response["status"], response["reason"], response["value"]) == ("abstained", "calculation_incomplete", None)
         assert "amount_out" not in json.dumps(response)
+
+
+def test_scope_is_verified_again_before_emitting_the_projection(tmp_path, monkeypatch):
+    from dsi_intelligence.platform_contract.service import Service
+
+    now = 1769904000000
+    q = {**GOLDEN["request"], "report": "c" * 64, "revision": "d" * 40}
+    request = {
+        "schema": scoped.REQUEST, **{k: SCOPED_GOLDEN[k] for k in ("account", "release", "notice")}, "projection": q,
+    }
+    states = iter([scoped.Scope("a" * 64, now + 30_000), scoped.Scope("b" * 64, now + 30_000)])
+    monkeypatch.setattr(scoped, "authorize", lambda *_args, **_kw: next(states))
+    monkeypatch.setattr(specialist, "read_bundle", lambda *_args: {})
+    monkeypatch.setattr(specialist, "project", lambda *_args, **_kw: {"expires_at_ms": now + 60_000})
+    logs = []
+    service = Service(
+        {"synthetic-cohort-digest": "a" * 64, "specialist-tools": "fixture", "specialist-operator": "fixture"},
+        env={"DSI_HOME": str(tmp_path)}, clock=lambda: now, log=logs.append,
+    )
+    with pytest.raises(DsiError, match="not_available"):
+        service.handle({"command": scoped.COMMAND, "input": request, "revision": q["revision"], "deadline_ms": 1000})
+    assert logs == ["platform: not_available (scope_changed_during_replay)\n"]
