@@ -5,9 +5,11 @@ import pytest
 
 from dsi_intelligence.commercial.service import (
     Build,
+    DeploymentObservation,
     Event,
     Objectives,
     Receipt,
+    ReviewedCI,
     Snapshot,
     Timing,
     Watermark,
@@ -20,13 +22,14 @@ from dsi_intelligence.commercial.service import (
 A = "1" * 64
 B = "2" * 64
 BUILD = Build("a" * 40, A, B, "b" * 40, "3" * 64, "synthetic", "c" * 40)
-RECEIPT = Receipt(BUILD, "4" * 64, "fixture-ops", 980, 990, 1010)
+RECEIPT = Receipt(BUILD, "4" * 64, "fixture-ops", 980, 990, 1010, "fixture-writer")
+CI = ReviewedCI(BUILD, "4" * 64, "passed")
 START = Snapshot(BUILD, 5, 800, ("fixture-allow", "fixture-withdrawn"), ("fixture-payment-old",), ())
 VERIFY = frozenset({"fixture-ops"})
 
 
 def release(receipt=RECEIPT, faults=()):
-    return assess_release(BUILD, receipt, faults, now_ms=1000, heartbeat_max_age_ms=30, reviewers=VERIFY, verified_ci="4" * 64)
+    return assess_release(BUILD, receipt, faults, now_ms=1000, heartbeat_max_age_ms=30, reviewers=VERIFY, verified_ci=CI)
 
 
 def test_release_is_bound_to_every_build_component_and_current_ci():
@@ -73,8 +76,8 @@ def event(sequence, kind, key):
     return Event(f"fixture-event.{sequence}", sequence, 800 + sequence, kind, key)
 
 
-def mark(snapshot, events):
-    return Watermark(BUILD, snapshot.sequence + len(events), event_digest(snapshot, events))
+def mark(snapshot, events, now=1000):
+    return Watermark(BUILD, snapshot.sequence + len(events), event_digest(snapshot, events), now)
 
 
 def test_restore_needs_independent_withdrawal_and_billing_horizon():
@@ -98,7 +101,7 @@ def test_restore_needs_independent_withdrawal_and_billing_horizon():
 @pytest.mark.parametrize("size", (1, 100, 10000))
 def test_reproducible_recovery_sizes_and_unknown_objectives(size):
     events = tuple(event(6 + i, "correction", f"fixture-report.{i}") for i in range(size))
-    trusted = mark(START, events)
+    trusted = mark(START, events, now=820 + size)
     for _ in range(2):
         result = replay(START, events, trusted, now_ms=820 + size)
         assert result.corrections == size and result.status == "ready_for_review"
@@ -108,3 +111,33 @@ def test_reproducible_recovery_sizes_and_unknown_objectives(size):
     assert timing(observed, Objectives(17, 5)).objectives == "met"
     assert timing(observed, Objectives(16, 5)).objectives == "missed"
     assert timing(replace(observed, contained_ms=119), Objectives(20, 10)).objectives == "unknown"
+
+
+def test_green_ci_wrong_candidate_skipped_and_self_review_remain_blocked():
+    for ci in (replace(CI, build=replace(BUILD, revision="d" * 40)), replace(CI, conclusion="skipped"), None):
+        result = assess_release(BUILD, RECEIPT, (), now_ms=1000, heartbeat_max_age_ms=30, reviewers=VERIFY, verified_ci=ci)
+        assert result.findings[0].reason == "ci_unavailable"
+    assert release(replace(RECEIPT, producer=RECEIPT.reviewer)).findings[0].reason == "reviewer_unverified"
+
+
+def test_live_candidate_fixture_alone_cannot_decide_deployment():
+    build = replace(BUILD, environment="live")
+    receipt, ci = replace(RECEIPT, build=build), replace(CI, build=build)
+
+    def assess(observation=None):
+        return assess_release(build, receipt, (), now_ms=1000, heartbeat_max_age_ms=30, reviewers=VERIFY, verified_ci=ci, verified_deployment=observation)
+
+    assert assess().deployment == "unknown"
+    assert assess(DeploymentObservation(build, A, 900)).deployment == "unknown"
+    assert assess(DeploymentObservation(build, A, 999)).deployment == "independently_observed"
+
+
+def test_cached_watermark_cannot_resume_and_restored_snapshot_keeps_its_warning():
+    events = (event(6, "withdraw", "fixture-withdrawn"), event(7, "billing_settled", "fixture-payment-old"))
+    current = mark(START, events)
+    assert replay(START, events, current, now_ms=1001).reason == "watermark_unverified"
+    result = replay(START, events, current, now_ms=1000)
+    assert result.snapshot_ms == 800 and result.billing_effects == 0
+    assert result.warnings == ("dated_snapshot", "current_rights_recheck_required")
+    backwards = (events[0], replace(events[1], observed_ms=805))
+    assert replay(START, backwards, mark(START, backwards), now_ms=1000).reason == "event_time_regression"

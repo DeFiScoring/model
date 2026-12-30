@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import astuple, dataclass
+from itertools import pairwise
 from typing import Literal
 
 from ..core.canonical import digest
@@ -34,6 +35,21 @@ class Receipt:
     issued_ms: int
     heartbeat_ms: int | None
     expires_ms: int
+    producer: str
+
+
+@dataclass(frozen=True)
+class ReviewedCI:
+    build: Build
+    digest: str
+    conclusion: Literal["passed", "failed", "skipped"]
+
+
+@dataclass(frozen=True)
+class DeploymentObservation:
+    build: Build
+    digest: str
+    observed_ms: int
 
 
 @dataclass(frozen=True)
@@ -66,6 +82,7 @@ class Release:
     environment: str
     affected_features: tuple[str, ...]
     findings: tuple[Finding, ...]
+    deployment: Literal["unknown", "independently_observed"] = "unknown"
 
 
 def _valid_build(build: Build) -> bool:
@@ -84,15 +101,22 @@ def assess_release(
     now_ms: int,
     heartbeat_max_age_ms: int,
     reviewers: frozenset[str],
-    verified_ci: str | None,
+    verified_ci: ReviewedCI | None,
+    verified_deployment: DeploymentObservation | None = None,
 ) -> Release:
     """Compare supplied evidence. Each active fault retains its own containment and recovery condition."""
     reason = None
     if receipt is None or not _valid_build(build) or receipt.build != build:
         reason = "build_mismatch"
-    elif receipt.reviewer not in reviewers or not receipt.reviewer:
+    elif receipt.reviewer not in reviewers or not receipt.reviewer or not receipt.producer or receipt.producer == receipt.reviewer:
         reason = "reviewer_unverified"
-    elif not is_digest(verified_ci) or receipt.ci != verified_ci:
+    elif (
+        verified_ci is None
+        or verified_ci.build != build
+        or verified_ci.conclusion != "passed"
+        or not is_digest(verified_ci.digest)
+        or receipt.ci != verified_ci.digest
+    ):
         reason = "ci_unavailable"
     elif not all(is_int(t, 0) for t in (receipt.issued_ms, receipt.expires_ms, now_ms)) or not receipt.issued_ms <= now_ms < receipt.expires_ms:
         reason = "receipt_stale"
@@ -112,7 +136,18 @@ def assess_release(
         elif not any(f.reason == "fault_unverified" for f in findings):
             findings.append(Finding("fault_unverified", FEATURES, "verification_pending", "hold_candidate", "service", "scope_and_impact_verified"))
     affected = tuple(sorted({feature for f in findings for feature in f.features}))
-    return Release("unknown" if reason else build.environment, affected, tuple(findings))
+    deployment: Literal["unknown", "independently_observed"] = "unknown"
+    if (
+        reason is None
+        and build.environment in ("pilot", "live")
+        and verified_deployment is not None
+        and verified_deployment.build == build
+        and is_digest(verified_deployment.digest)
+        and is_int(verified_deployment.observed_ms, 0)
+        and 0 <= now_ms - verified_deployment.observed_ms <= heartbeat_max_age_ms
+    ):
+        deployment = "independently_observed"
+    return Release("unknown" if reason else build.environment, affected, tuple(findings), deployment)
 
 
 @dataclass(frozen=True)
@@ -139,6 +174,7 @@ class Watermark:
     build: Build
     sequence: int
     digest: str
+    checked_at_ms: int
 
 
 def event_digest(snapshot: Snapshot, ordered: Iterable[Event]) -> str:
@@ -163,6 +199,7 @@ class Replay:
     billing_effects: int = 0
     corrections: int = 0
     duplicates: int = 0
+    warnings: tuple[str, ...] = ()
 
 
 def replay(snapshot: Snapshot, events: Iterable[Event], watermark: Watermark | None, *, now_ms: int) -> Replay:
@@ -176,6 +213,8 @@ def replay(snapshot: Snapshot, events: Iterable[Event], watermark: Watermark | N
         or not is_int(watermark.sequence, snapshot.sequence)
         or not is_int(snapshot.observed_ms, 0)
         or not is_int(now_ms, snapshot.observed_ms)
+        or not is_int(watermark.checked_at_ms, snapshot.observed_ms)
+        or watermark.checked_at_ms != now_ms
     ):
         return Replay("held", "watermark_unverified")
     seen: dict[str, Event] = {}
@@ -199,6 +238,8 @@ def replay(snapshot: Snapshot, events: Iterable[Event], watermark: Watermark | N
     ordered = sorted(seen.values(), key=lambda event: event.sequence)
     if any(e.sequence != index for index, e in enumerate(ordered, snapshot.sequence + 1)):
         return Replay("held", "sequence_gap")
+    if any(left.observed_ms > right.observed_ms for left, right in pairwise(ordered)):
+        return Replay("held", "event_time_regression")
     if watermark.sequence != snapshot.sequence + len(ordered) or watermark.digest != event_digest(snapshot, ordered):
         return Replay("held", "watermark_mismatch")
     grants, paid, corrections = set(snapshot.grants), set(snapshot.payments), set(snapshot.corrections)
@@ -219,6 +260,7 @@ def replay(snapshot: Snapshot, events: Iterable[Event], watermark: Watermark | N
         len(paid) - len(set(snapshot.payments)),
         len(corrections) - len(set(snapshot.corrections)),
         duplicates,
+        ("dated_snapshot", "current_rights_recheck_required"),
     )
 
 
