@@ -7,6 +7,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.wire import call
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 from dsi_intelligence.knowledge.release.impact import create_impact_map
+from dsi_intelligence.memory.admission import experience_subject
 from dsi_intelligence.memory.store import open_memory, revocations_of
 
 NOTE = "Reserve factors of the Heron market are reviewed every quarter."
@@ -41,6 +43,7 @@ class Desk:
         self.id = {r["data"]["text"]: r["record_id"] for r in records}
         self.revision = heron_repo(repo)
         self.home = home_of(repo, self.revision)
+        self.authority: str | None = None
         self.keyring, self.exclusions = base / "keyring.json", base / "exclusions.json"
         self.keyring.write_text(json.dumps(self.ch.keyring))
         self.exclude()
@@ -61,7 +64,10 @@ class Desk:
 
     def ask(self, command: str, value: Json) -> Json:
         # The answer crosses a process border.
-        out: Json = json.loads(json.dumps(service.answer(command, value, env={"DSI_HOME": str(self.home)}, clock=lambda: self.ch.time)))
+        env = {"DSI_HOME": str(self.home)}
+        if self.authority:
+            env["DSI_AUTHORITY_HOST"] = self.authority
+        out: Json = json.loads(json.dumps(service.answer(command, value, env=env, clock=lambda: self.ch.time)))
         return out
 
     def search(self, **over: Any) -> Json:
@@ -220,18 +226,33 @@ def test_a_question_that_is_not_valid_is_refused_and_creates_nothing(desk: Desk)
     assert sorted(desk.base.rglob("*")) == before
 
 
-def _memory(desk: Desk) -> tuple[Json, Any]:
+def _memory(desk: Desk, *, bound: bool = False) -> tuple[Json, Any]:
     places = {k: str(desk.base / "memory" / k) for k in ("attempts", "verified", "watermarks")}
     memory = open_memory(
         **places, impact=create_impact_map(), revocations=revocations_of(desk.store), exclusion=exclusion_list(version="none"), authenticate=lambda e, _: e,
         now=lambda: desk.ch.time)
-    memory.admit(**submission(repair("exp.heron", repo=PRODUCT, parents=[desk.id[NOTE]]), at=iso(desk.ch.time)))
-    memory.admit(**submission(repair("exp.elsewhere"), at=iso(desk.ch.time)))
+    for experience in (repair("exp.heron", repo=PRODUCT, parents=[desk.id[NOTE]]), repair("exp.elsewhere")):
+        entry = submission(experience, at=iso(desk.ch.time))
+        if bound:
+            value = digest(experience_subject(entry["experience"], entry["receipts"]))
+            entry["authority"] = {"attempt": 1, "request": {
+                "operation": "experience_admit", "audience": "memory", "input_digest": value, "subject": {"kind": "evidence", "digest": value},
+            }}
+        memory.admit(**entry)
     return places, memory
 
 
-def test_memory_gives_reviewed_experience_without_its_text(desk: Desk) -> None:
+def test_legacy_memory_without_current_standing_never_reaches_a_planner(desk: Desk) -> None:
     places, memory = _memory(desk)
+    assert len(memory.lookup(repo=PRODUCT, as_of=iso(desk.ch.time))["hits"]) == 1
+    result = desk.ask("memory.lookup", {"repo": PRODUCT, "as_of": iso(desk.ch.time), "sources": desk.sources(memory=places)})
+    assert result["hits"] == [] and result["withheld"] == 1
+
+
+def test_memory_gives_reviewed_experience_without_its_text(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
+    places, memory = _memory(desk, bound=True)
+    desk.authority = str(desk.base / "authority-host.json")
+    monkeypatch.setattr(service, "open_host_for_standing", lambda _: SimpleNamespace(reference_standing=lambda _: None))
     value = lambda: {"repo": PRODUCT, "as_of": iso(desk.ch.time), "sources": desk.sources(memory=places)}
     a = desk.ask("memory.lookup", value())
     assert set(a) == {"repo", "as_of", "notice", "hits", "history", "withheld"}

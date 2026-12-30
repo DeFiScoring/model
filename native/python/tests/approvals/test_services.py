@@ -13,6 +13,7 @@ from research.research_support import AT, gaps_of, src, v2
 
 from dsi_intelligence.approvals.adapters import GapClosure, KnowledgeAdmission, MemoryAdmission, Rights
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.journal import Journal
 from dsi_intelligence.core.times import iso
 from dsi_intelligence.intake.importer import list_candidates
 from dsi_intelligence.intake.store import open_store
@@ -212,3 +213,50 @@ def test_a_gap_is_closed_once_by_a_signed_review(world: World, tmp_path: Path) -
     again = {**given, "record_ids": ["doc.other"]}
     late = made.close(world.approve(made.request_for(**again)), **again)
     assert (late["status"], late["code"]) == ("not_done", "gap_not_open")
+
+
+def test_a_temporary_standing_outage_does_not_replace_a_closure(world: World, tmp_path: Path) -> None:
+    available = True
+
+    def standing(reference):
+        return world.service.reference_standing(reference) if available else "authority_unavailable"
+
+    made = GapClosure(
+        world.service,
+        lambda check, _: open_queue(
+            dir=tmp_path / "queue", watermark=tmp_path / "marks" / "q.json", withdrawn=list, released=lambda _: True,
+            authenticate=check, standing=standing,
+        ),
+        lambda gap, ids: ["model-writer"],
+    )
+    [gap] = gaps_of([src("a")], [v2("a")])
+    made.queue.submit([gap], at=AT)
+    given = {"gap_id": gap["id"], "record_ids": ["doc.first"], "context": CONTEXT, "at": iso(now_ms())}
+    assert made.close(world.approve(made.request_for(**given)), **given)["status"] == "done"
+    available = False
+    revised = {**given, "record_ids": ["doc.second"]}
+    out = made.close(world.approve(made.request_for(**revised)), **revised)
+    assert (out["status"], out["code"]) == ("not_done", "closure_standing_unknown")
+    available = True
+    [current] = made.queue.list(at=given["at"], status="closed")
+    assert current["record_ids"] == ["doc.first"]
+
+
+def test_an_unbound_historical_closure_can_receive_a_fresh_review(world: World, tmp_path: Path) -> None:
+    paths = {"dir": tmp_path / "queue", "watermark": tmp_path / "marks" / "q.json"}
+    made = GapClosure(
+        world.service,
+        lambda check, standing: open_queue(**paths, withdrawn=list, released=lambda _: True, authenticate=check, standing=standing),
+        lambda gap, ids: ["model-writer"],
+    )
+    [gap] = gaps_of([src("a")], [v2("a")])
+    made.queue.submit([gap], at=AT)
+    Journal(**paths).append({
+        "type": "close", "gap_id": gap["id"], "record_ids": ["doc.old"], "decision_digest": "1" * 64, "authenticated": True, "at": AT,
+    })
+    given = {"gap_id": gap["id"], "record_ids": ["doc.new"], "context": CONTEXT, "at": iso(now_ms())}
+    [unbound] = made.queue.list(at=given["at"], status="open")
+    assert unbound["closure_status"] == "decision_unbound"
+    assert made.close(world.approve(made.request_for(**given)), **given)["status"] == "done"
+    [closed] = made.queue.list(at=given["at"], status="closed")
+    assert closed["record_ids"] == ["doc.new"]

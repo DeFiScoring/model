@@ -44,7 +44,9 @@ def _items(
             i.update(status="open", covered_by=None, reopened=True)
         elif i["authenticated"] and (check_ids is None or i["gap"]["id"] in check_ids):
             subject = closure_subject(i["gap"], i["record_ids"])
-            status = decision_status(reference, standing, operation="gap_close", audience="research", subject=subject, cache=cache)
+            status = "decision_unbound" if reference is None else decision_status(
+                reference, standing, operation="gap_close", audience="research", subject=subject, cache=cache,
+            )
             if status != "current":
                 i.update(status="open", covered_by=None, reopened=True, closure_status=status)
                 for key in ("record_ids", "closed_at", "authenticated"):
@@ -233,6 +235,8 @@ class ResearchQueue:
         item = items.get(gap_id)
         if item is None or item["status"] == "closed":
             refuse("gap_not_open")
+        if item.get("closure_status") == "decision_unknown":
+            refuse("closure_standing_unknown")
         if not isinstance(record_ids, list) or not record_ids or any(not isinstance(r, str) or r in gone or self._released(r) is not True for r in record_ids):
             refuse("closure_without_released_evidence")
         if all(r in item["gap"]["evidence"]["record_ids"] for r in record_ids):
@@ -253,6 +257,8 @@ class ResearchQueue:
             now = _items(events, current_gone, self._standing, check_ids={gap_id}).get(gap_id)
             if now is None or now["status"] == "closed" or _shown(now["gap"]) != _shown(item["gap"]):
                 refuse("gap_not_open")
+            if now.get("closure_status") == "decision_unknown":
+                refuse("closure_standing_unknown")
             if _rests_on(now["gap"], current_gone) or any(r in current_gone or self._released(r) is not True for r in record_ids):
                 refuse("closure_without_released_evidence")
             return True

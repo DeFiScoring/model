@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ import pytest
 from approvals.approval_support import CONTEXT, World, decision_in, now_ms
 from approvals.test_approvals_command import Desk, refused
 from knowledge.knowledge_support import HOUR, NONE, USE, Channel
-from memory.memory_support import receipts_for, repair
+from memory.memory_support import hexa, receipts_for, repair
 from research.research_support import AT, gaps_of, src, v2
 from samples import sample
 
@@ -20,6 +21,7 @@ from dsi_intelligence.core.errors import EXIT
 from dsi_intelligence.core.times import iso
 from dsi_intelligence.knowledge.release.impact import create_impact_map
 from dsi_intelligence.memory.access import open_access
+from dsi_intelligence.memory.replay import replay_tasks
 from dsi_intelligence.memory.store import open_memory
 from dsi_intelligence.research.queue import open_queue
 
@@ -138,12 +140,23 @@ def test_withdrawing_only_a_decision_hides_memory_and_reopens_a_gap_after_restar
     at = iso(now_ms() + 1_000)
     info = {"repo": office.memory["experience"]["repo"], "as_of": at}
     plan = {"plan_id": "plan.test", "memory_ids": ["exp.clock"], "as_of": at}
+    repair_body = office.memory["experience"]["body"]
+    task = {
+        **info, "id": "replay.next", "task_id": "task.next", "base_sha": hexa("next-base", 40),
+        "fingerprint": repair_body["fingerprint"], "true_cause": repair_body["cause"]["id"],
+        "answer": {"patch_digest": hexa("next-patch"), "post_fix_sha": hexa("next-fix", 40)},
+    }
     assert open_access(office.read_memory()).advice(**info)["status"] == "ok"
     assert open_access(office.read_memory()).check_plan(**plan)["status"] == "current"
+    before = asyncio.run(replay_tasks(memory=office.read_memory(), tasks=[task]))
+    assert before["valid"] and before["better"] == 1 and before["with_memory"]["right"] == 1
     office.world.revoke("approval", decision_in(memory)["id"])
     restarted = open_access(office.read_memory())
     assert restarted.advice(**info)["advice"] == []
     assert restarted.check_plan(**plan)["reasons"] == [{"id": "exp.clock", "status": "decision_withdrawn"}]
+    after = asyncio.run(replay_tasks(memory=office.read_memory(), tasks=[task]))
+    assert after["valid"] and after["task_digest"] == before["task_digest"] and after["with_memory"] == after["without_memory"]
+    assert after["rows"][0]["hits"] == 0
     assert office.closed() == [office.gap["gap_id"]]
     office.world.revoke("approval", decision_in(gap)["id"])
     assert office.closed() == []

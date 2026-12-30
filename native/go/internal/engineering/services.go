@@ -160,7 +160,7 @@ type MemoryQuestion struct {
 	Sources *SourcesConfig `json:"sources"`
 }
 
-// MemoryHit is one entry. Authenticated says that its signed decision was checked when it was admitted. A lookup does not check it again.
+// MemoryHit is one entry. The memory service rechecks standing for authenticated entries before returning them.
 type MemoryHit struct {
 	ID                 string   `json:"id"`
 	Kind               string   `json:"kind"`

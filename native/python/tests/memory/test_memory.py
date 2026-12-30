@@ -121,6 +121,25 @@ def test_a_replay_sees_neither_later_entries_nor_the_entry_that_solved_it(world)
     assert ask(m, replay={"task_id": "task.renamed", "base_sha": x["body"]["pre_fix_sha"]})["hits"] == []
 
 
+def test_each_replay_read_uses_one_attempt_snapshot(world, monkeypatch) -> None:
+    m = world().m
+    m.record_attempt(attempt())
+    reads = 0
+    entries = m._tried.entries
+
+    def counted():
+        nonlocal reads
+        reads += 1
+        return entries()
+
+    monkeypatch.setattr(m._tried, "entries", counted)
+    replay = {"task_id": "task.future", "base_sha": hexa("other", 40)}
+    ask(m, replay=replay)
+    assert reads == 1
+    m.attempts(fingerprint=FP, as_of=NOW, replay=replay)
+    assert reads == 2
+
+
 def test_revoking_an_input_removes_its_memories_and_marks_pending_plans_stale(world) -> None:
     w = world()
     m, impact = w.m, w.impact
@@ -282,6 +301,20 @@ def test_a_replay_measures_the_effect_and_is_invalid_when_an_answer_is_visible(w
         assert "true_cause" not in given and "answer" not in given
 
     asyncio.run(replay_tasks(memory=m, tasks=[task("again")], diagnose=nosy))
+
+    def never_shown(given, found):
+        assert found is None and "private_hint" not in given
+
+    leak = task("leak", answer={**own, "post_fix_sha": hexa("n", 40)}, private_hint=own["patch_digest"])
+    stopped = asyncio.run(replay_tasks(memory=m, tasks=[leak], diagnose=never_shown))
+    assert (stopped["valid"], stopped["leaks"]) == (False, 1)
+
+    def should_not_run(*_):
+        pytest.fail("the task itself contains the answer's commit")
+
+    bad_cutoff = task("after-fix", base_sha=own["post_fix_sha"], answer=own)
+    stopped = asyncio.run(replay_tasks(memory=m, tasks=[bad_cutoff], diagnose=should_not_run))
+    assert (stopped["valid"], stopped["leaks"]) == (False, 1)
 
 
 # Cases from the independent review of this module.

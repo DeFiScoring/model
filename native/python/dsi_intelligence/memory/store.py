@@ -75,6 +75,7 @@ class _State:
     changed: dict[str, list[str]]
     gone: frozenset[str]
     attempted: frozenset[str]
+    attempt_events: list[dict[str, Any]]
     impact: Any
 
     def live(self, node: str) -> bool:
@@ -165,7 +166,8 @@ class Memory:
             refuse("stale_revocation_state")
         entries = {e["experience"]["id"]: e for e in events if e["type"] == "admit"}
         notes = [e for e in events if e["type"] != "admit"]
-        attempts = [e["attempt"] for e in self._tried.entries()]
+        attempt_events = self._tried.entries()
+        attempts = [e["attempt"] for e in attempt_events]
         impact = self._impact
         for a in attempts:
             impact.register(id=node_of(a["id"]), kind="memory", parents=_unique([*map(node_of, a["parents"]), a["receipt_digest"], *_stated(a, a)]))
@@ -174,7 +176,7 @@ class Memory:
         ended = [_plain(i) for i in (*withdrawn, *(n["input"] for n in notes if n["type"] == "withdraw"))]
         changed = impact.withdraw(list(dict.fromkeys(ended)))
         gone = frozenset(impact.withdrawn())
-        return _State(entries, notes, now["sequence"], changed, gone, frozenset(a["id"] for a in attempts), impact)
+        return _State(entries, notes, now["sequence"], changed, gone, frozenset(a["id"] for a in attempts), attempt_events, impact)
 
     def _decisions(self, state: _State, now: int) -> tuple[dict[str, str], list[str]]:
         cache: dict[str, str] = {}
@@ -189,7 +191,7 @@ class Memory:
         return ({node: status for status, decisions in affected.items() for node in self._impact.affected(decisions)}, affected["decision_withdrawn"])
 
     def _answers(self, state: _State, replay: Any) -> set[str]:
-        return _answer_of(state, [e["attempt"] for e in self._tried.entries()], replay) if replay else set()
+        return _answer_of(state, [e["attempt"] for e in state.attempt_events], replay) if replay else set()
 
     def record_attempt(self, attempt: dict[str, Any]) -> dict[str, str]:
         check_attempt(attempt, self._exclusion)
@@ -209,7 +211,7 @@ class Memory:
         if now is None:
             fail("usage", "as_of_required")
         answers, out = self._answers(state, replay), []
-        for e in self._tried.entries():
+        for e in state.attempt_events:
             a = e["attempt"]
             node, times = node_of(a["id"]), (utc_ms(a["recorded_at"]), utc_ms(e.get("logged_at")))
             known = all(t is not None and t <= now for t in times)

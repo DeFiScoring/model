@@ -124,7 +124,7 @@ The measured revision, commands and counts are in [ACCEPTANCE.md](../../../../in
 - Facts are compared exactly. Two spellings of one date are reported as a conflict.
 - Everything has been tested with synthetic sources only.
 - An international name in a `url` is checked without the full Unicode tables for names. A few rare names can be judged differently from a browser. Nothing is ever fetched, and the address is only compared.
-- Every call reads the whole log of the queue again, so storing many gaps gets slower with their number.
+- Each submission chunk of up to 512 gaps validates the journal once. Large submissions reread the verified prefix for each chunk to see any writes by another process.
 
 ## Several processes
 
@@ -138,6 +138,6 @@ Processes that share one queue store each gap once, and one of them closes it. A
 
 A decision names a person but proves nothing. Pass `authenticate(envelope, {"purpose": ..., "subject": ..., "at": ...})` to `open_queue()`. It checks the proof and returns the decision, or raises. The purpose is `gap_close`. Without it, no gap can be closed. Tests pass `simulated=True`, and the closure is then listed with `authenticated: false`.
 
-`GapClosure` records the exact private authority request and completed attempt. Supply `standing=service.reference_standing` when opening a queue for reuse. For `research plan`, `check` or `maintain`, the operator can supply `--authority FILE` with the private `dsi.authority-host.v1` file for the installed authority. These commands use the read port and never call its signer. A withdrawn closure appears as open with `closure_status: decision_withdrawn`. An unavailable check or an older closure without a verifiable reference appears as `decision_unknown` until a check succeeds or a new review is recorded. The prior closure stays in the journal.
+`GapClosure` records the exact private authority request and completed attempt. Supply `standing=service.reference_standing` when opening a queue for reuse. For `research plan`, `check` or `maintain`, the operator can supply `--authority FILE` with the private `dsi.authority-host.v1` file for the installed authority. These commands use the read port and never call its signer. A withdrawn closure appears as open with `closure_status: decision_withdrawn`. An unavailable check appears as `decision_unknown`. A legacy closure without an authority reference appears as `decision_unbound` and needs a fresh review. The prior closure stays in the journal.
 
-A reopened gap needs a fresh review under a distinct authority request. A maintenance run rechecks the standing of pending plans even when the scope, files and as-of time match a prior run. The report includes stale plan reasons and omits the private request and review evidence.
+A gap reopened by a confirmed withdrawal needs a fresh review under a distinct authority request. A temporarily unknown closure remains unresolved for planning and blocks a replacement closure with `closure_standing_unknown`. Once the authority recovers, the prior closure can stand again. A maintenance run rechecks the standing of pending plans even when the scope, files and as-of time match a prior run. The report includes stale plan reasons and omits the private request and review evidence.
