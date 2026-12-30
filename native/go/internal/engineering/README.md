@@ -20,6 +20,8 @@ DSI_INTELLIGENCE_BIN=/…/dsi-intelligence DSI_AUTHORITY_BIN=/…/dsi-authority 
 
 Exit codes of `prepare`: 0 ready, 2 the input is not usable, 5 stopped with reasons. `--from REV` updates the stored index of an earlier commit instead of building a new one. A stored index that is damaged is built again.
 
+The scheduler can also rehearse a Python or Rust repair with a supplied patch and an operator-pinned isolation runner. See the [native repair rehearsal](../repair/README.md) for the fixture limits, failure states and reproduction commands.
+
 ## Steps
 
 | | Step | Done by |

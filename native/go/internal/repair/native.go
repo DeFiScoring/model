@@ -1,0 +1,377 @@
+package repair
+
+import (
+	"context"
+	"io"
+	"os"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/DeFiScoring/model/native/go/internal/bridge"
+	"github.com/DeFiScoring/model/native/go/internal/gitread"
+	"github.com/DeFiScoring/model/native/go/internal/orchestration"
+	"github.com/DeFiScoring/model/native/go/internal/wire"
+	"github.com/DeFiScoring/model/native/go/internal/worktree"
+)
+
+const (
+	NativePython = "python"
+	NativeRust   = "rust"
+)
+
+// NativeTest names one independently supplied test already committed at the base.
+type NativeTest struct {
+	File   string `json:"file"`
+	Name   string `json:"name"`
+	SHA256 string `json:"sha256"`
+}
+
+// NativePlan is an operator's allowlist for a synthetic campaign. The worker must
+// never derive it from issue prose, candidate output, or files in the replica.
+// RunnerDigest pins the authority-registered image, including its toolchains.
+type NativePlan struct {
+	Runtime        string               `json:"runtime"`
+	Target         orchestration.Target `json:"target"`
+	Directory      string               `json:"directory"` // "." or a directory in the commit
+	Package        string               `json:"package"`
+	RuntimeVersion string               `json:"runtime_version"`
+	TestVersion    string               `json:"test_version"`
+	RunnerDigest   string               `json:"runner_digest"`
+	Regression     NativeTest           `json:"regression"`
+	Neighbors      []NativeTest         `json:"neighbors"`
+}
+
+// NativeRehearsal uses the same worktree and authority as the Go scheduler.
+type NativeRehearsal struct {
+	Plan      NativePlan
+	Repo      gitread.Repo
+	Worktrees *worktree.Manager
+	Runner    bridge.Caller
+}
+
+type NativeCheck struct {
+	Phase           string `json:"phase"`
+	File            string `json:"file,omitempty"`
+	Test            string `json:"test,omitempty"`
+	Kind            string `json:"kind"`
+	Reason          string `json:"reason,omitempty"`
+	TreeDigest      string `json:"tree_digest,omitempty"`
+	OutputDigest    string `json:"output_digest,omitempty"`
+	Signature       string `json:"signature,omitempty"`
+	WallMS          *int64 `json:"wall_ms,omitempty"`
+	MemoryPeakBytes *int64 `json:"memory_peak_bytes,omitempty"`
+}
+
+type NativeReport struct {
+	TaskID       string        `json:"task_id"`
+	BaseSHA      string        `json:"base_sha"`
+	PlanDigest   string        `json:"plan_digest"`
+	RunnerDigest string        `json:"runner_digest"`
+	Kind         string        `json:"kind"`
+	Reason       string        `json:"reason,omitempty"`
+	Checks       []NativeCheck `json:"checks"`
+	PatchDigest  string        `json:"patch_digest,omitempty"`
+	Cleanup      string        `json:"cleanup"`
+}
+
+var (
+	nativeRepo    = regexp.MustCompile(`^example/[a-z][a-z0-9-]{0,62}$`)
+	nativeSHA     = regexp.MustCompile(`^[a-f0-9]{40}$`)
+	nativeDigest  = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	nativeID      = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,63}$`)
+	nativeVersion = regexp.MustCompile(`^[A-Za-z0-9 .()+_-]{1,120}$`)
+	nativeDir     = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_/-]{0,119}$`)
+)
+
+func (p NativePlan) valid() bool {
+	if (p.Runtime != NativePython && p.Runtime != NativeRust) ||
+		!nativeRepo.MatchString(p.Target.Repo) || !nativeSHA.MatchString(p.Target.BaseSHA) ||
+		!nativeDigest.MatchString(p.RunnerDigest) || !nativeID.MatchString(p.Package) ||
+		!nativeVersion.MatchString(p.RuntimeVersion) || !nativeVersion.MatchString(p.TestVersion) ||
+		(p.Directory != "." && (!nativeDir.MatchString(p.Directory) || worktree.CheckRelativePath(p.Directory) != "")) ||
+		len(p.Neighbors) < 1 || len(p.Neighbors) > 3 {
+		return false
+	}
+	seen := map[[2]string]bool{}
+	for _, t := range append([]NativeTest{p.Regression}, p.Neighbors...) {
+		pair := [2]string{t.File, t.Name}
+		if seen[pair] || !p.validTest(t) {
+			return false
+		}
+		seen[pair] = true
+	}
+	return true
+}
+
+func (p NativePlan) validTest(t NativeTest) bool {
+	dir, file := path.Split(t.File)
+	if worktree.CheckRelativePath(t.File) != "" || dir != path.Join(p.Directory, "tests")+"/" || !nativeDigest.MatchString(t.SHA256) {
+		return false
+	}
+	switch p.Runtime {
+	case NativePython:
+		return path.Ext(file) == ".py" && strings.HasPrefix(file, "test_") && nativeID.MatchString(strings.TrimSuffix(file, ".py")) &&
+			strings.HasPrefix(t.Name, "test_") && nativeID.MatchString(t.Name)
+	case NativeRust:
+		return path.Ext(file) == ".rs" && nativeID.MatchString(strings.TrimSuffix(file, ".rs")) &&
+			len(t.Name) <= 128 && !slices.ContainsFunc(strings.Split(t.Name, "::"), func(id string) bool { return !nativeID.MatchString(id) })
+	}
+	return false
+}
+
+func cargoFixtureManifest(pkg string) string {
+	return "[package]\nname = \"" + pkg + "\"\nversion = \"0.1.0\"\nedition = \"2024\"\nbuild = false\n\n[workspace]\n"
+}
+
+func cargoFixtureLock(pkg string) string {
+	return "# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\nversion = 4\n\n[[package]]\nname = \"" + pkg + "\"\nversion = \"0.1.0\"\n"
+}
+
+func (p NativePlan) checkTree(base worktree.Revision, scope orchestration.Scope) string {
+	for _, t := range append([]NativeTest{p.Regression}, p.Neighbors...) {
+		if !wire.InScope(t.File, scope.Read) || wire.InScope(t.File, scope.Exclude) {
+			return "test_outside_read_scope"
+		}
+		if base.Files[t.File].Digest != t.SHA256 {
+			return "independent_test_mismatch"
+		}
+	}
+	if len(base.Masked) != 0 {
+		return "restricted_fixture_content"
+	}
+	for name := range base.Files {
+		switch {
+		case p.Runtime == NativeRust && (path.Base(name) == "build.rs" || slices.Contains(strings.Split(name, "/"), ".cargo")):
+			return "restricted_build_step"
+		case p.Runtime == NativeRust && (name == path.Join(p.Directory, "target") || strings.HasPrefix(name, path.Join(p.Directory, "target")+"/")):
+			return "prepopulated_build_cache"
+		case p.Runtime == NativePython && path.Base(name) == "conftest.py":
+			return "restricted_test_plugin"
+		case p.Runtime == NativePython && slices.Contains([]string{".pyc", ".pyo", ".pth"}, path.Ext(name)):
+			return "prepopulated_python_cache"
+		}
+	}
+	if p.Runtime == NativeRust {
+		if string(base.Files[path.Join(p.Directory, "Cargo.toml")].Content) != cargoFixtureManifest(p.Package) {
+			return "restricted_build_manifest"
+		}
+		if string(base.Files[path.Join(p.Directory, "Cargo.lock")].Content) != cargoFixtureLock(p.Package) {
+			return "dependency_lock_missing_or_changed"
+		}
+	}
+	return ""
+}
+
+func (p NativePlan) versionCommands() [][]string {
+	if p.Runtime == NativePython {
+		return [][]string{
+			{"/usr/bin/python3", "--version"},
+			{"/usr/bin/python3", "-I", "-B", "-m", "pytest", "-c", "/dev/null", "--noconftest", "--disable-plugin-autoload", "--version"},
+		}
+	}
+	return [][]string{{"/usr/bin/rustc", "--version"}, {"/usr/bin/cargo", "--version"}}
+}
+
+func (p NativePlan) command(test NativeTest) []string {
+	file := path.Join("tests", path.Base(test.File))
+	if p.Runtime == NativePython {
+		return []string{"/usr/bin/python3", "-I", "-B", "-m", "pytest", "-c", "/dev/null", "--rootdir=.", "--noconftest",
+			"--disable-plugin-autoload", "-p", "no:cacheprovider", "--color=no", "--tb=short", "-v", "-rf", "--", file + "::" + test.Name}
+	}
+	return []string{"/usr/bin/cargo", "test", "--offline", "--locked", "--jobs", "1", "--color", "never",
+		"--config", `build.rustc="/usr/bin/rustc"`, "--config", "profile.test.debug=0", "--manifest-path", "Cargo.toml",
+		"--target-dir", "target/dsi-rehearsal", "--package", p.Package, "--test", strings.TrimSuffix(path.Base(file), ".rs"),
+		"--", test.Name, "--exact", "--test-threads=1"}
+}
+
+// Run checks a supplied bounded correction in a disposable replica. The
+// scheduler's caller retains independent review and any subsequent submission.
+func (n NativeRehearsal) Run(ctx context.Context, job *orchestration.Job, changes map[string]string) (report NativeReport, proposal *Patch) {
+	p := n.Plan
+	report = NativeReport{Checks: []NativeCheck{}, Cleanup: "not_opened"}
+	stop := func(kind, reason string) (NativeReport, *Patch) {
+		report.Kind, report.Reason = kind, reason
+		return report, nil
+	}
+	if !p.valid() || job == nil {
+		return stop("policy_denied", "native_plan_not_allowed")
+	}
+	task := job.Task
+	report.TaskID, report.BaseSHA = task.ID, p.Target.BaseSHA
+	report.PlanDigest, report.RunnerDigest = wire.MustDigest(p), p.RunnerDigest
+	if task.Mode != orchestration.Write || task.Target != p.Target {
+		return stop("policy_denied", "revision_or_scope_mismatch")
+	}
+	if n.Runner == nil || n.Worktrees == nil {
+		return stop("isolation_unavailable", "runner_not_connected")
+	}
+	if int64(6+2*len(p.Neighbors)) > task.Budget.MaxSteps {
+		return stop("resource_limit", "step_budget_exhausted")
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(task.Budget.MaxWallMS)*time.Millisecond)
+	defer cancel()
+	if err := job.Covered(ctx); err != nil {
+		kind, why := nativeError(ctx, err)
+		return stop(kind, why)
+	}
+	base, err := worktree.ReadRevision(ctx, n.Repo, p.Target.BaseSHA, n.Worktrees.LeaveOut)
+	if err != nil {
+		kind, why := nativeError(ctx, err)
+		return stop(kind, why)
+	}
+	if why := p.checkTree(base, task.Scope); why != "" {
+		return stop("policy_denied", why)
+	}
+	tree, err := n.Worktrees.Open(ctx, job, n.Repo)
+	if err != nil {
+		kind, why := nativeError(ctx, err)
+		return stop(kind, why)
+	}
+	defer func() {
+		report.Cleanup = "removed"
+		if tree.Abandon() != nil {
+			report.Cleanup, report.Kind, report.Reason, report.PatchDigest, proposal = "failed", "cleanup_failed", "replica_cleanup_failed", "", nil
+		}
+	}()
+	if tree.BaseDigest != worktree.TreeDigest(base.Files) {
+		return stop("policy_denied", "base_tree_changed")
+	}
+	check := func(phase string, test NativeTest, argv []string, version string) NativeCheck {
+		c := n.check(ctx, tree, phase, test, argv, version)
+		report.Checks = append(report.Checks, c)
+		return c
+	}
+
+	if c := check("isolation", NativeTest{}, []string{"/usr/bin/true"}, ""); c.Kind != "passed" {
+		return stop(c.Kind, c.Reason)
+	}
+	versions := [2]string{p.RuntimeVersion, p.TestVersion}
+	for i, argv := range p.versionCommands() {
+		if c := check("toolchain", NativeTest{}, argv, versions[i]); c.Kind != "passed" {
+			return stop(c.Kind, c.Reason)
+		}
+	}
+	first := check("control", p.Regression, p.command(p.Regression), "")
+	if first.Kind != "passed" && first.Kind != "assertion" {
+		return stop(first.Kind, first.Reason)
+	}
+	second := check("control", p.Regression, p.command(p.Regression), "")
+	if second.Kind != "passed" && second.Kind != "assertion" {
+		return stop(second.Kind, second.Reason)
+	}
+	switch {
+	case first.Kind != second.Kind || first.Signature != second.Signature:
+		return stop("nondeterministic", "control_outcomes_differ")
+	case first.Kind == "passed":
+		return stop("not_reproduced", "control_passed")
+	}
+	for _, test := range p.Neighbors {
+		c := check("neighbor_control", test, p.command(test), "")
+		if c.Kind == "assertion" {
+			return stop("unrelated_failure", "neighbor_failed_before_candidate")
+		}
+		if c.Kind != "passed" {
+			return stop(c.Kind, c.Reason)
+		}
+	}
+
+	patch, err := n.nativePatch(ctx, task, base, changes)
+	if err != nil {
+		kind, why := nativeError(ctx, err)
+		return stop(kind, why)
+	}
+	if err := job.Covered(ctx); err != nil {
+		kind, why := nativeError(ctx, err)
+		return stop(kind, why)
+	}
+	if err := writeNativePatch(tree.Dir, patch); err != nil {
+		return stop("environment", "candidate_replica_not_writable")
+	}
+	for i, test := range append([]NativeTest{p.Regression}, p.Neighbors...) {
+		phase := "neighbor_candidate"
+		if i == 0 {
+			phase = "candidate"
+		}
+		c := check(phase, test, p.command(test), "")
+		if c.Kind == "assertion" {
+			return stop("candidate_failed", phase+"_assertion_failed")
+		}
+		if c.Kind != "passed" {
+			return stop(c.Kind, c.Reason)
+		}
+	}
+	if err := job.Accept(ctx); err != nil {
+		kind, why := nativeError(ctx, err)
+		return stop(kind, why)
+	}
+	report.Kind = "regression_corrected"
+	report.PatchDigest = wire.MustDigest(patch)
+	return report, &patch
+}
+
+func (n NativeRehearsal) nativePatch(ctx context.Context, task orchestration.Task, base worktree.Revision, changes map[string]string) (Patch, error) {
+	p := n.Plan
+	if len(changes) == 0 || int64(len(changes)) > task.Budget.MaxFiles {
+		return Patch{}, wire.Fail(wire.Refused, "candidate_file_budget")
+	}
+	dir, ext := path.Join(p.Directory, p.Package), ".py"
+	if p.Runtime == NativeRust {
+		dir, ext = path.Join(p.Directory, "src"), ".rs"
+	}
+	tree := Tree{Commit: base.SHA, Files: map[string]string{}, Blobs: map[string]string{}, Modes: map[string]string{}}
+	edits := map[string]*string{}
+	for file, change := range changes {
+		old, found := base.Files[file]
+		switch {
+		case !found || old.Mode != 0o644 || worktree.CheckRelativePath(file) != "" || path.Dir(file) != dir ||
+			path.Ext(file) != ext || IsVerifier(file) || !writes(task.Scope, file):
+			return Patch{}, wire.Fail(wire.Refused, "candidate_path_not_allowed")
+		case len(change) > 32_768 || len(old.Content) > 32_768 || strings.ContainsRune(change, 0):
+			return Patch{}, wire.Fail(wire.Refused, "candidate_content_not_allowed")
+		}
+		edits[file], tree.Files[file], tree.Modes[file] = new(change), string(old.Content), "100644"
+	}
+	entries, err := n.Repo.ListTree(ctx, base.SHA)
+	if err != nil {
+		return Patch{}, wire.Fail(wire.Unavailable, "git_read_failed")
+	}
+	for _, entry := range entries {
+		if _, ok := edits[entry.Path]; ok {
+			tree.Blobs[entry.Path] = entry.OID
+		}
+	}
+	patch, err := MakePatch(p.Target.Repo, p.Target.BaseSHA, tree, edits)
+	if err != nil {
+		return Patch{}, err
+	}
+	if problems := PatchProblems(patch, LimitsOf(task), tree); len(problems) != 0 {
+		return Patch{}, wire.Fail(wire.Refused, "candidate_"+problems[0])
+	}
+	return patch, nil
+}
+
+func writeNativePatch(dir string, patch Patch) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	for _, f := range patch.Files {
+		file, err := root.OpenFile(f.Path, os.O_WRONLY|os.O_TRUNC, 0)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(file, f.After)
+		closeErr := file.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	return nil
+}
