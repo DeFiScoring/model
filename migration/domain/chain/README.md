@@ -129,3 +129,95 @@ The input is held in memory as JSON and takes most of the peak: 395 MB of 426 MB
 - Every message is recorded or synthetic. No provider is contacted, and no network is admitted to production by this crate.
 - The replay holds every record in memory up to its limit. It does not write to disk by itself.
 - `tapes.v1.jsonl` was made with the legacy code, so it proves agreement and not correctness.
+
+## Historical replay and source comparison refresh
+
+This refresh starts from model `f3f0f17357686b03d8c7d05cbed56c7d9168c20d` and reads website Git objects at `43438c2c51ea93baa4f95e34c45d653a8e134fe1`. [Website adapter and policy inputs](website-chain-lock.json)
+
+| Network | Evidence used for recorded finality | Website production policy |
+|---|---|---|
+| Ethereum | Canonical checkpoint tag. The safe head has weaker standing | Candidate-only, fixture |
+| Optimism | Posted batch anchored to canonical Ethereum. L1 status limits L2 status | Blocked |
+| Arbitrum One | Nitro batch anchored to canonical Ethereum | Blocked |
+| Base | OP Stack batch anchored to canonical Ethereum | Blocked |
+| Polygon PoS | Canonical milestone and at least two thirds of the eligible vote power | Blocked |
+| BNB Smart Chain | A justified block and direct justified child, with an explicit depth policy for fallback | Blocked |
+| Avalanche C-Chain | Last accepted block. The applicable regime tracks execution and settlement separately | Blocked |
+| Solana | Rooted slots or the epoch-specific stake certificate. A skipped slot requires a linked successor | Blocked |
+| Bitcoin | Most-work chain and optional confirmation depth | Blocked |
+
+The other 16 entries in the website production record are blocked under the same policy. The Rust replay explicitly refuses those networks. The product adapter interface now includes code, storage and fee operations. The replay source offers identity, head, block and log reads and reports the other operations as unsupported. The updated kit passed 380 checks across 20 stages, and all 97 independent replay questions matched. The nine decisions agreed at revision `2026-12-23.1`. The product evidence store and ingestion adapter also changed. The new chain-state adapter is outside this offline replay, and the locked tests of the upstream ingestion contract retain their original scope. [Website decision record](https://github.com/DeFiScoring/website/blob/43438c2c51ea93baa4f95e34c45d653a8e134fe1/docs/decisions/cloudflare-network-admission.json)
+
+Unknown upstreams still surface conflicting reports. A quorum counts declared upstreams only. Duplicated L2 batch evidence is idempotent and contradictory batches yield `unknown` in either order. Impossible vote shares and a Bitcoin tip below the requested block cannot establish finality or depth. At a record boundary, a new over-budget message is refused before it adds hashes or log entries. A canonical change whose incident cannot fit halts with `capacity_reached`.
+
+Checkpoint version 1 and canonical bytes for valid fixtures are preserved. Restore checks graph links, work, finality position, orphan standing and log ordering as well as the independently stored digest. An intact checkpoint that exactly fills its record budget can be reopened. An ingestion retry binds its stream and cursor, and a cursor beyond the frozen page count is corrupt. The as-of cache checks the reading and its version before returning it, and refuses a cutoff after the supplied clock time. The ledger keeps the previous complete cohort and exposes its age and retraction count after a partial run. Current claims must pass the canonical-support check.
+
+### Reproduction
+
+From the repository root, with the locked Rust toolchain, Node 22 and the evaluator's pinned Python interpreter installed:
+
+```bash
+cd native/rust
+cargo test --locked --offline -p dsi-chain -p dsi-replay
+cargo clippy --locked --offline -p dsi-chain -p dsi-replay --all-targets -- -D warnings
+cargo build --locked --offline --release -p dsi-chain -p dsi-replay --examples
+target/release/examples/source_options
+target/release/examples/workload apply 100000
+target/release/examples/workload apply 200000
+target/release/examples/workload mixed 20000 21
+target/release/examples/workload mixed 40000 21
+target/release/examples/ledger_load 50000
+target/release/examples/ledger_load 100000
+cd ../..
+```
+
+To repeat the website comparison, set `DSI_WEBSITE_REPO` to a local repository containing the pinned website commit and run from the model root:
+
+```bash
+export DSI_CHAIN_PROGRAM="$PWD/native/rust/target/release/examples/source_answers"
+export DSI_CHAIN_PROGRAM_SHA256=$(sha256sum "$DSI_CHAIN_PROGRAM" | cut -d ' ' -f 1)
+PYTHONPATH=native/python/eval python3 - <<'PY'
+from os import environ
+from pathlib import Path
+from unittest.mock import patch
+
+from dsi_eval.core.canonical import canonical, loads
+from dsi_eval.coverage import chain
+from dsi_eval.coverage.program import named
+
+lock = loads(Path('migration/domain/chain/website-chain-lock.json').read_bytes())
+program = named('chain', environ, chain.PROGRAM, chain.DIGEST)
+with patch.object(chain, 'load_lock', return_value=lock):
+    report = chain.compare(environ['DSI_WEBSITE_REPO'], program, revision='session21')
+print(canonical(report))
+raise SystemExit(bool(chain.problems(report)))
+PY
+```
+
+The fixture answer digest is `4d8a0d425a492f586f142e177d674856e47cb9136380e1c6f034408de2505b40`. The comparison report for the final release binary has digest `7022dcbb801d1cbd5c13cdd6cddddaa6e7b092a80969e911022786fad14ad881` and includes that binary's hash. The Rust run passed 143 tests with zero failures and zero skips. Clippy passed. To roll back, revert the refresh and keep the last independently recorded checkpoint. Re-run the frozen vectors before any cutover.
+
+### Replay measurements
+
+Three paired release-mode runs on Linux with Rust 1.97.0 and a four-core cgroup quota. The columns show the base and candidate medians for elapsed time and rate and the largest process RSS in those runs. Other tests shared the host, so the timings describe this run and cannot establish a capacity or speedup claim. The final cursor guard is outside these measured paths. The final release binaries also repeated the workloads.
+
+| Workload | Base rate/s | Candidate rate/s | Candidate timing | Base / candidate peak RSS |
+|---|---:|---:|---:|---:|
+| Apply, 100,000 blocks | 291,419 | 486,491 | 1.35 / 2.85 µs per message | 521.4 / 521.7 MiB |
+| Apply, 200,000 blocks | 246,358 | 328,721 | 1.44 / 2.96 µs per message | 1095.8 / 1043.2 MiB |
+| Mixed, 100,000 blocks and 9 restarts | 31,229 | 28,826 | 7.61 s median replay | 456.8 / 464.4 MiB |
+| Mixed, 200,000 blocks and 12 restarts | 20,533 | 18,914 | 23.19 s median replay | 913.9 / 916.0 MiB |
+| Ingestion, 50,000 facts | 27,658 | 43,613 | 235 / 657 µs per page | 133.5 / 133.4 MiB |
+| Ingestion, 100,000 facts | 35,407 | 39,668 | 256 / 696 µs per page | 265.1 / 265.1 MiB |
+
+For the apply workloads the candidate refusal p95 was 0.32 µs at both sizes. A 64-block rewind p95 was 147 µs and 70 µs. Median restore was 710 ms and 1,053 ms on the candidate, compared with 524 ms and 885 ms on base. Restore now checks the full saved graph, including branch headers that could become canonical later. Mixed runs were slower in these samples. Each apply run asserted exact equivalence after cancellation and restore. The ingestion example separately compared a cancelled and resumed crawl to the full crawl.
+
+| Workload | Digest on both revisions |
+|---|---|
+| Mixed, 100,000 blocks | `261e3f462bfdab559188259118ce753ab23e425a26fd13aec69fa21e268fb26f` |
+| Mixed, 200,000 blocks | `8443f8eb658bc1587a1f1b9aa5f576172bd7e33d8cba86c2ae8392e304bf5c96` |
+| Ingestion, 50,000 facts | `51b22390df3401e327cd97090282a0e663e0d02dc492ccf5ff168dfeb15685c5` |
+| Ingestion, 100,000 facts | `53b56d28e8ae3ae2d4f8211058863b2f956b13d00fc6f39b3a3ada1c5455ca68` |
+
+### Source options
+
+`source_options` emits the same seven structural checks for a full node, archive node, remote RPC, derived indexer and hybrid. Its comparison digest is `f65e7d2143aa77da3ed07ad178bdd4ccd4494435ee7820d6a5fec86b478d7086`. The report records which dated inputs are needed for egress, restore, permitted use and monthly cost. A source must demonstrate retained ranges and hash-pinned backfill. EVM state or receipt proofs require a separately trusted header. An indexer can direct a search, while canonical source evidence establishes completeness. Compare identical historical ranges, recovery checkpoints, request volumes and retention terms before considering any source change. No device, service or plan was measured. [Published client and service requirements](../../../src/domain/chains/REQUIREMENTS.md)

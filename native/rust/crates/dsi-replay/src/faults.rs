@@ -49,7 +49,7 @@ pub enum End {
 /// Settings of a crawl.
 #[derive(Clone, Debug)]
 pub struct Plan<'a> {
-    /// Name of the stream whose checkpoint is used.
+    /// Name of the stream and frozen source generation whose checkpoint is used.
     pub stream: &'a str,
     /// Page and fault. Each entry fires once, in order.
     pub faults: &'a [(usize, Fault)],
@@ -70,7 +70,7 @@ impl<'a> Plan<'a> {
 /// second result lists each try with its fault.
 ///
 /// # Errors
-/// When the ledger refuses a time, or holds a checkpoint that is no page number.
+/// When the ledger refuses a time, or holds a checkpoint outside the input pages.
 pub fn crawl(ledger: &mut Ledger, pages: &[Vec<Value>], plan: &Plan<'_>, rng: &mut Prng, mut clock: impl FnMut() -> String) -> Result<(End, Tries)> {
     let mut queue: HashMap<usize, VecDeque<Fault>> = HashMap::new();
     for (page, fault) in plan.faults {
@@ -82,7 +82,10 @@ pub fn crawl(ledger: &mut Ledger, pages: &[Vec<Value>], plan: &Plan<'_>, rng: &m
             None => 0,
             Some(v) => v.as_u64().and_then(|n| usize::try_from(n).ok()).ok_or(Error::refused("checkpoint_is_no_page"))?,
         };
-        let Some(page) = pages.get(n) else { return Ok((End::Complete { rejected }, log)) };
+        if n == pages.len() {
+            return Ok((End::Complete { rejected }, log));
+        }
+        let page = pages.get(n).ok_or(Error::refused("checkpoint_after_end"))?;
         for _ in 0..=plan.max_retries {
             let fault = queue.get_mut(&n).and_then(VecDeque::pop_front);
             log.push((n, fault));
