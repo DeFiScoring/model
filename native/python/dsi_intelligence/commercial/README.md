@@ -2,84 +2,51 @@
 
 ## Dated lending review
 
-`reconstruct` compares two frozen synthetic Comet observations on
-Ethereum. Each carries an account and deployment identity, a block and
-effective time, a knowledge time, raw token units, decimal scales,
-USD price and vintage, method and model revision, and evidence digests.
-The caller supplies the authorized observations, the canonical block
-view for the stated cutoff and the allowed surface names. This checker
-uses those inputs and supplies no publication permission.
+[Model #326](https://github.com/DeFiScoring/model/issues/326) compares two frozen synthetic Compound III account observations on Ethereum. The supported case has one collateral asset, one debt asset, a fixed borrow index and dated market factors. Supply the deployment and account, method and source revisions, finalized block, event and knowledge times, raw units, decimal scales, USD price vintages, the times those prices became known and evidence digests. The caller supplies authorized observations, withdrawals, canonical blocks, allowed surfaces and a trusted replay such as the registered domain-tools client.
 
-Accounts with different identities are reviewed separately. For a
-compatible pair of legs, the exposure driver values the change in units
-at the old price. The valuation driver applies the change in price to
-the new units. Their sum reconciles the change in marked USD. A change
-in model or method revision is labelled before any financial attribution
-is attempted. Incompatible scopes produce an indeterminate result.
+Every account row binds a replayed `lending.comet.account/1` receipt to the exact account, position inputs, prices, evidence and cutoff. The report checks collateral and debt independently using exact rational units, then uses the Rust result for the liquidation threshold, flag and account borrowing capacity. A missing, incomplete, mismatched or scenario receipt withholds observed figures. Values that cannot be represented exactly at the supported scale also withhold the review. The published output records the observed basis, unit, source and view revisions and receipt digest for each account.
 
-The frozen example observes two units of synthetic ETH and USD 1,000
-of debt on 1 March 2026. On 2 March the collateral reprices from USD
-1,250 to USD 1,000 per unit, and debt increases to USD 1,200. The
-review attributes USD -500 to valuation and USD 200 to exposure. The
-fixture reader works those amounts out from the inputs, and a separate
-native Comet calculation verifies both observed days, including the
-liquidation limit. The report comparisons use exact decimal or rational
-amounts before display rounding.
+The frozen review describes 1–2 March 2026. Two synthetic ETH remain in collateral while the price moves from USD 1,250 to USD 1,000. Marked collateral falls from USD 2,500 to USD 2,000 through valuation. Debt rises from USD 1,000 to USD 1,200 through new exposure. The liquidation threshold falls from USD 2,000 to USD 1,600. Account borrowing capacity falls from 750 to 200 synthetic base tokens. The receipt gives the account limit. Market cash, execution depth and slippage remain unobserved. Neither dated account is liquidatable at its respective snapshot. A change in model, method or market factors is identified before amounts are attributed. Incompatible or missing positions produce an indeterminate result and cannot be treated as zero.
 
-A correction has its own knowledge time and the digest of the original
-later observation. It can revise only that same dated block. A
-historical query shows what was known at its cutoff. A current query
-identifies the older observed output as superseded. Offline copies
-always carry a revision-check requirement. Reconnecting and checking a
-current correction feed are tasks for the caller.
+Later on 2 March, the corrected source revises the second debt value to USD 1,100 for the same block. The correction links to the original digest and records the USD -100 adjustment separately from the revised USD +100 exposure change between dates. The original as-of view retains the information available at its cutoff. A current review marks affected old copies as superseded. Disconnected recipients need a current revision check when they reconnect. A withdrawal prevents a cited observation from appearing current.
 
-## Surface evidence and product handoff
+### Synthetic comprehension cases
 
-The module compares typed observations from synthetic report, CSV,
-JSON, app and offline fixtures. Omitted, denied and unavailable
-observations require explicit reasons. The fixture includes a denied
-PDF case. Testing product-rendered app and PDF output, product
-permission checks, and offline-client revision UX requires separate
-approved evidence. Those product acceptance items stay with #322
-and the product owners. The pinned references below were read via Git
-objects at `bcb131c508949493b787e931688a3d2dcaf82f7f`. The two
-referenced product changes #1794 and #1802 had merged when checked.
-[Offline packet](https://github.com/DeFiScoring/website/blob/bcb131c508949493b787e931688a3d2dcaf82f7f/docs/data-contracts/offline-packet.md)
-[Report export](https://github.com/DeFiScoring/website/blob/bcb131c508949493b787e931688a3d2dcaf82f7f/docs/data-contracts/risk-pro-report-export.md)
+| Question to ask a reader | Evidence the explanation must convey |
+| --- | --- |
+| Did the borrower remove collateral? | Both days show two units. Collateral fell USD 500 because price changed. |
+| Did the debt token depeg or did the borrower take on more debt? | In the frozen review the price held at USD 1 and debt grew by USD 200. In the separate depeg case, token units stayed constant and marked debt fell USD 100. |
+| Does 200 units of borrowing capacity mean 200 units can be withdrawn from the market? | The figure is the receipt-backed borrowing capacity in the named base asset. The review has no market-liquidity observation or trade quote. |
+| Was USD 100 repaid between the second report and its correction? | Both values describe the same block. USD -100 is a source correction and the revised exposure change across the two dates is USD +100. |
+| What does an absent second position mean? | The comparison is indeterminate. The remaining figures describe the first observed position. |
+| Can a scenario receipt be read as an observed account balance? | The observed report withholds it. A scenario needs its own identified evidence and labelled presentation. |
+| Can an offline copy discover a later correction by itself? | It needs a visible revision check against current evidence when it reconnects. |
 
-The checker returns `unavailable` for unusable source observations.
-It returns `partial` for an indeterminate comparison, incomplete
-surface evidence or a mismatch. A denied surface with the required
-disposition and reason can satisfy the chosen policy. A `full` result
-applies to the supplied synthetic projections and their declared scope.
+These cases are deterministic checks of the explanation and its limits. Human comprehension testing remains separate.
 
-## Reproduce
+### Surface evidence and product handoff
 
-Build the example from the pinned model revision using
-`cargo build --manifest-path native/rust/Cargo.toml --locked --offline -p dsi-domain-tools --example answer_pack`.
-From `native/python`:
+The module compares exact typed observations from the app, report, CSV, JSON, PDF and offline paths before display rounding. Keep reason codes for unavailable, omitted and denied surfaces. The synthetic review reconciles the authorized paths and explicitly denies the PDF in its test policy. The same receipt-bound fields must be projected after formatting. The offline result carries a revision-check requirement.
+
+At pinned website revision [`cd2ae32530765360e5ebe5626f2a2e4c8bad7a59`](https://github.com/DeFiScoring/website/tree/cd2ae32530765360e5ebe5626f2a2e4c8bad7a59), the offline packet and multi-wallet snapshot changes had merged. Verify deployed rendering, report and export permissions, offline revision UX and any product-specific comprehension outcomes with permitted evidence under [model #322](https://github.com/DeFiScoring/model/issues/322). Product acceptance stays with its owners. [Two-reader product acceptance #803](https://github.com/DeFiScoring/website/issues/803) · [Personal report #871](https://github.com/DeFiScoring/website/issues/871) · [Cross-surface decision #872](https://github.com/DeFiScoring/website/issues/872).
+
+The independent native calculations are checked against hand-worked fixtures without changing the coverage oracle in [model #293](https://github.com/DeFiScoring/model/issues/293). The exact receipt, field, unit and observed basis are available for the specialist explanation and the hypothetical case stays outside the observed totals. The report has its own local representation pending a reviewed offline product projection. [Specialist #291](https://github.com/DeFiScoring/model/issues/291) · [Offline projection #309](https://github.com/DeFiScoring/model/issues/309).
+
+### Reproduce
+
+Build the pinned synthetic Rust runner and run the two Python environments. Supply the expected build SHA-256 from the reproducibility record. The example uses a synthetic receipt build identity and no authority session.
 
 ```sh
-export DSI_DOMAIN_PROGRAM="$(cd ../rust && pwd)/target/debug/examples/answer_pack"
-export DSI_DOMAIN_PROGRAM_SHA256="$(sha256sum "$DSI_DOMAIN_PROGRAM" | cut -d ' ' -f1)"
-uv run --frozen --python 3.12 pytest -q tests/commercial/test_review.py
-uv run --frozen --python 3.13 pytest -q tests/commercial/test_review.py
-PYTHONPATH=tests/commercial uv run --frozen python tests/commercial/bench_review.py
+cargo build --manifest-path native/rust/Cargo.toml --locked --offline -p dsi-domain-tools --example answer_pack
+export DSI_DOMAIN_PROGRAM="$(pwd)/native/rust/target/debug/examples/answer_pack"
+export DSI_DOMAIN_PROGRAM_SHA256="<verified sha256>"
+cd native/python
+uv run --offline --frozen --python 3.12 pytest -q tests/commercial/test_review.py
+uv run --offline --frozen --python 3.13 pytest -q tests/commercial/test_review.py
+uv run --offline --frozen --python 3.12 python tests/commercial/bench_review.py
 ```
 
-The workload uses 1, 100 and 1,000 positions, a frozen clock and the
-same two snapshot shapes. It separately measures latency and peak
-Python allocations. Seven samples per size on a shared host gave median
-times of 0.305, 60.154 and 804.634 ms, with allocation peaks of 5,994,
-279,652 and 2,974,244 bytes. These measurements cover the Python review.
-
-All 14 tests passed on Python 3.12 and 3.13 with the installed Rust
-example, including exact agreement on both dated frames. The tests
-withhold totals for one unsupported method and one incomplete account
-shape. They also exercise denial, stale and future facts, reorganized
-blocks, changed models, incorrect units and duplicate exposure. A
-missing executable is reported as an unrun integration check. Rolling
-back removes this optional advisory check.
+The benchmark uses a frozen clock and 1, 100 and 1,000 positions per view. A bounded stand-in supplies synthetic receipts for the Python measurement. The installed Rust integration runs separately. A missing binary leaves that check unrun.
 
 ## Paid review evaluation audit
 
