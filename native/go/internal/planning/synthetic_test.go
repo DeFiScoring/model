@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,6 +63,21 @@ type commandCase struct {
 		Args   []string `json:"args"`
 		Expect answer   `json:"expect"`
 	} `json:"runs"`
+	IndexedRuns []struct {
+		Name   string   `json:"name"`
+		Args   []string `json:"args"`
+		Stale  answer   `json:"stale"`
+		Expect answer   `json:"expect"`
+	} `json:"indexed_runs"`
+}
+
+func commandArgs(args []string, dir, repo, index string) []string {
+	place := strings.NewReplacer("{dir}", dir, "{repo}", repo, "{index}", index)
+	out := make([]string, len(args))
+	for i, arg := range args {
+		out[i] = place.Replace(arg)
+	}
+	return out
 }
 
 func runCommand(t *testing.T, args ...string) any {
@@ -77,7 +93,8 @@ func runCommand(t *testing.T, args ...string) any {
 	return obj{"code": code, "text": out.String()}
 }
 
-// TestTheCommandMatchesTheFirstImplementation compares the printed bytes and the refusals of every action.
+// TestTheCommandMatchesTheFirstImplementation compares the printed bytes and the refusals of every action,
+// including current-index answers derived using an independently specified index and the legacy planner.
 // Two answers are new on purpose: --at with something that is no time, and an ownership file that names issue 0, are refused. The
 // first implementation accepted both and then compared with nothing.
 func TestTheCommandMatchesTheFirstImplementation(t *testing.T) {
@@ -89,44 +106,103 @@ func TestTheCommandMatchesTheFirstImplementation(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		place := strings.NewReplacer("{dir}", dir, "{repo}", repo)
 		for _, r := range c.Runs {
-			args := []string{}
-			for _, a := range r.Args {
-				args = append(args, place.Replace(a))
-			}
-			switch r.Expect.Digest {
-			case "42bde1cccfbdf81cfa55559066739520794f4012461e17c77f84c17c480c593b",
-				"915db0ffa00a6e6b775e9bbf256d82129b47fbc298656605d89fbf4263eb91f1",
-				"fdcec09ded7ad76b7cf7417c00e584877a6118f3b874932fbb9137ed688cb7d7",
-				"d9faf6b41d20912c271738d54cfc4a0d80cb240720381a8596aabb0478e9bf88",
-				"22e791020bd62cdc7d1d6925db98ccc17e4830fbe23bff6c366ba5b061afada6",
-				"255dcffb281946d455cc894ec14b647b0bcd69fe20103e505f14530777324ce0":
-				// These six recorded successful calls used an index made by the legacy extractor.
-				// Current planning must refuse it and must still run each command with a real current index.
-				same(t, "legacy index is refused", runCommand(t, args...), obj{"refused": "drift:index_not_reusable"})
-				options := must[*arguments](t)(parseArgs(args))
-				native := must[*codeindex.Built](t)(codeindex.Build(t.Context(), gitread.Repo{Dir: repo}, codeindex.Options{
-					Name: options.v["name"], Rev: options.v["rev"],
-				}))
-				path := must[string](t)(codeindex.Save(t.TempDir(), native))
-				for i, arg := range args {
-					if arg == "--index" {
-						args[i+1] = path
-						break
-					}
-				}
-				got := runCommand(t, args...)
-				result, ok := got.(obj)
-				if !ok || result["code"] != 0 || result["text"] == "" {
-					t.Fatalf("current index did not serve %s: %v", r.Args[0], got)
-				}
-				same(t, "current indexed command is reproducible", runCommand(t, args...), got)
-			default:
-				r.Expect.check(t, strings.Join(r.Args, " "), runCommand(t, args...))
-			}
+			args := commandArgs(r.Args, dir, repo, "")
+			r.Expect.check(t, strings.Join(r.Args, " "), runCommand(t, args...))
+		}
+		for _, r := range c.IndexedRuns {
+			t.Run(r.Name, func(t *testing.T) {
+				legacy := commandArgs(r.Args, dir, repo, filepath.Join(dir, "index"))
+				t.Run("stale-index", func(t *testing.T) {
+					r.Stale.check(t, "legacy index refusal", runCommand(t, legacy...))
+				})
+				t.Run("current-index", func(t *testing.T) {
+					options := must[*arguments](t)(parseArgs(legacy))
+					native := must[*codeindex.Built](t)(codeindex.Build(t.Context(), gitread.Repo{Dir: repo}, codeindex.Options{
+						Name: options.v["name"], Rev: options.v["rev"],
+					}))
+					path := must[string](t)(codeindex.Save(t.TempDir(), native))
+					args := commandArgs(r.Args, dir, repo, path)
+					got := runCommand(t, args...)
+					r.Expect.check(t, "independent command result", got)
+					same(t, "second run", runCommand(t, args...), got)
+				})
+			})
 		}
 	})
+}
+
+func TestNativeIndexBindsThePlanToItsCallersTestsAndRevision(t *testing.T) {
+	t.Parallel()
+	const (
+		path        = "ledger/total.go"
+		caller      = "ledger/summary.go"
+		test        = "ledger/total_test.go"
+		packageLine = "package ledger\n\n"
+		declaration = "func Total() int { return 2 }"
+	)
+	repo := repository(t, map[string]string{
+		"go.mod": "module example/ledger\n", path: packageLine + declaration + "\n",
+		caller: packageLine + "func Summary() int { return Total() }\n",
+		test:   packageLine + "import \"testing\"\nfunc TestTotal(t *testing.T) { if Total() != 2 { t.Fatal(\"total\") } }\n",
+	})
+	built := must[*codeindex.Built](t)(codeindex.Build(t.Context(), gitread.Repo{Dir: repo.dir}, codeindex.Options{Name: testRepo, Rev: repo.head}))
+	index := must[string](t)(codeindex.Save(t.TempDir(), built))
+	revision := []string{"--repo", repo.dir, "--name", testRepo, "--rev", repo.head, "--index", index}
+	impact := must[[]byte](t)(wire.Pretty(obj{"commit": repo.head, "impact": Impact{
+		Sources: []Reached{{caller, 0.95}}, Tests: []Reached{{test, 0.95}}, Docs: []Reached{}, Other: []Reached{},
+	}}))
+	same(t, "exact impact", runCommand(t, append([]string{"impact", path}, revision...)...), obj{"code": 0, "text": string(impact)})
+
+	issue := anIssue(1, obj{"state_reason": "reopened", "updated_at": testAt})
+	merged := aPull(2, obj{"state": "closed", "merged_at": testDay, "merge_commit_sha": repo.head, "body": "Fixes #1."})
+	backlog := filepath.Join(t.TempDir(), "backlog.json")
+	if err := os.WriteFile(backlog, must[[]byte](t)(wire.Canonical(inputOf(issues(issue), issues(merged)))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := append([]string{"spec", "--kind", "refactor", "--backlog", backlog, "--issue", "1", path + "#Total"}, revision...)
+	result := runCommand(t, args...)
+	response, _ := result.(obj)
+	printed, ok := response["text"].(string)
+	if !ok {
+		t.Fatalf("expected a specification, got %v", result)
+	}
+	var output BuiltSpec
+	if err := wire.Decode([]byte(printed), &output); err != nil {
+		t.Fatal(err)
+	}
+	s := output.Spec
+	same(t, "pinned revision", s.Repository, &Revision{testRepo, repo.head})
+	same(t, "review standing and risk", []string{s.Status, s.Risk}, []string{"needs_review_first", "medium"})
+	if !slices.ContainsFunc(s.Blockers, func(b Blocker) bool {
+		return b.Kind == "reopened_regression" && b.Status == "verified" && b.Reason == "reopened_after_a_merged_fix"
+	}) {
+		t.Fatalf("reopened issue lost its verified blocker: %v", s.Blockers)
+	}
+	blob := runGit(t, repo.dir, "", "rev-parse", repo.head+":"+path)
+	want := &Citation{
+		Schema: "dsi.citation.v1", Kind: "git", Repo: testRepo, Commit: repo.head, Path: path, Blob: blob,
+		StartLine: 3, EndLine: 3, StartByte: len(packageLine), EndByte: len(packageLine) + len(declaration),
+		SpanSHA256: wire.SHA256Hex([]byte(declaration)),
+	}
+	if len(s.Sections["files_and_symbols"]) == 0 {
+		t.Fatal("missing target evidence")
+	}
+	same(t, "exact declaration citation", s.Sections["files_and_symbols"][0].Sources, []Source{{Git: want}})
+	steps := []string{"refactor.map", "refactor.pin-behavior", "refactor.move", "refactor.verify"}
+	same(t, "implementation order", s.Plan.Order, steps)
+	same(t, "critical path", s.Plan.CriticalPath, steps)
+	items := map[string]obj{}
+	for _, item := range s.Plan.Items {
+		items[item.ID] = obj{"deps": item.Deps, "write": item.Write}
+	}
+	same(t, "dependencies and write scopes", items, map[string]obj{
+		"refactor.map":          {"deps": []string{}, "write": []string{}},
+		"refactor.pin-behavior": {"deps": []string{"refactor.map"}, "write": []string{test}},
+		"refactor.move":         {"deps": []string{"refactor.pin-behavior"}, "write": []string{path}},
+		"refactor.verify":       {"deps": []string{"refactor.move"}, "write": []string{}},
+	})
+	same(t, "second run", runCommand(t, args...), result)
 }
 
 func TestUnknownOptionsAreRefusedAndTheBenchReportsItsResults(t *testing.T) {
