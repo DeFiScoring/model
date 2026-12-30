@@ -195,6 +195,4 @@ async def _reviewed(c: RunBudget, run: Any, task: Json, output: Any, reviewer: J
         return c.end("answered", "model_needs_person", output, "no_objection")
     if v.get("status") == "partial" and v.get("output") is not None:
         return c.end("answered", "model_needs_person", v["output"], "partial_objection")
-    if v.get("status") == "objected":
-        return c.end("abstained", "reviewer_objected", review="objection")
-    return c.end("abstained", "review_failed", review="incomplete")
+    return c.end("abstained", "reviewer_objected" if v.get("status") == "objected" else "review_failed")

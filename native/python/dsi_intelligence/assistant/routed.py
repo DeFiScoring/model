@@ -276,6 +276,8 @@ async def ask_routed(
         account.close()
     route = {k: v for k, v in ladder.items() if k != "output"}
     route["steps"] = steps.trace(route["steps"])
+    if route["reason"] in ("reviewer_objected", "review_failed"):
+        route["review"] = "objection" if route["reason"] == "reviewer_objected" else "incomplete"
     if steps.invalid_review_evidence:
         answer = _withhold(answer, "review_evidence_revoked", query=query, ctx=ctx, invalid=steps.invalid_review_evidence)
     elif route["outcome"] == "abstained" and (
