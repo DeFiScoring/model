@@ -204,6 +204,25 @@ def test_lost_reply_after_known_acceptance_cannot_be_reconciled_as_absent():
     assert r.reasons == ("provider_reference_conflict", "reconciliation_required")
 
 
+def test_provider_acceptance_supersedes_absence_before_retry():
+    r = run([event(1, "request"), event(2, "unknown"), event(3, "reconciled_absent"), event(4, "accepted", ref="provider.one"), event(5, "retry")])
+    assert (r.operations[0].state, r.operations[0].attempts, r.reasons) == ("accepted", 1, ("reconciliation_required",))
+
+
+def test_conflicting_late_acceptance_pauses_a_retry():
+    late = replace(event(2, "accepted", ref="provider.one"), id="late-acceptance")
+    r = run([event(1, "request"), event(2, "unknown"), event(3, "reconciled_absent"), late, event(4, "retry")])
+    assert r.operations[0].attempts == 1
+    assert r.reasons == ("late_event", "reconciliation_required")
+
+
+def test_unbound_failure_does_not_release_an_accepted_reservation():
+    new = replace(INTENT, id="refund.two", key="key.two", amount_minor=66)
+    r = run([event(1, "request"), event(2, "accepted", ref="provider.one"), event(3, "failed"), event(4, "request", intent=new)])
+    assert len(r.operations) == 1 and r.operations[0].state == "accepted"
+    assert r.reasons == ("provider_reference_conflict", "refundable_balance_exceeded")
+
+
 def test_pinned_refund_helper_observation_requires_reconciled_retry():
     artifact = loads(Path(__file__).with_name("refund_website_observed.json").read_text())
     assert artifact["website_revision"] == "cd2ae32530765360e5ebe5626f2a2e4c8bad7a59"

@@ -4,7 +4,9 @@ For [model #325](https://github.com/DeFiScoring/model/issues/325), `eligibility`
 
 `replay` binds workspace, account, order, invoice, payment, currency and integer minor units to one business intent and retry key. A dispatch attempt reserves the amount. After a lost reply, a provider acceptance must be reconciled against the original reference. An absent result permits a retry only when the original intent has no provider reference and the retry has its own audit entry. A separately authorized partial refund needs a fresh intent and enough remaining capture balance.
 
-Settlement requires an observed provider amount and currency for the same intent. A conflicting observation leaves the affected invoice unverified. Cash settlement and audit completeness are recorded separately. For example, a subtotal of 105 plus 15 tax less 20 prepayment credit yields 100 due. A verified settlement of 35 leaves 65 net. A pending refund leaves captured cash at 100. A subsequent dispute sends that reconciliation to review.
+Provider acceptance before retry supersedes an earlier absent result. An older positive callback that conflicts with the retry record pauses dispatch for reconciliation. A failure reported without the known provider reference keeps the accepted amount reserved. Settlement requires an observed amount and currency for the same intent. A conflicting observation leaves the affected invoice unverified.
+
+Cash settlement and audit completeness are recorded separately. For example, a subtotal of 105 plus 15 tax less 20 prepayment credit yields 100 due. A verified settlement of 35 leaves 65 net. A pending refund leaves captured cash at 100. A subsequent dispute sends that reconciliation to review.
 
 ## Pinned product observation
 

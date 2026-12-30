@@ -13,13 +13,14 @@ from ..core.kit import is_int
 DAY_MS = 86_400_000
 CURRENCY = re.compile(r"[A-Z]{3}")
 SUPPORT_EVENTS = ("request", "retry", "audit_failed")
-PROVIDER_AMOUNT_EVENTS = ("accepted", "pending", "failed", "settled")
+PROVIDER_EFFECTS = ("accepted", "pending", "settled")
+PROVIDER_AMOUNT_EVENTS = (*PROVIDER_EFFECTS, "failed")
 NEXT = {
     "requested": ("accepted", "pending", "unknown", "failed", "settled"),
     "accepted": ("pending", "unknown", "failed", "settled"),
     "pending": ("unknown", "failed", "settled"),
     "unknown": ("accepted", "pending", "failed", "settled", "reconciled_absent"),
-    "retryable": (),
+    "retryable": PROVIDER_AMOUNT_EVENTS,
     "failed": (),
     "settled": (),
 }
@@ -171,7 +172,9 @@ def _transition(before: Operation, event: Event, provider_refs: Mapping[str, str
         if ref is not None or event.provider_ref is not None:
             return "provider_reference_conflict"
         next_state = "retryable"
-    elif event.kind in ("accepted", "pending", "settled"):
+    elif event.kind in PROVIDER_AMOUNT_EVENTS:
+        if event.kind == "failed" and ref is None and event.provider_ref is None and before.state == "requested":
+            return Operation(event.intent, next_state, event.sequence, event.at_ms, attempts, ref, audit)
         ref = event.provider_ref
         if not ref or (before.provider_ref is not None and before.provider_ref != ref) or provider_refs.get(ref, event.intent.id) != event.intent.id:
             return "provider_reference_conflict"
@@ -252,6 +255,9 @@ def replay(
             del seen[e.id]
             reasons.add("intent_unverified")
             continue
+        if e.kind == "retry" and _scope(before.intent) in disputed_evidence:
+            reasons.add("reconciliation_required")
+            continue
         after = _transition(before, e, refs)
         if isinstance(after, str):
             reasons.add(after)
@@ -264,6 +270,8 @@ def replay(
                 disputed_evidence.update((_scope(intent), _scope(before.intent)))
                 if e.provider_ref is not None and e.provider_ref in refs:
                     disputed_evidence.add(_scope(operations[refs[e.provider_ref]].intent))
+            if before.state == "retryable" and e.kind in PROVIDER_EFFECTS and after == "late_event":
+                disputed_evidence.add(_scope(before.intent))
             continue
         operations[intent.id] = after
         if after.provider_ref is not None:
