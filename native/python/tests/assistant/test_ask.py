@@ -354,11 +354,13 @@ def test_a_copy_of_an_answer_is_never_shown_under_another_name(repo: Repo) -> No
     assert [i["evidence"]["citations"][0]["path"] for i in found["items"]] == ["docs/open.md"] and "files_skipped" in found["gaps"]
 
 
-def test_the_word_search_reads_python_and_rust(repo: Repo) -> None:
+def test_the_word_search_reads_python_rust_and_go(repo: Repo) -> None:
     line = "The cache ttl.\n"
     revision = repo.commit({"src/a.py": f"# {line}", "src/b.rs": f"// {line}", "src/c.go": f"// {line}", "src/eval/d.py": f"# Hidden. {line}"})
     found = create_git_evidence(clone=repo.dir, repo="a/b", scope=["src/"], now=NOW, limit=50).search(question="cache ttl", revision=revision)
-    assert sorted(i["evidence"]["citations"][0]["path"] for i in found["items"]) == ["src/a.py", "src/b.rs"] and "files_skipped" in found["gaps"]
+    citations = [i["evidence"]["citations"][0] for i in found["items"]]
+    assert sorted(c["path"] for c in citations) == ["src/a.py", "src/b.rs", "src/c.go"]
+    assert all(c["commit"] == revision for c in citations) and "files_skipped" in found["gaps"]
 
 
 def test_the_assistant_leaves_out_more_than_the_other_readers() -> None:

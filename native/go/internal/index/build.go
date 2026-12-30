@@ -319,6 +319,11 @@ func compareIndexes(old, next *Index) (*Delta, error) {
 	for _, p := range d.Changed {
 		start[p] = true
 	}
+	for path, before := range old.Files {
+		if after, ok := next.Files[path]; ok && before.Module != after.Module {
+			start[path] = true // a manifest can change an untouched declaration's package identity
+		}
+	}
 	relinked(old, next, start)
 	var err error
 	d.Invalidated, err = dependents(slices.Concat(old.Edges, next.Edges), sortedKeys(start))

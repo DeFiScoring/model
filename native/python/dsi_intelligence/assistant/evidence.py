@@ -10,7 +10,7 @@ search below:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -25,7 +25,7 @@ from ..retrieval.numbers import log
 from .patterns import rx
 
 _TOOL = MappingProxyType({"id": "tool.git-evidence", "role": "repository-analyst", "kind": "tool"})
-_TEXT_FILE = rx(r"\.(?:m?js|cjs|ts|json|md|sql|toml|ya?ml|txt|sh|css|html|py|rs)$")
+_TEXT_FILE = rx(r"\.(?:m?js|cjs|ts|json|md|sql|toml|ya?ml|txt|sh|css|html|py|rs|go)$")
 _STOP = frozenset(
     "a an and are as at be by can do does for from has how in is it its of on or that the this to was what when where which who why will with".split())
 _JOINT, _WORD = rx(r"([a-z])([A-Z])"), rx(r"[a-z]{2,}|\d+")
@@ -42,6 +42,11 @@ _HELD_OUT = (
 
 def held_out_path(p: str) -> bool:
     return evaluation_path(p) or any(pattern.search(p) for pattern in _HELD_OUT)
+
+
+def evaluation_blobs(entries: Iterable[TreeEntry]) -> set[str]:
+    """Detect exact copies of restricted evaluation content anywhere in the pinned tree."""
+    return {f.oid for f in entries if f.type == "blob" and f.bytes and f.valid_path and held_out_path(f.path)}
 
 
 def _words(s: str) -> list[str]:
@@ -81,9 +86,11 @@ def source_evidence(*, citation: Mapping[str, Any], text: str, summary: str, too
 def citation_problem(clone: str | Path, c: Mapping[str, Any], text: str) -> str | None:
     """Reads the cited span again from Git. None when it holds, or the reason when it does not."""
     try:
-        row = git_read(clone, ["ls-tree", "-z", "--full-tree", c["commit"], "--", c["path"]])[1].partition(b"\0")[0]
-        fields = row.partition(b"\t")[0].split(b" ")
-        if len(fields) < 3 or fields[2].decode("latin-1") != c["blob"]:
+        args = ["--literal-pathspecs", "ls-tree", "-z", "--full-tree", c["commit"], "--", c["path"]]
+        row = git_read(clone, args)[1].partition(b"\0")[0]
+        fields, _, path = row.partition(b"\t")
+        mode, _, object_id = fields.partition(b" blob ")
+        if path != c["path"].encode() or mode not in (b"100644", b"100755") or object_id != c["blob"].encode():
             return "blob_not_at_path"
         data = read_blobs(clone, [c["blob"]])[c["blob"]]
         again = git_citation(data=data, **{k: c[k] for k in ("repo", "commit", "path", "blob", "start_line", "end_line")})
@@ -130,7 +137,7 @@ class GitEvidence:
     def _files(self, commit: str, gaps: set[str]) -> list[tuple[TreeEntry, bytes]]:
         everything = list_tree(self._clone, commit)
         # A copy of evaluation material under another name is found by its blob, also when the original lies outside of the scope.
-        held = {f.oid for f in everything if f.type == "blob" and f.bytes and f.valid_path and held_out_path(f.path)}
+        held = evaluation_blobs(everything)
         tree = [f for f in everything if f.type == "blob" and f.valid_path and f.mode != "120000" and in_scope(f.path, self._scope)]
         if not tree:
             gaps.add("scope_has_no_files")

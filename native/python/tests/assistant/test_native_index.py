@@ -12,7 +12,7 @@ from conftest import Repo
 
 from dsi_intelligence.assistant.ask import ask
 from dsi_intelligence.assistant.code_index import impact, load_index
-from dsi_intelligence.assistant.evidence import citation_problem
+from dsi_intelligence.assistant.evidence import citation_problem, git_citation
 from dsi_intelligence.assistant.facts import create_repository_facts
 from dsi_intelligence.core.canonical import sha256
 from dsi_intelligence.core.errors import DsiError
@@ -73,6 +73,32 @@ def revisions(repo: Repo, tmp_path: Path) -> Revisions:
 
 def texts(a: dict[str, Any]) -> str:
     return "\n".join(f["text"] for f in a["facts"])
+
+
+def test_history_leaves_out_a_copy_held_only_in_the_cited_revision(repo: Repo) -> None:
+    path = "src/worker.py"
+    held = "evaluation/answers.py"
+    first = repo.commit({path: "def worker(): return 'synthetic restricted fixture'\n", held: "def worker(): return 'synthetic restricted fixture'\n"})
+    current = repo.commit({path: "def worker(): return 'public example'\n", held: None})
+    blob = repo.git("rev-parse", f"{current}:{path}")
+    index = {"schema": "dsi.code-index.v1", "repo": NAME, "commit": current, "files": {path: {"blob": blob, "language": "python"}},
+             "symbols": [], "edges": [], "unresolved": [], "routes": [], "tables": []}
+    facts = create_repository_facts(index=index, clone=repo.dir, exclusion=exclusion_list(version="fixture"), now=NOW)
+    result = facts.answer(f"When did `{path}` change?")
+    assert result and result["workflow"] == "history"
+    assert {item["evidence"]["citations"][0]["commit"] for item in result["items"]} == {current}
+    assert first not in repr(result) and "synthetic restricted fixture" not in repr(result)
+    assert "evaluation_material_left_out" in result["gaps"]
+
+
+def test_a_symlink_blob_is_not_a_source_citation(repo: Repo) -> None:
+    repo.commit({"src/real.py": "pass\n"})
+    (repo.dir / "src/link.py").symlink_to("real.py")
+    commit = repo.commit({})
+    target = b"real.py"
+    citation = git_citation(repo=NAME, commit=commit, path="src/link.py", blob=repo.git("rev-parse", f"{commit}:src/link.py"), data=target,
+                            start_line=1, end_line=1)
+    assert citation_problem(repo.dir, citation, target.decode()) == "blob_not_at_path"
 
 
 def test_a_python_definition_leads_to_its_tests(revisions: Revisions) -> None:
