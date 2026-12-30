@@ -21,17 +21,20 @@ The caller supplies two artifacts from an independently reviewed capture manifes
   beacon. `log_set_digest` binds each ordered set to its block. Normalized
   balance logs cannot supply these raw EVM bytes or establish their completeness.
 
-Ambiguous layouts, unknown block times, omitted intervals, malformed ABI words,
-or an event/reading disagreement refuse the entire interval. Same-block events
+Ambiguous layouts, unknown block times, omitted intervals or block-wide log
+ordinals, malformed ABI words, and event/reading disagreements refuse the entire interval. Same-block events
 remain in log order. The register proposal represents the closing state at
 that block time. A named beacon's own implementation change propagates through
-reviewed associations. Rebinding a proxy to another beacon requires review of
-the new association.
+reviewed associations on the same chain. A known change in code behind the
+same beacon requires the beacon's own capture. Rebinding a proxy to another
+beacon requires review of the new association.
 
 A proposal binds the capture, selected replay checkpoint and cutoff. An
 observed but provisional change appears only as a transition. A replacement
-canonical block makes that transition inapplicable to the new view
+canonical block makes that provisional transition inapplicable to the new view
 (`removed_transitions`), while the original pinned prefix remains reproducible.
+A replacement for a previously finalized transition yields
+`finalized_proxy_history_conflict` and requires separate review.
 Confirmed proposals require independent review before anyone adds them to the
 assurance register. The interpreter has no register writer, network transport
 or authority route. To roll it back, stop collecting these proposals and

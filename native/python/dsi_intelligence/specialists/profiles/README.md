@@ -73,7 +73,7 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 - `admitted` holds the records of the inputs that the host has admitted. A request that names another digest is refused.
 - `partial` stays partial. The model reads what is missing, a claim that does not say so is withheld, the receipt is `failed`, and a person has to look. A partial result still counts as an answer, because "the price is stale" is one.
-- `assurance.claim` says in `completeness` what was compared and what nobody recorded (#230). It is `partial` while a part is missing, also when its state is `applies`. The tool is not told about withdrawn sources, and its notes say so.
+- `assurance.claim` uses `completeness` to carry scope, gaps and reasons (#230). A claim based on the tool quotes its own state or completeness statement and uses the matching bounded sentence. The receipt carries missing fields and citations. A withheld or unverified comparison and a report awaiting review escalate to a person. The caller can supply dated restrictions in `withdrawn`; the tool uses the supplied list at the task's knowledge cutoff. [Assurance evidence guide](../../../../../migration/domain/monitoring/ASSURANCE-REVIEW.md)
 - An assumed input makes a scenario, and a claim has to call it one.
 - A result from a block that is not final gives the doubt `not_finalized`, and so does a replay that was read beyond the finalized block. A person has to look.
 - Numbers in units and assumptions are not results. A claim cannot use them as figures.

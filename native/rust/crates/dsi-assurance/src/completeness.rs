@@ -5,12 +5,12 @@
 //! gives one row for each part of the comparison, and one [`Statement`] that says
 //! how far a sentence may go. It has its own `schema`, and it does not change the
 //! answer or its digest. No statement says that a protocol is safe.
-use crate::evaluate::{Answer, LIMITATION, Pending, Reason, State, closure, code_intervals};
+use crate::evaluate::{Answer, Cause, LIMITATION, Pending, Reason, State, closure, code_intervals};
 use crate::records::{Change, Claim, ClaimType, Code, Compiler, Confidence, Deployment, Record, Register, View, words};
 use crate::{Error, Result};
 use dsi_replay::canonical::{compare, digest};
 use dsi_replay::evidence::instant;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The version of the shape and of the rules. Both change it.
@@ -61,7 +61,8 @@ pub struct Row {
     pub deployed: Option<String>,
 }
 /// A source that can no longer be used.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Withdrawal {
     /// Its name, as records cite it.
     pub source: String,
@@ -208,7 +209,9 @@ fn citation(r: &Record) -> Citation {
 /// What the parts add up to. The order of the rules is the order of [`Statement`].
 fn conclude(p: &Projection) -> (Statement, Option<&'static str>) {
     let first = p.reasons.first();
-    let blocked = |r: &&Reason| matches!(r.state, State::NotYetEffective | State::Withdrawn | State::Invalidated | State::Disputed);
+    let blocked = |r: &&Reason| {
+        matches!(r.state, State::NotYetEffective | State::Withdrawn | State::Invalidated | State::Disputed) || r.cause == Cause::ChangeHistoryInconsistent
+    };
     if p.report.is_none() {
         (Statement::Unavailable, Some("claim_unknown"))
     } else if let Some(r) = first.filter(blocked) {
@@ -239,6 +242,9 @@ impl<'a> View<'a> {
         }
         let mut gone = BTreeSet::new();
         for w in withdrawn {
+            if w.source.is_empty() {
+                return Err(Error::usage("withdrawal_source_required"));
+            }
             if instant(&w.known_at).map_err(|_| Error::usage("bad_time"))? <= self.cut {
                 gone.insert(w.source.as_str());
             }
@@ -281,16 +287,17 @@ impl<'a> View<'a> {
     }
     fn fill(&self, p: &mut Projection, r: &'a Record, claim: &'a Claim, cut: i64, gone: &BTreeSet<&str>) {
         // A contract that is not there yet is not there, as for the answer itself.
-        let target = self.deployment(&claim.deployment_id).filter(|(t, _)| t.effective <= cut);
+        let at = |id: &str| self.deployment_at(id, cut);
+        let target = at(&claim.deployment_id);
         let now = code_intervals(self, &claim.deployment_id, cut).ok().and_then(|all| all.last().copied());
         p.compared = rows(&p.chain_id, claim, target.map(|t| t.1), now.map(|n| n.code));
         let about = report(r, claim);
         p.contradicted = p.compared.iter().filter(|x| x.status == Status::Differs).map(|x| x.field).collect();
         p.missing = p.compared.iter().filter(|x| !matches!(x.status, Status::Matched | Status::Differs)).map(|x| x.field).collect();
         let assumed = claim.assumes.iter().map(|a| a.0.as_str());
-        let reach: Vec<&str> = closure(|id| self.deployment(id).map(|d| d.1), &claim.deployment_id, assumed).iter().map(|x| x.id).collect();
+        let reach: Vec<&str> = closure(|id| at(id).map(|d| d.1), &claim.deployment_id, assumed).iter().map(|x| x.id).collect();
         // What lies behind a subject without a record cannot be followed.
-        p.unrecorded_dependencies = reach.iter().skip(1).filter(|id| self.deployment(id).is_none()).map(|id| (*id).to_owned()).collect();
+        p.unrecorded_dependencies = reach.iter().skip(1).filter(|id| at(id).is_none()).map(|id| (*id).to_owned()).collect();
         p.unrecorded_dependencies.sort_by(|a, b| compare(a, b));
         for (gap, field) in [
             (claim.valid_until.is_none(), "valid_until"),
@@ -305,7 +312,7 @@ impl<'a> View<'a> {
         let counts = |x: &Record, c: Confidence| c != Confidence::Retracted && x.effective <= cut;
         let changes = self.changes_of(&reach).into_iter().filter(|(x, c): &(&Record, &Change)| counts(x, c.confidence)).map(|x| x.0);
         let incidents = self.incidents_of(&reach).into_iter().filter(|(x, i)| counts(x, i.confidence)).map(|x| x.0);
-        let used = reach.iter().filter_map(|id| self.deployment(id)).map(|d| d.0).chain([r]).chain(changes).chain(incidents);
+        let used = reach.iter().filter_map(|id| at(id)).map(|d| d.0).chain([r]).chain(changes).chain(incidents);
         let lost: BTreeSet<Lost> =
             used.flat_map(|x| x.evidence.iter().filter(|s| gone.contains(s.as_str())).map(|s| Lost { record_id: x.id.clone(), source: s.clone() })).collect();
         p.withdrawn_evidence = lost.into_iter().collect();

@@ -1,7 +1,7 @@
 //! Who can change a contract and when, and what a review still covers: `dsi-risk` and `dsi-assurance`.
 use super::{Context, Outcome, input, json, stated, whole};
 use dsi_assurance::checklist::gap_report;
-use dsi_assurance::completeness::project;
+use dsi_assurance::completeness::{Withdrawal, project};
 use dsi_assurance::evaluate::evaluate;
 use dsi_assurance::records::Register;
 use dsi_replay::{Error, Result};
@@ -47,6 +47,8 @@ pub(crate) fn exit_window(_: &Context, v: &Value) -> Result<Outcome> {
 struct Review {
     records: Vec<Value>,
     claim_id: String,
+    #[serde(default)]
+    withdrawn: Vec<Withdrawal>,
 }
 pub(crate) fn assurance_claim(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Review = input(v)?;
@@ -58,14 +60,18 @@ pub(crate) fn assurance_claim(c: &Context, v: &Value) -> Result<Outcome> {
     if answer.state == "unknown_claim" {
         return Ok(Outcome::Abstained("claim_unknown"));
     }
-    let p = project(&register, &q.claim_id, c.chain()?, &c.as_of, &c.as_of, &[])?;
+    let p = project(&register, &q.claim_id, c.chain()?, &c.as_of, &c.as_of, &q.withdrawn)?;
     let mut out = json(&answer)?;
     out["completeness"] = object!({
         "schema": p.schema, "statement": json(&p.statement)?, "because": p.because, "compared": json(&p.compared)?, "missing": p.missing,
         "contradicted": p.contradicted, "unrecorded_dependencies": p.unrecorded_dependencies, "citations": json(&p.citations)?, "answer_digest": p.answer_digest,
     });
+    if !q.withdrawn.is_empty() {
+        out["completeness"]["withdrawn_evidence"] = json(&p.withdrawn_evidence)?;
+    }
     // An answer such as `expired` is whole. `applies` is not when something was not compared, or when two records differ.
     Ok(match p.because {
+        _ if !p.withdrawn_evidence.is_empty() && answer.state == "applies" => Outcome::Partial(out, "evidence_withdrawn"),
         _ if !p.missing.is_empty() => Outcome::Partial(out, "comparison_incomplete"),
         Some(why) if answer.state == "applies" => Outcome::Partial(out, why),
         _ => Outcome::Calculated(out),

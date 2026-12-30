@@ -124,8 +124,12 @@ words! {
 words! {
     /// How sure the record is.
     Confidence {
-        /// Nobody denies it.
+        /// A reviewed input states the event is confirmed.
         Confirmed = "confirmed",
+        /// An incident was directly reported and awaits verification.
+        Observed = "observed",
+        /// An incident is inferred from indirect evidence and awaits verification.
+        Inferred = "inferred",
         /// Sources contradict each other.
         Disputed = "disputed",
         /// It was wrong.
@@ -358,6 +362,9 @@ fn change(f: &Fields<'_>, happened_before_it_was_known: bool) -> Result<Body> {
     let stage = f.word("stage", Stage::ALL, Stage::name, "bad_stage")?;
     let surface = f.word("surface", Surface::ALL, Surface::name, "bad_surface")?;
     let confidence = f.word("confidence", Confidence::ALL, Confidence::name, "bad_confidence")?;
+    if matches!(confidence, Confidence::Observed | Confidence::Inferred) {
+        return Err(Error::usage("bad_confidence"));
+    }
     let subject_id = f.text("subject_id", "bad_subject")?;
     if !happened_before_it_was_known && !matches!(stage, Stage::Proposed | Stage::Queued) {
         return Err(Error::usage("known_before_it_happened"));
@@ -589,6 +596,9 @@ impl<'a> View<'a> {
     }
     pub(crate) fn deployment(&self, id: &str) -> Option<(&'a Record, &'a Deployment)> {
         self.get(id).and_then(|r| r.deployment().map(|d| (r, d)))
+    }
+    pub(crate) fn deployment_at(&self, id: &str, effective: i64) -> Option<(&'a Record, &'a Deployment)> {
+        self.deployment(id).filter(|(r, _)| r.effective <= effective)
     }
     fn about(&self, index: &HashMap<&'a str, Vec<usize>>, subjects: &[&str]) -> Vec<&'a Record> {
         let mut at: Vec<usize> = subjects.iter().filter_map(|s| index.get(s)).flatten().copied().collect();
