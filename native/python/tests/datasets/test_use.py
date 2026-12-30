@@ -214,3 +214,20 @@ def test_overlap_names_what_two_datasets_share() -> None:
     r = overlap(a, b)
     assert r["separate"] is False and r["shared"] == {"family": 1, "source": 1} and r["items"] == [["doc.b", "doc.c"], ["doc.d", "doc.e"]]
     assert overlap(a, build([passage("x")])["manifest"])["separate"] is True and r["near_duplicates"] == "not_compared"
+
+
+def test_current_exclusion_generation_is_required_even_without_new_matches():
+    ms = [passage("renamed")]
+    manifest = build(ms)["manifest"]
+    updated = exclusion_list(version="new")
+    found = recheck_dataset(manifest, ms, at=AT, exclusion=updated, withdrawn=[])
+    assert not found["usable"] and found["problems"] == [{"id": None, "reason": "exclusion_changed"}]
+
+
+def test_source_object_denial_follows_renamed_excerpts_and_derivations():
+    stored = passage("renamed")
+    dependent = passage("derived", depends_on=[stored["id"]])
+    exclusion = exclusion_list(version="object-only", digests=[stored["source_digest"]])
+    result = build([stored, dependent], exclusion=exclusion)
+    assert result["manifest"]["items"] == []
+    assert result["report"]["reasons"] == {"evaluation_material": 2}

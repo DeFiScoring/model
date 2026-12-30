@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from ..core.times import utc_ms
+from ..model_registry.qualification import evaluation_problem, expected_capabilities, mapped
 from .inputs import Json, Summaries
 
 PASS, UNAVAILABLE, BLOCKED, SYNTHETIC, EXPIRED, REVOKED = "pass", "unavailable", "blocked", "synthetic_only", "expired", "revoked"
@@ -79,13 +80,20 @@ def corpus_gate(wanted: str | None, s: Summaries, now: int) -> Json:
     c = s.corpora.get(wanted)
     if c is None:
         return _gate("corpus", UNAVAILABLE, "no_corpus_summary")
+    state, reason = corpus_state(c, now)
+    return _gate("corpus", state, reason)
+
+
+def corpus_state(c: Json, now: int) -> tuple[str, str | None]:
     if c["withdrawn"]:
-        return _gate("corpus", REVOKED, "corpus_withdrawn")
+        return REVOKED, "corpus_withdrawn"
+    if c["purpose"] != "evaluation" or (_checked := utc_ms(c["rights_checked_at"] or "")) is None or _checked > now:
+        return BLOCKED, "evaluation_rights_unverified"
     if _ended(c["rights_expire_at"], now):
-        return _gate("corpus", EXPIRED, "rights_expired" if c["rights_expire_at"] else "rights_end_unknown")
+        return EXPIRED, "rights_expired" if c["rights_expire_at"] else "rights_end_unknown"
     if not c["items"]:
-        return _gate("corpus", BLOCKED, "corpus_empty")
-    return _gate("corpus", SYNTHETIC, "corpus_is_synthetic") if c["synthetic"] else _gate("corpus", PASS)
+        return BLOCKED, "corpus_empty"
+    return (SYNTHETIC, "corpus_is_synthetic") if c["synthetic"] else (PASS, None)
 
 
 def _best(name: str, found: list[tuple[str, str]]) -> Json:
@@ -115,16 +123,16 @@ def evaluation_state(r: Json, m: Json, corpus: Json | None, now: int) -> tuple[s
         return SYNTHETIC, "evaluation_with_a_stand_in"
     if r["identity"] != "verified":
         return BLOCKED, "evaluation_without_identity"
-    if any(r["parts"].get(k) != m[k] for k in ("weights", "adapter", "runtime") if k in r["parts"]):
-        return BLOCKED, "evaluation_of_other_parts"
     if corpus is None or r["parts"].get("corpus") != corpus["digest"]:
         return BLOCKED, "corpus_changed"
-    measured = utc_ms(r["measured_at"]) if r["measured_at"] else None
-    if measured is None or measured > now or _ended(r["expires_at"], now):
-        return EXPIRED, "evaluation_expired"
-    if r["contamination"] != "no_overlap_found":
-        return BLOCKED, "contamination_not_excluded"
-    return (PASS, "") if r["verdict"] == "go" and not r["open"] and not r["against"] else (BLOCKED, f"verdict_{r['verdict']}")
+    if corpus_state(corpus, now)[0] != PASS:
+        return BLOCKED, "corpus_without_current_rights"
+    expected = m.get("artifact_parts")
+    if expected is None or any(k not in r["parts"] or r["parts"][k] != v for k, v in expected.items()):
+        return BLOCKED, "evaluation_of_other_parts"
+    if why := evaluation_problem(r, now):
+        return (EXPIRED if why == "evaluation_expired" else BLOCKED), why
+    return PASS, ""
 
 
 def runs_gate(name: str, m: Json | None, states: Mapping[str, tuple[str, str]]) -> Json:
@@ -133,10 +141,35 @@ def runs_gate(name: str, m: Json | None, states: Mapping[str, tuple[str, str]]) 
     return _best(name, list(states.values())) if states else _gate(name, UNAVAILABLE, f"no_{name}_receipt")
 
 
-def review_gate(m: Json | None, tasks: list[str], passed: set[str], now: int) -> Json:
+def evaluation_gate(
+    m: Json | None, tasks: list[str], receipts: Mapping[str, Json], states: Mapping[str, tuple[str, str]], *, specialist: str | None,
+) -> Json:
+    if m is None:
+        return _gate("evaluation", UNAVAILABLE, "no_model")
+    if specialist is not None and m["specialist"] is not None and specialist != m["specialist"]["id"]:
+        return _gate("evaluation", BLOCKED, "specialist_profile_mismatch")
+    if not tasks:
+        return _gate("evaluation", BLOCKED, "unsupported_task_mapping")
+    for task in tasks:
+        required = expected_capabilities(task, m["kind"], m["specialist"])
+        if not required:
+            return _gate("evaluation", BLOCKED, "unsupported_task_mapping")
+        for capability in required:
+            matching = {k: states[k] for k, r in receipts.items() if r["capability"] == capability}
+            gate = runs_gate("evaluation", m, matching)
+            if gate["state"] != PASS:
+                return gate
+    return _gate("evaluation", PASS)
+
+
+def review_gate(m: Json | None, tasks: list[str], passed: Mapping[str, Json], now: int, *, specialist: str | None) -> Json:
     """Every task needs a signature that names an evaluation receipt of this report. A trial receipt alone is no ground for one."""
     if m is None:
         return _gate("review", UNAVAILABLE, "no_model")
+    if specialist is not None and m["specialist"] is not None and specialist != m["specialist"]["id"]:
+        return _gate("review", BLOCKED, "specialist_profile_mismatch")
+    if not tasks:
+        return _gate("review", BLOCKED, "unsupported_task_mapping")
     for t in tasks:
         q = m["qualifications"].get(t)
         if q is None:
@@ -144,7 +177,13 @@ def review_gate(m: Json | None, tasks: list[str], passed: set[str], now: int) ->
             return _gate("review", SYNTHETIC if why == "synthetic" else state, why)
         if _ended(q["expires_at"], now):
             return _gate("review", EXPIRED, "qualification_expired")
-        if not passed & set(q["evidence"]):
+        candidate, parts = q.get("candidate"), q.get("parts")
+        binding = {"candidate": candidate, "parts": parts, "specialist": m["specialist"], "model_kind": m["kind"], "mapping": q.get("mapping")}
+        required = mapped(binding, t, q["scope"])
+        if not required:
+            return _gate("review", BLOCKED, "unsupported_qualification_scope")
+        matched = {passed[k]["capability"] for k in q["evidence"] if k in passed and passed[k]["candidate"] == candidate and passed[k]["parts"] == parts}
+        if not set(required) <= matched:
             return _gate("review", BLOCKED, "review_without_evaluation")
     return _gate("review", PASS)
 

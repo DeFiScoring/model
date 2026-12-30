@@ -11,10 +11,11 @@ from ..protocol.suite import suite
 from ..protocol.values import among, in_order
 from ..runner.role_suite import CaseSet, main_suite, role_suite
 from .capabilities import load
+from .lineage import VERDICT
 
 Json = dict[str, Any]
 #: Schema of the sealed result that can speak for a capability, by the way it is judged.
-RESULTS = {"observations": "dsi.portfolio-verdict/1", "forecast": "dsi.portfolio-forecast/1", "engine": "dsi.engine-check/1"}
+RESULTS = {"observations": VERDICT, "forecast": "dsi.portfolio-forecast/1", "engine": "dsi.engine-check/1"}
 UNRUN = {
     "observations": ("no_approved_model", "no_fresh_cases", "criteria_not_accepted_by_owner", "no_second_evaluator"),
     "forecast": ("no_admitted_history", "no_approved_training"),

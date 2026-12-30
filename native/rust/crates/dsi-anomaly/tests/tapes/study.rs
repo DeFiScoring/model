@@ -12,7 +12,7 @@ use dsi_replay::canonical::digest;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-const CAUSES: &[&str] = &[
+pub const CAUSES: &[&str] = &[
     "outage",
     "outage_partial",
     "missing_data",
@@ -81,6 +81,37 @@ pub fn challenger(t: &Tape, policy: &Policy) -> Heard {
         out.asked |= said.reorganizations.iter().any(|r| r.state == "evidence_requested");
         out.confirmed |= said.reorganizations.iter().any(|r| r.state == "confirmed");
     });
+    out.digest = m.digest().to_owned();
+    out
+}
+
+/// Scores the read-only projection on the same per-source availability facts.
+/// A report awaiting a verified replay is never counted as a confirmed removal.
+pub fn shadow(t: &Tape, policy: &Policy) -> Heard {
+    let records = t.scenario.read().unwrap();
+    let rhythms = Rhythms::learn(&records, t.scenario.from, t.scenario.start, policy).unwrap();
+    let subjects: Vec<_> = rhythms.feeds.keys().cloned().collect();
+    let mut m = Monitor::new(rhythms, policy.clone(), t.scenario.start).unwrap();
+    m.prime(&records);
+    for r in records.into_iter().filter(|r| r.known() > t.scenario.start.ms) {
+        assert!(m.push(r));
+    }
+    let mut out = Heard::default();
+    for i in 1..=(t.scenario.end.ms - t.scenario.start.ms) / TICK {
+        m.advance(t.scenario.start.plus(i * TICK), |_| {}).unwrap();
+        for key in &subjects {
+            let view = m.shadow(key).unwrap();
+            for f in view.feeds {
+                let key = (key.clone(), f.source, i);
+                if f.status.fails() {
+                    out.flags.insert(key);
+                } else if f.status == FeedState::NotJudged {
+                    out.not_judged.insert(key);
+                }
+            }
+            out.asked |= !view.removals.is_empty();
+        }
+    }
     out.digest = m.digest().to_owned();
     out
 }
