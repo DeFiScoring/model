@@ -668,6 +668,54 @@ type Waiting struct {
 	Order int64  // a task that was added later has a higher number
 }
 
+// A task can only depend on tasks admitted earlier. Distinct recursive rows let two paths to the same
+// failed prerequisite share a result. Awaiting human review can still resolve, so only terminal failures are roots.
+const blockedDependencies = `WITH RECURSIVE pending AS MATERIALIZED (
+	SELECT id, rowid AS position, doc FROM tasks
+	WHERE json_extract(doc, '$.state') IN ('proposed', 'scoped') AND json_extract(doc, '$.updated_at') <= ?1
+), dependencies AS MATERIALIZED (
+	SELECT task.id, prerequisite.value AS prerequisite FROM pending task, json_each(task.doc, '$.depends_on') prerequisite
+), blocked(id) AS (
+	SELECT d.id FROM dependencies d JOIN tasks t ON t.id = d.prerequisite
+	WHERE json_extract(t.doc, '$.state') IN ('rejected', 'expired') AND json_extract(t.doc, '$.updated_at') <= ?1
+	UNION
+	SELECT d.id FROM dependencies d JOIN blocked b ON b.id = d.prerequisite
+) `
+
+// expireBlocked frees backlog space for tasks whose prerequisites can never pass. Recheck under the write lock.
+func (s *Store) expireBlocked(ctx context.Context, now int64) error {
+	at, err := stamp(now)
+	if err != nil {
+		return err
+	}
+	var anyBlocked bool
+	err = s.look(ctx, func(c *conn) error {
+		var err error
+		anyBlocked, err = c.has(blockedDependencies+"SELECT 1 FROM blocked LIMIT 1", at)
+		return err
+	})
+	if err != nil || !anyBlocked {
+		return err
+	}
+	_, err = tx(ctx, s, func(c *conn) (struct{}, error) {
+		ids, err := column(c, blockedDependencies+"SELECT p.id FROM blocked b JOIN pending p ON p.id = b.id ORDER BY p.position", at)
+		if err != nil {
+			return struct{}{}, err
+		}
+		for _, id := range ids {
+			r, err := getRow(c, id)
+			if err == nil {
+				err = finish(c, r, now, Expired, "dependency_failed", "store", nil)
+			}
+			if err != nil {
+				return struct{}{}, err
+			}
+		}
+		return struct{}{}, nil
+	})
+	return err
+}
+
 // Backlog returns tasks that could start, at most perOwner of each owner and limit in all. The oldest of every owner come first,
 // so one owner with many tasks cannot hide the tasks of another.
 func (s *Store) Backlog(ctx context.Context, now, perOwner, limit int64) (out []Waiting, err error) {

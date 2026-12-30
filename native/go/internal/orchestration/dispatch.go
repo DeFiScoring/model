@@ -61,9 +61,10 @@ type Dispatcher struct {
 	wake chan struct{}
 	stop chan struct{}
 	once sync.Once
+	life sync.Mutex // protects initialization and observation of the running context
 	end  context.CancelCauseFunc
 	ctx  context.Context // of the running tasks
-	done chan struct{}   // the loop ended
+	done chan struct{}   // the loop and all running tasks ended
 	work sync.WaitGroup
 
 	admitting chan struct{} // one caller at a time waits for room, in order
@@ -128,24 +129,40 @@ func (d *Dispatcher) poke() {
 	}
 }
 
-// Start takes back what a dead process left, and then runs tasks until Stop or the end of the context.
+// Start takes back what a dead process left, and then runs tasks until Stop or the end of the context. A dispatcher starts once.
 // The end of the context stops the running tasks at once.
 func (d *Dispatcher) Start(ctx context.Context) error {
-	from := time.Now()
-	back, err := d.c.Store.Sweep(ctx, d.c.Clock())
-	if err != nil {
-		return err
+	d.life.Lock()
+	if d.stopped() {
+		d.life.Unlock()
+		return wire.Fail(wire.Unavailable, "dispatcher_stopped")
 	}
-	for _, id := range back {
-		d.note(id, "recover", from, nil)
+	if d.ctx != nil {
+		d.life.Unlock()
+		return wire.Fail(wire.Refused, "dispatcher_already_started")
 	}
 	d.ctx, d.end = context.WithCancelCause(ctx)
-	go d.loop()
+	d.life.Unlock()
+	from := time.Now()
+	back, err := d.c.Store.Sweep(d.ctx, d.c.Clock())
+	if err != nil {
+		d.once.Do(func() { close(d.stop) })
+		d.end(err)
+		close(d.done)
+		return err
+	}
+	go d.loop(back, from)
 	return nil
 }
 
-func (d *Dispatcher) loop() {
-	defer close(d.done)
+func (d *Dispatcher) loop(back []string, from time.Time) {
+	defer func() {
+		d.work.Wait()
+		close(d.done)
+	}()
+	for _, id := range back {
+		d.note(id, "recover", from, nil)
+	}
 	for {
 		select {
 		case <-d.stop:
@@ -171,20 +188,24 @@ func (d *Dispatcher) loop() {
 // fill starts as many tasks as there is room for.
 func (d *Dispatcher) fill() error {
 	s, ctx := d.c.Store, d.ctx
-	if _, err := s.Sweep(ctx, d.c.Clock()); err != nil {
+	now := d.c.Clock()
+	if _, err := s.Sweep(ctx, now); err != nil {
+		return err
+	}
+	if err := s.expireBlocked(ctx, now); err != nil {
 		return err
 	}
 	if d.room() == 0 {
 		return nil
 	}
-	left, err := s.Unreviewed(ctx, max(0, d.c.Clock()-d.c.Adopt.Milliseconds()))
+	left, err := s.Unreviewed(ctx, max(0, now-d.c.Adopt.Milliseconds()))
 	if err != nil {
 		return err
 	}
 	d.mu.Lock()
 	resting := int64(len(d.parked)) // they must not hide the others
 	d.mu.Unlock()
-	waits, err := s.Backlog(ctx, d.c.Clock(), max(1, d.c.Window/4)+resting, d.c.Window+resting)
+	waits, err := s.Backlog(ctx, now, max(1, d.c.Window/4)+resting, d.c.Window+resting)
 	if err != nil || len(left)+len(waits) == 0 {
 		return err
 	}
@@ -198,6 +219,9 @@ func (d *Dispatcher) fill() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, t := range left {
+		if d.stopped() {
+			return nil
+		}
 		if e := d.entry(Waiting{Task: t}); e != nil && d.busy < d.c.Workers {
 			d.launch(e)
 		}
@@ -219,7 +243,7 @@ func (d *Dispatcher) fill() error {
 			in = append(in, n)
 		}
 	}
-	for d.busy < d.c.Workers {
+	for d.busy < d.c.Workers && !d.stopped() {
 		now := slices.Clone(in)
 		for _, j := range d.jobs {
 			now = append(now, j.need)
@@ -290,6 +314,7 @@ func (d *Dispatcher) launch(e *entry) {
 		})
 		_, err := a.run(ctx, e.Task.Mode)
 		a.note("run", "", from, err)
+		a.waitForCleanup() // a late step keeps its slot, profile, tokens and scope reserved here
 		d.mu.Lock()
 		delete(d.jobs, id)
 		if err != nil {
@@ -297,10 +322,6 @@ func (d *Dispatcher) launch(e *entry) {
 		} else {
 			delete(d.parked, id)
 		}
-		d.mu.Unlock()
-		d.poke()
-		a.strays.Wait() // a step that does not stop keeps its place, so there are never more goroutines than workers
-		d.mu.Lock()
 		d.busy--
 		d.mu.Unlock()
 		d.poke()
@@ -403,21 +424,21 @@ func (d *Dispatcher) Resolve(ctx context.Context, id string, envelope any, effec
 // until they gave their leases back. A step that ignores that is an error: its lease ends by itself after this process.
 func (d *Dispatcher) Stop(ctx context.Context) error {
 	d.once.Do(func() { close(d.stop) })
-	if d.ctx == nil {
+	d.life.Lock()
+	end := d.end
+	d.life.Unlock()
+	if end == nil {
 		return nil
 	}
-	<-d.done
-	idle := make(chan struct{})
-	go func() { d.work.Wait(); close(idle) }()
 	select {
-	case <-idle:
-		d.end(nil)
+	case <-d.done:
+		end(nil)
 		return nil
 	case <-ctx.Done():
 	}
-	d.end(wire.Fail(wire.Unavailable, "dispatcher_stopped"))
+	end(wire.Fail(wire.Unavailable, "dispatcher_stopped"))
 	select {
-	case <-idle:
+	case <-d.done:
 		return nil
 	case <-time.After(5 * time.Second):
 		return wire.Fail(wire.Unavailable, "steps_still_running")

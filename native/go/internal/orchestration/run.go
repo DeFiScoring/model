@@ -107,12 +107,13 @@ type Outcome struct {
 
 type attempt struct {
 	Run
-	gate   gate
-	number int64
-	token  int64
-	epoch  int64
-	trace  string
-	strays sync.WaitGroup // steps that did not return when they had to stop
+	gate         gate
+	number       int64
+	token        int64
+	epoch        int64
+	trace        string
+	strays       sync.WaitGroup // steps that did not return when they had to stop
+	leaseCleanup chan struct{}  // a lost lease is returned after any late step exits
 
 	mu      sync.Mutex
 	session bridge.Session
@@ -130,6 +131,13 @@ func (a *attempt) setWriteLease(l bridge.WriteLease) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.right = l
+}
+
+func (a *attempt) waitForCleanup() {
+	a.strays.Wait()
+	if a.leaseCleanup != nil {
+		<-a.leaseCleanup
+	}
 }
 
 // RunTask runs one write task: deterministic tools, one writer and two separate reviewers. It decides order, identity and what
@@ -261,7 +269,7 @@ func (a *attempt) work(ctx context.Context, st Status) error {
 	held, lose := context.WithCancelCause(always)
 	defer lose(nil)
 	stopBeat := func() {}
-	err := a.acquireRight(ctx, st)
+	err := a.acquireRight(ctx, st, from)
 	if err == nil {
 		stopBeat = a.beat(held, lose, from)
 		err = a.produce(ctx, held, st.Task, stopBeat)
@@ -271,8 +279,20 @@ func (a *attempt) work(ctx context.Context, st Status) error {
 	if lost {
 		err = stopCause(held)
 	}
-	if l := a.writeLease(); l.Token != 0 && !lost { // a lost lease is not ours, and its step can still run
-		_ = a.noted("release_right", func() error { return a.gate.release(always, l) })
+	if l := a.writeLease(); l.Token != 0 {
+		release := func() { _ = a.noted("release_right", func() error { return a.gate.release(always, l) }) }
+		if lost {
+			// The store or authority may already have revoked its lease. The authority only releases the exact old token.
+			// A step can still be unwinding, so wait in the background without admitting more work into its reservation.
+			a.leaseCleanup = make(chan struct{})
+			go func() {
+				defer close(a.leaseCleanup)
+				a.strays.Wait()
+				release()
+			}()
+		} else {
+			release()
+		}
 	}
 	// A failed attempt gives the lease back. After a loss there is nothing to give back in most cases. When the authority took the
 	// right away while the store still counts the lease, that one ends by itself, because the step can still run.
@@ -315,13 +335,36 @@ func (a *attempt) lease(ctx context.Context) (from time.Time, err error) {
 	return from, err
 }
 
-// acquireRight takes the write lease of the authority. The one in the store can only be stricter.
-func (a *attempt) acquireRight(ctx context.Context, st Status) error {
+// acquireRight takes the write lease of the authority. A canceled task can still be returning its authority lease
+// after its store lease ends. Wait for that contention inside this attempt, bounded by the wait and store lease.
+func (a *attempt) acquireRight(ctx context.Context, st Status, from time.Time) error {
 	if st.Task.Mode != Write {
 		return nil
 	}
 	return a.noted("acquire_right", func() error {
-		l, err := a.gate.acquire(ctx, bridge.LeaseRequest{Session: a.session, Worktree: a.Worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: a.TTL.Milliseconds()})
+		want := bridge.LeaseRequest{Session: a.session, Worktree: a.Worktree, BaseSHA: st.Task.Target.BaseSHA, TTLMS: a.TTL.Milliseconds()}
+		deadline := time.Now().Add(a.Wait)
+		if expires := from.Add(a.TTL); expires.Before(deadline) {
+			deadline = expires
+		}
+		l, err := a.gate.acquire(ctx, want)
+		for looks := int64(0); a.Wait > 0 && time.Now().Before(deadline); looks++ {
+			if code := wire.CodeOf(err); code != "lease_not_current" && code != "worktree_has_a_writer" {
+				break
+			}
+			until, cancel := context.WithDeadline(ctx, deadline)
+			if !nap(until, pause(0, looks), nil) {
+				cancel()
+				break
+			}
+			if err = a.Store.Covers(until, a.ID, a.Worktree, a.Actor.ID, a.token, a.Clock()); err == nil {
+				l, err = a.gate.acquire(until, want)
+			} else {
+				cancel()
+				break
+			}
+			cancel()
+		}
 		a.setWriteLease(l)
 		return err
 	})
