@@ -2,7 +2,7 @@
 
 import functools
 
-from dsi_eval.core.canonical import digest, seal
+from dsi_eval.core.canonical import digest, order, seal
 from dsi_eval.portfolio import conduct as c
 from dsi_eval.portfolio.capabilities import load, register_digest
 from dsi_eval.portfolio.conduct_cases import make
@@ -27,7 +27,12 @@ def register(**over):
 
 
 def identity(name, **over):
-    return {**{k: {"id": f"{name}-{k}", "digest": digest([name, k])} for k in IDENTITY}, "adapter": {"none": "no adapter"}, **over}
+    return {
+        **{k: {"id": f"{name}-{k}", "digest": digest([name, k])} for k in IDENTITY},
+        "adapter": {"none": "no adapter"},
+        "corpus": {"id": "synthetic-corpus", "digest": digest("unrelated")},
+        **over,
+    }
 
 
 def rights(**over):
@@ -55,6 +60,7 @@ def plan(**over):
     r = over.pop("register", None) or register()
     body = {
         "capability": "protocol-intelligence", "register_digest": register_digest(r), "arms": ARMS, "budget": BUDGET, "cases": cases(), "split": "heldout",
+        "task_kind": "protocol_intelligence", "specialist_role": "protocol-specialist",
         "seed_commitment": None, "repeats": 2, "bootstrap_seed": "s", "parties": PARTIES, "registered_at": REGISTERED,
     }  # fmt: skip
     return register_plan({**body, **over})
@@ -95,8 +101,16 @@ def clean_scan(p):
     from dsi_eval.protocol.contamination import partition_digest
 
     ids = sorted(c["id"] for c in p["cases"])
-    base = scan(cases=[protocol_case("dev-1", "development")], corpora=[{"id": "x", "text": "unrelated"}], scanned_by="custodian-a")
-    checked = {**base["checked"], "protected_ids": ids, "answer_ids": ids, "protected_partition": partition_digest(p["cases"]), "without_canary": []}
+    base = scan(cases=[protocol_case("dev-1", "development")], corpora=[{"id": "x", "text": "unrelated"}], scanned_by="custodian-a", scanned_at=p["registered_at"])
+    case_contents = [[c["id"], c["content_digest"]] for c in sorted(p["cases"], key=lambda c: order(c["id"]))]
+    checked = {
+        **base["checked"],
+        "protected_ids": ids,
+        "answer_ids": ids,
+        "protected_partition": partition_digest(p["cases"]),
+        "protected_digest": digest(case_contents),
+        "without_canary": [],
+    }
     return seal({**base, "clean": True, "findings": [], "checked": checked}), base["checked"]["development_digest"]
 
 

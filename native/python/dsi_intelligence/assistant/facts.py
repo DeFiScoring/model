@@ -125,7 +125,9 @@ class RepositoryFacts:
             return self._values_answer(targets, q["unknown"], gaps)
         if not targets:
             return self._collect(workflow, [], [], gaps, reason="name_not_in_index")
-        vague = next((t for t in targets if t["kind"] == "symbol" and len(t["matches"]) > _MAX_DEFINITIONS), None)
+        vague = next((t for t in targets if t["kind"] == "symbol" and (
+            len(t["matches"]) > _MAX_DEFINITIONS or (len(t["matches"]) > 1 and any(s["path"].endswith(".go") for s in t["matches"]))
+        )), None)
         if vague and workflow != "definition":
             return self._collect(workflow, targets, _definitions(vague), [*gaps, "ambiguous_name"], answers=False, reason="ambiguous_name")
         nodes = _Nodes(targets)

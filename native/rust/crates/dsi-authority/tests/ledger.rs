@@ -405,7 +405,15 @@ fn a_decision_that_others_rely_on_ends_with_its_reviewer_its_key_itself_or_a_sto
 // ------------------------------------------------------------------ operations
 fn ask(name: &str) -> Request {
     let o = dsi_policy::trust::rule(name).unwrap();
-    Request { operation: name.into(), audience: o.audience.into(), subject_kind: o.subjects[0].into(), subject_digest: d("same"), ..request() }
+    let subject = d("same");
+    let mut r =
+        Request { operation: name.into(), audience: o.audience.into(), subject_kind: o.subjects[0].into(), subject_digest: subject.clone(), ..request() };
+    if let Some(purpose) = dsi_policy::trust::model_purpose(name) {
+        r.purpose = purpose.into();
+        r.input_digest = subject;
+        r.patch_digest = None;
+    }
+    r
 }
 fn how(name: &str) -> By {
     let o = dsi_policy::trust::rule(name).unwrap();
@@ -428,7 +436,7 @@ fn a_signature_for_one_operation_never_counts_for_another() {
             }
         }
     }
-    assert_eq!(tried, 2 * 30 * 29);
+    assert_eq!(tried, 2 * OPERATIONS.len() * (OPERATIONS.len() - 1));
 }
 
 #[test]

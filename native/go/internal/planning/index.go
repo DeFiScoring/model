@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	codeindex "github.com/DeFiScoring/model/native/go/internal/index"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -15,10 +16,14 @@ type Index struct {
 	Repo   string `json:"repo"`
 	Commit string `json:"commit"`
 	Files  map[string]struct {
-		Role *string `json:"role"`
+		Blob  string  `json:"blob"`
+		Bytes int64   `json:"bytes"`
+		Role  *string `json:"role"`
 	} `json:"files"`
-	Symbols []Symbol    `json:"symbols"`
-	Edges   []IndexEdge `json:"edges"`
+	Symbols   []Symbol                `json:"symbols"`
+	Edges     []IndexEdge             `json:"edges"`
+	Extractor codeindex.ExtractorInfo `json:"extractor"`
+	Excluded  []codeindex.Excluded    `json:"excluded"`
 }
 
 // ByteSpan is a span of the code index. It counts bytes.
@@ -89,6 +94,9 @@ func ReadIndex(file string) (*Index, error) {
 	}
 	if _, err := wire.Parse([]byte(body)); err != nil || json.Unmarshal([]byte(body), &doc) != nil || doc.Index == nil {
 		return nil, wire.Fail(wire.Usage, "bad_index")
+	}
+	if doc.Index.Extractor != codeindex.Extractor {
+		return nil, wire.Fail(wire.Drift, "index_not_reusable", "rebuild the index with the current extractor")
 	}
 	return doc.Index, nil
 }

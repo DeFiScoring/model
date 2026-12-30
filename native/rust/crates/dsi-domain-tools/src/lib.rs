@@ -9,4 +9,5 @@ pub mod call;
 pub mod catalog;
 pub mod command;
 mod methods;
+pub mod proxy_replay;
 pub mod service;

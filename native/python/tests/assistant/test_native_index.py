@@ -1,4 +1,4 @@
-"""Reads an index of the Go program that holds Python and Rust. The Go tests check that the program still writes exactly this file."""
+"""Reads a native index of Go, Python and Rust. The Go tests pin the exact bytes of the index fixture."""
 
 from __future__ import annotations
 
@@ -12,15 +12,18 @@ from conftest import Repo
 
 from dsi_intelligence.assistant.ask import ask
 from dsi_intelligence.assistant.code_index import impact, load_index
+from dsi_intelligence.assistant.evidence import citation_problem
 from dsi_intelligence.assistant.facts import create_repository_facts
 from dsi_intelligence.core.canonical import sha256
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.git import read_blobs
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 from dsi_intelligence.retrieval.code_pool import code_pool
 
-RECORDED = Path(__file__).resolve().parents[3] / "go/internal/index/testdata/interop.v4.json"
+RECORDED = Path(__file__).resolve().parents[3] / "go/internal/index/testdata/interop.v5.json"
 NAME = "example/app"
 GATE, RISK = "native/app/app/core/gate.py", "native/rust/crates/dsi-fin/src/risk.rs"
+WORKER, WORKER_TEST = "queue/worker.go", "queue/demo_test.go"
 
 
 class _NoSearch:
@@ -56,8 +59,10 @@ class Revisions:
         a = run(ask(q, source=_NoSearch(), facts=facts, infer=never, ctx=ctx()))
         for e in a["evidence"]:
             for c in e["citations"]:
-                data = self.repo.git("show", f"{c['commit']}:{c['path']}").encode() + b"\n"
-                assert c["blob"] == self.repo.git("rev-parse", f"{c['commit']}:{c['path']}") and 0 < c["start_line"] <= c["end_line"] <= data.count(b"\n")
+                data = read_blobs(self.repo.dir, [c["blob"]])[c["blob"]]
+                snippet = data[c["start_byte"] : c["end_byte"]]
+                assert c["commit"] == self.commits[i] and sha256(snippet) == c["span_sha256"]
+                assert citation_problem(self.repo.dir, c, snippet.decode("utf-8")) is None
         return a
 
 
@@ -93,15 +98,34 @@ def test_a_renamed_symbol_is_known_by_its_own_name_at_each_revision(revisions: R
     assert "`main` in native/rust/crates/dsi-cli/src/start.rs" in texts(revisions.ask(1, "What calls `healthy`?"))
 
 
+def test_go_method_reaches_an_external_test_and_moves_to_its_pinned_path(revisions: Revisions) -> None:
+    index = revisions.index(0)
+    [symbol] = [s for s in index["symbols"] if s["path"] == WORKER and s["name"] == "Worker.Run"]
+    data = read_blobs(revisions.repo.dir, [index["files"][WORKER]["blob"]])[index["files"][WORKER]["blob"]]
+    start, end = symbol["span"]["start"], symbol["span"]["end"]
+    assert b"Caf\xc3\xa9\r\n" in data and data[start:end] == b"func (*Worker) Run() { finish() }"
+    assert WORKER in texts(revisions.ask(0, "Where is `Worker.Run` defined?"))
+    ambiguous = revisions.ask(0, "Which tests cover `Worker.Run`?")
+    assert ambiguous["status"] == "abstained" and "other/worker.go" in texts(ambiguous)
+    tests = revisions.ask(0, f"Which tests cover Worker.Run in `{WORKER}`?")
+    assert WORKER_TEST in texts(tests) and "TestWorker" in texts(tests)
+    assert {node["node"]["path"] for node in impact(index, [f"{WORKER}#Worker.Run"])} >= {WORKER_TEST}
+    assert WORKER not in revisions.index(1)["files"]
+    assert "queue/renamed.go" in texts(revisions.ask(1, "Where is `Worker.Run` defined?"))
+    assert revisions.ask(1, f"Where is `Worker.Run` defined in `{WORKER}`?")["status"] == "abstained"
+
+
 def test_passages_of_python_and_rust_are_cut_at_definitions_and_hold_no_evaluation_content(revisions: Revisions) -> None:
     index = revisions.index(0)
-    git = revisions.repo.git
-    contents = {p: git("cat-file", "blob", f["blob"]).encode() + b"\n" * (f["bytes"] > 0) for p, f in index["files"].items()}
-    pool = code_pool(index=index, read=lambda paths: {p: contents[p][: index["files"][p]["bytes"]] for p in paths}, max_bytes=200)
+    blobs = read_blobs(revisions.repo.dir, [f["blob"] for f in index["files"].values()])
+    contents = {p: blobs[f["blob"]] for p, f in index["files"].items()}
+    pool = code_pool(index=index, read=lambda paths: {p: contents[p] for p in paths}, max_bytes=200)
     chunks = pool.chunks()
     assert {"Gate", "open_gate"} <= {s for c in chunks if c["citation"]["path"] == GATE for s in c["symbols"]}
     assert "health" in {s for c in chunks if c["citation"]["path"] == RISK for s in c["symbols"]}
-    assert not pool.skipped and all("secret_case" not in c["text"] and "/evals/" not in c["citation"]["path"] for c in chunks)
+    assert "Worker.Run" in {s for c in chunks if c["citation"]["path"] == WORKER for s in c["symbols"]}
+    assert not pool.skipped and all(
+        "secret_case" not in c["text"] and "HeldOut" not in c["text"] and "/evals/" not in c["citation"]["path"] for c in chunks)
     for c in chunks:
         cited = c["citation"]
         assert sha256(contents[cited["path"]][cited["start_byte"] : cited["end_byte"]]) == cited["span_sha256"]
@@ -109,7 +133,7 @@ def test_passages_of_python_and_rust_are_cut_at_definitions_and_hold_no_evaluati
 
 def test_an_index_of_the_version_before_is_refused(revisions: Revisions) -> None:
     index = revisions.index(0)
-    index["extractor"]["version"] = "3"
+    index["extractor"]["version"] = "4"
     revisions.store({"index": index, "facts": {}, "digest": "", "facts_digest": ""})
     with pytest.raises(DsiError) as e:
         revisions.index(0)

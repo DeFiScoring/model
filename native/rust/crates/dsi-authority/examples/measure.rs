@@ -5,7 +5,8 @@
 mod common;
 use common::{ANALYST, H, all_tools, usage};
 use dsi_authority::broker::{Approvals, Broker};
-use dsi_authority::store::{Authority, NORMAL, system_clock};
+use dsi_authority::ledger::Act;
+use dsi_authority::store::{ANCHOR_FILE, Authority, NORMAL, system_clock};
 use dsi_policy::policy::Policy;
 use dsi_policy::principals::Principals;
 use serde_json::{Value, json};
@@ -31,7 +32,50 @@ fn flow(b: &Broker, r: &Value) {
     assert!(b.redeem(&g, r).allowed() && b.check(&g).is_none());
     assert!(b.settle(&g, &usage(0, 0, 0, 0)).allowed());
 }
+
+fn model_decisions() {
+    let w = common::W::new();
+    let anchor = rusqlite::Connection::open_with_flags(w.dirs.anchor.join(ANCHOR_FILE), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let count = || anchor.query_row("SELECT count(*) FROM operations", [], |row| row.get::<_, i64>(0)).unwrap();
+    let before = count();
+    for (operation, purpose) in [("model_admit", "local_trial"), ("model_qualify", "specialist_qualification")] {
+        let requests: Vec<_> = (0..12)
+            .map(|i| {
+                let subject = common::d(&format!("{operation}.{i}"));
+                let r = dsi_policy::decision::Request {
+                    operation: operation.into(),
+                    audience: "models".into(),
+                    purpose: purpose.into(),
+                    input_digest: subject.clone(),
+                    subject_digest: subject,
+                    patch_digest: None,
+                    ..common::request()
+                };
+                let e = w.approve(&r);
+                (r, e)
+            })
+            .collect();
+        let timings = requests.iter().map(|(r, e)| {
+            let mut effect = common::act(|act: &Act| {
+                act.confirm()?;
+                Ok(json!({"synthetic": true}))
+            });
+            effect.asks = true;
+            let t = Instant::now();
+            assert_eq!(w.run(e, r, &mut effect), "done");
+            t.elapsed()
+        });
+        println!("{operation}: {}", spread(timings.collect()));
+    }
+    assert_eq!(count() - before, 24);
+    println!("completed operations: {before} -> {}", count());
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("models") {
+        model_decisions();
+        return;
+    }
     let now = system_clock()().unwrap();
     let h = H::at(now);
     let b = h.broker();
