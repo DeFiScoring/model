@@ -32,6 +32,8 @@ The specialist binds each assurance sentence to one result and its exact `state`
 
 The anomaly and availability protocols are separate producers. Preserve canonical block identity, effective and observed clocks, source origins, and any disputes when sharing a monitoring observation. Use `observed` or `inferred` for unverified incident evidence. Only a separately reviewed record may carry `confirmed`. Neither source count nor a provider-outage label establishes a chain incident. An admission system must supply withdrawals and the exact offline replay prefix at the knowledge cutoff. [Existing anomaly evidence boundary](availability.md)
 
+An isolated rehearsal of the timeline and handover from `54b8cc0238d63ff6f3ba4a30668a711709ade679` passed 26 tests with the installed Rust tools. A downstream handover that uses assurance as positive evidence should check `complete_within_scope` explicitly. A successful calculation can still report a withheld, unverified or review-required claim. [PR #397](https://github.com/DeFiScoring/model/pull/397)
+
 ## Reproduction
 
 Run the locked checks from `native/rust`:
@@ -51,6 +53,35 @@ export DSI_DOMAIN_TOOLS_BIN="$PWD/../rust/target/release/dsi-domain-tools"
 PYTHONPATH="$PWD:$PWD/tests" python -m pytest -q tests/specialists/profiles tests/specialists/scenarios
 ```
 
-The [47 frozen legacy register jobs](vectors/assurance.v1.jsonl) retain their bytes. The [added standing vectors](vectors/assurance-standing.v1.jsonl) specify the expected answers, times and causes for the two unconfirmed incident paths and a contradictory beacon chain. The legacy output format and process protocol are preserved. Older readers must use the completeness result before drawing an assurance conclusion.
+The [47 frozen legacy register jobs](vectors/assurance.v1.jsonl) retain their bytes. The [added standing vectors](vectors/assurance-standing.v1.jsonl) specify the expected answers, times and causes for the two unconfirmed incident paths and a contradictory beacon chain. The legacy output format and process protocol are preserved. Older readers must use the completeness result before drawing an assurance conclusion. The locked Rust run passed 120 tests. The Python specialist, scenario and domain-tool run passed 196 tests. Both had zero failures and zero skips. All 46 focused legacy assurance checks passed.
+
+## Replay measurements
+
+Linux release builds used Rust 1.97.0 and a four-core quota while other checks shared the host. For each register size, the base and candidate read the same generated input. The first size was also replayed in a fresh candidate process. The register keeps every accepted revision, and these measurements include the in-memory input. A restart needs the source records. This measurement is independent of anomaly checkpoint recovery.
+
+```bash
+target/release/examples/assurance_load generate 8334 22 > register-100008.jsonl
+target/release/examples/assurance_load generate 16668 22 > register-200016.jsonl
+target/release/examples/assurance_load run < register-100008.jsonl
+target/release/examples/assurance_load run < register-200016.jsonl
+target/release/examples/assurance_load graph 1000
+target/release/examples/assurance_load graph 2000
+target/release/examples/assurance_load graph 4000
+```
+
+| Register records | Base / candidate insert rate per second | Candidate evaluation p50 / p95 | Base / candidate elapsed | Peak RSS |
+|---|---:|---:|---:|---:|
+| 100,008 | 33,256 / 25,162 | 0.76 / 5.69 ms | 56.16 / 58.99 s | 555 MiB |
+| 200,016 | 27,368 / 20,581 | 0.86 / 4.70 ms | 106.25 / 112.06 s | 1,111 MiB |
+
+The candidate refused a malformed record per insert with p95 of 0.62 µs and 0.71 µs at the two sizes. Its fresh-process replay of 100,008 records took 56.14 s. The input files had SHA-256 `7293fa32c0afef63baa380ee8823d3180f5b49605a19bee82c8e748cecb1d8cb` and `078b9856f2eca2a2c23f04e599172065911b4f00715046cba4b07fa0a6c41009`. The recorded result digests for the two sizes were `c7536de713ddb36d151eda6d68fa3f362fc8c490a7f52ddce0dadf9c09be8c5b` and `974d5c2761bc285ca3aa1ea725ffaacfadcbc74d578d97baa377a0dbe6235caf` on both revisions. The fresh-process replay produced the first digest again.
+
+| Graph dependencies | Base projection p50 / p95 | Candidate projection p50 / p95 | Candidate peak RSS |
+|---|---:|---:|---:|
+| 1,000 | 2.41 / 13.10 ms | 1.97 / 8.29 ms | 9.1 MiB |
+| 2,000 | 6.83 / 35.58 ms | 7.46 / 29.77 ms | 16.7 MiB |
+| 4,000 | 15.48 / 82.99 ms | 21.90 / 106.94 ms | 31.0 MiB |
+
+The fixed graph runs each test 200 projections and assert exact review and withdrawal counts. Both register runs took longer on the candidate, and the 4,000-dependency projection was slower in this sample. The shared host makes these timings unsuitable for a capacity estimate. The paired measurement file has SHA-256 `32647fbe5cff86d16bcc5867a365d670b72013db4c4091adb421d402f8d656b7`.
 
 The interpreter has no network transport. Real capture admission, authorization for actual research sources, and independently reviewed findings remain separate gates. Roll back by reverting this change and resuming from the last reviewed register and replay manifest. A caller that sends the new confidence values or withdrawal field must also revert its producer before using the older binaries.
