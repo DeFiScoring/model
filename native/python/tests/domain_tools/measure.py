@@ -13,8 +13,11 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from resource import RUSAGE_CHILDREN, getrusage
 
-from domain_tools.world import World, question
+from domain_tools.world import WHO, World, question
+
+from dsi_intelligence.domain_tools import connect
 
 SWAP = {"amount_in": "1000000000000000000", "reserve_in": "811131000000000213000", "reserve_out": "526459000000000000"}
 
@@ -33,9 +36,12 @@ def row(name: str, ms: list[float], calls: int, wall_ms: float) -> None:
 def main() -> None:
     print("message | messages | median ms | p95 ms | calculations/s")
     with tempfile.TemporaryDirectory() as d:
-        tools, q = World(Path(d)).connect(), question("liquidity.constant_product", SWAP)
-        ms = [timed(tools.methods) for _ in range(100)]
-        row("start and catalogue, no authority decision", ms, 0, sum(ms))
+        world = World(Path(d))
+        file, q = world.file(), question("liquidity.constant_product", SWAP)
+        ms = [timed(lambda: connect(file, role=WHO["role"]).methods()) for _ in range(20)]
+        row("fresh client and catalogue", ms, 0, sum(ms))
+        tools = connect(file, role=WHO["role"])
+        tools.methods()
         for n in (1, 2, 32, 64):
             ms = [timed(lambda n=n: tools.calculate_all([q] * n, classification="public")) for _ in range(50)]
             row(f"{n} calculations", ms, n * 50, sum(ms))
@@ -44,6 +50,7 @@ def main() -> None:
                 t = time.perf_counter()
                 ms = list(pool.map(lambda _: timed(lambda: tools.calculate(q, classification="public")), range(100)))
                 row(f"1 calculation, {clients} clients at once", ms, 100, (time.perf_counter() - t) * 1000)
+        print(f"Peak RSS of a child process on Linux: {getrusage(RUSAGE_CHILDREN).ru_maxrss / 1024:.1f} MiB")
 
 
 if __name__ == "__main__":

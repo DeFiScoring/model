@@ -31,6 +31,12 @@ Every field has to be there. `null` is allowed where the table says so. An unkno
 
 Amounts, prices and fractions are text, such as `"100"`, `"0.05"` or `"3/2"`. A JSON number has to be a whole one that every language keeps. Anything else is `number_not_exact`.
 
+### Explicit bindings in version 2
+
+`dsi.domain-call/2` retains the fields above and requires `binding`. The binding contains `units` from the exact method version, `engine` with the registered `version` and binary `digest`, and `deployment`. For an aggregate or scenario, set `deployment` to `null`. A deployment contains `id`, `chain_id`, `block` with `position` and `hash`, and `evidence_digest`. An observed evidence entry must match that digest, chain and block, and name the same `deployment_id`. When the method's input supplies a deployment ID or block, it must also agree. The caller supplies the deployment identity from admitted evidence.
+
+Rust validates the requested units and engine before producing a result. The `dsi.domain-receipt/2` receipt echoes the exact binding and retains the call, input, result and receipt digests. The process protocol stays at version 1, and valid version 1 domain calls retain their original canonical receipts.
+
 ## An answer
 
 | `state` | Meaning |
@@ -48,6 +54,7 @@ The receipt (`dsi.domain-receipt/1`) repeats what the result rests on: program v
 - Every message needs an open session and the operation `domain_calculate`. The tools file has to name this exact program: its version and the SHA-256 of its own file.
 - The roles are `defi-researcher`, `protocol-specialist`, `contract-assurance-analyst`, `quant-researcher` and `financial-mathematician`. The highest class of the input has to be inside the clearance of the role.
 - At most 64 questions in a message, 6 MiB of answers, and 2 minutes. An input is at most 1 MiB, and 4 MiB for the chain methods.
+- The service checks the serialized answer budget as each result arrives. A batch that exceeds the budget returns a typed error.
 - In a look-through and in a dependency graph every name can come back once for each thing behind it. When that could be more than 6 MiB, the question is refused before it is calculated (`too_many_combinations`).
 - A running calculation asks the authority every 50 ms. A halt, a withdrawn session, the deadline, or a caller that is gone ends it. The program then refuses further calculations until it is started again, because a thread cannot be stopped from outside.
 

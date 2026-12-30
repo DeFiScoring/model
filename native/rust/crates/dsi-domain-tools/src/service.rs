@@ -11,7 +11,7 @@ use dsi_policy::policy::Policy;
 use dsi_policy::shapes::has_exact_keys;
 use serde_json::{Value, json};
 use std::cell::Cell;
-use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -106,14 +106,11 @@ impl<'a> Service<'a> {
         }
         let (grant, record) = self.permitted(v, &inputs, bytes + MAX_ANSWER_BYTES, wall)?;
         let out = self.run(calls, &grant, started + Duration::from_millis(wall));
-        let made = out.as_ref().ok().map_or(Ok(MAX_ANSWER_BYTES), size)?;
+        let made = out.as_ref().map_or(MAX_ANSWER_BYTES, |(_, bytes)| *bytes);
         let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(wall).min(wall);
         // If this is refused, the reservation stays, which is the stricter side.
         let _ = self.broker.settle(&grant.grant_id, &json!({ "calls": 1, "bytes": bytes + made, "tokens": 0, "wall_ms": spent }));
-        let answers = out?;
-        if made > MAX_ANSWER_BYTES {
-            return fail(Kind::Unavailable, "answer_too_large");
-        }
+        let (answers, _) = out?;
         Ok(json!({ "answers": answers, "authority": { "operation": OPERATION, "decision": record, "policy_digest": self.broker.policy_digest() } }))
     }
 
@@ -138,8 +135,8 @@ impl<'a> Service<'a> {
     }
 
     /// The calculation has its own thread, so that a deadline, a stop or a withdrawal ends the wait for it.
-    fn run(&self, calls: &[Value], grant: &Grant, until: Instant) -> Result<Value> {
-        let (send, receive) = channel();
+    fn run(&self, calls: &[Value], grant: &Grant, until: Instant) -> Result<(Value, usize)> {
+        let (send, receive) = sync_channel(0);
         let (list, build) = (calls.to_vec(), self.build.clone());
         let work = move || {
             for raw in &list {
@@ -152,29 +149,44 @@ impl<'a> Service<'a> {
         let thread = thread::Builder::new().stack_size(STACK).spawn(work).map_err(|_| DsiError::new(Kind::Unavailable, "thread_not_started"))?;
         self.busy.set(true);
         let mut answers = vec![];
+        let mut bytes = 2; // The surrounding brackets in canonical JSON.
         while answers.len() < calls.len() {
             match receive.recv_timeout(STEP.min(until.saturating_duration_since(Instant::now()))) {
-                Ok(a) => answers.push(a),
+                Ok(a) => {
+                    bytes += usize::from(!answers.is_empty()) + size(&a)?;
+                    if bytes > MAX_ANSWER_BYTES {
+                        return fail(Kind::Unavailable, "answer_too_large");
+                    }
+                    answers.push(a);
+                }
                 Err(RecvTimeoutError::Disconnected) => {
                     self.busy.set(false);
                     return fail(Kind::Internal, "calculation_failed");
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    if Instant::now() >= until {
-                        return fail(Kind::Unavailable, "deadline_exceeded");
-                    }
-                    if (self.alone)() {
-                        return fail(Kind::Unavailable, "caller_gone");
-                    }
+                    self.waiting(until)?;
                     self.still_allowed(grant)?;
+                    continue;
                 }
             }
+            self.waiting(until)?;
         }
-        let _ = thread.join();
+        let joined = thread.join();
         self.busy.set(false);
+        joined.map_err(|_| DsiError::new(Kind::Internal, "calculation_failed"))?;
         // A withdrawal during a short calculation counts too.
         self.still_allowed(grant)?;
-        Ok(Value::Array(answers))
+        self.waiting(until)?;
+        Ok((Value::Array(answers), bytes))
+    }
+    fn waiting(&self, until: Instant) -> Result<()> {
+        if Instant::now() >= until {
+            fail(Kind::Unavailable, "deadline_exceeded")
+        } else if (self.alone)() {
+            fail(Kind::Unavailable, "caller_gone")
+        } else {
+            Ok(())
+        }
     }
     fn still_allowed(&self, grant: &Grant) -> Result<()> {
         self.broker.check(&grant.grant_id).map_or(Ok(()), |code| fail(Kind::Refused, code))
