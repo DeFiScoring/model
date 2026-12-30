@@ -12,10 +12,13 @@ import pytest
 from inference.test_local import gone
 from inference.trials.trial_support import PROGRAM as TRIAL_PROGRAM
 from inference.trials.trial_support import Bench
-from model_registry.registry_support import file_of
+from model_registry.registry_support import AUTHORS, context_for, file_of
 from workflows.test_domain import GAVE, Client, Domain
 
 from dsi_intelligence.core.canonical import digest
+from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.times import iso
+from dsi_intelligence.model_registry.decisions import ModelDecisions
 from dsi_intelligence.model_registry.registry import Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
 from dsi_intelligence.workflows import bundle, candidate, running
@@ -32,6 +35,23 @@ def workflow_answer(text):
 PROGRAM = (TRIAL_PROGRAM.replace(b"def answer(c, body):", ANSWER.encode() + b"def answer(c, body):")
            .replace(b"if text in ANSWERS:", b"if True:")
            .replace(b"json.dumps(ANSWERS[text])", b"json.dumps(workflow_answer(text))"))
+
+
+def sign_qualification(bench, *, decision_time, expires_at, task=TASK):
+    """Sign both capability receipts for this fixture's exact specialist and artifact."""
+    shelf = bench.shelf
+    receipts = [shelf.receipt(capability=capability, measured_at=iso(decision_time - 1_000), expires_at=iso(expires_at + 1_000))
+                for capability in ("financial-reasoning", "deterministic-tools")]
+    statement = shelf.qualification(task_kind=task, issued_at=iso(decision_time), expires_at=iso(expires_at),
+                                    max_context_tokens=4096, evidence=[digest(r) for r in receipts])
+    decisions = ModelDecisions(bench.world.service)
+    context = context_for("qualification")
+    request = decisions.request_for("qualification", statement, context, AUTHORS, receipts=receipts)
+    signed = bench.world.approve(request, statement={"authors": AUTHORS})
+    recorded = decisions.record("qualification", statement, signed, context, AUTHORS, receipts=receipts)
+    assert recorded["status"] == "done"
+    shelf.qualifications.append({"statement": statement, "request": recorded["request"], "receipts": receipts})
+    return statement
 
 
 @pytest.fixture
@@ -51,8 +71,7 @@ def ready(repo, tmp_path, monkeypatch):
         "tasks": [TASK, "triage"], "runtime": digest(shelf.runtime),
     })
     bench.admit()
-    statement = shelf.qualification(task_kind=TASK, issued_at="2020-01-01T00:00:00Z", expires_at="2099-01-01T00:00:00Z", max_context_tokens=4096)
-    shelf.sign(bench.world, "qualification", statement)
+    statement = sign_qualification(bench, decision_time=workflow.ch.time - 60_000, expires_at=workflow.ch.time + 60_000)
 
     # Exercise signed standing, task and scope against the local policy fixture. Real registry eligibility still rejects all synthetic candidates.
     qualification = Registry.qualification
@@ -138,7 +157,7 @@ def test_registered_workflow_binds_the_answer_to_the_served_candidate_and_replay
     ("expired", "candidate_not_qualified"),
 ])
 def test_registered_workflow_refuses_substitution_before_inference(ready, fault, reason):
-    _, bench, run, authority, qualification = ready
+    workflow, bench, run, authority, qualification = ready
     override = {}
     if fault == "profile":
         override["profile_digest"] = "0" * 64
@@ -155,8 +174,11 @@ def test_registered_workflow_refuses_substitution_before_inference(ready, fault,
         bench.shelf.withdrawn.append(digest(qualification))
     else:
         bench.shelf.qualifications.clear()
-        statement = bench.shelf.qualification(task_kind="triage") if fault == "unrelated" else {**qualification, "expires_at": "2021-01-01T00:00:00Z"}
-        bench.shelf.sign(bench.world, "qualification", statement)
+        if fault == "unrelated":
+            with pytest.raises(DsiError, match="unsupported_qualification_scope"):
+                sign_qualification(bench, decision_time=workflow.ch.time - 120_000, expires_at=workflow.ch.time + 60_000, task="protocol_intelligence")
+        else:
+            sign_qualification(bench, decision_time=workflow.ch.time - 120_000, expires_at=workflow.ch.time - 60_000)
     result = run(**override)
     assert result["report"]["reason"] == reason, (result["report"], result["err"])
     assert bench.lines("asked") == [] and bench.lines("pids") == []
@@ -169,3 +191,25 @@ def test_registered_cancellation_yields_one_terminal_receipt_and_ends_the_server
     assert result["report"]["status"] == "cancelled", (result["report"], result["err"])
     assert result["report"]["answer"] is None
     assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
+@pytest.mark.parametrize(("field", "reason"), [
+    ("parsed", "model_receipt_output_changed"),
+    ("artifact_profile", "model_receipt_identity_changed"),
+])
+def test_registered_replay_refuses_changed_receipt_fields(ready, field, reason):
+    workflow, bench, run, _, _ = ready
+    original = run()
+    assert original["report"]["status"] == "answered"
+    files = {k: v for k, v in original["files"].items() if k != bundle.MANIFEST}
+    recorded = json.loads(files["record.json"])
+    [call] = recorded["replies"]
+    if field == "parsed":
+        call["reply"]["json"]["uncertainty"] = ["substituted parsed content"]
+    else:
+        call["reply"]["run"]["workflow_candidate"]["parts"]["profile"] = "0" * 64
+    files["record.json"] = bundle.as_bytes(recorded)
+    altered = bundle.save(original["dir"].parent, files)
+    code, result = workflow.replay(altered)
+    assert (code, result["same"], result["reason"]) == (4, False, reason)
+    assert len(bench.lines("asked")) == 1

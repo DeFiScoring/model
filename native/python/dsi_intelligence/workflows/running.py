@@ -17,7 +17,7 @@ from ..assistant.ask import render
 from ..assistant.backend import create_backend
 from ..assistant.sources import open_sources, read_json
 from ..core.cancel import CancelToken
-from ..core.canonical import loads, pretty, sha256
+from ..core.canonical import digest, loads, pretty, sha256
 from ..core.errors import EXIT, fail
 from ..core.git import commit_time, resolve_commit
 from ..core.state import store_dir
@@ -30,9 +30,11 @@ from . import bundle
 from .calculation import AnomalyReplay
 from .candidate import SCHEMA as REGISTERED_BACKEND
 from .candidate import open_candidate
+from .cohort import HistoricalCohorts
+from .domain import REDACTED_REQUEST, DomainPrograms, check_domain_request, run_domain
+from .domain import REPORT as DOMAIN_REPORT
 from .domain import SCHEMA as DOMAIN
-from .domain import DomainPrograms, check_domain_request, run_domain
-from .flow import Parts, Replay, Tape, run_workflow
+from .flow import REPORT, Parts, Replay, Tape, run_workflow
 from .request import MAX_COHORT, check_request
 
 Json = dict[str, Any]
@@ -88,12 +90,21 @@ def _show(id: str, files: Mapping[str, bytes], io: Any, *, json: bool) -> int:
         io.out(f"{report['status']}: {report['reason']}\n{steps}")
         if report["answer"]:
             io.out(render(report["answer"]))
-        io.out(f"This is an unqualified development run on synthetic data. It authorizes nothing.\nbundle {id}\n")
+        kind = report["qualification"]["data"]
+        io.out(f"This is an unqualified development run on {kind} data. It authorizes nothing.\nbundle {id}\n")
     return EXIT[_EXIT[report["status"]]]
 
 
-async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str, str], clock: Callable[[], float], provider: Any) -> int:
+async def _run(
+    name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str, str], clock: Callable[[], float],
+    provider: Any, historical: HistoricalCohorts | None,
+) -> int:
     r = _checked(parse(_file(name, 1024 * 1024, "unreadable_request")), given)
+    private = r["schema"] == DOMAIN and r["input"]["data"] == "historical"
+    if private and historical is None:
+        fail("refused", "cohort_rights_not_checked")
+    if private and given.get("backend"):
+        fail("refused", "historical_backend_not_supported")
     cohort, root = _file(given["cohort"], MAX_COHORT, "unreadable_cohort"), store_dir("receipts", env) / "workflows"
     if given.get("authority") and not given.get("backend"):
         fail("usage", "authority_needs_a_backend")
@@ -115,11 +126,13 @@ async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str
         with suppress(RuntimeError, ValueError):
             for s in (signal.SIGINT, signal.SIGTERM):
                 loop.add_signal_handler(s, token.cancel)
-        go = run_domain if r["schema"] == DOMAIN else run_workflow
         sender = candidate or backend
         tape = Tape(lambda: iso(clock()), sender.infer if sender else None, candidate=candidate.pin if candidate else None,
                     confirm=candidate.confirm if candidate else None)
-        files = await go(r, cohort, parts=parts, tape=tape, signal=token)
+        if r["schema"] == DOMAIN:
+            files = await run_domain(r, cohort, parts=parts, tape=tape, signal=token, historical=historical)
+        else:
+            files = await run_workflow(r, cohort, parts=parts, tape=tape, signal=token)
     finally:
         with suppress(RuntimeError, ValueError):
             for s in (signal.SIGINT, signal.SIGTERM):
@@ -131,13 +144,35 @@ async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str
     return _show(bundle.save(root, files), files, io, json=bool(given.get("json")))
 
 
-async def _replay(id: str, given: Mapping[str, Any], io: Any, *, root: Path, env: Mapping[str, str], clock: Callable[[], float]) -> int:
+async def _replay(
+    id: str, given: Mapping[str, Any], io: Any, *, root: Path, env: Mapping[str, str], clock: Callable[[], float],
+    historical: HistoricalCohorts | None,
+) -> int:
     snapshot = bundle.read_selected(root, id, {"request.json", "record.json", "report.json", "cohort.json"})
     old = snapshot.files
-    r, tape = _checked(loads(old["request.json"]), given), Replay(loads(old["record.json"]))
-    if loads(old["report.json"])["status"] in ("cancelled", "failed"):
+    request, prior = parse(old["request.json"]), parse(old["report.json"])
+    if isinstance(request, dict) and request.get("schema") == REDACTED_REQUEST:
         fail("refused", "run_did_not_finish")
-    files = await (run_domain if r["schema"] == DOMAIN else run_workflow)(r, old["cohort.json"], parts=_parts(r, given, env=env, clock=clock), tape=tape)
+    r = _checked(request, given)
+    if not isinstance(prior, dict) or not isinstance(prior.get("status"), str) or prior["status"] not in _EXIT:
+        fail("drift", "report_malformed")
+    expected_schema = DOMAIN_REPORT if r["schema"] == DOMAIN else REPORT
+    if prior.get("schema") != expected_schema or prior.get("request") != digest(r):
+        fail("drift", "report_request_changed")
+    if prior["status"] in ("cancelled", "failed"):
+        fail("refused", "run_did_not_finish")
+    private = r["schema"] == DOMAIN and r["input"]["data"] == "historical"
+    if private and historical is None:
+        fail("refused", "cohort_rights_not_checked")
+    admission = prior.get("cohort_admission")
+    if private and not isinstance(admission, dict):
+        fail("refused", "cohort_admission_not_recorded")
+    tape = Replay(parse(old["record.json"]))
+    parts = _parts(r, given, env=env, clock=clock)
+    if r["schema"] == DOMAIN:
+        files = await run_domain(r, old["cohort.json"], parts=parts, tape=tape, historical=historical, expected_admission=admission if private else None)
+    else:
+        files = await run_workflow(r, old["cohort.json"], parts=parts, tape=tape)
     before = {name: entry["sha256"] for name, entry in snapshot.entries.items()}
     after = {name: sha256(value) for name, value in files.items()}
     report, differs = loads(files["report.json"]), sorted(n for n in before.keys() | after.keys() if before.get(n) != after.get(n))
@@ -146,17 +181,20 @@ async def _replay(id: str, given: Mapping[str, Any], io: Any, *, root: Path, env
         io.out(pretty(result))
     else:
         io.out(f"same report\nbundle {id}\n" if not differs else f"another report: {report['status']}, {report['reason']}\ndiffers: {', '.join(differs)}\n")
+    if private and report["cohort_admission"] is None:
+        return EXIT[_EXIT[report["status"]]]
     return EXIT["drift" if differs else "ok"]
 
 
 async def act(
-    action: str, name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str, str], clock: Callable[[], float], provider: Any = None,
+    action: str, name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str, str], clock: Callable[[], float],
+    provider: Any = None, historical: HistoricalCohorts | None = None,
 ) -> int:
     root = store_dir("receipts", env) / "workflows"
     if action == "run":
-        return await _run(name, given, io, env=env, clock=clock, provider=provider)
+        return await _run(name, given, io, env=env, clock=clock, provider=provider, historical=historical)
     if action == "replay":
-        return await _replay(name, given, io, root=root, env=env, clock=clock)
+        return await _replay(name, given, io, root=root, env=env, clock=clock, historical=historical)
     snapshot = bundle.read_selected(root, name, {"report.json"})
     report = loads(snapshot.files["report.json"])
     shown = {"bundle": name, "whole": True, "status": report["status"]}

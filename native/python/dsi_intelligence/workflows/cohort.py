@@ -151,6 +151,8 @@ class HistoricalCohorts:
         if any(m.get("correction_of") in ids and (utc_ms(m.get("known_at")) or cut + 1) <= cut for m in state.materials):
             refuse("cohort_corrected")
         permit = approve_use(manifest, checked, review.decision, at=at, built_by=review.built_by, authenticate=self.authenticate)
+        if permit.get("authenticated") is not True:
+            refuse("cohort_authority_required")
         return manifest, permit
 
     def resolve(self, request: Json, data: bytes, *, model: bool) -> Json:
@@ -161,8 +163,13 @@ class HistoricalCohorts:
         if request["input"]["sha256"] != sha256(data):
             refuse("cohort_changed")
         at = self.now()
-        state = self.current(at)
-        view = state.store.view(use="indexing", purpose="research", audience=ref["audience"])
+        try:
+            state = self.current(at)
+            if not isinstance(state, HistoricalState):
+                refuse("cohort_state_unavailable")
+            view = state.store.view(use="indexing", purpose="research", audience=ref["audience"])
+        except (OSError, ValueError):
+            refuse("cohort_state_unavailable")
         live, notice = view["release"], view["notice"]
         if live["generation"] < ref["generation"] or notice["sequence"] < ref["notice_sequence"]:
             refuse("cohort_generation_rollback")
