@@ -563,6 +563,41 @@ func TestRecordStoresAPrivateFileThatReplaysAlone(t *testing.T) {
 	}
 }
 
+func TestRecordDoesNotStoreARestrictedFileResponse(t *testing.T) {
+	t.Parallel()
+	const held = "services/fixtures/evaluation/fixture-secret.go"
+	for name, file := range map[string]obj{
+		"changed": {"filename": held, "patch": "synthetic evaluation fixture"},
+		"renamed": {"filename": "src/public.go", "previous_filename": held, "patch": "synthetic evaluation fixture"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := cli{t, t.TempDir()}
+			state := filepath.Join(c.dir, "state")
+			var out bytes.Buffer
+			w := mkWorld(pulls(mkPull(1, obj{"files": []any{file}})))
+			trip := serve(t, overHTTP(w, func(*http.Request) {}))
+			cmd := command{io: wire.IO{Out: &out, Env: func(k string) string {
+				if k == "DSI_HOME" {
+					return state
+				}
+				return ""
+			}}, trip: trip, now: fixed}
+			args := []string{"record", "--allow-network", "--request", c.request()}
+			_, err := cmd.run(context.Background(), args)
+			fails(t, "restricted response", err, "evaluation_files_in_recording")
+			var old Recorder
+			if _, err := collectFrom(old.Record(HTTP(HTTPOptions{Trip: trip, Now: fixed}), nil), ask(), Options{}); err != nil {
+				t.Fatal(err)
+			}
+			_, err = cmd.run(context.Background(), append(args, "--previous", c.file("prior.json", old.Recording())))
+			fails(t, "previous restricted response revalidated", err, "evaluation_files_in_recording")
+			if _, err := os.Stat(filepath.Join(state, "github")); !os.IsNotExist(err) || out.Len() != 0 {
+				t.Fatal("restricted response created recording output")
+			}
+		})
+	}
+}
+
 func TestTheCommandRefusesBadInput(t *testing.T) {
 	t.Parallel()
 	c := cli{t, t.TempDir()}
