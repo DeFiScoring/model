@@ -230,7 +230,8 @@ class Resources(unittest.TestCase):
             with self.subTest(change=change):
                 self.assertEqual(self.verdict(trial(1), trial(2, cpu={**cpu, **change})), ("defer", ["load_2:invalid:cpu"]))
         self.assertEqual(
-            self.verdict(trial(1, cpu=cpu), trial(2, cpu={**cpu, "visible_cpus": 2})), ("defer", ["mixed_cpu_capacity"]),
+            self.verdict(trial(1, cpu=cpu), trial(2, cpu={**cpu, "visible_cpus": 2})),
+            ("defer", ["mixed_cpu_capacity"]),
         )
 
     def test_limits_need_two_loads(self):

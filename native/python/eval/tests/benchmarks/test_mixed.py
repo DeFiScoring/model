@@ -40,8 +40,15 @@ def observation(work):
         "model_digest": digest("standin"),
     }
     return {
-        "result": result, "digest": digest(result), "process_peak_bytes": 4_000_000, "process_cpu_ms": 120, "visible_cpus": 4,
-        "worker_ms": 6600, "external_ms": 6700, "worker_sha256": digest("worker"), "runtime_sha256": digest("runtime"),
+        "result": result,
+        "digest": digest(result),
+        "process_peak_bytes": 4_000_000,
+        "process_cpu_ms": 120,
+        "visible_cpus": 4,
+        "worker_ms": 6600,
+        "external_ms": 6700,
+        "worker_sha256": digest("worker"),
+        "runtime_sha256": digest("runtime"),
     }
 
 

@@ -64,10 +64,7 @@ def cpu_quota(read: Callable[[str], str] = _text) -> tuple[int, int] | None:
         for folder in (path, *path.parents):
             if not folder.is_relative_to(base):
                 break
-            values = (
-                read(str(folder / "cpu.max")).split()
-                if v2 else [read(str(folder / f"cpu.cfs_{kind}_us")).strip() for kind in ("quota", "period")]
-            )
+            values = read(str(folder / "cpu.max")).split() if v2 else [read(str(folder / f"cpu.cfs_{kind}_us")).strip() for kind in ("quota", "period")]
             if limit := _quota(values):
                 quotas.append(limit)
     return min(quotas, key=lambda p: Fraction(*p), default=None)

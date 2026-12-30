@@ -207,7 +207,8 @@ def _refuse_row(a: Mapping[str, Any], b: Mapping[str, Any]) -> None:
             any(not whole(row.get(k)) or row[k] < 1 for k in ("planned", "completed", "load"))
             or any(not whole(row.get(k)) or row[k] != 0 for k in ("failed", "timeouts", "cancelled"))
             or any(not number(row.get(k)) or row[k] < 0 for k in _COMPARABLE[:-1])
-            or row["wall_ms_p50"] > row["wall_ms_p95"] or row["throughput_per_s"] <= 0
+            or row["wall_ms_p50"] > row["wall_ms_p95"]
+            or row["throughput_per_s"] <= 0
             or (row.get("peak_rss_bytes") is not None and (not whole(row["peak_rss_bytes"]) or row["peak_rss_bytes"] < 1))
         ):
             fail("refused", "impossible_measurement")

@@ -79,8 +79,10 @@ class NativeProcess(unittest.TestCase):
 
     def test_cpu_coverage_refuses_impossible_durations_and_capacity(self):
         for changes in (
-            {"cpu_ms": -1, "visible_cpus": 4}, {"cpu_ms": 100_000, "visible_cpus": 1},
-            {"cpu_ms": 0, "visible_cpus": True}, {"cpu_ms": 0, "visible_cpus": 0},
+            {"cpu_ms": -1, "visible_cpus": 4},
+            {"cpu_ms": 100_000, "visible_cpus": 1},
+            {"cpu_ms": 0, "visible_cpus": True},
+            {"cpu_ms": 0, "visible_cpus": 0},
         ):
             with (
                 self.subTest(changes=changes),

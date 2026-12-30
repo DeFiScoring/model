@@ -49,8 +49,13 @@ def _check_rows(work: dict[str, Any], result: dict[str, Any]) -> list[dict[str, 
     jobs = work["jobs"]
     open_count, elapsed = result.get("open_reservations"), result.get("work_ms")
     if (
-        result.get("schedule_digest") != digest(jobs) or not is_count(open_count, 0) or open_count != 0 or not isinstance(rows, list) or len(rows) != len(jobs)
-        or not is_number(elapsed) or elapsed <= 0
+        result.get("schedule_digest") != digest(jobs)
+        or not is_count(open_count, 0)
+        or open_count != 0
+        or not isinstance(rows, list)
+        or len(rows) != len(jobs)
+        or not is_number(elapsed)
+        or elapsed <= 0
     ):
         fail("failed", "mixed_workload_binding")
     for job, row in zip(jobs, rows, strict=True):
@@ -72,7 +77,8 @@ def _check_rows(work: dict[str, Any], result: dict[str, Any]) -> list[dict[str, 
         queued, service, ttft, cancel = (row.get(k) for k in ("queue_ms", "service_ms", "first_token_ms", "cancel_to_return_ms"))
         epsilon = 0.01  # Float conversion of monotonic milliseconds.
         if (
-            ingress > wall or job["arrival_ms"] + wall > elapsed + epsilon
+            ingress > wall
+            or job["arrival_ms"] + wall > elapsed + epsilon
             or (queued is None) != (service is None)
             or (queued is not None and abs(ingress + queued + service - wall) > epsilon)
             or (ttft is not None and (service is None or ttft > service + epsilon))
@@ -84,8 +90,10 @@ def _check_rows(work: dict[str, Any], result: dict[str, Any]) -> list[dict[str, 
     terminal = Counter(row["status"] for row in rows)
     reservations, settlements = result.get("ledger_reservations"), result.get("ledger_settlements")
     if (
-        not is_count(reservations, 0) or not is_count(settlements, 0)
-        or reservations != settlements or settlements != sum(r["attempts"] for r in rows)
+        not is_count(reservations, 0)
+        or not is_count(settlements, 0)
+        or reservations != settlements
+        or settlements != sum(r["attempts"] for r in rows)
         or not is_count(result.get("tokens_charged"), 0)
         or result["tokens_charged"] != sum(r["tokens_charged"] for r in rows)
         or result.get("outcomes") != dict(terminal)
@@ -108,7 +116,8 @@ def _summary(rows: list[dict[str, Any]], wall_ms: float) -> dict[str, Any]:
         "fixture_verified_per_minute": round(len(verified) * 60_000 / wall_ms, 2),
         "classes": {
             kind: {
-                "submitted": sum(r["kind"] == kind for r in rows), "fixture_verified": sum(r["kind"] == kind for r in verified),
+                "submitted": sum(r["kind"] == kind for r in rows),
+                "fixture_verified": sum(r["kind"] == kind for r in verified),
                 "outcomes": dict(Counter(r["status"] for r in rows if r["kind"] == kind)),
                 "queue_p95_ms": percentile([r["queue_ms"] for r in rows if r["kind"] == kind], 95),
             }
@@ -162,28 +171,29 @@ def measure(spec: dict[str, Any], process: dict[str, Any]) -> dict[str, Any]:
                         "warm": warm,
                         "repeat": i,
                         "wall_ms": result["work_ms"],
-                    "worker_ms": reply["worker_ms"], "external_ms": reply["external_ms"], "warmup_ms": result["warmup_ms"],
-                    "work_cpu_ms": result["work_cpu_ms"], "process_cpu_ms": reply["process_cpu_ms"], "visible_cpus": reply["visible_cpus"],
-                    "worker_core_equivalents": round(result["work_cpu_ms"] / result["work_ms"], 3),
+                        "worker_ms": reply["worker_ms"],
+                        "external_ms": reply["external_ms"],
+                        "warmup_ms": result["warmup_ms"],
+                        "work_cpu_ms": result["work_cpu_ms"],
+                        "process_cpu_ms": reply["process_cpu_ms"],
+                        "visible_cpus": reply["visible_cpus"],
+                        "worker_core_equivalents": round(result["work_cpu_ms"] / result["work_ms"], 3),
                         **_summary(rows, result["work_ms"]),
                         "process_peak_bytes": reply["process_peak_bytes"],
                         "gpu_peak_bytes": None,
                         "tokens_charged": result["tokens_charged"],
-                    "metered_attempts": result["ledger_settlements"],
+                        "metered_attempts": result["ledger_settlements"],
                         "measurement_digest": reply["digest"],
                         "below_memory_cap": reply["process_peak_bytes"] is not None and reply["process_peak_bytes"] <= budget,
                         "host_fingerprint": result["host_fingerprint"],
                         "model_digest": result["model_digest"],
-                    "runtime_sha256": reply["runtime_sha256"],
-                    "worker_sha256": reply["worker_sha256"],
+                        "runtime_sha256": reply["runtime_sha256"],
+                        "worker_sha256": reply["worker_sha256"],
                     }
                 )
         rates = [r["fixture_verified_per_minute"] for r in runs]
         sweeps.append({"load": load, "state": "scripted", "runs": runs, "fixture_verified_per_minute": {"min": min(rates), "max": max(rates), "p50": percentile(rates, 50)}})
-    identities = {
-        (r["host_fingerprint"], r["model_digest"], r["runtime_sha256"], r["worker_sha256"])
-        for sweep in sweeps for r in sweep.get("runs", [])
-    }
+    identities = {(r["host_fingerprint"], r["model_digest"], r["runtime_sha256"], r["worker_sha256"]) for sweep in sweeps for r in sweep.get("runs", [])}
     if len(identities) > 1:
         fail("drift", "mixed_host_or_model_changed")
     return seal(

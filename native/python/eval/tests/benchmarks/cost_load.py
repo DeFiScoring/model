@@ -12,8 +12,11 @@ from dsi_eval.core.canonical import digest
 def run(tasks: int):
     events, writers = [], {}
     rates = {
-        "currency": "USD", "amortization_micros_per_hour": 200, "energy_micros_per_kwh": 1000,
-        "services_micros": 0, "review_micros_per_hour": 0,
+        "currency": "USD",
+        "amortization_micros_per_hour": 200,
+        "energy_micros_per_kwh": 1000,
+        "services_micros": 0,
+        "review_micros_per_hour": 0,
     }
     for i in range(tasks):
         task = f"synthetic.{i}"
@@ -30,8 +33,13 @@ def run(tasks: int):
         wall.append((time.perf_counter_ns() - start) / 1e6)
     assert (report["accepted"], report["failed_attempts"], report["per_accepted_micros"]) == (tasks, tasks, 202)
     return {
-        "tasks": tasks, "attempts": 2 * tasks, "rounds": len(cpu), "wall_p50_ms": round(median(wall), 2),
-        "cpu_p50_ms": round(median(cpu), 2), "per_accepted_micros": report["per_accepted_micros"], "report_digest": digest(report),
+        "tasks": tasks,
+        "attempts": 2 * tasks,
+        "rounds": len(cpu),
+        "wall_p50_ms": round(median(wall), 2),
+        "cpu_p50_ms": round(median(cpu), 2),
+        "per_accepted_micros": report["per_accepted_micros"],
+        "report_digest": digest(report),
     }
 
 

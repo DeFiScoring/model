@@ -131,8 +131,12 @@ class Compare(Case):
 
     def test_resealed_impossible_measurements_cannot_produce_a_ratio(self):
         for change in (
-            {"wall_ms_p50": -1}, {"wall_ms_p50": 4, "wall_ms_p95": 1}, {"cpu_ms_p50": True},
-            {"peak_rss_bytes": -1}, {"throughput_per_s": "fast"}, {"failed": 1},
+            {"wall_ms_p50": -1},
+            {"wall_ms_p50": 4, "wall_ms_p95": 1},
+            {"cpu_ms_p50": True},
+            {"peak_rss_bytes": -1},
+            {"throughput_per_s": "fast"},
+            {"failed": 1},
         ):
             with self.subTest(change=change):
                 self.refuses("impossible_measurement", compare, self.real, self.changed(change))

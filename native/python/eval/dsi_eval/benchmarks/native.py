@@ -76,7 +76,8 @@ class NativeBench:
         peak = reply.get("process_peak_bytes")
         cpu, visible, identify = reply.get("cpu_ms"), reply.get("visible_cpus"), reply.get("identify_ms")
         if (
-            not is_number(wall) or not 0 <= wall <= elapsed_ms
+            not is_number(wall)
+            or not 0 <= wall <= elapsed_ms
             or (peak is not None and not is_count(peak, 1))
             or (visible is not None and not is_count(visible, 1))
             or (cpu is not None and (not is_number(cpu) or cpu < 0 or (visible is not None and cpu > visible * (wall + 1))))

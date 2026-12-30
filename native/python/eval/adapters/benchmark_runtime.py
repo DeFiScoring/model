@@ -283,10 +283,16 @@ def host_identity():
             limits[name] = (Path("/sys/fs/cgroup") / name).read_text("ascii").strip()
         except OSError:
             limits[name] = None
-    return digest({
-        "system": platform.system(), "kernel": platform.release(), "machine": platform.machine(), "host": platform.node(),
-        "cpus": visible_cpus(), "limits": limits,
-    })
+    return digest(
+        {
+            "system": platform.system(),
+            "kernel": platform.release(),
+            "machine": platform.machine(),
+            "host": platform.node(),
+            "cpus": visible_cpus(),
+            "limits": limits,
+        }
+    )
 
 
 def _mixed_spec(work):
@@ -441,10 +447,17 @@ async def run_mixed(work):
             warmup_ms = None
             if work["warm"]:
                 began = time.monotonic() * 1000
-                await work_one({
-                    **jobs[0], "id": 999, "kind": "generation", "scheduled_at": began, "admitted_at": began, "deadline_at": began + 3000,
-                    "cancel_after_ms": None,
-                })
+                await work_one(
+                    {
+                        **jobs[0],
+                        "id": 999,
+                        "kind": "generation",
+                        "scheduled_at": began,
+                        "admitted_at": began,
+                        "deadline_at": began + 3000,
+                        "cancel_after_ms": None,
+                    }
+                )
                 await gateway.idle()
                 row = rows.pop(999)
                 if not row["checked"]:
