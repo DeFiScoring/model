@@ -42,8 +42,8 @@ def test_a_trial_measures_both_arms_with_the_same_requests(tmp_path: Path, real_
     assert len(b.lines("asked")) == 1 + 8 + 8 + 1, "every request went to the server once"
     assert (r["cost"]["per_accepted_status"], r["cost"]["per_accepted_micros"], r["cost"]["accepted"]) == ("unknown", None, 0)
     # A receipt of a stand-in supports nothing.
-    assert evidence_problem(b.shelf.qualification(evidence=[digest(r)]), [r]) == "evidence_is_synthetic"
-    assert evidence_problem(b.shelf.qualification(evidence=[digest({**r, "synthetic": False})]), [{**r, "synthetic": False}]) is None
+    assert evidence_problem(b.shelf.qualification(evidence=[digest(r)]), [r]) == "evidence_wrong_form"
+    assert evidence_problem(b.shelf.qualification(evidence=[digest({**r, "synthetic": False})]), [{**r, "synthetic": False}]) == "evidence_wrong_form"
 
 
 @pytest.mark.parametrize(("mode", "o", "why"), [
@@ -183,7 +183,7 @@ def test_a_server_that_does_not_say_what_it_is_can_be_measured_but_never_qualifi
     r = b.run(allow_incomplete=True)
     assert (r["result"], r["identity"]) == ("completed", "incomplete")
     r["synthetic"] = False
-    assert evidence_problem(b.shelf.qualification(evidence=[digest(r)]), [r]) == "evidence_without_identity"
+    assert evidence_problem(b.shelf.qualification(evidence=[digest(r)]), [r]) == "evidence_wrong_form"
     assert Bench(tmp_path / "c", dialect="vllm").run()["reasons"] == ["runtime_cannot_be_started"]
 
 

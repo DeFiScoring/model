@@ -164,6 +164,29 @@ def test_journal_recovers_a_torn_write_and_refuses_an_old_or_changed_copy(tmp_pa
     refused("watermark_inside_store", Journal, dir=tmp_path / "s", watermark=tmp_path / "s" / "mark")
 
 
+@pytest.mark.parametrize(("stage", "prefix"), [("before_write", []), ("line_written", [1]), ("appended", [1, 2, 3])])
+def test_guarded_batch_resumes_only_incomplete_effects(tmp_path: Path, stage: str, prefix: list[int]) -> None:
+    options = {"dir": tmp_path / "s", "watermark": tmp_path / "m" / "mark"}
+
+    def interrupt(point: str) -> None:
+        if point == stage:
+            raise RuntimeError("interrupted")
+
+    def missing(entries: list[int]) -> list[int]:
+        return [i for i in (1, 2, 3) if i not in entries]
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        Journal(**options, faults=interrupt).append_batch(missing)
+    resumed = Journal(**options)
+    assert resumed.entries() == prefix
+    backup = (tmp_path / "s" / "journal.jsonl").read_bytes() if prefix else b""
+    assert len(resumed.append_batch(missing)) == 3 - len(prefix)
+    assert resumed.append_batch(missing) == []
+    assert resumed.entries() == [1, 2, 3]
+    (tmp_path / "s" / "journal.jsonl").write_bytes(backup[:backup.rfind(b"\n") + 1] if len(prefix) < 3 else backup.splitlines(keepends=True)[0])
+    refused("journal_behind_watermark", resumed.entries)
+
+
 def test_text_rules() -> None:
     assert normalize_text("e\u0301\r\n\u200bx\u2028y") == "é\nx\ny"
     assert secret_kind("ghp_" + "a" * 36) == "github-token" and secret_kind("ghp_short") is None

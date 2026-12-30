@@ -34,6 +34,13 @@ def signed(tmp_path: Path, kind: str) -> tuple[Shelf, World, Registry]:
     return s, world, s.open(world)
 
 
+def test_a_retrieval_port_defers_when_its_profile_cannot_enforce_the_signed_context(tmp_path: Path) -> None:
+    world, s = model_authority(tmp_path / "people"), shelf(tmp_path / "shelf", "embed")
+    s.sign(world, "qualification", s.qualification(max_context_tokens=1024))
+    registry = s.open(world)
+    assert registry.qualification(registry.models()[0], "retrieval_embed", SHELF_AT) == (None, ["qualification_context_unenforced"])
+
+
 def gateway_of(registry: Registry, endpoint: str) -> Any:
     m = registry.models()[0]
     b = bindings(m)
@@ -57,7 +64,7 @@ async def test_a_qualified_reranker_decides_with_the_threshold_that_was_signed(t
     m = registry.models()[0]
     async with fake_server(tmp_path, answer) as s:
         f = gateway_of(registry, s.endpoint)
-        port, limits = connect(registry, m, gateway=f.gateway, task=task(), clock=lambda: NOW, task_kind="triage")
+        port, limits = connect(registry, m, gateway=f.gateway, task=task(kind=f"retrieval_{m.kind}"), clock=lambda: NOW, task_kind=f"retrieval_{m.kind}")
         assert limits == {"min_rerank": -1.5} and (port.name, port.version, port.model_digest) == (m.id, "1", m.digest)
         docs = [doc("a", "The reserve factor, the reserve factor."), doc("b", "The reserve factor is a share.")]
         r = create_retriever(documents=pool(docs), exclusion=NONE, reranker=port, config={"arms": ["exact", "lexical"], **limits})
@@ -74,7 +81,7 @@ async def test_an_embedder_brings_its_prefix_and_its_dimension(tmp_path: Path) -
     m = registry.models()[0]
     async with fake_server(tmp_path, answer) as s:
         f = gateway_of(registry, s.endpoint)
-        port, limits = connect(registry, m, gateway=f.gateway, task=task(), clock=lambda: NOW, task_kind="triage")
+        port, limits = connect(registry, m, gateway=f.gateway, task=task(kind=f"retrieval_{m.kind}"), clock=lambda: NOW, task_kind=f"retrieval_{m.kind}")
         assert limits == {"min_similarity": 0.42} and (port.dim, port.query_prefix, port.learned) == (5, "query: ", True)
         assert [list(v) for v in await port.embed(["a", "b"])] == [[1, 0, 0, 0, 0]] * 2
         clean(f.meter)
@@ -89,7 +96,7 @@ async def test_an_end_a_withdrawal_or_a_changed_file_stops_the_next_call(tmp_pat
         f = gateway_of(registry, server.endpoint)
 
         def port(r: Registry = registry) -> Any:
-            return connect(r, m, gateway=f.gateway, task=task(), clock=lambda: now[0], task_kind="triage")[0]
+            return connect(r, m, gateway=f.gateway, task=task(kind=f"retrieval_{m.kind}"), clock=lambda: now[0], task_kind=f"retrieval_{m.kind}")[0]
 
         def use(p: Any) -> Any:
             return p.embed(["a"]) if kind == "embed" else p.score("q", ["a"])
@@ -155,7 +162,7 @@ async def test_a_port_names_the_exact_profile_and_a_task_of_its_own(tmp_path: Pa
         asked.append(given)
         return {"ok": False, "error": {"code": "halted"}}
 
-    port, _ = connect(registry, m, gateway=SimpleNamespace(embed=called, rerank=called), task=task(), clock=lambda: NOW, task_kind="triage")
+    port, _ = connect(registry, m, gateway=SimpleNamespace(embed=called, rerank=called), task=task(kind=f"retrieval_{m.kind}"), clock=lambda: NOW, task_kind=f"retrieval_{m.kind}")
     assert await code_of(port.embed(["a"]) if kind == "embed" else port.score("q", ["a"])) == "halted"
     assert (asked[0]["model_digest"], asked[0]["model_id"], asked[0]["task_id"]) == (m.digest, m.id, f"{task()['task_id']}.{kind}")
 

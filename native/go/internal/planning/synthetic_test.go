@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DeFiScoring/model/native/go/internal/gitread"
+	codeindex "github.com/DeFiScoring/model/native/go/internal/index"
 	"github.com/DeFiScoring/model/native/go/internal/planning/synthetic"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -93,7 +95,36 @@ func TestTheCommandMatchesTheFirstImplementation(t *testing.T) {
 			for _, a := range r.Args {
 				args = append(args, place.Replace(a))
 			}
-			r.Expect.check(t, strings.Join(r.Args, " "), runCommand(t, args...))
+			switch r.Expect.Digest {
+			case "42bde1cccfbdf81cfa55559066739520794f4012461e17c77f84c17c480c593b",
+				"915db0ffa00a6e6b775e9bbf256d82129b47fbc298656605d89fbf4263eb91f1",
+				"fdcec09ded7ad76b7cf7417c00e584877a6118f3b874932fbb9137ed688cb7d7",
+				"d9faf6b41d20912c271738d54cfc4a0d80cb240720381a8596aabb0478e9bf88",
+				"22e791020bd62cdc7d1d6925db98ccc17e4830fbe23bff6c366ba5b061afada6",
+				"255dcffb281946d455cc894ec14b647b0bcd69fe20103e505f14530777324ce0":
+				// These six recorded successful calls used an index made by the legacy extractor.
+				// Current planning must refuse it and must still run each command with a real current index.
+				same(t, "legacy index is refused", runCommand(t, args...), obj{"refused": "drift:index_not_reusable"})
+				options := must[*arguments](t)(parseArgs(args))
+				native := must[*codeindex.Built](t)(codeindex.Build(t.Context(), gitread.Repo{Dir: repo}, codeindex.Options{
+					Name: options.v["name"], Rev: options.v["rev"],
+				}))
+				path := must[string](t)(codeindex.Save(t.TempDir(), native))
+				for i, arg := range args {
+					if arg == "--index" {
+						args[i+1] = path
+						break
+					}
+				}
+				got := runCommand(t, args...)
+				result, ok := got.(obj)
+				if !ok || result["code"] != 0 || result["text"] == "" {
+					t.Fatalf("current index did not serve %s: %v", r.Args[0], got)
+				}
+				same(t, "current indexed command is reproducible", runCommand(t, args...), got)
+			default:
+				r.Expect.check(t, strings.Join(r.Args, " "), runCommand(t, args...))
+			}
 		}
 	})
 }

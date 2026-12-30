@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
+from ..core.cancel import CancelToken
 from ..core.canonical import digest, sha256
 from ..core.contracts import in_scope
 from ..core.errors import fail
@@ -51,19 +52,37 @@ def _spent(r: Json) -> Json:
 class Metered:
     """Counts what a run uses. One call without a count makes the total unknown, and the caller charges the whole allowance."""
 
-    def __init__(self, infer: Infer, *, tokens: int | None = None, wall_ms: float | None = None) -> None:
+    def __init__(
+        self, infer: Infer, *, tokens: int | None = None, wall_ms: float | None = None, remaining_ms: Callable[[], float] | None = None,
+        signal: CancelToken | None = None, authorize: Callable[[], str | None] | None = None,
+    ) -> None:
         self._infer, self._allowed, self._wall_ms = infer, tokens, wall_ms
+        self._remaining_ms, self._signal, self._authorize = remaining_ms, signal, authorize
         self._used, self._known, self.calls = 0, True, 0
 
     async def infer(self, **request: Any) -> Json:
-        self.calls += 1
-        if self._allowed:
+        if self._signal is not None and self._signal.cancelled:
+            return {"ok": False, "error": {"code": "cancelled"}}
+        if self._authorize is not None and (why := self._authorize()):
+            return {"ok": False, "error": {"code": why}}
+        time_left = self._remaining_ms() if self._remaining_ms is not None else self._wall_ms
+        if self._allowed is not None:
             request["max_tokens"] = self._allowed - self._used
-        if self._wall_ms:
-            request["max_ms"] = self._wall_ms
+            if request["max_tokens"] <= 0 or not self._known:
+                return {"ok": False, "error": {"code": "budget_exhausted"}}
+        if time_left is not None:
+            if time_left < 1:
+                return {"ok": False, "error": {"code": "timeout"}}
+            request["max_ms"] = time_left
+        if self._signal is not None:
+            request["signal"] = self._signal
+        if self._authorize is not None:
+            request["before_dispatch"] = self._authorize
+        self.calls += 1
         r = await self._infer(**request)
-        n = _spent(r)["tokens"]
-        if n is None:
+        accounting = r.get("accounting")
+        n = accounting.get("tokens_charged") if isinstance(accounting, dict) else _spent(r)["tokens"]
+        if not is_int(n, 0):
             self._known = False
         else:
             self._used += n
@@ -79,11 +98,12 @@ class Metered:
 
 async def answer_as(
     name: str, query: Mapping[str, Any], *, source: Any, facts: Any = None, infer: Infer | None, ctx: Mapping[str, Any],
-    literal_needs_reader: bool | None = None,
+    literal_needs_reader: bool | None = None, prompt_fits: Callable[[list[Json], Json], bool] | None = None,
 ) -> Json:
     if name not in ANSWERING:
         fail("usage", "not_an_answering_specialist")
-    return await ask(query, source=source, facts=facts, infer=infer, ctx=ctx, role=SPECIALISTS[name]["profile"], literal_needs_reader=literal_needs_reader)
+    return await ask(query, source=source, facts=facts, infer=infer, ctx=ctx, role=SPECIALISTS[name]["profile"],
+                     literal_needs_reader=literal_needs_reader, prompt_fits=prompt_fits)
 
 
 class ComputedSource:

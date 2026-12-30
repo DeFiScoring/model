@@ -1,0 +1,161 @@
+"""Bound the process boundary for the benchmark commands."""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from ..core.canonical import digest, is_digest, loads, seal, sealed
+from ..core.errors import fail
+from ..protocol.values import is_count, is_number
+from ..runner.process import ProcessFailure, call_json
+
+PROTOCOL = "dsi.benchmark-process.v1"
+WORKER = Path(__file__).resolve().parents[2] / "adapters" / "benchmark_runtime.py"
+ACTIONS = ("runtime", "reliability", "rates", "specialists", "trial", "mixed")
+
+
+def _sha(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+class NativeBench:
+    """An explicitly named installed Python and the checked-in worker. No evaluator import in the worker."""
+
+    def __init__(self, config: dict[str, Any]) -> None:
+        executable = config.get("executable")
+        pins = ("executable_sha256", "runtime_sha256", "worker_sha256")
+        if (
+            config.get("schema") != PROTOCOL
+            or not isinstance(executable, str)
+            or not Path(executable).is_absolute()
+            or not all(is_digest(config.get(k)) for k in pins)
+            or not is_count(config.get("timeout_ms"), 20)
+            or config["timeout_ms"] > 120_000
+        ):
+            fail("usage", "bad_benchmark_process_spec")
+        self.config = dict(config)
+        self.command = [executable, "-I", str(WORKER)]
+
+    def _checked_command(self) -> None:
+        try:
+            if _sha(Path(self.command[0])) != self.config["executable_sha256"] or _sha(WORKER) != self.config["worker_sha256"]:
+                fail("drift", "benchmark_binary_changed")
+        except OSError:
+            fail("unavailable", "benchmark_process_unavailable")
+
+    def call(self, action: str, spec: dict[str, Any]) -> dict[str, Any]:
+        if action not in ACTIONS:
+            fail("usage", "benchmark_action")
+        self._checked_command()
+        request = {"schema": PROTOCOL, "request_id": uuid4().hex, "action": action, "work": spec, "runtime_sha256": self.config["runtime_sha256"]}
+        started = time.monotonic_ns()
+        try:
+            reply = call_json(self.command, request, timeout_s=self.config["timeout_ms"] / 1000)
+        except ProcessFailure as e:
+            fail("unavailable" if e.code == "tool_unavailable" else "failed", f"benchmark_{e.code}")
+        elapsed_ms = (time.monotonic_ns() - started) / 1_000_000
+        self._checked_command()
+        if (
+            not sealed(reply)
+            or reply.get("schema") != PROTOCOL
+            or reply.get("request_digest") != digest(request)
+            or reply.get("request_id") != request["request_id"]
+            or reply.get("runtime_sha256") != self.config["runtime_sha256"]
+            or reply.get("worker_sha256") != self.config["worker_sha256"]
+            or reply.get("action") != action
+        ):
+            fail("drift", "benchmark_reply_binding")
+        if reply.get("source") not in ("scripted", "trial_receipt") or (reply["source"] == "trial_receipt") != (action == "trial"):
+            fail("refused", "benchmark_source_type")
+        wall = reply.get("wall_ms")
+        peak = reply.get("process_peak_bytes")
+        if not is_number(wall) or wall is None or not 0 <= wall <= elapsed_ms or (peak is not None and not is_count(peak, 1)) or reply.get("gpu_peak_bytes") is not None:
+            fail("failed", "impossible_process_measurement")
+        result = reply.get("result")
+        if not isinstance(result, dict):
+            fail("failed", "benchmark_result_structure")
+        if action == "trial":
+            if result.get("receipt_digest") != digest(spec["receipt"]) or result.get("receipt_result") != spec["receipt"].get("result"):
+                fail("drift", "trial_receipt_binding")
+        else:
+            _scripted_result(result, spec)
+        return seal(
+            {
+                "schema": "dsi.benchmark-observation.v1",
+                "source": reply["source"],
+                "action": action,
+                "worker_receipt_digest": reply["digest"],
+                "runtime_sha256": reply["runtime_sha256"],
+                "executable_sha256": self.config["executable_sha256"],
+                "worker_sha256": reply["worker_sha256"],
+                "request_digest": reply["request_digest"],
+                "external_ms": elapsed_ms,
+                "worker_ms": wall,
+                "process_peak_bytes": peak,
+                "gpu_peak_bytes": None,
+                "result": result,
+                "accepted_tasks": None,
+                "cost_per_accepted_micros": None,
+            }
+        )
+
+
+def _scripted_result(result: dict[str, Any], spec: dict[str, Any]) -> None:
+    outcomes = result.get("outcomes")
+    if (
+        not isinstance(outcomes, dict)
+        or set(outcomes) - {"completed", "failed", "cancelled", "rejected"}
+        or not all(is_count(x, 0) for x in outcomes.values())
+        or not is_count(result.get("submitted"), 1)
+        or sum(outcomes.values()) != result["submitted"]
+        or not is_count(result.get("ledger_settlements"), 0)
+        or not is_count(result.get("ledger_reservations"), 0)
+        or result["ledger_reservations"] != result["ledger_settlements"]
+        or result["ledger_settlements"] > result["submitted"]
+        or not is_count(result.get("tokens_charged"), 0)
+        or result.get("open_reservations") != 0
+    ):
+        fail("failed", "benchmark_counts_do_not_reconcile")
+
+    if (
+        result.get("parallel") != spec.get("parallel", 1)
+        or result.get("context_tokens") != spec.get("context_tokens", 2048)
+        or result.get("model_digest") != digest({"model": "bench-control", "reply": "stand-in"})
+    ):
+        fail("drift", "benchmark_model_or_load_changed")
+    samples = result.get("measurements")
+    if not isinstance(samples, list) or len(samples) != result["submitted"] or any(not isinstance(s, dict) for s in samples):
+        fail("failed", "benchmark_sample_count")
+    indices = [s.get("index") for s in samples]
+    if not all(is_count(i, 0) for i in indices) or sorted(indices) != list(range(result["submitted"])):
+        fail("failed", "benchmark_sample_identity")
+    used = 0
+    for sample in samples:
+        wall = sample.get("wall_ms")
+        counts = [sample.get(k) for k in ("prompt_tokens", "output_tokens")]
+        if not is_number(wall) or wall is None or wall < 0:
+            fail("failed", "invalid_benchmark_duration")
+        if any(c is not None and not is_count(c, 0) for c in counts):
+            fail("failed", "invalid_benchmark_tokens")
+        used += sum(c for c in counts if c is not None)
+    if used > result["tokens_charged"]:
+        fail("failed", "benchmark_tokens_do_not_reconcile")
+
+
+def run(action: str, file: str, spec: dict[str, Any]) -> dict[str, Any]:
+    try:
+        config = loads(Path(file).read_bytes())
+    except (OSError, ValueError):
+        fail("usage", "bad_benchmark_process_file")
+    if not isinstance(config, dict):
+        fail("usage", "bad_benchmark_process_spec")
+    if action == "trial":
+        if config.get("trial_receipt_digest") != digest(spec):
+            fail("refused", "trial_receipt_digest_required")
+        spec = {"receipt": spec}
+    return NativeBench(config).call(action, spec)

@@ -41,6 +41,7 @@ def main() -> int:
         dsi = work / "dsi/bin/dsi" if programs else None
         checks.command_line(dsi)
         checks.scenarios(dsi)
+        checks.installed_specialist(programs is not None)
         checks.comparisons()
     bad = [r for r in checks.rows if r["outcome"] != "passed" or r.get("counts", {}).get("skipped")]
     print(json.dumps(checks.rows, indent=2))

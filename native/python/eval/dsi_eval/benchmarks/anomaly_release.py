@@ -18,7 +18,7 @@ from typing import Any
 from ..core.canonical import CanonicalError, digest, loads, pretty, seal
 from ..protocol.gates import evaluate_gate
 from ..protocol.values import is_count, own
-from .anomaly_run import OUTPUTS, SCORES, expected
+from .anomaly_run import OUTPUTS, REPORT_COUNT, SCORES, expected
 from .anomaly_run import SCHEMA as RUN_SCHEMA
 
 Json = dict[str, Any]
@@ -75,6 +75,8 @@ def judge(summary: Any, scores: Any, baseline: Any, criteria: Json, reports: Map
     everything, accepted = ({f"{s}/{n}": r for s, rows in _families(x).items() for n, r in rows.items()} for x in (scores, baseline))
     problems = []
     if own(summary, "schema") != RUN_SCHEMA or own(summary, "status") != "complete" or own(summary, "problems") != []:
+        problems.append("benchmark_not_complete")
+    elif own(summary, "reports") != {"expected": REPORT_COUNT, "same": REPORT_COUNT, "unrun": []}:
         problems.append("benchmark_not_complete")
     seconds = own(summary, "seconds")
     if not is_count(seconds, 1):

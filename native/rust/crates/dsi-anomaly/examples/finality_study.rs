@@ -15,10 +15,8 @@ const NAMES: [&str; 8] =
 fn counts(n: [i64; 8]) -> Map<String, Value> {
     NAMES.iter().zip(n).map(|(k, v)| ((*k).to_owned(), json!(v))).collect()
 }
-fn main() {
-    let mut argv = std::env::args().skip(1);
-    let seeds: usize = argv.next().map_or(6, |s| s.parse().expect("a number of seeds"));
-    let over: Value = argv.next().map_or(json!({}), |s| serde_json::from_str(&s).expect("settings"));
+/// Computes the reference study used by the command and the release benchmark.
+pub fn report(seeds: usize, over: Value) -> Value {
     let config = Config::read(&over).expect("settings");
     let (mut total, mut families, mut outputs) = ([0; 8], Map::new(), vec![]);
     for rhythm in RHYTHMS {
@@ -50,6 +48,13 @@ fn main() {
         }
     }
     let output_digest = digest(&json!(outputs)).expect("a digest");
-    let out = json!({ "schema": "dsi.finality-study/1", "config": over, "seeds": seeds, "output_digest": output_digest, "total": counts(total), "families": families });
+    json!({ "schema": "dsi.finality-study/1", "config": over, "seeds": seeds, "output_digest": output_digest, "total": counts(total), "families": families })
+}
+
+fn main() {
+    let mut argv = std::env::args().skip(1);
+    let seeds = argv.next().map_or(6, |s| s.parse().expect("a number of seeds"));
+    let over = argv.next().map_or(json!({}), |s| serde_json::from_str(&s).expect("settings"));
+    let out = report(seeds, over);
     println!("{}", serde_json::to_string_pretty(&out).expect("text"));
 }
