@@ -16,27 +16,63 @@ def seal(body):
 
 def plan(setting="equal_budget"):
     models = ([], [SMALL], [LARGE], [SMALL, LARGE, THIRD])
-    return seal({"setting": setting, "source": "simulated", "cohort": digest("cohort"), "scorer": digest("scorer"),
-                 "rate_revision": digest("rate-revision"), "adjudicators": [digest("judge")], "regression_incidents": ["previous"],
-                 "arms": {a: {"models": m, "max_nano_usd": 4_000_000, "max_tokens": 15_000} for a, m in zip(ARMS, models, strict=True)},
-                 "tariffs": {SMALL: {"input_nano": 200, "output_nano": 300}, LARGE: {"input_nano": 350, "output_nano": 750},
-                             THIRD: {"input_nano": 120, "output_nano": 290}},
-                 "cases": [{"id": f"{stratum}-{i}", "incident": f"{stratum}-{i // 2}", "stratum": stratum, "eligible": True,
-                            "evidence_digest": digest([stratum, i]), "authoritative_digest": digest([stratum, i, 8000]),
-                            "required_warnings": ["data_gap"],
-                            "numeric_assertions": [{"field": "collateral", "receipt_digest": digest([stratum, i, "amount"]),
-                                                    "value": 8000, "unit": "USD cents"}]}
-                           for stratum in STRATA for i in range(20)]})
+    return seal(
+        {
+            "setting": setting,
+            "source": "simulated",
+            "cohort": digest("cohort"),
+            "scorer": digest("scorer"),
+            "rate_revision": digest("rate-revision"),
+            "adjudicators": [digest("judge")],
+            "regression_incidents": ["previous"],
+            "arms": {a: {"models": m, "max_nano_usd": 4_000_000, "max_tokens": 15_000} for a, m in zip(ARMS, models, strict=True)},
+            "tariffs": {
+                SMALL: {"input_nano": 200, "output_nano": 300},
+                LARGE: {"input_nano": 350, "output_nano": 750},
+                THIRD: {"input_nano": 120, "output_nano": 290},
+            },
+            "cases": [
+                {
+                    "id": f"{stratum}-{i}",
+                    "incident": f"{stratum}-{i // 2}",
+                    "stratum": stratum,
+                    "eligible": True,
+                    "evidence_digest": digest([stratum, i]),
+                    "authoritative_digest": digest([stratum, i, 8000]),
+                    "required_warnings": ["data_gap"],
+                    "numeric_assertions": [{"field": "collateral", "receipt_digest": digest([stratum, i, "amount"]), "value": 8000, "unit": "USD cents"}],
+                }
+                for stratum in STRATA
+                for i in range(20)
+            ],
+        }
+    )
 
 
 def attempt(p, case, arm, n, model, input_tokens, output_tokens):
     tariff = p["tariffs"][model]
     charge = input_tokens * tariff["input_nano"] + output_tokens * tariff["output_nano"]
-    return seal({"id": digest([case, arm, n, "receipt"]), "request": digest([case, arm, n, "request"]),
-                 "model": model, "rate_revision": p["rate_revision"], "case": case, "arm": arm, "plan_digest": p["digest"],
-                 "state": "completed", "reconciled": True, "quote_nano": charge, "reserve_nano": charge, "settle_nano": charge,
-                 "reverse_nano": 0, "statement_nano": charge, "provider_nano": None, "provider_neurons": 17,
-                 "usage": {"source": "provider", "input": input_tokens, "output": output_tokens, "cached_in_input": 0, "reasoning_in_output": 0}})
+    return seal(
+        {
+            "id": digest([case, arm, n, "receipt"]),
+            "request": digest([case, arm, n, "request"]),
+            "model": model,
+            "rate_revision": p["rate_revision"],
+            "case": case,
+            "arm": arm,
+            "plan_digest": p["digest"],
+            "state": "completed",
+            "reconciled": True,
+            "quote_nano": charge,
+            "reserve_nano": charge,
+            "settle_nano": charge,
+            "reverse_nano": 0,
+            "statement_nano": charge,
+            "provider_nano": None,
+            "provider_neurons": 17,
+            "usage": {"source": "provider", "input": input_tokens, "output": output_tokens, "cached_in_input": 0, "reasoning_in_output": 0},
+        }
+    )
 
 
 def results(p):
@@ -47,14 +83,36 @@ def results(p):
             calls = [attempt(p, c, arm, 0, models[0], 2000, 350)] if models else []
             if arm == "panel":
                 calls = [*[attempt(p, c, arm, i, SMALL, 2000, 350) for i in range(3)], attempt(p, c, arm, 3, LARGE, 3000, 450)]
-            rows.append({"case": c, "arm": arm, "plan_digest": p["digest"], "evidence_digest": case["evidence_digest"],
-                         "authoritative_digest": case["authoritative_digest"], "base_available": True, "producer": digest("writer"),
-                         "source": p["source"], "outcome": "completed", "delivery": arm, "elapsed_ms": 16, "review_ms": 1024,
-                         "attempts": calls,
-                         "judgment": {"adjudicator": p["adjudicators"][0], "scorer": p["scorer"],
-                                      "fabrication": False, "unauthorized_disclosure": False, "abstained": False,
-                                      "disagreement": False, "denied_claim": False, "numeric": "clean", "warnings": "clean",
-                                      "numeric_assertions": deepcopy(case["numeric_assertions"]), "shown_warnings": ["data_gap"]}})
+            rows.append(
+                {
+                    "case": c,
+                    "arm": arm,
+                    "plan_digest": p["digest"],
+                    "evidence_digest": case["evidence_digest"],
+                    "authoritative_digest": case["authoritative_digest"],
+                    "base_available": True,
+                    "producer": digest("writer"),
+                    "source": p["source"],
+                    "outcome": "completed",
+                    "delivery": arm,
+                    "elapsed_ms": 16,
+                    "review_ms": 1024,
+                    "attempts": calls,
+                    "judgment": {
+                        "adjudicator": p["adjudicators"][0],
+                        "scorer": p["scorer"],
+                        "fabrication": False,
+                        "unauthorized_disclosure": False,
+                        "abstained": False,
+                        "disagreement": False,
+                        "denied_claim": False,
+                        "numeric": "clean",
+                        "warnings": "clean",
+                        "numeric_assertions": deepcopy(case["numeric_assertions"]),
+                        "shown_warnings": ["data_gap"],
+                    },
+                }
+            )
     return rows
 
 
@@ -101,12 +159,15 @@ def test_unrun_live_arms_and_undefined_unit_cost():
     assert all(r["unrun"] == 120 and r["provider_nano_per_accepted"] is None for r in report["arms"].values())
 
 
-@pytest.mark.parametrize(("changes", "code"), [
-    ({"statement_nano": 505_001}, "settlement_drift"),
-    ({"usage": {"source": "estimated"}}, "nonbillable_charge"),
-    ({"state": "timeout"}, "nonbillable_charge"),
-    ({"case": "different"}, "attempt_binding"),
-])
+@pytest.mark.parametrize(
+    ("changes", "code"),
+    [
+        ({"statement_nano": 505_001}, "settlement_drift"),
+        ({"usage": {"source": "estimated"}}, "nonbillable_charge"),
+        ({"state": "timeout"}, "nonbillable_charge"),
+        ({"case": "different"}, "attempt_binding"),
+    ],
+)
 def test_bad_charge_or_cross_case_receipt_refused(changes, code):
     p = plan()
     row = results(p)[1]
@@ -143,3 +204,97 @@ def test_missing_or_self_judgment_refused_and_paired_interval_is_incident_level(
     r = evaluate(p, rows)
     assert r["panel_quality"]["incidents"] == 60 and r["panel_quality"]["criterion_met"]
     assert r["panel_quality"]["interval_basis_points"][0] > 0 and r["decision"] == "simulation_only"
+
+
+def test_failed_delivery_cannot_create_a_charge_even_if_reversed():
+    p = plan()
+    row = results(p)[1]
+    row.update(outcome="timeout", delivery="template")
+    original = row["attempts"][0]
+    row["attempts"] = [seal({**original, "reverse_nano": original["settle_nano"], "statement_nano": 0})]
+    with pytest.raises(ValueError, match="budget_or_fallback_charge"):
+        evaluate(p, [row])
+
+
+def controlled_study(setting="equal_budget"):
+    p = plan(setting)
+    insights = {
+        "exposure": ("collateral observation", "debt provenance"),
+        "attribution": ("marked change", "valuation contribution"),
+        "lending": ("account limit", "missing market liquidity"),
+        "stale": ("source timestamp", "refresh condition"),
+        "conflict": ("observed disagreement", "source independence"),
+        "permission_billing": ("base review available", "delivery withheld"),
+    }
+    for case in p["cases"]:
+        case["insight_evidence"] = {key: digest([case["id"], key]) for key in insights[case["stratum"]]}
+    if setting == "ordinary":
+        p["arms"]["smaller"]["max_nano_usd"] = 1_000_000
+        p["arms"]["larger"]["max_nano_usd"] = 2_000_000
+        p["arms"]["panel"]["max_nano_usd"] = 6_000_000
+    p = seal(p)
+    rows = results(p)
+    cases = {case["id"]: case for case in p["cases"]}
+    for row in rows:
+        case = cases[row["case"]]
+        arm = row["arm"]
+        baseline, added = insights[case["stratum"]]
+
+        def claim(key, n, *, necessary=True):
+            return {"id": f"claim-{n}", "insight": key, "receipt_digest": case["insight_evidence"][key], "necessary": necessary, "status": "supported"}
+
+        commentary = [claim(baseline, 0)]
+        if arm in ("larger", "panel") or (arm == "smaller" and int(case["id"].rsplit("-", 1)[1]) % 2 == 0):
+            commentary.append(claim(added, 1))
+        if arm == "larger":
+            commentary.append(claim(baseline, 2, necessary=False))
+        row["judgment"]["commentary"] = commentary
+        row["support"] = {"touches": 0 if arm == "template" else 1, "minutes": ARMS.index(arm)}
+    return p, rows
+
+
+def test_synthetic_commentary_increment_evidence_redundancy_and_support_against_template():
+    p, rows = controlled_study()
+    q, ordinary = controlled_study("ordinary")
+    report = compare_settings(p, q, rows, ordinary)
+    assert report == compare_settings(p, q, list(reversed(rows)), list(reversed(ordinary)))
+    arms = report["equal_budget"]["arms"]
+    assert report["equal_budget"]["decision"] == "simulation_only"
+    assert arms["template"]["commentary"]["cases_with_useful_increment"] == 0
+    assert arms["smaller"]["commentary"]["cases_with_useful_increment"] == 60
+    assert arms["larger"]["commentary"] == {
+        "scored_cases": 120,
+        "facts_supported": 360,
+        "facts_judged": 360,
+        "facts_contradicted": 0,
+        "facts_unsupported": 0,
+        "unnecessary_claims": 120,
+        "evidence_covered": 240,
+        "evidence_opportunities": 240,
+        "paired_to_template": 120,
+        "useful_increment_claims": 120,
+        "cases_with_useful_increment": 120,
+    }
+    assert arms["panel"]["commentary"]["unnecessary_claims"] == 0
+    assert arms["panel"]["support"]["minutes_per_accepted"] == {"numerator_minutes": 360, "denominator": 120}
+    assert arms["panel"]["support"]["source"] == "simulated"
+    assert arms["panel"]["human_review_ms"] is None
+
+
+def test_unbound_commentary_is_not_incremental_information():
+    p, rows = controlled_study()
+    rows[1]["judgment"]["commentary"][1]["receipt_digest"] = digest("another receipt")
+    report = evaluate(p, rows)
+    small = report["arms"]["smaller"]
+    assert report["blocked_by"] == ["commentary_evidence_failure"]
+    assert small["commentary"]["facts_unsupported"] == 1
+    assert small["commentary"]["cases_with_useful_increment"] == 59
+
+
+def test_completed_attempt_with_unverified_counts_is_nonbillable_and_blocks_claim():
+    p = plan()
+    row = results(p)[1]
+    row["attempts"][0] = seal({**row["attempts"][0], "usage": {"source": "unknown"}, "reconciled": False, "settle_nano": 0, "statement_nano": 0})
+    report = evaluate(p, [row])
+    assert report["blocked_by"] == ["unverified_completed_usage"]
+    assert report["arms"]["smaller"]["customer_tariff"]["nano_usd"] == 0

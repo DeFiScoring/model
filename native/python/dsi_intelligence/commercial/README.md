@@ -43,3 +43,13 @@ At the fixture tariffs, three 2,000/350-token smaller calls and one 3,000/450-to
 larger call reconcile to 2,902,500 nano-USD. Splitting the total once produces
 2,902 whole micro-USD with 500 nano-USD residue. Rollback removes the advisory
 validator. The product keeps its existing authoritative report and permissions.
+
+### Controlled commentary comparison
+
+The #329 rehearsal uses 120 synthetic cases across the six frozen strata, each with a template, smaller, larger and panel result under two budget settings. The arms are authored stand-ins for the study protocol. Their fixed outputs, adjudications, timings and usage prove that the scorer can distinguish them. They supply no measured model quality, qualified commercial performance or human time savings.
+
+A frozen insight inventory maps each decision-relevant observation to its exact receipt. The independent judgment identifies every commentary assertion, checks its evidence and records whether it adds useful information. Only a supported, necessary insight absent from the matched template counts as incremental information. The audit reports coverage, supported facts, redundant or unnecessary assertions, rejected evidence and the support denominator. A repeated observation cannot earn a second benefit. Unknown provider usage remains nonbillable and cannot qualify a completed paid route. Failed delivery preserves the template and creates no settlement, even if a reversal would make the net charge zero.
+
+In the designed comparison the smaller arm adds useful information on 60 of 120 cases. The larger arm and panel each add it on 120 of 120 cases. The larger stand-in repeats 120 assertions and the panel stand-in repeats none. That difference is deliberate fixture input. It cannot authorize the panel. Keep paired quality against the best single arm separate from the 15 percent human review-time criterion. The paired interval resamples incidents within each stratum and compares each draw to its better single arm. Only independently observed human timings can contribute to the human criterion.
+
+Use `uv run --offline --frozen pytest -q tests/commercial/test_paid_ai.py` to validate coverage, usage and the exact tariff arithmetic. The controlled comparison includes staged support observations and the known 2,902,500 nano-USD panel arithmetic. Carry independently verified provider expense into the [pilot contribution protocol](pilot.md) using the exact unit. Product owns any allowed study, prices, live provider reconciliation and customer controls. [Metering #857](https://github.com/DeFiScoring/website/issues/857) · [Evaluation design #866](https://github.com/DeFiScoring/website/issues/866).
