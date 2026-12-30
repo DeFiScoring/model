@@ -80,11 +80,11 @@ def corpus_gate(wanted: str | None, s: Summaries, now: int) -> Json:
     c = s.corpora.get(wanted)
     if c is None:
         return _gate("corpus", UNAVAILABLE, "no_corpus_summary")
-    state, reason = corpus_state(c, now)
+    state, reason = corpus_state(c, now, historical=s.historical)
     return _gate("corpus", state, reason)
 
 
-def corpus_state(c: Json, now: int) -> tuple[str, str | None]:
+def corpus_state(c: Json, now: int, *, historical: bool = False) -> tuple[str, str | None]:
     if c["withdrawn"]:
         return REVOKED, "corpus_withdrawn"
     if c["purpose"] != "evaluation" or (_checked := utc_ms(c["rights_checked_at"] or "")) is None or _checked > now:
@@ -93,7 +93,11 @@ def corpus_state(c: Json, now: int) -> tuple[str, str | None]:
         return EXPIRED, "rights_expired" if c["rights_expire_at"] else "rights_end_unknown"
     if not c["items"]:
         return BLOCKED, "corpus_empty"
-    return (SYNTHETIC, "corpus_is_synthetic") if c["synthetic"] else (PASS, None)
+    if c["synthetic"]:
+        return SYNTHETIC, "corpus_is_synthetic"
+    if c["schema"] == "dsi.corpus-summary.v1" and historical:
+        return PASS, None
+    return BLOCKED, "corpus_source_state_unverified" if "evidence_digest" in c else "corpus_summary_historical"
 
 
 def _best(name: str, found: list[tuple[str, str]]) -> Json:
@@ -116,7 +120,7 @@ def trial_state(r: Json, m: Json, now: int, days: int) -> tuple[str, str]:
     return (EXPIRED, "trial_too_old") if age > days * _DAY else (PASS, "")
 
 
-def evaluation_state(r: Json, m: Json, corpus: Json | None, now: int) -> tuple[str, str]:
+def evaluation_state(r: Json, m: Json, corpus: Json | None, now: int, *, historical: bool = False) -> tuple[str, str]:
     if r["result"] != "completed":  # An arm that never ran is marked synthetic too.
         return BLOCKED, "evaluation_not_completed"
     if r["synthetic"] or m["synthetic"]:
@@ -125,7 +129,7 @@ def evaluation_state(r: Json, m: Json, corpus: Json | None, now: int) -> tuple[s
         return BLOCKED, "evaluation_without_identity"
     if corpus is None or r["parts"].get("corpus") != corpus["digest"]:
         return BLOCKED, "corpus_changed"
-    if corpus_state(corpus, now)[0] != PASS:
+    if corpus_state(corpus, now, historical=historical)[0] != PASS:
         return BLOCKED, "corpus_without_current_rights"
     expected = m.get("artifact_parts")
     if expected is None or any(k not in r["parts"] or r["parts"][k] != v for k, v in expected.items()):

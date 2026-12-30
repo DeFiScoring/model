@@ -30,7 +30,7 @@ EVAL_EXAMPLE = ROOT / "eval/tests/portfolio/fixtures/receipt.synthetic.v1.json"
 
 
 def of(*xs: Any, at: str = AT, **o: Any) -> Json:
-    return report(read(raws(xs)), at=at, **o)
+    return report(read(raws(xs), historical=True), at=at, **o)
 
 
 def row(x: dict[str, Json], **o: Any) -> Json:
@@ -60,13 +60,14 @@ def run(*argv: Any) -> tuple[int, str, str]:
 def test_the_public_examples_name_the_next_blocked_step(name: str, state: str, gate: str | None, reason: str | None, issue: int | None) -> None:
     files = sorted((FIXTURES / name).glob("*.json"))
     assert {f.stem: json.loads(f.read_bytes()) for f in files} == case(name), "run readiness_support.py to renew the examples"
-    code, out, _ = run("report", *files, "--at", AT)
+    code, out, _ = run("report", *files, "--at", AT, "--historical")
     r = json.loads(out)
     [s] = r["specialists"]
     n = s["next"] or {"gate": None, "reason": None, "issue": None}
     assert (code, s["state"], n["gate"], n["reason"], n["issue"]) == (0, state, gate, reason, issue)
     assert r["inputs"]["refused"] == {} and r["states"] == {state: 1}
-    assert run("report", *reversed(files), "--at", AT)[1] == out, "the order of the files does not matter"
+    assert r["historical"] is True
+    assert run("report", *reversed(files), "--at", AT, "--historical")[1] == out, "the order of the files does not matter"
 
 
 def test_every_gate_that_does_not_pass_has_a_reason_an_issue_and_a_step() -> None:
@@ -76,6 +77,17 @@ def test_every_gate_that_does_not_pass_has_a_reason_an_issue_and_a_step() -> Non
         assert [g["gate"] for g in r["gates"]] == list(GATES)
         for g in r["gates"]:
             assert (g["state"] == "pass") == (g["reason"] is None) == (g["issue"] is None) == (g["next"] is None)
+
+
+def test_manual_corpus_can_only_replay_historical_readiness() -> None:
+    files = sorted((FIXTURES / "ready").glob("*.json"))
+    code, out, _ = run("report", *files, "--at", AT)
+    snapshot = json.loads(out)
+    [item] = snapshot["specialists"]
+    assert code == 0 and snapshot["historical"] is False
+    assert item["state"] != "independently_reviewed" and not item["approved"]
+    assert gate(item, "corpus") == ("blocked", "corpus_summary_historical")
+    assert item["corpus"]["evidence"] == {"source": "historical", "current": False}
 
 
 def test_without_any_summary_the_report_is_empty_and_without_a_status_the_model_is_unknown() -> None:
@@ -236,7 +248,10 @@ def test_an_unknown_number_stays_unknown() -> None:
     text = render(of(*{**ready(), "evaluation": evaluation(use=use, gates=gates)}.values()))
     assert "accepted unknown, refused when it should unknown" in text and "cost for each accepted case unknown" in text
     e = row(ready())["evaluation"]
+    assert e["evidence"] == "reported"
     assert (e["accepted_answers"], e["cost"]["usd_per_accepted_case"], e["cost"]["status"]) == ({"passed": 90, "of": 100}, 0.01, "known")
+    e = row({**ready(), "evaluation": evaluation(synthetic=True)})["evaluation"]
+    assert e["evidence"] == "synthetic" and e["cost"]["status"] == "unknown"
 
 
 def test_open_reasons_lose_everything_behind_the_first_word() -> None:
@@ -246,7 +261,7 @@ def test_open_reasons_lose_everything_behind_the_first_word() -> None:
 
 def test_the_text_says_what_the_report_says() -> None:
     text = render(of(*ready().values()))
-    for part in ("protocol-intelligence: independently_reviewed", "trial  completed, real, 7 days old, peak memory 2500000000 bytes", "accepted 90 of 100",
+    for part in ("protocol-intelligence: independently_reviewed", "trial  completed, reported, 7 days old, peak memory 2500000000 bytes", "accepted 90 of 100",
                  "1 at once: p50 700 ms, p95 900 ms, answered 6 of 6, right 5 of 6", "It ran no model"):
         assert part in text, part
     assert "next   model: model_not_registered (#210)" in render(of(*case("missing-model").values()))

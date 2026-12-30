@@ -19,7 +19,7 @@ from .text import render
 NAME = "readiness"
 SUMMARY = (
     "The next blocked step of each specialist, from finished summaries. It runs, approves and changes nothing: "
-    "readiness report [SUMMARY.json...] [--at TIME --max-age-days N --text] | readiness compare OLD.json NEW.json"
+    "readiness report [SUMMARY.json...] [--at TIME --max-age-days N --text --historical] | readiness compare OLD.json NEW.json"
 )
 _LIMIT = 16 * 1024 * 1024
 
@@ -46,7 +46,7 @@ def _report_file(file: str) -> Any:
 
 def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: time.time() * 1000) -> int:
     try:
-        values, words = parse(argv, {"at": "text", "max-age-days": "text", "text": "flag"}, positionals=True)
+        values, words = parse(argv, {"at": "text", "max-age-days": "text", "text": "flag", "historical": "flag"}, positionals=True)
     except OptionError:
         _usage()
     days = values.get("max-age-days", "90")
@@ -54,7 +54,10 @@ def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: ti
         _usage()
     match words:
         case ["report", *files]:
-            r = report(read(map(_bytes, files)), at=values.get("at") or iso(clock()), max_age_days=int(days))
+            r = report(
+                read(map(_bytes, files), historical=bool(values.get("historical"))),
+                at=values.get("at") or iso(clock()), max_age_days=int(days),
+            )
             io.out(render(r) if values.get("text") else pretty(r))
             return EXIT["ok"]
         case ["compare", old, new] if not values:

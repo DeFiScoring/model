@@ -10,6 +10,7 @@
 |---|---|
 | `dsi-intelligence readiness report FILE…` | The report as JSON. `--at TIME` fixes the time, `--max-age-days N` the age of a trial that still counts (90) |
 | `dsi-intelligence readiness report FILE… --text` | The same for people |
+| `dsi-intelligence readiness report FILE… --historical` | Replay a prior v1 snapshot. The report identifies the replay as historical |
 | `dsi-intelligence readiness compare OLD.json NEW.json` | Changed gates, and numbers of equal groups |
 
 The same files and the same time give the same bytes, in any order of the files. Exit code 0 means that a report was made, not that something is ready.
@@ -20,7 +21,8 @@ The same files and the same time give the same bytes, in any order of the files.
 |---|---|---|
 | `dsi.readiness-scope.v1` | The operator | Which specialists should exist, with model, tasks and corpus. Without it the report lists the registered models, and cannot miss one |
 | `dsi.model-status.v1` | `dsi-intelligence models status --verify` with the places of the authority | Identity, files, admission and signed qualifications |
-| `dsi.corpus-summary.v1` | The owner of the corpus | Digest, size, end of rights, withdrawal |
+| `dsi.corpus-summary.v2` | `datasets summary` | Manifest digest, signed release and notice identities, exclusions, rights expiry and aggregate source provenance |
+| `dsi.corpus-summary.v1` | The owner of the corpus | Historical digest, size, end of rights and withdrawal |
 | `dsi.trial-receipt.v1` | `dsi-intelligence trial run` | Latency, memory and structured answers on this machine |
 | `dsi.portfolio-receipt/1` | The evaluator, as a released aggregate | Results on fresh cases |
 
@@ -42,17 +44,19 @@ The forms are closed ([inputs.v1.json](inputs.v1.json)). A file with an unknown 
 - A trial cannot qualify itself. The review needs a signature of a person that names an evaluation receipt of this report.
 - An evaluation counts only for the same profile, parts and corpus, with a verified identity, a scan without overlap, the verdict `go` and nothing open.
 - `null` is unknown. A cost without accepted cases is unknown, not zero. A rate without cases or with unobserved cases is unknown.
+- Trial and evaluator numbers are reported observations. Synthetic costs stay unknown. A submitted receipt alone cannot establish verified backend performance.
+- Saved corpus evidence cannot establish current standing. The default report blocks a v1 corpus as historical and a purportedly authenticated v2 summary as unverified. A v2 rehearsal counts as synthetic. Use historical mode to inspect an earlier v1 gate result.
 
 ## Comparison
 
-Numbers are compared only when the profile, build, budget and the cases are equal, and for a trial also the machine. Otherwise `differs` names what is not equal and no number is given.
+Numbers are compared only when the profile, build, budget and the cases are equal, and for a trial also the machine. When a v2 summary is present, evaluation comparisons also require the same rights inputs, release, notice and exclusions. Otherwise `differs` names the differences and leaves the numbers out.
 
 ## Limits
 
 - The report trusts its input files. A seal shows a change, not who wrote the file. Keep the summaries where only their owners can write. The signatures are checked by `models status`, not here.
 - The status can be older than the report. An end is checked again with the time of the report. A withdrawal is seen only with a new status, whose age is in `registry.age_days`.
 - The evaluator cannot say yet who repeated its run, so the review is the signed qualification.
-- `intake` and `datasets` do not write a corpus summary yet. The operator writes it.
+- The v2 envelope seal establishes content consistency. The report needs a current source and authority verification before it can establish operational corpus rights. Keep the older snapshot for audit and collect a fresh summary after a release change or withdrawal.
 
 ## When something fails
 
