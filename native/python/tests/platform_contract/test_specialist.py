@@ -125,8 +125,9 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
         {"evidence.json": bundle.as_bytes([{"gives": "source"}])},
         {"calculation.ndjson": files["calculation.ndjson"] * 2},
     ):
-        with pytest.raises(DsiError, match="not_available"):
+        with pytest.raises(DsiError) as error:
             query(report=bundle.save(root, {**files, **change}))
+        assert error.value.code == "not_available", tuple(change)
 
     missing = {name: data for name, data in files.items() if name != "calculation.ndjson"}
     with pytest.raises(DsiError, match="not_available"):

@@ -93,6 +93,7 @@ if (operator) {
   assert.equal((await readScopedSpecialist(scoped, bound, options)).projection.value?.decimal, "90");
   await refused("not_available", () => readScopedSpecialist(scoped, { ...bound, account: "unbound-offline-account" }, options));
   await refused("not_available", () => readSpecialist(scoped, request(supported), options));
+  await refused("cancelled", () => readScopedSpecialist(scoped, bound, { ...options, signal: AbortSignal.abort() }));
 }
 
 const cold = timings[0];

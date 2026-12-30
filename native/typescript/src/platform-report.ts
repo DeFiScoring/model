@@ -102,7 +102,7 @@ export async function platformReports(contract: Json) {
     output: (v): v is PlatformReport => forms.problems("result", v).length === 0,
   };
 
-  async function accept(output: Json, input: PlatformReportRequest, now = Date.now()): Promise<PlatformReport> {
+  async function accept(output: Json, input: PlatformReportRequest, now?: number): Promise<PlatformReport> {
     const value = structuredClone(output);
     const request = { ...input };
     if (!command.input(request)) throw new AdapterError("usage", "input_form_invalid");
@@ -111,7 +111,7 @@ export async function platformReports(contract: Json) {
     const asOf = utc(value.as_of);
     const issued = utc(value.issued_at);
     const expires = utc(value.expires_at);
-    if (!(asOf <= issued && issued < expires) || !Number.isFinite(now)) drift("result_times_impossible");
+    if (!(asOf <= issued && issued < expires)) drift("result_times_impossible");
     if (
       (statements !== null) !== (kind === "protocol_intelligence" || kind === "explanation") ||
       (incidents !== null) !== (kind === "protocol_intelligence" || kind === "incident_report")
@@ -129,8 +129,10 @@ export async function platformReports(contract: Json) {
     if ((["kind", "report", "audience", "network", "revision"] as const).some((key) => value[key] !== request[key]))
       drift("result_does_not_fit_request");
     if (expires > asOf + request.max_age_ms) drift("result_lives_too_long");
-    if (issued > now + 5_000) drift("result_from_the_future");
-    if (now >= expires) drift("stale_report");
+    const at = now ?? Date.now();
+    if (!Number.isFinite(at)) drift("result_times_impossible");
+    if (issued > at + 5_000) drift("result_from_the_future");
+    if (at >= expires) drift("stale_report");
     return value;
   }
 

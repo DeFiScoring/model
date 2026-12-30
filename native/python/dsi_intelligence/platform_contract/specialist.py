@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from ..specialists.profiles.rust import rust_tools
 from ..specialists.profiles.tools import as_evidence, check_receipt, domain_request
 from ..workflows import bundle
 from ..workflows.bundle import as_bytes
-from ..workflows.domain import REPORT, check_domain_request, check_input
+from ..workflows.domain import REPORT, DomainInput, check_domain_request, check_input
 from .publish import NotAvailable
 
 REQUEST, RESULT = "dsi.platform-specialist-request.v1", "dsi.platform-specialist-result.v1"
@@ -53,11 +54,22 @@ def read_bundle(root: Path, report: str) -> dict[str, bytes]:
         raise NotAvailable(error.code) from None
 
 
-def project(
-    r: dict[str, Any], files: dict[str, bytes], *, clock: Callable[[], int], synthetic_cohort: str, connect: Callable[[str], Any],
-    release: str | None = None,
-) -> dict[str, Any]:
-    """Only deterministic results are projected. Research and model output never enter the response."""
+@dataclass(frozen=True)
+class BoundReport:
+    cohort: DomainInput
+    request: dict[str, Any]
+    receipt: dict[str, Any]
+    profile: dict[str, Any]
+    status: str
+    build: str
+    as_of: int
+    max_age_seconds: int
+
+
+def _bind(
+    r: dict[str, Any], files: dict[str, bytes], *, clock: Callable[[], int], synthetic_cohort: str, release: str | None,
+) -> BoundReport:
+    """Check all stored inputs before asking the current authority to replay anything."""
     if not _MEMBERS <= files.keys():
         raise NotAvailable("specialist_bundle_incomplete")
     report, evidence, request = (parse(files[n]) for n in ("report.json", "evidence.json", "request.json"))
@@ -114,15 +126,34 @@ def project(
     if (method.get("id"), method.get("version"), method.get("units")) != (METHOD, "1", "raw token units, parts per million"):
         raise NotAvailable("calculation_units_unknown")
 
+    return BoundReport(cohort, work, kept, profile_ref, report["status"], build, as_of, q["input"]["max_age_seconds"])
+
+
+def project(
+    r: dict[str, Any], files: dict[str, bytes], *, clock: Callable[[], int], synthetic_cohort: str, connect: Callable[[str], Any],
+    release: str | None = None,
+) -> dict[str, Any]:
+    """Only deterministic results are projected. Research and model output never enter the response."""
+    try:
+        bound = _bind(r, files, clock=clock, synthetic_cohort=synthetic_cohort, release=release)
+    except DsiError as error:
+        if error.code in ("revision_changed", "stale_report"):
+            raise
+        raise NotAvailable(error.code) from None
+    except (KeyError, TypeError, ValueError, RecursionError):
+        raise NotAvailable("specialist_artifact_malformed") from None
+
     # A self-consistent bundle can still contain invented numbers. Repeat using the registered tool and authority.
-    replay = rust_tools(connect(p["role"]), admitted=cohort.admitted, max_age_seconds=q["input"]["max_age_seconds"], synthetic=True)
+    work, kept = bound.request, bound.receipt
+    role = profile(PROFILE)["role"]
+    replay = rust_tools(connect(role), admitted=bound.cohort.admitted, max_age_seconds=bound.max_age_seconds, synthetic=True)
     if check_receipt(replay(work), work) != kept:
         raise NotAvailable("calculation_replay_changed")
     issued = clock()
-    if not as_of <= issued < as_of + r["max_age_ms"]:
+    if not bound.as_of <= issued < bound.as_of + r["max_age_ms"]:
         fail("drift", "stale_report")
     value = None
-    if kept["status"] == "ok" and report["status"] == "answered":
+    if kept["status"] == "ok" and bound.status == "answered":
         amount = kept["output"].get("amount_out")
         if not isinstance(amount, str) or not _AMOUNT.fullmatch(amount) or kept["units"]:
             raise NotAvailable("calculation_units_unknown")
@@ -130,9 +161,9 @@ def project(
     reason = None if value is not None else "calculation_incomplete" if kept["status"] != "ok" else "report_abstained"
     return {
         "schema": RESULT, "request": digest(r), "report": r["report"], "revision": r["revision"], "audience": "public", "chain_id": CHAIN,
-        "as_of_ms": int(as_of), "issued_at_ms": issued, "expires_at_ms": int(as_of) + r["max_age_ms"],
-        "profile": profile_ref, "family": FAMILY, "data": "synthetic", "use": "development_only",
+        "as_of_ms": bound.as_of, "issued_at_ms": issued, "expires_at_ms": bound.as_of + r["max_age_ms"],
+        "profile": bound.profile, "family": FAMILY, "data": "synthetic", "use": "development_only",
         "status": "supported" if value is not None else "abstained", "reason": reason,
-        "basis": "scenario", "method": METHOD, "method_version": "1", "engine_digest": build,
+        "basis": "scenario", "method": METHOD, "method_version": "1", "engine_digest": bound.build,
         "receipt_digest": digest(kept), "source": {"kind": "synthetic_cohort", "digest": synthetic_cohort}, "value": value,
     }
