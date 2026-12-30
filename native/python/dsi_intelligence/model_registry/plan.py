@@ -11,7 +11,7 @@ from typing import Any
 
 from ..core.errors import fail
 from ..inference.trials import machine
-from .files import cache_bytes_per_token, gguf_facts, open_inside
+from .files import cache_bytes_per_token, gguf_facts, gguf_files_complete, open_inside
 
 Json = dict[str, Any]
 #: For compute buffers and the program. An assumption that no file contains.
@@ -35,22 +35,26 @@ def plan(
     free = machine.free_memory() if free_bytes is None else free_bytes
     budget = budget_bytes if budget_bytes is not None else None if free is None else int(free * _SHARE)
     weights, first = 0, sorted(files)[0]
-    for f in files:
+    for f in sorted(set(files)):
         with open_inside(folder, f) as h:
             weights += os.fstat(h.fileno()).st_size
     with open_inside(folder, first) as h:
         cache = cache_bytes_per_token(h)
     with open_inside(folder, first) as h:
-        longest = gguf_facts(h)["max_context_tokens"]
-    if max_context is not None:
-        longest = max_context if longest is None else min(longest, max_context)
+        facts = gguf_facts(h)
+    longest = facts["max_context_tokens"]
+    if max_context is not None and longest is not None:
+        longest = min(longest, max_context)
     missing = [n for n, v in (("cache_size", cache), ("context", longest), ("free_memory", budget)) if v is None]
+    if not gguf_files_complete(files, facts["split_count"]):
+        missing.append("weight_shards")
     rows = [] if missing else [
         _row(p, weights=weights, cache=cache or 0, allowance=allowance_bytes, budget=budget or 0, longest=longest or 0) for p in sorted({*_SLOTS, parallel})
     ]
     best = next((r for r in rows if r["parallel"] == parallel and r["context_tokens"]), None)
     return {
         "schema": "dsi.model-plan.v1", "machine": {**machine.describe(), "free_bytes": free}, "budget_bytes": budget, "weights_bytes": weights,
+        "architecture": facts["architecture"],
         "cache_bytes_per_token": cache, "allowance_bytes": allowance_bytes, "max_context_tokens": longest, "options": rows,
         "result": "unknown" if missing else "fits" if best else "does_not_fit", "missing": missing,
         "serving": None if best is None else {**best, "memory_basis": "estimated"},

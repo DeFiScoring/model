@@ -114,9 +114,10 @@ def _row(want: Json, s: Summaries, now: int, days: int) -> Json:
     shown_trial = _newest(trials, t, "finished_at")
     required = {task: list(expected_capabilities(task, m["kind"], m["specialist"])) for task in want["tasks"]} if m else {}
     wanted = {c for capabilities in required.values() for c in capabilities}
-    relevant = [r for r in candidates if r["capability"] in wanted]
+    relevant = [r for r in candidates if r["capability"] in wanted and r.get("task_kind") in want["tasks"]]
+    history = [r for r in candidates if r.get("task_kind") is None]
     shown = max(
-        relevant or candidates, key=lambda r: (not r["synthetic"], utc_ms(r["measured_at"] or "") or 0, r["verdict"] != "go", r["digest"]), default=None,
+        relevant or history, key=lambda r: (not r["synthetic"], utc_ms(r["measured_at"] or "") or 0, r["verdict"] != "go", r["digest"]), default=None,
     )
     return {
         "specialist": want["id"], "model": want["model"], "state": overall(gates), "next": first, "gates": gates, "tasks": want["tasks"],

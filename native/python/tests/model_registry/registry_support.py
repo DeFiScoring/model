@@ -139,7 +139,10 @@ class Shelf:
         parts = {**m.evaluated_parts(), **{k: sha256(k) for k in ("tools", "corpus", "policy")}}
         parts["tokenizer"] = parts["tokenizer"] or sha256("unknown synthetic tokenizer")
         capability = "protocol-intelligence" if m.kind == "chat" else "retrieval"
-        return evaluation(**{"profile": self.id, "capability": capability, "parts": parts, "candidate": digest(parts), "measured_at": "2026-11-30T00:00:00Z", **o})
+        return evaluation(**{
+            "profile": self.id, "capability": capability, "parts": parts, "candidate": digest(parts),
+            "task_kind": self.profile["tasks"][0], "measured_at": "2026-11-30T00:00:00Z", **o,
+        })
 
     def qualification(self, **o: Any) -> Json:
         r = self.receipt()

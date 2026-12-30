@@ -110,6 +110,8 @@ def trial_state(r: Json, m: Json, now: int, days: int) -> tuple[str, str]:
         return BLOCKED, f"trial_{r['result']}"
     if r["identity"] != "verified":
         return BLOCKED, "trial_without_identity"
+    if r["parts"] != {k: m[k] for k in ("weights", "runtime", "adapter", "prompt", "specialist")}:
+        return BLOCKED, "trial_of_other_parts"
     age = now - (utc_ms(r["finished_at"]) or 0)
     if age < 0:
         return BLOCKED, "trial_in_the_future"
@@ -155,7 +157,10 @@ def evaluation_gate(
         if not required:
             return _gate("evaluation", BLOCKED, "unsupported_task_mapping")
         for capability in required:
-            matching = {k: states[k] for k, r in receipts.items() if r["capability"] == capability}
+            matching = {
+                k: (BLOCKED, "evaluation_of_other_task") if states[k][0] == PASS and r.get("task_kind") != task else states[k]
+                for k, r in receipts.items() if r["capability"] == capability
+            }
             gate = runs_gate("evaluation", m, matching)
             if gate["state"] != PASS:
                 return gate
@@ -172,7 +177,7 @@ def review_gate(m: Json | None, tasks: list[str], passed: Mapping[str, Json], no
         return _gate("review", BLOCKED, "unsupported_task_mapping")
     for t in tasks:
         q = m["qualifications"].get(t)
-        if q is None:
+        if q is None or m["qualified"].get(t) is not True:
             state, why = _about(r for r in m["qualification_refusals"].get(t, ()) if not r.startswith(_FILES)) or (BLOCKED, "not_qualified_for_task")
             return _gate("review", SYNTHETIC if why == "synthetic" else state, why)
         if _ended(q["expires_at"], now):
@@ -182,8 +187,10 @@ def review_gate(m: Json | None, tasks: list[str], passed: Mapping[str, Json], no
         required = mapped(binding, t, q["scope"])
         if not required:
             return _gate("review", BLOCKED, "unsupported_qualification_scope")
-        matched = {passed[k]["capability"] for k in q["evidence"] if k in passed and passed[k]["candidate"] == candidate and passed[k]["parts"] == parts}
-        if not set(required) <= matched:
+        named = [passed.get(k) for k in q["evidence"]]
+        if any(r is None or r.get("task_kind") != t or r["candidate"] != candidate or r["parts"] != parts for r in named):
+            return _gate("review", BLOCKED, "review_without_evaluation")
+        if {r["capability"] for r in named} != set(required):
             return _gate("review", BLOCKED, "review_without_evaluation")
     return _gate("review", PASS)
 

@@ -208,10 +208,25 @@ def _facts(kv: Mapping[str, Any]) -> dict[str, Any]:
     architecture = name.decode("utf-8", "replace") if isinstance(name, bytes) else None
     context = kv.get(f"{architecture}.context_length")
     label, bits = _FILE_TYPES.get(kind, (None, None)) if type(kind) is int else (None, None)
+    shards = kv.get("split.count", 1)
     return {
         "architecture": architecture, "template_sha256": sha256(template) if isinstance(template, bytes) else None,
         "max_context_tokens": context if type(context) is int and context > 0 else None, "quantization": {"label": label, "bits": bits},
+        "split_count": shards if type(shards) is int and shards > 0 else None,
     }
+
+
+def gguf_files_complete(files: Sequence[str], count: int | None) -> bool:
+    if count is None or count < 1 or len(files) != count:
+        return False
+    if count == 1:
+        return True
+    first = min(files)
+    suffix = f"-00001-of-{count:05d}.gguf"
+    if not first.endswith(suffix):
+        return False
+    stem = first.removesuffix(suffix)
+    return set(files) == {f"{stem}-{i:05d}-of-{count:05d}.gguf" for i in range(1, count + 1)}
 
 
 def cache_bytes_per_token(f: BinaryIO) -> int | None:

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from approvals.approval_support import BIN
 from inference.trials.trial_support import Bench
-from model_registry.registry_support import file_of
+from model_registry.registry_support import file_of, gguf
 
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
@@ -198,6 +198,38 @@ def test_files_that_change_between_the_check_and_the_start_are_refused(tmp_path:
     monkeypatch.setattr(trial, "control_arm", meanwhile)
     r = b.run()
     assert (r["result"], r["reasons"], b.lines("pids")) == ("failed", ["backend_identity_mismatch"], [])
+
+
+def test_unknown_host_memory_blocks_a_trial_even_with_an_operator_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    b = Bench(tmp_path)
+    with monkeypatch.context() as mp:
+        mp.setattr(trial.machine, "free_memory", lambda: None)
+        r = b.run()
+    assert (r["result"], r["reasons"], b.lines("pids")) == ("blocked", ["host_memory_unknown"], [])
+
+
+def test_no_process_starts_with_an_unlisted_gguf_shard(tmp_path: Path) -> None:
+    b = Bench(tmp_path)
+    b.shelf.weights["files"] = [file_of(b.shelf.models, "tiny/tiny-00001-of-00002.gguf", gguf(more={"split.count": 2}))]
+    b.shelf.profile["weights"] = digest(b.shelf.weights)
+    b.admit()
+    r = b.run()
+    assert "weights:gguf_shard_count_differs" in r["reasons"]
+    assert r["result"] == "blocked" and b.lines("pids") == []
+
+
+def test_admission_revoked_during_the_control_prevents_the_candidate_from_loading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    b, real = Bench(tmp_path), trial.control_arm
+
+    async def meanwhile(*args: Any) -> Any:
+        result = await real(*args)
+        b.world.revoke("actor", "owner-1")
+        return result
+
+    monkeypatch.setattr(trial, "control_arm", meanwhile)
+    r = b.run()
+    assert (r["result"], r["reasons"], b.lines("pids")) == ("blocked", ["reviewer_withdrawn"], [])
+    assert r["arms"]["control"] is not None
 
 
 def test_a_server_that_stays_is_never_called_erased(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

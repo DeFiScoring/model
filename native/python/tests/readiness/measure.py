@@ -7,7 +7,7 @@ import sys
 import time
 import tracemalloc
 
-from readiness.readiness_support import AT, evaluation, raws, ready, seal
+from readiness.readiness_support import AT, evaluation, raws, ready
 
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.readiness.inputs import read
@@ -17,7 +17,7 @@ from dsi_intelligence.readiness.report import report
 def measure(runs: int, rounds: int = 7) -> dict[str, float | str]:
     example = ready()
     history = [evaluation(use={**evaluation()["use"], "attempts": i + 1000}) for i in range(runs - 2)]
-    stop = seal({**example["evaluation"], "verdict": "stop", "measured_at": "2026-12-24T00:00:00Z"})
+    stop = evaluation(verdict="stop", measured_at="2026-12-24T00:00:00Z")
     data = raws([*example.values(), *history, stop, stop])
     took = []
     for _ in range(rounds):
