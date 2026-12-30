@@ -69,13 +69,18 @@ def test_each_eligible_query_is_embedded_once_across_both_pools():
         "code": run(build_vectors(embedder=port, chunks=[c], scope={"revision": REVISION})),
     }
     options = dict(documents=docs, code=code, exclusion=NONE, embedder=port, vectors=indexes)
-    expected = []
-    for mode in (False, True):
-        r = create_retriever(**options, config={"arms": ["lexical", "learned"], "vector_reference": mode})
-        seen.clear()
-        expected.append(ask(r, "reserve policy"))
-        assert seen == ["query: reserve policy"]
-    assert expected[0] == expected[1]
+    questions = [
+        ("reserve policy", ["query: reserve policy"]),
+        ("What is the reserve policy, and who reviews the limit?", ["query: What is the reserve policy", "query: who reviews the limit?"]),
+    ]
+    for query, dispatched in questions:
+        expected = []
+        for mode in (False, True):
+            r = create_retriever(**options, config={"arms": ["lexical", "learned"], "vector_reference": mode})
+            seen.clear()
+            expected.append(ask(r, query))
+            assert seen == dispatched
+        assert expected[0] == expected[1]
 
     async def other_request():
         first, second = QueryEmbeddings(), QueryEmbeddings()
