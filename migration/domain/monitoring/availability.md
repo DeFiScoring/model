@@ -149,3 +149,35 @@ Two groups of changes of the first pass showed real holes in the tests, not in t
 ## Rollback
 
 Revert the merge commit, or remove `availability.rs`, its line in `lib.rs`, its tests, its example and this file. Nothing reads its snapshots.
+
+## Dated evidence and source independence in the shadow replay
+
+This update is based on `f3f0f17357686b03d8c7d05cbed56c7d9168c20d` and uses Rust 1.97.0. The optional `dsi.availability-shadow/1` view follows the collector's last distinct poll and the effective date of its last usable reading or advancing head. A late observation can restore response evidence while the reading remains stale. A correction must name the retained revision of the same source, subject and effective date and increase its revision number. It replaces that citation from its first-known time. Withdrawing the current reading immediately removes its support. A recent revision of an old reading supplies evidence of a stale response or a withdrawn value. The poll and effective clocks retain their original dates. Historical readings outside the two retained citations require a replay from the dated input log. The ordinary monitor and classifier keep their existing output formats and policy.
+
+Upstream aliases observed through the cutoff join a source's component even when a relay later goes silent or returns to its calibrated label. Only an origin established in calibration contributes a vote. Each source retains at most eight alternate origin names. Exceeding that bound withholds independent quorum for the scoped view and requests a more complete replay. A shared origin explains why reports may be correlated. The view still asks for verified hash-linked replay when removals are reported. Conflicting replacements remain visible even if a report claims linked evidence or agrees on the orphan alone.
+
+The synthetic offline runner compares the exact affected feed sets and surfaces classifier abstentions through the existing `comparison` field. The specialist consumes that field and the explicit evidence gaps before generating. Its scope is the same public synthetic subject and cutoff as the Rust replay. The product reference was read through Git objects at website revision `43438c2c51ea93baa4f95e34c45d653a8e134fe1`. Compatibility drift includes the alert and narrative surfaces. Evidence here exercises the offline interfaces, including inert delivery and corrections, with no product or customer operation.
+
+### Reproduction
+
+Run in `native/rust` with the locked inputs:
+
+```bash
+cargo fmt -p dsi-anomaly -- --check
+cargo clippy --locked --offline -p dsi-anomaly --all-targets -- -D warnings
+cargo test --locked --offline -p dsi-anomaly --no-fail-fast
+cargo test --release --locked --offline -p dsi-anomaly --no-fail-fast -- --show-output > anomaly.log 2>&1
+cargo build --release --locked --offline -p dsi-anomaly --example availability_study --example availability_shadow --example anomaly_load
+target/release/examples/availability_study shadow > availability-study.json
+target/release/examples/availability_shadow two_outages_and_recovery 70007 50
+target/release/examples/availability_shadow two_outages_and_recovery 70007 50 restart-reverse
+target/release/examples/availability_shadow conflicting_sources 70007 35
+target/release/examples/anomaly_load bench --events 100000
+target/release/examples/anomaly_load bench --events 200000
+```
+
+Run the release commands with the same toolchain in a second checkout at the base revision for the comparison. The `shadow` study fixes the policy and five published seeds 81001–81005. The case-manifest digest is `9136d8f4ac6a525af8a76c5ba2d6ec81058889bf6b493a635acfd6349d9b26e2` and the policy digest is `ed6a53e8adb06f8d1d1dd363472619b1b54df7e3762c33a739f26e580de47f1d`. The study reports per-family missed incidents, alarm precision, false quiet ticks, delay, abstention and reorganization requests. A feed incident is a flag during the frozen window. Changing a signal's label alone adds no detection. A request to verify the chain adds no automatic confirmation. The tapes are public synthetic cases and independent qualification still requires a separate evaluator and an independent corpus.
+
+To reproduce the specialist handoff, set `DSI_AVAILABILITY_SHADOW_PROGRAM` to the built example's absolute path and `DSI_AVAILABILITY_SHADOW_SHA256` to the SHA-256 of those bytes. From `native/python`, use the locked environment to run `PYTHONPATH=.:tests python -m pytest -q tests/specialists/profiles/test_shadow_monitor.py tests/specialists/profiles/shadow_runtime.py`. From `native/python/eval` run `python -m unittest discover -s tests/monitoring -v`. For the complete release gate use the log validator in #401 with the exact code revision, Rust version and elapsed seconds as documented in [README.md](README.md). For the Session 27 handoff, rehearse #397's timeline tests only with pinned offline authority and calculation binaries.
+
+Checkpoint version `dsi.availability-state/3` includes response dates, revision lineage and alias bounds. The monitor refuses earlier checkpoints. To recover, rebuild from the immutable dated observations and the same calibration window. To roll back, disable the optional shadow reader or return to the earlier build and rebuild its checkpoint from the same replay log.

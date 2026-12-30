@@ -1,6 +1,6 @@
 //! Read-only availability evidence for a specialist. This view cannot confirm a chain incident.
 use super::{Clocks, Coverage, FeedState, Monitor, Policy, Rhythm, to_value};
-use crate::observation::{Record, Time};
+use crate::observation::{Observation as Reading, Record, Status, Time};
 use crate::{Error, Result};
 use dsi_replay::canonical::digest;
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const SCHEMA: &str = "dsi.availability-shadow/1";
 const MAX_SOURCES: usize = 32;
 const MAX_REPORTS: usize = 32;
+const MAX_ALIASES: usize = 8;
 
 /// Identifies a record and its three separate clocks.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -33,6 +34,95 @@ impl Evidence {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+struct Revision {
+    evidence: Evidence,
+    number: i64,
+}
+
+impl Revision {
+    fn correct(&mut self, next: &Self, reading: &Reading) -> bool {
+        if reading.correction_of.as_deref() != Some(self.evidence.id.as_str())
+            || next.number <= self.number
+            || next.evidence.event_at != self.evidence.event_at
+            || next.evidence.collected_at.ms < self.evidence.collected_at.ms
+        {
+            return false;
+        }
+        self.clone_from(next);
+        true
+    }
+}
+
+/// Keep response time and effective time independent of the dates of corrections.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(super) struct SourceHistory {
+    aliases: BTreeSet<String>,
+    lineage_incomplete: bool,
+    polled_at: Option<Time>,
+    last: Option<Revision>,
+    progress: Option<Revision>,
+    retracted: bool,
+    height: Option<i64>,
+    blanks: i64,
+    idle: bool,
+}
+
+impl SourceHistory {
+    pub(super) fn bounded(&self) -> bool {
+        self.aliases.len() <= MAX_ALIASES
+    }
+
+    pub(super) fn remember_alias(&mut self, alias: Option<&str>) {
+        if let Some(alias) = alias.filter(|name| !self.aliases.contains(*name)) {
+            if self.aliases.len() < MAX_ALIASES {
+                self.aliases.insert(alias.to_owned());
+            } else {
+                self.lineage_incomplete = true;
+            }
+        }
+    }
+
+    pub(super) fn observe(&mut self, record: &Record, policy: &Policy) {
+        let evidence = Evidence::of(record);
+        if evidence.event_at.ms > evidence.known_at.ms || evidence.event_at.ms > evidence.collected_at.ms + policy.skew_ms {
+            return;
+        }
+        let reading = record.reading();
+        let next = Revision { evidence, number: reading.map_or(0, |o| o.revision) };
+        let supplies_value =
+            reading.is_some_and(|o| matches!(o.status, Status::Observed | Status::ObservedZero) && o.completeness.is_none_or(|c| c.received == c.expected));
+        if let Some(o) = reading.filter(|o| o.revision > 0) {
+            if self.last.as_mut().is_some_and(|last| last.correct(&next, o)) {
+                self.idle = o.status == Status::NoActivity;
+                self.blanks = if supplies_value || self.idle { 0 } else { self.blanks.max(1) };
+            }
+            if self.progress.as_mut().is_some_and(|progress| progress.correct(&next, o)) {
+                self.retracted = !supplies_value;
+            }
+            return;
+        }
+        if self.polled_at.is_none_or(|poll| next.evidence.collected_at.ms > poll.ms) {
+            self.polled_at = Some(next.evidence.collected_at);
+            self.last = Some(next.clone());
+            self.idle = reading.is_some_and(|o| o.status == Status::NoActivity);
+            self.blanks = if reading.is_some() && !supplies_value && !self.idle { (self.blanks + 1).min(policy.blanks) } else { 0 };
+        }
+        let newer = self.progress.as_ref().is_none_or(|p| next.evidence.event_at.ms > p.evidence.event_at.ms);
+        if let Some(head) = record.chain() {
+            if self.height.is_none_or(|height| head.block.number > height)
+                && self.progress.as_ref().is_none_or(|p| next.evidence.event_at.ms >= p.evidence.event_at.ms)
+            {
+                self.height = Some(head.block.number);
+                self.progress = Some(next);
+            }
+        } else if supplies_value && newer {
+            self.progress = Some(next);
+            self.retracted = false;
+        }
+    }
+}
+
 /// One source's availability and the evidence that supports it.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct Source {
@@ -44,7 +134,7 @@ pub struct Source {
     pub status: FeedState,
     /// Latest distinct collection or a correction of it.
     pub last: Option<Evidence>,
-    /// Last effective reading or advancing head.
+    /// Last effective reading or advancing head, including a correction to that reading.
     pub progress: Option<Evidence>,
 }
 
@@ -106,9 +196,11 @@ pub struct Observation {
 #[derive(Default)]
 struct Origins<'a>(Vec<BTreeSet<&'a str>>);
 impl<'a> Origins<'a> {
-    fn add(&mut self, learned: Option<&'a str>, alias: Option<&'a str>) {
-        let Some(learned) = learned else { return };
-        let mut group: BTreeSet<_> = [learned].into_iter().chain(alias).collect();
+    fn add(&mut self, learned: Option<&'a str>, aliases: impl IntoIterator<Item = &'a str>) {
+        let mut group: BTreeSet<_> = learned.into_iter().chain(aliases).collect();
+        if group.is_empty() {
+            return;
+        }
         self.0.retain(|existing| {
             let apart = group.is_disjoint(existing);
             if !apart {
@@ -129,20 +221,26 @@ impl<'a> Origins<'a> {
     }
 }
 
-fn status(c: &Clocks, observed: Option<&Rhythm>, event: Option<&Rhythm>, now: i64, p: &Policy, node: bool) -> FeedState {
+fn status(c: &SourceHistory, observed: Option<&Rhythm>, event: Option<&Rhythm>, now: i64, p: &Policy) -> FeedState {
     let Some(observed) = observed else { return FeedState::NotJudged };
-    let Some(last) = &c.last else { return FeedState::NotJudged };
-    if now - p.tick(last.collected_at.ms) > observed.limit {
-        return FeedState::Silent;
+    let Some(poll) = c.polled_at else { return FeedState::NotJudged };
+    if now - p.tick(poll.ms) > observed.limit {
+        // A recent revision is evidence of a response about history, without any fresh polling.
+        let revision_received = c.last.iter().chain(&c.progress).any(|r| r.number > 0 && now - p.tick(r.evidence.collected_at.ms) <= observed.limit);
+        return match (revision_received, c.retracted) {
+            (true, true) => FeedState::MissingObservation,
+            (true, false) => FeedState::StaleReport,
+            _ => FeedState::Silent,
+        };
     }
-    if !node && c.latest_blanks >= p.blanks {
+    if c.retracted || c.blanks >= p.blanks {
         return FeedState::MissingObservation;
     }
-    if !node && c.latest_idle {
+    if c.idle {
         return FeedState::NoActivity;
     }
     match (event, &c.progress) {
-        (Some(rhythm), Some(progress)) if now - p.tick(progress.event_at.ms) > rhythm.limit || now - c.event > rhythm.limit => FeedState::StaleReport,
+        (Some(rhythm), Some(progress)) if now - p.tick(progress.evidence.event_at.ms) > rhythm.limit => FeedState::StaleReport,
         (Some(_), Some(_)) => FeedState::Reporting,
         _ => FeedState::NotJudged,
     }
@@ -153,7 +251,7 @@ impl Monitor {
     ///
     /// # Errors
     /// If this subject is unknown or the bounded view would omit source or removal evidence.
-    pub fn shadow(&self, subject: &str) -> Result<Observation> {
+    pub fn shadow<'a>(&'a self, subject: &str) -> Result<Observation> {
         let network = subject.split('|').next().unwrap_or_default();
         let feeds = self.rhythms.feeds.get(subject).ok_or_else(|| Error::usage("unknown_shadow_subject"))?;
         let nodes = self.rhythms.nodes.get(network);
@@ -161,20 +259,25 @@ impl Monitor {
             return Err(Error::refused("too_many_shadow_sources"));
         }
         let mut origins = Origins::default();
+        let mut lineage_incomplete = false;
         let now = self.policy.tick(self.state.decided);
-        let source = |name: &str, upstream: &Option<String>, c: &Clocks, status| Source {
-            source: name.to_owned(),
-            upstream: upstream.clone(),
-            status,
-            last: c.last.clone(),
-            progress: c.progress.clone(),
+        let mut source = |name: &str, upstream: &'a Option<String>, c: &'a Clocks, observed: Option<&Rhythm>, event: Option<&Rhythm>| {
+            let c = &c.shadow;
+            lineage_incomplete |= c.lineage_incomplete;
+            origins.add(upstream.as_deref(), c.aliases.iter().map(String::as_str));
+            Source {
+                source: name.to_owned(),
+                upstream: upstream.clone(),
+                status: status(c, observed, event, now, &self.policy),
+                last: c.last.as_ref().map(|r| r.evidence.clone()),
+                progress: c.progress.as_ref().map(|r| r.evidence.clone()),
+            }
         };
         let feeds: Vec<_> = feeds
             .iter()
             .map(|(name, f)| {
                 let c = &self.state.feeds[subject][name];
-                origins.add(f.upstream.as_deref(), c.claims.as_deref());
-                source(name, &f.upstream, c, status(c, f.observed.as_ref(), f.event.as_ref(), now, &self.policy, false))
+                source(name, &f.upstream, c, f.observed.as_ref(), f.event.as_ref())
             })
             .collect();
         let nodes: Vec<_> = nodes
@@ -182,13 +285,13 @@ impl Monitor {
             .flatten()
             .map(|(name, n)| {
                 let c = &self.state.nodes[network][name];
-                origins.add(n.upstream.as_deref(), c.claims.as_deref());
-                source(name, &n.upstream, c, status(c, n.observed.as_ref(), n.event.as_ref(), now, &self.policy, true))
+                source(name, &n.upstream, c, n.observed.as_ref(), n.event.as_ref())
             })
             .collect();
-        let removals = self.shadow_removals(network, &mut origins)?;
-        let groups =
-            |sources: &[Source], include: fn(FeedState) -> bool| origins.count(sources.iter().filter(|s| include(s.status)).map(|s| s.upstream.as_deref()));
+        let removals = self.shadow_removals(network, &mut origins, lineage_incomplete)?;
+        let groups = |sources: &[Source], include: fn(FeedState) -> bool| {
+            if lineage_incomplete { 0 } else { origins.count(sources.iter().filter(|s| include(s.status)).map(|s| s.upstream.as_deref())) }
+        };
         let feed_groups = groups(&feeds, FeedState::works);
         let node_groups = groups(&nodes, |s| matches!(s, FeedState::Reporting | FeedState::StaleReport));
         let advancing_groups = groups(&nodes, |s| s == FeedState::Reporting);
@@ -226,7 +329,7 @@ impl Monitor {
         if !removals.is_empty() {
             unresolved.push("verified_hash_linked_replay");
         }
-        if !self.refused().is_empty() {
+        if lineage_incomplete || !self.refused().is_empty() {
             unresolved.push("more_complete_replay");
         }
         Ok(Observation {
@@ -251,7 +354,7 @@ impl Monitor {
         })
     }
 
-    fn shadow_removals<'a>(&'a self, network: &str, origins: &mut Origins<'a>) -> Result<Vec<RemovalReport>> {
+    fn shadow_removals<'a>(&'a self, network: &str, origins: &mut Origins<'a>, lineage_incomplete: bool) -> Result<Vec<RemovalReport>> {
         let mut by = BTreeMap::<&str, Vec<&super::Removal>>::new();
         for r in self.state.removals.iter().filter(|r| r.network == network) {
             origins.add(r.upstream.as_deref(), r.claims.as_deref());
@@ -266,8 +369,11 @@ impl Monitor {
             .into_iter()
             .map(|(block, reports)| {
                 let mut transitions = BTreeMap::<(&str, Option<i64>), Vec<Option<&str>>>::new();
-                for r in reports.iter().filter(|r| !r.linked) {
-                    transitions.entry((&r.replacement, r.ancestor)).or_default().push(r.upstream.as_deref());
+                for r in &reports {
+                    let votes = transitions.entry((&r.replacement, r.ancestor)).or_default();
+                    if !lineage_incomplete && !r.linked && r.ancestor.is_some() {
+                        votes.push(r.upstream.as_deref());
+                    }
                 }
                 let groups = transitions.values().map(|u| origins.count(u.iter().copied())).max().unwrap_or(0);
                 let status = if transitions.len() > 1 {

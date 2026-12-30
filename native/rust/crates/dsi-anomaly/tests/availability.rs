@@ -376,13 +376,11 @@ fn shadow_quorum_includes_aliases_of_a_silent_relay() {
     let (_, m) = run(
         &x,
         |r| match r {
-            Draft::Observation(o) if o.provider == "feed.c" => {
-                if tick_of(r) == 1 {
-                    vec![Draft::Observation(dsi_anomaly::observation::Observation { upstream: Some("up.two".into()), ..o.clone() })]
-                } else {
-                    vec![]
-                }
-            }
+            Draft::Observation(o) if o.provider == "feed.c" => match tick_of(r) {
+                1 => vec![Draft::Observation(Observation { upstream: Some("up.two".into()), ..o.clone() })],
+                2 => same(r),
+                _ => vec![],
+            },
             _ => same(r),
         },
         9,
@@ -394,6 +392,138 @@ fn shadow_quorum_includes_aliases_of_a_silent_relay() {
     let relay = shadow.feeds.iter().find(|f| f.source == "feed.c").unwrap();
     assert_eq!(relay.status, FeedState::Silent);
     assert!(relay.last.as_ref().unwrap().known_at.ms < shadow.at.ms);
+}
+
+#[test]
+fn shadow_withholds_quorum_if_source_lineage_exceeds_the_checkpoint_bound() {
+    let x = quiet_tape(TRIO);
+    let (_, m) = run(
+        &x,
+        |r| match r {
+            Draft::Observation(o) if o.provider == "feed.a" && tick_of(r) <= 9 => {
+                vec![Draft::Observation(Observation { upstream: Some(format!("alternate.{}", tick_of(r))), ..o.clone() })]
+            }
+            _ => same(r),
+        },
+        10,
+    );
+    let key = x.records.iter().find_map(Draft::reading).unwrap().subject_key();
+    let observed = m.shadow(&key).unwrap();
+    assert_eq!((observed.feed_groups, observed.node_groups, observed.advancing_groups), (0, 0, 0));
+    assert!(observed.unresolved.contains(&"more_complete_replay"));
+    let rhythms = Rhythms::learn(&x.read().unwrap(), x.from, x.start, &policy()).unwrap();
+    let copy = Monitor::restore(rhythms, policy(), &m.snapshot().unwrap()).unwrap();
+    assert_eq!(copy.shadow(&key).unwrap(), observed);
+}
+
+#[test]
+fn a_dated_correction_retracts_evidence_without_counting_as_a_new_poll() {
+    let x = quiet_tape(TRIO);
+    let (_, mut m) = run(&x, |r| if is(r, "feed.a") && tick_of(r) > 3 { vec![] } else { same(r) }, 4);
+    let key = x.records.iter().find_map(Draft::reading).unwrap().subject_key();
+    let before = m.shadow(&key).unwrap();
+    let feed = &before.feeds[0];
+    assert_eq!(feed.status, FeedState::Reporting);
+    let original = x.records.iter().filter_map(Draft::reading).find(|o| o.id == feed.progress.as_ref().unwrap().id).unwrap();
+    let correction = |id: &str, parent: &str, revision, effective_at, known, retract| {
+        let mut o = Observation {
+            id: id.into(),
+            effective_at,
+            collected_at: known,
+            first_known_at: known,
+            revision,
+            correction_of: Some(parent.into()),
+            correction_reason: Some("verified_correction".into()),
+            ..original.clone()
+        };
+        if retract {
+            o.status = Status::Missing;
+            o.value = None;
+            o.missing_reason = Some("withdrawn_value".into());
+        }
+        Draft::Observation(o).read().unwrap()
+    };
+    assert!(m.push(correction("other-date", &original.id, 1, at(2), at(4).plus(1), true)));
+    assert!(m.push(correction("retract", &original.id, 1, original.effective_at, at(6), true)));
+    assert!(m.push(correction("repair", "retract", 2, original.effective_at, at(7), false)));
+    m.advance(at(5), |_| {}).unwrap();
+    assert_eq!(m.shadow(&key).unwrap().feeds[0], *feed);
+    m.advance(at(6), |_| {}).unwrap();
+    let withdrawn = m.shadow(&key).unwrap();
+    let feed = &withdrawn.feeds[0];
+    assert_eq!(feed.status, FeedState::MissingObservation);
+    let proof = feed.progress.as_ref().unwrap();
+    assert_eq!((proof.id.as_str(), proof.event_at, proof.known_at), ("retract", original.effective_at, at(6)));
+
+    let rhythms = Rhythms::learn(&x.read().unwrap(), x.from, x.start, &policy()).unwrap();
+    let mut restored = Monitor::restore(rhythms, policy(), &m.snapshot().unwrap()).unwrap();
+    m.advance(at(9), |_| {}).unwrap();
+    restored.advance(at(9), |_| {}).unwrap();
+    let repaired = m.shadow(&key).unwrap();
+    assert_eq!(restored.shadow(&key).unwrap(), repaired);
+    assert_eq!(repaired.feeds[0].status, FeedState::StaleReport);
+    assert_eq!(repaired.feeds[0].progress.as_ref().unwrap().id, "repair");
+    m.advance(at(14), |_| {}).unwrap();
+    assert_eq!(m.shadow(&key).unwrap().feeds[0].status, FeedState::Silent);
+}
+
+#[test]
+fn simultaneous_mirrored_outage_and_empty_feed_are_scoped_until_recovery() {
+    let x = quiet_tape(sets::PAIRED);
+    let (_, mut m) = run(
+        &x,
+        |r| match r {
+            Draft::Observation(o) if (8..=15).contains(&tick_of(r)) => match o.provider.as_str() {
+                "feed.a" | "feed.d" => vec![],
+                "feed.b" => {
+                    vec![Draft::Observation(Observation { status: Status::Missing, value: None, missing_reason: Some("source_missing".into()), ..o.clone() })]
+                }
+                _ => same(r),
+            },
+            _ => same(r),
+        },
+        14,
+    );
+    let key = x.records.iter().find_map(Draft::reading).unwrap().subject_key();
+    let outage = m.shadow(&key).unwrap();
+    assert_eq!(
+        outage.feeds.iter().map(|s| s.status).collect::<Vec<_>>(),
+        [FeedState::Silent, FeedState::MissingObservation, FeedState::Reporting, FeedState::Silent,]
+    );
+    assert_eq!((outage.coverage, outage.feed_groups, outage.chain_progress), (Coverage::InsufficientQuorum, 1, "progress_observed"));
+    assert_eq!(outage.shared_failure_groups, [vec!["feed:feed.a".to_owned(), "feed:feed.d".to_owned()]]);
+    m.advance(at(18), |_| {}).unwrap();
+    let recovered = m.shadow(&key).unwrap();
+    assert_eq!((recovered.coverage, recovered.feed_groups), (Coverage::Covered, 3));
+    assert!(recovered.unresolved.is_empty());
+}
+
+#[test]
+fn delayed_observations_and_future_dated_heads_cannot_show_current_progress() {
+    let x = quiet_tape(TRIO);
+    let (_, mut m) = run(
+        &x,
+        |r| match r {
+            Draft::Observation(o) if o.provider == "feed.a" && tick_of(r) > 3 => {
+                vec![Draft::Observation(Observation { effective_at: o.effective_at.plus(-6 * TICK), ..o.clone() })]
+            }
+            Draft::Chain(c) if c.source == "node.x" && c.event == ChainEvent::Head && (4..=13).contains(&tick_of(r)) => {
+                let mut future = c.clone();
+                future.block.time = c.first_known_at.plus(TICK);
+                vec![Draft::Chain(future)]
+            }
+            _ => same(r),
+        },
+        13,
+    );
+    let key = x.records.iter().find_map(Draft::reading).unwrap().subject_key();
+    let aged = m.shadow(&key).unwrap();
+    assert_eq!(aged.feeds[0].status, FeedState::StaleReport);
+    assert_eq!(aged.nodes[0].status, FeedState::Silent);
+    assert_eq!(aged.chain_progress, "insufficient_quorum");
+    assert!(aged.nodes[0].last.as_ref().unwrap().known_at.ms < at(4).ms);
+    m.advance(at(16), |_| {}).unwrap();
+    assert_eq!(m.shadow(&key).unwrap().chain_progress, "progress_observed");
 }
 
 #[test]
@@ -467,7 +597,8 @@ fn shadow_distinguishes_corroboration_from_a_report_claiming_a_linked_replay() {
     let later = m.shadow(&key).unwrap();
     assert_eq!((later.removals[0].status, later.removals[0].groups), ("corroborated_report", 2));
     assert!(later.unresolved.contains(&"verified_hash_linked_replay"));
-    offer(&mut m, &b, 7, Some("another-head"));
+    let claim = reorg(&x, "linked-conflict", "replay.local", "up.self", &["orphan"], 3);
+    offer(&mut m, &claim, 7, Some("another-head"));
     m.advance(at(7), |_| {}).unwrap();
     assert_eq!(m.shadow(&key).unwrap().removals[0].status, "conflicting_reports");
     assert_eq!(first.removals[0].status, "evidence_requested");
@@ -584,7 +715,9 @@ fn an_altered_or_foreign_state_is_refused() {
     assert_eq!(restore(&rhythms, policy(), &saved), "accepted");
     assert_eq!(restore(&rhythms, policy(), &saved.replacen("\\\"decided\\\":", "\\\"decided\\\":1", 1)), "snapshot_damaged");
     assert_eq!(restore(&rhythms, policy(), "{}"), "snapshot_damaged");
-    assert_eq!(restore(&rhythms, policy(), &sealed("availability-state/2", "availability-state/1")), "snapshot_version");
+    for version in ["availability-state/1", "availability-state/2"] {
+        assert_eq!(restore(&rhythms, policy(), &sealed("availability-state/3", version)), "snapshot_version");
+    }
     let slower = Policy { odds: 100, ..policy() };
     assert_eq!(restore(&rhythms, slower.clone(), &saved), "rhythms_of_other_policy");
     let other = Rhythms::learn(&records[..records.len() / 2], from, start, &policy()).unwrap();
