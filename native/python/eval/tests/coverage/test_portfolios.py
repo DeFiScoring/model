@@ -60,6 +60,15 @@ class TestPortfolios(unittest.TestCase):
         self.assertEqual(cases["duplicate_id"].want, {"error": "position_listed_twice"})
         self.assertTrue(cases["unsupported_aave"].unsupported)
 
+    def test_a_partial_wallet_preserves_known_breach_and_withholds_aggregate_health(self):
+        case = next(c for c in portfolios.cases() if c.name == "breach_with_partial_wallet")
+        self.assertEqual(case.want["state"], "partial")
+        # Comet has 2.5 × 400 × 0.8 = 800 eligible collateral against 1,000 debt.
+        self.assertEqual(
+            case.want["result"]["current"],
+            {"state": "breach", "breached": ["breached"], "undetermined": ["unread"], "unanswered": ["unknown-market"], "lowest_health": None, "lowest_health_at_most": "4/5"},
+        )
+
     def test_mutations_fail_even_after_recomputing_digests(self):
         case = next(c for c in portfolios.cases() if c.name == "stale")
         original = _reply(case)

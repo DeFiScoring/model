@@ -20,6 +20,7 @@ def _parser() -> argparse.ArgumentParser:
     vectors = commands.add_parser("vectors", help="write cases.jsonl and expected.jsonl")
     vectors.add_argument("--seed", required=True)
     vectors.add_argument("--count", type=int, required=True)
+    vectors.add_argument("--suite", choices=("all", "seizure-releases"), default="all")
     vectors.add_argument("--out", type=Path, required=True, help="a folder without these two files")
     judged = commands.add_parser("judge", help="compare the results of an engine with the oracle")
     judged.add_argument("--cases", type=Path, required=True)
@@ -31,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "vectors":
-            print(indented(write(args.out, args.seed, args.count)))
+            print(indented(write(args.out, args.seed, args.count, suite=args.suite)))
             return EXIT["ok"]
         report = judge(args.cases, args.results)
         print(indented(report))

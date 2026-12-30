@@ -93,6 +93,9 @@ class Judge(Folder):
         self.assertEqual(r["cases_sha256"], sha256(self.cases.read_bytes()))
         self.assertEqual(r["results_sha256"], sha256(self.results.read_bytes()))
         self.assertIn("no qualification", r["statement"])
+        for family, summary in r["families"].items():
+            statuses = [result["output"]["status"] for row, result in zip(self.rows, self.good, strict=True) if row["family"] == family]
+            self.assertEqual(summary["agreed_by_status"], {s: statuses.count(s) for s in ("ok", "unknown", "refused")})
 
     def test_every_wrong_field_is_named_with_its_case(self):
         i = self.first("measure.leverage")
@@ -121,6 +124,15 @@ class Judge(Folder):
             self.assertEqual(list(judging.differences({"x": a}, {"x": b})), [("x", a, b)])
         self.assertEqual(list(judging.differences({"x": {"y": ["1"]}}, {"x": {"y": ["1"]}})), [])
 
+    def test_an_unexpected_shortfall_counts_as_one_mismatch_with_other_wrong_fields(self):
+        i = self.first("measure.leverage")
+        rows = list(self.good)
+        output = rows[i]["output"]
+        rows[i] = rows[i] | {"output": output | {"value": output["value"] | {"equity": False, "shortfall": "1"}}}
+        report = self.judged(rows)
+        self.assertEqual([x["field"] for x in report["discrepancies"]], ["value.equity", "value.shortfall"])
+        self.assertEqual(report["families"]["measure.leverage"]["mismatch"], 1)
+
     def test_a_missing_or_unsupported_answer_is_never_agreement(self):
         r = self.judged(self.good[1:])
         self.assertEqual((r["status"], r["agree"], r["missing"]), ("incomplete", 44, [self.rows[0]["id"]]))
@@ -129,6 +141,10 @@ class Judge(Folder):
         no = {k: v for k, v in self.good[0].items() if k != "output"} | {"unsupported": "x" * 200}
         r = self.judged([no, *self.good[1:]])
         self.assertEqual((r["status"], r["agree"], r["unsupported"]), ("incomplete", 44, [{"id": self.rows[0]["id"], "reason": "x" * 80}]))
+        self.assertEqual(r["families"][self.rows[0]["family"]]["unsupported"], 1)
+        for value in (0, {}, " "):
+            r = self.judged([no | {"unsupported": value}, *self.good[1:]])
+            self.assertEqual((r["status"], r["unsupported"], r["families"][self.rows[0]["family"]]["invalid"]), ("differs", [], 1))
 
     def test_answers_that_cannot_be_used(self):
         first = self.good[0]
@@ -150,7 +166,13 @@ class Judge(Folder):
         rows[i]["output"] = {"status": "unknown", "reason": "other"}
         r = self.judged(rows)
         self.assertEqual((r["status"], [x["got"] for x in r["other_reason"]]), ("agrees", ["other"]))
-        for bad in ({"status": "refused", "reason": "other"}, {"status": "ok", "value": {}}, {"status": "unknown", "reason": "other", "value": "1"}):
+        for bad in (
+            {"status": "refused", "reason": "other"},
+            {"status": "ok", "value": {}},
+            {"status": "unknown", "reason": "other", "value": "1"},
+            {"status": "unknown", "reason": True},
+            {"status": "unknown", "reason": ""},
+        ):
             rows[i]["output"] = bad
             self.assertEqual(self.judged(rows)["status"], "differs", bad)
 
@@ -262,3 +284,11 @@ class Command(Folder):
         self.assertEqual(self.run_it("vectors", "--seed", "judge", "--count", 45, "--out", self.root / "again")[0], 0)
         self.assertEqual((self.root / "again" / "cases.jsonl").read_bytes(), before)
         self.assertEqual(self.run_it("vectors", "--seed", "x", "--count", 0, "--out", self.root / "none")[0], 2)
+
+    def test_seizure_suite_covers_every_release_in_a_stable_stream(self):
+        for name, count in [("short", 5), ("long", 10)]:
+            code, _, err = self.run_it("vectors", "--seed", "x", "--count", count, "--suite", "seizure-releases", "--out", self.root / name)
+            self.assertEqual((code, err), (0, ""))
+        short = (self.root / "short" / "cases.jsonl").read_bytes()
+        self.assertTrue((self.root / "long" / "cases.jsonl").read_bytes().startswith(short))
+        self.assertEqual({json.loads(row)["input"]["release"] for row in short.splitlines()}, {f"aave-v3.{v}" for v in range(3, 8)})

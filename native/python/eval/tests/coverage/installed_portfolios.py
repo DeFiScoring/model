@@ -14,4 +14,4 @@ class TestInstalledPortfolios(unittest.TestCase):
         if program is None:
             self.fail("portfolio evaluation unrun: set DSI_DOMAIN_PROGRAM and DSI_DOMAIN_PROGRAM_SHA256")
         result = portfolios.evaluate(program, portfolios.cases())
-        self.assertEqual(result["counts"], {"calculated": 9, "partial": 7, "refused": 10, "unsupported": 1, "incorrect": 0, "unrun": 0}, result)
+        self.assertEqual(result["counts"], {"calculated": 9, "partial": 8, "refused": 10, "unsupported": 1, "incorrect": 0, "unrun": 0}, result)

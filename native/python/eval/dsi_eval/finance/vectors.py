@@ -15,7 +15,7 @@ from ..core.canonical import canonical, digest
 from ..core.errors import fail
 from ..core.prng import Rng
 from .oracle import FAMILIES, answer
-from .oracle.aave import RULES
+from .oracle.aave import RULES, SEIZURE_RELEASES
 from .oracle.rounding import RAY, U256, WAD
 
 CASE, EXPECTED, RESULT = "dsi.finance-case/1", "dsi.finance-expected/1", "dsi.finance-result/1"
@@ -94,7 +94,7 @@ def _seizure(g: Rng) -> Case:
     }
     worth = owed * d_price // 10**d_dec
     return {
-        "release": g.pick(sorted(RULES)[:2]),
+        "release": g.pick(SEIZURE_RELEASES[:2]),
         "base_decimals": 8,
         "collateral": collateral,
         "debt": {"balance": str(owed), "price": str(d_price), "decimals": d_dec},
@@ -300,21 +300,35 @@ def cases(seed: Any, count: int) -> Iterator[Case]:
         yield case(seed, i)
 
 
+def seizure_cases(seed: str, count: int) -> Iterator[Case]:
+    """Exercise all published seizure rounding rules without changing the existing vector stream."""
+    for i in range(count):
+        value = _seizure(Rng(f"finance-seizure-versions/1:{seed}:{i}"))
+        release = SEIZURE_RELEASES[i % len(SEIZURE_RELEASES)]
+        value["release"] = release
+        debt = value["debt"]
+        if RULES[release].directed and int(debt["balance"]) * int(debt["price"]) % 10 ** debt["decimals"]:
+            value["total_debt_base"] = str(int(value["total_debt_base"]) + 1)
+        yield {"schema": CASE, "id": f"aave.seizure/{release}/{i}", "family": "aave.seizure", "input": value, "input_digest": digest(value)}
+
+
 def expected(row: Case) -> Case:
     return {"schema": EXPECTED, "id": row["id"], "input_digest": row["input_digest"], "output": answer(row["family"], row["input"])}
 
 
-def write(folder: Path, seed: str, count: int) -> Case:
+def write(folder: Path, seed: str, count: int, *, suite: str = "all") -> Case:
     """Writes `cases.jsonl` for the engine and `expected.jsonl` for the judge only. It never writes over a file."""
     if count < 1:
         fail("usage", "invalid_count")
+    if suite not in {"all", "seizure-releases"}:
+        fail("usage", "invalid_suite")
     folder.mkdir(parents=True, exist_ok=True)
     paths = [folder / "cases.jsonl", folder / "expected.jsonl"]
     if any(p.exists() for p in paths):
         fail("refused", "file_exists")
     kinds: dict[str, int] = {}
     with paths[0].open("x", encoding="utf-8") as inputs, paths[1].open("x", encoding="utf-8") as outputs:
-        for row in cases(seed, count):
+        for row in seizure_cases(seed, count) if suite == "seizure-releases" else cases(seed, count):
             result = expected(row)
             kinds[result["output"]["status"]] = kinds.get(result["output"]["status"], 0) + 1
             inputs.write(canonical(row) + "\n")

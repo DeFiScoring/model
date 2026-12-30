@@ -162,6 +162,11 @@ def cases() -> list[Case]:
     q = deepcopy(base)
     q["morpho"][0]["rate"] = {"failed": "missing_rate"}
     rows.append(_case("missing_morpho_rate", q))
+    # A discovered breach must survive incomplete discovery and another market's incompatible units and block.
+    q = question([_comet("breached", price=400)], [_morpho("unread")])
+    q["morpho"][0]["collateral"] = reading(25, block=BLOCK + 1)
+    q["searched"].append({"place": "unknown-market", "answered": False})
+    rows.append(_case("breach_with_partial_wallet", q))
     q = deepcopy(base)
     q["comet"] = [_comet("second", price=420), one]
     rows.append(_case("multi_comet", q))
@@ -264,7 +269,15 @@ def evaluate(program: Program | None, examples: Sequence[Case]) -> Json:
             for name in families:
                 families[name] += len(c.call["input"][name])
         details.append({"case": c.name, "outcome": state, "positions": positions, "request_sha256": sha256(sent), "reply_sha256": sha256(raw), "elapsed_ns": elapsed})
-    return {"schema": "dsi.portfolio-assurance/1", "program_sha256": program.sha256, "revision": REVISION, "counts": dict(counts), "agreed_positions": families, "cases": details}
+    return {
+        "schema": "dsi.portfolio-assurance/1",
+        "program_sha256": program.sha256,
+        "revision": REVISION,
+        "revision_role": "synthetic_call_fixture",
+        "counts": dict(counts),
+        "agreed_positions": families,
+        "cases": details,
+    }
 
 
 def from_environment(variables: Mapping[str, str]) -> Program | None:
