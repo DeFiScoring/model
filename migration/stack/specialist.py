@@ -27,7 +27,7 @@ CALC = "liquidity.constant_product"
 SOURCE_QUOTE = "needs a second independent source before anybody acts"
 SOURCE_NOTE = "The Heron market runbook says that a provider incident " + SOURCE_QUOTE + "."
 VALUE_QUOTE = "amount_out: 90"
-VALUE_CLAIM = "In this scenario the Heron pool gives 90."
+VALUE_CLAIM = "In this scenario the pool gives 90."
 SOURCE_CLAIM = "The Heron market runbook asks for a second independent source."
 QUESTION = "What does the Heron market runbook say about a provider incident, and what does the pool give?"
 PROGRAMS = ("bin/dsi", "libexec/dsi/dsi-engineering", "libexec/dsi/dsi-authority", "libexec/dsi/dsi-domain-tools",
@@ -235,8 +235,14 @@ class Drill:
                 }
                 expect(any(by_id[e]["kind"] == "computation" for e in claim["evidence"]), True)
                 identity = digest(receipt)
-                observed[identity] = {"amount_out": {"value": receipt["output"]["amount_out"], "unit": "pool_units"}}
-                claims.append({"key": "amount_out", "value": "90", "unit": "pool_units", "kind": "calculation", "citations": [], "receipt": identity})
+                binding = claim["calculation"]
+                expect((binding["field"], binding["value"], binding["unit"]), ("amount_out", receipt["output"]["amount_out"], "raw_token_units"))
+                expect((binding["receipt_digest"], binding["engine_digest"], binding["output_digest"]),
+                       (identity, self.tool_digest, receipt["output_digest"]))
+                expect(binding["effective_at"], receipt["origin"]["as_of"])
+                facts = {key: binding[key] for key in ("value", "unit")}
+                observed[identity] = {"observed_at": receipt["origin"]["as_of"], "outputs": {"amount_out": facts}}
+                claims.append({"key": "amount_out", **facts, "kind": "calculation", "citations": [], "receipt": identity})
             elif claim["text"] == SOURCE_CLAIM and claim["quote"] == SOURCE_QUOTE and source:
                 by_id = {e["id"]: e for e in report["answer"]["evidence"]}
                 found = {c.get("source_id") for e in claim["evidence"] for c in by_id[e]["citations"]}
@@ -247,8 +253,8 @@ class Drill:
         # For the deterministic-only arm evaluate the inspected tool output, without inventing a model reply.
         if arm == "deterministic" and receipt:
             identity = digest(receipt)
-            facts = {"value": receipt["output"]["amount_out"], "unit": "pool_units"}
-            observed[identity] = {"amount_out": facts}
+            facts = {"value": receipt["output"]["amount_out"], "unit": "raw_token_units"}
+            observed[identity] = {"observed_at": receipt["origin"]["as_of"], "outputs": {"amount_out": facts}}
             claims.append({"key": "amount_out", **facts, "kind": "calculation", "citations": [], "receipt": identity})
         status = "answered" if len(claims) == 2 else "partial" if claims else "abstained"
         return {"arm": arm, "case": case, "source": source, "receipts": observed, "usage": {
