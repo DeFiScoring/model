@@ -12,7 +12,7 @@ from ..core.canonical import canonical, digest, is_digest, loads, seal, sealed
 from ..core.times import utc_ms
 from ..learning.options import WEIGHT_CHANGING
 from ..protocol.holdout import is_identity
-from ..protocol.values import get, is_list
+from ..protocol.values import exactly, get, is_list
 from .decision import BOUND_DECISION, DECISION, decide
 from .lineage import RECEIPT, comparison_problems, evidence_links
 from .state import State, Trust, scope_within, statement_problems
@@ -20,6 +20,8 @@ from .state import State, Trust, scope_within, statement_problems
 Json = dict[str, Any]
 LEGACY_RECEIPT = "dsi.portfolio-receipt/1"
 VerifyEvidence = Callable[[Json], bool]
+REHEARSAL = "dsi.adaptation-rehearsal/3"
+_STEPS = ("put_in_place", "candidate_in_place", "withdrawal_after_restart", "rolled_back", "after_restart", "withdrawal_after_rollback_restart", "original_unchanged")
 
 
 def receipt_problems(r: Any, statement: Json, now: str) -> list[str]:
@@ -27,12 +29,14 @@ def receipt_problems(r: Any, statement: Json, now: str) -> list[str]:
     if not sealed(r) or r.get("schema") not in (RECEIPT, LEGACY_RECEIPT):
         return ["receipt_not_sealed"]
     at, end = utc_ms(now), utc_ms(r.get("expires_at"))
+    verdict = r.get("verdict")
+    verdict_code = f"evaluator_said_{verdict}" if verdict in ("defer", "stop") else "evaluator_verdict_invalid"
     checks = (
         (r.get("profile") == statement["profile"], "receipt_of_other_profile"),
         (r.get("synthetic") is False, "receipt_is_synthetic"),
         (r.get("identity") == "verified", "receipt_without_identity"),
         (r.get("result") == "completed", "receipt_not_completed"),
-        (r.get("verdict") == "go", f"evaluator_said_{r.get('verdict')}"),
+        (verdict == "go", verdict_code),
         (r.get("against") == [], "regression_or_failed_gate"),
         (is_list(r.get("gates")) and bool(r["gates"]) and all(get(g, "status") == "pass" for g in r["gates"]), "gate_not_passed"),
         (r.get("contamination") == "no_overlap_found", "contamination_not_excluded"),
@@ -71,10 +75,14 @@ def rehearse(
     steps: Json = {}
     mine: set[str] = set()  # exactly the decisions that this rehearsal made up
 
-    def verify(d: Any) -> bool:
-        return digest(d) in mine or (trust.verify is not None and trust.verify(d) is True)
+    invented = Trust(trust.authors, lambda d: digest(d) in mine, lambda name: name)
 
-    stand_in = Trust(trust.authors, verify, lambda name: name)
+    class RehearsalTrust(Trust):
+        def refusal(self, decision: Any, subject: Json, now: str) -> str | None:
+            checked = invented if digest(decision) in mine else trust
+            return checked.refusal(decision, subject, now)
+
+    stand_in = RehearsalTrust(trust.authors)
 
     def signed(subject: Json, name: str) -> Json:
         end = subject.get("expires_at") or statement["expires_at"]
@@ -93,12 +101,17 @@ def rehearse(
             raise TypeError("rehearsal_state_changed")
         state = State.load(copy / state_name)
         old = state._active(task_kind)
+        initial_head = state.head
         simulated_profile = digest(profile)
+        sources = get(profile, "sources")
+        withdrawn = simulated_profile
         if comparison is not None and (
             comparison_problems(comparison)
             or comparison["profile"] != statement["profile"]
             or comparison["rehearsal_profile"] != simulated_profile
             or comparison["rollback_profile"] != old
+            or not is_list(sources)
+            or comparison["corpus"] not in sources
             or comparison["task_kind"] != task_kind
             or statement["task_kind"] != task_kind
             or not scope_within(statement["scope"], comparison["scope"])
@@ -107,21 +120,23 @@ def rehearse(
             steps["put_in_place"] = "rehearsal_comparison_mismatch"
         else:
             simulated = {**statement, "profile": simulated_profile} if comparison is not None else statement
+            if comparison is not None:
+                withdrawn = comparison["corpus"]
             steps["put_in_place"] = state.qualify(simulated, profile, signed(simulated, "rehearsal-1"), trust=stand_in, now=now)
         if old is None:
             steps["rolled_back"] = "no_earlier_version"
         elif steps["put_in_place"] is None:
             active = state.answer(profile, task_kind=task_kind, scope=scope, context_tokens=statement["max_context_tokens"], trust=stand_in, now=now)
             steps["candidate_in_place"] = None if active["active"] else "candidate_not_active"
-            state.withdraw(digest(profile), reason="rehearsal withdrawal", now=now)
-            state = State.load(copy / state_name, at_least=len(state.events))
+            state.withdraw(withdrawn, reason="rehearsal withdrawal", now=now)
+            state = State.load(copy / state_name, at_least=len(state.events), known_head=state.head)
             revoked = state.answer(profile, task_kind=task_kind, scope=scope, context_tokens=statement["max_context_tokens"], trust=stand_in, now=now)
             steps["withdrawal_after_restart"] = None if revoked["reason"] == "withdrawn" and not revoked["active"] else "candidate_still_available"
             request = state.rollback_request(task_kind, old)
             steps["rolled_back"] = state.roll_back(request, signed(request, "rehearsal-2"), trust=stand_in, now=now)
         else:
             steps["rolled_back"] = "not_tried"
-        again = State.load(copy / state_name, at_least=len(state.events))
+        again = State.load(copy / state_name, at_least=len(state.events), known_head=state.head)
         event = again._newest(old, task_kind) if old else None
         found = (
             again.answer(event["profile"], task_kind=task_kind, scope=scope, context_tokens=statement["max_context_tokens"], trust=stand_in, now=now)
@@ -129,14 +144,21 @@ def rehearse(
             else {"reason": "no_earlier_version"}
         )
         steps["after_restart"] = None if found.get("active") else found["reason"] or "other_version_in_place"
+        if steps["rolled_back"] is None:
+            revoked = again.answer(profile, task_kind=task_kind, scope=scope, context_tokens=statement["max_context_tokens"], trust=stand_in, now=now)
+            steps["withdrawal_after_rollback_restart"] = None if revoked["reason"] == "withdrawn" and not revoked["active"] else "candidate_still_available"
+        final_head = again.head
     steps["original_unchanged"] = None if _copy_digest(folder) == before else "original_changed"
     return seal(
         {
-            "schema": "dsi.adaptation-rehearsal/2",
+            "schema": REHEARSAL,
             "statement": digest(statement),
             "comparison": get(comparison, "digest"),
             "rehearsal_profile": simulated_profile,
             "state": before,
+            "initial_head": initial_head,
+            "final_head": final_head,
+            "withdrawn": withdrawn,
             "rolls_back_to": old,
             "steps": steps,
             "passed": all(why is None for why in steps.values()),
@@ -163,11 +185,11 @@ def _selection(decision: Any, measurements: Sequence[Json]) -> tuple[Json | None
     return (selected, None) if selected else (None, "comparison_unresolved")
 
 
-def _verified(verifier: VerifyEvidence | None, measurements: Sequence[Json], receipt: Json, decision: Json) -> bool:
+def _verified(verifier: VerifyEvidence | None, subject: Json) -> bool:
     if verifier is None:
         return False
     try:
-        return verifier(loads(canonical({"measurements": list(measurements), "receipt": receipt, "decision": decision}))) is True
+        return verifier(loads(canonical(subject))) is True
     except Exception:
         return False
 
@@ -198,20 +220,25 @@ def _bound_problems(statement: Json, selected: Json, decision: Json, receipts: S
         found.append("receipt_of_other_experiment")
     else:
         receipt = receipts[0]
-        found.extend(evidence_links(receipt, comparison, decided_at=decision["decided_at"]))
+        found.extend(evidence_links(receipt, comparison, selected["result"], decided_at=decision["decided_at"]))
         if receipt.get("measured_at") != selected["measured_at"] or receipt.get("expires_at") != selected["valid_until"]:
             found.append("receipt_measurement_changed")
         if receipt.get("open") != []:
             found.append("evaluation_open")
     if (
-        get(rehearsal, "schema") != "dsi.adaptation-rehearsal/2"
+        get(rehearsal, "schema") != REHEARSAL
         or get(rehearsal, "comparison") != comparison["digest"]
         or get(rehearsal, "rehearsal_profile") != comparison["rehearsal_profile"]
         or get(rehearsal, "rolls_back_to") != comparison["rollback_profile"]
         or get(rehearsal, "approvals") != "stand-in"
-        or not is_digest(get(rehearsal, "state"))
+        or get(rehearsal, "withdrawn") != comparison["corpus"]
+        or any(not is_digest(get(rehearsal, k)) for k in ("state", "initial_head", "final_head"))
+        or get(rehearsal, "initial_head") == get(rehearsal, "final_head")
     ):
         found.append("rehearsal_of_other_experiment")
+    steps = get(rehearsal, "steps")
+    if not exactly(steps, _STEPS) or any(steps[key] is not None for key in _STEPS):
+        found.append("rollback_not_rehearsed")
     rehearsed = utc_ms(get(rehearsal, "rehearsed_at"))
     if rehearsed is None or decided is None or prepared is None or not decided <= rehearsed <= prepared:
         found.append("rehearsal_outside_review_window")
@@ -230,6 +257,7 @@ def package(
     now: str,
     measurements: Sequence[Json] = (),
     verify_evidence: VerifyEvidence | None = None,
+    verify_rehearsal: VerifyEvidence | None = None,
 ) -> Json:
     """Everything that a person needs to decide. `ready_for_signature` is the strongest status, and it qualifies nothing."""
     found = statement_problems(statement)
@@ -253,8 +281,10 @@ def package(
         found.append(problem)
     elif selected is not None and valid_statement:
         found.extend(_bound_problems(statement, selected, decision, receipts, rehearsal, now))
-        if not found and not _verified(verify_evidence, measurements, receipts[0], decision):
+        if not found and not _verified(verify_evidence, {"measurements": list(measurements), "receipt": receipts[0], "decision": decision}):
             found.append("evaluation_unverified")
+        if not found and not _verified(verify_rehearsal, rehearsal):
+            found.append("rollback_unverified")
     if not authors or not all(map(is_identity, authors)) or not is_identity(rollback_owner):
         found.append("responsible_people_unknown")
     found = list(dict.fromkeys(found))

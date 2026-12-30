@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,10 +47,27 @@ def _figures(m: Any) -> bool:
 
 def profile_of(folder: Path, *, name: str, sources: Sequence[str]) -> Json:
     """What a candidate is: its files as they are on disk now, and the data that it was made from."""
-    files = {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.rglob("*")) if p.is_file()}
-    if not files or any(p.is_symlink() for p in folder.rglob("*")):
+    entries = sorted(folder.rglob("*"))
+    if folder.is_symlink() or any(p.is_symlink() for p in entries):
         fail("refused", "profile_files")
-    return {"schema": PROFILE, "id": name, "files": files, "sources": list(sources)}
+    files = {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in entries if p.is_file()}
+    profile = {"schema": PROFILE, "id": name, "files": files, "sources": list(sources)}
+    if not _profile_valid(profile):
+        fail("refused", "profile_files")
+    return profile
+
+
+def _profile_valid(profile: Any) -> bool:
+    return (
+        exactly(profile, ("schema", "id", "files", "sources"))
+        and profile["schema"] == PROFILE
+        and text(profile["id"])
+        and isinstance(profile["files"], Mapping)
+        and bool(profile["files"])
+        and all(text(k) and is_digest(v) for k, v in profile["files"].items())
+        and is_list(profile["sources"])
+        and all(map(is_digest, profile["sources"]))
+    )
 
 
 def scope_within(asked: Any, allowed: Any) -> bool:
@@ -104,12 +122,14 @@ class State:
         if path.exists():
             fail("refused", "file_exists")
         new = cls(path, [])
-        new._write()
+        new._write([])
         return new
 
     @classmethod
-    def load(cls, path: Path, *, at_least: int = 0) -> State:
-        """`at_least`: the number of events that was already seen. A shorter file is an old copy and could bring something back."""
+    def load(cls, path: Path, *, at_least: int = 0, known_head: str | None = None) -> State:
+        """Check the minimum history length and the caller's last witnessed digest at that offset."""
+        if not is_count(at_least) or (known_head is not None and (not at_least or not is_digest(known_head))):
+            fail("usage", "state_anchor_invalid")
         value = loads(path.read_bytes())
         events = get(value, "events")
         if not exactly(value, ("schema", "events")) or value["schema"] != STATE or not is_list(events):
@@ -121,23 +141,31 @@ class State:
             before = e["digest"]
         if len(events) < at_least:
             fail("drift", "state_is_older")
+        if known_head is not None and events[at_least - 1]["digest"] != known_head:
+            fail("drift", "state_changed")
         return cls(path, list(events))
 
     @property
     def head(self) -> str | None:
         return self.events[-1]["digest"] if self.events else None
 
-    def _write(self) -> None:
-        temporary = self.path.with_name(f"{self.path.name}.new")
-        with temporary.open("w", encoding="utf-8") as file:
-            file.write(indented({"schema": STATE, "events": self.events}) + "\n")
-            file.flush()
-            os.fsync(file.fileno())
-        temporary.replace(self.path)
+    def _write(self, events: Sequence[Json]) -> None:
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, prefix=".adaptation-", delete=False) as file:
+                temporary = Path(file.name)
+                file.write(indented({"schema": STATE, "events": events}) + "\n")
+                file.flush()
+                os.fsync(file.fileno())
+            temporary.replace(self.path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
     def _append(self, body: Json) -> None:
-        self.events = [*self.events, seal({**body, "seq": len(self.events), "previous": self.head})]
-        self._write()
+        events = [*self.events, seal({**body, "seq": len(self.events), "previous": self.head})]
+        self._write(events)
+        self.events = events
 
     # -- what is known ------------------------------------------------------------------------------------------------
 
@@ -153,7 +181,11 @@ class State:
 
     def _active(self, task_kind: str) -> str | None:
         """The profile that the last signed step put in place for this kind of task."""
-        return next((e["active"] for e in reversed(self.events) if e.get("task_kind") == task_kind and "active" in e), None)
+        event = self._activation(task_kind)
+        return event["active"] if event is not None else None
+
+    def _activation(self, task_kind: str) -> Json | None:
+        return next((e for e in reversed(self.events) if e.get("task_kind") == task_kind and "active" in e), None)
 
     # -- steps --------------------------------------------------------------------------------------------------------
 
@@ -167,7 +199,7 @@ class State:
         return why
 
     def _step_problem(self, statement: Json, profile: Json, now: str) -> str | None:
-        if digest(profile) != statement["profile"]:
+        if not _profile_valid(profile) or digest(profile) != statement["profile"]:
             return "profile_changed"
         if self._gone(profile, statement):
             return "withdrawn"
@@ -211,11 +243,13 @@ class State:
 
     def _standing_problem(self, event: Json, trust: Trust, now: str) -> str | None:
         """An old statement counts only while it is valid, nothing under it was withdrawn and its signature still stands."""
+        if statement_problems(event["statement"]) or not _profile_valid(event["profile"]) or digest(event["profile"]) != event["statement"]["profile"]:
+            return "qualification_changed"
         if self._gone(event["profile"], event["statement"]):
             return "withdrawn"
         if not _during(event["statement"], now):
             return "qualification_expired"
-        return None if verified(trust.verify, event["decision"]) else "decision_unverified"
+        return trust.refusal(event["decision"], event["statement"], now)
 
     def answer(self, profile: Any, *, task_kind: str, scope: Mapping[str, str], context_tokens: int, trust: Trust, now: str) -> Json:
         """Is exactly this profile, as it is now, qualified for this use? `active` says whether it is also the one in place.
@@ -231,7 +265,21 @@ class State:
                 why = "outside_scope"
             if why is None and not (is_count(context_tokens, 1) and context_tokens <= event["statement"]["max_context_tokens"]):
                 why = "context_over_qualification"
-        active = event is not None and self._active(task_kind) == event["statement"]["profile"]
+        activation = self._activation(task_kind)
+        active = event is not None and activation is not None and activation["active"] == event["statement"]["profile"]
+        if why is None and active and activation is not None and activation["event"] == "rolled_back":
+            request = activation.get("request")
+            if (
+                not isinstance(request, dict)
+                or not exactly(request, ("schema", "task_kind", "from", "to", "state"))
+                or request["schema"] != ROLLBACK
+                or request["task_kind"] != task_kind
+                or request["to"] != activation["active"]
+                or request["state"] != activation["previous"]
+            ):
+                why = "rollback_changed"
+            elif problem := trust.refusal(activation.get("decision"), request, now):
+                why = f"rollback_{problem}"
         return {"status": "unqualified" if why else "qualified", "reason": why, "active": active and why is None, "simulated": True}
 
 

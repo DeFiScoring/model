@@ -6,10 +6,10 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from ..core.canonical import digest, is_digest, sealed
+from ..core.canonical import digest, is_digest, same, sealed
 from ..core.times import utc_ms
 from ..learning.options import OPTIONS
-from ..protocol.values import exactly, get, is_count, is_list
+from ..protocol.values import exactly, get, is_count, is_list, is_number
 from .state import scope_within
 
 Json = dict[str, Any]
@@ -40,7 +40,7 @@ def comparison_problems(value: Any) -> list[str]:
     return found
 
 
-def evidence_links(receipt: Json, comparison: Json, *, decided_at: str) -> list[str]:
+def evidence_links(receipt: Json, comparison: Json, result: Json, *, decided_at: str) -> list[str]:
     """Compare the public report and exact arm references with the pre-registered inputs."""
     if receipt.get("schema") != RECEIPT:
         return ["receipt_lineage_unresolved"]
@@ -62,19 +62,23 @@ def evidence_links(receipt: Json, comparison: Json, *, decided_at: str) -> list[
     found = [code for ok, code in checks if not ok]
     pairs = receipt.get("comparisons")
     arm = receipt.get("arm")
-    if (
-        not is_digest(arm)
-        or not is_list(pairs)
-        or not any(
-            get(pair, "arm") == arm
+    matched = (
+        [
+            pair
+            for pair in pairs
+            if get(pair, "arm") == arm
             and is_digest(other := get(pair, "against"))
             and other != arm
             and get(pair, "against_candidate") == comparison["control"]
             and is_digest(get(pair, "against_run"))
-            for pair in pairs
-        )
-    ):
+        ]
+        if is_digest(arm) and is_list(pairs)
+        else []
+    )
+    if len(matched) != 1:
         found.append("receipt_for_other_control")
+    elif not _paired_gain(matched[0], result):
+        found.append("receipt_gain_mismatch")
     start, end, measured, judged, decided = [
         utc_ms(v)
         for v in (
@@ -88,3 +92,22 @@ def evidence_links(receipt: Json, comparison: Json, *, decided_at: str) -> list[
     if start is None or end is None or measured is None or judged is None or decided is None or not (start <= measured <= end and measured <= judged <= decided):
         found.append("receipt_outside_evaluation_window")
     return found
+
+
+def _paired_gain(pair: Json, result: Json) -> bool:
+    """The selected option and its receipt must report the same gain over this exact control."""
+    difference, interval, corrected = pair.get("difference"), pair.get("ci95"), pair.get("sign_test_p_holm")
+    threshold = result.get("min_effect")
+    return (
+        is_number(difference)
+        and is_number(threshold)
+        and 0 < threshold <= difference <= 1
+        and is_list(interval)
+        and len(interval) == 2
+        and all(map(is_number, interval))
+        and 0 < interval[0] <= interval[1] <= 1
+        and is_number(corrected)
+        and 0 <= corrected < 0.05
+        and same(difference, result.get("difference"))
+        and same(interval, result.get("ci95"))
+    )

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from dsi_eval.adaptation.decision import decide, freeze_comparison, measurement
 from dsi_eval.adaptation.example import SCOPE, TASK, statement
@@ -62,7 +63,8 @@ class Rollback(unittest.TestCase):
         folder.mkdir(exist_ok=True)
         if not (folder / "adapter.bin").exists():
             (folder / "adapter.bin").write_text(f"bytes of {name}")
-        return profile_of(folder, name=name, sources=[digest(f"data of {name}")])
+        sources = [digest(f"data of {name}")] + ([CORPUS] if name == "new" else [])
+        return profile_of(folder, name=name, sources=sources)
 
     def qualify(self, profile, name, *, now=NOW, decision=None, trust=None, **over):
         s = statement(profile, **over)
@@ -246,6 +248,55 @@ class Rollback(unittest.TestCase):
         self.signer.revoked.add("decision.2")
         self.assertEqual(self.ask(self.new), "decision_unverified")
 
+    def test_expired_decision_cannot_qualify_or_restore_an_artifact_after_restart(self):
+        old = statement(self.old)
+        self.assertIsNone(self.qualify(self.old, "1", decision=self.signer.sign(old, "1", expires_at=SOON)))
+        self.assertIsNone(self.qualify(self.new, "2"))
+        self.state = State.load(self.path)
+        self.assertEqual(self.ask(self.old, now=SOON), "decision_decision_expired")
+        self.assertEqual(self.back(now=SOON), "decision_decision_expired")
+        self.assertEqual(self.ask(self.new, now=SOON), "active")
+
+    def test_revoked_rollback_does_not_leave_the_target_active_after_restart(self):
+        self.both()
+        self.assertIsNone(self.back())
+        self.signer.revoked.add("decision.3")
+        self.assertEqual(self.ask(self.old), "rollback_decision_unverified")
+        self.assertEqual(self.ask(self.new), "qualified")
+
+    def test_rehearsal_preserves_real_reviewer_alias_checks_for_the_rollback_target(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+
+        def aliases(name):
+            return "same person" if name in ("owner", "builder") else name
+
+        changed = Trust(self.trust.authors, self.signer.verify, aliases)
+        rehearsal = self.rehearse(self.new, trust=changed)
+        self.assertIsNone(rehearsal["steps"]["put_in_place"])
+        self.assertEqual(rehearsal["steps"]["rolled_back"], "decider_not_independent")
+        self.assertFalse(rehearsal["passed"])
+
+    def test_an_interrupted_write_does_not_change_live_or_restarted_state(self):
+        self.both()
+        before = self.path.read_bytes()
+        with patch.object(Path, "replace", side_effect=OSError("invented interrupted write")), self.assertRaises(OSError):
+            self.state.withdraw(digest("data of new"), reason="consent withdrawn", now=NOW)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.ask(self.new, state=self.state), "active")
+        self.assertEqual(self.ask(self.new), "active")
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_a_same_length_rewritten_history_is_refused_by_its_witness(self):
+        self.both()
+        self.state.withdraw(digest("data of new"), reason="consent withdrawn", now=NOW)
+        seen = len(self.state.events)
+        anchor = self.state.head
+        restored = json.loads(self.path.read_text())
+        restored["events"][-1] = seal({**restored["events"][-1], "what": digest("some unrelated data")})
+        self.path.write_text(json.dumps(restored))
+        with self.assertRaisesRegex(DsiError, "state_changed"):
+            State.load(self.path, at_least=seen, known_head=anchor)
+
     def test_a_changed_or_older_file_is_refused(self):
         self.both()
         full = self.path.read_text()
@@ -295,6 +346,11 @@ class Rollback(unittest.TestCase):
         r = self.rehearse(self.new)
         self.assertEqual((r["passed"], r["steps"]["rolled_back"]), (False, "decision_unverified"))
 
+    def for_corpus(self, corpus):
+        if corpus in self.new["sources"]:
+            return self.new
+        return {**self.new, "sources": [*self.new["sources"], corpus]}
+
     def documents(self, receipt=None, comparison=None):
         arm, candidate, plan = (digest(s) for s in ("selected arm", "selected candidate", "experiment plan"))
         parts = {"corpus": CORPUS, "prompt": digest("prompt fixture")}
@@ -319,7 +375,17 @@ class Rollback(unittest.TestCase):
                 "measured_at": EARLY,
                 "cohort": {"split": "heldout"},
                 "budget": {"context_tokens": 4096},
-                "comparisons": [{"arm": arm, "against": digest("control arm"), "against_candidate": CONTROL, "against_run": digest("control run")}],
+                "comparisons": [
+                    {
+                        "arm": arm,
+                        "against": digest("control arm"),
+                        "against_candidate": CONTROL,
+                        "against_run": digest("control run"),
+                        "difference": 0.12,
+                        "ci95": [0.06, 0.18],
+                        "sign_test_p_holm": 0.01,
+                    }
+                ],
                 "evidence": {"plan": plan, "judged_at": NOW, **{k: digest(k) for k in ("run", "outcomes", "scan", "corpus_partition", "criteria", "identity_proof")}},
                 **(receipt or {}),
             }
@@ -335,7 +401,7 @@ class Rollback(unittest.TestCase):
                 "corpus": CORPUS,
                 "configuration": digest(parts),
                 "plan": plan,
-                "rehearsal_profile": digest(self.new),
+                "rehearsal_profile": digest(self.for_corpus((comparison or {}).get("corpus", CORPUS))),
                 "rollback_profile": digest(self.old),
                 "option": "prompt-constraint",
                 "frozen_at": "2026-04-30T00:00:00Z",
@@ -357,9 +423,10 @@ class Rollback(unittest.TestCase):
 
     def package(self, receipt=None, comparison=None, **over):
         r, frozen, selected, go = self.documents(receipt, comparison)
-        s = {**statement(self.new, evidence=[digest(r)], issued_at=NOW), "profile": REGISTRY_PROFILE, **over.pop("statement", {})}
-        rehearsed = rehearse(self.path.parent, "state.json", s, self.new, task_kind=TASK, scope=SCOPE, trust=self.trust, now=NOW, comparison=frozen)
-        rehearsed = seal({**rehearsed, **over.pop("rehearsal_change", {})})
+        profile = self.for_corpus(frozen["corpus"])
+        s = {**statement(profile, evidence=[digest(r)], issued_at=NOW), "profile": REGISTRY_PROFILE, **over.pop("statement", {})}
+        rehearsed = rehearse(self.path.parent, "state.json", s, profile, task_kind=TASK, scope=SCOPE, trust=self.trust, now=NOW, comparison=frozen)
+        stored_rehearsal = seal({**rehearsed, **over.pop("rehearsal_change", {})})
 
         def verified(facts):
             # Test-only proof pinned to the original documents.
@@ -370,7 +437,8 @@ class Rollback(unittest.TestCase):
             "measurements": [selected],
             "verify_evidence": verified,
             "decision": go,
-            "rehearsal": rehearsed,
+            "rehearsal": stored_rehearsal,
+            "verify_rehearsal": lambda found: found == rehearsed,
             "authors": ["builder"],
             "rollback_owner": "operator",
             "allowed_scope": SCOPE,
@@ -405,6 +473,34 @@ class Rollback(unittest.TestCase):
         for material in ({"decision": foreign_decision}, {"measurements": [foreign_selected]}, {"receipts": [foreign_receipt]}):
             with self.subTest(field=tuple(material)):
                 self.assertEqual(self.package(**material)["status"], "blocked")
+
+    def test_rehearsal_proof_and_a_rollback_target_with_withdrawn_ancestry(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        self.assertIn("rollback_unverified", self.package(verify_rehearsal=None)["problems"])
+        self.assertIn("rollback_unverified", self.package(rehearsal_change={"final_head": digest("other witnessed state")})["problems"])
+
+        old = {**self.old, "sources": [CORPUS]}
+        self.assertIsNone(self.qualify(old, "2"))
+        r, frozen, _, _ = self.documents(comparison={"rollback_profile": digest(old)})
+        s = {**statement(self.new, evidence=[digest(r)], issued_at=NOW), "profile": REGISTRY_PROFILE}
+        replay = rehearse(self.path.parent, "state.json", s, self.new, task_kind=TASK, scope=SCOPE, trust=self.trust, now=NOW, comparison=frozen)
+        self.assertEqual(replay["withdrawn"], CORPUS)
+        self.assertEqual(replay["steps"]["rolled_back"], "withdrawn")
+        self.assertFalse(replay["passed"])
+        self.assertEqual(self.ask(old), "active")
+
+    def test_a_resealed_rehearsal_without_steps_cannot_prepare_a_signature(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        packet = self.package(rehearsal_change={"steps": {}})
+        self.assertEqual(packet["status"], "blocked")
+
+    def test_the_selected_control_pair_has_to_show_the_claimed_gain(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        r, _, _, _ = self.documents()
+        [pair] = r["comparisons"]
+        troubled = {"comparisons": [{**pair, "difference": -0.02, "ci95": [-0.06, 0.02], "sign_test_p_holm": 0.3}]}
+        packet = self.package(troubled)
+        self.assertEqual(packet["status"], "blocked")
 
     def test_historical_and_unverified_inputs_remain_blocked(self):
         self.assertIsNone(self.qualify(self.old, "1"))

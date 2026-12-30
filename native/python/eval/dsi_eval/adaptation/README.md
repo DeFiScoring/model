@@ -5,6 +5,7 @@ For [#221](https://github.com/DeFiScoring/model/issues/221). It prepares decisio
 | File | Does |
 |---|---|
 | `decision.py` | One table for all options against one fixed control. The simplest option that works ends the question |
+| `supervision.py` | A recurring development failure and currently reviewed engineering memory give one bounded proposal |
 | `config.py`, `experiments.v1.json` | The configuration of a classifier, LoRA or QLoRA experiment, its checks and its size. The three drafts are blocked: no base, data, budget or speed has been chosen |
 | `promotion.py` | The package that a person may sign for the registry (#210), and a rehearsal of the rollback on a copy |
 | `lineage.py` | The frozen comparison and its join to an independently issued portfolio receipt |
@@ -33,30 +34,49 @@ All three use invented input and write only into a temporary folder.
 - `go` for an option that keeps the weights: the simplest one that works.
 - `go` for changed weights: every simpler option was measured and failed, and the proposal is complete. A person may then be asked for the budget and for one experiment. Both are still open.
 
+## Prepare a supervised improvement
+
+Start with evaluator-owned development studies that observed the same control and corpus in distinct periods. `supervision.propose` uses known failures per independent family. It requires the existing recurrence floor in every contributing period and the longer persistence rule for a change that would affect weights. The exact study documents need independent verification before reported observations can support a proposal. Synthetic tests yield a rehearsal.
+
+Provide scoped engineering memory from `MemoryAccess.advice` as of the proposal time, along with its `check_plan` port. Advice entries need only the ID, decision digest and receipt digests. The proposal keeps their references and revocation sequence. The port rechecks standing when rebuilding a proposal. A withdrawn or unauthenticated lesson blocks the proposal. Case text, memory bodies and heldout observations stay outside this handoff. The output names the comparison, control, candidate and corpus for review before the evaluation opens.
+
+The synthetic table covers prompt, deterministic tool and retrieval comparisons. The configuration preflight compares a smaller classifier with adapter drafts using the same evidence requirements. Each weight-changing option requires separate approval before an experiment. Configuration estimates can rule out a budget and remain subject to measured resource evidence and owner review.
+
 ## Freeze and reopen a review packet
 
 1. Use `decision.freeze_comparison` before evaluation. Record the exact control and candidate digests, the registry profile digest, the corpus generation, the task and scope, the context ceiling, the evaluation plan and window, the intended option, and the rehearsal and rollback profile digests. For an evaluated candidate, use the canonical digest of the evaluator's artifact `parts` as `configuration`. The pinned runtime, prompt, tools or policy must cover any feature and retrieval configuration that affects the result.
 2. Store the frozen comparison and the full digest of the issued aggregate receipt in `decision.measurement` before selecting an option. Pass those measurement documents to `decide`. Context, control, corpus and validity constrain the comparison.
-3. Use `promotion.rehearse` with that comparison and the exact statement. The registry statement keeps the registry profile digest. The simulator uses the frozen rehearsal profile within its copy. The copied state exercises promotion, withdrawal across a restart, rollback, and a second restart. The signed steps use test-only approvals.
-4. Reopen with `promotion.package` using the original measurements, receipt and rehearsal. The evaluator-controlled `verify_evidence` must authenticate the measured result and the exact pre-registered inputs, including the registry profile mapping and the receipt proof. A seal alone records integrity. When verification is unavailable, the packet remains blocked.
+3. Use `promotion.rehearse` with that comparison and the exact statement. The registry statement keeps the registry profile digest. The simulator uses the frozen rehearsal profile within its copy. The copied state exercises promotion, withdrawal of the frozen corpus parent, rollback, and two restarts. Its witnessed state digest must match after each restart. The signed steps use test-only approvals.
+4. Reopen with `promotion.package` using the original measurements, receipt and rehearsal. The evaluator-controlled `verify_evidence` authenticates the measurements, decision and exact receipt, including the registry profile mapping and receipt proof. The receipt must contain one pair for the selected control with the same effect and interval. A separate `verify_rehearsal` port checks the exact replay record. Missing verification keeps the packet blocked.
 
 For a classifier preflight, pin the complete feature specification by digest. A frozen training configuration binds the classifier settings and feature specification together as the digest of `{"config": config, "features": feature_configuration}`. Other weight-changing proposals use the exact configuration digest. A complete preflight remains a request for human review and carries no training or promotion authority.
 
-Version 1 decisions, receipts and rehearsals remain readable as history. Version 2 review packets require a version 2 portfolio receipt and exact comparison linkage. Disable issuance of new packets to roll back and retain historical files for audit.
+Version 1 decisions and receipts and older rehearsals remain readable as history. Version 2 review packets require a version 2 portfolio receipt and version 3 rehearsal evidence. Disable issuance of new packets to roll back and retain historical files for audit.
 
 ## Rules of the state
 
 - Nothing is qualified until a person has signed a statement for exactly this profile, task, scope, context and period.
-- The signature is checked again at each question. A decision that is taken back ends the qualification at once.
+- Every read checks the original decision, current signer independence and expiry. Revoking a rollback decision ends that activation. A separate approval is needed to restore a version.
 - A signature works once. A rollback request names the state that it is about, so it cannot be used later.
 - A rollback reaches only a version whose own statement is still valid. If there is none, nothing is qualified.
 - Withdrawing data, a file or a profile needs no signature. It ends every candidate made from it, also after a restart.
-- `load(at_least=N)` refuses an older copy of the file, which could bring back something withdrawn. The caller has to keep `N`.
+- Keep the last witnessed event count and head digest outside the copied state. `load(at_least=N, known_head=HEAD)` refuses shorter histories and rewritten histories at that offset.
 
 ## Known gaps
 
 - The statement follows the merged registry's `dsi.model-qualification.v1` document. A schema-valid statement still needs eligible receipts and a signed authority decision. Track the authority and receipt-format handoffs under #286, #305 and #306.
 - Production qualification needs the corresponding authority operation and a compatible registry reader. All signatures in these tests come from a stand-in.
-- The chain shows a changed file. It does not stop somebody who can write the file from building a new chain.
+- A caller-supplied witness anchors the chain to the last observed state. The rehearsal is limited to disposable copied state.
 - The memory estimate counts weights and trained numbers only. It can rule a machine out, and never in.
 - A packet covers one selected comparison receipt. Tasks that require several capabilities still need their complete registry evidence set.
+
+
+## Reproduce the review
+
+```bash
+cd native/python/eval
+uv run --locked python -m unittest discover -s tests/adaptation -t .
+uv run --locked python -m tests.adaptation.bench_rehearsal
+```
+
+The benchmark uses two fixed loads on invented fixtures. The original state remains byte-for-byte identical. The existing model-registry boundary test consumes a serialized synthetic statement in a separate process. The signed authority inventory remains the source of truth for registry operations.
