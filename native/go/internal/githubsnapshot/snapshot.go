@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/jsre"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -113,6 +114,13 @@ func safe(numbers ...int64) bool {
 type pullRow struct {
 	ID     key   `json:"id"`
 	Number int64 `json:"number"`
+	Head   struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Base struct {
+		SHA string `json:"sha"`
+		Ref string `json:"ref"`
+	} `json:"base"`
 }
 
 func (r pullRow) rowID() string { return cmp.Or(string(r.ID), strconv.FormatInt(r.Number, 10)) }
@@ -161,7 +169,7 @@ func pathsOf(l rows[fileRow], stated *int) (paths []string, complete bool) {
 				continue
 			}
 			var p string
-			if raw.Kind() != '"' || json.Unmarshal(raw, &p) != nil || p == "" || oddPath.MatchString(p) {
+			if raw.Kind() != '"' || json.Unmarshal(raw, &p) != nil || p == "" || oddPath.MatchString(p) || evalpath.Held(p) {
 				odd = true
 				continue
 			}
@@ -289,7 +297,8 @@ func (c *Client) collect(ctx context.Context, q Query) (Snapshot, error) {
 		if err != nil {
 			return none, err
 		}
-		s.Moved = s.Moved || head != own.HeadSHA
+		s.Moved = s.Moved || p.Number != own.Number || head != own.HeadSHA || p.Base.SHA != own.BaseSHA || p.Base.Ref != own.BaseRef ||
+			own.State != "open" || p.State != "open"
 	}
 	s.Sources, s.ObservedAt = c.sources()
 	return s, nil
@@ -303,7 +312,7 @@ func (c *Client) issue(ctx context.Context, n int64) (Issue, error) {
 	if raw.PullRequest != nil && raw.PullRequest.Kind() != 'n' {
 		return Issue{}, wire.Fail(wire.Usage, "number_is_a_pull_request")
 	}
-	if !safe(raw.Number) || raw.State == "" || raw.UpdatedAt == "" {
+	if !safe(raw.Number) || raw.Number != n || raw.State == "" || raw.UpdatedAt == "" {
 		return Issue{}, errShape
 	}
 	given := ""
@@ -335,8 +344,17 @@ func (c *Client) pulls(ctx context.Context) ([]Pull, bool, error) {
 	out := make([]Pull, len(open.items))
 	find := newLinker(c.repo)
 	err = each(ctx, workers, len(out), func(ctx context.Context, i int) (err error) {
-		out[i], err = c.pull(ctx, open.items[i].Number, find)
-		return err
+		listed := open.items[i]
+		p, err := c.pull(ctx, listed.Number, find)
+		if err != nil {
+			return err
+		}
+		if (listed.Head.SHA != "" && listed.Head.SHA != p.HeadSHA) || (listed.Base.SHA != "" && listed.Base.SHA != p.BaseSHA) ||
+			(listed.Base.Ref != "" && listed.Base.Ref != p.BaseRef) || p.State != "open" {
+			p.PathsComplete = false
+		}
+		out[i] = p
+		return nil
 	})
 	if err != nil {
 		return nil, false, err
@@ -349,6 +367,9 @@ func (c *Client) pull(ctx context.Context, n int64, find *linker) (Pull, error) 
 	var p rawPull
 	if err := c.get(ctx, fmt.Sprintf("/pulls/%d", n), &p); err != nil {
 		return Pull{}, err
+	}
+	if p.Number != n {
+		return Pull{}, errShape
 	}
 	files, err := list[fileRow](ctx, c, fmt.Sprintf("/pulls/%d/files?per_page=100", n), "")
 	if err != nil {

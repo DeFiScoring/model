@@ -38,6 +38,10 @@ A `dsi.github-request.v1` file has `repo`, `issue`, `scope` (`read`, `write`, `e
 
 A plan is blocked by an open pull request for the same issue or paths, a path owned by another issue, an active task on the same paths, a closed issue, an old snapshot or a branch that moved during the read. `check` reports why an older packet is invalid. A packet is replaced, never patched.
 
+The native Go reader binds each page to its original endpoint and fixed filters. Numbered pages must be consecutive. When a list is rechecked, the original and new response bytes and next link must agree. Issue and pull detail responses must name the requested object. A competing pull request whose head or base differs between enumeration and detail leaves the changed path scope incomplete. The reader also rechecks the plan's pull request and default branch before it returns.
+
+The Go reader omits changed filenames held by the shared evaluation rules under #227 and marks the scope incomplete. GitHub snapshots contain metadata. The index checks for byte-identical copies when it reads the corresponding Git tree.
+
 ## Speed
 
 `node test/connectors/github/measure.mjs [PULL_REQUESTS] [RUNS]` replays a recording with 20 items per page and builds the packet. Synthetic input, Node 22.24.0, 4 processors, one container. Median (lowest to highest) in milliseconds. 20 runs.
