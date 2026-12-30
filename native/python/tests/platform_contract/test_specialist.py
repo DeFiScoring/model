@@ -10,25 +10,50 @@ import statistics
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from approvals.approval_support import now_ms
 from conftest import Repo
 from domain_tools.world import World, needs_programs
-from workflows.test_domain import GAVE, MINUTE, Domain, label_of, says
+from workflows.test_domain import GAVE, MINUTE, Client, Domain, label_of, says
 
 from dsi_intelligence.core.canonical import canonical, digest, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.wire import call
+from dsi_intelligence.knowledge.release.envelope import seal_envelope
+from dsi_intelligence.platform_contract import scoped, specialist
 from dsi_intelligence.platform_contract.contract import SPECIALIST_COMMAND
 from dsi_intelligence.specialists.profiles.tools import as_evidence, domain_request
-from dsi_intelligence.workflows import bundle
+from dsi_intelligence.workflows import bundle, running
 from dsi_intelligence.workflows.domain import check_input
 
+SCOPED_GOLDEN = json.loads(Path(__file__).with_name("specialist-scoped-golden.v1.json").read_text())
 GOLDEN = json.loads(Path(__file__).with_name("specialist-golden.v1.json").read_text())
 PROGRAM = Path(sys.executable).with_name("dsi-intelligence")
 PROBE = Path(__file__).resolve().parents[3] / "typescript/test/specialist-probe.ts"
+
+
+def _signed_operator(case, request, pin, *, account, name, **updates):
+    active = case.store.status()["notice"]["sha256"]
+    scoped_request = {
+        "schema": SCOPED_GOLDEN["request_schema"], "account": account, "release": case.release, "notice": active, "projection": request,
+    }
+    permit = {
+        "schema": scoped.PERMIT, "account": account, "release": case.release, "notice": active,
+        "revision": request["revision"], "cohort": pin, "reports": [request["report"]],
+        "issued_at_ms": case.ch.time - 1_000, "expires_at_ms": case.ch.time + 600_000, **updates,
+    }
+    operator = {
+        "schema": scoped.OPERATOR, "account": account, "keyring": case.ch.keyring,
+        "permit": json.loads(seal_envelope(type=scoped.PERMIT, payload=permit, **case.ch.signer)),
+        "knowledge": {**json.loads(case.knowledge.read_text()), "purpose": "research", "audience": "public"},
+    }
+    path = case.home / name
+    path.write_text(canonical(operator))
+    path.chmod(0o600)
+    return path, scoped_request
 
 
 @needs_programs
@@ -98,10 +123,36 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
         with pytest.raises(DsiError, match="not_available"):
             query(report=bundle.save(root, {**files, **change}))
 
+    account, another = (SCOPED_GOLDEN[k] for k in ("account", "another_account"))
+    operator, bound = _signed_operator(c, req, pin, account=account, name="operator-a.json")
+    other_file, other = _signed_operator(c, {**req, "report": abstained["bundle"]}, pin, account=another, name="operator-b.json")
+
+    def query_scoped(value, *, file=operator, command=scoped.COMMAND):
+        return call([*args, "--specialist-operator", str(file)], env=env, cwd="/", command=command, value=value, deadline_ms=30_000)
+
+    first = query_scoped(bound)
+    second = query_scoped(other, file=other_file)
+    assert (first["schema"], first["account"], first["request"], first["projection"]["value"]["decimal"]) == (
+        SCOPED_GOLDEN["result_schema"], account, digest(bound), "90",
+    )
+    assert second["account"] == another and second["projection"]["status"] == "abstained"
+    assert first["expires_at_ms"] < first["projection"]["expires_at_ms"]
+
+    for denied, owner in ((bound, other_file), (other, operator), ({**other, "projection": req}, other_file)):
+        with pytest.raises(DsiError, match="not_available"):
+            query_scoped(denied, file=owner)
+    with pytest.raises(DsiError, match="not_available"):
+        query_scoped(req, command=SPECIALIST_COMMAND)
+    with pytest.raises(DsiError, match="invalid_platform_request"):
+        query_scoped({**bound, "schema": "dsi.platform-specialist-scoped-request.v2"})
+    with pytest.raises(DsiError, match="authority_unavailable"):
+        call(args, env=env, cwd="/", command=scoped.COMMAND, value=bound, deadline_ms=30_000)
+
     node = shutil.which("node")
     assert node is not None, "the typed process test requires the locked Node runtime"
     done = subprocess.run(
-        [node, str(PROBE), str(PROGRAM), str(c.home), c.tools_file, pin, c.revision, supported["bundle"], abstained["bundle"]],
+        [node, str(PROBE), str(PROGRAM), str(c.home), c.tools_file, pin, c.revision, supported["bundle"], abstained["bundle"],
+         str(operator), account, bound["release"], bound["notice"]],
         env={"PATH": os.environ["PATH"], "DSI_SPECIALIST_MEASURE": os.environ.get("DSI_SPECIALIST_MEASURE", "2")},
         timeout=420, capture_output=True, text=True,
     )
@@ -136,3 +187,65 @@ def test_the_installed_projection_repeats_rust_and_serves_the_typescript_client(
         warmth = sorted(timings[1:])
         print(json.dumps({"warm_calls": len(warmth), "first_ms": timings[0], "p50_ms": statistics.median(warmth),
                           "p95_ms": warmth[28], "max_wire_bytes": largest}))
+
+
+    saved = operator.read_text()
+    broken = json.loads(saved)
+    sig = broken["permit"]["signature"]["sig"]
+    broken["permit"]["signature"]["sig"] = ("A" if sig[0] != "A" else "B") + sig[1:]
+    operator.write_text(canonical(broken))
+    with pytest.raises(DsiError, match="not_available"):
+        query_scoped(bound)
+    operator.write_text(saved)
+    expired, _ = _signed_operator(c, req, pin, account=account, name="expired.json", expires_at_ms=c.ch.time)
+    with pytest.raises(DsiError, match="not_available"):
+        query_scoped(bound, file=expired)
+
+    manifest, = (c.ch.base / "release").rglob("envelope.json")
+    original = manifest.read_bytes()
+    altered = json.loads(original)
+    sig = altered["signature"]["sig"]
+    altered["signature"]["sig"] = ("A" if sig[0] != "A" else "B") + sig[1:]
+    manifest.chmod(0o600)
+    manifest.write_text(canonical(altered))
+    with pytest.raises(DsiError, match="not_available"):
+        query_scoped(bound)
+    manifest.write_bytes(original)
+
+    c.store.apply_notice(c.ch.notice())
+    with pytest.raises(DsiError, match="not_available"):
+        query_scoped(bound)
+    refreshed, updated = _signed_operator(c, req, pin, account=account, name="refreshed.json")
+    c.store.activate(**c.ch.release(c.records))
+    with pytest.raises(DsiError, match="not_available"):
+        query_scoped(updated, file=refreshed)
+
+
+@pytest.mark.parametrize("version", ["1", "2"])
+def test_partial_calculation_withholds_the_amount_and_requires_the_supported_method(repo, tmp_path, monkeypatch, version):
+    class PartialClient(Client):
+        def calculate(self, question, *, classification):
+            response = super().calculate(question, classification=classification)
+            receipt = {**response.receipt, "method": {
+                **response.receipt["method"], "version": version, "units": "raw token units, parts per million",
+            }}
+            return replace(response, receipt=receipt, receipt_digest=digest(receipt))
+
+    case = Domain(repo, tmp_path)
+    case.prepare()
+    case.input["about"] = {}
+    row = case.input["calls"][0]
+    row["evidence"][0]["digest"] = digest(row["inputs"])
+    case.client = PartialClient("partial", "price_stale")
+    monkeypatch.setattr(running, "connect", lambda *_args, **_kw: case.client)
+    result = case.go(None)
+    q = {**GOLDEN["request"], "report": result["bundle"], "revision": case.revision}
+    options = dict(clock=lambda: case.ch.time, synthetic_cohort=result["report"]["cohort"]["sha256"], connect=lambda _: case.client)
+    if version != "1":
+        with pytest.raises(specialist.NotAvailable, match="calculation_units_unknown"):
+            specialist.project(q, result["files"], **options)
+        assert len(case.client.asked) == 1
+    else:
+        response = specialist.project(q, result["files"], **options)
+        assert (response["status"], response["reason"], response["value"]) == ("abstained", "calculation_incomplete", None)
+        assert "amount_out" not in json.dumps(response)

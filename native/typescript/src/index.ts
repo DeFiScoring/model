@@ -6,6 +6,7 @@ export * from "./exact.ts";
 export { type HandlerOptions, handler } from "./handler.ts";
 export { canonical, digest, type Json, type JsonObject, parse, sha256 } from "./json.ts";
 export { MockTransport, type Reply } from "./mock.ts";
+export { type PlatformReport, type PlatformReportRequest, platformReports } from "./platform-report.ts";
 export { answer, encode, isRequest, isResponse, type Request, type Response, request } from "./protocol.ts";
-export { isSpecialistRequest, isSpecialistResult, readSpecialist, type SpecialistRequest, type SpecialistResult } from "./specialist.ts";
+export * from "./specialist.ts";
 export type { Transport } from "./transport.ts";

@@ -4,13 +4,20 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { Client, isSpecialistRequest, type JsonObject, readSpecialist } from "../src/index.ts";
+import {
+  Client,
+  isScopedSpecialistRequest,
+  isSpecialistRequest,
+  type JsonObject,
+  readScopedSpecialist,
+  readSpecialist,
+} from "../src/index.ts";
 import { parse } from "../src/json.ts";
 import { ProcessTransport } from "../src/process.ts";
 import type { SpecialistResult } from "../src/specialist.ts";
 import { read, refused } from "./support.ts";
 
-const [program, home, tools, pin, revision, supported, abstained] = process.argv.slice(2);
+const [program, home, tools, pin, revision, supported, abstained, operator, account, release, notice] = process.argv.slice(2);
 assert.ok(program && home && tools && pin && revision && supported && abstained);
 const golden = read("native/python/tests/platform_contract/specialist-golden.v1.json");
 assert.ok(golden && typeof golden === "object" && !Array.isArray(golden));
@@ -65,6 +72,29 @@ for (let i = 0; i < repetitions; i++) {
 }
 await refused("revision_changed", () => readSpecialist(client, request(supported), { ...options, revision: "f".repeat(40) }));
 await refused("cancelled", () => readSpecialist(client, request(supported), { ...options, signal: AbortSignal.abort() }));
+if (operator) {
+  const scoped = new Client({
+    transport: new ProcessTransport({
+      program,
+      args: ["platform", "serve", "--synthetic-cohort-digest", pin, "--specialist-tools", tools, "--specialist-operator", operator],
+      env: { DSI_HOME: home, PATH: "/usr/bin:/bin" },
+    }),
+  });
+  const bound = parse(
+    JSON.stringify({
+      schema: "dsi.platform-specialist-scoped-request.v1",
+      account,
+      release,
+      notice,
+      projection: request(supported),
+    }),
+  );
+  assert.ok(isScopedSpecialistRequest(bound));
+  assert.equal((await readScopedSpecialist(scoped, bound, options)).projection.value?.decimal, "90");
+  await refused("not_available", () => readScopedSpecialist(scoped, { ...bound, account: "unbound-offline-account" }, options));
+  await refused("not_available", () => readSpecialist(scoped, request(supported), options));
+}
+
 const cold = timings[0];
 timings.sort((a, b) => a - b);
 const children = readFileSync(pids, "utf8").trim().split("\n").map(Number);

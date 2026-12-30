@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from ..core.canonical import digest, sha256
-from ..core.errors import fail
+from ..core.errors import DsiError, fail
 from ..core.kit import has_exactly, is_digest, is_int
 from ..core.strict import parse
 from ..core.times import utc_ms
 from ..specialists.profiles.catalog import profile
 from ..specialists.profiles.rust import rust_tools
 from ..specialists.profiles.tools import as_evidence, check_receipt, domain_request
+from ..workflows import bundle
 from ..workflows.bundle import as_bytes
 from ..workflows.domain import REPORT, check_domain_request, check_input
 from .publish import NotAvailable
@@ -38,8 +40,21 @@ def check_request(r: Any) -> dict[str, Any]:
     return r
 
 
+def read_bundle(root: Path, report: str) -> dict[str, bytes]:
+    """The specialist projection needs the complete deterministic inputs and receipt."""
+    try:
+        selected = getattr(bundle, "read_selected", None)
+        if selected is not None:
+            return selected(root, report, {"report.json", "evidence.json", "request.json", "cohort.json", "calculation.ndjson"}).files
+        # The PR #384 base still has only the whole-bundle reader.
+        return bundle.read(root, report)
+    except DsiError as error:
+        raise NotAvailable(error.code) from None
+
+
 def project(
     r: dict[str, Any], files: dict[str, bytes], *, clock: Callable[[], int], synthetic_cohort: str, connect: Callable[[str], Any],
+    release: str | None = None,
 ) -> dict[str, Any]:
     """Only deterministic results are projected. Research and model output never enter the response."""
     report, evidence, request = (parse(files[n]) for n in ("report.json", "evidence.json", "request.json"))
@@ -50,6 +65,8 @@ def project(
     profile_ref = {k: p[k] for k in ("id", "version", "digest")}
     if (q["specialist"], q["family"], q["subject"]["chain_ids"]) != (PROFILE, FAMILY, [CHAIN]):
         raise NotAvailable("scope_not_offered")
+    if release is not None and q["release"] != release:
+        raise NotAvailable("report_release_changed")
     if q["revision"] != r["revision"]:
         fail("drift", "revision_changed")
     if (report["request"] != digest(q) or report["evidence_digest"] != digest(evidence) or report["profile"] != profile_ref
@@ -88,6 +105,10 @@ def project(
             }):
         raise NotAvailable("calculation_binding_changed")
 
+    method = (kept["origin"] or {}).get("method") or {}
+    if (method.get("id"), method.get("version"), method.get("units")) != (METHOD, "1", "raw token units, parts per million"):
+        raise NotAvailable("calculation_units_unknown")
+
     # A self-consistent bundle can still contain invented numbers. Repeat using the registered tool and authority.
     replay = rust_tools(connect(p["role"]), admitted=cohort.admitted, max_age_seconds=q["input"]["max_age_seconds"], synthetic=True)
     if check_receipt(replay(work), work) != kept:
@@ -98,12 +119,10 @@ def project(
     value = None
     if kept["status"] == "ok" and report["status"] == "answered":
         amount = kept["output"].get("amount_out")
-        method = kept["origin"]["method"]
-        if (not isinstance(amount, str) or not _AMOUNT.fullmatch(amount) or kept["units"]
-                or (method["id"], method["version"], method["units"]) != (METHOD, "1", "raw token units, parts per million")):
+        if not isinstance(amount, str) or not _AMOUNT.fullmatch(amount) or kept["units"]:
             raise NotAvailable("calculation_units_unknown")
         value = {"field": "amount_out", "decimal": amount, "unit": UNIT, "output_digest": kept["output_digest"]}
-    reason = None if value is not None else "report_abstained" if report["status"] == "abstained" else "calculation_incomplete"
+    reason = None if value is not None else "calculation_incomplete" if kept["status"] != "ok" else "report_abstained"
     return {
         "schema": RESULT, "request": digest(r), "report": r["report"], "revision": r["revision"], "audience": "public", "chain_id": CHAIN,
         "as_of_ms": int(as_of), "issued_at_ms": issued, "expires_at_ms": int(as_of) + r["max_age_ms"],
