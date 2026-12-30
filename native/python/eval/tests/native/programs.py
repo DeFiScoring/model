@@ -53,6 +53,8 @@ def runtime_python() -> Path | None:
 
 def environment(home: Path | None = None) -> dict[str, str]:
     given = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(RUNTIME)}
+    if tmpdir := os.environ.get("TMPDIR"):
+        given["TMPDIR"] = tmpdir
     return given if home is None else {**given, "DSI_HOME": str(home)}
 
 

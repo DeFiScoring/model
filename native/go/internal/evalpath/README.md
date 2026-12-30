@@ -54,4 +54,19 @@ A paraphrase, a file with one more space, or a name in another alphabet is not f
 ## Cost to know
 
 - Three sets in `migration/domain/monitoring/vectors/sets/` equal files in `test/domain/anomalies/evaluation/`, so all readers hold them. A job of the runner cannot run the tests that read them. The `evaluation.v1.json` next to them and `native/python/tests/protocols/fixtures/answers.v1.json` are held by name.
-- An index of the frozen JavaScript version is still readable by the assistant and has no rules for copies. Build it again with the Go program.
+- An index of the frozen JavaScript version is readable after the assistant checks each indexed path and blob against the pinned Git tree and the current exclusion rules. If the check refuses an index, rebuild it with the Go program. Go indexes produced with older policy digests also need a full rebuild before incremental updates.
+- The intake review checks the bytes shared with a named evaluation file even when an older draft lacks the evaluation label. Admissions from individual citations still require the evaluation owner's current exclusion list.
+
+
+## Reproduce the handoff
+
+The rule document has SHA-256 `f18be0705903891db2e0e62476967e1c0098f8981d908f0985546be48f91c239`. The published extractor and exclusion fixtures are pinned to this policy. Session 01 can reproduce the shared contract check against #399 through #2.
+
+```bash
+(cd native/go && go test ./internal/evalpath ./internal/index ./internal/planning ./internal/repair ./internal/worktree)
+(cd native/rust && cargo test --locked -p dsi-isolation --test refusals evaluation)
+(cd native/python && uv run --locked pytest tests/assistant/test_code_index.py tests/intake/test_operator.py tests/datasets)
+(cd native/python/eval && uv run --locked python -m unittest tests.native.test_marker_trial)
+```
+
+All inputs to the marker trial are invented. The memory probe receives an out-of-band digest, as it would from the evaluation custodian. Custody and revocation tests with a real owner's list need independent access. To rebuild an index after a refusal, use `dsi-engineering index build --repo CLONE --name OWNER/REPO --rev COMMIT`. Clear the derived search cache when rolling back the reader.

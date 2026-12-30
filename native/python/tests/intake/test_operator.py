@@ -12,6 +12,7 @@ from intake.intake_support import command, make_export, refused
 
 from dsi_intelligence.core.times import iso
 from dsi_intelligence.intake.importer import list_candidates
+from dsi_intelligence.intake.operator import check_review
 from dsi_intelligence.intake.store import Store, index_digest, open_store
 
 OPEN = {"disposition": "import", "access_class": "programme-internal", "source_state": "proposed"}
@@ -285,3 +286,19 @@ def test_discovery_knows_an_approved_download_by_its_bytes(desk: Desk) -> None:
     assert status() == {"imported": 1}
     (folder / "b.md").write_text("changed")
     assert status() == {"changed": 1}
+
+
+def test_review_rejects_an_alias_from_a_draft_without_current_evaluation_flags(desk: Desk) -> None:
+    desk.put("answers.json", '{"invented":"marker"}')
+    desk.put("notes.json", '{"invented":"marker"}')
+    desk.inventory()
+    draft = desk.file("draft-manifest.json")
+    for row in draft["members"]:
+        row.pop("eval_holdout", None)
+    copied = next(row for row in draft["members"] if row["path"] == "notes.json")
+    review = {
+        "schema": "dsi.intake-review.v1", "reviewer": "reviewer", "decided_at": now(),
+        "items": [{"source_key": copied["source_key"], "sha256": copied["sha256"], **OPEN, "reason": "synthetic"}],
+    }
+    with refused("evaluation_material"):
+        check_review(review, draft)

@@ -99,7 +99,10 @@ def check_review(review: Any, draft: Record, log: list[Record] | None = None) ->
     by_key, closed = {m["source_key"]: m for m in draft["members"]}, _evaluation_keys(log or [])
     # The same bytes under another name are the same answers.
     marks = closed | {k for x in review["items"] if isinstance(x, dict) and x.get("eval_holdout") is True and isinstance(k := x.get("source_key"), str)}
-    same_bytes = {m["sha256"] for m in draft["members"] if m["bytes"] and (m.get("eval_holdout") is True or m["source_key"] in marks)}
+    same_bytes = {
+        m["sha256"] for m in draft["members"]
+        if m["bytes"] and (m.get("eval_holdout") is True or m["source_key"] in marks or evaluation_path(m["path"]))
+    }
     seen: set[str] = set()
     for x in review["items"]:
         if not isinstance(x, dict) or any(k not in x for k in _ITEM) or any(k not in _ITEM + _OPTIONAL for k in x):
