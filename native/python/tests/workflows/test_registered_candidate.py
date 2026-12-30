@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import signal
-from dataclasses import replace
 
 import pytest
 from inference.test_local import gone
@@ -19,7 +18,7 @@ from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.times import iso
 from dsi_intelligence.model_registry.decisions import ModelDecisions
-from dsi_intelligence.model_registry.registry import Registry
+from dsi_intelligence.model_registry.registry import Model, Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
 from dsi_intelligence.workflows import bundle, candidate, running
 
@@ -76,8 +75,13 @@ def ready(repo, tmp_path, monkeypatch):
     # Exercise signed standing, task and scope against the local policy fixture. Real registry eligibility still rejects all synthetic candidates.
     qualification = Registry.qualification
 
+    class QualificationFixture(Model):
+        @property
+        def synthetic(self):
+            return False
+
     def testing_qualification(registry, model, task, at):
-        proxy = replace(model, weights={**model.weights, "synthetic": False}, runtime={**model.runtime, "synthetic": False})
+        proxy = QualificationFixture(model.digest, model.profile, model.weights, model.adapter, model.runtime, model.prompt)
         return qualification(registry, proxy, task, at)
 
     monkeypatch.setattr(Registry, "qualification", testing_qualification)

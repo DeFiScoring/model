@@ -17,5 +17,6 @@ ceiling. This adapter dispatches public, low-risk requests to an approved local 
 
 The workflow checks the signed records, hashes the configured artifacts, verifies the acquired runtime against its pins, and
 rechecks standing before attaching the answer. The model run and replay record bind the exact profile, artifact identities,
-prompt and context digests, and output. Replay consumes the recorded response and makes no inference call. The report
+prompt and context digests, and output. Replay consumes responses in their recorded order and checks that the structured answer decodes from the receipted model text.
+It makes no inference call. A new invocation resolves and checks the current model artifacts and qualification again. The report
 continues to require independent evaluation and human review. Omit the registered backend file to use the offline workflow.

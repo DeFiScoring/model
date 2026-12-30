@@ -96,7 +96,7 @@ def _calls(data: bytes, request: Json, items: Mapping[str, Json], materials: Map
             if (
                 verified.get("chain_id") != scope["network"]
                 or scope["network"] not in subject["chain_ids"]
-                or call.get("chain_id") not in (None, scope["network"])
+                or call.get("chain_id") != scope["network"]
             ):
                 refuse("cohort_wrong_chain")
             if any(subject[k] is not None and scope[k] != subject[k] for k in ("protocol", "deployment", "version")):
@@ -104,7 +104,7 @@ def _calls(data: bytes, request: Json, items: Mapping[str, Json], materials: Map
             if verified.get("finality") != "final" or verified.get("block") is None or verified.get("basis") != "observed":
                 refuse("cohort_unfinalized")
             as_given = {k: v for k, v in verified.items() if k != "published_at"}
-            if ref != as_given or ref["digest"] != item["digest"]:
+            if ref != as_given or ref.get("digest") != item["digest"]:
                 refuse("cohort_evidence_changed")
             values = material["values"]["values"]
             if digest(values) != item["digest"]:

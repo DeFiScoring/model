@@ -290,3 +290,14 @@ def test_a_denied_step_stays_redacted_even_if_the_provider_recovers(historical):
     assert report["status"] == "refused" and report["reason"] == "cohort_withdrawn"
     assert report["cohort_admission"] is None and files["cohort.json"] == b""
     assert "calculation.ndjson" not in files
+
+
+def test_private_call_requires_the_chain_of_its_admitted_evidence(historical):
+    case, request, data, _, state, authenticate = historical
+    changed = json.loads(data)
+    changed["calls"][0]["chain_id"] = None
+    data = canonical(changed).encode()
+    request["input"]["sha256"] = sha256(data)
+    resolver = HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
+    with pytest.raises(DsiError, match="cohort_wrong_chain"):
+        resolver.resolve(request, data, model=False)
