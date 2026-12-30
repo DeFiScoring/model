@@ -298,3 +298,23 @@ def test_completed_attempt_with_unverified_counts_is_nonbillable_and_blocks_clai
     report = evaluate(p, [row])
     assert report["blocked_by"] == ["unverified_completed_usage"]
     assert report["arms"]["smaller"]["customer_tariff"]["nano_usd"] == 0
+
+
+def test_provider_cost_per_accepted_includes_unbilled_failed_attempts():
+    p = plan()
+    success, timeout = [row for row in results(p) if row["arm"] == "smaller"][:2]
+    success["attempts"][0] = seal({**success["attempts"][0], "provider_nano": 90})
+    timeout.update(outcome="timeout", delivery="template")
+    timeout["attempts"][0] = seal(
+        {
+            **timeout["attempts"][0],
+            "state": "timeout",
+            "reconciled": False,
+            "settle_nano": 0,
+            "statement_nano": 0,
+            "provider_nano": 10,
+        }
+    )
+    arm = evaluate(p, [success, timeout])["arms"]["smaller"]
+    assert arm["provider_nano_per_accepted"] == {"numerator_nano_usd": 100, "denominator": 1}
+    assert arm["customer_nano_per_accepted"] == {"numerator_nano_usd": 505_000, "denominator": 1}
