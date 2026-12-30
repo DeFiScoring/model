@@ -6,8 +6,9 @@ from typing import Any
 
 import pytest
 
+from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
-from dsi_intelligence.specialists.profiles.handover import handover
+from dsi_intelligence.specialists.profiles.handover import FieldLink, bind_inputs, handover
 
 Json = dict[str, Any]
 AS_OF = "2026-01-01T00:00:00Z"
@@ -21,8 +22,9 @@ def row(position: int | None = 100, finality: str | None = "final", **over: Any)
 
 
 def receipt(method: str = "exposure.loan_to_value", *rows: Json, output: Json | None = None, **over: Any) -> Json:
+    output = output or {"ratio": "1/2"}
     return {
-        "method": method, "status": "ok", "basis": "observed", "output": output or {"ratio": "1/2"}, "output_digest": "d" * 64,
+        "method": method, "status": "ok", "basis": "observed", "output": output, "output_digest": digest(output),
         "origin": {"as_of": AS_OF, "evidence": list(rows or (row(),))}, **over}
 
 
@@ -33,9 +35,23 @@ def refusal(r: Json) -> tuple[str, str]:
 
 
 def test_a_result_keeps_the_oldest_event_the_latest_knowledge_and_the_highest_block() -> None:
-    e = handover(receipt("exposure.leverage", row(90, observed_at="2025-12-31T22:00:00Z"), row(100, known_at="2025-12-31T23:58:00Z")))
-    assert (e.observed_at, e.known_at) == ("2025-12-31T22:00:00.000Z", "2025-12-31T23:58:00.000Z")
-    assert (e.position, e.block_hash, e.finality, e.basis, e.chain_id, e.digest) == (100, "h100", "final", "observed", "eip155:1", "d" * 64)
+    r = receipt("exposure.leverage", row(90, observed_at="2025-12-31T22:00:00Z"), row(100, known_at="2025-12-31T23:58:00Z"))
+    e = handover(r)
+    assert (e.observed_at, e.known_at) == ("2025-12-31T22:00:00.000Z", "2026-01-01T00:00:00.000Z")
+    assert (e.position, e.block_hash, e.finality, e.basis, e.chain_id, e.digest) == (100, "h100", "final", "observed", "eip155:1", digest(r))
+
+
+def test_equal_values_from_different_blocks_have_distinct_handover_identities() -> None:
+    a, b = receipt("exposure.leverage", row(100)), receipt("exposure.leverage", row(101))
+    assert a["output_digest"] == b["output_digest"]
+    assert handover(a).digest != handover(b).digest
+
+
+def test_conflicting_hashes_at_the_same_height_cannot_make_final_evidence() -> None:
+    one, two = row(100), row(100, block={"position": 100, "hash": "another"})
+    assert refusal(receipt("exposure.leverage", one, two)) == ("refused", "upstream_blocks_conflict")
+    replay = receipt("chain.replay", output={"projection": {"tip": {"position": 100, "hash": "other"}}, "finalized": {"position": 100, "hash": "h100"}})
+    assert handover(replay).finality == "not_final"
 
 
 @pytest.mark.parametrize(("rows", "want"), [
@@ -48,11 +64,35 @@ def test_one_block_that_is_not_final_makes_the_result_so(rows: tuple[Json, ...],
 
 def test_a_replay_rests_on_its_last_block_and_not_on_its_trusted_start() -> None:
     def replay(finalized: int) -> Json:
-        return receipt("chain.replay", output={"projection": {"tip": {"position": 105, "hash": "h105"}}, "finalized": {"position": finalized, "hash": "f"}})
+        return receipt("chain.replay", output={"projection": {"tip": {"position": 105, "hash": "h105"}}, "finalized": {"position": finalized, "hash": f"h{finalized}"}})
 
     a, b = handover(replay(100)), handover(replay(105))
     assert [(x.position, x.block_hash, x.finality) for x in (a, b)] == [(105, "h105", "not_final"), (105, "h105", "final")]
     assert refusal(receipt("chain.replay", output={"projection": None, "finalized": {"position": 1, "hash": "f"}})) == ("refused", "upstream_block_unknown")
+
+
+def test_downstream_values_must_match_their_named_fields():
+    r = receipt(output={"collateral": "9", "debt": "6"})
+    links = [FieldLink(r, ("collateral",), ("collateral", 0, "units")), FieldLink(r, ("debt",), ("debt", 0, "units"))]
+    downstream = {"collateral": [{"units": "9"}], "debt": [{"units": "6"}]}
+    (bound,) = bind_inputs(downstream, links)
+    assert bound != handover(r) and bound.known_at == handover(r).known_at and bound.block_hash == handover(r).block_hash
+    assert bind_inputs(downstream, links[::-1]) == [bound]
+    with pytest.raises(DsiError, match="upstream_field_ambiguous"):
+        bind_inputs(downstream, [links[0], links[0]])
+    with pytest.raises(DsiError, match="upstream_field_mismatch"):
+        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, links)
+    with pytest.raises(DsiError, match="upstream_field_missing"):
+        bind_inputs({"collateral": [{"units": "9"}]}, links)
+    with pytest.raises(DsiError, match="upstream_output_changed"):
+        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, [FieldLink(r | {"output": {"collateral": "6"}}, ("collateral",), ("collateral", 0, "units"))])
+
+
+def test_equal_values_in_different_fields_get_different_lineage():
+    r = receipt(output={"collateral": "6", "debt": "6"})
+    a = bind_inputs({"amount": "6"}, [FieldLink(r, ("collateral",), ("amount",))])
+    b = bind_inputs({"amount": "6"}, [FieldLink(r, ("debt",), ("amount",))])
+    assert a[0].digest != b[0].digest
 
 
 def test_a_price_is_as_old_as_its_round() -> None:
