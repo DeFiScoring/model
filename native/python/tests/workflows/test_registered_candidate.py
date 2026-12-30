@@ -217,3 +217,20 @@ def test_registered_replay_refuses_changed_receipt_fields(ready, field, reason):
     code, result = workflow.replay(altered)
     assert (code, result["same"], result["reason"]) == (4, False, reason)
     assert len(bench.lines("asked")) == 1
+
+
+def test_replay_preserves_the_order_of_repeated_requests():
+    from dsi_intelligence.workflows.flow import Replay, Tape
+
+    async def rehearse():
+        response = iter([{"ok": False, "error": {"code": "unavailable"}}, {"ok": False, "error": {"code": "cancelled"}}])
+        captured = Tape(lambda: "2026-02-01T00:00:00.000Z", lambda **_: next(response))
+        captured.now()
+        request = {"messages": []}
+        first, second = await captured.infer(**request), await captured.infer(**request)
+        replay = Replay(captured.record())
+        assert (await replay.infer(**request), await replay.infer(**request)) == (first, second)
+        with pytest.raises(DsiError, match="model_request_changed"):
+            await replay.infer(**request)
+
+    asyncio.run(rehearse())
