@@ -41,8 +41,13 @@ def _bad(kind: str, found: Sequence[str]) -> DsiError:
     return DsiError("usage", f"invalid_model_{kind}", ", ".join(sorted(set(found), key=u16)[:8]))
 
 
-def _within(low: Mapping[str, str], high: Mapping[str, str]) -> bool:
+def within_scope(low: Mapping[str, str], high: Mapping[str, str]) -> bool:
     return all(order.index(low[k]) <= order.index(high[k]) for k, order in (("max_classification", CLASSES), ("risk_ceiling", RISKS)))
+
+
+def scope_covers(scope: Mapping[str, str], task: Mapping[str, Any]) -> bool:
+    requested = ((CLASSES, task.get("classification"), scope["max_classification"]), (RISKS, task.get("risk"), scope["risk_ceiling"]))
+    return all(value in order and order.index(value) <= order.index(limit) for order, value, limit in requested)
 
 
 def _own_rules(kind: str, v: Json) -> Iterator[str]:
@@ -113,7 +118,7 @@ def _statements(c: Json, profiles: Mapping[str, Json]) -> Iterator[str]:
         s = r["statement"]
         p = profiles.get(s["profile"])
         if p is not None:
-            if s["task_kind"] not in p["tasks"] or not _within(s["scope"], p["scope"]):
+            if s["task_kind"] not in p["tasks"] or not within_scope(s["scope"], p["scope"]):
                 yield "qualification_over_profile"
             if s["max_context_tokens"] > p["serving"]["context_tokens"]:
                 yield "qualification_over_profile"
@@ -136,8 +141,11 @@ class Catalogue:
         self.version: int = c["version"]
         self.admissions: list[Json] = c["admissions"]
         self.qualifications: list[Json] = c["qualifications"]
+        self.evaluations: list[Json] = c.get("evaluations", [])
         self.withdrawn = frozenset(c["withdrawn"])
         lists = {k: sorted(digest(x) for x in c[k]) for k in (*NAMED, "admissions", "qualifications")}
+        if "evaluations" in c:
+            lists["evaluations"] = sorted(digest(x) for x in self.evaluations)
         self.digest = digest({"schema": c["schema"], "version": c["version"], **lists, "withdrawn": sorted(c["withdrawn"])})
 
     def named(self, part: str, id: object) -> tuple[str, Json] | None:

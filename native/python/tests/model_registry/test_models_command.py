@@ -5,8 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from approvals.approval_support import CONTEXT
-from model_registry.registry_support import AT, AUTHORS, Shelf, model_authority
+from model_registry.registry_support import AT, AUTHORS, TASK_KIND, Shelf, context_for, model_authority
 
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.entrypoints import cli
@@ -30,7 +29,7 @@ def test_status_tells_why_nothing_may_run(shelf: Shelf) -> None:
     c, p = shelf.write()
     code, out, _ = run("status", "--catalogue", c, "--places", p, "--verify", "--at", AT)
     [m] = out["models"]
-    assert (code, m["may_run_in_trial"], m["run_refusals"], m["qualified"]) == (0, False, ["not_admitted"], {"triage": False})
+    assert (code, m["may_run_in_trial"], m["run_refusals"], m["qualified"]) == (0, False, ["not_admitted"], {TASK_KIND: False})
     assert "weights:not_verified" in run("status", "--catalogue", c, "--at", AT)[1]["models"][0]["run_refusals"]
 
 
@@ -49,7 +48,7 @@ def test_request_and_apply_carry_one_signed_decision(shelf: Shelf, tmp_path: Pat
     monkeypatch.setattr(command, "connect", lambda **_: world.service)
     places = [x for k in ("program", "state", "anchor", "policy", "tools") for x in (f"--{k}", tmp_path / k)]
     given, envelope = tmp_path / "in.json", tmp_path / "envelope.json"
-    given.write_text(json.dumps({"statement": shelf.admission(), "context": CONTEXT, "authors": AUTHORS}))
+    given.write_text(json.dumps({"statement": shelf.admission(), "context": context_for("admission"), "authors": AUTHORS}))
     code, request, _ = run("request", "admission", given)
     assert (code, request["operation"], request["input_digest"]) == (0, "model_admit", digest(shelf.admission()))
     envelope.write_text(json.dumps(world.approve(request)))
@@ -65,9 +64,9 @@ def test_request_and_apply_carry_one_signed_decision(shelf: Shelf, tmp_path: Pat
 def test_a_qualification_without_its_real_receipts_is_not_even_a_request(shelf: Shelf, tmp_path: Path) -> None:
     f = tmp_path / "in.json"
     fake = shelf.receipt(synthetic=True)
-    for receipts, why in (([], "evidence_incomplete"), ([fake], "evidence_is_synthetic")):
+    for receipts, why in (([], "evidence_incomplete"), ([fake], "evaluation_with_a_stand_in")):
         evidence = [digest(r) for r in receipts] or [digest(shelf.receipt())]
-        f.write_text(json.dumps({"statement": shelf.qualification(evidence=evidence), "context": CONTEXT, "authors": AUTHORS, "receipts": receipts}))
+        f.write_text(json.dumps({"statement": shelf.qualification(evidence=evidence), "context": context_for("qualification"), "authors": AUTHORS, "receipts": receipts}))
         assert run("request", "qualification", f)[::2] == (3, f"refused: {why}\n")
 
 
@@ -88,3 +87,26 @@ def test_a_catalogue_that_others_can_change_is_refused(shelf: Shelf) -> None:
     c, _ = shelf.write()
     c.chmod(0o666)
     assert run("status", "--catalogue", c)[::2] == (3, "refused: file_not_owned: only its owner may write it\n")
+
+
+@pytest.mark.parametrize("part", ["weights", "tokenizer", "runtime", "prompt", "tools", "policy", "corpus", "profile"])
+def test_qualification_rejects_receipts_for_substituted_parts(shelf: Shelf, tmp_path: Path, part: str) -> None:
+    receipt = shelf.receipt(parts={**shelf.receipt()["parts"], part: "9" * 64})
+    statement = shelf.qualification(evidence=[digest(receipt)])
+    given = tmp_path / "qualification.json"
+    given.write_text(json.dumps({"statement": statement, "context": context_for("qualification"), "authors": AUTHORS, "receipts": [receipt]}))
+    catalogue, _ = shelf.write()
+    assert run("request", "qualification", given, "--catalogue", catalogue)[::2] == (3, "refused: evidence_of_other_artifact\n")
+
+
+def test_qualification_request_checks_evaluated_manifest_before_asking_for_a_signature(shelf: Shelf, tmp_path: Path) -> None:
+    receipt = shelf.receipt(parts={**shelf.receipt()["parts"], "tokenizer": "9" * 64})
+    statement = shelf.qualification(evidence=[digest(receipt)])
+    statement["binding"]["parts"] = receipt["parts"]
+    catalogue, _ = shelf.write()
+    given = tmp_path / "qualification.json"
+    given.write_text(json.dumps({"statement": statement, "context": context_for("qualification"), "authors": AUTHORS, "receipts": [receipt]}))
+    assert run("request", "qualification", given, "--catalogue", catalogue)[::2] == (3, "refused: qualification_of_other_artifact\n")
+    given.write_text(json.dumps({"statement": shelf.qualification(), "context": context_for("qualification"), "authors": AUTHORS, "receipts": [shelf.receipt()]}))
+    code, request, _ = run("request", "qualification", given, "--catalogue", catalogue)
+    assert (code, request["operation"], request["subject"]["digest"]) == (0, "model_qualify", digest(shelf.qualification()))

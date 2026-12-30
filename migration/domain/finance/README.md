@@ -29,8 +29,40 @@ All data is synthetic. A frozen answer of the old code shows that the port agree
 - The harness stands in for tokens, prices and the storage of a pool. It has one collateral, one debt and two other balances, indexes of one, and no efficiency or isolation mode.
 - On 2026-12-27, seed 1 with 60 cases for each family and release became the vectors above. Seed 27122026 with 1,000 cases each, 12,000 in all, agrees to the last unit and is not stored. `DSI_AAVE_CASES=FILE cargo test -p dsi-domain-tools --test contracts` compares such a file.
 - v3.5 rounds the value of a debt up, and the debt that all collateral pays for. When the seizures of v3.4 and v3.5 are asked under the name of the other release, 5 of the 120 stored ones differ, so the vectors notice the wrong rule.
-- v3.7 is not on the registry. Its seizure and its curve were not read and have no answer.
+- The published npm contract vectors end at v3.6. v3.7 coverage uses pinned source comparisons and hand-worked vectors.
 - The same session wrote the harness and the engine. A second person has to repeat it and read the harness.
+
+## Aave v3.7 seizure quote and reserve rates
+
+The v3.7.0 source at commit `cff15de6d1271b0c800fc001f4aea4c263e8a597`
+uses a floor for gross and pre-bonus collateral, a ceiling for the fee and
+for the debt paid by fully seized collateral, and a ceiling for the base
+value of debt. The cross-price conversion floors before applying the
+bonus. The close-factor threshold and dust minimum are fixed at 2,000 and
+1,000 whole units of an eight-decimal base currency. The quote refuses
+another base precision. Close-factor multiplication still rounds half up.
+[LiquidationLogic.sol](https://github.com/aave-dao/aave-v3-origin/blob/cff15de6d1271b0c800fc001f4aea4c263e8a597/src/contracts/protocol/libraries/logic/LiquidationLogic.sol)
+[PercentageMath.sol](https://github.com/aave-dao/aave-v3-origin/blob/cff15de6d1271b0c800fc001f4aea4c263e8a597/src/contracts/protocol/libraries/math/PercentageMath.sol)
+
+`lending.aave.seizure` uses method version 2. Its v3.7 answers quote the
+amounts before share transfers, treasury fee adjustment and bad-debt
+write-offs. Efficiency and isolation modes require other inputs. Older
+releases retain their calculation rules. The receipt still requires fresh
+and final observed evidence. Callers must pin version 2 to request the
+expanded method.
+
+The v3.7 interest-rate strategy removes an unused import from v3.6.
+The strategy arithmetic and the three fixed-point operations it calls
+(`rayMul`, `rayDiv` and `percentMul`) are unchanged. `lending.aave.rates`
+also uses method version 2. Its inputs describe one reserve using the
+published curve and virtual balances.
+[DefaultReserveInterestRateStrategyV2.sol](https://github.com/aave-dao/aave-v3-origin/blob/cff15de6d1271b0c800fc001f4aea4c263e8a597/src/contracts/misc/DefaultReserveInterestRateStrategyV2.sol)
+
+The independently generated Python oracle covers v3.3 and v3.4 seizure.
+The additional v3.7 rounding, cap and base-precision cases were worked by
+hand from the pinned contract. The source and test results are available
+for Session 12 to generate independent v3.7 vectors. Rolling back restores
+receipt method version 1 for both tools and its v3.7 refusals.
 
 ## Source files
 

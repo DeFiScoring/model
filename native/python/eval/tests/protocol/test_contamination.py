@@ -25,6 +25,16 @@ class Cases(unittest.TestCase):
         self.assertEqual(codes(scan(cases=[])), ["input_invalid"])
         self.assertEqual(codes(scan(cases=[case("a", "development", as_of="2026-02-31T00:00:00Z")])), ["input_invalid"])
 
+    def test_scan_time_is_sealed_when_supplied_and_invalid_dates_block(self):
+        cases = [case("a", "development"), case("b", "heldout")]
+        report = scan(cases=cases, scanned_at=LATE)
+        self.assertEqual(report["scanned_at"], LATE)
+        self.assertTrue(report["clean"])
+        self.assertTrue(sealed(report))
+        invalid = scan(cases=cases, scanned_at="2026-02-31T00:00:00Z")
+        self.assertFalse(invalid["clean"])
+        self.assertEqual(codes(invalid), ["input_invalid"])
+
     def test_copies_across_splits_are_found(self):
         code = "export function pageCount(total, size) {\n  return Math.floor(total / size) + 1;\n}\n"
         renamed = "// tidy\nexport function nPages(count, per) { return Math.floor(count / per) + 7; }"

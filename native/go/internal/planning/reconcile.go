@@ -516,13 +516,17 @@ func (r *reconciler) pullRequests() {
 				continue
 			}
 			var hit []string
+			var scope *PathMention
 			for _, f := range p.Paths {
-				if slices.ContainsFunc(owned, func(o PathMention) bool { return Covers(o.Path, f.Path) }) {
+				if at := slices.IndexFunc(owned, func(o PathMention) bool { return Covers(o.Path, f.Path) }); at >= 0 {
+					if scope == nil {
+						scope = &owned[at]
+					}
 					hit = append(hit, f.Path)
 				}
 			}
-			if len(hit) > 0 {
-				r.add("existing_pull_request", probable, "unlinked_pull_request_changes_owned_paths", []Subject{onIssue(x.Number), onPull(p.Number)}, []*Source{r.pullTitle(p), r.here(x, owned[0].Start, owned[0].End)}, Detail{Paths: ptr(first(hit, 50))})
+			if scope != nil {
+				r.add("existing_pull_request", probable, "unlinked_pull_request_changes_owned_paths", []Subject{onIssue(x.Number), onPull(p.Number)}, []*Source{r.pullTitle(p), r.here(x, scope.Start, scope.End)}, Detail{Paths: ptr(first(hit, 50))})
 			}
 		}
 		if len(live) == 0 && !r.s.Complete.Pulls {

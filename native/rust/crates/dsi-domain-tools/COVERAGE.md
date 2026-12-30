@@ -9,8 +9,8 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 | Method | Version | Rule read in | Not covered | No whole number when | Independent check |
 |---|---|---|---|---|---|
 | `lending.aave.accounts` | 1 | v3.3.0 to v3.7.0 of aave-v3-origin | Efficiency and isolation mode, siloed borrowing, v2 and v4 | A price that is missing, old or zero gives a part | oracle of #125, 94 |
-| `lending.aave.seizure` | 1 | v3.3.0 to v3.6.0 | v3.7 (`unsupported_release`), efficiency mode, the last unit of a token that keeps shares, the write-off when no collateral is left | Missing or zero price, overflow | oracle of #125, 47, for v3.3 and v3.4. Published contracts of v3.3 to v3.6, 60 for each, and by hand |
-| `lending.aave.rates` | 1 | v3.3.0 to v3.6.0 | v3.7 (`unsupported_release`), curves that are not the published one, v3.3 reserves without virtual accounting | Overflow | Published contracts of v3.3 to v3.6, 60 for each, and by hand |
+| `lending.aave.seizure` | 2 | v3.3.0 to v3.7.0. v3.7 takes an eight-decimal base currency | Efficiency and isolation modes, share transfers, write-offs and later releases | Missing, zero or stale price evidence, overflow | oracle of #125, 47, for v3.3 and v3.4. Published contract vectors of v3.3 to v3.6, 60 for each. v3.7 is checked against hand-worked cases |
+| `lending.aave.rates` | 2 | v3.3.0 to v3.7.0 | Curves that are not the published one, v3.3 reserves without virtual accounting, later releases | Overflow | Published contracts of v3.3 to v3.6, 60 for each. The v3.7 source uses the same calculations, and the same hand-worked rate cases pass |
 | `lending.aave.interest` | 1 | v3.3.0 to v3.7.0 | A rate that changes within the period | Overflow | Published contracts of v3.3 to v3.6, 60 for each, and by hand |
 | `lending.comet.account` | 1 | compound-finance/comet `f766f515`, extended asset list | The older release with 15 assets | Zero price, overflow | oracle of #125, 47 |
 | `lending.comet.accrue` | 1 | compound-finance/comet `f766f515` | Changes of the curves within the period | Overflow | oracle of #125, 47 |
