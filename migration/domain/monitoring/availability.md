@@ -181,3 +181,53 @@ Run the release commands with the same toolchain in a second checkout at the bas
 To reproduce the specialist handoff, set `DSI_AVAILABILITY_SHADOW_PROGRAM` to the built example's absolute path and `DSI_AVAILABILITY_SHADOW_SHA256` to the SHA-256 of those bytes. From `native/python`, use the locked environment to run `PYTHONPATH=.:tests python -m pytest -q tests/specialists/profiles/test_shadow_monitor.py tests/specialists/profiles/shadow_runtime.py`. From `native/python/eval` run `python -m unittest discover -s tests/monitoring -v`. For the complete release gate use the log validator in #401 with the exact code revision, Rust version and elapsed seconds as documented in [README.md](README.md). For the Session 27 handoff, rehearse #397's timeline tests only with pinned offline authority and calculation binaries.
 
 Checkpoint version `dsi.availability-state/3` includes response dates, revision lineage and alias bounds. The monitor refuses earlier checkpoints. To recover, rebuild from the immutable dated observations and the same calibration window. To roll back, disable the optional shadow reader or return to the earlier build and rebuild its checkpoint from the same replay log.
+
+### Frozen shadow study results
+
+The base and candidate produced the same study JSON, SHA-256 `4506b7dfd9aaeba0272457a116c95c77b6f68a260a1f8a29af0a1fcf57578b9d`. The new regressions add dated correction, reverted alias, alias bound and simultaneous failure checks outside this frozen study. The five seeded runs per family produced these feed-interval results.
+
+| Family | Labelled feed intervals | Classifier misses | Classifier false quiet ticks | Shadow misses | Shadow false quiet ticks |
+|---|---:|---:|---:|---:|---:|
+| `all_feeds_dark` | 30 | 0 | 0 | 0 | 0 |
+| `asynchronous_outage` | 10 | 0 | 0 | 0 | 0 |
+| `asynchronous_quiet` | 0 | 0 | 0 | 0 | 0 |
+| `burst_gaps_quiet` | 0 | 0 | 0 | 0 | 2 |
+| `chain_stands_feeds_dark` | 30 | 30 | 0 | 0 | 0 |
+| `corrections_while_silent` | 10 | 0 | 0 | 0 | 0 |
+| `late_and_out_of_order` | 0 | 0 | 0 | 0 | 0 |
+| `level_jump` | 0 | 0 | 0 | 0 | 0 |
+| `mirrored_reorg_reports` | 0 | 0 | 0 | 0 | 0 |
+| `mirrors_dark` | 20 | 0 | 0 | 0 | 0 |
+| `no_value_answers` | 10 | 0 | 0 | 0 | 0 |
+| `outage_in_quiet_hours` | 10 | 0 | 0 | 0 | 0 |
+| `outage_in_the_window` | 10 | 0 | 0 | 0 | 0 |
+| `quiet_hours` | 0 | 0 | 0 | 0 | 0 |
+| `removed_source` | 10 | 0 | 0 | 0 | 0 |
+| `reorg_reports_of_other_blocks` | 0 | 0 | 0 | 0 | 0 |
+| `short_resets` | 0 | 0 | 0 | 0 | 0 |
+| `total_silence` | 30 | 0 | 0 | 0 | 0 |
+| `two_outages_and_recovery` | 20 | 0 | 0 | 0 | 0 |
+| `two_reorg_reports` | 0 | 0 | 0 | 0 | 0 |
+| All | 190 | 30 | 0 | 0 | 2 |
+| Excluding `chain_stands_feeds_dark` | 160 | 0 | 0 | 0 | 2 |
+
+Across all families 160 of the classifier's 160 alarm runs and 190 of the shadow monitor's 192 alarm runs overlapped labelled intervals. Median delay was four and three one-minute ticks respectively. Longest delays were 13 and 9 ticks. Out of 66,418 quiet feed ticks the shadow monitor flagged two. Its removal view requested evidence on all ten unconfirmed tapes and confirmed zero removals. It also kept five sets of reports from independent groups pending verified replay. The matched false-alarm and independent qualification gates remain open. The change is limited to the opt-in shadow path.
+
+### Offline integration evidence
+
+Python 3.12.14 passed the 23 shadow tests against both debug and release executables, including byte-identical replay after reversing input order and restoring from a checkpoint. The release executable's SHA-256 was `9135bb7b37bc600c8fbaf2d723775905f12ecafdf1d9c0eff9ddcfa727f7196f`. In `conflicting_sources 70007 35`, all feeds reported and the independent prices disagreed. The classifier emitted `conflicting_sources`, the specialist reported `shadow_classifier_uncertain`, and the inference callback saw zero dispatches. Both replay orders produced SHA-256 `86e4983660d92bd7c759761a6eb9883576f80db7576120def2ddaaa9df6ab35a`.
+
+The 26 handover and specialist timeline tests passed in isolation with the #397 interfaces pinned at `54b8cc0238d63ff6f3ba4a30668a711709ade679`. The replay covers replaced liquidation evidence, missing blocks, stale prices, assurance changes, simultaneous incidents and late arrival. The observer used the installed authority and domain tools from the synthetic assurance rehearsal. Session 02's validator tests passed 10 of 10 at #401 head `5edd566832c6a03c6b006fdb0c6383484bd67e09`. These overlay checks leave the upstream PR branches untouched.
+
+All 52 Python monitoring checks passed with the product object available. The pinned product state-machine check ran 4,000 synthetic timelines using Node 22.24.0, with byte-verified input from current website `worker/lib/alert-state.js` blob `ecafce5bd6b2eb8812e8250eff9fd203f48cb93f`. The suite also checks hysteresis, correction lineage, unresolved delivery, duplicate notices and safe explanation fallback. Customer delivery and real qualification require separate owner approval and evidence.
+
+### Bounded replay measurements
+
+The release `anomaly_load` command ran on the same Linux x86-64 cloud instance and locked Rust toolchain for both revisions. Each row is one run at each revision on a shared instance. The throughput measurements describe those runs. Use an isolated repetition to assess timing regressions.
+
+| Requested records | Actual records | Base records/s | Candidate records/s | Base peak RSS KiB | Candidate peak RSS KiB | Peak slots / buffer in both builds |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100,000 | 100,016 | 1,456 | 1,857 | 24,932 | 24,716 | 10,240 / 257 |
+| 200,000 | 200,042 | 1,441 | 2,378 | 25,012 | 24,948 | 10,240 / 258 |
+
+Both builds produced classifier output digest `5254a374ef9f351c25b46555b6f8ebeed474d786de3719675359b9f28ca89909` for the smaller run and `5559182450f10c47c203a2f964cc34b2ffc9b93e8a1a21cd766e313a7758aec2` for the larger run. The paired replay also matched input, calibration, classifier, ordinary availability and ordinary replay digests at all 15 installed specialist cutoffs. Four full shadow receipts changed as intended, covering feed silence, missing observations and corrections. In the 5,000-tick release replay, checkpoint samples ranged from 3,809 to 3,819 bytes on the base and 4,707 to 4,717 bytes on the candidate. Both retained zero waiting records and zero removal reports at every sample.
