@@ -255,7 +255,8 @@ async def ask(
         found = {"items": [], "gaps": [f"question_asks_for_{unsupported}"]}
     else:
         # The index answers its own kinds of question. When it finds nothing, that is the answer: a model must not fill the gap.
-        found = known or await _settled(source.search(question=question, revision=revision, release=query["release"], as_of=as_of))
+        search = getattr(source, "search_for_prompt", None) if prompt_fits is not None else None
+        found = known or await _settled((search or source.search)(question=question, revision=revision, release=query["release"], as_of=as_of))
     port, items, rejected_evidence = facts if known else source, [], []
     for n, x in enumerate(found["items"], 1):
         if why := _problem_of(x, query, port):

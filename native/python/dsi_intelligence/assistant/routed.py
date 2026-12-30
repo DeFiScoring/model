@@ -106,7 +106,8 @@ class _Once:
 
     async def search(self, **q: Any) -> Json:
         if self._found is None:
-            self._found = await self._source.search(**q)
+            search = getattr(self._source, "search_for_prompt", self._source.search)
+            self._found = await search(**q)
         self.passages |= {x["evidence"]["id"]: x["text"] for x in self._found["items"]}
         return self._found
 

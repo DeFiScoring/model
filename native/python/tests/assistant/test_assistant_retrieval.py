@@ -113,7 +113,7 @@ def test_packing_carries_retrieval_question_parts_and_both_sides_of_a_conflict_h
         parts=[{"status": "supported", "passages": ["a"]}, {"status": "supported", "passages": ["b"]}],
         possible_conflicts=[{"ids": ["b", "c"], "kind": "negation"}],
     )
-    found = f.find()["items"]
+    found = run(f.source.search_for_prompt(question="q", revision=f.revision, release=release_id(RELEASE), as_of=NOW))["items"]
     assert [x.get("required", False) for x in found] == [True, True, False, False]
     assert fit_evidence(found, lambda items: len(items) <= 2) is None
     kept = fit_evidence(found, lambda items: len(items) <= 3)

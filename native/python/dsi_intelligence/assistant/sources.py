@@ -93,10 +93,10 @@ class Sources:
         passages = len(self._stored.head["ids"]) if self._stored else len(self._whole.chunks()) if self._whole else None
         return {"files": len(self._index["files"]), "passages": passages}
 
-    async def search(self, *, question: str, revision: str, release: str, as_of: str | None = None) -> dict[str, Any]:
+    async def search(self, *, question: str, revision: str, release: str, as_of: str | None = None, pack_groups: bool = False) -> dict[str, Any]:
         port, t = self._evidence(question), self._tick()
         try:
-            found = await port.search(question=question, revision=revision, release=release, as_of=as_of)
+            found = await port.search(question=question, revision=revision, release=release, as_of=as_of, pack_groups=pack_groups)
             if self._learned is not None:
                 self._learned.degraded.update(gap for gap in found["gaps"] if gap.startswith("retrieval_degraded_"))
                 for kind, reason in self._learned.unavailable.items():
@@ -105,6 +105,9 @@ class Sources:
             return found
         finally:
             self._add("rank", t)
+
+    async def search_for_prompt(self, **query: Any) -> dict[str, Any]:
+        return await self.search(**query, pack_groups=True)
 
     def verify(self, citation: Mapping[str, Any], text: str, *, as_of: str | None = None) -> str | None:
         return self._timed("verify", lambda: (self._port or self._evidence("")).verify(citation, text, as_of=as_of))

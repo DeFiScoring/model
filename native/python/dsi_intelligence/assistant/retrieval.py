@@ -87,7 +87,7 @@ class RetrievalEvidence:
             return "citation_not_released"
         return None if r["text"] == text else "text_differs_from_source"
 
-    async def search(self, *, question: str, revision: str, release: str, as_of: str | None = None) -> dict[str, Any]:
+    async def search(self, *, question: str, revision: str, release: str, as_of: str | None = None, pack_groups: bool = False) -> dict[str, Any]:
         pinned = _parse_release(release)
         r = await self._retriever.search(query=question, revision=revision, release=pinned, as_of=as_of or self._now, k=self._limit)
         gaps = {f"retrieval_degraded_{_PUNCTUATION.sub('_', d)}" for d in r.get("degraded") or ()}
@@ -108,6 +108,8 @@ class RetrievalEvidence:
         # Nobody checked who approved this record. Only the synthetic channel releases such records.
         if any(p["source"]["kind"] != "git" and p.get("decision_checked") is not True for p in kept):
             gaps.add("research_approval_not_checked")
+        if not pack_groups:
+            return {"items": [self._item(p, kept) for p in kept], "gaps": sorted(gaps)}
         required = set()
         for part in r.get("parts", ()):
             first = next((p["id"] for p in kept if p["id"] in part["passages"]), None)
@@ -127,6 +129,9 @@ class RetrievalEvidence:
                     if link not in items[first].setdefault("packing_links", []):
                         items[first]["packing_links"].append(link)
         return {"items": list(items.values()), "gaps": sorted(gaps)}
+
+    async def search_for_prompt(self, **query: Any) -> dict[str, Any]:
+        return await self.search(**query, pack_groups=True)
 
     def _item(self, p: Passage, kept: Sequence[Passage]) -> dict[str, Any]:
         code, checked = p["source"]["kind"] == "git", p.get("decision_checked") is True
